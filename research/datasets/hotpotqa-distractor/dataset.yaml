@@ -51,7 +51,7 @@ pipeline:
           output_field: generated_text
           is_llm: true
 campaign:
-  scoring: em_match(predicted, ground_truth)
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}
   dataset_split:
     bench: 100
   optimization:

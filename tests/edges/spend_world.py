@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 import httpx
-from factories import LAUNCHED_DATASET, defaulted_config, ledger_records, pipeline_schema, samples, workspace
+from factories import LAUNCHED_DATASET, defaulted_config, fact_root, ledger_records, pipeline_schema, samples, workspace
 from offline_world import Router, Said, completion
 from pydantic import SecretStr
 from rules.spend_values import _CELLS, _OPENED
@@ -134,9 +134,7 @@ def _change_run_limits(
     dispatcher: CommandDispatcher, hop: CycleHop, budget: Budget, *, overshoot: bool | None = None
 ) -> Budget:
     """The ceiling the change armed: the campaign's money and the cycle's own axes."""
-    payload = ChangeRunLimitsPayload(
-        campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, budget=budget, overshoot=overshoot
-    )
+    payload = ChangeRunLimitsPayload(address=hop.address, budget=budget, overshoot=overshoot)
     at = _at(dispatcher.stores, hop)
     dispatched = DispatchedToCycle(dispatcher, CommandCall(payload, command_id="limits", door=Door.HOST), at)
     change_run_limits(dispatched)
@@ -172,7 +170,7 @@ def _line(world: World, forks: int, ran: Shared | None = None) -> list[CycleHop]
         root = asyncio.run(world.campaign(rounds=0, rows=24)).hop
     else:
         root, world = ran.made, world.adopt(ran)
-    asked = ForkCyclePayload(campaign_id=root.campaign_id, cycle_id=root.cycle_id)
+    asked = ForkCyclePayload(address=root.address)
     read = cut_read(world.stores, world.stores.campaigns.campaign_cycle(root), asked)
     # Offshoots: each mint is its whole fork.
     return [root, *(cut_operator_fork(world.stores, asked, read) for _ in range(forks))]
@@ -236,7 +234,7 @@ _HOLD_USD = 600 * 1e-6 + 1500 * 2e-6
 
 def _priced_wire(offline: Router) -> _Provider:
     offline.rates = {"openai/gpt-x": {"input_cost_per_token": 1e-6, "output_cost_per_token": 2e-6}}
-    assert pricing.refresh_rates(force=True).fault is None, "the world's price list was not fetched"
+    assert pricing.refresh_rates(fact_root().home, force=True).fault is None, "the world's price list was not fetched"
     offline.llm.says = provider = _Provider()
     return provider
 

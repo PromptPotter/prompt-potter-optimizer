@@ -206,15 +206,13 @@ def _one_line(path: Path) -> str | None:
 
 
 # What one unit of each fan-out commits: the slope of its check's job peak across widths, Windows CI's
-# commit charge on every platform (Linux's resident set unread). 171 under 3.13, scaled by 1.07
-# (1228/1152) for 3.14, then by 1.25 (1532/1228): Windows CI's offline-run peak at width 4 once each
-# ledger keeps a fold checkpoint (2026-12-10).
+# commit charge on every platform (Linux's resident set unread). It also sizes how many workers start.
 _OFFLINE_RUN_CHILD_MB = 228
 
 
-# The offline run's peak less its children's, Windows CI's: 1,022 MB at width 4, less four slopes; 338
-# under 3.13, scaled as the slope is.
-_OFFLINE_RUN_BASE_MB = 452
+# The offline run's peak less its children's, Windows CI's: 1,819 MB at width 4 (2026-12-18), less four
+# slopes. Its workers keep what their legs held, so each added leg, and the leg order, moves it.
+_OFFLINE_RUN_BASE_MB = 907
 
 
 # Past this, free memory is no reason to widen: the OS kills concurrent processes on low memory.

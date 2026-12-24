@@ -8,33 +8,30 @@ from typing import Any
 import pytest
 from factories import (
     PARENT,
+    arm_fold_of,
     arm_state,
+    evaluator_over,
     measurement,
     measurements,
     pobb_knobs,
     round_result,
-    score_summary,
-    scorer_of,
     sheet,
 )
 
+from promptpotter.application.intelligence.rasch import p_best_shares, responses_of
 from promptpotter.application.optimizer_contract import RaceSnapshot
-from promptpotter.application.optimizers.race import PoBBCheck, PoBBKnobs, bound_stop, field_p_best
+from promptpotter.application.optimizers.race import PoBBCheck, PoBBKnobs
 from promptpotter.application.scoring.classification import DegradationCheck
 from promptpotter.domain.arms import ArmPosition, Cut, Measured
-from promptpotter.domain.crowning_bar import BarSubject, CrowningBar
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.results_health import classify_result
 from promptpotter.domain.scoring import NO_CELLS, NO_RESULT, CellSheet, GradedCell, is_answer_collapsed
 from promptpotter.shared.errors import ErrorCategory
-from promptpotter.shared.statistics import discordant_counts
+from promptpotter.shared.statistics import discordant_counts, e_process_clears
 
 
 def _answered(fitness: list[float], **over: Any) -> list[GradedCell]:
-    return [
-        GradedCell.from_wire({"sample_key": str(i), "ground_truth": "", "predicted": "done", "fitness": f, **over})
-        for i, f in enumerate(fitness)
-    ]
+    return [measurement(i, f, **{"ground_truth": "", "predicted": "done", **over}) for i, f in enumerate(fitness)]
 
 
 # A verifier proves an answer wrong by an unsolved cell, and alike-and-all-solved is NOT collapsed.
@@ -45,13 +42,8 @@ def test_the_collapse_refusal_reads_the_answer_against_the_parents_never_the_lab
         GradedCell.from_wire({**c.wire(), "predicted": "done" if i % 2 else "other"}) for i, c in enumerate(constant)
     )
     labelled = [
-        GradedCell.from_wire(
-            {
-                "sample_key": str(i),
-                "fitness": 1.0 if i % 2 == 0 else 0.0,
-                "predicted": "Uncertain",
-                "ground_truth": "TRUE" if i % 2 == 0 else "FALSE",
-            }
+        measurement(
+            i, 1.0 if i % 2 == 0 else 0.0, predicted="Uncertain", ground_truth="TRUE" if i % 2 == 0 else "FALSE"
         )
         for i in range(6)
     ]
@@ -60,7 +52,13 @@ def test_the_collapse_refusal_reads_the_answer_against_the_parents_never_the_lab
     def spans(said: str, last: str) -> list[GradedCell]:
         """*labelled*, each reply saying *said* (its slot spelled in), graded on the span "Uncertain", the last on *last*."""
         return [
-            GradedCell.from_wire({**c.wire(), "predicted": said.format(i), "span": last if i == 5 else "Uncertain"})
+            GradedCell.from_wire(
+                {
+                    **c.wire(),
+                    "predicted": said.format(i),
+                    "readings": {"fitness": {"span": last if i == 5 else "Uncertain"}},
+                }
+            )
             for i, c in enumerate(labelled)
         ]
 
@@ -81,24 +79,26 @@ def test_the_collapse_refusal_reads_the_answer_against_the_parents_never_the_lab
 
 
 def test_the_fields_p_best_sums_to_one_discriminates_graded_rows_and_reads_no_slot() -> None:
-    """`race.py::field_p_best` and the race's standings a cut and a crown read off it."""
+    """`rasch.py::p_best_shares` and the race's standings a cut and a crown read off it."""
 
     def uncharged(*values: float) -> CellSheet:
         return sheet(measurement(i, v, objective=v) for i, v in enumerate(values))
 
-    cells = [str(i) for i in range(12)]
+    def shares(field: dict[ArmKey, CellSheet]) -> dict[ArmKey, float]:
+        return p_best_shares({key: responses_of(rows) for key, rows in field.items()}, 12)[0]
+
     strong, weak = uncharged(*[0.66] * 12), uncharged(*[0.30] * 12)
     field = {ArmKey("a"): weak, ArmKey("b"): strong, ArmKey("c"): weak}
-    p_best, _, _ = field_p_best(field, cells)
+    p_best = shares(field)
     assert sum(p_best.values()) == pytest.approx(1.0), "the field's shares do not sum to 1"
     assert p_best[ArmKey("b")] > 0.8, f"graded rows failed to discriminate: {p_best}"
-    reordered, _, _ = field_p_best(dict(reversed(field.items())), cells)
+    reordered = shares(dict(reversed(field.items())))
     assert reordered == p_best, "the order the field was walked in moved an arm's p_best"
-    ties, _, _ = field_p_best({ArmKey("a"): weak, ArmKey("c"): weak}, cells)
+    ties = shares({ArmKey("a"): weak, ArmKey("c"): weak})
     assert ties[ArmKey("a")] == pytest.approx(0.5, abs=0.03), "a tie reads as a coin"
 
     # A length-priced composite makes every tie the longer answer's loss: its tie-breaks never pin p_best at a coin.
-    priced = scorer_of("label_match(predicted, ground_truth)", "fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))")
+    priced = evaluator_over(objective="clamp(fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens)))")
 
     def walked(hits: range, tokens: int) -> CellSheet:
         return priced.sheet(
@@ -123,7 +123,7 @@ def test_the_fields_p_best_sums_to_one_discriminates_graded_rows_and_reads_no_sl
     walks["full"] = (arm("full"), 0.7, 8)
     name = {ArmKey(a.individual.id): n for n, (a, _, _) in walks.items()}
     key = {n: k for k, n in name.items()}
-    folds = {key[n]: score_summary(fitness=f, total=8, walked=w) for n, (_, f, w) in walks.items()}
+    folds = {key[n]: arm_fold_of(fitness=f, total=8, walked=w) for n, (_, f, w) in walks.items()}
     arms = [a for a, _, _ in walks.values()] + [arm_state(PARENT)]
     for leading, order in (("won", ["won", "full", "cut"]), (None, ["full", "won", "cut"])):
         pick = None if leading is None else key[leading]
@@ -141,10 +141,10 @@ def _graded(grades: Sequence[float | None], ids: Sequence[int] | None = None) ->
 
 
 def test_equal_arms_read_after_every_block_stop_within_alpha_on_the_bound_and_past_epsilon_on_p_best() -> None:
-    """`race.py::bound_stop` against `PoBBCheck.check`'s ε: why `stops_on` offers the crown's bound. ε bounds one
+    """`statistics.py::e_process_clears` against `PoBBCheck.check`'s ε: why `stops_on` offers the bound. ε bounds one
     look, so over a walk's looks a level arm is cut more often than ε; the e-process bounds the walk."""
     rng, parent, arms, cells, block = random.Random(11), ArmKey("parent"), [ArmKey(f"c{i}") for i in range(3)], 40, 4
-    alpha, bar = 0.15, CrowningBar(statistic="e_process", admission=0.85)
+    alpha = 0.15
 
     def level() -> list[float]:
         return [float(rng.random() < 0.5) for _ in range(cells)]
@@ -153,13 +153,14 @@ def test_equal_arms_read_after_every_block_stop_within_alpha_on_the_bound_and_pa
     for _ in range(rounds := 400):
         adopted, raced = level(), [level() for _ in arms]
         falsely_stopped += any(
-            bound_stop(bar, BarSubject(0.0, *discordant_counts(own[:n], adopted[:n]), n), len(arms)) is not None
+            any(e_process_clears([(won, lost), (lost, won)], 1.0 - alpha, len(arms)))
             for own in raced
             for n in range(block, cells + 1, block)
+            for won, lost in (discordant_counts(own[:n], adopted[:n]),)
         )
     assert falsely_stopped / rounds <= alpha, "equal arms were cut or locked in past alpha on the walk's bound"
 
-    knobs, cut = pobb_knobs(shape="per_candidate"), 0
+    knobs, cut = pobb_knobs(epsilon=0.05, epsilon_floor=0.05), 0
     for _ in range(walks := 6):
         grades = {key: level() for key in (parent, *arms)}
         check, live = PoBBCheck(knobs, n_min=block, ruler=None, parent=parent, admission=None), list(arms)
@@ -235,7 +236,7 @@ def test_a_fatal_row_ends_a_candidate_on_one_sighting_and_an_advisory_never_does
         cell = measurement(0, 0.0, **record)
         read = classify_result(cell.facts)
         assert (read.deprecates, bool(read.fatal_codes)) == (deprecated, fatal), f"{case}: {read}"
-        assert cell.scored and cell.grade.fitness == 0.0, f"{case}: no graded miss"
+        assert cell.scored("fitness") and cell.value("fitness") == 0.0, f"{case}: no graded miss"
 
     degradation = DegradationCheck(threshold=0.4, min_samples=3)
     sig = degradation.check([measurement(0, 1.0), measurement(1, 1.0, **warned("structural"))])

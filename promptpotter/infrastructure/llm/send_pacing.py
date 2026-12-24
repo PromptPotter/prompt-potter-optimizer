@@ -3,7 +3,6 @@ import contextlib
 import logging
 import random
 import re
-import threading
 import time
 import weakref
 from collections import deque
@@ -72,35 +71,10 @@ def drawn_budget() -> SendBudget:
 _UNWAITABLE_SCOPES: frozenset[str] = frozenset({"TPD", "RPD", "TPH", "RPH", "daily", "hourly"})
 
 
-# Locked: the reader runs in FastAPI's threadpool, every writer on the event loop.
-_STALL_WINDOW_S = 60.0
-_stall_events: deque[tuple[float, float]] = deque()
-_stall_lock = threading.Lock()
-
-
-def _prune_stalls(now: float, window_s: float) -> None:
-    cutoff = now - window_s
-    while _stall_events and _stall_events[0][0] < cutoff:
-        _stall_events.popleft()
-
-
-def throttle_stall_seconds(window_s: float = _STALL_WINDOW_S) -> float:
-    """A LAGGING signal: ``jobs/capacity`` may only LOWER a ceiling with it, never raise one."""
-    now = time.monotonic()
-    with _stall_lock:
-        _prune_stalls(now, window_s)
-        return sum(seconds for _, seconds in _stall_events)
-
-
-def report_throttle_stall(seconds: float) -> None:
-    if seconds <= 0:
-        return
-    now = time.monotonic()
-    with _stall_lock:
-        _prune_stalls(now, _STALL_WINDOW_S)
-        _stall_events.append((now, seconds))
-    # Per task: the limiter is process-global, so an attribute would credit a stall to any cycle.
-    if (budget := run_scope().send_budget) is not None:
+def give_back_wait(seconds: float) -> None:
+    """A wait for a slot, the provider or a rate window, given back to the task's `SendBudget`: per task, since the
+    limiter is process-global and an attribute would credit the wait to any cycle."""
+    if seconds > 0 and (budget := run_scope().send_budget) is not None:
         held(budget, SendBudget).give_back(seconds)
 
 
@@ -363,7 +337,7 @@ async def _held(waiting: Coroutine[Any, Any, None], label: str) -> None:
     try:
         await waiting
     finally:
-        report_throttle_stall(loop_now() - started)
+        give_back_wait(loop_now() - started)
 
 
 async def held_wait(total_sec: float, label: str) -> None:

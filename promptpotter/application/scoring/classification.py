@@ -7,7 +7,7 @@ from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.results_health import classify_result, is_deprecated
-from promptpotter.domain.scoring import GradedCell
+from promptpotter.domain.scoring import GradedCell, MeasuredCell
 from promptpotter.domain.validators import BrokenSignal, StopRule, StopSignal
 
 
@@ -70,12 +70,12 @@ class DegradationCheck:
         )
 
     def earliest_stop(
-        self, results: Sequence[GradedCell], upcoming: Sequence[tuple[Sample, GradedCell | None]]
+        self, results: Sequence[GradedCell], upcoming: Sequence[tuple[Sample, MeasuredCell | None]]
     ) -> int | None:
         """The RATE alone — the fatal fast-path fires on one row's content."""
         degraded = sum(1 for r in results if is_deprecated(r.facts))
         for m, (_, row) in enumerate(upcoming, start=len(results) + 1):
-            degraded += row is None or is_deprecated(row.facts)
+            degraded += row is None or is_deprecated(row)
             if m >= self.min_samples and degraded / m >= self.threshold:
                 return m
         return None

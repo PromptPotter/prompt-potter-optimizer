@@ -18,7 +18,6 @@ SETUP_STEP_TITLES: Worded[SetupStep, str] = Worded(
         SetupStep.DATA: "Data",
         SetupStep.SCORING: "Scoring",
         SetupStep.PIPELINE: "Pipeline",
-        SetupStep.HEAD_TO_HEAD: "Head-to-head",
         SetupStep.RUN: "Run bounds",
     }
 )

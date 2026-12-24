@@ -1,11 +1,10 @@
 """The operator-admin read (decisions.md § 0004), never an inbound API route; a ``Stores`` is one tenant's, hence the root."""
 
-import functools
 from typing import NamedTuple
 
 from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.money_admit import Coupon
-from promptpotter.domain.spend import NOTHING_PAID, ZERO_SPEND, Budget, PaidSpend, UserSpend, usd_sum
+from promptpotter.domain.spend import NOTHING_PAID, Budget, PaidSpend, UserSpend, usd_sum
 from promptpotter.infrastructure.identity.accounts import is_host_account
 from promptpotter.infrastructure.llm.wallet import coupon_terms
 from promptpotter.infrastructure.store.account_spend import account_bill
@@ -39,7 +38,7 @@ class InstallSpend(NamedTuple):
 
     @property
     def total(self) -> UserSpend:
-        return functools.reduce(UserSpend.plus, (r.spent.total for r in self.accounts), ZERO_SPEND)
+        return UserSpend.sum(r.spent.total for r in self.accounts)
 
     @property
     def unreadable(self) -> int:

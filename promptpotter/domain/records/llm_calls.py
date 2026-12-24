@@ -7,7 +7,6 @@ from pydantic import BaseModel, Field, GetJsonSchemaHandler, SerializeAsAny, mod
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema
 
-from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.kinds import KindTable
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.spend import TokenAccount
@@ -128,8 +127,6 @@ class LLMCallProgressRecord(CycleRecord):
     round: int | None = None
     elapsed_s: float
     detail: str | None = None
-    # The cycle the waited-on cell runs (`Connector.cell_hop`), in the asking cycle's tree; ``None`` on an ordinary call.
-    inner: CycleHop | None = None
 
 
 class LLMCallRecord(CycleRecord):

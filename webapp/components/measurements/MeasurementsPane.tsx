@@ -127,7 +127,7 @@ export function MeasurementsPane({
   const samples = (body?.samples ?? NO_SAMPLES).filter((it) => !bySample || !shown.hideUnmeasured || it.n_measured > 0);
   const candidates = body?.candidates ?? NO_CANDIDATES;
   const cells = body?.cells ?? NO_CELLS;
-  const unit = body?.fitness_unit ?? null;
+  const unit = body?.unit ?? null;
   const candidateOf = new Map(candidates.map((c) => [c.key, c]));
 
   // A group's header already names what every row under it shares, so its column is not picked.
@@ -340,7 +340,7 @@ export function MeasurementsPane({
             empty="No measured cells here yet."
           />
         )}
-        {by === "matrix" && preset.path === undefined && <SampleTrajectory />}
+        {by === "matrix" && preset.address === undefined && <SampleTrajectory />}
       </div>
     </Pane>
   );

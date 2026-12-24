@@ -12,7 +12,7 @@ export type EvidenceView = "grouped" | "lines" | "merged";
 const VIEW_MARK: Record<Exclude<EvidenceView, "merged">, PlotSeries["mark"]> = { grouped: "bar", lines: "line" };
 
 // A subject's ink, its place in Leader's roster.
-export type InkOf = (subjectKey: string) => string;
+export type InkOf = (key: string) => string;
 
 export const EvidenceCharts = memo(function EvidenceCharts({
   evidence,

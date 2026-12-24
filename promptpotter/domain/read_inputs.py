@@ -6,10 +6,10 @@ from typing import ClassVar
 from pydantic import Field
 
 from promptpotter.domain.cell_rows import HardSampleOrder, HeatmapScope
-from promptpotter.domain.command_payloads import DESCEND_TAIL, CliSpelled, CycleAddressed
+from promptpotter.domain.command_payloads import CYCLE_ADDRESS_CHARS, CliSpelled, CommandAddressed, CycleAddressed
+from promptpotter.domain.cycle_paths import CycleAddress
 from promptpotter.domain.dataset_name import DatasetName
 from promptpotter.domain.export import EXPORT_TIER_INFO, ExportTier
-from promptpotter.domain.head_to_head_plan import HeadToHeadPlan
 from promptpotter.domain.hierarchy import ListingLifecycle
 from promptpotter.domain.scoring import SampleStatus
 
@@ -17,7 +17,47 @@ from promptpotter.domain.scoring import SampleStatus
 MEASURAND = "measurand"
 
 
-class EvidenceInput(CliSpelled):
+class ReadInput(CliSpelled):
+    """A terminal read's input, whose docstring describes the read at every door: its verb's `--help` and its row's."""
+
+
+class BulletinsInput(ReadInput):
+    """What the host posted to every account, newest first, each marked if this account dismissed it."""
+
+
+class TrailInput(ReadInput):
+    """What an account did, oldest first, in UTC: its sign-ins, its consent, every upload, every attempt the server
+    refused and every command, the terminal's own included. Bare, the caller's own account's; with an ``email``, every
+    account on the box that carries it, which only whoever runs the box may ask."""
+
+    cli_spellings: ClassVar[dict[str, str]] = {"email": "email"}
+
+    email: str = Field(default="", description="An account's email address.")
+
+
+class MachineStatusInput(ReadInput):
+    """Machine occupancy: how many campaigns may run here and how many do, and the slots the
+    caller may see."""
+
+
+class CommandInput(CommandAddressed, ReadInput):
+    """One command the caller filed, by its id: where it stands, at the address it was filed
+    on; a launch's by the jobs it launched. Not found for another's."""
+
+
+class ArchiveInventoryInput(ReadInput):
+    """What the measurement archive holds: configurations, answers and bytes by dataset, role and age, with the index
+    rows no answer stands behind, which make every other count an upper bound. What a reclaim is sized against, so it is
+    read before one, which destroys its own evidence. An archive the install owns only whoever runs the box may count."""
+
+    dataset: DatasetName | None = Field(default=None, description="Scope to one dataset (default: every dataset).")
+
+
+class EvidenceInput(ReadInput):
+    """The cross-subject read: the bench side by side, roster, comparability, replicates and
+    decomposition, then a merged interval per subject with every pairwise test under the selected
+    metric."""
+
     cli_spellings: ClassVar[dict[str, str]] = {"dataset": "dataset"}
 
     subject: list[str] = Field(
@@ -29,8 +69,7 @@ class EvidenceInput(CliSpelled):
             "`candidate:<campaign_id>/<cycle_id>/r<round>/<candidate_id>` (one searchpoint, at its round). May span "
             "campaigns and datasets, which the comparability verdict then reports on.\n\n"
             "An L4 inner run is addressed like any other, plus the inner-tree chain it lives "
-            "in: `;in=<campaign>::<cycle>`, root-first and `~`-joined, the same codec as "
-            "`?descend=` because it is the same question. An inner tree is structurally an "
+            "in: `;in=<campaign>::<cycle>`, root-first and `~`-joined, its owner cycle's address. An inner tree is structurally an "
             "ordinary projects tree, so every kind above resolves inside one unchanged.\n\n"
             "A MASK rides the address, `;`-separated, so the record and the "
             "counterfactual can be two channels of one read: `;samples=3,7,11` restricts "
@@ -86,8 +125,8 @@ class EvidenceInput(CliSpelled):
     graded_by: str = Field(
         default="",
         description=(
-            "The subject, in `subject`'s grammar, whose campaign's scorer grades the read; unset, the oldest "
-            "campaign's. A subject another scorer grades is not read: it is named in `unread_subjects` and said why, "
+            "The subject, in `subject`'s grammar, whose campaign's evaluator grades the read; unset, the oldest "
+            "campaign's. A subject another evaluator grades is not read: it is named in `unread_subjects` and said why, "
             "never a refusal of the read."
         ),
     )
@@ -104,10 +143,17 @@ class EvidenceInput(CliSpelled):
     )
 
 
-class HierarchyInput(CliSpelled):
-    cli_spellings: ClassVar[dict[str, str]] = {"descend": "--inside"}
+class HierarchyInput(ReadInput):
+    """Every campaign in one store the caller owns, as hierarchy entries, each with its cycles: the account's, or the
+    inner store of the cycle at ``address``."""
 
-    descend: str | None = Field(default=None, max_length=512, description=DESCEND_TAIL)
+    cli_spellings: ClassVar[dict[str, str]] = {"address": "--inside"}
+
+    address: CycleAddress | None = Field(
+        default=None,
+        max_length=CYCLE_ADDRESS_CHARS,
+        description="The address of the cycle whose L4 inner campaigns are listed; unset, the account's own.",
+    )
     dataset: str | None = Field(default=None, description="Filter to one dataset")
     lifecycle: ListingLifecycle = Field(
         default="active",
@@ -119,7 +165,14 @@ class HierarchyInput(CliSpelled):
     depth: int = Field(default=1, ge=0, le=1, description="0 serves campaigns alone, 1 their cycles")
 
 
-class CycleDashboardInput(CycleAddressed):
+class CycleDashboardInput(CycleAddressed, ReadInput):
+    """Live telemetry for the viewed cycle: the fold of its own ledger chain.
+
+    A cycle with no declared wiring answers ``warming_up``, an absent one is not found; over HTTP
+    it honours ``If-None-Match`` with a 304. ``at`` is an offset in the addressed cycle's own
+    ledger, the moment a hierarchy step's ``facts.offset`` carries: the state as of that line.
+    """
+
     at: int | None = Field(default=None, ge=0, description="A line of the leaf cycle's own ledger")
     series: str | None = Field(
         default=None,
@@ -132,18 +185,22 @@ class CycleDashboardInput(CycleAddressed):
     )
 
 
-class CycleExportInput(CycleAddressed):
+class CycleExportInput(CycleAddressed, ReadInput):
+    """One reading of the cycle, chosen by what its reader does next — the CLI's ``export --tier``.
+
+    ``chat`` and ``report`` are text to paste, ``deploy`` is ``export.json``; ``notebook`` and
+    ``package`` are several files, served as one zip. ``deploy`` and ``package`` are refused as a
+    conflict until the cycle has written ``export.json``.
+    """
+
     cli_spellings: ClassVar[dict[str, str]] = {"tier": "--tier"}
 
     tier: ExportTier = Field(description="; ".join(f"{tier}: {info.label}" for tier, info in EXPORT_TIER_INFO.items()))
 
 
-class HeadToHeadPriceInput(CliSpelled):
-    plan: HeadToHeadPlan = Field(description="The head-to-head plan (`HeadToHeadPlan`).")
-
-
-class DatasetCellsInput(CliSpelled):
-    cli_spellings: ClassVar[dict[str, str]] = {"descend": "--inside"}
+class DatasetCellsInput(ReadInput):
+    """The measurement log; under a filter, ``samples`` and ``candidates`` shrink to the ones
+    holding a kept cell."""
 
     name: DatasetName = Field(min_length=1, description="The dataset name")
     limit: int = Field(default=50, ge=1, le=1000, description="Samples per page.")
@@ -153,18 +210,14 @@ class DatasetCellsInput(CliSpelled):
     scope: HeatmapScope = Field(
         default="dataset",
         description="dataset=cross-campaign, each measurement graded under its own campaign's criterion and "
-        "refused (`log_criteria_differ`) where those differ; campaign=the cycle holding the campaign's line "
-        "(needs campaign_id); cycle=one cycle (needs both ids).",
+        "refused (`log_criteria_differ`) where those differ; campaign=the cycle holding the campaign's line; "
+        "cycle=the one cycle addressed.",
     )
-    campaign_id: str | None = Field(
-        default=None, max_length=128, description="Required when scope is campaign or cycle."
-    )
-    cycle_id: str | None = Field(default=None, max_length=128, description="Required when scope=cycle.")
-    descend: str | None = Field(
+    address: str | None = Field(
         default=None,
-        max_length=512,
-        description=f"{DESCEND_TAIL} Present, every scope is read from the inner tree; needs "
-        "campaign_id + cycle_id (the root hop) to walk from.",
+        max_length=CYCLE_ADDRESS_CHARS,
+        description="The hierarchy address the scope is read at: a cycle's for `cycle`; a campaign's, or that of a "
+        "cycle of it, for `campaign`. Below an L4 inner chain, every scope is read from that inner tree.",
     )
     order: HardSampleOrder | None = Field(
         default=None,

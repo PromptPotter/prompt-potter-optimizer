@@ -55,14 +55,16 @@ def _scripted_lm(sends: list[int], script: list[Exception]) -> Any:
 
 
 def _dspy_cell(program: dspy_module.DspyProgram, max_calls: int, ledger: Path) -> dict[str, Any]:
+    home = fact_root().home
     client = BackendClient(
         dspy_module.CONNECTOR,
         endpoint=None,
         workload=InProcessWorkload(experiment=None, experiment_dir=None, program=program),
         jobs_dir=ledger.parent,
+        home=home,
     )
     config = {"prompt": "Answer.", "model": "openai/gpt-x", "max_calls": max_calls, "max_tokens": 50}
-    pairs = {dspy_module.PROGRAM_NODE: client.connector.priced_as(NodeCall.model_validate(config))}
+    pairs = {dspy_module.PROGRAM_NODE: client.connector.priced_as(NodeCall.model_validate(config), home)}
 
     async def one_cell() -> Any:
         async with CellEnvelope(600.0, attempts=client.connector.cell_attempts, label="q"):
@@ -82,7 +84,7 @@ def _dspy_cell(program: dspy_module.DspyProgram, max_calls: int, ledger: Path) -
 
 def _priced(offline: Router) -> None:
     offline.rates = {"openai/gpt-x": {"input_cost_per_token": 1e-6, "output_cost_per_token": 2e-6}}
-    assert pricing.refresh_rates(force=True).fault is None, "the world's price list was not fetched"
+    assert pricing.refresh_rates(fact_root().home, force=True).fault is None, "the world's price list was not fetched"
 
 
 def _program(lm: Any, calls: int, metric: Any) -> dspy_module.DspyProgram:
@@ -150,7 +152,7 @@ def dspy_billed(net: Router, out: Path) -> dict[str, Any]:
     from promptpotter.connectors import dspy_module  # extras: dspy
 
     complete_registries()
-    fact_root()  # Opened as every process door opens its home, before its first write.
+    home = fact_root().home  # Opened as every process door opens its home, before its first write.
     _priced_wire(net)
     jobs = out / "jobs"
     sends: list[int] = []
@@ -202,9 +204,10 @@ def dspy_billed(net: Router, out: Path) -> dict[str, Any]:
             endpoint=None,
             workload=InProcessWorkload(experiment=None, experiment_dir=None, program=program),
             jobs_dir=jobs,
+            home=home,
         )
         config = {"prompt": "Answer.", "model": "openai/gpt-x", "max_calls": 2, "max_tokens": 50}
-        pairs = {dspy_module.PROGRAM_NODE: client.connector.priced_as(NodeCall.model_validate(config))}
+        pairs = {dspy_module.PROGRAM_NODE: client.connector.priced_as(NodeCall.model_validate(config), home)}
 
         async def one_cell() -> Any:
             async with CellEnvelope(600.0, attempts=client.connector.cell_attempts, label="q"):
@@ -218,8 +221,8 @@ def dspy_billed(net: Router, out: Path) -> dict[str, Any]:
 
         # A real clock: the student runs in a worker thread, which a jumping clock outruns.
         with _billing_on(dspy_ledger, purse):
-            data, spent, unread_sends = asyncio.run(one_cell())
-        rows.append(replace(spent, unread_sends=unread_sends))
+            data, bill, unread_sends = asyncio.run(one_cell())
+        rows.append(replace(bill.row, unread_sends=unread_sends))
         return cast("dict[str, Any]", data)
 
     def lm_bills() -> list[tuple[int, int, float | None, float | None]]:
@@ -257,10 +260,10 @@ def dspy_billed(net: Router, out: Path) -> dict[str, Any]:
             "score": answered[dspy_module.SCORE_KEY],
             "row_input": answered["step_tokens"][dspy_module.PROGRAM_NODE]["input"],
             "bills": lm_bills(),
-            "sent_usd": purse.spent.sent_usd,
+            "sent_usd": purse.count().billed.usd,
             "row_route": [step.model, step.provider],
             "row_usd": step.rate_priced_usd,
-            "replay_usd": replay_arm.spent.sent_usd,
+            "replay_usd": replay_arm.count().billed.usd,
         }
         paid["halted"] = [ended(3)[0], len(sends), len(lm_bills())]
         paid["holes"] = [

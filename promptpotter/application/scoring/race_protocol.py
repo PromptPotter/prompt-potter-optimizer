@@ -96,6 +96,11 @@ class RoundRace(Decider[ArmKey], Protocol):
     to every live walk at once. Its one implementation is the toolkit's (`optimizers/race.py::Test`)."""
 
     @property
+    def races_adopted(self) -> bool:
+        """Whether the adopted pick is in its field, walked beside the arms and never cut."""
+        ...
+
+    @property
     def n_priors(self) -> int: ...
 
     @property

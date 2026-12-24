@@ -2,6 +2,8 @@ import {
   COST_ABSENCE_WORDS,
   READING_STATE_INFO,
   STOP_REASON_INFO,
+  type CampaignAnswer,
+  type CommandPayloads,
   type HeadToHead,
   type HeadToHeadRow,
 } from "@/lib/api/types";
@@ -14,29 +16,70 @@ import {
   sideTone,
 } from "@/lib/format";
 
+import { commands } from "@/lib/api";
 import { readPaired, refusalText } from "@/lib/derivations";
-import { Badge, DataTable, EstimateText, Said, type Column } from "@/components/ui";
+import { useCommand } from "@/lib/hooks/useCommand";
+import { useLaunch } from "@/lib/hooks/useLaunch";
+import { navigate } from "@/lib/state/workspace";
+import { Badge, Button, DataTable, EstimateText, FailureLine, Said, type Column } from "@/components/ui";
 
-export function HeadToHeadVerdict({ h2h, scorerId }: { h2h: HeadToHead; scorerId: string }) {
+type AnswerAct = CampaignAnswer["next_acts"][number];
+
+// Each command as served, its price in the words above it: a press posts its whole payload.
+export function CampaignAnswerSaid({ answer }: { answer: CampaignAnswer }) {
+  const cmd = useCommand<"held-out">("campaign-answer", answer.campaign);
+  const launch = useLaunch<"mint-campaign">("campaign-answer", answer.campaign, (cycle) =>
+    navigate({ cycle }, { resume: true }),
+  );
+  const busy = cmd.pending !== null || launch.sending !== null || launch.waiting;
+  const run = ({ kind, press }: AnswerAct) => {
+    if (kind === "held-out") void cmd.run(kind, () => commands[kind](press as CommandPayloads["held-out"]));
+    if (kind === "mint-campaign")
+      void launch.send(kind, () => commands[kind](press as CommandPayloads["mint-campaign"]));
+  };
+  return (
+    <>
+      {answer.said.split("\n").map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+      <p className="ev-badges">
+        {answer.next_acts.map((act) => (
+          <Button key={JSON.stringify(act.press)} disabled={busy} onClick={() => run(act)}>
+            {actLabel(act)}
+          </Button>
+        ))}
+      </p>
+      <FailureLine failure={cmd.failure ?? launch.failure} />
+    </>
+  );
+}
+
+const actLabel = ({ kind, press }: AnswerAct) =>
+  kind === "mint-campaign"
+    ? `Start ${(press as CommandPayloads["mint-campaign"]).roots?.map((root) => root?.label).join(", ")}`
+    : "Grade on held-out rows";
+
+export function HeadToHeadVerdict({ h2h, evaluatorId }: { h2h: HeadToHead; evaluatorId: string }) {
   const line = h2h.verdict_line;
   return (
     <>
       <Said tone={line.tone} label={line.label} sub={line.sub} />
+      {h2h.answer && <CampaignAnswerSaid answer={h2h.answer} />}
       <p className="ev-badges">
         <span role="group" aria-label="Comparability guard">
           <GuardBadge guard={h2h.guard} />
         </span>
         <span className="l4-dim">
-          graded by <code>{scorerId}</code>
+          graded by <code>{evaluatorId}</code>
         </span>
       </p>
-      {/* A declared arm that minted no campaign, by its key, with the refusal its job ended on. */}
-      {h2h.refused_arms.map((arm) => (
+      {/* A root asked and never minted, by its label, with the refusal its job ended on. */}
+      {h2h.refused_roots.map((root) => (
         <Said
-          key={arm.arm_key}
-          tone={arm.said.tone}
-          label={arm.said.label}
-          sub={`${arm.refusal.code}: ${refusalText(arm.refusal)}`}
+          key={root.label}
+          tone={root.said.tone}
+          label={root.said.label}
+          sub={`${root.refusal.code}: ${refusalText(root.refusal)}`}
         />
       ))}
       {h2h.notes.map((note) => (
@@ -107,10 +150,11 @@ function Spent({ row }: { row: HeadToHeadRow }) {
 }
 
 function Tokens({ row }: { row: HeadToHeadRow }) {
-  if (row.spend === null) return PLACEHOLDER;
-  return Object.entries(row.spend.by_kind).map(([kind, b]) => (
+  if (row.spend_metered === null) return PLACEHOLDER;
+  const said = (tokens: number | null) => (tokens === null ? "?" : fmtCompact(tokens));
+  return Object.entries(row.spend_metered.kinds).map(([kind, k]) => (
     <span key={kind} className="l4-dim">
-      {kind}: {fmtCompact(b.reasoning_tokens)} reasoning · {fmtCompact(b.cache_write_tokens)} cache write{" "}
+      {kind}: {said(k.reasoning_tokens)} reasoning · {said(k.cache_write_tokens)} cache write{" "}
     </span>
   ));
 }
@@ -123,7 +167,7 @@ const ARM_COLUMNS: readonly Column<HeadToHeadRow>[] = [
     wrap: true,
     cell: (r) => (
       <span className="ev-badges">
-        {r.purpose.kind === "compare" ? r.purpose.arm.arm_key : r.optimizer}
+        {r.root_name ?? r.optimizer}
         <GuardBadge guard={r.guard} />
         {r.bench_set === null && <Badge>no headline</Badge>}
         {r.status.stop_reason !== null && STOP_REASON_INFO[r.status.stop_reason].outcome === "failed" && (
@@ -151,9 +195,11 @@ const ARM_COLUMNS: readonly Column<HeadToHeadRow>[] = [
 type ArmContrast = HeadToHead["contrasts"][number];
 type ContrastArm = ArmContrast["a"];
 
+// Two arms of one treatment are apart on their origin alone.
 const armLabel = (arm: ContrastArm) =>
-  `${arm.optimizer}·${arm.treatment_digest.slice(0, 6)} ×${arm.replicates.length}`;
-const contrastId = (c: ArmContrast) => `${c.a.treatment_digest}>${c.b.treatment_digest}`;
+  `${arm.optimizer}·${arm.treatment_digest.slice(0, 6)} on ${arm.origin.slice(0, 6)} ×${arm.replicates.length}`;
+const armId = (arm: ContrastArm) => `${arm.origin}/${arm.treatment_digest}`;
+const contrastId = (c: ArmContrast) => `${armId(c.a)}>${armId(c.b)}`;
 
 const CONTRAST_COLUMNS: readonly Column<ArmContrast>[] = [
   {

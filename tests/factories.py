@@ -18,13 +18,13 @@ from promptpotter.application.inner.tasks import cell_optimizer
 from promptpotter.application.optimizer_manifest import bench_choice, select_optimizer
 from promptpotter.application.optimizers.potter.records import L1Readout, L2Memory, L3Memory, Ladder
 from promptpotter.application.optimizers.race import PoBBKnobs
-from promptpotter.application.scoring.formula.compiler import compile_scorer
+from promptpotter.application.scoring.formula.compiler import compile_evaluator
 from promptpotter.application.scoring.paired import grade_measurands, mean_lift
-from promptpotter.config.paths import enter_home, install_datasets_root
+from promptpotter.config.paths import install_datasets_root
 from promptpotter.config.settings import EnvBlock
 from promptpotter.connectors.protocol import Connector, Endpoint, cell_envelope_of
 from promptpotter.connectors.termnorm import termnorm_wire_adapter
-from promptpotter.domain.archive_row import ArchiveEntry, Grading
+from promptpotter.domain.archive_row import ArchiveEntry
 from promptpotter.domain.arms import (
     ArmPosition,
     ArmState,
@@ -42,9 +42,11 @@ from promptpotter.domain.arms import (
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import BenchCurve, LiveCycleRun, OwnLevel, bench_score
 from promptpotter.domain.campaign_config import CampaignConfig
-from promptpotter.domain.cell_fold import ScoreSummary
+from promptpotter.domain.cell_bindings import CELL_BINDINGS, one_table
 from promptpotter.domain.cycle_result import CycleFinal, WallClock
+from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.failures import NurseOwner, RuntimeFailure, ValidationFailure, ValidationReason
+from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.l4.cells import InnerCell, InnerCells, Seat
 from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
 from promptpotter.domain.optimizer_state import Critique, OptimizerState
@@ -62,13 +64,14 @@ from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.round_health import DegradationHealth
 from promptpotter.domain.ruler import AbilityReading, LevelSeries, RulerScope, RulerStamp, ThetaCaveat, flat_ruler_id
 from promptpotter.domain.run_standing import LiftLevels, RoundClocks
-from promptpotter.domain.scoring import CellSheet, GradedCell, MeasuredCell, Scorer, WalkedCell
+from promptpotter.domain.scoring import CellSheet, GradedCell, GradedParts, MeasuredCell, RoleWord, WalkedCell
 from promptpotter.domain.spend import TokenUsageKind
 from promptpotter.domain.spend_rollup import SpendRollup
 from promptpotter.domain.stop import CycleResult, RunEnd
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.dataset_access import DEFAULTS_FILE
 from promptpotter.infrastructure.store.file_kinds import ledger_line
+from promptpotter.infrastructure.store.io import make_workspace
 from promptpotter.infrastructure.store.measurement_archive import MeasurementArchive
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, build_stores
@@ -106,7 +109,13 @@ def measurement(
     grade = (
         {}
         if fitness is None
-        else {"fitness": fitness, "objective": round(fitness * 0.6, 6) if objective is None else objective}
+        else {
+            "parts": {
+                "fitness": fitness,
+                "objective": round(fitness * 0.6, 6) if objective is None else objective,
+                "hit": float(fitness >= 1),
+            }
+        }
     )
     return GradedCell.from_wire({"sample_key": str(sample_id), **grade, **wire})
 
@@ -116,30 +125,31 @@ def measurements(grades: Sequence[float], sample_ids: Sequence[int] | None = Non
     return [measurement(sid, g, **wire) for sid, g in zip(ids, grades, strict=True)]
 
 
-def sheet(cells: Iterable[GradedCell], scorer_id: str = "test") -> CellSheet:
-    """Each cell under the grade it already carries, by a scorer known by its id alone, which
-    declares what every scorer does (`hit`) on a score; a fact holding its scorer reads
-    `scorer.graded`."""
-    return CellSheet(scorer_id, frozenset({"hit"}), "score", tuple(cells))
+def sheet(cells: Iterable[GradedCell], evaluator_id: str = "test") -> CellSheet:
+    """Each cell under the grade it already carries, read by the default map's facts under *evaluator_id*, each part's
+    closure id spelled under it (`parts_under`); a fact holding its evaluator reads `evaluator.graded`."""
+    parts = {name: p.model_copy(update={"id": f"{evaluator_id}/{name}"}) for name, p in _DEFAULT_FACTS.parts.items()}
+    return CellSheet(_DEFAULT_FACTS.model_copy(update={"id": evaluator_id, "parts": parts}), tuple(cells))
 
 
-def score_summary(
-    *, fitness: float = 0.5, composite_fitness: float | None = None, total: int = 4, walked: int | None = None
-) -> ScoreSummary:
-    return ScoreSummary(
+def parts_under(role: RoleWord, evaluator_id: str = "test") -> dict[str, str]:
+    """The part *role* names on a `sheet` under *evaluator_id*, by its closure id: what a measurand reading it files."""
+    name = _DEFAULT_FACTS.graded_parts.part(role)
+    return {name: f"{evaluator_id}/{name}"}
+
+
+def arm_fold_of(*, fitness: float = 0.5, total: int = 4, walked: int | None = None) -> ArmFold:
+    """An arm's fold under the defaults' map, its composite its fitness."""
+    level = Estimate(value=fitness, ci_lo=None, ci_hi=None, n=total, se=None, unit="rate", form="level")
+    return ArmFold(
+        levels={"fitness": level, "objective": Estimate.unbanded(fitness, n=None, unit="rate")},
+        graded_parts=LABEL_PARTS,
+        criterion_reads=[],
         total=total,
-        fitness=fitness,
-        composite_fitness=fitness if composite_fitness is None else composite_fitness,
-        fitness_unit="rate",
-        fitness_terms=[],
-        deprecated=0,
-        degraded=0,
-        recall_at={},
-        field_accuracy={},
         walked=total if walked is None else walked,
         cached=0,
-        evaluators={},
-        fitness_band=Estimate(value=fitness, ci_lo=None, ci_hi=None, n=total, se=None, unit="rate", form="level"),
+        deprecated=0,
+        degraded=0,
         tokens=None,
     )
 
@@ -238,10 +248,8 @@ def fake_connector(name: str = "fake", **declared: Any) -> Connector:
 
 
 def fact_root() -> Root:
-    """This fact's data root, the suite's one door to it: the home `conftest.py::own_home` set,
-    entered as a process's entry enters its own (`landing.py::entry_root`)."""
-    enter_home((root := Root.from_env()).home)
-    return root
+    """This fact's data root, the suite's one door to it: read off the home `conftest.py::own_home` set."""
+    return Root.from_env()
 
 
 def workspace(identity: IdentityContext | None = None) -> Stores:
@@ -251,17 +259,8 @@ def workspace(identity: IdentityContext | None = None) -> Stores:
     if not (defaults := root.install_datasets_root / DEFAULTS_FILE).exists():
         defaults.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(install_datasets_root() / DEFAULTS_FILE, defaults)
-    return build_stores(default_identity() if identity is None else identity, root=root)
-
-
-def scorer_of(
-    per_sample: str = "label_match(predicted, ground_truth)",
-    per_cell: str | None = None,
-    *,
-    verifier_graded: bool = False,
-    two_valued_terms: frozenset[str] = frozenset(),
-) -> Scorer:
-    return compile_scorer(per_sample, per_cell, verifier_graded=verifier_graded, two_valued_terms=two_valued_terms)
+    make_workspace((stores := build_stores(identity or default_identity(), root=root)).base_dir)
+    return stores
 
 
 LLM_ONLY: NodeChain = [("llm_only", NodeCall(model="X"))]
@@ -278,7 +277,26 @@ def filed_under(
     )
 
 
-LABEL_MATCH = Grading(scoring="label_match(predicted, ground_truth)", judges={})
+LABEL_MATCH = {"fitness": "clamp(label_match(predicted, ground_truth))", "objective": "fitness", "hit": "fitness >= 1"}
+LABEL_PARTS = GradedParts(fitness="fitness", composite="objective", hit="hit")
+
+
+def evaluator_over(*, verifier_graded: bool = False, **texts: str) -> Evaluator:
+    """The defaults' map with *texts* laid over it by part name, compiled as a filed answer's is."""
+    table = one_table(CELL_BINDINGS.values())
+    return compile_evaluator(
+        {**LABEL_MATCH, **texts},
+        LABEL_PARTS,
+        table,
+        verifier_graded=verifier_graded,
+        labels=None,
+        bound_values={},
+        nodes=(),
+        replies=lambda _: None,
+    )
+
+
+_DEFAULT_FACTS = evaluator_over().facts
 
 
 def filed(
@@ -290,7 +308,6 @@ def filed(
     role: MeasurementRole = MeasurementRole.PANEL,
     created_at: str = "",
     output_keys: Mapping[str, tuple[str, ...]] | None = None,
-    grading: Grading = LABEL_MATCH,
 ) -> list[WalkedCell]:
     """Each cell filed as a fresh answer under *under*, as a walk files what it bought."""
     held = list(cells)
@@ -300,7 +317,6 @@ def filed(
         role=role,
         created_at=created_at,
         output_keys={} if output_keys is None else output_keys,
-        grading=grading,
     )
     return [(cell.sample_key, ref, False) for cell, ref in zip(held, refs, strict=True)]
 
@@ -370,12 +386,10 @@ def inner_cells(*optimizers: str, dataset: str | None = None, campaign: Campaign
     on = {name: dataset or f"{name}ds" for name in optimizers}
     laid = campaign or defaulted_config({})
     by_dataset = {
-        on[name]: InnerCell(
-            laid, cell_optimizer(select_optimizer(bench_choice(fact_root(), name), fact_root()), laid.scoring)
-        )
+        on[name]: InnerCell(laid, cell_optimizer(select_optimizer(bench_choice(fact_root(), name), fact_root())))
         for name in optimizers
     }
-    cells = tuple(Seat(kind="seat", id=name, inner_dataset=on[name]) for name in optimizers)
+    cells = tuple(Seat(id=name, inner_dataset=on[name]) for name in optimizers)
     return InnerCells(cells=cells, by_dataset=by_dataset, datasets=on, estimator="e")
 
 
@@ -444,7 +458,7 @@ def election(
         "adopted": RoundArm(round=adopted_round, arm=ArmKey(adopted)),
         "electable": [] if pick is None else [pick],
         "elects_on": "fitness",
-        "crowned_on": None,
+        "crowned_at": None,
         "vs_reference": {} if pick is None else {pick: UnreadPair(state=ReadingState.NOT_HELD)},
     } | overrides
     return Election.closed(**{"not_separated": "counts"} | fields)
@@ -504,7 +518,7 @@ def round_result(
             electable=[],
             vs_reference=vote.vs_reference,
             elects_on=vote.elects_on,
-            crowned_on=None,
+            crowned_at=None,
             not_separated=None,
         )
     # Merged rather than splatted after the literals, so ``overrides`` reaches EVERY field.
@@ -512,7 +526,7 @@ def round_result(
         "round": rnd,
         "arms": keyed,
         "folds": {
-            key: score_summary(total=arm.expected_samples)
+            key: arm_fold_of(total=arm.expected_samples)
             for key, arm in keyed.items()
             if isinstance(arm, Cut | Measured) and arm_end(arm) != "invalid"
         },
@@ -551,10 +565,10 @@ def level_series(
     ``cold`` and ``caveat`` (every level's) are set apart: `theta_caveat` ranks other states above
     a cold scale."""
     stamp = RulerStamp(
-        id=flat_ruler_id("acc") if cold else "warm",
+        id=flat_ruler_id(RulerScope(part="acc", dataset="ds")) if cold else "warm",
         version=1,
         own=None,
-        scope=RulerScope(scorer="acc", dataset="ds"),
+        scope=RulerScope(part="acc", dataset="ds"),
         excluded=(),
     )
 
@@ -590,7 +604,7 @@ def bench_curve(origin: float | None, levels: list[float | None]) -> BenchCurve:
         return BenchCurve(state=state, origin=origin, levels=levels, area=None, rows={})
     read = [level for level in levels if level is not None]
     # Its rows carry LEVELS (each a mean over a pass's cells), never a cell's 0/1.
-    area = mean_lift(grade_measurands(scorer_of())[0], [origin] * 2, [fmean(read)] * 2, pooled=True)
+    area = mean_lift(grade_measurands(evaluator_over())[0], [origin] * 2, [fmean(read)] * 2, pooled=True)
     rows = {key: [origin, *levels] for key in ("a", "b")}
     return BenchCurve(state=ReadingState.READ, origin=origin, levels=levels, area=area, rows=rows)
 
@@ -623,7 +637,7 @@ def cycle_result(
     curve = bench_curve(bench_origin, bench_levels)
     bench = bench_score(
         None,
-        scorer_id="",
+        evaluator_id="",
         usd=None,
         cell_set=None,
         instrument_id=None,
@@ -641,7 +655,7 @@ def cycle_result(
         end=RunEnd(stop_reason),
         final=CycleFinal(
             result_fitness=0.5,
-            fitness_unit="rate",
+            result_unit="rate",
             result_round=len(rounds),
             origin=None
             if origin is None
@@ -655,7 +669,7 @@ def cycle_result(
             result_prompt_fields={},
             wall_clock=WallClock(elapsed_s=None),
             prompt_hashes={},
-            scorer_id="",
+            evaluator_id="",
         ),
         n_rounds_after_origin=len(rounds),
         clocks=RoundClocks(rounds_to_separable=None, rounds_to_improved=None),

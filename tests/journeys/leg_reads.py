@@ -100,6 +100,9 @@ def resumed_otherwise(name: str, home: Path, row: Twin) -> str | None:
     left its bench ungraded; `None` where it held."""
     straight, leg, pause_after, inside, origin_stopped = row
     again, twin = (decided(home / at, after=pause_after) for at in (leg, straight))
+    for doc in (again, twin):
+        # Judged below, beside the bills it moves with.
+        del doc["harness"]["backend_cells"]
     same = (_stopped_once(twin) == _stopped_once(again)) if origin_stopped else twin == again
     traces = {at: BehaviourTrace.read(home / at) for at in (straight, leg)}
     # A cell the press bought and no turn took is no memory of its campaign's, however it ended.
@@ -107,18 +110,23 @@ def resumed_otherwise(name: str, home: Path, row: Twin) -> str | None:
     # A cell the race took before the pause, past its opening draw included (potter's `informative`
     # rows), is never bought again, and each is billed and priced once.
     cells = [(traces[at].decisions["harness"]["backend_cells"], *bought(home / at)) for at in (straight, leg)]
-    # A cell filed as it arrived and banked at the pause is filed once, as its twin files it.
+    # A cell filed as it arrived and banked at the pause is filed once, as its twin files it. One the twin's press
+    # bought and its cut discarded, the resume, replaying up to that cut, need not buy: one cell and one bill
+    # less, its key priced by neither.
     answers = [filed_answers(home / at) for at in (straight, leg)]
+    spared = sorted((answers[0] - answers[1]).keys() - taken(home / straight))
     refiled = sorted(
         f"{key[1][:8]} {answers[0][key]}->{answers[1][key]}"
-        for key in {*answers[0], *answers[1]}
+        for key in {*answers[0], *answers[1]}.difference(spared)
         if answers[0][key] != answers[1][key]
     )
+    sent, billed, priced = cells[0]
+    owed = (sent - len(spared), billed - len(spared), priced)
     # Past the resume's re-entry each cell's walk and draw is filed as often as its twin files it,
     # so each arm counts its own walk's cells and its catch-ups as its twin does.
     lines = [walked_lines(home / at) for at in (straight, leg)]
     redrawn = sorted(f"r{at[0]} {at[1][:8]}" for at in {*lines[0], *lines[1]} if lines[0].get(at) != lines[1].get(at))
-    same = same and cells[0] == cells[1] and not refiled and not asked and not redrawn
+    same = same and owed == cells[1] and not refiled and not asked and not redrawn
     at, stood_inside = stopped_at(home / leg, StopReason.PAUSED)
     # Inside a round past the boundary, whose walk banked; or at the boundary itself.
     landed = stood_inside and at > pause_after if inside else not stood_inside and at == pause_after
@@ -149,6 +157,15 @@ def filed_answers(workspace: Path) -> Counter[tuple[str, str]]:
     """How many answers a leg's archive files per (configuration, sample)."""
     cells = data_root(workspace).glob(f"**/{MEASUREMENTS_DIR}/{ArchiveFile.CELLS.folder}/*")
     return Counter((row["config_key"], row["sample_key"]) for path in cells for row in _jsonl(path))
+
+
+def taken(workspace: Path) -> set[tuple[str, str]]:
+    """Each (configuration, sample) some turn took: every cell a leg's ledger scores."""
+    ledger = leg_ledger(workspace)
+    arms = [(line["arm"], line["state"].get("config_key")) for line in ledger if line["record_type"] == "arm"]
+    ran = {arm: key for arm, key in arms if key}
+    scored = [line for line in ledger if line["record_type"] == "sample_scored"]
+    return {(ran[line["individual_id"]], line["result"]["sample_key"]) for line in scored}
 
 
 def walked_lines(workspace: Path) -> dict[tuple[int, str], Counter[tuple[int, str, str]]]:

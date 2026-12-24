@@ -94,7 +94,7 @@ class RunControl:
 
     @property
     def rung_by(self) -> tuple[Path, ...]:
-        """The log every command it reads is filed on, whose append rings a wait on it."""
+        """The log every command it reads is filed on, whose append wakes a wait on it."""
         return () if self.commands is None else (self.commands.path,)
 
     @property

@@ -130,8 +130,7 @@ class PromptExport(_ProvModel):
     # The deployment estimate: the same prompt on a bench set no optimizer node read.
     bench: BenchScore
     # What the optimization spent finding it, its tokens among it: a reader amortizes it over use. Each bucket's
-    # `unpriced_parts` / `incurred_unpriced_parts` count the parts nothing priced: above 0, or null (not counted),
-    # its bill / incurred figure is a floor.
+    # `unpriced_parts` / `incurred_unpriced_parts` count the parts nothing priced: above 0, its bill / incurred figure is a floor. A reasoning or cache part is null where no call reported one.
     spend: SpendRollup
     # Every candidate the cycle proposed, origin first: the prompts stated once, then deltas.
     lineage: list[LineageEntity]

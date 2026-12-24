@@ -61,6 +61,7 @@ LangGraph, CrewAI, n8n, Dify or plain FastAPI: put it behind these two endpoints
 - 💸 **Stops paying for losers.** A version that cannot win is cut after a handful of examples.
 - 🎯 **Won't let you fool yourself.** Each round says whether its gain is noise; one command grades the winner on held-out examples.
 - 🔍 **Every number opens down to the call.** The exact input, the answer, the expected answer, paid or replayed.
+- 🔭 **Shows up where you already look.** Name Langfuse or MLflow in `TRACE_VIEWERS` and every round, call, cost and score lands there ([how](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/operations/observability.md)).
 - 🌳 **Searches a tree, not a line.** When progress stalls it rewrites its own search plan or backs up to an earlier version.
 - ⚖️ **Runs the others too.** GEPA, CAPO and LEVI run inside it, under one grader and one budget.
 - 🤖 **Runs from Claude Code.** `/potter-run` launches the run, watches it and explains every round.
@@ -168,7 +169,7 @@ GEPA is ahead on reach: it ships inside DSPy's ecosystem. PromptPotter is also a
 | **LangGraph, CrewAI, the OpenAI Agents SDK, Bedrock Agents, n8n, Dify, plain FastAPI** | Two HTTP endpoints on your backend; the knobs your pipeline declares become what is tuned ([backend integration](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/operations/backend-integration.md)) |
 | **DSPy** | `PromptPotterOpt`, in place of MIPROv2 or GEPA ([DSPy guide](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/developer/dspy-optimizer.md)) |
 | **An agent in a sandbox** | Each version runs as a [Harbor](https://github.com/laude-institute/harbor) trial, graded by the task's own checker |
-| **OpenRouter, OpenAI, Anthropic, Groq** | Any of them, for your pipeline and for the optimizer |
+| **OpenRouter, OpenAI, Groq** | Any of them, for your pipeline and for the optimizer; Claude through OpenRouter |
 
 **What you get back:** `export.json`, the winning prompt and settings by field name, with the evidence behind them. We never load, host, route or hot-swap anything in your production path.
 

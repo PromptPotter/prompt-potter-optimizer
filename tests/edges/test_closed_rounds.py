@@ -48,7 +48,7 @@ async def _refused_mid_walk(world: World, after: int = _REFUSED_AFTER) -> tuple[
     """CAPO under the press `:89` presses, on the world's own connector (it cannot cancel), refused for credit
     (a 402) after *after* answers with calls out: the run and the answers filed before it."""
     hop = (await world.campaign("capo", rows=32, step_rounds=0)).hop
-    pressed = SetSampleLookaheadPayload(**hop.model_dump(), cells=4, abreast="all", auto=True)
+    pressed = SetSampleLookaheadPayload(address=hop.address, cells=4, abreast="all", auto=True)
     await CommandDispatcher(world.stores).dispatch(CommandCall(pressed, door=Door.TERMINAL))
     backend, before, answered = world.net.backend, _answers(world.stores), []
 

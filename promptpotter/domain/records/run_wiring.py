@@ -1,12 +1,13 @@
 """What a launch wired and run init resolved: the run's wiring, its locked scoring, its resolved pipeline."""
 
-from typing import Any, ClassVar, Literal
+from typing import Annotated, Any, ClassVar, Literal
 
 from pydantic import Field
 
-from promptpotter.domain.arm_reading import DisplayMetric
+from promptpotter.domain.bench import BenchColumn
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.dashboard_rows import OptimizerLimit
+from promptpotter.domain.evaluator import BoundValue
 from promptpotter.domain.phases import CampaignPhase
 from promptpotter.domain.pipeline_params import NodeCall, OperatorCall
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
@@ -29,25 +30,17 @@ class MovedDefault(FrozenModel):
 
 
 class DefaultsDrift(FrozenModel):
-    """What the run's declaration is a delta over that moved since the launch before, so this launch
-    runs today's value under the same declaration; filed at that launch alone."""
+    """What the run's treatment lays that moved since the launch before, so this launch runs today's
+    value under the same declaration, whose bench defaults it filed; filed at that launch alone."""
 
-    # Each leaf of the bench's defaults (`RunWiringRecord.default_laid`) and of the optimizer's manifest
-    # (`.manifest_laid`) that moved; ``None``: the launch before filed none, so what moved is unknown.
-    bench: list[MovedDefault] | None
-    manifest: list[MovedDefault] | None
+    # Each leaf of the optimizer's manifest (`RunWiringRecord.manifest_laid`) that moved.
+    manifest: list[MovedDefault]
     # Each other part of the treatment that differs, of which no value is filed: a prompt hash, `behaviour`.
     parts: list[str]
 
     def moved(self) -> list[str]:
         """Each leaf that moved, filed → now, and each other part of the treatment that did."""
-        bench = _said(self.bench, "bench defaults unknown (minted before a mint filed them)")
-        manifest = _said(self.manifest, "optimizer manifest unknown (launched before a launch filed it)")
-        return [*bench, *manifest, *self.parts]
-
-
-def _said(leaves: list[MovedDefault] | None, unknown: str) -> list[str]:
-    return [unknown] if leaves is None else [f"{leaf.path}: {leaf.filed!r} → {leaf.now!r}" for leaf in leaves]
+        return [*(f"{leaf.path}: {leaf.filed!r} → {leaf.now!r}" for leaf in self.manifest), *self.parts]
 
 
 class BackendRevision(FrozenModel):
@@ -70,14 +63,25 @@ class BackendRevision(FrozenModel):
         return f"the backend's connector expects revision {self.expected}, and {said}"
 
 
+# What a launch files of its optimizer's manifest is what it RAN (`optimizer_manifest.py::ManifestSelection.manifest_laid`):
+# a row's prose, or its `optimizer` block, a permission, is no leaf, so a menu that moved is no drift.
+_RanLeaf = Annotated[
+    str,
+    Field(
+        pattern=r"^(nodes\.[^.]+\.(type|member|member_data)|knobs|pipelines|name|available_models"
+        r"|initial_population_walks)(\.|$)"
+    ),
+]
+
+
 class RunWiringRecord(CycleRecord):
     """LAST wins, over the whole chain: a fork stands on its parent's until its own lands."""
 
     record_type: Literal["run_wiring"] = "run_wiring"
     round_walk_cells_ceiling: int
     # DISPLAY only: seeds a surface's metric toggle; the selector decides on its own objective.
-    display_metric: DisplayMetric
-    elects_on: DisplayMetric
+    display_metric: BenchColumn
+    elects_on: str
     max_cells_in_flight: int
     measured_unit: MeasuredUnit
     # The optimizer's gateway node: every scoring pass of the run, the origin's included, runs as it.
@@ -86,11 +90,9 @@ class RunWiringRecord(CycleRecord):
     budget: Budget
     optimizer_limits: list[OptimizerLimit]
     # What the launch ran that its declaration did not state: its treatment, and by dotted path the
-    # leaves the bench's defaults laid (`authored.py::default_laid`) and its optimizer's manifest
-    # (`ManifestSelection.manifest_laid`); ``None``: filed before a launch filed them.
+    # leaves of its optimizer's manifest (`ManifestSelection.manifest_laid`).
     treatment: Treatment
-    default_laid: dict[str, Any] | None
-    manifest_laid: dict[str, Any] | None
+    manifest_laid: dict[_RanLeaf, Any]
     # `None`: nothing moved since the launch before (a mint has none).
     defaults_drift: DefaultsDrift | None
     # `None` where the connector checks no revision; a drift is served, never refused (`wiring.py`).
@@ -119,12 +121,12 @@ class BenchOpenFold:
         return self._open
 
 
-class ScoringLockedRecord(CycleRecord):
-    """Appended once, as the origin is scored under dials; a config already locked appends none."""
+class EvaluatorBoundRecord(CycleRecord):
+    """Appended as an evaluator's ``rows=origin`` aggregates first read their rows, keyed by the aggregate's text
+    (`ast.unparse`): a later compile of the line reads these values, never the rows again."""
 
-    record_type: Literal["scoring_locked"] = "scoring_locked"
-    declared: dict[str, str]
-    locked: dict[str, str]
+    record_type: Literal["evaluator_bound"] = "evaluator_bound"
+    values: dict[str, BoundValue]
 
 
 class MintLaid(FrozenModel):

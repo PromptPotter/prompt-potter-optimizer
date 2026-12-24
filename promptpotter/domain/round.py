@@ -1,4 +1,4 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from functools import reduce
 from typing import Any, Literal, Self
 
@@ -7,14 +7,12 @@ from pydantic import ConfigDict, Field, model_validator
 from promptpotter.domain.arm_reading import (
     ArmElection,
     ArmReading,
-    DisplayMetric,
     ScoreboardRankKey,
     ScoreboardRow,
     scoreboard_rank_key,
 )
-from promptpotter.domain.arms import ArmState, Concluded, arm_name, is_leader_eligible
-from promptpotter.domain.cell_fold import ScoreSummary
-from promptpotter.domain.crowning_bar import CrowningStatistic
+from promptpotter.domain.arms import ArmState, Concluded, arm_name, leaves_reading
+from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.optimizer_state import OptimizerState
 from promptpotter.domain.origin_panel import OverlapReading, line_by_individual
 from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadingState, ReadPair, RoundArm, UnreadPair
@@ -29,16 +27,8 @@ from promptpotter.domain.round_ending import (
 )
 from promptpotter.domain.round_health import DegradationHealth, OriginReading
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, WalkedCell
-from promptpotter.domain.strict_model import FrozenModel, filed_dump
-from promptpotter.shared.hashing import stable_hash
+from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.measurement_context import RoleScope
-
-
-def round_document_digest(rr: Round) -> str:
-    """The WHOLE round, never a chosen subset: under-firing goes stale in silence."""
-    rows = rr.held_rows
-    outcome = filed_dump(rr, exclude={"at_offset", "sheets"})
-    return stable_hash([outcome, rows.addresses()])
 
 
 class OptimizerFact(FrozenModel):
@@ -68,15 +58,15 @@ class Election(FrozenModel):
     electable: list[ArmKey]
     # Each arm (`b`) over the individual it was judged against (`a`): the round carries its pairings.
     vs_reference: dict[ArmKey, PairedReading] = Field(default_factory=dict)
-    # `Selector.elects_on`: the column of `RoundView.candidates` the round was WON on.
-    elects_on: DisplayMetric
+    # `Selector.elects_on`: the campaign part, by name, the round was WON on.
+    elects_on: str
     deciding_pair: PairedReading | None = Field(
         default=None, description="The reading the round was decided on; null where none."
     )
     # Set exactly where the round ended ``reelected``.
     reelection: Reelection | None = None
-    crowned_on: CrowningStatistic | None = Field(
-        description="The statistic its selector's bar crowns on (`CrowningBar.statistic`); null where it declares no bar."
+    crowned_at: float | None = Field(
+        description="The confidence its selector's crown reads at; null where the crown reads at none, or it has none."
     )
     stall: StallEffect = Field(description="What `advance` did to the stall clock, under `not_separated_stall`.")
 
@@ -107,7 +97,7 @@ class Election(FrozenModel):
     @property
     def advance(self) -> RoundAdvance:
         """Whether the round advanced the line: its ending, on its `crown`."""
-        return round_advance(self.ending, self.crown, self.crowned_on)
+        return round_advance(self.ending, self.crown, self.crowned_at)
 
     @property
     def selected(self) -> ArmKey | None:
@@ -158,7 +148,7 @@ class Round(FrozenModel):
     # Its proposed arms in slot order, then each reference the round re-read: one key, one state.
     arms: dict[ArmKey, ArmState] = Field(default_factory=dict)
     # Each arm's fold of the cells the round files for it; none for an arm refused before a cell.
-    folds: dict[ArmKey, ScoreSummary]
+    folds: dict[ArmKey, ArmFold]
     # Of each arm's cells, those its lines drew as its race's catch-up (`StandingArm.caught`).
     caught: dict[ArmKey, list[str]]
     election: Election
@@ -204,7 +194,7 @@ class Round(FrozenModel):
         return arm
 
     @property
-    def fold(self) -> ScoreSummary | None:
+    def fold(self) -> ArmFold | None:
         """The headline: the fold of the arm the round ENDED on, never a field of its own."""
         return self.folds.get(self.election.ended_on)
 
@@ -224,7 +214,7 @@ class Round(FrozenModel):
 
     @property
     def candidates_scored(self) -> int:
-        return sum(1 for arm in self.proposed.values() if is_leader_eligible(arm))
+        return sum(1 for arm in self.proposed.values() if leaves_reading(arm))
 
     @property
     def origin(self) -> Concluded:
@@ -236,7 +226,7 @@ class Round(FrozenModel):
 
     @staticmethod
     def read_arm(
-        rnd: int, key: ArmKey, arm: ArmState, *, fold: ScoreSummary | None, caught: int, election: Election | None
+        rnd: int, key: ArmKey, arm: ArmState, *, fold: ArmFold | None, caught: int, election: Election | None
     ) -> ArmReading:
         """THE `ArmReading` of one arm of round *rnd*, closed or in flight: *election* is its
         round's, ``None`` until held."""
@@ -308,6 +298,35 @@ class Round(FrozenModel):
 
     def sheet_of(self, individual_id: str) -> CellSheet:
         return InRunCells([self]).sheet(individual_id)
+
+
+def initial_round(line: Sequence[Round], at: int) -> int:
+    """The last round up to *at* that began with no population (`runner/round.py::_proposed`'s own test): the round
+    before it in *line* closed none, or there is none."""
+    began = at
+    for held in sorted((rd for rd in line if rd.round < at), key=lambda rd: rd.round, reverse=True):
+        if held.optimizer_state is None or not held.optimizer_state.population:
+            return began
+        began = held.round
+    return began
+
+
+def initial_arms(arms: Mapping[ArmKey, ArmState], made_by: Collection[str]) -> list[ArmKey]:
+    """The arms a node of *made_by* (`node_source`s of `initial_population`) made: their first variation's."""
+    return [key for key, arm in arms.items() if arm.individual.lineage.source in made_by]
+
+
+def initial_rows(line: Sequence[Round], at: Round, made_by: Collection[str]) -> tuple[CellSheet, ...]:
+    """`rows=initial` off a line of closed rounds (a replay's): each arm *made_by* made in `initial_round`, as the
+    line holds it; none where that round holds no such arm."""
+    began = initial_round(line, at.round)
+    held = at if began == at.round else next((rd for rd in line if rd.round == began), None)
+    return () if held is None else tuple(held.rows(key) for key in initial_arms(held.arms, made_by))
+
+
+def sealed(rounds: Sequence[Round]) -> tuple[Round, ...]:
+    """Each round less its optimizer state, which a member opens only through its context."""
+    return tuple(rr.model_copy(update={"optimizer_state": None}) for rr in rounds)
 
 
 class InRunCells:

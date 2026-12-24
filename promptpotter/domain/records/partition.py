@@ -14,7 +14,7 @@ class PartitionRecord(CycleRecord):
 
     record_type: Literal["bank_partition"] = "bank_partition"
     dataset_hash: str
-    # `bank.py::Bank.verifier_graded` at the draw: what every reader compiles its scorer under.
+    # `bank.py::Bank.verifier_graded` at the draw: what every reader compiles its evaluator under.
     verifier_graded: bool
     # `protocol.py::Connector.two_valued_observations` of its experiment at the draw.
     two_valued_observations: frozenset[str]
@@ -28,6 +28,7 @@ class PartitionRecord(CycleRecord):
     # The held-out content two campaigns are compared on.
     bench_rows: CellSet
     demo_ids: list[int]
+    validation_ids: list[int]
 
     @classmethod
     def of(
@@ -51,6 +52,7 @@ class PartitionRecord(CycleRecord):
             bench_ids=[s.id for s in partition.bench],
             bench_rows=bench_split((s.key for s in partition.bench), dataset_hash),
             demo_ids=[s.id for s in partition.demo],
+            validation_ids=[s.id for s in partition.validation],
         )
 
     def restored(self, bank: Sequence[Sample]) -> BankPartition:
@@ -60,8 +62,9 @@ class PartitionRecord(CycleRecord):
             search=tuple(bank[i] for i in self.search_ids),
             bench=tuple(bank[i] for i in self.bench_ids),
             demo=tuple(bank[i] for i in self.demo_ids),
+            validation=tuple(bank[i] for i in self.validation_ids),
         )
 
     @cached_property
     def bank_ids(self) -> frozenset[int]:
-        return frozenset([*self.search_ids, *self.bench_ids, *self.demo_ids])
+        return frozenset([*self.search_ids, *self.bench_ids, *self.demo_ids, *self.validation_ids])

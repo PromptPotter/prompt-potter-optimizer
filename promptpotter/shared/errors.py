@@ -46,6 +46,8 @@ class CellUnscoreableError(RuntimeError):
     """``spent``: ``{}`` = already ledgered or never sent; ``None`` = unknown, holds the bound."""
 
     category: ErrorCategory = ErrorCategory.UNSCOREABLE
+    # `FailedSendError.unread_sends`, of the cell this ended.
+    unread_sends: int | None = None
 
     def __init__(self, message: str, *, spent: Mapping[str, Mapping[str, object]] | None) -> None:
         super().__init__(message)
@@ -79,6 +81,8 @@ def cell_failure(
         return CellThrottledError(message, spent=spent)
     if category is ErrorCategory.CONNECTION:
         return CellInfrastructureError(message, spent=spent)
+    if category is ErrorCategory.HALTED:
+        return CellHaltedError(message, spent=spent)
     return CellSendRefusedError(message, category=category, spent=spent)
 
 
@@ -134,28 +138,28 @@ type Served404 = Literal["api_key_not_held", "block_pack_not_found", "bulletin_u
     "provider_unknown", "snippet_not_found", "token_not_found"]
 type Served405 = Literal["method_not_allowed"]
 type Served406 = Literal["not_acceptable"]
-type Served409 = Literal["account_running", "archive_writers", "arm_halt_refused", "arm_off_bench_set", "arm_taken",
+type Served409 = Literal["account_running", "archive_writers", "arm_halt_refused",
     "bank_unreadable", "banked_searchpoint_moved", "block_pack_collision", "block_pack_invalid", "block_pack_repeats",
-    "block_snippet_held", "box_log_unreadable", "campaign_ceiling_held", "campaign_ceiling_unshared", "campaign_exists",
-    "campaign_not_active", "campaign_roster_unreadable", "command_cancelled", "command_id_reused",
+    "block_snippet_held", "box_log_unreadable", "campaign_busy", "campaign_ceiling_held", "campaign_ceiling_unshared", "campaign_exists",
+    "campaign_name_taken", "campaign_not_active", "campaign_roster_unreadable", "command_cancelled", "command_id_reused",
     "command_log_unreadable", "command_rejected", "command_voided", "config_drift", "connector_moved", "cycle_busy",
     "cycle_minted_otherwise", "definition_unread", "diagnostic_refused", "draft_held", "export_unreadable",
-    "file_unreadable", "graded", "head_to_head_busy", "held_elsewhere", "host_undeletable", "idempotency_key_acting",
+    "file_unreadable", "graded", "held_elsewhere", "host_undeletable", "idempotency_key_acting",
     "idempotency_key_reused", "in_flight", "inner", "ledger_unreadable", "log_criteria_differ", "machine_busy",
     "manifest_unreadable", "no_holdout", "no_manifest", "no_selection", "origin_unscored", "pass_stopped", "quota_exceeded",
-    "resolver_not_owed", "resume_diverged", "roster_unpinned", "ruler_unreadable", "run_declined", "run_detached",
+    "resolver_not_owed", "resume_diverged", "root_label_taken", "root_off_bench_set", "roster_unpinned", "ruler_unreadable", "run_declined", "run_detached",
     "run_ending", "run_held", "run_queued", "run_starting", "run_stopping", "selecting", "slug_collision",
     "spawner_ended", "task_uncancellable", "terms_version_stale", "tokens_full", "version_conflict"]
 type Served413 = Literal["too_large"]
 type Served415 = Literal["unsupported_media_type"]
 type Served422 = Literal["administered_by_host", "api_key_malformed", "archive_home_owned_by_install",
-    "arm_bench_unsplit", "arm_unpriced", "budget_unbounded", "budget_unenforceable", "budget_unpriced",
+    "budget_unbounded", "budget_unenforceable", "budget_unpriced",
     "bulletin_posted_by_host", "campaign_config_invalid", "cell_unpriced", "coupling_refused", "dataset_not_found", "dataset_panel_invalid", "dataset_unstartable",
     "extra_missing", "fold_unexpressible", "gold_outside_contract", "host_allowance_exhausted", "host_unsigned", "ingest_failed",
     "inner_cycle_unaddressed", "model_below_reasoning_floor", "model_unlisted", "model_unpriced", "no_api_key",
     "not_on_free_tier", "optimizer_overlay", "optimizer_roster_open", "optimizer_unfit_pipeline", "origin_incomplete",
     "pass_too_large", "payload_invalid", "pipeline_config_invalid", "reasoning_effort_refused",
-    "reclaim_names_no_dataset", "resume_declared", "search_split_below_round", "search_split_holds_no_round",
+    "reclaim_names_no_dataset", "resume_declared", "root_unpriced", "roots_hold_out_none", "search_split_below_round",
     "snippet_unchanged", "source_incomplete", "spend_cap_below_round", "token_scope_unheld", "token_scope_unknown",
     "unknown_provider", "wire_key_unknown"]
 type Served429 = Literal["launch_contended", "rate_limited"]
@@ -169,7 +173,8 @@ type ServedCode = (Served400 | Served401 | Served403 | Served404 | Served405 | S
 #: reads, and a kept refusal is served again as it was. Retiring a code MOVES its literal here from
 #: its served group; none is ever deleted.
 type Retired409 = Literal["job_unreadable", "producer_live", "queue_expired", "queue_withdrawn", "repair_refused"]
-type Retired422 = Literal["arms_unbound", "concurrency_above_machine", "concurrency_set_by_host", "mint_undeclared"]
+type Retired422 = Literal["arms_unbound", "concurrency_above_machine", "concurrency_set_by_host", "mint_undeclared",
+    "search_split_holds_no_round"]
 type RetiredCode = Retired409 | Retired422
 # fmt: on
 #: A FILED code (`domain/refusal.py::Refusal.code`): typed where it is built, and on disk the string
@@ -587,7 +592,7 @@ def validation_reason(exc: ValidationError, *, shown: int) -> str:
 # The one remedy for a file this build cannot read that a reader cannot repair: the landing's, a
 # terminal verb alone (`gate.py`'s refusal-words scans the remedy's sentence).
 _LANDED = (
-    "Landing the data root translates what a step names, and refuses a file this build cannot read.",
+    "Landing the data root names each file this build cannot read, and translates none.",
     (PlainAct(field="land-data"),),
 )
 
@@ -610,7 +615,6 @@ class FileKind(enum.Enum):
         "No reader repairs it: delete it, and a dataset with a source re-fetches it on its next start.",
     )
     EXPORT = _FileRow("export_unreadable", "An export is disposable: re-run the cycle to export it.")
-    # The landing refuses it, named, until a step translates it.
     MANIFEST = _FileRow("manifest_unreadable", *_LANDED)
     BOX_LOG = _FileRow("box_log_unreadable", *_LANDED)
     # A line this build cannot read refuses every reader of its kind.

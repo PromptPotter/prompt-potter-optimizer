@@ -15,7 +15,6 @@ campaign:
     l1_critique: *pin_models
     l2_context: *pin_models
     l3_plan: *pin_models
-    checkin: *pin_models
   optimization:
     # The outer stays `smoke/`'s size: depth is the inner's, which is what this fixture measures.
     budget: {usd: 0.05, rounds: 2}
@@ -46,10 +45,8 @@ panel:
       adaptive_queue: {config: {sp_budget_round: 8, per_round_resubset: false}}
       l1_generate: {config: {n_variants: 3}}
   tasks:
-    - kind: seat
-      id: justlogic-d234/seed-0
+    - id: justlogic-d234/seed-0
       run_seed: 0
-    - kind: seat
-      id: justlogic-d234/seed-1
+    - id: justlogic-d234/seed-1
       held_out: true
       run_seed: 1

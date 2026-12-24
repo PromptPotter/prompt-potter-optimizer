@@ -1,6 +1,5 @@
-import { encodeDescend, pathRoot, type CyclePath } from "../ids";
 import { reached } from "@/lib/read-cache";
-import { API, send, toApiError, versionsSaid } from "./client";
+import { door } from "./client";
 import { mintIdempotencyKey } from "./errors";
 import {
   BROWSER_BODIES,
@@ -20,21 +19,15 @@ export function mintCommandId(): string {
 
 // A command is answered once the reads it moved stand where its write left them: so "applied"
 // renders the served state, and a second press meets a send still in flight, never a second filing.
-async function acked<T>(r: Response): Promise<T> {
-  if (!r.ok) throw await toApiError(r);
-  const body = (await r.json()) as T;
-  const produced = versionsSaid(r);
-  if (produced !== undefined) await reached(produced);
-  return body;
-}
-
 async function post(kind: string, body: BodyInit, headers: Record<string, string> = {}): Promise<unknown> {
-  const r = await send(`${API}/commands/${kind}`, {
+  const { text, stood: produced } = await door.send(`/commands/${kind}`, {
     method: "POST",
     headers: { "Idempotency-Key": mintIdempotencyKey(), ...headers },
     body,
   });
-  return acked(r);
+  const ack: unknown = JSON.parse(text);
+  if (produced !== undefined) await reached(produced);
+  return ack;
 }
 
 type BodyForm = (typeof BROWSER_BODIES)[BrowserKind];
@@ -68,20 +61,6 @@ export const commands = Object.fromEntries(
   Object.entries(BROWSER_BODIES).map(([kind, body]) => [kind, SENDERS[body](kind)]),
   // `Object.fromEntries` forgets which key holds which sender; the generated table fixes both.
 ) as Senders;
-// A command is addressed like a read: the root hop, plus the `descend` tail below it.
-export function cycleAddress(path: CyclePath): {
-  campaign_id: string;
-  cycle_id: string;
-  descend?: string;
-} {
-  const root = pathRoot(path);
-  const descend = encodeDescend(path);
-  return {
-    campaign_id: root.campaignId,
-    cycle_id: root.cycleId,
-    ...(descend ? { descend } : {}),
-  };
-}
 // The fork's start as sent (`CommandSent`): absent inherits the parent, a present value is ABSOLUTE.
 export type CycleStart = NonNullable<CommandPayloads["fork-cycle"]["start"]>;
 // The reconcile dialog's subset: the policy knobs break search comparability, so it sets none.

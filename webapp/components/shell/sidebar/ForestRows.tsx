@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { cx } from "@/lib/cx";
 import { useSelectNode } from "@/lib/hooks/useSelectNode";
 import {
@@ -12,21 +12,23 @@ import {
   tagLabel,
   tagValue,
 } from "@/lib/derivations";
-import { campaignAddressOf, encodeCyclePath, ownerOfAddress, pathOfAddress } from "@/lib/ids";
 import type {
+  CampaignAnswer,
   HierarchyCampaign,
   HierarchyCandidate,
   ListedCampaign,
   HierarchyCycle,
   InnerCampaignOutline,
+  StartedCampaign,
   UnstartedCampaign,
 } from "@/lib/api/types";
 import { useLineageTree } from "@/lib/state/lineage";
 import { useDevice } from "@/lib/state/view-state";
 import { navigate, useCheckin, usePick, useViewed } from "@/lib/state/workspace";
 import { fmtAgo, PLACEHOLDER } from "@/lib/format";
-import { HoverCard, ReadState, Said, Tree, TreeBranch, TreeRow, type TreeNode, type TreeRowAt } from "@/components/ui";
-import { CampaignMenu } from "./CampaignMenu";
+import { Button, Dialog, HoverCard, ReadState, Said, Tree, TreeBranch, TreeRow, type TreeNode, type TreeRowAt } from "@/components/ui";
+import { CampaignAnswerSaid } from "@/components/searchpoint/HeadToHeadVerdict";
+import { AnswerContext, CampaignMenu } from "./CampaignMenu";
 import { CampaignRowLabel, PhaseMark } from "./CampaignRowLabel";
 import { PinToggle } from "./PinToggle";
 import { RowHoverCard } from "./RowHoverCard";
@@ -35,28 +37,73 @@ import { RowHoverCard } from "./RowHoverCard";
 // under its campaign.
 type SidebarNode = TreeNode<SidebarNode> &
   (
+    | { kind: "campaign"; campaign: string; roots: StartedCampaign[] }
     | { kind: "origin"; group: RootGroup }
     | { kind: "unstarted"; campaign: UnstartedCampaign }
-    | { kind: "run"; campaign: HierarchyCampaign }
+    | { kind: "run"; campaign: StartedCampaign }
     | { kind: "inner"; campaign: InnerCampaignOutline }
     | { kind: "cycle"; cycle: HierarchyCycle }
-    | { kind: "candidate"; cand: HierarchyCandidate }
+    | { kind: "candidate"; cand: HierarchyCandidate; cycle: string }
     | { kind: "retired"; group: RetiredGroup }
     | { kind: "never-ran" }
   );
 
-const under = (address: string) => ({ key: address, subject: ownerOfAddress(address) });
+// *top* is the top-level campaign's address, whose view memory every row under it is kept in.
+const under = (address: string, top: string) => ({ key: address, subject: top });
 
 // An open campaign, top-level or inner, reads its own subtree: mounted only while its row is open.
-const subtree = (address: string) => <RunSubtree address={address} />;
+const subtree = (address: string, top: string) => <RunSubtree address={address} top={top} />;
 
 // A campaign's own candidates are the dashboard's candidate window, so the tree stops above them
 // unless the preference asks; a self-optimization campaign opens regardless, since each of its
 // candidates CONTAINS inner runs.
-function listedNode(campaign: ListedCampaign, showCandidates: boolean): SidebarNode {
+// Under it stand the roots it reads in place of, in *beside*.
+function listedNode(campaign: ListedCampaign, showCandidates: boolean, beside: StartedCampaign[] = []): SidebarNode {
   if (campaign.entry_kind === "unstarted") return { kind: "unstarted", campaign, key: campaign.address, subject: null };
-  const opens = showCandidates || hasTag(campaign, "self_optimization");
-  return { kind: "run", campaign, ...under(campaign.address), ...(opens ? { branch: subtree(campaign.address) } : {}) };
+  const own = showCandidates || hasTag(campaign, "self_optimization") ? subtree(campaign.address, campaign.address) : null;
+  const sources = beside
+    .filter((root) => tagValue(root, "superseded") === campaign.address)
+    .map((root) => listedNode(root, showCandidates, beside));
+  const branch =
+    sources.length === 0 ? own : own === null ? sources : (
+      <>
+        <TreeBranch nodes={sources} />
+        {own}
+      </>
+    );
+  return { kind: "run", campaign, ...under(campaign.address, campaign.address), ...(branch === null ? {} : { branch }) };
+}
+
+// Its roots by name; one whose stand-in the filter leaves out stands at the top.
+function campaignNode(campaign: string, roots: StartedCampaign[], showCandidates: boolean): SidebarNode {
+  const listed = new Set(roots.map((root) => root.address));
+  const top = roots.filter((root) => !listed.has(tagValue(root, "superseded") ?? ""));
+  return {
+    kind: "campaign",
+    campaign,
+    roots,
+    key: `campaign:${campaign}`,
+    subject: null,
+    starts: "header",
+    branch: top.map((root) => listedNode(root, showCandidates, roots)),
+  };
+}
+
+// Each campaign and each specification where its first entry is served.
+function forestNodes(entries: ListedCampaign[], showCandidates: boolean): SidebarNode[] {
+  const standing = new Map<string, StartedCampaign[]>();
+  const loose: ListedCampaign[] = [];
+  for (const entry of entries) {
+    const campaign = tagValue(entry, "campaign");
+    if (campaign === null || entry.entry_kind === "unstarted") loose.push(entry);
+    else standing.set(campaign, [...(standing.get(campaign) ?? []), entry]);
+  }
+  const nodes = new Map<string, SidebarNode>();
+  for (const [campaign, roots] of standing)
+    if (roots[0]) nodes.set(roots[0].address, campaignNode(campaign, roots, showCandidates));
+  for (const group of groupByRoot(loose))
+    if (group.campaigns[0]) nodes.set(group.campaigns[0].address, originNode(group, showCandidates));
+  return entries.flatMap((entry) => nodes.get(entry.address) ?? []);
 }
 
 // A header, never a fold: closed, it would hide whole campaigns.
@@ -74,79 +121,92 @@ function originNode(group: RootGroup, showCandidates: boolean): SidebarNode {
 }
 
 // Closed, an inner run draws its outline, with no card of its own; opened, it reads its own address.
-const innerNode = (campaign: InnerCampaignOutline): SidebarNode => ({
+const innerNode = (campaign: InnerCampaignOutline, top: string): SidebarNode => ({
   kind: "inner",
   campaign,
-  ...under(campaign.address),
-  branch: subtree(campaign.address),
+  ...under(campaign.address, top),
+  branch: subtree(campaign.address, top),
 });
 
-function candidateNode(cand: HierarchyCandidate): SidebarNode {
-  const inner = cand.children.map(innerNode);
-  return { kind: "candidate", cand, ...under(cand.address), ...(inner.length > 0 ? { branch: inner } : {}) };
+function candidateNode(cand: HierarchyCandidate, cycle: string, top: string): SidebarNode {
+  const inner = cand.children.map((c) => innerNode(c, top));
+  return { kind: "candidate", cand, cycle, ...under(cand.address, top), ...(inner.length > 0 ? { branch: inner } : {}) };
 }
 
-function cycleNodes(cycle: HierarchyCycle): SidebarNode[] {
+function cycleNodes(cycle: HierarchyCycle, top: string): SidebarNode[] {
+  const candidate = (c: HierarchyCandidate) => candidateNode(c, cycle.address, top);
   const rows = candidatesOf(cycle);
   const unplaced = cycle.children.filter((c): c is InnerCampaignOutline => c.entry_kind === "inner_campaign");
   const { live, retired } = splitRetired(rows);
   return [
     ...(rows.length === 0 ? [{ kind: "never-ran" as const, key: `${cycle.address}/never-ran`, subject: null }] : []),
-    ...live.map(candidateNode),
+    ...live.map(candidate),
     ...retired.map(
       (group): SidebarNode => ({
         kind: "retired",
         group,
-        ...under(`${cycle.address}/retired/${group.branch}`),
-        branch: group.candidates.map(candidateNode),
+        ...under(`${cycle.address}/retired/${group.branch}`, top),
+        branch: group.candidates.map(candidate),
       }),
     ),
-    ...unplaced.map(innerNode),
+    ...unplaced.map((c) => innerNode(c, top)),
   ];
 }
 
 // A campaign of one cycle draws that cycle's rows in its place.
-function campaignNodes(body: HierarchyCampaign): SidebarNode[] {
+function campaignNodes(body: HierarchyCampaign, top: string): SidebarNode[] {
   const [only] = body.children;
-  if (only && body.children.length === 1) return cycleNodes(only);
-  return body.children.map((cycle) => ({ kind: "cycle", cycle, ...under(cycle.address), branch: cycleNodes(cycle) }));
+  if (only && body.children.length === 1) return cycleNodes(only, top);
+  return body.children.map((cycle) => ({ kind: "cycle", cycle, ...under(cycle.address, top), branch: cycleNodes(cycle, top) }));
 }
 
 export function ForestRows({ entries }: { entries: ListedCampaign[] }) {
   const showCandidates = useDevice("treeShowCandidates");
-  const nodes = useMemo(
-    () => groupByRoot(entries).map((group) => originNode(group, showCandidates)),
-    [entries, showCandidates],
+  const nodes = useMemo(() => forestNodes(entries, showCandidates), [entries, showCandidates]);
+  // Held above the rows: an edit moves its root's row, and with it the menu that sent it.
+  const [answer, setAnswer] = useState<CampaignAnswer | null>(null);
+  return (
+    <AnswerContext.Provider value={setAnswer}>
+      <Tree ariaLabel="Campaigns" nodes={nodes} Row={SidebarRow} />
+      <Dialog
+        open={answer !== null}
+        title={answer?.campaign ?? "No campaign"}
+        onClose={() => setAnswer(null)}
+        footer={<Button onClick={() => setAnswer(null)}>Close</Button>}
+      >
+        {answer && <CampaignAnswerSaid answer={answer} />}
+      </Dialog>
+    </AnswerContext.Provider>
   );
-  return <Tree ariaLabel="Campaigns" nodes={nodes} Row={SidebarRow} />;
 }
 
-function RunSubtree({ address }: { address: string }) {
+function RunSubtree({ address, top }: { address: string; top: string }) {
   const tree = useLineageTree(address, true);
   return (
     <ReadState read={tree} subject="its candidates" className="sidebar-tree-empty">
-      {(root) => <CampaignBranch body={root} />}
+      {(root) => <CampaignBranch body={root} top={top} />}
     </ReadState>
   );
 }
 
-function CampaignBranch({ body }: { body: HierarchyCampaign }) {
-  const nodes = useMemo(() => campaignNodes(body), [body]);
+function CampaignBranch({ body, top }: { body: HierarchyCampaign; top: string }) {
+  const nodes = useMemo(() => campaignNodes(body, top), [body, top]);
   return <TreeBranch nodes={nodes} />;
 }
 
-// The WHOLE path, not the leaf cycleId: `cycle_id` is an origin hash two campaigns can share. A
-// candidate picked on the viewed path selects no cycle row.
+// A candidate picked on the viewed cycle selects no cycle row.
 function useIsViewed(cycleAddress: string): boolean {
   const viewed = useViewed();
   const pick = usePick();
-  return viewed != null && encodeCyclePath(viewed.path) === cycleAddress && pick === null;
+  return viewed?.address === cycleAddress && pick === null;
 }
 
 type RowProps<K extends SidebarNode["kind"]> = { node: Extract<SidebarNode, { kind: K }>; row: TreeRowAt };
 
 function SidebarRow({ node, row }: { node: SidebarNode; row: TreeRowAt }) {
   switch (node.kind) {
+    case "campaign":
+      return <CampaignRow node={node} row={row} />;
     case "origin":
       return <OriginRow node={node} row={row} />;
     case "unstarted":
@@ -188,6 +248,20 @@ function Family({
     <TreeRow row={row} press={press} current={current} className={cx("sidebar-tree-family", className)} twistClassName="sidebar-tree-twist">
       {children}
     </TreeRow>
+  );
+}
+
+function CampaignRow({ node, row }: RowProps<"campaign">) {
+  const n = node.roots.length;
+  return (
+    <Family row={row} className="origin-row">
+      <span className="sidebar-tree-item origin-label">
+        <span className="sidebar-tree-name">
+          {node.campaign}
+          <span className="sidebar-tree-kind">{`${n} root${n === 1 ? "" : "s"}`}</span>
+        </span>
+      </span>
+    </Family>
   );
 }
 
@@ -265,7 +339,7 @@ function InnerCampaignRow({ node, row }: RowProps<"inner">) {
   const viewed = useViewed();
   const pick = usePick();
   // The row is its line: any of its cycles viewed, no candidate picked.
-  const selected = viewed != null && pick === null && campaignAddressOf(viewed.path) === campaign.address;
+  const selected = viewed != null && pick === null && viewed.campaign === campaign.address;
   const press = () => navigate({ campaign: campaign.address }, { resume: true });
   return (
     <Family row={row} press={press} current={selected} className={selected && "selected"}>
@@ -300,7 +374,7 @@ function CycleRow({ node, row }: RowProps<"cycle">) {
   const { cycle } = node;
   const selected = useIsViewed(cycle.address);
   const lift = figureOf(cycle, "lift")?.value ?? PLACEHOLDER;
-  const press = () => navigate({ path: pathOfAddress(cycle.address) }, { resume: true });
+  const press = () => navigate({ cycle: cycle.address }, { resume: true });
   return (
     <RowHoverCard card={cycle}>
       <Family row={row} press={press} current={selected} className={selected && "selected"}>
@@ -344,13 +418,13 @@ function RetiredGroupRow({ node, row }: RowProps<"retired">) {
 }
 
 function CandidateRow({ node, row }: RowProps<"candidate">) {
-  const { cand } = node;
+  const { cand, cycle } = node;
   const { isPicked, pick } = useSelectNode({ resume: true });
   const selected = isPicked(cand);
   const retired = tagValue(cand, "superseded") !== null;
   const elected = tagValue(cand, "verdict") === "elected";
   const [headline] = cand.figures;
-  const press = () => pick(cand);
+  const press = () => pick(cand, cycle);
   return (
     <RowHoverCard card={cand}>
       <Family row={row} press={press} current={selected} className={cx(selected && "selected", retired && "retired")}>

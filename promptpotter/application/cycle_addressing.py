@@ -72,12 +72,12 @@ class ActiveSessionResponse(StrictModel):
     """The run to follow (`followed_cycle`), and the line saying whose it is where it is not the
     caller's own (`key` ``exhibit``), or why there is none."""
 
-    hop: CycleHop | None = Field(description="The cycle of the run to follow; null where none is.")
+    address: str | None = Field(description="The address of the cycle to follow; null where none is.")
     said: Said | None = Field(description="Null on the caller's own run.")
 
     @model_validator(mode="after")
     def _names_a_cycle_or_why_none(self) -> Self:
-        if self.hop is None and self.said is None:
+        if self.address is None and self.said is None:
             raise ValueError("a followed cycle names its cycle or says why there is none")
         return self
 
@@ -100,7 +100,7 @@ def followed_cycle(stores: Stores) -> ActiveSessionResponse:
         hop, said = shown, _EXHIBIT
     else:
         hop, said = None, _nothing_followed()
-    return ActiveSessionResponse(hop=hop, said=said)
+    return ActiveSessionResponse(address=None if hop is None else hop.address, said=said)
 
 
 def _nothing_followed() -> Said:

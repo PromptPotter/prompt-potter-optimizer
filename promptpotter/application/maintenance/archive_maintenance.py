@@ -11,7 +11,7 @@ from pydantic import Field, computed_field
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.paths import jobs_dir
 from promptpotter.domain.archive_row import FiledAnswer
-from promptpotter.domain.scoring import UNREAD_PIPELINE_KEYS, PipelineData
+from promptpotter.domain.scoring import COLD_PIPELINE_KEYS, PipelineData
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.layout import inner_trees
 from promptpotter.infrastructure.store.measurement_archive import (
@@ -228,6 +228,7 @@ def _label(named: Mapping[str, list[str]], dataset_hash: str) -> str:
 
 def inventory_measurement_archive(stores: Stores, *, dataset: str | None = None) -> ArchiveInventory:
     """Off the cell files: an evidence read hides what lies outside its task's memory fence."""
+    _refuse_unowned_home(stores)
     archive = stores.archive
     digest = _scope(stores, dataset)
     named: dict[str, list[str]] = {}
@@ -382,7 +383,7 @@ def _compacted(
 
         pipeline = answer.cell.pipeline
         moved: dict[str, Any] = {
-            f: value for f in sorted(UNREAD_PIPELINE_KEYS) if (value := getattr(pipeline, f)) is not None
+            f: value for f in sorted(COLD_PIPELINE_KEYS) if (value := getattr(pipeline, f)) is not None
         }
         if not moved:
             out.append(line)
@@ -404,7 +405,7 @@ def _refuse_unowned_home(stores: Stores) -> None:
     if stores.archive_home.owner == "install" and not stores.identity.host:
         raise OperatorInputError(
             "This archive is the install's, shared by every account: only whoever runs this box "
-            "compacts, restores or purges it.",
+            "counts, compacts, restores or purges it.",
             code="archive_home_owned_by_install",
         )
 

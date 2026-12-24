@@ -4,6 +4,133 @@ All notable changes to this project will be documented in this file.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- **Your runs in Langfuse or MLflow.** Name `langfuse`, `mlflow` or both in `TRACE_VIEWERS`, give each its address and keys (`LANGFUSE_HOST`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`; `MLFLOW_TRACKING_URI`), and install `promptpotter[observability]`: every round arrives as a trace with its candidates, calls, tokens, costs and scores. Off until named, whatever keys are set, out only, the host account's runs alone, and a viewer that is down never fails a run. `promptpotter send-traces` sends finished runs.
+- **An L4 run can vary an optimizer's settings, not only its prompts**: a manifest row lists the settings an outer run may write, and where it lists the values too, an outer run is offered those and any other is refused. Which candidate potter crowns is one of them, with three rules to choose from.
+- **Claude can draw a run's live views in the chat**, where the app shows a server's pages: ask for a run, or for its leader, candidates, spend, heatmap, samples or optimizer. Each call draws a new box, which refreshes while you look at it and only reads.
+- **Start a campaign from a dataset, an earlier campaign or one of its candidates**, with several roots at once, from the browser too.
+- **Join, move, remove or rename a campaign's roots at any time** (`edit-campaign`, which replaces `rename-campaign`), and read a verdict or the one command that would give it.
+- **A scoring formula can hold a list of constants, pass text to any function, and run one generator** of at most 256 items inside `average`, `min` or `max`. New functions `field`, `keys` and `same` read a JSON reply's and gold's fields, and `average` averages numbers; a field the reply lacks, read as a number, leaves the sample unscorable, never a 0.
+- **A dataset split can hold rows back for validation**: `dataset_split.validation` sets aside that many distinct samples beside the bench set and the demo pool, and no optimizer draws from them. Default 0, where nothing changes; a campaign that states only some of the split's keys takes the rest from the defaults.
+- **Validation rows come from the search side only**, so the bench set and demo pool of the same dataset and seed stay as they were. Nothing reads them yet: a campaign that sets the key gives up those search rows, and its partition record names them.
+- **A model's entry in your model catalogue can state the range a sampling setting takes** (`temperature`, `top_p`). Where it does, a value outside it is refused before any call, naming the model and the range: your own settings when you launch, an optimizer's mid-run change by stopping the run (fork before that round to go on), a candidate's at the arms gate. If a range you state is broken by a shipped optimizer's defaults, the server refuses to start and says which; a campaign launched before you stated it refuses its reads until the entry or the campaign's settings change. No shipped model states a range, so nothing changes until you add one.
+
+- **`promptpotter read ADDRESS` answers any read by the address the browser asks it at**, such as `read /machine-status` or `read '/hierarchy?depth=0'`: as its verb prints it where it has one, else as JSON.
+- **`trail` and `archive-inventory` are reads at every door** (the API, a host's tools, an embedded run and the terminal), each answering the caller's own account. A trail by email, the box's notices on a trail, and the inventory of an archive the install owns are for whoever runs the box.
+
+### Changed
+
+- **A read asked again answers "unchanged" at every door's row**, so a page left open re-downloads only what moved.
+- **A page re-asks only what a write moved**, and a launch's reading names the address of the cycle it started.
+- **`compact-archive inventory` is `archive-inventory`**, and `trail --json` names each line's `campaign`, `dataset` and `by`, with `by` blank where the account acted itself.
+- **A comparison's campaigns keep their own names when you relabel them**, and a deleted one's draw is never handed out again.
+- **A comparison says why it is not controlled, and still gives its verdict**: another budget, defaults, optimizer model or an operator's steer is named beside the result instead of silencing it. Only campaigns graded on different terms get no verdict.
+- **A read verb's `--help` says what the API and a host's tool say of that read.**
+- **A campaign's grading is one map of named parts, `evaluator:`.** Each part is a formula over the run's record, and a model call is a function inside it. `graded_parts` names the part behind `fitness`, `composite` and `hit`. A part's id is what its formula says. A dataset of yours that still says `scoring:` refuses the upgrade, named: write its `per_sample` as `fitness` and its `per_cell` as `objective` under `evaluator:`.
+- **The webapp's matcher picker and weight dials are gone**: you edit the evaluator's text, and a weight is a factor in the composite's formula. A lens names a part as `evaluator:<name>=<expression>`.
+- **Where a dataset's answers are a fixed set of labels, `label_match` and `em_match` read the one label a reply commits**: the label alone, or first and closed by `)`, `.` or `:` (`d) Cedar` commits `d`). Such a reply is in form, bold or not; one committing no label is out of form. Banked answers are graded again, never bought again, except a self-optimization run's inner cells.
+- **A part's unit follows the values it can take**: a 0/1 fitness, or a composite equal to one, reads as a rate.
+- **The round's latency, cost and token means are `mean_latency`, `mean_cost` and `mean_tokens`**, and they count an errored cell that was billed.
+- **Per-node recall and cache hits are parts keyed by node**, `node_recall[<node>]` and `cache_hit_rate[<node>]`.
+- **Two campaigns graded by different judge models never share a ruler.**
+- **Self-optimization cells banked before this release are measured again**, because every part's id changed.
+- **A self-optimization dataset lists its inner runs with no `kind:` line.** A self-optimization campaign started before this version does not resume: start a fresh one. A resume whose panel no longer holds a task it drew is refused before anything is sent.
+- **Every built-in optimizer's behaviour key changes once with this release**; no stored self-optimization result is voided by that. From here, renaming a function, constant, table, local or module, or rewording a docstring, leaves the key as it was; an edit to code an unreached branch reads now moves it.
+- **A candidate you write at a self-optimization run's arms gate stops the run if an inner optimizer later refuses it** (its settings changed since you wrote it), and says so, as any problem in your own settings does. It was recorded as a failed candidate before.
+- **A plugin that adds a scoring matcher registers under `promptpotter.functions`** (was `promptpotter.matchers`), and its object is a `Function` whose `call` scores (was a `Matcher` with `score`). A plugin still on the old group no longer loads.
+- **`field`, `keys`, `same` and `average` are reserved function names**: a connector or plugin that reports a key by one of these names is refused until it renames it.
+- **`f(**x)` in a scoring formula is refused.**
+- **Comparing optimizers or origins is one start with several roots** (`new <dataset> --root a --root b:config_overrides.optimizer=capo --into NAME`), the same from the browser, the API, an MCP host and Python; the separate `head-to-head` and `price-head-to-head` commands are gone, and `new ... --preview` prices the roots.
+- **A page shows a change as it is written**, and an idle page asks for nothing.
+- **An upgrade refuses, by name, while a run of the version before still writes the data**: let the run end or pause it, then upgrade.
+- **A campaign keeps the defaults it was declared over**: an edit to `defaults.yaml` moves the campaigns started after it, and a resume runs the settings its campaign started with.
+- **The run-wide temperature setting no longer refuses values above 2 for every model**; a range your catalogue states bounds it.
+- **A dataset's `origin.yaml` must give every starting prompt as text**, on every node it names, including a node the pipeline does not run.
+- **A `dataset.yaml` holds only `pipeline`, `campaign`, `source`, `panel` and `card`**, each a mapping or left out, and a `card` gives both a title and a summary. Leave a section out instead of writing `card: {}` or `pipeline: []`.
+- **No release migrates data any more, and upgrading from v0.9.2 resets run data; accounts are kept** (`promptpotter land-data --reset`, or `update.sh <tag> --reset`). A release starts on what an earlier one wrote where every file of it loads; where run data does not, it refuses to start and names that command.
+- **`promptpotter reset` is gone**: `promptpotter land-data --reset` drops every account's run data and keeps the accounts, and its `--dry-run` counts each kind of file it would drop.
+- **API clients: a cycle's event stream resumes on `since` alone**; a frame names no `landing`, and the read takes none.
+- **A campaign that narrows a node its pipeline does not have is refused at launch**, naming the node; the narrowing was ignored before.
+- **A self-optimization candidate that would draw more rows than its inner dataset's search side holds is refused** before any cell is bought.
+- **A self-optimization run reads what each inner optimizer did**: every round, each edit and refusal, each rebase, and a closing count, where it read the inner critic's remarks about the task before.
+- **A connector declares every key its cells bind in one table**: reported keys, pipeline fields and judge names share it, so a draft that names a judge the same as one of the connector's keys is refused (422), naming the clash.
+- **An LLM judge is a model call inside an evaluator part**, so the `judges:` block is gone. Adding or changing a grader reads the stored answers again and buys only the grader's own calls.
+- **API clients: every cycle route and every cycle command's body takes `address`**, the cycle's hierarchy address; `campaign_id`, `cycle_id` and `?descend=` are gone.
+- **The host door lists no resources; every value is read by its tool.** `promptpotter mcp` and the API's MCP door no longer serve campaigns and cycles as `promptpotter://hierarchy/` resources; a host reads a subtree with its tool.
+- **An optimizer's selector elects on a part of your evaluator, by name**: `elects_on` is a knob of CAPO's `population`, GEPA's `pareto` and LEVI's `map_elites`, shipped as `fitness`, `objective` and `objective`.
+- **For an outside optimizer's author: `Selector.elects_on(selected, graded)` returns the name of a part**, a method given the campaign's `graded_parts`, where it was a `"fitness"` or `"composite"` constant.
+- **CAPO's race and GEPA's gate read texts of your evaluator** (`beaten_on`, `stages`), so CAPO's `bar`, `thresholds` and `length_penalty` are gone.
+- **Potter's crown is a text of your evaluator.** `crown: paired_point` is now `lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness, over=adopted)`, `sign_test` is `sign_test(fitness, over=rivals)` and `e_process` is `e_process(fitness, over=rivals)`; you can write your own.
+- **Potter names the part it elects on**: `elects_on`, shipped as `fitness`. A potter campaign that grades fitness or its composite under another part's name states its texts over that part, and one that does not is refused with the lines to change.
+- **`pool_parent` needs a crown that reads `e_process`** and is refused beside any other.
+- **The race's two stops are texts of your evaluator**: `cuts_on`, shipped as `p_best(objective, over=entrants)`, and `bound_on`, shipped as `e_process(fitness, over=racing)`. `stops_on` still picks between them.
+- **An all-right prompt whose composite charges for length is no longer marked as having no θ**; its note follows what the composite can tell apart.
+- **A round files the admission it crowned at** (`crowned_at`) where it filed the statistic's name (`crowned_on`).
+- **A proposed prompt edit is no longer dropped because the reason it quoted could not be found**: the run measures it, and the round reports where the quote was found.
+- **LEVI's descriptors are texts of your evaluator**, shipped as `average(target_prompt_chars)` and `objective`.
+- **The webapp marks the column whose part the round elected on**, and none where no column holds it.
+- **A grade's unit and band follow the values its formula can take**: a 0/1 grade reads as a rate with a hit rate's band even when the formula turns it around (`1 - label_match(...)`), and a rank grade (`rr`, `list_rr`) reads as a score.
+- **The head-to-head's token column shows `?`** where a model never reported reasoning or cache tokens, instead of 0.
+- **A dollar spend cap now stops a run with a clear reason** when some of what it has counted has no known dollar figure, instead of counting that part as free.
+- **When a dataset is graded field by field, Potter now sees which fields a wrong answer missed.**
+- **Potter's `earlier_runs` is now `transcript_rounds`, a count of rounds** (`0` as shipped, `unbounded` for all), and `transcript_chars: unbounded` shows a failing row whole.
+- **A dataset with a fixed set of labels asks for a label**; its prompts no longer show the example of a text span.
+- **In a self-optimization run, each seat is now graded as its own dataset is.** A panel that names an `evaluator` or `graded_parts` for its seats is refused, naming the line.
+- **Potter races its candidates in step**: every one answers the same samples before any is cut, the prompt they must beat races beside them, and one is dropped below a 2% chance of being the best (was 5%). On banked rounds the best candidate was wrongly cut about a tenth as often for the same number of samples. The earlier order stays available as `pobb`'s `shape: per_round`, `dispatch: rolling`, and `epsilon`.
+- **Earlier CAPO, GEPA and Potter results in a self-optimization panel are measured again**, because the race's code changed.
+- **Runs scoring many samples at once spend less time on bookkeeping between answers.**
+- **Potter now sees which kinds of answer a prompt gets right, not only its mistakes**: where a dataset has a fixed set of labels, it reads one line per label for the current prompt, and which labels each tried candidate won and lost.
+- **Potter remembers how a candidate lost**: on how many samples it was read and how many of its replies were out of form. An idea is refused as a repeat only if it lost on replies that could be read.
+- **Potter reads each failing sample whole**, as many as fit, instead of up to 20 cut near 100 characters.
+
+### Fixed
+
+- **A candidate CAPO's Potter-race variant (`capo-pobb`) stopped early no longer leads a round**: it was ranked on its few samples beside candidates that answered them all.
+- **A candidate stopped early no longer leads a round**: potter neither crowns it nor moves on to it, so a lift read on a few samples never beats a sibling's on the whole draw. A fork is refused where only such candidates remain, and says so.
+- **The optimizer's prompt now shows every field it may edit**, an empty one included.
+- **Potter and GEPA are now told the reply form your model is asked for**, marked as fixed. They could not see it, so many of their candidates asked for a form of their own and lost on it.
+- **After a fork or a rewind, Potter still knows the candidates it already paid for** on the branch it left, and no longer proposes them as new.
+- **Potter's critique is no longer cut mid-sentence**: it is asked for a length in words that fits.
+- **A rewound or forked potter campaign tests on samples its line has not read yet**, the replaced rounds' included, while the dataset has any.
+- **Resuming, or replaying with `ab`, after an upgrade that revised a scoring function no longer reads a crowned round as held.**
+- **`new --config FILE` refuses a file with no `campaign` section**, naming it; it ran on the defaults and said nothing.
+- **A server that stays up no longer keeps every ledger and answer it has read.**
+- **The spend an optimizer is shown now matches what its cap has counted.**
+- **In a self-optimization run, a seat's token count no longer depends on which seat asked first**, its reasoning tokens included.
+- **A self-optimization seat decides on its own answers alone**, so the same run on a used machine and a fresh one starts each round from the same lines.
+- **A campaign's share of a spend cap counts a call that came back without a price at that call's limit**, as the cap does, and so does the amount set aside for held-out passes.
+- **A run whose scoring stopped on two failed samples no longer crashes** with "scoring phase stalled" when later answers were already back.
+- **A Harbor task that fails on a retry now reports what every attempt cost**, not only the last.
+- **A provider reply that states a negative or impossible cost now counts as unreported everywhere**, like any send whose bill never came back, and never as a negative cost.
+- **A run no longer stops when one answer came back without a token count**; that answer is left out of the measures that need it.
+- **A run capped while a call with no cost limit is still out now stops (`no_rate`) at its next call** instead of sending past a count it cannot read; resume it once that call has ended.
+- **A resumed self-optimization run now measures its new candidates on the same footing as its origin.**
+- **A dataset with more than 40 fixed labels is now asked for a label too.**
+- **A cell that fails after a dropped request now records how many of its sends went unbilled.**
+- **Replaying a cell that searched the web now counts the search's cost against a dollar cap.** A search that reports an impossible cost counts as unreported. A backend that bills a web search on a pipeline that declares none now stops the run, naming the breach; the cost is still booked.
+- **Replaying a cached answer now counts each attempt at its own price or its own limit**, instead of treating the whole answer as unpriced when one attempt was. Cached optimizer answers that had an unpriced attempt, or that stated no cost, are cleared once and asked again when next needed; cached judge answers are all kept.
+- **In a self-optimization run, an inner campaign no longer sees or inherits** what was left of the outer run's budget when it started. The outer cap still bounds every call.
+- **A spend total no longer changes in its last digits** depending on whether the run was read fresh or from a saved checkpoint.
+- **A campaign paused inside a round resumes after an upgrade instead of forking**, and an export names the optimizer that ran the round its prompt was measured in.
+- **A self-optimization seat runs the same whether its outer run optimizes or compares.**
+- **Machine status shows one ceiling**: a throttled scoring pass, check-in or exiting run no longer holds a launch back; each sender still slows its own sends.
+- **A run that ends without closing a round reads its held-out bench for its origin**, so campaigns run at zero rounds can be compared.
+- **A parity check shows which optimizer call wrote an arm** and names a moved dataset, instrument or arm configuration, and a stuck leg fails by name instead of hanging the gate.
+- **A self-optimization candidate an inner optimizer refuses while reading its settings** is recorded as that candidate's failure and names the inner task it was set up for.
+- **A self-optimization cell still waiting for its turn to send** no longer names a previous inner run in its progress.
+- **A check of a data root** (the upgrade's dry run, or a tool handed a data root) reads that root's own model catalogue and price lists, never those of the one its process started in.
+- **An origin scored under dials shows its locked level from its first line**, instead of a level that changed once its scoring locked.
+- **A candidate's setting of the wrong type refuses that candidate** instead of ending the run, and a setting its node does not offer is refused once, before it is applied.
+- **Crossover trades only settings a search may move**: a model's route no longer passes to a candidate on another model.
+- **Two runs on the same dataset no longer stall each other** on Linux, where each could wait for an example the other was measuring and never be handed it.
+- **A run waiting on another wakes at once**, whichever service or user the other runs as, and every run waiting on one that died gets its turn.
+- **A request still running when its account is deleted is refused** and leaves nothing behind.
+- **A queued launch starts as soon as a refused deploy ends.**
+- **A killed run is recorded as ended when it dies**, so the next run in line or in a head-to-head starts then, not at the next 15-minute check.
+
 ## [0.9.2] — 2026-12-18
 
 > **0.9.1 → 0.9.2.** Mostly cleanup: code debt was worked down so each fact is computed in one place and worded once by the server, and the webapp loads what a page shows, so it opens faster. New on top: scorers are registered members a plugin can add, NeMo Gym environments run as panels, a launch past its account's run limit waits in line instead of being refused, every winner is measured on the whole origin panel, and a box deploy builds the new release beside the running one. Upgrading resets run data; accounts, money and datasets are kept. Needs Python 3.14. 144 commits since `v0.9.1`; the commits carry the detail.

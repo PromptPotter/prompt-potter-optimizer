@@ -226,7 +226,7 @@ function KnobGroups({
   );
 }
 
-// `declared` is what "Changed from" and Reset name: the manifest's here, the setup's on a head-to-head arm.
+// `declared` is what "Changed from" and Reset name: the manifest's here, the setup's on a root of a start.
 export function KnobItem({
   node,
   knob: k,

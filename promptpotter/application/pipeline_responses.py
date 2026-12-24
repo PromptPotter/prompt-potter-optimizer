@@ -28,13 +28,12 @@ from promptpotter.application.pipeline_resolve import (
     resolved_output_schemas,
     source_served,
 )
-from promptpotter.application.scoring.formula.compiler import split_scoring_block
 from promptpotter.config.paths import optimizers_root
 from promptpotter.domain.arms import Concluded
 from promptpotter.domain.bench import partition_bank
 from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignRunsWith, RunsWithParam, VendorModels
 from promptpotter.domain.campaign_config import CampaignConfig, Estimand, is_node_knob
-from promptpotter.domain.cell_terms import CellTerm
+from promptpotter.domain.cell_bindings import CellBinding
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
 from promptpotter.domain.command_payloads import ForkCyclePayload
 from promptpotter.domain.cycle_paths import CycleHop, Subject
@@ -160,7 +159,9 @@ class CampaignPipelineResponse(PipelineGraph):
     model_capabilities: CapabilityMenu = Field(description="By each node's provider and model here")
     nests: list[NestedPipelineRef] = Field(description="The inner pipelines this chain nests")
     is_single_node: bool
-    cell_terms: list[CellTerm] = Field(description="The per-cell terms its connector adds")
+    cell_bindings: list[CellBinding] = Field(
+        description="The bindings its connector adds to every cell, reported keys included"
+    )
 
 
 class SteerOutsideInfo(NamedTuple):
@@ -173,9 +174,9 @@ STEER_OUTSIDE_INFO: Worded[SteerOutside, SteerOutsideInfo] = Worded(
     {
         "babysat": SteerOutsideInfo(
             "This steer leaves what the campaign permits, so the branch is marked babysat.",
-            "Steering to it marks this branch — and every round after it — operator-babysat: it pairs in "
-            "no head-to-head, and no difficulty ruler is fitted on its cells. Its cells still replay "
-            "wherever the same configuration is measured. Pick a permitted model to keep a clean branch.",
+            "Steering to it marks this branch — and every round after it — operator-babysat: a "
+            "head-to-head reads it as not controlled, and no difficulty ruler is fitted on its cells. "
+            "Its cells replay wherever the same configuration is measured. Pick a permitted model to keep it clean.",
             "warn",
         ),
         "refused": SteerOutsideInfo(
@@ -318,7 +319,7 @@ def optimizer_setup(
     schema = selected.schema
     laid: dict[tuple[str, ...], ParamLayer] = {(p[2], p[4]): layer for p, layer in stamps.items() if is_node_knob(p)}
     # An optimizer node's config is no steer: nothing binds its rows.
-    menu = resolve_schema_menu(schema)
+    menu = resolve_schema_menu(selected.root.home, schema)
     rows = schema.node_config_schema(selected.steered_axes, steer_bound=False, laid=Folded(stamps=laid))
     initializers = {initializer.name for initializer in selected.plan.initializers}
     return OptimizerSetup.of(
@@ -413,7 +414,9 @@ def _admitted_menu(res: Resolution, *, free: bool) -> list[str]:
     providers = {n.provider for n in res.chain.declared_nodes if n.provider}
     if not providers or res.cycle.config.optimization.budget.usd is None:
         return models
-    return [model for model in models if any(remembered_priced(model, p) is not False for p in providers)]
+    return [
+        model for model in models if any(remembered_priced(res.root.home, model, p) is not False for p in providers)
+    ]
 
 
 def _response(
@@ -427,7 +430,7 @@ def _response(
     mint: MintFacts | None,
 ) -> CampaignPipelineResponse:
     filtered, connector = res.schema, res.connector
-    menu = resolve_schema_menu(res.chain)
+    menu = resolve_schema_menu(stores.root.home, res.chain)
     return CampaignPipelineResponse.of(
         filtered,
         node_rows(stores, res, steer_bound=steer_bound),
@@ -437,7 +440,7 @@ def _response(
         dataset_name=dataset_name,
         connector=connector.name,
         self_optimization=connector.self_optimization,
-        cell_terms=list(connector.cell_terms),
+        cell_bindings=list(connector.cell_bindings),
         optimizer=res.cycle.config.optimization.optimizer,
         optimizer_setup=optimizer_setup(res.optimizer, mint, filtered, res.stamps),
         params=res.params.dump(),
@@ -479,17 +482,18 @@ def resolve_pipeline_for_campaign(stores: Stores, campaign: Campaign, *, at: Sub
 
 
 def pipeline_subject(at: str, campaign_id: str) -> Subject:
+    campaign = Subject.parse_address(campaign_id)
     if not at:
-        return Subject(campaign_id)
+        return campaign
     spec = Subject.parse(at)
     if spec.lens or spec.samples:
         raise BadRequestError(
             f"Subject {at!r} carries a scoring mask, and a mask cannot change what config a "
             "point RAN. Drop `lens=` / `samples=` — this read is configuration, not scoring."
         )
-    if spec.campaign_id != campaign_id:
+    if (held := Subject(spec.campaign_id, inside=spec.inside)) != campaign:
         raise BadRequestError(
-            f"Subject {at!r} addresses campaign {spec.campaign_id!r} but the path names "
+            f"Subject {at!r} addresses campaign {held.address!r} but the path names "
             f"{campaign_id!r} — one request, one subject."
         )
     return spec
@@ -499,7 +503,7 @@ def resolve_pipeline_at(stores: Stores, campaign_id: str, at: str) -> CampaignPi
     spec = pipeline_subject(at, campaign_id)
     # An inner searchpoint lives in the inner tree `;in=` names; the tenant tree answers for the OUTER.
     leaf = inner_tree(stores, spec.inside)
-    return resolve_pipeline_for_campaign(leaf, leaf.campaigns.campaign(campaign_id), at=spec)
+    return resolve_pipeline_for_campaign(leaf, leaf.campaigns.campaign(spec.campaign_id), at=spec)
 
 
 def campaign_config_map(stores: Stores, campaign_id: str) -> ConfigMapResponse:
@@ -518,7 +522,7 @@ async def resolve_pipeline_for_dataset(
     return DatasetPipelineResponse.of(
         res.schema,
         res.schema.node_config_schema(steer_bound=False, laid=Folded()),
-        resolve_schema_menu(res.schema),
+        resolve_schema_menu(stores.root.home, res.schema),
         connector=source.connector.name,
         nests=[await _nested(stores, ref, above | {dataset_name}) for ref in _nests(res.declared)],
     )
@@ -563,7 +567,8 @@ def campaign_runs_with(stores: Stores, campaign: Campaign) -> Unread[CampaignRun
         except ROOT_UNRESOLVED as exc:
             return Unread(None, str(exc))
 
-    held = derived(("runs_with", stores.campaigns.cycle_dir(campaign.root_hop)), sig=key, compute=resolved)
+    ledger = stores.campaigns.ledger(campaign.root_hop)
+    held = derived(("runs_with", ledger), of=[ledger], sig=key, compute=resolved)
     assert held is not None, "a keyed derivation always answers"
     return held
 
@@ -704,12 +709,9 @@ def config_map(res: Resolution) -> ConfigMapResponse:
 
 
 def line_config(stores: Stores, at: CampaignCycle) -> Unread[CampaignConfig]:
-    """Compiles no scorer: a formula's own refusal is the bench's, the one reading that grades. A
-    config naming no formula grades nothing, so it is ``None`` with nothing unread."""
+    """Compiles no evaluator: a part's own refusal is the bench's, the one reading that grades."""
     try:
         config = cycle_config(stores, at).config
-        if not split_scoring_block(config.scoring, judge_instrument=None).per_sample:
-            return Unread(None, None)
     except ROOT_UNRESOLVED as exc:
         return Unread(None, str(exc))
     return Unread(config, None)

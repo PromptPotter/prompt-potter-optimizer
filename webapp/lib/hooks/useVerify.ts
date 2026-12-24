@@ -1,6 +1,5 @@
 import { useMemo } from "react";
 import type { MeasuredUnit, VerificationMark, VerifyReading } from "@/lib/api/types";
-import type { CyclePath } from "@/lib/ids";
 import { useDashboard } from "@/lib/state/poll";
 
 interface VerifyState {
@@ -11,10 +10,10 @@ interface VerifyState {
 }
 
 export function useVerify(
-  path: CyclePath | null,
+  address: string | null,
   // Set only while a pass is awaited: nothing else moves another cycle's dashboard read.
 ): VerifyState {
-  const { dash } = useDashboard(path);
+  const { dash } = useDashboard(address);
   const rounds = dash?.rounds;
   const line = dash?.line;
   const unit = dash?.measured_unit ?? null;

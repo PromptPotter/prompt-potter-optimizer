@@ -2,11 +2,10 @@ import { useState } from "react";
 import { Badge, DataTable, EstimateText, FailureLine, type Column } from "@/components/ui";
 import { measured } from "@/components/measurements/columns";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
-import { DISPLAY_METRIC_INFO, type ServedArm } from "@/lib/api/types";
+import { BENCH_COLUMN_INFO, type ServedArm } from "@/lib/api/types";
 import { fmtSigned, PLACEHOLDER } from "@/lib/format";
 import { failureOf, readyData } from "@/lib/hooks/useRead";
 import { useRound } from "@/lib/hooks/useRound";
-import type { CyclePath } from "@/lib/ids";
 
 // A round FILE is the checkout of a served round: it renders that round, and the file only as raw text.
 const SCOREBOARD: readonly Column<ServedArm>[] = [
@@ -18,7 +17,7 @@ const SCOREBOARD: readonly Column<ServedArm>[] = [
   measured("fitness", ({ reading: s }: ServedArm) => ({ estimate: s.own?.fitness })),
   {
     id: "composite",
-    label: DISPLAY_METRIC_INFO.composite.label,
+    label: BENCH_COLUMN_INFO.composite.label,
     width: "6rem",
     cell: ({ reading: s }) => <EstimateText estimate={s.own?.composite} />,
   },
@@ -33,16 +32,16 @@ const SCOREBOARD: readonly Column<ServedArm>[] = [
 ];
 
 export function RoundFileView({
-  path,
+  address,
   round,
   raw,
 }: {
-  path: CyclePath;
+  address: string;
   round: number;
   raw: string;
 }) {
   const [showRaw, setShowRaw] = useState(false);
-  const { read } = useRound(path, round);
+  const { read } = useRound(address, round);
   const doc = readyData(read);
   const failure = failureOf(read);
   const headline = doc?.headline ?? null;
@@ -60,7 +59,7 @@ export function RoundFileView({
                 fitness <EstimateText estimate={own.fitness} />
               </span>
 
-              {Object.entries(headline.fitness_terms).map(([name, value]) => (
+              {Object.entries(headline.criterion_reads).map(([name, value]) => (
                 <span key={name}>
                   {name} {fmtSigned(value, 3)}
                 </span>
@@ -103,7 +102,7 @@ export function RoundFileView({
 
       {headline && (
         <MeasurementsPane
-          preset={{ path, round, scope: "cycle", candidateId: headline.arm.key, groupBy: "none" }}
+          preset={{ address, round, scope: "cycle", candidateId: headline.arm.key, groupBy: "none" }}
         />
       )}
 

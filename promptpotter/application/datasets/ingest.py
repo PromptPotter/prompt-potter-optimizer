@@ -33,7 +33,7 @@ from promptpotter.shared.identity import CAMPAIGN_CREATE_CAP, require_capability
 async def _open_checkin(stores: Stores) -> None:
     """Every check-in ingress starts here: the gate is asked before anything is kept or fetched."""
     require_capability(stores.identity, CAMPAIGN_CREATE_CAP, subject="check-in mint")
-    await refresh_model_capabilities()
+    await refresh_model_capabilities(stores.root.home)
 
 
 def _first_blank_rows(headers: list[str], rows: list[dict[str, str]]) -> dict[str, int]:

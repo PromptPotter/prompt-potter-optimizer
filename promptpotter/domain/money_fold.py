@@ -3,6 +3,7 @@ ledger's own lines, which every spend book and spend read folds."""
 
 from collections.abc import Callable, Collection, Iterable
 from datetime import datetime
+from fractions import Fraction
 from functools import reduce
 from pathlib import PurePosixPath
 from typing import ClassVar, NamedTuple, assert_never, get_args
@@ -12,6 +13,7 @@ from promptpotter.domain.records.money import (
     Bill,
     CallPrice,
     Granted,
+    HeldOn,
     Hold,
     Refund,
     Release,
@@ -23,7 +25,6 @@ from promptpotter.domain.records.money import (
 from promptpotter.domain.spend import (
     NO_OVERSHOOT,
     NOTHING,
-    NOTHING_METERED,
     NOTHING_PAID,
     ZERO_SPEND,
     Amount,
@@ -38,26 +39,31 @@ from promptpotter.domain.spend import (
     usd_room,
     usd_sum,
 )
-from promptpotter.domain.spend_rollup import SpendRollup, metered
+from promptpotter.domain.spend_rollup import FiledMeter, SpendRollup, metered
 
 
 def bill_paid(bill: Bill) -> PaidSpend:
     price, tokens = bill.price, bill.tokens
     if price.usd is None:
-        return PaidSpend.of(bill.key_source, UserSpend(0.0, tokens, tokens, unpriced_parts=1))
-    usd, rate_priced = price.cost_usd or 0.0, price.rate_priced_usd or 0.0
-    return PaidSpend.of(bill.key_source, UserSpend(usd, tokens, 0, rate_priced_usd=rate_priced))
+        return PaidSpend.of(bill.key_source, UserSpend(used_tokens=tokens, unpriced_tokens=tokens, unpriced_parts=1))
+    used, rate_priced = Fraction(price.cost_usd or 0), Fraction(price.rate_priced_usd or 0)
+    return PaidSpend.of(bill.key_source, UserSpend(used, tokens, rate_priced=rate_priced))
 
 
 def _unpriced_of(hold: Hold) -> PaidSpend:
     """Its bill already filed the tokens, as residue (:func:`bill_paid`); only the money is kept."""
     usd = hold.bound.usd
-    return NOTHING_PAID if usd is None else PaidSpend.of(hold.key_source, UserSpend(0.0, 0, 0, usd))
+    return NOTHING_PAID if usd is None else PaidSpend.of(hold.key_source, UserSpend(unreported=Fraction(usd)))
 
 
 def still_held(unpriced: Iterable[Hold]) -> PaidSpend:
     """What *unpriced* bills' holds keep of their bound."""
     return reduce(PaidSpend.plus, map(_unpriced_of, unpriced), NOTHING_PAID)
+
+
+def unpriced_usd(unpriced: Iterable[Hold]) -> float | None:
+    """What *unpriced* bills count toward a ceiling, each at its hold's bound; ``None`` where one holds no USD."""
+    return usd_sum(*(hold.bound.usd for hold in unpriced))
 
 
 MoneyRecord = Hold | Bill | Release | Refund | Granted | ReplayMetered | TokenUsageRecord
@@ -76,7 +82,7 @@ class Filed(NamedTuple):
     and the calls among them a bill closed unpriced (`Money.unpriced`)."""
 
     spent: PaidSpend
-    metered: dict[CeilingMeter, Budget]
+    metered: dict[CeilingMeter, FiledMeter]
     unpriced: frozenset[str]
 
     def plus(self, other: Filed) -> Filed:
@@ -87,7 +93,7 @@ class Filed(NamedTuple):
         )
 
 
-NOTHING_FILED = Filed(NOTHING_PAID, dict.fromkeys(get_args(CeilingMeter), NOTHING_METERED), frozenset())
+NOTHING_FILED = Filed(NOTHING_PAID, dict.fromkeys(get_args(CeilingMeter), FiledMeter()), frozenset())
 
 
 class UsageLine(NamedTuple):
@@ -125,6 +131,8 @@ class Money(NamedTuple):
     # Each hold at its latest bound, while open or while a kept hold or an unreported send names
     # it; a claim for good, so a stop reads what its run's line claimed.
     holds: dict[str, Hold]
+    # Each claim, campaign name's hold and ceiling `holds` keeps, by its subject (`on`, `ledger`, `job`): its id.
+    by_subject: dict[tuple[HeldOn, str | None, str | None], str]
     # What was drawn under each kept hold, by every call beneath it: its bills and an unpriced bill's bound money.
     drawn: dict[str, PaidSpend]
     # The holds a bill closed in tokens alone, naming neither a provider's figure nor a rate's
@@ -181,6 +189,17 @@ class Money(NamedTuple):
 
         return self._replace(open={h: o for h, o in self.open.items() if held(o)})
 
+    def of_subject(self, on: HeldOn, ledger: str, job: str | None = None) -> Hold | None:
+        """The claim, name's hold or ceiling (*job* ``None``) the book keeps on *ledger*, closed or not."""
+        hold_id = self.by_subject.get((on, ledger, job))
+        return None if hold_id is None else self.holds[hold_id]
+
+    def refiling(self, hold: Hold) -> Hold:
+        """*hold* under the id the book filed for its subject (`of_subject`), else as minted: THE door a claim, a
+        name's hold or a ceiling is filed through, so a subject keeps one id however its ledger is spelled."""
+        filed = self.by_subject.get((hold.on, hold.ledger, hold.job))
+        return hold if filed is None else hold.model_copy(update={"hold_id": filed})
+
     def filings_under(self, under: str) -> Filed:
         """What the bills filed on each ledger under *under* (relative to the account: a ledger,
         a cycle's or a campaign's directory) drew (`filed`), its L4 inner runs' by its spawner."""
@@ -205,7 +224,7 @@ class Money(NamedTuple):
         what a landing refunded."""
         since = None if self.granted is None else datetime.fromisoformat(self.granted.since)
         unpriced = (h for h in self.unpriced if since is None or datetime.fromisoformat(h.timestamp) >= since)
-        return self.coupon_billed.plus(still_held(unpriced).host).less(self.coupon_refunded)
+        return UserSpend.sum((self.coupon_billed, still_held(unpriced).host)).less(self.coupon_refunded)
 
     def booked(self, part: SentPart | ReplayPart) -> BookedPrice | None:
         """*part*'s price on this book; ``None`` where the book filed none."""
@@ -237,17 +256,14 @@ class Money(NamedTuple):
         if host and not draws_coupon(hold.key_source):
             return below
         spent = self.drawn_under(hold.hold_id, host=host)
-        left = hold.bound.as_amount.less(spent.drawn)
-        usd = below.usd if left.usd is None or below.usd is None else max(below.usd, left.usd)
-        tokens = below.tokens if left.tokens is None or below.tokens is None else max(below.tokens, left.tokens)
-        return Amount(usd, tokens)
+        return hold.bound.as_amount.less(spent.drawn).floored(below)
 
     def left(self, hold: Hold) -> Amount:
         """*hold*'s bound less what was drawn under it and what its open children hold."""
         drawn = self.drawn_under(hold.hold_id, host=False).drawn
         return hold.bound.as_amount.less(drawn).less(self._below(hold.hold_id, False))
 
-    def held_back(self, excluding: Collection[str]) -> Budget:
+    def held_back(self, excluding: Collection[str]) -> Amount:
         """What the open holds on the account still hold of its coupon, from each root but those
         *excluding* names (`kept`): a bill past a bound is drawn all the same."""
         roots = (
@@ -255,11 +271,11 @@ class Money(NamedTuple):
             for hold in self.open.values()
             if hold.parent is None and hold.on == "account" and hold.hold_id not in excluding
         )
-        return Budget.amount(*reduce(Amount.plus, roots, NOTHING))
+        return reduce(Amount.plus, roots, NOTHING)
 
 
 class Claimants:
-    """By a claim's subject (`Hold.ledger`: a cycle's ledger or a group's file), the job whose claim of it the book
+    """By a claim's subject (`Hold.ledger`: a cycle's ledger or a campaign's name), the job whose claim of it the book
     filed last: its holder while in flight (`holders.py::holder_of`), held or not. Its own fold, off the book's holds
     alone, so a run state's one claim resumes kilobytes, never the book's money."""
 
@@ -291,6 +307,7 @@ class MoneyFold:
         self._open: dict[str, Hold] = {}
         self._drawn: dict[str, PaidSpend] = {}
         self._holds: dict[str, Hold] = {}
+        self._by_subject: dict[tuple[HeldOn, str | None, str | None], str] = {}
         # How many kept holds name each hold as their parent, kept or not: a restate keeps them.
         self._children: dict[str, int] = {}
         # Each job's claims, which close with its hold.
@@ -354,6 +371,8 @@ class MoneyFold:
             self._children[hold.parent] = self._children.get(hold.parent, 0) + 1
         self._holds[hold.hold_id] = hold
         self._open[hold.hold_id] = hold
+        if hold.on != "account":
+            self._by_subject[(hold.on, hold.ledger, hold.job)] = hold.hold_id
         if hold.job is not None and hold.ledger is not None:
             self._claims.setdefault(hold.job, set()).add(hold.hold_id)
         if hold.ledger is not None and hold.ledger not in self._ledgers:
@@ -385,6 +404,8 @@ class MoneyFold:
             self._drawn.pop(hold_id, None)
             self._cost.pop(hold_id, None)
             self._children.pop(hold_id, None)
+            if self._by_subject.get(subject := (held.on, held.ledger, held.job)) == hold_id:
+                del self._by_subject[subject]
             if held.node is None:
                 self._by_node = {k: v for k, v in self._by_node.items() if k[0] != hold_id}
             hold_id = held.parent
@@ -396,14 +417,14 @@ class MoneyFold:
 
     def _grant(self, granted: Granted) -> None:
         self._granted = granted
-        self._coupon_billed = _summed(spend for at, spend in self._host_billed if self._in_window(at))
-        self._coupon_refunded = _summed(spend for at, spend in self._refunded if self._in_window(at))
+        self._coupon_billed = UserSpend.sum(spend for at, spend in self._host_billed if self._in_window(at))
+        self._coupon_refunded = UserSpend.sum(spend for at, spend in self._refunded if self._in_window(at))
 
     def _refund(self, refund: Refund) -> None:
         at, spend = datetime.fromisoformat(refund.timestamp), refund.refunded.spend
         self._refunded.append((at, spend))
         if self._in_window(at):
-            self._coupon_refunded = self._coupon_refunded.plus(spend)
+            self._coupon_refunded = UserSpend.sum((self._coupon_refunded, spend))
 
     def _replayed(self, replayed: ReplayMetered) -> None:
         """A replay charges nothing: it meters at its own price where a meter prices it."""
@@ -426,7 +447,7 @@ class MoneyFold:
         at = datetime.fromisoformat(bill.timestamp)
         self._host_billed.append((at, paid.host))
         if self._in_window(at):
-            self._coupon_billed = self._coupon_billed.plus(paid.host)
+            self._coupon_billed = UserSpend.sum((self._coupon_billed, paid.host))
         if (held := self._holds.get(bill.hold_id)) is None:
             self._parts[(bill.hold_id, bill.part)] = BookedPrice(bill.price, None)
             return
@@ -452,7 +473,7 @@ class MoneyFold:
         """*part* of what *call* drew, by node under its job, and past its hold on each ledger its bill is filed on."""
         before = self._cost.get(call.hold_id)
         first = before is None
-        cost = part if before is None else before.plus(part)
+        cost = part if before is None else UserSpend.sum((before, part))
         self._cost[call.hold_id] = cost
         if (held := call.bound.usd) is not None:
             was = 0.0 if before is None else max(0.0, usd_room(usd_sum(before.at_most_usd, -held)))
@@ -473,6 +494,8 @@ class MoneyFold:
         """*bill* filed on its call's ledger at its own kind, and on each spawned job's spawner's
         above it at that job's kind; *unpriced*, the first time a bill closed its call unpriced."""
         filings = self._filings(call.ledger, call.resource, call.parent)
+        # A call counts its hold's bound once, at its first unpriced bill.
+        bound = call.bound if unpriced else Budget(usd=0.0)
         self._parts[(bill.hold_id, bill.part)] = BookedPrice(bill.price, _root_kind(filings))
         for ledger, kind in filings:
             if ledger is None or kind is None:
@@ -481,7 +504,7 @@ class MoneyFold:
             self._filed[ledger] = Filed(
                 was.spent.plus(paid),
                 {
-                    meter: counted.plus(metered(kind, bill.price, bill.tokens, meter, billed=True, bound=None))
+                    meter: counted.plus(metered(kind, bill.price, bill.tokens, meter, billed=True, bound=bound))
                     for meter, counted in was.metered.items()
                 },
                 was.unpriced | {call.hold_id} if unpriced else was.unpriced,
@@ -515,6 +538,7 @@ class MoneyFold:
                 self._spent,
                 dict(self._open),
                 dict(self._holds),
+                dict(self._by_subject),
                 dict(self._drawn),
                 self._unpriced,
                 self._ledgers,
@@ -524,7 +548,7 @@ class MoneyFold:
                 self._granted,
                 self._coupon_billed,
                 self._coupon_refunded,
-                _summed(spend for _, spend in self._refunded),
+                UserSpend.sum(spend for _, spend in self._refunded),
                 dict(self._banked),
                 tuple(self._unbanked),
                 self._usage_lines,
@@ -565,10 +589,6 @@ class MoneyFold:
 def _root_kind(filings: list[tuple[str | None, TokenUsageKind | None]]) -> TokenUsageKind | None:
     """The kind a spawned run's root files a price at: its first spawner's (`MoneyFold._filings`)."""
     return filings[1][1] if len(filings) > 1 else None
-
-
-def _summed(spends: Iterable[UserSpend]) -> UserSpend:
-    return reduce(UserSpend.plus, spends, ZERO_SPEND)
 
 
 NO_MONEY = MoneyFold().value()

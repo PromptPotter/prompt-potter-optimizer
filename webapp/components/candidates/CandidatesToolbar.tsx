@@ -18,22 +18,19 @@ import {
   ToolbarSpacer,
 } from "@/components/ui";
 import { exportText, exportUrl } from "@/lib/api/reads";
-import type { CyclePath } from "@/lib/ids";
 import {
   ABORT_LENS_LABELS,
-  DISPLAY_METRIC_INFO,
+  BENCH_COLUMN_INFO,
   EXPORT_TIER_INFO,
   READING_STATE_INFO,
-  SCORE_LENS_LABELS,
   type ServedDashboard,
 } from "@/lib/api/types";
 import { wordRows } from "@/lib/api/words";
 import { samePin } from "@/lib/address";
-import { overlapReads, overlapRung, shownMetrics, toggledMetrics } from "@/lib/derivations";
-import { useCellTerms } from "@/lib/hooks/useConnector";
+import { electedColumns, overlapReads, overlapRung, shownMetrics, toggledMetrics } from "@/lib/derivations";
 import { useServedCriterion } from "@/lib/hooks/useServedCriterion";
-import { lensOf } from "@/lib/state/scoring-mask";
-import { useViewedLineage } from "@/lib/state/lineage";
+import { fitnessLens, lensOf, type ServedScoring } from "@/lib/state/scoring-mask";
+import { useViewedCycle, useViewedLineage } from "@/lib/state/lineage";
 import { setDevice, setViewState, useDevice, useViewState } from "@/lib/state/view-state";
 import { pickCandidate, pin, setViewKeys, useKeys, usePick, usePins, useViewed } from "@/lib/state/workspace";
 
@@ -42,18 +39,20 @@ type Bars = ReturnType<typeof useCandidateBars>;
 const lensOptions = (labels: Record<string, string>) =>
   wordRows(labels).map(([value, label]) => ({ value, label }));
 
-const LENS_OPTIONS: readonly { value?: string; label?: string; heading?: string }[] = [
-  { value: "", label: "Realized" },
-  { heading: "Scoring" },
-  ...lensOptions(SCORE_LENS_LABELS),
-  { heading: "Abort off" },
-  ...lensOptions(ABORT_LENS_LABELS),
-];
+type LensOption = { value?: string; label?: string; heading?: string };
 
-// A lens no preset names (the criterion panel's) is ticked as itself: one lens, one reading.
-function lensOptionsWith(lens: string | null): typeof LENS_OPTIONS {
-  if (lens === null || LENS_OPTIONS.some((o) => o.value === lens)) return LENS_OPTIONS;
-  return [...LENS_OPTIONS, { heading: "Custom" }, { value: lens, label: lens }];
+// The scoring preset is the served knob's (`fitnessLens`). A lens no preset names (the criterion
+// panel's) is ticked as itself: one lens, one reading.
+function lensOptionsWith(lens: string | null, served: ServedScoring): readonly LensOption[] {
+  const preset = fitnessLens(served);
+  const options: LensOption[] = [
+    { value: "", label: "Realized" },
+    ...(preset === null ? [] : [{ heading: "Scoring" }, { value: preset, label: BENCH_COLUMN_INFO.fitness.label }]),
+    { heading: "Abort off" },
+    ...lensOptions(ABORT_LENS_LABELS),
+  ];
+  if (lens === null || options.some((o) => o.value === lens)) return options;
+  return [...options, { heading: "Custom" }, { value: lens, label: lens }];
 }
 
 export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboard; bars: Bars; drilled: boolean }) {
@@ -64,12 +63,12 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
   const pick = usePick();
   const pins = usePins();
   const served = useServedCriterion();
-  const cellTerms = useCellTerms();
   const maskOpen = useViewState(tree?.address ?? null, "maskOpen");
   const showCache = useDevice("showCache");
   const every = useDevice("everyCandidate");
-  const viewedPath = useViewed()?.path ?? null;
+  const address = useViewed()?.address ?? null;
   const metrics = shownMetrics(keys.metrics, dash.display_metric);
+  const elected = electedColumns(useViewedCycle()?.facts);
   const replayed = dash.line_replayed;
   const rung = overlapRung(keys, bars);
   // Off the served reading, not the views, which null `overlap` for everyone off the set.
@@ -94,7 +93,7 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
 
   return (
     <>
-      {drilled && viewedPath && (
+      {drilled && address && (
         <button
           type="button"
           className="cand-crumb"
@@ -111,12 +110,12 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
       )}
       <ToolbarSep />
       <ChipGroup label="Bars" joined>
-        {wordRows(DISPLAY_METRIC_INFO).map(([id, d]) => (
+        {wordRows(BENCH_COLUMN_INFO).map(([id, d]) => (
           <Chip
             key={id}
             icon
             on={metrics.has(id)}
-            ink={`var(${metricInkToken(id, dash.display_metric)})`}
+            ink={`var(${metricInkToken(id, elected)})`}
             ariaLabel={d.label}
             title={d.title}
             onClick={() => setViewKeys({ metrics: toggledMetrics(id, metrics, dash.display_metric) })}
@@ -154,17 +153,17 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
         label="More candidate options"
         hint="Lens, scoring mask, replayed answers, every candidate, and the θ explainer"
         lit={lens !== null || maskOpen || showCache || !every}
-        actions={viewedPath && <RunExports viewedPath={viewedPath} />}
+        actions={address && <RunExports address={address} />}
         menu={
           <>
             <MenuRadioGroup
               label="Lens"
               value={lens ?? ""}
-              options={lensOptionsWith(lens)}
-              onChange={(next) => setViewKeys({ lens: lensOf({ kind: "expression", lens: next }, cellTerms, served) })}
+              options={lensOptionsWith(lens, served)}
+              onChange={(next) => setViewKeys({ lens: lensOf(next, served) })}
             />
             <MenuSep />
-            <HoverCard content="Pick per-cell terms and reweight them to re-read every score under a criterion you choose.">
+            <HoverCard content="Lay one evaluator part's expression to re-read every score under a criterion you choose.">
               <MenuCheck on={maskOpen} onClick={() => setViewState(tree?.address ?? null, { maskOpen: !maskOpen })}>
                 Scoring mask
               </MenuCheck>
@@ -209,8 +208,13 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
   );
 }
 
-// The run's export doors: copy a pasted tier, download a filed one.
-function RunExports({ viewedPath }: { viewedPath: CyclePath }) {
+// The run's export doors: copy a pasted tier, download a filed one. None where no link can leave the page.
+function RunExports({ address }: { address: string }) {
+  const filed = wordRows(EXPORT_TIER_INFO).flatMap(([id, t]) => {
+    const url = t.pasted ? null : exportUrl(address, id);
+    return url === null ? [] : [{ id, url, label: t.label }];
+  });
+  if (filed.length === 0) return null;
   return (
     <>
       <CopyButton
@@ -218,7 +222,7 @@ function RunExports({ viewedPath }: { viewedPath: CyclePath }) {
         choices={wordRows(EXPORT_TIER_INFO).filter(([, t]) => t.pasted).map(([id, t]) => ({
           key: id,
           label: t.label,
-          data: () => exportText(viewedPath, id),
+          data: () => exportText(address, id),
         }))}
       />
       <Menu
@@ -237,15 +241,15 @@ function RunExports({ viewedPath }: { viewedPath: CyclePath }) {
         )}
       >
         {({ close }) =>
-          wordRows(EXPORT_TIER_INFO).filter(([, t]) => !t.pasted).map(([id, t]) => (
+          filed.map(({ id, url, label }) => (
             <MenuItem
               key={id}
               onClick={() => {
                 close();
-                window.location.assign(exportUrl(viewedPath, id));
+                window.location.assign(url);
               }}
             >
-              {t.label}
+              {label}
             </MenuItem>
           ))
         }

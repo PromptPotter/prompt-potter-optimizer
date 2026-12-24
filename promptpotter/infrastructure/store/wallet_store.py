@@ -192,11 +192,16 @@ class ChargeBook:
     def path(self) -> Path:
         return self._log.path
 
+    @property
+    def folded(self) -> Money:
+        """Its lines folded, no job's liveness asked: one view until a line lands (`MoneyFold.value`)."""
+        return money_on(self.path)
+
     def money(self) -> Money:
-        """THE account's money now, every reader's: its lines folded, each hold of a job no longer
-        in flight dropped with every hold under it, its end filed or not (`Money.leased`)."""
+        """THE account's money now, every reader's that reads past its own job: its lines folded, each hold of a job no
+        longer in flight dropped with every hold under it, its end filed or not (`Money.leased`)."""
         jobs = jobs_dir(self.account_dir.parent)
-        return money_on(self.path).leased(lambda job_id: hold_released(jobs, job_id))
+        return self.folded.leased(lambda job_id: hold_released(jobs, job_id))
 
     def file(self, *lines: Hold | ReplayMetered | Granted) -> None:
         """*lines* filed or restated in one write: an admission's hold, claim and reshare, a set-limits' every move of
@@ -207,7 +212,7 @@ class ChargeBook:
     def file_claim(self, job_id: str, ledger: Path, share: Budget) -> None:
         """*job_id*'s claim of the cycle *ledger* is, at *share*: unshared (a zero *share*) until its admission shares
         it, it makes the job the cycle's holder (`holders.py::holder_of`)."""
-        self._log.append(Hold.claim(job_id, self.held_on(ledger), share))
+        self._log.append(self.folded.refiling(Hold.claim(job_id, self.held_on(ledger), share)))
 
     def settle(self, hold_id: str, key_source: KeySource, priced: Sequence[tuple[CallPrice, int]]) -> list[Bill]:
         """A call's close, in one append: its bills, each naming its part, or its release where nothing billed."""
@@ -237,7 +242,7 @@ class ChargeBook:
         return self.claimer_of(self.held_on(ledger))
 
     def claimer_of(self, held_on: str) -> str | None:
-        """The job whose claim of *held_on* (a cycle's ledger, a group's file, relative to the account) this book filed
+        """The job whose claim of *held_on* (a cycle's ledger relative to the account, or a campaign's name) this book filed
         last."""
         return LedgerIndex.of(self.path).view(Claimants).get(held_on)
 

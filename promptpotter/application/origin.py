@@ -1,4 +1,5 @@
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import ClassVar
 
 from promptpotter.application import optimizer_contract as contract
@@ -8,21 +9,13 @@ from promptpotter.application.bench.line import LaunchWord, bench_origin, declar
 from promptpotter.application.datasets.authored import DatasetDefinition, campaign_framing
 from promptpotter.application.datasets.loaders import sample_dataset
 from promptpotter.application.datasets.prompts import StartLayer, starting_prompts
-from promptpotter.application.optimizer_contract import NodeContext, ReadArm
+from promptpotter.application.optimizer_contract import NodeContext
 from promptpotter.application.optimizer_manifest import ReferenceRead, RoundPlan
 from promptpotter.application.pipeline_resolve import configured
 from promptpotter.application.scoring.arm_states import conclude, measuring
 from promptpotter.application.scoring.closed_rounds import closed_round
-from promptpotter.application.scoring.formula.compiler import (
-    DIALS_KEY,
-    campaign_terms,
-    origin_anchors,
-    parse_dials,
-    realize_dials,
-)
 from promptpotter.application.scoring.walk import filed_entry
 from promptpotter.application.session import Session
-from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import ArmPosition, Concluded, Proposed
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import LaidSpan
@@ -34,10 +27,10 @@ from promptpotter.domain.pipeline_overlay import overlay_is_locked_axis_only
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
 from promptpotter.domain.records.decision import OriginGatePass, decision
-from promptpotter.domain.records.run_wiring import ScoringLockedRecord
 from promptpotter.domain.results_health import health_reading, origin_said
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import RoundEnding
+from promptpotter.domain.scoring import GradedParts
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.ledger import append_record
@@ -61,7 +54,9 @@ class CheckInSeat(contract.Sampler, contract.Proposer, contract.Selector):
     size_knob: ClassVar[None] = None
     proposes: ClassVar[contract.Proposing] = "opens"
     variation_mode: ClassVar[VariationMode] = "operator"
-    elects_on: ClassVar[DisplayMetric] = "fitness"
+
+    def elects_on(self, _selected: contract.SelectedOptimizer, graded: GradedParts) -> str:
+        return graded.fitness
 
     def drawn(self, _knobs: object, search: int, _pipeline: str) -> contract.DrawSize:
         return contract.DrawSize(cells=min(len(self.cells), search), block_size=1)
@@ -137,7 +132,7 @@ async def origin_gate(ctx: RoundContext, result: Round, _cut: StopLoop | None) -
     # Approved: the origin's bench pass, priced aside under the search's ceiling; the bench declared.
     if config.bench_trigger != "manual" and session.drawn.bench:
         book = require_spend_book("the bench's set-aside")
-        cycle.bench_passes = await bench_origin(session, cycle.points.job(cycle.origin), origin_id=cycle.origin.id)
+        cycle.bench_passes = await bench_origin(session, cycle.points.job(cycle.origin), origin=cycle.origin)
         if cycle.bench_passes is not None and book.binds("bench"):
             passes = cycle.bench_passes
             paid_by = session.backend_client.cells_paid_by(session.pipeline_params)
@@ -156,26 +151,6 @@ async def noise_floor(cycle: Cycle, result: Round) -> None:
     if replicates is None or origin_gate_passed(cycle.session, result.round):
         return
     await measure_noise_floor(cycle.session, cycle.points.job(cycle.origin), replicates)
-
-
-def lock_criterion(ctx: RoundContext, read: ReadArm) -> ReadArm:
-    """Locked once, on the seat's read; *read* is re-GRADED under it and re-seated, nothing
-    re-measured. ``pipeline_resolve.py::cycle_config`` reads the record back."""
-    cycle, session = ctx.cycle, ctx.cycle.session
-    block = cycle.config.scoring
-    if not isinstance(block, dict) or DIALS_KEY not in block:
-        return read
-    terms = campaign_terms(session.backend_client.connector)
-    formula = realize_dials(parse_dials(block[DIALS_KEY], terms), origin_anchors(read.rows, terms), terms)
-    locked = {k: v for k, v in block.items() if k != DIALS_KEY} | {"per_cell": formula}
-    append_record(ScoringLockedRecord(declared=dict(block), locked=locked))
-    # The lock is the cycle's resolution from here, as `cycle_config` reads the record back.
-    res = session.bound_resolution.configured_as(cycle.config.model_copy(update={"scoring": locked}))
-    cycle.session = session = session.on(res)
-    # The scorer's id keys the difficulty ruler, so round 0 is read on the locked one's.
-    cycle.reopen_difficulty()
-    sheet = session.scoring.scorer.sheet(cell.facts for cell in read.rows)
-    return ReadArm(read.key, read.state, sheet)
 
 
 def edge_cells(session: Session, origin: OptSearchPoint) -> frozenset[str] | None:
@@ -199,7 +174,7 @@ def edge_cells(session: Session, origin: OptSearchPoint) -> frozenset[str] | Non
         session.store,
         parent_hop,
         named.round,
-        session.scoring.scorer,
+        session.evaluator_setup.evaluator,
         # The parent as the fork cut it: its line through the FORK_CUT, which the mint names.
         moment=Moment(store.ledger(parent_hop), index.forked_at_offset - 1),
     )
@@ -224,6 +199,7 @@ _START_LAYER_LINEAGE: dict[StartLayer, str] = {
 
 
 def resolve_origin_opt_search_point(
+    home: Path,
     dataset: DatasetDefinition | None = None,
     *,
     start: LaidSpan | None = None,
@@ -250,7 +226,7 @@ def resolve_origin_opt_search_point(
         )
     if origin is None:
         origin = OptSearchPoint().as_origin(changes_description="Origin (no starting prompt — param-only optimization)")
-    return configured(origin.model_copy(update={"pipeline_params": pipeline_params}), schema)
+    return configured(home, origin.model_copy(update={"pipeline_params": pipeline_params}), schema)
 
 
 def launch_origin(session: Session, dataset: list[Sample]) -> tuple[Concluded, TaskDecomposition]:
@@ -259,6 +235,7 @@ def launch_origin(session: Session, dataset: list[Sample]) -> tuple[Concluded, T
     cycle = session.bound_resolution.cycle
     campaign_config = cycle.config
     resolved_origin = resolve_origin_opt_search_point(
+        session.store.root.home,
         dataset=session.dataset,
         start=cycle.origin,
         pipeline_params=session.pipeline_params,
@@ -268,11 +245,10 @@ def launch_origin(session: Session, dataset: list[Sample]) -> tuple[Concluded, T
     framing = campaign_framing(session.store, campaign_config, session.dataset)
     sp = session.points(framing).job(resolved_origin)
     # Never infer "no program" from an empty searchpoint: the L4 outer origin's is empty too.
-    dials = isinstance(campaign_config.scoring, dict) and DIALS_KEY in campaign_config.scoring
-    if not dataset and dials:
+    if not dataset and (pending := session.evaluator_setup.evaluator.pending):
         raise OperatorInputError(
-            "the campaign declares scoring dials, and dials are anchored on the origin's "
-            "measured cells — this origin measures none. Declare 'per_cell' instead.",
+            f"the evaluator reads {', '.join(sorted(pending))} over the origin's measured cells — this origin "
+            "measures none. State those parts without `rows=origin`.",
             code="pipeline_config_invalid",
         )
     scoring_set = sample_dataset(dataset, campaign_config.sp_budget_origin) if dataset else []

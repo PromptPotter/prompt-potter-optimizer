@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { EstimateText, Term, type Column } from "@/components/ui";
 import { PairedLift } from "@/components/searchpoint/PairedLift";
 import {
-  DISPLAY_METRIC_INFO,
+  BENCH_COLUMN_INFO,
   HIT_SPREAD_LABELS,
   type CellRow,
   type Estimate,
@@ -41,7 +41,7 @@ const SPECS: { [K in keyof Values]: Spec<Values[K]> } = {
     cell: ({ label, title = label }) => <span title={title}>{label}</span>,
   },
   fitness: {
-    label: DISPLAY_METRIC_INFO.fitness.label,
+    label: BENCH_COLUMN_INFO.fitness.label,
     width: "6.5rem",
     cell: (v) => {
       if ("estimate" in v) return <EstimateText estimate={v.estimate} />;

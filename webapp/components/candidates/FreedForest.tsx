@@ -11,8 +11,7 @@ import {
   ToolbarSpacer,
 } from "@/components/ui";
 import { navigate, pickCandidate, usePick, useViewed } from "@/lib/state/workspace";
-import { pickOf } from "@/lib/derivations";
-import { pathOfAddress } from "@/lib/ids";
+import { electedColumns, pickOf } from "@/lib/derivations";
 import { CleanupConfirmModal } from "./CleanupConfirmModal";
 import { TreePairing } from "./TreePairing";
 import { Forest, type CladogramCtx } from "./Forest";
@@ -24,8 +23,8 @@ import { usePinMarks } from "@/lib/hooks/useLeaderEvidence";
 export function FreedForest({ dash }: { dash: ServedDashboard }) {
   const viewed = useViewed();
   const pick = usePick();
-  const viewedPath = viewed?.path ?? null;
-  const selection = useViewedCycle()?.facts.standing?.selection ?? null;
+  const facts = useViewedCycle()?.facts;
+  const selection = facts?.standing?.selection ?? null;
   const {
     tree,
     valueByKey,
@@ -41,8 +40,9 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
     deleting,
     deleteFailure,
   } = useCampaignForest({
-    path: viewedPath,
+    address: viewed?.address ?? null,
     displayMetric: dash.display_metric,
+    elected: electedColumns(facts),
   });
 
   const pins = usePinMarks();
@@ -58,7 +58,7 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
       onPickCandidate: (n) =>
         n.node.address === pick?.address
           ? pickCandidate(null)
-          : pickCandidate(pickOf(n.node), n.cyclePath),
+          : pickCandidate(pickOf(n.node), n.cycleKey),
     }),
     [viewed, pick, pins, invalidated],
   );
@@ -107,7 +107,7 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
                 <button
                   type="button"
                   className="lineage-inherit-link"
-                  onClick={() => navigate({ path: pathOfAddress(forkParent.address) })}
+                  onClick={() => navigate({ cycle: forkParent.address })}
                   title={`Switch to ${forkParent.label}`}
                 >
                   {forkParent.label}
@@ -122,7 +122,7 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
                       className="lineage-inherit-link"
                       disabled={deleting}
                       onClick={() =>
-                        deleteViewed(() => navigate({ path: pathOfAddress(forkParent.address) }))
+                        deleteViewed(() => navigate({ cycle: forkParent.address }))
                       }
                     >
                       {deleting ? "deleting…" : "delete this empty fork"}

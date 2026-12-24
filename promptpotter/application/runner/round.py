@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from promptpotter.application.bench.cycle import Cycle, RoundContext
 from promptpotter.application.bench.difficulty import ruler_clock
 from promptpotter.application.bench.held_out import verify_on_saturation
-from promptpotter.application.bench.line import line_outlay, reserve_selection_pass
+from promptpotter.application.bench.line import line_outlay, line_reads, reserve_selection_pass
 from promptpotter.application.bench.node_context import (
     BenchChildren,
     BenchContext,
@@ -33,10 +33,8 @@ from promptpotter.application.run_stop import panel_gate_tripped, standing_tripp
 from promptpotter.application.runner.measure import measure_overlap, measure_population
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.application.session import Session
-from promptpotter.domain.arm_reading import DisplayMetric
-from promptpotter.domain.arms import ArmState, Measured, Proposal, gene_sources, is_leader_eligible, joined_items
+from promptpotter.domain.arms import ArmState, Measured, Proposal, gene_sources, joined_items, leaves_reading
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.cell_fold import repairable_holes
 from promptpotter.domain.command_payloads import SubmittedArm
 from promptpotter.domain.failures import ValidationFailure, ValidationReason
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, loci_of
@@ -48,14 +46,14 @@ from promptpotter.domain.records.decision import PanelCoverage, decision
 from promptpotter.domain.records.lineage import ArmAct, GeneSourcesRecord
 from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord
 from promptpotter.domain.records.run_phase import ArmsGate, PhaseRecord, Running, RunPhaseRecord
-from promptpotter.domain.round import Election, Round, RoundRows, round_document_digest
+from promptpotter.domain.round import Election, Round, RoundRows
 from promptpotter.domain.run_standing import rounds_without_advance
 from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.heartbeat import CallBeat, heartbeat
 from promptpotter.infrastructure.ledger import append_record
-from promptpotter.infrastructure.store.io import rung_until
+from promptpotter.infrastructure.store.io import Listening
 from promptpotter.infrastructure.store.read_model import closing_audit, round_audits
 from promptpotter.shared.errors import SendRefusedError, fault_said
 
@@ -77,7 +75,7 @@ async def hold_for_operator[T](
         return None if (arms := take()) is None else (arms,)
 
     async with heartbeat(CallBeat(f"{node}:{session.cycle_id}", node), round_num=round_num):
-        return (await rung_until(answered, *control.rung_by))[0]
+        return (await Listening().until(answered, *control.rung_by))[0]
 
 
 def author_arm(ctx: RoundContext, parent: OptSearchPoint, arm: SubmittedArm) -> Proposal:
@@ -101,12 +99,10 @@ def author_arm(ctx: RoundContext, parent: OptSearchPoint, arm: SubmittedArm) -> 
 
 
 async def operator_arms(ctx: RoundContext, drafts: list[Proposal]) -> list[Proposal]:
-    """Holds once per round: an answer already banked against this parent IS the round's arms."""
+    """Holds once per round: an answer standing for the round IS the round's arms."""
     session = ctx.cycle.session
-    rounds = ctx.cycle.rounds
     standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
-    answered = standing.submitted.get(ctx.round_num)
-    if answered is not None and rounds and answered.consumed == round_document_digest(rounds[-1]):
+    if (answered := standing.submitted.get(ctx.round_num)) is not None:
         return list(answered.proposals)
     append_record(gate := RunPhaseRecord(state=ArmsGate(drafts=list(drafts))))
 
@@ -187,9 +183,7 @@ async def open_round(ctx: RoundContext) -> None:
         await controller.act(BenchContext(ctx, controller), prior.controller_rule)
 
 
-def _round_result(
-    ctx: RoundContext, measured: MeasuredRound, selection: Selection, *, elects_on: DisplayMetric
-) -> Round:
+def _round_result(ctx: RoundContext, measured: MeasuredRound, selection: Selection, *, elects_on: str) -> Round:
     cycle = ctx.cycle
     declared = cycle.selection
     assert declared.election.selected is not None
@@ -212,7 +206,7 @@ def _round_result(
             vs_reference=measured.vs_reference,
             elects_on=elects_on,
             deciding_pair=selection.deciding_pair,
-            crowned_on=selection.crowned_on,
+            crowned_at=selection.crowned_at,
             not_separated=cycle.config.optimization.not_separated_stall,
         ),
         priors=cycle.rounds,
@@ -245,8 +239,9 @@ def panel_gate_on(round_result: Round, cut: StopLoop | None, mode: GateMode) -> 
     among them, so a round the budget cut stops in the cut's words only where it left an arm short."""
     proposed = round_result.proposed
     unbought = {key: _unbought_cells(arm, round_result.rows(key), cut) for key, arm in proposed.items()}
-    holes = {key: repairable_holes(round_result.rows(key)) + unbought[key] for key in proposed}
-    holed = sorted(key for key, arm in proposed.items() if is_leader_eligible(arm) and holes[key])
+    # A cell a re-walk can fill (`MeasuredCell.hole`): a charged error is none, never ``walked - total``.
+    holes = {key: sum(1 for cell in round_result.rows(key) if cell.facts.hole) + unbought[key] for key in proposed}
+    holed = sorted(key for key, arm in proposed.items() if leaves_reading(arm) and holes[key])
     tripped = panel_gate_tripped(
         [cell for key in holed for cell in round_result.rows(key) if cell.facts.hole],
         cut if any(unbought[cid] for cid in holed) else None,
@@ -310,7 +305,7 @@ def announce_population(ctx: RoundContext, opening: RoundOpening, population: Pr
     arms = population.arms(ctx.round_num, ctx.labels_held)
     earlier = _standing_candidates(ctx)
     append_record(
-        *(ArmRecord(round=ctx.round_num, arm=key, state=arm) for key, arm in arms.items()),
+        *(ArmRecord(round=ctx.round_num, arm=key, state=arm, fold=None) for key, arm in arms.items()),
         GeneSourcesRecord(
             round=ctx.round_num, arms={key: gene_sources(arm.individual, earlier) for key, arm in arms.items()}
         ),
@@ -425,7 +420,12 @@ def _survivors(ctx: RoundContext, selection: Selection) -> list[OptSearchPoint]:
 async def _crowned(ctx: RoundContext, measured: MeasuredRound, selection: Selection) -> Round:
     """The bench's close of the election: the round's result, gated by its plan, then absorbed."""
     cycle = ctx.cycle
-    result = _round_result(ctx, measured, selection, elects_on=cycle.session.optimizer.elects_on)
+    result = _round_result(
+        ctx,
+        measured,
+        selection,
+        elects_on=cycle.session.optimizer.elects_on(cycle.session.evaluator_setup.evaluator.graded_parts),
+    )
     append_record(PhaseRecord(phase=CampaignPhase.SELECT, step="exit", round=ctx.round_num))
     # A round its gate halts is unwound and re-run, never crowned.
     await _CROWN_GATES[ctx.plan.crown](ctx, result, measured.cut)
@@ -438,11 +438,12 @@ async def walk_round(cycle: Cycle, round_num: int) -> tuple[RoundContext, list[S
     # The search split alone: a bench or demo row a round could draw would elect on held-out rows.
     pool = list(cycle.session.drawn.search)
     ctx = round_context(cycle, round_num)
-    # On the scale the round before opened on, which its critique reads.
-    await open_round(ctx)
-    # Before the draw, which reads the scale the election will.
+    # ONE scale for the round, the closed round's rows in it: its adapters read it as its draw and election do.
     banked = cycle.banked_walk(round_num)
     reach = ruler_clock(cycle.session) if banked is None else banked.opened_on
+    cycle.difficulty.open_round(cycle.rounds, reach)
+    await open_round(ctx)
+    # Again at the same clock: the controller may have re-elected the parent line it leaves out.
     cycle.difficulty.open_round(cycle.rounds, reach)
     sampler = ctx.plan.sampler
     ctx.drew = sampler.draw(BenchContext(ctx, sampler), pool)
@@ -475,7 +476,7 @@ async def _verify_saturation(cycle: Cycle, closed: Round) -> None:
         stores=session.store,
         at=session.at,
         round_num=closed.round,
-        fitness=None if fold is None else fold.fitness,
+        fitness=None if fold is None else fold.value("fitness"),
         winner_id=election.selected,
         seed=cycle.rng(closed.round, "verify").getrandbits(31),
     )
@@ -498,7 +499,9 @@ def closing_round(cycle: Cycle, stood: Round) -> ClosingRound:
     before = [rr for rr in cycle.rounds if rr.round < stood.round]
     cycle_dir = cycle.session.store.campaigns.cycle_dir(cycle.session.hop)
     audits = [*round_audits(cycle_dir, [rr.round for rr in before]), closing_audit(cycle_dir, stood.round)]
-    return ClosingRound(round=stood, line=[*before, stood], audits=audits, framing=cycle.framing)
+    return ClosingRound(
+        round=stood, line=[*before, stood], audits=audits, line_reads=line_reads(cycle.session), framing=cycle.framing
+    )
 
 
 async def close_round(cycle: Cycle, round_result: Round, round_num: int, session: Session) -> Round:
@@ -513,7 +516,7 @@ async def close_round(cycle: Cycle, round_result: Round, round_num: int, session
     append_record(line_series(closing, cycle.rounds, cycle.difficulty))
     round_result = cycle.lay(closing.model_copy(update={"at_offset": append_record(close)}))
     if cycle.sample_index is not None:
-        cycle.sample_index.refresh(session.store, scorer=session.scoring.scorer)
+        cycle.sample_index.refresh(session.store, evaluator=session.evaluator_setup.evaluator)
     return round_result
 
 

@@ -1,5 +1,5 @@
 """Every read verb: its ``ReadKind`` row's params off argv, answered as every door answers it, then said by its row's
-renderer (`read_params.py::ReadParams.render`); and the small verbs that read the machine and the trail."""
+renderer (`read_params.py::ReadParams.render`); and the small verbs that read the machine."""
 
 import argparse
 import asyncio
@@ -12,13 +12,11 @@ from pydantic import ConfigDict
 from pydantic_core import to_jsonable_python
 
 from promptpotter.application import health, notices
-from promptpotter.application.account import tenant_trail, trail_by_email
 from promptpotter.application.caller import Caller
 from promptpotter.application.cycle_addressing import cycle_target
-from promptpotter.application.jobs.interlock import deploy_lock
+from promptpotter.application.jobs.interlock import deploy_lock, stamp_deploy_hold
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.read_params import PARAMS_FOR_READ, ReadParams
-from promptpotter.application.views.trail import trail_notes, trail_rows
+from promptpotter.application.read_params import PARAMS_FOR_READ, ReadParams, read_at
 from promptpotter.config.logging import setup_logging
 from promptpotter.domain.command_payloads import CycleAddressed
 from promptpotter.domain.strict_model import FrozenModel
@@ -51,7 +49,7 @@ def _unread_flags() -> list[str]:
     unread: list[str] = []
     for read, said in READ_VERBS.items():
         params = PARAMS_FOR_READ[read]
-        if said.fields not in (None, *params.__mro__):
+        if said.fields not in params.__mro__:
             unread.append(f"{said.name} {said.fields}")
         unread += [f"{said.name} {a.dest}" for a in said.args if a.dest not in render_flags(params)]
     return unread
@@ -69,14 +67,26 @@ async def cmd_read(args: argparse.Namespace) -> CommandResult:
     stores = args.stores
     fields = given_fields(args, model)
     if CycleAddressed in model.__mro__:
-        hop = cycle_target(stores, args.campaign, args.cycle)
-        fields |= {"campaign_id": hop.campaign_id, "cycle_id": hop.cycle_id}
-    params = OperatorInputError.validating(model, fields)
-    caller = Caller(stores)
+        fields["address"] = cycle_target(stores, args.campaign, args.cycle).address
+    return await _said(OperatorInputError.validating(model, fields), args)
+
+
+async def cmd_read_at(args: argparse.Namespace) -> CommandResult:
+    setup_logging(style="full" if args.verbose else "cli")
+    params = read_at(args.address)
+    if params.frame is not None:
+        raise OperatorInputError(f"`{params.read}` is a stream, which a terminal does not follow")
+    return await _said(params, args)
+
+
+async def _said(params: ReadParams, args: argparse.Namespace) -> CommandResult:
+    """The read's answer, said by its row's renderer, else its JSON as the route frames it."""
+    caller = Caller(args.stores)
     answer = await params.answered(caller)
-    if (render := rendered(model)) is None:
-        return CommandResult(data=to_jsonable_python(answer))
-    flags = {name: getattr(args, name) for name in render_flags(model)}
+    if (render := rendered(type(params))) is None:
+        return CommandResult(data=to_jsonable_python(answer, inf_nan_mode="null"))
+    # `cmd_read_at` takes no renderer's flag: each reads as unsaid.
+    flags = {name: getattr(args, name, None) for name in render_flags(type(params))}
     return render(params, answer, caller, **flags)
 
 
@@ -93,6 +103,7 @@ async def cmd_deploy_wait(args: argparse.Namespace) -> CommandResult:
     # The lock's parent stands before the deploy opens it.
     jobs.mkdir(parents=True, exist_ok=True)
     held = await asyncio.to_thread(JobRegistry.attach(jobs).holding_a_landing_to, target)
+    await asyncio.to_thread(stamp_deploy_hold, jobs)
     lock = deploy_lock(jobs)
     return CommandResult(
         data={"target": target, "lock": str(lock), "held": [job.job_id for job in held]},
@@ -108,18 +119,4 @@ async def cmd_health(args: argparse.Namespace) -> CommandResult:
         # The state leads each line: `deploy-linux/update.sh` reads it.
         human="\n".join(f"{one.reading.state} {health.row(one)}" for one in checked),
         exit_code=int(any(one.reading.state == "broken" for one in checked)),
-    )
-
-
-async def cmd_trail(args: argparse.Namespace) -> CommandResult:
-    email = args.email.strip()
-    trail = trail_by_email(args.stores.root, email) if email else tenant_trail(args.stores)
-    nothing = "Nothing recorded yet." if trail.own else f"No account with email {email}."
-    return CommandResult(
-        data={
-            "accounts": sorted(trail.own),
-            "lines": [line._asdict() for line in trail.lines],
-            "unreadable": trail.unreadable,
-        },
-        human="\n".join([*(trail_rows(trail) or [nothing]), *trail_notes(trail)]),
     )

@@ -43,7 +43,6 @@ class SetupStep(StrEnum):
     DATA = "data"
     SCORING = "scoring"
     PIPELINE = "pipeline"
-    HEAD_TO_HEAD = "head_to_head"
     RUN = "run"
 
 

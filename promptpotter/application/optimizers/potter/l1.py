@@ -24,16 +24,16 @@ from promptpotter.application.optimizers.potter.behavior_checks import (
 from promptpotter.application.optimizers.potter.dispatch.bundle import RECOMBINATION_ID_CHARS
 from promptpotter.application.optimizers.potter.dispatch.facade import DispatchHub, PotterView
 from promptpotter.application.optimizers.potter.dispatch.injections.layer_state import format_l1_critique_for_prompt
-from promptpotter.application.optimizers.potter.dispatch.injections.panels import clustered_sample_ids, detectable_rows
+from promptpotter.application.optimizers.potter.dispatch.injections.panels import clustered_sample_ids
 from promptpotter.application.optimizers.potter.dispatch.injections.registry import citable_fields
 from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import (
+    ParamOffer,
     build_l1_response_schema,
     effective_l1_field_names,
     param_offers,
 )
 from promptpotter.application.optimizers.potter.dispatch.layout import NodeLayoutSpec
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
-    CLUSTER_ROWS_MIN,
     L1Edit,
     build_l1_response_model,
     critique_response_model,
@@ -68,7 +68,7 @@ from promptpotter.domain.optimizer_state import (
 )
 from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.pipeline_overlay import overlaid
-from promptpotter.domain.pipeline_schema import PipelineSchema
+from promptpotter.domain.pipeline_schema import PipelineSchema, never_axis
 from promptpotter.domain.pool import BlockPool, DemoPool
 from promptpotter.domain.round import OptimizerFact, Round
 from promptpotter.domain.round_audit import RoundAudit
@@ -134,28 +134,30 @@ async def l1_generate(view: PotterView) -> L1Generation:
         return L1Generation([], reason, budget)
 
     children = ctx.read(Children)
+    offers = param_offers(pipeline_schema, schema_field_rename=schema_field_rename)
     population: list[Proposal] = []
     for i, v in enumerate(generated.said.variants[:n_variants]):
-        # Unfiltered: `bench/children.py::carried_writes` fails the child on an undeclared node or field.
+        # `bench/children.py::carried_writes` fails the child on an undeclared node, field or key.
         texts, failures = applied_edits(v.edits, opt_sp, pooled=pooled)
+        written, withheld = offered_writes(v.pipeline_overlay, offers, pipeline_schema)
+        failures += withheld
         prompt_loci: dict[Locus, Any] = dict(texts)
         prompt_loci.update(
             {Locus(node, SHOTS_KEY): [key_of[i] for i in ids if i in key_of] for node, ids in v.shots.items()}
         )
         failures += l1_shots_in_demo_pool(v.shots, demo_ids=key_of.keys(), k_max=knobs.k_max)
         eg = v.evidence_grounding
-        grounding, cited = l1_evidence_grounding(
+        grounding = l1_evidence_grounding(
             None if eg is None else eg.citation,
             None if eg is None else eg.row,
             citable=citable,
             rendered=filled.rendered,
             rows=filled.rows,
         )
-        failures += cited
         population.append(
             children.child(
                 [opt_sp],
-                overlay=v.pipeline_overlay,
+                overlay=written,
                 failures=failures,
                 prompt_loci=prompt_loci,
                 changes_description=v.mechanism,
@@ -250,10 +252,33 @@ async def distil_critique(ctx: NodeContext, generate_row: str, layout_spec: Node
     view = PotterView(ctx, ctx.slice(Ladder), generate_row, layout_spec)
     calls = ctx.read(Calls)
     filled = DispatchHub.fill(calls.prompt(), view)
-    # A cluster an edit could fix whole and still not separate from its parent is noise to target.
-    least = max(CLUSTER_ROWS_MIN, detectable_rows(view) or 0)
-    result = await calls.answer(critique_response_model(frozenset(clustered_sample_ids(view)), least), filled)
+    result = await calls.answer(critique_response_model(frozenset(clustered_sample_ids(view))), filled)
     return Critique(readout=cast(CritiqueReadout, result.said.model_dump()))
+
+
+def offered_writes(
+    overlay: Mapping[str, Mapping[str, Any]], offers: Mapping[str, Sequence[ParamOffer]], schema: PipelineSchema
+) -> tuple[dict[str, dict[str, Any]], list[ValidationFailure]]:
+    """*overlay* less what L1's own wire (*offers*) withheld, refused before the bench's door: the wire is L1's offer.
+    A never-axis key and a node *schema* lacks pass on, the door's to refuse; every node stays, emptied or not."""
+    written: dict[str, dict[str, Any]] = {}
+    withheld: list[ValidationFailure] = []
+    for node, params in overlay.items():
+        offered = [o.row.key for o in offers.get(node, ())]
+        written[node] = {}
+        for key, value in params.items():
+            if schema.get_node(node) is None or never_axis(key) or key in offered:
+                written[node][key] = value
+            else:
+                withheld.append(
+                    ValidationFailure(
+                        axis=f"{node}.{key}",
+                        value=str(value)[:80],
+                        allowed=offered,
+                        reason=ValidationReason.UNKNOWN_PARAM,
+                    )
+                )
+    return written, withheld
 
 
 def parse_population(
@@ -262,15 +287,8 @@ def parse_population(
     schema: PipelineSchema,
     *,
     runtime_failures: Sequence[RuntimeFailure],
-    schema_field_rename: bool,
 ) -> list[Proposal]:
-    """L1's rejections only: search space, route keys and backend placeholders are the bench's (``Children.child``); shots are judged on the wire (``l1.py``), where demo ids still exist.
-    A key the wire did not offer (`param_offers`, under the run's *schema_field_rename*) is convicted here: the
-    wire is L1's offer, so its parse admits nothing beyond it."""
-    offered = {
-        node: [o.row.key for o in offers]
-        for node, offers in param_offers(schema, schema_field_rename=schema_field_rename).items()
-    }
+    """L1's rejections only: search space, route keys and backend placeholders are the bench's (``Children.child``); shots are judged on the wire (``l1.py``), where demo ids still exist."""
     parsed: list[Proposal] = []
     for cp in proposals:
         pipeline_overlay = cp.overlay
@@ -282,25 +300,11 @@ def parse_population(
             *l1_prompt_fields_open(prompt_edit, pipeline_schema=schema),
             *l1_text_free_of_markup(prompt_edit, parent.loci()),
         ]
-        convicted = {vf.axis for vf in cp.validation_failures if vf.reason is ValidationReason.UNKNOWN_PARAM}
         if pipeline_overlay:
             # The DELTA, unlike the placeholder check below: these convict what was PROPOSED.
             failures += [
                 *l1_config_not_in_runtime_failures(
                     pipeline_overlay, runtime_failures=runtime_failures, pipeline_params=merged_pp
-                ),
-                *(
-                    ValidationFailure(
-                        axis=f"{node}.{key}",
-                        value=str(value)[:80],
-                        allowed=offered.get(node, []),
-                        reason=ValidationReason.UNKNOWN_PARAM,
-                    )
-                    for node, params in pipeline_overlay.items()
-                    if schema.get_node(node) is not None and isinstance(params, Mapping)
-                    for key, value in params.items()
-                    # A key the bench already found undeclared (`Children.child`) is not convicted twice.
-                    if key not in offered.get(node, ()) and f"{node}.{key}" not in convicted
                 ),
                 *l1_prose_within_ceiling(pipeline_overlay, schema=schema),
             ]
@@ -333,14 +337,8 @@ async def propose_l1_population(ctx: NodeContext, layout_spec: NodeLayoutSpec) -
     view = PotterView(ctx, ctx.slice(Ladder), ctx.node, layout_spec)
     lineage, target = view.lineage, view.target
     generation = await l1_generate(view)
-    checked = detect_invariants(generation.proposals, lineage.parent, lineage.rounds)
-    parsed = parse_population(
-        checked,
-        lineage.parent,
-        view.pipeline_schema,
-        runtime_failures=target.runtime_failures(),
-        schema_field_rename=ctx.knobs(L1GenerateKnobs).schema_field_rename,
-    )
+    checked = detect_invariants(generation.proposals, lineage.parent, [*view.dropped, *lineage.rounds])
+    parsed = parse_population(checked, lineage.parent, view.pipeline_schema, runtime_failures=target.runtime_failures())
     generation = replace(generation, proposals=parsed)
     ctx.emit(l1_readout(ctx, generation))
     return Proposals(proposals=generation.proposals)
@@ -414,6 +412,12 @@ def _behavior_per_round(
             context_object=context_object,
             exploration_budget=payload.l1_exploration_budget,
             peaked_axes=frozenset(payload.axis_memory_peaked),
+            groundings={
+                item.item: arm.individual.lineage.evidence_grounding
+                for arm in round_data.proposed.values()
+                for item in arm.built_from
+                if item.node == l1_row
+            },
         )
         l1_out.append(run_all_checks(audit, ctx))
         l2_out.append(run_all_l2_checks(audit, ctx))
@@ -436,7 +440,7 @@ def _compute_round_1_verdict(rounds: list[Round], *, round_1_behavior: list[Chec
     if not round_1_behavior:
         return "unknown"
 
-    failed_total = sum(1 for c in round_1_behavior if not c.passed)
+    failed_total = sum(1 for c in round_1_behavior if c.passed is False)
     if failed_total >= 2:
         return "broken"
     if failed_total == 0:
@@ -458,8 +462,5 @@ def _top_lifts(rounds: list[Round]) -> list[float]:
 
 
 def _behavior_pass_rate(behavior_results: list[list[CheckResult]]) -> float | None:
-    total = sum(len(r) for r in behavior_results)
-    if not total:
-        return None
-    passed = sum(1 for r in behavior_results for c in r if c.passed)
-    return passed / total
+    judged = [c.passed for checks in behavior_results for c in checks if c.passed is not None]
+    return sum(judged) / len(judged) if judged else None

@@ -68,7 +68,7 @@ class _HeldSlot(NamedTuple):
 
 def _held_slot(tmp_path: Path) -> _HeldSlot:
     """A one-place machine whose place ada's campaign holds."""
-    registry = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1)
+    registry = JobRegistry(fact_root().jobs_dir, capacity=1)
     ada_hop = CycleHop(campaign_id="camp-ada", cycle_id="cycle_ada")
     held = registry.create(
         user_id="ada-id",
@@ -173,9 +173,6 @@ def _destroyed(stores: Stores, jobs: JobRegistry, campaign_id: str) -> None:
         pass
 
 
-_V091_KEY = "f61d4c9329e8295a"
-
-
 def _stamped(root: Root, key: str) -> None:
     stamp = {"key": key, "version": "0.9.1", "at": "2026-12-01T00:00:00Z", "said": []}
     jobs = jobs_dir(root.projects_root)
@@ -185,7 +182,7 @@ def _stamped(root: Root, key: str) -> None:
 
 def _forked(stores: Stores, parent: CycleHop) -> CycleHop:
     """A fork stub of *parent* at its round 1, cut by the operator's fork door and not yet run."""
-    asked = ForkCyclePayload(campaign_id=parent.campaign_id, cycle_id=parent.cycle_id, round=1, keep_rounds=True)
+    asked = ForkCyclePayload(address=parent.address, round=1, keep_rounds=True)
     fork = cut_operator_fork(stores, asked, CutRead(candidate=None, rows={}, rounds=None))
     supersede_parent(stores, fork)
     return fork

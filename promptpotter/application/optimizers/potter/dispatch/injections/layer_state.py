@@ -30,7 +30,7 @@ from promptpotter.domain.connector import unit_plural
 from promptpotter.domain.opt_search_point import Locus
 from promptpotter.domain.optimizer_state import CritiqueReadout
 from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadingState, ReadPair, level_text
-from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM
+from promptpotter.domain.pipeline_schema import REPLY_FORM_FIELD, SCHEMA_RENAME_PARAM, PipelineNode
 from promptpotter.domain.round import Round
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.value_tree import visibility_of
@@ -54,36 +54,40 @@ def _r_l3_to_l2_note(b: PotterView) -> list[Item]:
 
 _TARGET_PROMPT_HEADER = (
     "CURRENT PROMPTS — each node's fields, concatenated verbatim in this order; the operator's "
-    "upstream/downstream framing is spliced around problem_description."
+    "upstream/downstream framing is spliced around problem_description. A held field reaches the solver "
+    "as shown whatever an edit says: text that restates or contradicts it costs the variant."
 )
 
 
-# Public: the behaviour scores read a round's held fields back off the prompt it rendered.
+# Public: the behaviour scores read a round's held and empty fields back off the prompt it rendered.
 HELD_PROMPT_FIELD_MARK = " — held, not yours to replace"
+EMPTY_PROMPT_FIELD_MARK = " — empty: leave the anchor empty and your text is the whole field"
+
+
+def _field_text(b: PotterView, node: PipelineNode, field: str) -> str:
+    """As the solver is sent it: the reply form its evaluator lays is no field of the parent's own."""
+    parent = b.lineage.parent
+    return parent.reply_asked(node) if field == REPLY_FORM_FIELD else parent.prompt(node.name).fields.get(field, "")
 
 
 # Never cut: an edit anchors on its text, and `L1GenerateKnobs.length_budget` bounds its growth.
 @signal("rendered_prompt", kind=InjectionKind.TRACE, char_cap=None, citable=False)
 def _r_rendered_prompt(b: PotterView) -> list[Item]:
     # Field by field: as one blob a replacement sweeps in neighbours, SPLICED it absorbs the framing.
-    # A HELD field still renders: the fields replaced must fit around it.
-    prompts = b.lineage.parent.prompts
+    # A HELD field still renders: the fields replaced must fit around it. So does an EMPTY open one: `at` offers it.
     fields = [
-        (Locus(node.name, f).name, text, f not in node.open_prompt_fields)
+        (Locus(node.name, f).name, text, HELD_PROMPT_FIELD_MARK if held else "" if text else EMPTY_PROMPT_FIELD_MARK)
         for node in b.pipeline_schema.prompt_nodes()
-        if (prompt := prompts.get(node.name)) is not None
         for f in node.prompt_fields
-        if (text := prompt.fields.get(f, ""))
+        if (text := _field_text(b, node, f)) or f in node.open_prompt_fields
+        for held in (f not in node.open_prompt_fields,)
     ]
     if not fields:
         return []
     # Label and text are one item, ending on the blank line an anchor is copied up to, the last field's too.
     return [
         *trusted(_TARGET_PROMPT_HEADER),
-        *(
-            Item(UntrustedText(f"[{locus}{HELD_PROMPT_FIELD_MARK if held else ''}]\n{text}\n"))
-            for locus, text, held in fields
-        ),
+        *(Item(UntrustedText(f"[{locus}{mark}]\n{text}\n")) for locus, text, mark in fields),
     ]
 
 
@@ -272,9 +276,10 @@ _ELECTIONS_HEADER = (
 
 def _read(rr: Round, key: ArmKey) -> str:
     fold = rr.folds.get(key)
-    if fold is None or fold.fitness is None or not fold.total:
+    fitness = None if fold is None else fold.role("fitness")
+    if fold is None or fitness is None or not fold.total:
         return "unscored"
-    return f"{level_text(fold.fitness, fold.fitness_unit)} on {fold.total}"
+    return f"{level_text(fitness.value, fitness.unit)} on {fold.total}"
 
 
 def _how_won(rr: Round, key: ArmKey) -> str:

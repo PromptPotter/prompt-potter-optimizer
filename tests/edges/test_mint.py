@@ -18,34 +18,33 @@ from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign import Optimize
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.infrastructure.store.dataset_access import resolve_dataset
+from promptpotter.infrastructure.store.io import make_workspace
 from promptpotter.infrastructure.store.stores import Stores, build_stores, inner_tree
 from promptpotter.shared.identity import default_identity
 
 
-def test_every_seat_of_a_panel_runs_its_panels_one_measurand_and_one_ladder() -> None:
-    # A seat's own discount or patience reaching its inner run reads its lift on another scale.
+def test_every_seat_of_a_panel_runs_its_panels_one_ladder() -> None:
+    # A seat's own patience reaching its inner run reads its lift on another scale.
     # A checkout resolves every tier the panel's seats sit in.
     stores = build_stores(default_identity(), root=fact_root())
     member = read_dataset_definition(resolve_dataset(stores, "promptpotter-self/multistep-gen"))
     assert member is not None and member.panel is not None, "guard"
-    trec = {"kind": "seat", "id": "trec-coarse-8b/seed-1", "inner_dataset": "trec-coarse-8b", "run_seed": 1}
+    trec = {"id": "trec-coarse-8b/seed-1", "inner_dataset": "trec-coarse-8b", "run_seed": 1}
     _held_hub_cut(stores, "trec-coarse-8b", 1083)
     panel = {**member.panel, "tasks": [member.panel["tasks"][0], trec]}
     cells, _ = InnerTasks.model_validate(panel).resolve_cells(stores)
     assert len(cells.by_dataset) > 1, "vacuous — the panel spans one benchmark"
     laid = {
         (
-            str(cell.campaign.scoring),
             json.dumps(cell.campaign.model_dump(mode="json")["optimization"]["nodes"]["escalation"]),
-            json.dumps(cell.optimizer.levers[cell.optimizer.measurement]["scoring"]),
             cell.optimizer.levers["escalation"]["ladder"]["l1_patience"],
         )
         for cell in cells.by_dataset.values()
     }
-    assert len(laid) == 1, "a seat's own scoring or stall ladder reached its inner run"
-    ((scoring, escalation, named, patience),) = laid
-    assert (json.loads(named), json.loads(escalation)["config"]["l1_patience"]) == (scoring, patience), (
-        "the outer's levers name another measurand or ladder than the inner runs"
+    assert len(laid) == 1, "a seat's own stall ladder reached its inner run"
+    ((escalation, patience),) = laid
+    assert json.loads(escalation)["config"]["l1_patience"] == patience, (
+        "the outer's levers name another ladder than the inner runs"
     )
     some, cell = next(iter(cells.by_dataset.items()))
     levers = cell.optimizer.levers
@@ -75,6 +74,7 @@ def test_an_inner_treeed_mint_moves_no_account_label(built_stores: Stores, decla
     assert "decl" in labelled, "a campaign's mint named no bank"
     stores.campaigns.mint_cycle(owner := CycleHop(campaign_id="outer__000000", cycle_id="cycle_outer"))
     in_tree = inner_tree(stores, (owner,))
+    make_workspace(in_tree.base_dir)
     inner_rows = rows_30[:-1]
     inner, _ = _opened(in_tree, "decl", inner_rows)
     inner_declared = declaration_of(inner, door, Optimize())

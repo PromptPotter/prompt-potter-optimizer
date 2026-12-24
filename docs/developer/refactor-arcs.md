@@ -17,8 +17,10 @@ order of [`../specs/roadmap.md`](../specs/roadmap.md), whether run by a person o
 - **An arc owns its files.** Arcs that run together touch disjoint files, or name the one they share;
   arcs whose files overlap run as a chain, each link off the previous tip.
 - **A brief names its changes; everything else equals main**: the wire, the optimizer treatment digests
-  (a refactor moves no behaviour key, inside an optimizer's package or out) and decisions ([`offline-run.md`](offline-run.md)), the served responses, the feed subject each read
-  names. A named change whose root needs a mechanism outside the owned files is cut and filed as a row,
+  and decisions ([`offline-run.md`](offline-run.md)), the served responses, the feed subject each read
+  names. Renaming a top-level binding, a local or a module moves no behaviour key; a refactor of code no
+  straight run reached, or of a definition such code reads, re-keys its optimizer once, and so does
+  renaming a class, method or field it spells. A named change whose root needs a mechanism outside the owned files is cut and filed as a row,
   never built in.
 
 ## Landing

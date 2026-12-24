@@ -46,8 +46,13 @@ Then **one line**: `mode · what's live · next action`. Nothing before it. Node
 Who launches is the autonomy mode's call. Never block a foreground shell on a campaign
 (`promptpotter-self` is the exception: `/potter-self`). Verbs and flags:
 [`persistence-and-state.md`](../../../docs/operations/persistence-and-state.md) and `--help`; a dataset's defaults
-are `{dataset}/dataset.yaml::campaign`, never guessed. `head-to-head` mints every arm in one act;
-`price-head-to-head <plan>` prices one at $0. `pause` is the HALT; a queued launch takes
+are `{dataset}/dataset.yaml::campaign`, never guessed. **A start names its roots**: `new <dataset>
+--root LABEL[:from=ADDRESS][,PATH=VALUE…]`, repeated, `--into <campaign>` to join one. One root `from` a
+campaign is a copy of it on the next draw; `from` a candidate starts from that candidate; two or more
+are one comparison, graded on rows held out by `--set config.dataset_split.bench=N`. `--preview` prints
+what a start may cost and each root's measured price, or its refusal, at $0. **`edit-campaign <root> --campaign NAME`** joins a root that already
+ran to a campaign at $0 (`null` takes it out, `--label` renames it) and answers with the campaign's verdict, or the
+one priced command that would give it one. `pause` is the HALT; a queued launch takes
 `cancel-queued <job_id>` (`machine-status` names it).
 
 **Every ending states its next verb** (the readout's `cli:` line). `set-limits` answers the caps as

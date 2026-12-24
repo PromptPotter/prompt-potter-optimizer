@@ -63,10 +63,10 @@ from promptpotter.domain.spend import CYCLE_AXES, MONEY_AXES, Budget, CeilingMet
 from promptpotter.infrastructure.llm.spend_book import SpendBook, draws_on
 from promptpotter.infrastructure.llm.wallet import cells_paid_by, coupon_terms, paying_key, provider_send
 from promptpotter.infrastructure.run_scope import held, run_scope, scoped
-from promptpotter.infrastructure.store.dataset_access import DEFINITION_READ_ERRORS, definition_version, resolve_dataset
+from promptpotter.infrastructure.store.dataset_access import DEFINITION_READ_ERRORS, definition_files, resolve_dataset
 from promptpotter.infrastructure.store.read_model import derived
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import ConflictError, NotFoundError, PotterError
+from promptpotter.shared.errors import ConflictError, DatasetAccessError, NotFoundError, PotterError
 from promptpotter.shared.identity import acting_principal
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -81,11 +81,11 @@ def _definition_read(stores: Stores, name: str) -> tuple[str, str | None]:
         except DEFINITION_READ_ERRORS as unread:
             return "", str(unread)
 
-    return derived(
-        ("definition_read", str(stores.identity.tenant_id), name, stores.root.research_datasets_root),
-        sig=definition_version(stores, name),
-        compute=read,
-    )
+    try:
+        files = definition_files(resolve_dataset(stores, name))
+    except DatasetAccessError as unread:
+        return "", str(unread)
+    return derived(("definition_read", *files), of=files, compute=read)
 
 
 def campaign_refusal(stores: Stores, campaign: Campaign) -> CampaignRefusedError | None:
@@ -182,9 +182,9 @@ def request_jobs(
     command: LaunchCommand | None = None,
     asks: Sequence[LaunchAsk] = (),
 ) -> Asked:
-    """THE door of every job, whatever its slot (`Job.holds_slot`): one job per *holder* (a head-to-head's arms, each
-    naming its seat) or none, each its `Opening`. Only a lone ask on the machine's slot with no *asks* queues; N asked
-    together never do, so no arm searches while a sibling waits on another machine. *asks*, one per job, are admitted
+    """THE door of every job, whatever its slot (`Job.holds_slot`): one job per *holder* (a comparison's roots, each
+    naming its label) or none, each its `Opening`. Only a lone ask on the machine's slot with no *asks* queues; N asked
+    together never do, so no root searches while a sibling waits on another machine. *asks*, one per job, are admitted
     here, under the same gate (`admit_job`); a paid call files its hold here. A rate token is debited per job
     returned, past every refusal but the queue's."""
     holders = holder if isinstance(holder, Sequence) else (holder,)
@@ -308,7 +308,7 @@ def land_admitted(opening: Opening, at: CampaignCycle) -> None:
     money, running = _account_read(stores, job_registry)
     share = campaign_share(stores, at.campaign, running)
     on = _landed(stores, job, at.hop)
-    claim = Hold.claim(job.job_id, on.ledger, held.share)
+    claim = money.refiling(Hold.claim(job.job_id, on.ledger, held.share))
     stores.charges.file(claim, *reshare(money, share, held.standing, asked=held.standing, pending=(claim, on)))
     job_registry.move(job.job_id, LaunchMove.LAND, hop=at.hop, granted=held)
 
@@ -495,11 +495,11 @@ def _pass_started(opening: Opening, at: CampaignCycle | None) -> SpendBook:
 
 
 def campaign_share(stores: Stores, campaign: Campaign, running: Sequence[Job]) -> CampaignShare:
-    """*campaign*'s ceiling as an admission shares it: its hold and meter, and each cycle a job of *running* landed
-    on and still runs: one whose run declared its stop sends no more, so what it left unspent is its campaign's
+    """*campaign*'s ceiling as an admission shares it: its directory and meter, and each cycle a job of *running*
+    landed on and still runs: one whose run declared its stop sends no more, so what it left unspent is its campaign's
     again before its exit closes its hold."""
     return CampaignShare(
-        ceiling=_ceiling(stores, campaign.campaign_id),
+        directory=_campaign_directory(stores, campaign.campaign_id),
         meter=ceiling_meter(campaign.declaration.purpose),
         landed=tuple(
             _landed(stores, job, on)
@@ -515,10 +515,13 @@ def _stop_declared(stores: Stores, job: Job, on: CycleHop) -> bool:
     return job.started_at is not None and stop is not None and stop.at > job.started_at
 
 
-def _ceiling(stores: Stores, campaign_id: str) -> str:
-    """The hold a campaign whose directory still stands (a mint's before its manifest) files its ceiling as
-    (`Hold.ceiling`), under the admission gate every destroyer takes."""
-    if not (root := stores.campaigns.campaign_root_dir(campaign_id)).is_dir():
+def _campaign_directory(stores: Stores, campaign_id: str) -> str:
+    """The directory, relative to the account, of a campaign that still stands (a mint's before its manifest; never a
+    deleted one, whose delete released its ceiling): its ceiling's subject on the book (`Hold.ceiling`), read under
+    the admission gate every destroyer takes."""
+    if not (root := stores.campaigns.campaign_root_dir(campaign_id)).is_dir() or (
+        (manifest := stores.campaigns.load_campaign(campaign_id)) is not None and manifest.lifecycle_status == "deleted"
+    ):
         raise NotFoundError(f"campaign not found: {campaign_id}")
     return stores.charges.held_on(root)
 
@@ -554,7 +557,7 @@ def change_budget(
                 coupon_terms(host=stores.identity.host),
                 running,
                 excluding=None if job is None else job.job_id,
-                campaign=_ceiling(stores, hop.campaign_id),
+                campaign=_campaign_directory(stores, hop.campaign_id),
             )
             change, reserve = clamped(requested, wallet, sends, tier=tier_ceiling(stores))
             held = None if job is None else money.open.get(job.job_id)
@@ -580,9 +583,8 @@ def _account_read(stores: Stores, job_registry: JobRegistry) -> tuple[Money, lis
 def spawned_of(stores: Stores, spawner: Spawner, money: Money) -> Spawned:
     """*spawner* as a run it spawns is admitted under it, as *money* stands: its hold draws on the
     hold the spawner's book draws on (`draws_on`)."""
-    book = held(spawner.book, SpendBook)
     ledger = stores.charges.held_on(spawner.ledger)
-    return Spawned(draws_on(book, money), book.left(money), spawner.kind, ledger)
+    return Spawned(draws_on(held(spawner.book, SpendBook), money), spawner.kind, ledger)
 
 
 def account_wallet(stores: Stores) -> AccountWallet:
@@ -623,8 +625,8 @@ def sends_on(stores: Stores, config: CampaignConfig, connector: Connector) -> tu
     """What a run declaring *config* on *connector* sends, and who pays each: its cells on the providers its overlay
     lays (`cells_paid_by`), then each provider its `ManifestSelection.model_calls` name."""
     keys = stores.api_keys.load()
-    calls = select_optimizer(config.optimization, stores.root).model_calls(config.judges)
-    cells = (connector.priced_as(cfg)[1] for cfg in config.pipeline_overlay.values())
+    calls = select_optimizer(config.optimization, stores.root).model_calls(config.evaluator)
+    cells = (connector.priced_as(cfg, stores.root.home)[1] for cfg in config.pipeline_overlay.values())
     return (
         BackendCells(connector.name, cells_paid_by(connector, cells, stores=stores), connector.cells_priced),
         *(provider_send(keys, provider) for provider in dict.fromkeys(call.answered_by()[0] for _, call in calls)),

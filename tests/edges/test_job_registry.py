@@ -52,7 +52,7 @@ def _refused(registry: JobRegistry, tmp_path: Path, closed: AdmissionClosed, slo
 def test_a_process_refuses_every_ask_once_the_root_lands_another_key_and_a_keyless_or_missing_stamp_admits(
     tmp_path: Path,
 ) -> None:
-    registry = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 2)
+    registry = JobRegistry(fact_root().jobs_dir, capacity=2)
     stamp = landed_stamp(registry.jobs_dir)
     stamp.parent.mkdir(parents=True, exist_ok=True)
     for key in ("0" * 16, landing_key()[::-1]):

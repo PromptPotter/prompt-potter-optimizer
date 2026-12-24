@@ -10,7 +10,7 @@ procedure; what is TRUE of L4 is [`l4.md`](../../../docs/concepts/l4.md). L4 edi
 `promptpotter/assets/optimizers/potter/pipeline.yaml → resolved_prompts["l1_generate/1"]`, which the outer
 runs too, the inner prompts being its target: never L2/L3's surfaces, `pipeline_params`, `task.md`, a dataset's
 config, `task_context` (no layer writes it: a framing diagnosis stops at "→ operator should revise
-task_context to X"), or past rounds' scores (swap `{dataset}/dataset.yaml::campaign.scoring` instead).
+task_context to X"), or past rounds' scores (swap `{dataset}/dataset.yaml::campaign.evaluator` instead).
 
 **The tuning thread** ("continue"): the board is [`roadmap.md`](../../../docs/specs/roadmap.md) § Optimizer tuning — the
 standing board; findings are rows of [`benchmarks.md`](../../../docs/research/benchmarks.md) § Every dataset we measured,
@@ -40,8 +40,8 @@ Each self-firing wake reads the newest outer round's audit plus the ledger's ren
 not supervision):
 
 1. **`l1_generate`**: panels populated (a dropped `L1_MANDATORY` panel is stop-and-diagnose)? Outer:
-   each search seat's inner run in `sample_transcripts`, none `UNREADABLE`? Variants: each citation quotes ONE panel line verbatim (the validator
-   finds the panel); hypotheses distinct; no hallucinated node/param.
+   each search seat's inner run in `sample_transcripts`, none `UNREADABLE`? Variants: each citation quotes ONE panel line verbatim (the
+   round's `evidence_grounding_present` names each one no citable panel holds); hypotheses distinct; no hallucinated node/param.
 2. **`l1_critique`**: `priority_fix` / `failure_highlights` quote CONCRETE evidence and name a steer the
    generator may make, never the benchmark's vocabulary or labels.
 3. **Scoring**: per-arm `folds`, `election.fit` (θ, θ_se), the matched-parent comparison (never the
@@ -92,11 +92,11 @@ outer round · 4 deferred. **We push the first few rounds, not the long campaign
 | Ignoring critique | Round N+1 repeats round N's named failure. | Name the critique bullet each candidate addresses. |
 | Surface-only | Identical `pipeline_overlay`, cosmetic text, composite ≈ parent. | Name the axis moved and the effect expected. |
 | Params overreach | `param_scope_discipline` fires. | Name the prompt-field evidence exhausted first. |
-| Critique-score divergence | Critique says A, composite says B. | Not L1: `campaign.scoring`. |
+| Critique-score divergence | Critique says A, composite says B. | Not L1: `campaign.evaluator`. |
 
 Parse failures, no-ops, missed anchors and verbatim duplicates: no edit there without `l1_yield` below 1.00.
 
-3. **Round-trace checklist**, beyond what `validators.py` and `overlay_failures()` enforce: `runtime_failures`
+3. **Round-trace checklist**, beyond what `validators.py` and `admission_failures()` enforce: `runtime_failures`
    empty in round 1 while sibling forks failed is broken inheritance; `l1_config_not_in_runtime_failures`
    catches exact `(param, value)` only (flag a near value); standing constraints (PEAKED axes, param axes
    last, numeric envelopes) read off the prompt; Jaccard ≥ 0.5 over a pair's `changes_description` →
@@ -122,8 +122,8 @@ spend is zero and only the measurement bills; read the round before in their pla
 the round's parent, one per hypothesis, a combined arm only beside its parts. Before an arm earns a cell:
 
 1. **The lever is in the node's sight**: its `possible` set in `dispatch/layout.py` and its rendered prompt in a banked round.
-   The field is one the round's SPs table lists: `l1_generate.answer_format` is held from the outer, so an arm on it is
-   refused before a cell (`unknown_param`).
+   The field is one the round's SPs table lists. `l1_generate.answer_format` is held from the outer's proposer, not
+   from you: your arm on it is measured in the inner runs (leg `potter/l4-authored`).
 2. **The lever binds**: an axis the inner solver never reaches, or one the inner
    `{dataset}/dataset.yaml::pipeline` does not open, moves nothing; settle headroom with `ab` first.
 3. **The edit changes what the node EMITS**: run it on banked decision points against the parent's output.

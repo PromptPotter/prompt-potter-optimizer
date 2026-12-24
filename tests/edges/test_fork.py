@@ -24,7 +24,7 @@ def _operator_fork(stores: Stores, hop: CycleHop, steer: CycleStart, **asked: An
     """An operator's fork of *hop* at round 2 cut and taken, its *steer* parsed as the fork door
     parses it."""
     campaign = stores.campaigns.campaign(hop.campaign_id)
-    payload = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=2, start=steer, **asked)
+    payload = ForkCyclePayload(address=hop.address, round=2, start=steer, **asked)
     fork = cut_operator_fork(stores, payload, fork_laid(stores, CampaignCycle(campaign, hop.cycle_id), payload)[0])
     supersede_parent(stores, fork)
     return fork
@@ -41,8 +41,8 @@ def test_an_applied_scenario_forks_at_its_round_keeps_the_holdout_and_carries_it
 ) -> None:
     stores, (hop, _) = world.adopt(line).stores, line.made
     store = stores.campaigns
-    criterion = "0.9 * accuracy + 0.1 * (1 - mean_latency_s)"
-    scenario = CycleStart(config_overrides=ConfigOverrides(scoring=criterion))
+    criterion = "clamp(0.9 * fitness + 0.1 * (1 - latency))"
+    scenario = CycleStart(config_overrides=ConfigOverrides(evaluator={"objective": criterion}))
     applied = _operator_fork(stores, hop, scenario, keep_rounds=True)
     index = store.load(applied, moment=None)
     assert index is not None and index.fork is not None
@@ -59,7 +59,7 @@ def test_an_applied_scenario_forks_at_its_round_keeps_the_holdout_and_carries_it
         2,
         RoundArm(round=1, arm=ArmKey(stood)),
     ), "a rewind's record names another arm than the pick its parent's line stood on"
-    scored = (_laid(stores, applied).config.scoring, _laid(stores, hop).config.scoring)
+    scored = (_laid(stores, applied).config.evaluator["objective"], _laid(stores, hop).config.evaluator["objective"])
     assert scored[0] == criterion != scored[1], (
         "the scenario's criterion missed its fork, or wrote through to its parent"
     )
@@ -72,7 +72,7 @@ def test_an_applied_scenario_forks_at_its_round_keeps_the_holdout_and_carries_it
     assert _laid(stores, babysat).steers_outside(permitted), "an unpermitted steer forked clean"
     back = _operator_fork(stores, babysat, CycleStart(), keep_rounds=True)
     onward = _laid(stores, back)
-    assert (onward.start_overlay, onward.steers_outside(permitted), onward.config.scoring) == (
+    assert (onward.start_overlay, onward.steers_outside(permitted), onward.config.evaluator["objective"]) == (
         {"llm_only": {"model": "x"}},
         True,
         criterion,

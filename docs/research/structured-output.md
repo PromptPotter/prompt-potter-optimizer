@@ -53,7 +53,7 @@ output" view renders and a check-in authors field by field.
 **Whether the node uses a schema AT ALL is ours.** `response_format` is synthesized onto every LLM node at
 parse time (`SCHEMA_TOGGLE_PARAM`), because PromptPotter puts the schema on the wire: `json` sends
 `output_schema` + `answer_fields`; `text` sends neither, and the answer is found by the matcher's own contract
-(its `formula/matchers.py::MATCHERS` entry's `form`). Three pins ride the value space: a node declaring no
+(its `formula/matchers.py::FUNCTIONS` row's `form`). Three pins ride the value space: a node declaring no
 schema, a node graded on several slots (pinned to `json`), a model that does not accept the key
 (`PipelineSchema._refused`). Why a connector must not declare it too —
 [`../developer/node-standard.md`](../developer/node-standard.md) § The shape, and what PromptPotter reads of it.
@@ -70,7 +70,7 @@ all. The schema **teaches** more reliably than it **compels**, so the bench re-c
 (`bench/children.py::carried_writes`). Two rules for every optimizer wire: **no prose field carries a `maxLength`** —
 where the grammar binds, every answer ends mid-sentence at the cap, unmarked; the prompt asks for the short
 form and the parse boundary cuts with a visible mark (`schemas.py::_truncate_marked`) or rejects
-(`validators.py::l1_prose_within_ceiling`). **A value the loop must be able to refuse is one a check can read
+(`validators.py::l1_prose_within_ceiling`). **A value the loop must be able to refuse or score is one a check can read
 off the prompt** — a quote (`validators.py::l1_evidence_grounding` finds its panel), a row id
 (`L1Variant.targets_rows`) — never free text closed by a grafted enum.
 
@@ -83,9 +83,10 @@ matcher sees the raw envelope, and one digging a field out of a whole response i
 Display-side extraction is a third thing (`application/views/render/sample.py`).
 
 **The form a prompt asks for is the scorer's, never authored.** `formula/matchers.py::reply_form` reads it off
-the matcher (plus the bank's closed label set, one clause), and `pipeline_resolve.py::laid_reply_form` lays it
+the matcher and the bank (a closed label set is asked for as its labels, never as a span), and
+`pipeline_resolve.py::laid_reply_form` lays it
 on the resolved chain's scored node, never on an individual. Each point renders it per its own mode
-(`pipeline_schema.py::PipelineNode.reply_at`): in `text` the matcher's `form` sentence, in `json` on one slot
+(`pipeline_schema.py::PipelineNode.reply_at`): in `text` the matcher's `form` sentence, or its labels on a closed set, in `json` on one slot
 that slot alone, so a mode flip carries its own. Where it answers none (no matcher, a matcher declaring no
 form) the field stays authored. Every door that would write it is refused by one def
 (`pipeline_schema.py::PipelineNode.taking`).
@@ -102,8 +103,8 @@ the row does not grade), each field matched alone under one normalization, the c
 graded fields right. **The share, never one item per field**: θ is fit on graded responses in [0, 1] with a
 Pearson dispersion (`intelligence/rasch.py::_dispersion`); splitting a sample into (sample × field) items would
 treat K verdicts from ONE generation as independent, understating every θ SE and firing PoBB's cuts early.
-`hit` stays all-fields-right (`HIT_THRESHOLD` is 1.0); per-field verdicts ride `Grade.field_hits` into
-`CellFold.field_accuracy`, which the readout prints per arm and per round.
+`hit` stays all-fields-right (`HIT_THRESHOLD` is 1.0); per-field verdicts ride the map-valued `fields` part into
+the arm fold's `levels.fields`, which the readout prints per arm and per round.
 
 ## Shape-determinism ≠ content-determinism
 

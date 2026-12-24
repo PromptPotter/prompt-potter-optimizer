@@ -15,7 +15,7 @@ from edges.spend_world import _billed, _line, _minted, _pay, _sent_on
 from promptpotter.application.account_activity import account_activity
 from promptpotter.application.jobs.launcher.admission import request_jobs
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.maintenance.reset import apply_reset, plan_reset
+from promptpotter.application.maintenance.landing import land
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.cycle_state import LEDGER_SPEND
 from promptpotter.domain.job import CampaignLaunch
@@ -49,7 +49,7 @@ class _SpentCampaign(NamedTuple):
     retried_ledger: Path
     account_usd: Callable[[], float]
     cleanup: Callable[[CycleHop], bool]
-    ceiling_counts_now: Callable[[str], tuple[float, int, float]]
+    ceiling_counts_now: Callable[[str], tuple[float, float, float]]
 
 
 @pytest.fixture
@@ -67,10 +67,10 @@ def spent_campaign(built_stores: Stores, world: World, ran_24: Shared) -> _Spent
     def cleanup(hop: CycleHop) -> bool:
         return stores.campaigns.cleanup_stub_fork_if_empty(hop)[0]
 
-    def ceiling_counts_now(campaign_id: str) -> tuple[float, int, float]:
+    def ceiling_counts_now(campaign_id: str) -> tuple[float, float, float]:
         counted = stores.campaigns.metered_spend(campaign_id, "bill")
         searched = stores.campaigns.metered_spend(campaign_id, "search_incurred")
-        return counted.usd_amount, counted.token_amount, searched.usd_amount
+        return counted.usd, counted.tokens, searched.usd
 
     return _SpentCampaign(root, stub, retried, stub_ledger, retried_ledger, account_usd, cleanup, ceiling_counts_now)
 
@@ -206,7 +206,7 @@ def test_a_reset_over_a_reshaped_ledger_drops_it_and_keeps_the_accounts_charges(
     for job in calls.list_all():
         calls.release(job.job_id)
     # The account's one launch today, withdrawn: its line in the box log is the daily quota's.
-    quota = JobRegistry(stores.jobs_dir, capacity=lambda _live: 0)
+    quota = JobRegistry(stores.jobs_dir, capacity=0)
     (launch,) = request_jobs(
         stores=stores, job_registry=quota, holder=CampaignLaunch("ds1", slot="machine"), hop=root
     ).jobs
@@ -217,7 +217,8 @@ def test_a_reset_over_a_reshaped_ledger_drops_it_and_keeps_the_accounts_charges(
         ("its launches today", lambda: len(quota.list_launched_today())),
     )
     kept = [read() for _, read in survivors]
-    apply_reset(plan_reset(stores.projects_root, tenant_id=None))
+    wiped = land(stores.root, reset=True, writes=True)
+    assert wiped.refused is None, wiped.refusal
     assert not stores.campaigns.iter_campaign_dirs(), "a reset kept a campaign it cannot read"
     for (survivor, read), was in zip(survivors, kept, strict=True):
         assert read() == was and was, f"a reset moved {survivor}, or the fact read none"

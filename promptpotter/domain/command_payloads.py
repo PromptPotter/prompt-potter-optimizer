@@ -6,24 +6,29 @@ import json
 import re
 from collections import ChainMap
 from collections.abc import Mapping
-from typing import Annotated, Any, ClassVar, Literal, NamedTuple, TypeVar, get_args
+from typing import Annotated, Any, ClassVar, Literal, NamedTuple, Self, TypeVar, get_args
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
     JsonValue,
     PlainSerializer,
     SecretStr,
+    SerializerFunctionWrapHandler,
     field_validator,
+    model_serializer,
     model_validator,
 )
 
 from promptpotter.domain.bulletin import BULLETIN_TEXT_CHARS
-from promptpotter.domain.campaign import ArmName, ArmSeat
+from promptpotter.domain.campaign import RootName
 from promptpotter.domain.command_kinds import CommandKind
+from promptpotter.domain.cycle_paths import CycleAddress, CycleHop, CyclePath, Subject
 from promptpotter.domain.dataset_name import DatasetName
 from promptpotter.domain.draft_edit import CampaignLayer, EditDraftPatch, OptimizationOverrides
+from promptpotter.domain.opt_search_point import NodePrompt
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.scoring import MAX_PASS_ROWS
@@ -35,6 +40,9 @@ from promptpotter.shared.worded import Worded
 
 # A dataset a payload names, as long as a store's path segment may run.
 PayloadDatasetName = Annotated[DatasetName, Field(min_length=1, max_length=64)]
+
+# The longest cycle address: a chain of `store/lineage_queries.py::MAX_CYCLE_DEPTH` hops, each of two ids.
+CYCLE_ADDRESS_CHARS = 1024
 
 # The longest command id a door sends or names; `CommandCall` mints a uuid's 36.
 COMMAND_ID_CHARS = 64
@@ -62,31 +70,35 @@ class CliSpelled(StrictModel):
         return path if held is not None and held.is_required() else f"--{path.rpartition('.')[2].replace('_', '-')}"
 
 
-DESCEND_TAIL = (
-    "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the "
-    "hierarchy address's `inside` byte-exact."
-)
-
-
 class CampaignAddressed(CliSpelled):
     """A campaign's address, a command's or a read's."""
 
     campaign_id: str = Field(
-        min_length=1,
-        max_length=128,
-        description="The campaign, by its id or a prefix naming one; the root of a `descend` "
-        "chain is named by its full id.",
+        min_length=1, max_length=128, description="The campaign, by its id or a prefix naming one."
     )
 
 
-class CycleAddressed(CampaignAddressed):
-    """A cycle's address, a command's or a read's: the root hop, plus the ``?descend=`` tail."""
+class CycleAddressed(CliSpelled):
+    """A cycle's address."""
 
-    cycle_id: str = Field(min_length=1, max_length=128)
-    # Excluded: the dispatcher spends it resolving the leaf, so a recorded tail addresses it twice.
-    descend: str | None = Field(default=None, max_length=512, exclude=True, description=DESCEND_TAIL)
+    address: CycleAddress = Field(
+        min_length=1,
+        max_length=CYCLE_ADDRESS_CHARS,
+        description="The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, "
+        "`~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
+    )
 
+    # A person types the address as its two ids, joined at the terminal (`cycle_addressing.py::cycle_target`).
     cli_spellings: ClassVar[Mapping[str, str]] = {"campaign_id": "--campaign", "cycle_id": "--cycle"}
+
+    @property
+    def path(self) -> CyclePath:
+        return Subject.parse_address(self.address).path
+
+    @property
+    def hop(self) -> CycleHop:
+        """The cycle itself, in the tree that holds it."""
+        return self.path[-1]
 
 
 class CommandAddressed(CliSpelled):
@@ -153,7 +165,7 @@ class CampaignPayload(CampaignAddressed, CommandPayload):
     """Filed on a campaign, whose prefix the dispatcher resolves for every door."""
 
 
-class CyclePayload(CycleAddressed, CampaignPayload):
+class CyclePayload(CycleAddressed, CommandPayload):
     """Filed on a cycle; its kind's row answers whether it acts on an inner run (`Row.on_inner`)."""
 
 
@@ -291,7 +303,7 @@ class CleanupEmptyCyclesPayload(CyclePayload, kind=CommandKind.CLEANUP_EMPTY_CYC
 class ChangeRunLimitsPayload(CyclePayload, kind=CommandKind.SET_LIMITS):
     """Raise or lower an existing cycle's spend, token, round or wall-clock bound, or switch its
     overshoot; a budget- or round-halted cycle continues by a higher ceiling, then a `start-run`.
-    Spend is clamped against the account allowance. On an arm of a head-to-head it moves that arm
+    Spend is clamped against the account allowance. On a root of a comparison it moves that root
     alone, and leaves the comparison only when a ceiling or the switch moved."""
 
     # An axis it does not name stays as it stands; ``unbounded`` lifts it.
@@ -368,6 +380,8 @@ class ForkCyclePayload(ReasonedPayload, LaunchPayload, CyclePayload, kind=Comman
             )
         if self.start.config_overrides.budget.named:
             raise ValueError("a fork's budget is the payload's own `budget`, not the seed's")
+        if self.start.came_from is not None:
+            raise ValueError("a fork is cut at its own `address`, `round` and `candidate_id`, never `came_from`")
         if self.keep_rounds and self.start.origin_prompts:
             raise ValueError(
                 "keep_rounds lifts the parent's round 0 as its origin, so the start must not "
@@ -383,8 +397,7 @@ class VerifyCandidatePayload(CyclePayload, kind=CommandKind.VERIFY_CANDIDATE):
     refused, naming the budget — which is what keeps one click on a million-row dataset from being
     a million-cell bill.
 
-    Addressed as the ``evidence`` read addresses a searchpoint — cycle, descent, ``candidate_id``
-    — so an L4 inner candidate is as reachable as a top-level one."""
+    Addressed by its cycle and ``candidate_id``, so an L4 inner candidate is as reachable as a top-level one."""
 
     candidate_id: str = Field(min_length=1, max_length=128)
     samples: WireInt | None = Field(
@@ -433,11 +446,32 @@ class DeleteCampaignPayload(ReasonedPayload, CampaignPayload, kind=CommandKind.D
 LifecyclePayload = ArchiveCampaignPayload | UnarchiveCampaignPayload | DeleteCampaignPayload
 
 
-class SetCampaignLabelPayload(CampaignPayload, kind=CommandKind.RENAME_CAMPAIGN):
-    """Name a campaign wherever it is named to a human; its id still addresses it."""
+class EditCampaignPayload(CampaignPayload, kind=CommandKind.EDIT_CAMPAIGN):
+    """Name a root, or move it into or out of a campaign; answered with what that campaign's roots now say side by
+    side, or the one priced command that would let them. Its id still addresses it, and nothing of it is measured
+    again."""
 
-    # Required, and `""` is the clear: a default would give "clear" two spellings.
-    label: str = Field(max_length=200, description='`""` restores the dataset-name fallback.')
+    label: str | None = Field(
+        default=None,
+        max_length=200,
+        description='Its name wherever a human reads it, its campaign\'s too; `""` restores the dataset-name fallback.',
+    )
+    campaign: RootName | None = Field(
+        default=None,
+        description="The campaign it joins, by name, leaving the one it stands in; null leaves and joins none. Unsent "
+        "moves nothing.",
+    )
+
+    @model_validator(mode="after")
+    def _edits_something(self) -> EditCampaignPayload:
+        if self.label is None and "campaign" not in self.model_fields_set:
+            raise ValueError("an edit names a `label` or a `campaign`")
+        return self
+
+    # A null campaign leaves and an unsent one moves nothing, so the record keeps what was sent alone.
+    @model_serializer(mode="wrap")
+    def _as_sent(self, dump: SerializerFunctionWrapHandler) -> dict[str, JsonValue]:
+        return {name: value for name, value in dump(self).items() if name in self.model_fields_set}
 
 
 class DraftAddressed(CliSpelled):
@@ -546,106 +580,116 @@ _M = TypeVar("_M", bound=BaseModel)
 Sent = Annotated[_M, PlainSerializer(sent, return_type=dict[str, JsonValue])]
 
 
-# The terminal's spelling of a `--set` pair, and of an arm with its knobs after its optimizer.
+# The terminal's spelling of a `--set` pair.
 SET_GRAMMAR = "PATH=VALUE"
-ARM_GRAMMAR = f"KEY=OPTIMIZER[,{SET_GRAMMAR}…]"
+
+# The terminal's spelling of a root: its label, the address it starts from, and each key it lays over that.
+ROOT_GRAMMAR = f"LABEL[:from=ADDRESS][,{SET_GRAMMAR}…]"
 
 
-class ArmRequest(StrictModel):
-    """One arm as asked: its key, and the optimizer it runs with that optimizer's knobs."""
+def _names_a_root_or_candidate(address: str) -> str:
+    """A campaign, its root cycle, or a round's candidate, each by its hierarchy address."""
+    subject = Subject.parse_address(address)
+    if subject.at is not None or (subject.round is not None and not subject.candidate_id):
+        raise ValueError(f"{address!r} names no root: a campaign's address, or a candidate's `…/r<round>/<candidate>`")
+    return address
 
-    arm_key: ArmName
-    optimization: Sent[OptimizationOverrides] = Field(
-        description="Laid over the dataset's own `optimization`: `optimizer` is required, and "
-        "`halt_at_fitness` is refused, since every arm runs the head-to-head's budget to its end."
+
+RootAddress = Annotated[
+    str, Field(min_length=1, max_length=CYCLE_ADDRESS_CHARS), AfterValidator(_names_a_root_or_candidate)
+]
+
+
+class RootPatch(StrictModel):
+    """What one root lays over what it starts from, by a cycle start's own keys. The split, the seed, the budget, the
+    stopping rule and the evaluator are the act's, so no root holds one."""
+
+    origin_prompts: dict[str, NodePrompt] = Field(
+        default_factory=dict, description="Its origin's prompts, each prompt node it names whole."
+    )
+    config_overrides: Sent[OptimizationOverrides] = Field(
+        default_factory=OptimizationOverrides,
+        description="Its `optimizer`, `nodes` and `arm_gate`; `halt_at_fitness` is refused, since a root runs its "
+        "act's budget to its end.",
     )
 
     @model_validator(mode="after")
-    def _runs_the_head_to_heads_budget(self) -> ArmRequest:
-        sent = self.optimization.model_fields_set
-        if "optimizer" not in sent:
-            raise ValueError("an arm names the optimizer it runs")
-        if "halt_at_fitness" in sent:
-            raise ValueError("an arm sets no halt_at_fitness: every arm runs the head-to-head's budget to its end")
+    def _halts_on_no_fitness(self) -> RootPatch:
+        if "halt_at_fitness" in self.config_overrides.model_fields_set:
+            raise ValueError("a root sets no halt_at_fitness: it runs its act's budget to its end")
         return self
 
 
-class HeadToHeadRequest(StrictModel):
-    """Arms of one head-to-head asked in one act: all admitted or none; each arm mints or refuses alone."""
+class RootStart(StrictModel):
+    """One root a start mints: what its campaign calls it, what it starts from, and what it lays over that."""
 
-    head_to_head_id: ArmName
-    arms: list[ArmRequest] = Field(
-        min_length=1,
+    label: RootName
+    from_: RootAddress | None = Field(
+        default=None,
+        description="Null starts from the dataset. A campaign's address brings that root's origin and treatment; a "
+        "candidate's brings its prompts, pipeline values and snippet versions, laid as a fork lays them.",
+    )
+    patch: Sent[RootPatch] = Field(default_factory=RootPatch, description="Laid over what it starts from, last.")
+
+
+class RootsPayload(LaunchPayload):
+    """A launch that mints the roots of a campaign, all admitted or none; each then mints or refuses alone."""
+
+    cli_spellings: ClassVar[Mapping[str, str]] = {"roots": "--root", "into": "--into"}
+    roots: list[RootStart] = Field(
+        default_factory=list,
         max_length=16,
-        description="An id already declared takes these as further arms, each held to its record.",
+        description="Two or more are one comparison, each on the act's budget and graded on one bench set. One from a "
+        "root with nothing laid over it is a copy: that root's own declaration and start, on the next draw.",
+    )
+    into: RootName | None = Field(
+        default=None,
+        description="The campaign its roots join, by name. Null: a copy joins its source's, any other named root a "
+        "campaign named for this act, and an unnamed one none.",
     )
     budget: Budget = Field(
-        default_factory=Budget,
-        description="Every arm's own: each campaign spends up to it on its own book. An axis left "
-        "out is the dataset's.",
+        default=Budget(),
+        description="Each root's own: it spends up to it on its own book. An axis left out is the dataset's.",
     )
 
+    @property
+    def copies(self) -> bool:
+        """One root from another with nothing laid over it: its source's declaration, whole."""
+        return False
+
     @model_validator(mode="after")
-    def _keys_distinct(self) -> HeadToHeadRequest:
-        keys = [arm.arm_key for arm in self.arms]
-        if len(set(keys)) != len(keys):
-            raise ValueError("an arm key names one arm")
+    def _roots_are_one_act(self) -> Self:
+        labels = [root.label for root in self.roots]
+        if len(set(labels)) != len(labels):
+            raise ValueError("a label names one root")
+        if len(self.roots) > 1 and self.lookahead is not None:
+            raise ValueError("the roots of one act start one at a time; press each root's own look-ahead")
         return self
 
-    def declared_optimization(self, arm: ArmRequest) -> dict[str, JsonValue]:
-        budget = self.budget.model_dump(mode="json", exclude_unset=True)
-        return {**sent(arm.optimization), **({"budget": budget} if budget else {})}
 
-    def seat(self, arm: ArmRequest) -> ArmSeat:
-        """The mint numbers its replicate on the arms standing under its record lock."""
-        return ArmSeat(head_to_head_id=self.head_to_head_id, arm_key=arm.arm_key)
-
-
-class StartCheckinPayload(LaunchPayload, DraftPayload, kind=CommandKind.START_CHECKIN):
-    """The draft says what the campaign IS; ``budget`` bounds what THIS launch spends, and no
-    draft field holds it. Acked at admission, so it lands with the draft on the root cycle."""
+class StartCheckinPayload(RootsPayload, DraftPayload, kind=CommandKind.START_CHECKIN):
+    """The draft says what the campaign IS, and each root starts from its origin; ``budget`` bounds what THIS launch
+    spends, and no draft field holds it. Acked at admission, so it lands with the draft on the root cycle."""
 
     cli_spellings: ClassVar[Mapping[str, str]] = {"draft_id": "--draft"}
-    budget: Budget = Budget()
-    head_to_head: HeadToHeadRequest | None = Field(
-        default=None,
-        description="Start the draft as these arms of one head-to-head, its origin every arm's, "
-        "in place of one campaign. Its own `budget` binds each arm, so `budget` is refused "
-        "beside it.",
-    )
-
-    @model_validator(mode="after")
-    def _arms_run_their_own_budget(self) -> StartCheckinPayload:
-        if self.head_to_head is not None and self.budget.named:
-            raise ValueError("a head-to-head's arms run its budget")
-        if self.head_to_head is not None and self.lookahead is not None:
-            raise ValueError("a head-to-head's arms start one at a time; press each arm's own")
-        return self
 
 
 _STATED = "A campaign declaration standing in for the dataset's own `dataset.yaml::campaign`, laid over the defaults"
 
 
-class MintHeadToHeadPayload(CommandPayload, kind=CommandKind.HEAD_TO_HEAD):
-    """Mint arms of one head-to-head on a dataset in one act and launch each — every arm planned,
-    priced and admitted before any is minted, so a refused arm leaves none behind."""
-
-    dataset_name: PayloadDatasetName
-    head_to_head: HeadToHeadRequest
-    campaign_config: Sent[CampaignLayer] | None = Field(default=None, description=f"{_STATED}, every arm's")
-    cli_spellings: ClassVar[Mapping[str, str]] = {
-        "dataset_name": "dataset",
-        "head_to_head.head_to_head_id": "--head-to-head",
-        "head_to_head.arms": "--arm",
-    }
+# The split as `CampaignLayer` lays it: each count optional, only the sent ones moving.
+class SplitLayer(get_args(CampaignLayer.model_fields["dataset_split"].annotation)[0]):  # type: ignore[misc]
+    """A `dataset_split` an operator sends, laid over the dataset's own."""
 
 
-class MintCampaignPayload(LaunchPayload, kind=CommandKind.MINT_CAMPAIGN):
-    """Mint a campaign on an authored dataset and launch its root cycle."""
+class MintCampaignPayload(RootsPayload, kind=CommandKind.MINT_CAMPAIGN):
+    """Mint the roots of a campaign on an authored dataset and launch each; none named is one root from the dataset."""
 
     cli_spellings: ClassVar[Mapping[str, str]] = {"dataset_name": "dataset"}
     dataset_name: PayloadDatasetName
-    budget: Budget = Budget()
+    dataset_split: Sent[SplitLayer] | None = Field(
+        default=None, description="Laid over the dataset's own `dataset_split`; `bench` rows leave every root's search."
+    )
     step_rounds: StepRounds = None
     optimization: Sent[OptimizationOverrides] | None = Field(
         default=None,
@@ -661,6 +705,21 @@ class MintCampaignPayload(LaunchPayload, kind=CommandKind.MINT_CAMPAIGN):
         max_length=16384,
         description="The task description to frame from, in place of the dataset's own",
     )
+
+    @property
+    def copies(self) -> bool:
+        laid = (self.optimization, self.campaign_config, self.dataset_split, self.task_text)
+        match self.roots:
+            case [RootStart(from_=str(address)) as root]:
+                whole = not root.patch.model_fields_set and all(part is None for part in laid)
+                return whole and not Subject.parse_address(address).candidate_id
+        return False
+
+    @model_validator(mode="after")
+    def _joins_by_a_named_root(self) -> MintCampaignPayload:
+        if self.into is not None and not self.roots:
+            raise ValueError("`into` names the campaign its roots join: name a root")
+        return self
 
 
 class IngestUploadPayload(CommandPayload, kind=CommandKind.INGEST_UPLOAD):

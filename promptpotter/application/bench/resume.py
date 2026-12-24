@@ -11,12 +11,13 @@ from promptpotter.application.mask.record import MaskCycle, MaskRecord, MaskRoun
 from promptpotter.application.scoring.closed_rounds import closed_rounds
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import RESUMED_FROM_ROUND, StandingRounds
+from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.fork import ForkSpec, ForkTrigger
 from promptpotter.domain.records.decision import DecisionRecord, ReplayContext, Replayed
 from promptpotter.domain.records.lineage import ArmAct
-from promptpotter.domain.round import Round, RoundRows, round_document_digest
+from promptpotter.domain.round import Round, RoundRows
 from promptpotter.domain.run_mode import OnDivergence, RunMode
-from promptpotter.domain.scoring import CellSheet, Scorer
+from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.errors import ResumeDivergenceError
 from promptpotter.shared.identity import SYSTEM_PRINCIPAL
@@ -55,15 +56,17 @@ def _iter_mismatches(ctx: ReplayContext) -> Iterator[ReplayMismatch]:
             )
 
 
-def replay_all_mismatches(round_data: Round, decisions: list[DecisionRecord]) -> list[ReplayMismatch]:
-    return list(_iter_mismatches(ReplayContext(round_data, decisions)))
+def replay_all_mismatches(
+    round_data: Round, decisions: list[DecisionRecord], line: Sequence[Round], made_initial: frozenset[str]
+) -> list[ReplayMismatch]:
+    return list(_iter_mismatches(ReplayContext(round_data, decisions, tuple(line), made_initial)))
 
 
-def _regraded(rd: Round, scorer: Scorer) -> Round:
-    """Every row set: a replayer reads an individual across them, and a sheet holds one scorer."""
+def _regraded(rd: Round, evaluator: Evaluator) -> Round:
+    """Every row set: a replayer reads an individual across them, and a sheet holds one evaluator."""
 
     def under[K: str](sheets: dict[K, CellSheet]) -> dict[K, CellSheet]:
-        return {key: scorer.sheet(cell.facts for cell in sheet) for key, sheet in sheets.items()}
+        return {key: evaluator.sheet(cell.facts for cell in sheet) for key, sheet in sheets.items()}
 
     rows = rd.held_rows
     regraded = RoundRows(cells=under(rows.cells))
@@ -88,17 +91,22 @@ def _identity(rd: Round, current: Mapping[str, str]) -> list[ReplayMismatch]:
     ]
 
 
-def replay_verdict(session: Session, optimizer: ManifestSelection, sink: list[ReplayMismatch]) -> Verdict:
+def replay_verdict(
+    session: Session, optimizer: ManifestSelection, sink: list[ReplayMismatch], lines: Mapping[str, Sequence[Round]]
+) -> Verdict:
     """THE validity check, a resume's and ``ab``'s alike: a round stands while the optimizer that produced it is the one
-    loaded and every decision it recorded re-derives off its rows, each re-graded under the current scorer."""
-    scorer = session.scoring.scorer
-    current = optimizer.prompt_hashes()
+    loaded and every decision it recorded re-derives off its rows, each re-graded under the current evaluator, beside
+    its cycle's whole line (*lines*, by cycle id), regraded alike."""
+    evaluator = session.evaluator_setup.evaluator
+    current, made_initial = optimizer.prompt_hashes(), optimizer.initial_sources
+    regraded = {cid: [_regraded(rd, evaluator) for rd in rounds] for cid, rounds in lines.items()}
 
     def verdict(rnd: MaskRound) -> VerdictOutcome:
         if rnd.round_data is None:
             return VerdictOutcome(diverged=False)
-        rd = _regraded(rnd.round_data, scorer)
-        found = [*_identity(rd, current), *replay_all_mismatches(rd, rnd.decisions)]
+        line = regraded.get(rnd.cycle_id, [])
+        rd = next((held for held in line if held.round == rnd.round), None) or _regraded(rnd.round_data, evaluator)
+        found = [*_identity(rd, current), *replay_all_mismatches(rd, rnd.decisions, line, made_initial)]
         if not found:
             return VerdictOutcome(diverged=False)
         sink.extend(found)
@@ -123,7 +131,7 @@ def line_divergence(
         ],
     )
     found: list[ReplayMismatch] = []
-    walked = find_divergences(MaskRecord(cycles=[line]), replay_verdict(session, optimizer, found))
+    walked = find_divergences(MaskRecord(cycles=[line]), replay_verdict(session, optimizer, found, {cid: rounds}))
     if not walked.divergences:
         return None
     at = walked.divergences[0].round
@@ -131,17 +139,16 @@ def line_divergence(
 
 
 def _stale_generation(
-    standing: StandingRounds, prior: list[Round], resumed_from_round: int, selected: ManifestSelection
+    standing: StandingRounds, resumed_from_round: int, selected: ManifestSelection
 ) -> ReplayMismatch | None:
-    """No recorded digest is a divergence, not a shrug; nor is a walk banked by another optimizer
-    or another prompt of its nodes, which its replay would carry in unseen."""
+    """A walk banked by another optimizer or another prompt of its nodes is a divergence, which its
+    replay would carry in unseen."""
 
     held = standing.proposals.get(resumed_from_round)
-    if held is None or not prior:
+    if held is None:
         return None
-    cached = held.record
-    recorded = (cached.consumed, cached.walked.manifest, cached.walked.prompt_hashes)
-    current = (round_document_digest(prior[-1]), selected.name, selected.prompt_hashes())
+    recorded = (held.walked.manifest, held.walked.prompt_hashes)
+    current = (selected.name, selected.prompt_hashes())
     if recorded == current:
         return None
     return ReplayMismatch(
@@ -149,7 +156,7 @@ def _stale_generation(
         kind="stale_generation",
         recorded_outcome=list(recorded),
         current_outcome=list(current),
-        inputs={"generated_from_round": prior[-1].round},
+        inputs={"generated_from_round": resumed_from_round - 1},
         stands_on=None,
     )
 
@@ -164,8 +171,8 @@ async def resume_with_divergence_check(cycle: Cycle, mode: RunMode) -> CycleHop 
     resumed_from_round = (
         campaign_store.read(hop, RESUMED_FROM_ROUND) if rewind is None else campaign_store.rewind_enters(hop, rewind)
     )
-    scorer = session.scoring.scorer
-    prior = closed_rounds(session.store, hop, scorer, before_round=resumed_from_round, moment=None)
+    evaluator = session.evaluator_setup.evaluator
+    prior = closed_rounds(session.store, hop, evaluator, before_round=resumed_from_round, moment=None)
     cycle.replay_priors(prior)
 
     standing = campaign_store.standing_rounds(hop, moment=None)
@@ -179,7 +186,7 @@ async def resume_with_divergence_check(cycle: Cycle, mode: RunMode) -> CycleHop 
             kind=div.kind,
             recorded_outcome=div.recorded_outcome,
             current_outcome=div.current_outcome,
-            diagnostics={"scorer_id": scorer.id},
+            diagnostics={"evaluator_id": evaluator.id},
         )
     if rewind is not None:
         campaign_store.rewind_to_round(hop, rewind)
@@ -216,5 +223,5 @@ def _divergence(
     if div is not None:
         return div, False
     # The round about to run has no round file, so the walk cannot visit it.
-    stale = _stale_generation(standing, prior, resumed_from_round, session.optimizer)
+    stale = _stale_generation(standing, resumed_from_round, session.optimizer)
     return None if stale is None else (stale, True)

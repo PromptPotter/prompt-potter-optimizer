@@ -32,7 +32,6 @@ campaign:
     l1_critique: *pp_self_narrowing
     l2_context: *pp_self_narrowing
     l3_plan: *pp_self_narrowing
-    checkin: *pp_self_narrowing
   # ONE measurand: what the inner search DELIVERED on rows it never searched — `held_out_lift`, the
   # ADOPTED prompt's headline fitness on the cell's held-out bench minus the origin's, over the
   # round budget, so exploring costs nothing and a promotion that fits its own rows buys nothing.
@@ -41,14 +40,13 @@ campaign:
   # holding authority over the ordering. The search split's θ lift (`mean_round_delta`) is served beside it wherever the
   # inner series differences, and scores nothing: read on the rows the search selected on, it
   # is in-sample.
-  # The re-anchor is LINEAR and only exists because `compile_scorer` refuses an empty formula and
-  # its scorer clamps [0,1]: one headline point of lift is one fitness point, so the paired
+  # The re-anchor is LINEAR and only exists because a role part reads [0,1]: one headline point of lift is one fitness point, so the paired
   # estimator's reported effect IS the mean held-out lift — a number you can read, not merely order
   # by. The window is half a unit each side of zero: a 100-row bench moves in steps of 0.01, so a
   # cell clips only past fifty rows of lift or loss. A `floored` cell measured no lift and scores 0.0.
   # Re-check here, not by intuition, once a banked corpus exists under this measurand.
-  scoring:
-    per_sample: 0.0 if floored else max(0.0, min(1.0, held_out_lift + 0.5))
+  evaluator:
+    fitness: clamp(0.0 if floored else max(0.0, min(1.0, held_out_lift + 0.5)))
   display_metric: fitness
   # The bench is the seats a panel declares `held_out` (`defaults.yaml`'s zero split), which the
   # outer search never draws; the origin and each outer adoption are graded on them once.
@@ -106,13 +104,12 @@ campaign:
           l1_patience: 1
       pobb:
         config:
-          # Per-campaign, NOT the global 0.05: one candidate-cell is a whole inner campaign, so a
+          # Per-campaign, NOT the manifest's 0.02: one candidate-cell is a whole inner campaign, so a
           # false survival (the rest of a 6-cell panel spent on an arm already losing) costs more
           # than a false cut (one arm of a 3-variant round). p_best is a share of the field, tied
-          # at 1/(k+1); the global 0.05 is 0.3 of a tie at its 5 variants, the 0.15 it replaced on
-          # the pairwise statistic (tied at 0.5), and this campaign's 0.30 there was 0.6 of a tie:
-          # 0.6 / 4 here, under the 0.25 a tied field holds (`epsilon_at_a_tied_share`).
+          # at 1/(k+1): 0.15 is 0.6 of the 0.25 a tied field of three holds (`epsilon_at_a_tied_share`).
           epsilon: 0.15
+          epsilon_floor: 0.05
 
 panel:
   # Each outer cell runs an inner campaign on a cheap proxy benchmark; docs/concepts/l4.md. One
@@ -135,16 +132,11 @@ panel:
   # - `partition_bank` ranks rows by `stable_hash([seed, key])`, so the seats draw other rows than
   #   the seed screens below read: those screens no longer describe the seats.
   #
-  # ONE inner measurand and ONE stall ladder for every seat, declared here and nowhere else: a
-  # seat's own `scoring` and ladder never reach its inner run (`tasks.py::InnerTasks._laid`),
-  # so a lift on one benchmark and on another are read on one scale. Here, beside the round
-  # budget, because this block is laid over every seat once; a seat file would spell it per
-  # benchmark. `em_match` reads the last bolded span under SQuAD normalization: hotpotqa's own
-  # grader, and on a label (TRUE / FALSE / Uncertain, a legal role) the label compared as text.
-  # The ladder is the manifest's at the time of writing, pinned so tuning the manifest's moves
-  # no inner cell.
+  # A seat is graded by its own dataset's `evaluator`; resolve refuses one named here. The scale two
+  # benchmarks share is the held-out lift of a fitness in 0 to 1. ONE stall ladder for every seat: a
+  # seat's own never reaches its inner run (`tasks.py::InnerTasks._laid`). It is the manifest's at the
+  # time of writing, pinned so tuning the manifest's moves no inner cell.
   inner_campaign:
-    scoring: em_match(predicted, ground_truth)
     sp_budget_origin: 120
     # `demo: 0` is load-bearing: justlogic's own `demo: 50` would open shots. A 20-row bench
     # moved 5 points a row, under the spread of every inner crown it graded; tolerance holds its
@@ -164,7 +156,7 @@ panel:
       l1_generate: {config: {n_variants: 3, k_max: 0}}
       # `paired_point` crowned an inner child 14 times, 13 at Holm p >= 0.18 and the first 11 below
       # their origin held out; the sign test at the default 0.85 admission keeps the one real winner.
-      paired_election: {config: {crown: sign_test}}
+      paired_election: {config: {crown: "sign_test(fitness, over=rivals)"}}
       escalation:
         config: {l1_patience: 3, l2_patience: 2, l3_patience: 1, escalation_ladder: full}
   #

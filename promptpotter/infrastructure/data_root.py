@@ -14,10 +14,10 @@ from promptpotter.config.paths import (
     BLOCK_PACKS_DIR,
     BOX_LOG_FILE,
     DEPLOY_LOCK,
+    EVALUATOR_REUSE_DIR,
     FOLD_CHECKPOINTS_DIR,
     INSTALL_CACHE_DIR,
     JOBS_DIR,
-    JUDGE_REUSE_DIR,
     LANDED_SCHEMA_FILE,
     MACHINE_DIR,
     MEASUREMENTS_DIR,
@@ -29,7 +29,6 @@ from promptpotter.config.prompt_blocks import PACK_FILE
 from promptpotter.domain.archive_row import FILED_ROW, ArchiveConfig, ArchiveEntry
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.bulletin import BulletinBoard
-from promptpotter.domain.campaign import Group
 from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.command_events import COMMAND_LOG_ADAPTER
 from promptpotter.domain.cycle_paths import PROJECTS_DIR
@@ -57,6 +56,7 @@ from promptpotter.infrastructure.store.dataset_access import (
     MATERIALIZED_PANEL_FILE,
     ORIGIN_FILE,
     DatasetFraming,
+    DefinitionLayer,
     dataset_framing,
     definition_layer,
     origin_layer,
@@ -94,13 +94,7 @@ from promptpotter.infrastructure.store.io import (
     rewrite_lines,
     unlink_robust,
 )
-from promptpotter.infrastructure.store.layout import (
-    GROUPS_DIR,
-    CampaignLayout,
-    CycleLayout,
-    campaign_cycles_dir,
-    in_inner_tree,
-)
+from promptpotter.infrastructure.store.layout import CampaignLayout, CycleLayout, campaign_cycles_dir, in_inner_tree
 from promptpotter.infrastructure.store.measurement_archive import (
     COLD_ROW,
     ArchiveFile,
@@ -136,10 +130,6 @@ from promptpotter.shared.errors import validation_reason
 _AUDIT = Opaque("an audit trail its writer appends and no reader parses")
 _TREE = Opaque("a file of a tree another tool owns, read by that tool alone")
 _PICKLED = Opaque("folds this process pickled, by their ledger's file_sig and code")
-
-
-# Where a landing proves its steps: a clone of the root, its files hard links (`landing.py::_proven_on_clone`).
-LANDING_PROOF_DIR = ".landing-proof"
 
 _IDENTITY = IdentityPaths(Path(PROJECTS_DIR))
 _BLOCK_PACK = f"{BLOCK_PACKS_DIR}/*/{PACK_FILE}"
@@ -187,8 +177,6 @@ INSTALL_KINDS: tuple[Kind, ...] = (
         # today's launches off it, so a reset keeps it, and a line no fold takes refuses the landing.
         ("box log", f"{JOBS_DIR}/{BOX_LOG_FILE}", _SURVIVOR, BOX_LINE),
         ("landed schema", f"{JOBS_DIR}/{LANDED_SCHEMA_FILE}", _MACHINE, _LANDED_STAMP),
-        # A crashed proof's: the next landing removes it before its own.
-        ("landing proof", f"{LANDING_PROOF_DIR}/**", _MACHINE, Opaque("a landing's clone of the root, gone with it")),
         ("admission lock", f"{JOBS_DIR}/{ADMISSION_LOCK}", _MACHINE, HELD),
         ("deploy lock", f"{JOBS_DIR}/{DEPLOY_LOCK}", _MACHINE, HELD),
         ("producer lock", f"{JOBS_DIR}/{PRODUCERS_DIR}/*.lock", _MACHINE, HELD),
@@ -205,11 +193,11 @@ _WS = Scope.WORKSPACE
 # The account's charge book, a survivor (a billed number is never erased unasked), its coupon's fate (a `Granted` line
 # is the face `grant.json` keeps): a landing refunds on it what a torn mint it deletes billed (`landing.py::_refunds`).
 CHARGES = Kind("charges", Scope.ACCOUNT, CHARGES_FILE, _SURVIVOR, FoldedLines(charge_book_fold, ChargeLine))
-_DEFINITION = Parsed(definition_layer, dict[str, Any] | None)
+_DEFINITION = Parsed(definition_layer, DefinitionLayer | None)
 _FRAMING = Parsed(dataset_framing, DatasetFraming)
 # An account dataset's starting prompts: their reader's proof in the landing reads them as Start does, beside their
-# definition and scorer (`maintenance/landing.py`).
-_ORIGIN = Parsed(origin_layer, dict[str, dict[str, Any]] | None)
+# definition and evaluator (`maintenance/landing.py`).
+_ORIGIN = Parsed(origin_layer, dict[str, dict[str, str]] | None)
 DATASET_ORIGIN = Kind("dataset origin", Scope.ACCOUNT, f"{_DATASETS}/**/{ORIGIN_FILE}", _SURVIVOR, _ORIGIN)
 _TASK_CONTEXT = Parsed(read_task_context, TaskDecomposition)
 
@@ -307,12 +295,11 @@ WORKSPACE_KINDS: tuple[Kind, ...] = (
     *rows(
         _WS,
         ("draft", f"{_DRAFT}/{DRAFT_FILE}", _RUN, _DRAFT_SHAPE),
-        # Retired by the hold `reset` takes on it, with the draft it claims.
+        # Retired by the hold a reset takes on it, with the draft it claims.
         ("draft claim", f"{DRAFTS_DIR}/.*.claim", _RUN, HELD),
         ("workspace ledger", f"{_STATE}/events.jsonl", _RUN, LEDGER),
         # What was asked, of every subject: a loop's inbox and the trail read it, no survivor fact.
         ("command log", f"{_STATE}/{COMMAND_LOG_FILE}", _RUN, COMMAND_LOG_ADAPTER),
-        ("group", f"{GROUPS_DIR}/*.json", _RUN, TypeAdapter(Group)),
         ("ruler", RULER_FILE, _RUN, TypeAdapter(RulerFold)),
         ("materialized panel", f"{MATERIALIZED_DIR}/*/{MATERIALIZED_PANEL_FILE}", _RUN, _PANEL),
         ("materialized dataset", f"{MATERIALIZED_DIR}/**", _RUN, _TREE),
@@ -350,7 +337,7 @@ def archive_glob(file: ArchiveFile) -> str:
 ARCHIVE_KINDS: tuple[Kind, ...] = rows(
     Scope.ARCHIVE_HOME,
     *((f"archive {f.name.lower()}", archive_glob(f), Fate.CACHE, shape) for f, shape in _ARCHIVE_SHAPES.items()),
-    *((ns, f"{ns}/*.json", Fate.CACHE, _REUSED) for ns in (OPTIMIZER_REUSE_DIR, JUDGE_REUSE_DIR)),
+    *((ns, f"{ns}/*.json", Fate.CACHE, _REUSED) for ns in (OPTIMIZER_REUSE_DIR, EVALUATOR_REUSE_DIR)),
 )
 
 

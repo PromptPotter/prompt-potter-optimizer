@@ -38,16 +38,16 @@ stripped, and the hash covers that prompt — a recompute addresses no cell, and
 
 ## The bench headline
 
-At run init the bank splits into a **search split**, a held-out **bench set** and a **demo pool**, over
-DISTINCT samples. Every optimizer node sees the search split alone — the demo pool only as shot material — and
-no node ever sees the bench set, the check-in model included. The bench scores each optimizer's result on the
+At run init the bank splits into a **search split**, a held-out **bench set**, a **demo pool** and a
+**validation set**, over DISTINCT samples. Every optimizer node sees the search split alone — the demo pool only
+as shot material — and no node ever sees the bench set or the validation set, the check-in model included. The bench scores each optimizer's result on the
 bench set with ONE evaluator; that is the headline every surface serves.
 
 **Every reading carries two columns, `fitness` and `composite`, each with its own band and paired lift, and
 names which is the headline** (`domain/bench.py::BENCH_HEADLINE`). **The bench grades the pick the optimizer
 DECLARED** — its selector's last selection — never one the bench makes by comparing rounds read on different
 rows ([`../research/benchmarks.md`](../research/benchmarks.md) § The winner's own number is biased upward). A
-line that closed no round declared none.
+line that ended without failing and closed no round declared its origin, read as a search that adopted nothing.
 
 **The graded result is the CAMPAIGN's, never a cycle's**: the fold of its line's ledgers. **When passes are
 sent is the campaign's `bench_trigger`; the default (`manual`) sends none**, and a Compare run's `manual` reads `at_end` (`initialization/mint.py::run_spec`). Where the bench stands is ONE
@@ -58,10 +58,10 @@ served status every door reads.
 **The archive holds no score at all.** Its write seam strips every grade a row carries, so a banked row is what
 was measured — answer, tokens, latency, the backend's observations, a judge's banked verdict.
 
-Every read grades under a scorer it names, through ONE derivation (facts → graded cells → population → folds →
+Every read grades under an evaluator it names, through ONE derivation (facts → graded cells → population → folds →
 readings). Fresh samples, cache hits, the δ ruler, cross-campaign reads, every mask and the bench headline take
-that step, so rows banked under one formula read under another exactly as a fresh run would. **A lens is a
-scorer, not a formula over aggregates**: `score:F` is the campaign's scoring block with `per_cell` set to `F`
+that step, so rows banked under one formula read under another exactly as a fresh run would. **A lens is an
+evaluator, not a formula over aggregates**: `evaluator:<name>=F` is the campaign's evaluator with part `<name>` set to `F`
 ([`../operations/mask-projection.md`](../operations/mask-projection.md)). A formula that cannot be evaluated
 halts the run; it is never written into a row. A formula CHANGE on a running cycle is
 [`../operations/persistence-and-state.md`](../operations/persistence-and-state.md) § Changing the composite
@@ -99,7 +99,7 @@ its score effect and lifecycle; the NURSE OWNER falls out of the record: only a 
 | | Failure 1 | Failure 2 | Failure 3 | Failure 4 |
 |---|---|---|---|---|
 | Producer → Nurse | L1 → L1 | L1 → L1 / OPERATOR | L2 → L3 | L2 → L3 |
-| Detector | `children.py::overlay_failures`, potter's `validators.py`, at parse | `DegradationCheck`, mid-eval | L2's patience (`escalation.py::decide_heal`) | `dispatch/layout.py::validate_l1_layout`, post-parse |
+| Detector | `children.py::admission_failures`, potter's `validators.py`, at parse | `DegradationCheck`, mid-eval | L2's patience (`escalation.py::decide_heal`) | `dispatch/layout.py::validate_l1_layout`, post-parse |
 | Record | `ValidationFailure` | `RuntimeFailure` | (patience event) | `ValidatorOutcome` |
 | Storage | the arm's `validation_failures`; a round with no arm, `L1Readout.l1_parse_failure` | `Cycle.runtime_failures`, off the banked rounds | the ladder's L2 `stall_count` | `L2Memory.guard_breaches` |
 | Nurse's writeback | L1 re-proposes a valid override | L1 retunes the node · or the operator trims schema/model | `L3Memory.plan` | `L3Memory.plan` |
@@ -124,7 +124,7 @@ wherever a label defines one. A bench pass that ends with more rows lacking a ve
 ## Decision replay + fork
 
 Optimizer choices derive from scored numbers, so they replay: on resume the optimizer rescores under the
-current scorer and re-runs each recorded decision — match → the round stands, mismatch → halt at the
+current evaluator and re-runs each recorded decision — match → the round stands, mismatch → halt at the
 divergence point, then a fork ([`../operations/persistence-and-state.md`](../operations/persistence-and-state.md)
 § Recovery: resume, rewind, fork). Full LLM outputs are archival, never read by replay.
 
@@ -136,22 +136,24 @@ the parent line's rows, so candidates scored on different adaptive subsets stay 
 on the composite, not on fitness**: each cell carries what it was WORTH (`objective`) beside whether it was
 RIGHT (`fitness`), so a campaign that prices latency or cost elects on that price; a cost penalty folded into
 `fitness` would render a correct-but-slow answer a MISS and send L1 to repair reasoning that was right.
-Declare one under `{dataset}/dataset.yaml::campaign.scoring.per_cell`; absent, the two are one number.
+Declare one as the part `campaign.graded_parts.composite` names in `{dataset}/dataset.yaml::campaign.evaluator`; where
+it names the fitness part, the two are one number.
 
-**A miss is charged its cost too.** Each cell's `objective` is `(1 − s)·per_cell(row) + s·per_cell(row with
-fitness 1)`, `s` = `formula/compiler.py::MISS_COST_SHARE`: a solved cell scores its composite, a miss keeps
-`s` of what the same cell would have scored solved. The share enters the scorer id, as do the campaign's
-judges. A charged error is a miss at the floor; an episode that ran out of turns and was graded is a scored
-miss.
+**A charged error is a miss at the floor**: each role's part reads its derived bottom (`PartFacts.lo`). An
+episode that ran out of turns and was graded is a scored miss. Each part's closure id, and so the evaluator id,
+carries the rubric and model of each grader it reads, so a changed grader re-reads the stored answers and buys only its
+own calls: the answer is filed once, and no grader keys it.
 
-**A length charge is BOUNDED, so fitness dominates it.** Every shipped token-charged template declares
-`fitness * ((1 − λ) + λ · B / max(B, tokens))`, `λ = 0.08`, `B` the origin's median tokens: 1.0 up to `B`,
-never below `1 − λ`. The guarantee: **no miss beats a hit**, and **no fitness gap above `λ / (1 − s)` can be
-overturned by length** — per arm the mean composite lies in `[(1 − λ)·E(a), E(a)]`, `E(a) = s + (1 − s)·a`.
+**A length charge is BOUNDED, so fitness dominates it.** A token-charged composite declares
+`fitness * keep(tokens, λ, median(tokens, rows=origin))` = `fitness * ((1 − λ) + λ · B / max(B, tokens))`, `λ = 0.08`,
+`B` the origin's median tokens: 1.0 up to `B`, never below `1 − λ`. The guarantee: **no miss beats a hit**, and
+**no fitness gap above `λ` can be overturned by length** — per arm the mean composite lies in `[(1 − λ)·a, a]`.
+The compile derives its range from the rows (`keep` answers [0, 1]), so the text needs no `clamp`: its derived
+bottom, the charged error's value, is 0.
 
-**That shape is declared as DIALS, and the anchor is measured.** `scoring.dials: tokens=0.08,latency=0.05`
-beside `per_sample` (exclusive with `per_cell`) names a weight per term; once the origin is scored, it is
-realized — `B` is the origin's median of that term — and the resulting `per_cell` is appended to the ledger as a
-`ScoringLockedRecord` (`application/origin.py::lock_criterion`), once: a resume, a fork and every served read take the plain formula.
+**The anchor is measured.** A `rows=origin` aggregate is bound once, by the read that closes the origin
+(`application/bench/node_context.py::measure_reference`), and appended to the ledger as an
+`EvaluatorBoundRecord`: a resume, a fork and every served read compile the evaluator with the filed value.
+Until then no part reading it grades a cell, so the origin's level is absent, never its correctness.
 **Fitness** displays alongside as the subset-relative correctness, so a win with hidden costs is visible
 as a gap between the two.

@@ -9,7 +9,13 @@ from promptpotter.domain.arms import ArmState, Proposed, ReplyItem
 from promptpotter.domain.failures import ValidationFailure
 from promptpotter.domain.l4.proxies import PanelPrecision
 from promptpotter.domain.layer_fold import Unbounded
-from promptpotter.domain.money_text import CEILING_METER_LABELS, count_text, usd_text
+from promptpotter.domain.money_text import (
+    CEILING_METER_LABELS,
+    count_text,
+    counted_tokens_text,
+    counted_usd_text,
+    usd_text,
+)
 from promptpotter.domain.opt_search_point import EvidenceGrounding, NodePrompt
 from promptpotter.domain.origin_panel import LineRate, OverlapReading
 from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, PairedReading, ReadingState
@@ -24,7 +30,7 @@ from promptpotter.domain.round_ending import RoundAdvance, RoundEnding
 from promptpotter.domain.round_health import HEALTH_GRADE_INFO, HealthGrade, HealthReading
 from promptpotter.domain.ruler import ThetaCaveat
 from promptpotter.domain.said import Said, Tone, pinned
-from promptpotter.domain.scoring import Grade, MeasuredCell, SampleStatus, is_hit
+from promptpotter.domain.scoring import GradedCell, GradedParts, SampleStatus
 from promptpotter.domain.spend import (
     CAP_AXIS_INFO,
     CAP_BOOK_WORDS,
@@ -70,13 +76,14 @@ SAMPLE_MOVEMENT_TONE: Worded[SampleMovement, Tone] = Worded(
 )
 
 
-def sample_status(facts: MeasuredCell, grade: Grade) -> SampleStatus:
-    """`ERR` and `UNSC` are asked BEFORE the grade: an errored row grades `fitness = 0.0`, which reads as a MISS."""
-    if facts.errored:
+def sample_status(cell: GradedCell, graded_parts: GradedParts) -> SampleStatus:
+    """`ERR` and `UNSC` are asked BEFORE the grade: a charged errored row holds its role parts' bottoms, which read
+    as a MISS; the `hit` role's part reads the rest."""
+    if cell.facts.errored:
         return "ERR"
-    if grade.unscored is not None:
+    if not cell.scored(graded_parts.hit):
         return "UNSC"
-    return "HIT" if is_hit(grade.fitness) else "MISS"
+    return "HIT" if cell.value(graded_parts.hit) else "MISS"
 
 
 class DashboardSample(StrictModel):
@@ -134,9 +141,8 @@ class ServedArm(DashboardCandidate):
     resolved_params: dict[str, Any] | None = None
     validation_failures: list[ValidationFailure] = Field(default_factory=list)
     evidence_grounding: EvidenceGrounding | None = None
-    built_from: list[ReplyItem] | None = Field(
-        description="The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did; null unknown, filed"
-        " before arms named them."
+    built_from: list[ReplyItem] = Field(
+        description="The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did."
     )
 
     @classmethod
@@ -250,7 +256,9 @@ class CapReading(FrozenModel):
     axis: CapAxis
     asked: float | None = Field(description="What the operator asked; null asked no cap.")
     armed: float | None = Field(description="The cap the next launch binds at; null is no cap.")
-    used: float | None = Field(description="What the axis's book has used; null where it reads nothing now.")
+    used: float | None = Field(
+        description="What the axis's book has used; null where nothing reads it, or it is unknown."
+    )
     meter: CeilingMeter | None = Field(description="What a money axis's book counts; null on rounds and the clock.")
     count: SpendCount | None = Field(description="A money axis's book by part; null on rounds, the clock and a replay.")
     fill: float | None = Field(description="`used` over `armed`, where both stand: the one meter a surface draws.")
@@ -283,6 +291,9 @@ class CapReading(FrozenModel):
         rows = [Said(key="clamp" if clamped else "cap", tone="attention" if clamped else "quiet", label=cap)]
         if self.used is not None:
             rows.append(Said(key="used", tone="quiet", label=f"{_cap_words(self.axis, self.used)} {info.used}"))
+        elif self.count is not None:
+            unknown = counted_usd_text(None) if self.axis == "usd" else f"{counted_tokens_text(None)} of tokens"
+            rows.append(Said(key="used", tone="quiet", label=f"{unknown} {info.used}"))
         book = [CAP_BOOK_WORDS[info.book]]
         if self.meter is not None:
             label = CEILING_METER_LABELS[self.meter]
@@ -384,36 +395,13 @@ class RoundHealth(FrozenModel):
         )
 
 
-ARM_SPLIT_UNKNOWN = (
-    "A call of an arm's pass in this round was filed before calls named their arm, so which arm paid it is unknown."
-)
-
-
-class RoundRemainder(FrozenModel):
-    """What a round billed beyond its arms' own (`ArmReading.spend`)."""
-
-    spend: BilledSpend | None = Field(
-        description="The calls its arms share (L1 generate, critique, L2, a panel's) and every pass on no arm of "
-        "it (a parent re-read, a displaced arm); null where `unknown` says why."
-    )
-    unknown: str | None = Field(
-        description="Why neither this nor any arm's own bill reads: which arm paid a call is unknown. Null where the "
-        "split is known."
-    )
-
-
-# A closed arm served no bill where the split is known: no call names it, and a line of it may have sent.
+# A closed arm served no bill: no call names it, and a line of it may have sent.
 ARM_BILL_UNKNOWN = "unknown: no call names it, it may have paid"
 
 
-def round_spend_lines(rnd: int, remainder: RoundRemainder | None, arms: Sequence[DashboardCandidate]) -> list[str]:
+def round_spend_lines(rnd: int, remainder: BilledSpend | None, arms: Sequence[DashboardCandidate]) -> list[str]:
     """A closed round's remainder, then each arm's own bill, a null one unknown: the terminal's rendering."""
-    if remainder is None:
-        head = "no call filed"
-    elif remainder.spend is None:
-        return [f"round {rnd} · {remainder.unknown}"]
-    else:
-        head = f"beyond its arms {remainder.spend.reading}"
+    head = "no call filed" if remainder is None else f"beyond its arms {remainder.reading}"
     return [f"round {rnd} · {head}", *(arm.spend_line(ARM_BILL_UNKNOWN) for arm in arms)]
 
 
@@ -447,9 +435,10 @@ class ServedRound(FrozenModel):
         description="The caveat that withholds a promotion's `hold_up` (its level's or the adopted's, worded by "
         "`THETA_CAVEAT_INFO`); null where the hold is read or the round promoted none."
     )
-    remainder: RoundRemainder | None = Field(
-        description="What it billed beyond its arms' own; null where its ledger filed no call in it, and off the "
-        "dashboard."
+    remainder: BilledSpend | None = Field(
+        description="What it billed beyond its arms' own: the calls they share (L1 generate, critique, L2, a panel's) "
+        "and every pass on no arm of it (a parent re-read, a displaced arm); null where its ledger filed no call in "
+        "it, and off the dashboard."
     )
     rows_ran: RowsRan | None = Field(description="How its last measure's rows ran; null where it recorded none.")
 
@@ -457,14 +446,7 @@ class ServedRound(FrozenModel):
         """Each candidate with its arm's verify reading and its own calls' bill, the round with the rest of
         *spent* (its calls priced on the account's book; ``None`` where it filed none): only the serving seam
         holds them."""
-        remainder = (
-            None
-            if spent is None
-            else RoundRemainder(
-                spend=spent.bill_beyond({row.reading.arm.key for row in self.candidates}),
-                unknown=ARM_SPLIT_UNKNOWN if spent.arm_unknown else None,
-            )
-        )
+        remainder = None if spent is None else spent.bill_beyond({row.reading.arm.key for row in self.candidates})
         candidates = [
             DashboardCandidate(reading=row.reading.served(verify.get(row.reading.arm.key), spent))
             for row in self.candidates

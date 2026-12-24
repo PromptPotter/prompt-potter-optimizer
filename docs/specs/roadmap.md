@@ -34,17 +34,14 @@ check-in, their lift and n kept, the origin field's snippet ids served, the prov
 **Forks that block a debt root** (each names the root of [`code-debt-cleanup.md`](code-debt-cleanup.md) it blocks; a
 blocked root is asked before any free chain is picked):
 
-- **R03 — where a launch past its account's own limit waits (DECIDED 2026-12-17: it queues):** behind the
+- **R03 — where a launch past its account's own limit waits (DONE, ded477040; DECIDED 2026-12-17: it queues):** behind the
   account's own runs, and starts by itself when both the account and the machine have a free slot. The host's
   limit is the machine's capacity, read live.
 - **R04, then R01 and R06 — `LaunchRequest` and `Launched` go (DECIDED 2026-12-11: yes):** the mint runs in the job's process, which moves a
   REST mint's refusal to the job's ended line (no ledger row of its own; R04's first row states it).
-- **The fork-mint landing's wipe (DECIDED 2026-12-11: "Wipe scope yes"):** lost: forks that redrew a node's search
-  rows or cleared a key with no walked candidate named, and every run on top of one (a fork that set a value
-  translates, typed by its chain's filed pipeline); kept: every campaign, its origin run, plain rewinds, forks that
-  only picked a candidate or edited prompts, rebases, the archive, money book, job log and command log; money:
-  nothing refunded, a lost run's bills still count against its campaign's ceiling, and the dry run lists each lost
-  run before landing.
+- **The fork-mint landing's wipe (DECIDED 2026-12-11), superseded 2026-12-23**: no data is ever migrated, so no fork
+  translates; run data that no longer loads goes with `land-data --reset`
+  ([`../decisions.md`](../decisions.md) § 0011).
 - **R08 — notices as box lines (DECIDED 2026-12-11: no):** the chain's verdict was that it deletes no caller state; if no, R08 is its two rows.
 - **R01 — a last launch's refusal never withholds the offer (DECIDED 2026-12-12)**: `RunAdmission.refused_with` is
   history, cleared by the next claim; what bars a launch is its handler's def run dry, served as the admission's
@@ -58,17 +55,18 @@ blocked root is asked before any free chain is picked):
 - **R16β — a hold is what the node's declared caps can spend (DECIDED 2026-12-16: all as recommended)** (r16,
   12-15): R16 splits; R16α, a money sum is never rounded, landed with r16. **D1:** holds stay worst-case, and a send
   blocked only by others' holds waits. **D2:** an agent episode's context limit is declared in its node config,
-  enforced by its adapter, and its hold is sized on it. **D3:** an L4 outer row carries its inner run's bill as
-  `step_tokens`; older banked rows replay unread. **D5:** a replay of unknown price under a Compare campaign's cap
+  enforced by its adapter, and its hold is sized on it. **D3:** an L4 outer row carries as
+  `step_tokens` what its inner run read, wrote and incurred, replays included; older banked rows keep the bill they
+  were filed with. **D5:** a replay of unknown price under a Compare campaign's cap
   meters at the most its node's caps allow, served unpriced. **D6:** a banked reply records its sends that closed
   unread, and the reuse cache's older entries are cleared at that landing (the operator's word). **D6 for a cell row
   (DECIDED 12-16, as recommended):** a dropped cell POST is resent (h16c), so a resent cell's cost reads unknown as a
-  reply's does, and one step marks older such rows unknown. Judged by holdouts h16b (`scn/r16b`), h16c and h16d.
+  reply's does. Judged by holdouts h16b (`scn/r16b`), h16c and h16d.
   **D1 and D2 DONE** (r16b with r16b2, 12-16): a send held out only by others' holds waits for its book's next
   write (a cell's first send with its scoring phase, in the phase's order), and the planner reads every level the
   door refuses on; a Harbor node declares `context_limit` and its episode is held at it. **D3:** its key half landed (r16e
-  link A, 12-16: the landing key hashes the report an outer cell is held to); **chain r16e2** rebuilds an older
-  row's steps from its inner run's own ledger where the home holds it, measured; only the rest replay unread. **D5
+  link A, 12-16: the landing key hashes the report an outer cell is held to); no older row's steps are rebuilt, since
+  no data is migrated (§ 0011, 12-23). **D5
   and D6 DONE** (r16c, 12-17): an unread replay meters at `(unread_sends+1)×` its node's or request's bound, or is
   refused `no_rate`; a banked reply and a cell row count their sends that closed unread; older rows read unknown,
   but L4 outer rows, which make no request of their own, read `0`. Standing, by design: on `capo/dropped-replayed` the
@@ -88,12 +86,10 @@ blocked root is asked before any free chain is picked):
   sentence built server-side (`VerifySaturated.already_measured`, `SpendRollup.total_incurred_usd`,
   `UnreadPair.ranked_by`, and the like), plus `DashboardFacts.defaults_drift`, a masthead reader after R21. **Rides
   with:** webd. **Re-test:** `p_served` is 0.
-- **R27 — `l1_critique` sees neither `task_context` nor `rendered_prompt`** (trec C0 diagnosis, 12-10): its floor and
-  extras (`dispatch/layout.py::L1_CRITIQUE_LAYOUT`) carry neither. It clusters failures without the task's
-  framing or the prompt that produced them, while `l1_generate`, which acts on its clusters, holds both. Root:
-  decide what the critique judges against and place it on its floor. **Re-test:** a rendered `l1_critique` call's
-  `template_fields` name both, or the layout's comment says why not. With it: the list caps and the fencing
-  (`TrustedText`), R27's rows.
+- **R27 — `l1_critique` sees `task_context` and `rendered_prompt` (DONE, d1c32accf)** (trec C0 diagnosis, 12-10):
+  its floor (`dispatch/layout.py::L1_CRITIQUE_LAYOUT`) carries the task's framing as its `task_intent` and the prompt
+  the rows failed under, mandatory, as `l1_generate`, which acts on its clusters, does; the list caps and the fencing
+  (`TrustedText`), R27's rows, landed with it.
 
 **Taste and policy** (a chain leaves each as it stands): the
 visits analytics (**Decided 2026-11-27:** they stay in this repo) · whether resume
@@ -116,7 +112,8 @@ admin bot.
 ### The order
 
 Two lanes. What voids a banked L4 outer cell is anything `domain/l4/cells.py::cell_key` reads: potter's
-fingerprint (`scripts/offline_run.py::unrun` keys un-run member code too), the treatment digest, the root cycle id,
+fingerprint (`scripts/offline_run.py::unrun` keys un-run member code too, by what it means, so a rename of a top-level
+binding, a local or a module moves no key), the treatment digest, the root cycle id,
 the offline world. So key moves are taken in two windows at the optimizer lane's own boundaries, and every spine
 landing after the first prints each seat's instrument, equal. Each spine link ends on a probe that reads zero and
 names the five entry points. `→` chains, `·` runs abreast.
@@ -136,7 +133,7 @@ names the five entry points. `→` chains, `·` runs abreast.
      an errored cell as a hole · μ0 and τ as a derived read · earlier candidates' transcripts on the unseen fold
      ([#97](https://github.com/PromptPotter/prompt-potter-optimizer/issues/97)) · the shared acceptance gate's
      knobs ([#94](https://github.com/PromptPotter/prompt-potter-optimizer/issues/94)) · knobs served from their
-     model · `field_p_best` · the `rewrite` node kind and workspace manifests · the scorer's row weight ·
+     model · `p_best_shares` · the `rewrite` node kind and workspace manifests · the scorer's row weight ·
      **recombination at $0** (C9), then the mode head-to-head (PAID) · anytime-valid confidence sequences as the
      default stopping rule, PoBB selectable
      ([`../research/external-constraints.md`](../research/external-constraints.md) § Ranked, item 2), and **the
@@ -157,9 +154,8 @@ names the five entry points. `→` chains, `·` runs abreast.
      presets ([#102](https://github.com/PromptPotter/prompt-potter-optimizer/issues/102)) · the run-data logs and
      consent onto `Log` · the environment read at the edge, the Docker door denying by default · views that decide
      nothing · TermNorm serving `/version`, then the probe that reads it.
-   - *The box landing*, after the account and identity logs, so the box's survivors move once: run data on the
-     box and the desk is wiped, not migrated (operator, 2026-12-09); the user list, API keys and grants move in the
-     one confirmed step; v0.9.2 is cut there.
+   - *The box landing*, after the account and identity logs, so the box is reset once: its run data
+     goes, its accounts stay.
 3. **Condensing, by what goes:** the webapp's steps 2–5 ([`webapp-v2.md`](webapp-v2.md)) · one reading type per
    bench read · the route roster on `Resolution` · one wire model per subject · a cheaper gate and suite.
 4. **Features, each after the backbone it needs.**
@@ -212,7 +208,7 @@ treatment no campaign ran prices unknown.
   over `round_walk_cells_ceiling`, now a bound on every offline leg), which its race rarely spends, so a
   budget point must fund the worst case to mint CAPO at all. The head-to-head price reads measured cells, and
   an unmeasured arm reads unknown. *Re-test:* a finished real CAPO round's cells against
-  its bound (`price-head-to-head <plan.yaml>`, a cycle's `rounds/round_NNNN.json` against its `run_wiring`).
+  its bound (`new <dataset> --root ... --preview`, a cycle's `rounds/round_NNNN.json` against its `run_wiring`).
 - **A declared bench is not the held-out count**: `{bench: 100}` held out 162 rows on the box's
   `hotpotqa-closedbook`. No shipped recipe adds a `held_out` tail and the loader dedups rows, so the 62
   are in the box's tenant definition; the one code path holding out past `bench` is
@@ -267,10 +263,9 @@ Every optimizer, peers included, is a manifest the bench runs, the held-out benc
 - **SIFT's members:** the self-proposer; the parent selector `P(i) ∝ exp(−α·r_BT − β·r_acc − η·log(1+v))`;
   a pairwise judge with regularized Bradley-Terry; the `fixed_gate` eliminator.
 - **One PUCT acquisition `Q + c·P·√ΣN/(1+N)`** in place of the greedy pick
-  (`application/optimizers/potter/election.py::crowned`) and UCB1 rebase: P a predicted lift banked
+  (`application/optimizers/potter/election.py::RoundWinner.decide`) and UCB1 rebase: P a predicted lift banked
   first as an inert field beside realized θ lift, Q measured θ, the rebase forfeit its cost term; no learned value model until a surrogate's held-out error is below
-  the lifts chased. Open: θ for unmeasured children; forest vs round normalization; whether a cut arm is
-  a legal parent.
+  the lifts chased. Open: θ for unmeasured children; forest vs round normalization.
 
 ## SIFT reproduction
 
@@ -350,8 +345,8 @@ round.
    strikes an unmarked id.
 6. **What moves the L4 signal next, ranked** (2026-11-18, nothing bought). The knobs that can bias a
    reading come before the knobs that sharpen it.
-   - *Validity.* One ruler per outer cycle (landed with `l4-valid`, which also re-asks a 504's
-     hole). Optimizer-prompt arms compared as a COMPARE run, every arm on every seat on one frozen ruler,
+   - *Validity.* One ruler per seat: each reads its own campaign's lines from 0 and no other's (sg2, 12-23;
+     until then one per outer cycle, by `l4-valid`, which also re-asks a 504's hole). Optimizer-prompt arms compared as a COMPARE run, every arm on every seat on one frozen ruler,
      not through an optimize round's race (PoBB cuts, send-ahead order, uneven n). **Decided
      2026-11-27:** yes, a compare campaign may seat optimizer-prompt arms, riding `RunDeclaration.purpose`.
    - *Seats are the amplitude, the largest lever.* Screen dataset × solver × rung on 100 held-out
@@ -401,7 +396,7 @@ What is true of L4 is [`../concepts/l4.md`](../concepts/l4.md)'s. Owed:
 4. **The arms differ less than their own intervals.** More cells, or candidates that differ more — the cheaper lever.
 5. **Cross-sample terms, unbuilt:** area-under-lift-vs-budget; `mean lift − λ·std` through the post-aggregate
    formula, never the election rank key; PoBB-decisive promotion over inner arms
-   (`application/optimizers/race.py::field_p_best`).
+   (`application/intelligence/rasch.py::p_best_shares`).
 6. **Self-adopt mode (unbuilt, off by default)** — SIFT's ([`../research/landscape.md`](../research/landscape.md))
    loop with our statistics in its gates: on a **decisive** outer election the winner's overrides become
    the outer campaign's `optimization.nodes` overlay and the outer cycle forks onto it; the instrument is
@@ -417,24 +412,22 @@ What is true of L4 is [`../concepts/l4.md`](../concepts/l4.md)'s. Owed:
    preset is one point in potter's configuration space. NPO ([2608.27266](https://arxiv.org/abs/2608.27266)) is
    the simplest point that matches GEPA: one lineage, a raw window of the last W iterations' traces, every
    revision kept. That is potter minus its structure. A run starts there and the search widens in three rings:
-   - **Within a run, L2/L3 tune what L1 sees.** The window and fidelity of L1's evidence are one `l1_layout`
-     value ([#97](https://github.com/PromptPotter/prompt-potter-optimizer/issues/97)). L2 writes it, so a run
-     started at NPO's point under `escalation_ladder: full` screens variations of it on evidence.
+   - **Within a run, L2/L3 tune what L1 sees.** The window and fidelity of L1's evidence are its row's transcript
+     knobs (`application/optimizers/potter/knobs.py::TranscriptKnobs`,
+     [#97](https://github.com/PromptPotter/prompt-potter-optimizer/issues/97)). Once L2 writes them (chain w97c), a
+     run started at NPO's point under `escalation_ladder: full` screens variations of it on evidence.
    - **Across runs, L4 learns those parameters.** A layer's steer is a lever
      (`application/optimizer_manifest.py::_steer_levers`), so the outer arms lay the same values, with NPO's start
      as the outer origin.
    - **Then L4 unfreezes structure, one switch at a time:** the keep rule, the selector, the race, the minibatch
-     size. Each becomes an outer lever until L4 searches potter's full space rather than NPO's. Today only llm
-     nodes declare levers (`application/optimizer_contract.py::LlmNode.outer_levers`).
+     size. Each becomes an outer lever until L4 searches potter's full space rather than NPO's. A manifest row
+     declares its levers (`optimizer.param_keys`), a knob or a key its member renders
+     (`application/optimizer_contract.py::NodeMember.lever_schemas`); potter's election and race rows declare theirs.
 
    Structure moves across runs only, never within one, so every inner run measures one configuration. The scorer
    and the held-out cells are never a lever. The reading is where L4 lands against NPO's start and against potter's
    default, per dollar. NPO as a preset is
    [#95](https://github.com/PromptPotter/prompt-potter-optimizer/issues/95).
-10. **L1 reads which fields a miss failed** (L4-readiness). A miss row
-   (`application/optimizers/potter/dispatch/injections/panels.py::_miss_row`) shows the reply and the whole gold,
-   never the cell's `domain/scoring.py::Grade` field verdicts, so on a multi-field target L1 guesses which field
-   it lost. Moves potter's behaviour key.
 
 ## Variation and pools
 
@@ -445,8 +438,8 @@ set of one entry kind (`individual` · `block` · `shot`) that nodes draw from u
 (`off` · `open` · `closed`); a **variation node** turns parents and pool entries into arms. Owed, in
 order: (1) `mix` on the opening node, a knob, then the mode head-to-head (PAID), matched on USD and
 cells, with a fresh individual as donor separating recombination from macro-mutation; (2) L4 reach,
-`mix` and access as levers (`application/optimizer_contract.py::LlmNode.outer_levers`), the instrument
-never; (3) a pool fed while a campaign runs, its writers declared, a write a record at a round boundary,
+`mix` and access as levers (`application/optimizer_contract.py::NodeMember.lever_schemas`, declared by a
+manifest row's `optimizer.param_keys`), the instrument never; (3) a pool fed while a campaign runs, its writers declared, a write a record at a round boundary,
 a controlled arm taking none; (4) parent and survivor rules past `tournament`, ranked on θ alone, and the
 paper compositions (EvoPrompt, PhaseEvo, GEPA's merge). Never a shipped block library.
 
@@ -499,8 +492,8 @@ each moving what the loop decides ([`../developer/offline-run.md`](../developer/
 - **One crown ends the round**, a switch on that bound (operator 2026-11-26): content with one winner a
   round, the race stops at the first arm the bar crowns, and its siblings buy nothing more. Today
   nothing is crowned mid-race: the election reads once every arm has walked its draw or been cut. The
-  bar must hold under a read after every answer, so it rides `paired_election.crown: e_process`,
-  already anytime-valid, or the bound above, never the posterior a fixed panel is read on.
+  bar must hold under a read after every answer, so it rides a `paired_election.crown` that reads
+  `e_process(fitness, over=rivals)`, already anytime-valid, or the bound above, never the posterior a fixed panel is read on.
 - **The standing pick's evidence pools across rounds.** A near-miss does not carry forward: a round's
   race buys its evidence up to the round's cap, and a leader short of the bar there is never crowned;
   the line moves on to it uncrowned only where its parent did not beat it (`next_parent: not_lost`),
@@ -642,26 +635,37 @@ it; the tool set scopes along [`../decisions.md`](../decisions.md) § 0005's cap
 
 **We write a file and provide a reader; we never load, host, route or hot-swap**
 ([`../developer/stable-api.md`](../developer/stable-api.md) § 5c). Owed: `to_dspy` on the `[dspy]` extra;
-Langfuse write-back to Prompt Management; a DSPy listing PR; MLflow as a second viewer (below).
+Langfuse write-back to Prompt Management; a DSPy listing PR; MLflow's prompt registry (below).
+
+### An outside headquarters (to investigate, not decided)
+
+The operator's idea (2026-12-23): Langfuse, LangChain / LangGraph or MLflow, with their UIs and workflow builders, as the
+main place for data, traces and AI, driving PromptPotter from outside. PromptPotter is the engine it calls over MCP: the
+execution layer, not the durable store. The operator tests it first; nothing is built for it before that.
+
+- **The question the test answers:** which side owns what. Today the ledger and the archive on disk are the record; a
+  headquarters that owns the data makes ours a working copy.
+- **What stands to test with:** the MCP server, the REST API, `export.json`, and a run's traces sent to Langfuse or MLflow
+  ([`../operations/observability.md`](../operations/observability.md) § Langfuse and MLflow).
+- **What is missing:** datasets and traces read in.
 
 ### MLflow interop
 
 MLflow is the operator's server, never our dependency beyond the client; nothing here hosts, routes or
-swaps. batch/22 deleted the mirror with `infrastructure/tracing/`: the ledger is the trace
-([`../operations/observability.md`](../operations/observability.md)), so each step below builds on a
-sink's return as a ledger projection. Verify against a real `mlflow server`, never the offline run. In order:
-(1) a campaign opts in, one config field off by default at all five entry points; (2) the winning model
+swaps. A run's traces and grades reach it as a ledger projection, on by its settings
+([`../operations/observability.md`](../operations/observability.md) § Langfuse and MLflow); each step below writes back
+or reads in, which that projection never does. Verify against a real `mlflow server`, never the offline run. In order:
+(1) that projection against a real MLflow and a real Langfuse; (2) the winning model
 in `register_prompt`'s `model_config`; (3) a campaign that starts from a registry prompt, fetched once at
 mint and pinned in the start (`CycleStart.origin_prompts`, the registry version read at its cut), whose winner
 registers as version N+1 of that prompt, `origin_override` one typed field on `MintCampaignPayload` and
 `EditDraftPatch` (open: whether a restored origin carries its node's `shots`); (4) a `promptpotter.delivery` tag saying how the connector delivers the text; (5)
-cells as traces and grades as feedback, folded off the records the bench writes; (6) PromptPotter as an
-`mlflow.genai.optimize_prompts` optimizer, an extra beside `presentation/teleprompter.py`; (7) MLflow's
-meta-prompt optimizer on the bench, low priority; (8) a push/pull store only for a host that cannot mount.
+PromptPotter as an `mlflow.genai.optimize_prompts` optimizer, an extra beside `presentation/teleprompter.py`; (6) MLflow's
+meta-prompt optimizer on the bench, low priority; (7) a push/pull store only for a host that cannot mount.
 
 ## Judged and turn-structured scoring
 
-What is live is [`../../promptpotter/application/scoring/judges/CLAUDE.md`](../../promptpotter/application/scoring/judges/CLAUDE.md)'s.
+What is live is [`../operations/datasets.md`](../operations/datasets.md) § The step schema's.
 Open: per-step difficulty under a testlet model, each step's term banked as its own `pipeline_data` key;
 a declared step as a NODE, so `campaign_config.exclude_nodes` selects steps.
 
@@ -720,7 +724,7 @@ routing before the library grows.
   candidates answer them, update θ, cut, elect. Every part it needs exists: the ruler (θ, δ) and each
   row's expected information (`rasch.py::expected_information`), the round order (`build_round_order`),
   the fresh draw (`AdaptiveQueue.draw`), PoBB's blocks and cuts, the paired bar
-  (`election.py::crowned`) and the origin panel with its trigger (`PanelTrigger`). What is
+  (`election.py::RoundWinner.decide`) and the origin panel with its trigger (`PanelTrigger`). What is
   owed is a few switches and computations on that one loop, never a second loop beside it:
   - **in flight:** the most calls running at once, so the most a late decision wastes (today the
     operator's `LookaheadPress`: one by default, about two per survivor at full speed);
@@ -738,7 +742,8 @@ routing before the library grows.
     the rows they disagree on, and P past `admission`).
 
   Today's values (the press's in flight, `batch`, `per_candidate`, `random`, `per_round`, `draw`)
-  reproduce today's race, so no setting is dropped. The default it is built toward: the round
+  reproduce today's race, so no setting is dropped. Each switch is a knob, and none is an L4 lever until a
+  manifest row declares it. The default it is built toward: the round
   opens at full parallelism, then `rolling` dispatch with `per_decision` refits, every call spent on
   the most informative pair, a candidate cut as soon as it is out, and one that reaches 30 rows uncut
   read on a 60-row panel and elected if it clears the bar there. **Open:** `per_round` gives each
@@ -758,4 +763,11 @@ routing before the library grows.
   regimes) is paid to 6. The floor, which also gates ruler warmth, is the cost lever, not the order
   the calls go out in. The switches above and that floor are ablated on cost and wall clock per
   decided round, read on held-out rows, so each setting is a measured choice and none is assumed by
-  another. The paper runs the shipped defaults.
+  another. The paper runs the shipped defaults. **Its offline part is read** (rc1, 12-23; numbers in
+  [`../methods/candidate-elimination.md`](../methods/candidate-elimination.md) § What a race in step is worth):
+  222 banked race rounds replayed, `per_round` with `rolling` against `per_candidate` with `batch` in blocks of 12
+  and ε 0.02, the adopted in the field. The rows bought are the same and the leader is wrongly cut about a tenth as
+  often, so the race in step ships; `per_round`, `rolling` and `arrival` stay as knobs. **Still open:** (1) that
+  reading on rounds it was not chosen on; (2) paid cost and wall clock per decided round on held-out rows; (3) whether
+  `rolling` holds up once its cuts compare arms at one depth, the default built toward above; (4) the block and the
+  floor apart, `elimination_n_min` still gating ruler warmth too.

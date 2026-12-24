@@ -29,7 +29,7 @@ _DECLARED_SWALLOWS: dict[str, str] = {
     "application/optimizers/rewrite.py::listed::ValueError": (
         "a reply out of form answers None, by contract; the call's record keeps it"
     ),
-    "application/scoring/formula/matchers.py::_label_match::ValueError": (
+    "application/scoring/formula/matchers.py::_bbeh_equates::ValueError": (
         "a non-numeric label falls through to the exact match"
     ),
     "application/scoring/formula/matchers.py::_json::json.JSONDecodeError": (
@@ -38,7 +38,7 @@ _DECLARED_SWALLOWS: dict[str, str] = {
     "application/scoring/formula/matchers.py::_meetings_met::(KeyError, IndexError, ValueError)": (
         "a schedule's first unreadable step ends the walk it grades"
     ),
-    "application/scoring/paired.py::_Reader.__call__::ScoringFormulaError": (
+    "application/scoring/formula/compiler.py::CompiledExpression.cells::ScoringFormulaError": (
         "a cell its measurand cannot read pairs with nothing"
     ),
     "domain/cycle_paths.py::Subject.parse_address::ValueError": (
@@ -47,8 +47,11 @@ _DECLARED_SWALLOWS: dict[str, str] = {
     "domain/pipeline_parsing.py::_node_kind::ValueError": (
         "a string no NodeKind names is refused below it, as a non-string is"
     ),
-    "domain/scoring_spec.py::anchored_criterion_dials::SyntaxError": (
-        "a formula that does not parse is no anchored criterion, by contract"
+    "application/scoring/formula/compiler.py::_asker.asks::BindingAbsentError": (
+        "a grader whose prompt reads an absent binding asks nothing; its grade files the reason (`_cell_reader`)"
+    ),
+    "application/scoring/formula/compiler.py::_row_binder.bind_rows::BindingAbsentError": (
+        "a cell that does not carry an aggregate's argument is no row of it; the binding files its count"
     ),
 }
 

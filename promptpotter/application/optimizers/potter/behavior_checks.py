@@ -7,7 +7,11 @@ from typing import Any, cast
 
 from promptpotter.application.optimizer_contract import CheckResult
 from promptpotter.application.optimizers.potter.dispatch.bundle import WIDE_REBUT
-from promptpotter.application.optimizers.potter.dispatch.injections.layer_state import HELD_PROMPT_FIELD_MARK
+from promptpotter.application.optimizers.potter.dispatch.injections.layer_state import (
+    EMPTY_PROMPT_FIELD_MARK,
+    HELD_PROMPT_FIELD_MARK,
+)
+from promptpotter.application.optimizers.potter.dispatch.injections.registry import injection_table
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
     CLUSTER_ROWS_MIN,
     L1_REPLY_KIND,
@@ -16,7 +20,7 @@ from promptpotter.application.optimizers.potter.dispatch.schemas import (
     L1Variant,
     L2ContextReply,
 )
-from promptpotter.domain.opt_search_point import Locus
+from promptpotter.domain.opt_search_point import EvidenceGrounding, Locus
 from promptpotter.domain.optimizer_template import OptimizerPromptTemplate
 from promptpotter.domain.pipeline_params import PARAM_SCOPE_KEYS
 from promptpotter.domain.records.llm_calls import FiledReply
@@ -37,10 +41,13 @@ class ValidatorContext:
     peaked_axes: frozenset[str] = field(default_factory=frozenset)
     # The row sets of the critique this round's generator read; empty where it read none.
     clusters: tuple[frozenset[int], ...] = ()
+    # Per reply item (`variants.<i>`), its arm's grounding: ``None`` where no panel holds the quote. An item
+    # no arm names is absent, its grounding unknown.
+    groundings: Mapping[str, EvidenceGrounding | None] = field(default_factory=dict)
 
 
-# Whether the layer's output passed, and why; the registry key it is filed under names the check.
-type CheckFn[S] = Callable[[S, RoundAudit, ValidatorContext], tuple[bool, str]]
+# Whether the layer's output passed (``None``: it was asked nothing), and why; the registry key it is filed under names the check.
+type CheckFn[S] = Callable[[S, RoundAudit, ValidatorContext], tuple[bool | None, str]]
 
 
 def judged[S](
@@ -136,13 +143,21 @@ def _check_param_scope_discipline(variants: Variants, audit: RoundAudit, ctx: Va
 def _check_evidence_grounding_present(
     variants: Variants, _audit: RoundAudit, ctx: ValidatorContext
 ) -> tuple[bool, str]:
-    """Whether a panel holds the quote is `validators.py::l1_evidence_grounding`'s, which rejects."""
+    """Where the quote was found is its arm's fact (`validators.py::l1_evidence_grounding`), scored here alone."""
+    uncitable = {name for name, panel in injection_table().items() if not panel.citable}
     offenders: list[tuple[str, str]] = []
     for i, v in enumerate(variants):
         label = f"C{i + 1}"
         if (eg := v.evidence_grounding) is None:
             offenders.append((label, "missing"))
             continue
+        if (item := f"variants.{i}") in ctx.groundings:
+            if (found := ctx.groundings[item]) is None:
+                offenders.append((label, "in_no_panel"))
+                continue
+            if found.field in uncitable:
+                offenders.append((label, f"uncitable={found.field}"))
+                continue
         citation = eg.citation.strip()
         peaked_hit = _cited_peaked_axis(v, citation, ctx)
         if peaked_hit and not _has_peaked_rebut(v, citation, ctx):
@@ -151,12 +166,12 @@ def _check_evidence_grounding_present(
     if offenders:
         sample = ", ".join(f"{label}({reason})" for label, reason in offenders[:3])
         return False, f"{len(offenders)}/{len(variants)} variants lack valid evidence: {sample}"
-    return True, f"{len(variants)}/{len(variants)} variants cite a panel"
+    return True, f"0/{len(variants)} variants cite nothing, or outside the citable panels"
 
 
 def _check_not_only_param_variants(variants: Variants, audit: RoundAudit, ctx: ValidatorContext) -> tuple[bool, str]:
     shown = _shown_prompt_loci(audit, ctx.l1_row)
-    if shown and all(shown.values()):
+    if shown and all(mark == HELD_PROMPT_FIELD_MARK for mark in shown.values()):
         return True, "every prompt field is held"
     if any(_variant_prose_written(v) for v in variants):
         return True, "≥1 variant mutates a prompt-field axis"
@@ -174,7 +189,7 @@ def _check_mechanism_english(variants: Variants, _audit: RoundAudit, _ctx: Valid
     return True, f"{len(variants)}/{len(variants)} mechanisms readable"
 
 
-def _check_targets_a_cluster(variants: Variants, audit: RoundAudit, ctx: ValidatorContext) -> tuple[bool, str]:
+def _check_targets_a_cluster(variants: Variants, audit: RoundAudit, ctx: ValidatorContext) -> tuple[bool | None, str]:
     """The seam for ``targets_rows``: the wire's ``minItems`` binds nothing, and an id is checkable where a label is not."""
     marked = {int(m) for m in _ROW_MARK_RE.findall(_shown_l1_prompt(audit, ctx.l1_row))}
     offenders: list[tuple[str, str]] = []
@@ -192,6 +207,8 @@ def _check_targets_a_cluster(variants: Variants, audit: RoundAudit, ctx: Validat
     if offenders:
         sample = ", ".join(f"{label}({reason})" for label, reason in offenders[:3])
         return False, f"{len(offenders)}/{len(variants)} variants target no cluster: {sample}"
+    if not ctx.clusters:
+        return None, "no cluster offered"
     return True, (f"{len(variants)}/{len(variants)} variants target ≥{CLUSTER_ROWS_MIN} rows of one cluster")
 
 
@@ -257,23 +274,25 @@ def _touches_param_scope(pipeline_overlay: dict[str, Any]) -> bool:
     return False
 
 
-# One `[node.field]` section header per prose locus `rendered_prompt` showed, marked when held.
-_LOCUS_SECTION_RE = re.compile(r"^\[([\w\-]+\.\w+)(" + re.escape(HELD_PROMPT_FIELD_MARK) + r")?\]$", re.MULTILINE)
+# One `[node.field]` section header per prose locus `rendered_prompt` showed, marked when held or empty.
+_LOCUS_SECTION_RE = re.compile(
+    rf"^\[([\w\-]+\.\w+)({re.escape(HELD_PROMPT_FIELD_MARK)}|{re.escape(EMPTY_PROMPT_FIELD_MARK)})?\]$", re.MULTILINE
+)
 
 
-def _shown_prompt_loci(audit: RoundAudit, row: str) -> dict[str, bool]:
-    """Read off the prompt the round rendered, in its order: locus → held. A held field is not stale."""
+def _shown_prompt_loci(audit: RoundAudit, row: str) -> dict[str, str | None]:
+    """Read off the prompt the round rendered, in its order: locus → its mark. A marked field is not stale."""
     block = audit.newest(row)
     fields = {} if block is None else block.input.template_fields
     return {
-        m.group(1): m.group(2) is not None
+        m.group(1): m.group(2)
         for text in fields.values()
         if isinstance(text, str)
         for m in _LOCUS_SECTION_RE.finditer(text)
     }
 
 
-def _stale_prompt_field(ctx: ValidatorContext, shown: dict[str, bool]) -> str | None:
+def _stale_prompt_field(ctx: ValidatorContext, shown: dict[str, str | None]) -> str | None:
     if len(ctx.prior_rounds) < 2:
         return None
     recent_two = ctx.prior_rounds[-2:]
@@ -281,7 +300,7 @@ def _stale_prompt_field(ctx: ValidatorContext, shown: dict[str, bool]) -> str | 
     for r in recent_two:
         for v in _l1_variants(r, ctx.l1_row):
             mutated.update(_variant_prose_written(v))
-    return next((locus for locus, held in shown.items() if not held and locus not in mutated), None)
+    return next((locus for locus, mark in shown.items() if mark is None and locus not in mutated), None)
 
 
 L2_RATIONALE_FLOOR_CHARS = 40

@@ -1,14 +1,13 @@
 import type { PairwiseComparison, CellRow, DatasetItem } from "@/lib/api/types";
 import { useCells } from "@/lib/hooks/useCells";
 import { failureOf, shownData } from "@/lib/hooks/useRead";
-import type { CyclePath } from "@/lib/ids";
 import { cx } from "@/lib/cx";
 import { DataTable, FailureLine, HoverCard, type Column } from "@/components/ui";
 import { fmtSampleTag } from "@/lib/format";
 
 // A point whose cells a flip is read off, on the cycle that measured it.
 export interface FlipPoint {
-  path: CyclePath;
+  address: string;
   round: number;
   key: string;
 }
@@ -67,7 +66,7 @@ function FlipSep() {
 type FlipArms = { before: FlipPoint | null; after: FlipPoint | null };
 
 const cellsOf = (p: FlipPoint | null) =>
-  p && { path: p.path, candidateId: p.key, round: p.round, scope: "cycle" as const };
+  p && { address: p.address, candidateId: p.key, round: p.round, scope: "cycle" as const };
 
 interface Flip {
   key: string;

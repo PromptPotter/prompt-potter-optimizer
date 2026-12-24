@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class Pass:
-    """What a pass of one kind walks and files, declared once; every scorer reads its row."""
+    """What a pass of one kind walks and files, declared once; every grading reads its row."""
 
     kind: MeasurementRole
     # The readings that see its cells; two scopes never pair.

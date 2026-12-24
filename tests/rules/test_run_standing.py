@@ -56,7 +56,7 @@ def _round(
         electable=[key for key in pairs if key not in refused],
         vs_reference=pairs,
         elects_on="fitness",
-        crowned_on=None,
+        crowned_at=None,
         not_separated="counts",
     )
     return round_result(rnd).model_copy(update={"election": election})

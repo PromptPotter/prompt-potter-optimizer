@@ -69,7 +69,7 @@ class LayoutNode(LlmNode):
     layout_spec: ClassVar[NodeLayoutSpec]
 
     @property
-    def outer_levers(self) -> Mapping[str, dict[str, Any]]:
+    def lever_schemas(self) -> Mapping[str, dict[str, Any]]:
         """Its layout, keyed by its spec's regions, each over the panels it may place."""
         return {"layout": layout_json_schema(self.layout_spec, description=LAYOUT_SCHEMA_INSTRUCTION)}
 

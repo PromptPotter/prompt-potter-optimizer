@@ -1,5 +1,4 @@
 import inspect
-import re
 from typing import Annotated, Any, get_origin
 
 from fastapi import Depends, Header, Query, Request, UploadFile
@@ -83,7 +82,7 @@ def _drawn(request: Request, identity: IdentityDep) -> None:
 
 def _caller(request: Request, identity: IdentityContext, jobs: JobRegistry) -> Caller:
     """The account opened at the served root, handed inward; an inner tree is reached by DESCENT
-    (``?descend=``), never by a store at another root. It reads only: an account opens at sign-in
+    (its address's chain), never by a store at another root. It reads only: an account opens at sign-in
     or at its first act (`account_of`), never at a read."""
     carrier = getattr(request.state, "carrier", None) if identity.carried_by else None
     stores = build_stores(identity, root=served_root(request))
@@ -112,7 +111,7 @@ def read_input(model: type[ReadParams]) -> Any:
     the model's `route` names it, else a query one on a GET (a list repeats) and a field of one
     `RequestBody` named for the model on a POST. Each keeps its field's own constraints and
     description, so a value the model refuses is refused before the route runs."""
-    in_path = set(re.findall(r"\{(\w+)", model.route))
+    in_path = model.route_slots()
     params: list[inspect.Parameter] = []
     carried: dict[str, Any] = {}
     for name, field in model.model_fields.items():

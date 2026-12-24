@@ -16,7 +16,7 @@ from types import EllipsisType, MappingProxyType
 from typing import Any
 
 import pytest
-from factories import LAUNCHED_DATASET, fake_connector, installed_family, priced
+from factories import LAUNCHED_DATASET, fact_root, fake_connector, installed_family, priced
 from offline_run import stand_in_fetch, text_templates
 from offline_world import Asked, Router
 
@@ -34,7 +34,7 @@ from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.runner.entry import JobAct, launch_scope, open_line
 from promptpotter.application.runner.loop import enter_round
 from promptpotter.application.runner.round import round_context, run_init
-from promptpotter.application.scoring.formula.matchers import MATCHERS
+from promptpotter.application.scoring.formula.matchers import FUNCTIONS
 from promptpotter.application.session import Launch, Session
 from promptpotter.config.paths import install_datasets_root, research_datasets_root
 from promptpotter.connectors.protocol import Connector
@@ -49,6 +49,7 @@ from promptpotter.domain.cycle_paths import PROJECTS_DIR, CycleDir, CycleHop, Wo
 from promptpotter.domain.job import CampaignLaunch, LaunchMove, PaidCall
 from promptpotter.domain.l4.cells import InnerCells
 from promptpotter.domain.money_admit import job_hold
+from promptpotter.domain.paired_reading import ArmKey, MeasuredPass, PassArm
 from promptpotter.domain.records.money import Bill, ChargeLine, Hold, SentPart, TokenUsageRecord
 from promptpotter.domain.run_handles import LaunchClock, Spawner
 from promptpotter.domain.run_mode import RunMode
@@ -60,11 +61,13 @@ from promptpotter.infrastructure.llm.spend_book import SpendBook
 from promptpotter.infrastructure.llm.wallet import account_stores
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE, FAMILY_FILE, resolve_dataset
-from promptpotter.infrastructure.store.io import append_jsonl, read_yaml, write_yaml
+from promptpotter.infrastructure.store.io import append_jsonl, make_workspace, read_yaml, write_yaml
 from promptpotter.infrastructure.store.layout import inner_tree_dir, tenant_workspace
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.clock import utcnow_iso
+from promptpotter.shared.errors import InputAuthor
+from promptpotter.shared.measurement_context import MeasurementRole
 
 
 class _SpentWaits(selectors.DefaultSelector):
@@ -103,6 +106,9 @@ def on_jumping_clock[**P, T](test: Callable[P, Coroutine[Any, Any, T]]) -> Calla
     return run
 
 
+_HOST = MeasuredPass(arm=PassArm(key=ArmKey("arm"), author=InputAuthor.OPTIMIZER), role=MeasurementRole.PANEL)
+
+
 def spend_book(
     usd_cap: float | None = None,
     *,
@@ -135,7 +141,8 @@ def spend_book(
         meters=meters,
         **spent,
     )
-    book.enclosing = spawner
+    if spawner is not None:
+        book.enclosing, book.root_pass = spawner, _HOST
     return book
 
 
@@ -153,7 +160,7 @@ def _admitted_job(account: Stores, reserve: Budget, spawner: SpendBook | None, k
     else:
         assert spawner.ledger is not None, "a spawner's run bills its ledger"
         spawned = spawned_of(
-            account, Spawner(spawner, kind, None, None, spawner.ledger.path, "spawned"), spawner.charges.money()
+            account, Spawner(spawner, kind, None, _HOST, spawner.ledger.path, "spawned"), spawner.charges.money()
         )
         account.charges.file(job_hold(job, Budget(), spawned))
     registry.move(job, LaunchMove.ADMIT)
@@ -193,7 +200,9 @@ def run_holding(stores: Stores, hop: CycleHop, *, started: bool = True) -> str:
 
 
 def backend_client(jobs_dir: Path, **declared: Any) -> BackendClient[Connector]:
-    return BackendClient(fake_connector(**declared), endpoint=None, workload=PROBE_WORKLOAD, jobs_dir=jobs_dir)
+    return BackendClient(
+        fake_connector(**declared), endpoint=None, workload=PROBE_WORKLOAD, jobs_dir=jobs_dir, home=fact_root().home
+    )
 
 
 def archive_row(query: str, *, truth: str = "g", **wire: Any) -> MeasuredCell:
@@ -299,9 +308,7 @@ def l4_panel(stores: Stores, world: Router, scratch: Path) -> None:
     for layer in (FAMILY_FILE, f"smoke/{DEFINITION_FILE}"):
         held = read_yaml(research / layer)
         if layer != FAMILY_FILE:
-            held["panel"]["tasks"] = [
-                {"kind": "seat", "id": name, "inner_dataset": dataset} for name, dataset in seats.items()
-            ]
+            held["panel"]["tasks"] = [{"id": name, "inner_dataset": dataset} for name, dataset in seats.items()]
         write_yaml(outer / layer.replace("smoke/", "mixed/"), held)
     world.answering(scratch, templates)
 
@@ -396,6 +403,7 @@ def minted_inner_tree(stores: Stores, owner_campaign_id: str, owner_cycle_id: st
     owner = CycleHop(campaign_id=owner_campaign_id, cycle_id=owner_cycle_id)
     tree = inner_tree_dir(stores.shared_root, (owner,))
     inner = build_stores(stores.identity, root=stores.root, projects_root=tree, inside=(owner,))
+    make_workspace(inner.base_dir)
     inner.campaigns.mint_cycle(CycleHop(campaign_id="innerds__20260101-000000", cycle_id="inner-cycle-0"))
     return inner
 
@@ -406,7 +414,7 @@ def seat_definitions(stores: Stores, seats: InnerCells) -> dict[str, RunnableDef
 
 
 def revise_matcher(monkeypatch: pytest.MonkeyPatch, name: str, **declared: Any) -> None:
-    """The registered matcher *name* declaring another contract (its ``revision``, its ``score``) for one fact."""
-    table, origins = MATCHERS._loaded
+    """The registered matcher *name* declaring another contract (its ``revision``, its ``call``) for one fact."""
+    table, origins = FUNCTIONS._loaded
     revised = MappingProxyType({**table, name: replace(table[name], **declared)})
-    monkeypatch.setitem(vars(MATCHERS), "_loaded", (revised, origins))
+    monkeypatch.setitem(vars(FUNCTIONS), "_loaded", (revised, origins))

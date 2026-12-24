@@ -6,25 +6,13 @@ from typing import Annotated, Any, ClassVar, Literal, cast, get_args
 
 from pydantic import BaseModel, Field, model_validator
 
-from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import ArmState, Cut, Measured, Measuring, Proposed
-from promptpotter.domain.bench import BenchTrigger, DatasetSplit
+from promptpotter.domain.bench import BenchColumn, BenchTrigger, DatasetSplit
 from promptpotter.domain.campaign import DeterminismClamp, StoppingRule
 from promptpotter.domain.cell_rows import HardSampleOrder
+from promptpotter.domain.evaluator import BoundValue
 from promptpotter.domain.fork import ConfigOverrides
-from promptpotter.domain.judges import JudgeSpec
-from promptpotter.domain.layer_fold import (
-    Folded,
-    LaidAs,
-    Lay,
-    Layer,
-    ScalarAs,
-    ScopedBy,
-    fold_layers,
-    laid_by,
-    rules_of,
-    wire_value,
-)
+from promptpotter.domain.layer_fold import Folded, Lay, Layer, ScopedBy, fold_layers, laid_by, rules_of, wire_value
 from promptpotter.domain.opt_search_point import NodePrompt
 from promptpotter.domain.phase_acts import Coupling
 from promptpotter.domain.pipeline_overlay import steers_disallowed_model
@@ -45,9 +33,9 @@ from promptpotter.domain.pipeline_schema import (
     running_only,
 )
 from promptpotter.domain.records.lineage import CutRead, CycleStart
-from promptpotter.domain.records.run_wiring import ResolvedRunRecord, ScoringLockedRecord
+from promptpotter.domain.records.run_wiring import EvaluatorBoundRecord, ResolvedRunRecord
 from promptpotter.domain.round_ending import NotSeparatedStall
-from promptpotter.domain.scoring import MAX_PASS_ROWS
+from promptpotter.domain.scoring import MAX_PASS_ROWS, GradedParts
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.errors import OperatorInputError
@@ -55,17 +43,7 @@ from promptpotter.shared.errors import OperatorInputError
 GateMode = Literal["strict", "off"]
 ArmGateMode = Literal["off", "review", "author"]
 # A scoring formula: the shipped datasets' longest is 59 characters.
-_Formula = Annotated[str, Field(max_length=2048)]
-
-
-class ScoringBlock(StrictModel):
-    """The scoring block as the fold lays it, key by key: a pick replaces its formula and a formula
-    its pick; dials replace the composite they lock into, and the composite its dials."""
-
-    per_sample: Annotated[_Formula | None, ScopedBy("matcher")] = None
-    matcher: Annotated[_Formula | None, ScopedBy("per_sample")] = None
-    per_cell: Annotated[_Formula | None, ScopedBy("dials")] = None
-    dials: Annotated[_Formula | None, ScopedBy("per_cell")] = None
+_Formula = Annotated[str, Field(max_length=16384)]
 
 
 class Estimand(StrEnum):
@@ -118,9 +96,9 @@ class CallTarget(FrozenModel):
     model: str = Field(min_length=1)
 
 
-class OptimizerChoice(StrictModel):
-    """What `optimizer_manifest.py::select_optimizer` reads: which optimizer, its overlay, the
-    call target its llm nodes run on, and the gate its roster closes under."""
+class OptimizationConfig(StrictModel):
+    """The bench's own loop config, plus which optimizer runs and its overlay. An optimizer's knobs
+    are its nodes' ``config`` in its manifest, never fields here."""
 
     optimizer: Annotated[str, Knob(Estimand.SEARCH)] = Field(
         min_length=1,
@@ -143,12 +121,6 @@ class OptimizerChoice(StrictModel):
             "node's own ``config``: a node its manifest or ``nodes`` routes elsewhere keeps it."
         )
     )
-    arm_gate: ArmGateMode
-
-
-class OptimizationConfig(OptimizerChoice):
-    """The bench's own loop config, plus which optimizer runs and its overlay. An optimizer's knobs
-    are its nodes' ``config`` in its manifest, never fields here."""
 
     # Bound to the run: ``lives_no_headroom`` reads the budget it runs under, a run's own
     # (`Session.run_budget`), else the one it declares.
@@ -221,7 +193,7 @@ class OptimizationConfig(OptimizerChoice):
         le=1.0,
         description=(
             "Stop ``target_hit`` once the declared pick's level over the origin, on the origin's "
-            "panel, reaches this at its paired interval's lower bound. ``None`` → no such stop. Refused on an arm of a head-to-head, which stops only on its "
+            "panel, reaches this at its paired interval's lower bound. ``None`` → no such stop. Refused on a root of a comparison, which stops only on its "
             "record's rule."
         ),
     )
@@ -338,29 +310,20 @@ class CampaignConfig(StrictModel):
         "asked when a fork's start is parsed). Nothing declared for a node = nothing sanctioned there, the restrictive "
         "default.",
     )
-    scoring: Annotated[
-        _Formula | dict[str, _Formula], Knob(Estimand.GATE), LaidAs(ScoringBlock), ScalarAs("per_sample")
-    ]
-    judges: Annotated[dict[str, JudgeSpec], Knob(Estimand.GATE)] = Field(
-        default_factory=dict,
-        description="LLM-as-judge graders for datasets whose answer is free text, where no deterministic matcher can "
-        "grade a cell. Each value names a registered judge (`promptpotter.judges`) and the models to run it on; its "
-        "verdict is banked as a per-sample observation the `scoring` formula reads. **The KEY is the term that formula "
-        "reads, not the judge's name** — so one cell can carry several graded terms, which is what a multi-step schema "
-        "(retrieve -> ground -> answer) is, and two terms may run the same rubric on different models without one "
-        "verdict landing on top of the other. Declaration order is the step order. Swapping a judge invalidates every "
-        "verdict taken under the old one, so a resume must run divergence detection rather than carry them forward. "
-        "**Their models are declared here and inherited from nowhere** — not from the permitted model set, not from "
-        "the pipeline's node config, not from the optimizer's own LLMs. A judge is a ruler, and a ruler that moved "
-        "with whatever the search was last steered to would not be one.",
+    evaluator: Annotated[dict[str, _Formula], Knob(Estimand.GATE)] = Field(
+        description="The campaign's evaluator: one map of named parts, each an expression over a cell's bindings and "
+        "the parts it names, compiled once per run. `graded_parts` names which part plays each role."
     )
-    display_metric: Annotated[DisplayMetric, Knob(Estimand.DISPLAY)] = Field(
+    graded_parts: Annotated[GradedParts, Knob(Estimand.GATE)] = Field(
+        description="Which evaluator part each role reads: `fitness` (a cell's score, a number per cell), "
+        "`composite` (what selection ranks) and `hit` (a cell's 0/1 hit)."
+    )
+    display_metric: Annotated[BenchColumn, Knob(Estimand.DISPLAY)] = Field(
         description="Which fitness number the operator's round and candidate views display first (lineage node value, "
-        "Best tile, sidebar). DISPLAY config, not search state — the optimizer's selector decides on its own "
-        "objective, and the campaign's headline is the bench score; this only picks the number the human READS, "
-        "client-overridable per session. `ability` shows θ where the selector stamps one, and fitness where it stamps "
-        "none; under a per-round resubset fitness is subset-relative, so `ability` leads. Rides the "
-        "`composite_fitness_formula` serve path to `dashboard.json::display_metric`; never on `OptSearchPoint`."
+        "Best tile, sidebar). DISPLAY config, not search state — the optimizer's selector decides on the part its "
+        "`elects_on` names, and the campaign's headline is the bench score; this only picks the column the human "
+        "READS, client-overridable per session. Rides the `composite_formula` serve path to "
+        "`dashboard.json::display_metric`; never on `OptSearchPoint`."
     )
     hard_sample_order: Annotated[HardSampleOrder, Knob(Estimand.DISPLAY)] = Field(
         description="Which key ranks the hard-sample leaderboard — the heatmap, the table and the `readout.log` "
@@ -373,8 +336,8 @@ class CampaignConfig(StrictModel):
     )
     dataset_split: Annotated[DatasetSplit, Knob(Estimand.SELECTION)] = Field(
         description="How run init partitions the bank into the search split every optimizer draw "
-        "reads, the held-out bench set the headline is scored on, and a demo pool. The zero "
-        "split holds out only the rows the bank declares `held_out`."
+        "reads, the held-out bench set the headline is scored on, a demo pool, and a validation set no "
+        "optimizer draws from. The zero split holds out only the rows the bank declares `held_out`."
     )
     run_seed: Annotated[int, Knob(Estimand.SELECTION)] = Field(
         description="The run's one seed. It seeds which rows fall where and the order the search pool reads in: each "
@@ -389,7 +352,7 @@ class CampaignConfig(StrictModel):
         "selection as they then stand. `at_end`: the origin's pass at launch, its price set aside under the ceiling, "
         "and the selection's once the run ends. `every_adoption`: as `at_end`, and the end grades every selection the "
         "line adopted, one pass each, so the line's held-out curve reads. No round is graded on the bench, so no "
-        "selection reads the test set. An arm of a head-to-head is minted `at_end` where this says `manual`: its "
+        "selection reads the test set. A root of a comparison is minted `at_end` where this says `manual`: its "
         "comparison is the bench score."
     )
 
@@ -451,7 +414,7 @@ refuse_code_defaults(CampaignConfig)
 
 
 def start_layer(overrides: ConfigOverrides) -> Layer[str]:
-    """A fork's delta: a ``scoring`` mapping is laid into the criterion's block, as the ``score:F`` lens."""
+    """A fork's delta: an ``evaluator`` mapping is laid part by part, as the ``evaluator:<name>=<expression>`` lens."""
     return Layer("start", _started(overrides))
 
 
@@ -462,22 +425,18 @@ def _started(overrides: ConfigOverrides) -> dict[str, Any]:
     if overrides.nodes:
         optimization["nodes"] = {n: o.model_dump(mode="json") for n, o in overrides.nodes.items()}
     patch: dict[str, Any] = {"optimization": optimization} if optimization else {}
-    if overrides.scoring:
-        patch["scoring"] = overrides.scoring
+    if overrides.evaluator:
+        patch["evaluator"] = overrides.evaluator
     return patch
 
 
-def _locked(lock: ScoringLockedRecord, held: Mapping[str, object]) -> dict[str, object]:
-    return {"scoring": lock.locked} if held.get("scoring") == lock.declared else {}
-
-
 class LaidSpan(FrozenModel):
-    """One ledger of a cycle's chain: its own start as asked, then the criterion its origin locked. A fork's start is
-    laid over what its cut read: the mint's own (*cut*) and its parent's span as it stood then (*candidate*, the
+    """One ledger of a cycle's chain: its own start as asked, and the ``rows=origin`` values it bound. A fork's start
+    is laid over what its cut read: the mint's own (*cut*) and its parent's span as it stood then (*candidate*, the
     arm the ask named; *declared*, the pipeline its chain recorded)."""
 
     start: CycleStart | None
-    scoring_lock: ScoringLockedRecord | None
+    bound: EvaluatorBoundRecord | None = None
     cut: CutRead | None = None
     candidate: ArmState | None = None
     declared: PipelineSchema | None = None
@@ -491,7 +450,7 @@ class LaidSpan(FrozenModel):
         declared = None
         if resolved is not None and (start.laid or not isinstance(candidate, Proposed | None)):
             declared = resolved.read.declared_schema()
-        return cls(start=start, scoring_lock=None, cut=cut, candidate=candidate, declared=declared)
+        return cls(start=start, cut=cut, candidate=candidate, declared=declared)
 
     @property
     def walked(self) -> Measuring | Cut | Measured | None:
@@ -606,8 +565,6 @@ class LaidSpan(FrozenModel):
                 capped = Budget(rounds=self.cut.rounds).over(overrides.budget)
                 overrides = overrides.model_copy(update={"budget": capped})
             layers += [start_layer(overrides), Layer("start", self._narrowed)]
-        if (lock := self.scoring_lock) is not None:
-            layers.append(Layer("scoring_lock", functools.partial(_locked, lock)))
         return layers
 
 
@@ -651,6 +608,17 @@ class CycleConfig(FrozenModel):
             path = tuple(dotted.split("."))
             laid.setdefault(path, laid_by(CAMPAIGN_RULE, starts, path) or layer)
         return laid
+
+    @property
+    def bound(self) -> dict[str, BoundValue]:
+        """Each ``rows=origin`` aggregate's value as its line bound it, a later span's over an earlier's."""
+        return {k: v for span in self.spans if span.bound is not None for k, v in span.bound.values.items()}
+
+    def binding(self, values: Mapping[str, BoundValue]) -> CycleConfig:
+        """Itself with *values* bound on its own ledger, whose last record states every value its line holds."""
+        *above, own = self.spans
+        held = own.model_copy(update={"bound": EvaluatorBoundRecord(values={**self.bound, **values})})
+        return self.model_copy(update={"spans": (*above, held)})
 
     @property
     def own_start(self) -> CycleStart | None:

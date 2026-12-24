@@ -30,7 +30,6 @@ import {
   reaskRead,
   retireRead,
 } from "@/lib/read-cache";
-type OnMinted = (selection: { campaignId: string; cycleId: string }) => void;
 
 type IngestPhase =
   | { stage: "idle" }
@@ -121,7 +120,7 @@ export function useIngestFlow({
   onCompose,
 }: {
   subject: CheckinSubject;
-  onMint: OnMinted;
+  onMint: (address: string) => void;
   // A fresh check-in minted its draft: the address moves onto it.
   onDraft: (draftId: string) => void;
   onDiscarded: (draftId: string) => void;
@@ -233,7 +232,7 @@ export function useIngestFlow({
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setPhase({ stage: "idle" });
       setDraftId(null);
-      onMint({ campaignId: launch.hop.campaign_id, cycleId: launch.hop.cycle_id });
+      onMint(launch.address);
       return;
     }
     // Refused in its job's own process, or withdrawn: the draft is back in review, the refusal beside Start.

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, NamedTuple, cast
 
 import pytest
-from factories import pipeline_schema
+from factories import fact_root, pipeline_schema
 from offline_world import NOT_A_KEY, Router
 
 from edges.factories import backend_client, jumping_clock, spend_book
@@ -66,6 +66,7 @@ def test_harbors_own_docker_fault_out_of_a_trial_ends_the_cell_on_the_machine_re
             program=None,
         ),
         jobs_dir=tmp_path / "jobs",
+        home=fact_root().home,
     )
 
     async def container_cell() -> Any:
@@ -205,8 +206,8 @@ def test_a_cell_cancelled_mid_episode_reserves_its_bound_and_holds_only_what_is_
             "a turn that answered left no bill, or the one the cancel cut closed at nothing"
         )
         billed_usd = sum(r.price.usd or 0.0 for r in bills)
-        assert purse.spent.sent_usd == pytest.approx(billed_usd), "the book read another bill than the turns wrote"
-        assert (purse.spent.unreported_usd > 0.0) is cut, "the turn the cancel cut was counted at nothing"
+        assert purse.count().billed.usd == pytest.approx(billed_usd), "the book read another bill than the turns wrote"
+        assert (purse.count().unreported.usd_amount > 0.0) is cut, "the turn the cancel cut was counted at nothing"
         assert purse.fits(whole, paid_by="host") == 1, "a cell's bound was not reserved whole"
         assert seams[-1].spent.input == sum(r.input_tokens for r in bills), (
             "the cell's row counts other tokens than its sends billed"

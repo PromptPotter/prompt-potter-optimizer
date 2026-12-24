@@ -11,7 +11,7 @@ import { wordKeys } from "@/lib/api/words";
 import { ELAPSED_TICK_MS } from "@/lib/cadence";
 import { stepAnswer, type FieldSchema } from "@/lib/derivations";
 import { useMachineStatus } from "@/lib/hooks/useMachineStatus";
-import { useCellTerms, useConnector } from "@/lib/hooks/useConnector";
+import { useConnector } from "@/lib/hooks/useConnector";
 import { readyData, shownData, useRead } from "@/lib/hooks/useRead";
 import type { IngestFlow } from "@/lib/hooks/useIngestFlow";
 import { useRegistry } from "@/lib/hooks/useRegistry";
@@ -23,9 +23,7 @@ import { arrange, navigate, useViews } from "@/lib/state/workspace";
 import { familiesNamed } from "@/components/shell/families";
 import { Composer } from "@/components/chat/Composer";
 import { useThreadFollow } from "@/components/chat/Thread";
-import { Criterion } from "@/components/criterion/Criterion";
 import { Button, FailureLine, Loading, Said } from "@/components/ui";
-import { dialsOf, dialsText } from "@/lib/state/scoring-mask";
 import { DatasetPreview } from "./DatasetPreview";
 import { SchemaFields, setIn, writeOnlyDefaults, type Commit } from "./SchemaFields";
 import { ComposerTools } from "./ComposerTools";
@@ -35,7 +33,7 @@ import { OptimizerSetupSection } from "./OptimizerSetupSection";
 import { PipelineDependencies } from "./PipelineDependencies";
 import { OriginCheckinPanel } from "./OriginCheckinPanel";
 import { DatasetPickList } from "./DatasetPickList";
-import { HeadToHeadSection, startAsk, type HeadToHeadDraft } from "./HeadToHeadArms";
+import { RootsEditor, startAsk, type RootsDraft } from "./RootsEditor";
 
 function CheckinLoadingWindow({ model }: { model: string }) {
   const [secs, setSecs] = useState(0);
@@ -236,21 +234,21 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
   const health = readyData(
     useRead(served ? backendHealthRead(served.pipeline.connector) : null),
   );
-  const [h2h, setH2h] = useState<HeadToHeadDraft>({ id: "", arms: [] });
+  const [compared, setCompared] = useState<RootsDraft>({ into: "", roots: [] });
   // What Start posts: the press served for the form as it stands, none until that answer lands.
-  const previewed = useRead(served ? startPreviewRead(served.draft_id, startAsk(launch, h2h)) : null);
-  const press = readyData(previewed)?.press ?? null;
+  const previewed = useRead(served ? startPreviewRead(served.draft_id, startAsk(launch, compared)) : null);
+  const start = readyData(previewed);
+  const press = start?.press ?? null;
   useSeededOnce(served?.draft_id ?? null, () => {
     if (!served) return;
-    // A slug may hold "/" or ".": the id is an ArmName, `[A-Za-z0-9_-]+`.
-    setH2h({ id: `${served.slug.replace(/[^A-Za-z0-9_-]/g, "-")}-h2h`, arms: [] });
+    // A slug may hold "/" or ".": the name is a RootName, `[A-Za-z0-9_-]+`.
+    setCompared({ into: served.slug.replace(/[^A-Za-z0-9_-]/g, "-"), roots: [] });
     // Per step: a step's key is no patch path, so its fields commit from their own root.
     const stepSchemas = Object.values((served.setup_schema as FieldSchema).properties ?? {});
     setLaunch(
       Object.assign({}, ...stepSchemas.map((s) => writeOnlyDefaults(s))) as StartCheckinOptions,
     );
   });
-  const cellTerms = useCellTerms();
   // Start sits right below the refusal, so scrolling to it shows both.
   const startRef = useRef<HTMLButtonElement>(null);
   const failure = flow.failure;
@@ -268,8 +266,8 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
   const blocked = !ready || refusal !== null;
   const gapped = new Set<Step | null>(gaps.map((g) => g.step));
   const steps = (draft.setup_schema as FieldSchema).properties ?? {};
+  const { roots } = compared;
   const runValues = { ...draft, ...launch };
-  const { criterion } = draft;
   const commit: Commit = (path, value, writeOnly) => {
     if (writeOnly) setLaunch((l) => setIn(l, path, value));
     else flow.applyPatch(setIn({}, path, value));
@@ -293,8 +291,22 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
       ) : null}
 
       {/* The backbone leads: its knobs and prompts frame every step after it. */}
-      <SetupStep step="optimizer" answer={pipeline?.optimizer ?? null} gapped={gapped}>
+      <SetupStep
+        step="optimizer"
+        answer={roots.length > 0 ? roots.map((r) => r.label).join(" vs ") : (pipeline?.optimizer ?? null)}
+        gapped={gapped}
+      >
         <OptimizerSetupSection onApply={flow.applyPatch} />
+        {pipeline && (
+          <RootsEditor
+            value={compared}
+            onChange={setCompared}
+            base={pipeline.optimizer}
+            setup={pipeline.optimizer_setup}
+            draftId={draft.draft_id}
+            launch={launch}
+          />
+        )}
       </SetupStep>
 
       <SetupStep
@@ -303,27 +315,17 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
         gapped={gapped}
       >
         {steps.data ? <SchemaFields schema={steps.data} values={draft} onCommit={commit} /> : null}
+        {start?.refusal?.code === "roots_hold_out_none" ? <Said tone="warn" label={start.refusal.message} /> : null}
         <DatasetPreview draft={draft} />
       </SetupStep>
 
-      <SetupStep step="scoring" answer={criterion.matcher} gapped={gapped}>
-        <Criterion
-          startRung={1}
-          dialsOnly
-          mask={{ kind: "dials", weights: dialsOf(criterion.dials) }}
-          onMask={(mask) => {
-            // The server folds an edit into the criterion it runs: no scoring block is built here.
-            if (mask.kind === "dials") {
-              flow.applyPatch({ config: { scoring: { dials: dialsText(mask.weights, cellTerms) } } });
-            }
-          }}
-          matcher={{
-            value: criterion.matcher ?? "",
-            options: draft.scoring_matchers,
-            onPick: (matcher) => flow.applyPatch({ config: { scoring: { matcher } } }),
-          }}
-          note="What this campaign optimizes for. Fitness always counts; pull a dial up to also reward a faster, shorter or cheaper prompt. Each anchor is measured on the origin and locked there."
-        />
+      {/* One text field per part the knob names; a new part or a moved knob is `--set`'s and REST's. */}
+      <SetupStep
+        step="scoring"
+        answer={steps.scoring ? stepAnswer(steps.scoring, draft) : null}
+        gapped={gapped}
+      >
+        {steps.scoring ? <SchemaFields schema={steps.scoring} values={draft} onCommit={commit} /> : null}
       </SetupStep>
 
       <SetupStep step="pipeline" answer={pipelineLabel(draft)} gapped={gapped}>
@@ -338,23 +340,6 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
             busy={flow.busy}
           />
         </PipelineSetupSection>
-      </SetupStep>
-
-      <SetupStep
-        step="head_to_head"
-        answer={h2h.arms.length === 0 ? "one campaign" : h2h.arms.map((a) => a.key).join(" vs ")}
-        gapped={gapped}
-      >
-        {pipeline && (
-          <HeadToHeadSection
-            value={h2h}
-            onChange={setH2h}
-            base={pipeline.optimizer}
-            setup={pipeline.optimizer_setup}
-            draftId={draft.draft_id}
-            launch={launch}
-          />
-        )}
       </SetupStep>
 
       <SetupStep step="run" answer={steps.run ? stepAnswer(steps.run, runValues) : null} gapped={gapped}>
@@ -382,6 +367,8 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
 
       {notice ? <Said tone={notice.tone} label={notice.label} detail={notice.detail} /> : null}
       {backend ? <Said tone={backend.tone} label={backend.label} /> : null}
+      {!blocked && start?.refusal ? <Said tone="warn" label={start.refusal.message} /> : null}
+      {start?.costs ? <p>{start.costs}</p> : null}
 
       <FailureLine failure={failure} />
 
@@ -400,8 +387,8 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
           ? "Starting…"
           : flow.saving
             ? "Saving…"
-            : h2h.arms.length > 0
-              ? `Start ${h2h.arms.length} arms`
+            : roots.length > 1
+              ? `Start ${roots.length} roots`
               : "Start campaign"}
       </button>
     </div>

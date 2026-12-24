@@ -46,7 +46,7 @@ class Stores:
     drafts: DraftStore
     archive: MeasurementArchive
     optimizer_reuse: LLMReuseCache
-    judge_reuse: LLMReuseCache
+    evaluator_reuse: LLMReuseCache
     users: UserStore
     grant: GrantStore
     api_keys: TenantApiKeyStore
@@ -141,9 +141,9 @@ def build_stores(
         campaigns=CampaignStore(tenant_dir, root.jobs_dir, commands, charges, inside, reaches),
         # An inner run writes no draft and no user: both are the account's.
         drafts=DraftStore(owner_dir),
-        archive=MeasurementArchive.at(home.root),
+        archive=MeasurementArchive(home.root),
         optimizer_reuse=LLMReuseCache(home.root, paths.OPTIMIZER_REUSE_DIR),
-        judge_reuse=LLMReuseCache(home.root, paths.JUDGE_REUSE_DIR),
+        evaluator_reuse=LLMReuseCache(home.root, paths.EVALUATOR_REUSE_DIR),
         users=UserStore(owner_dir),
         grant=GrantStore(owner_dir),
         api_keys=TenantApiKeyStore(owner_dir),

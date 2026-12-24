@@ -9,9 +9,8 @@ from pathlib import Path
 from promptpotter.config.paths import PRODUCERS_DIR
 from promptpotter.domain.cycle_paths import validate_path_component
 from promptpotter.infrastructure import producer_lock
-from promptpotter.infrastructure.run_scope import bound_account, held
+from promptpotter.infrastructure.run_scope import bound_account
 from promptpotter.infrastructure.store.io import rmtree_robust
-from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import CellInfrastructureError
 
 logger = logging.getLogger(__name__)
@@ -30,7 +29,7 @@ def _claim_path(home: Path, token: str) -> Path:
 
 
 def cell_jobs_dir() -> Path:  # the bound account's, where every send-path reader reads it
-    return held(bound_account("a cell's container"), Stores).jobs_dir
+    return bound_account("a cell's container").root.jobs_dir
 
 
 def machine_producer(jobs_dir: Path) -> str:

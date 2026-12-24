@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, NamedTuple
 
 from promptpotter.application.optimizers.fence import FENCE_CLOSE, FENCE_OPEN_PREFIX, TrustedText, UntrustedText
-from promptpotter.domain.arms import arm_name, is_leader_eligible
+from promptpotter.domain.arms import arm_name, leaves_reading
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.paired_reading import ArmKey, PairedReading, RoundArm
 from promptpotter.domain.pipeline_schema import NodeSearchNarrowing, PipelineSchema
@@ -82,15 +82,13 @@ JUDGE_REASON_CAP = 200
 # Compressed bytes per char a trace's second half adds to its first; below it the trace loops.
 LOOP_NOVELTY = 0.05
 DEGENERATE_TRACE_CAP = 600
-MISS_QUERY_CAP = 100
 MISS_PREDICTED_CAP = 60
 MISS_GT_CAP = 40
 MISS_NOTE_CAP = 120
 MISS_STEP_CAP = 160
-# The panel is mandatory on the critique, so this is what bounds its prompt on a dataset of any size.
-MISS_ROWS_CAP = 20
-# Rows on a δ the ruler hands several cells carry no order among themselves, so a few stand for all.
-MISS_TIED_CAP = 5
+# The panel is mandatory on the critique, so this is what bounds its prompt on a dataset of any size: a row's
+# query takes `TRANSCRIPT_QUERY_CAP` of it at most, and as many rows show as it holds.
+MISS_PANEL_CHARS = 8000
 MEMORY_ROUND_CAP = 4
 # One loss is a noisy cell's chance flip; from here it is evidence about EDITING.
 LOST_CELL_MIN = 2
@@ -99,6 +97,7 @@ RUNTIME_FAILURE_RECENCY_WINDOW = 6
 VALIDATION_RENDER_CAP = 8
 ANSWER_LABEL_STEM = 40
 ANSWER_TALLY_ROWS = 5
+CLASS_ROWS_CAP = 12
 DEMO_QUERY_STEM = 80
 RECOMBINATION_VALUE_STEM = 160
 # An id is shown, and answered, by its head, resolved over every individual the cycle measured.
@@ -111,7 +110,7 @@ BLOCK_ID_INSTRUCTION = (
     "Each edit replaces its pooled field whole: `text` is the id of a block the PROMPT BLOCK "
     "POOL panel lists for that field."
 )
-# The scorer parses these, so an edit to one scores near 0 however good its reasoning.
+# The evaluator parses these, so an edit to one scores near 0 however good its reasoning.
 L1_HELD_PROMPT_FIELDS: tuple[str, ...] = ("answer_format",)
 # The ELECTIONS panel's reach: its latest rounds, and per round the challengers its pick beat.
 ELECTION_ROUNDS_SHOWN = 8
@@ -145,7 +144,7 @@ def election_table_rows(rounds: Sequence[Round]) -> list[ElectionRow]:
         unelected = tuple(
             key
             for key in ranked
-            if key not in (picked, moved_to) and key in rr.proposed and is_leader_eligible(rr.proposed[key])
+            if key not in (picked, moved_to) and key in rr.proposed and leaves_reading(rr.proposed[key])
         )
         rows.append(ElectionRow(rr, picked, moved_to, unelected[:UNELECTED_SHOWN]))
     return rows[-ELECTION_ROUNDS_SHOWN:]

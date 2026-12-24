@@ -64,7 +64,7 @@ def n8n_wire_adapter(sample: Sample, pipeline_params: PipelineParams) -> dict[st
 
 def _harness_reply(body: dict[str, Any]) -> dict[str, Any] | None:
     answer = body.get(ANSWER_KEY)
-    # Graded as text: an object answer is the JSON `fields_match` parses back.
+    # Graded as text: an object answer is the JSON a map-valued part parses back.
     if isinstance(answer, dict):
         answer = json.dumps(answer)
     if not isinstance(answer, str) or not answer.strip():

@@ -3,8 +3,6 @@
 import re
 from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
-from difflib import SequenceMatcher
-from itertools import pairwise
 from typing import Any
 
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
@@ -14,6 +12,7 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
 )
 from promptpotter.application.optimizers.potter.dispatch.injections.panels import holds_run, word_tokens
 from promptpotter.application.optimizers.potter.dispatch.injections.registry import STALL_EXPLORATION
+from promptpotter.application.scoring.paired import flipped_keys
 from promptpotter.domain.arms import Proposal
 from promptpotter.domain.candidate_diff import IDEA_MATCH_REJECT, candidate_idea, same_idea
 from promptpotter.domain.failures import (
@@ -60,63 +59,32 @@ def l1_evidence_grounding(
     citable: Sequence[str],
     rendered: Mapping[str, str],
     rows: Mapping[int, Mapping[str, str]],
-) -> tuple[EvidenceGrounding | None, list[ValidationFailure]]:
-    """Its panel the first of *citable* where each elided part is a run of ONE line's words, read in
-    *row*'s own entry and the panel's headers (a rendered line no row's entry holds) where L1 names a
-    row: a citation re-types a line and may elide. An empty one is ``STALL_EXPLORATION`` where
-    *citable* offers it; a refusal names the nearest line and the first word it does not hold."""
+) -> EvidenceGrounding | None:
+    """Its panel the first of *citable*, else of the other *rendered* ones, where each elided part is a run
+    of ONE line's words, read in *row*'s own entry and the panel's headers (a rendered line no row's entry
+    holds) where L1 names a row: a citation re-types a line and may elide. An empty one is
+    ``STALL_EXPLORATION`` where *citable* offers it; ``None`` where no panel holds it, which
+    `behavior_checks.py` scores and nothing refuses."""
     if citation is None:
-        return None, []
+        return None
     citation = citation.strip()
     parts = [words for part in re.split(r"[.]{3}|…", citation) if (words := word_tokens(part))]
-    panels = [name for name in citable if name != STALL_EXPLORATION]
-    if not parts and STALL_EXPLORATION in citable:
-        return EvidenceGrounding(field=STALL_EXPLORATION, citation=citation, row=row), []
 
-    def panel_lines(texts: Mapping[str, str]) -> list[tuple[str, str]]:
-        return [(n, line) for n in panels if n in texts for line in texts[n].splitlines()]
+    def holder(panels: Sequence[str]) -> str | None:
+        def panel_lines(texts: Mapping[str, str]) -> list[tuple[str, tuple[str, ...]]]:
+            return [(n, word_tokens(line)) for n in panels if n in texts for line in texts[n].splitlines()]
 
-    lines = panel_lines(rendered if row is None else rows.get(row, {}))
-    if row is not None:
-        entries = {word_tokens(line) for entry in rows.values() for _, line in panel_lines(entry)}
-        lines += [(n, line) for n, line in panel_lines(rendered) if word_tokens(line) not in entries]
-    tokens = [(n, word_tokens(line)) for n, line in lines]
-    if parts and (
-        found := next(
-            (n for n in panels if all(any(holds_run(t, p) for m, t in tokens if m == n) for p in parts)), None
-        )
-    ):
-        return EvidenceGrounding(field=found, citation=citation, row=row), []
-    missed = next((p for p in parts if not any(holds_run(t, p) for _, t in tokens)), parts[0] if parts else ())
-    shared = [_shared_words(missed, t) for _, t in tokens]
-    near = max(range(len(lines)), key=shared.__getitem__) if any(shared) else None
-    if near is None:
-        where = "no line holds a word of it"
-    elif differs := _first_unshared(missed, tokens[near][1]):
-        where = f'the nearest line lacks "{differs}"'
+        lines = panel_lines(rendered if row is None else rows.get(row, {}))
+        if row is not None:
+            entries = {words for entry in rows.values() for _, words in panel_lines(entry)}
+            lines += [(n, words) for n, words in panel_lines(rendered) if words not in entries]
+        return next((n for n in panels if all(any(holds_run(t, p) for m, t in lines if m == n) for p in parts)), None)
+
+    if parts:
+        found = holder(citable) or holder([name for name in rendered if name not in citable])
     else:
-        where = "no one line of one panel holds it in this order"
-    return None, [
-        ValidationFailure(
-            axis="evidence_grounding",
-            value=truncate(f"{' '.join(missed) or citation} — {where}", 300),
-            allowed=[] if near is None else [truncate(lines[near][1].strip(), 300)],
-            reason=ValidationReason.CITATION_NOT_IN_PANEL,
-        )
-    ]
-
-
-def _shared_words(part: Sequence[str], line: Sequence[str]) -> int:
-    return sum(block.size for block in SequenceMatcher(None, part, line, autojunk=False).get_matching_blocks())
-
-
-def _first_unshared(part: Sequence[str], line: Sequence[str]) -> str:
-    covered = {
-        i
-        for b in SequenceMatcher(None, part, line, autojunk=False).get_matching_blocks()
-        for i in range(b.a, b.a + b.size)
-    }
-    return next((word for i, word in enumerate(part) if i not in covered), "")
+        found = STALL_EXPLORATION if STALL_EXPLORATION in citable else None
+    return None if found is None else EvidenceGrounding(field=found, citation=citation, row=row)
 
 
 def l1_shots_in_demo_pool(
@@ -208,18 +176,22 @@ def l1_text_free_of_markup(prompt_edit: Mapping[Locus, str], parent: Mapping[Loc
 
 
 def lost_ideas(prior_rounds: Sequence[Round]) -> list[tuple[int, frozenset[str]]]:
-    """Measured losses only, each read against the round BEFORE its own: ONE bar, the arm's lift
-    over its reference wholly below, for a finished arm and a cut one alike."""
+    """Measured losses only, for a finished arm and a cut one alike: the lift over its reference wholly
+    below, and still more cells lost than won once its replies out of form, which no idea was read off, are
+    set aside. The idea is what it changed in the parent it was made from."""
+    made = {arm.individual.id: arm.individual for rr in prior_rounds for arm in rr.arms.values()}
     out: list[tuple[int, frozenset[str]]] = []
-    for parent_round, rr in pairwise(prior_rounds):
-        head = parent_round.head
+    for rr in prior_rounds:
         for key, arm in rr.proposed.items():
             fold, reading = rr.folds.get(key), rr.vs_reference(key)
-            if not (fold and fold.total and reading and reading.state is ReadingState.READ):
+            parent = next((made[i] for i in arm.individual.lineage.parent_ids[:1] if i in made), None)
+            if parent is None or not (fold and fold.total and reading and reading.state is ReadingState.READ):
                 continue
-            if reading.headline.side != "below":
+            readable = rr.rows(key).where(lambda c: not c.grade.out_of_form)
+            flips = flipped_keys(rr.reference_rows(key), readable)
+            if reading.headline.side != "below" or len(flips.lost) <= len(flips.gained):
                 continue
-            if fp := candidate_idea(arm.individual, head.individual):
+            if fp := candidate_idea(arm.individual, parent):
                 out.append((rr.round, fp))
     return out
 

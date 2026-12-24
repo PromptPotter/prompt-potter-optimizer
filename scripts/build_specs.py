@@ -13,8 +13,6 @@ from pydantic_core import core_schema
 _REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_REPO))
 
-from matcher_verdicts import matcher_verdicts
-
 from promptpotter import connectors
 from promptpotter.application.commands.dispatcher import kept_answer_shape
 from promptpotter.application.cycle_reads import StampedEnvelope
@@ -35,7 +33,6 @@ _SPECS = _REPO / "docs" / "specs"
 _OPENAPI_PATH = _SPECS / "openapi.generated.json"
 _ASYNCAPI_PATH = _SPECS / "events-asyncapi.generated.json"
 _DATA_ROOT_PATH = _SPECS / "data-root.generated.json"
-_MATCHER_VERDICTS_PATH = _SPECS / "matcher-verdicts.generated.json"
 
 _REGENERATE = "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`."
 
@@ -81,7 +78,7 @@ def row_schema(kind: Kind) -> dict[str, Any]:
 
 
 def data_root() -> dict[str, Any]:
-    """The shapes a release must keep loading, or rewrite on every box first."""
+    """The shapes a release must keep loading, or name a hand edit for."""
     pinned = {k.name: row_schema(k) for k in KINDS if k.fate in (Fate.SURVIVOR, Fate.CACHE)}
     return {
         "description": _DATA_ROOT_DESCRIPTION,
@@ -148,7 +145,7 @@ def _hashed(shape: TypeAdapter[Any] | type[BaseModel] | KindTable[Any]) -> objec
 
 def panel_models() -> dict[str, Any]:
     """The panel each shipped connector files a roster in (`Connector.experiment_model`), which a roster's own
-    record leaves an open dict (`ResolvedRunRecord.experiment`): a moved default on it owes a step."""
+    record leaves an open dict (`ResolvedRunRecord.experiment`): a moved default on it moves the landing key."""
     return {
         name: _hashed(connector.experiment_model)
         for name, connector in connectors.CONNECTORS.table.items()
@@ -233,19 +230,24 @@ def asyncapi(paths: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def matcher_verdicts_document() -> dict[str, Any]:
-    """The matchers' verdicts as read now; a matcher whose digest moved under its filed revision refuses."""
-    read = matcher_verdicts()
-    filed = (
-        json.loads(_MATCHER_VERDICTS_PATH.read_text("utf-8")).get("matchers", {})
-        if _MATCHER_VERDICTS_PATH.exists()
-        else {}
-    )
-    for name, now in read.items():
-        before = filed.get(name)
-        if before is not None and before["revision"] == now["revision"] and before["digest"] != now["digest"]:
-            raise SystemExit(f"matcher {name} reads otherwise under revision {now['revision']}: raise Matcher.revision")
-    return {"description": _REGENERATE, "matchers": read}
+def _dumped(document: object, *, indent: int | None = None) -> str:
+    return json.dumps(document, indent=indent, ensure_ascii=False, sort_keys=True) + ("\n" if indent else "")
+
+
+def _by_row(document: dict[str, Any]) -> str:
+    """The data root at one line a row, so a diff of it names each row whose shape moved and nothing else."""
+    parts = [
+        f"  {json.dumps(part)}: "
+        + (
+            "{\n"
+            + ",\n".join(f"    {json.dumps(name)}: {_dumped(one)}" for name, one in sorted(rows.items()))
+            + "\n  }"
+            if isinstance(rows, dict)
+            else _dumped(rows)
+        )
+        for part, rows in sorted(document.items())
+    ]
+    return "{\n" + ",\n".join(parts) + "\n}\n"
 
 
 def main() -> int:
@@ -256,10 +258,9 @@ def main() -> int:
         (_DATA_ROOT_PATH, data_root()),
         # Shipped, so an entry reads the key its code lands under, never derives it.
         (SHIPPED_KEY, {"description": _REGENERATE, **landing_key_table(shipped_members())}),
-        (_MATCHER_VERDICTS_PATH, matcher_verdicts_document()),
     ):
         # `sort_keys` so a registration reorder is not a diff.
-        content = json.dumps(document, indent=2, ensure_ascii=False, sort_keys=True) + "\n"
+        content = _by_row(document) if path is _DATA_ROOT_PATH else _dumped(document, indent=2)
         verb = "wrote" if replace_changed(path, content) else "unchanged"
         print(f"{verb} {path.relative_to(_REPO)}")
     return 0
