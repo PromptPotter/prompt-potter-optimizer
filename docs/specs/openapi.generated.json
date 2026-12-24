@@ -2630,14 +2630,6 @@
             "title": "Campaign Id",
             "type": "string"
           },
-          "cell_bindings": {
-            "description": "The bindings its connector adds to every cell, reported keys included",
-            "items": {
-              "$ref": "#/components/schemas/CellBinding"
-            },
-            "title": "Cell Bindings",
-            "type": "array"
-          },
           "connector": {
             "description": "The connector the cycle runs on, the id `GET /backends` lists",
             "title": "Connector",
@@ -2767,7 +2759,6 @@
           "model_capabilities",
           "nests",
           "is_single_node",
-          "cell_bindings",
           "reach"
         ],
         "title": "CampaignPipelineResponse",
@@ -3379,105 +3370,6 @@
           "seconds_text"
         ],
         "title": "Cell",
-        "type": "object"
-      },
-      "CellBinding": {
-        "additionalProperties": false,
-        "properties": {
-          "cold": {
-            "default": false,
-            "title": "Cold",
-            "type": "boolean"
-          },
-          "description": {
-            "title": "Description",
-            "type": "string"
-          },
-          "kind": {
-            "default": "number",
-            "enum": [
-              "number",
-              "text",
-              "many"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "on_error": {
-            "default": false,
-            "title": "On Error",
-            "type": "boolean"
-          },
-          "source": {
-            "enum": [
-              "cell",
-              "channel",
-              "row health",
-              "pipeline",
-              "turn",
-              "observation",
-              "connector"
-            ],
-            "title": "Source",
-            "type": "string"
-          },
-          "suffix": {
-            "default": false,
-            "title": "Suffix",
-            "type": "boolean"
-          },
-          "tells": {
-            "anyOf": [
-              {
-                "enum": [
-                  "answer",
-                  "label",
-                  "rank"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tells"
-          },
-          "unit": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/MeasurandUnit"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "value_set": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "number"
-                },
-                "type": "array",
-                "uniqueItems": true
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Value Set"
-          }
-        },
-        "required": [
-          "name",
-          "source",
-          "description"
-        ],
-        "title": "CellBinding",
         "type": "object"
       },
       "CellCandidate": {
@@ -7264,10 +7156,6 @@
         "additionalProperties": false,
         "description": "Cell + subject decomposition on shared cells; a subject SD at or below ``null_subject_scatter`` is noise.",
         "properties": {
-          "cell_effect_sd": {
-            "title": "Cell Effect Sd",
-            "type": "number"
-          },
           "cell_effect_sd_text": {
             "title": "Cell Effect Sd Text",
             "type": "string"
@@ -7292,10 +7180,6 @@
             "title": "Residual Sd Text",
             "type": "string"
           },
-          "subject_effect_sd": {
-            "title": "Subject Effect Sd",
-            "type": "number"
-          },
           "subject_effect_sd_text": {
             "title": "Subject Effect Sd Text",
             "type": "string"
@@ -7306,8 +7190,6 @@
           }
         },
         "required": [
-          "cell_effect_sd",
-          "subject_effect_sd",
           "residual_sd",
           "cell_effect_sd_text",
           "subject_effect_sd_text",
@@ -16715,7 +16597,6 @@
         "enum": [
           "job_unreadable",
           "producer_live",
-          "queue_expired",
           "queue_withdrawn",
           "repair_refused"
         ],
@@ -18403,6 +18284,7 @@
           "no_selection",
           "origin_unscored",
           "pass_stopped",
+          "queue_expired",
           "quota_exceeded",
           "resolver_not_owed",
           "resume_diverged",
