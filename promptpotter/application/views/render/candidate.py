@@ -36,7 +36,7 @@ class IndividualSummary:
     detail_lines: tuple[str, ...]
 
 
-def _cell_terms(cell: GradedCell | None, basis: FoldBasis) -> str:
+def _cell_reads(cell: GradedCell | None, basis: FoldBasis) -> str:
     """One cell's composite, then each other part a cell answers and each number its formula reads there."""
     if cell is None:
         return "not measured"
@@ -56,8 +56,8 @@ def gate_lines(
     lines: list[str] = []
     for slot, cell in arm:
         lines += [
-            f"    {sample_tag(slot)}  {label:<6}  {_cell_terms(cell, basis)}",
-            f"    {'':4}  {'parent':<6}  {_cell_terms(against.get(cell.key), basis)}",
+            f"    {sample_tag(slot)}  {label:<6}  {_cell_reads(cell, basis)}",
+            f"    {'':4}  {'parent':<6}  {_cell_reads(against.get(cell.key), basis)}",
         ]
     return lines
 

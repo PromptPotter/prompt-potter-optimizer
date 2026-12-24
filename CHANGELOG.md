@@ -18,7 +18,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A dataset split can hold rows back for validation**: `dataset_split.validation` sets aside that many distinct samples beside the bench set and the demo pool, and no optimizer draws from them. Default 0, where nothing changes; a campaign that states only some of the split's keys takes the rest from the defaults.
 - **Validation rows come from the search side only**, so the bench set and demo pool of the same dataset and seed stay as they were. Nothing reads them yet: a campaign that sets the key gives up those search rows, and its partition record names them.
 - **A model's entry in your model catalogue can state the range a sampling setting takes** (`temperature`, `top_p`). Where it does, a value outside it is refused before any call, naming the model and the range: your own settings when you launch, an optimizer's mid-run change by stopping the run (fork before that round to go on), a candidate's at the arms gate. If a range you state is broken by a shipped optimizer's defaults, the server refuses to start and says which; a campaign launched before you stated it refuses its reads until the entry or the campaign's settings change. No shipped model states a range, so nothing changes until you add one.
-
+- **A dataset states that its answers are a fixed set of labels**: `fixed_answers: true` in its `dataset.yaml`, beside `source:`. When you upload rows whose answers repeat, the check-in proposes it and you confirm or clear it. Before, it was guessed from how often answers repeat, so a large set of numbers could read as labels and a small labelled one not; a dataset of yours with fixed labels needs the line now.
+- **The check-in proposes how to grade your answers**: it offers the `fitness` formula that fits the rows, and each formula it offers is one that runs.
 - **`promptpotter read ADDRESS` answers any read by the address the browser asks it at**, such as `read /machine-status` or `read '/hierarchy?depth=0'`: as its verb prints it where it has one, else as JSON.
 - **`trail` and `archive-inventory` are reads at every door** (the API, a host's tools, an embedded run and the terminal), each answering the caller's own account. A trail by email, the box's notices on a trail, and the inventory of an archive the install owns are for whoever runs the box.
 
@@ -69,7 +70,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A campaign keeps the defaults it was declared over**: an edit to `defaults.yaml` moves the campaigns started after it, and a resume runs the settings its campaign started with.
 - **The run-wide temperature setting no longer refuses values above 2 for every model**; a range your catalogue states bounds it.
 - **A dataset's `origin.yaml` must give every starting prompt as text**, on every node it names, including a node the pipeline does not run.
-- **A `dataset.yaml` holds only `pipeline`, `campaign`, `source`, `panel` and `card`**, each a mapping or left out, and a `card` gives both a title and a summary. Leave a section out instead of writing `card: {}` or `pipeline: []`.
+- **A `dataset.yaml` holds only `pipeline`, `campaign`, `source`, `panel`, `card` and `fixed_answers`**, the first five each a mapping or left out, and a `card` gives both a title and a summary. Leave a section out instead of writing `card: {}` or `pipeline: []`.
 - **No release migrates data any more, and upgrading from v0.9.2 resets run data; accounts are kept** (`promptpotter land-data --reset`, or `update.sh <tag> --reset`). A release starts on what an earlier one wrote where every file of it loads; where run data does not, it refuses to start and names that command. **Dropped**: every campaign, cycle, draft and command log, and the log of jobs with the queue and today's launch counts, so each account's daily quota starts again. **Kept**, byte for byte: users, accepted terms, API keys, tokens, grants, coupons, bills and your own datasets. From v0.9.1, upgrade to v0.9.2 first, which carries your bills over; a later release refuses them, changing nothing.
 - **`promptpotter reset` is gone**: `promptpotter land-data --reset` drops every account's run data and keeps the accounts, and its `--dry-run` counts each kind of file it would drop.
 - **API clients: a cycle's event stream resumes on `since` alone**; a frame names no `landing`, and the read takes none.
@@ -108,6 +109,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Potter remembers how a candidate lost**: on how many samples it was read and how many of its replies were out of form.
 - **Potter no longer refuses a candidate for sharing its words with one that lost.** The rule fired on 3 of 1,224 candidates; potter still reads what lost before it writes the next ones, and a candidate that changes nothing or copies another of its round is still refused.
 - **Potter reads each failing sample whole**, as many as fit, instead of up to 20 cut near 100 characters.
+- **The terminal names a score by the part of your evaluator it shows**, with its unit and on how many samples it was read, in the scoreboard, the comparison and the readout alike.
+- **A candidate CAPO's or GEPA's gate cut prints what the gate read**: each sample's composite and the numbers its formula uses, above its parent's. A stop's reason prints whole.
+- **A comparison that is not controlled shows its lift without a corrected p-value**, and no longer weakens the controlled ones beside it.
+- **Somebody following a run you show is no longer told who forked, steered, paused or cancelled it.**
+- **API clients: a fork serves `layer`** (which layer asked for it) where it served `issued_by`, and a draft's own fields sit under `held`.
+- **An edit in a draft can widen a list its dataset narrowed**, such as the reasoning efforts on offer.
+- **A setting closed to the search says it cannot be reopened on a fork.** The page used to offer that.
 
 ### Fixed
 
@@ -167,6 +175,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A request still running when its account is deleted is refused** and leaves nothing behind.
 - **A queued launch starts as soon as a refused deploy ends.**
 - **A killed run is recorded as ended when it dies**, so the next run in line or in a head-to-head starts then, not at the next 15-minute check.
+- **Forking with a steer you did not touch narrows nothing.** The page used to send every ticked value as if you had chosen it.
+- **Only a value you added yourself is marked as yours** in a setting's menu; a model left out for its price or tier was marked so too.
+- **A candidate's prompt edits show as prompt edits in the browser**, not as settings.
+- **The terminal shows a check-in's paid calls as they run**, where it stayed silent until the campaign started.
+- **A command whose terminal was killed no longer waits forever**, and a cancelled one gives its reason.
+- **A candidate its run's cap or pause cut short says "halted"** instead of nothing.
+- **A round that measures only the origin or the parent says so**, not "0 candidates".
+- **A self-optimization run no longer stalls at a round's end to add up what its inner runs spent.**
 
 ## [0.9.2] — 2026-12-18
 
