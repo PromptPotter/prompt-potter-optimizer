@@ -25,6 +25,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **A candidate's description names every setting it changes.** A reply from potter's generator that moves a setting its description does not name is sent back with that setting's name, and a setting proposed at the value already in use is dropped as no change.
 - **A candidate refused before it was measured no longer reads as an idea already tried**, so potter may propose it again in a form that runs.
+- **An inner run of a self-optimization campaign waits for its backend to come back before it starts**, up to ten minutes, as a sample already in flight does. A campaign you start yourself still fails at once and says why.
 - **A read asked again answers "unchanged" at every door's row**, so a page left open re-downloads only what moved.
 - **A page re-asks only what a write moved**, and a launch's reading names the address of the cycle it started.
 - **`compact-archive inventory` is `archive-inventory`**, and `trail --json` names each line's `campaign`, `dataset` and `by`, with `by` blank where the account acted itself.
