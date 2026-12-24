@@ -46,7 +46,6 @@ from promptpotter.domain.spend import (
     prefix_reading,
     reported_sum,
     spend_slot,
-    usd_room,
     usd_sum,
 )
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
@@ -524,15 +523,12 @@ class StopSpend(FrozenModel):
         used up, so another bound stopped it."""
         cap, holds = self.cap, self.resume_holds or MeterAmount()
         taken = self.campaign.billed.plus(self.campaign.unreported).plus(holds)
-        unread = (cap.usd is not None and taken.usd is None) or (cap.tokens is not None and taken.tokens is None)
-        used: dict[str, float | int] = {}
-        if cap.usd is not None and taken.usd is not None and usd_room(cap.usd - taken.usd) <= 0:
-            used["usd"] = usd_above(taken.usd)
-        if cap.tokens is not None and taken.tokens is not None and cap.tokens <= taken.tokens:
-            used["tokens"] = taken.tokens + 1
-        if unread or not used:
+        if (left := cap.less(taken)) is None or not left.run_out:
             return "the cap a resume needs to run another cell is not known"
-        named = Budget(**used)
+        named = Budget(
+            usd=usd_above(taken.usd_amount) if "usd" in left.run_out else None,
+            tokens=taken.token_amount + 1 if "tokens" in left.run_out else None,
+        )
         again = (
             ""
             if holds == NOTHING_METERED

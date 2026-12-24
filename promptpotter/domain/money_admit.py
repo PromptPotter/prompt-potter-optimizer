@@ -79,7 +79,7 @@ class Coupon(NamedTuple):
 
     @property
     def exhausted(self) -> bool:
-        return self.left.run_out
+        return bool(self.left.run_out)
 
     @property
     def drew_unpriced_tokens(self) -> bool:
@@ -195,7 +195,7 @@ class AccountWallet(NamedTuple):
     @property
     def launch_room_gone(self) -> bool:
         """A contended wallet quotes zero and has room: a launch still being admitted holds it."""
-        return not self.contended and self._coupon_left.run_out
+        return not self.contended and bool(self._coupon_left.run_out)
 
     @property
     def state(self) -> AllowanceState:
@@ -463,7 +463,8 @@ def _share(ceiling: Budget, money: Money, campaign: CampaignShare, job: Job, on:
     less the campaign's metered spend and what each other live cycle's claim still holds (a fork's parent holds its
     share until its line ends), past this cycle's own metered spend. A fork not cut yet (*on* ``None``) is shared beside
     every live cycle, and an axis binds every live cycle or none."""
-    beside, hop = NOTHING, None if on is None else on.hop
+    beside: list[Amount] = []
+    hop = None if on is None else on.hop
     for other in campaign.landed:
         if other.job.job_id == job.job_id or other.hop == hop:
             continue
@@ -486,26 +487,26 @@ def _share(ceiling: Budget, money: Money, campaign: CampaignShare, job: Job, on:
                     ),
                     next_acts=(NextAct(kind=CommandKind.SET_LIMITS, field=f"budget.{axis}"),),
                 )
-        beside = beside.plus(_held(held, campaign.metered(money, other)))
-    spent, floor = campaign.spent(money)
-    left = ceiling.as_amount.less(spent).less(beside)
+        beside.append(_held(held, campaign.metered(money, other)))
+    (spent, floor), out = campaign.spent(money), reduce(Amount.plus, beside, NOTHING)
+    left = ceiling.as_amount.less(spent).less(out)
     if left.run_out:
         # A raise by itself is divided among the live cycles alone (`reshare`): beside one, only a launch naming it is
         # admitted at it.
-        remedy, act = ". Raise the campaign's ceiling.", NextAct(kind=CommandKind.SET_LIMITS)
-        if beside != NOTHING:
+        remedy, kind = ". Raise the campaign's ceiling.", CommandKind.SET_LIMITS
+        if beside:
             remedy = (
-                f" and {budget_text(beside, on=ceiling)} held by its other live cycles, which a raise by itself goes "
+                f" and {budget_text(out, on=ceiling)} held by its other live cycles, which a raise by itself goes "
                 "to. Pause one, or start the run with a higher ceiling named."
             )
-            act = NextAct(kind=CommandKind.START_RUN, field=f"budget.{'usd' if left.usd <= 0 else 'tokens'}")
+            kind = CommandKind.START_RUN
         raise ConflictError(
             code="campaign_ceiling_held",
             message=(
                 f"This campaign's ceiling ({budget_text(ceiling)}) is used up: "
                 f"{'at least ' * floor}{budget_text(spent, on=ceiling)} {CEILING_METER_LABELS[campaign.meter]}{remedy}"
             ),
-            next_acts=(act,),
+            next_acts=tuple(NextAct(kind=kind, field=f"budget.{axis}") for axis in left.run_out),
         )
     return left.bound_over(NOTHING if on is None else campaign.metered(money, on))
 

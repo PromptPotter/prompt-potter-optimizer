@@ -245,19 +245,20 @@ def _admits(left: float, each: float | None, reserve: bool) -> int:
     return n if reserve or each is None or left <= 0 else max(n, 1)
 
 
+# Each axis's refusal, the dollars first.
+_CEILINGS = ((ErrorCategory.SPEND_CEILING, "usd"), (ErrorCategory.TOKEN_CEILING, "tokens"))
+
+
 class _Side(NamedTuple):
     """One bounded axis of a share or a reserve, as a door reads it for one send."""
 
     category: ErrorCategory
     reserve: bool
-    # What settled spend leaves, which the stop read (`SpendBook.exhausted`) reads; and past the holds out too.
-    settled: float
+    # Whether settled spend leaves nothing, as the stop read (`SpendBook.exhausted`) reads it; what it leaves past the
+    # holds out too.
+    gone: bool
     left: float
     each: float | None
-
-    @property
-    def gone(self) -> bool:
-        return (usd_room(self.settled) if self.category is ErrorCategory.SPEND_CEILING else self.settled) <= 0
 
     @property
     def admits(self) -> int:
@@ -478,9 +479,7 @@ class SpendBook:
             return None
         # The reserve is not asked: a run on the account's own keys outlives its coupon, and a
         # send on the box's key past it is refused where it is held (`reading`).
-        if usd_room(left.usd) <= 0:
-            return ErrorCategory.SPEND_CEILING
-        return ErrorCategory.TOKEN_CEILING if left.tokens <= 0 else None
+        return next((category for category, axis in _CEILINGS if axis in left.run_out), None)
 
     def _room(self, money: Money, asks: Asks, paid_by: KeySource) -> Iterator[_Side]:
         """The campaign's share binds every send it meters; the coupon's reserve every one on the
@@ -492,13 +491,13 @@ class SpendBook:
             count = self.count(money, host=reserve)
             settled, left = limit.less(count.counted), limit.less(count.counted, count.out)
             if settled is None or left is None:
-                yield _Side(ErrorCategory.NO_RATE, reserve, 0.0, 0.0, None)
+                yield _Side(ErrorCategory.NO_RATE, reserve, True, 0.0, None)
             else:
-                sides.append((reserve, settled, left))
-        for category, axis in ((ErrorCategory.SPEND_CEILING, "usd"), (ErrorCategory.TOKEN_CEILING, "tokens")):
-            for reserve, settled, left in sides:
+                sides.append((reserve, settled.run_out, left))
+        for category, axis in _CEILINGS:
+            for reserve, out, left in sides:
                 if (room := getattr(left, axis)) < math.inf:
-                    yield _Side(category, reserve, getattr(settled, axis), room, getattr(asks[reserve], axis))
+                    yield _Side(category, reserve, axis in out, room, getattr(asks[reserve], axis))
 
     # These two plan cells alone, on what the cell's connector declares pays it.
     def fits(self, bound: SendBound, *, paid_by: KeySource, kind: TokenUsageKind) -> int:
