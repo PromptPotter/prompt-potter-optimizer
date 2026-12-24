@@ -18,8 +18,8 @@ These rules win over `common.md`; `wave-7.md` is not read any more. A chain's ow
 - **The files are split by owner:** some of these start later; each has files of its own.
   - `ra1` what an account shows and to whom, the sign-in, the trace sender · `pa1` launching, jobs, `bench/fork.py`, a run's inbox
   - `rm1` `bench/line.py`, `money_admit.py`, `head_to_head_price.py`, `l4/proxies.py` · `rl1` `application/maintenance/`, `data_root.py`, `deploy-linux/`
-  - `rg1` `application/scoring/` but `paired.py` and `formula/functions.py`, `domain/cell_bindings.py` · `rr1` those two, `optimizers/race.py`, `evidence/`, `mask/`
-  - `ro1` `optimizer_manifest.py`, `path_patch.py`, `optimizers/gepa/`, `optimizers/capo/`
+  - `rg1` `application/scoring/` but `paired.py`, `formula/functions.py` and `formula/matchers.py`, `domain/cell_bindings.py` · `rr1` the first two of those, `optimizers/race.py`, `evidence/`, `mask/`
+  - `ro1` `optimizer_manifest.py`, `path_patch.py`, `optimizers/gepa/`, `optimizers/capo/` · `rt1` `formula/matchers.py`, `shared/answer_text.py`
   - `rs2` `infrastructure/store/`, `projections/` but the trace sender · `rw1` `webapp/` · `rd1` the docs, the README and the CHANGELOG's claims
   - `ln22` finishes the join you are based on, beside you: the ledger, the CHANGELOG, the generated files.
   In a file you share, touch only the defs your findings name, and list each one in the report.
