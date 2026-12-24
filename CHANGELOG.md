@@ -173,7 +173,6 @@ From v0.9.2, with `promptpotter land-data --reset` or `update.sh <tag> --reset`.
 - **A rejected key stops the run and says whose it is** (`key_rejected`), with every backend. Before, each sample answered 401 counted as a miss against the candidate. Replace the key and resume: the refused samples are measured then.
 - **A Harbor task runs to its context limit.** It was stopped at about a quarter of it and scored a miss, because the request was measured in bytes against a limit in tokens. It now reads what the provider counted of the last call, plus what was added since.
 - **A Harbor candidate whose setting its provider refuses is recorded as refused, naming the setting**, as with every other backend. Before, the task read "produced no reward" and the run stopped.
-- **An answer spelled `ERROR` is graded as the answer it is.** Before, it was filed as a failure of your backend, scored 0 even where it was right, and ended that candidate's scoring.
 - **An n8n workflow that answers with a blank text scores a miss on a labelled row**, and one that answers with a number, a list or a yes/no is graded on it as text. Before, each stopped the run as no answer at all.
 - **An errored cell files what it cost**: every node's tokens, dollars and seconds its reply reported. Before, a failed reply filed its last node's tokens or none, so a candidate's mean cost read lower than its bill.
 - **A DSPy program that asks through `dspy.Parallel` reaches its model.** Before, every such call failed unsent, and the program was scored on empty answers.
