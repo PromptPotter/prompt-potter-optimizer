@@ -257,12 +257,9 @@
             "type": "string"
           },
           "criterion_reads": {
-            "additionalProperties": {
-              "type": "number"
-            },
-            "description": "Each level the composite's text reads, `fitness` aside.",
+            "description": "Each level the composite's text reads, `fitness` aside; empty if none.",
             "title": "Criterion Reads",
-            "type": "object"
+            "type": "string"
           },
           "election": {
             "$ref": "#/components/schemas/ArmElection"

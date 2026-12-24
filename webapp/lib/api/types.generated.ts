@@ -1415,8 +1415,8 @@ export interface ArmReading {
   refused_parameter: string | null;
   /** Its own level on its round's cells; null before a grade, or `invalid`. */
   own: OwnLevel | null;
-  /** Each level the composite's text reads, `fitness` aside. */
-  criterion_reads: Record<string, number>;
+  /** Each level the composite's text reads, `fitness` aside; empty if none. */
+  criterion_reads: string;
   samples: ArmSamples;
   /** The BACKEND bucket, replays excluded; null until a report folds. */
   tokens: TokenAccount | null;
@@ -5792,7 +5792,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "bcc9e639b5a2d187";
+export const SERVED_CONTRACT = "fbd7cc9d2adba69f";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

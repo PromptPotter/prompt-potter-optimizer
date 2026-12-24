@@ -13,7 +13,7 @@ from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_responses import Unread, campaign_runs_with, line_config
 from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.connectors import CONNECTORS
-from promptpotter.domain.arm_reading import ArmReading, criterion_reads_text
+from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.arms import ARM_END_INFO, ArmEnd
 from promptpotter.domain.bench import BenchScore, bench_said, unread_bench
 from promptpotter.domain.campaign import (
@@ -213,8 +213,8 @@ def candidate_figures(reading: ArmReading) -> list[Figure]:
             else f"{samples.scored if samples.count is None else samples.count.value} scored",
         )
     ]
-    if reads := criterion_reads_text(reading.criterion_reads):
-        rows.append(_figure("criterion_reads", "Criterion reads", reads))
+    if reading.criterion_reads:
+        rows.append(_figure("criterion_reads", "Criterion reads", reading.criterion_reads))
     if reading.vs_reference is not None:
         rows.append(_lift_row("lift", reading.vs_reference, "adopted"))
     return rows

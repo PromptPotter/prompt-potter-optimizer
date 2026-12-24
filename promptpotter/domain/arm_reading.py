@@ -189,7 +189,7 @@ class ArmReading(FrozenModel):
         description="What it sent that its endpoint or L4 seat refused, where `end` is `refused`."
     )
     own: OwnLevel | None = Field(description="Its own level on its round's cells; null before a grade, or `invalid`.")
-    criterion_reads: dict[str, float] = Field(description="Each level the composite's text reads, `fitness` aside.")
+    criterion_reads: str = Field(description="Each level the composite's text reads, `fitness` aside; empty if none.")
     samples: ArmSamples
     tokens: TokenAccount | None = Field(description="The BACKEND bucket, replays excluded; null until a report folds.")
     prefix: PrefixReading | None = Field(
@@ -264,7 +264,7 @@ class ArmReading(FrozenModel):
                 else Estimate.unbanded(composite.value, n=fold.total, unit=composite.unit),
                 n=fold.total,
             ),
-            criterion_reads={} if fold is None else fold.criterion_levels,
+            criterion_reads="" if fold is None else criterion_reads_text(fold.criterion_levels),
             samples=ArmSamples.of(arm, fold, caught),
             tokens=tokens,
             prefix=None if tokens is None else tokens.prefix(replayed=False),
