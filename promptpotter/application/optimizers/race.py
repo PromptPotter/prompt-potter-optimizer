@@ -54,7 +54,7 @@ from promptpotter.domain.records.decision import ReplayContext, Replayed
 from promptpotter.domain.round import OptimizerFact, initial_arms, initial_round, initial_rows
 from promptpotter.domain.ruler import DeltaRuler
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell, ScoringFormulaError
-from promptpotter.domain.strict_model import StrictModel
+from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.domain.validators import StopSignal, WalkStop
 from promptpotter.shared.statistics import discordant_counts
 from promptpotter.shared.worded import Worded
@@ -198,19 +198,40 @@ class Test:
         return {"gate": cr["gate"], "queries_scored": cr["queries_scored"], "total_queries": cr["total_samples"]}
 
 
+class LookCells(FrozenModel):
+    """The cells each side of a look held by `Sample.key`, in the order it read them: each order said once, and by side
+    which order it walked and how many cells of it."""
+
+    orders: list[list[str]]
+    walked: dict[ArmKey, tuple[int, int]]
+
+    @classmethod
+    def of(cls, sides: Mapping[ArmKey, Iterable[str]]) -> LookCells:
+        held = {side: list(dict.fromkeys(cells)) for side, cells in sides.items()}
+        orders: list[list[str]] = []
+        for cells in sorted(held.values(), key=len, reverse=True):
+            if not any(order[: len(cells)] == cells for order in orders):
+                orders.append(cells)
+        at = {s: next(i for i, order in enumerate(orders) if order[: len(c)] == c) for s, c in held.items()}
+        return cls(orders=orders, walked={side: (at[side], len(cells)) for side, cells in held.items()})
+
+    def by_side(self) -> dict[ArmKey, list[str]]:
+        return {side: self.orders[at][:n] for side, (at, n) in self.walked.items()}
+
+
 class RaceRead(Replayed, kind=None):
-    """What a race decided of *arm* on *text*, off the *cells* each side of the look held by `Sample.key`, in the order
-    it read them: the round goes on buying after a look, so a side named without its cells replays another read."""
+    """What a race decided of *arm* on *text*, off the *cells* each side of the look held: the round goes on buying
+    after a look, so a side named without its cells replays another read."""
 
     arm: ArmKey
     text: str
-    cells: dict[ArmKey, list[str]]
+    cells: LookCells
 
     def replay(self, ctx: ReplayContext) -> bool:
         """`decided` on each side as the look held it, its rows rescored: false where a cell of it is gone, or where the
         text no longer reads."""
         held: dict[ArmKey, CellSheet] = {}
-        for side, cells in self.cells.items():
+        for side, cells in self.cells.by_side().items():
             banked = ctx.round_data.rows(side)
             rows = banked.by_key()
             if any(cell not in rows for cell in cells):
@@ -225,8 +246,8 @@ class RaceRead(Replayed, kind=None):
     def decided(self, held: Mapping[ArmKey, CellSheet], ctx: ReplayContext) -> bool: ...
 
 
-def cells_of(sides: Mapping[ArmKey, Iterable[GradedCell]]) -> dict[ArmKey, list[str]]:
-    return {side: list(dict.fromkeys(cell.key for cell in cells)) for side, cells in sides.items()}
+def cells_of(sides: Mapping[ArmKey, Iterable[GradedCell]]) -> LookCells:
+    return LookCells.of({side: (cell.key for cell in cells) for side, cells in sides.items()})
 
 
 # --- paired_t: CAPO's survival race (arXiv 2504.16005 §4) ---
@@ -683,7 +704,7 @@ class PoBBStop(StopSignal):
     read on, by key, the arm last as its field was fit; `EliminationCut` records them."""
 
     check_result: EliminationContext
-    cells: dict[ArmKey, list[str]]
+    cells: LookCells
     paired_breakdown: dict[ArmKey, float]
     text: str
     paired_on: str
@@ -696,7 +717,7 @@ class BoundStop(StopSignal):
 
     text: str
     admission: float
-    cells: dict[ArmKey, list[str]]
+    cells: LookCells
 
 
 def _on(sheet: CellSheet, cells: Container[str]) -> CellSheet:
@@ -822,10 +843,12 @@ class PoBBCheck:
                     "epsilon": float(bar[key]),
                 },
                 # The arm last, as its field was fit: the draws are seeded in that order.
-                cells={
-                    **{pid: [c.key for c in rival] for pid, rival in rivals.items()},
-                    key: [cell for cell in cells if cell in set(answered[key])],
-                },
+                cells=LookCells.of(
+                    {
+                        **{pid: [c.key for c in rival] for pid, rival in rivals.items()},
+                        key: [cell for cell in cells if cell in set(answered[key])],
+                    }
+                ),
                 paired_breakdown=paired_breakdown,
                 text=self.cuts_on,
                 paired_on=standing_text if fits_apart else self.cuts_on,
