@@ -2,7 +2,7 @@
 
 **A test fixture, not an instrument. Read no result off it.**
 
-This is `promptpotter-self/run`'s recursion with every property that makes an outer lift falsifiable
+This is `promptpotter-self/confirm`'s recursion with every property that makes an outer lift falsifiable
 taken out, so that the offline run's L4 leg (`scripts/offline_run.py --l4`) exercises the L4 spawn path:
 one search cell and one held-out seat the outer bench grades, two inner rounds, one inner variant,
 two samples, one outer round of two variants.

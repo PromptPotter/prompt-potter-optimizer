@@ -1,0 +1,30 @@
+pipeline:
+  description: >-
+    Self-optimization, screen: is an idea promising. SQL query classification, medical exam questions and
+    intent choice, three seeds each; TREC question classification is held out, a family no round draws.
+
+campaign:
+  optimization:
+    # One seat of each family: an arm is first judged once it has met all three.
+    elimination_n_min: 3
+    nodes:
+      adaptive_queue: {config: {sp_budget_round: 9}}
+
+panel:
+  inner_campaign:
+    sp_budget_origin: 80
+  inner_nodes:
+    potter:
+      adaptive_queue: {config: {sp_budget_round: 80}}
+  tasks:
+    - {id: sql-complexity-8b/seed-1, inner_dataset: sql-complexity-8b, run_seed: 1}
+    - {id: medmcqa-8b/seed-1, inner_dataset: medmcqa-8b, run_seed: 1}
+    - {id: banking77-8b/seed-1, inner_dataset: banking77-8b, run_seed: 1}
+    - {id: sql-complexity-8b/seed-2, inner_dataset: sql-complexity-8b, run_seed: 2}
+    - {id: medmcqa-8b/seed-2, inner_dataset: medmcqa-8b, run_seed: 2}
+    - {id: banking77-8b/seed-2, inner_dataset: banking77-8b, run_seed: 2}
+    - {id: sql-complexity-8b/seed-3, inner_dataset: sql-complexity-8b, run_seed: 3}
+    - {id: medmcqa-8b/seed-3, inner_dataset: medmcqa-8b, run_seed: 3}
+    - {id: banking77-8b/seed-3, inner_dataset: banking77-8b, run_seed: 3}
+    - {id: trec-coarse-8b/seed-1, held_out: true, inner_dataset: trec-coarse-8b, run_seed: 1}
+    - {id: trec-coarse-8b/seed-2, held_out: true, inner_dataset: trec-coarse-8b, run_seed: 2}

@@ -4,17 +4,20 @@ A self-referential dataset: outer PromptPotter optimizes the **optimizer prompts
 inner PromptPotter cycle. Connector boundary: `promptpotter/application/inner/spawn.py`. What is true of L4:
 [`docs/concepts/l4.md`](../../../docs/concepts/l4.md).
 
-The members share one geometry, `family.yaml::panel`, and differ in their seats alone: `run/` is
-the instrument, six search seats and one held-out seat per benchmark, its outer crown graded on those
-three; `wide/` searches twelve seats, `run`'s six and two more seeds per benchmark, graded on `run`'s
-held-out three; `dev/` is the same six search seats with nothing held out, for code and pilots;
-`multistep/` is a mid-band candidate, seven seats on `bbh-multistep-arithmetic-8b`, where a
-procedure arm reaches ~+10 held-out but potter delivers only on a wide race, and
-`multistep-wide/` its seats widened to thirteen search seats, wide enough to read a ±5-pt arm;
-`mixed/` searches two benchmark families, two seats each, and is graded on a third its search never
-draws. Each
-cell of `dev` and `wide` on a seat `run` holds is the one `run` reads. Each outer "sample" is one seat of a member's panel (`run/dataset.yaml::panel`):
-it mints and runs a full inner campaign on the seat's benchmark under the family's `inner_campaign`. Each inner run reports a vector of
+Pick a member by the question:
+
+| member | question | what it runs |
+|---|---|---|
+| `debug/` | does the machinery work | two small seats and one held out, two arms, each round held for review; never a result |
+| `screen/` | is an idea promising | nine seats over three task families, a fourth family held out |
+| `confirm/` | is it really better | twenty-four seats over four families, on seeds `screen` never reads |
+
+`confirm` runs the shared geometry, `family.yaml::panel`; the other two state only what they shrink.
+`smoke/` and `pin/` are the offline run's fixtures, never paid runs. Seeds and splits are fixed, so a
+second run replays every inner run of an optimizer nobody changed.
+
+Each outer "sample" is one seat of a member's panel (`screen/dataset.yaml::panel`):
+it mints and runs a full inner campaign on the seat's benchmark under the member's `inner_campaign`. Each inner run reports a vector of
 measurements (`domain/l4/proxies.py::OuterSampleProxies` is the scored one) and its held-out
 `bench_rows`; the family formula
 (`research/datasets/promptpotter-self/family.yaml::campaign.evaluator`) re-anchors **one** of them — `held_out_lift`, the area
@@ -24,8 +27,7 @@ under the inner run's held-out curve — into [0,1] and nothing else. The ration
 **What remains** — owned by
 [`docs/specs/roadmap.md`](../../../docs/specs/roadmap.md) § L4 closure.
 
-**The panel geometry, its per-cell cost and why it searches 6 cells** — owned by `family.yaml::panel`, whose
-figures come off the banked cycle ledgers. Do not re-derive a cost from the knob values: the factors
+**The panel geometry and why a panel is wider than its elimination floor** — owned by `family.yaml::panel`. Do not re-derive a cost from the knob values: the factors
 multiply, and an arithmetic estimate was 3× under the measured rate.
 
 ## Reading a cost figure

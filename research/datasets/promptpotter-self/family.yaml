@@ -52,28 +52,27 @@ campaign:
   # outer search never draws; the origin and each outer adoption are graded on them once.
   bench_trigger: every_adoption
   optimization:
-    # What C0 and a round cost is unmeasured under the panel's geometry (30 rows a round, three
-    # benchmarks, up to the whole round budget an inner run). The next C0 reads it off the
-    # cycle ledgers; re-price `budget.usd` from there, never from arithmetic over the knobs.
+    # A stop, never a forecast: re-price it from a C0's cycle ledgers, never from arithmetic over
+    # the knobs.
     #
-    # It must also be falsifiable: ONE optimizing round is a coin toss rather than a test of a
-    # challenger, whatever the outer SE reads under the held-out measurand.
-    budget: {usd: 5.0, rounds: 4}
+    # It must also be falsifiable: on a small panel ONE optimizing round is a coin toss rather than a
+    # test of a challenger, whatever the outer SE reads under the held-out measurand.
+    budget: {usd: 2.5, rounds: 2}
+    # A member's families, so an arm is first judged once it has met each: `confirm` has four.
     elimination_n_min: 4
     # Potter's knobs — the overlay on its manifest's nodes (assets/optimizers/potter/).
     nodes:
-      # = a panel's search seats, so every round reads all six against the adopted: the origin read
-      # them all, and the draw orders them longest-unread first (`members.py::unseen_prefix`).
+      # A member names its `sp_budget_round`, all its search seats: every round reads each against
+      # the adopted. The draw interleaves the families (`members.py::AdaptiveQueue.draw`), so every
+      # one is read once before any is read twice, whatever order a member lists its seats in.
       adaptive_queue:
         config:
-          sp_budget_round: 6
+          strata: dataset
       l1_generate:
         config:
           block_access: 'off'
-          # No outer round is banked to set it from: 3 variants send at most 3 x 6 = 18 inner
-          # campaigns a round, 3 x 4 = 12 once PoBB cuts each loser at `elimination_n_min`.
           n_variants: 3
-          # The start renders 7,485 chars, so 4 rounds at this leave a subject of at most 15,485.
+          # The start renders 7,485 chars, so 2 rounds at this leave a subject of at most 11,485.
           # Outer round 1's rewrites moved +730 and +765.
           length_budget: 2000
           # A seat's whole inner run, every round and arm: 4.8–6.3k chars on the `run` C0.
@@ -99,38 +98,34 @@ campaign:
           # headroom (`start` well under `budget.rounds`) when the outer loop runs long enough for
           # a measurement-driven brake to mean something — the `lives_no_headroom` coupling
           # warns if it goes back in without it.
-          # `budget.rounds: 4` is four search rounds past the origin. Stalled throughout, L2 steers
-          # rounds 2 and 3 and L3 round 4 (default `l2_patience: 2`); at `l1_patience: 2`, round 3 alone.
+          # At 1 a stalled round 1 has L2 steer round 2, the last; at 2 no layer above L1 would fire.
           l1_patience: 1
       pobb:
         config:
+          # The race walks the draw in its own order: `informative`, the manifest's, would pick
+          # seats by the ruler and could read one family twice before another once.
+          row_choice: random
           # Per-campaign, NOT the manifest's 0.02: one candidate-cell is a whole inner campaign, so a
-          # false survival (the rest of a 6-cell panel spent on an arm already losing) costs more
+          # false survival (the rest of the panel spent on an arm already losing) costs more
           # than a false cut (one arm of a 3-variant round). p_best is a share of the field, tied
           # at 1/(k+1): 0.15 is 0.6 of the 0.25 a tied field of three holds (`epsilon_at_a_tied_share`).
           epsilon: 0.15
           epsilon_floor: 0.05
 
 panel:
-  # Each outer cell runs an inner campaign on a cheap proxy benchmark; docs/concepts/l4.md. One
-  # geometry for every member: each names only its seats, so a `dev` cell replays inside `run`.
+  # Each outer cell runs an inner campaign on a cheap proxy benchmark; docs/concepts/l4.md. This is
+  # `confirm`'s geometry; a smaller member names its seats and the sizes it shrinks. A seat's split and
+  # draws follow its fixed `run_seed`, so an optimizer nobody changed replays its cells.
   inner_benchmark: justlogic/d234
-  # A panel searches 6 cells because the OUTER loop's elimination floor is 4: at 2 cells PoBB could
-  # never reach it, so nothing was ever eliminated, the outer δ ruler never warmed, and a dud
-  # variant cost exactly as much as the winner. 6 > 4 makes all three work — and elimination is
-  # what keeps the wider panel from costing proportionally more, since a dud is cut at 4 cells.
+  # A panel searches more cells than the OUTER loop's elimination floor (`debug` aside): at the floor
+  # or under it nothing is ever cut early, and a dud arm costs exactly as much as the winner.
   #
-  # The cell itself is trimmed to pay for that width: 4 rounds x 3 variants instead of 5 x 4.
-  #
-  # Laid over each seat dataset's own `campaign:` block, as any campaign block is. Two facts follow:
-  # - A round draws 120 search rows the line never read first, and every walk reads that draw
-  #   alone (`members.py::unseen_prefix`, `adaptive_queue_mechanism.py::covered_prefix`). The
-  #   origin's 120 and four rounds' 120 are 600 rows, read disjoint past the 100 bench rows, so a
-  #   seat's bank holds 700 rows or more (about 4x the rows a cell reads, operator 2026-12-09):
-  #   resolve refuses a seat whose draws overrun its split (`tasks.py::overrun_split`, on the bank
-  #   the seat opens on), since a round past it reads rows its line was selected on.
-  # - `partition_bank` ranks rows by `stable_hash([seed, key])`, so the seats draw other rows than
-  #   the seed screens below read: those screens no longer describe the seats.
+  # Laid over each seat dataset's own `campaign:` block, as any campaign block is. A round draws
+  # search rows the line never read first, and every walk reads that draw alone
+  # (`members.py::unseen_prefix`, `adaptive_queue_mechanism.py::covered_prefix`). The origin's 120
+  # and three rounds' 120 are 480 rows, read disjoint past the 150 bench rows, so a seat's bank holds
+  # 630 rows or more: resolve refuses a seat whose draws overrun its split (`tasks.py::overrun_split`,
+  # on the bank the seat opens on), since a round past it reads rows its line was selected on.
   #
   # A seat is graded by its own dataset's `evaluator`; resolve refuses one named here. The scale two
   # benchmarks share is the held-out lift of a fitness in 0 to 1. ONE stall ladder for every seat: a
@@ -138,14 +133,16 @@ panel:
   # time of writing, pinned so tuning the manifest's moves no inner cell.
   inner_campaign:
     sp_budget_origin: 120
+    # The origin panel buys cells no decision reads.
+    origin_panel_cells: 0
     # `demo: 0` is load-bearing: justlogic's own `demo: 50` would open shots. A 20-row bench
     # moved 5 points a row, under the spread of every inner crown it graded; tolerance holds its
     # one tenth of the bench.
-    dataset_split: {bench: 100, demo: 0, tolerance: 10}
+    dataset_split: {bench: 150, demo: 0, tolerance: 15}
     bench_trigger: every_adoption
     optimization:
       # The width of the area `held_out_lift` reads, and inside every cell's key.
-      budget: {rounds: 4}
+      budget: {rounds: 3}
       determinism: {temperature: 0.0}
   # Each optimizer's nodes over the seats it runs (`tasks.py::InnerTasks._laid`): a seat on another
   # optimizer opens on its own manifest's, and its own controller is cleared all the same.
@@ -160,12 +157,13 @@ panel:
       escalation:
         config: {l1_patience: 3, l2_patience: 2, l3_patience: 1, escalation_ladder: full}
   #
-  # A panel spans THREE benchmarks, two search seats each, so an edit that helps one task family
-  # and hurts another reads as the mixture it is. Each inner campaign reads its own benchmark's δ
+  # `screen` and `confirm` span several task families, so an edit that helps one and hurts another
+  # reads as the mixture it is. Theirs carry the most signal per dollar over 135 inner runs
+  # (2026-12-24): SQL complexity, MedMCQA and Banking77, then BIG-bench multistep d22x4; TREC fine
+  # carried little, ShARC and WANLI none. Each inner campaign reads its own benchmark's δ
   # scale; an outer cell is filed under the outer run's ruler scope
   # (`bench/difficulty.py::session_ruler_scope`) and tagged with the dataset its inner campaign
   # measured (`Sample.measured_dataset`).
-  # `hotpotqa-distractor` and `legalbench-fods` are research-tier definitions, `termnorm`-backed.
   #
   # RETIRED on `justlogic/d234`, each on the strongest evidence available for it:
   #   seed-1 — REWARDS COLLAPSE. Constant-answer floor 0.550 (exact) against origin reads of 0.525
@@ -183,8 +181,5 @@ panel:
   # never on floor or accuracy alone, and treat a thin positive margin as disqualifying. The
   # thin-margin rule is written here and nowhere in code: an origin round's collapse verdict reads
   # only floor > origin.
-  #
-  # The six search seats were seated on 2026-11-11 screens of rows they no longer draw; `run`'s
-  # three held-out seats are unscreened on purpose: pilots set seats (operator, 2026-11-15).
   #
   # A swapped seat voids only its own banked cells; an `inner_campaign` edit voids every seat's.

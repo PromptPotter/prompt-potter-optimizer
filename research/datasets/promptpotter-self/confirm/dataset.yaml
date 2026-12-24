@@ -1,0 +1,17 @@
+pipeline:
+  description: >-
+    Self-optimization, confirm: is it really better. SQL query classification, medical exam questions,
+    intent choice and nested arithmetic, six seeds each, none of them one `screen` reads. Nothing is held out.
+
+campaign:
+  optimization:
+    # One wide round: an arm that is not cut is read on 24 paired seats.
+    budget: {usd: 5.0, rounds: 1}
+    nodes:
+      adaptive_queue: {config: {sp_budget_round: 24}}
+
+panel:
+  # Every family at every seed; `screen` holds seeds 1 to 3.
+  axes:
+    run_seed: [4, 5, 6, 7, 8, 9]
+    inner_dataset: [sql-complexity-8b, medmcqa-8b, banking77-8b, bigbench-multistep-arithmetic-d22x4/8b]
