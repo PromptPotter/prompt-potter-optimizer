@@ -3,6 +3,7 @@ from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.dashboard_rows import sample_status
 from promptpotter.domain.l4.inner_facts import series_reason_head
 from promptpotter.domain.l4.proxies import inner_facts_of, outer_proxies_of
+from promptpotter.domain.paired_reading import level_text
 from promptpotter.domain.results_health import is_deprecated
 from promptpotter.domain.scoring import Grade, GradedCell, GradedParts, graded_answer
 
@@ -83,7 +84,8 @@ def fmt_query_result(
     # An L4 outer sample never reaches the HIT threshold and its ground truth is a placeholder.
     # The connector's report rides the ledger, so a live tape and its replay read one line.
     if (scored := outer_proxies_of(pd)) is not None and (inner := inner_facts_of(pd)) is not None:
-        fit_col = f" fit {cell.value(fitness):.2f}" if cell.scored(fitness := graded_parts.fitness) else ""
+        fitness = graded_parts.fitness
+        fit_col = f" fit {level_text(cell.value(fitness), 'score')}" if cell.scored(fitness) else ""
         lift = inner.mean_round_delta
         delta_col = " θ Δ —" if lift is None else f" θ Δ {lift:+.3f} logits"
         held, se = scored.held_out_lift, scored.held_out_lift_se
