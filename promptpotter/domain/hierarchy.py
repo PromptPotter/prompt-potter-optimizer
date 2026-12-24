@@ -597,6 +597,7 @@ class HierarchySteps(FrozenModel):
 
     steps: list[HierarchyStep]
     cursor_prev: str | None = Field(description="The cursor of the next older window; null at the family's beginning.")
+    unreadable_inner: list[UnreadableEntry] = Field(description="Inner campaigns whose steps are missing: unreadable.")
 
 
 HierarchyEntry = Annotated[

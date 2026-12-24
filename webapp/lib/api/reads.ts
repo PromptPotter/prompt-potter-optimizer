@@ -627,13 +627,15 @@ export function earlierStepsRead(
     load: async (signal) => {
       let steps: HierarchySteps["steps"] = [];
       let cursor: string | null = anchor;
+      let unreadable_inner: HierarchySteps["unreadable_inner"] = [];
       for (let page = 0; page < pages && cursor !== null; page++) {
         const window: HierarchySteps = await readThrough(stepsRead(address, limit, cursor), signal);
         const met = window.steps.findIndex((s) => s.address === newerThan);
         steps = [...window.steps.slice(met + 1), ...steps];
         cursor = met >= 0 ? null : window.cursor_prev;
+        ({ unreadable_inner } = window);
       }
-      return { kind: "ok", data: { steps, cursor_prev: cursor }, validator: null, stood: {} };
+      return { kind: "ok", data: { steps, cursor_prev: cursor, unreadable_inner }, validator: null, stood: {} };
     },
   };
 }

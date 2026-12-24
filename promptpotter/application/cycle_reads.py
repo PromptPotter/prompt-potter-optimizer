@@ -44,7 +44,7 @@ from promptpotter.infrastructure.projections.event_stream import CycleLedgerTail
 from promptpotter.infrastructure.store.family_ray_queries import RayCursor, build_family_ray, decode_ray_cursor
 from promptpotter.infrastructure.store.io import Listening, make_dirs
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
-from promptpotter.infrastructure.store.lineage_queries import FamilyCycle, iter_family_cycles
+from promptpotter.infrastructure.store.lineage_queries import Family, iter_family_cycles
 from promptpotter.infrastructure.store.read_model import Moment, round_audits
 from promptpotter.infrastructure.store.stores import Stores, inner_tree, resolve_cycle_path
 from promptpotter.shared.errors import BadRequestError, NotFoundError
@@ -404,20 +404,21 @@ async def feed_frames(caller: Caller) -> AsyncIterator[FeedFrame]:
 class FamilyRay:
     """Opened, not yet read: its ledgers unmoved, the caller skips the read."""
 
-    cycles: list[FamilyCycle]
+    family: Family
     limit: int
     cursor: RayCursor | None
 
     @property
     def folds(self) -> FoldedLogs:
         """Each cycle's ledger, a deep window's as the head's: immutability would bet against a backdated append."""
+        cycles = self.family.cycles
         return FoldedLogs(
-            tuple({store_subject(cycle.store): None for cycle in self.cycles}),
-            files=tuple(cycle.store.campaigns.ledger(cycle.path[-1]) for cycle in self.cycles),
+            tuple({store_subject(cycle.store): None for cycle in cycles}),
+            files=tuple(cycle.store.campaigns.ledger(cycle.path[-1]) for cycle in cycles),
         )
 
     def window(self) -> HierarchySteps:
-        return build_family_ray(self.cycles, limit=self.limit, before=self.cursor)
+        return build_family_ray(self.family, limit=self.limit, before=self.cursor)
 
 
 def open_family_ray(stores: Stores, path: CyclePath, *, limit: int, before: str | None) -> FamilyRay:
@@ -426,8 +427,8 @@ def open_family_ray(stores: Stores, path: CyclePath, *, limit: int, before: str 
         cursor = decode_ray_cursor(before)
     except ValueError as exc:
         raise BadRequestError(str(exc)) from exc
-    cycles = iter_family_cycles(stores, path)
-    leaf = cycles[0].path[-1]
-    if not cycle_dir_for(cycles[0].store.base_dir, leaf).is_dir():
+    family = iter_family_cycles(stores, path)
+    leaf = family.cycles[0].path[-1]
+    if not cycle_dir_for(family.cycles[0].store.base_dir, leaf).is_dir():
         raise _not_found(leaf)
-    return FamilyRay(cycles, limit, cursor)
+    return FamilyRay(family, limit, cursor)

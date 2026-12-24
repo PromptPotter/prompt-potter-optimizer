@@ -1640,6 +1640,8 @@ export interface HierarchySteps {
   steps: HierarchyStep[];
   /** The cursor of the next older window; null at the family's beginning. */
   cursor_prev: string | null;
+  /** Inner campaigns whose steps are missing: unreadable. */
+  unreadable_inner: UnreadableEntry[];
 }
 
 /** One ledger record that reads as a line, under its own cycle; served in a
@@ -5823,7 +5825,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "6c37b67508656c09";
+export const SERVED_CONTRACT = "2bd615dbde87cd56";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

@@ -9456,11 +9456,20 @@
             },
             "title": "Steps",
             "type": "array"
+          },
+          "unreadable_inner": {
+            "description": "Inner campaigns whose steps are missing: unreadable.",
+            "items": {
+              "$ref": "#/components/schemas/UnreadableEntry"
+            },
+            "title": "Unreadable Inner",
+            "type": "array"
           }
         },
         "required": [
           "steps",
-          "cursor_prev"
+          "cursor_prev",
+          "unreadable_inner"
         ],
         "title": "HierarchySteps",
         "type": "object"

@@ -4,15 +4,16 @@ from typing import NamedTuple
 
 from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.arms import ArmState, GeneMatch
-from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath
 from promptpotter.domain.cycle_state import BENCH_READINGS, RECORD_ROUNDS, VERIFY_LEDGER
 from promptpotter.domain.origin_panel import line_by_individual
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.round import Election, Round
+from promptpotter.infrastructure.store.campaign_store import UnreadableCampaign
 from promptpotter.infrastructure.store.read_model import Moment
 from promptpotter.infrastructure.store.stores import Stores, inner_tree, resolve_cycle_path
+from promptpotter.shared.errors import FileUnreadableError
 
 # A cost bound, never a caller's dial: inner trees nest re-entrantly, so an unbounded walk is unbounded on disk.
 MAX_CYCLE_DEPTH = 3
@@ -31,24 +32,24 @@ class FamilyCycle(NamedTuple):
         return "" if self.manifest is None else self.manifest.created_at
 
 
+class Family(NamedTuple):
+    cycles: list[FamilyCycle]
+    unreadable: list[UnreadableCampaign]
+
+
 class _Reads:
     """Per-walk and thrown away: a memo outliving the request serves a round that has closed."""
 
     def __init__(self) -> None:
-        self._cycles: dict[tuple[Path, str | None], list[tuple[CycleHop, CycleIndex]]] = {}
-        self._campaigns: dict[tuple[Path, str], Campaign | None] = {}
+        self._cycles: dict[tuple[Path, str], list[tuple[CycleHop, CycleIndex]]] = {}
         # Keyed on the full identity: a cycle_id is a content hash, so campaigns and inner cells repeat it.
         self.seen: set[tuple[Path, str, str]] = set()
+        self.unreadable: list[UnreadableCampaign] = []
 
-    def cycles(self, stores: Stores, campaign_id: str | None = None) -> list[tuple[CycleHop, CycleIndex]]:
+    def cycles(self, stores: Stores, campaign_id: str) -> list[tuple[CycleHop, CycleIndex]]:
         if (key := (stores.base_dir, campaign_id)) not in self._cycles:
             self._cycles[key] = stores.campaigns.campaign_cycles(campaign_id)
         return self._cycles[key]
-
-    def campaign(self, stores: Stores, campaign_id: str) -> Campaign | None:
-        if (key := (stores.base_dir, campaign_id)) not in self._campaigns:
-            self._campaigns[key] = stores.campaigns.load_campaign(campaign_id)
-        return self._campaigns[key]
 
 
 def _child_cycles(stores: Stores, path: CyclePath, reads: _Reads) -> list[FamilyCycle]:
@@ -64,18 +65,26 @@ def _child_cycles(stores: Stores, path: CyclePath, reads: _Reads) -> list[Family
         out.append(FamilyCycle(store=stores, path=(*path[:-1], hop), manifest=index, inner=False))
 
     tree = inner_tree(stores, (leaf,))
-    for hop, index in reads.cycles(tree):
-        # A cycle whose campaign does not load has no entry, so it is no cycle of the tree.
-        if index.parent_cycle_id or reads.campaign(tree, hop.campaign_id) is None:
+    walk = tree.campaigns.walk_campaigns(None, lifecycle="all")
+    reads.unreadable += walk.unreadable
+    for campaign in walk.readable:
+        try:
+            listed = reads.cycles(tree, campaign.campaign_id)
+        except FileUnreadableError as exc:
+            reads.unreadable.append(UnreadableCampaign(campaign.campaign_id, exc))
             continue
-        if (key := (tree.base_dir, hop.campaign_id, hop.cycle_id)) in reads.seen:
-            continue
-        reads.seen.add(key)
-        out.append(FamilyCycle(store=tree, path=(*path, hop), manifest=index, inner=True))
+        for hop, index in listed:
+            if index.parent_cycle_id:
+                continue
+            if (key := (tree.base_dir, hop.campaign_id, hop.cycle_id)) in reads.seen:
+                continue
+            reads.seen.add(key)
+            out.append(FamilyCycle(store=tree, path=(*path, hop), manifest=index, inner=True))
     return out
 
 
-def iter_family_cycles(stores: Stores, path: CyclePath) -> list[FamilyCycle]:
+def iter_family_cycles(stores: Stores, path: CyclePath) -> Family:
+    """An inner campaign that does not read is named beside the cycles that do, as the tree read names it."""
     reads = _Reads()
     root_store, _ = resolve_cycle_path(stores, path)
     root = FamilyCycle(
@@ -95,7 +104,7 @@ def iter_family_cycles(stores: Stores, path: CyclePath) -> list[FamilyCycle]:
         level.sort(key=lambda c: (c.created_at, c.path[-1].campaign_id, c.path[-1].cycle_id))
         out.extend(level)
         frontier = level
-    return out
+    return Family(out, reads.unreadable)
 
 
 def family_campaigns(
