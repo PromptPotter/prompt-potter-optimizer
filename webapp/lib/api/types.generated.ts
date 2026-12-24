@@ -5600,7 +5600,7 @@ export interface CellBinding {
   source: 'cell' | 'channel' | 'row health' | 'pipeline' | 'turn' | 'observation' | 'connector';
   description: string;
   kind: 'number' | 'text' | 'many';
-  tells: 'answer' | 'label' | 'rank' | null;
+  tells: 'answer' | 'label' | 'rank' | 'verdict' | null;
   on_error: boolean;
   value_set: number[] | null;
   suffix: boolean;
@@ -6578,7 +6578,7 @@ export const CELL_BINDINGS: Record<string, CellBinding> = {
   "cached": { name: "cached", source: "row health", description: "1 where the cell was replayed from the archive, else 0.", kind: "number", tells: null, on_error: true, value_set: [0.0, 1.0], suffix: false, unit: null, cold: false },
   "error": { name: "error", source: "cell", description: "The cell's error message, else None.", kind: "text", tells: null, on_error: true, value_set: null, suffix: false, unit: null, cold: false },
   "predicted": { name: "predicted", source: "cell", description: "The answer the cell's reply carried.", kind: "text", tells: "answer", on_error: false, value_set: null, suffix: false, unit: null, cold: false },
-  "answer": { name: "answer", source: "cell", description: "The answer, stripped; empty where the reply said nothing, unbound where such a cell has no label.", kind: "text", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false },
+  "answer": { name: "answer", source: "cell", description: "The answer, stripped; empty where the reply said nothing, unbound where a verifier grades such a cell.", kind: "text", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false },
   "trace": { name: "trace", source: "cell", description: "The cell's turns as a grader reads them, else its reasoning.", kind: "text", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: true },
   "ground_truth": { name: "ground_truth", source: "cell", description: "The sample's label.", kind: "text", tells: "label", on_error: true, value_set: null, suffix: false, unit: null, cold: false },
   "n_candidates": { name: "n_candidates", source: "cell", description: "How wide the ranking the truth sat in was.", kind: "number", tells: "rank", on_error: false, value_set: null, suffix: false, unit: null, cold: false },

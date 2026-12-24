@@ -20,8 +20,9 @@ class CellBinding(FrozenModel):
     description: str
     # One number a cell, its text, or many values (a list, or a map by key), which a series row folds on the cell.
     kind: Literal["number", "text", "many"] = "number"
-    # What it says of the answer or of its label: absent where the cells carry none (`compiler.py`).
-    tells: Literal["answer", "label", "rank"] | None = None
+    # What it says of the answer or of its label: absent where the cells carry none (`compiler.py`). `verdict`: what a
+    # connector's verifier always answers (`Connector.required_observation_keys`), so a silent reply may be its shape.
+    tells: Literal["answer", "label", "rank", "verdict"] | None = None
     # Measured where the cell errored: its health, its inputs, its error and what was billed. Every other binding is
     # read off a reply that never came.
     on_error: bool = False
@@ -102,7 +103,7 @@ CELL_BINDINGS: Worded[str, CellBinding] = Worded(
             _row(
                 "answer",
                 "cell",
-                "The answer, stripped; empty where the reply said nothing, unbound where such a cell has no label.",
+                "The answer, stripped; empty where the reply said nothing, unbound where a verifier grades such a cell.",
                 kind="text",
             ),
             _row(

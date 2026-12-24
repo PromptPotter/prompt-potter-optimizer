@@ -50,7 +50,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 5 | R22 | a bench read is one type; the panel is a monitor | DONE (bn1, 12-24) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 0 rows | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | PARTLY (pw1, ln17, 12-24) | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 2 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | PARTLY | hostile-gold rule 0 · 3 rows | T (moved once) | `induced-judge.md` cites its heading |
-| C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, lb1, 12-23; ev2, ev3, gt2, 12-24) | P-scorer 0 · P-grade 41 (`two_valued`) · P-kinds 3 · P-readers 0 · 8 rows | L, T, P, B | next C2's `two_valued`, and C1's label in potter's prompt |
+| C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, lb1, 12-23; ev2, ev3, gt2, 12-24) | P-scorer 0 · P-grade 41 (`two_valued`) · P-kinds 3 · P-readers 0 · 6 rows | L, T, P, B | next C2's `two_valued`, and C1's label in potter's prompt |
 | C 7 | R38 | a cut compares arms on the same rows, and the prompt they must beat is one of them | DONE (rc1, 12-23) | `PhaseEnd` 0 · 0 rows | P, T (moved) | `rolling` as the default waits on the ablation (`roadmap.md`) |
 | B 5 | R39 | what leaves the machine is switched on by name | PARTLY (tv1, 12-24) | `def configured` 0 · 1 row | none | which datasets' rows may be passed on |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY (lg1, 12-24) | hand-seated records 0 · 2 rows | B | — |
@@ -487,9 +487,6 @@ finished run, read once with its error (`bench/line.py::read_curve`) and handed 
 The closed-set reading takes 6 of 8,051 hits wrongly (rt1, 12-24: four replies cut at their ceiling, two that list
 every option and end on the right one) and stands by design: a rule for either would read prose.
 
-- **A connector's terms have no `on_error` statement of their own** (E1 landing, 12-23): an errored cell's measured
-  report is read where the optimizer grades it. Root: it is read where the connector measures it. **Re-test:** a
-  connector term on an errored cell states its own error value.
 - **A check-in offers `fitness` alone for a gold that is an object** (je1, 12-24): `datasets/draft_build.py::row_proposals`
   leaves out the `fields` part, so potter is not told which field a reply missed. Root: a gold's shape proposes every part
   it can grade. **Re-test:** a check-in over an object gold proposes `fields` beside `fitness`.
@@ -507,9 +504,6 @@ every option and end on the right one) and stands by design: a rule for either w
 - **A grader's reply landing inside a round can move a live race's decision** (rg1, 12-24; by reading, not reproduced).
   Root: a race reads a reply at its cell's turn, never as it lands. **Re-test:** a lagging grader's leg decides as one
   whose replies come at once.
-- **A cell with no label and an empty reply stays ungraded** (rg1, 12-24): `domain/fitness_fold.py` cannot tell it from a
-  cell its verifier grades. Root: a connector states which of its cells a verifier grades. **Re-test:** a judge over
-  unlabelled rows grades an empty reply.
 - **A comparison reads a fork through its root's evaluator** (jp1, 12-24): `evidence/head_to_head.py` and
   `evidence/read.py::_graded_cycle` resolve `campaign.root_cycle`, so a campaign whose live line is a fork under another
   evaluator is compared on its root's. Root: it is decided which cycle speaks for a campaign (today the origin is read on
