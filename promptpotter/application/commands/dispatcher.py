@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import inspect
 import types
 import uuid
@@ -123,14 +124,11 @@ async def _no_body(_: Replaying[Any]) -> None: ...
 class Handled[R]:
     """What a handler's *answer* cannot say: the ack its end files (`accepted` leaves the loop to end it), the loop's
     *word* on what it accepted, awaited past that ack where the loop judges it and raising what the loop refused,
-    the effect that ack names where no rule derives it (`_effect`), and whether the act erased the log it was filed in
-    (an account's own deletion: its end is filed nowhere, as nothing of the account may stay). A bare answer ends
-    `applied`."""
+    and the effect that ack names where no rule derives it (`_effect`). A bare answer ends `applied`."""
 
     answer: R
     ack: CommandAckStatus = "applied"
     effect: CommandEffect | None = None
-    erases_filing: bool = False
     word: Callable[[], Awaitable[None]] | None = None
 
 
@@ -505,8 +503,15 @@ class CommandDispatcher:
         """The filing and its end are one scope: what its handler raises ends it ``rejected``, its refusal kept, and a
         filing no act ended is ended ``cancelled``. A plain `def` handler runs off the loop, its one offload."""
         call, handler = dispatched.call, handler_of(dispatched.call.kind)
-        kind, command_id, log = call.kind, call.command_id, self.stores.commands
+        kind, command_id = call.kind, call.command_id
         ended = False
+
+        async def end(status: CommandAckStatus, **said: Any) -> None:
+            # An account deleted meanwhile, by this act or beside it, took its log with it: its end is filed nowhere.
+            with contextlib.suppress(NotFoundError):
+                ack = CommandAckRecord(command_id=command_id, status=status, **said)
+                await asyncio.to_thread(self.stores.commands.append, ack)
+
         try:
             try:
                 if inspect.iscoroutinefunction(handler):
@@ -517,17 +522,15 @@ class CommandDispatcher:
             except Exception as exc:
                 ended = True
                 refusal = Refusal.of(exc) if isinstance(exc, PotterError) else None
-                await asyncio.to_thread(log.ack, command_id, "rejected", str(exc), refusal)
+                await end("rejected", detail=str(exc), refusal=refusal)
                 raise
             applied = handled.answer
             kept = filed_dump(applied) if keeps_answer(kind) else None
             ended = True
-            if not handled.erases_filing:
-                ack = CommandAckRecord(command_id=command_id, status=handled.ack, effect=_effect(handled), answer=kept)
-                await asyncio.to_thread(log.append, ack)
+            await end(handled.ack, effect=_effect(handled), answer=kept)
         except BaseException as exc:
             if not ended:
-                await asyncio.to_thread(log.ack, command_id, "cancelled", f"interrupted: {type(exc).__name__}")
+                await end("cancelled", detail=f"interrupted: {type(exc).__name__}")
             raise
         if handled.word is not None:
             await handled.word()

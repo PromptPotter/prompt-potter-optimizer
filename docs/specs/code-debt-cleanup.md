@@ -158,12 +158,6 @@ Lane A, after R06 · **PARTLY** (consent is on `Log`, `c36aa08f1`) · probe:
   rewrites `user.json` beside `doc.py::Doc`, dumping `model_dump()` (not JSON mode). Root: it is a `Doc`, once its
   bytes are proven unmoved (SURVIVOR). **Re-test:** `git grep -cE "write_lock" --
   promptpotter/infrastructure/store/user_store.py` 2 → 0.
-- **An append into a deleted account re-makes its tree** (s2-notices, 11-28): `store/io.py::_created`
-  makes missing parents up to a campaign, cycle or draft anchor, and an account workspace is no anchor,
-  so a straggler write after `delete_account` re-opens a tree with no user in it. The self-delete's ack
-  steps around it (`dispatcher.py::Handled.erases_filing`). Root: the workspace is an anchor that only
-  an account's opening makes, and the flag goes. **Re-test:** an append into a deleted account, or a wait on its log, raises
-  `NotFoundError` and leaves no directory.
 
 ## R08 · A box fact is a box line: quota mints, the release notice, notices, bulletins
 
