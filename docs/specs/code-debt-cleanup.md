@@ -29,7 +29,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A 1 | R04 | a launch is its job's lines | DONE | `LaunchRequest`, `Launched` 0 · 0 rows | L (moved once) | — |
 | A 2 | R05 | a fork's ask is its start | DONE | `class ForkStart` 0 · 0 rows | L (moved once), P (labels) | — |
 | A 3 | R01 | a command is decided by its handler | PARTLY (ag2, 12-24: the round's own verdict on an authored arm is its door's answer) | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 | L (moved by r01c, r01f) | a skip's searchpoint, held on S3; a job's ending files its code |
-| A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 542/79 (cmp2b's `roots.py` and its readers; ln11, 12-23) · `type_cycles` 1 | none | R01; alone, last |
+| A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 534/78 (st1, 12-24) · `type_cycles` 0 | none | R01; alone, last |
 | A | R03 | every holder is a job; one gate per jobs dir | DONE (r03b, 12-21: the kernel tells a waiter; a death files its END) | `hold_cycle`, `hold_pass` 0 · 0 rows | none | — |
 | A | R02 | an inner run differs in values | DONE (r02c, 12-17) | five retired names 0 · 0 rows | L (moved by r02b) | — |
 | A 5 | R07 | who an account is, is a log | PARTLY | `_append_audit` 5/1 | L | — |
@@ -92,17 +92,9 @@ files: `commands/`, `command_kinds.py`, `command_payloads.py`, `phases.py` · ne
 
 ## R06 · `Stores` is the opened account; each part is handed the part it reads
 
-Lane A, after R01, alone and last · **OPEN** · probe: `git grep -cE "\bStores\b" -- promptpotter` 542 / 79 files;
-`complexity_ledger.py`'s `type_cycles` 1 · keys: none (the embedding API changes) · files: the 79 · needs: R01.
+Lane A, after R01, alone and last · **OPEN** · probe: `git grep -cE "\bStores\b" -- promptpotter` 534 / 78 files;
+`complexity_ledger.py`'s `type_cycles` 0 · keys: none (the embedding API changes) · files: the 79 · needs: R01.
 
-- **The layering is fictional at runtime**: the package holds no function-local import and its
-  runtime file graph is acyclic, but 1 `TYPE_CHECKING` import lies on a file-level cycle, so a
-  type-only block hides the knot rather than cuts it. The knot left:
-  - `datasets/origin_readiness.py` types `pipeline_resolve.py::Resolution`, and no move names it.
-
-  Action: each knot is cut at its root, held by `complexity_ledger.py::_type_cycles`. **Rides with:**
-  the move that owns its files. **Re-test:** the `type_cycles` row of `BASELINE` falls to 0 with no
-  module added to cut it.
 - **`ActiveSessionResponse` carries `address` and `said` together only for an exhibit**: two shapes in one
   response. Action: one shape, the follow read as its own row. **Re-test:** every
   `/sessions/active` answer has one shape.
