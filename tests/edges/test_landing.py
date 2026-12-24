@@ -238,13 +238,10 @@ def unread(built_stores: Stores, offline: Router, tmp_path: Path) -> _Unread:
 
 
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_file_no_row_names_refuses_a_landing_and_a_reset_moves_it_whole_but_beside_a_survivor(
-    unread: _Unread,
-) -> None:
+def test_a_file_no_row_names_refuses_a_landing_and_a_reset_moves_it_but_beside_a_survivor(unread: _Unread) -> None:
     stores, events = unread.stores, unread.events
     stray = stores.projects_root.parent / "stray.json"
-    # An older release's bills: beside the account's own files.
-    beside = events.parent.parent / "charges.jsonl"
+    beside = events.parent.parent / "charges.jsonl"  # an older release's bills
     fold = stores.archive.path(ArchiveFile.SAMPLE_FOLD, "0" * ADDRESS_HEX)
     users = UserStore(stores.campaigns.workspace)
     lay = {
