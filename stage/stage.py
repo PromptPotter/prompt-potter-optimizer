@@ -91,6 +91,7 @@ from offline_world import (
     ByCallIdentity,
     FakeBackend,
     Router,
+    _axis_menu,
     _marks,
     completion,
     draw,
@@ -104,6 +105,7 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.commands.launching import fork_cycle, job_act
+from promptpotter.application.datasets.authored import dataset_campaign_block, runnable_definition
 from promptpotter.application.embedded_run import run_roots
 from promptpotter.application.host_surface import HostSession
 from promptpotter.application.jobs import spawning
@@ -131,6 +133,7 @@ from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure import backend as engine_backend
 from promptpotter.infrastructure import heartbeat
 from promptpotter.infrastructure.llm.telemetry import current_round
+from promptpotter.infrastructure.store.dataset_access import MATERIALIZED_PANEL_FILE, resolve_dataset
 from promptpotter.infrastructure.store.io import make_workspace, write_yaml
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, build_stores
@@ -425,6 +428,59 @@ ROUND_PLANS = (
     ("refund", "newest", "first", "second", "reader"),
     ("wish", "list", "signin", "newest", "twice"),
 )
+
+
+class Habit(NamedTuple):
+    """One sentence added to the optimizer's own prompt, and what it makes of the rules its variants try."""
+
+    field: str
+    says: str
+    tries: tuple[str, ...]
+    why: str
+    # How many of them one variant adds.
+    at_once: int = 1
+
+
+# What a run that optimizes the optimizer tries, a round's variants in this order; no `tries` changes nothing.
+HABITS: dict[str, Habit] = {
+    "often": Habit(
+        "instruction",
+        "Prefer the shortest rule that could be true, even when it gets some rows wrong.",
+        ("money", "fault", "order", "doubt"),
+        "Long rules are rarely followed, so the prompt should ask for short ones.",
+    ),
+    "cause": Habit(
+        "instruction",
+        "Before you write a variant, name the two mistakes that cost the most rows, and repair both.",
+        ("ask", "signin", "refund", "newest", "first", "wish"),
+        "Half of the variants repair nothing, and the others repair one mistake of several.",
+        at_once=2,
+    ),
+    "polite": Habit(
+        "persona",
+        "You are patient and explain each step kindly.",
+        (),
+        "A calmer voice may lead to calmer prompts.",
+    ),
+    "count": Habit(
+        "problem_description",
+        "A round has few rows, so a gain of one row may be luck.",
+        (),
+        "The optimizer takes a lucky row for progress.",
+    ),
+    "bold": Habit(
+        "instruction",
+        "Make every variant as different from the current prompt as you can.",
+        ("heading", "quick", "doubt", "fault"),
+        "The variants of one round look alike, so a round learns little.",
+    ),
+    "keep": Habit(
+        "thinking_style",
+        "Keep every rule that already works, and check each new one against the rows that were right.",
+        ("ask", "signin", "refund", "newest"),
+        "A new rule often breaks rows that the old prompt got right.",
+    ),
+}
 # What a critique says about a cluster of rows that share a trap: the label it gives the mistake, and the fix.
 MISTAKES = {
     "word": ("follows one word", "The answer follows a word such as invoice or address that the writer only mentions in passing.", "ask"),
@@ -553,6 +609,15 @@ class Model(ByCallIdentity):
 
     def _critique(self, said: dict[str, Any], prompt: str) -> None:
         """The marked rows the prompt's own rules leave wrong, by the mistake they share."""
+        if any(axis.split(".")[0] in self.layers.values() for axis in _axis_menu(prompt)):
+            # Its rows are whole runs, and the prompt it reads is an optimizer's.
+            for cluster in said["failure_highlights"]:
+                cluster |= {
+                    "mechanism": "variants repair nothing",
+                    "claim": "In these runs, most variants add a rule for a mistake that the round before did not show.",
+                }
+            said["priority_fix"] = f"Add one rule: {HABITS['cause'].says}"
+            return
         groups: dict[str, list[int]] = {}
         for row in _marks(prompt):
             if row < len(ROWS) and (trap := TRAPS[ROWS[row]["query"]][0]) in MISTAKES and MISTAKES[trap][2] not in held(prompt):
@@ -571,20 +636,26 @@ class Model(ByCallIdentity):
         return RULES[name].says if about_tickets(prompt) else RULES[name].elsewhere
 
     def _variant_edit(self, generation: int, i: int, filler: Any, item: dict[str, Any], prompt: str) -> dict[str, Any]:
-        # A hundred rounds on: past the two mistakes its parent scripts into rounds 2 and 3.
-        v = super()._variant_edit(generation + 100, i, filler, item, prompt)
         loci = filler.resolve(filler.said(item["properties"]["edits"])["items"])["properties"]["at"]["enum"]
         node = loci[0].split(".")[0]
+        if node in self.layers.values():
+            return self._habit(filler.fill(item, ("variants", str(i))), generation, i, loci, prompt)
+        # A hundred rounds on: past the two mistakes its parent scripts into rounds 2 and 3.
+        v = super()._variant_edit(generation + 100, i, filler, item, prompt)
         shows = max(prompt.find("CURRENT PROMPTS"), 0)
         now = held(prompt[shows : prompt.find("</UNTRUSTED", shows)])
         plan = ROUND_PLANS[generation % len(ROUND_PLANS)]
+        taught = [habit for habit in HABITS.values() if habit.says in prompt and habit.tries]
+        if taught:
+            plan = tuple(name for habit in reversed(taught) for name in habit.tries)
         fresh = [n for n in (*plan, *RULES) if n not in now] or list(RULES)
         name = list(dict.fromkeys(fresh))[i % len(set(fresh))]
         rule, locus = RULES[name], f"{node}.{RULES[name].field}"
         locus = locus if locus in loci else next(at for at in loci if at.startswith(f"{node}."))
         shown = shown_text(prompt, locus)
         last = re.split(r"(?<=[.!?])\s+", shown)[-1]
-        says = self._rule(name, prompt)
+        more = [n for n in plan if n not in now and n != name][i : i + max((h.at_once for h in taught), default=1) - 1]
+        says = " ".join(self._rule(n, prompt) for n in (name, *more))
         v["edits"] = [
             {"at": locus, "op": "insert_after", "anchor": last, "text": f" {says}"}
             if last and shown.count(last) == 1
@@ -592,6 +663,23 @@ class Model(ByCallIdentity):
         ]
         v["mechanism"] = f"Adds a rule: “{says}” {rule.why}"
         self._grounds(v, rule, prompt)
+        return v
+
+    def _habit(self, v: dict[str, Any], generation: int, i: int, loci: list[str], prompt: str) -> dict[str, Any]:
+        """A variant of the optimizer's own prompt."""
+        # The critique quotes one too: only what stands in the current prompts is held.
+        now = prompt[(at := max(prompt.find("CURRENT PROMPTS"), 0)) : prompt.find("</UNTRUSTED", at)]
+        habits = [habit for habit in HABITS.values() if habit.says not in now]
+        habit = habits[(3 * generation + i) % len(habits)]
+        locus = next((at for at in loci if at == f"l1_generate.{habit.field}"), loci[0])
+        shown = shown_text(prompt, locus)
+        last = re.split(r"(?<=[.!?])\s+", shown)[-1]
+        v["edits"] = [
+            {"at": locus, "op": "insert_after", "anchor": last, "text": f" {habit.says}"}
+            if last and shown.count(last) == 1
+            else {"at": locus, "op": "replace", "anchor": "", "text": habit.says}
+        ]
+        v["mechanism"] = f"Adds a rule: “{habit.says}” {habit.why}"
         return v
 
     def _grounds(self, v: dict[str, Any], rule: Rule, prompt: str) -> None:
@@ -650,7 +738,7 @@ class Desk(FakeBackend):
     def __init__(self, *, pace: Pace | None = None) -> None:
         super().__init__([])
         self.pace = pace
-        self.banks: dict[str, tuple[str, tuple[str, ...]]] = {}
+        self.banks = {row["query"]: (row["ground_truth"], LABELS) for row in ROWS}
         # From this cell on the backend refuses everything (`halted`).
         self.dies_at: int | None = None
 
@@ -675,7 +763,9 @@ class Desk(FakeBackend):
             datasets = build_stores(default_identity(), root=Root.from_env()).tenant_datasets
             for bank in filter(None, map(datasets.labelled, datasets.labels())):
                 labels = tuple(dict.fromkeys(s.ground_truth for s in bank.samples if s.ground_truth))
-                self.banks |= {s.query: (s.ground_truth or labels[0], labels) for s in bank.samples}
+                # The rows of a run on the optimizer itself are runs: they carry no label.
+                if labels:
+                    self.banks |= {s.query: (s.ground_truth or labels[0], labels) for s in bank.samples}
         return self.banks.get(query)
 
     def matches(self, payload: dict[str, Any]) -> dict[str, Any]:
@@ -921,7 +1011,81 @@ async def compared(stores: Stores, desk: Desk) -> str:
     return ran[0][1].hop.address
 
 
-SCENES = {"finished": finished, "fork": forked, "paused": paused, "halted": halted, "compare": compared}
+OWN = "promptpotter-self/screen"
+CROWN = "lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness, over=adopted)"
+# Each row of this run is a whole small run on the tickets, told apart by its seed; the last one is held out.
+SEATS = {
+    "inner_benchmark": TICKETS,
+    "inner_campaign": {
+        "sp_budget_origin": 20,
+        "dataset_split": {"bench": 28, "demo": 0, "validation": 0, "tolerance": 3},
+        "bench_trigger": "every_adoption",
+        "optimization": {"budget": {"rounds": 2}},
+    },
+    "inner_nodes": {
+        "potter": {
+            "adaptive_queue": {"config": {"sp_budget_round": 20}},
+            "l1_generate": {"config": {"n_variants": 3, "k_max": 0}},
+            # A run of twenty rows is too small for the family's sign test: any net gain is kept.
+            "paired_election": {"config": {"crown": CROWN}},
+        }
+    },
+    "tasks": [
+        {"id": f"{TICKETS}/seed-{seed}", "inner_dataset": TICKETS, "run_seed": seed} | ({"held_out": True} if seed > 4 else {})
+        for seed in range(1, 6)
+    ],
+}
+
+
+async def itself(stores: Stores, desk: Desk) -> str:
+    """The optimizer on its own prompt: each row it is scored on is a run of it on the tickets."""
+    write_yaml(stores.tenant_datasets.materialized_panel_dir(OWN) / MATERIALIZED_PANEL_FILE, SEATS)
+    layer = dict(dataset_campaign_block(runnable_definition(resolve_dataset(stores.dataset_roots, OWN))))
+    layer["optimization"] |= {"arm_gate": "off", "budget": {"usd": 20.0, "rounds": 2}}
+    layer["optimization"]["nodes"]["adaptive_queue"]["config"]["sp_budget_round"] = 4
+    asked = MintCampaignPayload(
+        dataset_name=OWN,
+        roots=[RootStart(label="the-optimizer-itself")],
+        budget=Budget(rounds=2),
+        campaign_config=CampaignLayer.model_validate(layer),
+    )
+    [(_, session, result)] = await run_roots(asked, stores=stores)
+    label = "The optimizer, on support tickets"
+    print(f"stage: {label}: {result.end.reason} {result.end.detail or ''}", file=sys.stderr)
+    await pressed(stores, EditCampaignPayload(campaign_id=session.campaign_id, label=label, campaign=None))
+    return session.hop.address
+
+
+async def drafted(stores: Stores, desk: Desk) -> str:
+    """A file somebody dropped in, read and proposed, its one question still open: a check-in, and no run yet."""
+    from promptpotter.main import app
+
+    def key() -> dict[str, str]:
+        return {"Idempotency-Key": uuid.uuid4().hex}
+
+    mails = HERE.with_name("support-mails.csv")
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://127.0.0.1", timeout=120) as page,
+    ):
+        files = {"file": (mails.name, mails.read_bytes(), "text/csv")}
+        opened = await page.post("/api/v1/commands/ingest-upload", files=files, headers=key())
+        opened.raise_for_status()
+        draft = opened.json()["draft_id"]
+        asked = {"draft_id": draft, "rerun": False}
+        (await page.post("/api/v1/commands/resolve-origin", json=asked, headers=key())).raise_for_status()
+    return f"d/{draft}"
+
+
+SCENES = {
+    "finished": finished,
+    "fork": forked,
+    "paused": paused,
+    "halted": halted,
+    "compare": compared,
+    "draft": drafted,
+    "self": itself,
+}
 SCENES_FILE = "scenes.json"
 
 

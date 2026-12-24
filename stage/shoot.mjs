@@ -225,8 +225,9 @@ function settling(page) {
     const resting = (now) => open.size === 0 && now - moved >= 400;
     const busy = (now) => now - began >= 6000 && [...open.values()].every((since) => now - since < 1000);
     while (!resting(Date.now()) && !busy(Date.now()) && Date.now() - began < 30000) await page.waitForTimeout(50);
-    // What has landed may still open the next read: a pane says `aria-busy` while one flies.
-    await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'), null, { polling: 50, timeout: 8000 }).catch(() => {});
+    // What has landed may still open the next read: a pane says `aria-busy`, or "Reading the ...", while one flies.
+    const read = () => !document.querySelector('[aria-busy="true"]') && !/^\s*Reading the .*(…|\.\.\.)\s*$/m.test(document.body.innerText);
+    await page.waitForFunction(read, null, { polling: 50, timeout: 8000 }).catch(() => {});
     await page.evaluate(() => document.fonts.ready);
   };
 }
@@ -246,9 +247,9 @@ async function agree(page) {
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 /** Every moment by name: one or more pictures `[where, name, how]` (`studio().shot`'s arguments). *scenes* are the served
- *  stage's, *listed* its campaigns by label, *out* the pictures' folder, *empty* the address of a stage laid with nothing, where one is served. */
-function moments({ scenes, listed, empty, out }) {
-  const { finished, fork, compare, halted, self } = scenes;
+ *  stage's, *inner* one run inside `self`, *listed* its campaigns by label, *out* the pictures' folder, *empty* the address of a stage laid with nothing, where one is served. */
+function moments({ scenes, inner, listed, empty, out }) {
+  const { finished, fork, compare, halted, self, draft } = scenes;
   const press = (page, name) => page.getByRole("button", { name, exact: true }).first().click();
   const pins = ["capo", "gepa"].filter((label) => label in listed).map((label) => `;pin=${encodeURIComponent(listed[label])}`);
   const dropped = async (page) => {
@@ -265,6 +266,8 @@ function moments({ scenes, listed, empty, out }) {
   };
   return {
     start: empty && [[new URL("/", empty).href, "start"]],
+    // A check-in the stage holds, and the drop itself, on the empty app.
+    draft: draft && [[`#/${draft}`, "ask-draft"]],
     ask: empty && [
       [new URL("/#/new", empty).href, "ask", {
         // Both ends of the one check-in: each more a page opens stays in the list.
@@ -308,7 +311,9 @@ function moments({ scenes, listed, empty, out }) {
         act: (page) => page.getByRole("table").last().evaluate((table) => table.scrollIntoView({ block: "center" })),
       }],
     ],
-    self: self && [[`#/${self}/chat`, "self"], [`#/${self}/candidates`, "self-race"], [`#/${self}/samples`, "self-inner"]],
+    self: self && [[`#/${self}/chat`, "self"], [`#/${self}/candidates`, "self-race"], [`#/${self}/samples`, "self-rows", {
+      act: (page) => page.getByRole("button", { name: /#1 s\d+/ }).first().click(),
+    }], [`#/${inner}/candidates`, "self-inner"]],
     trouble: [[`#/${halted}/chat`, "trouble"]],
     // A phone has a page for the list; a wide screen keeps it at the side.
     list: [[`#/${finished}/campaigns`, "list", { sizes: ["390"] }], [`#/${finished}/chat`, "list", { sizes: ["1440"] }]],
@@ -343,7 +348,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const { scenes, live, shot, film, close } = await studio(asked);
   const { entries } = await (await fetch(new URL("/api/v1/hierarchy?depth=0", asked.base))).json();
   const listed = Object.fromEntries(entries.map((entry) => [entry.label, entry.address]));
-  const all = moments({ scenes, listed, empty: asked.empty, out: asked.out });
+  // The first run inside round 1's second candidate, the one that won.
+  const deep = scenes.self && (await (await fetch(new URL(`/api/v1/hierarchy/${scenes.self}`, asked.base))).json());
+  const inner = deep?.children[1].children[1].children[0].children[0].address;
+  const all = moments({ scenes, inner, listed, empty: asked.empty, out: asked.out });
   const wanted = (name) => only.length === 0 || only.includes(name);
   const missing = Object.keys(all).filter((name) => wanted(name) && !all[name]);
   if (missing.length) console.log(`shoot: not on this stage: ${missing.join(", ")}`);
