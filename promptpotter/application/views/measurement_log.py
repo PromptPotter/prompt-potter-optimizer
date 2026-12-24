@@ -193,11 +193,6 @@ def open_cell(stores: Stores, answer: str) -> Cell:
     return _assemble(described, filed, position, (evaluator.grade(filed.cell), evaluator.facts))
 
 
-def campaign_scope_cycle(stores: Stores, campaign_id: str) -> CycleHop:
-    """One cycle, the line's holder: a ruler is a cycle's, so a sibling's cell lies on no scale this read holds."""
-    return stores.campaigns.live_cycle(stores.campaigns.campaign(campaign_id).root_hop)
-
-
 def _dataset_bank(stores: Stores, dataset: RunnableDefinition) -> Bank:
     """What the label holds now, never fetched by a read: a bank-less dataset holds no rows."""
     try:
@@ -240,9 +235,10 @@ def cells_scope(stores: Stores, name: str, *, scope: HeatmapScope, address: str 
             raise BadRequestError("scope=cycle requires a cycle's address")
         hop = subject.path[-1]
     elif scope == "campaign":
-        if subject is None:
-            raise BadRequestError("scope=campaign requires a campaign's address")
-        hop = campaign_scope_cycle(art_store, subject.campaign_id)
+        if subject is None or subject.cycle_id:
+            raise BadRequestError("scope=campaign requires a campaign's own address; a cycle's reads as scope=cycle")
+        # The line's holder: a ruler is a cycle's, so a sibling's cell lies on no scale this read holds.
+        hop = art_store.campaigns.live_cycle(art_store.campaigns.campaign(subject.campaign_id).root_hop)
     return CellsScope(stores, art_store, name, scope, hop, at)
 
 

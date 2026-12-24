@@ -61,8 +61,8 @@ const STATUSES: { value: StatusPick; label: string }[] = [
   })),
 ];
 
-// The pickable scopes; `cycle` is a preset's alone.
-const SCOPES = (["campaign", "dataset"] as const).map((value) => ({
+// The pickable scopes: the viewed cycle's own cells, named as every other pane of it names them, or every campaign's.
+const SCOPES = (["cycle", "dataset"] as const).map((value) => ({
   value,
   label: HEATMAP_SCOPE_LABELS[value],
 }));
