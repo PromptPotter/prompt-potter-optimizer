@@ -216,8 +216,10 @@ class Evaluator:
     def grade(self, facts: MeasuredCell, failed: Mapping[str, str] | None = None) -> GradedCell:
         return GradedCell(facts, self.reads_cell(facts, failed or {}))
 
-    def sheet(self, facts: Iterable[MeasuredCell]) -> CellSheet:
-        return self.graded(self.grade(cell) for cell in facts)
+    def sheet(self, facts: Iterable[MeasuredCell], unanswered: Iterable[str] = ()) -> CellSheet:
+        """*facts* graded, each request in *unanswered* read as holding no reply, whatever landed since."""
+        failed = dict.fromkeys(unanswered, "")
+        return self.graded(self.grade(cell, failed) for cell in facts)
 
     def graded(self, cells: Iterable[GradedCell]) -> CellSheet:
         """Cells this evaluator already graded, under its facts."""

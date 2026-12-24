@@ -242,7 +242,8 @@ async def measure_population(
             continue
         electable.append(key)
 
-    walked = _walked_arms(ctx)
+    raced_rows = {**rows, adopted.key: adopted.rows}
+    walked = _walked_arms(ctx, raced_rows if parent is None else raced_rows | {parent.key: parent.rows})
     filed = {key: walked[key] for key in arms} | {key: read for key, read in walked.items() if key not in arms}
     return MeasuredRound(
         arms=arms,
@@ -259,7 +260,7 @@ async def measure_population(
         electable=electable,
         coverage_floor=coverage_floor,
         cut=cut,
-        raced={**rows, adopted.key: adopted.rows},
+        raced=raced_rows,
         pairs=pairs,
     )
 
@@ -352,15 +353,17 @@ async def _walk_population(
     return {key: concluded[key] for key in ranked}, {key: walked[key].rows for key in ranked}, cut
 
 
-def _walked_arms(ctx: RoundContext) -> dict[ArmKey, ReadArm]:
+def _walked_arms(ctx: RoundContext, elected: Mapping[ArmKey, CellSheet] | None = None) -> dict[ArmKey, ReadArm]:
     """Each arm the round walked, every read of it and each cell its race caught it up on, as its
     lines file them, read off the archive (a line holds a cell's address, never every fact an
-    evaluator reads) by the evaluator that reads the round."""
+    evaluator reads) by the evaluator that reads the round. An arm the election read off the *elected* rows is read
+    without the replies those lacked."""
     session = ctx.cycle.session
     evaluator, stores = session.evaluator_setup.evaluator, session.store
     standing = stores.campaigns.standing_rounds(session.hop, moment=None)
+    lacked = {key: sheet.unanswered() for key, sheet in (elected or {}).items()}
     return {
-        key: ReadArm(key, state, walked_rows(stores, arm.rows.addresses(), evaluator))
+        key: ReadArm(key, state, walked_rows(stores, arm.rows.addresses(), evaluator, lacked.get(key, ())))
         for (rnd, key), arm in standing.arms.items()
         if rnd == ctx.round_num and isinstance(state := arm.state, Cut | Measured)
     }
