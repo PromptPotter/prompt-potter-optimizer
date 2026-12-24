@@ -37,6 +37,7 @@ from promptpotter.domain.cycle_line import (
     LineScope,
     NamedSpan,
     RecordClasses,
+    last,
 )
 from promptpotter.domain.cycle_state import (
     CYCLE_FACTS,
@@ -50,6 +51,7 @@ from promptpotter.domain.cycle_state import (
     LedgerClock,
     LineSaid,
 )
+from promptpotter.domain.earned_rounds import EarnedRounds
 from promptpotter.domain.money_fold import Claimants, Money, MoneyFold
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pass_kinds import IndividualWalk, by_individual
@@ -1542,18 +1544,22 @@ def _parent_state(ledger: Path) -> CycleState | None:
     cut = minted.forked_at_offset
     assert cut is not None
     starting: set[str] = _STARTING.__dict__.setdefault("dirs", set())
-    own = os.path.normcase(short_form(cycle_dir))
-    if os.path.normcase(short_form(parent)) in starting | {own}:
+    try:
+        _on_chain(starting, cycle_dir, parent)
+        index = LedgerIndex.of(CycleLayout(parent).ledger)
+        return index.view(CycleState, cut, read=CycleState.forked)
+    finally:
+        starting.discard(os.path.normcase(short_form(cycle_dir)))
+
+
+def _on_chain(walked: set[str], cycle_dir: Path, parent: Path) -> None:
+    """*cycle_dir* added to the dirs a walk up a fork chain *walked*, whose next is *parent*."""
+    walked.add(os.path.normcase(short_form(cycle_dir)))
+    if os.path.normcase(short_form(parent)) in walked:
         raise ValueError(
             f"{cycle_dir}: parent {parent} is already on this fork chain — "
             "the mints describe a cycle, which no walk can resolve."
         )
-    starting.add(own)
-    try:
-        index = LedgerIndex.of(CycleLayout(parent).ledger)
-        return index.view(CycleState, cut, read=CycleState.forked)
-    finally:
-        starting.discard(own)
 
 
 def read_line[V, L](at: Path, line: Line[V, L], *, moment: Moment | None = None) -> L:
@@ -1585,14 +1591,18 @@ def read_fold[F, T](span: LedgerSpan, fold: Callable[[], F], read: Callable[[F],
     return cast("T", LedgerIndex.of(span.path).asked(ask))
 
 
+_MINTED = last(CycleMintedRecord, CYCLE)
+
+
 def fork_chain(cycle_dir: Path) -> list[LedgerSpan]:
-    """A cycle's fork prefix, its root's first, each cut where its child forked, then its own. Mints
-    describing a cycle refuse as the child's fold starts (`_parent_state`)."""
-    chain = [LedgerSpan(CycleLayout(cycle_dir).ledger)]
-    while (minted := read_line(cycle_dir, CYCLE_FACTS).minted) is not None and (
+    """A cycle's fork prefix, its root's first, each cut where its child forked, then its own: off its mints alone, so
+    naming a chain opens no cycle's state."""
+    chain, walked = [LedgerSpan(CycleLayout(cycle_dir).ledger)], set[str]()
+    while (minted := read_line(cycle_dir, _MINTED)) is not None and (
         parent := minted.parent_cycle_dir(cycle_dir)
     ) is not None:
         assert minted.forked_at_offset is not None, "a fork's mint names its cut"
+        _on_chain(walked, cycle_dir, parent)
         cycle_dir = parent
         chain.insert(0, LedgerSpan(CycleLayout(cycle_dir).ledger, minted.forked_at_offset))
     return chain
@@ -1786,7 +1796,7 @@ def derived[T](
     return value
 
 
-LedgerIndex.readers(*SCREENED, MoneyFold, Claimants)
+LedgerIndex.readers(*SCREENED, EarnedRounds, MoneyFold, Claimants)
 
 
 def fork_line_owners(cycle_dir: Path, moment: Moment | None = None) -> LineOwners[LedgerSpan]:

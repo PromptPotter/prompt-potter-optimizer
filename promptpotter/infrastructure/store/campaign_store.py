@@ -2,6 +2,7 @@ import logging
 import os
 import secrets
 from collections.abc import Sequence
+from contextlib import suppress
 from pathlib import Path, PurePosixPath
 from typing import Any, NamedTuple, Unpack
 
@@ -29,6 +30,7 @@ from promptpotter.domain.cycle_state import (
     spans_spend,
 )
 from promptpotter.domain.dashboard_rows import RunLimits
+from promptpotter.domain.earned_rounds import EARNED
 from promptpotter.domain.export import PromptExport, parse_prompt_export
 from promptpotter.domain.hierarchy import UnreadableEntry
 from promptpotter.domain.money_fold import Money
@@ -37,6 +39,7 @@ from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, CutRead, CycleMintedRecord, CycleStart
 from promptpotter.domain.records.money import Hold, StandingBudgetRecord
+from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.rounds import RoundEnteredRecord
 from promptpotter.domain.records.run_phase import ErrorRecord, RunPhaseRecord
 from promptpotter.domain.records.run_wiring import EvaluatorBoundRecord, PipelineRead, ResolvedRunRecord
@@ -415,6 +418,15 @@ class CampaignStore:
         """The campaigns a reader folds over: an unreadable one enters no fold, and is listed by every listing
         (`walk_campaigns`)."""
         return self.walk_campaigns(dataset_name, lifecycle=lifecycle).readable
+
+    def fold_surveyed(self) -> None:
+        """What a start surveys of every campaign (`earned_blocks.py::CampaignSurvey`) folded, so its checkpoints can be
+        filed; an unreadable ledger is each survey's own to say."""
+        for campaign in self.list_campaigns(lifecycle="all"):
+            for hop in self.campaign_cycle_hops(campaign.campaign_id):
+                with suppress(FileUnreadableError):
+                    self.last(hop, PartitionRecord)
+                    self.read(hop, EARNED)
 
     def archive_campaign(self, campaign_id: str) -> bool:
         if self.load_campaign(campaign_id) is None:
