@@ -52,6 +52,8 @@ from offline_run import (
     L4_RENAMED_ROWS,
     L4_SEAT_REFUSED,
     L4_SEAT_UNREACHED,
+    LIMITS_MOVED,
+    MOVED_ROUNDS,
     ONCE_PLACED,
     PRESS,
     PRESSED,
@@ -932,6 +934,17 @@ def stop_as_declared(leg: ServedLeg) -> Iterator[str]:
                 yield f"{door} {cycle.entry.address} declared {declared}, served {served}"
 
 
+def a_limit_moved_mid_run_binds(leg: ServedLeg) -> Iterator[str]:
+    """The loss: a cap an operator moves off another process while a round runs reaches neither the running book nor
+    the loop, and the run spends past it. On `LIMITS_MOVED`: the token cap ends the launch inside the round it was
+    moved in, and the round cap, lifted then set, the resume at `MOVED_ROUNDS`, past the two rounds declared."""
+    if leg.workspace.name != LIMITS_MOVED:
+        return
+    ended = [(reason, stood, inside) for _, reason, stood, inside in stops(leg.ledger)]
+    if ended != [(StopReason.TOKEN_BUDGET, 1, True), (StopReason.ROUNDS_BUDGET, MOVED_ROUNDS, False)]:
+        yield f"its launches ended {ended}"
+
+
 def no_closed_round_reentered(leg: ServedLeg) -> Iterator[str]:
     """A round a cycle's ledger closed is entered, or closed, again only once a rewind reopened it: a cut or a rewind
     enters a closed round by design (`round_entered` with `rewound`, which reopens that round and every one above),
@@ -1397,7 +1410,7 @@ def a_sends_parts_are_each_its_bill(leg: ServedLeg) -> Iterator[str]:
 
 def a_campaign_runs_the_config_it_froze(leg: ServedLeg) -> Iterator[str]:
     """A campaign runs the rounds its declaration froze, whatever its dataset's file says later: no cycle of
-    it closes a round past them."""
+    it closes a round past them, short of a round cap an operator filed on its ledger."""
     resumed = False
     for held in leg.stores.campaigns.list_campaigns(lifecycle="all"):
         declared = leg.stores.campaigns.campaign(held.campaign_id).model_dump(mode="json")["declaration"]
@@ -1409,7 +1422,10 @@ def a_campaign_runs_the_config_it_froze(leg: ServedLeg) -> Iterator[str]:
         closed = max(
             (line["round"] for c in cycles for line in c.own if line["record_type"] == "round_closed"), default=0
         )
-        if closed > frozen:
+        lifted = any(
+            line["record_type"] == "standing_budget" and "rounds" in line["budget"] for c in cycles for line in c.own
+        )
+        if closed > frozen and not lifted:
             yield f"{held.campaign_id} froze {frozen} rounds and closed round {closed}"
         paused = any(reason == StopReason.PAUSED for c in cycles for _, reason, _, _ in stops(c.own))
         resumed |= paused and closed == frozen
@@ -2224,6 +2240,7 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(
         stop_as_declared, tuple((FULL, n) for n in (f"{INTERRUPTED[1]}/new", CAPPED, GATED, REBASED, GRADED_UNANSWERED))
     ),
+    Invariant(a_limit_moved_mid_run_binds, ((FULL, LIMITS_MOVED),)),
     Invariant(no_closed_round_reentered, ((FULL, GATE_LOST),)),
     Invariant(fork_stands_on_its_parents_partition, ((FULL, DIVERGED), (FULL, REBASED))),
     Invariant(
