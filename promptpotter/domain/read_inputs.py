@@ -27,12 +27,8 @@ class BulletinsInput(ReadInput):
 
 class TrailInput(ReadInput):
     """What an account did, oldest first, in UTC: its sign-ins, its consent, every upload, every attempt the server
-    refused and every command, the terminal's own included. Bare, the caller's own account's; with an ``email``, every
-    account on the box that carries it, which only whoever runs the box may ask."""
-
-    cli_spellings: ClassVar[dict[str, str]] = {"email": "email"}
-
-    email: str = Field(default="", description="An account's email address.")
+    refused and every command, the terminal's own included. It is the caller's own account's: another's, by its email,
+    is asked at the box's terminal and its admin bot alone."""
 
 
 class MachineStatusInput(ReadInput):

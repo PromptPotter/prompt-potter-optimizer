@@ -86,6 +86,7 @@ class ReadVerb(NamedTuple):
     name: str
     fields: type[ReadInput]
     args: tuple[Arg, ...] = ()
+    handler: str = "cli.commands.reads:cmd_read"
 
 
 READ_VERBS: dict[ReadKind, ReadVerb] = {
@@ -109,7 +110,12 @@ READ_VERBS: dict[ReadKind, ReadVerb] = {
     ReadKind.DATASET_CELLS: ReadVerb("measurement-log", DatasetCellsInput),
     ReadKind.COMMAND: ReadVerb("command", CommandInput),
     ReadKind.BULLETINS: ReadVerb("bulletins", BulletinsInput),
-    ReadKind.TRAIL: ReadVerb("trail", TrailInput),
+    ReadKind.TRAIL: ReadVerb(
+        "trail",
+        TrailInput,
+        args=(Arg("email", nargs="?", default="", help="Every account on the box carrying this address, instead."),),
+        handler="cli.commands.reads:cmd_trail",
+    ),
     ReadKind.ARCHIVE_INVENTORY: ReadVerb("archive-inventory", ArchiveInventoryInput),
     ReadKind.MACHINE_STATUS: ReadVerb("machine-status", MachineStatusInput),
 }
@@ -688,7 +694,7 @@ def read_verb(read: ReadKind) -> Verb:
     said = READ_VERBS[read]
     return Verb(
         said.name,
-        "cli.commands.reads:cmd_read",
+        said.handler,
         help=_described(said.fields),
         args=(*_addressed(said.fields), *said.args),
         read=read,
