@@ -17,7 +17,7 @@ from promptpotter.domain.phase_acts import CellFormula
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
 from promptpotter.domain.said import Said, pins, said_text
-from promptpotter.domain.scoring import EvaluatorFacts, SeriesFold
+from promptpotter.domain.scoring import EvaluatorFacts, GradedParts, SeriesFold
 from promptpotter.shared.terminal_text import strip_terminal
 
 
@@ -205,7 +205,12 @@ def _round_rule(label: str, label_right: str = "", width: int = _NW) -> str:
     return f"{rule}\n{inner}\n{rule}"
 
 
-def _scoreboard(ranked: Sequence[ArmReading]) -> str:
+def part_column(name: str, width: int) -> tuple[str, str]:
+    """A level's column under its part's own name, widened for a longer one."""
+    return name, f">{max(width, len(name) + 2)}"
+
+
+def _scoreboard(ranked: Sequence[ArmReading], parts: GradedParts) -> str:
     """In the round's own rank; Δ is blank where a row has no matched floor."""
     if not ranked:
         return ""
@@ -231,8 +236,8 @@ def _scoreboard(ranked: Sequence[ArmReading]) -> str:
                 else "",
             ]
         )
-    w, spec = 96, [("#", "<4"), ("Label", "<8"), ("Cells", ">7"), ("Fitness", ">11")]
-    spec += [("95% CI", ">19"), ("Composite", ">12"), ("Delta", ">15"), ("", "")]
+    w, spec = 96, [("#", "<4"), ("Label", "<8"), ("Cells", ">7"), part_column(parts.fitness, 11)]
+    spec += [("95% CI", ">19"), part_column(parts.composite, 12), ("Delta", ">15"), ("", "")]
     lines = [f"  {_box_line(line, width=w)}" for line in _table(spec, rows)]
     return "\n".join([f"  {_box_top('SCOREBOARD', width=w)}", *lines, f"  {_box_bottom(width=w)}"])
 

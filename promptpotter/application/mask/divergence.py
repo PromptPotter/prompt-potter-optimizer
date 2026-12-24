@@ -5,7 +5,7 @@ from typing import NamedTuple
 from pydantic import Field
 
 from promptpotter.application.mask.record import MaskCycle, MaskReading, MaskRecord, MaskRound
-from promptpotter.domain.arm_reading import ScoreboardRankKey, scoreboard_rank_key
+from promptpotter.domain.arm_reading import order_floor
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.strict_model import FrozenModel
 
@@ -48,8 +48,9 @@ class ScenarioStep(NamedTuple):
     recorded_key: ArmKey
 
 
-def _key(reading: MaskReading) -> ScoreboardRankKey:
-    return scoreboard_rank_key(reading.composite, reading.fitness)
+def _key(reading: MaskReading) -> tuple[float, float]:
+    """The record's rank (`Round.ranked`) on its levels alone: a leading arm pinned first could not disagree."""
+    return order_floor(reading.composite), order_floor(reading.fitness)
 
 
 def masked_election(rnd: MaskRound, parent: MaskReading | None) -> MaskedElection:

@@ -33,22 +33,6 @@ def order_floor(score: float | None) -> float:
     return score if score is not None else -math.inf
 
 
-ScoreboardRankKey = tuple[bool, bool, float, float]
-
-
-def scoreboard_rank_key(
-    composite: float | None, fitness: float | None, *, is_leading: bool = False, is_partial: bool = False
-) -> ScoreboardRankKey:
-    """A mask lens (``mask/divergence.py``) passes no `is_leading`: pinned to rank 1 it cannot disagree."""
-    return (
-        is_leading,
-        # A walk cut short read the prefix its race chose, a biased slice, not a smaller sample.
-        not is_partial,
-        order_floor(composite),
-        order_floor(fitness),
-    )
-
-
 class ScoreboardRow(FrozenModel):
     """One rank-ordered row of a round's scoreboard: an arm's reading at its rank."""
 
