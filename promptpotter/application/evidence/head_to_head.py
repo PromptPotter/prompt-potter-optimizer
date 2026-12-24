@@ -16,7 +16,7 @@ from promptpotter.application.hierarchy_listing import campaign_status
 from promptpotter.application.initialization.roots import stands_in
 from promptpotter.application.jobs.launcher.admission import next_launch_budget
 from promptpotter.application.optimizer_manifest import select_optimizer
-from promptpotter.application.path_patch import path_sets, root_spec
+from promptpotter.application.path_patch import path_sets, root_spec, spelled
 from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
 from promptpotter.application.scoring.paired import MemberRows, grade_measurands, in_family, read_arms
 from promptpotter.domain.bench import (
@@ -44,7 +44,15 @@ from promptpotter.domain.campaign import (
     worked_seconds,
 )
 from promptpotter.domain.command_kinds import NextAct, acts_filed, filable
-from promptpotter.domain.command_payloads import HeldOutPayload, MintCampaignPayload, RootStart, SplitLayer, sent
+from promptpotter.domain.command_payloads import (
+    HeldOutPayload,
+    MintCampaignPayload,
+    RootsPayload,
+    RootStart,
+    SplitLayer,
+    StartCheckinPayload,
+    sent,
+)
 from promptpotter.domain.cycle_index import RunStatus
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.cycle_state import ARM_ACTS, LINE_SPEND, ORIGIN_PAIRINGS
@@ -840,11 +848,14 @@ def _notes(
     return notes
 
 
+type _Press = MintCampaignPayload | StartCheckinPayload | HeldOutPayload
+
+
 class _Ask(NamedTuple):
     """One command of an answer: what it is for, its payload, and the words its price is followed by."""
 
     need: str
-    press: MintCampaignPayload | HeldOutPayload
+    press: _Press
     after: str = ""
     # What it leaves the reader to fill, so nothing prices it.
     unfilled: str = ""
@@ -880,25 +891,33 @@ async def campaign_answer(stores: Stores, campaign: str | None) -> CampaignAnswe
     )
 
 
-def _typed(press: MintCampaignPayload | HeldOutPayload) -> str:
+def _typed(press: _Press) -> str:
+    """*press* as a terminal types it, parsing back to it; what no flag spells is named as the FILE that holds it."""
     if isinstance(press, HeldOutPayload):
         return held_out_command(press.campaign_id)
-    into = [] if press.into is None else [f"--into {press.into}"]
-    config: dict[str, JsonValue] = {}
-    if budget := sent(press.budget):
-        config["optimization"] = {"budget": budget}
-    if press.dataset_split is not None:
-        config["dataset_split"] = sent(press.dataset_split)
-    if press.run_seed is not None:
-        config["run_seed"] = press.run_seed
-    sets = path_sets({"config": config}) if config else ()
-    # Each as its door spells it, quoted for the shell it is typed in.
-    laid = [f"--root {shlex.quote(root_spec(root))}" for root in press.roots]
-    laid += [f"--set {shlex.quote(said)}" for said in sets]
-    return " ".join([f"{press.kind.cli_verb} {press.dataset_name}", *into, *laid])
+    into = [] if press.into is None else ["--into", press.into]
+    roots = [word for root in press.roots for word in ("--root", root_spec(root))]
+    budget, laid = sent(press.budget), list[str]()
+    if isinstance(press, StartCheckinPayload):
+        subject = [press.cli_spelling("draft_id"), press.draft_id]
+        laid = [word for axis, cap in budget.items() for word in (press.cli_spelling(f"budget.{axis}"), spelled(cap))]
+    else:
+        subject, config = [press.dataset_name], dict[str, JsonValue]()
+        if knobs := sent(press.optimization) | ({"budget": budget} if budget else {}):
+            config["optimization"] = knobs
+        if press.dataset_split is not None:
+            config["dataset_split"] = sent(press.dataset_split)
+        if press.run_seed is not None:
+            config["run_seed"] = press.run_seed
+        laid = [word for said in path_sets({"config": config} if config else {}) for word in ("--set", said)]
+        for field, value in (("step_rounds", press.step_rounds), ("task_text", press.task_text)):
+            laid += [] if value is None else [press.cli_spelling(field), spelled(value)]
+        laid += [] if press.campaign_config is None else ["--config", "FILE"]
+    assert press.kind.cli_verb is not None, "a start is typed"
+    return shlex.join([press.kind.cli_verb, *subject, *into, *roots, *laid])
 
 
-async def _priced(stores: Stores, press: MintCampaignPayload | HeldOutPayload) -> tuple[str, bool]:
+async def _priced(stores: Stores, press: _Press) -> tuple[str, bool]:
     """The most *press* may cost as its preview serves it, or why nothing bounds it, or its refusal, unended; and
     whether it is admitted as it stands."""
     if isinstance(press, HeldOutPayload):
@@ -916,10 +935,29 @@ async def _priced(stores: Stores, press: MintCampaignPayload | HeldOutPayload) -
     return preview.costs.rstrip("."), True
 
 
+def _asked_again(stores: Stores, root: RefusedRoot) -> _Ask:
+    """The refused *root* named with why, and its own act asked again for it alone."""
+    filed = stores.commands.book().filing(root.command_id)
+    assert filed is not None and isinstance(filed.payload, RootsPayload), "a refused root is read off its filing"
+    asked = filed.payload.model_dump(mode="json", exclude_unset=True, exclude={"lookahead"})
+    alone = [one for one in asked["roots"] if one["label"] == root.label]
+    press = type(filed.payload).model_validate(asked | {"roots": alone, "into": root.campaign})
+    assert isinstance(press, MintCampaignPayload | StartCheckinPayload), "a start names roots"
+    stated = isinstance(press, MintCampaignPayload) and press.campaign_config is not None
+    said = " ".join(root.refusal.message.split()).rstrip(".")
+    after = "; FILE holds the declaration it was asked on" if stated else ""
+    return _Ask(f"{root.said.label}: {root.refusal.code}: {said}.", press, after)
+
+
 def _campaign_fold(stores: Stores, campaign: str) -> tuple[AnswerState, list[str | _Ask]]:
+    roots = campaign_read(stores, campaign)
+    state, lines = _standing_fold(stores, campaign, roots)
+    return state, [*lines, *(_asked_again(stores, root) for root in roots.refused)]
+
+
+def _standing_fold(stores: Stores, campaign: str, roots: CampaignRoots) -> tuple[AnswerState, list[str | _Ask]]:
     """The first state that holds of *campaign*'s roots, less each another reads in place of. A draw filed twice is one,
     read off whichever is graded."""
-    roots = campaign_read(stores, campaign)
     if roots.opening:
         return "running", [_waits(roots)]
     standing = {name: one.root for name, one in roots.standing.items()}

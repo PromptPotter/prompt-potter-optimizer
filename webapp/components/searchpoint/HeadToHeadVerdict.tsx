@@ -2,10 +2,12 @@ import { useState } from "react";
 import {
   COST_ABSENCE_WORDS,
   STOP_REASON_INFO,
+  type BrowserKind,
   type CampaignAnswer,
   type CommandPayloads,
   type HeadToHead,
   type HeadToHeadRow,
+  type LaunchAnswer,
 } from "@/lib/api/types";
 import { GuardBadge } from "./GuardBadge";
 import {
@@ -31,32 +33,40 @@ export function CampaignAnswerSaid({ answer }: { answer: CampaignAnswer }) {
         <p key={line}>{line}</p>
       ))}
       {answer.next_acts.map(({ kind, press }) => {
+        if (kind === null) return null;
         const key = `${answer.campaign} ${JSON.stringify(press)}`;
-        if (kind === "mint-campaign")
-          return <StartAct key={key} campaign={answer.campaign} press={press as CommandPayloads["mint-campaign"]} />;
         return kind === "held-out" ? (
           <GradeAct key={key} campaign={answer.campaign} press={press as CommandPayloads["held-out"]} />
-        ) : null;
+        ) : (
+          <StartAct key={key} campaign={answer.campaign} kind={kind as BrowserKind} press={press} />
+        );
       })}
     </>
   );
 }
 
-// Asked, it says how each root stands as its command reads, a refused one beside those that started.
-function StartAct({ campaign, press }: { campaign: string | null; press: CommandPayloads["mint-campaign"] }) {
-  const launch = useLaunch<"mint-campaign">("campaign-answer", campaign, (cycle) => navigate({ cycle }, { resume: true }));
-  const roots = press.roots?.map((root) => root?.label).join(", ");
+type AnswerAct = CampaignAnswer["next_acts"][number];
+
+// A run's act names its cycle, a start's its roots.
+const startLabel = (kind: BrowserKind, press: AnswerAct["press"]) =>
+  kind === "start-run"
+    ? `Resume ${(press as CommandPayloads[typeof kind]).address}`
+    : `Start ${(press as CommandPayloads["mint-campaign"]).roots?.map((root) => root?.label).join(", ")}`;
+
+// Every command an answer offers but a held-out pass is a launch, its press the whole body of its kind. Asked, it says
+// how each root stands as its command reads, a refused one beside those that started.
+function StartAct({ campaign, kind, press }: { campaign: string | null; kind: BrowserKind; press: AnswerAct["press"] }) {
+  const launch = useLaunch<BrowserKind>("campaign-answer", campaign, (cycle) => navigate({ cycle }, { resume: true }));
+  const post = commands[kind] as (body: unknown) => Promise<LaunchAnswer>;
+  const label = startLabel(kind, press);
   const asked = launch.following !== null && launch.launch.stage !== "ended";
   return (
     <p className="ev-badges">
       {asked ? (
-        <span role="status">{launch.said ?? `Asked for ${roots}`}</span>
+        <span role="status">{launch.said ?? `Asked: ${label}`}</span>
       ) : (
-        <Button
-          disabled={launch.sending !== null}
-          onClick={() => void launch.send("mint-campaign", () => commands["mint-campaign"](press))}
-        >
-          Start {roots}
+        <Button disabled={launch.sending !== null} onClick={() => void launch.send(kind, () => post(press))}>
+          {label}
         </Button>
       )}
       <FailureLine failure={launch.failure} />
