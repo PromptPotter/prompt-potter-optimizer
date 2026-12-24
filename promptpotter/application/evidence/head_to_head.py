@@ -1116,6 +1116,8 @@ def _contrast_line(
         read = f"{b} over {a} reads on under two held-out rows, no verdict"
     else:
         verdict = LIFT_SIDE_INFO[lift.side].verdict
+        if lift.family is not None and lift.family.n_tests > 1:
+            verdict += f" once Holm-corrected across {lift.family.n_tests} pairs"
         read = f"{b} over {a} {lift.estimate.text} on {lift.estimate.n} held-out rows, {verdict}"
     members = [g.member for group in groups for g in group]
     controlled = contrast.guard.state is GuardState.CONTROLLED
