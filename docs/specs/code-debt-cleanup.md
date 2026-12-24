@@ -457,10 +457,6 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizer
   promptpotter/application/evidence/head_to_head.py` prints nothing.
 - **A display column is a fixed name** (C1): `BENCH_COLUMNS`, `scoreboard_rank_key`, the word `composite`. Root:
   each names a part. **Re-test:** `BENCH_COLUMNS|scoreboard_rank_key` 0.
-- **The check-in proposes no evaluator part** (C2): `origin_readiness.py::CHECKLIST_FIELDS` holds no
-  `evaluator.<name>` field; `draft_patch.py::_drafted_evaluator` lays the map from an upload's columns. Root:
-  proposable `evaluator.<name>` fields, each compiled before it is offered. **Re-test:** a check-in leg proposes
-  and applies a part.
 - **No leg reads a round part over several folds** (er1, 12-24): `1 - average(errored)` and `average(tokens) /
   average(latency)` compile and fold (`fitness_fold.py::rows_folded`). Root: a leg's map holds one, a holdout change.
   **Re-test:** a leg's served levels name such a part.
