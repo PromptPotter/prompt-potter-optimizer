@@ -1,6 +1,7 @@
 """THE money fold: holds, bills and releases, read off an account's charge book or a
 ledger's own lines, which every spend book and spend read folds."""
 
+import pickle
 from collections.abc import Callable, Collection, Iterable
 from datetime import datetime
 from fractions import Fraction
@@ -290,6 +291,42 @@ class Money(NamedTuple):
         return reduce(Amount.plus, roots, NOTHING)
 
 
+# How many values a `Grown` seals in one part.
+PART_VALUES = 500
+
+
+class _Part(NamedTuple):
+    """Values `Grown` sealed, as their own bytes: a checkpoint writes one once and names it after, and nothing in it is
+    named by a number that another writer of the file may have dropped (`read_model.py::_Frames`)."""
+
+    raw: bytes
+
+
+class Grown[K, V]:
+    """What a fold only ever adds to, so a filing pickles what came since the last full part, never the book's age."""
+
+    def __init__(self) -> None:
+        self.held: dict[K, V] = {}
+        self._full: tuple[_Part, ...] = ()
+        self._since: dict[K, V] = {}
+
+    def add(self, key: K, value: V) -> None:
+        self.held[key] = self._since[key] = value
+        if len(self._since) == PART_VALUES:
+            self._full = (*self._full, _Part(pickle.dumps(self._since, pickle.HIGHEST_PROTOCOL)))
+            self._since = {}
+
+    def __getstate__(self) -> tuple[tuple[_Part, ...], dict[K, V]]:
+        return self._full, self._since
+
+    def __setstate__(self, state: tuple[tuple[_Part, ...], dict[K, V]]) -> None:
+        self._full, self._since = state
+        self.held = {}
+        for part in self._full:
+            self.held |= pickle.loads(part.raw)
+        self.held |= self._since
+
+
 class Claimants:
     """By a claim's subject (`Hold.ledger`: a cycle's ledger or a campaign's name), the job whose claim of it the book
     filed last: its holder while in flight (`holders.py::holder_of`), held or not. Its own fold, off the book's holds
@@ -336,15 +373,16 @@ class MoneyFold:
         self._unpriced: tuple[Hold, ...] = ()
         self._ledgers: frozenset[str] = frozenset()
         self._filed: dict[str, Filed] = {}
-        self._parts: dict[tuple[str, int], BookedPrice] = {}
-        self._replays: dict[str, BookedPrice] = {}
+        self._parts = Grown[tuple[str, int], BookedPrice]()
+        self._replays = Grown[str, BookedPrice]()
         # Rounds' rollups each replaced, never mutated, once a view holds them; and the lines past them.
         self._banked: dict[int, SpendRollup] = {}
         self._unbanked: list[UsageLine] = []
         self._overshot: dict[str, Overshoot] = {}
         self._granted: Granted | None = None
-        # Each host bill and refund on the book, by time: a grant sums its window off them once.
-        self._host_billed: list[tuple[datetime, UserSpend]] = []
+        # Each host bill and refund on the book, by time: a grant sums its window off them once, wherever it starts (one a
+        # v0.9.2 landing filed starts before bills the book already held).
+        self._host_billed = Grown[int, tuple[datetime, UserSpend]]()
         self._refunded: list[tuple[datetime, UserSpend]] = []
         self._coupon_billed = ZERO_SPEND
         self._coupon_refunded = ZERO_SPEND
@@ -435,7 +473,9 @@ class MoneyFold:
 
     def _grant(self, granted: Granted) -> None:
         self._granted = granted
-        self._coupon_billed = UserSpend.sum(spend for at, spend in self._host_billed if self._in_window(at))
+        self._coupon_billed = UserSpend.sum(
+            spend for at, spend in self._host_billed.held.values() if self._in_window(at)
+        )
         self._coupon_refunded = UserSpend.sum(spend for at, spend in self._refunded if self._in_window(at))
 
     def _refund(self, refund: Refund) -> None:
@@ -449,7 +489,7 @@ class MoneyFold:
         price = replayed.price
         filings = self._filings(replayed.ledger, price.kind, replayed.hold_id)
         bound_usd = None if replayed.bound is None else replayed.bound.usd
-        self._replays[replayed.replay_id] = BookedPrice(price, _root_kind(filings), bound_usd)
+        self._replays.add(replayed.replay_id, BookedPrice(price, _root_kind(filings), bound_usd))
         for above, (ledger, kind) in enumerate(filings):
             if ledger is None or kind is None:
                 continue
@@ -465,11 +505,11 @@ class MoneyFold:
         paid = bill_paid(bill)
         self._spent = self._spent.plus(paid)
         at = datetime.fromisoformat(bill.timestamp)
-        self._host_billed.append((at, paid.host))
+        self._host_billed.add(len(self._host_billed.held), (at, paid.host))
         if self._in_window(at):
             self._coupon_billed = UserSpend.sum((self._coupon_billed, paid.host))
         if (held := self._holds.get(bill.hold_id)) is None:
-            self._parts[(bill.hold_id, bill.part)] = BookedPrice(bill.price, None, None)
+            self._parts.add((bill.hold_id, bill.part), BookedPrice(bill.price, None, None))
             return
         first_unpriced = bill.price.usd is None and held.hold_id not in self._unreported
         self._file(bill, paid, held, unpriced=first_unpriced)
@@ -516,7 +556,7 @@ class MoneyFold:
         filings = self._filings(call.ledger, call.resource, call.parent)
         # A call counts its hold's bound once, at its first unpriced bill.
         bound = call.bound if unpriced else Budget(usd=0.0)
-        self._parts[(bill.hold_id, bill.part)] = BookedPrice(bill.price, _root_kind(filings), bound.usd)
+        self._parts.add((bill.hold_id, bill.part), BookedPrice(bill.price, _root_kind(filings), bound.usd))
         for above, (ledger, kind) in enumerate(filings):
             if ledger is None or kind is None:
                 continue
@@ -563,8 +603,8 @@ class MoneyFold:
                 self._unpriced,
                 self._ledgers,
                 dict(self._filed),
-                self._parts,
-                self._replays,
+                self._parts.held,
+                self._replays.held,
                 self._granted,
                 self._coupon_billed,
                 self._coupon_refunded,
