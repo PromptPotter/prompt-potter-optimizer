@@ -153,7 +153,8 @@ bottom, the charged error's value, is 0.
 
 **The anchor is measured.** A `rows=origin` aggregate is bound once, by the read that closes the origin
 (`application/bench/node_context.py::measure_reference`), and appended to the ledger as an
-`EvaluatorBoundRecord`: a resume, a fork and every served read compile the evaluator with the filed value.
+`EvaluatorBoundRecord`: a resume, a fork and every served read compile the evaluator with the filed value,
+and one that replaced a part the aggregate reads binds it afresh.
 Until then no part reading it grades a cell, so the origin's level is absent, never its correctness.
 **Fitness** displays alongside as the subset-relative correctness, so a win with hidden costs is visible
 as a gap between the two.

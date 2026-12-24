@@ -838,21 +838,24 @@ def _rows_scoped(
     )
 
 
-def _inlined(part: str, parts: Mapping[str, CompiledExpression]) -> ast.expr:
-    """*part*'s body with every scalar part it reads replaced by that part's own body, through any chain."""
+def _inlined(body: ast.expr, parts: Mapping[str, CompiledExpression]) -> ast.expr:
+    """*body* with every one of *parts* it reads replaced by that part's own body, through any chain."""
 
     class _Inline(ast.NodeTransformer):
         def visit_Name(self, node: ast.Name) -> ast.expr:
-            held = parts.get(node.id)
-            return node if held is None or held.mapped else _inlined(node.id, parts)
+            return node if (held := parts.get(node.id)) is None else _inlined(held.tree.body, parts)
 
-    return cast("ast.expr", _Inline().visit(ast.parse(ast.unparse(parts[part].tree.body), mode="eval").body))
+        def visit_keyword(self, node: ast.keyword) -> ast.keyword:
+            # A selection is named, never read off a part.
+            return node if node.arg in _SELECTING else cast("ast.keyword", self.generic_visit(node))
+
+    return cast("ast.expr", _Inline().visit(ast.parse(ast.unparse(body), mode="eval").body))
 
 
 def _reads_right(part: str, parts: Mapping[str, CompiledExpression], ranges: Mapping[str, Range]) -> bool:
     """B3a: two-valued, applying at least one contract row to ``(predicted, ground_truth)`` alone, and reading 1 where
     every such call reads 1 and 0 where every one reads 0. A contract row called on anything else stays."""
-    body = _inlined(part, parts)
+    body = _inlined(parts[part].tree.body, {name: held for name, held in parts.items() if not held.mapped})
 
     def judged(node: ast.AST) -> bool:
         return (
@@ -945,10 +948,11 @@ def compile_evaluator(
     nodes: Sequence[PipelineNode],
     replies: ReplyRead | None = None,
 ) -> Evaluator:
-    """THE compile of a campaign's map (B16), once per run. *bindings* is its table (`campaign_bindings`), *bound_values* each aggregate over a selection with a value (filed, or live for
-    a lens), *nodes* the chain's running nodes a cell's record reads (`cell_record`). ``verifier_graded`` and
-    *labels*, its bank's closed set (`Bank.closed_labels`), have no default: a forgotten one would read as armed, or
-    as an open bank."""
+    """THE compile of a campaign's map (B16), once per run. *bindings* is its table (`campaign_bindings`), *bound_values*
+    each aggregate over a selection with a value (filed, or live for a lens) by what it reads, the parts it names
+    written out (`_inlined`), so one bound under another part's text is pending here; *nodes* the chain's running nodes
+    a cell's record reads (`cell_record`). ``verifier_graded`` and *labels*, its bank's closed set
+    (`Bank.closed_labels`), have no default: a forgotten one would read as armed, or as an open bank."""
     _refuse_names(texts, bindings)
     parts = _with_own_parts(texts, graded_parts, bindings)
     knob = dict.fromkeys(graded_parts.model_dump().values())
@@ -967,16 +971,13 @@ def compile_evaluator(
         for n in knob:
             _refuse_label_formula(parts[n], reads[n])
     _refuse_roles(graded_parts, parts, folds, ranges)
+    # What each closed aggregate reads, by its text.
+    written = {t: ast.unparse(_inlined(call, parts)) for part in parts.values() for t, call in part.closed.items()}
+    values = {text: bound_values[key] for text, key in written.items() if key in bound_values}
     ranking = _ranking_row(parts)
     said = {
         name: _part_id(
-            {p: parts[p] for p in closures[name]},
-            reads[name],
-            bindings,
-            ranking,
-            bound_values,
-            labels,
-            named=name in knob,
+            {p: parts[p] for p in closures[name]}, reads[name], bindings, ranking, values, labels, named=name in knob
         )
         for name in order
     }
@@ -1002,12 +1003,11 @@ def compile_evaluator(
     graded = frozenset().union(*(closures[n] for n in knob))
     pending = {
         text: frozenset(n for n in order if any(text in parts[p].closed for p in closures[n]))
-        for part in parts.values()
-        for text in part.closed
-        if text not in bound_values
+        for text in written
+        if text not in values
     }
     read_cell = _cell_reader(
-        {n: parts[n].bound(bound_values) for n in numbered if n not in folds},
+        {n: parts[n].bound(values) for n in numbered if n not in folds},
         {n: cast("str", cast("ast.Constant", parts[n].tree.body).value) for n in texts_held},
         replies,
         models,
@@ -1034,7 +1034,7 @@ def compile_evaluator(
         contract_rows=tuple(sorted(frozenset().union(*(_target_rows(parts[p].tree) for p in graded)))),
         pending=pending,
         reads_cell=lambda cell, failed: read_cell(cell, failed).grade,
-        binds_rows=_row_binder(parts, pending, read_cell, closed_calls(labels)),
+        binds_rows=_row_binder(parts, {text: written[text] for text in pending}, read_cell, closed_calls(labels)),
         sending=sending,
         reads_cold=any(row.cold for name in frozenset().union(*reads.values()) if (row := bindings.get(name))),
         asks_cell=lambda cell, failed: read_cell(cell, failed).asks,
@@ -1411,15 +1411,15 @@ def _cell_reader(
 
 def _row_binder(
     parts: Mapping[str, CompiledExpression],
-    pending: Iterable[str],
+    pending: Mapping[str, str],
     read_cell: Callable[[MeasuredCell, Mapping[str, str]], _CellRead],
     closed: Mapping[str, Callable[..., float]],
 ) -> Callable[[Sequence[MeasuredCell]], dict[str, tuple[float, int]]]:
     calls = {text: call for part in parts.values() for text, call in part.closed.items() if text in pending}
 
     def bind_rows(cells: Sequence[MeasuredCell]) -> dict[str, tuple[float, int]]:
-        """Each pending aggregate over *cells*, the selection's rows: its row's fold of its argument on every unerrored
-        cell that carries it. An aggregate no row carries stays pending."""
+        """Each *pending* aggregate over *cells*, the selection's rows, by what it reads: its row's fold of its argument
+        on every unerrored cell that carries it. An aggregate no row carries stays pending."""
         records = [read_cell(cell, {}).record for cell in cells if not cell.errored]
         out: dict[str, tuple[float, int]] = {}
         for text, call in calls.items():
@@ -1431,7 +1431,7 @@ def _row_binder(
                 except BindingAbsentError:
                     continue
             if read:
-                out[text] = (float(FUNCTIONS.get(ast.unparse(call.func)).call(read)), len(read))
+                out[pending[text]] = (float(FUNCTIONS.get(ast.unparse(call.func)).call(read)), len(read))
         return out
 
     return bind_rows
