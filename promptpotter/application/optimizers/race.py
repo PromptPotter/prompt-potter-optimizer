@@ -36,7 +36,7 @@ from promptpotter.application.optimizer_contract import (
     Target,
     eliminated_arms,
 )
-from promptpotter.application.optimizers.round_values import stat_fact
+from promptpotter.application.optimizers.round_values import note_fact, stat_fact
 from promptpotter.application.optimizers.row_policy import FieldRead, RowGround, RowKnobs, send_rows
 from promptpotter.application.optimizers.variation.members import Survival, SurvivalKnobs
 from promptpotter.application.scoring.formula.compiler import compile_expression
@@ -278,13 +278,25 @@ class PairedTKnobs(StrictModel):
     )
 
 
-def _unread_initial(node: str, selected: SelectedOptimizer, closing: ClosingRound) -> list[str]:
-    """What each `rows=initial` term of *node*'s `beaten_on` reads, where it reads absent off the closing line: no
-    initial arm stands, or none of its cells states it; so the race cut nothing on it."""
-    text = compile_expression(selected.knobs_of(node, PairedTKnobs).beaten_on, source="beaten_on")
+def _unvalued(text: str, closing: ClosingRound, **initial: tuple[CellSheet, ...]) -> list[str]:
+    """What each arm-by-arm term of a race's *text* reads, where no cell of the closing round's arms gives it a value:
+    so the race cut nothing on it."""
+    aggregates = compile_expression(text, source="a race's text").aggregates
+    calls = (call for name, held in aggregates.items() if name not in initial for call in held.values())
+    read = {said: compile_expression(said, source="a race's text") for said in (ast.unparse(c.args[0]) for c in calls)}
+    sheets = [sheet for key in closing.round.proposed if (sheet := closing.round.rows(key))]
+    return sorted(said for said, term in read.items() if sheets and not any(term.cells(s, **initial) for s in sheets))
+
+
+def _beaten_on_unread(node: str, selected: SelectedOptimizer, closing: ClosingRound) -> list[str]:
+    """What *node*'s `beaten_on` reads absent off the closing line, so the race cut nothing on it: the names of each
+    `rows=initial` term no initial arm's cell states, else each rival term no arm's cell values (`_unvalued`)."""
+    text = selected.knobs_of(node, PairedTKnobs).beaten_on
     initial = initial_rows(closing.line, closing.round, selected.initial_sources)
-    terms = (compile_expression(t, source="beaten_on") for t in text.aggregates.get("initial", {}))
-    return sorted({name for term in terms if term.read(NO_CELLS, initial=initial).value is None for name in term.names})
+    held = compile_expression(text, source="beaten_on").aggregates.get("initial", {})
+    terms = (compile_expression(t, source="beaten_on") for t in held)
+    unstated = {name for t in terms if t.read(NO_CELLS, initial=initial).value is None for name in t.names}
+    return sorted(unstated) or _unvalued(text, closing, initial=initial)
 
 
 def _labels(labels: list[str], cap: int = 2) -> str:
@@ -314,7 +326,7 @@ class OutscoredRace(Test):
             return []
         cut = eliminated_arms(closing.round)
         said = f"{cut} of {len(arms)} arms"
-        if len(arms) > 1 and (unread := _unread_initial(node, selected, closing)):
+        if len(arms) > 1 and (unread := _beaten_on_unread(node, selected, closing)):
             said = f"{said} · beaten_on unread: {', '.join(unread)} absent"
         return [stat_fact("cut", "Cut", said, cut)]
 
@@ -978,6 +990,17 @@ class PBestTest(Test):
         return (
             OptimizerLimit(node=node, knob="epsilon", label="PoBB ε on P(best)", value=knobs.epsilon, integer=False),
         )
+
+    @classmethod
+    def round_facts(cls, node: str, selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
+        """The text its stops read, where the round's arms left it unread; a round it read files nothing."""
+        knobs = selected.knobs_of(node, PoBBKnobs)
+        if knobs.stops_on == "off":
+            return []
+        knob, text = ("cuts_on", knobs.cuts_on) if knobs.stops_on == "p_best" else ("bound_on", knobs.bound_on)
+        if not (unread := _unvalued(text, closing)):
+            return []
+        return [note_fact("race_unread", "Race", f"stopped no arm: {knob} unread: {', '.join(unread)} absent")]
 
     @property
     def n_priors(self) -> int:
