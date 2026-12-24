@@ -563,9 +563,12 @@ class ByCallIdentity:
         self.prefixes = {node: asked.template.split("{{")[0] for node, asked in templates.items()}
         # Each grader laid as a row (`grading`), its rubric read with a group a slot.
         self.graders: dict[str, re.Pattern[str]] = {}
-        # What a grader answers, drawn by its call: a rubric's letter (`graders.yaml`), "A" being
-        # CORRECT, or a reply naming two letters, which first-match and last-match read apart.
-        self.grader_replies: tuple[str, ...] = ("A",)
+        # What each grader answers, drawn by its call: a rubric's letter (`graders.yaml`), "A" being CORRECT, a reply
+        # naming two letters, which first-match and last-match read apart, or a word.
+        self.grader_replies: dict[str, tuple[str, ...]] = {}
+        # When a (grader, call) lands, in loop turns (`_lands`), and whether its provider refuses it.
+        self.grader_lag: Callable[[str, str], int] = lambda _grader, _call: 0
+        self.grader_fails: Callable[[str, str], bool] = lambda _grader, _call: False
         # A structured call's node, by the reply model its member declares: its wire names that model alone,
         # and an L4 cell's inner campaign sends under a manifest this run's templates do not hold.
         self.layers = {m.response_model.__name__: n for n, m in llm_nodes().items() if m.response_model}
@@ -585,14 +588,15 @@ class ByCallIdentity:
             raise KeyError(f"offline run: no llm node's template opens {prompt[:80]!r}")
         return max(opened, key=lambda node: len(self.prefixes[node]))
 
-    def grading(self, grader: str, rubric: str) -> None:
+    def grading(self, grader: str, rubric: str, replies: tuple[str, ...] = ("A",)) -> None:
         """*grader* laid as a row: its call told by its *rubric*'s head, as a node's by its template's, and named by
         what fills its *rubric*'s slots (question, gold and answer), never the rubric's words, since a grader sends no
-        seed. Answered a reply of `grader_replies`, drawn by its call."""
+        seed. Answered one of *replies*, drawn by its call, when `grader_lag` says and unless `grader_fails`."""
         self.prefixes[grader] = rubric.split("{question}")[0]
         self.graders[grader] = re.compile(re.sub(r"\\{\w+\\}", "(.*?)", re.escape(rubric)), re.DOTALL)
+        self.grader_replies[grader] = replies
 
-    def __call__(self, body: dict[str, Any]) -> Said:
+    def __call__(self, body: dict[str, Any]) -> Said | Awaitable[Said]:
         # A retry re-sends the call's own turns, then the failed answer and the ask to mend it.
         asked = itertools.takewhile(lambda m: m["role"] != "assistant", body["messages"])
         prompt = "\n".join(str(m["content"]) for m in asked)
@@ -606,11 +610,8 @@ class ByCallIdentity:
             obj = filler.fill(schema["schema"], ())
             content = json.dumps(self._shape(layer, call, obj, filler, schema["schema"], prompt))
         else:
-            content = (
-                self.grader_replies[draw("grade", node, call) % len(self.grader_replies)]
-                if node in self.graders
-                else self._text(node, call, prompt)
-            )
+            replies = self.grader_replies.get(node)
+            content = replies[draw("grade", node, call) % len(replies)] if replies else self._text(node, call, prompt)
         # Who asked names the capture and the scripted fault, never the answer.
         asker = _asker()
         key = f"{node}_{asker and f'{asker}.'}{call}"
@@ -619,21 +620,30 @@ class ByCallIdentity:
         script = self.heals.get(key) or self.unhealed.get(key, ())
         said: Said = completion(content, model=body["model"], id=f"offline-{node}-{call}")
         shown: Any = content
-        if attempt < len(script):
-            said = invalid(script[attempt], content, model=body["model"])
+        refused = node in self.graders and self.grader_fails(node, call)
+        if refused or attempt < len(script):
+            said = (
+                httpx.Response(400, json={"error": {"message": "offline: the provider refused this grade"}})
+                if refused
+                else invalid(script[attempt], content, model=body["model"])
+            )
             # Its bytes hash into the key, so a price (the rate table's, not the run's) stays off it.
             shown = said.json() if isinstance(said, httpx.Response) else {k: v for k, v in said.items() if k != "usage"}
         sent = f"{key}{f'~{attempt}' if attempt else ''}.json"
         if asker:
             self.inner.add(sent)
-        if self.capture is None:
-            return said
-        (self.capture / sent).write_text(
-            json.dumps({"request": body, "response": shown}, indent=1, sort_keys=True, ensure_ascii=False),
-            encoding="utf-8",
-            # Its bytes are the request's hash in a behaviour key: one platform's newline.
-            newline="\n",
-        )
+        if self.capture is not None:
+            (self.capture / sent).write_text(
+                json.dumps({"request": body, "response": shown}, indent=1, sort_keys=True, ensure_ascii=False),
+                encoding="utf-8",
+                # Its bytes are the request's hash in a behaviour key: one platform's newline.
+                newline="\n",
+            )
+        lag = self.grader_lag(node, call) if node in self.graders else 0
+        return self._landed(said, lag) if lag else said
+
+    async def _landed(self, said: Said, lag: int) -> Said:
+        await _lands([lag])
         return said
 
     def _asked(self, node: str, layer: str | None, body: dict[str, Any], prompt: str) -> str:
@@ -997,9 +1007,7 @@ class FakeBackend:
                 async def answered() -> httpx.Response:
                     self.out.append(cell := [lag])
                     try:
-                        while cell[0]:
-                            await asyncio.sleep(0)
-                            cell[0] -= 1
+                        await _lands(cell)
                         if self.acting is not None:
                             await asyncio.shield(self.acting)
                         self.at_head = self.out[0] is cell
@@ -1201,6 +1209,13 @@ async def _until_paused() -> None:
     pause = run_scope().pause
     assert pause is not None, "an interrupt lands inside a run"
     await Listening().until(lambda: pause.pause_requested() or None, *pause.rung_by)
+
+
+async def _lands(left: list[int]) -> None:
+    """The door a cell's answer and a grader's reply land by: once the loop turns *left* of its lag are spent."""
+    while left[0]:
+        await asyncio.sleep(0)
+        left[0] -= 1
 
 
 async def _never() -> httpx.Response:
