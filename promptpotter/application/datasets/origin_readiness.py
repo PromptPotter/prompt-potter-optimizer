@@ -1,5 +1,5 @@
 import re
-from typing import TYPE_CHECKING, Literal, NamedTuple
+from typing import Literal, NamedTuple
 
 from pydantic import Field, computed_field
 
@@ -7,10 +7,6 @@ from promptpotter.domain.checkin_draft import DraftFile, SetupStep
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.worded import Worded
-
-if TYPE_CHECKING:
-    from promptpotter.application.pipeline_resolve import Resolution
-
 
 SETUP_STEP_TITLES: Worded[SetupStep, str] = Worded(
     {
@@ -83,39 +79,12 @@ class OriginReadiness(StrictModel):
         return not self.gaps
 
 
-def origin_readiness(draft: DraftFile, pipeline: Resolution) -> OriginReadiness:
-    """Over the *pipeline* the draft's declaration resolves to. Ready is not mintable: a node's
-    required ``{{template vars}}`` are checked only at mint."""
-    gaps = _column_gaps(draft)
-    said = draft.field_provenance.get("task_description", Provenance.UNSET)
-    if said is not Provenance.CONFIRMED or draft.raw_task_description is None:
-        proposed = said is Provenance.PROPOSED
-        gaps.append(
-            FieldGap.of(
-                "task_description",
-                "proposed_unconfirmed" if proposed else "unset",
-                "Describe what the prompt should do. [task framing]"
-                + (" (proposed — confirm or correct)." if proposed else ""),
-            )
-        )
-    gaps += [
-        FieldGap.of(
-            f"node.{node.name}.model",
-            "unset",
-            f"Set the model for LLM node {node.name!r} in the {SETUP_STEP_TITLES[SetupStep.PIPELINE]} step.",
-        )
-        for node in pipeline.chain.nodes
-        if node.is_llm and not pipeline.params.node(node.name).model
-    ]
-    return OriginReadiness(gaps=tuple(gaps))
-
-
 def columns_confirmed(draft: DraftFile) -> bool:
     """The gate's column clause: only past it may anything cut the upload's rows."""
-    return not _column_gaps(draft)
+    return not column_gaps(draft)
 
 
-def _column_gaps(draft: DraftFile) -> list[FieldGap]:
+def column_gaps(draft: DraftFile) -> list[FieldGap]:
     gaps: list[FieldGap] = []
     for key, column, label in (
         ("column.query", draft.column_query, "input"),

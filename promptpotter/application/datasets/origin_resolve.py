@@ -4,9 +4,9 @@ from typing import Any, NamedTuple
 from pydantic import ValidationError
 
 from promptpotter.application.bench.task_context import CheckinOutput, checkin_output, run_checkin
-from promptpotter.application.datasets.draft_build import checkin_provider
+from promptpotter.application.datasets.draft_build import checkin_provider, origin_readiness
 from promptpotter.application.datasets.draft_campaign import PREVIEW_ROWS, draft_ledger
-from promptpotter.application.datasets.origin_readiness import checklist_field, origin_readiness
+from promptpotter.application.datasets.origin_readiness import checklist_field
 from promptpotter.application.jobs.launcher.admission import paid_call
 from promptpotter.application.pipeline_resolve import Resolution
 from promptpotter.domain.checkin_draft import (

@@ -6,7 +6,7 @@ from pydantic import Field
 
 from promptpotter.application.datasets.authored import DatasetDefinition
 from promptpotter.application.datasets.draft_campaign import draft_modes, mode_exclusions, owned_draft
-from promptpotter.application.datasets.origin_readiness import SETUP_STEP_TITLES, OriginReadiness, origin_readiness
+from promptpotter.application.datasets.origin_readiness import SETUP_STEP_TITLES, FieldGap, OriginReadiness, column_gaps
 from promptpotter.application.free_tier import tier_ceiling
 from promptpotter.application.hierarchy_listing import draft_starts
 from promptpotter.application.jobs.launcher.admission import NO_REQUEST, account_wallet, draft_sends, launch_bound
@@ -152,6 +152,33 @@ _SERVED_AS_HELD = set(DraftCampaignWire.model_fields) & set(DraftFile.model_fiel
 def checkin_provider(stores: Stores) -> str:
     """The provider answering a check-in's call: a turn's, and a launch's framing."""
     return checkin_manifest(stores.root).config.answered_by()[0]
+
+
+def origin_readiness(draft: DraftFile, pipeline: Resolution) -> OriginReadiness:
+    """Over the *pipeline* the draft's declaration resolves to. Ready is not mintable: a node's
+    required ``{{template vars}}`` are checked only at mint."""
+    gaps = column_gaps(draft)
+    said = draft.field_provenance.get("task_description", Provenance.UNSET)
+    if said is not Provenance.CONFIRMED or draft.raw_task_description is None:
+        proposed = said is Provenance.PROPOSED
+        gaps.append(
+            FieldGap.of(
+                "task_description",
+                "proposed_unconfirmed" if proposed else "unset",
+                "Describe what the prompt should do. [task framing]"
+                + (" (proposed — confirm or correct)." if proposed else ""),
+            )
+        )
+    gaps += [
+        FieldGap.of(
+            f"node.{node.name}.model",
+            "unset",
+            f"Set the model for LLM node {node.name!r} in the {SETUP_STEP_TITLES[SetupStep.PIPELINE]} step.",
+        )
+        for node in pipeline.chain.nodes
+        if node.is_llm and not pipeline.params.node(node.name).model
+    ]
+    return OriginReadiness(gaps=tuple(gaps))
 
 
 def turn_refusal(
