@@ -32,7 +32,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 534/78 (st1, 12-24) · `type_cycles` 0 | none | R01; alone, last |
 | A | R03 | every holder is a job; one gate per jobs dir | DONE (r03b, 12-21: the kernel tells a waiter; a death files its END) | `hold_cycle`, `hold_pass` 0 · 0 rows | none | — |
 | A | R02 | an inner run differs in values | DONE (r02c, 12-17) | five retired names 0 · 0 rows | L (moved by r02b) | — |
-| A 5 | R07 | who an account is, is a log | PARTLY (ac1, 12-24) | `_append_audit` 5/1 · 1 row | L | — |
+| A 5 | R07 | who an account is, is a log | DONE (ac1, pe1, 12-24) | `_append_audit` 5/1 · 0 rows | L | — |
 | B 1 | R13 | a fact is filed once; state is its fold | DONE (b2 link 1, 12-23; mc1, 12-24) | `not phase.cancels` 0 · 0 rows | L (moved) | - |
 | B | R14 | a fault is a filed fact | DONE (r14b, r14c, 12-17; hz2, jk1, hd1, 12-24) | 0 rows | L (moved) | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY (bn1, lg1, 12-24) | none yet · 1 row | L, B unv. | decided 12-11: a budget raise binds at once |
@@ -57,7 +57,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18; gt1, gt2, 12-24) | `test_lines` 16,841 · `test_facts` 230 · 2 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
-| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, r24k, r24i, r24l, ln10, h1d-2, 12-23; wm1, wr1, wr2, 12-24) | `p_served` 3 · `p_unread_fields` 1 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest |
+| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, r24k, r24i, r24l, ln10, h1d-2, 12-23; wm1, wr1, wr2, 12-24) | `p_served` 3 · `p_unread_fields` 0 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest |
 
 Done, no heading: R08 a box fact is a box line, notices and bulletins files by decision (12-11) · R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
 order (`piece_edges` 362, a count that only falls) · R12 the browser's command door is generated · R26
@@ -104,15 +104,9 @@ keys: L (moved by r02b).
 
 ## R07 · Who an account is, is a log; `user.json`, grants and tokens are folds
 
-Lane A, after R06 · **PARTLY** (consent is on `Log`, `c36aa08f1`; ac1, 12-24: `user.json` is a `Doc`, the coupon's book
-line comes first) · probe: `git grep -c "_append_audit" -- promptpotter` 5 / 1 file; 1 row stands · keys: L · files:
+Lane A, after R06 · **DONE** (consent is on `Log`, `c36aa08f1`; ac1, 12-24: `user.json` is a `Doc`; pe1, 12-24: the
+coupon is the book's line alone, a standing `grant.json` kept unread) · probe: `git grep -c "_append_audit" -- promptpotter` 5 / 1 file; no row stands · keys: L · files:
 `store/user_store.py`, `identity/`, `wallet_store.py`.
-
-- **`grant.json` is a second holder of the coupon** (ac1, 12-24): `free_tier.py::on_free_tier` asks whether the file
-  exists, while admission reads the face off the book, so a first grant cut between the two raises the face and leaves
-  the account fenced to the free tier. Root: the tier reads `Money.granted`, and the file goes, once every standing
-  `grant.json` is known to have its `Granted` line. **Re-test:** `git grep -c "stores.grant" --
-  promptpotter/application/free_tier.py` 1 → 0.
 
 ## R13 · A fact is filed once, on the run that made it; state is its fold
 
@@ -510,7 +504,7 @@ read is a row that names what it folds, asked at its address, and its answer say
 leaf's kind and each heading are served, an untouched menu narrows nothing; wr2, 12-24: the terminal, the machine and
 the install print served lines, a check-in's among them) · probe: `complexity_ledger.py`'s `p_served` 3 (survivors
 `BenchPass`/`NoiseFloorPass`/`VerifyPass.measured_datasets`: no owner; a decision reads them) and
-`p_unread_fields` 1 (`CouponGrant.granted_at`: a survivor keeps its shape); `git ls-files webapp/lib/derivations` 25 files ·
+`p_unread_fields` 0; `git ls-files webapp/lib/derivations` 25 files ·
 keys: none · files: `views/`, `read_params.py`, `evidence/subjects.py`, `webapp/components/{candidates,ingest}` ·
 needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left to the operator).
 - **A prompt still formats fitness by hand** (x20-onetext, 12-03; the terminal's half closed by ev4, 12-24):
