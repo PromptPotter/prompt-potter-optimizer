@@ -132,10 +132,6 @@ function subscribeIncidents(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-export function clearIncidents(): void {
-  write(EMPTY);
-}
-
 export function useIncidents(): Ring {
   return useSyncExternalStore(subscribeIncidents, getIncidents);
 }
