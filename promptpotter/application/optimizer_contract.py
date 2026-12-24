@@ -550,6 +550,8 @@ class NodeMember(Protocol):
     priced_surface: ClassVar[Mapping[str, int]] = MappingProxyType({})
     # What a row's `member_data` is, where the entry is made of data: `built` validates by it, the landing key hashes it.
     made_of: ClassVar[type[StrictModel] | None] = None
+    # Its call states the task, so a start holding no word of one is refused (`mint.py::refuse_untasked`).
+    asks_task: ClassVar[bool] = False
 
     def built(self, node: str, data: Mapping[str, Any] | None) -> NodeMember:
         """This member under row *node*'s name; a row stating `member_data` for a member made of none is refused by its path."""
