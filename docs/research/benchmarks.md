@@ -291,15 +291,20 @@ without trial. An agent episode is a measured cell and an LLM-judge grade a bank
 - **The 8B seats by signal per dollar** (135 inner runs, 2026-12-24): `sql-complexity-8b`, `medmcqa-8b` and
   `banking77-8b`, then `bigbench-multistep-arithmetic-d22x4/8b`; `trec-fine-8b` carried little, `sharc-8b` and
   `wanli-8b` none.
-- **L4's solver is `deepseek-v4.1-flash-1214` without thinking** (2026-12-24): of fourteen, the one that gains most per
-  dollar from being told the rules. 38 small tasks with unwritten rules
-  ([`unwritten-rules/`](../../research/datasets/unwritten-rules/README.md)) × 20 held-out rows, each answered under the
-  start prompt and under one that tells the rules; one host a solver, temperature 0, no thinking but where `@ low`. The
-  gain is what a better prompt can show, its square per dollar what a budget can resolve:
+- **Two parts of potter's prompts, each left out** (2026-12-24; 15 datasets × 3 seeds, paired by dataset and seed, the
+  final score on unseen rows, ± the error over the datasets; solvers `llama-3.1-8b-instruct` and `gpt-oss-20b @ low`):
+  - **What the parent already gets right** (a line per true label, the labels each tried arm won and lost, its replies
+    out of form): a run without it ends 0.7 points lower ± 1.3, at the same 1.27 cents. No effect shown, so it left.
+  - **Each failing row shown whole:** a run without it ends 3.3 points lower ± 1.4, so it stays.
+- **L4's solver is `deepseek-v4.1-flash-1214` without thinking** (2026-12-24): of fourteen, in eighteen setups, the
+  one that gains most per dollar from being told the rules. 38 small tasks with unwritten rules
+  ([`unwritten-rules/`](../../research/datasets/unwritten-rules/README.md)) × 20 held-out rows, each answered under
+  the start prompt and under one that tells the rules; one host a solver, temperature 0, no thinking but where
+  `@ low`. The gain is what a better prompt can show, its square per dollar what a budget can resolve:
 
   | Solver | Right, plain → told | ¢ per 1,000 answers | Gain² per $, thousands |
   |---|---|---|---|
-  | `deepseek-v4.1-flash-1214` (on two more hosts 42 → 87%, 43 → 86%) | 43 → 87% | 0.60 | 33.0 |
+  | `deepseek-v4.1-flash-1214` at PrimaLabs (on two more hosts 42 → 87%, 43 → 86%; at Relace 0.60 ¢, 30.3) | 43 → 87% | 0.60 | 33.0 |
   | `hy4-flash` · `hy4.1-flash` | 47 → 92% · 48 → 93% | 0.73 · 0.74 | 27.8 · 27.3 |
   | `gpt-oss-20b @ low` · `gpt-oss-120b @ low` | 44 → 93% · 45 → 97% | 0.87 · 1.66 | 27.2 · 16.4 |
   | `glm-5.3-flash @ low` | 46 → 97% | 1.02 | 24.9 |
@@ -311,6 +316,9 @@ without trial. An agent episode is a measured cell and an LLM-judge grade a bank
 
   - **Llama 3.1 8B left** because it hardly follows a rule it is told: +8.0 points (SE 3.5 over the sets), a twentieth of
     the first per dollar.
+  - **An answer dearer than about 1 ¢ per 1,000 cannot win:** no gap is wide enough to pay for it.
+  - **A host serves a cell only if it lists `temperature` among its parameters:** one that listed it nowhere answered a
+    fixed seed differently.
   - **A price cap holds the host.** TermNorm reads no `route_order`, so a pin on its node held none: up to 30 hosts
     answered, at up to 8 times the cheapest price. It hands on `max_price`: at `{prompt: 0.021, completion: 0.101}` only
     the two cheapest answered, at $0.0000052 an answer.
