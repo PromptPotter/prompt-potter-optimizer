@@ -28,6 +28,7 @@ from promptpotter.domain.spend import (
     TokenUsageKind,
     UserSpend,
     draws_coupon,
+    usd_sum,
 )
 from promptpotter.shared.errors import (
     BudgetUnenforceableError,
@@ -495,13 +496,33 @@ def _share(ceiling: Budget, money: Money, campaign: CampaignShare, job: Job, on:
     return left.bound_over(NOTHING if on is None else campaign.metered(money, on))
 
 
-def _divided(left: float, holds: Sequence[float]) -> list[float]:
-    """*left* handed out once, each part in proportion to what its claim still *holds*, so a ceiling lowered and raised
-    back ends where it began; evenly where no claim holds a bounded part."""
-    whole = sum(holds)
-    if left == math.inf or not whole:
-        return [left / len(holds) for _ in holds]
-    return list(holds) if whole == left else [left * held / whole for held in holds]
+def _divided(left: float, live: Sequence[tuple[float, float]]) -> list[float]:
+    """The share of each *live* cycle, its (part, spent), of a ceiling with *left* unspent: what they may reach in all,
+    divided by their parts, none under what it spent, which the others then make room for. A function of the parts, so a
+    ceiling lowered and raised back ends where it began; what is left goes evenly where no part is bounded."""
+    if left == math.inf or not 0 < sum(part for part, _ in live) < math.inf:
+        return [spent + max(0.0, left) / len(live) for _, spent in live]
+    shares, sharing = [spent for _, spent in live], list(range(len(live)))
+    while sharing:
+        room, whole = usd_sum(left, *(live[i][1] for i in sharing)), sum(live[i][0] for i in sharing)
+        reached = {i: room * (live[i][0] / whole) for i in sharing}
+        if all(share >= live[i][1] for i, share in reached.items()):
+            return [reached.get(i, spent) for i, spent in enumerate(shares)]
+        sharing = [i for i, share in reached.items() if share > live[i][1]]
+    return shares
+
+
+def forked(claim: Hold, spent: Amount) -> tuple[Budget, Budget | None]:
+    """The share and part of a run's *claim* as it moves onto the fork it cut, its parent having *spent*: its share less
+    that, and its part less as much of it as its share is, no more than whole, so neither a raise nor a lowering since
+    its admission starves the fork at the next move."""
+    if claim.part is None:
+        return claim.bound.as_amount.less(spent).budget, None
+    parts, shares = claim.part.as_amount, claim.bound.as_amount
+    out = Amount(*(s if share <= p else s * p / share for p, share, s in zip(parts, shares, spent, strict=True)))
+    past = parts.less(out)
+    kept = past if past.tokens == math.inf else past._replace(tokens=int(past.tokens))
+    return shares.less(spent).budget, kept.budget.only(claim.part.named)
 
 
 def reshare(
@@ -509,32 +530,39 @@ def reshare(
 ) -> list[Hold]:
     """THE move of a campaign's ceiling as *money* stands, as the lines its door files in one write
     under the gate it holds: the ceiling restated as armed (``None`` lifts), carrying what was
-    *asked* of the axes it moves, then what the moved ceiling leaves divided once among the live
-    cycles' claims, an admission's *pending* one among them; a reshare never refuses, a share running
-    short."""
+    *asked* of the axes it moves, then the moved ceiling divided among the live cycles' claims by the
+    part each was admitted at (`Hold.part`). An admission's *pending* one stands among them, and restates
+    every part at the share its claim holds as it is admitted. A reshare never refuses, a share running short."""
     moved = moved.only(MONEY_AXES)
-    if not moved.named:
-        return []
     filed = money.of_subject("campaign", campaign.directory)
     prior, was_asked = (Budget(), Budget()) if filed is None else (filed.bound, filed.asked)
     ceiling, now_asked = prior.over(moved), was_asked.over(asked.only(moved.named))
-    if (ceiling, now_asked) == (prior, was_asked):
-        return []
-    lines = [money.refiling(Hold.ceiling(campaign.directory, ceiling, now_asked))]
     live = {
         on.job.job_id: (_claimed(money, on), campaign.metered(money, on)) for on in campaign.landed if _live(money, on)
     }
     if pending is not None:
         claimed, on = pending
         live[on.job.job_id] = (claimed, campaign.metered(money, on))
-    left = moved.as_amount.less(campaign.spent(money)[0]).budget.as_amount
-    held = [_held(claim.bound, own) for claim, own in live.values()]
-    dollars, tokens = (_divided(getattr(left, axis), [getattr(h, axis) for h in held]) for axis in Amount._fields)
-    for (claim, own), usd, counted in zip(live.values(), dollars, tokens, strict=True):
-        past_own = Amount(usd, counted if counted == math.inf else int(counted))
-        share = claim.bound.over(past_own.bound_over(own).only(moved.named))
-        if share != claim.bound:
-            lines.append(claim.restated(share))
+    parts = [claim.bound if claim.part is None or pending else claim.part for claim, _ in live.values()]
+    left = moved.as_amount.less(campaign.spent(money)[0])
+    dollars, tokens = (
+        _divided(
+            getattr(left, axis),
+            [
+                (getattr(part.as_amount, axis), getattr(own, axis))
+                for part, (_, own) in zip(parts, live.values(), strict=True)
+            ],
+        )
+        for axis in Amount._fields
+    )
+    unmoved = (ceiling, now_asked) == (prior, was_asked)
+    lines = [] if unmoved else [money.refiling(Hold.ceiling(campaign.directory, ceiling, now_asked))]
+    for (claim, _), part, usd, counted in zip(live.values(), parts, dollars, tokens, strict=True):
+        reached = Amount(usd, counted if counted == math.inf else int(counted)).budget
+        share = claim.bound if unmoved else claim.bound.over(reached.only(moved.named))
+        line = claim.restated(share, None if pending else part)
+        if (line.bound, line.part) != (claim.bound, claim.part):
+            lines.append(line)
     return lines
 
 

@@ -111,6 +111,9 @@ class Hold(FrozenModel):
     # On a ceiling: what the operator asked of each money axis it names, above it only where the
     # account's allowance clamped it (`money_admit.py::clamped`).
     asked: Budget = Budget()
+    # On a claim of a cycle a limit's move has restated: the part of the ceiling it was admitted at, which every later
+    # move derives its share from (`money_admit.py::reshare`). ``None``: its bound is that part.
+    part: Budget | None = None
     timestamp: str = Field(default_factory=utcnow_iso)
 
     _money_axes = field_validator("asked")(money_axes_only)
@@ -123,6 +126,8 @@ class Hold(FrozenModel):
             raise ValueError(f"job {self.job}'s claim names no {self.on}")
         if self.asked.named and self.on != "campaign":
             raise ValueError(f"a hold on a {self.on} asks {self.asked}")
+        if self.part is not None and self.on != "cycle":
+            raise ValueError(f"a hold on a {self.on} is no part of a ceiling")
         if self.spawned and None in (self.parent, self.ledger, self.resource):
             raise ValueError("a spawned job's hold names its spawner's hold, ledger and kind")
         return self
@@ -185,9 +190,11 @@ class Hold(FrozenModel):
             asked=asked,
         )
 
-    def restated(self, bound: Budget) -> Hold:
-        """This hold at *bound*, every other field its own: a set-limits' move of it."""
-        return self.model_copy(update={"bound": bound, "timestamp": utcnow_iso()})
+    def restated(self, bound: Budget, part: Budget | None = None) -> Hold:
+        """This hold at *bound*, a claim's *part* beside it, every other field its own: a set-limits' move of it."""
+        return self.model_copy(
+            update={"bound": bound, "part": None if part == bound else part, "timestamp": utcnow_iso()}
+        )
 
 
 class Bill(FrozenModel):

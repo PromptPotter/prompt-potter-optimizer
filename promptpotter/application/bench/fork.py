@@ -22,6 +22,7 @@ from promptpotter.domain.cycle_paths import CycleDir, CycleHop, parent_address
 from promptpotter.domain.cycle_state import StandingRounds
 from promptpotter.domain.dashboard_rows import RunLimits
 from promptpotter.domain.fork import ConfigOverrides, ForkDirection, ForkRemainder, ForkSpec, ForkTrigger
+from promptpotter.domain.money_admit import forked
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.phases import RunState, StopReason
 from promptpotter.domain.pipeline_overlay import steers_disallowed_model
@@ -204,7 +205,7 @@ def cut_run_fork(
         if cycle.named or overshoot or step is not None:
             stands = StandingBudgetRecord(budget=cycle, overshoot=overshoot, pause_at_round=step)
             stores.campaigns.append(fork, stands)
-        land_job(stores, job_registry, job.job_id, fork, claim.bound.as_amount.less(spent).budget)
+        land_job(stores, job_registry, job.job_id, fork, *forked(claim, spent))
         end = RunEnd(StopReason.REBASED, detail=rebased_detail(stores, parent, fork))
         stores.campaigns.declare_stop(parent, run_stop_record(session, end, job_id=job.job_id))
     return fork

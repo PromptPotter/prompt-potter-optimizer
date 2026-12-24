@@ -43,7 +43,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.",
-  "key": "fe0119cc118b9ed0",
+  "key": "a8796417c103a9cb",
   "kinds": {
     "account block pack": "ab5f7020d670562a",
     "account opening lock": "7389225e5e11d2f3",
@@ -66,7 +66,7 @@
     "box log": "34cd0ca763dfef74",
     "bulletins": "b1bd3dac7ca7091d",
     "campaign manifest": "2d2a21f6547dc248",
-    "charges": "b662fe3c08b19fc9",
+    "charges": "c1f9ba8a2f29f05c",
     "check-in manifest": "23140500fa44cd04",
     "command log": "bf6c2e43bf5458eb",
     "consent trail": "583865f3ddf6bc26",
