@@ -20,7 +20,7 @@ def tail(text: str, cap: int) -> str:
 
 # One number: an integer, a decimal or a fraction ``p/q`` (a zero ``q`` is no number), commas grouping digits.
 NUMBER_RE = re.compile(r"-?(?:\d[\d,]*\.?\d*|\.\d+)(?:/0*[1-9]\d*)?")
-GSM8K_ANSWER_RE = re.compile(rf"####\s*({NUMBER_RE.pattern})")
+GSM8K_ANSWER_RE = re.compile(rf"####\s*(?:[$€£¥]\s*)?({NUMBER_RE.pattern})")
 _NUMERAL_MAX = 400  # Past it a numeral denotes no number: `int` refuses to parse one.
 BOXED_RE = re.compile(r"\\boxed\{([^{}]+)\}")
 _BOLD_RE = re.compile(r"\*\*([^*]+?)\*\*")
