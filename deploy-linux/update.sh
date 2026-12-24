@@ -150,13 +150,15 @@ copy_root() {
   fi
   ok "the data root as it stands is copied to $COPY.landing"
 }
-# The way back whole, as one command: copy $1 in the root's place, then release $2, which wrote it.
+# Moves what directory $1 holds into $2 and leaves $1 standing: a data root that is a mount point cannot be renamed.
+moved_into() { echo "sudo find $1 -mindepth 1 -maxdepth 1 -exec mv -t $2 {} +"; }
+# The way back whole, as one command: what copy $1 holds in the root's place, then release $2, which wrote it.
 way_back() {
-  local units="$SERVICE_NAME"
+  local units="$SERVICE_NAME" landed="$DATA_ROOT.landed-$(basename "$release")"
   if has_bot; then units="$SERVICE_NAME $BOT_SERVICE_NAME"; fi
   bad "the way back to $(basename "$2") puts the data root back as it stood before this landing and loses what was"
-  bad "written since (the landed root stays beside it). With no run in flight:"
-  bad "  sudo systemctl stop $units && sudo mv -T $DATA_ROOT $DATA_ROOT.landed-$(basename "$release") && sudo mv -T $1 $DATA_ROOT && ln -sfn $2 $INSTALL_DIR/current.new && mv -T $INSTALL_DIR/current.new $CURRENT$(selinux_enforcing && echo " && sudo restorecon $CURRENT") && sudo systemctl start $units"
+  bad "written since (what landed stays beside it). With no run in flight:"
+  bad "  sudo systemctl stop $units && sudo mkdir -m 700 $landed && $(moved_into "$DATA_ROOT" "$landed") && $(moved_into "$1" "$DATA_ROOT") && sudo rmdir $1 && ln -sfn $2 $INSTALL_DIR/current.new && mv -T $INSTALL_DIR/current.new $CURRENT$(selinux_enforcing && echo " && sudo restorecon $CURRENT") && sudo systemctl start $units"
 }
 # Every release but `current`'s, $NEW_RELEASE and the newest besides: the one `current` replaced stays, a
 # paid run in flight keeps executing from it (`KillMode=process`) and the way back starts it.
