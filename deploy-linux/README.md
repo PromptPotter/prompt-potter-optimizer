@@ -224,7 +224,12 @@ plus the backend when `BACKEND_DIR` is set. Re-runnable. Worth knowing:
   row names, a failed build or a held lock, the script removes the release and exits 1: the old release
   never stopped serving. Only a cache that will not load is dropped unasked. No data is ever migrated:
   where run data does not load under the release, it lands with `--reset` (`update.sh v0.8.19 --reset`), which
-  drops every account's run data and keeps the accounts, refused while a run is live.
+  is refused while a run is live. **It drops** every account's campaigns, cycles, drafts and command log, and
+  the box log (`jobs/box.jsonl`: every job, the queue and today's launch counts, so each account's daily
+  quota starts again). **It keeps**, byte for byte, each account's user, terms, API keys, coupon, bills and own
+  datasets, and the box's tokens, grants, blocklist and bulletins. From v0.9.1, update to v0.9.2 first: its
+  bills lie in a file only v0.9.2 carries over, so a later release refuses them as a file no row names. Never
+  move `charges.jsonl` out to pass.
   Last, with the API and the admin bot stopped, `land-data` plans again and writes (exit 3: nothing
   written, the old services start again, exit 1); from then on nothing rolls back. A `land-data` that
   crashed leaves the services stopped, naming the release.
