@@ -887,13 +887,13 @@ def _reads_right(part: str, parts: Mapping[str, CompiledExpression], ranges: Map
 
 
 def _target_rows(tree: ast.AST) -> set[str]:
-    """The contract rows *tree* applies to `predicted`: what a reply must be for it."""
+    """The contract rows *tree* applies to `predicted`, or to the gold alone (`keys`): what a cell must be for it."""
     return {
         node.func.id
         for node in ast.walk(tree)
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
         if (row := FUNCTIONS.table.get(node.func.id)) is not None and row.contract is not None
-        if any(_tells(a) == "answer" for a in node.args)
+        if "answer" in (told := [_tells(a) for a in node.args]) or told == ["label"]
     }
 
 
@@ -1448,8 +1448,8 @@ def _fitness_closure(config: CampaignConfig) -> list[CompiledExpression]:
 
 
 def fitness_rows(config: CampaignConfig) -> tuple[str, ...]:
-    """The contract rows the `fitness` role's part and its closure apply to `predicted`: what a reply must be for the
-    campaign's grade to read it."""
+    """The contract rows the `fitness` role's part and its closure apply (`_target_rows`): what a cell must be
+    for the campaign's grade to read it."""
     return tuple(sorted(frozenset().union(*(_target_rows(part.tree) for part in _fitness_closure(config)))))
 
 

@@ -452,12 +452,11 @@ Lane C, beside R27 · **PARTLY** · probe: `tests/rules/test_matchers.py`,
 grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `aime_match`) · files:
 `scoring/formula/matchers.py`. The heading stands while `induced-judge.md` cites it.
 
-- **The start check sees only a gold a whole reply is matched against** (rt1, 12-24): `compiler.py::_target_rows` reads a
-  contract off a call on `predicted`, so a gold read by `keys(ground_truth)`, or a matcher over one field
-  (`em_match(field(predicted, "label"), ground_truth)`), states none, and a malformed gold is found cell by cell. The half
-  over `keys` is written (`rt1`'s report) and waits on the graders' chain. Root: a function's contract is read wherever the
-  gold is its argument. **Re-test:** a bank of golds that are no object is refused at Start by row under
-  `average(same(...) for k in keys(ground_truth))`.
+- **The start check does not see a gold one field of a reply is matched against** (rt1, 12-24): `compiler.py::_target_rows`
+  reads a contract off a call on `predicted` or on the gold alone, so `em_match(field(predicted, "label"), ground_truth)`
+  states none, and a gold it cannot grade is found cell by cell. Counted as it is, the row would also ask the whole reply
+  for its form. Root: the gold a contract grades and the form it asks are read apart. **Re-test:** a bank holding a bare
+  article as its gold is refused at Start by row under that text.
 
 ## R32 · A campaign's evaluator is one map of named expressions over the run's record; a reader keeps only its choice; every key reads its parts' closure ids
 
