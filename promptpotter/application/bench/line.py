@@ -768,7 +768,7 @@ async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin: O
         reelection=None,
         reserve=MeterAmount(usd=passes.reserve_usd, tokens=passes.reserve_tokens),
     )
-    if not stores.campaigns.inner:
+    if not session.store.campaigns.inner:
         _pair_origins(session, passes)
     return passes
 
