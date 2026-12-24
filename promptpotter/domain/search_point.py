@@ -1,5 +1,4 @@
 from collections.abc import Collection, Mapping
-from dataclasses import asdict, dataclass, fields
 from typing import Any
 
 from pydantic import Field
@@ -57,8 +56,7 @@ FRAMING_VALUE_BUDGET: int = 600
 FRAMING_TOTAL_BUDGET: int = 1500
 
 
-@dataclass
-class TaskDecomposition:
+class TaskDecomposition(FrozenModel):
     domain: str = ""
     pipeline_purpose: str = ""
     data_characteristics: str = ""
@@ -69,16 +67,15 @@ class TaskDecomposition:
     raw_description: str = ""
 
     def to_dict(self) -> dict[str, str]:
-        return asdict(self)
+        return self.model_dump()
 
     @classmethod
     def from_dict(cls, d: dict[str, Any] | None) -> TaskDecomposition:
         if not d:
             return cls()
-        known = {f.name for f in fields(cls)}
         coerced: dict[str, str] = {}
         for k, v in d.items():
-            if k not in known:
+            if k not in cls.model_fields:
                 continue
             if isinstance(v, list):
                 coerced[k] = ", ".join(str(item) for item in v)
@@ -106,4 +103,4 @@ class TaskDecomposition:
         )
 
     def __len__(self) -> int:
-        return sum(1 for f in fields(self) if getattr(self, f.name))
+        return sum(1 for value in self.to_dict().values() if value)

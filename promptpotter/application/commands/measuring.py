@@ -52,12 +52,11 @@ async def verify_candidate(dispatched: DispatchedToCycle[VerifyCandidatePayload]
             sends=campaign_sends(stores, at),
             acting=dispatched.command_id,
         ),
-        open_diagnostic(stores, at) as opened,
+        open_diagnostic(stores, at) as session,
     ):
         with verb_ledger(stores, at.hop):
             answered = await held_out_pass.verify_candidate(
-                opened.session,
-                opened.points,
+                session,
                 candidate_id=payload.candidate_id,
                 samples=payload.samples,
                 strategy=payload.strategy,
@@ -104,9 +103,8 @@ async def grade_line_bench(*, stores: Stores, at: CampaignCycle, acting: str) ->
             raise BenchTriggerError(PASS_REFUSAL_INFO[asked.refusal] + held)
         standing = stores.campaigns.standing_rounds(at.hop, moment=None).rounds
         rounds = [standing[n] for n in sorted(standing)]
-        async with open_diagnostic(stores, at) as opened:
-            session = opened.session
-            origin_sp = opened.points.measured(rounds[0].origin)
+        async with open_diagnostic(stores, at) as session:
+            origin_sp = session.points.measured(rounds[0].origin)
             clock = LaunchClock(started_at=utcnow_iso(), monotonic=time.monotonic())
             readout = ReadoutProjection(session, sink=None)
             banked: BenchPasses | None = None
@@ -119,15 +117,13 @@ async def grade_line_bench(*, stores: Stores, at: CampaignCycle, acting: str) ->
                 projecting.add(DashboardCheckout(CycleDir(stores.campaigns.cycle_dir(at.hop))))
                 readout.open_readout(session)
                 projecting.add(readout)
-                projecting.add(ExportProjection(stores, at, session.dataset))
+                projecting.add(ExportProjection(stores, at))
                 try:
                     try:
                         banked = await bench_origin(session, origin_sp, origin=rounds[0].origin.individual)
                         assert banked is not None, "the line holder holds its origin's pass"
                         trigger = session.bound_resolution.cycle.config.bench_trigger
-                        banked = await bench_selection(
-                            session, rounds, points=opened.points, banked=banked, trigger=trigger
-                        )
+                        banked = await bench_selection(session, rounds, banked=banked, trigger=trigger)
                     except (KeyboardInterrupt, asyncio.CancelledError) as stop:
                         # The pass banked itself stopped, so the line's reading over it is the answer.
                         if not run_control().paused(stop):

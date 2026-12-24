@@ -471,7 +471,7 @@ class BenchTarget(_BenchRead, Target):
 
     @property
     def framing(self) -> TaskDecomposition:
-        return self._cycle.framing
+        return self._cycle.session.framing
 
     @property
     def demo_split(self) -> tuple[Sample, ...]:

@@ -145,7 +145,7 @@ def complete_registries() -> None:
         ReadoutProjection.on_cycle,
         lambda s: CycleIndexProjection(s.store.campaigns, s.hop),
         lambda s: RoundFileProjection(s.store, s.at),
-        lambda s: ExportProjection(s.store, s.at, s.dataset),
+        lambda s: ExportProjection(s.store, s.at),
         *viewer_projections(),
     )
     complete_durable(tuple(p for kind in KINDS if kind.durable for p in kind.patterns))

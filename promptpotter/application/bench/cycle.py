@@ -32,7 +32,7 @@ from promptpotter.domain.round import Election, InRunCells, Round, RoundRows, se
 from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.run_standing import declared_selection, line_reference, measured_arm
 from promptpotter.domain.scoring import NO_CELLS, CellSheet
-from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
+from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.spend import METER_KINDS, NOTHING_METERED, MeterAmount
 from promptpotter.domain.verification import BenchPasses
 from promptpotter.infrastructure.store.read_model import Moment
@@ -98,7 +98,6 @@ class Cycle:
     # The rounds laid over the seat by number, so ``rounds[0]`` is never absent (`restate_rounds`).
     _rounds: list[Round] = field(default_factory=list)
     population: list[OptSearchPoint] = field(default_factory=list)
-    framing: TaskDecomposition = field(default_factory=TaskDecomposition)
     sample_index: SampleIndex | None = None
     pending_decisions: list[DecisionRecord] = field(default_factory=list)
     bench_passes: BenchPasses | None = None
@@ -112,8 +111,8 @@ class Cycle:
     in_run_cells: InRunCells = field(default_factory=lambda: InRunCells(()))
 
     @classmethod
-    def start(cls, arm: Concluded, *, framing: TaskDecomposition, session: Session, survey: CampaignSurvey) -> Cycle:
-        sp = session.points(framing).job(arm.individual)
+    def start(cls, arm: Concluded, *, session: Session, survey: CampaignSurvey) -> Cycle:
+        sp = session.points.job(arm.individual)
         _assert_overlay_preserved(sp, session.pipeline_params)
         selected = session.optimizer
         schema = session.bound_resolution.chain
@@ -143,7 +142,6 @@ class Cycle:
             survey=survey,
             difficulty=DifficultyView.open(session, origin=arm.config_key),
             _seated=seated,
-            framing=framing,
         )
         selected.refuse_pipeline(schema)
         cycle.restate_rounds([])
@@ -198,7 +196,7 @@ class Cycle:
 
     @property
     def points(self) -> PointContext:
-        return self.session.points(self.framing)
+        return self.session.points
 
     def measured(self, individual_id: str) -> Concluded:
         """The individual's latest arm a round of this cycle concluded."""

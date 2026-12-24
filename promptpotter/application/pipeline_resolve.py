@@ -99,7 +99,7 @@ from promptpotter.domain.records.run_wiring import (
     RunWiringRecord,
 )
 from promptpotter.domain.scoring import MeasuredCell, ScoringFormulaError
-from promptpotter.domain.search_point import strip_rendered_prompt
+from promptpotter.domain.search_point import TaskDecomposition, strip_rendered_prompt
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.llm.capabilities import resolve_menu, resolve_schema_menu
@@ -403,6 +403,8 @@ def laid_config(
     laid = MintLaid(
         free_tier_overlay={} if schema is None else free_tier_overlay(config, schema, fence),
         stamps={".".join(path): layer for path, layer in stamps.items()},
+        # Its mint's own to lay (`session.py::Launch.framed`).
+        framing=TaskDecomposition(),
     )
     return config, laid
 
@@ -790,10 +792,10 @@ def _declared(stores: Stores, campaign: Campaign) -> CampaignConfig:
 
 
 def pipeline_read(
-    declaration: dict[str, Any], local: Mapping[str, Any], *, endpoint: str | None = None, laid: MintLaid | None = None
+    declaration: dict[str, Any], local: Mapping[str, Any], *, endpoint: str | None = None
 ) -> PipelineRead:
-    """*declaration* as read over *local*, the definition's pipeline: each node's ``config`` it
-    sets is the read's dataset overlay, a mistyped one refused under its path, never a 500."""
+    """*declaration* as read over *local*, the definition's pipeline, no mint's layers on it yet: each node's
+    ``config`` it sets is the read's dataset overlay, a mistyped one refused under its path, never a 500."""
     overlay: dict[str, NodeCall] = {}
     for node, block in (local.get("nodes") or {}).items():
         try:
@@ -805,7 +807,8 @@ def pipeline_read(
             raise OperatorInputError(
                 f"{path}: {reason}", code="pipeline_config_invalid", details={"path": path}
             ) from exc
-    return PipelineRead(declaration=declaration, dataset_overlay=overlay, endpoint=endpoint, laid=laid or MintLaid())
+    unlaid = MintLaid(framing=TaskDecomposition())
+    return PipelineRead(declaration=declaration, dataset_overlay=overlay, endpoint=endpoint, laid=unlaid)
 
 
 def merge_outside_run(
@@ -817,7 +820,7 @@ def merge_outside_run(
     templated = with_node_templates(local)
     declaration, declared = served.declared(templated)
     config, laid = laid_config(stores, config_layers, connector=served.connector, schema=declared)
-    read = pipeline_read(declaration, templated, laid=laid)
+    read = pipeline_read(declaration, templated).laying(laid)
     return Resolution(
         verifier_graded=bank is not None and bank.verifier_graded,
         closed_labels=None if bank is None else bank.closed_labels,

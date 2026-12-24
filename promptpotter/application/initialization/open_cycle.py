@@ -30,7 +30,6 @@ from promptpotter.domain.phases import CampaignPhase
 from promptpotter.domain.records.run_phase import PhaseRecord, Running, RunPhaseRecord
 from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.run_mode import RunMode
-from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.infrastructure.backend import CELL
 from promptpotter.infrastructure.ledger import CycleEventLog, append_record, bound_ledger
 from promptpotter.infrastructure.llm.pricing import refresh_rates
@@ -40,8 +39,8 @@ from promptpotter.infrastructure.run_scope import held, rescope, run_scope
 from promptpotter.infrastructure.store.read_model import LedgerIndex, Projecting, Projection
 
 
-async def open_launch(session: Session) -> tuple[Concluded, TaskDecomposition]:
-    """Round 0's head before its walk, and its framing; it wires its job's grant (`Session.run_budget`)."""
+async def open_launch(session: Session) -> Concluded:
+    """Round 0's head before its walk; it wires its job's grant (`Session.run_budget`)."""
     # Before this launch takes a cell: a re-read of a cell the campaign priced prices nothing.
     campaigns = session.store.campaigns
     rescope(priced=campaigns.campaign_root_dir(session.campaign_id))
@@ -223,9 +222,7 @@ def _banked_instruments(session: Session, survey: CampaignSurvey) -> list[str]:
     return banked
 
 
-async def _enter_init(
-    dataset: list[Sample], session: Session, framing: TaskDecomposition, survey: CampaignSurvey
-) -> None:
+async def _enter_init(dataset: list[Sample], session: Session, survey: CampaignSurvey) -> None:
     bound = await cell_bound(session, session.pipeline_params)
     measured = measured_cell_price(session.store, session.bank.dataset_hash, session.pipeline_params)
     # An L4 cell's instrument names its inner origin; another's is its bank alone.
@@ -234,7 +231,6 @@ async def _enter_init(
     warnings = run_preflight_checks(
         session,
         dataset,
-        framing=framing,
         cell_usd=None if bound is None else bound.usd,
         measured_cell_usd=None if measured is None else measured.usd,
         origin_campaigns=_campaigns_on_origin(session, survey),
@@ -251,18 +247,16 @@ async def _enter_init(
     )
 
 
-async def open_line_cycle(
-    origin: Concluded, framing: TaskDecomposition, *, session: Session, mode: RunMode
-) -> tuple[Cycle, CycleHop | None]:
+async def open_line_cycle(origin: Concluded, *, session: Session, mode: RunMode) -> tuple[Cycle, CycleHop | None]:
     """Beside the cycle, the fork a divergence cut, untaken; INIT stays open for `close_init`."""
     _init_cycle(session)
     # The one cross-campaign read of this cycle: preflight's and every round's earned blocks.
     survey = CampaignSurvey(session.store.campaigns)
-    await _enter_init(list(session.drawn.search), session, framing, survey)
+    await _enter_init(list(session.drawn.search), session, survey)
     # A round the ledger closed, the origin's included, is replayed, never closed again; a rewind
     # keeps the round it rewinds to, so it always replays and is written once the replay proceeds.
     last_closed = session.store.campaigns.standing_rounds(session.hop, moment=None).last_closed
-    cycle = Cycle.start(origin, framing=framing, session=session, survey=survey)
+    cycle = Cycle.start(origin, session=session, survey=survey)
     cut = await resume_with_divergence_check(cycle, mode) if last_closed is not None else None
     return cycle, cut
 
@@ -290,7 +284,7 @@ def close_init(cycle: Cycle) -> None:
                 resumed_from_round=session.store.campaigns.read(session.hop, RESUMED_FROM_ROUND),
                 # Round 0 is built fresh by `Cycle.start`, so only later rounds count as cached.
                 cached_rounds=sum(1 for rr in cycle.rounds if rr.round > 0),
-                framing_keys=len(cycle.framing),
+                framing_keys=len(session.framing),
                 formula=CellFormula.of(session.evaluator_setup.evaluator),
             ),
         )

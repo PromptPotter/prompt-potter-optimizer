@@ -1,27 +1,21 @@
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
-from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, assert_never
+from dataclasses import replace
+from typing import assert_never
 
-from promptpotter.application.datasets.authored import campaign_framing
 from promptpotter.application.datasets.startability import campaign_dataset
 from promptpotter.application.initialization.wiring import bind_cycle_session, bind_resolution
 from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.application.preflight import refuse_below_reasoning_floor
 from promptpotter.application.session import Session, inner_spawn_of
-from promptpotter.domain.arms import PointContext
 from promptpotter.domain.campaign import CampaignCycle, Compare, Optimize
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
-from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import bound_book
 from promptpotter.infrastructure.run_scope import RunScope, held, run_scope, scoped
 from promptpotter.infrastructure.store.archive_queries import ArmOf, CampaignWalks, MemoryScope, OpenAt
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ConflictError
-
-if TYPE_CHECKING:
-    pass
 
 
 def run_memory(session: Session) -> MemoryScope:
@@ -65,26 +59,15 @@ def arm_diagnostic_scoring(session: Session) -> Iterator[None]:
         yield
 
 
-@dataclass(frozen=True)
-class OpenedDiagnostic:
-    session: Session
-    framing: TaskDecomposition
-
-    @property
-    def points(self) -> PointContext:
-        return self.session.points(self.framing)
-
-
 @asynccontextmanager
-async def open_diagnostic(stores: Stores, at: CampaignCycle) -> AsyncIterator[OpenedDiagnostic]:
+async def open_diagnostic(stores: Stores, at: CampaignCycle) -> AsyncIterator[Session]:
     """The one opener of every verb that scores a cycle's points outside its loop, whose own passes score on the run's
     session. It arms no control: the pass runs under its holder's (`paid_pass`'s `RunBoundary`)."""
-    cycle = cycle_config(stores, at)
     async with bind_cycle_session(stores, at, campaign_dataset(stores, at.campaign)) as bound:
-        session = bind_resolution(bound, cycle)
+        session = bind_resolution(bound, cycle_config(stores, at))
         # Its scope lays the spawn as `run_job`'s (`session_scope`); which cycle asks is its holder's control.
         with arm_diagnostic_scoring(session):
-            yield OpenedDiagnostic(session, campaign_framing(stores, cycle.config, session.dataset))
+            yield session
 
 
 @contextmanager
