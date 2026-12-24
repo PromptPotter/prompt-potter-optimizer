@@ -18,7 +18,8 @@ These rules win over `common.md`; `wave-7.md` is not read any more. A chain's ow
 - **The files are split by owner:** some of these start later; each has files of its own.
   - `ra1` what an account shows and to whom, the sign-in, the trace sender · `pa1` launching, jobs, `bench/fork.py`, a run's inbox
   - `rm1` `bench/line.py`, `money_admit.py`, `head_to_head_price.py`, `l4/proxies.py` · `rl1` `application/maintenance/`, `data_root.py`, `deploy-linux/`
-  - `rg1` `application/scoring/`, `shared/answer_text.py`, `domain/cell_bindings.py` · `ro1` `optimizers/`, `optimizer_manifest.py`, `path_patch.py`, `evidence/`
+  - `rg1` `application/scoring/` but `paired.py` and `formula/functions.py`, `domain/cell_bindings.py` · `rr1` those two, `optimizers/race.py`, `evidence/`, `mask/`
+  - `ro1` `optimizer_manifest.py`, `path_patch.py`, `optimizers/gepa/`, `optimizers/capo/`
   - `rs2` `infrastructure/store/`, `projections/` but the trace sender · `rw1` `webapp/` · `rd1` the docs, the README and the CHANGELOG's claims
   - `ln22` finishes the join you are based on, beside you: the ledger, the CHANGELOG, the generated files.
   In a file you share, touch only the defs your findings name, and list each one in the report.
@@ -31,6 +32,8 @@ These rules win over `common.md`; `wave-7.md` is not read any more. A chain's ow
 - **Package lines:** a fix may add lines; hunt the deletion that pays for it in the files you own, and name what stays as growth.
 - **Proof:** `python scripts/gate.py --changed` per commit; at the tip the full gate `--py --web --against f8de4a29a` once, green or red by
   a named, intended move. No paid call, no xdist, no WSL gate, never `--no-verify`. Edit with the Edit tool, never by scripts.
+- **This repository is public, its branches and reports too.** Name a defect by what goes wrong and what closes it. A weakness that the released v0.9.2 also has and
+  that somebody could use against a running installation is not described anywhere you push: write "one row for the lander, told apart" and nothing more.
 - **NO PULL REQUEST, ever.** Push only `wip/<id>` (after every commit), `arc/<id>`, `arc/<id>-2`, `out/<id>-report`.
 - **Commit trailer:** `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>` (it replaces the one in `common.md`). Subjects are plain
   English: what changed for whoever reads the history, no chain id, no "review", no "wip" in what you push to `arc/<id>`.
