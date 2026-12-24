@@ -40,7 +40,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, sr1, 12-23; mc1, hb1, gt1, ln19, mo1, 12-24) | none yet · 2 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; no data is migrated | PARTLY (nm1, ln10, ln11, 12-23; bl1, 12-24) | fates decided 5 · 1 row | L (moved) | — |
-| B 5 | R37 | a scored cell costs the loop its own work | PARTLY (sp2, 12-23; sp3, 12-24) | 1 row | P, T (moved) | what one process a seat needs, under its heading |
+| B 5 | R37 | a scored cell costs the loop its own work | DONE (sp2, 12-23; sp3, mo1, 12-24) | 0 rows | P, T (moved) | what one process a seat needs, under its heading |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 1 row | none (moved none) | its last row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | DONE (r21e, 12-21; r21b, 12-17; r21c links 1–3, r21d, 12-18) | `dict[str, Any]` 606/125 · 0 rows | L, P | — |
 | C 3 | R10 | an optimizer is a manifest of library members | DONE (r10f, 12-17) | `Proposer` subclasses 7/4 · 0 rows | L, T, P, B | — |
@@ -260,15 +260,11 @@ framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 1 row s
 
 ## R37 · What a scored cell costs the one event loop is its own work, never a recomputation of what already stood
 
-Lane B, beside R18 · **PARTLY** (sp3, 12-24: an L4 seat pairs no origin and walks no sibling; sp2, 12-23: a key's lock byte is its own hash, so `keys.lock` is never written; a book
+Lane B, beside R18 · **DONE** (mo1, 12-24: the book files an inner run's spend on its spawner's ledger as each bill
+lands, so an outer round's close folds no inner ledger; sp3, 12-24: an L4 seat pairs no origin and walks no sibling; sp2, 12-23: a key's lock byte is its own hash, so `keys.lock` is never written; a book
 reads its own hold tree with no job's liveness asked, and its room once per line landed; a read's bank files no
-checkpoint of its own; one decision fits its field once) · 1 row stands · keys: P, T (moved once) · files: `store/io.py`,
+checkpoint of its own; one decision fits its field once) · no row stands · keys: P, T (moved once) · files: `store/io.py`,
 `store/read_model.py`, `store/wallet_store.py`, `llm/spend_book.py`, `intelligence/rasch.py`.
-
-- **An outer round's spend refolds every inner run's ledger** (sp3, 12-24): `bench/line.py::line_outlay` asks
-  `CampaignStore.spend`, 0.3-0.5 s once at 60 inner runs, since a walk over all campaigns refolds each ledger cold once
-  together they outgrow `read_model.py`'s `KEPT_MAX_BYTES`. Root: a campaign's spend stands beside it, moved by each
-  line. **Re-test:** the loop's longest stretch at an outer round is flat in its finished inner runs.
 
 One process a seat, not planned, would need:
 
@@ -723,10 +719,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
 
 - `webapp/lib/hooks/useNestedPipelines.ts` · a throw inside `collect` leaves `reads.ts`'s placeholder layers
   "loading" → the throw reads `failed`, as a per-level failure does
-- `promptpotter/infrastructure/store/campaign_store.py` · `git grep -n "int | None" --
-  promptpotter/infrastructure/store/campaign_store.py` names `CampaignStore.append` → names no append;
-  `promptpotter/infrastructure/llm/telemetry.py` · `git grep -c "def billing_ledger" -- promptpotter` 1 → 0, its
-  callers (`inner/tasks.py`, `spend_book.py`) call `bound_ledger`
 - `promptpotter/infrastructure/store/ruler_store.py` · `fold` files its delta outside the lock → the delta is computed
   under the write, `Log.append` taking rows made under its lock; two concurrent folds on one tenant file
   consecutive versions
