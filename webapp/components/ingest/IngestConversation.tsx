@@ -196,7 +196,7 @@ export function IngestComposer() {
   const views = useViews();
   const [words, setWords] = useState("");
   const onRun = subject === null;
-  const asking = !onRun && flow.awaitingContext;
+  const asking = !onRun && flow.asksTask;
   // One act: the views named open beside what is open, newest last, each once.
   const say = () => {
     const named = familiesNamed(words);

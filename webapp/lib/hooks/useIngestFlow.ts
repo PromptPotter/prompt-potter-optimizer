@@ -87,6 +87,7 @@ export interface IngestFlow {
   // Never folded into `busy`: disabling Start eats the tap whose mousedown blurred the field.
   saving: boolean;
   awaitingContext: boolean;
+  asksTask: boolean;
   // The refused write, shown beside Start in review: the thread sits above the card, off a phone's screen.
   failure: CommandFailure | null;
   // The held draft's read, failed: a lost one retries on the reconnect beat, a refusal rests here.
@@ -188,6 +189,9 @@ export function useIngestFlow({
     phase.stage === "checkin" ||
     minting;
   const awaitingContext = phase.stage === "awaiting-context";
+  // The task is the chat's to answer (`FieldGap.step` null), so its box stays open in review while none is on file.
+  const asksTask =
+    awaitingContext || (phase.stage === "ready" && phase.draft.held.raw_task_description === null);
 
   const say = (text: string, tone: Tone = "quiet") =>
     threads.append(threadKey.current, { kind: "message", role: "assistant", tone, text });
@@ -384,8 +388,8 @@ export function useIngestFlow({
       starting.follow(res.start.command_id, draft.draft_id);
       return;
     }
-    // No task on file: asked for first; an empty Send is the ask.
-    if (draft.held.raw_task_description === null) {
+    // No task on file and a turn still owed: asked for first; an empty Send is the ask.
+    if (draft.held.raw_task_description === null && res.turn_owed) {
       if (told)
         say("Describe the task — what should the model do with each row? Send when ready.");
       setPhase({ stage: "awaiting-context", draft });
@@ -450,7 +454,7 @@ export function useIngestFlow({
   };
 
   const submitContext = async () => {
-    if (phase.stage !== "awaiting-context") return;
+    if (phase.stage !== "awaiting-context" && phase.stage !== "ready") return;
     const text = inputText.trim();
     // Without one, the owed turn proposes the task from the rows: the one command `new <file>` sends.
     if (!text) return runCheckin(phase.draft);
@@ -578,6 +582,7 @@ export function useIngestFlow({
     busy,
     saving: pendingPatches > 0,
     awaitingContext,
+    asksTask,
     failure:
       opening.failure ?? resolving.failure ?? writing.failure ?? starting.failure ?? unminted,
     readFailure: draftNow.status === "failed" ? draftNow.failure : null,
