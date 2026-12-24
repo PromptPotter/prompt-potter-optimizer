@@ -25,6 +25,7 @@ from promptpotter.domain.spend import (
     NO_OVERSHOOT,
     NOTHING,
     NOTHING_PAID,
+    SEARCH_KINDS,
     ZERO_SPEND,
     Amount,
     Budget,
@@ -32,6 +33,7 @@ from promptpotter.domain.spend import (
     Overshoot,
     PaidSpend,
     TokenUsageKind,
+    UsdTally,
     UserSpend,
     draws_coupon,
     spend_slot,
@@ -83,13 +85,23 @@ class Filed(NamedTuple):
     spent: PaidSpend
     metered: dict[CeilingMeter, FiledMeter]
     unpriced: frozenset[str]
+    # What the search of the runs spawned off it incurred, replays included; ``None`` once a part's price is unknown.
+    nested: UsdTally | None = UsdTally()
 
     def plus(self, other: Filed) -> Filed:
+        nested = None if self.nested is None or other.nested is None else self.nested.absorb(other.nested)
         return Filed(
             self.spent.plus(other.spent),
             {meter: held.plus(other.metered[meter]) for meter, held in self.metered.items()},
             self.unpriced | other.unpriced,
+            nested,
         )
+
+    def nesting(self, kind: TokenUsageKind, usd: float | None) -> UsdTally | None:
+        """`nested` with one more part, filed as *kind*."""
+        if self.nested is None or kind not in SEARCH_KINDS:
+            return self.nested
+        return None if usd is None else self.nested.plus(usd)
 
 
 NOTHING_FILED = Filed(NOTHING_PAID, dict.fromkeys(get_args(CeilingMeter), FiledMeter()), frozenset())
@@ -430,7 +442,7 @@ class MoneyFold:
         price = replayed.price
         filings = self._filings(replayed.ledger, price.kind, replayed.hold_id)
         self._replays[replayed.replay_id] = BookedPrice(price, _root_kind(filings))
-        for ledger, kind in filings:
+        for above, (ledger, kind) in enumerate(filings):
             if ledger is None or kind is None:
                 continue
             was = self._filed.get(ledger, NOTHING_FILED)
@@ -438,7 +450,8 @@ class MoneyFold:
                 meter: counted.plus(metered(kind, price, 0, meter, billed=False, bound=replayed.bound))
                 for meter, counted in was.metered.items()
             }
-            self._filed[ledger] = was._replace(metered=metered_now)
+            nested = was.nesting(kind, price.usd) if above else was.nested
+            self._filed[ledger] = was._replace(metered=metered_now, nested=nested)
 
     def _bill(self, bill: Bill) -> None:
         paid = bill_paid(bill)
@@ -496,7 +509,7 @@ class MoneyFold:
         # A call counts its hold's bound once, at its first unpriced bill.
         bound = call.bound if unpriced else Budget(usd=0.0)
         self._parts[(bill.hold_id, bill.part)] = BookedPrice(bill.price, _root_kind(filings))
-        for ledger, kind in filings:
+        for above, (ledger, kind) in enumerate(filings):
             if ledger is None or kind is None:
                 continue
             was = self._filed.get(ledger, NOTHING_FILED)
@@ -507,6 +520,7 @@ class MoneyFold:
                     for meter, counted in was.metered.items()
                 },
                 was.unpriced | {call.hold_id} if unpriced else was.unpriced,
+                was.nesting(kind, bill.price.usd) if above else was.nested,
             )
 
     def _filings(
