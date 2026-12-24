@@ -950,7 +950,8 @@
                   "broken",
                   "refused",
                   "eliminated",
-                  "locked_in"
+                  "locked_in",
+                  "halted"
                 ],
                 "type": "string"
               },

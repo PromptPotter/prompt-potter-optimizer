@@ -675,10 +675,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   terminal reads the served word. **Re-test:** `git grep -nE "_usd:|:\.[0-9]f" -- promptpotter/application/views/render`
   holds no served figure. `presentation/cli/commands/launch.py` dumps `ended.spend.model_dump()`, the raw rollup,
   with r16e2's counts in it (r24i).
-- **A cap-ended arm serves no end** (r24e, 12-16): `domain/arm_reading.py::ArmReading.end` is null for an arm whose
-  walk a cap ended, so its served description is false for it, and `count`'s "a partial panel, not a verdict" is
-  said of a locked-in arm. Root: the cap's end is served on the arm. **Re-test:** an arm a cap ended on
-  `potter/capped` serves an `end`.
 - **The served contract is generated and the browser derives nothing (root E)**: re-measured at r24's
   last landing (`fate`). `webapp/lib/derivations` has 25 files: 23 sources, 1,734 lines, and 2 test files, 136
   lines (the suite cut took the rest). Its sources read served facts (`facts.stands`, `facts.standing`, `main_line`,

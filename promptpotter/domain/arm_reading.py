@@ -11,10 +11,10 @@ from promptpotter.domain.arms import (
     ArmState,
     ArmStateKind,
     Cut,
+    Measured,
     Proposed,
     Refused,
     arm_end,
-    walked_short,
 )
 from promptpotter.domain.bench import BenchReading, OwnLevel
 from promptpotter.domain.fitness_fold import ArmFold
@@ -99,7 +99,7 @@ class ArmSamples(FrozenModel):
             tone="quiet",
             label="Partial panel" if short else "Caught up",
             value=f"{took} +{caught} caught" if caught else took,
-            detail=f"Its own walk took {own}{asked}{more}" + (" — a partial panel, not a verdict." if short else "."),
+            detail=f"Its own walk took {own}{asked}{more}.",
         )
 
     @classmethod
@@ -116,6 +116,11 @@ class ArmSamples(FrozenModel):
             own=own,
             caught=None if scored is None else caught,
         )
+
+
+def walk_end(arm: ArmState, samples: ArmSamples) -> ArmEnd | None:
+    """How its walk ended short. One measured short that no rule settled was halted: its run stopped buying."""
+    return arm_end(arm) or ("halted" if isinstance(arm, Measured) and samples.short else None)
 
 
 class ArmElection(FrozenModel):
@@ -241,6 +246,8 @@ class ArmReading(FrozenModel):
         """*fold* is its round's, or `narration.py::Narration.fold` in flight, *caught* the cells
         its lines drew as a catch-up; *vs_reference* the election's pairing of it, ``None`` until held."""
         walked = None if isinstance(arm, Proposed) else arm
+        samples = ArmSamples.of(arm, fold, caught)
+        end = walk_end(arm, samples)
         tokens = None if fold is None else fold.tokens
         fitness = None if fold is None else fold.role("fitness")
         composite = None if fold is None else fold.role("composite")
@@ -250,8 +257,8 @@ class ArmReading(FrozenModel):
             sp_hash="" if walked is None else walked.sp_hash,
             changes_description=arm.changes_description,
             state=arm.state,
-            end=arm_end(arm),
-            walked_short=walked_short(arm),
+            end=end,
+            walked_short=end not in (None, "invalid"),
             refused_parameter=arm.reason.parameter
             if isinstance(arm, Cut) and isinstance(arm.reason, Refused)
             else None,
@@ -265,7 +272,7 @@ class ArmReading(FrozenModel):
                 n=fold.total,
             ),
             criterion_reads="" if fold is None else criterion_reads_text(fold.criterion_levels),
-            samples=ArmSamples.of(arm, fold, caught),
+            samples=samples,
             tokens=tokens,
             prefix=None if tokens is None else tokens.prefix(replayed=False),
             vs_reference=vs_reference,

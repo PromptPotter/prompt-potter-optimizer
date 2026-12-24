@@ -1404,7 +1404,7 @@ export interface ArmReading {
   /** Where the arm's walk stands: proposed, being measured, or ended. */
   state: 'proposed' | 'measuring' | 'cut' | 'measured';
   /** How its walk ended short of its panel; null while running or run whole. */
-  end: 'invalid' | 'skipped' | 'broken' | 'refused' | 'eliminated' | 'locked_in' | null;
+  end: 'invalid' | 'skipped' | 'broken' | 'refused' | 'eliminated' | 'locked_in' | 'halted' | null;
   /** `end` names a stop of its walk; false on `invalid`, which never started. */
   walked_short: boolean;
   /** What it sent that its endpoint or L4 seat refused, where `end` is `refused`. */
@@ -5788,7 +5788,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "0b9064b637e17f23";
+export const SERVED_CONTRACT = "4ccf0f70780a4ea3";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6476,13 +6476,14 @@ export const ARM_VERDICT_LABELS: Record<'retired' | 'invalid' | 'origin' | 'elec
 };
 
 // Mirror of domain/arms.py::ARM_END_INFO, in display order.
-export const ARM_END_INFO: Record<'invalid' | 'skipped' | 'broken' | 'refused' | 'eliminated' | 'locked_in', ArmEndInfo> = {
+export const ARM_END_INFO: Record<'invalid' | 'skipped' | 'broken' | 'refused' | 'eliminated' | 'locked_in' | 'halted', ArmEndInfo> = {
   "invalid": { label: "invalid", tone: "danger", sentence: "Refused before its first cell: its own validation failed fatally, so nothing was measured." },
   "skipped": { label: "skipped", tone: "quiet", sentence: "An operator cut it short." },
   "broken": { label: "broken", tone: "danger", sentence: "Its measurements kept failing, so the bench stopped it. That is the candidate's own fault, and it is charged to it." },
   "refused": { label: "refused", tone: "warn", sentence: "What it calls refused a value it sent: one this model does not serve, or an edit the inner optimizer does not take, so its cells measure nothing about the prompt." },
   "eliminated": { label: "eliminated", tone: "quiet", sentence: "The optimizer's eliminator stopped buying it: a budget call, not a verdict on the idea." },
   "locked_in": { label: "locked in", tone: "quiet", sentence: "The optimizer's eliminator stopped it far enough ahead to call." },
+  "halted": { label: "halted", tone: "attention", sentence: "Its run stopped buying its cells, at a cap or a backend that left them unanswered: the run's stop says which, and it is no verdict on the idea." },
 };
 
 // Mirror of domain/bench.py::BENCH_COLUMN_INFO, in display order.
@@ -7060,7 +7061,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [WALK_PLACE_LABELS, ["measured", "just_measured", "now", "next", "queued"]],
   [ACCOUNT_TAB_INFO, ["profile", "usage", "keys", "activity", "preferences", "storage", "about"]],
   [ARM_VERDICT_LABELS, ["retired", "invalid", "origin", "elected", "uncontested", "selected", "not_elected", "unmeasured", "awaiting"]],
-  [ARM_END_INFO, ["invalid", "skipped", "broken", "refused", "eliminated", "locked_in"]],
+  [ARM_END_INFO, ["invalid", "skipped", "broken", "refused", "eliminated", "locked_in", "halted"]],
   [BENCH_COLUMN_INFO, ["fitness", "composite"]],
   [COST_ABSENCE_WORDS, ["no_lift", "search_parts_unpriced", "zero_spend"]],
   [PASS_REFUSAL_INFO, ["inner", "no_manifest", "held_elsewhere", "campaign_not_active", "definition_unread", "connector_moved", "no_holdout", "in_flight", "selecting", "origin_unscored", "graded", "no_selection", "read_only"]],
