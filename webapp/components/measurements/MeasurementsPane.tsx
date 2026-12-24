@@ -178,8 +178,8 @@ export function MeasurementsPane({
 
   const open = (c: CellRow) => openView("samples", c.answer);
 
-  // The key the rows were ranked by, off the server's echo — never the pick, which moves first.
-  const scope: HardSamplesScope = preset.scope ?? view.scope;
+  // The scope and key the rows were read under, off the server's echo — never the pick, which moves first.
+  const scope: HardSamplesScope = body?.scope ?? preset.scope ?? view.scope;
   const ranked = bySample ? (body?.order ?? null) : null;
 
   // Every choice that moves the numbers below is named here, so none hides behind the ⋯ menu.
