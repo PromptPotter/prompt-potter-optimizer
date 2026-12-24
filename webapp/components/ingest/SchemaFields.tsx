@@ -8,8 +8,8 @@ export type Commit = (path: string[], value: unknown, writeOnly: boolean) => voi
 
 type Json = Record<string, unknown>;
 
-// The draft patch setting one stored field. A blank is sent as null, which drops the draft's own value:
-// a key left out would keep it.
+// The draft patch setting one stored field. A blank is sent as the field's served `blank`, else as null, which
+// drops the draft's own value: a key left out would keep it.
 export const patchAt = (path: string[], value: unknown): DraftPatch =>
   path.reduceRight<unknown>((inner, key) => ({ [key]: inner }), value) as DraftPatch;
 
@@ -29,7 +29,7 @@ const INVALID = Symbol("invalid");
 // A refused number stays INVALID, so the typed text stays on screen uncommitted.
 function parse(field: FieldSchema, text: string, required: boolean, scale: number): unknown {
   const s = text.trim();
-  if (s === "") return required ? INVALID : null;
+  if (s === "") return required ? INVALID : (field.blank ?? null);
   if (field.type === "integer" || field.type === "number") {
     const cap = parseCapIn(s, {
       integer: field.type === "integer",

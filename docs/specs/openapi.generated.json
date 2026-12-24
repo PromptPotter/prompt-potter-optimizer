@@ -13766,7 +13766,7 @@
                 "type": "null"
               }
             ],
-            "description": "Stop ``target_hit`` once the declared pick's level over the origin, on the origin's panel, reaches this at its paired interval's lower bound. ``None`` → no such stop. Refused on a root of a comparison, which stops only on its record's rule.",
+            "description": "Stop ``target_hit`` once the declared pick's level over the origin, on the origin's panel, reaches this at its paired interval's lower bound. A layer's ``unbounded`` states no such stop, over one a layer below declares. Refused on a root of a comparison, which stops only on its record's rule.",
             "title": "Halt At Fitness"
           },
           "lives": {
@@ -13937,10 +13937,14 @@
                 "type": "number"
               },
               {
+                "const": "unbounded",
+                "type": "string"
+              },
+              {
                 "type": "null"
               }
             ],
-            "description": "Stop ``target_hit`` once the declared pick's level over the origin, on the origin's panel, reaches this at its paired interval's lower bound. ``None`` → no such stop. Refused on a root of a comparison, which stops only on its record's rule.",
+            "description": "Stop ``target_hit`` once the declared pick's level over the origin, on the origin's panel, reaches this at its paired interval's lower bound. A layer's ``unbounded`` states no such stop, over one a layer below declares. Refused on a root of a comparison, which stops only on its record's rule.",
             "title": "Halt At Fitness"
           },
           "lives": {
@@ -14064,10 +14068,14 @@
                 "type": "number"
               },
               {
+                "const": "unbounded",
+                "type": "string"
+              },
+              {
                 "type": "null"
               }
             ],
-            "description": "Stop ``target_hit`` once the declared pick's level over the origin, on the origin's panel, reaches this at its paired interval's lower bound. ``None`` → no such stop. Refused on a root of a comparison, which stops only on its record's rule.",
+            "description": "Stop ``target_hit`` once the declared pick's level over the origin, on the origin's panel, reaches this at its paired interval's lower bound. A layer's ``unbounded`` states no such stop, over one a layer below declares. Refused on a root of a comparison, which stops only on its record's rule.",
             "title": "Halt At Fitness"
           },
           "nodes": {

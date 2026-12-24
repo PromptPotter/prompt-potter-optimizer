@@ -45,7 +45,7 @@ from promptpotter.domain.checkin_draft import (
 from promptpotter.domain.command_events import CommandRecord, draft_subject
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.draft_edit import EditDraftPatch
-from promptpotter.domain.layer_fold import Layer
+from promptpotter.domain.layer_fold import UNBOUNDED, Layer
 from promptpotter.domain.money_admit import declare_run_budget, launch_refusal
 from promptpotter.domain.money_text import budget_text
 from promptpotter.domain.origin_provenance import Provenance
@@ -363,12 +363,10 @@ def setup_schema(draft: DraftFile, config: CampaignConfig, *, launch: Budget) ->
     )
     rounds = declared.rounds
     over = "with no rounds cap" if rounds is None else f"over {'1 round' if rounds == 1 else f'up to {rounds} rounds'}"
-    halt = _field(
-        OptimizationConfig.model_json_schema(),
-        "halt_at_fitness",
-        "Halt at fitness",
-        "Stop once a candidate's fitness surely reaches this; blank never stops on fitness.",
-    )
+    said = "Stop once a candidate's fitness surely reaches this; blank never stops on fitness."
+    halt = _field(OptimizationConfig.model_json_schema(), "halt_at_fitness", "Halt at fitness", said)
+    # What its blank states, over a halt the dataset declares: a null would let that one show through.
+    halt["blank"] = UNBOUNDED
     data = {
         "slug": _field(patch, "slug", "Name"),
         "column_query": column("column.query", "Input column"),
