@@ -623,10 +623,6 @@ read is a row that names what it folds, asked at its address, and its answer say
 `p_unread_fields` 1 (`CouponGrant.granted_at`: a survivor keeps its shape); `git ls-files webapp/lib/derivations` 25 files ·
 keys: none · files: `views/`, `read_params.py`, `evidence/subjects.py`, `webapp/components/{candidates,ingest}` ·
 needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left to the operator).
-- **An inner row names its outer arm by its id** (r02b, 12-16): `domain/narration.py::on_enclosing_ray` words
-  `arm {by.individual_id}`, a 16-hex id a reader cannot place. Root: a surface words nothing; the row serves the arm
-  and the browser labels it. **Re-test:** `git grep -n "arm {by.individual_id}" -- promptpotter/domain/narration.py`
-  prints nothing.
 - **Hand words with no served table** (r24h, 12-17): `OpenedCell.tsx`'s `Input tokens`, `Output tokens`,
   `Provider cache`; `SpendBuckets.tsx`'s `By bucket`, `Line total`. Root: a surface words nothing; each heading is
   a served word, as `METERED_FIGURE_WORDS` is. Chain r24i. **Re-test:** `git grep -nE "Input tokens|Line total" --
@@ -702,9 +698,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
 - **Machine status and install spend word their jobs shapes by hand** (x21-printer, 12-03): the `machine-status`
   and `install-spend` renderers word `application/jobs/` shapes that carry no `Said` row, so no record printer can
   print them. Root: each jobs shape serves its `Said` rows. **Re-test:** both renderers lay out served `Said` only.
-- **The draft wire restates the draft** (x21-draft, 12-03): `DraftCampaignWire` repeats ten `DraftFile` fields.
-  Root: serve the held part as one nested object; `useIngestFlow` and the `ingest/` readers move with it.
-  **Re-test:** `git grep -c "draft\.\(slug\|headers\)" webapp/` 4 → 0.
 - **GEPA's minibatch gate is read on a composite no readout explains** (ep08 R20, 12-02): on
   `justlogic-d456-oss20b__7cfb2d` all three children tied their parent on hits over the 3-row minibatch and were cut
   on a sub-point composite gap (`0.699 ≤ parent's 0.717`, both 2/3), so the run kept no offspring. A tie fails

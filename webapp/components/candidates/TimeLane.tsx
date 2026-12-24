@@ -86,6 +86,7 @@ function StepReading({ lane, k }: { lane: TimeLaneModel; k: number }) {
   const own = step.cycle === lane.rootKey;
   const ran = index.byAddress.get(step.cycle);
   const node = candidateAt(index, step.candidate);
+  const host = candidateAt(index, step.host);
   const gap = fmtGap(step.gapBeforeS);
   const acts: [string, () => void, unknown][] = [
     [`Pick ${node?.label}`, () => node && pickNode(node, index.ranOn.get(node.address) ?? step.cycle), node],
@@ -98,6 +99,7 @@ function StepReading({ lane, k }: { lane: TimeLaneModel; k: number }) {
       <span className="time-lane-when">
         {new Date(step.ts).toLocaleString()}
         {step.cluster > 1 && ` · ${step.cluster} steps`}
+        {host && ` · for ${host.label}`}
         {!own && ` · in ${ran && "label" in ran ? ran.label : step.cycle}`}
         {gap && ` · after ${gap} silent`}
       </span>

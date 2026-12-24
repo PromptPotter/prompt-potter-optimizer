@@ -1689,6 +1689,9 @@ export interface StepFacts {
   /** The candidate its round and arm name on its own cycle, by address; null where
    * either is. */
   candidate: string | null;
+  /** The outer candidate whose pass asked the inner launch it is a step of, by
+   * address; null elsewhere. */
+  host: string | null;
 }
 
 /** A campaign listed, or read at its own address at any depth: its state and line
@@ -3373,28 +3376,13 @@ export interface DraftReopenResponse {
  * campaign. */
 export interface DraftCampaignWire {
   draft_id: string;
-  slug: string;
-  /** The upload's head, keyed by the RAW headers (`headers`). */
-  sample_preview: Record<string, string>[];
-  n_samples: number;
+  held: HeldDraft;
   /** What Start declares: the draft's partial config laid over its basis. */
   config: CampaignConfig;
   /** `GET /campaigns/{id}/pipeline`'s answer, off the draft. */
   pipeline: CampaignPipelineResponse;
-  /** The task; null until one is set. */
-  raw_task_description: string | null;
-  headers: string[];
-  /** The input header; null until one is set. */
-  column_query: string | null;
-  /** The target header; null until one is set. */
-  column_ground_truth: string | null;
-  /** By checklist field id; none mints until `confirmed`. */
-  field_provenance: Record<string, 'unset' | 'proposed' | 'confirmed'>;
-  /** Per active step, its origin prompt's fields. */
-  origin_prompts: Record<string, Record<string, string>>;
   /** A count: a library runs to tens of thousands. */
   answer_terms_size: number;
-  created_at: string;
   /** The chain this draft runs, in order. */
   active_steps: string[];
   /** The pipelines its connector declares; empty where it declares none. */
@@ -3410,6 +3398,27 @@ export interface DraftCampaignWire {
   recap: string;
   /** JSON Schema of the settings; a `writeOnly` subtree rides Start. */
   setup_schema: Record<string, unknown>;
+}
+
+/** What a draft holds that its wire serves as held; every other served field is a
+ * read of the draft. */
+export interface HeldDraft {
+  slug: string;
+  n_samples: number;
+  /** The upload's head, keyed by the RAW `headers`. */
+  sample_preview: Record<string, string>[];
+  /** The task; null until one is set. */
+  raw_task_description: string | null;
+  created_at: string;
+  headers: string[];
+  /** The input header; null until one is set. */
+  column_query: string | null;
+  /** The target header; null until one is set. */
+  column_ground_truth: string | null;
+  /** By checklist field id; none mints until `confirmed`. */
+  field_provenance: Record<string, 'unset' | 'proposed' | 'confirmed'>;
+  /** Per active step, its origin prompt's fields. */
+  origin_prompts: Record<string, Record<string, string>>;
 }
 
 export interface CampaignConfig {
@@ -5789,7 +5798,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "daf7f1f3e23b7e3a";
+export const SERVED_CONTRACT = "4f7580d30b0c28af";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

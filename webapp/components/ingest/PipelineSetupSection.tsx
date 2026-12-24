@@ -56,7 +56,7 @@ export function PipelineSetupSection({
                 data={{
                   active_steps: draft.active_steps,
                   resolved_params: overlay,
-                  prompts: draft.origin_prompts,
+                  prompts: draft.held.origin_prompts,
                 }}
                 title="Copy this origin as JSON"
               />
@@ -68,7 +68,7 @@ export function PipelineSetupSection({
               llmNode ? (
                 <NodeSurface
                   node={llmNode}
-                  point={searchPoint(draftPrompts(draft.origin_prompts), overlay)}
+                  point={searchPoint(draftPrompts(draft.held.origin_prompts), overlay)}
                   overlay={overlay}
                   mode="search-space"
                   modelCapabilities={pipeline.model_capabilities}

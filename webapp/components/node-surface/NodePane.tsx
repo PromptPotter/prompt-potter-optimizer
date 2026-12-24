@@ -76,7 +76,7 @@ function NodeDetail({ node: selected }: { node: SelectedNode }) {
   const authoring = useMemo<NodeAuthoring | undefined>(
     () =>
       draft && !isOptimizer
-        ? { overlay: served?.params ?? {}, prompts: draftPrompts(draft.origin_prompts) }
+        ? { overlay: served?.params ?? {}, prompts: draftPrompts(draft.held.origin_prompts) }
         : undefined,
     [draft, isOptimizer, served],
   );

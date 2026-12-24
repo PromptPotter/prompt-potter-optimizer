@@ -62,7 +62,7 @@ def _silence(epoch: float, heard: list[float]) -> float:
 
 def _step(key: str, path: CyclePath, row: RayRow, gap_before_s: float) -> HierarchyStep:
     subject = Subject.of(path)
-    rnd, arm = row.row.round, row.row.arm
+    rnd, arm, host = row.row.round, row.row.arm, row.host
     return HierarchyStep(
         address=subject._replace(at=row.offset).address,
         parent=key,
@@ -74,6 +74,9 @@ def _step(key: str, path: CyclePath, row: RayRow, gap_before_s: float) -> Hierar
             round=rnd,
             arm=arm,
             candidate=None if rnd is None or arm is None else subject._replace(round=rnd, candidate_id=arm).address,
+            host=None
+            if host is None
+            else Subject.of(path[:-1])._replace(round=host.round, candidate_id=host.arm).address,
         ),
     )
 

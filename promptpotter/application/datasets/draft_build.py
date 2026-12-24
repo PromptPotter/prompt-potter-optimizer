@@ -23,7 +23,7 @@ from promptpotter.application.pipeline_responses import CampaignPipelineResponse
 from promptpotter.application.preflight import route_refusal
 from promptpotter.application.read_workers import off_loop
 from promptpotter.domain.campaign_config import CampaignConfig, OptimizationConfig
-from promptpotter.domain.checkin_draft import DraftFile, OriginResolution, SetupStep, UploadBasis
+from promptpotter.domain.checkin_draft import DraftFile, HeldDraft, OriginResolution, SetupStep, UploadBasis
 from promptpotter.domain.command_events import CommandRecord, draft_subject
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.draft_edit import EditDraftPatch
@@ -60,19 +60,10 @@ class DraftCampaignWire(StrictModel):
     """A check-in's draft as every check-in route answers it; Start mints its campaign."""
 
     draft_id: str
-    slug: str
-    sample_preview: list[dict[str, str]] = Field(description="The upload's head, keyed by the RAW headers (`headers`).")
-    n_samples: int
+    held: HeldDraft
     config: CampaignConfig = Field(description="What Start declares: the draft's partial config laid over its basis.")
     pipeline: CampaignPipelineResponse = Field(description="`GET /campaigns/{id}/pipeline`'s answer, off the draft.")
-    raw_task_description: str | None = Field(description="The task; null until one is set.")
-    headers: list[str]
-    column_query: str | None = Field(description="The input header; null until one is set.")
-    column_ground_truth: str | None = Field(description="The target header; null until one is set.")
-    field_provenance: dict[str, Provenance] = Field(description="By checklist field id; none mints until `confirmed`.")
-    origin_prompts: dict[str, dict[str, str]] = Field(description="Per active step, its origin prompt's fields.")
     answer_terms_size: int = Field(description="A count: a library runs to tens of thousands.")
-    created_at: str
     active_steps: list[str] = Field(description="The chain this draft runs, in order.")
     modes: list[PipelineMode] = Field(description="The pipelines its connector declares; empty where it declares none.")
     mode: str | None = Field(description="The mode whose steps are `active_steps`; null where none matches.")
@@ -143,10 +134,6 @@ def _reopened(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draft
         turn_refusal=None if refused is None else Refusal.of(refused),
         start=None if stage is None else HeldStart(stage=stage, command_id=filed[-1]),
     )
-
-
-# What the draft holds that its wire serves as held: every other field is a read of it.
-_SERVED_AS_HELD = set(DraftCampaignWire.model_fields) & set(DraftFile.model_fields) - {"config"}
 
 
 def checkin_provider(stores: Stores) -> str:
@@ -221,8 +208,8 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
     wallet, sends = account_wallet(stores), draft_sends(stores, draft)
     roles = {n.name: n.role for n in pipeline.chain.running_nodes if n.role is not None}
     return DraftCampaignWire(
-        **draft.model_dump(include=_SERVED_AS_HELD),
         draft_id=draft.draft_id,
+        held=draft,
         config=config,
         pipeline=resolve_pipeline_for_draft(stores, draft, pipeline),
         answer_terms_size=len(draft.answer_terms),
