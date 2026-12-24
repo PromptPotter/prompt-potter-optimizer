@@ -429,7 +429,8 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 metavar=ROOT_GRAMMAR,
                 help="Repeatable, one per root: its name in its campaign, the campaign or candidate it starts from "
                 "(the dataset's or the check-in's origin where none is named), and what it lays over that — `--root "
-                "b:from=ADDRESS`, `--root capo:config_overrides.optimizer=capo`. One root from another with nothing "
+                "b:from=ADDRESS`, `--root capo:config_overrides.optimizer=capo`; a text holding `,name=` goes in double quotes, as a "
+                "JSON string. One root from another with nothing "
                 "laid is that root again on its next draw; two or more are one comparison, admitted together or not at "
                 "all, each run in its own process on the budget below, and read by `evidence`.",
             ),

@@ -33,11 +33,15 @@ def _words(member: object) -> tuple[object, ...]:
 
 def _laid(into: object, annotation: object, rest: list[str], raw: str, path: str) -> Any:
     """*raw* laid at *rest* under a field typed *annotation*: a model by its fields, a mapping by
-    any key, ``Any`` as it comes; at the leaf text, or a closed set naming the word, keeps it."""
+    any key, ``Any`` as it comes; at the leaf text keeps *raw*, or what it holds where it is one JSON string whole
+    (`spelled`), and a closed set naming the word keeps it."""
     split = get_origin(annotation) in (Union, UnionType)
     members = [m for m in get_args(annotation) if m is not type(None)] if split else [annotation]
     if not rest:
         words = [w for m in members for w in _words(m)]
+        if str in members and raw.startswith('"'):
+            with contextlib.suppress(ValueError):
+                return json.loads(raw)
         try:
             return raw if raw in words else wire_value(raw, text=str in members)
         except ValueError as exc:
@@ -127,4 +131,8 @@ def path_sets(laid: Mapping[str, Any], under: str = "") -> list[str]:
 
 
 def spelled(value: object) -> str:
-    return value if isinstance(value, str) else json.dumps(value)
+    """A text as it stands, or as the JSON string it is where it would read as another: it holds a next knob, opens as
+    a JSON value or carries outer space."""
+    if not isinstance(value, str) or value != value.strip() or value.startswith(("[", "{", '"')):
+        return json.dumps(value)
+    return json.dumps(value) if _NEXT_KNOB.search(value) else value
