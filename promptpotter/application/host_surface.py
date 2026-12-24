@@ -432,7 +432,8 @@ class ShowRun(FrozenModel, HostRequest[ShownRun]):
 
 
 class ReadAddress(FrozenModel, HostRequest[ReadEnvelope]):
-    """The drawn page's own read: the answer at an address, or a null body where the validator held still stands."""
+    """The drawn page's own read, for a reader who files nothing: the answer at an address, or a null body where the
+    validator held still stands."""
 
     address: str = Field(min_length=1, description="A read's route under the API, its query included.")
     held: str | None = Field(default=None, description="The validator of the answer the page holds.")
@@ -446,7 +447,7 @@ class ReadAddress(FrozenModel, HostRequest[ReadEnvelope]):
         writes = isinstance(read, CommandParams) and read.command_id in CommandKind
         if writes or not read.host or read.frame is not None or read.framing == "file":
             raise ForbiddenError(_ONLY_READS)
-        return await read.enveloped(session.caller, self.held)
+        return await read.enveloped(session.caller.reading(), self.held)
 
 
 # What a press in the page meets, and a read no host is answered.
