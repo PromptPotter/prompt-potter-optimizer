@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { Button, Loading, ReadState, Said, type PlotLane } from "@/components/ui";
 import { fmtGap } from "@/lib/format";
 import { navigate, setViewKeys, useAt, usePick, useViewed } from "@/lib/state/workspace";
-import { useTimeRay } from "@/lib/state/poll";
+import { useTimeRay } from "@/lib/state/dashboard";
 import { useSelectNode } from "@/lib/hooks/useSelectNode";
 import { useViewedLineage } from "@/lib/state/lineage";
 import { candidateAt, placeSteps, raySteps, type LaneBar, type PlotAxis } from "@/lib/derivations";

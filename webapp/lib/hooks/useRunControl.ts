@@ -4,7 +4,7 @@ import { useCommand, type CommandFailure } from "@/lib/hooks/useCommand";
 import { useLaunch } from "@/lib/hooks/useLaunch";
 import { REFUSED_WITH_WORDS, type RunAdmission } from "@/lib/api/types";
 import { phaseWalks, refusalText, stopNote } from "@/lib/derivations";
-import { useViewedDashboard } from "@/lib/state/poll";
+import { useViewedDashboard } from "@/lib/state/dashboard";
 import { useViewed } from "@/lib/state/workspace";
 
 interface RunControl {

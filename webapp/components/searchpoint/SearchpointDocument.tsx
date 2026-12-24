@@ -17,7 +17,7 @@ import { useRound } from "@/lib/hooks/useRound";
 import { useSearchpointCopy } from "@/lib/hooks/useSearchpointCopy";
 import type { ReadResult } from "@/lib/read-cache";
 import { useCycleAt } from "@/lib/state/lineage";
-import { useViewedDashboard } from "@/lib/state/poll";
+import { useViewedDashboard } from "@/lib/state/dashboard";
 import { useViewed } from "@/lib/state/workspace";
 import { Button, CopyButton, Empty, EstimateText, FailureLine, ReadState, Said, Term } from "@/components/ui";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";

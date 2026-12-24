@@ -65,7 +65,7 @@ export function connectionSaid(failure: ReadFailure | null, of: FailureOf): Said
   };
 }
 
-interface DashboardPoll {
+interface CycleDashboard {
   read: ReadResult<ServedDashboard>;
   // The read's body, or the unit's last one while a moved moment loads; null once the unit is gone.
   dash: ServedDashboard | null;
@@ -74,7 +74,7 @@ interface DashboardPoll {
 
 // A cycle's dashboard: every caller naming one unit and moment shares one read, re-asked when the
 // feed says its store moved.
-export function useDashboard(address: string | null): DashboardPoll {
+export function useDashboard(address: string | null): CycleDashboard {
   const keys = useKeys();
   const viewed = useViewed();
   const at = useMomentAt(address);
@@ -91,7 +91,7 @@ export function useDashboard(address: string | null): DashboardPoll {
   return useMemo(() => ({ read, dash, isLive }), [read, dash, isLive]);
 }
 
-export function useViewedDashboard(): DashboardPoll {
+export function useViewedDashboard(): CycleDashboard {
   return useDashboard(useViewed()?.address ?? null);
 }
 
