@@ -260,24 +260,20 @@ class _BenchRead:
             individual, schema, self.prompt_delivery(individual), max_lines=connector.prompt_body_max_lines
         )
 
-    def _refused_overlay(
-        self, individual: OptSearchPoint, config: dict[str, dict[str, Any]], convicted: Sequence[ValidationFailure]
-    ) -> list[ValidationFailure]:
-        """Each key of *config* its backend refuses before a cell (`Connector.overlay_refusals`), in its words, judged
-        as *individual*'s author's (a proposer's, or an operator's arm): a key set off its declared shape; an axis
-        already *convicted* is not judged twice."""
+    def _arm_refusals(self, individual: OptSearchPoint) -> list[ValidationFailure]:
+        """What its backend refuses of *individual* whole, before a cell (`Connector.arm_refusals`), in its words,
+        judged as its author's (a proposer's, or an operator's arm): on the loci it wrote, where any is refused."""
         client = self._cycle.session.backend_client
-        held = {vf.axis for vf in convicted}
-        asked = {
-            n: kept for n, keys in config.items() if (kept := {k: v for k, v in keys.items() if f"{n}.{k}" not in held})
-        }
-        if (judge := client.connector.overlay_refusals) is None or not asked:
+        if (judge := client.connector.arm_refusals) is None:
             return []
-        refused = judge(self._cycle.session.store, client.workload.experiment, asked, individual.lineage.author)
-        return [
+        sent = self._cycle.points.job(individual).pipeline_params
+        refused = judge(self._cycle.session.store, client.workload.experiment, sent, individual.lineage.author)
+        said = [
             ValidationFailure(axis=f"{node}.{key}", value=why[:300], reason=ValidationReason.TYPE_MISMATCH)
             for (node, key), why in refused.items()
         ]
+        wrote = {locus for variation in individual.lineage.variations for locus in variation.loci}
+        return [vf for vf in said if vf.axis in wrote] or said
 
 
 class BenchLineage(_BenchRead, Lineage):
@@ -611,7 +607,8 @@ class BenchChildren(_BenchRead, Children):
             *admission_failures(individual, config, schema, carried=carried, home=self._cycle.session.store.root.home),
             *self._body_failures(individual, schema),
         ]
-        admitted += self._refused_overlay(individual, config, [*failures, *admitted])
+        convicted = {vf.axis for vf in (*failures, *admitted)}
+        admitted += [vf for vf in self._arm_refusals(individual) if vf.axis not in convicted]
         bounded = length_failures(individual, parents[0], self._round.optimizer.length_budget)
         return Proposal(
             individual=individual,
@@ -661,7 +658,6 @@ class BenchChildren(_BenchRead, Children):
                 config, schema, running=individual.pipeline_params, home=self._cycle.session.store.root.home
             ),
         ]
-        failures += self._refused_overlay(individual, config, failures)
         if individual.prompts != proposal.individual.prompts:
             # The verdicts its prompts were read for are replaced, never stacked.
             body = self._body_failures(proposal.individual, schema)
@@ -676,6 +672,11 @@ class BenchChildren(_BenchRead, Children):
                 stale = length_failures(proposal.individual, main, budget)
                 fresh = length_failures(individual, main, budget)
                 failures = [*(f for f in failures if f not in stale), *fresh]
+        # Its backend judged it whole, so an edit replaces that verdict too.
+        refused = self._arm_refusals(proposal.individual)
+        failures = [f for f in failures if f not in refused]
+        convicted = {vf.axis for vf in failures}
+        failures += [vf for vf in self._arm_refusals(individual) if vf.axis not in convicted]
         held = proposal.overlay
         merged = {n: {**held.get(n, {}), **config.get(n, {})} for n in (*held, *config)}
         return proposal.model_copy(

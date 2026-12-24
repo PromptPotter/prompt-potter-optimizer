@@ -157,18 +157,21 @@ def _spawn_of(workload: InProcessWorkload) -> InnerSpawnContext:
     return ctx
 
 
-def _refuse_arm(cells: InnerCells, seat: Seat, arm: OuterArm, root: Root, search: int) -> None:
-    """THE door an arm is laid on *seat* at, by its mint (`_overlay_refusals`) and by each cell (`_resolve_inner_cell`):
+def _seat_campaign(cells: InnerCells, seat: Seat, arm: OuterArm | None, root: Root, search: int) -> str:
+    """The campaign *arm* runs on *seat*, asked by its mint (`_arm_refusals`) and by each cell (`_resolve_inner_cell`):
     each edit a lever its row declares, on its menu, and the whole a selection its optimizer takes, drawing within the
-    seat's *search* rows; a refusal its author's."""
+    seat's *search* rows; a refusal its author's, the seat's own campaign's the operator's."""
     own = cells.held(seat).campaign
-    laid = {node: edit["config"] for node, edit in arm.edit["optimization"]["nodes"].items()}
-    select_optimizer(own.optimization, root).refuse_off_lever(laid, author=arm.author)
-    armed = own.overlaid(Layer("outer_arm", arm.edit))
-    selected = select_optimizer(armed.optimization, root, author=arm.author)
-    if (over := overrun_split(armed, selected, search)) is not None:
-        said = f"the arm on {cells.dataset(seat)!r} {over}"
-        raise REFUSED_BY[arm.author](said, code="optimizer_overlay", details={"refused": said})
+    inner = select_optimizer(own.optimization, root)
+    if arm is not None:
+        laid = {node: edit["config"] for node, edit in arm.edit["optimization"]["nodes"].items()}
+        inner.refuse_off_lever(laid, author=arm.author)
+        armed = own.overlaid(Layer("outer_arm", arm.edit))
+        selected = select_optimizer(armed.optimization, root, author=arm.author)
+        if (over := overrun_split(armed, selected, search)) is not None:
+            said = f"the arm on {cells.dataset(seat)!r} {over}"
+            raise REFUSED_BY[arm.author](said, code="optimizer_overlay", details={"refused": said})
+    return inner_campaign_id(cells.dataset(seat), seat, arm, inner)
 
 
 def _resolve_inner_cell(workload: InProcessWorkload, sample: Sample, payload: dict[str, Any]) -> _InnerCell:
@@ -183,19 +186,15 @@ def _resolve_inner_cell(workload: InProcessWorkload, sample: Sample, payload: di
         raise RuntimeError(f"promptpotter connector: seat {seat.id!r} is asked outside a cell's send")
     arm = arm_edit(cells.own(seat, payload.get("optimizer_prompt_overrides") or {}), host.arm.author)
     dataset = cells.dataset(seat)
-    # The seat's own campaign, unarmed: its refusal is the operator's.
-    inner = select_optimizer(cells.held(seat).campaign.optimization, ctx.stores.root)
     control = run_control()
     if not (around := control.around_spawn):
         raise RuntimeError("promptpotter connector: no armed run's cycle asks this cell")
     tree = inner_tree(ctx.stores, around[-1].path[-1:])
     make_workspace(tree.base_dir)
     try:
-        if arm is not None:
-            _refuse_arm(cells, seat, arm, ctx.stores.root, ctx.search_rows[seat.id])
-        campaign_id = inner_campaign_id(dataset, seat, arm, inner)
+        campaign_id = _seat_campaign(cells, seat, arm, ctx.stores.root, ctx.search_rows[seat.id])
     except OptimizerOutputError as refused:
-        # Charged to the arm before anything is sent, every key it laid named: the mint judges no prompt edit.
+        # Its mint asked the same: only a banked arm meets this, resumed once its seat's manifest moved under it.
         assert arm is not None, "an unarmed seat's refusal is the operator's"
         laid = [f"{n}.{key}" for n, edit in arm.edit["optimization"]["nodes"].items() for key in edit["config"]]
         outcome = SendOutcome(
@@ -424,19 +423,20 @@ def _identity_config(
     return {cells.chain[0]: {INNER_ORIGIN_KEY: cells.estimator}}
 
 
-def promptpotter_wire_adapter(sample: Sample, pipeline_params: PipelineParams) -> dict[str, Any]:
-    payload: dict[str, Any] = {"query": sample.query}
-    # Each inner node's prompt arrives as its field map (`NodePromptInfo.field_wise`), laid flat.
-    optimizer_prompt_overrides = {}
+def _laid_overrides(pipeline_params: PipelineParams) -> Overrides:
+    """Each inner node's prompt arrives as its field map (`NodePromptInfo.field_wise`), laid flat beside its config."""
+    overrides: Overrides = {}
     for node, cfg in pipeline_params.laid_nodes.items():
         prompt, config = split_rendered_prompt(cfg)
         assert prompt is None or isinstance(prompt, dict), "the recursion serves field-wise nodes"
         if laid := {**config, **(prompt or {})}:
-            optimizer_prompt_overrides[node] = laid
-    if optimizer_prompt_overrides:
-        payload["optimizer_prompt_overrides"] = optimizer_prompt_overrides
+            overrides[node] = laid
+    return overrides
 
-    return payload
+
+def promptpotter_wire_adapter(sample: Sample, pipeline_params: PipelineParams) -> dict[str, Any]:
+    laid = _laid_overrides(pipeline_params)
+    return {"query": sample.query} | ({"optimizer_prompt_overrides": laid} if laid else {})
 
 
 def _ran_where(
@@ -462,12 +462,11 @@ def _cell_transcript(workload: InProcessWorkload, buyer: CycleHop | None, pipeli
     return inner_transcript(ran, inner, floored=bool(scored.floored))
 
 
-def _overlay_refusals(
-    stores: Stores, experiment: ResolvedInnerPanel | None, config: Overrides, author: InputAuthor
+def _arm_refusals(
+    stores: Stores, experiment: ResolvedInnerPanel | None, params: PipelineParams, author: InputAuthor
 ) -> dict[tuple[str, str], str]:
-    """What each seat dataset's selection refuses of *config* as one of its seats lays it (`InnerCells.own`), judged as
-    *author*'s, sending nothing: each key alone, then the whole, whose refusal no single key explained is every
-    laid key's."""
+    """What each seat dataset refuses of the arm *params* sends it, asked as its cell asks (`_seat_campaign`), judged
+    as *author*'s, sending nothing: the whole's refusal is each key's refused alone, else every laid key's."""
     cells = _inner_cells(stores, experiment)
     assert experiment is not None
     search = experiment.search_rows
@@ -476,21 +475,18 @@ def _overlay_refusals(
 
     def refusal(seat: Seat, edit: Overrides) -> str | None:
         try:
-            if (arm := arm_edit(edit, author)) is not None:
-                _refuse_arm(cells, seat, arm, stores.root, search[seat.id])
+            _seat_campaign(cells, seat, arm_edit(edit, author), stores.root, search[seat.id])
         except REFUSED_BY[author] as breach:
             return str(breach)
         return None
 
     for seat in seats.values():
-        for node, keys in config.items():
-            for key, value in keys.items():
-                if (own := cells.own(seat, {node: {key: value}})) and (why := refusal(seat, own)) is not None:
-                    refused[node, key] = why
-        whole = cells.own(seat, config)
+        whole = cells.own(seat, _laid_overrides(params))
+        if not whole or (why := refusal(seat, whole)) is None:
+            continue
         laid = [(n, k) for n, keys in whole.items() for k in keys]
-        if laid and not refused.keys() & set(laid) and (why := refusal(seat, whole)) is not None:
-            refused |= dict.fromkeys(laid, why)
+        alone = {(n, k): said for n, k in laid if (said := refusal(seat, {n: {k: whole[n][k]}})) is not None}
+        refused |= alone or dict.fromkeys(laid, why)
     return refused
 
 
@@ -520,6 +516,6 @@ CONNECTOR = Connector(
     # The outer's graph IS the inner optimizer's, so it is served here, never copied into a file.
     pipeline_declaration=lambda stores, experiment: _inner_cells(stores, experiment).pipeline(),
     identity_config=_identity_config,
-    overlay_refusals=_overlay_refusals,
+    arm_refusals=_arm_refusals,
     self_optimization=True,
 )
