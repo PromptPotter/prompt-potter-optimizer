@@ -17,7 +17,7 @@ stands. That derivation is the feature engineering the operator would otherwise 
 ## The picture: two campaigns, one handing its winner to the other
 
 1. **Induce the judge.** The rated examples are an ordinary labelled dataset. "Would this person rate this item high?"
-   is a classification campaign PromptPotter already runs: `label_match`, or `fields_match` for several criteria. Its
+   is a classification campaign PromptPotter already runs: `label_match`, or the share of right fields (`matchers.py::FIELD_SHARE`) for several criteria. Its
    winning prompt is the judge. Its agreement on held-out rows is the judge's own measured accuracy, stated beside every
    grade it gives.
 2. **Optimize the generator against it.** A generation campaign whose bank carries no truth
@@ -35,7 +35,7 @@ declares its contract and refuses a gold outside it") gives every matcher:
 - the reply form it asks;
 - the grader it ports: here, the campaign that induced it, with its held-out accuracy.
 
-Under that contract the check-in picks it as it picks `fields_match` for an object gold.
+Under that contract the check-in picks it as it picks `matchers.py::FIELD_SHARE` for an object gold.
 
 ## Risks the design owes an answer to
 
