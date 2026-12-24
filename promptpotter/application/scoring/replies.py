@@ -95,7 +95,7 @@ async def ask_amount(one: GraderAsk) -> MeterAmount:
         one.key, node=one.part, kind="judge", provider=one.provider, model=request.model
     )
     if kept is not None:
-        return NOTHING_METERED.plus(*(replay.amount for replay in kept))
+        return NOTHING_METERED.plus(*(spend.amount for spend in kept))
     if (spec := openai_compat_spec(one.provider)) is None:
         return MeterAmount()
     bound = await request_bound(store.root.home, spec, one.provider, request)

@@ -116,7 +116,7 @@ def replay_price(
     )
 
 
-class Replay(NamedTuple):
+class RecordedSpend(NamedTuple):
     """What one banked answer, a reply or a row's step, recorded of its sends: what replaying it meters, and what
     sending it again is expected to cost."""
 
@@ -133,7 +133,7 @@ class Replay(NamedTuple):
         return MeterAmount(usd=usd, tokens=self.usage.total)
 
 
-def emit_replay_usage(one: Replay, *, duration_s: float) -> None:
+def emit_replay_usage(one: RecordedSpend, *, duration_s: float) -> None:
     """On the ledger its run bound, naming its price and, where that is unread, the bound it meters at, which its
     run's book files (`ReplayMetered`); a replay no book admits meters no ceiling and reads unpriced."""
     ledger = bound_ledger("a replay")

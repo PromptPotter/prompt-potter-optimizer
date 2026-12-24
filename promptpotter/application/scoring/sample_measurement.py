@@ -49,7 +49,7 @@ from promptpotter.infrastructure.llm.spend_book import (
     require_spend_book,
 )
 from promptpotter.infrastructure.llm.telemetry import (
-    Replay,
+    RecordedSpend,
     call_price,
     campaign_priced,
     claim_campaign_price,
@@ -187,7 +187,7 @@ def _step_parts(step_tokens: Mapping[str, StepUsage], step_timings: Mapping[str,
     ]
 
 
-def recorded_steps(pipeline: PipelineData, figures: NodeFigures | None) -> list[Replay]:
+def recorded_steps(pipeline: PipelineData, figures: NodeFigures | None) -> list[RecordedSpend]:
     """What the row RECORDED of its sends: its reported cost, else the rate stamped when measured; a step the row says
     closed unread stands at no price (unread), whatever it counts, bounded by its node's figure once per send of the
     cell (none where the count is unknown)."""
@@ -209,7 +209,7 @@ def recorded_steps(pipeline: PipelineData, figures: NodeFigures | None) -> list[
         )
         figure = None if figures is None else figures.by_node.get(node_name)
         bound = None if figure is None or price.read != "unread" else pipeline.replay_bound(figure.budget)
-        steps.append(Replay(node_name, usage.tokens, price, usage.served_by, bound))
+        steps.append(RecordedSpend(node_name, usage.tokens, price, usage.served_by, bound))
     return steps
 
 

@@ -17,7 +17,7 @@ from promptpotter.infrastructure.llm.base import ChatRequest, LLMResponse
 from promptpotter.infrastructure.llm.json_parse import try_parse_json
 from promptpotter.infrastructure.llm.spend_book import Booked, refuse_unbounded_replay
 from promptpotter.infrastructure.llm.telemetry import (
-    Replay,
+    RecordedSpend,
     call_priced,
     claim_call_price,
     emit_replay_usage,
@@ -93,7 +93,9 @@ def _read(request: ChatRequest, response: LLMResponse) -> tuple[BaseModel | None
     return landed, filed
 
 
-def _replays(banked: LLMResponse, *, node: str, kind: TokenUsageKind, provider: str, model: str) -> list[Replay]:
+def _recorded(
+    banked: LLMResponse, *, node: str, kind: TokenUsageKind, provider: str, model: str
+) -> list[RecordedSpend]:
     """Its read sends at the price they were read at, its unread ones on one line more at the bounds they were sent
     under; where no read price stands, one unread line at every send's. None where it reported no count."""
     if (usage := banked.usage) is None:
@@ -101,7 +103,7 @@ def _replays(banked: LLMResponse, *, node: str, kind: TokenUsageKind, provider: 
     read = Booked(tuple(send for send in banked.sends if not send.closed_unread))
     unread = Booked(tuple(send for send in banked.sends if send.closed_unread))
 
-    def replay(usage: TokenAccount, sends: Booked, *, unread: bool, within: Booked) -> Replay:
+    def line(usage: TokenAccount, sends: Booked, *, unread: bool, within: Booked) -> RecordedSpend:
         price = replay_price(
             kind,
             usage,
@@ -112,12 +114,12 @@ def _replays(banked: LLMResponse, *, node: str, kind: TokenUsageKind, provider: 
             cost_usd=sends.usd,
             recorded=None,
         )
-        return Replay(node, usage, price, banked.served_by, within.bound if price.read == "unread" else None)
+        return RecordedSpend(node, usage, price, banked.served_by, within.bound if price.read == "unread" else None)
 
-    replays = [replay(usage, read, unread=not read.sends, within=Booked(banked.sends))]
-    if unread.sends and replays[0].price.read != "unread":
-        replays.append(replay(TokenAccount(), unread, unread=True, within=unread))
-    return replays
+    lines = [line(usage, read, unread=not read.sends, within=Booked(banked.sends))]
+    if unread.sends and lines[0].price.read != "unread":
+        lines.append(line(TokenAccount(), unread, unread=True, within=unread))
+    return lines
 
 
 class LLMReuseCache:
@@ -158,7 +160,7 @@ class LLMReuseCache:
         once per campaign, so incurred cost stays invariant to cache history; a fresh reply is kept once
         its kind accepts it, unless empty, or a transient failure replays tenant-wide. A send that raises,
         or a reply its kind refuses (`OptimizerPromptParseError`), keeps nothing; the send metered itself.
-        A replay meters what the reply recorded (`_replays`); a bound a dollar ceiling cannot count is refused
+        A replay meters what the reply recorded (`_recorded`); a bound a dollar ceiling cannot count is refused
         before the claim."""
         key = hash_call(request, provider=provider)
         started = time.monotonic()
@@ -186,7 +188,7 @@ class LLMReuseCache:
         duration_s = round(time.monotonic() - started, 2)
         # A reply that reported no count replays none, as its send filed none.
         if banked.usage is not None and not call_priced(key):
-            replays = _replays(banked, node=node, kind=kind, provider=provider, model=request.model)
+            replays = _recorded(banked, node=node, kind=kind, provider=provider, model=request.model)
             for one in replays:
                 if one.price.read == "unread":
                     refuse_unbounded_replay(
@@ -210,11 +212,13 @@ class LLMReuseCache:
         except OSError, ValueError:
             return None
 
-    def recorded(self, key: str, *, node: str, kind: TokenUsageKind, provider: str, model: str) -> list[Replay] | None:
+    def recorded(
+        self, key: str, *, node: str, kind: TokenUsageKind, provider: str, model: str
+    ) -> list[RecordedSpend] | None:
         """What the banked reply under *key* recorded of its sends, metering nothing; ``None`` where none is banked."""
         if (banked := self._banked(key)) is None:
             return None
-        return _replays(banked, node=node, kind=kind, provider=provider, model=model)
+        return _recorded(banked, node=node, kind=kind, provider=provider, model=model)
 
     def signature(self) -> tuple[int, int]:
         """The store as it stands: its entry count and its directory's ``st_mtime_ns``, which a landed reply moves."""
