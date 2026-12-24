@@ -242,18 +242,22 @@ plus the backend when `BACKEND_DIR` is set. Re-runnable. Worth knowing:
   Last, with the API and the admin bot stopped, the script copies the data root aside where the landing changes
   it, then `land-data` plans again and writes (exit 3: nothing written, the old services start again, exit 1).
   Nothing rolls a landing back but that copy.
-- **A copy is taken when a landing changes the root, belongs to one release, and stands until the next healthy
-  one.** It is `$DATA_DIR.before-update.landing-<release>` until the release that landed is healthy, then
-  `$DATA_DIR.before-update-<release>`, and only then does the copy before it go; `<release>` is the one that
-  wrote it, kept under `releases/` beside it. It is as large as the root unless the filesystem shares the blocks:
-  without that room the deploy refuses before it stops anything, naming the older copy you may remove. Both hold
-  every account's data: remove one by hand sooner once you will not go back.
-- **The way back is that copy and its release, both or neither.** After a red health line, or a `land-data` that
+- **Every landing that changes the root takes its own copy**, `$DATA_DIR.before-update-<release>`, named for the
+  release the root belonged to: the one that landed it, or came up healthy on it since. A release is healthy once
+  every health line is green, or once it still answers as the next deploy stops it: a refused provider key keeps the
+  exit code red and holds no copy. An older copy goes once a release is healthy and the newer copy's own release had
+  been healthy, so two or three can stand. Each is as large as the root unless the filesystem shares the blocks:
+  without that room the deploy refuses before it stops anything. Each holds every account's data: remove one by hand
+  sooner once you will not go back.
+- **The way back is a copy and its release, both or neither.** After a red health line, or a `land-data` that
   crashed (services stopped, exit 3), and at every refusal while the services are stopped, the script prints the one
-  command: it stops the services, moves what landed aside and what the copy holds into the root (a mount point
-  too), switches `current` back and starts. What was written since the landing is lost to it, so no run may be in
-  flight. Where no landing changed the root it is the switch of `current` alone, and loses nothing. The venv a
-  pre-release box ran from is never deleted by a script: remove it by hand after a healthy deploy.
+  command: it stops the services, switches `current` back, moves what landed aside and what the copy holds into the
+  root (a mount point too), and starts. What was written since the landing is lost to it, so no run may be in
+  flight. Where the root's own release leads back it is the switch of `current` alone, and loses nothing. A deploy
+  that finds another one holding the lock prints none: that one stopped the services.
+- **A release under `releases/` is deleted by a deploy that goes on to stop the services, and never while a job holds
+  spend**: a run reads its release's files to its last round. What stays is `current`'s, the root's owner and each
+  copy's. The venv a pre-release box ran from is never deleted by a script: remove it by hand after a healthy deploy.
 - **It restarts the admin bot but never rewrites its unit.** A change to that unit — its data root,
   its env file — needs `./install-admin-bot.sh`.
 - **The closing health line polls for up to 30s** (`health.sh::wait_healthy`) rather than probing
