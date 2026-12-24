@@ -99,11 +99,7 @@ def task_description(ctx: NodeContext, node: PipelineNode) -> str:
     parts = [v for v in ctx.read(Target).framing.to_dict().values() if v]
     if form := ctx.read(Lineage).origin.reply_asked(node):
         parts.append(form)
-    if not parts:
-        raise ValueError(
-            f"{ctx.node} fills its template with the task description, and this "
-            "campaign declares no framing (task_context) and its origin no reply form"
-        )
+    assert parts, "a start that says no task is refused (`mint.py::refuse_untasked`)"
     return "\n".join(parts)
 
 
