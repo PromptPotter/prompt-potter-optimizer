@@ -79,9 +79,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Potter's `earlier_runs` is now `transcript_rounds`, a count of rounds** (`0` as shipped, `unbounded` for all), and `transcript_chars: unbounded` shows a failing row whole.
 - **A dataset with a fixed set of labels asks for a label**; its prompts no longer show the example of a text span.
 - **In a self-optimization run, each seat is now graded as its own dataset is.** A panel that names an `evaluator` or `graded_parts` for its seats is refused, naming the line.
+- **Potter races its candidates in step**: every one answers the same samples before any is cut, the prompt they must beat races beside them, and one is dropped below a 2% chance of being the best (was 5%). On banked rounds the best candidate was wrongly cut about a tenth as often for the same number of samples. The earlier order stays available as `pobb`'s `shape: per_round`, `dispatch: rolling`, and `epsilon`.
+- **Earlier CAPO, GEPA and Potter results in a self-optimization panel are measured again**, because the race's code changed.
+- **Runs scoring many samples at once spend less time on bookkeeping between answers.**
 
 ### Fixed
 
+- **A candidate CAPO's Potter-race variant (`capo-pobb`) stopped early no longer leads a round**: it was ranked on its few samples beside candidates that answered them all.
 - **A candidate stopped early no longer leads a round**: potter neither crowns it nor moves on to it, so a lift read on a few samples never beats a sibling's on the whole draw. A fork is refused where only such candidates remain, and says so.
 - **The optimizer's prompt now shows every field it may edit**, an empty one included.
 - **A rewound or forked potter campaign tests on samples its line has not read yet**, the replaced rounds' included, while the dataset has any.
