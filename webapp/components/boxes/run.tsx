@@ -79,7 +79,8 @@ function Drawn({ dash }: { dash: ServedDashboard }) {
   const [pressed, setPressed] = useState<string | null>(null);
   const groups = barsOf(dash);
   const live = dash.live ? dash.line.filter((a) => a.in_flight) : [];
-  const selection = cycle?.facts.standing?.selection ?? null;
+  const tried = cycle?.facts.standing ?? null;
+  const selection = tried?.selection ?? null;
   // While it runs the newest round stands open; once it is over, the round of its pick.
   const standing = live.at(-1) ?? (dash.live || selection?.round === 0 ? undefined : dash.line.find((a) => selection !== null && armKey(a.reading.arm) === armKey(selection))) ?? dash.line.at(-1);
   const picked = dash.line.find((a) => a.address === pressed) ?? standing ?? null;
@@ -154,9 +155,11 @@ function Drawn({ dash }: { dash: ServedDashboard }) {
       ) : null}
       <Figs>
         <Fig name="Rounds" value={cycle?.facts.rounds_closed ?? "?"} note={roundsOf(dash)} />
+        {tried ? <Fig name="Rounds with a new best" value={tried.improved} note={`${tried.advanced} by more than luck, ${unitCount(tried.candidates_tested, "candidate")} tried`} /> : null}
         <Fig name="Spent" value={figureOf(cycle, "spend")?.value ?? "?"} note={cap ? `of ${cap}` : null} />
         <Fig name="Time" value={fmtDuration(cycle?.facts.standing?.worked_s ?? null)} />
       </Figs>
+      {cycle?.state.intervened ? <Quiet>Steered by hand along the way, so running it again may not repeat it.</Quiet> : null}
     </>
   );
 }

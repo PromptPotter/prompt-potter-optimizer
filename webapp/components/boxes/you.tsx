@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ACCOUNT, commands, deleteApiKey, mintApiToken, patchUserSettings, putApiKey, revokeApiToken } from "@/lib/api";
-import { activityRead, apiTokensRead, archiveDatasetsRead, couponRead, healthRead, machineStatusRead, meRead, quotaRead, userSettingsRead, workspaceStorageRead } from "@/lib/api/reads";
+import { activityRead, apiTokensRead, archiveDatasetsRead, bulletinsRead, couponRead, healthRead, machineStatusRead, meRead, quotaRead, userSettingsRead, workspaceStorageRead } from "@/lib/api/reads";
 import { ACTIVITY_WINDOW_INFO, ARCHIVE_MODE_INFO, KEY_SOURCE_LABELS, LIFECYCLE_STATUS_LABELS, SLOT_BOUND_WORDS, type ActivityGroupBy, type ActivityResponse, type ActivityWindow, type ArchiveMode, type ArchiveReport, type MeResponse, type MintedToken, type ProviderRoute } from "@/lib/api/types";
 import { wordRows } from "@/lib/api/words";
 import { BRAND } from "@/lib/brand";
@@ -15,6 +15,7 @@ import { useAccountFiles } from "@/lib/run";
 import { applyTheme, readStoredTheme, useThemeVersion } from "@/lib/theme";
 import { asks, type BoxDef } from "../box";
 import { Legal, useSignOut } from "../Gates";
+import { Bulletin } from "../Home";
 import { Act, Bars, Copy, Failure, Field, Fig, Figs, Fold, List, Pre, Quiet, Reading, Say } from "../ui";
 import { ASKS } from "./asks";
 import { Leaves } from "./keep";
@@ -424,6 +425,7 @@ function AppBody() {
   const version = readyData(useRead(healthRead()))?.version ?? null;
   const release = readyData(useRead(meRead()))?.release ?? null;
   const incidents = useIncidents();
+  const bulletins = readyData(useRead(bulletinsRead()))?.bulletins ?? [];
   return (
     <>
       <p>{BRAND.description}</p>
@@ -444,6 +446,10 @@ function AppBody() {
         </a>
       </p>
       <Legal />
+      {bulletins.length > 0 ? <h3>What the host announced</h3> : null}
+      {bulletins.map((b) => (
+        <Bulletin key={b.id} bulletin={b} />
+      ))}
       <h3>If something went wrong</h3>
       <p>{incidents.length === 0 ? "Nothing failed in the last 24 hours." : `${unitCount(incidents.length, "request")} failed in the last 24 hours. The note holds ids and codes, never your data.`}</p>
       {incidents.length > 0 ? <Copy text={() => Promise.resolve(formatDiagnostics({ version }))} label="Copy the note for a bug report" /> : null}

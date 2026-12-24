@@ -90,16 +90,14 @@ ROUND_ADVANCE_INFO: Worded[RoundAdvance, RoundAdvanceInfo] = Worded(
             "origin", "Your own prompt was tried first: every later pick is compared with it."
         ),
         RoundAdvance.ADVANCED: RoundAdvanceInfo(
-            "advanced",
-            "The winner beats the best one before it by more than luck explains, on examples new to both.",
+            "advanced", "The winner beats the best one before it by more than luck explains, on examples new to both."
         ),
         RoundAdvance.ADVANCED_UNPAIRED: RoundAdvanceInfo(
             "advanced, unpaired",
             "A new best one was picked, but this round asked nothing that both it and the one before had answered.",
         ),
         RoundAdvance.NOT_SEPARATED: RoundAdvanceInfo(
-            "not separated",
-            "A new best one was picked, but its lead over the one before is small enough to be luck.",
+            "not separated", "A new best one was picked, but its lead over the one before is small enough to be luck."
         ),
         RoundAdvance.MOVED_UNCROWNED: RoundAdvanceInfo(
             "moved, uncrowned",
