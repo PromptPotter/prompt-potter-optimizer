@@ -222,8 +222,8 @@ def _roots_price(price: RootsPrice) -> list[str]:
             root.optimizer,
             usd_text(root.cell.usd),
             f"{'?' if root.rounds is None else root.rounds} {root.rounds_basis}",
-            f"{'?' if root.search_cells is None else root.search_cells} + {root.bench_cells}",
-            UNPRICED_WORD if root.usd is None else bill_text(root.usd, floor=price.priced_on_floor(root.treatment)),
+            f"{'?' if root.search_cells is None else root.search_cells} + {root.pass_cells}",
+            UNPRICED_WORD if root.usd is None else bill_text(root.usd, floor=bool(root.left_out)),
             duration_words(root.wall_clock_s),
             f"  ({duration_words(root.serial_s)})",
             ""
@@ -236,7 +236,7 @@ def _roots_price(price: RootsPrice) -> list[str]:
         head,
         "Optimizer calls, as measured here:",
         *optimizers,
-        "Roots (calls = search + held-out cells):",
+        "Roots (calls = search + replicate and held-out cells):",
         *_table(_ROOT_COLUMNS, roots),
         f"Total {price.usd_text or UNPRICED_WORD} · {duration_words(price.wall_clock_s)} "
         f"({duration_words(price.serial_s)} serial), every root run after the last.",
