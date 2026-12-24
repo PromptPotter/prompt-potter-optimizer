@@ -26,8 +26,9 @@ from processes import LEG_STORE, REPO, clone_cache, exclusive, lock_name, long_p
 
 # A leg store entry's last write, naming what it holds: an entry without it is a build cut short.
 BUILT = "built.json"
-# Per kind and owner, the newest built or read entries kept: a branch switched away and back finds its legs.
-STORE_KEPT = 3
+# Per kind and owner, the newest built or read entries kept: a branch switched away and back finds its legs, and
+# a chain's base, read again only at its tip, outlives the builds of the links between.
+STORE_KEPT = 6
 # Per kind and owner, its entries' names in the order they were last built or read, newest last.
 KEPT = "kept.json"
 # The controlled comparison's two workspaces and a comparison whose root is refused at its mint,
