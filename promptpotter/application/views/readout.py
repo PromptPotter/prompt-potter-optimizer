@@ -526,7 +526,7 @@ class ReadoutProjection(Projection):
                 fold.values(),
                 reference=None
                 if election.selected is None or (pair := round_result.vs_reference(election.selected)) is None
-                else pair.reference_level("objective"),
+                else pair.reference_level("composite"),
                 use_short_names=bool(formula_short),
                 unlisted=frozenset({fold.graded_parts.hit}),
             ):

@@ -3,6 +3,8 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
+from operator import add, mul, sub, truediv
+from statistics import median
 from typing import Annotated, Any, Literal, NamedTuple, TypedDict, cast, get_args
 
 from pydantic import Field, PlainSerializer, PlainValidator, WithJsonSchema
@@ -359,6 +361,10 @@ class BindingAbsentError(ScoringFormulaError):
     (`Grade.unscored`), and the cell's other parts stand."""
 
 
+class NonFiniteError(BindingAbsentError):
+    """A part read no finite number on a cell: missing data, never a perfect 1 nor a 0, and always said."""
+
+
 class ReplyAbsentError(BindingAbsentError):
     """A grader's reply is filed nowhere yet: its part awaits it (`Grade.awaits`), never a 0."""
 
@@ -381,15 +387,31 @@ class GradedParts(FrozenModel):
         return cast("str", getattr(self, role))
 
 
-RowsFoldRow = Literal["average", "median"]
-ROWS_FOLD_ROWS: frozenset[str] = frozenset(get_args(RowsFoldRow))
+# Each series row over the numbers it folds (`functions.py::SERIES_ROWS` calls these), and each operator over two folds.
+SERIES_FOLDS: dict[str, Callable[[Sequence[float]], float]] = {
+    "average": lambda values: sum(values) / len(values),
+    "median": lambda values: float(median(values)),
+}
+FOLD_OPS: dict[str, Callable[[float, float], float]] = {"+": add, "-": sub, "*": mul, "/": truediv}
 
 
-class RowsFold(FrozenModel):
-    """A rows-scope part's text (B4): one series row over one name each cell binds or holds."""
+class SeriesFold(FrozenModel):
+    """One series row over one name each cell binds or holds."""
 
-    row: RowsFoldRow
+    row: Literal["average", "median"]
     of: str
+
+
+class CombinedFold(FrozenModel):
+    """One operator over two folds."""
+
+    op: Literal["+", "-", "*", "/"]
+    left: RowsFold
+    right: RowsFold
+
+
+# A rows-scope part's text (B4) as `fitness_fold.py::rows_folded` reads it: arithmetic over series folds and numbers.
+type RowsFold = float | SeriesFold | CombinedFold
 
 
 class PartFacts(FrozenModel):

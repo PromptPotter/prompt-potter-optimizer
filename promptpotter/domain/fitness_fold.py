@@ -1,8 +1,8 @@
 """A round's cells folded to each arm's `ArmFold`, the levels of its named parts, for every reader: nothing here
 decides a round."""
 
-import statistics
-from collections.abc import Callable, Iterable, Mapping, Sequence
+import math
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 
 from promptpotter.domain.arms import ArmState
 from promptpotter.domain.cell_bindings import CELL_BINDINGS
@@ -10,7 +10,9 @@ from promptpotter.domain.paired_reading import ArmKey, Estimate, MeasurandUnit
 from promptpotter.domain.pipeline_schema import NodeRole, PipelineNode, PipelineSchema
 from promptpotter.domain.results_health import is_degraded, is_deprecated
 from promptpotter.domain.scoring import (
+    FOLD_OPS,
     NO_RESULT,
+    SERIES_FOLDS,
     CellSheet,
     EvaluatorFacts,
     Grade,
@@ -20,6 +22,7 @@ from promptpotter.domain.scoring import (
     PipelineData,
     RoleWord,
     RowsFold,
+    SeriesFold,
     TurnRecord,
     is_verifier_graded,
 )
@@ -262,13 +265,6 @@ class ArmFold(FrozenModel):
         return {name: held.value for name in self.criterion_reads if (held := self.level(name)) is not None}
 
 
-# The series rows a rows-scope part folds by (`functions.py::SERIES_ROWS`), as each computes.
-_SERIES: dict[str, Callable[[list[float]], float]] = {
-    "average": lambda values: sum(values) / len(values),
-    "median": lambda values: float(statistics.median(values)),
-}
-
-
 def _scalar(value: object) -> float | None:
     return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
 
@@ -292,11 +288,19 @@ def filed_record(cell: GradedCell, nodes: Sequence[PipelineNode]) -> dict[str, o
     return {**cell_record(cell.facts, _rank(cell.grade), nodes), **cell.grade.parts}
 
 
-def rows_folded(fold: RowsFold, records: Iterable[Mapping[str, object]]) -> tuple[float, int] | None:
-    """A rows-scope part's value over an arm's cells' *records* (B20), and the cells it read: its series row over every
-    cell binding its argument; ``None`` where none does."""
-    folded = [v for record in records if (v := _scalar(record.get(fold.of))) is not None]
-    return (_SERIES[fold.row](folded), len(folded)) if folded else None
+def rows_folded(fold: RowsFold, records: Collection[Mapping[str, object]]) -> tuple[float, int] | None:
+    """A rows-scope part's value over an arm's cells' *records* (B20), and the cells its thinnest series row read: each
+    over every cell binding its argument. ``None`` where a row reads no cell or the arithmetic gives no finite number."""
+    if isinstance(fold, float):
+        return fold, len(records)
+    if isinstance(fold, SeriesFold):
+        folded = [v for record in records if (v := _scalar(record.get(fold.of))) is not None]
+        return (SERIES_FOLDS[fold.row](folded), len(folded)) if folded else None
+    left, right = rows_folded(fold.left, records), rows_folded(fold.right, records)
+    if left is None or right is None or (fold.op == "/" and right[0] == 0.0):
+        return None
+    value = FOLD_OPS[fold.op](left[0], right[0])
+    return (value, min(left[1], right[1])) if math.isfinite(value) else None
 
 
 def arm_fold(sheet: CellSheet, nodes: Sequence[PipelineNode]) -> ArmFold:

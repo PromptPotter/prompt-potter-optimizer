@@ -51,7 +51,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 5 | R22 | a bench read is one type; the panel is a monitor | DONE (bn1, 12-24) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 0 rows | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE (pw1, ln17, 12-24) | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
-| C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, lb1, 12-23) | P-scorer 0 · P-grade 38 (`two_valued`) · P-kinds 3 · P-readers 17 · 16 rows | L, T, P, B | next C1 and C2 |
+| C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, lb1, 12-23) | P-scorer 0 · P-grade 38 (`two_valued`) · P-kinds 3 · P-readers 17 · 13 rows | L, T, P, B | next C1 and C2 |
 | C 7 | R38 | a cut compares arms on the same rows, and the prompt they must beat is one of them | DONE (rc1, 12-23) | `PhaseEnd` 0 · 0 rows | P, T (moved) | `rolling` as the default waits on the ablation (`roadmap.md`) |
 | B 5 | R39 | what leaves the machine is switched on by name | PARTLY (tv1, 12-24) | `def configured` 0 · 1 row | none | which datasets' rows may be passed on |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 3 rows | B | first: every chain pays it; next r29c |
@@ -537,9 +537,9 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizer
   `evaluator.<name>` field; `draft_patch.py::_drafted_evaluator` lays the map from an upload's columns. Root:
   proposable `evaluator.<name>` fields, each compiled before it is offered. **Re-test:** a check-in leg proposes
   and applies a part.
-- **A round part over several folds is refused** (b1b3): `1 - average(errored)`, `average(tokens) /
-  average(latency)`. Root: `PartFacts.rows_fold` is an expression over folds (moves the landing key).
-  **Re-test:** both compile and a leg reads them.
+- **No leg reads a round part over several folds** (er1, 12-24): `1 - average(errored)` and `average(tokens) /
+  average(latency)` compile and fold (`fitness_fold.py::rows_folded`). Root: a leg's map holds one, a holdout change.
+  **Re-test:** a leg's served levels name such a part.
 - **One level reader, and every printer reads it** (b1b3's link 3, dropped whole): a level reader with its own n
   where the served n is the fold's; an empty ranking is not a miss where a ranker ran; keyed levels do not print
   under their names; the readout asks `"composite"`; a bool binds as `float`; a stored answer is graded without
@@ -547,16 +547,9 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizer
   readout's `"composite"` literal 0 and one `level` def.
 - **`error_rate` and `recall_at` are not refused as part names** (b1b3): `recall_at` is a defaults part. Root:
   a reserved name is refused unless it layers over a default. **Re-test:** a map naming `error_rate` refuses.
-- **A non-finite measurand on one cell raises the paired read** (`scoring/paired.py:370`): only
-  `BindingAbsentError` reads as no value. Root: `_number`'s non-finite refusal is a binding absence.
-  **Re-test:** a NaN cell reads as no value.
 - **`gate.py --against <base>` builds the base without the holdout** (`scripts/gatehouse/offline_legs.py:136`), so
   a holdout-dependent base cannot be compared. Root: the holdout is a commit. **Re-test:** `--against` a base
   whose legs need the holdout runs green.
-- **The composite block's reference is always absent** (r16n, 12-23): `application/views/readout.py` asks
-  `pair.reference_level("objective")`, but a measurand's key is its role (`fitness`, `composite`, `hit`), so it reads
-  `None`. Root: a measurand is named by its role alone. **Re-test:** `git grep -n 'reference_level("objective")' --
-  promptpotter` prints nothing.
 - **A closed set is guessed from a share of the rows** (rf2, 12-23): `domain/bank.py::Bank.closed_labels` reads a bank
   as closed where its distinct answers are at most a third of its rows, so a numeric bank reads as closed once it is
   large enough (the multistep generator's at 3,000 rows) and a small labelled bank as open. No bank in the tree does.
