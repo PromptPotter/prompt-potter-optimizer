@@ -97,7 +97,7 @@ export function SpendBuckets({
         ]}
         getRowId={(r) => r.key}
       />
-      <p className="spend-buckets-replay">{metered.replay_line}</p>
+      {metered.replay_line !== null ? <p className="spend-buckets-replay">{metered.replay_line}</p> : null}
       {[meterLines.metered_line, ...meterLines.cap_lines].map((line) => (
         <p key={line} className="spend-buckets-total">
           {line}
