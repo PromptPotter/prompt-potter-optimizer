@@ -16565,11 +16565,6 @@
       "RootPrice": {
         "additionalProperties": false,
         "properties": {
-          "bench_cells": {
-            "description": "Its held-out passes: the origin's and each graded pick's, or their one.",
-            "title": "Bench Cells",
-            "type": "integer"
-          },
           "cell": {
             "$ref": "#/components/schemas/CellPrice",
             "description": "A cell of this bank on the models it runs, as the archive billed it."
@@ -16589,9 +16584,22 @@
             "title": "Label",
             "type": "string"
           },
+          "left_out": {
+            "description": "What nothing prices before it runs, so `usd` is a floor where any is.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
           "optimizer": {
             "title": "Optimizer",
             "type": "string"
+          },
+          "pass_cells": {
+            "description": "Its origin's replicates and its held-out passes, sent beside its rounds.",
+            "title": "Pass Cells",
+            "type": "integer"
           },
           "rounds": {
             "anyOf": [
@@ -16652,7 +16660,7 @@
                 "type": "null"
               }
             ],
-            "description": "Its cells at the cell price, plus its round price per round it opens; null where unmeasured.",
+            "description": "Its cells at the cell price, plus its round price per round it opens, each round taken to elect a new pick; null where unmeasured.",
             "title": "Usd"
           },
           "wall_clock_s": {
@@ -16676,8 +16684,9 @@
           "rounds",
           "rounds_basis",
           "search_cells",
-          "bench_cells",
+          "pass_cells",
           "usd",
+          "left_out",
           "wall_clock_s",
           "serial_s",
           "ended_refused"
@@ -16835,7 +16844,7 @@
                 "type": "null"
               }
             ],
-            "description": "SERVED: `usd` in dollars, `≥` where a root's is a floor; null beside it.",
+            "description": "SERVED: `usd` in dollars, `≥` and what it leaves out; null beside it.",
             "readOnly": true,
             "title": "Usd Text"
           },

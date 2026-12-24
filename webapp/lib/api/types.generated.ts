@@ -4644,7 +4644,7 @@ export interface RootsPrice {
   /** Every root run after the last, in turn. */
   wall_clock_s: number | null;
   serial_s: number | null;
-  /** SERVED: `usd` in dollars, `≥` where a root's is a floor; null beside it. */
+  /** SERVED: `usd` in dollars, `≥` and what it leaves out; null beside it. */
   usd_text: string | null;
 }
 
@@ -4680,11 +4680,13 @@ export interface RootPrice {
   /** Cells the budget buys this root's search, the origin's in; null where
    * unmeasured. */
   search_cells: number | null;
-  /** Its held-out passes: the origin's and each graded pick's, or their one. */
-  bench_cells: number;
-  /** Its cells at the cell price, plus its round price per round it opens; null
-   * where unmeasured. */
+  /** Its origin's replicates and its held-out passes, sent beside its rounds. */
+  pass_cells: number;
+  /** Its cells at the cell price, plus its round price per round it opens, each
+   * round taken to elect a new pick; null where unmeasured. */
   usd: number | null;
+  /** What nothing prices before it runs, so `usd` is a floor where any is. */
+  left_out: string[];
   /** At `cells_in_flight`; null where unmeasured or no priced cell carried a
    * timing. */
   wall_clock_s: number | null;
@@ -5802,7 +5804,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "d996287eafa549be";
+export const SERVED_CONTRACT = "5470406c1d761576";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
