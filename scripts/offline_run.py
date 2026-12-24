@@ -425,6 +425,8 @@ SEAT_HOLED = frozenset({StopReason.BACKEND_UNREACHABLE, StopReason.PANEL_HOLE})
 ARM_UNANSWERED, ARM_ANSWERED = "arm-unanswered", 2
 # The stops that run may end on: the server error's own, else the panel gate's.
 ARM_HOLED = frozenset({StopReason.BACKEND_HOLE, StopReason.PANEL_HOLE})
+# Potter's origin and a steered fork of it on an account granted `COUPON_USD`, its dollar cap then raised past it.
+COUPON_CLAMPED, COUPON_USD = "coupon-clamped", 5.0
 SEAT_PACK = "quillfeather"
 SEAT_PACK_TEXT = {
     "works": {},
@@ -2083,6 +2085,34 @@ async def run_forked_drifted(workspace: Path, *, rows: int) -> None:
     await banked(stores, session, result, harness, workspace, name=FORKED_DRIFTED, bench_trigger="at_end")
     if strayed := harness.llm.off_script():
         raise SystemExit(f"offline run: the scripted calls {strayed} were not sent as scripted")
+
+
+async def run_coupon_clamped(workspace: Path, *, rows: int) -> None:
+    """`COUPON_CLAMPED`: on an account that runs no box and holds a coupon of `COUPON_USD`, potter's origin, a fork of it
+    steered onto its own overlay, each buying its own cells, then a set-limits on the fork asking twice the coupon."""
+    config = campaign_config("potter", 0, bench_trigger="at_end")
+    samples = synthetic_rows(rows)
+    harness = Harness.installed(workspace, text_templates(config), samples, crossing=False, cell_usd=CELL_USD)
+    stores = build_stores(replace(default_identity(), host=False), root=Root.from_env())
+    stand_in_fetch(stores, samples)
+    stores.charges.grant(Budget(usd=COUPON_USD), afresh=True, opened_at="")
+    declared = Budget(usd=COUPON_USD / 2)
+    session, result = await run_campaign(
+        DATASET, stated(config), stores=stores, readout_sink=print, budget=declared, mode=RunMode()
+    )
+    await banked(stores, session, result, harness, workspace, name=COUPON_CLAMPED, bench_trigger="at_end")
+    steer = ForkCyclePayload(
+        address=session.hop.address,
+        start=CycleStart(pipeline_overlay={"llm_only": {"temperature": 0.3}}),
+        budget=Budget(rounds=0),
+    )
+    forked = await CommandDispatcher(stores).answer(fork_cycle, CommandCall(steer, door=Door.TERMINAL, here=True))
+    (launch,) = forked.result.launches
+    await run_job(launch.job_id, stores, job_act(), readout_sink=print)
+    steered = JobRegistry.attach(stores.jobs_dir).known(launch.job_id).hop
+    if steered is None or steered == session.hop:
+        raise SystemExit(f"offline run: the steered fork's job held {steered}, no fork of {session.hop}")
+    await _pressed(stores, ChangeRunLimitsPayload(address=steered.address, budget=Budget(usd=2 * COUPON_USD)))
 
 
 def mixed_panel(stores: Stores, dataset: str) -> None:
@@ -4805,6 +4835,7 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         Leg("potter", RESUMED_EDITED, (*warmly, paused_at, "--edit-definition"), "a definition edited, paused"),
         Leg("potter", FORKED_ORIGINS, ("--forked-origins",), "forks off a crown, origin unmodified and edited"),
         Leg("potter", FORKED_DRIFTED, ("--forked-drifted",), "a steered fork resumed past a drift"),
+        Leg("potter", COUPON_CLAMPED, ("--coupon-clamped",), "a cap raised past the account's coupon"),
         Leg("potter", RENAMED_ROWS, ("--renamed-rows",), "rows named apart from their members"),
         Leg("potter", CAPPED_GRADED, (*capped, "--graded"), "a graded run under a lowered cap"),
         Leg(
@@ -4995,8 +5026,7 @@ def leg_flags() -> list[tuple[str, dict[str, Any]]]:
         ("--levers-reversed", {"action": "store_true"}),
         ("--replayed-outer", {"action": "store_true"}),
         ("--criteria", {"action": "store_true"}),
-        ("--forked-origins", {"action": "store_true"}),
-        ("--forked-drifted", {"action": "store_true"}),
+        *((f"--{flag.replace('_', '-')}", {"action": "store_true"}) for flag in STEERED_LEGS),
         ("--terminal", {"choices": ("new", "resume")}),
         ("--interrupts", {"type": int, "default": 0}),
         ("--worker", {"action": "store_true"}),
@@ -5008,6 +5038,12 @@ def leg_flags() -> list[tuple[str, dict[str, Any]]]:
     ]
 
 
+# Potter's line steered through the fork door, each leg by its flag.
+STEERED_LEGS = {
+    "forked_origins": run_forked_origins,
+    "forked_drifted": run_forked_drifted,
+    "coupon_clamped": run_coupon_clamped,
+}
 # What joins a campaign or is refused it, each leg by its flag.
 MEMBERSHIP_LEGS = {
     "joined_verdict": run_joined_verdict,
@@ -5057,10 +5093,8 @@ def run_child_leg(args: argparse.Namespace) -> None:
             asyncio.run(run_authored_arm(workspace, rows=args.rows))
         elif args.criteria:
             asyncio.run(run_criteria(workspace, rows=args.rows))
-        elif args.forked_origins:
-            asyncio.run(run_forked_origins(workspace, rows=args.rows))
-        elif args.forked_drifted:
-            asyncio.run(run_forked_drifted(workspace, rows=args.rows))
+        elif steered := next((run for flag, run in STEERED_LEGS.items() if getattr(args, flag)), None):
+            asyncio.run(steered(workspace, rows=args.rows))
         elif args.l4:
             asyncio.run(
                 run_l4(

@@ -554,19 +554,12 @@ pauses on an inner cell's first send, equals-main prints the span that differs, 
 captured `ByCallIdentity` row, each `run_one` knob lays itself, by r30j links 1-10,
 12-17; equals-main reads every campaign a root holds, a derived hash is named by its record, a replay's verdicts, a
 manual launch's bench and a live set-aside are rules, by r30k, 12-17; a served stamp ranks by its root, by r29c2,
-12-18) · next: r29c carries its clamped-cap row ·
-probe: `complexity_ledger.py` rows `test_lines` and `test_facts`; 3 rows stand · keys: none ·
+12-18; a check says what it left, a leg's logs are parsed once and a clamped cap is a leg's, by gt1, 12-24) ·
+probe: `complexity_ledger.py` rows `test_lines` and `test_facts`; 2 rows stand · keys: none ·
 files: `tests/`,
 `webapp/**/__tests__/`, `scripts/gatehouse/`, `complexity_ledger.py`. Its readings (pytest's wall, the children's
 cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operations/gate-readings.md).
 
-- **The judge holds no clamped cap** (r30k, 12-17): `tests/edges/test_admission_holds.py::test_a_clamped_cap_reads_the_campaigns_spend_never_one_cycles`
-  holds that a cap raised past an account's coupon is clamped to it and read against the campaign's spend, never one
-  cycle's. No leg feeds it: every stored leg's account is unbounded and grants no coupon, only `capping` sends
-  set-limits, and it lowers; `served_cap_is_its_books_count` judges one-cycle campaigns only. Root: a leg on a granted
-  coupon (`wallet_store.py::grant`) whose set-limits raise past it is clamped (`admission.py::change_budget` →
-  `clamped`), on a line of two cycles. **Rides with:** R29's next chain. **Re-test:** the fact deleted; a clause red on
-  a falsifying edit of the clamp.
 - **A leg's kill at its bound is unread on Windows** (p1 landing, 12-23; every wait bounded by p2, 12-23): whether a
   terminal leg's kill takes the detached job worker (`jobs/spawning.py`), and a pool leg's its worker, was read on
   Linux alone. Root: a leg's state dies with its leg. **Re-test:** on Windows, a leg hung past its bound fails by
