@@ -557,14 +557,6 @@ cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operati
   terminal leg's kill takes the detached job worker (`jobs/spawning.py`), and a pool leg's its worker, was read on
   Linux alone. Root: a leg's state dies with its leg. **Re-test:** on Windows, a leg hung past its bound fails by
   name and leaves no process of its own alive.
-- **An offline-run worker keeps what its legs held** (evj landing, 12-18; read by r30m, 12-23): each pool worker
-  grows from about 155 to 425-485 MB across its legs, so the check's peak tracks leg count and leg order (Windows CI
-  1,233 MB on 12-05, 1,819 on 12-18), and the cap's base was re-read at the landing
-  (`scripts/metering.py::_OFFLINE_RUN_BASE_MB`). `RamBudget.offline_run_children` sizes the pool as free memory over
-  the slope alone, blind to the base and the growth. What it retains is the read model's kept files and answers,
-  which r30m bounds by one weight, for a server too; a leg's do not die with it. Dropping them returns 10-20 MB:
-  pymalloc keeps 340 MB of arenas, 87 MB of it live (Linux). Root: a leg's state dies with its leg, which only its
-  process's end returns to the machine. **Re-test:** a worker's commit after its last leg is within its first leg's.
 - **The journeys judge every root in one process** (gt1, 12-24): `journeys` follows `offline-run` on the gate's longest
   path at one core for about 160 s; what is left is served reads (`ServedLeg.read`), not parsing. Root: a root's verdict
   needs no other root's. **Re-test:** `journeys` reads above 1.5 cpu/wall, every fact kept.
