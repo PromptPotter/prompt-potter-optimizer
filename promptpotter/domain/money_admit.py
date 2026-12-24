@@ -404,6 +404,11 @@ def _reserve(budget: Budget, headroom: Budget) -> Budget:
     return Budget.model_validate(held)
 
 
+def past_drawn(reserve: Budget, money: Money, ledger: str) -> Budget:
+    """*reserve* past what the cycle of *ledger* drew of the coupon, which its book counts against its job's hold."""
+    return reserve.as_amount.bound_over(money.filings_under(ledger).spent.host.drawn).only(reserve.named)
+
+
 def _nothing_on(face: Budget) -> Budget:
     return Budget(usd=UNBOUNDED if face.usd is None else 0.0, tokens=UNBOUNDED if face.tokens is None else 0)
 
@@ -461,11 +466,6 @@ def _earlier(money: Money, on: Landed) -> Amount:
     return reduce(Amount.plus, (claim.bound.as_amount for claim in claims if claim.part is not None), NOTHING)
 
 
-def _held(share: Budget, own: Amount) -> Amount:
-    """A sibling's share less what its cycle has metered, which the campaign's spend counts."""
-    return share.as_amount.less(own).floored(NOTHING)
-
-
 def _share(ceiling: Budget, money: Money, campaign: CampaignShare, job: Job, on: Landed | None) -> Budget:
     """THE share of the campaign's *ceiling* a claim of *on*'s cycle is admitted at, read off the hold tree: the ceiling
     less the campaign's metered spend and what each other live cycle's claim still holds (a fork's parent holds its
@@ -495,7 +495,7 @@ def _share(ceiling: Budget, money: Money, campaign: CampaignShare, job: Job, on:
                     ),
                     next_acts=(NextAct(kind=CommandKind.SET_LIMITS, field=f"budget.{axis}"),),
                 )
-        beside.append(_held(held, campaign.metered(money, other)))
+        beside.append(held.as_amount.less(campaign.metered(money, other)).floored(NOTHING))
     (spent, floor), out = campaign.spent(money), reduce(Amount.plus, beside, NOTHING)
     left = ceiling.as_amount.less(spent).less(out)
     if left.run_out:
@@ -632,14 +632,11 @@ def admit(
     admitted at its declared budget, refused where its spawner's hold ended: each send asks every enclosing book."""
     declared, asked = declare_run_budget(ask.declared, armed=ask.armed, requested=ask.requested)
     if isinstance(drawn, Launching):
-        wallet = wallet_on(
-            money,
-            drawn.terms,
-            drawn.running,
-            excluding=job.job_id,
-            campaign=None if campaign is None else campaign.directory,
-        )
+        under = None if campaign is None else campaign.directory
+        wallet = wallet_on(money, drawn.terms, drawn.running, excluding=job.job_id, campaign=under)
         admitted, reserve = launch_admitted(wallet, declared, ask.sends, tier=drawn.tier, refusing=job)
+        if on is not None and sends_draw_coupon(ask.sends):
+            reserve = past_drawn(reserve, money, on.ledger)
         # The campaign's ceiling as composed, never as a delegate's claim clamped it: the
         # account binds through the reservation.
         ceiling = admitted.over(Budget(usd=admitted.usd if declared.usd is None else declared.usd))
