@@ -75,6 +75,7 @@ from promptpotter.domain.scoring import (
     carried_form,
 )
 from promptpotter.infrastructure.llm.reuse_cache import hash_call
+from promptpotter.shared.answer_text import NO_SPAN, AnswerSpan
 from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.statistics import TWO_VALUES
 
@@ -96,8 +97,7 @@ assert not (EVAL_BUILTIN_NAMES & CELL_BINDINGS.keys()), "a cell binding is named
 _CELL_NAMES = frozenset(name for name, row in CELL_BINDINGS.items() if row.source == "cell")
 _PIPELINE_NAMES = frozenset(name for name, row in CELL_BINDINGS.items() if row.source == "pipeline")
 _STATED = {name: row.contract for name, row in FUNCTIONS.table.items() if row.contract is not None}
-# The contract rows reading a span off a reply, one label of a closed set, and the truth's place in a ranking of their own.
-_SPAN_ROWS = frozenset(name for name, c in _STATED.items() if c.answer is not None)
+# The contract rows reading one label of a closed set, and the truth's place in a ranking of their own.
 _CLOSED_SET_ROWS = frozenset(name for name, c in _STATED.items() if c.equates is not None)
 _RANKING_ROWS = frozenset(name for name, c in _STATED.items() if c.ranking is not None)
 
@@ -1411,6 +1411,41 @@ def _text_of(value: object) -> str:
     return value
 
 
+class _SpanRead(NamedTuple):
+    """The span a cell files for a part: what its contract rows *read* off the one *text* they are handed."""
+
+    text: CompiledExpression
+    read: Callable[[str], AnswerSpan]
+    whole: bool
+
+    def filed(self, cell: MeasuredCell, record: Mapping[str, object]) -> dict[str, object]:
+        if self.whole:
+            span = self.read(cell.predicted)
+            return {"span": span.text, "answer_form": carried_form(cell, span)}
+        try:
+            said = as_text(self.text.value(record, _CELL, {}))
+        except ScoringFormulaError:
+            said = None
+        span = NO_SPAN if said is None else self.read(said)
+        # One field of a reply is asked no form, so it departs from none.
+        return {"span": span.text, "answer_form": "in_form" if span.form == "fell_back" else span.form}
+
+
+def _span_read(part: CompiledExpression, labels: tuple[str, ...] | None) -> _SpanRead | None:
+    """*part*'s span: of the whole reply where a row reads it, else of the one text its rows read; ``None`` where they
+    read several, or a model's reply."""
+    calls = [c for c in _contract_calls((part,)) if c.contract.answer is not None]
+    reads: list[_SpanRead] = []
+    for text in {c.text.text: c.text for c in calls if c.text is not None}.values():
+        same = [c for c in calls if c.text is not None and c.text.text == text.text]
+        # A closed set is of the bank's golds whole (`closed_calls`).
+        over = labels if all(_whole(c.gold, "label") for c in same) else None
+        read = cast("Callable[[str], AnswerSpan]", reply_reader(sorted({c.row for c in same}), over))
+        reads.append(_SpanRead(text, read, _whole(text, "answer")))
+    one = [read for read in reads if read.whole] or reads
+    return one[0] if len(one) == 1 and not (one[0].text.sends or one[0].text.mapped) else None
+
+
 class _CellRead(NamedTuple):
     grade: Grade
     record: dict[str, Any]
@@ -1435,8 +1470,7 @@ def _cell_reader(
     are the parts over a selection not yet closed, *filed* every part a role's part reads, every grader and every part
     reading one: a binding a cell lacks leaves such a part unscored there, and any other part absent, a cell it does not
     read. A grader reads its reply off *replies*, or the words its provider failed with (*failed*, by request)."""
-    span_rows = {n: tuple(sorted(part.calls & _SPAN_ROWS)) for n, part in parts.items()}
-    spans = {n: reply_reader(rows, labels) for n, rows in span_rows.items() if rows}
+    spans = {n: span for n, part in parts.items() if (span := _span_read(part, labels)) is not None}
     closed = closed_calls(labels)
 
     def read_cell(cell: MeasuredCell, failed: Mapping[str, str]) -> _CellRead:
@@ -1482,9 +1516,8 @@ def _cell_reader(
                 readings[name] = said
             if cell.errored:
                 continue
-            if (reader := spans.get(name)) is not None:
-                reading = reader(cell.predicted)
-                readings.setdefault(name, {}).update(span=reading.text, answer_form=carried_form(cell, reading))
+            if (span := spans.get(name)) is not None:
+                readings.setdefault(name, {}).update(span.filed(cell, {**record, **values}))
             if name == rank_under and rank is not None:
                 readings.setdefault(name, {}).update(zip(_RANK_NAMES, rank, strict=True))
         return _CellRead(Grade(values, unscored, readings, awaits), {**record, **values}, tuple(asks))
