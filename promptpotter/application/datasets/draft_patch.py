@@ -64,6 +64,10 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
         changes["answer_terms"] = library
 
     _columns(draft, patch, changes, provenance)
+    if patch.fixed_answers is not None:
+        if isinstance(draft.basis, DatasetBasis):
+            raise OperatorInputError(f"patch.fixed_answers: {draft.basis.dataset!r} states its own in its definition.")
+        changes["fixed_answers"] = patch.fixed_answers
     was = draft_pipeline(stores, draft, held)
     config = draft.config
     sent = {} if patch.config is None else patch.config.model_dump(mode="json", exclude_unset=True)

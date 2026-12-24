@@ -734,7 +734,7 @@ def resolved(stores: Stores, at: CampaignCycle) -> Resolution:
     drawn = drawn_partition(stores.campaigns, hop)
     return Resolution(
         verifier_graded=drawn.verifier_graded,
-        closed_labels=stores.tenant_datasets.closed_labels(drawn.dataset_hash),
+        closed_labels=drawn.closed_labels,
         two_valued_observations=drawn.two_valued_observations,
         recorded=_recorded_read(stores, hop),
         cycle=cycle,

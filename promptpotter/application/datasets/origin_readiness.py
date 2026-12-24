@@ -29,6 +29,8 @@ class ChecklistField(NamedTuple):
     proposal: str
     # Its answer is one of the upload's headers.
     of_headers: bool = False
+    # The upload's rows propose it and a person says it: a resolver turn may not.
+    by_rows: bool = False
 
 
 #: THE checklist: every field the gate keys a gap by, and what a resolver may propose or ask.
@@ -36,6 +38,9 @@ CHECKLIST_FIELDS: dict[str, ChecklistField] = {
     "column.query": ChecklistField(("column_query",), SetupStep.DATA, "Read the input from “{}”", of_headers=True),
     "column.ground_truth": ChecklistField(
         ("column_ground_truth",), SetupStep.DATA, "Grade against “{}”", of_headers=True
+    ),
+    "fixed_answers": ChecklistField(
+        ("fixed_answers",), SetupStep.DATA, "Every answer is one of a fixed set: “{}”", by_rows=True
     ),
     "task_description": ChecklistField(("raw_task_description",), None, "Set the task: “{}”"),
 }

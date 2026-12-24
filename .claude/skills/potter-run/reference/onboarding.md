@@ -6,8 +6,9 @@ No campaign, no loader, or a cold machine. A registered benchmark skips all of i
 
 One check-in, one origin, no hand-written loader. Web: `#/new` → upload → a durable draft at `#/d/<draft id>`
 → one `checkin` turn proposes column map, prompt fields and `task_context` → a checklist gate (no LLM)
-blocks mint until query + ground_truth + framing are CONFIRMED and every active LLM node owns a model → C0
-→ the picker → mint. The CLI rides the same seam:
+blocks mint until query + ground_truth + framing are CONFIRMED, answers that look like a fixed set of labels are
+said to be one or not (`fixed_answers`), and every active LLM node owns a model → C0 → the picker → mint. The CLI
+rides the same seam and lays that proposal itself, saying so (`--set fixed_answers=false` refuses it):
 
 ```bash
 python -m promptpotter new <file.csv> --set raw_task_description='what the prompt does'
@@ -27,7 +28,7 @@ When the operator says the data is ready **and it loads cleanly**, author the or
    `POST /commands/open-dataset-draft`; a prior origin → `POST /commands/open-origin-draft`.
    **If the load fails, do NOT simulate.**
 2. **Author the origin** via `POST /commands/edit-draft-campaign`: prompt fields, `task_context`, the
-   column map, a plain `task_description`. The closed-label answer space stays code-owned.
+   column map, a plain `task_description`, and `fixed_answers` where the draft's `proposals` offer it.
 3. **Gate, then start**: `origin_readiness` complete, then `POST /commands/start-checkin` with `{draft_id}`.
 
 ## Cold machine

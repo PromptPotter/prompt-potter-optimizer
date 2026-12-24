@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 import yaml
-from pydantic import Field, StringConstraints, TypeAdapter, ValidationError
+from pydantic import Field, StrictBool, StringConstraints, TypeAdapter, ValidationError
 
 from promptpotter.domain.dataset_name import validate_dataset_name
 from promptpotter.domain.draft_edit import CampaignLayer
@@ -129,6 +129,8 @@ class DefinitionLayer(StrictModel):
     card: DatasetCard | None = None
     pipeline: dict[str, Any] | None = None
     source: dict[str, Any] | None = None
+    # Every answer is one of a fixed set, whose labels the solver is then shown.
+    fixed_answers: StrictBool = False
     panel: dict[str, Any] | None = None
 
 
@@ -325,11 +327,13 @@ class DefinitionDocuments:
     description: str
     framing: TaskDecomposition
     origin: dict[str, dict[str, str]]
+    fixed_answers: bool = False
 
     @property
     def sections(self) -> dict[str, Any]:
         """Its ``dataset.yaml``."""
-        return {"source": self.source, "pipeline": self.pipeline, "campaign": self.campaign}
+        stated = {"fixed_answers": True} if self.fixed_answers else {}
+        return {"source": self.source, **stated, "pipeline": self.pipeline, "campaign": self.campaign}
 
 
 def write_own_definition(roots: DatasetRoots, documents: DefinitionDocuments) -> Path:
