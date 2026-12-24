@@ -37,7 +37,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 1 | R13 | a fact is filed once; state is its fold | PARTLY (b2 link 1, 12-23) | `not phase.cancels` 0 · 1 row | L (moved) | - |
 | B | R14 | a fault is a filed fact | DONE (r14b, r14c, 12-17; hz2, 12-24) | 0 rows | L (moved) | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY (bn1, 12-24) | none yet · 2 rows | L, B unv. | decided 12-11: a budget raise binds at once |
-| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, sr1, 12-23; gt1, 12-24) | none yet · 3 rows | B unv. | R15 |
+| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, sr1, 12-23; gt1, 12-24) | none yet · 2 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; no data is migrated | DONE (nm1, ln10, ln11, 12-23) | fates decided 5 · 0 rows | L (moved) | — |
 | B 5 | R37 | a scored cell costs the loop its own work | DONE (sp2, 12-23) | 0 rows | P, T (moved) | what one process a seat needs, under its heading |
@@ -55,7 +55,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 7 | R38 | a cut compares arms on the same rows, and the prompt they must beat is one of them | DONE (rc1, 12-23) | `PhaseEnd` 0 · 0 rows | P, T (moved) | `rolling` as the default waits on the ablation (`roadmap.md`) |
 | B 5 | R39 | what leaves the machine is switched on by name | PARTLY (tv1, 12-24) | `def configured` 0 · 1 row | none | which datasets' rows may be passed on |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 3 rows | B | first: every chain pays it; next r29c |
-| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18; gt1, 12-24) | `test_lines` 16,948 · `test_facts` 230 · 2 rows | none | first: every chain pays it |
+| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18; gt1, 12-24) | `test_lines` 16,959 · `test_facts` 230 · 2 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, r24k, r24i, r24l, ln10, h1d-2, 12-23) | `p_served` 3 · `p_unread_fields` 0 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24m |
@@ -255,7 +255,7 @@ r16j, desk 4, box not counted; r16f, 12-23: a figure states what was counted; r1
 enclosing book; r16h, 12-23: a cell's parts are read once; r16k, 12-23: a figure beside a cap is the cap's count, and an L4 seat's
 step is what its run read and wrote, replays included; r16n, 12-23: a step's cost is read once, or reads unread; r16p, 12-23:
 what a bound has left is unknown where its count is; sr1, 12-23: a seat reads its own run, a wait names its hold, and an
-unpriced call counts at its hold's bound; ln12, 12-23: a replay keeps its reasoning count; gt1, 12-24: a wait's close is judged) · probe: none yet; 3 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
+unpriced call counts at its hold's bound; ln12, 12-23: a replay keeps its reasoning count; gt1, 12-24: a wait's close is judged, and a leg ends graded walks with rows back behind them) · probe: none yet; 2 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
 `scoring/turns.py::affordable`, `backend.py`, `wallet_store.py`.
 
 **R16α · a money sum is never rounded: DONE** (r16, 12-16: one `spend.py::usd_sum`, rounded only where shown; the
@@ -283,9 +283,6 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   bench replays, and an unread replay adds nothing to `reserve_usd`; the end's passes are bought all the same. Root: the
   reserve is the price of the cells the end will send, never what the origin's pass paid. **Re-test:** one definition on
   a used and a fresh home files one reserve.
-- **No leg ends a graded walk with rows back behind it** (sr1, 12-23; a holdout change): two graded walks ended on errors
-  while a later walk's cells are all back crashed the phase until sr1. Root: the world scripts it. **Re-test:** such a
-  leg crashes with `scoring/walk.py`'s end asking no grader, and ends on its rounds with it.
 
 ## R17 · A served code is a type; a filed code outlives its row
 
