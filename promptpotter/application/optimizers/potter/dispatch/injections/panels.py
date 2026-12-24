@@ -22,9 +22,8 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     MEMORY_ROUND_CAP,
     MISS_GT_CAP,
     MISS_NOTE_CAP,
+    MISS_PANEL_CHARS,
     MISS_PREDICTED_CAP,
-    MISS_QUERY_CAP,
-    MISS_ROWS_CAP,
     MISS_STEP_CAP,
     NEAR_MISS_RENDER_CAP,
     NODE_FAILURE_RENDER_CAP,
@@ -447,7 +446,7 @@ def clustered_sample_ids(b: PotterView) -> list[int]:
     """The rows a critique cluster may span, and the only ones a panel marks ``[#id]``: the misses shown, the cells
     edits keep losing and the rows whose transcript is shown."""
     plan = _transcript_plan(b)
-    rows = (*(r for _, r in _shown_misses(b)), *(() if plan is None else plan.shown))
+    rows = (*(r for r, _ in _shown_misses(b)), *(() if plan is None else plan.shown))
     keys = dict.fromkeys((*(r.key for r in rows), *(key for key, _ in _repeatedly_lost(b))))
     return [b.ruler.position_of[key] for key in keys]
 
@@ -563,10 +562,12 @@ def _ordered_misses(b: PotterView) -> list[tuple[float | None, GradedCell]]:
 
 @view_fact
 def _clustered_misses(b: PotterView) -> list[tuple[float | None, GradedCell]]:
-    """The parent's misses the critique's clusters span; none where they span only rows it does not miss."""
+    """The parent's misses the critique's clusters span, a row of each cluster in turn; none where they span only
+    rows it does not miss."""
     clusters = (b.critique or {}).get("failure_highlights") or []
-    spanned = {i for c in clusters for i in c["sample_ids"]}
-    return [(d, r) for d, r in _ordered_misses(b) if b.ruler.position_of[r.key] in spanned]
+    at = {b.ruler.position_of[r.key]: (d, r) for d, r in _ordered_misses(b)}
+    turns = zip_longest(*([held for i, held in at.items() if i in c["sample_ids"]] for c in clusters))
+    return [held for turn in turns for held in turn if held is not None]
 
 
 def word_tokens(text: str) -> tuple[str, ...]:
@@ -598,17 +599,25 @@ def _tied_deltas(ordered: Sequence[tuple[float | None, GradedCell]]) -> frozense
 
 
 @view_fact
-def _shown_misses(b: PotterView) -> list[tuple[float | None, GradedCell]]:
-    """One cap whatever the ruler knows; where it has an order the rows keep it, tied and uncarried ones after."""
-    if clustered := _clustered_misses(b):
-        return clustered
+def _shown_misses(b: PotterView) -> list[tuple[GradedCell, Item]]:
+    """As many as `MISS_PANEL_CHARS` holds, each at its longest; where the ruler has an order the rows keep it, tied
+    and uncarried ones after."""
     ordered = _ordered_misses(b)
-    extent = _extent_can_miss(b)
-    near = [(d, r) for d, r in ordered if extent and _span_near_miss(r)]
-    near_keys = {r.key for _, r in near}
     tied = _tied_deltas(ordered)
-    rest = [(d, r) for d, r in ordered if r.key not in near_keys]
-    return [*near, *sorted(rest, key=lambda dr: (dr[0] is None, dr[0] in tied))][:MISS_ROWS_CAP]
+    if not (rows := _clustered_misses(b)):
+        extent = _extent_can_miss(b)
+        near = [(d, r) for d, r in ordered if extent and _span_near_miss(r)]
+        near_keys = {r.key for _, r in near}
+        rest = [(d, r) for d, r in ordered if r.key not in near_keys]
+        rows = [*near, *sorted(rest, key=lambda dr: (dr[0] is None, dr[0] in tied))]
+    shown: list[tuple[GradedCell, Item]] = []
+    left, verifier = MISS_PANEL_CHARS, _no_labels(b)
+    for delta, r in rows:
+        item = _miss_row(b, r, delta, tied, verifier=verifier)
+        if (left := left - len(item.text)) < 0:
+            break
+        shown.append((r, item))
+    return shown
 
 
 def _miss_outcome(b: PotterView, r: GradedCell, said: Transcript | None) -> str:
@@ -623,23 +632,22 @@ def _miss_outcome(b: PotterView, r: GradedCell, said: Transcript | None) -> str:
 
 def _miss_row(b: PotterView, r: GradedCell, delta: float | None, tied: frozenset[float], *, verifier: bool) -> Item:
     at, said = b.ruler.position_of[r.key], _run_said(b, r)
-    row = (
-        f"  [{sample_tag(at)}] "
-        + ("δ=?" if delta is None else ("δ=tied" if delta in tied else f"δ={delta:+.2f}"))
-        + f" | {truncate(r.facts.query.replace('\n', ' ').strip(), MISS_QUERY_CAP)}"
-        + (_verifier_outcome(b, r) if verifier else _miss_outcome(b, r, said))
-        + (" | RAN TO THE OUTPUT CEILING" if ran_to_output_ceiling(r.facts) else "")
+    head = f"  [{sample_tag(at)}] " + ("δ=?" if delta is None else ("δ=tied" if delta in tied else f"δ={delta:+.2f}"))
+    query = _edges_at_line(r.facts.query, TRANSCRIPT_QUERY_CAP).replace("\n", " ")
+    outcome = (_verifier_outcome(b, r) if verifier else _miss_outcome(b, r, said)) + (
+        " | RAN TO THE OUTPUT CEILING" if ran_to_output_ceiling(r.facts) else ""
     )
-    if said is None:
-        return Item(UntrustedText(row), row=at)
-    # A row whose transcript is PLACED is not stepped twice; one the budget dropped keeps its step.
-    stepped = f"{row} | last step: {tail(said.text, MISS_STEP_CAP)}"
-    return Item(UntrustedText(stepped), row=at, short=UntrustedText(row))
+    step = "" if said is None else f" | last step: {tail(said.text, MISS_STEP_CAP)}"
+    # A row whose transcript is PLACED is neither asked nor stepped twice; one the budget dropped keeps both.
+    return Item(
+        UntrustedText(f"{head} | {query}{outcome}{step}"),
+        row=at,
+        short=UntrustedText(f"{head} | its query and run: SAMPLE TRANSCRIPTS{outcome}"),
+    )
 
 
 @signal("failing_samples", kind=InjectionKind.MEASUREMENT, char_cap=None, citable=True)
 def _r_failing_samples(b: PotterView) -> list[Item]:
-    verifier = _no_labels(b)
     rows = _misses(b)
     errored = _errored(b)
     if not rows:
@@ -657,18 +665,17 @@ def _r_failing_samples(b: PotterView) -> list[Item]:
     shown = _shown_misses(b)
     clustered = bool(_clustered_misses(b))
     extent = not clustered and _extent_can_miss(b)
-    near = sum(1 for _, r in shown if extent and _span_near_miss(r))
-    # One row per miss, never a tally by label: a cluster is a MECHANISM, and only the stem and
-    # the last step can show one.
-    rows_out = [_miss_row(b, r, delta, tied, verifier=verifier) for delta, r in shown]
+    near = sum(1 for r, _ in shown if extent and _span_near_miss(r))
     held = (
         ""
         if len(shown) == len(rows)
-        else f", the {len(shown)} the critique clustered shown"
+        else f", {len(shown)} of the {len(_clustered_misses(b))} the critique clustered shown"
         if clustered
         else f", {len(shown)} shown"
     )
     order = [f"first the {near} whose answer overlaps the truth's span"] if near else []
+    if clustered:
+        order.append("a row of each cluster in turn")
     if any(d is not None for d, _ in ordered):
         order.append("easiest first on the cycle's fixed δ")
         if tied:
@@ -691,7 +698,8 @@ def _r_failing_samples(b: PotterView) -> list[Item]:
             f"{ceiling} of the {len(rows)} RAN TO THE OUTPUT CEILING: each reply hit its token "
             "limit before it finished, so what was scored is wherever it stopped."
         )
-    out.extend(rows_out)
+    # One row per miss, never a tally by label: a cluster is a MECHANISM, and only a row whole can show one.
+    out.extend(item for _, item in shown)
     if errored:
         out += trusted(
             f"({unit_count(len(errored), b.target.measured_unit)} further errored before answering "
