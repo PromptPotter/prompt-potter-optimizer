@@ -735,9 +735,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
 
 - `webapp/lib/hooks/useNestedPipelines.ts` · a throw inside `collect` leaves `reads.ts`'s placeholder layers
   "loading" → the throw reads `failed`, as a per-level failure does
-- `promptpotter/infrastructure/store/ruler_store.py` · `fold` files its delta outside the lock → the delta is computed
-  under the write, `Log.append` taking rows made under its lock; two concurrent folds on one tenant file
-  consecutive versions
 - `promptpotter/domain/fitness_fold.py`, `promptpotter/application/scoring/paired.py` · `pooled_band` and
   `grade_measurands` each resolve `column.unit` → one def reads `GradeColumn.unit`, resolved under a fitness unit
 - `promptpotter/domain/results_health.py` · `origin_said` checks `none_right` before `out_of_form` → ordered by
