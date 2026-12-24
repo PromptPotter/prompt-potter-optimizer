@@ -237,7 +237,7 @@ def interrupted_lines(args: argparse.Namespace) -> list[str]:
     is paused, and a start none of them holds a cycle of started nothing, its check-in kept."""
     if not any(launches(kind) for kind in CommandKind if kind.cli_verb == args.command):
         replayed = "next: every cell it measured is banked, and a rerun replays them"
-        return ["Paused. Completed work is saved.", replayed, f"cli:  `{args.command}`"]
+        return ["Stopped.", replayed, f"cli:  `{args.command}`"]
     # Unset where it was stopped before its launch was asked, or before its file was a check-in.
     launched, checkin = getattr(args, "launched", None), getattr(args, "checkin", None)
     every = [] if launched is None else CommandDispatcher(args.stores).job_registry.list_all()
@@ -277,8 +277,12 @@ async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> L
         "roots": [root_request(raw) for raw in args.roots],
         "into": args.into,
     }
-    named = {"raw_task_description": _task_text(args), "slug": args.draft and args.slug}
-    typed = path_patch(EditDraftPatch, set_pairs(args.sets)) | {k: v for k, v in named.items() if v is not None}
+    flagged = {"raw_task_description": _task_text(args), "slug": args.draft and args.slug}
+    named = {k: v for k, v in flagged.items() if v is not None}
+    laid_sets = path_patch(EditDraftPatch, set_pairs(args.sets))
+    if twice := sorted(named.keys() & laid_sets.keys()):
+        raise OperatorInputError(f"{', '.join(twice)} is given by --set and by its own flag, one of them.")
+    typed = laid_sets | named
     # All refused before the file is read, which then names the draft.
     layers = [{"config": layer} if layer else {}, typed]
     edits = [OperatorInputError.validating(EditDraftPatch, patch) for patch in layers if patch]
