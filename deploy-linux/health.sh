@@ -2,16 +2,9 @@
 # health.sh — the one answer to "is it serving yet?", sourced by every deploy
 # script. Defines a function and touches nothing else.
 
-# A service that is STARTING is neither up nor down, and each script here used to
-# guess how long that takes with its own constant: nothing at all in update.sh,
-# `sleep 2` in install-service.sh, `sleep 4` in bootstrap.sh, a 6x5s loop in
-# install-tunnel.sh. Only the last one was right, and the guess is what made a
-# healthy deploy end on "app down" — uvicorn needs a few seconds to bind, and
-# update.sh probed the instant `systemctl restart` returned.
-#
-# Poll to a deadline instead, so the answer is "did it come up" rather than "was
-# it up at this instant". A slow box then costs seconds instead of a false alarm,
-# and a genuinely dead service still reports within the deadline.
+# A service that is STARTING is neither up nor down (uvicorn needs a few seconds to
+# bind), so this polls to a deadline: "did it come up", never "was it up at this
+# instant". A dead service still reports within the deadline.
 #
 #   wait_healthy <url> [seconds] [header]   -> 0 as soon as it answers, 1 at the deadline
 #
