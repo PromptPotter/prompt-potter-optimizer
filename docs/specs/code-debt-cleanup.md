@@ -414,13 +414,13 @@ origin's C0 did not replay because each seat's `source_pin.instrument` moved (th
 
 Lane C, after R10 · **PARTLY** (lv1, 12-23: a row's `optimizer.param_keys` lists its levers; lv2, 12-23: its menu is one read, served and enforced; ln12, 12-23: a narrowing names a declared node; a treatment leaves out a knob
 at its code default; potter's row levers are
-`paired_election.{crown, next_parent}`, `pobb.{epsilon, stops_on}` and
-`l1_generate.{transcript_rounds, transcript_chars}`) · next: w97c · probe: `git grep -c "outer_levers" --
+`paired_election.{crown, next_parent}`, `pobb.{epsilon, stops_on}`, `adaptive_queue.sp_budget_round` and
+`l1_generate.{transcript_rounds, transcript_chars, n_variants, recombine}`) · next: w97c · probe: `git grep -c "outer_levers" --
 promptpotter` 0 · 6 rows · keys: L (moved), T, P, B (moved) · A root of its own: R10 owns which members run and R19 what an
 identity hashes; neither says which settings an outer arm may write, nor what an arm that writes one must still prove.
 
-- **No spend knob is a lever** (`adaptive_queue.sp_budget_round`, `l1_generate.{n_variants, recombine}`,
-  `mating.offspring`). Not until L4 is read per dollar. **Re-test:** no shipped row's `param_keys` names one.
+- **One spend knob is no lever**, `mating.offspring`: its row declares no `param_keys`. **Re-test:**
+  `git grep -c "param_keys: \[offspring" -- promptpotter/assets/optimizers/potter/pipeline.yaml` prints nothing.
 - **The behaviour key has two halves**: a knob's field, and the branch that reads it at a new value. Root: new
   behaviour ships as a new member, picked by the row, in a file the roster does not reach (R19's successor, its own
   chain). **Re-test:** a new value on a potter knob, with its branch, moves potter's fingerprint in

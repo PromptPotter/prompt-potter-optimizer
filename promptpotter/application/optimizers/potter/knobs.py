@@ -61,7 +61,8 @@ class AdaptiveQueueKnobs(StrictModel):
         le=MAX_PASS_ROWS,
         description="Per-round eval budget — how many cells each candidate is scored on per "
         "round. The search split is the bank; each round draws this many cells from it at "
-        "random. Not the pool's size.",
+        "random. Not the pool's size. Measuring is paid by the cell: twice the cells is up to "
+        "twice that bill, for a surer pick.",
     )
 
     per_round_resubset: Annotated[bool, Knob(Estimand.SELECTION, Estimand.GATE)] = Field(
@@ -122,7 +123,11 @@ class TranscriptKnobs(PanelShareKnobs):
 
 
 class L1GenerateKnobs(TranscriptKnobs, LengthKnobs):
-    n_variants: Annotated[int, Knob(Estimand.SEARCH)] = Field(ge=1, description="Candidates per round")
+    n_variants: Annotated[int, Knob(Estimand.SEARCH)] = Field(
+        ge=1,
+        description="Candidates per round. Each one more costs its text in the reply and its own walk over the "
+        "round's cells, cut short where it is losing.",
+    )
     n_variants_steer_cap: Annotated[int, Knob(Estimand.SEARCH), Omittable()] = Field(
         default=3, ge=1, description="The most a steer of ``n_variants`` lays, as times the knob's."
     )
@@ -150,7 +155,7 @@ class L1GenerateKnobs(TranscriptKnobs, LengthKnobs):
             "individuals, highest θ first) a main of the population, the line the child continues, "
             "and a donor of any round giving it a minority of loci, every value a parent's. "
             "``0`` is off: it withdraws the panel and the reply field, so the prompt is bit-for-bit a "
-            "no-recombination run."
+            "no-recombination run. Each child costs a walk over the round's cells, as a variant does."
         ),
     )
     recombination_host: Annotated[Literal["l1_generate", "l2_context"], Knob(Estimand.SEARCH)] = Field(
