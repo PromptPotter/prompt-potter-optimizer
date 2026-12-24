@@ -1,8 +1,9 @@
 import asyncio
+import math
 import time
 from collections.abc import AsyncIterator, Callable, Iterable, Sequence
 from contextlib import AsyncExitStack, ExitStack, asynccontextmanager, suppress
-from functools import cmp_to_key, partial
+from functools import cmp_to_key, partial, reduce
 from types import TracebackType
 from typing import Any, NoReturn, Protocol, Self
 
@@ -57,9 +58,18 @@ from promptpotter.domain.money_admit import (
 from promptpotter.domain.money_fold import Money
 from promptpotter.domain.phases import PauseCause, RunState
 from promptpotter.domain.records.money import Hold, StandingBudgetRecord
-from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.run_handles import Spawner
-from promptpotter.domain.spend import CYCLE_AXES, MONEY_AXES, Budget, CeilingMeter, HeldBudget, draws_coupon
+from promptpotter.domain.spend import (
+    CYCLE_AXES,
+    MONEY_AXES,
+    NOTHING,
+    Amount,
+    Budget,
+    CeilingMeter,
+    HeldBudget,
+    draws_coupon,
+)
 from promptpotter.infrastructure.llm.spend_book import SpendBook, draws_on
 from promptpotter.infrastructure.llm.wallet import cells_paid_by, coupon_terms, paying_key, provider_send
 from promptpotter.infrastructure.run_scope import held, run_scope, scoped
@@ -542,28 +552,32 @@ def change_budget(
     """Set-limits is an admission of the changed ceiling: the wallet read, the clamp, the reserve and the hold run under
     the one gate a launch admits under, so no admission between them goes unseen. Money moves the CAMPAIGN's ceiling,
     every live cycle's claim of it and its run's reserve, in one write on the account's book, before the cycle's own
-    axes land, under the gate too: a run cutting its fork takes them all along or none. Whether the ceiling *at*'s cycle runs under, or its overshoot, moved: a change restating them moves
+    axes land, under the gate too: a run cutting its fork takes them all along or none, and a cycle its fork superseded
+    is refused there, naming the fork. Whether the ceiling *at*'s cycle runs under, or its overshoot, moved: a change restating them moves
     nothing."""
     campaigns, campaign, hop = stores.campaigns, at.campaign, at.hop
     armed = campaigns.armed_budget(at)
     change = requested
     with job_registry.admission_gate():
+        if (left := campaigns.run_state(hop).superseded_refusal) is not None:
+            raise RefusalError(left)
         job = None if (holding := campaigns.holder(hop)) is None else holding.run
         # Rounds and a clock are no money: a change naming neither money axis reads no wallet.
         if requested.named & MONEY_AXES:
             money, running = _account_read(stores, job_registry)
+            share = campaign_share(stores, campaign, running)
+            own = {on.job.job_id for on in share.landed}
             wallet = wallet_on(
-                money,
+                # The campaign's own reserves are what this move restates, so none of them bounds it.
+                money._replace(open={h: hold for h, hold in money.open.items() if h not in own}),
                 coupon_terms(host=stores.identity.host),
                 running,
                 excluding=None if job is None else job.job_id,
-                campaign=_campaign_directory(stores, hop.campaign_id),
+                campaign=share.directory,
             )
             change, reserve = clamped(requested, wallet, sends, tier=tier_ceiling(stores))
-            held = None if job is None else money.open.get(job.job_id)
-            moved = [] if held is None else [held.restated(held.bound.over(reserve))]
-            share = campaign_share(stores, campaign, running)
-            stores.charges.file(*moved, *reshare(money, share, change, asked=requested))
+            shares = reshare(money, share, change, asked=requested)
+            stores.charges.file(*_reserves(money, share, shares, reserve), *shares)
         cycle = change.only(CYCLE_AXES)
         if overshoot == campaigns.read_standing_budget(hop).overshoot:
             overshoot = None
@@ -572,6 +586,27 @@ def change_budget(
         elif cycle.named:
             campaigns.append(hop, StandingBudgetRecord(budget=cycle))
     return overshoot is not None or campaigns.armed_budget(at) != armed
+
+
+def _reserves(money: Money, campaign: CampaignShare, shares: Sequence[Hold], reserve: Budget) -> list[Hold]:
+    """*reserve*, what the coupon holds for *campaign*'s moved ceiling, divided among its live runs in proportion to what
+    each one's share (as *shares* restates it) has left, evenly where none is bounded, and past what its cycle drew of
+    the coupon, which its book counts against it: so each run's reserve covers its share."""
+    moved = {line.job: line for line in shares}
+    runs: list[tuple[Hold, Amount, Amount]] = []
+    for on in campaign.landed:
+        claim = moved.get(on.job.job_id) or money.of_subject("cycle", on.ledger, on.job.job_id)
+        if (held := money.open.get(on.job.job_id)) is not None and claim is not None:
+            left = claim.bound.as_amount.less(campaign.metered(money, on)).floored(NOTHING)
+            runs.append((held, left, money.filings_under(on.ledger).spent.host.drawn))
+    whole = reduce(Amount.plus, (left for _, left, _ in runs), NOTHING)
+
+    def part(left: Amount, drew: Amount) -> Budget:
+        of = [w / all_left if all_left else 1 / len(runs) for w, all_left in zip(left, whole, strict=True)]
+        usd, tokens = (math.inf if r == math.inf else r * w for r, w in zip(reserve.as_amount, of, strict=True))
+        return Amount(usd, tokens if tokens == math.inf else int(tokens)).bound_over(drew).only(reserve.named)
+
+    return [held.restated(held.bound.over(part(left, drew))) for held, left, drew in runs]
 
 
 def _account_read(stores: Stores, job_registry: JobRegistry) -> tuple[Money, list[Job]]:

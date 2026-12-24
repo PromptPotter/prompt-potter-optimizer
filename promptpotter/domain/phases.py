@@ -317,9 +317,14 @@ class RunState(NamedTuple):
         return Said(
             key="superseded",
             tone="attention",
-            label=f"Its line runs on in fork {self.runs_on}: open that cycle to run or pause it.",
+            label=f"Its line runs on in fork {self.runs_on}: open that cycle to run, pause or limit it.",
             value=self.runs_on,
         )
+
+    @property
+    def superseded_refusal(self) -> Refusal | None:
+        """Why a cycle its line left takes nothing that stands for its runs: no run reads it there."""
+        return None if self.successor is None else worded_refusal("run_declined", self.successor.label)
 
     @property
     def start_refusal(self) -> Refusal | None:
@@ -327,8 +332,8 @@ class RunState(NamedTuple):
         one is admitted. An inner or superseded cycle is refused even where resumable."""
         if self.inner:
             return worded_refusal("run_declined", INNER_LAUNCH_REFUSAL)
-        if self.successor is not None:
-            return worded_refusal("run_declined", self.successor.label)
+        if (left := self.superseded_refusal) is not None:
+            return left
         if self.resumable:
             return None
         return RUN_PHASE_INFO[self.run_phase].refusal or worded_refusal(
@@ -357,8 +362,8 @@ class RunState(NamedTuple):
     @property
     def lookahead_refusal(self) -> Refusal | None:
         """Why `set-sample-lookahead` for ONE round is refused; null where it is admitted. `auto`
-        is a mode and a disarm removes an arming, so neither needs a walk and neither is refused.
-        A launch still starting takes it too: its run boundary spares what its own hold was asked."""
+        is a mode and a disarm removes an arming, so neither needs a walk and neither is refused but where the line
+        left the cycle (`superseded_refusal`). A launch still starting takes it too: its run boundary spares what its own hold was asked."""
         if self._walking or self.run_phase in (RunPhase.QUEUED, RunPhase.STARTING):
             return None
         return LOOKAHEAD_NO_RUN
