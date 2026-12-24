@@ -19,7 +19,7 @@ interface Props {
   views: readonly CandidateBar[];
   metric: BenchColumn;
   onSelect: (view: CandidateBar | null) => void;
-  // The pick's address (`workspace.tsx::pick`): the one pick the freed tree lights too.
+  // The pick's address (`workspace.tsx::usePick`): the one pick the freed tree lights too.
   pickedAddress: string | null;
   forkedFrom: ReadonlyMap<string, HierarchyCycle>;
   onFreeHierarchy: (cycle: HierarchyCycle) => void;
