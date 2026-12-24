@@ -89,6 +89,7 @@ from offline_run import (
     leg_read,
     synthetic_rows,
 )
+from world import _tree_digest
 
 from promptpotter.application.caller import Caller
 from promptpotter.application.command_reading import owned_command, read_command, refused_roots
@@ -99,7 +100,7 @@ from promptpotter.application.optimizer_contract import llm_nodes
 from promptpotter.application.optimizers.fence import FENCE_CLOSE, FENCE_OPEN_PREFIX
 from promptpotter.application.read_params import DatasetCellsParams, HierarchySubtreeParams
 from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard
-from promptpotter.config.paths import BOX_LOG_FILE, MEASUREMENTS_DIR
+from promptpotter.config.paths import BOX_LOG_FILE, INSTALL_CACHE_DIR, MEASUREMENTS_DIR
 from promptpotter.domain.arm_reading import ArmReading, sent_nothing
 from promptpotter.domain.campaign import Compare
 from promptpotter.domain.command_payloads import ForkCyclePayload, RootsPayload, StartCheckinPayload
@@ -124,8 +125,10 @@ from promptpotter.domain.spend import SPEND_KIND_LABELS, Budget
 from promptpotter.domain.spend_rollup import BilledSpend
 from promptpotter.infrastructure.store.layout import ROUND_GLOB, CycleLayout, inner_cycle_ledgers, round_number
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
-from promptpotter.infrastructure.store.stores import Stores, inner_tree
+from promptpotter.infrastructure.store.root import Root
+from promptpotter.infrastructure.store.stores import Stores, build_stores, inner_tree
 from promptpotter.shared.errors import ConflictError, ErrorCategory
+from promptpotter.shared.identity import default_identity
 from promptpotter.shared.measurement_context import MeasurementRole
 
 
@@ -2416,3 +2419,22 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(no_bank_row_outside_the_fence, ((FULL, ""), (FULL, WARM))),
     Invariant(round_files_are_the_closes, ((FULL, ""), (FULL, WARM), (FULL, REBASED))),
 )
+
+
+def judged(root: Path) -> dict[str, list[str]]:
+    """What each invariant finds wrong in the leg whose data root is *root*, read in place as its
+    process's stores read it, each log parsed once (`Logs`). A judge process runs it
+    (`journeys/conftest.py::otherwise_than_filed`), so the home it binds is that process's own."""
+    os.environ["PROMPTPOTTER_HOME"] = str(root)
+    before = _records(root)
+    leg = asyncio.run(ServedLeg.read(build_stores(default_identity(), root=Root.from_env())))
+    after = _records(root)
+    moved = {p for p in before.keys() | after.keys() if before.get(p) != after.get(p)}
+    assert not moved, f"{root}: a read in place wrote its records: {sorted(moved)[:5]}"
+    return {rule.__name__: [f"{root}: {said}" for said in rule(leg)] for rule, _ in INVARIANTS}
+
+
+def _records(root: Path) -> dict[str, tuple[int, int]]:
+    """Each file under *root* but its cache (`paths.py::INSTALL_CACHE_DIR`), whose fold checkpoints
+    name each file by its inode, so a store entry's copied root folds them afresh on its first read."""
+    return {k: v for k, v in _tree_digest(root).items() if not k.startswith(f"{INSTALL_CACHE_DIR}/")}

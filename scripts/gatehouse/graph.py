@@ -412,10 +412,9 @@ CHECKS: tuple[Check, ...] = (
         "journeys",
         "py",
         pytest(journeys=True),
-        # One measured line per platform, judging alone: 929 MB Windows CI, 687 Linux (cloud, 4 cores), 12-10.
-        # Neither cap is raised since: r30m (12-23) read 527 Linux, 835 at its base; its Windows CI reading is owed.
-        mb=round(1.25 * (929 if sys.platform == "win32" else 687)),
-        read_on=_BOTH,
+        mb=round(1.25 * 1598),  # 1598 Linux (cloud, 4 cores, the tree's PSS, 12-24) at `journeys/conftest.py::JUDGES`
+        read_on=("linux",),
+        slots=2.3,  # 2.31
         tier="landing",
         reads=(
             *_OFFLINE_LEGS,
