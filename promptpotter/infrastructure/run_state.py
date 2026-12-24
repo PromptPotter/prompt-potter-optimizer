@@ -4,6 +4,7 @@ launch's claim, the pause asked of it) and its holder: the job its claim names, 
 import time
 from pathlib import Path
 
+from promptpotter.domain.arms import draft_rows
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import CYCLE_LIVENESS, DECLARED
 from promptpotter.domain.phases import (
@@ -73,7 +74,7 @@ def read_run_state(
     elif asked is not None or declared is RunPhase.PAUSED:
         run = RunState(RunPhase.PAUSED, producer)
     elif producer.state is ProducerState.HELD and last is not None and isinstance(last.state, ArmsGate):
-        return RunState(RunPhase.GATE, producer, drafts=len(last.state.drafts), held_at=last.timestamp)
+        return RunState(RunPhase.GATE, producer, drafts=draft_rows(last.state.drafts), held_at=last.timestamp)
     else:
         return RunState(RunPhase.RUNNING if producer.attached else RunPhase.DETACHED, producer)
     if run.run_phase is not RunPhase.PAUSED:

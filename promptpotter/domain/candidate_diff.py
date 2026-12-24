@@ -1,8 +1,7 @@
 import re
-from collections.abc import Iterable, Mapping
-from typing import Any
+from collections.abc import Iterable
 
-from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, candidate_delta
+from promptpotter.domain.opt_search_point import OptSearchPoint, candidate_delta
 
 IDEA_STOPWORDS: frozenset[str] = frozenset(
     [
@@ -99,19 +98,6 @@ def candidate_idea(child: OptSearchPoint, parent: OptSearchPoint) -> frozenset[s
         + [str(held[locus]) for locus in params if locus in held]
     )
     return written - carried
-
-
-def loci_text(loci: Mapping[Locus, Any]) -> dict[str, str]:
-    """The one display spelling of a locus: ``node.key``, its shots comma-joined, a float ``:g``."""
-    return {locus.name: _text(value) for locus, value in loci.items()}
-
-
-def _text(value: object) -> str:
-    if isinstance(value, float):
-        return f"{value:g}"
-    if isinstance(value, tuple):
-        return ", ".join(value)
-    return str(value)
 
 
 def group_diff_keys(diff_keys: list[str], node_param_keys: dict[str, list[str]] | None) -> list[tuple[str, list[str]]]:

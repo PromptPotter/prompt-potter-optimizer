@@ -495,12 +495,10 @@ class Narration:
             return _Line(tone, label, stop.detail or None, "run")
         if (gate := self.gate) is None:
             return None
-        # The arms gate's row, said while it holds: each draft it offers, or that no proposer ran.
+        # The arms gate's row, said while it holds; its drafts are rows of their own (`arms.py::draft_rows`).
         held = "The round" if live is None else f"Round {live}"
-        drafts = "; ".join(
-            f"draft {idx}: {d.individual.lineage.changes_description or '-'}" for idx, d in enumerate(gate.drafts)
-        )
-        detail = drafts or "no proposer ran: every arm this round measures is yours"
+        drafts = f"{len(gate.drafts)} draft(s) to keep, arms of your own to add, or both"
+        detail = drafts if gate.drafts else "no proposer ran: every arm this round measures is yours"
         return _Line("warn", f"{held} holds for your arms", detail, round=live)
 
     def _call_start(self, record: LLMCallStartRecord) -> _Line:

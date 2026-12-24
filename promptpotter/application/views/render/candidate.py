@@ -4,11 +4,9 @@ from typing import Any
 from promptpotter.application.views.render.primitives import CYAN, DIM, GREEN, RESET, YELLOW, fmt_keyed_level
 from promptpotter.domain.arm_reading import ArmSamples
 from promptpotter.domain.arms import Broken, Concluded, Cut, Refused, arm_elimination, arm_end
-from promptpotter.domain.candidate_diff import loci_text
 from promptpotter.domain.connector import MeasuredUnit, unit_count
 from promptpotter.domain.fitness_fold import ArmFold
-from promptpotter.domain.opt_search_point import loci_of
-from promptpotter.shared.answer_text import truncate
+from promptpotter.domain.opt_search_point import OptSearchPoint, edits_text, loci_of, loci_text
 from promptpotter.shared.composite import render_composite_oneliner
 
 
@@ -16,17 +14,11 @@ def fmt_pipeline_overlay(pp: dict[str, Any] | None) -> str:
     return "  ".join(f"{k}: {v}" for k, v in loci_text(loci_of(pp or {})).items())
 
 
-_HEADER_BODY_MAX = 120
-
-
-def fmt_individual_header(
-    label: str, total: int, changes_description: str, pipeline_overlay: dict[str, dict[str, Any]] | None
-) -> str:
-    body = fmt_pipeline_overlay(pipeline_overlay)
-    if not body and changes_description:
-        body = truncate(changes_description.strip(), _HEADER_BODY_MAX)
-    body = f"{DIM}no change described{RESET}" if not body else f"{CYAN}{body}{RESET}"
-    return f"  {label}/{total}  {body}"
+def fmt_individual_header(label: str, total: int, individual: OptSearchPoint) -> str:
+    """Its title, then what it edits: each whole, neither standing for the other."""
+    title = " ".join(individual.lineage.changes_description.split())
+    title = f"{CYAN}{title}{RESET}" if title else f"{DIM}no change described{RESET}"
+    return f"  {label}/{total}  {title}  {DIM}(edits {edits_text(individual)}){RESET}"
 
 
 @dataclass(frozen=True)

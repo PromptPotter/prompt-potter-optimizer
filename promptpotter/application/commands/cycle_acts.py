@@ -123,7 +123,8 @@ def pause_cycle(dispatched: DispatchedToLoop[PauseCyclePayload]) -> Handled[None
 
 def submit_arms(dispatched: DispatchedToLoop[SubmitArmsPayload]) -> Handled[None]:
     state = dispatched.dispatcher.stores.campaigns.run_state(dispatched.at.hop)
-    return accepted_standing(dispatched.hold, state.arms_refusal(dispatched.payload.keep), ARMS_NO_GATE)
+    refusal = state.arms_refusal(dispatched.payload.keep, authored=len(dispatched.payload.arms))
+    return accepted_standing(dispatched.hold, refusal, ARMS_NO_GATE)
 
 
 def skip_searchpoint(dispatched: DispatchedToLoop[SkipSearchpointPayload]) -> Handled[None]:

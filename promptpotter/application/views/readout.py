@@ -45,11 +45,10 @@ from promptpotter.application.views.render.primitives import (
     _round_rule,
     display_tags,
     said_line,
-    said_text,
 )
 from promptpotter.application.views.render.repairs import render_cycle_repairs, render_round_repairs
 from promptpotter.application.views.render.sample import fmt_query_result
-from promptpotter.domain.arms import Concluded, Cut, Measured, Measuring, Proposed, arm_elimination
+from promptpotter.domain.arms import Concluded, Cut, Measured, Measuring, Proposed, arm_elimination, draft_rows
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.cycle_state import LEDGER_SPEND, RESOLVED_RUN, STANDING_ROSTER, CycleState
 from promptpotter.domain.dashboard_rows import ServedRound
@@ -74,7 +73,7 @@ from promptpotter.domain.records.run_wiring import RunWiringRecord
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.run_standing import round_clocks
-from promptpotter.domain.said import GLYPH
+from promptpotter.domain.said import GLYPH, said_text
 from promptpotter.domain.spend_rollup import SpendRollup
 from promptpotter.infrastructure.store.io import append_line
 from promptpotter.infrastructure.store.layout import CycleLayout
@@ -282,9 +281,11 @@ class ReadoutProjection(Projection):
             self._stop_digest(spent)
         state = record.state
         if not isinstance(state, Paused | Ended):
-            # The arms gate is its narration row, then the act that answers it.
+            # The arms gate is its narration row, its drafts, then the act that answers it.
             self._say()
             if isinstance(state, ArmsGate) and (held := RUN_PHASE_INFO[state.run_phase].refusal):
+                for draft in draft_rows(state.drafts):
+                    self._write(f"  {said_line(draft)}")
                 for line in acts_line(held.next_acts):
                     self._write(f"    {line}")
             return
@@ -454,7 +455,7 @@ class ReadoutProjection(Projection):
                 self._write(f"  {label}/{total}")
                 return
             self._headed.add(idx)
-        self._write(fmt_individual_header(label, total, arm.changes_description, arm.overlay or None))
+        self._write(fmt_individual_header(label, total, arm.individual))
 
     def on_arm_concluded(self, scores: Concluded, fold: ArmFold | None, caught: int) -> None:
         """*caught*: of its cells, those its race caught it up on; it was decided in its own walk."""

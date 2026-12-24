@@ -452,3 +452,24 @@ def _unset(locus: Locus, schema: PipelineSchema) -> Any:
 def loci_of(edits: Mapping[str, Mapping[str, Any]]) -> dict[Locus, Any]:
     """``{node: {key: value}}`` — the nesting every node-keyed edit arrives in — as loci."""
     return {Locus(node, key): value for node, keyed in edits.items() for key, value in keyed.items()}
+
+
+def loci_text(loci: Mapping[Locus, Any]) -> dict[str, str]:
+    """The one display spelling of a locus: ``node.key``, its shots comma-joined, a float ``:g``."""
+    return {locus.name: _text(value) for locus, value in loci.items()}
+
+
+def edits_text(individual: OptSearchPoint) -> str:
+    """What its variations wrote, whole: a param with the value it holds, a prompt field or its shots by name alone,
+    its text being on its record."""
+    held = loci_text(loci_of(individual.pipeline_params.laid_nodes))
+    names = dict.fromkeys(name for variation in individual.lineage.variations for name in variation.loci)
+    return ", ".join(f"{name}: {held[name]}" if name in held else name for name in names) or "nothing"
+
+
+def _text(value: object) -> str:
+    if isinstance(value, float):
+        return f"{value:g}"
+    if isinstance(value, tuple):
+        return ", ".join(value)
+    return str(value)

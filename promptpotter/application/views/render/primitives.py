@@ -7,15 +7,8 @@ from promptpotter.domain.origin_panel import LineRate, OverlapReading, overlap_l
 from promptpotter.domain.paired_reading import READING_STATE_INFO, Coverage, level_text
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
-from promptpotter.domain.said import Said, pins
+from promptpotter.domain.said import Said, pins, said_text
 from promptpotter.shared.terminal_text import strip_terminal
-
-
-def said_text(row: Said) -> str:
-    """A served row as one terminal line: every part it carries, worded as served."""
-    text = row.label if row.value is None else f"{row.label} {row.value}"
-    text = text if row.sub is None else f"{text} ({row.sub})"
-    return text if row.detail is None else f"{text} — {row.detail}"
 
 
 def said_line(row: Said) -> str:

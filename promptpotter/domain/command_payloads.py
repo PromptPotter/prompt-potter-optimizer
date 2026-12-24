@@ -268,7 +268,7 @@ class SubmittedArm(StrictModel):
 
 class SubmitArmsPayload(LoopPayload, kind=CommandKind.SUBMIT_ARMS):
     """Answer a cycle holding for a round's arms (`optimization.arm_gate`) with arms of its own,
-    drafts kept, or both."""
+    drafts kept, or both. One naming no arm is answered with the drafts the hold offers."""
 
     arms: list[SubmittedArm] = Field(
         default_factory=list,
@@ -283,9 +283,7 @@ class SubmitArmsPayload(LoopPayload, kind=CommandKind.SUBMIT_ARMS):
     )
 
     @model_validator(mode="after")
-    def _answers_with_an_arm(self) -> SubmitArmsPayload:
-        if not self.arms and not self.keep:
-            raise ValueError("an answer to the arm gate carries an arm of its own or keeps a draft")
+    def _keeps_a_draft_once(self) -> SubmitArmsPayload:
         if len(set(self.keep)) != len(self.keep):
             raise ValueError("a draft is kept once")
         return self

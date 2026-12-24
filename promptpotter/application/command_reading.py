@@ -70,7 +70,7 @@ class ArmsHold(FrozenModel):
 
     hop: CycleHop
     held_at: str
-    drafts: int
+    drafts: tuple[Said, ...]
 
 
 class LaunchStanding(FrozenModel):

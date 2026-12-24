@@ -24,6 +24,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - **A candidate that cannot run is named as its round is proposed**, with what broke and what is allowed there, instead of when its turn comes; the round's MEASURE line counts only those it will run.
+- **Each draft a round holds for you shows its whole title and what it edits**, and whether it could run, in the readout, the chat and a host's form; `submit-arms` with no arm lists them. A candidate's own heading shows both too.
 - **A read asked again answers "unchanged" at every door's row**, so a page left open re-downloads only what moved.
 - **A page re-asks only what a write moved**, and a launch's reading names the address of the cycle it started.
 - **`compact-archive inventory` is `archive-inventory`**, and `trail --json` names each line's `campaign`, `dataset` and `by`, with `by` blank where the account acted itself.

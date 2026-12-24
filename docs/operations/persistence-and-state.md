@@ -125,7 +125,7 @@ A fork is a new cycle whose first record names its parent, the offset and the ro
 
 ### Human in the loop
 
-HITL is the fork primitive: the webapp **Steer & fork** and the terminal's `--steer` / `--rewind` fork a sibling; `keep_rounds` picks the act, the shape an applied mask takes ([`mask-projection.md`](mask-projection.md) § Applying one). The button, `pause` and the first Ctrl+C all fire `pause`. **The arm gate** (`optimization.arm_gate`: `off` · `review` · `author`) holds a round before any arm is measured; `submit-arms` answers it, banked so a resume re-holds only where no answer stands. An inner cycle stops when its owner does (cause `enclosing`).
+HITL is the fork primitive: the webapp **Steer & fork** and the terminal's `--steer` / `--rewind` fork a sibling; `keep_rounds` picks the act, the shape an applied mask takes ([`mask-projection.md`](mask-projection.md) § Applying one). The button, `pause` and the first Ctrl+C all fire `pause`. **The arm gate** (`optimization.arm_gate`: `off` · `review` · `author`) holds a round before any arm is measured; `submit-arms` answers it (naming no arm, it lists the drafts: index, title, edits), banked so a resume re-holds only where no answer stands. An inner cycle stops when its owner does (cause `enclosing`).
 
 ## Will a config change re-score? — the measurement cache
 

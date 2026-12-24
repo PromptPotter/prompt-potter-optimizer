@@ -23,6 +23,13 @@ class Said(FrozenModel):
     detail: str | None = Field(default=None, description="The longer reading, a tap away.")
 
 
+def said_text(row: Said) -> str:
+    """A served row as one line of text: every part it carries, worded as served."""
+    text = row.label if row.value is None else f"{row.label} {row.value}"
+    text = text if row.sub is None else f"{text} ({row.sub})"
+    return text if row.detail is None else f"{text} — {row.detail}"
+
+
 def pins(tone: Tone) -> bool:
     return TONES.index(tone) >= TONES.index("warn")
 

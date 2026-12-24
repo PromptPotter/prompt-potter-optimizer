@@ -115,7 +115,7 @@ re-prescribed in prose). A new `{{slot}}` is an `@signal` renderer
 ## Authored mode — you are the proposer
 
 `--set config.optimization.arm_gate=author`: every round holds for arms you submit (`review`: the generator
-drafts, you keep drafts by index and/or add arms); answer with `submit-arms --arms arms.yaml`. Under `author`
+drafts, you keep drafts by index and/or add arms); answer with `submit-arms --arms arms.yaml` (bare, it lists the drafts and what each edits). Under `author`
 the seat is the whole proposer side (generate, critique, the L2/L3 ladder: none walks), so a round's optimizer
 spend is zero and only the measurement bills; read the round before in their place: `{cycle_dir}/readout.log`,
 `rounds/round_NNNN.json` and `GET …/rounds/{n}/audit`. An arm edits

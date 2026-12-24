@@ -3,7 +3,7 @@ from typing import Literal, NamedTuple
 
 from pydantic import Field
 
-from promptpotter.domain.arms import candidate_label
+from promptpotter.domain.arms import draft_rows
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.narration import Narrated, Narration
 from promptpotter.domain.said import Said
@@ -44,15 +44,6 @@ class ActivityAt(NamedTuple):
         """The narration's latest status row and every other row still alive (`CycleState.chat`),
         while its *live* round holds."""
         gate = narration.gate
-        drafts = [
-            Said(
-                key=f"draft_{idx}",
-                tone="quiet",
-                label=f"draft {idx} · {candidate_label(live or 0, idx)}",
-                value=draft.individual.lineage.changes_description or "—",
-            )
-            for idx, draft in enumerate(() if gate is None else gate.drafts)
-        ]
         # A holding gate's row is its decision, so the chat says it once.
         if gate is not None or (status is not None and not narration.lives(status)):
             status = None
@@ -60,7 +51,7 @@ class ActivityAt(NamedTuple):
             at_offset,
             None if status is None else status.said,
             [n.said for n in notices if narration.lives(n)],
-            None if gate is None else _ArmsHeld(live, drafts),
+            None if gate is None else _ArmsHeld(live, list(draft_rows(gate.drafts))),
         )
 
     def read_by(self, kinds: Collection[CommandKind]) -> ActivityState:

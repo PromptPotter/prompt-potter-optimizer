@@ -27,7 +27,7 @@ from promptpotter.application.served_dashboard import ServedDashboard, WarmingDa
 from promptpotter.application.views.render.evidence import evidence_lines
 from promptpotter.application.views.render.export import ExportFiles
 from promptpotter.application.views.render.phase import acts_line
-from promptpotter.application.views.render.primitives import _table, said_text
+from promptpotter.application.views.render.primitives import _table
 from promptpotter.domain.cell_rows import CellsResponse
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.dashboard_rows import AHEAD_LABELS
@@ -35,6 +35,7 @@ from promptpotter.domain.hierarchy import REFUSED_WITH_WORDS, HierarchyCampaign,
 from promptpotter.domain.money_text import METERED_FIGURE_WORDS, LifetimeSpend, bill_text, unpriced_parts_text, usd_text
 from promptpotter.domain.phase_acts import ROWS_RAN_LABELS
 from promptpotter.domain.phases import RUN_PHASE_INFO
+from promptpotter.domain.said import said_text
 from promptpotter.shared.command_result import CommandResult
 
 

@@ -14,7 +14,7 @@ from promptpotter.domain.command_kinds import (
     RunAction,
 )
 from promptpotter.domain.refusal import Refusal
-from promptpotter.domain.said import Said, Tone
+from promptpotter.domain.said import Said, Tone, said_text
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.errors import DiagnosticError, ErrorCategory, InputAuthor, ServedCode
 from promptpotter.shared.worded import Worded
@@ -272,6 +272,13 @@ ARMS_NO_GATE = worded_refusal("run_declined", "This cycle is not holding for a r
 LOOKAHEAD_NO_RUN = worded_refusal("run_declined", "No run of this cycle is in flight to hold calls ahead for.")
 
 
+def arms_offered(drafts: Sequence[Said]) -> Refusal:
+    """What an answer naming no arm is told: what the hold asks, and each draft it offers."""
+    asked = "keep a draft by its index, add an arm of your own, or both" if drafts else "every arm it measures is yours"
+    said = f"This round holds for its arms: {asked}."
+    return Refusal(code="run_declined", message=said, details={}, notes=tuple(said_text(draft) for draft in drafts))
+
+
 class RunState(NamedTuple):
     """``inner``: the cycle is an L4 inner run, which answers every run verb for itself.
 
@@ -283,7 +290,7 @@ class RunState(NamedTuple):
     # Set where the cycle reads paused or terminal: its stop, whose next acts its relaunch fills.
     stop: StopReading | None = None
     inner: bool = False
-    drafts: int = 0
+    drafts: tuple[Said, ...] = ()
     held_at: str = ""
     # The fork a supersede moved this cycle's line to: a launch here would run the line twice.
     runs_on: str | None = None
@@ -349,19 +356,22 @@ class RunState(NamedTuple):
             return None
         return LOOKAHEAD_NO_RUN
 
-    def arms_refusal(self, keep: Sequence[int]) -> Refusal | None:
-        """Why `submit-arms` keeping the drafts at *keep* is refused; null where it is admitted."""
+    def arms_refusal(self, keep: Sequence[int], *, authored: int) -> Refusal | None:
+        """Why `submit-arms` keeping the drafts at *keep* beside *authored* arms is refused; null where it is
+        admitted. One naming no arm is answered with the drafts."""
         if self.inner:
             return worded_refusal("run_declined", INNER_ARMS_REFUSAL)
         if self.run_phase is not RunPhase.GATE:
             return ARMS_NO_GATE
+        if not keep and not authored:
+            return arms_offered(self.drafts)
         if not keep:
             return None
         if not self.drafts:
             return worded_refusal("run_declined", "No proposer ran this round, so there is no draft to keep.")
-        if stray := sorted(i for i in keep if i >= self.drafts):
+        if stray := sorted(i for i in keep if i >= len(self.drafts)):
             return worded_refusal(
-                "run_declined", f"This round holds drafts 0 to {self.drafts - 1}; there is no draft {stray}."
+                "run_declined", f"This round holds drafts 0 to {len(self.drafts) - 1}; there is no draft {stray}."
             )
         return None
 

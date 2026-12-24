@@ -63,7 +63,6 @@ from promptpotter.application.scoring.formula.compiler import CompiledExpression
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, as_family
 from promptpotter.domain.arms import Concluded, Proposed, arm_name
 from promptpotter.domain.campaign import Campaign, CampaignCycle
-from promptpotter.domain.candidate_diff import loci_text
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject, parse_pool, validate_path_component
 from promptpotter.domain.cycle_state import (
@@ -74,6 +73,7 @@ from promptpotter.domain.cycle_state import (
     StandingArm,
     StandingRounds,
 )
+from promptpotter.domain.opt_search_point import loci_text
 from promptpotter.domain.paired_reading import (
     ArmKey,
     ArmName,

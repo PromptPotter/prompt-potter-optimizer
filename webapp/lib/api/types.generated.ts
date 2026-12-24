@@ -393,7 +393,7 @@ export interface LaunchedJob {
 export interface ArmsHold {
   hop: CycleHop;
   held_at: string;
-  drafts: number;
+  drafts: Said[];
 }
 
 /** One launched job as its lines stand: whether its run STARTed, and the refusal
@@ -5510,7 +5510,8 @@ export interface StartRunPayload {
 }
 
 /** Answer a cycle holding for a round's arms (`optimization.arm_gate`) with arms
- * of its own, drafts kept, or both. */
+ * of its own, drafts kept, or both. One naming no arm is answered with the
+ * drafts the hold offers. */
 export interface SubmitArmsPayload {
   /** The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows
    * its owner's, `~`-joined. A command takes a prefix of the last campaign's
@@ -5792,7 +5793,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "e14c66b247cb4abb";
+export const SERVED_CONTRACT = "d90471198bfe0561";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
