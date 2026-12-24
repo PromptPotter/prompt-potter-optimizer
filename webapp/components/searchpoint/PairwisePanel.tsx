@@ -9,13 +9,7 @@ export function PairwisePanel({ evidence }: { evidence: Evidence }) {
   const rows = evidence.metric.pairwise;
   const names = new Map(evidence.subjects.map((s) => [s.key, s.label]));
   if (rows.length === 0) {
-    return (
-      <Empty>
-        {evidence.subjects_read < 2
-          ? "One subject read — a pairwise comparison needs two."
-          : "Fewer than two subjects here carry a cell this metric scored, so there is no pair to list. A metric only some of them carry leaves the rest with none."}
-      </Empty>
-    );
+    return <Empty>One subject read — a pairwise comparison needs two.</Empty>;
   }
   return (
     <>

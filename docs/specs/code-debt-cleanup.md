@@ -755,12 +755,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   terminal reads the served word. **Re-test:** `git grep -nE "_usd:|:\.[0-9]f" -- promptpotter/application/views/render`
   holds no served figure. `presentation/cli/commands/launch.py` dumps `ended.spend.model_dump()`, the raw rollup,
   with r16e2's counts in it (r24i).
-- **A round file's fitness terms carry no served word** (r24f, 12-16): `RoundFileView.tsx:65` prints `criterion_reads`
-  by `fmtSigned`. Root: each term is served with its word. **Re-test:** `git grep -n fmtSigned --
-  webapp/components` prints nothing.
-- **A dashboard's stamp hashes its computed words** (r24f, 12-16): `served_dashboard.py:613-615` stamps from
-  `model_dump(mode="json")`, so a reworded figure moves the stamp though no fact moved. Root: the stamp hashes the
-  filed dump. **Re-test:** a word's change leaves the stamp unmoved.
 - **A cap-ended arm serves no end** (r24e, 12-16): `domain/arm_reading.py::ArmReading.end` is null for an arm whose
   walk a cap ended, so its served description is false for it, and `count`'s "a partial panel, not a verdict" is
   said of a locked-in arm. Root: the cap's end is served on the arm. **Re-test:** an arm a cap ended on
@@ -771,9 +765,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   page waits on them; a wait on this read's `logs` alone would miss a filer that dies unsaid (read, not run). Root: a
   filer's death gets a write, as a job's END has. **Re-test:** a wait on `CommandParams.folds(...)`'s logs returns
   when the filer is killed.
-- **`Stores.stamps` has no caller** (r24k, 12-23): `infrastructure/store/stores.py::Stores.stamps` spells the roots
-  `hierarchy_listing.py::store_logs` now names, a second copy of one list. Root: a read's logs are named once.
-  **Re-test:** `git grep -c "def stamps" -- promptpotter/infrastructure/store/stores.py` prints nothing.
 - **The served contract is generated and the browser derives nothing (root E)**: re-measured at r24's
   last landing (`fate`). `webapp/lib/derivations` has 25 files: 23 sources, 1,734 lines, and 2 test files, 136
   lines (the suite cut took the rest). Its sources read served facts (`facts.stands`, `facts.standing`, `main_line`,
@@ -827,12 +818,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   (`fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))`, at most `fitness`) cannot yield the 0.699 printed beside
   2/3 hits, so the composite folds more than it shows. Root: the readout prints the composite the gate read, term
   by term. **Re-test:** a GEPA round's printed terms recompute the composite its gate cut on.
-- **A pair's config diff rides only pairs whose members read under the metric** (r26d fold, 12-12):
-  `evidence/comparison.py::_pairwise` skips a subject with no values under the asked metric, so Leader's origin
-  diff reads "not read" under a metric that cannot score a side, though `config_keys` do not depend on the metric.
-  Root: a pair is built from every row and reports `member_unscoreable` itself (`paired.py`); the pair counts and
-  the `pairs` sentence follow. **Re-test:** under a metric one side cannot read, the origin comparison still serves
-  its `config_keys`.
 
 ## Nits
 

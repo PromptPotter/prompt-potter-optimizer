@@ -59,7 +59,7 @@ from promptpotter.domain.spend import (
     SpendCount,
 )
 from promptpotter.domain.spend_rollup import MeteredSpend, SpendRollup
-from promptpotter.domain.strict_model import StrictModel
+from promptpotter.domain.strict_model import StrictModel, filed_dump
 from promptpotter.infrastructure.llm.spend_book import spend_counts
 from promptpotter.infrastructure.store.command_log import HeldLookahead, effective_lookahead
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
@@ -609,9 +609,9 @@ def _serve(
     stamp = stable_hash(
         [
             state.series_moves,
-            [m.model_dump(mode="json") for m in passes],
+            [filed_dump(m) for m in passes],
             None if verify is None else len(verify.passes),
-            [[at, None if bill is None else bill.model_dump(mode="json")] for at, bill in bills],
+            [[at, None if bill is None else filed_dump(bill)] for at, bill in bills],
             sorted(retired),
             None if samples is None else sorted(samples),
         ]

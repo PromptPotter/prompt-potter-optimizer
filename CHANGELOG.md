@@ -56,6 +56,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`f(**x)` in a scoring formula is refused.**
 - **Comparing optimizers or origins is one start with several roots** (`new <dataset> --root a --root b:config_overrides.optimizer=capo --into NAME`), the same from the browser, the API, an MCP host and Python; the separate `head-to-head` and `price-head-to-head` commands are gone, and `new ... --preview` prices the roots.
 - **A page shows a change as it is written**, and an idle page asks for nothing.
+- **Leader says what a point changed from its origin under any metric**, one that cannot score a side included; the pair then reads "unscoreable". Before, the change itself read "not read".
 - **An upgrade refuses, by name, while a run of the version before still writes the data**: let the run end or pause it, then upgrade.
 - **A campaign keeps the defaults it was declared over**: an edit to `defaults.yaml` moves the campaigns started after it, and a resume runs the settings its campaign started with.
 - **The run-wide temperature setting no longer refuses values above 2 for every model**; a range your catalogue states bounds it.

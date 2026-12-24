@@ -64,16 +64,16 @@ function changesOf(
   if (shownKey === undefined && origin !== null) {
     return recorded(origin) ? { status: "compared", keys: [], same: Object.keys(origin.config ?? {}).length } : { status: "unrecorded" };
   }
-  // A side the read did not read is in no pair: the read says why, never a wait.
-  const unread = evidence.said.find((s) => s.key === "unread");
-  if (unread && [originKey, shownKey].some((k) => k !== undefined && evidence.unread_subjects.includes(k))) {
-    return { status: "unread", said: unread };
-  }
-  // Every two read subjects are one served pair, oldest first (`comparison.py::PairwiseComparison`):
-  // its config keys read alike either way round, and are null where either side recorded none.
+  // Every two rows are one served pair, oldest first (`comparison.py::PairwiseComparison`), whatever the
+  // metric reads: its config keys read alike either way round, and are null where either side recorded none.
   const pair = evidence.metric.pairwise.find(
     (p) => (p.subject_a === originKey && p.subject_b === shownKey) || (p.subject_a === shownKey && p.subject_b === originKey),
   );
+  // A side with no row is in no pair: the read says why, never a wait.
+  const unread = evidence.said.find((s) => s.key === "unread");
+  if (!pair && unread && [originKey, shownKey].some((k) => k !== undefined && evidence.unread_subjects.includes(k))) {
+    return { status: "unread", said: unread };
+  }
   if (!pair?.config_keys) return { status: "unrecorded" };
   const { differs, one_sided: oneSided, same } = pair.config_keys;
   return { status: "compared", keys: [...differs, ...oneSided], same: same.length };

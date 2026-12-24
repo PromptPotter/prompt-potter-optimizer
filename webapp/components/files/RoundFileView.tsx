@@ -3,7 +3,7 @@ import { Badge, DataTable, EstimateText, FailureLine, type Column } from "@/comp
 import { measured } from "@/components/measurements/columns";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
 import { BENCH_COLUMN_INFO, type ServedArm } from "@/lib/api/types";
-import { fmtSigned, PLACEHOLDER } from "@/lib/format";
+import { PLACEHOLDER } from "@/lib/format";
 import { failureOf, readyData } from "@/lib/hooks/useRead";
 import { useRound } from "@/lib/hooks/useRound";
 
@@ -58,12 +58,7 @@ export function RoundFileView({
               <span>
                 fitness <EstimateText estimate={own.fitness} />
               </span>
-
-              {Object.entries(headline.criterion_reads).map(([name, value]) => (
-                <span key={name}>
-                  {name} {fmtSigned(value, 3)}
-                </span>
-              ))}
+              {headline.criterion_reads && <span>{headline.criterion_reads}</span>}
               <span>composite {own.composite?.point ?? PLACEHOLDER}</span>
               <span>n {own.n}</span>
             </>
