@@ -4944,7 +4944,7 @@ export interface CellsResponse {
   partly_hit: number;
   /** `samples` whose `hit_spread` is `always`. */
   always_hit: number;
-  /** `samples` the headline holds a graded cell of. */
+  /** `samples` with a graded cell in scope. */
   measured_samples: number;
   /** `samples` whose `hit_spread` is `unmeasured`. */
   unmeasured_samples: number;
@@ -4982,7 +4982,7 @@ export interface DatasetItem {
   mean_fitness: number | null;
   /** `mean_fitness` in its fitness part's unit. */
   mean_fitness_text: string | null;
-  /** How often the headline's graded cells got it right, or `unmeasured`. */
+  /** How often the cells `n_measured` counts got it right, or `unmeasured`. */
   hit_spread: 'unmeasured' | 'never' | 'partly' | 'always';
 }
 
@@ -5827,7 +5827,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "0d3596d08589447f";
+export const SERVED_CONTRACT = "d69549dca3cff779";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

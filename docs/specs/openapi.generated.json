@@ -3988,7 +3988,7 @@
             "title": "Mean Fitness Text"
           },
           "measured_samples": {
-            "description": "`samples` the headline holds a graded cell of.",
+            "description": "`samples` with a graded cell in scope.",
             "title": "Measured Samples",
             "type": "integer"
           },
@@ -5872,7 +5872,7 @@
           },
           "hit_spread": {
             "$ref": "#/components/schemas/HitSpread",
-            "description": "How often the headline's graded cells got it right, or `unmeasured`."
+            "description": "How often the cells `n_measured` counts got it right, or `unmeasured`."
           },
           "mean_fitness": {
             "anyOf": [

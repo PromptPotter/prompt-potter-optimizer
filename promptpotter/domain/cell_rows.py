@@ -233,7 +233,7 @@ class DatasetItem(StrictModel):
         default=None, description="Mean graded fitness over those cells; null when none."
     )
     mean_fitness_text: str | None = Field(default=None, description="`mean_fitness` in its fitness part's unit.")
-    hit_spread: HitSpread = Field(description="How often the headline's graded cells got it right, or `unmeasured`.")
+    hit_spread: HitSpread = Field(description="How often the cells `n_measured` counts got it right, or `unmeasured`.")
 
 
 class CellsResponse(StrictModel):
@@ -269,7 +269,7 @@ class CellsResponse(StrictModel):
     never_hit: int = Field(description="`samples` whose `hit_spread` is `never`.")
     partly_hit: int = Field(description="`samples` whose `hit_spread` is `partly`.")
     always_hit: int = Field(description="`samples` whose `hit_spread` is `always`.")
-    measured_samples: int = Field(description="`samples` the headline holds a graded cell of.")
+    measured_samples: int = Field(description="`samples` with a graded cell in scope.")
     unmeasured_samples: int = Field(description="`samples` whose `hit_spread` is `unmeasured`.")
 
     @computed_field(description="SERVED: `mean_fitness` in `unit`; null beside either.")  # type: ignore[prop-decorator]
