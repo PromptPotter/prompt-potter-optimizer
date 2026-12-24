@@ -31,6 +31,7 @@ from offline_run import (
     CAPPED,
     CAPPED_GRADED,
     CAPPED_UNMEASURED,
+    COUPON_CLAMPED,
     CRITERIA,
     CROSSED,
     DIVERGED,
@@ -627,10 +628,14 @@ def fork_stands_on_its_parents_partition(leg: ServedLeg) -> Iterator[str]:
 def served_cap_is_its_books_count(leg: ServedLeg) -> Iterator[str]:
     """A served dollar cap counts what its book's stop counts: its `billed` is the bills the cycle's
     sends filed, and its `used` the sum of the parts it serves. Judged on a campaign of one cycle and
-    no inner run, whose whole count is that cycle's sends. Where its leg filed the cap it served live
+    no inner run, whose whole count is that cycle's sends, and on `COUPON_CLAMPED`'s line of two
+    (`_clamped_cap_wrong`). Where its leg filed the cap it served live
     (`READ`'s `aside`, `offline_run.py::reading_aside`), its `set_aside` then is the book's open set-aside
     at the filed line, and non-zero, its parts summing to its `used`; at the end it is the book's open
     set-aside at its last line: a cap served short of its set-aside halts a run on money no door showed."""
+    if leg.workspace.name == COUPON_CLAMPED:
+        yield from _clamped_cap_wrong(leg)
+        return
     unread = leg.workspace.name in _UNREPORTED
     cycle = leg.cycles[0] if len(leg.cycles) == 1 else None
     dashboard = None if cycle is None or cycle.nested else cycle.dashboard
@@ -669,6 +674,29 @@ def served_cap_is_its_books_count(leg: ServedLeg) -> Iterator[str]:
         yield f"{address} served {live['used']} used live, its served parts sum to {live_parts}"
     if not isclose(count.set_aside.usd_amount, ended := _open_aside(book), abs_tol=1e-9):
         yield f"{address} serves a ${count.set_aside.usd_amount} set-aside at its end, its book holds ${ended}"
+
+
+def _clamped_cap_wrong(leg: ServedLeg) -> Iterator[str]:
+    """A dollar cap asked past the account's coupon is served armed at the coupon's face, as its book filed the grant,
+    and at every cycle of its campaign counts what all of them were billed, never one cycle's bills."""
+    (face,) = (line["face"]["usd"] for line in leg.logs[leg.stores.charges.path] if line["record_type"] == "granted")
+    bills = [
+        sum(
+            bill["price"]["usd"]
+            for line in cycle.own
+            if line["record_type"] == "token_usage" and (bill := cycle.book.bill(line)) is not None
+        )
+        for cycle in leg.cycles
+    ]
+    owed = (face, sum(bills), sum(bills) / face)
+    for cycle in leg.cycles:
+        assert isinstance(cycle.dashboard, ServedDashboard)
+        cap = next(c for c in cycle.dashboard.caps.caps if c.axis == "usd")
+        if len(bills) != 2 or not all(bills) or (cap.asked or 0.0) <= face:
+            yield f"held vacuously: cycles billed {bills}, a cap asked at {cap.asked} on a coupon of {face}"
+        served = (cap.armed, cap.used, cap.fill)
+        if not all(s is not None and isclose(s, o, abs_tol=1e-6) for s, o in zip(served, owed, strict=True)):
+            yield f"{cycle.entry.address} serves (armed, used, fill) {served}, its coupon and its cycles' bills {owed}"
 
 
 def _open_aside(book: Sequence[dict[str, Any]]) -> float:
@@ -2187,7 +2215,10 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(stop_as_declared, ((FULL, f"{INTERRUPTED[1]}/new"), (FULL, CAPPED), (FULL, GATED), (FULL, REBASED))),
     Invariant(no_closed_round_reentered, ((FULL, GATE_LOST),)),
     Invariant(fork_stands_on_its_parents_partition, ((FULL, DIVERGED), (FULL, REBASED))),
-    Invariant(served_cap_is_its_books_count, ((FULL, CAPPED), (FULL, UNPRICED), *((FULL, n) for n in _UNREPORTED))),
+    Invariant(
+        served_cap_is_its_books_count,
+        ((FULL, CAPPED), (FULL, UNPRICED), (FULL, COUPON_CLAMPED), *((FULL, n) for n in _UNREPORTED)),
+    ),
     Invariant(dataset_log_grades_under_its_buyers, ((FULL, CRITERIA),)),
     Invariant(banked_answer_applied, ((FULL, BANKED_ARMS),)),
     Invariant(authored_arm_applied, ((FULL, AUTHORED_ARM),)),
