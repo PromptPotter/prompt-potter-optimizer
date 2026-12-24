@@ -84,7 +84,6 @@ from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.identity import CAMPAIGN_BABYSIT_CAP, has_capability
 from promptpotter.shared.worded import Worded
 
-
 # One knob of one optimizer node, `(node, knob)`: its row is `node_config_schema[node]`'s `knob`.
 type KnobAt = tuple[str, str]
 
@@ -140,7 +139,7 @@ class ProposerRow(StrictModel):
 
 
 # What a member does in a round, by the seat of the round its class takes, in a reader's words.
-_SEAT_DOES: Mapping[type[NodeMember], str] = {
+_SEAT_DOES: Mapping[type, str] = {
     Initializer: "Fills a pool once, before the first round, for the steps after it to draw from.",
     Sampler: "Picks the examples this round asks, and in which order.",
     Proposer: "Writes or combines the new versions this round tries.",

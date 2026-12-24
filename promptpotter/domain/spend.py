@@ -207,7 +207,9 @@ SPEND_KIND_BOUGHT_WORDS: Worded[TokenUsageKind, str] = Worded(
     }
 )
 if not set(SPEND_KIND_LABELS) == set(SPEND_KIND_BOUGHT_WORDS) == set(get_args(TokenUsageKind.__value__)):
-    raise RuntimeError("SPEND_KIND_LABELS or SPEND_KIND_BOUGHT_WORDS is out of step with TokenUsageKind (domain/spend.py)")
+    raise RuntimeError(
+        "SPEND_KIND_LABELS or SPEND_KIND_BOUGHT_WORDS is out of step with TokenUsageKind (domain/spend.py)"
+    )
 
 # Whose wallet a send drew: the box's key under the account's coupon, or the account's own key.
 KeySource = Literal["host", "user"]

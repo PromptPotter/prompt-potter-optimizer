@@ -5603,6 +5603,22 @@
         "additionalProperties": false,
         "description": "The cycle's bill per round, keyed by kind across rounds, in round order.",
         "properties": {
+          "billed_text": {
+            "description": "That bill as a reader is shown it.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Billed Text",
+            "type": "array"
+          },
+          "billed_usd": {
+            "description": "Each round's whole bill, as `rounds`.",
+            "items": {
+              "type": "number"
+            },
+            "title": "Billed Usd",
+            "type": "array"
+          },
           "empty": {
             "anyOf": [
               {
@@ -5642,6 +5658,8 @@
         "required": [
           "rounds",
           "series",
+          "billed_usd",
+          "billed_text",
           "readings",
           "empty"
         ],

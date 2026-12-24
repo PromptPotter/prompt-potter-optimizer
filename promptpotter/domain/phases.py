@@ -574,8 +574,8 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.SUCCESS,
             StopCategory.SEARCH,
             False,
-            "No round the run closed past the origin elected an arm, so the origin stands. Read the review for "
-            "why its arms fell short, then start a campaign that searches otherwise or resume this one.",
+            "No version did better than the prompt it started from, so that one stands. Read why they fell short, "
+            "then start a run that searches otherwise, or go on with this one.",
             True,
             (
                 NextAct(reads="readout.log"),
@@ -706,8 +706,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.HALTED,
             StopCategory.EXTERNAL,
             False,
-            "The backend answered a cell with a server error it did not recover from, in the words "
-            "it gave: resuming re-measures the round's holes.",
+            "It did not recover while the run waited. Going on asks again only what went unanswered.",
             True,
             (NextAct(kind=CommandKind.START_RUN),),
         ),
@@ -829,6 +828,44 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
     },
     covers=StopReason,
 )
+
+#: The same stops as a page says them to somebody who runs no optimizer for a living.
+STOP_REASON_PLAIN_WORDS: Worded[StopReason, str] = Worded(
+    {
+        StopReason.ROUNDS_BUDGET: "It ran every round it was allowed.",
+        StopReason.TARGET_HIT: "It reached the result you asked for.",
+        StopReason.LIVES_EXHAUSTED: "It stopped finding better versions.",
+        StopReason.HARD_CAP: "It tried as many versions as it was allowed.",
+        StopReason.OPTIMIZER_EXHAUSTED: "It ran out of things to try.",
+        StopReason.NOTHING_KEPT: "It found nothing better than your prompt.",
+        StopReason.REBASED: "It goes on in another run.",
+        StopReason.PAUSED: "Paused.",
+        StopReason.PANEL_HOLE: "Some examples got no answer, so the round does not count.",
+        StopReason.ADAPTER_OWED: "A step between two rounds failed. It is tried again when the run goes on.",
+        StopReason.OPTIMIZER_ABORT: "The optimizer gave up, and says why.",
+        StopReason.SPEND_BUDGET: "It reached your money limit.",
+        StopReason.TOKEN_BUDGET: "It reached your token limit.",
+        StopReason.HOST_ALLOWANCE: "The free allowance is used up.",
+        StopReason.WALL_CLOCK: "It reached your time limit.",
+        StopReason.ORIGIN_GATE: "Your prompt could not be measured cleanly, so nothing was tried against it.",
+        StopReason.BACKEND_UNREACHABLE: "The service that answers your examples cannot be reached.",
+        StopReason.BACKEND_HOLE: "The service that answers your examples failed.",
+        StopReason.PROVIDER_CREDIT: "The model's provider says the key is out of credit.",
+        StopReason.PROVIDER_THROTTLED: "The model's provider allows no more calls for now.",
+        StopReason.KEY_REJECTED: "A key was turned down.",
+        StopReason.PRICE_LIST_UNREACHABLE: "The price list did not answer, so nothing was sent.",
+        StopReason.NO_RATE: "This model has no known price, so your money limit cannot hold.",
+        StopReason.CRASHED: "It broke off on an error of its own.",
+        StopReason.INPUT_REFUSED: "A value in the set-up cannot be used.",
+        StopReason.OPTIMIZER_OUTPUT_REFUSED: "The optimizer wrote something that cannot be used.",
+        StopReason.BACKEND_ANSWER_REFUSED: "The service answered in a form that cannot be read.",
+        StopReason.PRODUCER_VANISHED: "The program running it went away.",
+        StopReason.RENDER_ERROR: "It broke off while writing its report.",
+        StopReason.DIVERGED: "The optimizer changed since this run began, so it cannot go on as it is.",
+        StopReason.OPTIMIZER_TIMEOUT: "The optimizer took too long.",
+    }
+)
+assert STOP_REASON_PLAIN_WORDS.keys() == STOP_REASON_INFO.keys()
 
 # A next step every surface words names its acts, and no act stands without its words.
 _unspelled = sorted(r.value for r, info in STOP_REASON_INFO.items() if bool(info.next_step) != bool(info.next_acts))

@@ -77,6 +77,20 @@ ARM_END_INFO: Worded[ArmEnd, ArmEndInfo] = Worded(
         ),
     }
 )
+
+#: The same ends for a reader who knows no eliminator, bench or cell.
+ARM_END_PLAIN_WORDS: Worded[ArmEnd, str] = Worded(
+    {
+        "invalid": "Never asked: it was not valid.",
+        "skipped": "Stopped by hand.",
+        "broken": "Stopped: its answers kept failing.",
+        "refused": "Stopped: the model does not take a value it sets.",
+        "eliminated": "Stopped early to save money.",
+        "locked_in": "Stopped early: it was far enough ahead.",
+        "halted": "Cut off when the run stopped.",
+    }
+)
+assert ARM_END_PLAIN_WORDS.keys() == ARM_END_INFO.keys()
 #: Where an arm's walk stands: each ``ArmState`` member's discriminator.
 ArmStateKind = Literal["proposed", "measuring", "cut", "measured"]
 #: What an arm IS in its round: the origin, a proposal, or a reference re-read on the round's cells.

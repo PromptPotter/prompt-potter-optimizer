@@ -399,7 +399,7 @@ class NodeKindInfo(NamedTuple):
 NODE_KIND_INFO: Worded[ViewKind, NodeKindInfo] = Worded(
     {
         "io": NodeKindInfo("I/O", "Pipeline terminal."),
-        "llm": NodeKindInfo("LLM", "LLM call — runs the prompt below."),
+        "llm": NodeKindInfo("LLM", "Asks a model, with a prompt of its own."),
         "tool": NodeKindInfo("tool", "Tool — a step that runs code, not a prompt."),
         "retriever": NodeKindInfo("retriever", "Retriever — ranks candidates from the index by similarity. No prompt."),
         "cache": NodeKindInfo("cache", "Cache — short-circuits the pipeline on a known hit. No prompt."),
