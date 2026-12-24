@@ -3,7 +3,7 @@ import contextlib
 import logging
 import time
 from collections.abc import AsyncIterator, Callable
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.pass_kinds import PASSES
@@ -88,22 +88,21 @@ async def heartbeat(
     try:
         yield
     except BaseException as raised:
-        if (fault := await _ended(task)) is not None:
+        try:
+            await cancelled_out(task)
+        except Exception as fault:  # noqa: BLE001
             raised.add_note(f"heartbeat {beat} failed a beat: {fault!r}")
         raise
-    if (fault := await _ended(task)) is not None:
-        raise fault
+    await cancelled_out(task)
 
 
-async def _ended(task: asyncio.Task[None]) -> Exception | None:
-    """*task* cancelled and awaited out: the fault that ended it first, if any."""
+async def cancelled_out(task: asyncio.Task[Any]) -> None:
+    """*task* cancelled and waited for, the fault it ended with raised: its own cancel is no fault, and one aimed at
+    the caller meanwhile is raised, which awaiting *task* itself could not tell from it."""
     task.cancel()
-    with contextlib.suppress(asyncio.CancelledError):
-        try:
-            await task
-        except Exception as fault:  # noqa: BLE001 - its owner decides where the fault lands
-            return fault
-    return None
+    await asyncio.wait([task])
+    if not task.cancelled():
+        task.result()
 
 
 def _safe_read[T](read: Callable[[], T | None] | None) -> T | None:

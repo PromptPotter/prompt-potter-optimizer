@@ -12,6 +12,7 @@ from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.phases import StopReason
 from promptpotter.infrastructure.docker_host import reap_dead_producers
+from promptpotter.infrastructure.heartbeat import cancelled_out
 from promptpotter.infrastructure.holders import read_box
 from promptpotter.infrastructure.producer_lock import producer_path, this_producer
 from promptpotter.infrastructure.store.io import Listening, await_free, refuse_on_event_loop, stamp, stamp_files
@@ -193,6 +194,4 @@ async def deaths_swept(root: Root) -> AsyncIterator[None]:
     try:
         yield
     finally:
-        deaths.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await deaths
+        await cancelled_out(deaths)
