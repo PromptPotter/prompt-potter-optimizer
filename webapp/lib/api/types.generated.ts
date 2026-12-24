@@ -6327,13 +6327,14 @@ export interface LeafInfo {
 }
 
 // Mirror of application/account.py::SIGN_IN_REFUSAL_INFO, in display order.
-export const SIGN_IN_REFUSAL_INFO: Record<'state_invalid_or_expired' | 'code_exchange_failed' | 'provider_returned_error' | 'callback_missing_params' | 'signin_unavailable' | 'accounts_full', SignInRefusalInfo> = {
+export const SIGN_IN_REFUSAL_INFO: Record<'state_invalid_or_expired' | 'code_exchange_failed' | 'provider_returned_error' | 'callback_missing_params' | 'signin_unavailable' | 'accounts_full' | 'box_held', SignInRefusalInfo> = {
   "state_invalid_or_expired": { label: "That sign-in took too long and expired. Try Continue with Google again.", tone: "warn" },
   "code_exchange_failed": { label: "We couldn't verify your sign-in with Google. Try again.", tone: "warn" },
   "provider_returned_error": { label: "Google sign-in was cancelled. Try again when you're ready.", tone: "attention" },
   "callback_missing_params": { label: "That sign-in link was incomplete. Try again.", tone: "warn" },
   "signin_unavailable": { label: "Sign-in is temporarily unavailable. Open a GitHub issue and we'll fix it.", tone: "danger" },
   "accounts_full": { label: "This server has reached its account limit, so it can't open a new account. If you already have one, sign in with it.", tone: "warn" },
+  "box_held": { label: "Your account can't take over the campaigns of this server's terminal yet: a run holds one, or their folder can't move. Pause the run or let it end, then sign in. The operator's notice names what holds it.", tone: "warn" },
 };
 
 // Mirror of application/account_activity.py::ACTIVITY_WINDOW_INFO, in display order.
@@ -7075,7 +7076,7 @@ export const LEAF_INFO: Record<Leaf, LeafInfo> = {
 
 // Each table's keys in display order (lib/api/words.ts walks a table by it).
 export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object, readonly string[]>([
-  [SIGN_IN_REFUSAL_INFO, ["state_invalid_or_expired", "code_exchange_failed", "provider_returned_error", "callback_missing_params", "signin_unavailable", "accounts_full"]],
+  [SIGN_IN_REFUSAL_INFO, ["state_invalid_or_expired", "code_exchange_failed", "provider_returned_error", "callback_missing_params", "signin_unavailable", "accounts_full", "box_held"]],
   [ACTIVITY_WINDOW_INFO, ["15m", "30m", "1h", "3h", "1d", "2d", "1w", "1mo", "1y"]],
   [COUPLING_SEVERITY_TONE, ["refused", "collision", "inert"]],
   [SETUP_STEP_TITLES, ["optimizer", "data", "scoring", "pipeline", "run"]],

@@ -108,6 +108,7 @@ SignInRefusal = Literal[
     "callback_missing_params",
     "signin_unavailable",
     "accounts_full",
+    "box_held",
 ]
 
 
@@ -132,6 +133,11 @@ SIGN_IN_REFUSAL_INFO: Worded[SignInRefusal, SignInRefusalInfo] = Worded(
         "accounts_full": SignInRefusalInfo(
             "This server has reached its account limit, so it can't open a new account. "
             "If you already have one, sign in with it.",
+            "warn",
+        ),
+        "box_held": SignInRefusalInfo(
+            "Your account can't take over the campaigns of this server's terminal yet: a run holds one, or their "
+            "folder can't move. Pause the run or let it end, then sign in. The operator's notice names what holds it.",
             "warn",
         ),
     }
