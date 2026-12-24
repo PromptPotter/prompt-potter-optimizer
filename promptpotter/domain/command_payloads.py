@@ -305,7 +305,8 @@ class CleanupEmptyCyclesPayload(CyclePayload, kind=CommandKind.CLEANUP_EMPTY_CYC
 
 class ChangeRunLimitsPayload(CyclePayload, kind=CommandKind.SET_LIMITS):
     """Raise or lower an existing cycle's spend, token, round or wall-clock bound, or switch its
-    overshoot; a budget- or round-halted cycle continues by a higher ceiling, then a `start-run`.
+    overshoot; a budget- or round-halted cycle continues by a higher ceiling, then a `start-run`,
+    but beside a live cycle, which a raise goes to, by a `start-run` naming the higher ceiling.
     Spend is clamped against the account allowance. On a root of a comparison it moves that root
     alone, and leaves the comparison only when a ceiling or the switch moved."""
 

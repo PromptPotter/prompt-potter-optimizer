@@ -479,19 +479,22 @@ def _share(ceiling: Budget, money: Money, campaign: CampaignShare, job: Job, on:
     spent, floor = campaign.spent(money)
     left = ceiling.as_amount.less(spent).less(beside)
     if left.run_out:
-        held_beside = (
-            f" and {budget_text(beside, on=ceiling)} held by its other live cycles. Pause one, or raise"
-            if beside != NOTHING
-            else ". Raise"
-        )
+        # A raise by itself is divided among the live cycles alone (`reshare`): beside one, only a launch naming it is
+        # admitted at it.
+        remedy, act = ". Raise the campaign's ceiling.", NextAct(kind=CommandKind.SET_LIMITS)
+        if beside != NOTHING:
+            remedy = (
+                f" and {budget_text(beside, on=ceiling)} held by its other live cycles, which a raise by itself goes "
+                "to. Pause one, or start the run with a higher ceiling named."
+            )
+            act = NextAct(kind=CommandKind.START_RUN, field=f"budget.{'usd' if left.usd <= 0 else 'tokens'}")
         raise ConflictError(
             code="campaign_ceiling_held",
             message=(
                 f"This campaign's ceiling ({budget_text(ceiling)}) is used up: "
-                f"{'at least ' * floor}{budget_text(spent, on=ceiling)} {CEILING_METER_LABELS[campaign.meter]}"
-                f"{held_beside} the campaign's ceiling."
+                f"{'at least ' * floor}{budget_text(spent, on=ceiling)} {CEILING_METER_LABELS[campaign.meter]}{remedy}"
             ),
-            next_acts=(NextAct(kind=CommandKind.SET_LIMITS),),
+            next_acts=(act,),
         )
     return left.bound_over(NOTHING if on is None else campaign.metered(money, on))
 
