@@ -226,7 +226,7 @@ class SeenRows(NamedTuple):
 
 class GuardMember(FrozenModel):
     """What one campaign ran that the guard compares: the guard's input, never served; its row serves its
-    `purpose` and `bench_set`."""
+    `bench_set`."""
 
     purpose: Purpose
     bench_set: BenchSet
@@ -357,7 +357,6 @@ class HeadToHeadRow(StrictModel):
     root_name: str | None = Field(description="What its campaign calls it; null where it stands in none.")
     optimizer: str
     swapped_in: list[str] = Field(description="Members this arm's optimizer walks and some other arm's does not.")
-    purpose: Purpose
     # `None` where the line drew no partition: nothing is held out for it to be graded on.
     bench_set: BenchSet | None
     guard: PairGuard
@@ -779,7 +778,6 @@ def _read(entry: HeadToHeadEntry, record: ReadCampaign | None) -> _Entry:
             optimizer=config.optimization.optimizer,
             # Set once every arm is read: what an arm was swapped in for is a fact of the set.
             swapped_in=[],
-            purpose=member.purpose,
             bench_set=member.bench_set,
             guard=pair_guard([member], record, origins=None),
             treatment_digest=campaign.treatment.digest,
