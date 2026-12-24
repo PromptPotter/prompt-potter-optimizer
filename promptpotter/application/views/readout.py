@@ -80,7 +80,7 @@ from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.run_standing import round_clocks
 from promptpotter.domain.said import GLYPH, said_text
 from promptpotter.domain.spend_rollup import SpendRollup
-from promptpotter.infrastructure.store.io import append_line
+from promptpotter.infrastructure.store.io import append_lines
 from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.read_model import LedgerIndex, Projection, round_audits
 from promptpotter.infrastructure.store.stores import Stores
@@ -147,7 +147,7 @@ class CheckinReadout(Projection):
         if self._readout is None or not lines:
             return
         try:
-            append_line(self._readout, "\n".join(map(strip_terminal, lines)).encode("utf-8"))
+            append_lines(self._readout, lambda: [strip_terminal(line).encode() for line in lines])
         except OSError, NotFoundError:
             # Said once, as the ledger's `derived_file_stale`: a readout that just ends reads as a run that stopped.
             self._readout = None

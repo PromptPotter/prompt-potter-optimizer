@@ -69,13 +69,13 @@ from promptpotter.infrastructure.run_state import producer_stamps
 from promptpotter.infrastructure.store.account_spend import campaign_spend, spent_under
 from promptpotter.infrastructure.store.campaign_store import CampaignWalk, UnreadableCampaign
 from promptpotter.infrastructure.store.dataset_access import definition_names, definition_places, resolve_dataset
-from promptpotter.infrastructure.store.io import stamp_files, stamp_of
+from promptpotter.infrastructure.store.io import file_sig, stamp_files, stamp_of
 from promptpotter.infrastructure.store.layout import (
     campaign_root_dir_for,
     campaigns_root_dir_for,
     dataset_of_campaign_id,
 )
-from promptpotter.infrastructure.store.read_model import Moment, file_sig
+from promptpotter.infrastructure.store.read_model import Moment
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import BadRequestError, DatasetAccessError, FileUnreadableError
 
