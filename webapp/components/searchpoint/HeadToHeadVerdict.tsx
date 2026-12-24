@@ -75,12 +75,13 @@ export function CampaignAnswerSaid({ answer }: { answer: CampaignAnswer }) {
   );
 }
 
-const actLabel = ({ kind, press }: AnswerAct, started = false) =>
-  kind === "held-out"
-    ? started
-      ? "Started grading on held-out rows"
-      : "Grade on held-out rows"
-    : `${started ? "Started" : "Start"} ${(press as CommandPayloads["mint-campaign"]).roots?.map((root) => root?.label).join(", ")}`;
+const actLabel = ({ kind, press }: AnswerAct, started = false) => {
+  if (kind === "held-out") return started ? "Started grading on held-out rows" : "Grade on held-out rows";
+  // A run's act names its cycle, a start's its roots.
+  if (kind === "start-run") return `${started ? "Resumed" : "Resume"} ${(press as CommandPayloads[typeof kind]).address}`;
+  const { roots } = press as CommandPayloads["mint-campaign"];
+  return `${started ? "Started" : "Start"} ${roots?.map((root) => root?.label).join(", ")}`;
+};
 
 export function HeadToHeadVerdict({ h2h, evaluatorId }: { h2h: HeadToHead; evaluatorId: string }) {
   const line = h2h.verdict_line;

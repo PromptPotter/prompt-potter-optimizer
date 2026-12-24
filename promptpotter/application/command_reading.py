@@ -240,6 +240,14 @@ class StandingRoot(NamedTuple):
     def in_flight(self) -> bool:
         return self.state.producer.attached
 
+    @property
+    def unended(self) -> bool:
+        """No run holds it and its search stands short of an end: paused, or stopped where no selection is graded."""
+        if self.in_flight or self.state.run_phase is not RunPhase.TERMINAL:
+            return not self.in_flight
+        stop = None if self.state.stop is None else self.state.stop.stop_reason
+        return stop is None or not STOP_REASON_INFO[stop].grades_selection
+
 
 class CampaignRoots(NamedTuple):
     """Every root of a campaign, each in one place by its name there: standing, asked and in flight with none standing
