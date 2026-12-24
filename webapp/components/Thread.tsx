@@ -126,6 +126,8 @@ function RunThread({ standing, bare }: { standing: readonly BoxRef[]; bare: bool
   const { campaign, cycle, read } = useTree();
   const { dash } = useDash();
   const live = dash?.live === true;
+  // Beside a run drawn large, what it was given is what the thread has to show.
+  const beside = useWide() && !bare && live;
   // What went wrong is said where it happened: in the run, opened.
   const wrong = ["warn", "danger"].includes(cycle?.state.status.tone ?? "");
   return (
@@ -136,7 +138,7 @@ function RunThread({ standing, bare }: { standing: readonly BoxRef[]; bare: bool
       failure={failureOf(read)}
       largest={bare ? null : "run"}
       bare={bare}
-      folds={{ setup: true, run: !live && !wrong, answer: live || wrong || cycle === null }}
+      folds={{ setup: !beside, run: !live && !wrong, answer: live || wrong || cycle === null }}
     >
       {standing}
     </Conversation>
@@ -323,7 +325,7 @@ function useReveal(thread: RefObject<HTMLDivElement | null>): void {
     let timer: ReturnType<typeof setTimeout>;
     // A read still out may yet move what stands above.
     const rest = () => {
-      timer = setTimeout(() => (document.documentElement.ariaBusy === "true" ? rest() : done()), HOLDS_MS);
+      timer = setTimeout(() => (document.documentElement.getAttribute("aria-busy") === "true" ? rest() : done()), HOLDS_MS);
     };
     rest();
     const ends = ["wheel", "touchmove", "keydown", "pointerdown"] as const;

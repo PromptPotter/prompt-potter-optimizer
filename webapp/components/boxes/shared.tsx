@@ -1,6 +1,6 @@
 // What more than one box draws of a run.
 
-import { ARM_END_INFO, SAMPLE_STATUS_LABELS, type ArmReading, type CellStatus, type HierarchyCandidate, type NodePrompt, type Tone } from "@/lib/api/types";
+import { ARM_END_INFO, SAMPLE_STATUS_LABELS, type ArmReading, type CellStatus, type HierarchyCandidate, type NodePrompt, type ServedDashboard, type Tone } from "@/lib/api/types";
 import { promptFieldLabel, tagLabel } from "@/lib/derivations";
 import { fmtSampleTag } from "@/lib/format";
 import { armKey, useDash, useWithdrawn } from "@/lib/run";
@@ -23,6 +23,8 @@ export function Marks({ samples, expected }: { samples: readonly { position: num
     </span>
   );
 }
+
+export const usdCap = (dash: ServedDashboard): string | null => dash.caps.caps.find((c) => c.axis === "usd")?.lines.find((l) => l.key === "cap")?.label ?? null;
 
 export const levelOf = (reading: ArmReading, metric: "fitness" | "composite") => reading.own?.[metric] ?? null;
 

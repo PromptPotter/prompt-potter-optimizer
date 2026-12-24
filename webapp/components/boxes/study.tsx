@@ -191,7 +191,8 @@ function useCompared(): { subjects: string[]; live: boolean } {
 
 function CompareLine() {
   const { held } = usePlace();
-  return held.length === 0 ? <>Your prompt beside the best one, and room for others</> : <>Beside {unitCount(held.length, "other")}</>;
+  const { candidate } = useAnswer();
+  return held.length === 0 ? <>{candidate ? `${candidate.facts.reading.arm.label} beside your own prompt` : "Nothing to set beside your prompt yet"}</> : <>Beside {unitCount(held.length, "other")}</>;
 }
 
 function CompareBody() {
@@ -238,7 +239,11 @@ function Compared({ evidence: e, metric, onMetric, grid, onGrid, onRank, ranking
   const { head_to_head: h, metric: m, comparability } = e;
   const open = useOpen();
   const { address } = useRun();
-  const nameOf = (key: string) => e.subjects.find((s) => s.key === key)?.label ?? key;
+  const { origin } = useTree();
+  const nameOf = (key: string) => {
+    const s = e.subjects.find((x) => x.key === key);
+    return s === undefined ? key : s.address === origin?.address ? "Your own prompt" : s.label;
+  };
   return (
     <>
       {h ? (
@@ -286,7 +291,7 @@ function Compared({ evidence: e, metric, onMetric, grid, onGrid, onRank, ranking
         name={m.spec.label}
         rows={e.subjects.map((s) => ({
           key: s.key,
-          line: s.label,
+          line: nameOf(s.key),
           sub: [bandOf(s.estimate), s.n_cells === null ? null : unitCount(s.n_cells, "example")].filter(Boolean).join(", on "),
           fig: byRate(s.estimate),
           onPress: s.address.startsWith(`${address}/`) ? () => open("candidate", s.address.slice(address.length + 1)) : undefined,
@@ -338,7 +343,7 @@ function Pair({ pair, nameOf }: { pair: PairwiseComparison; nameOf: (key: string
   const differs = pair.config_keys?.differs ?? [];
   return (
     <p>
-      {nameOf(pair.subject_b)} against {nameOf(pair.subject_a)}: <Lift pair={pair.reading} />. {pair.gained.length} answers fixed, {pair.lost.length} broken.
+      {nameOf(pair.subject_b)} against {nameOf(pair.subject_a).replace("Your own", "your own")}:<Lift pair={pair.reading} />. {pair.gained.length} answers fixed, {pair.lost.length} broken.
       {differs.length > 0 ? <small className="quiet"> They differ in {differs.join(", ")}.</small> : null}
     </p>
   );

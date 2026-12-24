@@ -44,9 +44,10 @@ export function fmtAgo(s: string | null | undefined): string {
   if (!Number.isFinite(t)) return "";
   const mins = Math.floor((Date.now() - t) / 60000);
   if (mins < 1) return "just now";
-  if (mins < 60) return `${mins} min ago`;
+  // One piece, so a narrow row never leaves "ago" on a line alone.
+  if (mins < 60) return `${mins}\u00a0min\u00a0ago`;
   const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours} h ago`;
+  if (hours < 24) return `${hours}\u00a0h\u00a0ago`;
   const days = Math.floor(hours / 24);
   if (days < 7) return `${unitCount(days, "day")} ago`;
   return `${unitCount(Math.floor(days / 7), "week")} ago`;

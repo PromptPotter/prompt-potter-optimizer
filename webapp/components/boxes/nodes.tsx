@@ -33,7 +33,7 @@ function useStepRow(served: CampaignPipelineResponse, active: string | null) {
       key: `${scope}.${n.id}`,
       lead: i + 1,
       line: words(n.id),
-      sub: [n.description, madeOf(from, n), reachWords(from.reach[n.id])].filter(Boolean).join(" · "),
+      sub: [n.description.replace(/\.$/, ""), madeOf(from, n), reachWords(from.reach[n.id])].filter(Boolean).join(" · "),
       tone: active === n.id ? "live" : undefined,
       fig: active === n.id ? "working" : undefined,
       onPress: () => open("node", `${scope}.${n.id}`),

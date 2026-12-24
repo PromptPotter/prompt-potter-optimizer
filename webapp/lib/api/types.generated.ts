@@ -6401,7 +6401,7 @@ export const SETUP_STEP_TITLES: Record<SetupStep, string> = {
   "data": "Data",
   "scoring": "Scoring",
   "pipeline": "Pipeline",
-  "run": "Run bounds",
+  "run": "Limits",
 };
 
 // Mirror of application/evidence/head_to_head.py::GUARD_DIFFERENCE_INFO, in display order.
@@ -6891,10 +6891,10 @@ export const PHASE_PAUSE_WORDS: Record<CampaignPhase, string> = {
   "origin": "trying your own prompt",
   "propose": "writing new prompts",
   "measure": "trying them out",
-  "select": "the optimizer's step",
-  "adapt": "the optimizer's step",
-  "bench": "grading on the bench set",
-  "verify": "grading the verification pass",
+  "select": "choosing the best of them",
+  "adapt": "learning from the round",
+  "bench": "checking on examples it never saw",
+  "verify": "checking one of them again",
 };
 
 // Mirror of domain/phases.py::PRODUCER_STATE_INFO, in display order.

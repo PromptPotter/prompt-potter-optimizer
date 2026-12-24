@@ -256,7 +256,9 @@ function openHash(): void {
   if (place === null) return store.set({ place: HOME, unread: true, folded: {}, from: {}, reveal: null });
   // A step back goes to its scroll, a link to the box it ends on.
   const last = place.boxes.at(-1);
-  store.set({ place, unread: false, ...keptOf(place.subject), reveal: kept?.y !== undefined ? { y: kept.y } : last ? { box: boxId(last) } : null });
+  const left = keptOf(place.subject);
+  const folded = last && kept?.y === undefined ? { ...left.folded, [boxId(last)]: false } : left.folded;
+  store.set({ place, unread: false, ...left, folded, reveal: kept?.y !== undefined ? { y: kept.y } : last ? { box: boxId(last) } : null });
 }
 
 // The page's one listener, mounted before anything reads the place.

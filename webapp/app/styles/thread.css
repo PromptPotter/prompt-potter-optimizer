@@ -145,7 +145,7 @@ table{border-collapse:collapse;font-size:var(--text-sm)}
 .line-in input{flex:1;min-width:0;min-height:44px;padding:var(--space-8) var(--space-14)}
 
 .start{display:flex;flex-direction:column;gap:var(--space-12);padding-block:var(--space-24) var(--space-16)}
-.start>svg{margin-inline-start:-11px}
+.start>span[aria-hidden]{margin-inline-start:-11px}
 .start h1,.door h1,.gate h2{font-size:var(--text-lg);line-height:1.25;text-wrap:balance}
 .news{display:flex;flex-direction:column;gap:var(--space-8);border-inline-start:2px solid var(--color-accent);padding-inline-start:var(--space-12)}
 .conversations{display:flex;flex-direction:column;gap:var(--space-12)}

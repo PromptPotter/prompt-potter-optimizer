@@ -1,15 +1,17 @@
 // What you gave. Before a start it is where the open questions are answered; after one it says what the run was given.
 
 import type { ReactNode } from "react";
-import { postBuildAnswerTermsFromColumn, postUploadAnswerTerms } from "@/lib/api";
+import { commands, postBuildAnswerTermsFromColumn, postUploadAnswerTerms } from "@/lib/api";
 import { backendHealthRead, machineStatusRead, optimizerRosterRead } from "@/lib/api/reads";
 import { BACKEND_REACHABILITY_INFO, CAP_AXIS_INFO, LAUNCH_REFUSAL_LABELS, SETUP_STEP_TITLES, type DraftCampaignWire, type SetupStep } from "@/lib/api/types";
 import { childOf, knobText, parseParam, promptField, stepAnswer, tagLabel, type FieldSchema, type RootDraft } from "@/lib/derivations";
 import { fmtDuration, unitCount } from "@/lib/format";
+import { useCommand } from "@/lib/hooks/useCommand";
 import { shownData, useRead } from "@/lib/hooks/useRead";
 import { isCapAxis } from "@/lib/run-limits";
 import { useDash, useTree } from "@/lib/run";
 import { parseField, patchAt, setIn, useSetup, useSetupMaybe } from "@/lib/setup";
+import { openThread } from "@/lib/thread";
 import { useOpen, type BoxDef } from "../box";
 import { Act, Copy, Failure, Field, Fig, Figs, Fold, List, Quiet, Reading, Say } from "../ui";
 import { knobGroups, mainKnobs, OptimizerKnob, KnobField, Pools, words } from "./knobs";
@@ -133,7 +135,22 @@ function DraftBody() {
       {readiness.complete ? <Say said={{ tone: "success", label: last_resolution?.recap || draft.recap }} /> : null}
       <Cost />
       <Steps draft={draft} />
+      <Discard />
     </>
+  );
+}
+
+function Discard() {
+  const { id } = useSetup();
+  const cmd = useCommand<"discard-draft">("setup", id);
+  return (
+    <Act
+      label="Throw this away"
+      busy={cmd.pending !== null && "Throwing it away"}
+      ask="What you brought and every answer you gave here are gone for good."
+      onPress={() => void cmd.run("discard-draft", () => commands["discard-draft"]({ draft_id: id }), () => openThread(null))}
+      failure={cmd.failure}
+    />
   );
 }
 

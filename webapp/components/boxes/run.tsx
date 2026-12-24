@@ -8,7 +8,7 @@ import { useCycleEvents } from "@/lib/hooks/useCycleEvents";
 import { armKey, useDash, useRun, useTree } from "@/lib/run";
 import { asks, useOpen, type BoxDef } from "../box";
 import { Bars, Fig, Figs, level, List, Quiet, Reading, Say, type BarGroup } from "../ui";
-import { levelOf, Marks, useCandidateRow, verdictTone } from "./shared";
+import { levelOf, Marks, usdCap, useCandidateRow, verdictTone } from "./shared";
 
 const roundName = (n: number) => (n === 0 ? "Start" : `Round ${n}`);
 
@@ -89,13 +89,14 @@ function Drawn({ dash }: { dash: ServedDashboard }) {
   const start = dash.line.find((a) => a.reading.role === "origin");
   const own = start ? levelOf(start.reading, dash.display_metric) : null;
   const stop = cycle?.state.stop ?? null;
+  const ended = !dash.live && cycle && stop !== null && stop.stop_reason !== null ? stopSaid(stop, cycle.state.status.tone) : null;
   const refused = cycle?.state.admission.refused_with ?? null;
   const health = filed?.health.reading;
-  const cap = dash.caps.caps.find((c) => c.axis === "usd")?.lines.find((l) => l.key === "cap")?.label;
+  const cap = usdCap(dash);
 
   return (
     <>
-      {!dash.live && stop && stop.stop_reason !== null && cycle ? <Say said={stopSaid(stop, cycle.state.status.tone)} /> : dash.said ? <Say said={dash.said} /> : null}
+      {ended ? <Say said={ended} /> : null}
       {refused ? <Say said={{ tone: "warn", label: `The last start was refused: ${refusalText(refused)}` }} /> : null}
       {dash.successor ? <Say said={dash.successor} /> : null}
       {dash.held_call ? <Say said={dash.held_call} /> : null}
@@ -116,6 +117,7 @@ function Drawn({ dash }: { dash: ServedDashboard }) {
         onPick={setPressed}
       />
       {own ? <Quiet>Right answers on the examples each round asked. The dashed line is your own prompt, {own.point}.</Quiet> : null}
+      {ended === null && dash.said ? <Say said={dash.said} /> : null}
 
       {round !== null ? (
         <section aria-label={roundName(round)}>

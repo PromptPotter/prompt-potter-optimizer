@@ -23,7 +23,7 @@ import {
   type ServedDashboard,
   type TokenUsageKind,
 } from "@/lib/api/types";
-import { configRows, forkOverlay, phaseWalks, pickedRoute, rowIntents, type ConfigRow } from "@/lib/derivations";
+import { configRows, figureOf, forkOverlay, phaseWalks, pickedRoute, rowIntents, type ConfigRow } from "@/lib/derivations";
 import { filled, fmtDuration, unitCount } from "@/lib/format";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useLaunch } from "@/lib/hooks/useLaunch";
@@ -38,6 +38,7 @@ import { ASKS } from "./asks";
 import { useCandidate } from "./candidate";
 import { NodeRows, PromptFields, words } from "./knobs";
 import { inOrder } from "./nodes";
+import { usdCap } from "./shared";
 
 function ArmAsk({ k, children }: BoxProps & { children: (label: string) => string }) {
   return <>{children(useCandidate(k).candidate?.facts.reading.arm.label ?? "this one")}</>;
@@ -271,8 +272,15 @@ const capLine = (c: CapReading, key: string) => c.lines.find((l) => l.key === ke
 
 function MoneyLine() {
   const { dash } = useDash();
+  const { cycle } = useTree();
   if (dash === null) return <>…</>;
-  return <>{dash.spend_metered.billed_usd_text} so far{dash.cap_lines[0] ? `, ${dash.cap_lines[0]}` : ""}</>;
+  const cap = usdCap(dash);
+  return (
+    <>
+      {figureOf(cycle, "spend")?.value ?? "?"}
+      {cap ? ` of ${cap}` : ", with no limit"}
+    </>
+  );
 }
 
 function MoneyBody() {
