@@ -15,7 +15,7 @@ from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.arm_reading import ArmReading, criterion_reads_text
 from promptpotter.domain.arms import ARM_END_INFO, ArmEnd
-from promptpotter.domain.bench import BenchScore, unread_bench
+from promptpotter.domain.bench import BenchScore, bench_said, unread_bench
 from promptpotter.domain.campaign import (
     LIFECYCLE_STATUS_LABELS,
     Campaign,
@@ -150,6 +150,7 @@ def _cycle_figures(
     cap: int | None,
     runs_with: CampaignRunsWith | None,
     *,
+    campaign_id: str,
     on_live_cycle: bool,
     spent: UserSpend | None,
     lives: LivesReading | None,
@@ -165,7 +166,7 @@ def _cycle_figures(
         else _spend_figure("spend", "Spend", spent)
     )
     if not on_live_cycle or bench is not None:
-        said = unread_bench(ReadingState.HELD_ELSEWHERE) if bench is None else bench.said
+        said = unread_bench(ReadingState.HELD_ELSEWHERE) if bench is None else bench_said(bench, campaign_id)
         rows.append(Figure(**dict(said)))
     rows.append(_rounds_row(facts.rounds_closed, cap))
     if (standing := facts.standing) is None:
@@ -326,6 +327,7 @@ def cycle_entry(
             facts,
             cap,
             runs_with,
+            campaign_id=hop.campaign_id,
             on_live_cycle=hop == holder,
             spent=spent,
             lives=None

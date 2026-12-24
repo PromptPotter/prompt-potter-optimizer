@@ -50,6 +50,7 @@ from promptpotter.application.views.render.repairs import render_cycle_repairs, 
 from promptpotter.application.views.render.sample import fmt_query_result
 from promptpotter.domain.arms import Concluded, Cut, Measured, Measuring, Proposed, arm_elimination, draft_rows
 from promptpotter.domain.bank import sample_tag
+from promptpotter.domain.bench import bench_said
 from promptpotter.domain.cycle_state import LEDGER_SPEND, RESOLVED_RUN, STANDING_ROSTER, CycleState
 from promptpotter.domain.dashboard_rows import ServedRound
 from promptpotter.domain.fitness_fold import ArmFold
@@ -297,7 +298,7 @@ class ReadoutProjection(Projection):
             state.stop_reason,
             detail=state.detail,
             cause=None if paused is None else paused.cause,
-            bench=facts.bench,
+            bench=None if facts.bench is None else bench_said(facts.bench, self._bound.hop.campaign_id),
             error=facts.error,
         )
         ink = DIM if stop_reason_outcome(state.stop_reason) is StopOutcome.SUCCESS else YELLOW
@@ -354,7 +355,7 @@ class ReadoutProjection(Projection):
             self._write(line)
 
     def _handle_bench_scored(self, record: BenchScoredRecord) -> None:
-        self._write(said_line(record.bench.said))
+        self._write(said_line(bench_said(record.bench, self._bound.hop.campaign_id)))
 
     def _handle_run_wiring(self, record: RunWiringRecord) -> None:
         if (drift := record.defaults_drift) is not None:

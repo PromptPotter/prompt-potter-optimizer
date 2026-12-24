@@ -26,6 +26,8 @@ from promptpotter.domain.bench import (
     BenchScore,
     BenchTrigger,
     ReadBench,
+    bench_said,
+    held_out_command,
 )
 from promptpotter.domain.campaign import (
     BenchSet,
@@ -383,6 +385,7 @@ class HeadToHeadRow(StrictModel):
         description="The campaign part its electing round chose on, by name; null before one."
     )
     bench: BenchScore
+    bench_said: Said = Field(description="SERVED: `bench` in words, read or why not.")
     calls: int | None
     worked_s: float | None
     rounds: int
@@ -750,6 +753,7 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
             status=campaign_status(stores, campaign),
             elects_on=None if election is None else election.elects_on,
             bench=bench,
+            bench_said=bench_said(bench, campaign_id),
             calls=None if cost is None else cost.calls,
             worked_s=worked_seconds(launches),
             rounds=run.rounds_closed,
@@ -925,7 +929,7 @@ async def campaign_answer(stores: Stores, campaign: str | None) -> CampaignAnswe
 
 def _typed(press: MintCampaignPayload | HeldOutPayload) -> str:
     if isinstance(press, HeldOutPayload):
-        return f"{press.kind.cli_verb} {press.campaign_id}"
+        return held_out_command(press.campaign_id)
     into = [] if press.into is None else [f"--into {press.into}"]
     config: dict[str, JsonValue] = {}
     if budget := sent(press.budget):

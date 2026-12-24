@@ -19,7 +19,7 @@ from promptpotter.application.views.render.primitives import (
     render_pipeline_overlay,
 )
 from promptpotter.domain.arm_reading import criterion_reads_text, fold_fitness_text
-from promptpotter.domain.bench import BenchScore
+from promptpotter.domain.bench import bench_said
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CyclePayload
 from promptpotter.domain.connector import MeasuredUnit, unit_count
@@ -36,7 +36,7 @@ from promptpotter.domain.round import Election, Round
 from promptpotter.domain.round_ending import ROUND_ADVANCE_INFO, StallEffect
 from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading, LevelSeries, UnreadAbility
 from promptpotter.domain.run_standing import RoundClocks
-from promptpotter.domain.said import said_text
+from promptpotter.domain.said import Said, said_text
 from promptpotter.domain.stop import CycleResult
 from promptpotter.shared.clock import duration_words
 
@@ -83,7 +83,7 @@ def stop_lines(
     *,
     detail: str,
     cause: PauseCause | None = None,
-    bench: BenchScore | None = None,
+    bench: Said | None = None,
     error: ErrorRecord | None = None,
 ) -> list[str]:
     """A stop at every surface that names one: its outcome, ``stop_said``, ``stop_next_lines``, then what the stop's
@@ -92,7 +92,7 @@ def stop_lines(
     outcome = STOP_REASON_INFO[stop_reason].outcome
     lines = [f"{outcome.value.upper()} · {said}", *stop_next_lines(stop_reason)]
     if bench is not None:
-        lines.append(f"Bench        {said_text(bench.said)}")
+        lines.append(f"Bench        {said_text(bench)}")
     if error is not None:
         lines += [f"Error        {error.kind}", *([error.detail] if error.detail else [])]
     return lines
@@ -232,7 +232,7 @@ def render_completion(
     *,
     pipeline_schema: PipelineSchema | None = None,
     dataset_name: str | None = None,
-    campaign_dir: Path | None = None,
+    campaign_dir: Path,
 ) -> str:
     # The outcome, never the member: more than one stop reason is PAUSED.
     info = STOP_REASON_INFO[result.end.reason]
@@ -255,14 +255,13 @@ def render_completion(
     # Repeated under a terminal's readout: a notebook cell has no readout, only this box.
     end = result.end
     fields = [
-        *stop_lines(end.reason, detail=end.detail, bench=result.bench, error=end.error),
+        *stop_lines(end.reason, detail=end.detail, bench=bench_said(result.bench, campaign_dir.name), error=end.error),
         headline,
         f"Spend        {result.spend.billed_beside_incurred}",
     ]
     if dataset_name:
         fields.append(f"Dataset      {dataset_name}")
-    if campaign_dir is not None:
-        fields.append(f"Campaign     {campaign_dir.name}")
+    fields.append(f"Campaign     {campaign_dir.name}")
     if result.final.cycle_id:
         fields.append(f"Cycle ID     {result.final.cycle_id}")
 
