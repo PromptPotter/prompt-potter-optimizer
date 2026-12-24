@@ -4,7 +4,7 @@ card:
 
 source:
   strata: [2, 3, 4]
-  # 40 per depth: the bench is 30 + 120 = 150 rows, the operator's ceiling for any pass.
+  # 40 per depth: the bench is 30 + 120 = 150 rows, the operator's ceiling for a pass (a seat's bench: 400).
   held_per_stratum: 40
 
 campaign:

@@ -4069,10 +4069,13 @@ def behaviour_keys(homes: Mapping[str, Path], nested: Path) -> KeysVerdict:
         estimator_corpus=ESTIMATOR_CORPUS,
     )
     text = json.dumps(kept.model_dump(mode="json"), indent=1) + "\n"
+    old, new = ({**k.fingerprints, "estimator": k.estimator} for k in (held, kept))
+    moves = [f"{n} {old.get(n)} -> {new.get(n)}" for n in sorted(old | new) if old.get(n) != new.get(n)]
     wrote = False
-    for path, content in ((corpus_file, corpus), (BEHAVIOUR_KEYS_FILE, text)):
+    for path, content, keys in ((corpus_file, corpus, []), (BEHAVIOUR_KEYS_FILE, text, moves)):
         moved = replace_changed(path, content)
-        print(f"{'wrote' if moved else 'unchanged'} {path.relative_to(REPO).as_posix()}")
+        named = f" ({', '.join(keys)})" if keys else ""
+        print(f"{'wrote' if moved else 'unchanged'} {path.relative_to(REPO).as_posix()}{named}")
         wrote |= moved
     return "wrote" if wrote else "unchanged"
 
