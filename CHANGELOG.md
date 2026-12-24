@@ -59,8 +59,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A self-optimization dataset lists its inner runs with no `kind:` line.** A self-optimization campaign started before this version does not resume: start a fresh one. A resume whose panel no longer holds a task it drew is refused before anything is sent.
 - **Every built-in optimizer's behaviour key changes once with this release**; no stored self-optimization result is voided by that. From here, renaming a function, constant, table, local or module, or rewording a docstring, leaves the key as it was, and so does editing a method of an engine class that no unreached branch names; an edit to code an unreached branch reads now moves it.
 - **A candidate you write at a self-optimization run's arms gate stops the run if an inner optimizer later refuses it** (its settings changed since you wrote it), and says so, as any problem in your own settings does. It was recorded as a failed candidate before.
-- **A plugin that adds a scoring matcher registers under `promptpotter.functions`** (was `promptpotter.matchers`), and its object is a `Function` whose `call` scores (was a `Matcher` with `score`). A plugin still on the old group no longer loads.
-- **`field`, `keys`, `same` and `average` are reserved function names**: a connector or plugin that reports a key by one of these names is refused until it renames it.
 - **`f(**x)` in a scoring formula is refused.**
 - **Comparing optimizers or origins is one start with several roots** (`new <dataset> --root a --root b:config_overrides.optimizer=capo --into NAME`), the same from the browser, the API, an MCP host and Python; the separate `head-to-head` and `price-head-to-head` commands are gone, and `new ... --preview` prices the roots.
 - **A page shows a change as it is written**, and an idle page asks for nothing.
@@ -72,17 +70,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A `dataset.yaml` holds only `pipeline`, `campaign`, `source`, `panel` and `card`**, each a mapping or left out, and a `card` gives both a title and a summary. Leave a section out instead of writing `card: {}` or `pipeline: []`.
 - **No release migrates data any more, and upgrading from v0.9.2 resets run data; accounts are kept** (`promptpotter land-data --reset`, or `update.sh <tag> --reset`). A release starts on what an earlier one wrote where every file of it loads; where run data does not, it refuses to start and names that command. **Dropped**: every campaign, cycle, draft and command log, and the log of jobs with the queue and today's launch counts, so each account's daily quota starts again. **Kept**, byte for byte: users, accepted terms, API keys, tokens, grants, coupons, bills and your own datasets. From v0.9.1, upgrade to v0.9.2 first, which carries your bills over; a later release refuses them, changing nothing.
 - **`promptpotter reset` is gone**: `promptpotter land-data --reset` drops every account's run data and keeps the accounts, and its `--dry-run` counts each kind of file it would drop.
-- **API clients: a cycle's event stream resumes on `since` alone**; a frame names no `landing`, and the read takes none.
 - **A campaign that narrows a node its pipeline does not have is refused at launch**, naming the node; the narrowing was ignored before.
 - **A self-optimization candidate that would draw more rows than its inner dataset's search side holds is refused** before any cell is bought.
 - **A self-optimization run reads what each inner optimizer did**: every round, each edit and refusal, each rebase, and a closing count, where it read the inner critic's remarks about the task before.
 - **A connector declares every key its cells bind in one table**: reported keys, pipeline fields and judge names share it, so a draft that names a judge the same as one of the connector's keys is refused (422), naming the clash.
 - **An LLM judge is a model call inside an evaluator part**, so the `judges:` block is gone. Adding or changing a grader reads the stored answers again and buys only the grader's own calls.
 - **`evidence --subject` and `verify` take a run's address**, as every other read and command does: `<campaign>` for its origin, `<campaign>::<cycle>`, or `<campaign>::<cycle>/r<round>/<candidate>`. `campaign:`, `cycle:`, `candidate:` and `;in=` are refused, and run data whose command log spells them is refused until `land-data --reset`.
-- **API clients: every cycle route and every cycle command's body takes `address`**, the cycle's hierarchy address; `campaign_id`, `cycle_id` and `?descend=` are gone.
 - **The host door lists no resources; every value is read by its tool.** `promptpotter mcp` and the API's MCP door no longer serve campaigns and cycles as `promptpotter://hierarchy/` resources; a host reads a subtree with its tool.
 - **An optimizer's selector elects on a part of your evaluator, by name**: `elects_on` is a knob of CAPO's `population`, GEPA's `pareto` and LEVI's `map_elites`, shipped as `fitness`, `objective` and `objective`.
-- **For an outside optimizer's author: `Selector.elects_on(selected, graded)` returns the name of a part**, a method given the campaign's `graded_parts`, where it was a `"fitness"` or `"composite"` constant.
 - **CAPO's race and GEPA's gate read texts of your evaluator** (`beaten_on`, `stages`), so CAPO's `length_penalty` and GEPA's `bar` and `thresholds` are gone.
 - **Potter's crown is a text of your evaluator.** `crown: paired_point` is now `lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness, over=adopted)`, `sign_test` is `sign_test(fitness, over=rivals)` and `e_process` is `e_process(fitness, over=rivals)`; you can write your own.
 - **Potter names the part it elects on**: `elects_on`, shipped as `fitness`. A potter campaign that grades fitness or its composite under another part's name states its texts over that part, and one that does not is refused with the lines to change.
@@ -108,6 +103,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Potter remembers how a candidate lost**: on how many samples it was read and how many of its replies were out of form.
 - **Potter no longer refuses a candidate for sharing its words with one that lost.** The rule fired on 3 of 1,224 candidates; potter still reads what lost before it writes the next ones, and a candidate that changes nothing or copies another of its round is still refused.
 - **Potter reads each failing sample whole**, as many as fit, instead of up to 20 cut near 100 characters.
+
+### Changed if you call the API, write a plugin or script the terminal
+
+- **API: a cycle is named by one `address`** in every route and command body; `campaign_id`, `cycle_id` and `?descend=` are gone. The active session's `hop` is `address` too.
+- **API: a comparison's arms are its roots.** `POST /commands/head-to-head` and `POST /head-to-head/price` are gone: the start-checkin body takes `roots` and `into` where it took `head_to_head`, and `POST /start-preview` prices them. A launched job's `arm` is its `label`.
+- **API: the refusal codes follow.** `arm_taken` is `root_label_taken`, `arm_off_bench_set` is `root_off_bench_set`, `arm_unpriced` is `root_unpriced`, `arm_bench_unsplit` is `roots_hold_out_none` and `head_to_head_busy` is `campaign_busy`.
+- **API: `scorer_id` is `evaluator_id`** in every answer about a grading: the bench, noise-floor and verify readings, and the evidence.
+- **API: the dashboard's `composite_fitness_formula` is `composite_formula`**; its `composite_fitness_weights` and `composite_fitness_anchors` are gone, and `graded_parts` names the parts behind each score.
+- **API: a check-in draft answers what you uploaded and typed under `held`** (`slug`, `headers`, `origin_prompts` and the rest), where those stood at its top level.
+- **API: a cycle's event stream resumes on `since` alone**; a frame names no `landing`, and the read takes none.
+- **Python: `run_head_to_head` is `run_roots`.**
+- **Terminal: `measurement-log` takes `--address`**; `--campaign-id`, `--cycle-id` and `--inside` are gone.
+- **A plugin that adds a scoring matcher registers under `promptpotter.functions`** (was `promptpotter.matchers`), and its object is a `Function` whose `call` scores (was a `Matcher` with `score`).
+- **The `promptpotter.judges` plugin group is gone**: a judge is a model call you write inside an evaluator part.
+- **A plugin still on `promptpotter.matchers` or `promptpotter.judges` is not loaded, and nothing says so.**
+- **More names belong to the formula language**, and a backend that reports a key by one of them is refused until the key is renamed: `answer`, `average`, `cache_hit`, `clamp`, `e_process`, `field`, `in_ranking`, `keep`, `keys`, `lift`, `losses`, `median`, `model`, `node_rankings`, `outscored_p`, `p_best`, `rank_within`, `render`, `same`, `score_of`, `sign_test`, `tail`, `trace` and `wins`.
+- **An outside optimizer's `Selector.elects_on(selected, graded)` returns the name of a part**, a method given the campaign's `graded_parts`, where it was a `"fitness"` or `"composite"` constant.
 
 ### Fixed
 
