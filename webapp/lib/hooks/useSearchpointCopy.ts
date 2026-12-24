@@ -10,21 +10,17 @@ export interface SearchpointIdentity {
   round: number | null;
   arm: string | null;
   label: string;
-  // The dataset its cells are filed under; the viewed leaf's when null.
-  datasetName: string | null;
 }
 
 // The one copy of a searchpoint: a host names WHICH arm, and its spec, scores and cells are read
 // here off the round read (`useRound`, filed or in flight) and the cells read.
-export function useSearchpointCopy({ address, round, arm, label, datasetName }: SearchpointIdentity): {
+export function useSearchpointCopy({ address, round, arm, label }: SearchpointIdentity): {
   choices: { key: string; label: string; data: unknown }[];
   cellsFailure: ReadFailure | null;
 } {
   const { cfg: cfgOf, reading: readingOf } = useRound(address, round);
   const cellsRead = useCells(
-    address && arm && round !== null
-      ? { address, candidateId: arm, round, scope: "cycle", ...(datasetName ? { datasetName } : {}) }
-      : null,
+    address && arm && round !== null ? { address, candidateId: arm, round, scope: "cycle" } : null,
   ).read;
   const cells = shownData(cellsRead)?.cells;
   return useMemo(() => {
