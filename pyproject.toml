@@ -135,7 +135,7 @@ benchmarks = [
 ]
 observability = [
     # why kept: a run's trace sent to a viewer the operator already runs (`infrastructure/projections/
-    # trace_viewers.py`), each client imported only once its own setting is set. Deliberately absent from `all`.
+    # trace_viewers.py`), each client imported only once `TRACE_VIEWERS` names it. Deliberately absent from `all`.
     # Its generated API client alone is used, never the SDK's tracer, which would be a second record of a run.
     "langfuse>=5.3.0,<6",
     # The skinny build: the full one brings a server and the data stack. UPPER-BOUNDED to its minor because the

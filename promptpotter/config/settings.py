@@ -5,11 +5,11 @@ import tomllib
 from functools import cache
 from importlib.metadata import version
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, PositiveFloat, SecretStr, ValidationInfo, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from promptpotter.config.paths import env_file_path, os_user_dir, source_checkout_root
 
@@ -142,11 +142,18 @@ class Settings(EnvBlock):
     # provider -> [rpm, tpm] per rolling 60s; a missing provider or a null slot is unthrottled.
     RATE_LIMITS: dict[str, list[int | None]] = {}
 
-    # Where a run's trace is sent, the host account's runs alone (`projections/trace_sender.py`): Langfuse once both
-    # keys are set, MLflow once its URI is. Unset, nothing leaves.
+    # THE switch: the viewers the host account's runs are sent to (`projections/trace_sender.py`), comma-separated.
+    # A key or an address below switches nothing on.
+    TRACE_VIEWERS: Annotated[tuple[Literal["langfuse", "mlflow"], ...], NoDecode] = ()
+
+    @field_validator("TRACE_VIEWERS", mode="before")
+    @classmethod
+    def _named(cls, value: object) -> object:
+        return [name for name in map(str.strip, value.split(",")) if name] if isinstance(value, str) else value
+
     LANGFUSE_PUBLIC_KEY: SecretStr = SecretStr("")
     LANGFUSE_SECRET_KEY: SecretStr = SecretStr("")
-    LANGFUSE_HOST: str = "https://cloud.langfuse.com"
+    LANGFUSE_HOST: str = ""
     MLFLOW_TRACKING_URI: str = ""
 
     # The box key's file, which seals every account's held keys (`identity/sealing.py`): never
