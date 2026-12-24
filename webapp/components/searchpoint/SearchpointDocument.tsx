@@ -87,10 +87,10 @@ export function SearchpointDocument({
   });
   const [cells, setCells] = useState(false);
   if (at === null) return nothing;
-  // Its held-out pass in flight or failed: the viewed run's line serves it, a read one is `reading.bench`.
+  // Its held-out pass, whole, in flight or failed: the viewed run's line alone serves it.
   const onViewed = viewed?.address === at.address;
   const lineArm = onViewed ? dash?.line.find((a) => a.reading.arm.key === at.arm && a.reading.arm.round === at.round) : undefined;
-  const benchPass = lineArm?.bench?.state === "done" ? null : (lineArm?.bench ?? null);
+  const benchPass = lineArm?.bench ?? null;
   const shown = beside?.shown ?? null;
   const pending = round.unfiled
     ? "Scoring in progress — the spec and its numbers appear as this searchpoint's samples land."
@@ -127,7 +127,7 @@ export function SearchpointDocument({
           ))
         }
       </ReadState>
-      <ArmFacts address={at.address} reading={reading}benchPass={benchPass} />
+      <ArmFacts address={at.address} reading={reading} benchPass={benchPass} />
       {beside && (
         <SubjectFlips
           vsOrigin={beside.vsOrigin}
@@ -173,7 +173,6 @@ function ArmFacts({
   const own = reading.own;
   const fitness = own?.fitness ?? null;
   const composite = own?.composite?.point ?? null;
-  const bench = reading.bench;
   const paired = liftOf(reading.vs_reference);
   const overParent = reading.vs_reference_name;
   return (
@@ -190,20 +189,18 @@ function ArmFacts({
           }
         />
       )}
-      {(benchPass != null || bench != null) && (
+      {benchPass != null && (
         <Fact
           k="bench · held out"
           hint="This same searchpoint on the held-out bench set: questions no round of the search ever read, so no candidate was chosen on them. A different set of questions from the level above, so the two are not differenced. Any bench lift is against the ORIGIN, not the parent."
           v={
-            benchPass?.failed_as != null ? (
+            benchPass.failed_as != null ? (
               <FailedPass state={benchPass.failed_as} />
-            ) : benchPass != null ? (
+            ) : benchPass.state === "running" ? (
               `${benchPass.level?.point ?? PLACEHOLDER} so far · ${benchPass.scored} of ${benchPass.rows} in flight`
-            ) : bench?.level == null ? (
-              `${PLACEHOLDER} of ${bench?.n}`
             ) : (
               <>
-                <EstimateText estimate={bench.level} /> of {bench.n}
+                {benchPass.level === null ? PLACEHOLDER : <EstimateText estimate={benchPass.level} />} of {benchPass.scored}
               </>
             )
           }
