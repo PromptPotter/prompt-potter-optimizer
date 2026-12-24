@@ -17,7 +17,7 @@ import { count, versionName, words } from "@/lib/format";
 import { intentsWith } from "@/lib/knob";
 import { go } from "@/lib/nav";
 import { capText, parseCap, refusalText, type CapBounds } from "@/lib/refusal";
-import { useRun } from "@/lib/state/run";
+import { below, leaderOf, useRun } from "@/lib/state/run";
 import { Knobs, Words } from "./Nodes";
 
 /** What a hand has changed on a version, before it is sent. Its words and settings are held whole, as the server cuts
@@ -224,8 +224,10 @@ function Editor({ arm, at }: { arm: ServedArm; at: string }) {
 
 /** A version taken in hand: its words, its settings and what the search may do with each, then on from there as a run
  *  of its own. */
-export function WriteSheet({ at }: { at: string }) {
+export function WriteSheet({ at: named }: { at: string | null }) {
   const run = useRun();
+  const leader = leaderOf(run);
+  const at = named ?? (leader ? below(leader.address) : "");
   const round = Number(at.slice(1, at.indexOf("/")));
   const read = useRead(roundRead(run.address, round, run.seen.at));
   const arm = shownData(read)?.candidates.find((c) => `r${round}/${c.reading.arm.key}` === at);

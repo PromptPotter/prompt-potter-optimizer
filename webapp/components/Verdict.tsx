@@ -1,5 +1,5 @@
 import { Axis, Facts, Fold } from "@/components/ui";
-import { CELL_SET_NAME_WORDS, LIFT_SIDE_INFO, READING_STATE_INFO, type ReadPair, type UnreadPair } from "@/lib/api/types";
+import { CELL_SET_NAME_WORDS, LIFT_SIDE_INFO, LIFT_SIDE_PLAIN_WORDS, READING_STATE_INFO, type ReadPair, type UnreadPair } from "@/lib/api/types";
 import { count } from "@/lib/format";
 
 type Pair = ReadPair | UnreadPair;
@@ -15,7 +15,7 @@ export function Verdict({ pair, plain = true }: { pair: Pair; plain?: boolean })
   const reach = Math.max(...[e.value, e.ci_lo ?? e.value, e.ci_hi ?? e.value].map(Math.abs)) * 1.1 || 1;
   return (
     <div>
-      {plain && <p>{LIFT_SIDE_INFO[h.side].plain}</p>}
+      {plain && <p>{LIFT_SIDE_PLAIN_WORDS[h.side]}</p>}
       <Fold title={`${e.point} on ${count(pair.coverage.shared, "example")}: ${h.flips.gained} fixed, ${h.flips.lost} broken`}>
         <Axis est={e} tone={sideTone(pair)} span={[-reach, reach]} />
         <Facts

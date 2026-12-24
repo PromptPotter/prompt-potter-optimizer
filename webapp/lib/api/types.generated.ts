@@ -6266,7 +6266,6 @@ export interface PanelTriggerInfo {
 export interface LiftSideInfo {
   tone: Tone;
   verdict: string;
-  plain: string;
 }
 
 export interface ReadingStateInfo {
@@ -6334,7 +6333,6 @@ export interface PromptFieldInfo {
 export interface RoundAdvanceInfo {
   label: string;
   sentence: string;
-  plain: string;
 }
 
 export interface HealthCauseInfo {
@@ -6537,6 +6535,17 @@ export const ARM_END_INFO: Record<'invalid' | 'skipped' | 'broken' | 'refused' |
   "eliminated": { label: "eliminated", tone: "quiet", sentence: "The optimizer's eliminator stopped buying it: a budget call, not a verdict on the idea." },
   "locked_in": { label: "locked in", tone: "quiet", sentence: "The optimizer's eliminator stopped it far enough ahead to call." },
   "halted": { label: "halted", tone: "attention", sentence: "Its run stopped buying its cells, at a cap or a backend that left them unanswered: the run's stop says which, and it is no verdict on the idea." },
+};
+
+// Mirror of domain/arms.py::ARM_END_PLAIN_WORDS, in display order.
+export const ARM_END_PLAIN_WORDS: Record<'invalid' | 'skipped' | 'broken' | 'refused' | 'eliminated' | 'locked_in' | 'halted', string> = {
+  "invalid": "Never asked: it was not valid.",
+  "skipped": "Stopped by hand.",
+  "broken": "Stopped: its answers kept failing.",
+  "refused": "Stopped: the model does not take a value it sets.",
+  "eliminated": "Stopped early to save money.",
+  "locked_in": "Stopped early: it was far enough ahead.",
+  "halted": "Cut off when the run stopped.",
 };
 
 // Mirror of domain/bench.py::BENCH_COLUMN_INFO, in display order.
@@ -6845,9 +6854,16 @@ export const CELL_SET_NAME_WORDS: Record<CellSetName, string> = {
 
 // Mirror of domain/paired_reading.py::LIFT_SIDE_INFO, in display order.
 export const LIFT_SIDE_INFO: Record<'above' | 'below' | 'spans', LiftSideInfo> = {
-  "above": { tone: "success", verdict: "clears 0", plain: "Better, by more than luck explains." },
-  "below": { tone: "danger", verdict: "clears 0", plain: "Worse, by more than luck explains." },
-  "spans": { tone: "quiet", verdict: "could not separate from its reference", plain: "The difference could still be luck." },
+  "above": { tone: "success", verdict: "clears 0" },
+  "below": { tone: "danger", verdict: "clears 0" },
+  "spans": { tone: "quiet", verdict: "could not separate from its reference" },
+};
+
+// Mirror of domain/paired_reading.py::LIFT_SIDE_PLAIN_WORDS, in display order.
+export const LIFT_SIDE_PLAIN_WORDS: Record<'above' | 'below' | 'spans', string> = {
+  "above": "Better, by more than luck explains.",
+  "below": "Worse, by more than luck explains.",
+  "spans": "The difference could still be luck.",
 };
 
 // Mirror of domain/paired_reading.py::READING_STATE_INFO, in display order.
@@ -6946,7 +6962,7 @@ export const STOP_REASON_INFO: Record<StopReason, StopReasonInfo> = {
   "lives_exhausted": { label: "Out of lives", outcome: "success", category: "search", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
   "hard_cap_reached": { label: "Arm cap", outcome: "success", category: "limit", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
   "optimizer_exhausted": { label: "Optimizer out of moves", outcome: "success", category: "search", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
-  "nothing_kept": { label: "Nothing kept", outcome: "success", category: "search", has_traceback: false, next_step: "No round the run closed past the origin elected an arm, so the origin stands. Read the review for why its arms fell short, then start a campaign that searches otherwise or resume this one.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "readout.log", kind: null, press: null }, { field: "", value: "", reads: "", kind: "mint-campaign", press: null }, { field: "", value: "", reads: "", kind: "start-run", press: null }] },
+  "nothing_kept": { label: "Nothing kept", outcome: "success", category: "search", has_traceback: false, next_step: "No version did better than the prompt it started from, so that one stands. Read why they fell short, then start a run that searches otherwise, or go on with this one.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "readout.log", kind: null, press: null }, { field: "", value: "", reads: "", kind: "mint-campaign", press: null }, { field: "", value: "", reads: "", kind: "start-run", press: null }] },
   "rebased_to_fork": { label: "Rebased to fork", outcome: "success", category: "search", has_traceback: false, next_step: "", grades_selection: false, next_acts: [] },
   "paused": { label: "Paused", outcome: "paused", category: "operator", has_traceback: false, next_step: "Resuming picks it up at the next checkpoint.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
   "panel_hole": { label: "Panel left holed", outcome: "halted", category: "limit", has_traceback: false, next_step: "The round is discarded, each hole named by its category and error: resuming re-measures the holes alone. One that comes back fails the same way each time: mend what its error names, or turn the panel gate off, which elects on the holed panel.", grades_selection: true, next_acts: [{ field: "optimization.panel_gate", value: "off", reads: "", kind: null, press: null }, { field: "", value: "", reads: "", kind: "start-run", press: null }] },
@@ -6958,7 +6974,7 @@ export const STOP_REASON_INFO: Record<StopReason, StopReasonInfo> = {
   "wall_clock": { label: "Wall clock reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "Resuming runs another launch under the same clock; the run limits move it.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }, { field: "budget.wall_clock_s", value: "", reads: "", kind: "set-limits", press: null }] },
   "origin_gate": { label: "Origin gate (unhealthy origin)", outcome: "halted", category: "operator", has_traceback: false, next_step: "Fix what the halt names, then resume: resuming re-measures the cells the origin lost, and the gate grades it again; an origin still unhealthy when resumed passes on that resume. The resume that proceeds runs the bench pass the halt skipped. An edited origin is a new campaign or an operator-steered fork at round 0: resuming refuses it.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }, { field: "", value: "", reads: "", kind: "mint-campaign", press: null }, { field: "", value: "", reads: "", kind: "fork-cycle", press: null }] },
   "backend_unreachable": { label: "Backend unreachable", outcome: "halted", category: "external", has_traceback: false, next_step: "The unreached cell is a hole, not a score: restore the backend or the network it needs, then resuming re-measures it.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
-  "backend_hole": { label: "Backend left a cell unanswered", outcome: "halted", category: "external", has_traceback: false, next_step: "The backend answered a cell with a server error it did not recover from, in the words it gave: resuming re-measures the round's holes.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
+  "backend_hole": { label: "Backend left a cell unanswered", outcome: "halted", category: "external", has_traceback: false, next_step: "It did not recover while the run waited. Going on asks again only what went unanswered.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
   "provider_credit_exhausted": { label: "Provider out of credit", outcome: "halted", category: "external", has_traceback: false, next_step: "Raise the provider key's limit or top up its credit, then resume; a refused cell is a hole it re-measures.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
   "provider_throttled": { label: "Provider rate-limited", outcome: "halted", category: "external", has_traceback: false, next_step: "Use your own key for that provider (OpenRouter BYOK), route to another host, or wait out its quota, then resume; the refused cell is a hole it re-measures.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
   "key_rejected": { label: "Key rejected", outcome: "halted", category: "external", has_traceback: false, next_step: "Replace the key or token the detail names, then resume; a refused cell is a hole it re-measures.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
@@ -6972,6 +6988,41 @@ export const STOP_REASON_INFO: Record<StopReason, StopReasonInfo> = {
   "render_error": { label: "Render error", outcome: "failed", category: "failure", has_traceback: true, next_step: "", grades_selection: true, next_acts: [] },
   "diverged": { label: "Diverged", outcome: "failed", category: "failure", has_traceback: false, next_step: "A recorded decision no longer replays under the loaded optimizer and evaluator: fork here to branch under them, or revert the change to continue.", grades_selection: false, next_acts: [{ field: "mode.on_divergence", value: "fork", reads: "", kind: "start-run", press: null }] },
   "optimizer_timeout": { label: "Optimizer timeout", outcome: "failed", category: "failure", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
+};
+
+// Mirror of domain/phases.py::STOP_REASON_PLAIN_WORDS, in display order.
+export const STOP_REASON_PLAIN_WORDS: Record<StopReason, string> = {
+  "rounds_budget": "It ran every round it was allowed.",
+  "target_hit": "It reached the result you asked for.",
+  "lives_exhausted": "It stopped finding better versions.",
+  "hard_cap_reached": "It tried as many versions as it was allowed.",
+  "optimizer_exhausted": "It ran out of things to try.",
+  "nothing_kept": "It found nothing better than your prompt.",
+  "rebased_to_fork": "It goes on in another run.",
+  "paused": "Paused.",
+  "panel_hole": "Some examples got no answer, so the round does not count.",
+  "adapter_output_owed": "A step between two rounds failed. It is tried again when the run goes on.",
+  "optimizer_abort": "The optimizer gave up, and says why.",
+  "spend_budget": "It reached your money limit.",
+  "token_budget": "It reached your token limit.",
+  "host_allowance": "The free allowance is used up.",
+  "wall_clock": "It reached your time limit.",
+  "origin_gate": "Your prompt could not be measured cleanly, so nothing was tried against it.",
+  "backend_unreachable": "The service that answers your examples cannot be reached.",
+  "backend_hole": "The service that answers your examples failed.",
+  "provider_credit_exhausted": "The model's provider says the key is out of credit.",
+  "provider_throttled": "The model's provider allows no more calls for now.",
+  "key_rejected": "A key was turned down.",
+  "price_list_unreachable": "The price list did not answer, so nothing was sent.",
+  "no_rate": "This model has no known price, so your money limit cannot hold.",
+  "crashed": "It broke off on an error of its own.",
+  "input_refused": "A value in the set-up cannot be used.",
+  "optimizer_output_refused": "The optimizer wrote something that cannot be used.",
+  "backend_answer_refused": "The service answered in a form that cannot be read.",
+  "producer_vanished": "The program running it went away.",
+  "render_error": "It broke off while writing its report.",
+  "diverged": "The optimizer changed since this run began, so it cannot go on as it is.",
+  "optimizer_timeout": "The optimizer took too long.",
 };
 
 // Mirror of domain/phases.py::WALK_END_WORDS, in display order.
@@ -6995,7 +7046,7 @@ export const MOVABLE_AGENT_LABELS: Record<MovableAgent, string> = {
 // Mirror of domain/pipeline_schema.py::NODE_KIND_INFO, in display order.
 export const NODE_KIND_INFO: Record<'io' | 'llm' | 'tool' | 'retriever' | 'cache' | 'measurement' | 'member', NodeKindInfo> = {
   "io": { label: "I/O", role: "Pipeline terminal." },
-  "llm": { label: "LLM", role: "LLM call — runs the prompt below." },
+  "llm": { label: "LLM", role: "Asks a model, with a prompt of its own." },
   "tool": { label: "tool", role: "Tool — a step that runs code, not a prompt." },
   "retriever": { label: "retriever", role: "Retriever — ranks candidates from the index by similarity. No prompt." },
   "cache": { label: "cache", role: "Cache — short-circuits the pipeline on a known hit. No prompt." },
@@ -7023,14 +7074,26 @@ export const PROMPT_FIELD_INFO: Record<string, PromptFieldInfo> = {
 
 // Mirror of domain/round_ending.py::ROUND_ADVANCE_INFO, in display order.
 export const ROUND_ADVANCE_INFO: Record<RoundAdvance, RoundAdvanceInfo> = {
-  "origin": { label: "origin", sentence: "Round 0 measured the origin every later pick is read against.", plain: "where it started" },
-  "advanced": { label: "advanced", sentence: "The pick's lift over the adopted clears zero on its round's draw, rows no line member had read.", plain: "found a better one" },
-  "advanced_unpaired": { label: "advanced, unpaired", sentence: "An arm was promoted, and its round's draw held nothing to pair it with the adopted on.", plain: "took a new one, unproven" },
-  "not_separated": { label: "not separated", sentence: "An arm was promoted, and on its round's draw it has not separated from the adopted.", plain: "took one that looks better, maybe luck" },
-  "moved_uncrowned": { label: "moved, uncrowned", sentence: "No arm was promoted; the line moved on to the round's leader, which the next round mutates from, while the pick stays the last one promoted.", plain: "nothing better, went on from the closest" },
-  "reelected": { label: "re-elected", sentence: "A layer moved the line after the round, on rows it had already read: nothing advanced.", plain: "went back to an earlier one" },
-  "held": { label: "held", sentence: "No arm was promoted, and the line stands on its parent.", plain: "nothing better" },
-  "unread": { label: "unread", sentence: "An arm was promoted, and its reading over the adopted on its round's draw was not taken: the round neither advances the line nor counts as a stall.", plain: "took one, not checked" },
+  "origin": { label: "origin", sentence: "Round 0 measured the origin every later pick is read against." },
+  "advanced": { label: "advanced", sentence: "The pick's lift over the adopted clears zero on its round's draw, rows no line member had read." },
+  "advanced_unpaired": { label: "advanced, unpaired", sentence: "An arm was promoted, and its round's draw held nothing to pair it with the adopted on." },
+  "not_separated": { label: "not separated", sentence: "An arm was promoted, and on its round's draw it has not separated from the adopted." },
+  "moved_uncrowned": { label: "moved, uncrowned", sentence: "No arm was promoted; the line moved on to the round's leader, which the next round mutates from, while the pick stays the last one promoted." },
+  "reelected": { label: "re-elected", sentence: "A layer moved the line after the round, on rows it had already read: nothing advanced." },
+  "held": { label: "held", sentence: "No arm was promoted, and the line stands on its parent." },
+  "unread": { label: "unread", sentence: "An arm was promoted, and its reading over the adopted on its round's draw was not taken: the round neither advances the line nor counts as a stall." },
+};
+
+// Mirror of domain/round_ending.py::ROUND_ADVANCE_PLAIN_WORDS, in display order.
+export const ROUND_ADVANCE_PLAIN_WORDS: Record<RoundAdvance, string> = {
+  "origin": "where it started",
+  "advanced": "found a better one",
+  "advanced_unpaired": "took a new one, unproven",
+  "not_separated": "took one that looks better, maybe luck",
+  "moved_uncrowned": "nothing better, went on from the closest",
+  "reelected": "went back to an earlier one",
+  "held": "nothing better",
+  "unread": "took one, not checked",
 };
 
 // Mirror of domain/round_health.py::HEALTH_CAUSE_INFO, in display order.
@@ -7178,6 +7241,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [ACCOUNT_TAB_INFO, ["profile", "usage", "keys", "activity", "preferences", "storage", "about"]],
   [ARM_VERDICT_LABELS, ["retired", "invalid", "origin", "elected", "uncontested", "selected", "not_elected", "unmeasured", "awaiting"]],
   [ARM_END_INFO, ["invalid", "skipped", "broken", "refused", "eliminated", "locked_in", "halted"]],
+  [ARM_END_PLAIN_WORDS, ["invalid", "skipped", "broken", "refused", "eliminated", "locked_in", "halted"]],
   [BENCH_COLUMN_INFO, ["fitness", "composite"]],
   [COST_ABSENCE_WORDS, ["no_lift", "search_parts_unpriced", "zero_spend"]],
   [PASS_REFUSAL_INFO, ["inner", "no_manifest", "held_elsewhere", "campaign_not_active", "definition_unread", "connector_moved", "no_holdout", "in_flight", "selecting", "origin_unscored", "graded", "no_selection", "read_only"]],
@@ -7211,6 +7275,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [PANEL_TRIGGER_INFO, ["n_min"]],
   [CELL_SET_NAME_WORDS, ["origin_panel", "reference_cells", "bench_split", "measured_by_both"]],
   [LIFT_SIDE_INFO, ["above", "below", "spans"]],
+  [LIFT_SIDE_PLAIN_WORDS, ["above", "below", "spans"]],
   [READING_STATE_INFO, ["read", "not_asked", "pending", "not_held", "no_holdout", "held_elsewhere", "pass_stopped", "past_tolerance", "member_unscoreable", "under_two_cells", "no_selection", "same_individual", "ranked", "run_failed", "scope_differs", "measurand_differs", "dataset_differs", "cell_set_differs", "instrument_differs"]],
   [UNIT_FORMATS, ["rate", "score", "theta", "seconds", "usd", "tokens", "rank", "rounds"]],
   [ROWS_RAN_LABELS, ["random", "informative", "cold"]],
@@ -7219,12 +7284,14 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [PRODUCER_STATE_INFO, ["live", "idle", "wedged", "held", "silent", "claimed", "absent"]],
   [RUN_PHASE_INFO, ["queued", "starting", "running", "scoring", "paused", "gate", "detached", "terminal"]],
   [STOP_REASON_INFO, ["rounds_budget", "target_hit", "lives_exhausted", "hard_cap_reached", "optimizer_exhausted", "nothing_kept", "rebased_to_fork", "paused", "panel_hole", "adapter_output_owed", "optimizer_abort", "spend_budget", "token_budget", "host_allowance", "wall_clock", "origin_gate", "backend_unreachable", "backend_hole", "provider_credit_exhausted", "provider_throttled", "key_rejected", "price_list_unreachable", "no_rate", "crashed", "input_refused", "optimizer_output_refused", "backend_answer_refused", "producer_vanished", "render_error", "diverged", "optimizer_timeout"]],
+  [STOP_REASON_PLAIN_WORDS, ["rounds_budget", "target_hit", "lives_exhausted", "hard_cap_reached", "optimizer_exhausted", "nothing_kept", "rebased_to_fork", "paused", "panel_hole", "adapter_output_owed", "optimizer_abort", "spend_budget", "token_budget", "host_allowance", "wall_clock", "origin_gate", "backend_unreachable", "backend_hole", "provider_credit_exhausted", "provider_throttled", "key_rejected", "price_list_unreachable", "no_rate", "crashed", "input_refused", "optimizer_output_refused", "backend_answer_refused", "producer_vanished", "render_error", "diverged", "optimizer_timeout"]],
   [WALK_END_WORDS, ["skip", "stop_rule", "budget", "client_error", "parameter_refused", "pipeline_error", "consecutive_errors", "cells_unmeasured"]],
   [MOVABLE_AGENT_LABELS, ["proposer", "optimizer"]],
   [NODE_KIND_INFO, ["io", "llm", "tool", "retriever", "cache", "measurement", "member"]],
   [POOL_SOURCE_INFO, ["packs", "partition"]],
   [PROMPT_FIELD_INFO, ["persona", "task_intent", "problem_description", "instruction", "thinking_style", "answer_format", "shots", "plan"]],
   [ROUND_ADVANCE_INFO, ["origin", "advanced", "advanced_unpaired", "not_separated", "moved_uncrowned", "reelected", "held", "unread"]],
+  [ROUND_ADVANCE_PLAIN_WORDS, ["origin", "advanced", "advanced_unpaired", "not_separated", "moved_uncrowned", "reelected", "held", "unread"]],
   [HEALTH_CAUSE_INFO, ["origin_unmeasured", "origin_incomplete", "structural", "unscoreable", "holed", "evidence_starved", "structural_untested", "persistent", "degraded", "transient"]],
   [HEALTH_GRADE_INFO, ["healthy", "degraded", "critical", "unmeasured"]],
   [DELTA_STATE_LABEL, ["linked", "unlinked", "not_fitted"]],

@@ -84,6 +84,7 @@ function parsed(v: unknown): unknown {
 export function Data({ of }: { of: unknown }) {
   const v = parsed(of);
   if (v === null || typeof v !== "object") return <Plain text={value(v)} />;
+  if (Array.isArray(v) && v.every((item: unknown) => typeof item !== "object" || item === null)) return <Plain text={v.map(value).join(", ")} />;
   if (Array.isArray(v))
     return (
       <ol className="data">

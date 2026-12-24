@@ -2,10 +2,10 @@ import { useState } from "react";
 import { Button, Choice, Failure, Field, Fold, Line, Lines, Said, Section, SQUARE, Sheet, Strip, Track, useOpen, type Square, type TrackRow } from "@/components/ui";
 import { commands } from "@/lib/api";
 import {
-  ARM_END_INFO,
+  ARM_END_PLAIN_WORDS,
   PHASE_DOING_WORDS,
   RANK_MOVE_INFO,
-  ROUND_ADVANCE_INFO,
+  ROUND_ADVANCE_PLAIN_WORDS,
   type HierarchyCandidate,
   type LiveCandidate,
 } from "@/lib/api/types";
@@ -57,8 +57,8 @@ export function Race() {
             <Line
               key={arm.key}
               faded={end !== null}
-              title={<span className="clip">{c.reading.changes_description || (round === 0 ? "Exactly as you gave it" : versionName(arm.label))}</span>}
-              sub={end ? ARM_END_INFO[end].sentence : samples.scored === null ? null : `${samples.scored} of ${samples.expected ?? "?"} asked`}
+              title={<span className="clip">{round === 0 ? "Exactly as you gave it" : c.reading.changes_description || versionName(arm.label)}</span>}
+              sub={end ? ARM_END_PLAIN_WORDS[end] : samples.scored === null ? null : `${samples.scored} of ${samples.expected ?? "?"} asked`}
               value={own?.fitness?.point ?? (state === "proposed" ? "" : "…")}
               under={<Strip squares={squaresOf(c, order, asking)} label={`${samples.scored ?? "none"} of ${samples.expected ?? "?"} examples asked`} />}
               to={["version", `r${arm.round}/${arm.key}`]}
@@ -88,11 +88,11 @@ const rowOf = (run: Run, v: HierarchyCandidate, leads: boolean): TrackRow => {
   const own = reading.own?.fitness ?? null;
   return {
     key: v.address,
-    label: <span className="clip">{reading.changes_description || (v.facts.standing === "origin" ? "Your prompt" : versionName(v.label))}</span>,
+    label: <span className="clip">{v.facts.standing === "origin" ? "Your prompt" : reading.changes_description || versionName(v.label)}</span>,
     sub: [
       versionName(v.label),
       leads && "what the run stands on",
-      reading.end && ARM_END_INFO[reading.end].label,
+      reading.end && ARM_END_PLAIN_WORDS[reading.end],
       run.seen.lens !== null && v.facts.lens_value_text,
       v.facts.lens_rank_move && v.facts.lens_rank_move !== "unchanged" && RANK_MOVE_INFO[v.facts.lens_rank_move].word,
     ]
@@ -187,7 +187,7 @@ export function VersionsSheet() {
           <Section
             key={r.address}
             title={r.facts.round === 0 ? "The start" : `Round ${r.facts.round}`}
-            aside={advance && r.facts.round > 0 ? ROUND_ADVANCE_INFO[advance].plain : undefined}
+            aside={advance && r.facts.round > 0 ? ROUND_ADVANCE_PLAIN_WORDS[advance] : undefined}
           >
             <Track label={`Round ${r.facts.round}`} rows={shown.map((v) => rowOf(run, v, v === leader))} />
           </Section>

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Axis, Button, Facts, Failure, Field, Fold, Line, Lines, Reading, Said, Section, Select, Sheet, Tick, Track, type TrackRow } from "@/components/ui";
 import { commands, evidenceRead, hierarchyRead } from "@/lib/api";
 import {
-  LIFT_SIDE_INFO,
+  LIFT_SIDE_PLAIN_WORDS,
   type CommandPayloads,
   type Evidence,
   type HeadToHead,
@@ -90,7 +90,7 @@ function Searches({ h, scope, labels }: { h: HeadToHead; scope: string; labels: 
                 <Line
                   key={i}
                   title={`${arm(c.b)} against ${arm(c.a)}`}
-                  sub={c.lift ? LIFT_SIDE_INFO[c.lift.side].plain : c.guard.sentence}
+                  sub={c.lift ? LIFT_SIDE_PLAIN_WORDS[c.lift.side] : c.guard.sentence}
                   value={e?.point ?? "not read"}
                   under={e && <Axis est={e} span={[-reach, reach]} tone={c.lift?.side === "above" ? "gain" : c.lift?.side === "below" ? "loss" : null} />}
                 />
@@ -231,7 +231,7 @@ function Study({ ev, metric, setMetric, grid, setGrid }: { ev: Evidence; metric:
                 key={e.sp_hash}
                 mark={e.rank ?? "–"}
                 title={`${e.label} of ${e.campaign_label}`}
-                sub={e.reading.state === "read" ? LIFT_SIDE_INFO[e.reading.headline.side].plain : "Not read against its start."}
+                sub={e.reading.state === "read" ? LIFT_SIDE_PLAIN_WORDS[e.reading.headline.side] : "Not read against its start."}
                 value={e.reading.state === "read" ? e.reading.headline.estimate.point : null}
                 href={e.provenance[0] && `#/${encodeURIComponent(`${e.provenance[0].campaign_id}::${e.provenance[0].cycle_id}`)}/version=${encodeURIComponent(`r${e.provenance[0].round}/${e.provenance[0].candidate_id}`)}`}
               />

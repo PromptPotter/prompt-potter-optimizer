@@ -144,14 +144,15 @@ export function PipelineSheet({ version }: { version: string | null }) {
   );
 }
 
-function Call({ call }: { call: NodeBlock }) {
+/** *opened*: the reader came for this very call, so its answer stands open. */
+function Call({ call, opened }: { call: NodeBlock; opened: boolean }) {
   const fields = Object.entries(call.input.template_fields);
   const said = call.output.content ?? call.output.reply;
   return (
     <>
       <p className="quiet num">{[call.model ?? call.asked_model, secs(call.duration_s), call.tokens_total !== null && `${call.tokens_total.toLocaleString()} tokens`, call.finish_reason].filter(Boolean).join(" · ")}</p>
       {call.output.error && <Said tone="danger" label={value(call.output.error)} />}
-      <Fold title="What it answered" open>
+      <Fold title="What it answered" open={opened}>
         <Data of={said} />
       </Fold>
       {call.output.reasoning && (
@@ -198,7 +199,7 @@ function Calls({ node, round, call }: { node: string; round: number; call: strin
             onPick={(id) => turn(depth, `${node}@${round}:${id}`)}
           />
         )}
-        {at ? <Call call={at} /> : <p className="quiet">It was not asked anything in this round{flying ? " yet" : ""}.</p>}
+        {at ? <Call key={at.call_id} call={at} opened={call !== null} /> : <p className="quiet">It was not asked anything in this round{flying ? " yet" : ""}.</p>}
       </>
     );
   };
@@ -293,9 +294,6 @@ export function StepSheet({ at }: { at: string }) {
                   <Facts rows={moved.map((k) => [words(k.key), `${value(k.declared)} → ${value(k.value)}`] as const)} />
                 </Section>
               )}
-              <Section title="Its settings">
-                <Knobs params={params ?? []} menu={setup.model_capabilities} />
-              </Section>
               {prompt && (
                 <Fold title={`Its own prompt, version ${prompt.version}${prompt.edited.length > 0 ? `, ${count(prompt.edited.length, "part")} rewritten` : ""}`}>
                   {Object.entries(prompt.fields)
@@ -311,6 +309,9 @@ export function StepSheet({ at }: { at: string }) {
                     ))}
                 </Fold>
               )}
+              <Section title="Its settings">
+                <Knobs params={params ?? []} menu={setup.model_capabilities} />
+              </Section>
               {prompt && round === null && run.dash?.round === 0 && <Button disabled>No round has run yet</Button>}
             </>
           );

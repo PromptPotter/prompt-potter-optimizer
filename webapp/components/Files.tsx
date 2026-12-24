@@ -29,13 +29,15 @@ function StepLine({ step, on }: { step: HierarchyStep; on: boolean }) {
   );
 }
 
-// Steps that follow each other on one version of one round stand folded: a round is read as its versions, not as its answers.
+const bare = (s: HierarchyStep["facts"]) => s.activity.label.replace(/\d+/g, "");
+
+// Steps of one version in one round, or of one count going up, stand folded: a round is read as its versions, not as its answers.
 function grouped(steps: readonly HierarchyStep[]): HierarchyStep[][] {
   const out: HierarchyStep[][] = [];
   for (const s of steps) {
     const last = out.at(-1);
     const [a, b] = [last?.[0]?.facts, s.facts];
-    if (last && a && b.arm !== null && a.arm === b.arm && a.round === b.round) last.push(s);
+    if (last && a && a.round === b.round && (b.arm !== null ? a.arm === b.arm : a.arm === null && bare(a) === bare(b))) last.push(s);
     else out.push([s]);
   }
   return out;
@@ -46,7 +48,7 @@ function StepsOf({ steps }: { steps: readonly HierarchyStep[] }) {
   return (
     <span className="knob">
       <span>
-        {versionName(activity.label.split(" ")[0] ?? arm ?? "")}, {count(steps.length, "step")}
+        {arm === null ? activity.label : versionName(activity.label.split(" ")[0] ?? arm)}, {count(steps.length, "step")}
         <span className="line-sub">
           up to {activity.label}
           {activity.sub ? `, ${activity.sub}` : ""}

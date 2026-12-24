@@ -93,8 +93,8 @@ function Change({ caps, overshoot }: { caps: readonly CapReading[]; overshoot: b
       <Tick
         label={
           <>
-            Finish a comparison it has begun, even past a limit
-            <span className="line-sub">Spends a little more, and leaves no half-read version.</span>
+            Count the average price of a call against the limit, not the highest
+            <span className="line-sub">More calls fit under it. One that costs more than the average can go a little past it.</span>
           </>
         }
         checked={over ?? overshoot}

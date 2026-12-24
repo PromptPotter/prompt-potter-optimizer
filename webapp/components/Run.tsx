@@ -1,8 +1,9 @@
 import { Axis, Button, Copy, Failure, Fold, Line, Lines, Plain, Reading, Said, Section, Sheet, Text, useOpen } from "@/components/ui";
 import { commands } from "@/lib/api";
-import { CAP_AXIS_INFO, PHASE_DOING_WORDS, RUN_PHASE_INFO } from "@/lib/api/types";
+import { CAP_AXIS_INFO, PHASE_DOING_WORDS, RUN_PHASE_INFO, STOP_REASON_PLAIN_WORDS } from "@/lib/api/types";
 import { capText, refusalText, stopStep } from "@/lib/refusal";
 import { useCommand } from "@/lib/hooks/useCommand";
+import { useCycleEvents } from "@/lib/hooks/useCycleEvents";
 import { useLaunch } from "@/lib/hooks/useLaunch";
 import { go, patch, useAddress } from "@/lib/nav";
 import { ago, clock, count, secs, versionName } from "@/lib/format";
@@ -29,7 +30,7 @@ function Result() {
           </div>
         </div>
         <Axis est={own} span={[0, 1]} />
-        {!live && pair && <Verdict pair={pair} />}
+        {!live && pair && leader?.facts.standing !== "origin" && <Verdict pair={pair} />}
       </div>
     );
   }
@@ -48,8 +49,7 @@ function Result() {
         </div>
       </div>
       <p>
-        Right answers on {count(pair.coverage.shared, "example")}{" "}
-        {unseen ? "kept aside: the search never saw them." : "it was tried on."}
+        Right on {count(pair.coverage.shared, "example")} {unseen ? "the search never saw." : "it was tried on."}
       </p>
       <Verdict pair={pair} />
     </section>
@@ -80,7 +80,7 @@ function State() {
         <p className="quiet num">
           {dash.round > 0 ? `Round ${dash.round}` : "Before round 1"}
           {rounds?.armed != null && ` of ${rounds.armed}`}
-          {run.cycle.facts.standing?.worked_s != null && ` · ${secs(run.cycle.facts.standing.worked_s)} so far`}
+          {dash.round > 0 && run.cycle.facts.standing?.worked_s != null && `, begun after ${secs(run.cycle.facts.standing.worked_s)}`}
         </p>
         {dash.said && <Said {...dash.said} />}
         {dash.backpressure && <Said tone="warn" label={dash.backpressure.detail} />}
@@ -91,7 +91,12 @@ function State() {
   if (said && status.run_phase !== "terminal") return <Said {...said} />;
   if (status.tone === "warn" || status.tone === "danger")
     return (
-      <Said tone={status.tone} label={stop?.said ?? status.label} sub={stop ? stopStep(stop, admission.stop_acts) : null} detail={refused} />
+      <Said
+        tone={status.tone}
+        label={stop?.stop_reason ? STOP_REASON_PLAIN_WORDS[stop.stop_reason] : status.label}
+        sub={stop ? stopStep(stop, admission.stop_acts) : null}
+        detail={[stop?.said, refused].filter(Boolean).join("\n") || null}
+      />
     );
   return (
     <div role="status">
@@ -113,7 +118,7 @@ function Facts() {
   return (
     <nav className="runfacts num" aria-label="What is behind it">
       <a {...open("versions")}>
-        {s ? `${count(s.candidates_tested, "version")} tried` : "Versions"}
+        {s && s.candidates_tested > 0 ? `${count(s.candidates_tested, "version")} tried` : "Versions"}
         {s && s.improved > 0 && `, ${s.improved} better`}
       </a>
       <a {...open("examples")}>Examples</a>
@@ -133,16 +138,20 @@ function Prompt() {
   const { along, read } = useAlong(run, leader);
   if (!leader) return null;
   if (along === null) return <Reading read={read} what="the prompt">{() => null}</Reading>;
-  const fields = fieldsOf(along);
+  const whole = fieldsOf(along);
+  const grew = (f: (typeof whole)[number]) => f.steps.some((s) => s.text !== f.steps[0]?.text);
+  // What the search changed comes first: it is what the reader paid for. The copy keeps the prompt's own order.
+  const fields = [...whole.filter(grew), ...whole.filter((f) => !grew(f))];
   const moved = movedOf(along);
   const nodes = new Set(fields.map((f) => f.node));
   const added = along.length > 1;
   return (
     <Section title={added ? "The prompt" : "Your prompt"}>
-      {added && <p className="quiet">Underlined: what the search added. Press a sentence to see why.</p>}
+      {added && <p className="quiet">Underlined: added by the search. Press it to see why.</p>}
       <div className="stack doc">
         {fields.map((f, i) => (
-          <div key={f.id}>
+          <div key={f.id} className={added && !grew(f) ? "kept" : undefined}>
+            {added && !grew(f) && (i === 0 || grew(fields[i - 1]!)) && <h3>As you gave it</h3>}
             {nodes.size > 1 && fields[i - 1]?.node !== f.node && <h4>{f.node}</h4>}
             <h4 className="quiet">{f.label}</h4>
             {f.field === "shots" ? <Plain text={f.steps.at(-1)?.text ?? ""} /> : <Text steps={f.steps} />}
@@ -167,11 +176,55 @@ function Prompt() {
   );
 }
 
+/** What a running run says of its round, and the choice it waits for: it asks nothing more until that is answered. */
+function Asks() {
+  const run = useRun();
+  const { at } = useAddress();
+  const { notices, decision } = useCycleEvents(at === null ? run.address : null);
+  const cmd = useCommand<string>("decision", run.address);
+  return (
+    <>
+      {decision && (
+        <Section title="It waits for you">
+          <p>{decision.lead}</p>
+          {decision.facts.map((f) => (
+            <Said {...f} key={f.key} />
+          ))}
+          {decision.reasons.map((r) => (
+            <p key={r} className="quiet">
+              {r}
+            </p>
+          ))}
+          <div className="acts">
+            {decision.actions.map((a) => (
+              <Button
+                key={a.label}
+                main={a.variant === "primary"}
+                danger={a.variant === "danger"}
+                disabled={cmd.pending !== null}
+                onClick={() => void cmd.run(a.label, () => commands[a.kind]({ address: run.address, ...a.payload }))}
+              >
+                {cmd.pending === a.label ? "Sending…" : a.label}
+              </Button>
+            ))}
+          </div>
+          <Failure failure={cmd.failure} />
+        </Section>
+      )}
+      {notices
+        .filter((n) => n.tone !== "quiet")
+        .map((n) => (
+          <Said {...n} key={n.key} />
+        ))}
+    </>
+  );
+}
+
 /** The next act in words, and the rest behind `…`. */
 function Bar() {
   const run = useRun();
   const open = useOpen();
-  const { admission } = run.cycle.state;
+  const { admission, status } = run.cycle.state;
   const cmd = useCommand<"pause">("run", run.address);
   const start = useLaunch<"start-run">("run", run.address, (address) => address !== run.address && go({ run: address }));
   const { along } = useAlong(run, leaderOf(run));
@@ -185,7 +238,7 @@ function Bar() {
   const better = sideTone(pair) === "gain" && admission.offers !== "pause";
   const press = admission.offers !== null && (
     <Button main={!better} disabled={busy || refusal !== null} onClick={act}>
-      {busy ? (admission.offers === "pause" ? "Pausing…" : "Starting…") : admission.offers === "start" ? "Search further" : admission.label}
+      {busy ? (admission.offers === "pause" ? "Pausing…" : "Starting…") : admission.offers === "start" && status.tone !== "warn" && status.tone !== "danger" ? "Search further" : admission.label}
     </Button>
   );
   return (
@@ -241,6 +294,7 @@ export function RunPage() {
       {run.lost !== null && <Said tone="warn" label={run.lost} sub="These are the last figures it sent." />}
       <Seen />
       <State />
+      {live && <Asks />}
       {live && warned && (
         <Fold title={`The model's provider is struggling: ${clock(warned.timestamp)}`}>
           <p className="quiet">{warned.detail}</p>
