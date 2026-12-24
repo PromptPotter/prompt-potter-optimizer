@@ -169,7 +169,7 @@ class ParamLayers:
                 continue
             if "reasoning_effort" not in node.param_keys | node.param_keys_held:
                 continue
-            floor = answering.effort_floor(node, model=None)
+            floor = answering.effort_floor(node)
             if floor is not None:
                 floors[name] = NodeCall(reasoning_effort=floor)
         return floors

@@ -682,19 +682,19 @@ def read_json(path: Path) -> Any:
         return json.load(f)
 
 
-def read_json_tolerant(path: Path, default: Any = None) -> Any:
+def read_json_tolerant(path: Path) -> Any:
     try:
         return read_json(path)
     except OSError, json.JSONDecodeError:
-        return default
+        return None
 
 
-def read_text_optional(path: Path, default: str = "") -> str:
+def read_text_optional(path: Path) -> str:
     try:
         with open_text_robust(path) as f:
             return f.read()
     except FileNotFoundError:
-        return default
+        return ""
 
 
 _YAML_FOLD_OVER = 90
@@ -1453,15 +1453,15 @@ _APPENDED: dict[str, tuple[int, int, int]] = {}
 _APPENDED_HELD = 4096
 
 
-def append_line(path: Path, line: bytes, *, durable: bool = False) -> range:
+def append_line(path: Path, line: bytes) -> range:
     """Reopened per call, never held: a held handle blocks a stub fork's delete on Windows.
 
     Under the lock no append is in flight, so an unterminated last line is a crashed one: it is cut back to the last
     newline before this line lands. No reader counted those bytes (`complete_lines`, `FileMark.end`), and the append
     that wrote them never returned. A file still ending where this process's last append left it is opened append-only:
-    it ends on a line written whole. A durable row's line, or one its writer calls *durable*, is fsynced before it
-    returns (`write_bytes`); any other is flushed."""
-    with appending(path, durable=durable) as put:
+    it ends on a line written whole. A durable row's line is fsynced before it returns
+    (`write_bytes`); any other is flushed."""
+    with appending(path) as put:
         return put(line)
 
 
