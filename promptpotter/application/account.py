@@ -17,7 +17,6 @@ from promptpotter.application.release_notice import ReleaseNotice, held_release
 from promptpotter.config.paths import ACCOUNTS_LOCK, jobs_dir
 from promptpotter.config.settings import LOCK_TIMEOUT, TERMS_VERSION, settings
 from promptpotter.domain.command_kinds import CommandKind, Door, NextAct, RefusedKinds, filable, refused_kinds
-from promptpotter.domain.records.money import Granted
 from promptpotter.domain.records.workspace import AccountEvent, AccountEventRecord
 from promptpotter.domain.said import Tone
 from promptpotter.domain.spend import Budget
@@ -545,7 +544,7 @@ def grant(root: Root, sub_user_id: str, *, delegator: str, capabilities: frozens
     )
 
 
-def set_coupon(projects_root: Path, user_id: str, face: Budget, *, afresh: bool) -> Granted:
+def set_coupon(projects_root: Path, user_id: str, face: Budget, *, afresh: bool) -> None:
     """The host-admin coupon (decisions.md § 0004): *face* per unit, drawing from the window the
     account's grant already draws from; *afresh* starts that window now. The bill stays whole:
     nothing it holds moves, and `/auth/coupon` serves what the coupon has left of the new face, which the account's
@@ -554,7 +553,7 @@ def set_coupon(projects_root: Path, user_id: str, face: Budget, *, afresh: bool)
     user = UserStore(workspace).load()
     if user is None:
         raise NotFoundError(f"No account {user_id!r} on this install.")
-    return ChargeBook(workspace).grant(face, afresh=afresh, opened_at=user.created_at)
+    ChargeBook(workspace).grant(face, afresh=afresh, opened_at=user.created_at)
 
 
 class AccountDeleted(StrictModel):
