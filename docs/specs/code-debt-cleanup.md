@@ -37,7 +37,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 1 | R13 | a fact is filed once; state is its fold | DONE (b2 link 1, 12-23; mc1, 12-24) | `not phase.cancels` 0 · 0 rows | L (moved) | - |
 | B | R14 | a fault is a filed fact | DONE (r14b, r14c, 12-17; hz2, 12-24) | 0 rows | L (moved) | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY (bn1, 12-24) | none yet · 2 rows | L, B unv. | decided 12-11: a budget raise binds at once |
-| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, sr1, 12-23; mc1, hb1, gt1, ln19, 12-24) | none yet · 4 rows | B unv. | R15 |
+| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, sr1, 12-23; mc1, hb1, gt1, ln19, mo1, 12-24) | none yet · 3 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; no data is migrated | PARTLY (nm1, ln10, ln11, 12-23; bl1, 12-24) | fates decided 5 · 1 row | L (moved) | — |
 | B 5 | R37 | a scored cell costs the loop its own work | PARTLY (sp2, 12-23; sp3, 12-24) | 1 row | P, T (moved) | what one process a seat needs, under its heading |
@@ -218,7 +218,8 @@ what a bound has left is unknown where its count is; sr1, 12-23: a seat reads it
 unpriced call counts at its hold's bound; ln12, 12-23: a replay keeps its reasoning count; mc1, 12-24: the bench's reserve is what its rows recorded, bought or
 replayed; hb1, 12-24: a hold is the
 send's own size where we write its text whole, a nested send waits for a sibling run's sends, and an L4 start's preview prices its panel; gt1, 12-24: a wait's close is judged, and a leg ends graded walks with
-rows back behind them; ln19, 12-24: an asker's own calls count once at every level) · probe: none yet; 4 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
+rows back behind them; ln19, 12-24: an asker's own calls count once at every level; mo1, 12-24: a stated host is
+spelled as its list spells it, and a start's bound sizes its cells) · probe: none yet; 3 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
 `scoring/turns.py::affordable`, `backend.py`, `wallet_store.py`.
 
 **R16α · a money sum is never rounded: DONE** (r16, 12-16: one `spend.py::usd_sum`, rounded only where shown; the
@@ -247,10 +248,6 @@ it asks past its own cell's reservation.
   dearest price. A stated pin spelled so is refused by name (`preflight.py::route_refusal`). Root: a host has one
   spelling, its listed tag's. The respelling moves a shipped default and re-keys its banked calls. **Re-test:** each
   `default_route` serves a row of its model's OpenRouter list.
-- **A start's bound prices its held-out cells at the backend's own limit** (hb1, 12-24):
-  `head_to_head_price.py::start_cost` asks `cell_bound` of unsized params, so it can read high where the prompt is ours
-  whole. Root: a cell is priced as it is sent (`sample_measurement.py::sized`). **Re-test:** its cell is the one
-  `initialization/mint.py` reserves.
 - **A reserve sized off a stopped origin pass covers only the rows it sent** (mc1, 12-24): `bench/line.py::_to_send_again`
   prices the walk's rows, so an origin bench its errors cut reserves less than the selection's full pass. Root: price
   the drawn bench, an unsent row at its point's figure. **Re-test:** `potter/crossed`'s `reserve_usd` covers every

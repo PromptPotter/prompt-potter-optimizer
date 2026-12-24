@@ -262,16 +262,18 @@ async def start_cost(plan: CyclePlan, requested: Budget, *, framed: bool) -> flo
         return capped
     if not framed:
         return "its dataset's task is framed first, by a call nothing bounds"
-    cell = await cell_bound(plan.session, plan.pipeline_params)
-    if cell is None or cell.usd is None:
-        unpriced = () if cell is None else cell.unpriced
+    session, params, held_out = plan.session, plan.pipeline_params, plan.partition.bench
+    cell = await cell_bound(session, sized(session, params, [*plan.partition.search, *held_out]))
+    # A prompt a round is yet to write has no size, so the selection's pass is held at the backend's own limit.
+    elected = cell if budget.rounds == 0 else await cell_bound(session, params)
+    if cell is None or cell.usd is None or elected is None or elected.usd is None:
+        unpriced = () if elected is None else elected.unpriced
         return f"no rate on file prices {', '.join(unpriced)}" if unpriced else "its backend bounds no cell"
-    origin, held_out = min(config.sp_budget_origin, len(plan.partition.search)), len(plan.partition.bench)
     if budget.rounds == 0:
         # Its origin is what it elects, so one held-out pass grades both.
-        return (origin + held_out) * cell.usd
+        return (min(config.sp_budget_origin, len(plan.partition.search)) + len(held_out)) * cell.usd
     assert budget.usd is not None
-    return budget.usd + 2 * held_out * cell.usd
+    return budget.usd + len(held_out) * (cell.usd + elected.usd)
 
 
 def price_roots(plans: Sequence[CyclePlan], requested: Budget, *, on: str | None) -> RootsPrice:
