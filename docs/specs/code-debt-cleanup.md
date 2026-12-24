@@ -205,7 +205,7 @@ unpriced call counts at its hold's bound; ln12, 12-23: a replay keeps its reason
 replayed; hb1, 12-24: a hold is the
 send's own size where we write its text whole, a nested send waits for a sibling run's sends, and an L4 start's preview prices its panel; gt1, 12-24: a wait's close is judged, and a leg ends graded walks with
 rows back behind them; ln19, 12-24: an asker's own calls count once at every level; mo1, 12-24: a stated host is
-spelled as its list spells it, a start's bound sizes its cells, and a reserve covers the drawn bench) · probe: none yet; 7 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
+spelled as its list spells it, a start's bound sizes its cells, and a reserve covers the drawn bench) · probe: none yet; 8 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
 `scoring/turns.py::affordable`, `backend.py`, `wallet_store.py`.
 
 **R16α · a money sum is never rounded: DONE** (r16, 12-16: one `spend.py::usd_sum`, rounded only where shown; the
@@ -250,6 +250,10 @@ it asks past its own cell's reservation.
 - **A rounds cap moved between a rebase's remainder and its cut is missed** (pa1, 12-24; seen in a probe pressing there):
   `runner/entry.py::_cut_rebase_fork` reads `fork_remainder` before `bench/fork.py::cut_run_fork` takes the gate. Root: the
   remainder is read under the gate its fork is cut under. **Re-test:** the same press lands on the fork.
+- **A grader's second ask near a cap depends on timing** (rg1, 12-24; by reading): an ask behind a condition enters the
+  book as the first reply lands (`scoring/replies.py`), so near a ceiling which one is refused is the replies' order; and
+  the mean bill can rise between a grader's hold and its call's admission. Root: an ask is held whole, once, in the
+  reads' order. **Re-test:** two graders near a cap, replies landing in either order, refuse the same ask.
 
 ## R17 · A served code is a type; a filed code outlives its row
 
@@ -268,11 +272,18 @@ framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 0 rows 
 
 ## R37 · What a scored cell costs the one event loop is its own work, never a recomputation of what already stood
 
-Lane B, beside R18 · **DONE** (mo1, 12-24: the book files an inner run's spend on its spawner's ledger as each bill
+Lane B, beside R18 · **PARTLY** (mo1, 12-24: the book files an inner run's spend on its spawner's ledger as each bill
 lands, so an outer round's close folds no inner ledger; sp3, 12-24: an L4 seat pairs no origin and walks no sibling; sp2, 12-23: a key's lock byte is its own hash, so `keys.lock` is never written; a book
 reads its own hold tree with no job's liveness asked, and its room once per line landed; a read's bank files no
-checkpoint of its own; one decision fits its field once) · no row stands · keys: P, T (moved once) · files: `store/io.py`,
+checkpoint of its own; one decision fits its field once) · 2 rows stand · keys: P, T (moved once) · files: `store/io.py`,
 `store/read_model.py`, `store/wallet_store.py`, `llm/spend_book.py`, `intelligence/rasch.py`.
+
+- **The money book's checkpoint is its whole state** (rs2, 12-24): `money_fold.py::MoneyFold` and `account_spend.py::_Bills`
+  grow with the book, so each filing holds the loop about 17 µs a bill (0.68 s at 40,000 bills), once per 1/16 of new
+  lines. Root: bills are filed in parts, the head naming them. **Re-test:** a filing at 40,000 bills costs what one at
+  4,000 does.
+- **A `derived` caller signs by hand what `read_fold` signs by the file** (rs2, 12-24): those that pass their own `sig`.
+  Root: one signature, the file's. **Re-test:** no caller of `derived` passes `sig` over a file `read_fold` reads.
 
 One process a seat, not planned, would need:
 
@@ -324,7 +335,7 @@ node does not offer and a value off its type are refused once, at the child's do
 
 ## R10 · An optimizer is a manifest of library members; a plugin completes every registry
 
-Lane C, after R21 · **DONE** (the `rewrite` kind and workspace folders landed; r10, 12-16: every member runs
+Lane C, after R21 · **PARTLY** (the `rewrite` kind and workspace folders landed; r10, 12-16: every member runs
 under its row's name, a race is three entries of one `Race`; r10b, 12-16: a node's reply schema is its member's, a
 member row states no `type`, a connector states its recipe's keys; r10d, 12-16: a layout is its member class's
 `layout_spec`, so a renamed row renders and is steered by its own layout, judged by h10c's `potter/renamed-rows`;
@@ -332,10 +343,14 @@ r10c, 12-16: a reply's kind is filed with its line and its member registers the 
 offered; r10e, 12-17: a lever states its wire schema where its member declares it, the outer is offered it off the
 target node, and every proposal is judged by the seat's own selection before a cell, judged by h10d's
 `potter/l4-renamed-rows`; r10f, 12-17: a reply is banked once its kind accepts it, a round's audit holds every call
-by its id, every arm names the reply items it was built from, and a rename's refusal is worded once per lever) · 0 rows · probe:
+by its id, every arm names the reply items it was built from, and a rename's refusal is worded once per lever) · 1 row stands · probe:
 `git grep -cE "optimizer_contract\.Proposer\)" -- promptpotter` 7 / 4 files (`Proposer` subclasses) · keys: L + T +
 P + B (every shipped manifest is rewritten; potter's own node names move) · files: `optimizer_manifest.py`,
 `optimizers/*`, `assets/optimizers/*/pipeline.yaml`, `landing.py::complete_registries`.
+
+- **The bundled price list states no model's output ceiling** (ld1, 12-24): it was cut before
+  `pricing.py::Rate.max_output_tokens`. A refresh through `pricing.py::_strip_upstream` fills it and moves about 180
+  prices with it, so it is a landing of its own. **Re-test:** the bundled list names `max_output_tokens` more than once.
 
 ## R19 · An identity names what was measured or decided, never bytes, mtimes, a control or a monitor
 
@@ -431,7 +446,7 @@ each failing row as the solver met it (cv2, 12-24).
 ## R28 · A matcher declares its contract and refuses a gold outside it
 
 Lane C, beside R27 · **PARTLY** · probe: `tests/rules/test_matchers.py`,
-0 matchers failing; 1 row stands · keys: a matcher's verdicts move only with its `Function.revision`, which is in the
+0 matchers failing; 3 rows stand · keys: a matcher's verdicts move only with its `Function.revision`, which is in the
 grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `aime_match`) · files:
 `scoring/formula/matchers.py`. The heading stands while `induced-judge.md` cites it.
 
@@ -440,6 +455,13 @@ grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `a
   states none, and a gold it cannot grade is found cell by cell. Counted as it is, the row would also ask the whole reply
   for its form. Root: the gold a contract grades and the form it asks are read apart. **Re-test:** a bank holding a bare
   article as its gold is refused at Start by row under that text.
+- **A part grading one field files the whole reply's span and form** (rt1, 12-24; by reading): `compiler.py` picks the span
+  reader by the row's name, not its argument. Root: a reading is of the text its function was handed. **Re-test:**
+  `em_match(field(predicted, "label"), field(ground_truth, "label"))` files a span inside that field.
+- **An origin whose one miss is out of form halts under a strict gate** (ln24, 12-24; by reading):
+  `round_health.py::OriginReading.out_of_form` reads a share of the misses with no least count, so 1 of 1 is most of them,
+  a blank reply included. Root: the share is read with its error. **Re-test:** 99 right and one blank goes on under
+  `em_match` and a strict gate.
 
 ## R32 · A campaign's evaluator is one map of named expressions over the run's record; a reader keeps only its choice; every key reads its parts' closure ids
 
@@ -467,6 +489,19 @@ every option and end on the right one) and stands by design: a rule for either w
   webapp's labels by ev4, 12-24): `panels.py` (`, composite {…} vs`) prints the role's word. Root: it prints the part
   `graded_parts` gives the role. It is text a model is sent, so it waits for a tested prompt. **Re-test:**
   `git grep -nE ", composite \{" -- promptpotter/application/optimizers/potter` is empty.
+- **The terminal's pass lines name a role, not its part** (ev4, 12-24): `ansi.py` prints "composite" and the reading's
+  headline. Root: the pass record carries the part it was graded by. **Re-test:** a pass graded by a part named `f1`
+  prints `f1`.
+- **A pass outside a round is graded on today's replies** (rg1, 12-24): `bench/held_out.py`, `runner/measure.py` and
+  `scoring/closed_rounds.py` grade on what the reply store holds now, so a grader's reply landing later moves their
+  re-read. Root: every close files the asks it lacked, as a round's does (`RoundClosedRecord.unanswered`). **Re-test:** a
+  held-out pass with one failed ask reads the same after that reply lands.
+- **A grader's reply landing inside a round can move a live race's decision** (rg1, 12-24; by reading, not reproduced).
+  Root: a race reads a reply at its cell's turn, never as it lands. **Re-test:** a lagging grader's leg decides as one
+  whose replies come at once.
+- **A cell with no label and an empty reply stays ungraded** (rg1, 12-24): `domain/fitness_fold.py` cannot tell it from a
+  cell its verifier grades. Root: a connector states which of its cells a verifier grades. **Re-test:** a judge over
+  unlabelled rows grades an empty reply.
 
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
@@ -494,7 +529,8 @@ r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) �
     first draw shares no row with the round it replaces). And, verbatim: the authored-arms hold (it reads the live `Cycle`'s `PotterView`, `replay_priors` and
     `L3Memory`); a Compare leg
     paused mid-walk and resumed (`search_incurred`; mutating `claim_price` leaves every leg green); a pause while a
-    prior's catch-up is out past the sure rows (deleted at `af224d3bd`).
+    prior's catch-up is out past the sure rows (deleted at `af224d3bd`). And of graders (rg1, 12-24): two near a cap; a race
+    whose grader lags; a failed ask whose reply lands after the close; a yes/no grader under GEPA and under potter.
 
   A pause during a scoring pass's bench pass and a refusal after it are legs already (`potter/bench-paused`,
   `potter/bench-refused`). **Re-test:**
