@@ -39,7 +39,8 @@ def usd_text(usd: float) -> str:
 def usd_above(usd: float) -> float:
     """The least figure `usd_text` prints that leaves room past *usd*, so the cap a person types off it does."""
     places = money_places(usd)
-    return round((math.floor((usd + USD_RESOLUTION) * 10**places) + 1) / 10**places, places)
+    scale = 10.0**places
+    return round((math.floor((usd + USD_RESOLUTION) * scale) + 1) / scale, places)
 
 
 def counted_usd_text(usd: float | None) -> str:

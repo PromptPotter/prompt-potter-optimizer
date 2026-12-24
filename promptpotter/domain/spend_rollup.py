@@ -488,7 +488,7 @@ class StopSpend(FrozenModel):
     # This cycle's part of the caps, what its run's book bound at the stop.
     share: Budget
     # What a resume holds before its first cell (`bench/cycle.py::Cycle.resume_holds`); null where that is not known.
-    resume_holds: MeterAmount | None
+    resume_holds: MeterAmount | None = None
 
     def counted_words(self) -> str:
         """A spent share's stop, in the count it files, by part, on every axis the share bounds."""
