@@ -319,7 +319,7 @@ P + B (every shipped manifest is rewritten; potter's own node names move) · fil
   prices with it, so it is a landing of its own. **Re-test:** the bundled list names `max_output_tokens` more than once.
 - **A CAPO block under the election's floor elects nothing, unsaid** (lg1, 12-24): a field no larger than its population
   settles after one block, so a block smaller than `elimination_n_min` leaves every arm short of the `coverage_floor` of
-  `measure.py::measure_population` and no round can crown. Shipped values (30, floor 6) do not reach it. Root: a race's
+  `runner/measure.py::measure_population` and no round can crown. Shipped values (30, floor 6) do not reach it. Root: a race's
   first settling is never below the floor its election reads. **Re-test:** CAPO with a five-cell block and the floor at 6
   is refused at Start or can crown.
 
