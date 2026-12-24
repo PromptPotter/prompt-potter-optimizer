@@ -1,19 +1,26 @@
-# pl1: plan the wave that empties the debt ledger
+# pl1: potter leads on what it measured, edits what it was shown, and reads its line once
 
-You are chain **pl1**, a planner. Read `common.md` and `wave-9.md` (`git show origin/brief/wave-5:briefs/<file>`). This stub wins over all.
+You are chain **pl1**. Roots **R34** (which arm is eligible) and **R27** (potter's wire), plus one fact of the line. Three faults the L4 pilots of 12-23 showed, each diagnosed on banked runs.
+Read `common.md` and `wave-6.md` (`git show origin/brief/wave-5:briefs/<file>`). This stub wins over all.
 
-- **Model: Opus. READ ONLY:** no commit to the product, no `arc/pl1`. You hand in `out/pl1-report` and nothing else.
-- **The tree you plan for** is the one lander `ln27` is joining now: `git fetch -q origin wip/ln27` (later `arc/ln27`), read again before you hand in. The chains whose work it takes are named in `briefs/ln27.md`; `fx3`, `fx4` and `fx5` are still being written: their briefs and findings (`briefs/fx3.md`, `fx3-findings.md`, …) say what they will close.
-- **The aim, in the owner's words:** find the spine; zero code debt in the ledger. A wave is good when whole ROOTS of `docs/specs/code-debt-cleanup.md` go to DONE by making one thing true upstream, and `promptpotter/` gets shorter. A row patched where it shows is a miss.
-- **Do, in this order:**
-  1. Read the ledger whole, `docs/architecture.md` § 0 and § 0.5, `docs/specs/roadmap.md`, `docs/specs/backbone-v2.md`, `docs/developer/refactor-arcs.md`.
-  2. Run every standing row's own re-test on the tree. List the rows that are gone already (with the command), the ones whose sentence is no longer true, and the ones that stand.
-  3. For each standing row open the code and name what makes it exist: the def, the type or the door that, once right, dissolves it, and which OTHER rows, nits and § Elsewhere lines fall with it. Rows of two headings with one cause are one root: say so.
-  4. Lay the wave: at most six chains, each closing one root whole (or saying which row stays and why), with its whole file set. No file in two chains; where one must be shared, one chain owns it and the other names the line. State for each: the rows it dissolves, the shape it ends in (types and doors, in five lines), what it deletes, the expected net lines of `promptpotter/`, which keys move, how it is proven (red first), and its order if it needs another chain.
-  5. Write each chain's brief, ready to send, in the form of `briefs/fx5.md` (at most 40 lines, a symptoms list, what is not its own). No line numbers from memory: each `file::symbol` you name was opened.
-  6. Read each brief again as the one who must build it, knowing nothing else: which claim did you not check, where would you have to ask? Mend it. Then read all of them as somebody who doubts the wave: which chain only moves code, which adds a concept, which could be one edit?
-- **Not to plan**, it waits for the owner's word or a paid proof: every row of R33 (levers), R39's licence row, R23 (waits on the backend), R27's prompt sentences and any other change of a prompt's text, R16's paid re-test of an agent episode, `levi`'s and `composite.py`'s decimals, issue #128. List them with one line each on what they wait for. R06 has its own brief and runs alone, after this wave: say only which of your chains make it smaller.
-- **The web app is about to be written anew** (six designs compete). A row that lives only under `webapp/` is not planned: list it as "goes with the old interface", unless the server's side is its cause.
-- **Rulings that stand:** no migration code and no second reader of an old shape; accounts, keys, grants and money survive; a test only for a silent, unrecoverable loss that nothing else reaches; readability before fewer lines; no new dependency.
-- **`report.md`** (at most 70 lines): the wave as a table (chain, root, rows, files, net lines, keys), rows already gone, rows that wait and for what, questions for the owner with your recommendation each, what you doubt. Briefs beside it as `briefs/<name>.md`; name the chains by two letters and a number not used on origin (`git ls-remote --heads origin "refs/heads/*/<id>"`).
-- The repository is public: a weakness somebody could use against a running installation is "one row, told apart", nothing more. No pull request, no paid call. Trailer: `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`.
+- **Model: Opus. BASE: `9ad6245bf`** (`origin/wip/ln10`): `git fetch origin wip/ln10 && git checkout -B arc/pl1 9ad6245bf`.
+- **Commits, one a link:**
+  1. **An eliminated arm never leads a round, by crown or by move.** Today `race.py::PBestTest.stop_disqualifies` is False, so a cut arm joins `electable` (`runner/measure.py`), and
+     `potter/election.py::RoundWinner.decide` ranks its raw lift on 20 rows against its siblings' on 120; `next_parent: not_lost` then moves to it. Seen: cut at 19 and 20 of 120, made the parent; on
+     those same 20 rows both siblings read the same lift. **The rule:** `decide`'s `first` skips eliminated arms, live and on replay, by one predicate in `domain/arms.py` that
+     `escalation.py::stand_decline` and L2's default branch pick (`mask/backprop.py`) read too. The arm **stays in the crown's Holm family**: do not flip `stop_disqualifies`, which shrinks the family and loosens
+     the crown. Key it on the kind `eliminated`, not on `walked_short`, which a locked-in winner has too. `is_leader_eligible` then says what it means. Where every arm was cut, the round holds.
+     Goes: the "never removes the candidate" sentence of `docs/methods/candidate-elimination.md`, the open question "whether a cut arm is a legal parent" in `docs/specs/roadmap.md`, `stand_decline`'s own cut check.
+     The older failure this must not bring back: a margin gate that held four rounds while the lift was real (931fd24bd). It barred on a margin; this bars on the race's own verdict.
+  2. **L1 is shown every field it is offered.** `injections/layer_state.py::_r_rendered_prompt` drops an empty field, while the reply's `at` enum (`dispatch/l1_wire_schema.py`) and the critique's axes name it.
+     So L1 quotes another field's text as the anchor and is refused `edit_anchor_not_one_span`: 4 of 4 such refusals, one whole round lost. Render each open field; an empty one says in its label, as the
+     held mark does, that it is empty and that an empty anchor takes the whole field. Never make `applied_edits` guess. Check `behavior_checks.py::_stale_prompt_field`, which reads these labels.
+  3. **One definition of the line's reads.** `dispatch/facade.py::line_reads` folds a fork's standing rounds alone, while `bench/line.py` counts the discarded ones as spent. So a fork's first round
+     draws the same rows as the round it replaces (120 of 120, twice), files `seen_rows = 0`, and crowns on rows the line was selected on. The rows read by the whole superseded line are one fact, folded from
+     `line_spans`, on the lineage; the draw, `seen_rows` and `panels.py::_earlier_misses` read it. Order "last read" by rounds spent, not by round number, which repeats across a fork.
+     Unrebased draws must not move.
+- **Beside you:** `lv2` (R33, R34: the mask's eligibility, `optimizer_manifest.py`), `sr1` (R16: ruler, scoring turns), `of1` (the offline world, the judge). Keep `mask/` edits to the one reader you need.
+- **Keys may move** (accepted by the operator): name each, its author, and every leg whose decisions moved with the round that moved. A leg that crowned or moved to a cut arm today is expected to move.
+- **Proof:** each link shown on a leg or an invariant that fails before it (prefer a knob on a standing leg; `offline_run.py` is `of1`'s, so put a judge change in its own commit, small). Full gate
+  `--py --web --against 9ad6245bf` at the tip, `--changed` between. No migration code. No paid call, no xdist, no WSL gate, never `--no-verify`.
+- **Push:** `wip/pl1` after every commit, then `arc/pl1`, `out/pl1-report`, under 90 lines.
