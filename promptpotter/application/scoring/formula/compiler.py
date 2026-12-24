@@ -1186,7 +1186,7 @@ def proven_text(
 def _refuse_texts(parts: Mapping[str, CompiledExpression], texts: frozenset[str], knob: Iterable[str]) -> None:
     """A text part is read by name as the template `render` fills and nowhere else, never a role's part (J5); a
     template's slots are its keywords, each stated once; a part asks one model, its name, gateway, temperature and
-    reply cap stated as constants, and reads its reply by one `score_of` (J7)."""
+    reply cap stated as constants, and reads its reply by at most one `score_of` (J7)."""
     if roled := sorted(texts & set(knob)):
         _refused(f"the text part(s) {roled} are no role's part: a text is read inside a part, never graded")
     for name, part in parts.items():
@@ -1275,6 +1275,7 @@ def _grader_rows(
     def model(name: str, prompt: object, *, provider: str, temperature: float, max_tokens: int | None) -> str:
         request = request_of(name, _text_of(prompt), temperature=temperature, max_tokens=max_tokens)
         key = hash_call(request, provider=provider)
+        said["model"] = name
         asks.append(GraderAsk(part, key, request, provider))
         if key in failed or replies is None or (reply := replies(key)) is None:
             raise ReplyAbsentError(failed.get(key) or f"no reply is filed for {part}'s request {key}", key)
@@ -1372,9 +1373,9 @@ def _cell_reader(
                 if lost in awaits:
                     awaits[name] = awaits[lost]
                 continue
-            # A grader's part names its model, scored or absent: what a printer reads it as (J21).
-            said: dict[str, object] = {} if (model := models.get(name)) is None else {"model": model}
-            bound = closed if model is None else closed | _grader_rows(name, replies, failed, said, asks)
+            # A grader's part names its model where that model graded the cell, or left the part absent (J21).
+            said: dict[str, object] = {}
+            bound = closed if name not in models else closed | _grader_rows(name, replies, failed, said, asks)
             try:
                 values[name] = part.evaluate({**record, **values}, _CELL, bound)
             except BindingAbsentError as exc:
@@ -1382,8 +1383,8 @@ def _cell_reader(
                     unscored[name] = str(exc)
                     if isinstance(exc, ReplyAbsentError):
                         awaits[name] = exc.key
-                if said and not cell.errored:
-                    readings[name] = said
+                if name in models and not cell.errored:
+                    readings[name] = {"model": models[name]}
                 continue
             except ScoringFormulaError as exc:
                 if name in filed:
