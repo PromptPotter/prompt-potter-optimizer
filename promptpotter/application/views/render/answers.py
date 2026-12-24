@@ -24,7 +24,7 @@ from promptpotter.domain.cell_rows import CellsResponse
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.dashboard_rows import AHEAD_LABELS
 from promptpotter.domain.hierarchy import REFUSED_WITH_WORDS, HierarchyCampaign, HierarchyCycle, HierarchyResponse
-from promptpotter.domain.money_text import bill_text, usd_text
+from promptpotter.domain.money_text import UNPRICED_WORD, bill_text, usd_text
 from promptpotter.domain.phase_acts import ROWS_RAN_LABELS
 from promptpotter.domain.phases import RUN_PHASE_INFO
 from promptpotter.domain.said import said_text
@@ -208,7 +208,7 @@ def _roots_price(price: RootsPrice) -> list[str]:
     optimizers = [
         f"  {d[:12]} {next(iter(carried[d].values())):<8} "
         + (
-            "unpriced: no campaign of this treatment has run; its roots leave its own calls out"
+            f"{UNPRICED_WORD}: no campaign of this treatment has run; its roots leave its own calls out"
             if held is None
             else f"{bill_text(held.usd, floor=held.floor)} and {duration_words(held.seconds)} a round"
             + ("" if held.cells is None else f", {round(held.cells)} cells bought")
@@ -224,7 +224,7 @@ def _roots_price(price: RootsPrice) -> list[str]:
             usd_text(root.cell.usd),
             f"{'?' if root.rounds is None else root.rounds} {root.rounds_basis}",
             f"{'?' if root.search_cells is None else root.search_cells} + {root.bench_cells}",
-            "unpriced" if root.usd is None else bill_text(root.usd, floor=price.priced_on_floor(root.treatment)),
+            UNPRICED_WORD if root.usd is None else bill_text(root.usd, floor=price.priced_on_floor(root.treatment)),
             duration_words(root.wall_clock_s),
             f"  ({duration_words(root.serial_s)})",
             ""
@@ -239,6 +239,6 @@ def _roots_price(price: RootsPrice) -> list[str]:
         *optimizers,
         "Roots (calls = search + held-out cells):",
         *_table(_ROOT_COLUMNS, roots),
-        f"Total {price.usd_text or 'unpriced'} · {duration_words(price.wall_clock_s)} "
+        f"Total {price.usd_text or UNPRICED_WORD} · {duration_words(price.wall_clock_s)} "
         f"({duration_words(price.serial_s)} serial), every root run after the last.",
     ]
