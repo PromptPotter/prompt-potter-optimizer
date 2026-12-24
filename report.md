@@ -5,7 +5,7 @@ Base `81e7d346c` (on `release/next`). `origin/main` is dated Fri Dec 18 12:00:05
 | link | commit | `promptpotter/` | tests | re-test before → after |
 |---|---|---|---|---|
 | 1 coupon | `01134ce` | +12 -16 | 0 | `grant.json` write fails: book read 1.0 → 9.0, the new face |
-| 2 deleted account | `d68781a` | +16 -14 | 0 | raises `NotFoundError`, leaves no directory: already so at base (`io.py::_ANCHORS`); `erases_filing` 3 files → 0 |
+| 2 deleted account | `d68781a` | +16 -14 | 0 | raises `NotFoundError`, leaves no directory: already so at base (`io.py::_ANCHORS`); `erases_filing` 4 files → 0 |
 | 3 `UserStore` | `3607dce` | +13 -28 | 0 | `write_lock` 3 lines → 0 |
 | 4 R08 | `7ac1a54` | +42 -29 | 0 | `load_campaign` in `quota.py` 1 → 0; second `me` `unknown` → PyPI's answer |
 
