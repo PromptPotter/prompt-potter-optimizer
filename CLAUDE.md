@@ -28,7 +28,7 @@ Each layer's `CLAUDE.md` auto-loads by directory, and the skills (`/potter-run`,
 
 ## Vocabulary
 
-"node", never service/building-block · **"optimizer prompt"** (`OptSearchPoint`) vs **"target prompt"** (`JobSearchPoint`), never "meta-prompt" · L4 is **outer/inner** and **self-optimization**, never "meta" · **"run init" / INIT**, never "bootstrap" (except machine provisioning and DSPy `BootstrapFewShot`) · evolutionary framing: generation, population, fitness, mutation, selection, individual · **"check-in"** is the resolver-and-gates process, **"draft"** its object (`DraftFile`). The banned words: [`conventions.md`](docs/developer/conventions.md) § Naming.
+"node", never service/building-block · **"optimizer prompt"** (`OptSearchPoint`) vs **"target prompt"** (`JobSearchPoint`), never "meta-prompt" · L4 is **outer/inner** and **self-optimization**, never "meta" · **"run init" / INIT**, never "bootstrap" (except machine provisioning and DSPy `BootstrapFewShot`) · evolutionary framing: generation, population, fitness, mutation, selection, individual · **"check-in"** is the resolver-and-gates process, **"draft"** its object (`DraftFile`) · in code a bare `campaign` is one root's tree, `campaign_id` its address and `label` its own words; the name roots are filed under is **`campaign_name`**, `into` where an act joins it, never the name of a `campaign_id`. The banned words: [`conventions.md`](docs/developer/conventions.md) § Naming.
 
 ## Working
 

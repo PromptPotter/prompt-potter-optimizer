@@ -126,8 +126,8 @@ bounded where it is PRODUCED**; a composition site selects whole items, never cu
   declaration is the `RunDeclaration`, written by every door through one `declare`.
 - **Cycle** — one node of that tree (root | fork). A check-in is a draft, never a cycle. On
   disk: [`operations/persistence-and-state.md`](operations/persistence-and-state.md).
-- **Campaign by name** — the roots filed under one name (`domain/command_events.py::CampaignRootRecord`),
-  each a campaign directory with its own declaration, fence and draw, called there by a name of its own
+- **Campaign by name** — the roots filed under one `campaign_name`
+  (`domain/command_events.py::CampaignRootRecord`), never the name of a `campaign_id`; each a campaign directory with its own declaration, fence and draw, called there by a name of its own
   that no label moves: joining and leaving file a line and move no file.
 
 #### Two resolution seams
