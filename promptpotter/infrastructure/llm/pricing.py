@@ -36,10 +36,9 @@ class RateTable:
         return frozenset(provider for provider, _ in self.rates)
 
 
+# Each side at the dearer of its price and the surcharge listed beside it, which no cap on the price lowers.
 @dataclass(frozen=True)
 class PriceTier:
-    """Each side at the dearer of its price and the surcharge listed beside it, which no cap on the price lowers."""
-
     from_input_tokens: int
     input: float
     output: float
@@ -506,6 +505,12 @@ class _Pricing(_Price):
     request: float = 0.0
     overrides: list[_Price] = Field(default_factory=list)
 
+    def tiers(self) -> tuple[PriceTier, ...]:
+        # A time-of-day override (`utc_start`/`utc_end`) prices from token 0, so the dearest is the base.
+        by_time = (p.tier(0, self) for p in (self, *self.overrides) if p.min_prompt_tokens is None)
+        longer = (p.tier(p.min_prompt_tokens, self) for p in self.overrides if p.min_prompt_tokens is not None)
+        return PriceTier.dearest(0, by_time), *longer
+
 
 class _Endpoint(StrictModel):
     tag: str = ""
@@ -517,12 +522,12 @@ class _Endpoint(StrictModel):
     def row(self) -> ListedHost:
         reply = self.max_completion_tokens or self.context_length
         try:
-            tiers, request = _host_tiers(self.pricing)
+            tiers = self.pricing.tiers()
         except ValueError:
             return ListedHost(self.tag, self.provider_name, None, 0.0, reply)
         # A negative price is OpenRouter's "decided per request" — a router, which no list bounds.
         bounded = all(v >= 0 for tier in tiers for v in (tier.input, tier.output))
-        return ListedHost(self.tag, self.provider_name, tuple(tiers) if bounded else None, request, reply)
+        return ListedHost(self.tag, self.provider_name, tiers if bounded else None, self.pricing.request, reply)
 
 
 class _Hosts(StrictModel):
@@ -574,14 +579,6 @@ def _ceiling_of(listed: tuple[ListedHost, ...], pinned: tuple[str, ...] | None) 
         per_request=max(h.per_request for _, h in hosts),
         max_output=None if None in replies else max(r for r in replies if r is not None),
     )
-
-
-def _host_tiers(pricing: _Pricing) -> tuple[list[PriceTier], float]:
-    by_time = [o for o in pricing.overrides if o.min_prompt_tokens is None]
-    # A time-of-day override (`utc_start`/`utc_end`) prices from token 0, so the dearest is the base.
-    tiers = [PriceTier.dearest(0, (p.tier(0, pricing) for p in (pricing, *by_time)))]
-    tiers += [o.tier(o.min_prompt_tokens, pricing) for o in pricing.overrides if o.min_prompt_tokens is not None]
-    return tiers, pricing.request
 
 
 def _host_at(tiers: Sequence[PriceTier], input_tokens: int) -> PriceTier:

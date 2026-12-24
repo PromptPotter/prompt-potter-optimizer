@@ -215,11 +215,6 @@ def recorded_amount(facts: MeasuredCell | None, figures: NodeFigures | None) -> 
     return NOTHING_METERED.plus(*(one.amount for one in recorded_steps(facts.pipeline, figures)))
 
 
-def _ran_last(pipeline_schema: PipelineSchema, ran: Mapping[str, Any]) -> str | None:
-    reached = [node.name for node in pipeline_schema.nodes if ran.get(node.name) is not None]
-    return reached[-1] if reached else None
-
-
 class CellBill(NamedTuple):
     """A reply's spend as its row files it, and the cost, as said, of a search its graph declares no node for."""
 
@@ -318,8 +313,7 @@ def _price_cap(cfg: NodeCall) -> dict[str, float]:
 async def _attempt_bound(
     home: Path, spend: LLMSpendBound, cfg: NodeCall, priced_as: PricedPair, *, price_cap: Mapping[str, float]
 ) -> SendBound:
-    """At the dearest host that may answer, each side's price no dearer than *price_cap*, which the backend
-    enforces on that price alone, never on a surcharge listed beside it."""
+    """At the dearest host that may answer, each side's price, but no surcharge, held to *price_cap*."""
     reply = cfg.max_tokens or spend.max_tokens
     reads = _input_cap(cfg, spend) + FRAMING_TOKENS
     model, provider = priced_as
@@ -706,8 +700,8 @@ def _observations(
         if val is not None:
             pd[key] = val
     pd.update(turn_scalars(pd.get("turns")))
-    reached = data.get("terminal_node") or _ran_last(pipeline_schema, spent.step_timings)
-    if reached is not None:
+    ran = [node.name for node in pipeline_schema.nodes if spent.step_timings.get(node.name) is not None]
+    if reached := data.get("terminal_node") or (ran and ran[-1]):
         pd["terminal_node"] = reached
     return pd
 

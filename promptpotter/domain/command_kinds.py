@@ -488,8 +488,8 @@ class NextAct(PlainAct):
         """What a press sends beside the cycle's address: a `start-run`'s dotted *field* filled
         with *value*; any other act's sends none, nor a cap in words, which say what number its reader names."""
         head, _, leaf = self.field.partition(".")
-        worded = self.value == "" or (head == "budget" and isinstance(self.value, str))
-        filled = self.kind is CommandKind.START_RUN and leaf and not worded
+        stated = self.value != "" and not (head == "budget" and isinstance(self.value, str))
+        filled = self.kind is CommandKind.START_RUN and leaf and stated
         return {head: {leaf: self.value}} if filled else {}
 
 

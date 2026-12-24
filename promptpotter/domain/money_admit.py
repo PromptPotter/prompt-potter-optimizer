@@ -209,8 +209,7 @@ class AccountWallet(NamedTuple):
         return AllowanceState.OPEN
 
     def past(self, declared: Budget, sends: tuple[Send, ...], *, tier: float | None) -> AccountWallet:
-        """As the launch asked beside one declaring *declared* reads it, that one's reserve held as the book holds it
-        once filed (`Money.kept`): an axis it leaves unbounded or unnamed holds nothing."""
+        """As the launch asked beside one declaring *declared* reads it, its reserve held: an axis unnamed holds nothing."""
         if self.contended or not sends_draw_coupon(sends):
             return self
         taken = _reserve(capped(declared, sends, tier), self.coupon_room).as_amount.floored(NOTHING)
@@ -460,11 +459,6 @@ def _earlier(money: Money, on: Landed) -> Amount:
     return reduce(Amount.plus, (claim.bound.as_amount for claim in claims if claim.part is not None), NOTHING)
 
 
-def _held(share: Budget, own: Amount) -> Amount:
-    """A sibling's share less what its cycle has metered, which the campaign's spend counts."""
-    return share.as_amount.less(own).floored(NOTHING)
-
-
 def _share(ceiling: Budget, money: Money, campaign: CampaignShare, job: Job | None, on: Landed | None) -> Budget:
     """THE share of the campaign's *ceiling* a claim of *on*'s cycle is admitted at, read off the hold tree: the ceiling
     less the campaign's metered spend and what each other live cycle's claim still holds (a fork's parent holds its
@@ -496,7 +490,8 @@ def _share(ceiling: Budget, money: Money, campaign: CampaignShare, job: Job | No
                         NextAct(kind=CommandKind.SET_LIMITS, field=f"budget.{axis}", value="the cap they share"),
                     ),
                 )
-        beside.append(_held(held, campaign.metered(money, other)))
+        # Less what its cycle has metered, which the campaign's spend counts.
+        beside.append(held.as_amount.less(campaign.metered(money, other)).floored(NOTHING))
     spent, out = campaign.spent(money), reduce(Amount.plus, beside, NOTHING)
     left = ceiling.as_amount.less(spent.admitted).less(out)
     if left.run_out:
@@ -520,8 +515,7 @@ def _share(ceiling: Budget, money: Money, campaign: CampaignShare, job: Job | No
 
 
 def _ceiling(declared: Budget, admitted: Budget) -> Budget:
-    """The campaign's ceiling as composed, never as a delegate's claim clamped it: the account binds through the
-    reservation."""
+    """The campaign's ceiling as composed: a delegate's clamp binds the account's reservation alone."""
     return Budget(usd=admitted.usd if declared.usd is None else declared.usd, tokens=admitted.tokens)
 
 

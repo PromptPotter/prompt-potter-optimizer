@@ -212,8 +212,7 @@ def test_the_book_holds_and_draws_as_its_lines_stand() -> None:
 
 
 class _Ceiling:
-    """A campaign's ceiling on one *axis*, moved through the money doors alone; *cuts*: its forks are cut, a launch's
-    own included, which lands once its cycle is."""
+    """A campaign's ceiling on one *axis*, moved through the money doors alone; *cuts*: its forks are cut."""
 
     def __init__(self, axis: str, *, cuts: bool) -> None:
         self.axis, self.cuts, self.fold = axis, cuts, MoneyFold()
@@ -237,8 +236,8 @@ class _Ceiling:
         on = Landed(_job(name, _OPENED, _OPENED), CycleHop(campaign_id="c", cycle_id=name), self.ledger())
         drawn = Launching(CouponTerms(Budget(), host=True, grace_usd=0.0), None, ())
         ask = LaunchAsk(None, None, Budget(), _CELLS, armed=named)
-        at = None if self.cuts else on
-        lines, held = money_admit.admit(money, ask, job=on.job, campaign=share, on=at, drawn=drawn)
+        cut = None if self.cuts else on
+        lines, held = money_admit.admit(money, ask, job=on.job, campaign=share, on=cut, drawn=drawn)
         self.file(*lines)
         if self.cuts:
             claim, (money, share) = Hold.claim(name, on.ledger, held.share), self.on()

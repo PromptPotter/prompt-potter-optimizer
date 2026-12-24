@@ -48,7 +48,7 @@ from promptpotter.domain.records.run_wiring import EvaluatorBoundRecord, Pipelin
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_standing import LiftLevels, lift_levels
 from promptpotter.domain.scoring import WalkedCell
-from promptpotter.domain.spend import Amount, Budget, CeilingMeter
+from promptpotter.domain.spend import Budget, CeilingMeter
 from promptpotter.domain.spend_rollup import FiledMeter
 from promptpotter.domain.strict_model import filed_dump
 from promptpotter.domain.value_tree import ValueLeaf
@@ -413,17 +413,14 @@ class CampaignStore:
 
     def metered_spend(self, campaign_id: str, meter: CeilingMeter) -> FiledMeter:
         """What each send and replay filed under the campaign meters, a deleted cycle's too (`Money.filed`)."""
-        return self._metered(self.campaign_root_dir(campaign_id), meter)
+        return self.metered_under(self.campaign_root_dir(campaign_id), meter)
 
     def filed_nothing(self, campaign_id: str) -> bool:
         """No send was held and no replay filed under the campaign, one never minted included."""
         held = self._charges.held_on(self.campaign_root_dir(campaign_id))
         return not any(ledger.startswith(f"{held}/") for ledger in money_on(self._charges.path).filed)
 
-    def cycle_metered(self, hop: CycleHop, meter: CeilingMeter) -> Amount:
-        return self._metered(self.ledger(hop), meter).admitted
-
-    def _metered(self, root: Path, meter: CeilingMeter) -> FiledMeter:
+    def metered_under(self, root: Path, meter: CeilingMeter) -> FiledMeter:
         """What the sends and replays filed under *root* meter, its L4 inner runs' by their spawner."""
         held = self._charges.held_on(root)
         return money_on(self._charges.path).filings_under(held).metered[meter]

@@ -145,10 +145,8 @@ def fork_lay(
         return steer, NotFoundError("Not found", code="not_found")
     if payload.keep_rounds and payload.start.pipeline_overlay:
         named = ", ".join(f"{node}.{key}" for node, keys in payload.start.pipeline_overlay.items() for key in keys)
-        raise OperatorInputError(
-            f"A rewind keeps rounds whose candidates carry the settings they ran, so its steer of {named} would never "
-            "run. Steer without `--rewind` (`keep_rounds`) to start from an edited origin."
-        )
+        said = f"A rewind keeps rounds that carry their own settings, so its steer of {named} would never run."
+        raise OperatorInputError(f"{said} Steer without `--rewind` (`keep_rounds`) to start from an edited origin.")
     cut = cut_read(stores, at, payload)
     laid = fork_config(stores, at, payload.start, cut)
     select_optimizer(laid.config.optimization, stores.root)
