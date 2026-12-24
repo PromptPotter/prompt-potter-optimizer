@@ -617,12 +617,10 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopCategory.BUDGET,
             False,
             "The spend cap counts every launch so far, and a resume holds the bench's set-aside again: the stop "
-            "names the cap that runs another cell, or says that it is not known.",
+            "names the cap that runs another cell, or says that it is not known. A cap raised by itself goes to the "
+            "campaign's running cycles: name it as the run starts, or pause them, then raise it and resume.",
             True,
-            (
-                NextAct(kind=CommandKind.SET_LIMITS, field="budget.usd", value="the cap the stop names, or more"),
-                NextAct(kind=CommandKind.START_RUN),
-            ),
+            (NextAct(kind=CommandKind.START_RUN, field="budget.usd"),),
         ),
         StopReason.TOKEN_BUDGET: StopReasonInfo(
             "Token budget reached",
@@ -630,12 +628,10 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopCategory.BUDGET,
             False,
             "The token cap counts every launch so far, and a resume holds the bench's set-aside again: the stop "
-            "names the cap that runs another cell, or says that it is not known.",
+            "names the cap that runs another cell, or says that it is not known. A cap raised by itself goes to the "
+            "campaign's running cycles: name it as the run starts, or pause them, then raise it and resume.",
             True,
-            (
-                NextAct(kind=CommandKind.SET_LIMITS, field="budget.tokens", value="the cap the stop names, or more"),
-                NextAct(kind=CommandKind.START_RUN),
-            ),
+            (NextAct(kind=CommandKind.START_RUN, field="budget.tokens"),),
         ),
         # Not SPEND_BUDGET: `set-limits` moves the campaign's ceiling, never the host's coupon.
         StopReason.HOST_ALLOWANCE: StopReasonInfo(

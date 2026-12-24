@@ -152,8 +152,8 @@ class Money(NamedTuple):
     unpriced: tuple[Hold, ...]
     # Every ledger a hold's sends landed on (`Hold.ledger`).
     ledgers: frozenset[str]
-    # On the book, by `Hold.ledger`: each bill on its call's own, and on each spawned job's
-    # spawner's above it at that job's kind (`Hold.spawned`). No delete reaches it.
+    # On the book, by `Hold.ledger`, there from its first call's hold on: each bill on its call's own, and on each
+    # spawned job's spawner's above it at that job's kind (`Hold.spawned`). No delete reaches it.
     filed: dict[str, Filed]
     # On the book, each bill by its call and part, and each replay by its id; only grow, so a view shares them.
     parts: dict[tuple[str, int], BookedPrice]
@@ -392,6 +392,9 @@ class MoneyFold:
             self._claims.setdefault(hold.job, set()).add(hold.hold_id)
         if hold.ledger is not None and hold.ledger not in self._ledgers:
             self._ledgers = self._ledgers | {hold.ledger}
+        # A send's, however it closes: one that left is never read as none.
+        if hold.node is not None and hold.ledger is not None:
+            self._filed.setdefault(hold.ledger, NOTHING_FILED)
 
     def _settled(self) -> None:
         settled, self._settling = self._settling, None
