@@ -77,6 +77,12 @@ fieldset{border:0;display:grid;gap:var(--space-12);min-width:0}
   .run{align-items:center}
 }
 .group-name{font-size:var(--text-s);font-weight:600;color:var(--color-ink-quiet);padding-top:var(--space-24)}
+.run.is-entry,.is-entry .run-in{grid-template-columns:minmax(0,1fr) auto;gap:var(--space-4) var(--space-12)}
+.is-entry>*,.is-entry .run-in small{grid-area:auto/1/auto/-1}
+.is-entry .run-in .num{grid-area:1/2}
+.is-entry .run-foot{align-items:stretch}
+.doc .press-bar{position:static}
+
 /* A file's own markdown. */
 .md{display:grid;gap:var(--space-12);overflow-wrap:anywhere}
 .md>*{min-width:0}

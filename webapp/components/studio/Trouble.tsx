@@ -2,6 +2,7 @@
 
 import { commands, healthRead, meRead } from "@/lib/api";
 import { BACKEND_REACHABILITY_INFO, TONES, type Said as SaidRow } from "@/lib/api/types";
+import { cx } from "@/lib/cx";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useBackend } from "@/lib/hooks/useConnector";
 import { failureOf, readyData, useRead } from "@/lib/hooks/useRead";
@@ -41,7 +42,7 @@ export function Trouble() {
   if (!said) return null;
   const danger = said.tone === "danger";
   return (
-    <div className="trouble" role={danger ? "alert" : "status"} aria-atomic="true">
+    <div className={cx("trouble", danger && "is-danger")} role={danger ? "alert" : "status"} aria-atomic="true">
       <Said said={said} full />
       {said === backend && <Button variant="plain" onClick={() => openDoc("account", "usage")}>What runs on this machine</Button>}
       {said.key === "round_critical" && dash?.admission.offers === "pause" && address && (

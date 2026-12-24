@@ -86,6 +86,9 @@ export function NodeDoc({ scene, node: selected }: { scene: Scene; node: Selecte
         const own = selected && shown === "optimizer" ? p.optimizer_setup.prompts[selected.id] : undefined;
         const live = scene.dash?.active ?? null;
         const model = rows.find((r) => r.kind === "model")?.value;
+        const steps = interiorNodes(layer.view);
+        // A pipeline of one step has nothing to choose: it is read right here.
+        const only = shown === "target" && steps.length === 1 ? steps[0] : undefined;
         if (!selected || !node) {
           return (
             <Doc
@@ -108,6 +111,8 @@ export function NodeDoc({ scene, node: selected }: { scene: Scene; node: Selecte
                   return typeof m === "string" ? `${n.description || NODE_KIND_INFO[n.kind].role} It runs ${m}.` : null;
                 }}
               />
+              {only && arm?.prompts && <Part title={`Its prompt, as ${column?.label} has it`}><Prompt prompts={arm.prompts} only={only.id} /></Part>}
+              {only && <Part title="What it runs with"><SettingsList rows={layer.node_config_schema[only.id] ?? []} /></Part>}
               {shown === "optimizer" && (
                 <Fold title="Its knobs">
                   {Object.entries(p.optimizer_setup.knobs).map(([id, keys]) => (

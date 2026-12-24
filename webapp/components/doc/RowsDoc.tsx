@@ -45,7 +45,7 @@ export function RowsDoc({ scene }: { scene: Scene }) {
           value={order}
           options={[
             { value: "served", label: "By difficulty" },
-            { value: "moved", label: "What changed first", disabled: !picked },
+            ...(picked ? [{ value: "moved" as const, label: "What changed first" }] : []),
             { value: "wanted", label: "By answer wanted" },
           ]}
           onChange={(rowOrder) => setViewState(address, { rowOrder })}

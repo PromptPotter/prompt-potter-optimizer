@@ -17,7 +17,6 @@ import type { ReadFailure } from "@/lib/read-cache";
 import { lensOf, sampleList } from "@/lib/state/scoring-mask";
 import { navigate, openDoc, pin, setViewKeys, useKeys, useViewed } from "@/lib/state/workspace";
 import { Button, CommitInput, FailureLine, Fold, ReadState, Rows, Said, Select } from "@/components/ui";
-import { Strip } from "@/components/list/Runs";
 import type { Scene } from "@/components/picture/useScene";
 import { Doc, Pair, Part, Span, level } from "./parts";
 
@@ -165,11 +164,10 @@ function Entry({ entry, evidence, invalid, first }: { entry: RosterEntry; eviden
   const s = evidence?.subjects.find((x) => x.key === subject);
   const line = run?.entry_kind === "campaign" ? run.facts.live_cycle : null;
   return (
-    <li className="run">
+    <li className="run is-entry">
       <button type="button" className="run-in" onClick={() => navigate(line ? { cycle: line } : { cycle: p.address.split("/r")[0]! })}>
-        <b>{s?.label ?? run?.label ?? p.address}{first ? " (the start)" : ""}</b>
+        <b>{(line && run?.label) ?? s?.label ?? p.address}{first ? " (the start)" : ""}</b>
         <span className="num">{s ? level(s.estimate) : ""}</span>
-        {line && <Strip campaign={p.address} line={line} />}
         <small>{entry.refused ?? [s?.estimate?.band, s?.n_cells ? `${s.n_cells} examples` : null, s?.comparable === false ? s.comparable_note : null, s?.scenario?.label].filter(Boolean).join(" · ")}</small>
       </button>
       {entry.pinned && (
@@ -328,8 +326,11 @@ export function CompareDoc({ scene }: { scene: Scene }) {
             {e.head_to_head && <Heads h2h={e.head_to_head} />}
             {leader.vsOrigin && point && <Part title={`${point.label} against where it started`}><Pair pair={leader.vsOrigin.reading} from="at the start" /></Part>}
             {pins.length > 0 && leader.shown && e.metric.pairwise.filter((p) => p.subject_a === leader.shown!.key).map((p) => <Part key={p.subject_b} title={`${e.subjects.find((s) => s.key === p.subject_b)?.label ?? p.subject_b} against ${leader.shown!.label}`}><Pair pair={p.reading} from={`for ${leader.shown!.label}`} /></Part>)}
-            <p className={e.comparability.verdict === true ? "quiet" : "said tone-warn"}>{e.comparability.note}</p>
-            {e.said.filter((s) => ["unread", "coverage", "unreadable"].includes(s.key)).map((s) => <Said key={s.key} said={s} full />)}
+            {e.comparability.verdict !== true && <p className="said tone-warn">{e.comparability.note}</p>}
+            <Fold title="Which examples they share" glance={e.comparability.verdict === true ? "one scale" : ""}>
+              {e.comparability.verdict === true && <p>{e.comparability.note}</p>}
+              {e.said.filter((s) => ["unread", "coverage", "unreadable"].includes(s.key)).map((s) => <Said key={s.key} said={s} full />)}
+            </Fold>
             <Metric evidence={e} ask={ask} invalid={leader.invalid} onAsk={onAsk} />
             <Deeper evidence={e} ask={ask} onAsk={onAsk} />
           </>

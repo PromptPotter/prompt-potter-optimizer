@@ -59,7 +59,7 @@ export function Headline({ scene, still = false }: { scene: Scene; still?: boole
       {!still && <div className="acts">
         {cfg && lead && (
           <>
-            <Copy data={searchpointText(cfg)} variant="primary">Copy the best prompt</Copy>
+            <Copy data={searchpointText(cfg)} variant="primary">{lead === start ? "Copy its prompt" : "Copy the best prompt"}</Copy>
             <Button onClick={() => pickCandidate({ round: lead.round, arm: lead.arm })}>Read it</Button>
           </>
         )}

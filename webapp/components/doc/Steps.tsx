@@ -47,7 +47,7 @@ function Critique({ said }: { said: L1CritiqueOutput }) {
       {said.failure_highlights.map((f, i) => (
         <p key={i}>
           {f.claim} <span className="quiet">({f.mechanism})</span>{" "}
-          {f.sample_ids.map((id) => <Button key={id} variant="plain" onClick={() => openDoc("row", String(id))}>{fmtSampleTag(id)}</Button>)}
+          {f.sample_ids.map((id) => <span key={id}><Button variant="plain" onClick={() => openDoc("row", String(id))}>{fmtSampleTag(id)}</Button> </span>)}
         </p>
       ))}
     </>

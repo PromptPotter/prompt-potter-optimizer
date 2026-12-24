@@ -209,7 +209,7 @@ export function LimitsDoc({ scene }: { scene: Scene }) {
   const { dash } = scene;
   if (!dash) return null;
   return (
-    <Doc title="How far it may go, and how fast" lead={dash.caps.said && <p>{dash.caps.said}</p>}>
+    <Doc title="How far it may go, and how fast">
       {dash.live && <Part title="Speed"><Speed scene={scene} la={dash.lookahead} /></Part>}
       <Part title="Limits"><LimitsForm scene={scene} caps={dash.caps.caps} overshoot={dash.run_limits.overshoot} /></Part>
       {!dash.live && <Fold title="Speed of the next rounds"><Speed scene={scene} la={dash.lookahead} /></Fold>}
