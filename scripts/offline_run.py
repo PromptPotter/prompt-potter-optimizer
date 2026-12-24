@@ -27,6 +27,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 import types
 from collections import Counter, defaultdict
@@ -1811,9 +1812,14 @@ async def lost_launch(workspace: str, rows: str, parks: str, resumes: str, tells
         if parks_when(last):
             sys.stdout.buffer.write(b"parked " + world_half(harness) + b"\n")
             sys.stdout.buffer.flush()
-            sys.stdin.buffer.read()
-            os._exit(1)
+            threading.Event().wait()
 
+    def outlived() -> None:
+        os.read(sys.stdin.fileno(), 1)
+        os._exit(1)
+
+    # From its start, so a leg ended before the park leaves no launch behind it.
+    threading.Thread(target=outlived, daemon=True).start()
     launched = _run_hop(stores) if resumes else DATASET
     await run_campaign(
         launched,
