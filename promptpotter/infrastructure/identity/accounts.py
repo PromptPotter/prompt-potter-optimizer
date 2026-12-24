@@ -57,22 +57,23 @@ def claim_default(*, projects_root: Path, user_id: str, email: str | None) -> st
     terminal's tree left in place so the host's next sign-in asks again."""
     user_dir = projects_root / user_id
     default_dir = projects_root / TERMINAL_IDENTITY_ID
-    if not default_dir.is_dir():
-        return None
-    if user_dir.exists():
-        return f"both {default_dir} and {user_dir} exist: merge or remove one, then sign in"
-    # The terminal's record becomes the signer's before the rename, which commits the claim: a
-    # crash between the two leaves the terminal's tree for the next sign-in to claim again.
-    users = UserStore(default_dir)
-    if users.load() is not None:
+    refused = None
+    if default_dir.is_dir():
+        if user_dir.exists():
+            refused = f"both {default_dir} and {user_dir} exist: merge or remove one, then sign in"
+        else:
+            try:
+                move_tree(default_dir, user_dir)
+            except PermissionError as held:
+                return f"{default_dir} did not move ({held.strerror}): close what holds it, then sign in"
+            logger.info("Claimed default tenant: %s → %s", default_dir, user_dir)
+    # The move commits the claim, and its record is named after it: a crash between the two is
+    # finished here, at the host's next sign-in.
+    users = UserStore(user_dir)
+    if (moved := users.load()) is not None and moved.user_id == TERMINAL_IDENTITY_ID:
+        bulletin_board.rekey(IdentityPaths(projects_root).bulletins, old_id=TERMINAL_IDENTITY_ID, new_id=user_id)
         users.update(lambda held: held.model_copy(update={"user_id": user_id, "tenant_id": user_id, "email": email}))
-    bulletin_board.rekey(IdentityPaths(projects_root).bulletins, old_id=TERMINAL_IDENTITY_ID, new_id=user_id)
-    try:
-        move_tree(default_dir, user_dir)
-    except PermissionError as refused:
-        return f"{default_dir} did not move ({refused.strerror}): close what holds it, then sign in"
-    logger.info("Claimed default tenant: %s → %s", default_dir, user_dir)
-    return None
+    return refused
 
 
 def is_declared_host(email: str | None) -> bool:
