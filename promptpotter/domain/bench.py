@@ -89,7 +89,8 @@ class BankPartition:
 
 def partition_bank(bank: Sequence[Sample], split: DatasetSplit, *, seed: int) -> BankPartition:
     """Ranks DISTINCT samples by *seed* and content, never their pin (an L4 instrument re-keys a
-    cell, never its rank), so every copy lands on its sample's side."""
+    cell, never its rank), so every copy lands on its sample's side. The demo pool ranks first: a larger bench holds
+    out no row a prompt found on the smaller one quotes."""
     declared = {s.key for s in bank if s.held_out}
     content = {s.key: s.model_dump(include={"query", "ground_truth", "question"}) for s in bank}
     rank = {k: (stable_hash([seed, sample_key(**c, source_pin=None)]), k) for k, c in content.items()}
@@ -104,7 +105,7 @@ def partition_bank(bank: Sequence[Sample], split: DatasetSplit, *, seed: int) ->
             code="pipeline_config_invalid",
         )
     keys = sorted({s.key for s in bank} - declared, key=rank.__getitem__)
-    held = split.bench + split.demo
+    held = split.demo + split.bench
     unsearched = held + split.validation
     if unsearched >= len(keys):
         raise OperatorInputError(
@@ -113,8 +114,8 @@ def partition_bank(bank: Sequence[Sample], split: DatasetSplit, *, seed: int) ->
             "none to draw.",
             code="pipeline_config_invalid",
         )
-    bench_keys = set(keys[: split.bench]) | declared
-    demo_keys = set(keys[split.bench : held])
+    demo_keys = set(keys[: split.demo])
+    bench_keys = set(keys[split.demo : held]) | declared
     validation_keys = set(keys[held:unsearched])
     unsearched_keys = bench_keys | demo_keys | validation_keys
     if unlabelled := sorted(s.id for s in bank if s.key in demo_keys and s.ground_truth is None):
