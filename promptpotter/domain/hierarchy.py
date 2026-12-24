@@ -244,7 +244,6 @@ class CycleSpawn(FrozenModel):
 
 
 class CycleEntryFacts(FrozenModel):
-    subject: str = Field(description="Its evidence subject (`Subject.key`), unmasked.")
     mint: CycleMint = Field(description="How the cycle was minted; the `mint` tag renders it.")
     spawn: CycleSpawn | None = Field(description="Null on a root, and on a cut from another tree.")
     task: str | None = Field(description="The outer panel cell an L4 inner cycle measures.")
@@ -405,7 +404,6 @@ class GeneSource(FrozenModel):
 class CandidateFacts(FrozenModel):
     """One arm a round proposed; everything measured or decided about it is its `reading`."""
 
-    subject: str = Field(description="Its evidence subject (`Subject.key`), unmasked.")
     individual: str = Field(description="`OptSearchPoint.id`; not a key: it can be proposed again.")
     variations: list[Variation] = Field(description="The nodes that wrote it, in order run.")
     standing: CandidateStanding

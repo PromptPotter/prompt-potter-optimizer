@@ -369,7 +369,7 @@ async def _watch_all(dispatcher: CommandDispatcher, answer: LaunchAnswer) -> Com
         if standing.refusal is not None and not standing.started
     ]
     said = answers.command(params, read, Caller(stores, jobs))
-    subjects = " ".join(f"--subject campaign:{hop.campaign_id}" for hop in hops)
+    subjects = " ".join(f"--subject {hop.campaign_id}" for hop in hops)
     return CommandResult(
         data=to_jsonable_python(LaunchAnswer(command_id=answer.command_id, launches=list(map(LaunchedJob.of, ended)))),
         human=f"{said.human}\n\nRead it: python -m promptpotter evidence {subjects}",

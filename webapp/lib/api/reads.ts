@@ -461,14 +461,14 @@ export function namedStartRead(ask: CommandPayloads["mint-campaign"]): ReadDescr
   return read("start-preview", readUrl("start-preview", {}), ask);
 }
 
-// The evidence subject an entry serves, a line's its leader's (`facts.live_cycle`): never the campaign's
-// origin, which is what a `campaign:` subject reads. Null where it serves none.
+// The address an entry is read as evidence at, a line's its leader's (`facts.live_cycle`): a campaign's own
+// reads its origin. Null where it has none.
 export function servedSubject(entry: HierarchyEntry | undefined): string | null {
-  if (entry?.entry_kind === "campaign") return servedSubject(entry.children.find((c) => c.address === entry.facts.live_cycle));
-  return entry?.entry_kind === "cycle" || entry?.entry_kind === "candidate" ? entry.facts.subject : null;
+  if (entry?.entry_kind === "campaign") return entry.facts.live_cycle;
+  return entry?.entry_kind === "cycle" || entry?.entry_kind === "candidate" ? entry.address : null;
 }
 
-// A pin's evidence subject, byte-exact with the served `SubjectReading.key`: its entry's, then its mask,
+// A pin's evidence subject, byte-exact with the served `SubjectReading.key`: its address, then its mask,
 // `;lens=` before `;samples=`.
 export function pinSubject(subject: string, { lens, samples }: Pin): string {
   const mask = [lens ? `${LENS}=${lens}` : "", samples?.length ? `samples=${[...samples].sort((a, b) => a - b).join(",")}` : ""];

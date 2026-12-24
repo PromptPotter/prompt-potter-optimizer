@@ -126,41 +126,14 @@ def parse_sample_ids(text: str | None) -> frozenset[int] | None:
 
 
 SubjectKind = Literal["campaign", "cycle", "candidate"]
-# How many `/`-joined parts each kind's evidence spelling takes (a candidate's: `…/r<round>/<arm>`).
-SUBJECT_ARITY: dict[SubjectKind, int] = {"campaign": 1, "cycle": 2, "candidate": 4}
-
-_POOL_SEGMENTS = frozenset({"in"})
-_SUBJECT_SEGMENTS = _POOL_SEGMENTS | {"lens", "samples"}
-
-
-def _segments(
-    spec: str, segments: list[str], *, allowed: frozenset[str]
-) -> tuple[CyclePath, Lens | None, frozenset[int] | None]:
-    """The ``;name=value`` segments after an address: its inner-tree chain, then its mask."""
-    inside: CyclePath = ()
-    lens: Lens | None = None
-    samples: frozenset[int] | None = None
-    for segment in segments:
-        name, _, value = segment.partition("=")
-        if name not in allowed:
-            raise BadRequestError(
-                f"Unknown segment {segment!r} on {spec!r} (expected {', '.join(f'{a}=' for a in sorted(allowed))})."
-            )
-        if name == "in":
-            inside = decode_cycle_path(value)
-        elif name == "lens":
-            lens = parse_lens(value, allow_abort=False)
-        else:
-            samples = parse_sample_ids(value)
-    return inside, lens, samples
 
 
 def parse_pool(spec: str) -> tuple[str, CyclePath]:
-    """``<name>[;in=<c::y~…>]``: a dataset or campaign name, in the inner-tree chain it is read in."""
-    name, *segments = spec.split(";")
+    """``[<chain>~]<name>``: a dataset, in the inner-tree chain it is read in."""
+    above, _, name = spec.rpartition(HOP_SEP)
     if not name:
-        raise BadRequestError(f"Address {spec!r} names nothing before its segments.")
-    return name, _segments(spec, segments, allowed=_POOL_SEGMENTS)[0]
+        raise BadRequestError(f"Address {spec!r} names no dataset.")
+    return name, decode_cycle_path(above)
 
 
 class Subject(NamedTuple):
@@ -168,9 +141,8 @@ class Subject(NamedTuple):
     a line of its ledger, ``at``), in the L4 inner-tree chain it is read in (``inside``), under the
     mask it is read through (``lens``, ``samples``).
 
-    Every wire spelling of an address is one of its encodings, each read back here: the evidence
-    subject string (`parse` / `key`), the hierarchy address (`parse_address` / `address`), which
-    every cycle read and command takes.
+    One spelling on every wire, read back here: the hierarchy address (`parse_address` / `address`),
+    which an evidence read alone may follow with its mask (`parse` / `key`).
     """
 
     campaign_id: str
@@ -208,47 +180,34 @@ class Subject(NamedTuple):
 
     @classmethod
     def parse(cls, spec: str) -> Subject:
-        """``kind:<campaign>[/<cycle>[/r<round>/<candidate>]][;in=<c::y~…>][;lens=…][;samples=1,2,3]``."""
+        """``<address>[;lens=…][;samples=1,2,3]``, the address a campaign's, a cycle's or a candidate's."""
         # `;` cannot appear in a safe-AST formula, so a lens needs no escaping.
         address, *segments = spec.split(";")
-        kind, sep, rest = address.partition(":")
-        arity = SUBJECT_ARITY.get(kind)  # type: ignore[call-overload]
-        if not sep or arity is None:
+        subject = cls.parse_address(address)
+        if subject.at is not None or (subject.round is not None and not subject.candidate_id):
+            raise BadRequestError(f"Subject {spec!r} names a step; address the campaign, the cycle or a candidate.")
+        for segment in segments:
+            name, _, value = segment.partition("=")
+            if name == "lens":
+                subject = subject._replace(lens=parse_lens(value, allow_abort=False))
+            elif name == "samples":
+                subject = subject._replace(samples=parse_sample_ids(value))
+            else:
+                raise BadRequestError(f"Unknown segment {segment!r} on {spec!r} (expected lens= or samples=).")
+        if subject.lens and subject.kind != "cycle":
             raise BadRequestError(
-                f"Unknown subject kind in {spec!r} (expected one of {sorted(SUBJECT_ARITY)}, "
-                "as `kind:<campaign>[/<cycle>[/r<round>/<candidate>]]`)."
-            )
-        parts = rest.split("/")
-        if len(parts) != arity or not all(parts):
-            raise BadRequestError(
-                f"Subject {spec!r} addresses {len([p for p in parts if p])} id(s); a "
-                f"{kind!r} subject takes exactly {arity}."
-            )
-        inside, lens, samples = _segments(spec, segments, allowed=_SUBJECT_SEGMENTS)
-        if lens and kind != "cycle":
-            raise BadRequestError(
-                f"A {kind!r} subject takes no lens: an alternative formula re-decides ELECTIONS, "
+                f"A {subject.kind} takes no lens: an alternative formula re-decides ELECTIONS, "
                 "and only a cycle has any. Address the branch instead."
             )
-        ids = [*parts, ""]
-        subject = cls(ids[0], ids[1], inside=inside, lens=lens, samples=samples)
-        if kind != "candidate":
-            return subject
-        # Its `r<round>/<arm>` tail is the hierarchy address's, read by that address's parser.
-        tail = "/".join(parts[2:])
-        return cls.parse_address(f"{subject.address}/{tail}")._replace(samples=samples)
+        return subject
 
     @property
     def key(self) -> str:
-        """Its evidence spelling, which `parse` reads back."""
-        step = f"r{self.round}" if self.candidate_id else ""
-        ids = [p for p in (self.campaign_id, self.cycle_id, step, self.candidate_id) if p]
-        segments = [f"in={encode_cycle_path(self.inside)}"] if self.inside else []
-        if self.lens:
-            segments.append(f"lens={self.lens.spelling}")
+        """Its address and its mask, which `parse` reads back."""
+        mask = [f"lens={self.lens.spelling}"] if self.lens else []
         if self.samples:
-            segments.append("samples=" + ",".join(str(s) for s in sorted(self.samples)))
-        return ";".join([f"{self.kind}:{'/'.join(ids)}", *segments])
+            mask.append("samples=" + ",".join(str(s) for s in sorted(self.samples)))
+        return ";".join([self.address, *mask])
 
     @classmethod
     def parse_address(cls, address: str) -> Subject:
@@ -258,7 +217,9 @@ class Subject(NamedTuple):
         *above, last = head.split(HOP_SEP)
         inside = decode_cycle_path(HOP_SEP.join(above))
         campaign_id, sep, cycle_id = last.partition(UNIT_SEP)
-        if not campaign_id or (sep and not cycle_id) or (slash and not sep):
+        if not all(map(ID_COMPONENT_RE.fullmatch, (campaign_id, cycle_id) if sep else (campaign_id,))) or (
+            slash and not sep
+        ):
             raise BadRequestError(f"Malformed address: {address!r}.")
         subject = cls(campaign_id, cycle_id, inside=inside)
         if not slash:

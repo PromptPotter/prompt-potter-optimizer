@@ -301,9 +301,7 @@ def cycle_entry(
     if (parent_id := index.parent_cycle_id) is not None and untaken_fork(stores, hop):
         parent = Subject(hop.campaign_id, parent_id, inside=inside).address
         tags.append(HierarchyTag(kind="untaken", value=parent, label="minted, never taken: its parent runs on"))
-    here = Subject(hop.campaign_id, hop.cycle_id, inside=inside)
     facts = CycleEntryFacts(
-        subject=here.key,
         mint=mint,
         spawn=spawn,
         task=task,
@@ -317,7 +315,7 @@ def cycle_entry(
         deep=None,
     )
     return HierarchyCycle(
-        address=here.address,
+        address=Subject(hop.campaign_id, hop.cycle_id, inside=inside).address,
         parent=Subject(hop.campaign_id, inside=inside).address,
         owner=(*inside, hop)[0].address,
         label=label,

@@ -3058,7 +3058,7 @@ async def run_served_presses(workspace: Path, *, rows: int) -> None:
     field, text = next(iter(prompt.fields.items()))
     # What the editor is served at the crown and at the root; a null value clears in a start, so it is no value sent.
     caller = Caller(stores)
-    at = f"candidate:{hop.campaign_id}/{hop.cycle_id}/r1/{key}"
+    at = f"{hop.address}/r1/{key}"
     crown, root = [
         {
             n: {r.key: r for r in rs if r.kind != "prompt" and r.value is not None}

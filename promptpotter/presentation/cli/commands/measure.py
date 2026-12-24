@@ -79,8 +79,7 @@ async def cmd_verify(args: argparse.Namespace) -> CommandResult:
     spec = Subject.parse(args.subject)
     if spec.kind != "candidate" or spec.lens or spec.samples:
         raise BadRequestError(
-            "verify takes one searchpoint and no mask: "
-            "`candidate:<campaign>/<cycle>/r<round>/<candidate_id>[;in=<c::y~…>]`."
+            "verify takes one searchpoint and no mask: `<campaign>::<cycle>/r<round>/<candidate_id>`."
         )
     stores = args.stores
     named = {"address": Subject.of(spec.path).address, "candidate_id": spec.candidate_id}

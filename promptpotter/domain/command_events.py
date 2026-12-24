@@ -5,16 +5,7 @@ status events after it; its status is their fold by `COMMAND_TRANSITIONS`."""
 from functools import cache
 from typing import Annotated, Any, Literal, Self, get_args
 
-from pydantic import (
-    AfterValidator,
-    Field,
-    SerializeAsAny,
-    TypeAdapter,
-    ValidationInfo,
-    create_model,
-    field_validator,
-    model_validator,
-)
+from pydantic import Field, SerializeAsAny, TypeAdapter, ValidationInfo, create_model, field_validator, model_validator
 
 from promptpotter.domain.campaign import RootName
 from promptpotter.domain.command_effects import DraftOpenedEffect, LaunchedEffect, NoEffect, StandingEffect
@@ -24,7 +15,6 @@ from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.clock import utcnow_iso
-from promptpotter.shared.errors import PotterError
 from promptpotter.shared.identity import Principal
 
 CommandAckStatus = Literal["accepted", "applied", "rejected", "voided", "cancelled"]
@@ -33,7 +23,7 @@ COMMAND_ACK_STATUSES: tuple[CommandAckStatus, ...] = get_args(CommandAckStatus)
 CommandStatus = Literal["filed", CommandAckStatus]
 
 # The subject a command is filed on, as the log spells it: the workspace, a draft, or a campaign or
-# cycle in `Subject`'s own encoding (`Subject.key`, its inner-tree chain kept).
+# cycle at its address (`Subject.key`, unmasked).
 WORKSPACE_SUBJECT = ""
 _DRAFT = "draft:"
 
@@ -53,16 +43,10 @@ def subject_of(spelled: str) -> Subject | None:
     return Subject.parse(spelled)
 
 
-def _reads_back(spelled: str) -> str:
-    """A retired spelling refuses on load, so the landing refuses a log every reader would."""
-    try:
-        subject_of(spelled)
-    except PotterError as refused:
-        raise ValueError(refused.message) from refused
-    return spelled
-
-
-SpelledSubject = Annotated[str, AfterValidator(_reads_back)]
+_ID = "[^:;/~]+"
+# Its grammar is its schema's, so a spelling that moves moves the landing key, and the landing refuses a log every
+# reader would.
+SpelledSubject = Annotated[str, Field(pattern=f"^({_DRAFT}.+|({_ID}::{_ID}~)*{_ID}(::{_ID})?)?$")]
 
 
 @cache

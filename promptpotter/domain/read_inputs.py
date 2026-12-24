@@ -63,17 +63,15 @@ class EvidenceInput(ReadInput):
     subject: list[str] = Field(
         default_factory=list,
         description=(
-            "Subjects to pool, one per repetition of the parameter: "
-            "`campaign:<campaign_id>` (its root origin), `cycle:<campaign_id>/<cycle_id>` "
+            "Addresses to pool, one per repetition of the parameter: "
+            "`<campaign_id>` (its root origin), `<campaign_id>::<cycle_id>` "
             "(one branch, read at its last elected winner) or "
-            "`candidate:<campaign_id>/<cycle_id>/r<round>/<candidate_id>` (one searchpoint, at its round). May span "
-            "campaigns and datasets, which the comparability verdict then reports on.\n\n"
-            "An L4 inner run is addressed like any other, plus the inner-tree chain it lives "
-            "in: `;in=<campaign>::<cycle>`, root-first and `~`-joined, its owner cycle's address. An inner tree is structurally an "
-            "ordinary projects tree, so every kind above resolves inside one unchanged.\n\n"
+            "`<campaign_id>::<cycle_id>/r<round>/<candidate_id>` (one searchpoint, at its round). May span "
+            "campaigns and datasets, which the comparability verdict then reports on. "
+            "An L4 inner run's opens on its owner cycle's address and a `~`.\n\n"
             "A MASK rides the address, `;`-separated, so the record and the "
             "counterfactual can be two channels of one read: `;samples=3,7,11` restricts "
-            "every value to those samples, and `;lens=score:<formula>` (cycles only) "
+            "every value to those samples, and `;lens=evaluator:<part>=<expression>` (cycles only) "
             "re-decides the branch's elections under another criterion and reads it at the "
             "winner that would have stood. The response carries what that changed in "
             "`subjects[].scenario`, worded once as `scenario.said`, its caveat the said's detail."
@@ -82,8 +80,8 @@ class EvidenceInput(ReadInput):
     dataset: str = Field(
         default="",
         description=(
-            "Expand to one `campaign:` subject per campaign measuring the bank this dataset name labels now, in "
-            "addition to any named by `subject`. Matched on the bank hash each manifest declares, so it catches an A/B "
+            "Expand to one subject per campaign measuring the bank this dataset name labels now, in "
+            "addition to any named by `subject`; an inner tree's opens on its owner cycle's address and a `~`.Matched on the bank hash each manifest declares, so it catches an A/B "
             "arm, a fork and a rename, and two banks under one name never pool."
         ),
     )

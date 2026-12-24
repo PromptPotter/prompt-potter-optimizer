@@ -657,7 +657,6 @@ class _Build:
         lineage = c.arm.state.individual.lineage
         standing = _standing(c, stood_on=stood_on)
         facts = CandidateFacts(
-            subject=Subject.parse_address(c.address).key,
             individual=c.arm.state.individual.id,
             variations=list(lineage.variations),
             standing=standing,

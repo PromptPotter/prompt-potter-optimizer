@@ -729,8 +729,6 @@ export interface HierarchyCycle {
 }
 
 export interface CycleEntryFacts {
-  /** Its evidence subject (`Subject.key`), unmasked. */
-  subject: string;
   /** How the cycle was minted; the `mint` tag renders it. */
   mint: 'root' | 'fork' | 'inner';
   /** Null on a root, and on a cut from another tree. */
@@ -1338,8 +1336,6 @@ export interface HierarchyCandidate {
 /** One arm a round proposed; everything measured or decided about it is its
  * `reading`. */
 export interface CandidateFacts {
-  /** Its evidence subject (`Subject.key`), unmasked. */
-  subject: string;
   /** `OptSearchPoint.id`; not a key: it can be proposed again. */
   individual: string;
   /** The nodes that wrote it, in order run. */
@@ -5792,7 +5788,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "fbd7cc9d2adba69f";
+export const SERVED_CONTRACT = "b6714195ab1ab222";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5811,7 +5807,7 @@ export interface ReadQueries {
     dataset?: string | null;
   };
   "campaign-pipeline": {
-    /** Searchpoint subject (`Subject.parse` grammar); defaults to the campaign root */
+    /** The address of a cycle or candidate of it; defaults to the campaign root */
     at?: string;
   };
   "cycle-dashboard": {
@@ -5876,28 +5872,25 @@ export interface ReadQueries {
     at?: number | null;
   };
   "evidence": {
-    /** Subjects to pool, one per repetition of the parameter:
-     * `campaign:<campaign_id>` (its root origin),
-     * `cycle:<campaign_id>/<cycle_id>` (one branch, read at its last elected
-     * winner) or `candidate:<campaign_id>/<cycle_id>/r<round>/<candidate_id>`
+    /** Addresses to pool, one per repetition of the parameter: `<campaign_id>` (its
+     * root origin), `<campaign_id>::<cycle_id>` (one branch, read at its last
+     * elected winner) or `<campaign_id>::<cycle_id>/r<round>/<candidate_id>`
      * (one searchpoint, at its round). May span campaigns and datasets, which
-     * the comparability verdict then reports on.  An L4 inner run is addressed
-     * like any other, plus the inner-tree chain it lives in:
-     * `;in=<campaign>::<cycle>`, root-first and `~`-joined, its owner cycle's
-     * address. An inner tree is structurally an ordinary projects tree, so
-     * every kind above resolves inside one unchanged.  A MASK rides the
-     * address, `;`-separated, so the record and the counterfactual can be two
-     * channels of one read: `;samples=3,7,11` restricts every value to those
-     * samples, and `;lens=score:<formula>` (cycles only) re-decides the
+     * the comparability verdict then reports on. An L4 inner run's opens on its
+     * owner cycle's address and a `~`.  A MASK rides the address,
+     * `;`-separated, so the record and the counterfactual can be two channels
+     * of one read: `;samples=3,7,11` restricts every value to those samples,
+     * and `;lens=evaluator:<part>=<expression>` (cycles only) re-decides the
      * branch's elections under another criterion and reads it at the winner
      * that would have stood. The response carries what that changed in
      * `subjects[].scenario`, worded once as `scenario.said`, its caveat the
      * said's detail. */
     subject?: string[];
-    /** Expand to one `campaign:` subject per campaign measuring the bank this dataset
-     * name labels now, in addition to any named by `subject`. Matched on the
-     * bank hash each manifest declares, so it catches an A/B arm, a fork and a
-     * rename, and two banks under one name never pool. */
+    /** Expand to one subject per campaign measuring the bank this dataset name labels
+     * now, in addition to any named by `subject`; an inner tree's opens on its
+     * owner cycle's address and a `~`.Matched on the bank hash each manifest
+     * declares, so it catches an A/B arm, a fork and a rename, and two banks
+     * under one name never pool. */
     dataset?: string;
     /** Also rank every SEARCHPOINT measured in the selection's CAMPAIGN subjects
      * against its own campaign's origin, keyed on `sp_hash` so a prompt-only

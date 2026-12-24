@@ -34,11 +34,11 @@ export function useCampaignPipeline(
   return useRead(campaign ? campaignPipelineRead(campaign, at) : null);
 }
 
-// Read at the viewed leaf's served subject, so an L4 inner run resolves its OWN pipeline.
+// Read at the viewed leaf's address, so an L4 inner run resolves its OWN pipeline.
 export function useConnector(): ReadResult<CampaignPipelineResponse> {
   const viewed = useViewed();
   const draft = useCheckinDraft();
-  const served = useCampaignPipeline(draft ? null : (viewed?.campaign ?? null), viewed?.subject ?? null);
+  const served = useCampaignPipeline(draft ? null : (viewed?.campaign ?? null), viewed?.address ?? null);
   // A viewed check-in's draft (`resolve_pipeline_for_draft`) is a second transport of the same answer, never a second source.
   return useMemo(
     () => (draft ? heldRead(draft.pipeline) : served),

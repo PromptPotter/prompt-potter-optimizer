@@ -501,7 +501,7 @@ def pipeline_subject(at: str, campaign_id: str) -> Subject:
 
 def resolve_pipeline_at(stores: Stores, campaign_id: str, at: str) -> CampaignPipelineResponse:
     spec = pipeline_subject(at, campaign_id)
-    # An inner searchpoint lives in the inner tree `;in=` names; the tenant tree answers for the OUTER.
+    # An inner searchpoint lives in the inner tree its chain names; the tenant tree answers for the OUTER.
     leaf = inner_tree(stores, spec.inside)
     return resolve_pipeline_for_campaign(leaf, leaf.campaigns.campaign(spec.campaign_id), at=spec)
 
