@@ -36,6 +36,7 @@ from promptpotter.domain.money_text import METERED_FIGURE_WORDS, LifetimeSpend, 
 from promptpotter.domain.phase_acts import ROWS_RAN_LABELS
 from promptpotter.domain.phases import RUN_PHASE_INFO
 from promptpotter.domain.said import said_text
+from promptpotter.shared.clock import duration_words
 from promptpotter.shared.command_result import CommandResult
 
 
@@ -233,12 +234,6 @@ def install_spend(spend: InstallSpend) -> str:
     return "\n".join(lines)
 
 
-def _clock(seconds: float | None) -> str:
-    if seconds is None:
-        return "--"
-    return f"{seconds / 3600:.1f} h" if seconds >= 3600 else f"{seconds / 60:.0f} min"
-
-
 _ROOT_COLUMNS = (
     ("  root", "<36"),
     ("optimizer", "<9"),
@@ -273,8 +268,8 @@ def _roots_price(price: RootsPrice) -> list[str]:
         + (
             "unpriced: no campaign of this treatment has run; its roots leave its own calls out"
             if held is None
-            else f"{bill_text(held.usd, floor=held.floor)} and {held.seconds:.0f}s a round"
-            + ("" if held.cells is None else f", {held.cells:.0f} cells bought")
+            else f"{bill_text(held.usd, floor=held.floor)} and {duration_words(held.seconds)} a round"
+            + ("" if held.cells is None else f", {round(held.cells)} cells bought")
             + f", over {held.rounds} rounds of {held.campaigns} campaign(s)"
         )
         + f" · roots {', '.join(sorted(carried[d]))}"
@@ -288,8 +283,8 @@ def _roots_price(price: RootsPrice) -> list[str]:
             f"{'?' if root.rounds is None else root.rounds} {root.rounds_basis}",
             f"{'?' if root.search_cells is None else root.search_cells} + {root.bench_cells}",
             "unpriced" if root.usd is None else bill_text(root.usd, floor=price.priced_on_floor(root.treatment)),
-            _clock(root.wall_clock_s),
-            f"  ({_clock(root.serial_s)})",
+            duration_words(root.wall_clock_s),
+            f"  ({duration_words(root.serial_s)})",
             ""
             if (ended := root.ended_refused) is None
             else f"  {ended.said.label}: {ended.refusal.code}: {ended.refusal.message}",
@@ -302,6 +297,6 @@ def _roots_price(price: RootsPrice) -> list[str]:
         *optimizers,
         "Roots (calls = search + held-out cells):",
         *_table(_ROOT_COLUMNS, roots),
-        f"Total {price.usd_text or 'unpriced'} · {_clock(price.wall_clock_s)} "
-        f"({_clock(price.serial_s)} serial), every root run after the last.",
+        f"Total {price.usd_text or 'unpriced'} · {duration_words(price.wall_clock_s)} "
+        f"({duration_words(price.serial_s)} serial), every root run after the last.",
     ]

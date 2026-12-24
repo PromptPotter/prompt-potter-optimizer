@@ -63,8 +63,9 @@ def _render_init_enter(v: InitOpened) -> str:
 
 
 def _render_init_exit(v: InitClosed) -> str:
+    fitness = "—" if v.origin_fitness is None else _fact_text(v.origin_fitness)
     out = [
-        f"  {GREEN}✓{RESET} Initialized  origin fitness={level_text(v.origin_fitness, 'score')}  "
+        f"  {GREEN}✓{RESET} Initialized  origin fitness={fitness}  "
         f"cycle={v.cycle_id}  samples={v.samples}  bench={v.bench_samples} held out"
     ]
     suffix = f"  (task_context={v.framing_keys} keys)" if v.framing_keys else ""

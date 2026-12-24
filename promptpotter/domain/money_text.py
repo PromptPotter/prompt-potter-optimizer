@@ -70,13 +70,19 @@ def rate_priced_text(usd: float) -> str | None:
 def metered_line(meter: CeilingMeter, *, count: SpendCount, cap: Budget, share: Budget) -> str:
     """THE cycle's spend in its campaign's meter, said on every run, capped or not, a replay
     included: *count* is this cycle's, by part, *share* its part of the caps; tokens where they bind."""
-    label, counted = CEILING_METER_LABELS[meter], count.counted
+    counted = count.counted
     usd = "" if share.usd is None else f" of its {usd_text(share.usd)} share"
     said = f"this cycle {counted_usd_text(counted.usd)}{usd}"
     if cap.tokens is not None:
         tokens = "" if share.tokens is None else f" of its {share.tokens:,} share"
         said += f", {counted_tokens_text(counted.tokens)} tokens{tokens}"
-    return f"{said} ({count_text(count, label) or label})"
+    return f"{said} ({meter_text(meter, count)})"
+
+
+def meter_text(meter: CeilingMeter, count: SpendCount | None, *, on: Budget | None = None) -> str:
+    """What the figure beside it counts: the meter's name alone where its bills are all of it, else each part."""
+    label = CEILING_METER_LABELS[meter]
+    return label if count is None or count.counted == count.billed else count_text(count, label, on=on) or label
 
 
 def budget_text(budget: Budget | Amount, *, on: Budget | None = None) -> str:

@@ -35,6 +35,7 @@ from promptpotter.application.views.readout import checkin_readout
 from promptpotter.application.views.render import answers
 from promptpotter.application.views.render.phase import refusal_text, render_completion
 from promptpotter.config.logging import setup_logging
+from promptpotter.domain.campaign import ceiling_meter
 from promptpotter.domain.checkin_draft import OriginResolution
 from promptpotter.domain.command_effects import LaunchAnswer, LaunchedJob
 from promptpotter.domain.command_kinds import Door
@@ -58,6 +59,7 @@ from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.said import said_text
 from promptpotter.domain.spend import Budget
+from promptpotter.domain.spend_rollup import MeteredSpend
 from promptpotter.domain.strict_model import UPLOAD_READ_BYTES
 from promptpotter.presentation.cli.first_run import ensure_api_key
 from promptpotter.presentation.cli.main import budget_from_args, lookahead_from_args
@@ -175,7 +177,7 @@ async def _watch(dispatcher: CommandDispatcher, answer: LaunchAnswer) -> Command
             "error": ended.end.error and ended.end.error.model_dump(),
             "bench": ended.bench.model_dump(),
             "level_series": ended.level_series and ended.level_series.model_dump(),
-            "spend": ended.spend.model_dump(),
+            "spend": MeteredSpend.of(ended.spend, ceiling_meter(session.purpose)).model_dump(),
         },
         human=render_completion(
             ended,
