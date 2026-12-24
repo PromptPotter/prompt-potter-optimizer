@@ -72,9 +72,8 @@ mirror_backend() {
   ok "$(basename "$1") at $(git -C "$1" describe --tags --always) ($(git -C "$1" rev-parse --short HEAD))"
 }
 has_bot() { systemctl cat "$BOT_SERVICE_NAME.service" >/dev/null 2>&1; }
-# The admin bot is a SEPARATE unit running the SAME release, so a switch leaves it on the old code until
-# something restarts it. Silent, because a bot still answering /blocked looks healthy. Skipped where it
-# was never installed.
+# The admin bot is a SEPARATE unit running the SAME release: unrestarted, it stays on the old code and still
+# looks healthy. Skipped where it was never installed.
 start_services() {
   # The deploy lock drops first: the API it starts admits launches at once.
   exec 9>&-
@@ -86,48 +85,86 @@ deploy_wait() {
   local out
   if ! out="$(printf '%s' "$1" | as_unit deploy-wait)"; then
     printf '%s\n' "$out"
-    bad "not landed: the landing check crashed — nothing changed"
-    exit 1
+    refuse "the landing check crashed"
   fi
   if [[ "$out" != "clear "* ]]; then
     printf '%s\n' "$out"
-    bad "not landed: a live run holds spend and this landing moves the data's shapes (re-run once it pauses or ends) — nothing changed"
-    exit 1
+    refuse "a live run holds spend and this landing moves the data's shapes (re-run once it pauses or ends)"
   fi
   deploy_lock="${out#clear }"
 }
-# No landing rolls back, so the data root's copy from before it is the way back: beside the root, on its volume.
-# It stands as `.landing` until `current` has switched, then replaces the one the update before left.
+# Whether everything the box answers for is up, a line each.
+healthy() {
+  local down=0 health_out state row
+  say "health"
+  if wait_healthy "http://127.0.0.1:$BIND_PORT$HEALTH_PATH"; then ok "app up ($BIND_PORT)"; else bad "app down — journalctl -u $SERVICE_NAME -e"; down=1; fi
+  # The bot has no port to probe — outbound-only is the charter — so `is-active` IS its health.
+  if has_bot; then
+    if systemctl is-active --quiet "$BOT_SERVICE_NAME"; then ok "admin bot up"; else bad "admin bot down — journalctl -u $BOT_SERVICE_NAME -e"; down=1; fi
+  fi
+  # The backend, before the verb below reads it: one still binding would be told broken, then fine. It
+  # answers the app's own token, so up means the app gets in, not only that something listens.
+  if [[ -n "$BACKEND_DIR" ]]; then
+    if wait_healthy "http://127.0.0.1:$BACKEND_PORT/status" 30 "Authorization: Bearer $(read_env_kv "$ENV_FILE" TERMNORM_TOKEN)"; then
+      ok "backend up ($BACKEND_PORT), the app's token admitted"
+    else
+      bad "backend down or refusing the app's token — journalctl -u ${BACKEND_SERVICE:-?} -e"; down=1
+    fi
+  fi
+  # What /health cannot see (a sign-in provider's view of oidc.json): the verb exits 1 on a broken one, and records
+  # and tells it as the bot would.
+  health_out="$(as_unit health)" || down=1
+  while read -r state row; do
+    if [[ "$state" == held ]]; then ok "$row"; elif [[ -n "$state" ]]; then bad "$row"; fi
+  done <<< "$health_out"
+  return "$down"
+}
+# No landing rolls back, so the data root's copy from before it is the way back: beside the root, on its volume, and
+# named for the release that wrote it. It is `$COPY.landing-<release>` ($pending) until a release on what landed is
+# healthy, and no other is taken meanwhile; then it is `$COPY-<release>` ($standing) and the one before it goes.
 COPY="$DATA_ROOT.before-update"
-# Taken with the services stopped. One that stands as `.landing` already is from before a landing that never
-# finished: the root may hold part of that landing, so the copy is kept and none is taken.
+copy_named() { sudo find "$(dirname "$COPY")" -maxdepth 1 -name "$(basename "$1")-*" -print -quit; }
+read_copies() { pending="$(copy_named "$COPY.landing")"; standing="$(copy_named "$COPY")"; }
+# Whether a landing never reached its switch: the root may hold part of it, and `current` is still the copy's release.
+unfinished() { [[ -n "$pending" && "$(basename "$(readlink -f "$CURRENT")")" == "${pending#"$COPY.landing-"}" ]]; }
+settle_copy() {
+  [[ -n "$pending" ]] || return 0
+  [[ -z "$standing" ]] || sudo rm -rf "$standing" || return 1
+  sudo mv -T "$pending" "$COPY-${pending#"$COPY.landing-"}" || return 1
+  read_copies
+  ok "the data root from before its last landing: $standing"
+}
+# Taken with the services stopped.
 copy_root() {
   local said faults rc=0
-  if sudo test -d "$COPY.landing"; then
-    ok "the copy from before the unfinished landing is kept: $COPY.landing"
-    return
-  fi
   sudo rm -rf "$COPY.new"
   # A run in flight on this landing key goes on writing: a temporary of its gone since `cp` listed it is no fault.
   said="$(sudo env LC_ALL=C cp -a --reflink=auto "$DATA_ROOT/." "$COPY.new" 2>&1)" || rc=$?
   faults="$(grep -vE '^cp: cannot (stat|open|access) .*: No such file or directory$' <<< "$said" || true)"
   if (( rc != 0 )) && [[ $rc != 1 || -z "$said" || -n "$faults" ]] \
-    || ! sudo sync -f "$COPY.new" || ! sudo mv -T "$COPY.new" "$COPY.landing"; then
+    || ! sudo sync -f "$COPY.new" || ! sudo mv -T "$COPY.new" "$COPY.landing-$(basename "$previous")"; then
     printf '%s\n' "$said"
     sudo rm -rf "$COPY.new"
     return 1
   fi
-  ok "the data root as it stands is copied to $COPY.landing"
+  read_copies
+  ok "the data root as it stands is copied to $pending"
 }
 # Moves what directory $1 holds into $2 and leaves $1 standing: a data root that is a mount point cannot be renamed.
 moved_into() { echo "sudo find $1 -mindepth 1 -maxdepth 1 -exec mv -t $2 {} +"; }
-# The way back whole, as one command: what copy $1 holds in the root's place, then release $2, which wrote it.
+# The way back whole, as one command: what $pending holds in the root's place, then the release that wrote it.
 way_back() {
-  local units="$SERVICE_NAME" landed="$DATA_ROOT.landed-$(basename "$release")"
+  local units="$SERVICE_NAME" to="$RELEASES_DIR/${pending#"$COPY.landing-"}" landed
+  landed="$DATA_ROOT.landed-$(date -u +%Y%m%dT%H%M%SZ)"
   if has_bot; then units="$SERVICE_NAME $BOT_SERVICE_NAME"; fi
-  bad "the way back to $(basename "$2") puts the data root back as it stood before this landing and loses what was"
-  bad "written since (what landed stays beside it). With no run in flight:"
-  bad "  sudo systemctl stop $units && sudo mkdir -m 700 $landed && $(moved_into "$DATA_ROOT" "$landed") && $(moved_into "$1" "$DATA_ROOT") && sudo rmdir $1 && ln -sfn $2 $INSTALL_DIR/current.new && mv -T $INSTALL_DIR/current.new $CURRENT$(selinux_enforcing && echo " && sudo restorecon $CURRENT") && sudo systemctl start $units"
+  bad "the way back to $(basename "$to") puts the data root back as it stood under it and loses what was written"
+  bad "since (what landed stays beside it). With no run in flight:"
+  bad "  sudo systemctl stop $units && sudo mkdir -m 700 $landed && $(moved_into "$DATA_ROOT" "$landed") && $(moved_into "$pending" "$DATA_ROOT") && sudo rmdir $pending && ln -sfn $to $INSTALL_DIR/current.new && mv -T $INSTALL_DIR/current.new $CURRENT$(selinux_enforcing && echo " && sudo restorecon $CURRENT") && sudo systemctl start $units"
+}
+# Not landed.
+refuse() {
+  bad "not landed: $1 — nothing changed"
+  exit 1
 }
 # Every release but `current`'s, $NEW_RELEASE and the newest besides: the one `current` replaced stays, a
 # paid run in flight keeps executing from it (`KillMode=process`) and the way back starts it.
@@ -140,9 +177,10 @@ prune_releases() {
   done < <(find "$RELEASES_DIR" -mindepth 1 -maxdepth 1 -type d | sort -r)
 }
 
-# --- preflight: refuse the placeholder fallback -----------------------------
-# Without deploy.config, INSTALL_DIR defaults to a generic placeholder that
-# doesn't exist — fail with the fix instead of a cryptic `git -C` error.
+previous="$(readlink -f "$CURRENT")"
+read_copies
+
+# --- preflight: without deploy.config, INSTALL_DIR is a placeholder that does not exist ---
 if [[ ! -e "$HERE/deploy.config" ]]; then
   bad "no deploy.config — create it first:"
   echo "    cp $HERE/deploy.config.example $HERE/deploy.config && \$EDITOR $HERE/deploy.config"
@@ -166,15 +204,12 @@ provisioned() {
 
 # --- entry: fetch, take the target's own scripts, hand off ------------------
 if [[ -z "${UPDATE_HANDED:-}" ]]; then
-  if ! provisioned; then
-    bad "not landed: run ./install-service.sh first (README § Updating later) — nothing changed"
-    exit 1
-  fi
+  provisioned || refuse "run ./install-service.sh first (README § Updating later)"
   say "app: $INSTALL_DIR"
   target="$(fetch_target "$INSTALL_DIR" "$REF")"
   release="$(release_dir_for "$target")"
   trap 'rm -rf "$release"' EXIT
-  seed_release "$target" "$release" || { bad "not landed: $target carries no deploy-linux/ — nothing changed"; exit 1; }
+  seed_release "$target" "$release" || refuse "$target carries no deploy-linux/"
   trap - EXIT
   export UPDATE_HANDED=1 TARGET="$target" NEW_RELEASE="$release"
   exec bash "$release/deploy-linux/update.sh" "$@"
@@ -183,76 +218,73 @@ fi
 # --- handed copy: build beside, land under the lock, switch at the stop -----
 target="$TARGET"
 release="$NEW_RELEASE"
-previous="$(readlink -f "$CURRENT")"
 # Until the switch the release is a build that never ran: any exit but a stuck landing removes it.
 trap 'rm -rf "$release"' EXIT
 # A run is its own process and outlives the restart (`KillMode=process`), so the landed code would
 # read the ledger shapes an older producer still writes: the RUNNING code says, off the target's key.
 target_key="$(git -C "$INSTALL_DIR" show "$target:promptpotter/infrastructure/landing_key.json" 2>/dev/null)" \
-  || { bad "not landed: $target ships no promptpotter/infrastructure/landing_key.json — nothing changed"; exit 1; }
-# A copy an unfinished landing left stands for the root only while nothing served that root since.
-if sudo test -d "$COPY.landing" && systemctl is-active --quiet "$SERVICE_NAME"; then
-  bad "not landed: an earlier landing never finished, and $SERVICE_NAME has run on its data root since — nothing changed"
-  way_back "$COPY.landing" "$previous"
-  bad "or keep the root as it is: sudo mv -T $COPY.landing $DATA_ROOT.kept-$(basename "$release"), and re-run"
-  exit 1
+  || refuse "$target ships no promptpotter/infrastructure/landing_key.json"
+# A copy an unfinished landing left stands for the root only while nothing served that root since; one a red deploy
+# left is settled once its release is healthy after all.
+if [[ -n "$pending" ]] && systemctl is-active --quiet "$SERVICE_NAME"; then
+  if unfinished; then
+    bad "not landed: an earlier landing never finished, and $SERVICE_NAME has run on its data root since — nothing changed"
+    way_back
+    bad "or keep the root as it is: sudo mv -T $pending $DATA_ROOT.kept-$(basename "$release"), and re-run"
+    exit 1
+  fi
+  if healthy; then settle_copy; fi
 fi
 # 1. Whether a live run holds spend on another key, asked before the build (a cheap early refusal).
 deploy_wait "$target_key"
 # 2. The build: minutes, OUTSIDE the lock, in a scratch dir and the release dir alone.
 prune_releases
 say "build: $(basename "$release")"
-build_release "$target" "$release" || { bad "not landed: the release did not build — nothing changed"; exit 1; }
+build_release "$target" "$release" || refuse "the release did not build"
 # 3. The deploy lock for the landing alone, held to the start: the kernel drops it with its last holder.
-command -v flock >/dev/null || { bad "not landed: no flock(1) on this box (util-linux) — nothing changed"; exit 1; }
+command -v flock >/dev/null || refuse "no flock(1) on this box (util-linux)"
 exec 9>>"$deploy_lock"
-flock -w 5 9 || { bad "not landed: another deploy holds $deploy_lock — nothing changed"; exit 1; }
+flock -w 5 9 || refuse "another deploy holds $deploy_lock"
 # Asked again under the lock, the answer binds: no machine launch is admitted while it is held.
 deploy_wait "$target_key"
 # 4. The new code says, writing nothing, whether it can land the data root: every file proven to load.
 if ! dry_out="$(RELEASE="$release" as_unit land-data --dry-run ${RESET:+--reset})"; then
   printf '%s\n' "$dry_out"
-  bad "not landed: the data root does not land under this code — nothing changed"
-  exit 1
+  refuse "the data root does not land under this code"
 fi
 printf '%s\n' "$dry_out"
-# 5. The data root is copied aside, then lands, with no service writing it: a run is its own process and stays
-# up, and `--reset` refuses while one is live. It plans again and writes only what it proved; exit 3 is that
-# refusal, with nothing written (`presentation/cli/commands/writes.py::REFUSED`).
+# 5. The data root is copied aside, then lands, with no service writing it (a run is its own process and
+# stays up). It plans again; exit 3 is a refusal with nothing written (`presentation/cli/commands/writes.py::REFUSED`).
 sudo systemctl stop "$SERVICE_NAME"
 if has_bot; then sudo systemctl stop "$BOT_SERVICE_NAME"; fi
-kept=""
-if sudo test -d "$COPY.landing"; then kept=1; fi
-if ! copy_root; then
-  bad "not landed: the data root could not be copied to $COPY.new — nothing changed"
-  start_services || bad "the services did not start on $previous"
-  exit 1
-fi
-land_rc=0
-land_out="$(RELEASE="$release" as_unit land-data ${RESET:+--reset})" || land_rc=$?
-printf '%s\n' "$land_out"
-if (( land_rc == 3 )) && [[ -z "$kept" ]]; then
-  bad "not landed: the data root no longer lands; nothing was written"
-  sudo rm -rf "$COPY.landing"
-  start_services || bad "the services did not start on $previous"
-  exit 1
-fi
-# Past here an exit leaves the services stopped and the copy as `.landing`, which a re-run keeps.
+# Past here an exit leaves the services stopped and the copy pending, which a re-run keeps.
 stuck() {
   trap - EXIT
   bad "stuck: $1; services stopped; the release landing it is $release (current is still $previous)"
-  way_back "$COPY.landing" "$previous"
+  way_back
   exit 3
 }
+partial="" taken="" land_rc=0
+if unfinished; then partial=1; fi
+if [[ -n "$pending" ]]; then ok "the copy from before an earlier landing is kept: $pending"
+elif copy_root; then taken="$pending"
+else
+  start_services || bad "the services did not start on $previous"
+  refuse "the data root could not be copied to $COPY.new"
+fi
+land_out="$(RELEASE="$release" as_unit land-data ${RESET:+--reset})" || land_rc=$?
+printf '%s\n' "$land_out"
+if (( land_rc == 3 )) && [[ -z "$partial" ]]; then
+  if [[ -n "$taken" ]]; then sudo rm -rf "$taken"; read_copies; fi
+  start_services || bad "the services did not start on $previous"
+  refuse "the data root no longer lands"
+fi
 if (( land_rc != 0 )); then stuck "land-data exited $land_rc and the data root may hold part of a landing"; fi
 # 6. The only `.env` write of a deploy (idempotent, services stopped), then the one rename, then the start.
-brand_write_env "$ENV_FILE" || stuck "the brand block refused after the data root landed"
-switch_current "$release" || stuck "current did not switch after the data root landed"
+brand_write_env "$ENV_FILE" || stuck "the brand block refused"
+switch_current "$release" || stuck "current did not switch"
 trap - EXIT
-NEW_RELEASE="$release"
 ok "current -> $(basename "$release")"
-sudo rm -rf "$COPY" && sudo mv -T "$COPY.landing" "$COPY" || COPY="$COPY.landing"
-ok "the data root from before this landing: $COPY"
 down=0
 start_services || { bad "the services did not start on the landed code"; down=1; }
 
@@ -265,34 +297,12 @@ if [[ -n "$BACKEND_DIR" ]]; then
   [[ -n "$BACKEND_SERVICE" ]] && sudo systemctl restart "$BACKEND_SERVICE"
 fi
 
-# --- health -----------------------------------------------------------------
-# These decide the EXIT CODE, and they are the only things that do. `bad` only prints, so
-# until this counter existed the script ended 0 while announcing `✗ app down` — a deploy that left
-# the service dead reported success to whoever ran it and to anything reading `$?`.
-say "health"
-if wait_healthy "http://127.0.0.1:$BIND_PORT$HEALTH_PATH"; then ok "app up ($BIND_PORT)"; else bad "app down — journalctl -u $SERVICE_NAME -e"; down=1; fi
-# The bot has no port to probe — outbound-only is the charter — so `is-active` IS its health.
-if systemctl cat "$BOT_SERVICE_NAME.service" >/dev/null 2>&1; then
-  if systemctl is-active --quiet "$BOT_SERVICE_NAME"; then ok "admin bot up"; else bad "admin bot down — journalctl -u $BOT_SERVICE_NAME -e"; down=1; fi
-fi
-# The backend, before the verb below reads it: one still binding would be told broken, then fine. It
-# answers the app's own token, so up means the app gets in, not only that something listens.
-if [[ -n "$BACKEND_DIR" ]]; then
-  if wait_healthy "http://127.0.0.1:$BACKEND_PORT/status" 30 "Authorization: Bearer $(read_env_kv "$ENV_FILE" TERMNORM_TOKEN)"; then
-    ok "backend up ($BACKEND_PORT), the app's token admitted"
-  else
-    bad "backend down or refusing the app's token — journalctl -u ${BACKEND_SERVICE:-?} -e"; down=1
-  fi
-fi
-# Everything the box answers for that /health cannot see (a backend, a sign-in provider's view of
-# oidc.json): the verb exits 1 on a broken one, and records and tells it as the bot would.
-health_out="$(as_unit health)" || down=1
-while read -r state row; do
-  if [[ "$state" == held ]]; then ok "$row"; elif [[ -n "$state" ]]; then bad "$row"; fi
-done <<< "$health_out"
+# --- health: it and the start above decide the EXIT CODE, and nothing else does ---
+healthy || down=1
 if (( down == 0 )); then
+  settle_copy || bad "$pending did not take the place of the copy before it"
   prune_releases
 else
-  way_back "$COPY" "$previous"
+  way_back
 fi
 exit "$down"
