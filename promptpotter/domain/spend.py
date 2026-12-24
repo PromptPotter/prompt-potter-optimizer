@@ -1,7 +1,7 @@
 import math
 import operator
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from functools import reduce
 from typing import Annotated, Literal, NamedTuple, get_args, overload
@@ -132,6 +132,19 @@ class StepUsage:
         """Its bill, else our rate's price, as `CallPrice.usd` reads one; ``None`` where unread or uncounted."""
         priced = self.rate_priced_usd if self.cost_usd is None else self.cost_usd
         return None if self.counted is None else priced
+
+    def __add__(self, later: StepUsage) -> StepUsage:
+        """Two sends' bill of one step: their reported sum, else each priced as `usd` reads it; the rest is *later*'s."""
+        cost = usd_sum(self.cost_usd, later.cost_usd)
+        return replace(
+            later,
+            tokens=self.tokens + later.tokens,
+            cost_usd=cost,
+            at_most_usd=None,
+            rate_priced_usd=usd_sum(self.usd, later.usd) if cost is None else None,
+            said=later.said or self.said,
+            unreported_attempts=self.unreported_attempts + later.unreported_attempts,
+        )
 
     @classmethod
     def from_wire(cls, entry: Mapping[str, object]) -> StepUsage:
