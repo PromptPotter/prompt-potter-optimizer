@@ -9,7 +9,7 @@ import shlex
 from collections.abc import Iterable, Mapping, Sequence
 from enum import StrEnum
 from types import UnionType
-from typing import Any, Literal, Union, get_args, get_origin
+from typing import Annotated, Any, Literal, Union, get_args, get_origin
 
 from pydantic import BaseModel
 
@@ -40,11 +40,18 @@ def _words(member: object) -> tuple[object, ...]:
     return get_args(member) if get_origin(member) is Literal else ()
 
 
+def _members(annotation: object) -> list[object]:
+    """The types *annotation* takes, its bounds and its null apart."""
+    held = {Annotated: 1, Union: None, UnionType: None}
+    if (origin := get_origin(annotation)) in held:
+        return [m for arg in get_args(annotation)[: held[origin]] for m in _members(arg)]
+    return [] if annotation is type(None) else [annotation]
+
+
 def _laid(into: object, annotation: object, rest: list[str], raw: str, path: str) -> Any:
     """*raw* laid at *rest* under a field typed *annotation*: a model by its fields, a mapping by
     any key, ``Any`` as it comes; at the leaf text, or a closed set naming the word, keeps it."""
-    split = get_origin(annotation) in (Union, UnionType)
-    members = [m for m in get_args(annotation) if m is not type(None)] if split else [annotation]
+    members = _members(annotation)
     if not rest:
         words = [w for m in members for w in _words(m)]
         try:
