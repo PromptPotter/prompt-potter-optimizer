@@ -16,6 +16,7 @@ from promptpotter.domain.failures import (
     OptimizerPromptParseError,
 )
 from promptpotter.domain.pipeline_params import PARAM_SCOPE_KEYS
+from promptpotter.domain.pipeline_schema import sent_effort
 from promptpotter.domain.round_audit import RepairAttempt
 from promptpotter.domain.spend import TokenAccount
 from promptpotter.infrastructure.llm import send_pacing
@@ -30,7 +31,6 @@ from promptpotter.infrastructure.llm.base import (
     ToolCall,
     hold_ceiling,
     send_bound,
-    sent_effort,
     strip_titles,
     wire_client,
 )

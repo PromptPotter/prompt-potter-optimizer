@@ -55,6 +55,9 @@ def counted_tokens_text(tokens: int | None) -> str:
     return "an unknown number" if tokens is None else f"{tokens:,}"
 
 
+UNPRICED_WORD = "unpriced"
+
+
 def bill_text(usd: float, *, floor: bool) -> str:
     """A bill as a person reads it: `≥` where it understates (`bill_is_floor`)."""
     return f"{'≥' if floor else ''}{usd_text(usd)}"

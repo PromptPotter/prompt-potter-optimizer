@@ -9,6 +9,7 @@ from typing import Any, Literal, NamedTuple, NotRequired, TypedDict, cast
 import httpx
 from pydantic import BaseModel, Field, SecretStr
 
+from promptpotter.domain.pipeline_schema import sent_effort
 from promptpotter.domain.round_audit import RepairAttempt
 from promptpotter.domain.spend import KeySource, TokenAccount
 from promptpotter.domain.strict_model import StrictModel
@@ -62,14 +63,6 @@ class Tool:
     description: str
     # A JSON Schema object, and prompt text: the model reads every field of it.
     parameters: dict[str, Any]
-
-
-PROVIDER_DEFAULT_EFFORT = "default"
-"""The one rung that OMITS the field; ``none`` is a provider value, reasoning OFF, never absent."""
-
-
-def sent_effort(effort: str | None) -> str | None:
-    return None if effort == PROVIDER_DEFAULT_EFFORT else effort
 
 
 @dataclass(frozen=True)

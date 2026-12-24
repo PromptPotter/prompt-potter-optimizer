@@ -67,11 +67,12 @@ from promptpotter.shared.errors import NotFoundError
 
 
 def close_cycle(
-    cycle: Cycle | None, session: Session, end: RunEnd, *, entered: EnteredCycle, rebasing: bool
+    cycle: Cycle | None, session: Session, end: RunEnd, *, entered: EnteredCycle, stops: str | None
 ) -> CycleResult:
     """THE close of a cycle, where every end of it converges: what it banks, then its stop, then
-    the drain of what it *entered*. *cycle* is ``None`` where its loop never opened; *rebasing*: the
-    line continues onto a fork, whose close banks the launch's clock."""
+    the drain of what it *entered*. *cycle* is ``None`` where its loop never opened; *stops* is the job whose run
+    ends here, by its id, since a cut that raised may have moved it off the cycle; ``None``: the line continues onto
+    a fork, whose close banks the launch's clock."""
     finished_at = utcnow_iso()
     selected = session.bound_resolution.optimizer
     store = session.store.campaigns
@@ -121,17 +122,17 @@ def close_cycle(
             lift_levels=None if standing is None else store.lift_levels(session.hop),
             spend=store.spend(session.hop, LEDGER_SPEND).spend,
         )
-        if not rebasing:
+        if stops is not None:
             # Before either declaration: a reader seeing the run stopped finds its clock banked.
             bank_campaign_result(session, clock=clock, finished_at=finished_at, optimizer_phases=selected.phases)
         if STOP_REASON_INFO[end.reason].outcome is not StopOutcome.PAUSED:
             # A pause leaves the cycle ACTIVE: the PAUSED it declares stays the last declaration read.
             store.append(session.hop, CycleFinalRecord(final=final))
-        if not rebasing:
+        if stops is not None:
             # A rebase's cut filed its stop in the step that moved its job off it (`bench/fork.py::cut_run_fork`).
             # Its hold closes at its job's exit, past the drain (`opening.py::Opening`).
             holds = None if cycle is None else cycle.resume_holds()
-            declare_run_stop(session, end, job_id=session.run_grant().job_id, resume_holds=holds)
+            declare_run_stop(session, end, job_id=stops, resume_holds=holds)
         return result
     finally:
         drain_cycle(session, entered)
@@ -171,7 +172,7 @@ async def open_line(
     if fork is not None:
         # On the parent's own ledger, its stop filed by the cut, before its readout names the fork.
         end = RunEnd(StopReason.REBASED, detail=rebased_detail(session.store, session.hop, fork))
-        close_cycle(None, session, end, entered=entered, rebasing=True)
+        close_cycle(None, session, end, entered=entered, stops=None)
         cycle.session, entered = await onto_fork(session, entered, fork)
     return cycle, entered
 
@@ -203,9 +204,9 @@ def _cut_rebase_fork(session: Session, rebase_req: RebaseRequest, learned: dict[
 
 
 async def _run_line(
-    origin: Concluded, *, session: Session, entered: EnteredCycle, mode: RunMode
+    origin: Concluded, *, session: Session, entered: EnteredCycle, mode: RunMode, job_id: str
 ) -> tuple[Session, CycleResult]:
-    """Each cycle of the line to its close, onto the fork a rebase cut until one ends it, the last it
+    """Each cycle of *job_id*'s line to its close, onto the fork a rebase cut until one ends it, the last it
     *entered* released on every exit. Answers the session the line ENDED on: run init may fork it."""
     onto: CycleHop | None = None
     try:
@@ -233,6 +234,8 @@ async def _run_line(
                 session = cycle.session
 
             onto = None
+            # What a cut raised past its LAND: its job stands on a fork nothing entered.
+            strayed: BaseException | None = None
             try:
                 if cycle is not None:
                     # Before the result is built: a decision made after the last round has no next
@@ -262,14 +265,17 @@ async def _run_line(
                 # A pause leaves the pass owed, which the resume takes again; anything else that ends it
                 # is the stop the cycle closes on, never an escape past `close_cycle`.
                 end = run_end(exc)
-            cycle_result = close_cycle(
-                cycle, session, end, entered=entered, rebasing=onto is not None and end.owed is None
-            )
+                if session.store.campaigns.holder(session.hop) is None:
+                    strayed = exc
+            stops = job_id if onto is None or end.owed is not None else None
+            cycle_result = close_cycle(cycle, session, end, entered=entered, stops=stops)
             if book is not None:
                 # Past the stop record, which names what is left of it: no later run's book holds it.
                 book.release_aside()
+            if strayed is not None:
+                raise strayed  # past the parent's stop: the job's exit declares the fork's (`JobRegistry.stops`)
             # A cancelled line ends on the stop naming its fork, which a resume runs.
-            if onto is None or end.owed is not None:
+            if onto is None or stops is not None:
                 return session, cycle_result
             # The operator's `--from` rewound the line's first cycle; a fork stands on its rebase's cut.
             mode = mode.model_copy(update={"from_round": None})
@@ -332,9 +338,9 @@ async def run_job(
                     origin = await open_launch(session)
                 except (*RUN_STOPS, KeyboardInterrupt, asyncio.CancelledError) as stop:
                     # Prep sits outside the line's try: unclosed, it leaves a dead run `running`.
-                    ended = close_cycle(None, session, run_end(stop), entered=entered, rebasing=False)
+                    ended = close_cycle(None, session, run_end(stop), entered=entered, stops=job_id)
                 else:
-                    session, ended = await _run_line(origin, session=session, entered=entered, mode=mode)
+                    session, ended = await _run_line(origin, session=session, entered=entered, mode=mode, job_id=job_id)
                 # The refusal its line closed into the cycle's stop: its job's END line's, never re-raised.
                 opening.refused = ended.end.refused
                 if ended.end.owed is not None:
