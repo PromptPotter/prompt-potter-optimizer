@@ -6233,8 +6233,7 @@
           "optimizer_prompt_parse_failure",
           "l1_provider_empty_response",
           "no_op_variant",
-          "duplicate_variant",
-          "repeat_variant"
+          "duplicate_variant"
         ],
         "title": "ValidationReason",
         "type": "string"
