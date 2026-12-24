@@ -40,8 +40,8 @@
 /* The pipeline as the path an example takes: in, each step, out. */
 .path{display:grid;gap:0}
 .path>li{display:grid;grid-template-columns:20px minmax(0,1fr);gap:0 var(--space-12)}
-.path>li::before{content:"";width:10px;height:10px;border-radius:50%;border:2px solid var(--color-ink-quiet);margin:15px 4px 0;background:var(--color-ground);grid-row:1;grid-column:1;z-index:1}
-.path>li::after{content:"";grid-column:1;grid-row:1;width:2px;margin:20px 8px -20px;background:var(--color-line)}
+.path>li::before{content:"";width:10px;height:10px;border-radius:50%;border:2px solid var(--color-ink-quiet);margin:15px var(--space-4) 0;background:var(--color-ground);grid-row:1;grid-column:1;z-index:1}
+.path>li::after{content:"";grid-column:1;grid-row:1;width:2px;margin:20px var(--space-8) -20px;background:var(--color-line)}
 .path>li:last-child::after{display:none}
 .path>li.is-now::before{border-color:var(--color-accent);background:var(--color-accent);animation:breathe 1.2s infinite}
 .path>li.is-on::before{border-color:var(--color-accent)}
