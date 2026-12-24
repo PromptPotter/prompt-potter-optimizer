@@ -50,7 +50,7 @@ campaign:
 panel:
   # The DEGENERATE panel — a plumbing fixture for the offline run's L4 leg, not an instrument.
   #
-  # `promptpotter-self/run` is the real one and this is not a cheaper version of it:
+  # `promptpotter-self/confirm` is the real one and this is not a cheaper version of it:
   # every property that makes that panel MEASURE something has been removed here on purpose. One
   # search cell, so PoBB can never reach its elimination floor of 4 and nothing is ever eliminated. Two
   # inner rounds, the floor the area is read over. One inner variant, so there is no candidate
