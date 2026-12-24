@@ -703,7 +703,7 @@ routing before the library grows.
   `gsm-hard-8b` runs under it and its origin is read on the same 100 held-out rows.
 - **One measuring loop inside the round.** A round already runs a loop: pick rows, let the surviving
   candidates answer them, update θ, cut, elect. Every part it needs exists: the ruler (θ, δ) and each
-  row's expected information (`rasch.py::expected_information`), the round order (`build_round_order`),
+  row's expected information (`rasch.py::expected_information`), the round order (`row_policy.py::send_rows`),
   the fresh draw (`AdaptiveQueue.draw`), PoBB's blocks and cuts, the paired bar
   (`election.py::RoundWinner.decide`) and the origin panel with its trigger (`PanelTrigger`). What is
   owed is a few switches and computations on that one loop, never a second loop beside it:

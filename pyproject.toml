@@ -207,6 +207,7 @@ promptpotter = [
     "connectors/resources/*.json",  # n8n workflow templates
     "connectors/resources/*.yaml",  # connectors/harbor.py::_DOCKER_OVERLAY
     "connectors/resources/*.Dockerfile",  # connectors/dbllmbench.py runner image
+    "connectors/resources/*.patch",  # + the patches it applies
     "assets/optimizers/*/*.yaml",   # one pipeline manifest per optimizer
     "assets/checkin/*.yaml",        # the bench's check-in node
     "assets/checkin/*.json",        # + its generated schema registry
