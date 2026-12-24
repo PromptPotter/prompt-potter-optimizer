@@ -2,6 +2,8 @@
 
 Apply a rule from a government page to a person's situation: the decision step of ShARC, in four balanced classes.
 
+**Use.** Nothing uses it: no `promptpotter-self` member seats it, its inner runs having carried no signal (`../promptpotter-self/family.yaml`).
+
 ## Data
 
 - **Source.** ShARC, Saeidi et al. (2018), *Interpretation of Natural Language Rules in Conversational Machine Reading*

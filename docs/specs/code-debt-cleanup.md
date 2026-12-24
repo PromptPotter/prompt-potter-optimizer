@@ -45,7 +45,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 2 | R21 | one typed node document | DONE (r21e, 12-21; r21b, 12-17; r21c links 1–3, r21d, 12-18) | `dict[str, Any]` 606/125 · 0 rows | L, P | — |
 | C 3 | R10 | an optimizer is a manifest of library members | DONE (r10f, 12-17) | `Proposer` subclasses 7/4 · 0 rows (1 nit: `is NodeKind.LLM` 3 → 1) | L, T, P, B | — |
 | C 4 | R19 | an identity names what was measured | DONE (r19d, l4w1b, r19f, 12-23; wd1, 12-24) | shuffle, mtime, module digest 0 · 0 rows | T (moved by r19, r19b, r19c), L (r19c, r19e, l4w1b), P and B (every built-in re-keyed once by r19d, once by r19f, once by wd1) | — |
-| C 4 | R33 | an outer run varies declared levers | PARTLY (lv1, lv1c, lv2, 12-23) | `outer_levers` 0 · 7 rows | L (moved), T, P, B (moved) | next w97c |
+| C 4 | R33 | an outer run varies declared levers | PARTLY (lv1, lv1c, lv2, 12-23) | `outer_levers` 0 · 6 rows | L (moved), T, P, B (moved) | next w97c |
 | C 4 | R35 | a root is a tree; a campaign is the roots filed under one name | PARTLY (cmp2a2, cmp2b, cmp2c, 12-23; cm1, 12-24) | `git grep -lw campaign_id -- "promptpotter/*.py"` 72 files · 2 rows | L (moved) | next the `campaign_id` rename |
 | C 4 | R36 | an outer cell's transcript is its optimizer's run | DONE (op1, 12-23) | `CLAIM_CAP`, `_steer` 0 · 0 rows | none | — |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | DONE (bn1, 12-24) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 0 rows | L (moved once) | decided 12-11: the defaults stand |
@@ -363,7 +363,7 @@ Lane C, after R10 · **PARTLY** (lv1, 12-23: a row's `optimizer.param_keys` list
 at its code default; potter's row levers are
 `paired_election.{crown, next_parent}`, `pobb.{epsilon, stops_on}` and
 `l1_generate.{transcript_rounds, transcript_chars}`) · next: w97c · probe: `git grep -c "outer_levers" --
-promptpotter` 0 · 7 rows · keys: L (moved), T, P, B (moved) · A root of its own: R10 owns which members run and R19 what an
+promptpotter` 0 · 6 rows · keys: L (moved), T, P, B (moved) · A root of its own: R10 owns which members run and R19 what an
 identity hashes; neither says which settings an outer arm may write, nor what an arm that writes one must still prove.
 
 - **No spend knob is a lever** (`adaptive_queue.sp_budget_round`, `l1_generate.{n_variants, recombine}`,
@@ -381,10 +381,6 @@ identity hashes; neither says which settings an outer arm may write, nor what an
 - **Two transcript windows no knob reads** (w97, 12-23): an ancestor's run on a row the parent also misses (needs
   `compose.py::select`'s row text keyed by run), and a hit's run at any window. Root: the window names whose runs it
   reads. **Re-test:** a value of the window shows each.
-- **Research datasets no member seats** (dp1, 12-24): no `promptpotter-self` member names `wanli-8b`, `sharc-8b`,
-  `spartqa-8b`, `trec-fine-8b`, `bbh-word-sorting-8b`, `bbh-multistep-arithmetic-8b`, `hotpotqa-distractor` or
-  `legalbench-fods`. Root: the operator decides which stay; `d22x4` names `bigbench-multistep-arithmetic-two`'s
-  generator. **Re-test:** each family of one is a seat's, or its README says what it is kept for.
 
 ## R35 · A root is a tree with its own directory, declaration, fence and draw; a campaign is the roots filed under one name
 

@@ -2,6 +2,8 @@
 
 Natural language inference in three balanced classes.
 
+**Use.** Nothing uses it: no `promptpotter-self` member seats it, its inner runs having carried no signal (`../promptpotter-self/family.yaml`).
+
 ## Data
 
 - **Source.** `alisawuffles/WANLI` on the Hugging Face hub, rev `61c95318`, split `test`: 5,000 pairs, of Liu et al.

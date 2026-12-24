@@ -2,6 +2,8 @@
 
 `trec-coarse-8b`'s questions, solver and recipe on the fine labels: fifty-way question classification.
 
+**Use.** Nothing uses it: no `promptpotter-self` member seats it, its inner runs having carried little signal (`../promptpotter-self/family.yaml`).
+
 ## Data
 
 - **Source.** `SetFit/TREC-QC` on the Hugging Face hub, rev `0a34640b`, split `train`: 5,452 questions, the training

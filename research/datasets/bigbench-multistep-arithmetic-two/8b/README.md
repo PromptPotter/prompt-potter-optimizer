@@ -3,6 +3,8 @@
 `bbh-multistep-arithmetic-8b`'s task and solver pin on 1,200 fresh rows: the same generator, the same setting, none of
 BBH's 250.
 
+**Use.** No `promptpotter-self` member seats it; its `../generate_rows.py` writes the rows of `bigbench-multistep-arithmetic-d22x4/8b`, a `confirm` seat.
+
 ## Data
 
 - **Generator.** BIG-bench `multistep_arithmetic` (Srivastava et al. 2022, *Beyond the Imitation Game*,
