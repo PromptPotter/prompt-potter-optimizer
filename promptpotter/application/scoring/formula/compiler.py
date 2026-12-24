@@ -1244,6 +1244,10 @@ def _refuse_roles(
         if not math.isfinite(held.lo) or not math.isfinite(held.hi):
             end = "top" if math.isfinite(held.lo) else "bottom"
             _refused(f"the {word} role's part {name!r} has no derived {end}: write `clamp(...)` around its text")
+        # Rounded: a float sum of weights that make 1 leaves a residue past it.
+        if word == "fitness" and (round(held.lo, 9) < 0 or round(held.hi, 9) > 1):
+            runs = f"runs from {_shown(held.lo)} to {_shown(held.hi)}, and a fitness is 0 to 1"
+            _refused(f"the fitness role's part {name!r} {runs}: write `clamp(...)` around its text, or rescale it")
         if word != "hit" and held.settled is not None:
             _refused(f"the {word} role's part {name!r} reads {_shown(held.lo)} on every cell")
     if not ranges[graded_parts.hit].binary:
