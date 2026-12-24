@@ -439,11 +439,11 @@ Lane C, beside R33 · **DONE** (op1, 12-23) · probe: `git grep -cE "CLAIM_CAP|_
 promptpotter/application/inner/transcript.py` 0; no row stands · keys: none · R33 says which settings an outer arm may
 write; this says what the outer reads of the run they made.
 
-## R22 · A bench read is one type; the origin panel is a monitor that prices and keys nothing
+## R22 · A bench read is one type; the origin panel is a monitor that keys nothing
 
 Lane C, after R19 · **DONE** (bn1, 12-24: the origin's round files the panel) · probe: `git grep -cE "session\.bound_resolution, launch=|COLUMN_GRADE" -- promptpotter` is 0;
-no row stands · keys: L (`bench_scored`), moved once; the standing holds the pick's ladder level (`RunStanding.lift`)
-and serves the origin panel's pair as a monitor that prices nothing. Operator, 12-17: every best-line member is
+no row stands · keys: L (`bench_scored`), moved once; the standing serves the origin panel's pair,
+which prices the climb (`run_standing.py::_climb`). Operator, 12-17: every best-line member is
 bought the panel cells it lacks, billed to the run, so winners read 1-to-1 (`runner/measure.py::measure_overlap`).
 
 ## R27 · Potter's wire is declared: every list bounded, every dataset- or reply-derived string fenced, one vocabulary in code and prompt
@@ -594,8 +594,8 @@ Lane D · **DONE** · probe: `git grep -cE 'install_datasets_root\(\)|research_d
 
 Lane D · **DONE** · probe: `git grep -cE "self\._file\(\)|version = stable_hash\(|line_retired\(|iter_family_cycles\(|rmtree_robust\(kept\)"
 -- promptpotter/infrastructure/store/read_model.py promptpotter/application/served_dashboard.py
-promptpotter/application/read_params.py promptpotter/infrastructure/store/io.py` 3 lines (`LedgerIndex.land`'s, an
-append; the one kept read of `line_retired`; a nested address's walk of its own family); 0 rows stand · keys: none · files: `domain/cycle_state.py`, `family_ray_queries.py`. Its readings (a re-score that
+promptpotter/application/read_params.py promptpotter/infrastructure/store/io.py` 2 lines (`LedgerIndex.land`'s, an
+append; a nested address's walk of its own family); 0 rows stand · keys: none · files: `domain/cycle_state.py`, `family_ray_queries.py`. Its readings (a re-score that
 disagrees, a cold dashboard read's race, a cold read's unpickling): [`gate-readings.md`](../operations/gate-readings.md).
 The heading stands while R24 cites it.
 

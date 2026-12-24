@@ -1,5 +1,5 @@
 import { Figure, FigureRow } from "@/components/shell/FigureRow";
-import { Loading, ReadState, Said, Unasked } from "@/components/ui";
+import { Loading, ReadState, Said } from "@/components/ui";
 import type { HierarchyCycle } from "@/lib/api/types";
 import { figureOf, type FigureKey } from "@/lib/derivations";
 import { useActivePointer } from "@/lib/hooks/useRegistry";
@@ -16,7 +16,7 @@ export function Stage() {
   const { read } = useActivePointer();
   return (
     <main className="stage-screen">
-      <ReadState read={read} subject="the run to follow" idle={<Unasked />}>
+      <ReadState read={read} subject="the run to follow">
         {(active) => (
           <>
             <div className="stage-said">

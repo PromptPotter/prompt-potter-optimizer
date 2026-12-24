@@ -67,6 +67,7 @@ export interface PairedRow {
   crown: ArmElection["crown"];
   // served: its `verdict` tag's label; null on a run bar.
   verdict: string | null;
+  retiredBy: string | null;
   descent: Descent;
 }
 
@@ -86,6 +87,7 @@ export function pairedRow(bar: CandidateBar): PairedRow {
     is_selected: selected,
     crown,
     verdict: bar.reading === null ? null : tagLabel(bar.node, "verdict"),
+    retiredBy: bar.reading === null ? null : retiredBy(bar.node),
     descent: bar.node.entry_kind === "candidate" ? bar.node.facts : null,
   };
 }
