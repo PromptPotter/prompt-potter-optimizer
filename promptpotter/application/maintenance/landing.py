@@ -54,6 +54,7 @@ from promptpotter.domain.archive_row import ArchiveConfig
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.dataset_source import PANEL_RECIPES
 from promptpotter.domain.job import Job
+from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.optimizer_state import STATE_KINDS
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records.llm_calls import REPLY_KINDS
@@ -206,7 +207,8 @@ class Refunded(NamedTuple):
     @property
     def said(self) -> str:
         spent = self.refunded
-        return f"refund {self.book.account_dir.name} ${spent.spend.sent_usd:.4f} ({spent.used_tokens:,} tokens) for {self.unit}"
+        sent = usd_text(spent.spend.sent_usd)
+        return f"refund {self.book.account_dir.name} {sent} ({spent.used_tokens:,} tokens) for {self.unit}"
 
 
 class LandingRefusal(NamedTuple):
@@ -310,7 +312,7 @@ class Landing(NamedTuple):
                 *(f"dropped {n} {name} row(s), {why}" for (name, why), n in rows.most_common()),
                 *((f"deleted {len(self.torn)} torn mint(s)",) if self.torn else ()),
                 *(
-                    f"refunded {account} ${usd:.4f}"
+                    f"refunded {account} {usd_text(usd)}"
                     for account, usd in sorted(_refunded_by_account(self.refunds).items())
                 ),
                 *((f"kept {len(self.kept)} taken or minted since the plan",) if self.kept else ()),
