@@ -300,9 +300,7 @@ if [[ -n "$BACKEND_DIR" ]]; then
 fi
 
 # --- health -----------------------------------------------------------------
-# These decide the EXIT CODE, and they are the only things that do. `bad` only prints, so
-# until this counter existed the script ended 0 while announcing `✗ app down` — a deploy that left
-# the service dead reported success to whoever ran it and to anything reading `$?`.
+# These decide the EXIT CODE, through `down`: `bad` only prints.
 say "health"
 if wait_healthy "http://127.0.0.1:$BIND_PORT$HEALTH_PATH"; then ok "app up ($BIND_PORT)"; else bad "app down — journalctl -u $SERVICE_NAME -e"; down=1; fi
 # The bot has no port to probe — outbound-only is the charter — so `is-active` IS its health.
