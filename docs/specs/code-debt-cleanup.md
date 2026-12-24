@@ -765,11 +765,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   walk a cap ended, so its served description is false for it, and `count`'s "a partial panel, not a verdict" is
   said of a locked-in arm. Root: the cap's end is served on the arm. **Re-test:** an arm a cap ended on
   `potter/capped` serves an `end`.
-- **A wait re-makes a deleted subject's directory** (h1b, 12-23; chain h1e): `store/io.py::Listening` listens through
-  `_created`, which makes every missing parent that is no anchor. `commands/dispatcher.py::_settled` and
-  `host_surface.py::_task_result` wait on an account's command log, and `spend_book.py` on its charges book, so an
-  account erased while one waits has its directory re-made (the mechanism run on Windows; the callers read). Root: a
-  wait makes no directory. **Re-test:** a waiter on a deleted workspace's log leaves no directory.
 - **A command's read folds two deaths nothing names** (h1d-2, 12-23; r24k's remainder):
   `read_params.py::CommandParams.folds` puts a filer's death (the command's status) and each job's
   `JobRegistry.in_flight` in `unmarked` with no `marks` or `until` for the filer's. Neither stream folds them, so no
