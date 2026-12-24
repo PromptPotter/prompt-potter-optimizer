@@ -837,8 +837,9 @@ def _r_mutation_memory(b: PotterView) -> list[Item]:
             *trusted(
                 "ALREADY TRIED (this cycle, newest round first — every edit by the arm it was made from, what its "
                 "round's election did with it, its score against the arm that round read it against, and the "
-                "mechanism it tested, the arm that led with the cells it gained and lost; one that lost here does "
-                "not improve by being proposed again):"
+                "mechanism it tested, the arm that led with the cells it gained and lost; one that lost on replies "
+                "in form does not improve by being proposed again, and one whose replies left the form lost to "
+                "the form, its idea unread):"
             ),
             *(Item(UntrustedText(ln)) for ln in lines),
         ]
@@ -864,9 +865,10 @@ def _edit_outcome(b: PotterView, edit: _Edit) -> str:
         return f"refused before a cell ({refusals}) · {edit.mechanism}"
     if isinstance(cand, Cut) and not edit.led:
         # The cells a stop kept are the ones that stopped it, so no score is said of them.
-        return f"{cand.kind} short of its set{_classes_moved(b, edit)} · {edit.mechanism}"
+        read = f"{cand.kind} short of its set, read on {_replies_read(b, edit)}"
+        return f"{read}{_classes_moved(b, edit)} · {edit.mechanism}"
     if not isinstance(pair, ReadPair):
-        return f"{edit.verdict}, unread against {edit.against} · {edit.mechanism}"
+        return f"{edit.verdict}, read on {_replies_read(b, edit)}, unread against {edit.against} · {edit.mechanism}"
     lift = pair.headline
     ran = unit_count(pair.coverage.scored, b.target.measured_unit)
     scored = f"{lift.rate_b_text} vs {edit.against} {lift.rate_a_text} on {ran} both ran"
@@ -879,7 +881,17 @@ def _edit_outcome(b: PotterView, edit: _Edit) -> str:
         for verb, keys in (("gained", delta.gained), ("lost", delta.lost))
         if keys
     )
-    return f"{edit.verdict}: {scored}{_classes_moved(b, edit)} · {edit.mechanism}{cells}"
+    read = f"read on {_replies_read(b, edit)}"
+    return f"{edit.verdict}: {scored} · {read}{_classes_moved(b, edit)} · {edit.mechanism}{cells}"
+
+
+def _replies_read(b: PotterView, edit: _Edit) -> str:
+    """Its own rows, and how many replies left the form; silent on the form where no matcher reads one."""
+    cells = edit.cells()
+    read = unit_count(len(cells), b.target.measured_unit)
+    if all(c.grade.reading("answer_form") is None for c in cells):
+        return read
+    return f"{read}, {sum(c.grade.out_of_form for c in cells)} out of form"
 
 
 def _classes_moved(b: PotterView, edit: _Edit) -> str:

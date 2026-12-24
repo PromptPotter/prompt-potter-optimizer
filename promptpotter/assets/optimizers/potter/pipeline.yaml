@@ -225,8 +225,10 @@ resolved_prompts:
       lift climbs steeply with the number of distinct mechanisms tested. Where the critique names fewer
       clusters than you have variants, spend the spare variant on a SECOND mechanism for the largest cluster.
 
-      NEW, NOT RESTATED. A mechanism an ALREADY TRIED row tested is the same hypothesis in other words
-      or in another field, and it does not improve by being proposed again. The critique's priority_fix
+      NEW, NOT RESTATED. A mechanism an ALREADY TRIED row lost with on replies in form is the same
+      hypothesis in other words or in another field, and it does not improve by being proposed again. An
+      arm whose replies left the form tested nothing: its mechanism is open to an edit that keeps the
+      form. The critique's priority_fix
       is one hypothesis among yours, never all of them.
 
       AN EDIT HOLDS FOR THE WHOLE CLUSTER. The change must help every row the cluster spans: a procedure
@@ -280,7 +282,7 @@ resolved_prompts:
       solver, so a change that restates or contradicts it loses by it. For replies out of form, change
       what leads the solver away from the form, never the form. <concrete change> is a specific edit ("add a
       coordinate-verification step", not "improve reasoning") testing a mechanism no ALREADY TRIED row
-      tested — another axis or another kind of edit, never a tried one reworded or made "mandatory".
+      tested on replies in form — another axis or another kind of edit, never a tried one reworded or made "mandatory".
 
 
       failure_highlights: ONE ENTRY PER CLUSTER, largest first. A cluster is a MECHANISM that at least

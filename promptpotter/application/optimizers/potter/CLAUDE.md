@@ -21,7 +21,7 @@
 - **A citation is scored, never a refusal**: `validators.py::l1_evidence_grounding` files where the quote was found, and a variant is measured whatever it quoted.
 - **L1 edits, never restates**: an `edits` entry names one field's verbatim `anchor`, applied to the parent in `l1.py::applied_edits` alone; an empty anchor is the whole field; one absent or held twice is the arm's `edit_anchor_not_one_span`.
 - **A cluster spans two marked rows at least**, whatever the detectable move; a variant's edit holds for every row it `targets_rows`, no per-row patch.
-- **`repeat_variant` rejects an idea this cycle measured and lost** inside `validators.py::detect_invariants`, never at parse; a round is never emptied.
+- **`repeat_variant` rejects an idea measured and lost on replies in form**, what an arm changed in its own parent, inside `validators.py::detect_invariants`, never at parse; a round is never emptied.
 
 ## L2 — what `l2_context` (and L3's `l3_plan`) may write
 

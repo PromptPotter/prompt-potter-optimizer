@@ -3,7 +3,6 @@
 import re
 from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
-from itertools import pairwise
 from typing import Any
 
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
@@ -13,6 +12,7 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
 )
 from promptpotter.application.optimizers.potter.dispatch.injections.panels import holds_run, word_tokens
 from promptpotter.application.optimizers.potter.dispatch.injections.registry import STALL_EXPLORATION
+from promptpotter.application.scoring.paired import flipped_keys
 from promptpotter.domain.arms import Proposal
 from promptpotter.domain.candidate_diff import IDEA_MATCH_REJECT, candidate_idea, same_idea
 from promptpotter.domain.failures import (
@@ -176,18 +176,22 @@ def l1_text_free_of_markup(prompt_edit: Mapping[Locus, str], parent: Mapping[Loc
 
 
 def lost_ideas(prior_rounds: Sequence[Round]) -> list[tuple[int, frozenset[str]]]:
-    """Measured losses only, each read against the round BEFORE its own: ONE bar, the arm's lift
-    over its reference wholly below, for a finished arm and a cut one alike."""
+    """Measured losses only, for a finished arm and a cut one alike: the lift over its reference wholly
+    below, and still more cells lost than won once its replies out of form, which no idea was read off, are
+    set aside. The idea is what it changed in the parent it was made from."""
+    made = {arm.individual.id: arm.individual for rr in prior_rounds for arm in rr.arms.values()}
     out: list[tuple[int, frozenset[str]]] = []
-    for parent_round, rr in pairwise(prior_rounds):
-        head = parent_round.head
+    for rr in prior_rounds:
         for key, arm in rr.proposed.items():
             fold, reading = rr.folds.get(key), rr.vs_reference(key)
-            if not (fold and fold.total and reading and reading.state is ReadingState.READ):
+            parent = next((made[i] for i in arm.individual.lineage.parent_ids[:1] if i in made), None)
+            if parent is None or not (fold and fold.total and reading and reading.state is ReadingState.READ):
                 continue
-            if reading.headline.side != "below":
+            readable = rr.rows(key).where(lambda c: not c.grade.out_of_form)
+            flips = flipped_keys(rr.reference_rows(key), readable)
+            if reading.headline.side != "below" or len(flips.lost) <= len(flips.gained):
                 continue
-            if fp := candidate_idea(arm.individual, head.individual):
+            if fp := candidate_idea(arm.individual, parent):
                 out.append((rr.round, fp))
     return out
 
