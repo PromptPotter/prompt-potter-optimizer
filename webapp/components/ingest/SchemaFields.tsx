@@ -1,6 +1,6 @@
 import { CommitInput, Select } from "@/components/ui";
 import { childOf as child, type FieldSchema } from "@/lib/derivations";
-import { CAP_AXIS_INFO } from "@/lib/api/types";
+import { CAP_AXIS_INFO, type DraftPatch } from "@/lib/api/types";
 import { isCapAxis, parseCapIn } from "@/lib/run-limits";
 
 // `writeOnly`: the value rides Start and is stored nowhere; otherwise it is the draft patch at `path`.
@@ -8,7 +8,12 @@ export type Commit = (path: string[], value: unknown, writeOnly: boolean) => voi
 
 type Json = Record<string, unknown>;
 
-// Null clears the key: a blank field is the absent value.
+// The draft patch setting one stored field. A blank is sent as null, which drops the draft's own value:
+// a key left out would keep it.
+export const patchAt = (path: string[], value: unknown): DraftPatch =>
+  path.reduceRight<unknown>((inner, key) => ({ [key]: inner }), value) as DraftPatch;
+
+// On the launch form, stored nowhere, null clears the key: a blank field is the absent value.
 export function setIn<T extends object>(target: T, path: string[], value: unknown): T {
   const [head, ...rest] = path;
   if (head === undefined) return target;
