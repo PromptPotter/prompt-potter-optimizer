@@ -447,6 +447,10 @@ export const useChosen = (): boolean =>
 
 // The address the screen stands on, for a step out of it (`components/picture/steps.ts`).
 export const standing = (): Address => store.get().screen;
+// The run whose candidate the viewed one measured; null on a run of its own.
+const outerOf = ({ viewed }: Workspace): string | null => (viewed && viewed.root !== viewed.address ? viewed.root : null);
+export const standingOuter = (): string | null => outerOf(store.get());
+export const useOuter = (): string | null => store.useStore(outerOf);
 export const useOpenDoc = (): OpenDoc | null => store.useStore((s) => s.screen.open);
 export const useKeys = (): ViewKeys => store.useStore((s) => s.screen.keys);
 export const usePins = (): readonly Pin[] => store.useStore((s) => s.screen.pins);

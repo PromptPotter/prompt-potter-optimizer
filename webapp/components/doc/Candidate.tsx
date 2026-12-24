@@ -12,6 +12,7 @@ import { useWithdrawn } from "@/lib/state/lineage";
 import { openDoc, pickCandidate, pin, setViewKeys, usePins } from "@/lib/state/workspace";
 import { Button, Copy, Fold, Num, ReadState, Rows, Said, Segments, type RowItem } from "@/components/ui";
 import { moveOf, type Column } from "@/components/picture/columns";
+import { InnerRuns } from "@/components/picture/Stack";
 import type { Scene } from "@/components/picture/useScene";
 import { Doc, Pair, Part, Prompt } from "./parts";
 import { Verify } from "./Verify";
@@ -81,7 +82,7 @@ export function CandidateDoc({ scene, column }: { scene: Scene; column: Column }
             <b className="big">{withdrawn ? "?" : (column.level?.point ?? "–")}</b>{" "}
             {column.level && !withdrawn ? (
               <>
-                right on {r.own?.n} examples{column.level.band ? <span className="quiet"> · the true level is likely in {column.level.band}</span> : null}
+                {column.level.unit === "rate" ? "right on" : "over"} {r.own?.n} {column.inner.length > 0 ? "runs" : "examples"}{column.level.band ? <span className="quiet"> · the true level is likely in {column.level.band}</span> : null}
               </>
             ) : withdrawn ? (
               "Its setup is being changed, so nothing measured here still speaks for it."
@@ -106,6 +107,11 @@ export function CandidateDoc({ scene, column }: { scene: Scene; column: Column }
         </>
       }
     >
+      {column.inner.length > 0 && (
+        <Part title={`The ${column.inner.length} runs it was measured by`}>
+          <InnerRuns runs={column.inner} />
+        </Part>
+      )}
       {r.vs_reference && column.round > 0 && (
         <Part title="Better than what it was up against?">
           <Pair pair={r.vs_reference} from="before" to="with this change" />

@@ -263,7 +263,7 @@ function Ready({ flow, draft }: { flow: IngestFlow; draft: DraftCampaignWire }) 
     <RefusedProvider value={setRefusedField}>
       <div>
         <h1>{complete ? "Ready to start" : "Nearly there"}</h1>
-        <p>{draft.recap || `${draft.held.n_samples.toLocaleString()} examples from ${draft.held.slug}.`}</p>
+        <p>{complete ? draft.recap : `${draft.held.n_samples.toLocaleString()} examples from ${draft.held.slug}. What is still open stands above the button.`}</p>
       </div>
       {phase?.degradedCause && (
         <div>

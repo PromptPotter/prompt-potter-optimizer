@@ -397,7 +397,7 @@ export function Picture({ scene, still = false }: { scene: Scene; still?: boolea
         ) : (
           <span className="pic-key">
             <i className="k-hit" /> right <i className="k-miss" /> wrong <i className="k-none" /> not asked
-            <span className="quiet"> · a column is a candidate, a line an example</span>
+            <span className="quiet"> · a column is a candidate, a line {columns.some((c) => c.inner.length > 0) ? "a whole run" : "an example"}</span>
           </span>
         )}
       </p>

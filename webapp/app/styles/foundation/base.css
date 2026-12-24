@@ -25,5 +25,4 @@ input:is([type=checkbox],[type=radio]){accent-color:var(--color-accent);width:20
 @media (pointer:coarse){
   input:not([type=checkbox],[type=radio]),select,textarea{font-size:max(var(--input-text-floor),1em)!important}
 }
-html,body,#root{height:100%}
 body{font-family:var(--font-sans);font-size:var(--text-m);line-height:1.45;background:var(--color-ground);color:var(--color-ink);-webkit-text-size-adjust:100%;overscroll-behavior:none}

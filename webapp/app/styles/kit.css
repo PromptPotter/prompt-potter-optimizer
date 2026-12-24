@@ -24,6 +24,8 @@
 .rows{border-top:1px solid var(--color-line)}
 .row{display:flex;align-items:center;gap:var(--space-8);border-bottom:1px solid var(--color-line);content-visibility:auto;contain-intrinsic-size:auto 45px}
 .row-in{flex:1;min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:0 var(--space-12);align-items:baseline;padding:var(--space-8) 0;text-align:left}
+.row:has(input){flex-wrap:wrap;padding-bottom:var(--space-12)}
+.row:has(input)>*{flex:1 1 200px}
 .row-mark{font-style:normal;grid-row:1;width:18px;text-align:center}
 .row-label{grid-column:2;overflow-wrap:anywhere}
 .row-value{grid-column:3;font-variant-numeric:tabular-nums;text-align:right;max-width:24ch}

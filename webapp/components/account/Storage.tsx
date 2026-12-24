@@ -8,9 +8,11 @@ import { fmtBytes } from "@/lib/format";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useFiles } from "@/lib/hooks/useFiles";
 import { useRead } from "@/lib/hooks/useRead";
+import { useRegistry } from "@/lib/hooks/useRegistry";
 import { Button, FailureLine, Fold, ReadState, Rows, Segments, Select } from "@/components/ui";
 
 export function Storage() {
+  const { byAddress } = useRegistry();
   return (
     <>
       <ReadState read={useRead(workspaceStorageRead())} subject="your storage">
@@ -19,7 +21,7 @@ export function Storage() {
             <p className="big">{fmtBytes(d.total_bytes)}</p>
             <p>Taken by {d.campaigns.length} {d.campaigns.length === 1 ? "run" : "runs"}, the archive of measured answers and the rest. The largest come first.</p>
             {d.campaigns.map((c) => (
-              <Fold key={c.campaign_id} title={`${c.dataset_name}${c.lifecycle_status === "active" ? "" : `, ${LIFECYCLE_STATUS_LABELS[c.lifecycle_status]}`}`} glance={fmtBytes(c.on_disk.total)}>
+              <Fold key={c.campaign_id} title={`${byAddress.get(c.campaign_id)?.label ?? c.dataset_name}${c.lifecycle_status === "active" ? "" : `, ${LIFECYCLE_STATUS_LABELS[c.lifecycle_status]}`}`} glance={fmtBytes(c.on_disk.total)}>
                 <p className="mono quiet">{c.campaign_id}</p>
                 <Rows items={c.on_disk.leaves.map((s) => ({ key: s.leaf, label: LEAF_INFO[s.leaf].label, value: fmtBytes(s.bytes), note: LEAF_INFO[s.leaf].description }))} />
               </Fold>
