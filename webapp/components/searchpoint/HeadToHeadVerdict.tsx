@@ -2,10 +2,12 @@ import { useState } from "react";
 import {
   COST_ABSENCE_WORDS,
   STOP_REASON_INFO,
+  type BrowserKind,
   type CampaignAnswer,
   type CommandPayloads,
   type HeadToHead,
   type HeadToHeadRow,
+  type LaunchAnswer,
 } from "@/lib/api/types";
 import { GuardBadge } from "./GuardBadge";
 import {
@@ -33,19 +35,22 @@ export function CampaignAnswerSaid({ answer }: { answer: CampaignAnswer }) {
   const [pressed, setPressed] = useState("");
   const keyOf = (act: AnswerAct) => `${answer.campaign} ${JSON.stringify(act.press)}`;
   const starts = (key: string) => setStarted((was) => new Set(was).add(key));
-  const launch = useLaunch<"mint-campaign">("campaign-answer", answer.campaign, (cycle) => {
+  const launch = useLaunch<string>("campaign-answer", answer.campaign, (cycle) => {
     starts(pressed);
     navigate({ cycle }, { resume: true });
   });
   const busy = cmd.pending !== null || launch.sending !== null || launch.waiting;
   const run = (act: AnswerAct) => {
     const { kind, press } = act;
-    if (kind === "held-out")
+    if (kind === "held-out") {
       void cmd.run(kind, () => commands[kind](press as CommandPayloads["held-out"]), () => starts(keyOf(act)));
-    if (kind === "mint-campaign") {
-      setPressed(keyOf(act));
-      void launch.send(kind, () => commands[kind](press as CommandPayloads["mint-campaign"]));
+      return;
     }
+    if (kind === null) return;
+    // Every other command an answer offers is a launch, its press the whole body of its kind.
+    const post = commands[kind as BrowserKind] as (body: unknown) => Promise<LaunchAnswer>;
+    setPressed(keyOf(act));
+    void launch.send(kind, () => post(press));
   };
   return (
     <>
@@ -71,11 +76,11 @@ export function CampaignAnswerSaid({ answer }: { answer: CampaignAnswer }) {
 }
 
 const actLabel = ({ kind, press }: AnswerAct, started = false) =>
-  kind === "mint-campaign"
-    ? `${started ? "Started" : "Start"} ${(press as CommandPayloads["mint-campaign"]).roots?.map((root) => root?.label).join(", ")}`
-    : started
+  kind === "held-out"
+    ? started
       ? "Started grading on held-out rows"
-      : "Grade on held-out rows";
+      : "Grade on held-out rows"
+    : `${started ? "Started" : "Start"} ${(press as CommandPayloads["mint-campaign"]).roots?.map((root) => root?.label).join(", ")}`;
 
 export function HeadToHeadVerdict({ h2h, evaluatorId }: { h2h: HeadToHead; evaluatorId: string }) {
   const line = h2h.verdict_line;
