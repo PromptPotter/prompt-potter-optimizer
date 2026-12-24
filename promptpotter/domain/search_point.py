@@ -44,11 +44,6 @@ class JobSearchPoint(FrozenModel):
         return content_hash(dataset, self.pipeline_params.dump(), answer_terms=answer_terms)
 
 
-# Operator-authored, never measured, frozen for the run: `application/optimizers/potter/CLAUDE.md` § L2 — what.
-FRAMING_FIELDS: frozenset[str] = frozenset(
-    {"domain", "pipeline_purpose", "data_characteristics", "optimization_goals", "key_challenges"}
-)
-
 # Enforced ONCE at mint, never at render: a render-time clip loses words the author never sees go.
 FRAMING_VALUE_BUDGET: int = 600
 
@@ -56,6 +51,7 @@ FRAMING_VALUE_BUDGET: int = 600
 FRAMING_TOTAL_BUDGET: int = 1500
 
 
+# Operator-authored, never measured, frozen for the run: `application/optimizers/potter/CLAUDE.md` § L2 — what.
 class TaskDecomposition(FrozenModel):
     domain: str = ""
     pipeline_purpose: str = ""
@@ -86,7 +82,13 @@ class TaskDecomposition(FrozenModel):
         return cls(**coerced)
 
     def check_budget(self, *, source: str) -> None:
-        sizes = {k: len(v) for k, v in self.to_dict().items() if k in FRAMING_FIELDS}
+        sizes = {
+            "domain": len(self.domain),
+            "pipeline_purpose": len(self.pipeline_purpose),
+            "data_characteristics": len(self.data_characteristics),
+            "optimization_goals": len(self.optimization_goals),
+            "key_challenges": len(self.key_challenges),
+        }
         over = [(k, n) for k, n in sizes.items() if n > FRAMING_VALUE_BUDGET]
         total = sum(sizes.values())
         if not over and total <= FRAMING_TOTAL_BUDGET:
