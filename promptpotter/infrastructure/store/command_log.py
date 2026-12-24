@@ -142,6 +142,8 @@ def effective_lookahead(press: LookaheadPress, ceiling: int, *, fixed: bool = Fa
 _Event = CommandRecord | CommandAckRecord
 # Why a press its log still reads accepted reads ``voided`` (`CommandBook.void_cause`); a reader words each.
 type VoidCause = Literal["hold_released", "later_press"]
+# What a filing reads ended on once its filer is gone, its end filed yet or not.
+FILER_DIED = "its filer died before it ended"
 
 
 def standing_hold(filed: CommandRecord, effect: StandingEffect) -> str | None:
