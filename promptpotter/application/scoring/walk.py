@@ -309,14 +309,10 @@ class Walk:
 
     @property
     def failed_on(self) -> str | None:
-        """The error it stopped on, charged or not: its last row's, or the words its grader's ask failed with."""
+        """The error it stopped on, charged or not: its last row's, or why that row holds no grade (`CellSheet.fault`)."""
         if self.stopped not in {*_BREAKS, WalkEnd.UNMEASURED}:
             return None
-        return (last := self.results[-1]).facts.error or last.ask_failed(self._fitness)
-
-    @property
-    def _fitness(self) -> str:
-        return self.ctx.evaluator.part("fitness")
+        return self.sheet.fault(self.results[-1])
 
     @property
     def signal(self) -> StopSignal | None:
@@ -482,32 +478,33 @@ class Walk:
         # A refused ask raises here, in its row's turn, its answer filed and ungraded; a lost one is unscored.
         taken = ctx.evaluator.grade(facts, {} if asking is None else asking.result())
         # Asked of every row, replays included: a replay carries the stop its measurement named.
-        category, detail = facts.error_category, facts.error or ""
+        category = facts.error_category
         stop = ERROR_CATEGORY_INFO[category].refuses if category is not None else None
         if stop is not None and is_budget_stop(stop):
             # A refusal is never a row: the ceiling refused the cell, it measured nothing.
-            raise StopLoop(stop, unmeasured=n - idx, detail=detail)
+            raise StopLoop(stop, unmeasured=n - idx, detail=facts.error or "")
         self.results.append(taken)
         # Filed as it is taken, the cell a stop ends the walk on included: a close holds no unlined cell.
         ctx.sample_scored(taken, acq.sample, idx, n)
         if stop is not None:
-            raise StopLoop(stop, unmeasured=n - idx, detail=detail)
+            raise StopLoop(stop, unmeasured=n - idx, detail=facts.error or "")
 
         # Bought or replayed alike: a replayed charged error ends the walk where its purchase did.
-        if (reason := self._abort_reason(facts.error_category)) is not None:
+        if (reason := self._abort_reason(category)) is not None:
             # The untouched tail is counted, never written as rows, which would keep the denominator full.
             return WalkOutcome(ended_on=reason)
         return None
 
     def _abort_reason(self, category: ErrorCategory | None) -> WalkEnd | None:
         """What the rows in a row its last row, errored of *category* or none, ends make of the walk: charged errors
-        break the arm, holes end the walk alone, each kind counted apart. A grader's failed ask is charged to none."""
+        break the arm, holes end the walk alone, each kind counted apart. A cell without a grade is charged to none."""
         if category is not None and (at_once := _ABORTS_AT_ONCE.get(category)) is not None:
             return at_once
-        run = list(takewhile(lambda c: c.facts.errored or c.hole(self._fitness), reversed(self.results)))
+        hole = self.sheet.hole
+        run = list(takewhile(lambda c: c.facts.errored or hole(c), reversed(self.results)))
         if sum(cell.facts.charged for cell in run) >= MAX_CONSECUTIVE_ERRORS:
             return WalkEnd.CONSECUTIVE_ERRORS
-        return WalkEnd.UNMEASURED if sum(c.hole(self._fitness) for c in run) >= MAX_CONSECUTIVE_ERRORS else None
+        return WalkEnd.UNMEASURED if sum(map(hole, run)) >= MAX_CONSECUTIVE_ERRORS else None
 
     def judge(self) -> WalkOutcome | None:
         """Cached rows are judged too, or a candidate its priors already dominate runs one extra real query."""

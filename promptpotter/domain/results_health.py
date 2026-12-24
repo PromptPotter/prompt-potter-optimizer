@@ -1,4 +1,5 @@
 import re
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import NamedTuple
@@ -200,13 +201,14 @@ class _Counted(NamedTuple):
     consecutive_degraded_rounds: int
     prior_clean_rounds: int
     node_failure_rates: dict[str, float]
+    unscored: int
 
 
-def _grade(counted: _Counted, asks_failed: int, permanent: bool) -> tuple[HealthGrade, HealthCause | None]:
-    """Ordered by severity, so a cause never masks one above it; every rate divides by the cells sent. A cell whose
-    grader's ask failed (*asks_failed*) is as missing as an errored one. Never add a PRECISION clause: a Wilson width
-    is not a failure RATE, and grades every small-n round degraded."""
-    sent, missing = counted.samples, counted.hole_count + asks_failed
+def _grade(counted: _Counted, permanent: bool) -> tuple[HealthGrade, HealthCause | None]:
+    """Ordered by severity, so a cause never masks one above it; every rate divides by the cells sent. A cell without
+    a grade is as missing as an errored one. Never add a PRECISION clause: a Wilson width is not a failure RATE, and
+    grades every small-n round degraded."""
+    sent, missing = counted.samples, counted.hole_count + counted.unscored
     if counted.structural_count / sent >= STRUCTURAL_FLAG_RATE:
         return "critical", "structural"
     if counted.no_result_count / sent >= UNSCOREABLE_RATE:
@@ -228,28 +230,12 @@ def _grade(counted: _Counted, asks_failed: int, permanent: bool) -> tuple[Health
     return "healthy", None
 
 
-def _origin_unmeasured_finding(health: DegradationHealth) -> str:
-    asked = health.samples + health.not_attempted
-    # ``asked`` is 0 when the connector returned an empty list and the walk finished.
-    measured = (
-        f"only {health.samples} of {asked} origin cells were measured" if asked else "the origin measured nothing"
-    )
-    unsent = (
-        f" {health.not_attempted} were never sent — the walk stopped early, so those "
-        "cells did not fail, they never ran."
-        if health.not_attempted
-        else " The pipeline/connector returned no result rows at all (a crash or an empty return, not a wrong answer)."
-    )
-    ungraded = (
-        f" {health.unscored} of the cells that DID run carry no verdict — the scoring formula names a term their rows "
-        "do not carry, or its grader answered nothing, so they were measured and not graded."
-        if health.unscored
-        else ""
-    )
-    return (
-        f"{measured}, so there is no origin to elect candidates against and nothing here says "
-        f"anything about the prompt.{unsent}{ungraded}"
-    )
+def _absence(sheet: CellSheet, cell: GradedCell) -> HealthCause | None:
+    """Which of the three ways a measured *cell* lacks its grade, each with its own remedy."""
+    if (part := sheet.lacks(cell)) is None:
+        return None
+    awaits, ungraded = cell.grade.awaits, cell.grade.ungraded
+    return "asks_failed" if part in awaits else "replies_ungraded" if part in ungraded else "terms_absent"
 
 
 def health_finding(health: DegradationHealth, cause: HealthCause) -> str:
@@ -261,8 +247,6 @@ def health_finding(health: DegradationHealth, cause: HealthCause) -> str:
     reported = f" It reports «{'; '.join(msgs[:2])}»." if msgs else ""
     sent = health.samples
     match cause:
-        case "origin_unmeasured":
-            return _origin_unmeasured_finding(health)
         case "evidence_starved":
             pct = round(health.node_failure_rates.get(node or "", 0.0) * 100)
             return (
@@ -275,19 +259,10 @@ def health_finding(health: DegradationHealth, cause: HealthCause) -> str:
                 f"the pipeline produced no extractable answer on {pct}% of samples — the model's output isn't matching "
                 "what the grader reads (it ran successfully, but no parseable label came back)."
             )
-        case "holed" if health.unscored:
-            return (
-                f"this round scored {_short_of(health)}. There is nothing here to optimize against and nothing about "
-                "the prompt to conclude."
-            )
-        case "holed":
-            # Counts, not a percentage: the rate is over cells SENT, and a round cut short sent few.
-            never_sent = f", and {health.not_attempted} more were never sent" if health.not_attempted else ""
-            return (
-                f"{health.hole_count} of the {sent} cells this round measured returned no "
-                f"measurement at all — they were attempted and errored{never_sent}. There is "
-                "nothing here to optimize against and nothing about the prompt to conclude."
-            )
+        case "origin_unmeasured" | "holed" | "asks_failed" | "replies_ungraded" | "terms_absent":
+            # Counts, not a percentage: a walk cut short sent few. None where the connector returned an empty list.
+            scored = f"it scored {_short_of(health)}" if sent + health.not_attempted else "it returned no row at all"
+            return f"{scored}. There is nothing here to optimize against and nothing about the prompt to conclude."
         case "persistent":
             return (
                 f"{where}degraded {health.consecutive_degraded_rounds} rounds running — "
@@ -317,15 +292,9 @@ def health_finding(health: DegradationHealth, cause: HealthCause) -> str:
 
 def _short_of(health: DegradationHealth) -> str:
     """The cells an origin asked and scored, and every one it did not, by why."""
-    short = ", ".join(
-        f"{count} {what}"
-        for count, what in (
-            (health.hole_count, "errored"),
-            (health.unscored, "measured but ungraded"),
-            (health.not_attempted, "never sent"),
-        )
-        if count
-    )
+    missed = (health.hole_count, health.unscored, health.not_attempted)
+    why = zip(missed, ("errored", "measured but ungraded", "never sent"), strict=True)
+    short = ", ".join(f"{count} {what}" for count, what in why if count)
     return f"{health.scored_cells} of {health.samples + health.not_attempted} cells — {short}"
 
 
@@ -336,8 +305,9 @@ def health_reading(round_num: int, health: DegradationHealth) -> HealthReading |
         return None
     info = HEALTH_CAUSE_INFO[cause]
     who = "Origin" if round_num == 0 else f"Round {round_num}"
+    said = f" Last error: {health.last_error}" if health.last_error else ""
     return HealthReading(
-        cause=cause, title=f"{who}: {info.title}", advice=f"{health_finding(health, cause)} {info.remedy}"
+        cause=cause, title=f"{who}: {info.title}", advice=f"{health_finding(health, cause)} {info.remedy}{said}"
     )
 
 
@@ -424,7 +394,8 @@ def compute_round_health(
     """A round's two readings, stamped here alone: its pipeline's health and, on the *permanent*
     origin read of a fitness that reads cells right or wrong, how the origin reads as a start."""
     results, fitness = sheet.cells, sheet.part("fitness")
-    asks_failed = sum(fitness in r.grade.awaits for r in results)
+    # Each cell holding no measurement or no grade: which, and its words.
+    faults = [(_absence(sheet, r), said) for r in results if (said := sheet.fault(r)) is not None]
     structural = transient = no_result = holes = 0
     structural_nodes: dict[str, int] = {}
     failed_rows: dict[str, int] = {}
@@ -470,17 +441,22 @@ def compute_round_health(
         degraded_rate=(structural + transient) / classifiable if measured and classifiable else 0.0,
         # An ``unmeasured`` prior (a probe round, zero samples) is TRANSPARENT: neither clean nor a chain break.
         consecutive_degraded_rounds=1 + _trailing_degraded(prior_healths)
-        if measured and structural + transient + holes + asks_failed > 0
+        if measured and structural + transient + len(faults) > 0
         else 0,
         prior_clean_rounds=sum(1 for h in prior_healths if h.grade == "healthy"),
         node_failure_rates={n: c / sent for n, c in failed_rows.items()} if measured else {},
+        unscored=len(faults) - holes,
     )
     grade: HealthGrade
     cause: HealthCause | None
     if not measured:
         grade, cause = ("critical", "origin_unmeasured") if permanent else ("unmeasured", None)
     else:
-        grade, cause = _grade(counted, asks_failed, permanent)
+        grade, cause = _grade(counted, permanent)
+    # Named by what most of the missing cells lack, and quoted off the last of those.
+    lacking = Counter(why for why, _ in faults).most_common(1)[0][0] if faults else None
+    if lacking is not None and cause in ("origin_unmeasured", "origin_incomplete", "holed"):
+        cause = lacking
     # The starved node over the structural one: it is what the grade names.
     dominant = evidence_starved_node(counted.node_failure_rates) if cause == "evidence_starved" else None
     if dominant is None and measured and structural_nodes:
@@ -489,17 +465,8 @@ def compute_round_health(
         grade=grade,
         cause=cause,
         **counted._asdict(),
-        # An errored cell's grade carries no `unscored`: only a measured row can lack a verdict, its fitness's (J14).
-        unscored=sum(1 for r in results if fitness in r.grade.unscored),
         # From the END: `Walk.take` appends the row of the cell that aborts the round before returning.
-        last_error=next(
-            (
-                said
-                for r in reversed(results)
-                if (said := (r.facts.error if r.facts.errored else r.ask_failed(fitness)) or "")
-            ),
-            None,
-        ),
+        last_error=next((said for why, said in reversed(faults) if said and why == lacking), None),
         dominant_node=dominant,
         node_warnings={step: list(by_code.values()) for step, by_code in warned.items()} if measured else {},
     )

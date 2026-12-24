@@ -35,7 +35,7 @@ if TYPE_CHECKING:
     from promptpotter.domain.campaign_config import GateMode, OptimizationConfig
     from promptpotter.domain.round import Round
     from promptpotter.domain.run_standing import LivesReading
-    from promptpotter.domain.scoring import GradedCell
+    from promptpotter.domain.scoring import CellSheet
 
 
 RUN_STOPS = (StopLoop, SendRefusedError)
@@ -132,16 +132,15 @@ def budget_stop(book: SpendBook) -> StopLoop | None:
     return StopLoop(reason)
 
 
-def panel_gate_tripped(holed_rows: Sequence[GradedCell], cut: StopLoop | None, mode: GateMode) -> StopLoop | None:
-    """A budget's cut stops in its own words; every other hole in its holed rows' category and error, or the words
-    its grader's ask failed with: a holed category's own stop (``ErrorCategoryInfo.holes``), else ``PANEL_HOLE``."""
+def panel_gate_tripped(holed: Sequence[CellSheet], cut: StopLoop | None, mode: GateMode) -> StopLoop | None:
+    """A budget's cut stops in its own words; every other hole in its *holed* rows' words (`CellSheet.fault`),
+    an errored one's category before them: that category's own stop (``ErrorCategoryInfo.holes``), else ``PANEL_HOLE``."""
     if mode == "off":
         return None
     if cut is not None:
         return cut
-    facts = [c.facts for c in holed_rows]
-    lost = {words for c in holed_rows for part in c.grade.awaits if (words := c.ask_failed(part))}
-    if not (said := sorted({": ".join(filter(None, (f.error_category, f.error))) for f in facts if f.errored} | lost)):
+    facts = [c.facts for sheet in holed for c in sheet]
+    if not (said := sorted({": ".join(filter(None, (c.facts.error_category, s.fault(c)))) for s in holed for c in s})):
         return None
     # The first three: every door serves it, and an L4 outage holes every cell.
     more = f"; {len(said) - 3} more" if len(said) > 3 else ""

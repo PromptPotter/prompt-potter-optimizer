@@ -5,7 +5,7 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
-from factories import cycle_result, evaluator_over, measurement, round_result
+from factories import cycle_result, evaluator_over, measurement, round_result, sheet
 
 from promptpotter.application.bench.line import LineSpan
 from promptpotter.application.inner.spawn import Again, inner_end
@@ -125,7 +125,7 @@ def test_an_inner_cell_scores_its_held_out_curve_and_excludes_what_it_cannot_rea
     # asked once more, then the cell's to score, never graded on its first ask as the prompt's.
     holed = [measurement(arm, None, error=f"arm {arm}: no evidence", error_category="UNSCOREABLE") for arm in (0, 1)]
     backend = measurement(2, None, error="504: no reply in 164s", error_category="SERVER")
-    hole = panel_gate_tripped([*holed, backend], None, "strict")
+    hole = panel_gate_tripped([sheet([*holed, backend])], None, "strict")
     assert hole is not None and hole.reason is StopReason.BACKEND_HOLE, (
         "a backend's hole lost the stop it is re-asked on"
     )

@@ -220,7 +220,8 @@ class OptimizationConfig(StrictModel):
     panel_gate: Annotated[GateMode, Knob(Estimand.GATE)] = Field(
         description=(
             "Halt at the end of a round whose electable candidates carry HOLES — cells the loop attempted and got no "
-            "measurement back from, or a spend or token ceiling left unbought — instead of electing a winner from a "
+            "measurement back from, or no grade a role or the election reads (its grader's ask failed, its reply held "
+            "no grade, a term is absent), or a spend or token ceiling left unbought — instead of electing a winner from a "
             "comparison whose arms ran different cell sets. ``strict`` (default) halts on any hole; ``off`` disarms, "
             "and a selector that can elect on a cut panel then does. The halt is resumable and the round is not "
             "persisted, so a ``start-run`` re-runs it once the bound that cut the cells has room: the cached "

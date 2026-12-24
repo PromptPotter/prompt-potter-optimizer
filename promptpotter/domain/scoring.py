@@ -448,6 +448,8 @@ class EvaluatorFacts(FrozenModel):
     graded_parts: GradedParts
     # Each name its campaign's cells bind to a closed value set (`CellBinding.value_set`), which a knob's text reads too.
     value_sets: dict[str, frozenset[float]]
+    # The part the run's optimizer elects on, where no role names it.
+    elected: str | None = None
 
     def part(self, role: RoleWord) -> str:
         return self.graded_parts.part(role)
@@ -479,6 +481,8 @@ class Grade:
     readings: Mapping[str, Mapping[str, object]] = field(default_factory=dict)
     # Each part absent for want of a grader's reply, its own or one it reads, by that request's key: never filed (`wire`).
     awaits: Mapping[str, str] = field(default_factory=dict)
+    # Each part absent because a grader's reply, its own or one it reads, held no grade: never filed.
+    ungraded: frozenset[str] = frozenset()
 
     @classmethod
     def from_wire(cls, row: Mapping[str, object]) -> Grade:
@@ -547,15 +551,6 @@ class GradedCell:
                 "so ask `scored` before reading one"
             )
         return float(held)
-
-    def ask_failed(self, part: str) -> str | None:
-        """Why *part* awaits a grader's reply, in its provider's words: its ask failed, and a later walk asks again."""
-        return self.grade.unscored[part] if part in self.grade.awaits else None
-
-    def hole(self, part: str) -> bool:
-        """A cell a later walk can fill: one errored for no fault of its configuration, or holding no *part* because
-        its ask failed."""
-        return self.facts.hole or part in self.grade.awaits
 
     @property
     def key(self) -> str:
@@ -646,6 +641,21 @@ class CellSheet:
     def scored(self, cell: GradedCell) -> bool:
         """Whether *cell* holds the `fitness` role's part."""
         return cell.scored(self.part("fitness"))
+
+    def lacks(self, cell: GradedCell) -> str | None:
+        """The part a decision reads, a role's or the elected one, that *cell*, measured, holds only a reason for."""
+        read = (*map(self.part, get_args(RoleWord)), self.evaluator.elected)
+        return None if cell.facts.errored else next((part for part in read if part in cell.grade.unscored), None)
+
+    def hole(self, cell: GradedCell) -> bool:
+        """No decision may stand on *cell*: errored for no fault of its configuration, or lacking a grade one reads."""
+        return cell.facts.hole or self.lacks(cell) is not None
+
+    def fault(self, cell: GradedCell) -> str | None:
+        """Why *cell* holds no measurement or no grade, in its own words."""
+        if cell.facts.errored:
+            return cell.facts.error or ""
+        return None if (part := self.lacks(cell)) is None else cell.grade.unscored[part]
 
     @property
     def reads_right(self) -> bool:

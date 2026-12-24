@@ -267,9 +267,8 @@ class AbortOwner(StrEnum):
 
 def abort_owner(rounds: Sequence[Round]) -> AbortOwner:
     """UPSTREAM where a round its line spent filed a cell the configuration does not answer for
-    (`GradedCell.hole`): a fault no framing refinement fixes, whatever the abort said."""
-    sheets = [sheet for rnd in rounds for sheet in rnd.held_rows.cells.values()]
-    faulted = any(cell.hole(sheet.part("fitness")) for sheet in sheets for cell in sheet)
+    (`CellSheet.hole`): a fault no framing refinement fixes, whatever the abort said."""
+    faulted = any(sheet.hole(cell) for rnd in rounds for sheet in rnd.held_rows.cells.values() for cell in sheet)
     return AbortOwner.UPSTREAM if faulted else AbortOwner.PROMPT
 
 
