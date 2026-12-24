@@ -13,8 +13,7 @@ blind to every outcome:
 **Under `pobb.row_choice: random` there is no online per-sample re-fit** — every walk reads the draw
 in its own order (§ The round order); potter's default, `informative`, reorders it by information,
 and capo-pobb pins `random`, since capo's selector reads the draw in block order.
-Which *candidate* wins is [`candidate-elimination.md`](candidate-elimination.md)'s; both read θ, so
-they never disagree about what "better" means.
+Which *candidate* wins is [`candidate-elimination.md`](candidate-elimination.md)'s.
 
 **Holm corrects across PAIRS and cannot correct across METRICS.** Any surface reporting a pairwise
 comparison must say so: trying several metrics and keeping the tightest is a comparison no column
@@ -48,7 +47,7 @@ scale moves under the round it judges. Each δ enters at its SE, its slope scale
 
 `δ_s` selects samples and ranks hardness; `θ_c` is the race's instrument (PoBB's cut) and the level
 L4 reads (`LevelSeries`). **No θ rides the round's statement**: the round is won on paired verdicts
-over the parent on shared cells, which differencing on one cell set makes subset-safe.
+over the adopted on shared cells, which differencing on one cell set makes subset-safe.
 
 **Responses are graded, not Bernoulli.** `Observation.response` is the cell's composite part
 read on its derived range, so it lies in [0,1] (`intelligence/rasch.py::responses_of`), never the per-sample fitness; the

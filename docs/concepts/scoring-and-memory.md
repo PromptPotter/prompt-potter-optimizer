@@ -128,14 +128,13 @@ current evaluator and re-runs each recorded decision — match → the round sta
 divergence point, then a fork ([`../operations/persistence-and-state.md`](../operations/persistence-and-state.md)
 § Recovery: resume, rewind, fork). Full LLM outputs are archival, never read by replay.
 
-## Composite — recorded, not gating
+## Composite — what the race reads, not what elects
 
-Round-winner selection compares candidates on difficulty-adjusted ability — θ on the tenant's δ ruler, less
-the parent line's rows, so candidates scored on different adaptive subsets stay comparable
-([`../methods/verdict-resolution.md`](../methods/verdict-resolution.md) § The model — Rasch θ/δ). **θ is fit
-on the composite, not on fitness**: each cell carries what it was WORTH (`objective`) beside whether it was
-RIGHT (`fitness`), so a campaign that prices latency or cost elects on that price; a cost penalty folded into
-`fitness` would render a correct-but-slow answer a MISS and send L1 to repair reasoning that was right.
+**θ is fit on the composite, not on fitness**
+([`../methods/verdict-resolution.md`](../methods/verdict-resolution.md) § The model): each cell carries what it was
+WORTH (`objective`) beside whether it was RIGHT (`fitness`), so a campaign that prices latency or cost races on
+that price, and elects on it only where its selector's `elects_on` names the composite (potter ships `fitness`). A
+cost penalty folded into `fitness` would render a correct-but-slow answer a MISS and send L1 to repair reasoning that was right.
 Declare one as the part `campaign.graded_parts.composite` names in `{dataset}/dataset.yaml::campaign.evaluator`; where
 it names the fitness part, the two are one number.
 

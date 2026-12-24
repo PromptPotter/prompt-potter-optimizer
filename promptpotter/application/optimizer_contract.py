@@ -969,7 +969,7 @@ class Selector(NodeMember, Protocol):
         return False
 
     def admission(self, _selected: SelectedOptimizer) -> float | None:
-        """The ``P(θ_arm > θ_parent)`` ``select`` promotes at, which a race's leader lock-in stops at; ``None`` locks none in."""
+        """The confidence its crown reads a separation at, which a race's leader lock-in stops at; ``None`` locks none in."""
         return None
 
     def covered(self, _selected: SelectedOptimizer, cells: CellSheet, _adopted: Collection[str]) -> int:
