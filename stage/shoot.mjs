@@ -2,7 +2,7 @@
 //
 //   node shoot.mjs --base http://127.0.0.1:8021 --out pictures [--empty URL] [--dark] [--only answer live ...] [--repo DIR]
 //
-// takes every moment of MOMENTS below, in today's app. From a script of your own:
+// takes every moment of `moments` below, and `live` with its two films, in today's app. From a script of your own:
 //
 //   import { studio } from "./shoot.mjs";
 //   const { scenes, live, shot, film, close } = await studio({ base: "http://127.0.0.1:8021", out: "pictures" });
@@ -126,7 +126,8 @@ export async function studio({ base, out, repo, dark: allDark = false }) {
   console.log(`shoot: ${library}`);
   console.log(`shoot: ${program}${films ? "" : ", and no ffmpeg: a film is its stills alone"}`);
   const { chromium } = createRequire(import.meta.url)(library);
-  const engine = await chromium.launch({ executablePath: program });
+  // A sandboxed frame in a process of its own is laid out at half its width where a phone is emulated.
+  const engine = await chromium.launch({ executablePath: program, args: ["--disable-features=IsolateSandboxedIframes"] });
   mkdirSync(out, { recursive: true });
   const errors = join(out, "errors.log");
   writeFileSync(errors, "");
@@ -135,7 +136,7 @@ export async function studio({ base, out, repo, dark: allDark = false }) {
   /** A fresh visitor's page at *size*, on *where*, once it has read what it shows. */
   async function opened(where, label, size, { dark = allDark, act, ...more } = {}) {
     const context = await engine.newContext({ ...SIZES[size], colorScheme: dark ? "dark" : "light", ...more });
-    await context.addInitScript((theme) => localStorage.setItem("promptpotter.theme", theme), dark ? "dark" : "light");
+    await context.addInitScript((theme) => window === top && localStorage.setItem("promptpotter.theme", theme), dark ? "dark" : "light");
     const page = await context.newPage();
     const note = (kind, text) => {
       faults += 1;
@@ -149,7 +150,13 @@ export async function studio({ base, out, repo, dark: allDark = false }) {
     await settle();
     if (await agree(page)) await settle();
     if (act) {
-      await act(page);
+      try {
+        await act(page);
+      } catch (error) {
+        await page.screenshot({ path: `${named(label, size, dark)}-failed.png` });
+        await context.close();
+        throw error;
+      }
       await settle();
     }
     return { context, page };
@@ -172,7 +179,7 @@ export async function studio({ base, out, repo, dark: allDark = false }) {
           await context.close();
         }),
       );
-      console.log(`shoot: ${name}`);
+      console.log(`shoot: ${name}${(how.dark ?? allDark) ? " (dark)" : ""}`);
     },
     /** *seconds* of *where* at one size: `<out>/<name>-390.webm`, and eight stills of it, `<name>-390-1.png` to `-8.png`. */
     async film(where, name, seconds = 25, { size = "390", ...how } = {}) {
@@ -218,6 +225,8 @@ function settling(page) {
     const resting = (now) => open.size === 0 && now - moved >= 400;
     const busy = (now) => now - began >= 6000 && [...open.values()].every((since) => now - since < 1000);
     while (!resting(Date.now()) && !busy(Date.now()) && Date.now() - began < 30000) await page.waitForTimeout(50);
+    // What has landed may still open the next read: a pane says `aria-busy` while one flies.
+    await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'), null, { polling: 50, timeout: 8000 }).catch(() => {});
     await page.evaluate(() => document.fonts.ready);
   };
 }
@@ -232,10 +241,94 @@ async function agree(page) {
   return true;
 }
 
-// ---- the example: today's app
+// ---- the moments, in today's app
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+
+/** Every moment by name: one or more pictures `[where, name, how]` (`studio().shot`'s arguments). *scenes* are the served
+ *  stage's, *listed* its campaigns by label, *out* the pictures' folder, *empty* the address of a stage laid with nothing, where one is served. */
+function moments({ scenes, listed, empty, out }) {
+  const { finished, fork, compare, halted, self } = scenes;
+  const press = (page, name) => page.getByRole("button", { name, exact: true }).first().click();
+  const pins = ["capo", "gepa"].filter((label) => label in listed).map((label) => `;pin=${encodeURIComponent(listed[label])}`);
+  const dropped = async (page) => {
+    await page.locator("input[type=file]").first().setInputFiles(join(HERE, "support-mails.csv"));
+    await press(page, "Propose it from the rows");
+    await page.getByText("What should happen with").first().waitFor({ timeout: 20000 });
+  };
+  const steered = async (page) => {
+    await press(page, "Steer & fork");
+    const problem = page.getByRole("dialog").locator("details").filter({ has: page.getByLabel("Problem", { exact: true }) }).last();
+    await problem.locator("summary").first().click();
+    await problem.locator("textarea").fill("A ticket about money back is billing, even where it names a parcel.");
+    await problem.scrollIntoViewIfNeeded();
+  };
+  return {
+    start: empty && [[new URL("/", empty).href, "start"]],
+    ask: empty && [
+      [new URL("/#/new", empty).href, "ask", {
+        // Both ends of the one check-in: each more a page opens stays in the list.
+        act: async (page) => {
+          await dropped(page);
+          await page.getByRole("button", { name: "Start campaign" }).scrollIntoViewIfNeeded();
+          await page.screenshot({ path: join(out, `ask-price-${page.viewportSize().width}.png`) });
+          await page.getByText("What should happen with").first().scrollIntoViewIfNeeded();
+        },
+      }],
+    ],
+    answer: [[`#/${finished}/chat`, "answer", { both: true }], [`#/${finished}/leader`, "answer-leader"]],
+    why: [
+      [`#/${finished}/leader`, "why", { act: (page) => page.getByText("keys the same").first().click() }],
+      [`#/${finished}/leader`, "why-rows", { act: (page) => page.getByText("now right").first().click() }],
+      [`#/${finished}/candidates`, "why-race"],
+    ],
+    // The view named last is the one a phone shows.
+    nodes: [
+      [`#/${finished}/optimizer/node=optimizer.l1_generate`, "nodes", { both: true }],
+      [`#/${finished}/optimizer`, "nodes-loop"],
+      [`#/${finished}/node=target.llm_only`, "nodes-pipeline"],
+    ],
+    rows: [
+      [`#/${finished}/samples`, "rows", { act: (page) => page.getByRole("button", { name: /#1 s\d+/ }).first().click() }],
+      [`#/${finished}/heatmap`, "rows-matrix"],
+    ],
+    steer: [
+      [`#/${finished}/leader`, "steer", { act: steered }],
+      [`#/${finished}/leader`, "steer-start", {
+        act: async (page) => {
+          await steered(page);
+          await page.getByRole("dialog").getByRole("button").last().scrollIntoViewIfNeeded();
+        },
+      }],
+      [`#/${fork}/leader`, "steer-after"],
+    ],
+    money: [[`#/${finished}/spend`, "money"]],
+    compare: [
+      [`#/${compare}/leader${pins.join("")}`, "compare", {
+        act: (page) => page.getByRole("table").last().evaluate((table) => table.scrollIntoView({ block: "center" })),
+      }],
+    ],
+    self: self && [[`#/${self}/chat`, "self"], [`#/${self}/candidates`, "self-race"], [`#/${self}/samples`, "self-inner"]],
+    trouble: [[`#/${halted}/chat`, "trouble"]],
+    // A phone has a page for the list; a wide screen keeps it at the side.
+    list: [[`#/${finished}/campaigns`, "list", { sizes: ["390"] }], [`#/${finished}/chat`, "list", { sizes: ["1440"] }]],
+    account: [[`#/${finished}/account=keys`, "account"], [`#/${finished}/account=usage`, "account-usage"]],
+    box: [[`/stage/box?address=${encodeURIComponent(finished)}`, "box", {
+      act: (page) => page.frameLocator("iframe").getByText("held out").first().waitFor({ timeout: 20000 }),
+    }]],
+  };
+}
+
+/** A run in flight, once it races candidates of its second round, then 25 seconds of it at each size. */
+async function inFlight({ live, shot, film }) {
+  const where = `#/${await live()}/chat`;
+  const racing = { act: (page) => page.getByText(/C2\.\d · scoring/).first().waitFor({ timeout: 150000 }) };
+  await Promise.all([shot(where, "live", racing), shot(where, "live", { ...racing, dark: true })]);
+  await Promise.all(Object.keys(SIZES).map((size) => film(where, "live", 25, { size })));
+}
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { values: asked } = parseArgs({
+  const { values: asked, positionals } = parseArgs({
     options: {
       base: { type: "string", default: "http://127.0.0.1:8021" },
       empty: { type: "string" },
@@ -246,9 +339,32 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     },
     allowPositionals: true,
   });
+  const only = [...asked.only, ...positionals];
   const { scenes, live, shot, film, close } = await studio(asked);
-  await shot(`#/${scenes.finished}/chat`, "answer");
-  await shot(`#/${scenes.finished}/leader`, "leader");
-  await film(`#/${scenes.live ?? (await live())}/chat`, "live", 25, { size: "390" });
+  const { entries } = await (await fetch(new URL("/api/v1/hierarchy?depth=0", asked.base))).json();
+  const listed = Object.fromEntries(entries.map((entry) => [entry.label, entry.address]));
+  const all = moments({ scenes, listed, empty: asked.empty, out: asked.out });
+  const wanted = (name) => only.length === 0 || only.includes(name);
+  const missing = Object.keys(all).filter((name) => wanted(name) && !all[name]);
+  if (missing.length) console.log(`shoot: not on this stage: ${missing.join(", ")}`);
+  const failed = [];
+  const tried = (name, taking) => taking.catch((error) => failed.push(`${name}: ${error.message.split("\n")[0]}`));
+  const queue = Object.entries(all).filter(([name, pictures]) => wanted(name) && pictures).flatMap(([, pictures]) => pictures)
+    .flatMap(([where, name, { both, ...how } = {}]) => [
+      () => tried(name, shot(where, name, how)),
+      ...(both ? [() => tried(`${name}-dark`, shot(where, name, { ...how, dark: true }))] : []),
+    ]);
+  // Three pictures at a time, each at both sizes: a machine of four cores keeps up.
+  const taking = async () => {
+    for (let next = queue.shift(); next; next = queue.shift()) await next();
+  };
+  // The first page goes alone: the next one leaves a check-in behind.
+  if (all.start && wanted("start")) await queue.shift()();
+  await Promise.all([taking(), taking(), taking()]);
+  if (wanted("live")) await tried("live", inFlight({ live, shot, film }));
   await close();
+  if (failed.length) {
+    console.error(`shoot: not taken:\n  ${failed.join("\n  ")}`);
+    process.exitCode = 1;
+  }
 }

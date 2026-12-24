@@ -98,11 +98,14 @@ from offline_world import (
     shown_text,
 )
 from offline_world import held as hold_in
-from starlette.responses import JSONResponse
+from starlette.requests import Request
+from starlette.responses import FileResponse, JSONResponse, Response
 
+from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.commands.launching import fork_cycle, job_act
 from promptpotter.application.embedded_run import run_roots
+from promptpotter.application.host_surface import HostSession
 from promptpotter.application.jobs import spawning
 from promptpotter.application.maintenance import landing
 from promptpotter.application.optimizer_manifest import bench_choice, optimizer_names, select_optimizer
@@ -123,6 +126,7 @@ from promptpotter.domain.command_payloads import (
 from promptpotter.domain.draft_edit import CampaignLayer, OptimizationOverrides
 from promptpotter.domain.opt_search_point import NodePrompt
 from promptpotter.domain.records.lineage import CycleStart
+from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure import backend as engine_backend
 from promptpotter.infrastructure import heartbeat
@@ -130,6 +134,8 @@ from promptpotter.infrastructure.llm.telemetry import current_round
 from promptpotter.infrastructure.store.io import make_workspace, write_yaml
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, build_stores
+from promptpotter.presentation.mcp.server import _page_answer
+from promptpotter.shared.errors import PotterError
 from promptpotter.shared.identity import default_identity
 
 # ---------------------------------------------------------------- the tickets
@@ -510,7 +516,9 @@ class Model(ByCallIdentity):
             if stop := reply.get("terminate_proposal"):
                 stop["reason"] = "Most rows came back refused, so this round proves nothing. Check the backend, then go on."
             return said
-        if layer == "l1_critique":
+        if "findings" in said and (columns := re.search(r'"uploaded_columns": (\[.*?\])', prompt, re.DOTALL)):
+            self._check_in(said, json.loads(columns[1]))
+        elif layer == "l1_critique":
             self._critique(said, prompt)
         elif layer == "l2_context":
             said["rationale"] = "Two rounds in a row brought no better prompt. The next one looks at other rows and other fields."
@@ -522,6 +530,26 @@ class Model(ByCallIdentity):
             said["note"] = "The instruction is full; use the other fields."
             said["rationale"] = "More rules in one field no longer help."
         return said
+
+    def _check_in(self, said: dict[str, Any], columns: list[str]) -> None:
+        """What a dropped file says of itself: its columns for sure, its task as a proposal the person still confirms."""
+        truth = next((c for c in columns if re.search(r"queue|label|target|answer|category", c, re.IGNORECASE)), columns[-1])
+        query = next((c for c in columns if c != truth), truth)
+        task = f"Read the {query} and name the {truth} it belongs to. Answer with the {truth} alone."
+        said |= {k: v for k, v in ORIGIN["llm_only"].items() if k in said and v}
+        said |= {
+            "assessment": f"Each row holds one {query} and the {truth} it belongs to.",
+            "findings": [
+                {"field": "column.query", "proposed_value": query, "confidence": "high", "evidence": f"“{query}” holds the free text of each row."},
+                {"field": "column.ground_truth", "proposed_value": truth, "confidence": "high", "evidence": f"“{truth}” repeats a few short names."},
+                {"field": "task_description", "proposed_value": task, "confidence": "low", "evidence": "The first rows, read by hand."},
+            ],
+            "next_action": {
+                "kind": "ask",
+                "questions": [{"field": "task_description", "prompt": f"What should happen with a {query} that fits two of them?", "options": []}],
+            },
+            "recap": "",
+        }
 
     def _critique(self, said: dict[str, Any], prompt: str) -> None:
         """The marked rows the prompt's own rules leave wrong, by the mistake they share."""
@@ -926,20 +954,35 @@ TOWNS = ("Lyon", "Porto", "Ghent", "Turin", "Graz", "Bergen", "Leiden", "Lund", 
 
 
 class Stage:
-    """The app, and beside it two doors of the stage: `GET /stage` names the scenes, `POST /stage/live` starts a run."""
+    """The app, and beside it three doors of the stage: `GET /stage` names the scenes, `POST /stage/live` starts a run,
+    `/stage/box` is a chat that draws the app's box (`box.html`)."""
 
     def __init__(self, port: int, home: Path) -> None:
         self.base, self.home = f"http://127.0.0.1:{port}", home
         self.live: list[str] = []
+        self.host = HostSession(Caller(build_stores(default_identity(), root=Root.from_env())))
 
     async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
         # `/stage/` with its slash is a page of the app's own.
-        if scope["type"] != "http" or scope["path"] not in ("/stage", "/stage/live"):
+        if scope["type"] != "http" or scope["path"] not in ("/stage", "/stage/live", "/stage/box"):
             await app(scope, receive, send)
+            return
+        if scope["path"] == "/stage/box":
+            sent = Request(scope, receive)
+            box = await self.boxed(**await sent.json()) if sent.method == "POST" else FileResponse(HERE.with_name("box.html"))
+            await box(scope, receive, send)
             return
         if scope["path"] == "/stage/live" and scope["method"] == "POST":
             await self.start()
         await JSONResponse(self.book())(scope, receive, send)
+
+    async def boxed(self, name: str, arguments: dict[str, Any]) -> Response:
+        """What the MCP door answers the box a chat draws, asked here with no host to sign in."""
+        try:
+            said, refused = (await _page_answer(self.host, name, arguments)).content[0].text, False
+        except PotterError as exc:
+            said, refused = Refusal.of(exc).model_dump_json(), True
+        return JSONResponse({"content": [{"type": "text", "text": said}], "isError": refused})
 
     def book(self) -> dict[str, str]:
         return {"base": self.base} | laid_scenes(self.home) | ({"live": self.live[-1]} if self.live else {})
@@ -958,7 +1001,7 @@ class Stage:
         town = TOWNS[nth % len(TOWNS)] + ("" if nth < len(TOWNS) else f" {nth}")
         start = {node: {"fields": fields | {"persona": f"{fields['persona']} The desk is in {town}."}} for node, fields in ORIGIN.items()}
         root = {"label": f"desk-{town.lower().replace(' ', '-')}", "patch": {"origin_prompts": start}}
-        said = await self.command("mint-campaign", dataset_name=TICKETS, roots=[root], budget={"rounds": 5})
+        said = await self.command("mint-campaign", dataset_name=TICKETS, roots=[root], into=root["label"], budget={"rounds": 5})
         # Its own process mints it: followed until it names its cycle, as the page follows a Start.
         while (hop := said["launches"][0]["hop"]) is None:
             await asyncio.sleep(0.5)
