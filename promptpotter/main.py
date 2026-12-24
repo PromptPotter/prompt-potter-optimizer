@@ -44,7 +44,7 @@ from promptpotter.infrastructure.identity.grants import IdentityPaths
 from promptpotter.infrastructure.producer_lock import this_producer
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import build_stores
-from promptpotter.presentation.api.deps import mounted_caller, open_caller, resolve_identity, served_root
+from promptpotter.presentation.api.deps import asks_read, mounted_caller, open_caller, resolve_identity, served_root
 from promptpotter.presentation.api.middleware.headers import ResponseHeadersMiddleware
 from promptpotter.presentation.api.middleware.oidc import install_oidc_middleware
 from promptpotter.presentation.api.middleware.visits import OutsideVisitsMiddleware
@@ -150,8 +150,9 @@ async def scalar_docs() -> Response:
 
 
 def _bank_refusal(request: Request, subject: str, status: int) -> None:
-    """An attempt (a write, or anything that broke) by a signed-in person lands on their trail."""
-    if request.method in ("GET", "HEAD", "OPTIONS") and status < 500:
+    """An attempt by a signed-in person lands on their trail: a write, or what broke outside a read. A read files
+    nothing, however it ends: its line would move the account's feed, whose frame has the page ask it again."""
+    if asks_read(request) or (request.method in ("GET", "HEAD", "OPTIONS") and status < 500):
         return
     try:
         identity = resolve_identity(request)
