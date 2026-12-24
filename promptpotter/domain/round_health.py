@@ -5,6 +5,7 @@ from pydantic import Field
 from promptpotter.domain.paired_reading import Estimate
 from promptpotter.domain.said import Tone
 from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.shared.statistics import bounded_mean_interval
 from promptpotter.shared.worded import Worded
 
 HealthGrade = Literal["healthy", "degraded", "critical", "unmeasured"]
@@ -128,10 +129,13 @@ class OriginReading(FrozenModel):
 
     @property
     def out_of_form(self) -> bool:
-        """Most of its misses are replies out of form, a larger share than of its hits: the form parts
-        misses from hits, a format failure, never a skill one. Hits read out of form alike blame no form."""
+        """Most of its misses are replies out of form, read with the share's error, and a larger share than of its
+        hits: the form parts misses from hits, a format failure, never a skill one. Hits read out of form alike blame
+        no form."""
+        formed = self.misses - self.misses_out_of_form
+        share = bounded_mean_interval([1.0] * self.misses_out_of_form + [0.0] * formed, binary=True)
         parts = self.hits == 0 or self.misses_out_of_form * self.hits > self.hits_out_of_form * self.misses
-        return 2 * self.misses_out_of_form > self.misses and parts
+        return share is not None and share[0] > 0.5 and parts
 
     @property
     def halts(self) -> bool:
