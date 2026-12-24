@@ -121,15 +121,15 @@ def _spend_figure(key: FigureKey, label: str, spent: UserSpend) -> Figure:
     )
 
 
-def _lift_row(key: FigureKey, pair: PairedReading, over: str) -> Figure:
+def _lift_row(pair: PairedReading, over: str) -> Figure:
     label = f"Lift {lift_versus(over, pair.cell_set)}"
     if pair.state is not ReadingState.READ:
         info = READING_STATE_INFO[pair.state]
-        return _figure(key, label, info.label, info.sentence)
+        return _figure("lift", label, info.label, info.sentence)
     lift = pair.headline
     unit = lift.measurand.unit
     return _figure(
-        key,
+        "lift",
         label,
         lift.estimate.text,
         f"{1 - pair.spec.alpha:.0%} band · {over} {level_text(lift.rate_a, unit)} → {level_text(lift.rate_b, unit)}",
@@ -170,9 +170,9 @@ def _cycle_figures(
     rows.append(_rounds_row(facts.rounds_closed, cap))
     if (standing := facts.standing) is None:
         unread = UnreadPair(state=ReadingState.PENDING)
-        return [*rows, _lift_row("lift", unread, "origin")]
+        return [*rows, _lift_row(unread, "origin")]
     rows.append(_figure("selection", "Leader", standing.selection_name))
-    rows.append(_lift_row("lift", standing.vs_origin, "origin"))
+    rows.append(_lift_row(standing.vs_origin, "origin"))
     if lives is not None:
         rows.append(_figure("lives", "Lives", lives.bar, lives.label))
     return rows
@@ -215,7 +215,7 @@ def candidate_figures(reading: ArmReading) -> list[Figure]:
     if reading.criterion_reads:
         rows.append(_figure("criterion_reads", "Criterion reads", reading.criterion_reads))
     if reading.vs_reference is not None:
-        rows.append(_lift_row("lift", reading.vs_reference, "adopted"))
+        rows.append(_lift_row(reading.vs_reference, "adopted"))
     return rows
 
 

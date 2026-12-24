@@ -43,9 +43,9 @@ class Press(NamedTuple):
     administered: bool = False
 
 
-def anyone(verb: str, *, no_browser: str = "") -> Press:
-    """The terminal by *verb* and a host's tool call, and the browser unless *no_browser* says why not."""
-    return Press(verb, host=True, no_browser=no_browser)
+def anyone(verb: str) -> Press:
+    """The terminal by *verb*, a host's tool call and the browser."""
+    return Press(verb, host=True)
 
 
 def person(verb: str) -> Press:

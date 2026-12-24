@@ -1220,9 +1220,9 @@ class PipelineSchema(FrozenModel):
             return [rung for rung in offered if rung in set(declared)]
         return list(offered)
 
-    def effort_floor(self, node: PipelineNode, *, model: str | None) -> str | None:
+    def effort_floor(self, node: PipelineNode) -> str | None:
         """``None`` on an unknown model with no declared ladder: the field is then omitted."""
-        offered = self.param_options(node, "reasoning_effort", model=model) or ()
+        offered = self.param_options(node, "reasoning_effort") or ()
         return next((rung for rung in _EFFORT_LADDER_ORDER if rung in offered), None)
 
     def pinned(self, node: PipelineNode, param: str) -> bool:

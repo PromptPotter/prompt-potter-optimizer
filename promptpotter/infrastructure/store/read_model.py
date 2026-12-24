@@ -196,16 +196,14 @@ def _refusal(ledger: Path, offset: int, reason: str, kind: FileKind = FileKind.L
     return FileUnreadableError(kind, path=str(ledger), reason=f"line {offset}: {reason}")
 
 
-def ledger_record[R](
-    validate: Callable[[bytes], R], raw: bytes, *, ledger: Path, offset: int, kind: FileKind = FileKind.LEDGER
-) -> R | None:
-    """Every line-file reader's one policy: a line it cannot take refuses the read, as its *kind*."""
+def ledger_record[R](validate: Callable[[bytes], R], raw: bytes, *, ledger: Path, offset: int) -> R | None:
+    """Every ledger reader's one policy: a line it cannot take refuses the read."""
     if not raw.strip():
         return None
     try:
         return validate(raw)
     except ValueError as exc:
-        raise _refusal(ledger, offset, _reason(exc), kind) from exc
+        raise _refusal(ledger, offset, _reason(exc)) from exc
 
 
 def feed_fold[T](fold: _Feeds[T], record: T, *, ledger: Path, offset: int, kind: FileKind = FileKind.LEDGER) -> None:

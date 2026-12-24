@@ -44,11 +44,11 @@ def resolved_key(family: object, version: object) -> str | None:
 
 
 def moved_leaves(
-    recorded: Mapping[str, Mapping[str, object]], running: Mapping[str, Mapping[str, object]], *, joint: str = "."
+    recorded: Mapping[str, Mapping[str, object]], running: Mapping[str, Mapping[str, object]]
 ) -> list[str]:
-    """``outer{joint}inner`` of every leaf *running* moved, added or dropped against *recorded*."""
+    """``outer.inner`` of every leaf *running* moved, added or dropped against *recorded*."""
     return sorted(
-        f"{outer}{joint}{inner}"
+        f"{outer}.{inner}"
         for outer in {*recorded, *running}
         for inner in {*recorded.get(outer, {}), *running.get(outer, {})}
         if recorded.get(outer, {}).get(inner) != running.get(outer, {}).get(inner)

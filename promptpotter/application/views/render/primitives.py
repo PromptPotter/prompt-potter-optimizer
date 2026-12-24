@@ -221,14 +221,12 @@ _W = BOX_WIDTH
 _NW = NODE_FRAME_WIDTH
 
 
-def _h_rule_labeled(
-    lc: str, rc: str, label: str = "", label_right: str = "", *, width: int = _W, fill: str = "─"
-) -> str:
+def _h_rule_labeled(lc: str, rc: str, label: str, label_right: str = "", *, width: int) -> str:
     inner = width - 4
     left = f" {label} " if label else ""
     right = f" {label_right} " if label_right else ""
     pad = inner - _visible_len(left) - _visible_len(right)
-    return f"{lc}{fill}{left}{fill * max(pad, 1)}{right}{fill}{rc}"
+    return f"{lc}─{left}{'─' * max(pad, 1)}{right}─{rc}"
 
 
 def _h_rule(lc: str, rc: str, *, width: int = _W, fill: str = "─") -> str:
@@ -270,12 +268,12 @@ def _table(columns: Sequence[tuple[str, str]], rows: Iterable[Sequence[object]])
     return [line([head for head, _ in columns]), *map(line, rows)]
 
 
-def _node_top(label: str, label_right: str = "", width: int = _NW) -> str:
-    return _h_rule_labeled("├", "┤", label, label_right, width=width)
+def _node_top(label: str, label_right: str = "") -> str:
+    return _h_rule_labeled("├", "┤", label, label_right, width=_NW)
 
 
-def _node_bottom(width: int = _NW) -> str:
-    return _h_rule("├", "┤", width=width)
+def _node_bottom() -> str:
+    return _h_rule("├", "┤", width=_NW)
 
 
 def _node_line(text: str) -> str:
@@ -300,11 +298,11 @@ def _dbox_block(title: str, *lines: str) -> str:
     return "\n".join(parts)
 
 
-def _round_rule(label: str, label_right: str = "", width: int = _NW) -> str:
-    rule = "━" * width
+def _round_rule(label: str, label_right: str = "") -> str:
+    rule = "━" * _NW
     inner = f"  {label}"
     if label_right:
-        pad = width - len(inner) - len(label_right) - 2
+        pad = _NW - len(inner) - len(label_right) - 2
         inner = f"{inner}{' ' * max(pad, 2)}{label_right}"
     return f"{rule}\n{inner}\n{rule}"
 
