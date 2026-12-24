@@ -360,7 +360,7 @@ class PairedElection(optimizer_contract.Selector):
         return selected.knobs_of(self.name, ElectionKnobs).admission
 
     def covered(self, _selected: SelectedOptimizer, cells: CellSheet, adopted: Collection[str]) -> int:
-        """The cells the adopted answered too: all its pairing can read (`election.py::covered`)."""
+        """The cells the adopted answered too: all its pairing can read."""
         return sum(1 for cell in cells if cells.scored(cell) and cell.key in adopted)
 
     def select(self, ctx: NodeContext, measured: MeasuredRound) -> Selection:
