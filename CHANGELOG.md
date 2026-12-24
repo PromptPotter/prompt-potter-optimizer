@@ -167,6 +167,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A request still running when its account is deleted is refused** and leaves nothing behind.
 - **A queued launch starts as soon as a refused deploy ends.**
 - **A killed run is recorded as ended when it dies**, so the next run in line or in a head-to-head starts then, not at the next 15-minute check.
+- **What you type is sent, or marked as refused**: clearing a check-in field clears its value, a list of samples may have spaces, a check-in whose start was refused keeps its form, and a fork waits while one of its limits is out of bounds.
+- **A pinned run reads against yours whichever is older**: its lift over the origin no longer shows "—", and its document reads its own run's settings.
+- **A long model name wraps** inside a measured cell's step.
 
 ## [0.9.2] — 2026-12-18
 
