@@ -1,0 +1,28 @@
+# jp1: one run, one evaluator: what a page shows, what the lens promises, what a run stops on
+
+You are chain **jp1**. Read `common.md` and `wave-9.md` (`git show origin/brief/wave-5:briefs/<file>`). This stub wins over all.
+
+- **Model: Opus. BASE: `76013c8b84384d296d099cf976ac823c452c900c`** (checkpoint 14): `git checkout -B arc/jp1 76013c8b84384d296d099cf976ac823c452c900c`.
+- A last review of the pages and the terminal found these on a tree a few landings older than your base: **first see each red on your base**; one that is closed there is a line in the report. Each was shown by a script on the real functions, on kept offline runs. Rebuild the smallest
+  one, see it red, close it at its root, see it green. One finding one commit.
+- **One rule stands behind most of them:** a row, a round and a pass are graded by the evaluator of the cycle that filed them. A fork may lay another evaluator than its root; nothing may read a fork through its root's, nor join two evaluators' grades in one sheet or one series unsaid.
+
+1. **A press of "Apply from round N" on a run whose origin's held-out pass is filed can leave the account's campaign list unreadable.** The fork inherits the pass, its launch grades the origin again under the new evaluator, and `domain/cycle_state.py::CycleState._step` joins the new rows to the
+   standing sheet of the other evaluator: the fold raises on every later read, and `hierarchy_listing.py` has no catch, so no campaign lists. Root: a pass's sheet starts anew where the standing one was graded by another evaluator than the row's basis. Beside it, a campaign whose ledger does
+   not fold stands on the list's `unreadable` rows, as one with an unreadable manifest does.
+2. **A run graded by an LLM judge reads "healthy" and keeps buying rounds while the judge grades nothing** (its key refused, its route gone). `Walk.take` stops on a cell's `error_category` alone, `runner/round.py::panel_gate_on` counts holes alone, `domain/results_health.py::_grade` never reads
+   `unscored`. Root: a cell whose fitness is absent because its ask failed is a cell a re-walk can fill: a hole in the gate, and `unscored` in the health grade, so the origin's gate stops with the provider's own words. (`jk1` gave a rejected key its own stop, `key_rejected`: the same stop says it here.)
+3. **An opened cell reads "Unscored" for an answer its own row calls HIT or MISS**: the page asks the answer without the address it was read at (`webapp/lib/api/reads.ts::cellRead`), and `archive_queries.py::buying_cycle` walks the account's top-level campaigns alone, so every row of an inner run and every row
+   whose first buyer was deleted opens ungraded. Root: the `answer` read takes the address the row stands at and grades with that cycle's evaluator; `OpenedCell` prints `ungraded`'s reason where an answer is opened with no run.
+4. **The lens promises rounds its launch does not keep.** "Applying it keeps rounds 0 to N" and "Stop & apply" take their cut from `mask/divergence.py::make_scoring_verdict`, which ranks by composite then fitness whatever the run elects on; the launch asks `bench/resume.py::line_divergence`, which replays the recorded
+   decisions. So a live run is stopped for a fork that halts at once, and a run that elects by fitness is told its record parts where no decision changes. Root: one check: the lens's cut is `replay_verdict`'s over the closed rounds under the lensed evaluator, as `ab`'s is, and `masked_election` ranks a round on the
+   part its election was read on (`election.elects_on`). What only served the old verdict goes.
+5. **After a fork under another evaluator one page shows two evaluators' numbers as one series, and the cells pane a third:** `views/measurement_log.py` and `cycle_reads.py` resolve `at.campaign.root_cycle`. Root: a cycle's reads resolve the cycle they are asked for; a kept round is served with the evaluator its
+   close names (the fold's basis holds it), and the page marks the break in the series in words.
+6. **A `fitness` part that leaves 0 to 1 compiles** (`score_of(predicted, {'1': 1, …, '5': 5})`): verify passes are bought from the first round, `halt_at_fitness` ends the run with a raise or on a false bound, intervals are computed as if the scale were 0 to 1. `docs/developer/stable-api.md` promises 0 to 1. Root:
+   `scoring/formula/compiler.py::_refuse_roles` refuses a `fitness` part whose derived range leaves it, naming `clamp(…)` or a rescale. (`jf1` edits that file beside you: touch this def alone.)
+7. **The measurement log's sample line prints "always" over cells that hold a miss:** `views/measurement_log.py`'s `spread_of` reads the elected arm while the count beside it pools every candidate. Drop `spread_of`, so `hit_spread` reads the cells `n_measured` counts.
+
+- Beside you run `jf1` (evaluator and price), `jl1` (the copy before a landing), `jm1` (a job's end, a stop, a raised limit); `jh1`, `jd1`, `jk1`, `wk2` and four more are accepted and wait to be joined (`git show origin/out/<id>-report:report.md`): name every def you touch outside the ones named here.
+- **Proof:** `python scripts/gate.py --changed` a commit; at the tip `--py --web --against 76013c8b84384d296d099cf976ac823c452c900c` once. A decision moves only by point 2, on a run whose judge failed; a derived file only where a point says so: list the legs. Point 1's raise and point 3's page are seen in the served app of an
+  offline run as well (`docs/developer/offline-run.md`). **Push** `wip/jp1` after every commit, `arc/jp1`, `out/jp1-report` (under 45 lines: a line a finding with red and green; rows to file). No pull request. No migration code, no paid call. Trailer: `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`.
