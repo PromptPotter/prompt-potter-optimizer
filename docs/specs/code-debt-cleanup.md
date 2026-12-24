@@ -46,7 +46,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 3 | R10 | an optimizer is a manifest of library members | DONE (r10f, 12-17) | `Proposer` subclasses 7/4 · 0 rows (1 nit: `is NodeKind.LLM` 3 → 1) | L, T, P, B | — |
 | C 4 | R19 | an identity names what was measured | DONE (r19d, l4w1b, r19f, 12-23; wd1, 12-24) | shuffle, mtime, module digest 0 · 0 rows | T (moved by r19, r19b, r19c), L (r19c, r19e, l4w1b), P and B (every built-in re-keyed once by r19d, once by r19f, once by wd1) | — |
 | C 4 | R33 | an outer run varies declared levers | PARTLY (lv1, lv1c, lv2, 12-23) | `outer_levers` 0 · 6 rows | L (moved), T, P, B (moved) | next w97c |
-| C 4 | R35 | a root is a tree; a campaign is the roots filed under one name | PARTLY (cmp2a2, cmp2b, cmp2c, 12-23) | `git grep -lw campaign_id -- "promptpotter/*.py"` 72 files · 2 rows | L (moved) | next the `campaign_id` rename |
+| C 4 | R35 | a root is a tree; a campaign is the roots filed under one name | PARTLY (cmp2a2, cmp2b, cmp2c, 12-23; cm1, 12-24) | `git grep -lw campaign_id -- "promptpotter/*.py"` 72 files · 1 row | L (moved) | next the `campaign_id` rename |
 | C 4 | R36 | an outer cell's transcript is its optimizer's run | DONE (op1, 12-23) | `CLAIM_CAP`, `_steer` 0 · 0 rows | none | — |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | DONE (bn1, 12-24) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 0 rows | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE (pw1, ln17, 12-24) | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
@@ -442,20 +442,14 @@ counting members, two origins on one side and a search fact apart read as `diffe
 and an edit are a campaign's two writers, so a root started apart joins in place, a copy re-types nothing, one act
 starts roots of several origins, a comparison with no held-out rows names its way on, every door starts a named
 campaign, a named start is refused as unrunnable before its job, and joined roots are one sidebar row; cmp2c, 12-23:
-the head-to-head command, its payloads, plan, price read and check-in step are a start's roots, at every door) ·
-next: the rename below · probe: `git grep -lw campaign_id -- "promptpotter/*.py"` 72 files ·
+the head-to-head command, its payloads, plan, price read and check-in step are a start's roots, at every door; cm1,
+12-24: a guard member states what it compares on, a larger bench keeps the demo pool, and an answer offers only a start
+its preview takes, on the searches' own budget) · next: the rename below · probe: `git grep -lw campaign_id -- "promptpotter/*.py"` 72 files ·
 keys: L. Roots never share a directory, so joining, leaving and copying move no file and no measured row.
 
 - **`campaign_id` names a root's tree, and "campaign" names the set of roots** (cmp2a2, 12-23). Root: one rename over
   `campaign_id`, `CampaignStore`, the `campaigns/` directory and `head_to_head.py`. **Re-test:** the probe prints
   only what names a set of roots.
-- **A `needs_rows` answer can carry no command where an elected prompt quotes examples** (hcmp, 12-23): potter and
-  capo, no rows held out, joined: the answer prints its start, then "Unpriced: the prompt this starts from quotes 1
-  example row(s) this split keeps outside its demo pool, where they may be graded", and carries no act. The refusal is
-  right; the answer leaves no way on, so the leg runs potter and gepa. Its second command, "start both again", names
-  no budget, so it runs on the dataset's, and the leg's is refused as under one round's cost. Root:
-  `evidence/head_to_head.py::_rows_asks` offers only a start its preview takes. **Re-test:** `run_joined_needs_rows`
-  with capo for gepa.
 
 ## R36 · An outer cell's transcript is its solver's trace, and that solver is an optimizer
 
