@@ -28,6 +28,7 @@ import type { NodeScope } from "@/lib/address";
 export function NodeConfigEditor(props: {
   mode: ConfigMode;
   scope: NodeScope;
+  address: string | null;
   overlay: Record<string, unknown>;
   node: string | undefined;
   readOnly: boolean;
@@ -42,6 +43,7 @@ export function NodeConfigEditor(props: {
   const {
     mode,
     scope,
+    address,
     overlay,
     node,
     readOnly,
@@ -52,7 +54,7 @@ export function NodeConfigEditor(props: {
     onChange,
     keysAskedElsewhere,
   } = props;
-  const { read, config: declared, reach, isSingleNode } = useNodeSchema(scope);
+  const { read, config: declared, reach, isSingleNode } = useNodeSchema(scope, address);
   const nodeId = node ?? "";
   // Keyed on its content: an answer whose base holds the same values keeps an edit in flight.
   const base = useStableContent(useMemo(() => configRows(declared, overlay, mode, node), [declared, overlay, mode, node]));

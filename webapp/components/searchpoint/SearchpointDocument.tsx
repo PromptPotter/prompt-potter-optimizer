@@ -83,7 +83,6 @@ export function SearchpointDocument({
     round: at?.round ?? null,
     arm,
     label,
-    datasetName: null,
   });
   const [cells, setCells] = useState(false);
   if (at === null) return nothing;
@@ -120,6 +119,7 @@ export function SearchpointDocument({
               node={null}
               point={{ origin_prompts: cfg.prompts, pipeline_overlay: {} }}
               overlay={cfg.config}
+              address={at.address}
               mode="values"
               compact
             />
