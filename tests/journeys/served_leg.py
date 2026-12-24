@@ -83,6 +83,7 @@ from offline_run import (
     UNPRICED,
     WARM,
     WEB_PRICED,
+    YES_NO,
     _jsonl,
     leg_ledger,
     leg_ledger_path,
@@ -2302,11 +2303,11 @@ def no_bank_row_outside_the_fence(leg: ServedLeg) -> Iterator[str]:
     """No captured request quotes a bank row outside the dataset fence: a row is data, never an instruction,
     wherever an optimizer quotes it (a row, a failure, a critique's evidence). Read off the leg's `requests/`,
     against the bank its world served (`offline_run.py::synthetic_rows`). A grader is no optimizer, so each
-    shipped grader's requests are skipped (`offline_run.py::SHIPPED_GRADERS`)."""
+    laid grader's requests are skipped (`offline_run.py::SHIPPED_GRADERS`, `offline_run.py::YES_NO`)."""
     if not (capture := leg.workspace / "requests").is_dir():
         return
     stems = [" ".join(sample.query.split())[:40] for sample in synthetic_rows(ROWS)]
-    graders = tuple(f"{grader}_" for grader in SHIPPED_GRADERS)
+    graders = tuple(f"{grader}_" for grader in (*SHIPPED_GRADERS, *YES_NO))
     for sent in sorted(p for p in capture.iterdir() if not p.name.startswith(graders)):
         messages = json.loads(sent.read_text(encoding="utf-8"))["request"]["messages"]
         text = " ".join(" ".join(m["content"].split()) for m in messages if isinstance(m.get("content"), str))

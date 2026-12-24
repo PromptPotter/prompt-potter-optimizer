@@ -530,15 +530,15 @@ every option and end on the right one) and stands by design: a rule for either w
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
 Lane D · **PARTLY** (a cut lands at a named cell, `scripts/offline_run.py::CellAt`; an operator's worse arm and a home the
-released engine wrote are legs, by lg1, 12-24) · probe:
+released engine wrote are legs, by lg1, 12-24; a grader answers when a leg says, by lg2, 12-24) · probe:
 `git grep -cE 'append\([^)]*RunPhaseRecord\(state=Running\(\)\)|append\([^)]*StandingBudgetRecord\(|setattr\(loop, "execute_round"' -- tests/edges`
 0; 2 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files: `scripts/offline_world.py`,
 `offline_run.py`, `tests/world.py`. Its readings: [`gate-readings.md`](../operations/gate-readings.md). A state no leg
 reaches is written only where its break would lose something in silence.
 
-- **No leg runs a grader that lags, fails late or nears a cap** (rg1, 12-24): two graders near a cap; a race whose grader
-  lags; a failed ask whose reply lands after the close; a yes/no grader under GEPA and under potter. Root: the world's
-  grader answers when a leg says, as its cells do. **Re-test:** each is a leg, or is dropped by name with its reason.
+- **No leg runs a grader that fails late or nears a cap** (rg1, 12-24): two graders near a cap; a failed ask whose reply
+  lands after its pass closed. The world's grader answers when a leg says, as its cells do (lg2, 12-24). **Re-test:** each
+  is a leg, or is dropped by name with its reason.
 - **No leg lays a `max_price`** (lc1, 12-24), so a hold that stops reading the laid cap stays green. Root: the world has a
   door for every fact a hold reads. **Re-test:** with `Connector.price_capped_on` empty, `offline-run` is red.
 
