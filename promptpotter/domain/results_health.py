@@ -202,15 +202,16 @@ class _Counted(NamedTuple):
     node_failure_rates: dict[str, float]
 
 
-def _grade(counted: _Counted, permanent: bool) -> tuple[HealthGrade, HealthCause | None]:
-    """Ordered by severity, so a cause never masks one above it; every rate divides by the cells sent. Never add a
-    PRECISION clause: a Wilson width is not a failure RATE, and grades every small-n round degraded."""
-    sent = counted.samples
+def _grade(counted: _Counted, asks_failed: int, permanent: bool) -> tuple[HealthGrade, HealthCause | None]:
+    """Ordered by severity, so a cause never masks one above it; every rate divides by the cells sent. A cell whose
+    grader's ask failed (*asks_failed*) is as missing as an errored one. Never add a PRECISION clause: a Wilson width
+    is not a failure RATE, and grades every small-n round degraded."""
+    sent, missing = counted.samples, counted.hole_count + asks_failed
     if counted.structural_count / sent >= STRUCTURAL_FLAG_RATE:
         return "critical", "structural"
     if counted.no_result_count / sent >= UNSCOREABLE_RATE:
         return "critical", "unscoreable"
-    if counted.hole_count / sent >= UNSCOREABLE_RATE:
+    if missing / sent >= UNSCOREABLE_RATE:
         return "critical", "holed"
     # A starved node's per-sample failures are usually ``transient``, so structural attribution misses it.
     if evidence_starved_node(counted.node_failure_rates) is not None:
@@ -219,7 +220,7 @@ def _grade(counted: _Counted, permanent: bool) -> tuple[HealthGrade, HealthCause
         return "critical", "structural_untested"
     if counted.consecutive_degraded_rounds >= CONSECUTIVE_DEGRADED_CRITICAL:
         return "critical", "persistent"
-    if permanent and (counted.hole_count or counted.not_attempted):
+    if permanent and (missing or counted.not_attempted):
         # ANY missing cell, not a rate: this baseline is permanent. A blank reply is no missing cell: it is graded.
         return "degraded", "origin_incomplete"
     if counted.degraded_rate >= DEGRADED_RATE_FLAG:
@@ -241,7 +242,7 @@ def _origin_unmeasured_finding(health: DegradationHealth) -> str:
     )
     ungraded = (
         f" {health.unscored} of the cells that DID run carry no verdict — the scoring formula names a term their rows "
-        "do not carry, so they were measured and not graded."
+        "do not carry, or its grader answered nothing, so they were measured and not graded."
         if health.unscored
         else ""
     )
@@ -273,6 +274,11 @@ def health_finding(health: DegradationHealth, cause: HealthCause) -> str:
             return (
                 f"the pipeline produced no extractable answer on {pct}% of samples — the model's output isn't matching "
                 "what the grader reads (it ran successfully, but no parseable label came back)."
+            )
+        case "holed" if health.unscored:
+            return (
+                f"this round scored {_short_of(health)}. There is nothing here to optimize against and nothing about "
+                "the prompt to conclude."
             )
         case "holed":
             # Counts, not a percentage: the rate is over cells SENT, and a round cut short sent few.
@@ -417,7 +423,8 @@ def compute_round_health(
 ) -> tuple[DegradationHealth, OriginReading | None]:
     """A round's two readings, stamped here alone: its pipeline's health and, on the *permanent*
     origin read of a fitness that reads cells right or wrong, how the origin reads as a start."""
-    results = sheet.cells
+    results, fitness = sheet.cells, sheet.part("fitness")
+    asks_failed = sum(fitness in r.grade.awaits for r in results)
     structural = transient = no_result = holes = 0
     structural_nodes: dict[str, int] = {}
     failed_rows: dict[str, int] = {}
@@ -463,7 +470,7 @@ def compute_round_health(
         degraded_rate=(structural + transient) / classifiable if measured and classifiable else 0.0,
         # An ``unmeasured`` prior (a probe round, zero samples) is TRANSPARENT: neither clean nor a chain break.
         consecutive_degraded_rounds=1 + _trailing_degraded(prior_healths)
-        if measured and structural + transient + holes > 0
+        if measured and structural + transient + holes + asks_failed > 0
         else 0,
         prior_clean_rounds=sum(1 for h in prior_healths if h.grade == "healthy"),
         node_failure_rates={n: c / sent for n, c in failed_rows.items()} if measured else {},
@@ -473,7 +480,7 @@ def compute_round_health(
     if not measured:
         grade, cause = ("critical", "origin_unmeasured") if permanent else ("unmeasured", None)
     else:
-        grade, cause = _grade(counted, permanent)
+        grade, cause = _grade(counted, asks_failed, permanent)
     # The starved node over the structural one: it is what the grade names.
     dominant = evidence_starved_node(counted.node_failure_rates) if cause == "evidence_starved" else None
     if dominant is None and measured and structural_nodes:
@@ -483,15 +490,21 @@ def compute_round_health(
         cause=cause,
         **counted._asdict(),
         # An errored cell's grade carries no `unscored`: only a measured row can lack a verdict, its fitness's (J14).
-        unscored=sum(1 for r in results if sheet.part("fitness") in r.grade.unscored),
+        unscored=sum(1 for r in results if fitness in r.grade.unscored),
         # From the END: `Walk.take` appends the row of the cell that aborts the round before returning.
-        last_error=next((msg for r in reversed(results) if r.facts.errored and (msg := r.facts.error or "")), None),
+        last_error=next(
+            (
+                said
+                for r in reversed(results)
+                if (said := (r.facts.error if r.facts.errored else r.ask_failed(fitness)) or "")
+            ),
+            None,
+        ),
         dominant_node=dominant,
         node_warnings={step: list(by_code.values()) for step, by_code in warned.items()} if measured else {},
     )
     if not (permanent and sheet.reads_right):
         return health, None
-    fitness = sheet.part("fitness")
     scored = [r.value(fitness) for r in sheet.scoreable if r.scored(fitness)]
     graded = truth_graded(sheet)
     truth = [r.value(fitness) for r in graded]

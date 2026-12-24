@@ -133,14 +133,15 @@ def budget_stop(book: SpendBook) -> StopLoop | None:
 
 
 def panel_gate_tripped(holed_rows: Sequence[GradedCell], cut: StopLoop | None, mode: GateMode) -> StopLoop | None:
-    """A budget's cut stops in its own words; every other hole in its holed rows' category and error:
-    a holed category's own stop (``ErrorCategoryInfo.holes``), else ``PANEL_HOLE``."""
+    """A budget's cut stops in its own words; every other hole in its holed rows' category and error, or the words
+    its grader's ask failed with: a holed category's own stop (``ErrorCategoryInfo.holes``), else ``PANEL_HOLE``."""
     if mode == "off":
         return None
     if cut is not None:
         return cut
     facts = [c.facts for c in holed_rows]
-    if not (said := sorted({": ".join(filter(None, (f.error_category, f.error))) for f in facts})):
+    lost = {words for c in holed_rows for part in c.grade.awaits if (words := c.ask_failed(part))}
+    if not (said := sorted({": ".join(filter(None, (f.error_category, f.error))) for f in facts if f.errored} | lost)):
         return None
     # The first three: every door serves it, and an L4 outage holes every cell.
     more = f"; {len(said) - 3} more" if len(said) > 3 else ""

@@ -162,6 +162,7 @@ From v0.9.2, with `promptpotter land-data --reset` or `update.sh <tag> --reset`.
 
 ### Fixed
 
+- **A run graded by a model stops when that model stops answering**, in its provider's own words: a refused key, no credit, a route that is gone. Before, it read as healthy and went on buying rounds nothing graded. Resuming asks for the missing grades alone.
 - **Stopping a start of several roots stops every one of them**, by Ctrl+C or by its `cancel`. Before, a root that had not opened its cycle yet was passed over and ran on; it now ends cancelled, having spent nothing.
 - **A pause pressed as a run forks its own line stops it on the fork**, and Max speed stays on there. Before, the pause was dropped and the run went on spending, and Max speed was lost at the fork.
 - **A limit or Max speed set on a cycle whose run has moved on to a fork is refused, naming the fork.** Before, it was accepted on the cycle the run had left, and the run never read it.
