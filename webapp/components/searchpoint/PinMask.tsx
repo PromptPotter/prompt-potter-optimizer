@@ -45,7 +45,7 @@ export function PinMask({
           setSamples(raw);
           commit(lens, raw);
         }}
-        invalid={invalid}
+        failure={invalid}
       />
       <p className="l4-subtle">
         A criterion re-decides this branch&rsquo;s elections and reads it at the winner that would
