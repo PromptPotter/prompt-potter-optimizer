@@ -96,12 +96,15 @@ def laid_by[N: str](rule: Rule, stamps: Mapping[tuple[str, ...], N], path: tuple
     return None
 
 
-def fold_layers[N: str](rule: Rule, layers: Iterable[Layer[N]], *, under: Folded[N] | None = None) -> Folded[N]:
+def fold_layers[N: str](
+    rule: Rule, layers: Iterable[Layer[N]], *, under: Folded[N] | None = None, as_patch: bool = False
+) -> Folded[N]:
+    """*as_patch*: *layers* are one patch's own, so a key they clear stays a ``null`` for the fold it is laid on."""
     document = copy.deepcopy(under.document) if under is not None else {}
     stamps = dict(under.stamps) if under is not None else {}
     for layer in layers:
         patch = layer.patch(document) if callable(layer.patch) else layer.patch
-        document = _laid(rule, (), document, patch, layer.name, stamps)
+        document = _laid(rule, (), document, patch, layer.name, stamps, as_patch)
     return Folded(document, stamps)
 
 
@@ -112,6 +115,7 @@ def _laid[N: str](
     patch: Mapping[str, object],
     name: N,
     stamps: dict[tuple[str, ...], N],
+    as_patch: bool,
 ) -> dict[str, object]:
     out = dict(held)
     for key in list(out):
@@ -125,6 +129,8 @@ def _laid[N: str](
         if value is None:
             out.pop(key, None)
             _unstamp(stamps, path, itself=True)
+            if as_patch:
+                out[key] = None
             continue
         laid_at = rule(path)
         current, lay = out.get(key), laid_at.lay
@@ -140,7 +146,7 @@ def _laid[N: str](
             base: Mapping[str, object] = current if isinstance(current, Mapping) else {}
             if base is not current:
                 _unstamp(stamps, path, itself=False)
-            laid = _laid(rule, path, base, value, name, stamps)
+            laid = _laid(rule, path, base, value, name, stamps, as_patch)
             if not laid and value and _only_clears(value):
                 out.pop(key, None)
                 _unstamp(stamps, path, itself=True)

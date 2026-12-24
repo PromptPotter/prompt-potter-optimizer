@@ -1,4 +1,3 @@
-import { useState } from "react";
 import {
   COST_ABSENCE_WORDS,
   STOP_REASON_INFO,
@@ -116,16 +115,15 @@ function StartAct({
   );
 }
 
-// Its command answers once the whole pass is graded.
+// Its command answers once the pass ends, graded or stopped: the campaign's answer, read again, says which.
 function GradeAct({ campaignName, press }: { campaignName: string | null; press: CommandPayloads["held-out"] }) {
   const cmd = useCommand<"held-out">("campaign-answer", campaignName);
-  const [graded, setGraded] = useState(false);
   return (
     <p className="ev-badges">
-      {graded || cmd.pending !== null ? (
-        <span role="status">{graded ? "Graded on held-out rows" : "Grading on held-out rows…"}</span>
+      {cmd.pending !== null ? (
+        <span role="status">Grading on held-out rows…</span>
       ) : (
-        <Button onClick={() => void cmd.run("held-out", () => commands["held-out"](press), () => setGraded(true))}>
+        <Button onClick={() => void cmd.run("held-out", () => commands["held-out"](press))}>
           Grade on held-out rows
         </Button>
       )}
