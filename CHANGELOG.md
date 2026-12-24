@@ -226,6 +226,9 @@ From v0.9.2, with `promptpotter land-data --reset` or `update.sh <tag> --reset`.
 - **The host's first web sign-in while a terminal run is going is refused, saying to pause it or let it end**, and signing in afterwards takes over the terminal's campaigns. Before, it opened an empty account beside them that no later sign-in could join to them.
 - **A start's preview that is refused is asked once**, and the account's trail no longer lists refusals of previews nobody pressed.
 - **An account with many old campaigns starts a run and opens its pages as fast as a new one**, where each start and the first page after an upgrade read every old campaign again.
+- **One empty reply no longer stops a campaign at its origin.** It counts as a wrong answer, as it does in every later round. An origin that mostly gets empty replies still stops.
+- **`held-out` fails when its pass scored nothing**, saying what stopped it; it printed the reason and exited 0. One you paused exits 130.
+- **An inner run of a self-optimization campaign waits its turn on a busy machine.** Before, one that waited five seconds to be admitted stopped the whole run until you resumed it.
 
 ## [0.9.2] — 2026-12-18
 
