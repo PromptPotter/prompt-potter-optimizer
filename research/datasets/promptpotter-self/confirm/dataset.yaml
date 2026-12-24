@@ -1,7 +1,7 @@
 pipeline:
   description: >-
-    Self-optimization, confirm: is it really better. SQL query classification, medical exam questions,
-    intent choice and nested arithmetic, six seeds each, none of them one `screen` reads. Nothing is held out.
+    Self-optimization, confirm: is it really better. Twelve small tasks with unwritten rules, two seeds each,
+    none of them one `screen` reads. Nothing is held out.
 
 campaign:
   optimization:
@@ -13,7 +13,18 @@ campaign:
 
 panel:
   inner_campaign: {origin_panel_cells: 0}
-  # Every family at every seed; `screen` holds seeds 1 to 3.
   axes:
-    run_seed: [4, 5, 6, 7, 8, 9]
-    inner_dataset: [sql-complexity-8b, medmcqa-8b, banking77-8b, bigbench-multistep-arithmetic-d22x4/8b]
+    run_seed: [1, 2]
+    inner_dataset:
+      - unwritten-rules/calc-cake-price
+      - unwritten-rules/norm-guest-card
+      - unwritten-rules/rule-recipe-chapter
+      - unwritten-rules/calc-repair-order
+      - unwritten-rules/norm-invoice-date
+      - unwritten-rules/rule-leave-approval
+      - unwritten-rules/calc-shoe-pickup
+      - unwritten-rules/norm-call-back
+      - unwritten-rules/rule-family-trip
+      - unwritten-rules/calc-paid-hours
+      - unwritten-rules/norm-shelf-mark
+      - unwritten-rules/rule-delivery-day

@@ -2,7 +2,7 @@
 
 `trec-coarse-8b`'s questions, solver and recipe on the fine labels: fifty-way question classification.
 
-**Use.** Nothing uses it: no `promptpotter-self` member seats it, its inner runs having carried little signal (`../promptpotter-self/family.yaml`).
+**Use.** Nothing uses it: no `promptpotter-self` member seats it, its inner runs having carried little signal ([`benchmarks.md`](../../../docs/research/benchmarks.md)).
 
 ## Data
 

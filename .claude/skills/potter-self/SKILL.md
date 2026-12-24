@@ -32,11 +32,11 @@ optimizer prompt survives** (`llm_call` records' `template_fields`, as sent; `ll
 ## Live-run supervision
 
 **Pick the member by the question**: `promptpotter-self/debug` (does the machinery work; its numbers are never a
-result), `screen` (is an idea promising), `confirm` (is it really better: only what `screen` kept). **Run
-`new promptpotter-self/<member>` ONCE, in the FOREGROUND, to completion**, from a checkout. A kill
-orphans the open inner run (`producer_vanished`); a relaunch continues the same inner campaign, so it costs
-the interrupted round, not the cell. The outer `cycle_id` hashes optimizer prompts + benchmark: **iterate
-with `resume`**, `new` only after a prompt/config change.
+result, and its solver rows are the only ones to read), `screen` (is an idea promising), `confirm` (is it really
+better: only what `screen` kept). **Run `new promptpotter-self/<member>` ONCE, in the FOREGROUND, to completion**,
+from a checkout. A kill orphans the open inner run (`producer_vanished`); a relaunch continues the same inner
+campaign, so it costs the interrupted round, not the cell. The outer `cycle_id` hashes optimizer prompts +
+benchmark: **iterate with `resume`**, `new` only after a prompt/config change.
 
 Each self-firing wake reads the newest outer round's audit plus the ledger's rendered input (a log tail is
 not supervision):
