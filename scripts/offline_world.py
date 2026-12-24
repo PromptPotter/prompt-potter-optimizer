@@ -860,6 +860,8 @@ class FakeBackend:
         # while `down`, each is refused as a 500.
         self.sent: list[tuple[str, str, int | None]] = []
         self.down = False
+        # Whether the cell of (prompt, query) is refused so alone.
+        self.fails: Callable[[str, str], bool] | None = None
         # One in this many of the origin's rows answered as the pipeline's ERROR candidate, a
         # charged error, on every ask of that row (0: none).
         self.origin_errors = 0
@@ -943,7 +945,7 @@ class FakeBackend:
                 payload = json.loads(body)
                 prompt = self.prompt(payload)
                 self.sent.append((prompt, payload["query"], current_round()))
-                if self.down:
+                if self.down or (self.fails is not None and self.fails(prompt, payload["query"])):
                     return _json(500, {"detail": "offline: the backend is down"}, request)
                 if self.refuse_from_ask is not None:
                     self.asks[key := (prompt, payload["query"])] += 1

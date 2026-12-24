@@ -18,6 +18,9 @@ from typing import Any, NamedTuple
 from last_green import CONTROLLED_KIND, FULL, NESTED
 from leg_store import CONTROLLED, L4_PIN, ROWS
 from offline_run import (
+    ARM_ANSWERED,
+    ARM_HOLED,
+    ARM_UNANSWERED,
     ARMS_UNREAD,
     ARRIVED,
     AUTHORED_ARM,
@@ -1768,6 +1771,45 @@ def a_seat_with_no_backend_is_a_hole(leg: ServedLeg) -> Iterator[str]:
         yield f"the arm had answered {sorted(answered)}, and the resume bought {again}"
 
 
+def an_arm_its_backend_failed_is_not_broken(leg: ServedLeg) -> Iterator[str]:
+    """An arm whose backend stops answering it (`ARM_UNANSWERED`) is at no fault: its walk ends before its panel does,
+    it is filed no breakage and no optimizer call is told the error, the run stops inside that round naming it, and
+    the resume buys each cell the backend failed once and none the arm had answered. Judged on `ARM_UNANSWERED` alone."""
+    if leg.workspace.name != ARM_UNANSWERED:
+        return
+    read, own = leg_read(leg.workspace), leg_ledger(leg.workspace)
+    scored = [(n, line) for n, line in enumerate(own) if line["record_type"] == "sample_scored"]
+    lost = [line for _, line in scored if line["result"]["error"] is not None]
+    if len(arms := {(line["round"], line["individual_id"]) for line in lost}) != 1:
+        yield f"the leg files {len(lost)} failed cells of {len(arms)} arms, not those of the one its world failed"
+        return
+    ((at,), error, failed) = (arms, lost[0]["result"]["error"], read["failed"])
+    states = [line["state"] for line in own if line["record_type"] == "arm" and (line["round"], line["arm"]) == at]
+    if (left := states[-1]["expected_samples"] - ARM_ANSWERED) <= len(failed):
+        yield f"the failing backend was asked {len(failed)} of the arm's {left} rows left"
+    if any((state.get("reason") or {}).get("kind") == "broken" for state in states):
+        yield f"the arm is filed broken on {error!r}, which it does not answer for"
+    if told := sorted(p.name for p in (leg.workspace / "requests").iterdir() if error in p.read_text(encoding="utf-8")):
+        yield f"{told} are told {error!r} of the arm"
+    if read["end"] not in ARM_HOLED or error not in read["detail"]:
+        yield f"the run ended {read['end']} ({read['detail']}), naming no failed cell"
+    if any(line["record_type"] == "round_closed" and line["round"] == at[0] for line in own[: read["lines"]]):
+        yield f"round {at[0]} closed on cells nobody measured"
+    bought = [
+        (n >= read["lines"], line["result"]["query"])
+        for n, line in scored
+        if (line["round"], line["individual_id"]) == at
+        and line["result"]["error"] is None
+        and not line["result"]["cached"]
+    ]
+    if any(bought.count((True, query)) != 1 for query in failed):
+        yield f"the resume bought the arm {[q for resumed, q in bought if resumed]}, not each of {failed} once"
+    if len(answered := {q for resumed, q in bought if not resumed}) != ARM_ANSWERED or answered & {
+        q for resumed, q in bought if resumed
+    }:
+        yield f"the arm had answered {sorted(answered)}, and the resume bought {bought}"
+
+
 def an_unread_replay_meters_at_its_bound(leg: ServedLeg) -> Iterator[str]:
     """A compared root replaying cells no rate prices stops `spend_budget` under its ceiling, which counts at least its
     priced replays and, for each unread one, the bound the first root's hold of that cell took (D5): an unknown price
@@ -2155,6 +2197,7 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(an_outer_reads_a_renamed_rows_lever, ((FULL, L4_RENAMED_ROWS),)),
     Invariant(a_seat_refusal_the_operator_owes_stops_the_outer, ((FULL, L4_SEAT_REFUSED),)),
     Invariant(a_seat_with_no_backend_is_a_hole, ((FULL, L4_SEAT_UNREACHED),)),
+    Invariant(an_arm_its_backend_failed_is_not_broken, ((FULL, ARM_UNANSWERED),)),
     Invariant(an_unread_replay_meters_at_its_bound, ((FULL, ARMS_UNREAD),)),
     Invariant(a_replay_of_a_dropped_send_reads_unread, ((FULL, DROPPED_REPLAYED),)),
     Invariant(a_replay_of_a_dropped_cell_reads_unread, ((FULL, DROPPED_REPLAYED),)),
