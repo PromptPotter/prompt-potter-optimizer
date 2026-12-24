@@ -51,9 +51,8 @@ class CellUnscoreableError(RuntimeError):
     it: ``{}`` = nothing, or already ledgered; ``None`` = unknown, holds the bound."""
 
     category: ErrorCategory = ErrorCategory.UNSCOREABLE
-    # `FailedSendError.unread_sends` and `.paid`, of the cell this ended.
+    # `FailedSendError.unread_sends`, of the cell this ended.
     unread_sends: int | None = None
-    paid: Mapping[str, Any] | None = None
 
     def __init__(self, message: str, *, spent: Mapping[str, Mapping[str, object]] | None = None) -> None:
         super().__init__(message)
