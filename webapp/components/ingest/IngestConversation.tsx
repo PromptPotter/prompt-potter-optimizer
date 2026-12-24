@@ -25,7 +25,7 @@ import { Composer } from "@/components/chat/Composer";
 import { useThreadFollow } from "@/components/chat/Thread";
 import { Button, FailureLine, Loading, Said } from "@/components/ui";
 import { DatasetPreview } from "./DatasetPreview";
-import { SchemaFields, setIn, writeOnlyDefaults, type Commit } from "./SchemaFields";
+import { SchemaFields, patchAt, setIn, writeOnlyDefaults, type Commit } from "./SchemaFields";
 import { ComposerTools } from "./ComposerTools";
 import { SetupStep } from "./SetupStep";
 import { PipelineSetupSection, pipelineLabel } from "./PipelineSetupSection";
@@ -270,7 +270,7 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
   const runValues = { ...draft, ...launch };
   const commit: Commit = (path, value, writeOnly) => {
     if (writeOnly) setLaunch((l) => setIn(l, path, value));
-    else flow.applyPatch(setIn({}, path, value));
+    else flow.applyPatch(patchAt(path, value));
   };
 
   return (
