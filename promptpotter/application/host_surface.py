@@ -62,7 +62,6 @@ from promptpotter.domain.command_payloads import (
     SubmitArmsPayload,
 )
 from promptpotter.domain.cycle_paths import Subject, encode_cycle_path
-from promptpotter.domain.phases import arms_offered
 from promptpotter.domain.refusal import RefusalError
 from promptpotter.domain.said import Said, said_text
 from promptpotter.domain.strict_model import FrozenModel
@@ -243,9 +242,6 @@ class HostHold(FrozenModel):
         except ValueError as exc:
             raise OperatorInputError(f"arms is no JSON list: {exc}") from exc
         keep = [int(i) for i in content.get("keep") or []]
-        if not arms and not keep:
-            # Before the filing: the hold is answered once under its key, and this answers nothing.
-            raise RefusalError(arms_offered(self.hold.drafts))
         sent = {"address": self.hold.hop.address, "arms": arms, "keep": keep}
         return OperatorInputError.validating(SubmitArmsPayload, sent)
 

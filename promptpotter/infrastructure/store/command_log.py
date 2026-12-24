@@ -434,12 +434,15 @@ class CommandBook:
     ) -> tuple[CommandRecord, CommandAckRecord | None] | None:
         """The act a retry under *idempotency_key* names on *subject*, matched on (kind, act, key): its accepted end, or
         ``None`` while its filer still acts on it. A key *subject* holds for another act is refused, never replayed. A
-        command never accepted satisfies no key; one accepted answers its retry after a void too."""
+        refused command holds no key, so its correction is taken under it; one accepted answers its retry after a void
+        too."""
         found: tuple[CommandRecord, CommandAckRecord | None] | None = None
         asked: dict[str, CommandRecord] = {}
         for event in self.subject_events(subject):
             if isinstance(event, CommandRecord):
                 if event.idempotency_key != idempotency_key or event.subject != subject:
+                    continue
+                if (status := self.status(event.command_id)) == "rejected":
                     continue
                 if event.kind != kind or event.act_digest != act_digest:
                     raise ConflictError(
@@ -448,7 +451,7 @@ class CommandBook:
                         code="idempotency_key_reused",
                         details={"command_id": event.command_id},
                     )
-                if self.status(event.command_id) == "filed":
+                if status == "filed":
                     found = event, None
                 asked[event.command_id] = event
             elif event.status in ("accepted", "applied") and event.command_id in asked:
