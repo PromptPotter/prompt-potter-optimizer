@@ -51,7 +51,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 5 | R22 | a bench read is one type; the panel is a monitor | DONE (bn1, 12-24) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 0 rows | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | PARTLY (pw1, ln17, 12-24) | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 1 row | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | PARTLY | hostile-gold rule 0 · 1 row | T (moved once) | `induced-judge.md` cites its heading |
-| C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, lb1, 12-23; ev2, ev3, gt2, 12-24) | P-scorer 0 · P-grade 41 (`two_valued`) · P-kinds 3 · P-readers 0 · 3 rows | L, T, P, B | next C2's `two_valued`, and C1's label in potter's prompt |
+| C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, lb1, 12-23; ev2, ev3, gt2, 12-24) | P-scorer 0 · P-grade 41 (`two_valued`) · P-kinds 3 · P-readers 0 · 2 rows | L, T, P, B | next C2's `two_valued`, and C1's label in potter's prompt |
 | C 7 | R38 | a cut compares arms on the same rows, and the prompt they must beat is one of them | DONE (rc1, 12-23) | `PhaseEnd` 0 · 0 rows | P, T (moved) | `rolling` as the default waits on the ablation (`roadmap.md`) |
 | B 5 | R39 | what leaves the machine is switched on by name | PARTLY (tv1, 12-24) | `def configured` 0 · 1 row | none | which datasets' rows may be passed on |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 1 row | B | first: every chain pays it; next r29c |
@@ -474,6 +474,8 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizer
 · plan: `.scratch/sequence-2026-12-09/sequence-v5.md` · next: C1, C2.
 The language holds no area under a curve and no spread over a family of lifts (ev4, 12-24): a curve is a fact of a
 finished run, read once with its error (`bench/line.py::read_curve`) and handed to a text as the term `held_out_lift`.
+The closed-set reading takes 6 of 8,051 hits wrongly (rt1, 12-24: four replies cut at their ceiling, two that list
+every option and end on the right one) and stands by design: a rule for either would read prose.
 
 - **A connector's terms have no `on_error` statement of their own** (E1 landing, 12-23): an errored cell's measured
   report is read where the optimizer grades it. Root: it is read where the connector measures it. **Re-test:** a
@@ -482,9 +484,6 @@ finished run, read once with its error (`bench/line.py::read_curve`) and handed 
   webapp's labels by ev4, 12-24): `panels.py` (`, composite {…} vs`) prints the role's word. Root: it prints the part
   `graded_parts` gives the role. It is text a model is sent, so it waits for a tested prompt. **Re-test:**
   `git grep -nE ", composite \{" -- promptpotter/application/optimizers/potter` is empty.
-- **The closed-set reading takes 6 of 8,051 hits wrongly** (rt1, 12-24), on two banks of one-letter labels: four replies cut
-  at their ceiling, and two that list every option and end on the right one. Left as it is: a rule for either would read
-  prose. **Re-test:** the same census over the archive, once a bank of one-letter labels is added.
 
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
