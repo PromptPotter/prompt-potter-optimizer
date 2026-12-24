@@ -2,7 +2,7 @@
 
 Natural language inference in three balanced classes.
 
-**Use.** Nothing uses it: no `promptpotter-self` member seats it, its inner runs having carried no signal (`../promptpotter-self/family.yaml`).
+**Use.** Nothing uses it: no `promptpotter-self` member seats it, its inner runs having carried no signal ([`benchmarks.md`](../../../docs/research/benchmarks.md)).
 
 ## Data
 

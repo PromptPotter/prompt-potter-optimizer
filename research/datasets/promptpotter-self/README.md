@@ -9,9 +9,10 @@ Pick a member by the question:
 | member | question | what it runs |
 |---|---|---|
 | `debug/` | does the machinery work | two small seats and one held out, two arms, each round held for review; never a result |
-| `screen/` | is an idea promising | nine seats over three task families, a fourth family held out |
-| `confirm/` | is it really better | twenty-four seats over four families, on seeds `screen` never reads |
+| `screen/` | is an idea promising | twelve small tasks, nine others held out |
+| `confirm/` | is it really better | twelve tasks `screen` never reads, two seeds each |
 
+The tasks are [`../unwritten-rules/`](../unwritten-rules/README.md)'s, which says whose runs may be read row by row.
 `confirm` runs the shared geometry, `family.yaml::panel`; the other two state what they shrink.
 `smoke/` and `pin/` are the offline run's fixtures, never paid runs. Seeds and splits are fixed, so a
 second run replays every inner run of an optimizer nobody changed.

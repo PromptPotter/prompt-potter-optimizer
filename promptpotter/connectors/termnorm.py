@@ -131,6 +131,8 @@ CONNECTOR = Connector(
     # Each node serves its `spend_bound` on the pipeline answer.
     sent_spend_bound=None,
     sent_input_bytes=_sent_input_bytes,
+    # Handed on as OpenRouter's `provider.max_price`, beside `require_parameters`; any other provider is sent none.
+    price_capped_on=frozenset({"openrouter"}),
     cells_priced=True,
     session_factory=TermNormSession,
     expected_revision=_EXPECTED_REVISION,

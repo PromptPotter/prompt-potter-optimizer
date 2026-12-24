@@ -1,6 +1,6 @@
 pipeline:
   description: >-
-    Self-optimization, debug: does the machinery work. Two small inner runs on SQL query classification
+    Self-optimization, debug: does the machinery work. Two small inner runs on tasks with unwritten rules
     and one held out, two arms a round, each round held for review. Its numbers are never a result: a
     20-row inner run reads noise.
 
@@ -26,6 +26,6 @@ panel:
       l1_generate: {config: {n_variants: 2}}
       escalation: {config: {l1_patience: 1, l2_patience: 1}}
   tasks:
-    - {id: sql-complexity-8b/seed-1, inner_dataset: sql-complexity-8b, run_seed: 1}
-    - {id: sql-complexity-8b/seed-2, inner_dataset: sql-complexity-8b, run_seed: 2}
-    - {id: sql-complexity-8b/seed-3, held_out: true, inner_dataset: sql-complexity-8b, run_seed: 3}
+    - {id: house-commit-type/seed-1, inner_dataset: unwritten-rules/house-commit-type, run_seed: 1}
+    - {id: house-meeting-triage/seed-1, inner_dataset: unwritten-rules/house-meeting-triage, run_seed: 1}
+    - {id: house-expense-routing/seed-1, held_out: true, inner_dataset: unwritten-rules/house-expense-routing, run_seed: 1}

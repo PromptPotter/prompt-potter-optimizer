@@ -13,7 +13,7 @@ protocol's; peers are [`landscape.md`](landscape.md)'s.
 
 Every candidate is screened against **`openai/gpt-oss-20b @ reasoning_effort: low`**, `temperature:
 0.0`, 30 rows of origin passes — the cheapest model a campaign ships on. Rows dated 2026-10-14/15 were
-screened under `meta-llama/llama-3.1-8b-instruct` (the L4 pool's cheap tier) as well; the verdict
+screened under `meta-llama/llama-3.1-8b-instruct` (then L4's cheap solver) as well; the verdict
 names the solver.
 
 - **Saturated** = near ceiling, so every optimizer ties. A saturated dataset is not tested, so **an
@@ -94,7 +94,7 @@ without trial. An agent episode is a measured cell and an LLM-judge grade a bank
   [−0.016, +0.096], CAPO −0.030.
 - L4 inner cells: nothing separated; between-run SD 0.104 per pair, so ±0.05 needs ≈ 17 cells vs the
   5 a round draws; search θ predicts held-out lift weakly (Spearman ≈ 0.3).
-- L4 panel C0 (`promptpotter-self/panel`, now `dev`, f589cbe9a, 2026-11-14, $0.24 billed): `composite_fitness`
+- L4 panel C0 (`promptpotter-self/panel`, f589cbe9a, 2026-11-14, $0.24 billed): `composite_fitness`
   **0.533** over six cells, each cell's held-out lift on 20 rows: 0 on hotpotqa-distractor ×2 and
   justlogic-d234 ×2, +5 and +15 pts on legalbench-fods; in three legalbench-fods rounds L1 proposed
   only no-op variants. Re-measured on a3312e3e1 (cycle_524b6b54dcd5, $0.276 billed, $0.313
@@ -272,7 +272,7 @@ without trial. An agent episode is a measured cell and an LLM-judge grade a bank
   never add up to an adoption: the election is Window B's, which now goes first.
   **At the 600-row seats** (WB1c, 2026-12-10; draws of 120, bench 100 sealed), C0 on `promptpotter-self/trec`
   (`trec-coarse-8b`, 12 search seats) delivers about 3× the held-out lift of `promptpotter-self/multistep-gen`, which sat
-  flat on 7 of 12 seats, so trec is the L4 instrument. Two authored rounds on it, with the analysis frozen first
+  flat on 7 of 12 seats, so trec became the L4 instrument. Two authored rounds on it, with the analysis frozen first
   (`promptpotter-self.trec__783c6e`, cycle_856697b458b4; held-out lift per search seat, paired, exact sign-flip over
   12; $1.86 billed for both rounds, $2.14 incurred):
   - **The instrument resolves a known sign:** the crippled copy-editor arm K3 reads −7.8 pts against the null N
@@ -288,6 +288,32 @@ without trial. An agent episode is a measured cell and an LLM-judge grade a bank
     gone. B raising them was not predicted.
   - The election adopted N, the null, on a composite Δ of +0.016. A round's best read is therefore no evidence on its
     own at this noise.
+- **The 8B seats by signal per dollar** (135 inner runs, 2026-12-24): `sql-complexity-8b`, `medmcqa-8b` and
+  `banking77-8b`, then `bigbench-multistep-arithmetic-d22x4/8b`; `trec-fine-8b` carried little, `sharc-8b` and
+  `wanli-8b` none.
+- **L4's solver is `deepseek-v4.1-flash-1214` without thinking** (2026-12-24): of fourteen, the one that gains most per
+  dollar from being told the rules. 38 small tasks with unwritten rules
+  ([`unwritten-rules/`](../../research/datasets/unwritten-rules/README.md)) × 20 held-out rows, each answered under the
+  start prompt and under one that tells the rules; one host a solver, temperature 0, no thinking but where `@ low`. The
+  gain is what a better prompt can show, its square per dollar what a budget can resolve:
+
+  | Solver | Right, plain → told | ¢ per 1,000 answers | Gain² per $, thousands |
+  |---|---|---|---|
+  | `deepseek-v4.1-flash-1214` (on two more hosts 42 → 87%, 43 → 86%) | 43 → 87% | 0.60 | 33.0 |
+  | `hy4-flash` · `hy4.1-flash` | 47 → 92% · 48 → 93% | 0.73 · 0.74 | 27.8 · 27.3 |
+  | `gpt-oss-20b @ low` · `gpt-oss-120b @ low` | 44 → 93% · 45 → 97% | 0.87 · 1.66 | 27.2 · 16.4 |
+  | `glm-5.3-flash @ low` | 46 → 97% | 1.02 | 24.9 |
+  | `qwen4-35b-a3b` · `qwen3.7-flash` | 46 → 88% · 45 → 85% | 0.95 · 1.30 | 19.3 · 12.2 |
+  | `inkling-2-mini` · `solar-mini-4-5` | 40 → 74% · 43 → 74% | 0.75 · 0.84 | 16.0 · 11.9 |
+  | `gemma-4-26b-a4b-it` | 44 → 91% | 1.47 | 15.0 |
+  | `mistral-nemo` · `nemotron-3.5-lightning` | 40 → 57% · 38 → 55% | 0.42 · 0.52 | 6.4 · 5.5 |
+  | `llama-3.1-8b-instruct` | 36 → 44% | 0.40 | 1.6 |
+
+  - **Llama 3.1 8B left** because it hardly follows a rule it is told: +8.0 points (SE 3.5 over the sets), a twentieth of
+    the first per dollar.
+  - **A price cap holds the host.** TermNorm reads no `route_order`, so a pin on its node held none: up to 30 hosts
+    answered, at up to 8 times the cheapest price. It hands on `max_price`: at `{prompt: 0.021, completion: 0.101}` only
+    the two cheapest answered, at $0.0000052 an answer.
 
 ## Protocol
 

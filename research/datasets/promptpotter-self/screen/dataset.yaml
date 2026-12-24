@@ -1,14 +1,13 @@
 pipeline:
   description: >-
-    Self-optimization, screen: is an idea promising. SQL query classification, medical exam questions and
-    intent choice, three seeds each; TREC question classification is held out, a family no round draws.
+    Self-optimization, screen: is an idea promising. Twelve small tasks with unwritten rules a prompt can
+    state, a result, a short text or a label each; nine others are held out, tasks no round draws.
 
 campaign:
   optimization:
-    # One seat of each family: an arm is first judged once it has met all three.
     elimination_n_min: 3
     nodes:
-      adaptive_queue: {config: {sp_budget_round: 9}}
+      adaptive_queue: {config: {sp_budget_round: 12}}
       pobb: {config: {row_choice: random}}
 
 panel:
@@ -19,14 +18,24 @@ panel:
     potter:
       adaptive_queue: {config: {sp_budget_round: 80}}
   tasks:
-    - {id: sql-complexity-8b/seed-1, inner_dataset: sql-complexity-8b, run_seed: 1}
-    - {id: medmcqa-8b/seed-1, inner_dataset: medmcqa-8b, run_seed: 1}
-    - {id: banking77-8b/seed-1, inner_dataset: banking77-8b, run_seed: 1}
-    - {id: sql-complexity-8b/seed-2, inner_dataset: sql-complexity-8b, run_seed: 2}
-    - {id: medmcqa-8b/seed-2, inner_dataset: medmcqa-8b, run_seed: 2}
-    - {id: banking77-8b/seed-2, inner_dataset: banking77-8b, run_seed: 2}
-    - {id: sql-complexity-8b/seed-3, inner_dataset: sql-complexity-8b, run_seed: 3}
-    - {id: medmcqa-8b/seed-3, inner_dataset: medmcqa-8b, run_seed: 3}
-    - {id: banking77-8b/seed-3, inner_dataset: banking77-8b, run_seed: 3}
-    - {id: trec-coarse-8b/seed-1, held_out: true, inner_dataset: trec-coarse-8b, run_seed: 1}
-    - {id: trec-coarse-8b/seed-2, held_out: true, inner_dataset: trec-coarse-8b, run_seed: 2}
+    - {id: calc-league-points/seed-1, inner_dataset: unwritten-rules/calc-league-points, run_seed: 1}
+    - {id: norm-bin-code/seed-1, inner_dataset: unwritten-rules/norm-bin-code, run_seed: 1}
+    - {id: rule-letter-page/seed-1, inner_dataset: unwritten-rules/rule-letter-page, run_seed: 1}
+    - {id: calc-pumpkin-ranking/seed-1, inner_dataset: unwritten-rules/calc-pumpkin-ranking, run_seed: 1}
+    - {id: norm-scan-name/seed-1, inner_dataset: unwritten-rules/norm-scan-name, run_seed: 1}
+    - {id: rule-hut-beds/seed-1, inner_dataset: unwritten-rules/rule-hut-beds, run_seed: 1}
+    - {id: calc-vet-slot/seed-1, inner_dataset: unwritten-rules/calc-vet-slot, run_seed: 1}
+    - {id: norm-visit-slot/seed-1, inner_dataset: unwritten-rules/norm-visit-slot, run_seed: 1}
+    - {id: rule-next-bike/seed-1, inner_dataset: unwritten-rules/rule-next-bike, run_seed: 1}
+    - {id: calc-canteen-portions/seed-1, inner_dataset: unwritten-rules/calc-canteen-portions, run_seed: 1}
+    - {id: norm-cut-size/seed-1, inner_dataset: unwritten-rules/norm-cut-size, run_seed: 1}
+    - {id: rule-cat-diary/seed-1, inner_dataset: unwritten-rules/rule-cat-diary, run_seed: 1}
+    - {id: calc-boat-minutes/seed-1, held_out: true, inner_dataset: unwritten-rules/calc-boat-minutes, run_seed: 1}
+    - {id: calc-cafe-stamps/seed-1, held_out: true, inner_dataset: unwritten-rules/calc-cafe-stamps, run_seed: 1}
+    - {id: calc-stock-order/seed-1, held_out: true, inner_dataset: unwritten-rules/calc-stock-order, run_seed: 1}
+    - {id: norm-price-tag/seed-1, held_out: true, inner_dataset: unwritten-rules/norm-price-tag, run_seed: 1}
+    - {id: norm-tank-reading/seed-1, held_out: true, inner_dataset: unwritten-rules/norm-tank-reading, run_seed: 1}
+    - {id: rule-better-offer/seed-1, held_out: true, inner_dataset: unwritten-rules/rule-better-offer, run_seed: 1}
+    - {id: rule-message-owner/seed-1, held_out: true, inner_dataset: unwritten-rules/rule-message-owner, run_seed: 1}
+    - {id: rule-review-verdict/seed-1, held_out: true, inner_dataset: unwritten-rules/rule-review-verdict, run_seed: 1}
+    - {id: rule-waste-bin/seed-1, held_out: true, inner_dataset: unwritten-rules/rule-waste-bin, run_seed: 1}
