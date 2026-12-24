@@ -5,6 +5,7 @@ from pydantic import Field
 
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.hashing import content_hash
 
 # A prompt node's shots locus; no field may take its name, nor the render's (`prompt`).
@@ -98,10 +99,11 @@ class TaskDecomposition(FrozenModel):
         )
         budget = FRAMING_VALUE_BUDGET if over else FRAMING_TOTAL_BUDGET
         scope = "per-field" if over else "total"
-        raise ValueError(
+        raise OperatorInputError(
             f"task_context framing exceeds the {budget}-char {scope} budget in {source}: {detail}. These fields render "
             "verbatim into every optimizer prompt — edit them down rather than letting a renderer choose which half "
-            "the model sees. Put the detail in task.md's body, which has no budget."
+            "the model sees. Put the detail in task.md's body, which has no budget.",
+            code="framing_over_budget",
         )
 
     def __len__(self) -> int:
