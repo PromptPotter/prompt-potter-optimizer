@@ -537,9 +537,15 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead |
     alike, absent = guard.state is not GuardState.DIFFERS, None
     if len(graded) < 2:
         absent = f"No verdict: a head-to-head needs two campaigns with a graded bench set. {len(graded)} here."
-    elif alike and (waited or refused):
-        absent = _pending(waited, refused)
+    elif alike and waited:
+        absent = (
+            "No verdict yet: a root of this campaign has no bench headline, so the graded rows are not the whole "
+            f"comparison. Ungraded: {', '.join(waited)}."
+        )
     verdict = alike if absent is None else None
+    # What was never minted has no reading to wait for: it is named beside the verdict, never in its way.
+    unminted = ", ".join(f"{root.label} ({root.refusal.code})" for root in refused)
+    beside = f" Never minted, so read in none of it: {unminted}." if refused else ""
     everywhere = frozenset.intersection(*(g.walks for g in read))
     contrasts = _contrasts(measured, record, evaluator, origins)
     return HeadToHead(
@@ -564,7 +570,7 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead |
             key="verdict",
             tone="success" if verdict else "warn",
             label="Bench head-to-head" + ("" if guard.campaign is None else f" {guard.campaign}"),
-            sub=absent or guard.sentence,
+            sub=(absent or guard.sentence) + beside,
         ),
         notes=_notes(verdict, guard, read, graded, doubled, len(ungraded) - len(pending)),
     )
@@ -796,16 +802,6 @@ def _contrast(a: list[_Entry], b: list[_Entry], headline: Measurand, guard: Pair
         q_value=None,
         design_effect=None if clustered is None or naive is None else (clustered / naive) ** 2,
     )
-
-
-def _pending(ungraded: list[str], refused: list[RefusedRoot]) -> str:
-    said = (
-        "No verdict yet: a root of this campaign has no bench headline or was never minted, so the graded rows are not "
-        "the whole comparison."
-    )
-    said += f" Ungraded: {', '.join(ungraded)}." if ungraded else ""
-    asked = ", ".join(f"{root.label} ({root.refusal.code})" for root in refused)
-    return f"{said} Refused: {asked}." if refused else said
 
 
 def _notes(
