@@ -224,6 +224,7 @@ From v0.9.2, with `promptpotter land-data --reset` or `update.sh <tag> --reset`.
 - **A self-optimization run no longer stalls at a round's end to add up what its inner runs spent.**
 - **The host's first web sign-in while a terminal run is going is refused, saying to pause it or let it end**, and signing in afterwards takes over the terminal's campaigns. Before, it opened an empty account beside them that no later sign-in could join to them.
 - **A start's preview that is refused is asked once**, and the account's trail no longer lists refusals of previews nobody pressed.
+- **An account with many old campaigns starts a run and opens its pages as fast as a new one**, where each start and the first page after an upgrade read every old campaign again.
 
 ## [0.9.2] — 2026-12-18
 
