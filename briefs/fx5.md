@@ -1,0 +1,16 @@
+# fx5: a campaign's ceiling is divided by one rule, and a stop names the start that works
+
+You are chain **fx5**. Read `common.md` and `wave-9.md` (`git show origin/brief/wave-5:briefs/<file>`). This stub wins over all.
+
+- **Model: Opus. BASE: `c3f0ac11e8d055d0165c2972cb7b6afb101bd7ab`** (`origin/arc/r35`: checkpoint 16 plus the one name of a campaign's set, `campaign_name`): `git fetch -q origin release/next arc/r35 && git checkout -B arc/fx5 c3f0ac11e8d055d0165c2972cb7b6afb101bd7ab`.
+- **Your work is `briefs/fx5-findings.md`**: 6 findings of fresh readers of chain `jm1`, each tried again by a second agent that set out to refute it. "The change" is `jm1`, joined in your base. The root each names is a proposal by somebody who knew the code: check it against today's lines, take a better one if you find it, and say so.
+- **What the owner wants from it:** one rule with no special case. A share is a function of the ceiling, of what each cycle's part of it is, and of what its whole line has spent: nothing else moves it. Every branch that lays a share another way goes.
+- **Three commits, by subject:**
+  1. **A share is a function of the ceiling and the parts** (1, 2): no part bounded = every live cycle weighs alike, in the same floored loop; a run's own fork stands for the run's whole line. The laws, over random histories of the real doors (admit, spend, raise, lower, fork, close, on both axes): no ceiling is passed; no share lies below its spend; a raise lowers nobody's share; lowering and raising back
+     ends where it began; a run that forked itself has the room its unforked twin has. `CHANGELOG.md`'s line on this is then true, or is made so.
+  2. **What ran out is read once, and the remedy follows from who is live** (4, 5): one reading of an exhausted axis (`Amount`), read by the refusal, the run-out test and the book; a refused start beside a live cycle is told the start that carries the higher ceiling, whatever that cycle has left.
+  3. **A budget stop names the one act that works** (3), at the terminal, in `stop_acts` and on the page: decide with the code open how the page offers it (its Run takes the typed ceiling, or its step says what to press first) by what deletes more; and **a seat that sent is never filed as having cost nothing** (6).
+- **Not yours:** `evidence/`, `commands/launching.py`, `launch.py` (`fx3`), `infrastructure/ledger.py` and `llm/spend_book.py`'s filing (`io1`), `scoring/sample_measurement.py`'s hold (`lc1`), the launch form (`fx4`).
+- **Shortest root fix.** No new concept. The laws of commit 1 may stay as one test in the file that holds the money rule's tests today (charter: money that is passed or withheld in silence), replacing what they cover. The lines under `promptpotter/` do not grow.
+- **Proof:** `python scripts/gate.py --changed` a commit; at the tip the full gate `--py --web --against c3f0ac11e8d055d0165c2972cb7b6afb101bd7ab` once. Name every digest that moves and why; no prompt text moves.
+- **Push** `wip/fx5` after every commit, `arc/fx5`, `out/fx5-report` (under 30 lines: finding by finding, fixed in which commit, or why not; the net lines). No pull request, no paid call. The repository is public: a weakness somebody could use against a running installation is "one row, told apart", nothing more. Trailer: `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`.
