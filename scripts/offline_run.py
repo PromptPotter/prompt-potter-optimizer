@@ -3255,7 +3255,7 @@ async def joined(stores: Stores, harness: Harness, campaign: str, ids: Sequence[
 
     before, answer = held(), None
     for campaign_id in ids:
-        call = CommandCall(EditCampaignPayload(campaign_id=campaign_id, campaign=campaign), door=Door.TERMINAL)
+        call = CommandCall(EditCampaignPayload(campaign_id=campaign_id, into=campaign), door=Door.TERMINAL)
         answer = (await CommandDispatcher(stores).answer(campaign_acts.edit_campaign, call)).result
     assert answer is not None, "an edit answers"
     print(f"campaign {campaign}: {answer.state}\n{answer.said}")

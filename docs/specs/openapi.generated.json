@@ -6364,7 +6364,14 @@
         "additionalProperties": false,
         "description": "Name a root, or move it into or out of a campaign; answered with what that campaign's roots now say side by\nside, or the one priced command that would let them. Its id still addresses it, and nothing of it is measured\nagain.",
         "properties": {
-          "campaign": {
+          "campaign_id": {
+            "description": "The campaign, by its id or a prefix naming one.",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Campaign Id",
+            "type": "string"
+          },
+          "into": {
             "anyOf": [
               {
                 "maxLength": 64,
@@ -6377,14 +6384,7 @@
               }
             ],
             "description": "The campaign it joins, by name, leaving the one it stands in; null leaves and joins none. Unsent moves nothing.",
-            "title": "Campaign"
-          },
-          "campaign_id": {
-            "description": "The campaign, by its id or a prefix naming one.",
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Campaign Id",
-            "type": "string"
+            "title": "Into"
           },
           "label": {
             "anyOf": [

@@ -460,7 +460,7 @@ class EditCampaignPayload(CampaignPayload, kind=CommandKind.EDIT_CAMPAIGN):
         max_length=200,
         description='Its name wherever a human reads it, its campaign\'s too; `""` restores the dataset-name fallback.',
     )
-    campaign: RootName | None = Field(
+    into: RootName | None = Field(
         default=None,
         description="The campaign it joins, by name, leaving the one it stands in; null leaves and joins none. Unsent "
         "moves nothing.",
@@ -468,11 +468,11 @@ class EditCampaignPayload(CampaignPayload, kind=CommandKind.EDIT_CAMPAIGN):
 
     @model_validator(mode="after")
     def _edits_something(self) -> EditCampaignPayload:
-        if self.label is None and "campaign" not in self.model_fields_set:
-            raise ValueError("an edit names a `label` or a `campaign`")
+        if self.label is None and "into" not in self.model_fields_set:
+            raise ValueError("an edit names a `label` or an `into`")
         return self
 
-    # A null campaign leaves and an unsent one moves nothing, so the record keeps what was sent alone.
+    # A null `into` leaves and an unsent one moves nothing, so the record keeps what was sent alone.
     @model_serializer(mode="wrap")
     def _as_sent(self, dump: SerializerFunctionWrapHandler) -> dict[str, JsonValue]:
         return {name: value for name, value in dump(self).items() if name in self.model_fields_set}

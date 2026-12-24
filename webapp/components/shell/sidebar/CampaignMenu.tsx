@@ -18,7 +18,7 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [keepResults, setKeepResults] = useState(false);
   // Which edit its one dialog takes the words of.
-  const [editing, setEditing] = useState<"label" | "campaign" | null>(null);
+  const [editing, setEditing] = useState<"label" | "into" | null>(null);
   const [draft, setDraft] = useState("");
   const editFormId = useId();
   // The copy's name while its dialog is open: one root from this one, nothing laid over it.
@@ -52,14 +52,14 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
 
   const answered = useContext(AnswerContext);
   const standsIn = tagValue(campaign, "campaign");
-  const runEdit = (edit: { label: string } | { campaign: string | null }) => {
+  const runEdit = (edit: { label: string } | { into: string | null }) => {
     setEditing(null);
     void cmd.run(
       "edit",
       () => commands["edit-campaign"]({ campaign_id: campaign.address, ...edit }),
       // A rename outside any campaign compares nothing.
       (answer) => {
-        if ("campaign" in edit || answer.campaign !== null) answered(answer);
+        if ("into" in edit || answer.campaign !== null) answered(answer);
       },
     );
   };
@@ -141,7 +141,7 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
                     close();
                     cmd.clear();
                     setDraft(standsIn ?? "");
-                    setEditing("campaign");
+                    setEditing("into");
                   }}
                 >
                   Move to campaign…
@@ -150,7 +150,7 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
                   <MenuItem
                     onClick={() => {
                       close();
-                      runEdit({ campaign: null });
+                      runEdit({ into: null });
                     }}
                   >
                     Remove from campaign
@@ -217,7 +217,7 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
       </Dialog>
       <Dialog
         open={editing !== null}
-        title={editing === "campaign" ? `Move "${campaign.label}" to a campaign` : `Rename "${campaign.label}"`}
+        title={editing === "into" ? `Move "${campaign.label}" to a campaign` : `Rename "${campaign.label}"`}
         onClose={() => setEditing(null)}
         footer={
           <>
@@ -234,17 +234,17 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
             e.preventDefault();
             const said = draft.trim();
             // `""` is a real label: it clears the name back to the dataset-name fallback.
-            runEdit(editing === "campaign" ? { campaign: said } : { label: said });
+            runEdit(editing === "into" ? { into: said } : { label: said });
           }}
         >
           <label className="campaign-rename-field">
-            <span>{editing === "campaign" ? "Campaign" : "Name"}</span>
+            <span>{editing === "into" ? "Campaign" : "Name"}</span>
             <input
               type="text"
               value={draft}
               maxLength={200}
-              required={editing === "campaign"}
-              placeholder={editing === "campaign" ? "letters, digits, - and _" : (dataset ?? undefined)}
+              required={editing === "into"}
+              placeholder={editing === "into" ? "letters, digits, - and _" : (dataset ?? undefined)}
               onChange={(e) => setDraft(e.target.value)}
             />
           </label>
