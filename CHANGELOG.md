@@ -183,6 +183,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A candidate its run's cap or pause cut short says "halted"** instead of nothing.
 - **A round that measures only the origin or the parent says so**, not "0 candidates".
 - **A self-optimization run no longer stalls at a round's end to add up what its inner runs spent.**
+- **An account with many old campaigns starts a run and opens its pages as fast as a new one**, where each start and the first page after an upgrade read every old campaign again.
 
 ## [0.9.2] — 2026-12-18
 
