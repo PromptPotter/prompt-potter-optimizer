@@ -380,8 +380,9 @@ class Parts(CycleRead, Protocol):
     """A knob's text of the campaign's evaluator read on the round (`compiler.py::CompiledExpression`): the one way a
     member reads a number it gates on, never a statistic of its own."""
 
-    def references(self, text: str, arm: ArmKey) -> dict[str, ArmKey]:
-        """Each open selection *text* reads a reference of, resolved for *arm*: `parent`, its one lineage parent."""
+    def references(self, text: str, arm: ArmKey) -> dict[str, tuple[ArmKey, CellSheet]]:
+        """Each open selection *text* reads a reference of, resolved for *arm* (`parent`, its one lineage parent), with
+        the cells this round holds of it now, which `read` reads; one that filed none raises."""
 
     def read(
         self,
@@ -405,13 +406,11 @@ class Parts(CycleRead, Protocol):
         *,
         admission: float | None = None,
         turned: bool = False,
-        counted: int | None = None,
         earlier: Mapping[ArmKey, Sequence[tuple[CellSheet, CellSheet]]] = MappingProxyType({}),
     ) -> dict[ArmKey, PartReading]:
         """*text* once over a *field* of members by arm, each against the *adopted* pick's cells, graded by the
         session's evaluator (`compiler.py::CompiledExpression.read_field`): at the reader's *admission*, each side
-        swapped where *turned*, the family *counted* where it hands fewer members than it counts, a member's
-        *earlier* rounds beside its own."""
+        swapped where *turned*, a member's *earlier* rounds beside its own."""
 
 
 class Calls(CycleRead, Protocol):
