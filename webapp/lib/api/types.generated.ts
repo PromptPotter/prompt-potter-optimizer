@@ -1123,7 +1123,8 @@ export interface LensShift {
 /** The round a fork carrying the lens is cut at: where record and re-reading
  * part. */
 export interface LensFork {
-  /** The first round re-elected or dimmed, else the next round. */
+  /** The first round the re-reading decides otherwise, or dims, else the next
+   * round. */
   round: number;
   /** The re-reading parts from the record at `round`. */
   parts: boolean;
@@ -1132,8 +1133,8 @@ export interface LensFork {
   /** The `fork-cycle` press laying the lens's evaluator part from `round` on the
    * full bank, posted as served; null where no fork carries this read: the
    * lens names no part (an `abort:` lens, a bare sample mask), a sample mask
-   * chose the cut (the fork scores every sample), or the cycle is an inner
-   * run's (`FORK_CYCLE.on_inner`). */
+   * chose the cut (the fork scores every sample), no round is kept, or the
+   * cycle is an inner run's (`FORK_CYCLE.on_inner`). */
   press: ForkCyclePayload | null;
 }
 
@@ -5815,7 +5816,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "2e85adbcd56e8c19";
+export const SERVED_CONTRACT = "1471bb1ba864e3b8";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6104,7 +6105,7 @@ export type CandidatesEmpty = 'no_candidates' | 'no_reading' | 'no_rounds' | 'no
 export type CycleMint = 'root' | 'fork' | 'inner';
 
 // promptpotter.domain.hierarchy::LensForkWay
-export type LensForkWay = 'parts' | 'held';
+export type LensForkWay = 'parts' | 'held' | 'none_kept';
 
 // promptpotter.domain.hierarchy::RankMove
 export type RankMove = 'up' | 'down' | 'unchanged';
@@ -6735,7 +6736,8 @@ export const CYCLE_MINT_INFO: Record<CycleMint, CycleMintInfo> = {
 // Mirror of domain/hierarchy.py::LENS_FORK_WORDS, in display order.
 export const LENS_FORK_WORDS: Record<LensForkWay, [string, string, string]> = {
   "parts": ["Under this criterion the record and the counterfactual", "part at round {at}", "— rounds 0 to {last} are a stretch both readings agree on. Applying it keeps those and continues from {at}. Nothing past that point is claimed: the run would have stood on a parent it never had, so there is no measurement to read."],
-  "held": ["This criterion", "never parts from the record", "— every election it re-decides lands on the winner that was crowned. Applying it keeps all {kept} and changes only what happens from round {at}."],
+  "held": ["This criterion", "never parts from the record", "— every decision it re-takes lands where the run took it. Applying it keeps all {kept} and changes only what happens from round {at}."],
+  "none_kept": ["The optimizer this run loads now", "is not the one that ran round 0", "— no measured round stands under it, so no fork keeps one: a fresh campaign reads this criterion."],
 };
 
 // Mirror of domain/hierarchy.py::RANK_MOVE_INFO, in display order.
@@ -7156,7 +7158,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [EXPORT_TIER_INFO, ["chat", "report", "notebook", "deploy", "package"]],
   [CANDIDATES_EMPTY_WORDS, ["no_candidates", "no_reading", "no_rounds", "no_registry"]],
   [CYCLE_MINT_INFO, ["root", "fork", "inner"]],
-  [LENS_FORK_WORDS, ["parts", "held"]],
+  [LENS_FORK_WORDS, ["parts", "held", "none_kept"]],
   [RANK_MOVE_INFO, ["up", "down", "unchanged"]],
   [REFUSED_WITH_WORDS, ["refused_with"]],
   [RUN_ACTION_WORDS, ["pause", "resume", "start"]],

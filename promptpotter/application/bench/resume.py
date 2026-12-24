@@ -1,24 +1,22 @@
-"""A resume asks the one validity question ``ab`` asks (`replay_verdict`): decisions are a pure
+"""A resume asks the one validity question ``ab`` and an evaluator lens ask (`replay_verdict`): decisions are a pure
 function of a round's recorded measurements, so replay costs no LLM call."""
 
 import asyncio
-from collections.abc import Iterator, Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING
 
 from promptpotter.application.bench.fork import cut_run_fork
-from promptpotter.application.mask.divergence import Verdict, VerdictOutcome, find_divergences
+from promptpotter.application.mask.divergence import ReplayMismatch, find_divergences, replay_verdict
+from promptpotter.application.mask.load import replayed_under
 from promptpotter.application.mask.record import MaskCycle, MaskRecord, MaskRound
 from promptpotter.application.scoring.closed_rounds import closed_rounds
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import RESUMED_FROM_ROUND, StandingRounds
-from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.fork import ForkSpec, ForkTrigger
-from promptpotter.domain.records.decision import DecisionRecord, ReplayContext, Replayed
+from promptpotter.domain.records.decision import DecisionRecord
 from promptpotter.domain.records.lineage import ArmAct
-from promptpotter.domain.round import Round, RoundRows
+from promptpotter.domain.round import Round
 from promptpotter.domain.run_mode import OnDivergence, RunMode
-from promptpotter.domain.scoring import CellSheet
-from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.errors import ResumeDivergenceError
 
 if TYPE_CHECKING:
@@ -27,112 +25,21 @@ if TYPE_CHECKING:
     from promptpotter.application.session import Session
 
 
-class ReplayMismatch(FrozenModel):
-    """Evidence, not a departure point: where a branch stops carrying over is a *divergence*."""
-
-    round_num: int
-    kind: str
-    recorded_outcome: Any
-    current_outcome: Any
-    inputs: dict[str, Any]
-    # `Replayed.stands_on` of `current_outcome`: the one-step counterfactual's arm.
-    stands_on: str | None
-
-
-def _iter_mismatches(ctx: ReplayContext) -> Iterator[ReplayMismatch]:
-    for rec in ctx.decisions:
-        if not isinstance(rec.inputs, Replayed):
-            continue
-        current = rec.inputs.replay(ctx)
-        if current != rec.outcome:
-            yield ReplayMismatch(
-                round_num=ctx.round_data.round,
-                kind=rec.kind,
-                recorded_outcome=rec.outcome,
-                current_outcome=current,
-                inputs=rec.inputs.model_dump(mode="json"),
-                stands_on=rec.inputs.stands_on(current),
-            )
-
-
-def replay_all_mismatches(
-    round_data: Round, decisions: list[DecisionRecord], line: Sequence[Round], made_initial: frozenset[str]
-) -> list[ReplayMismatch]:
-    return list(_iter_mismatches(ReplayContext(round_data, decisions, tuple(line), made_initial)))
-
-
-def _regraded(rd: Round, evaluator: Evaluator) -> Round:
-    """Every row set: a replayer reads an individual across them, and a sheet holds one evaluator."""
-
-    def under[K: str](sheets: dict[K, CellSheet]) -> dict[K, CellSheet]:
-        return {
-            key: evaluator.sheet((cell.facts for cell in sheet), sheet.unanswered()) for key, sheet in sheets.items()
-        }
-
-    rows = rd.held_rows
-    regraded = RoundRows(cells=under(rows.cells))
-    return rd.model_copy(update={"sheets": regraded})
-
-
-def _identity(rd: Round, current: Mapping[str, str]) -> list[ReplayMismatch]:
-    """Asked PER ROUND so an edit to the optimizer forks from where it bites."""
-    recorded = rd.closed_state.prompt_hashes
-    moved = sorted(n for n, h in recorded.items() if current.get(n) != h)
-    if not moved:
-        return []
-    return [
-        ReplayMismatch(
-            round_num=rd.round,
-            kind=f"optimizer_identity:{','.join(moved)}",
-            recorded_outcome={n: recorded[n] for n in moved},
-            current_outcome={n: current.get(n) for n in moved},
-            inputs={"nodes": moved},
-            stands_on=None,
-        )
-    ]
-
-
-def replay_verdict(
-    session: Session, optimizer: ManifestSelection, sink: list[ReplayMismatch], lines: Mapping[str, Sequence[Round]]
-) -> Verdict:
-    """THE validity check, a resume's and ``ab``'s alike: a round stands while the optimizer that produced it is the one
-    loaded and every decision it recorded re-derives off its rows, each re-graded under the current evaluator, beside
-    its cycle's whole line (*lines*, by cycle id), regraded alike."""
-    evaluator = session.evaluator_setup.evaluator
-    current, made_initial = optimizer.prompt_hashes(), optimizer.initial_sources
-    regraded = {cid: [_regraded(rd, evaluator) for rd in rounds] for cid, rounds in lines.items()}
-
-    def verdict(rnd: MaskRound) -> VerdictOutcome:
-        if rnd.round_data is None:
-            return VerdictOutcome(diverged=False)
-        line = regraded.get(rnd.cycle_id, [])
-        rd = next((held for held in line if held.round == rnd.round), None) or _regraded(rnd.round_data, evaluator)
-        found = [*_identity(rd, current), *replay_all_mismatches(rd, rnd.decisions, line, made_initial)]
-        if not found:
-            return VerdictOutcome(diverged=False)
-        sink.extend(found)
-        alternative = next((m.stands_on for m in found if m.stands_on is not None and m.stands_on in rd.proposed), None)
-        return VerdictOutcome(diverged=True, alternative_candidate_id=alternative)
-
-    return verdict
-
-
 def line_divergence(
-    session: Session,
-    optimizer: ManifestSelection,
-    rounds: Sequence[Round],
-    decisions: Mapping[int, list[DecisionRecord]],
+    session: Session, rounds: Sequence[Round], decisions: Mapping[int, list[DecisionRecord]]
 ) -> ReplayMismatch | None:
-    """The first round of one line *replay_verdict* refuses, walked as ``ab`` walks a campaign."""
+    """The first of *rounds*, graded under the session's evaluator, that *replay_verdict* refuses."""
     cid = session.hop.cycle_id
     line = MaskCycle(
         cycle_id=cid,
         rounds=[
             MaskRound(cycle_id=cid, round=t.round, round_data=t, decisions=decisions.get(t.round, [])) for t in rounds
         ],
+        replay=replayed_under(session.optimizer),
     )
     found: list[ReplayMismatch] = []
-    walked = find_divergences(MaskRecord(cycles=[line]), replay_verdict(session, optimizer, found, {cid: rounds}))
+    record = MaskRecord(cycles=[line])
+    walked = find_divergences(record, replay_verdict(record, found))
     if not walked.divergences:
         return None
     at = walked.divergences[0].round
@@ -218,7 +125,7 @@ def _divergence(
 ) -> tuple[ReplayMismatch, bool] | None:
     """The first divergence of the line, and whether this resume CAUSED it."""
     session = cycle.session
-    div = line_divergence(session, session.optimizer, prior, standing.decisions)
+    div = line_divergence(session, prior, standing.decisions)
     if div is not None:
         return div, False
     # The round about to run has no round file, so the walk cannot visit it.

@@ -4,18 +4,18 @@ from promptpotter.application.mask.record import (
     MaskReading,
     MaskRecord,
     MaskRound,
+    ReplayedUnder,
     SpineCycle,
 )
+from promptpotter.application.optimizer_manifest import ManifestSelection
 from promptpotter.application.pipeline_resolve import resolved
 from promptpotter.application.scoring.closed_rounds import closed_rounds, cycle_bank, origin_cells
 from promptpotter.domain.arms import ArmState, arm_elimination, is_electable, is_leader_eligible
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import start_layer
-from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_paths import Lens, lens_part
-from promptpotter.domain.cycle_state import OWN_ROUNDS, StandingRounds
-from promptpotter.domain.evaluator import Evaluator
-from promptpotter.domain.fitness_fold import role_level
+from promptpotter.domain.cycle_state import OWN_ROUNDS
+from promptpotter.domain.fitness_fold import part_level, role_level
 from promptpotter.domain.fork import lens_overrides
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.round import Round
@@ -24,16 +24,17 @@ from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError
 
 
-def mask_reading(sheet: CellSheet, evaluator: Evaluator) -> MaskReading | None:
+def mask_reading(sheet: CellSheet, elects_on: str) -> MaskReading | None:
     """``None`` where no row carries a verdict: no reading, never a 0.0 floor."""
-    graded = sheet if sheet.evaluator.id == evaluator.id else evaluator.sheet(cell.facts for cell in sheet)
-    if (composite := role_level("composite", graded, banded=False)) is None:
+    if (composite := role_level("composite", sheet, banded=False)) is None:
         return None
-    fitness = role_level("fitness", graded, banded=False)
+    fitness, elected = role_level("fitness", sheet, banded=False), part_level((sheet,), elects_on, banded=False)
+    assert not isinstance(elected, dict), "an election is read on one number per cell"
     return MaskReading(
         composite=composite.value,
         fitness=None if fitness is None else fitness.value,
-        n_scored=len(measured_cells(graded, graded.part("fitness"))),
+        elected=None if elected is None else elected.value,
+        n_scored=len(measured_cells(sheet, sheet.part("fitness"))),
     )
 
 
@@ -90,11 +91,11 @@ def _parent(closed: Round, samples: frozenset[str] | None, carried: CellSheet | 
 
 
 def _mask_candidate(
-    key: ArmKey, arm: ArmState, sheet: CellSheet, evaluator: Evaluator, bar: CellSheet, crowned: str
+    key: ArmKey, arm: ArmState, sheet: CellSheet, elects_on: str, bar: CellSheet, crowned: str
 ) -> MaskCandidate:
     return MaskCandidate(
         key=key,
-        reading=mask_reading(sheet, evaluator),
+        reading=mask_reading(sheet, elects_on),
         is_selected=key == crowned,
         is_eligible=is_leader_eligible(arm) and is_electable(arm, sheet.cells, bar),
         abort=_abort_contributor(arm),
@@ -109,6 +110,10 @@ def _abort_contributor(arm: ArmState) -> str | None:
     return None if gate is None else str(gate)
 
 
+def replayed_under(optimizer: ManifestSelection) -> ReplayedUnder:
+    return ReplayedUnder(prompt_hashes=optimizer.prompt_hashes(), made_initial=optimizer.initial_sources)
+
+
 def load_mask_record(
     stores: Stores,
     campaign_id: str,
@@ -117,30 +122,18 @@ def load_mask_record(
     lens: Lens | None,
     with_replay: bool = False,
 ) -> MaskRecord:
+    """Every cycle's WHOLE line off its chain (a lifted round is crowned where its parent ran it), graded under the
+    cycle's own evaluator, *lens*'s part laid over it."""
     campaign = stores.campaigns.campaign(campaign_id)
-
-    # Each cycle's WHOLE line off its chain: a lifted round is crowned where its parent ran it.
-    files: dict[str, dict[int, Round]] = {}
-    indexes: dict[str, CycleIndex] = {}
-    lines: dict[str, StandingRounds] = {}
-    for hop, index in stores.campaigns.campaign_cycles(campaign_id):
-        cid = hop.cycle_id
-        indexes[cid] = index
-        lines[cid] = stores.campaigns.standing_rounds(hop, moment=None)
-        own = resolved(stores, CampaignCycle(campaign, hop.cycle_id)).evaluator
-        files[cid] = {closed.round: closed for closed in closed_rounds(stores, hop, own, moment=None)}
-
     part = lens_part(lens.body) if lens is not None and lens.kind == "evaluator" else None
     overrides = lens_overrides(part)
 
     cycles: list[MaskCycle] = []
-    for cid, index in indexes.items():
-        # ROWS, never a reading: a fork grades its line's winners under the evaluator in effect HERE.
+    for hop, index in stores.campaigns.campaign_cycles(campaign_id):
+        cid = hop.cycle_id
         carried: CellSheet | None = None
-        crowns = lines[cid].crowns
-        at = CampaignCycle(campaign, cid)
-        hop = at.hop
-        res = resolved(stores, at)
+        standing = stores.campaigns.standing_rounds(hop, moment=None)
+        res = resolved(stores, CampaignCycle(campaign, cid))
         if part is not None:
             if part[0] not in (held := res.evaluator.texts):
                 raise OperatorInputError(
@@ -149,7 +142,6 @@ def load_mask_record(
             res = res.overlaid(start_layer(overrides))
             origin = origin_cells(stores, campaign, cold=res.evaluator.reads_cold)
             res = res.over_origin(origin) if origin else res
-        evaluator = res.evaluator
         # The mask names slots in the bank the cycle drew; its rows pair on keys.
         keys = (
             None
@@ -157,13 +149,13 @@ def load_mask_record(
             else frozenset(k for k, slot in cycle_bank(stores, hop).position_of.items() if slot in samples)
         )
         rounds: list[MaskRound] = []
-        for rn in sorted(files[cid]):
-            round_file = files[cid][rn]
-            crowned = crowns.get(rn, "")
+        for round_file in sorted(closed_rounds(stores, hop, res.evaluator, moment=None), key=lambda rd: rd.round):
+            rn, elects_on = round_file.round, round_file.election.elects_on
+            crowned = standing.crowns.get(rn, "")
             adopted = round_file.election.adopted
             bar = NO_CELLS if adopted is None else round_file.rows(adopted.arm)
             candidates = [
-                _mask_candidate(key, arm, sheet, evaluator, bar, crowned)
+                _mask_candidate(key, arm, sheet, elects_on, bar, crowned)
                 for key, arm, sheet in _arm_rows(round_file, keys)
             ]
             parent_rows = _parent(round_file, keys, carried)
@@ -172,15 +164,21 @@ def load_mask_record(
                     cycle_id=cid,
                     round=rn,
                     candidates=candidates,
-                    parent=None if parent_rows is None else mask_reading(parent_rows, evaluator),
-                    round_data=round_file if with_replay else None,
-                    decisions=lines[cid].decisions.get(rn, []) if with_replay else [],
+                    parent=None if parent_rows is None else mask_reading(parent_rows, elects_on),
+                    round_data=round_file,
+                    decisions=standing.decisions.get(rn, []),
                 )
             )
             won = round_file.rows(ArmKey(crowned)) if crowned else None
             if won:
                 carried = won
         cycles.append(
-            MaskCycle(cycle_id=cid, parent_cycle_id=index.parent_cycle_id, cut_round=index.cut_round, rounds=rounds)
+            MaskCycle(
+                cycle_id=cid,
+                parent_cycle_id=index.parent_cycle_id,
+                cut_round=index.cut_round,
+                rounds=rounds,
+                replay=replayed_under(res.optimizer) if with_replay else None,
+            )
         )
     return MaskRecord(cycles=cycles, criterion=None if part is None else "=".join(part))
