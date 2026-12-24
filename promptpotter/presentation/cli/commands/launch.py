@@ -8,7 +8,7 @@ import functools
 import logging
 import signal
 import sys
-from collections.abc import Callable, Coroutine, Iterator, Sequence
+from collections.abc import Callable, Coroutine, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -45,7 +45,6 @@ from promptpotter.domain.command_payloads import (
     EditDraftCampaignPayload,
     ForkCyclePayload,
     MintCampaignPayload,
-    PauseCyclePayload,
     ResolveOriginPayload,
     StartCheckinPayload,
     StartRunPayload,
@@ -88,30 +87,18 @@ def _launch_verb(verb: _Verb) -> Callable[[argparse.Namespace], Coroutine[Any, A
     return preamble
 
 
-def ctrl_c_stops_pass(dispatcher: CommandDispatcher, call: CommandCall[Any]) -> contextlib.AbstractContextManager[None]:
-    """A paid pass's Ctrl+C: the `cancel` of *call*'s command, as every other door's; the second press force-quits."""
-    return _ctrl_c(dispatcher, lambda: [CancelPayload(command_id=call.command_id)])
-
-
 @contextlib.contextmanager
-def _ctrl_c(
-    dispatcher: CommandDispatcher, stops: Callable[[], Sequence[CommandPayload]], *, unheld: bool = False
-) -> Iterator[None]:
-    """The first Ctrl+C sends *stops*, read at the press, in order as any door's; a refusal is said, and the run
-    goes on. The second force-quits. *unheld*: a press that finds nothing to stop yet (a launch whose job holds no
-    cycle) cancels the launch watched here, which its job's END line then says."""
+def ctrl_c_cancels(dispatcher: CommandDispatcher, command_id: str) -> Iterator[None]:
+    """The first Ctrl+C is the `cancel` of *command_id*, a launch's or a pass's, as every other door's; a refusal is
+    said, and what it launched goes on. The second force-quits."""
     loop = asyncio.get_running_loop()
     asked: set[asyncio.Task[None]] = set()
-    watched = asyncio.current_task()
 
     async def stop() -> None:
-        if not (sent := stops()) and unheld and watched is not None:
-            watched.cancel()
-        for payload in sent:
-            try:
-                await dispatcher.dispatch(CommandCall(payload, door=Door.TERMINAL))
-            except PotterError as exc:
-                print(refusal_text(Refusal.of(exc)), file=sys.stderr, flush=True)
+        try:
+            await dispatcher.dispatch(CommandCall(CancelPayload(command_id=command_id), door=Door.TERMINAL))
+        except PotterError as exc:
+            print(refusal_text(Refusal.of(exc)), file=sys.stderr, flush=True)
 
     interrupted = False
 
@@ -145,7 +132,7 @@ async def _launch(
 
 
 async def _watch(dispatcher: CommandDispatcher, answer: LaunchAnswer) -> CommandResult:
-    """The job run here, through the one run def, watched to its end, Ctrl+C pausing the cycle it holds; a launch
+    """The job run here, through the one run def, watched to its end under its Ctrl+C; a launch
     queued on a full machine says its place in line, as `machine-status` words it, and ends this process: its own
     starts it when a slot frees."""
     (launch,) = answer.launches
@@ -159,15 +146,13 @@ async def _watch(dispatcher: CommandDispatcher, answer: LaunchAnswer) -> Command
         )
         return CommandResult(data=launch.model_dump(mode="json"), human="\n".join(lines))
 
-    def pause() -> list[CommandPayload]:
-        hop = jobs.known(launch.job_id).hop
-        return [] if hop is None else [PauseCyclePayload(address=hop.address, reason="Ctrl+C")]
-
-    with _ctrl_c(dispatcher, pause, unheld=True):
+    with ctrl_c_cancels(dispatcher, answer.command_id):
         # The render's session is the one the run ended on: under `--on-divergence fork`, it differs.
         try:
             session, ended = await run_job(launch.job_id, stores, job_act(), readout_sink=_SINK)
-        except asyncio.CancelledError:
+        except RefusalError as refused:
+            if refused.code != "command_cancelled":
+                raise
             # Stopped before its job held a cycle: its END line says so, and the terminal quits as on a Ctrl+C.
             raise KeyboardInterrupt from None
     return CommandResult(
@@ -357,17 +342,16 @@ async def _watch_all(dispatcher: CommandDispatcher, answer: LaunchAnswer) -> Com
     write. A root refused before it minted fails the act, named by its label."""
     stores, jobs = dispatcher.stores, dispatcher.job_registry
     asked = [launch.job_id for launch in answer.launches]
-    logger.info("Each root writes readout.log in its cycle (`cycles` lists them); Ctrl+C pauses every root.")
-
-    def pauses() -> list[CommandPayload]:
-        held = [job.hop for job in map(jobs.known, asked) if job.hop is not None and not job.released]
-        return [PauseCyclePayload(address=hop.address, reason="Ctrl+C") for hop in held]
+    logger.info(
+        "Each root writes readout.log in its cycle (`cycles` lists them); Ctrl+C pauses every root, and cancels one "
+        "that holds no cycle yet."
+    )
 
     def every_end(box: Box) -> list[Job] | None:
         roots = [box.jobs[job_id] for job_id in asked]
         return roots if all(root.released for root in roots) else None
 
-    with _ctrl_c(dispatcher, pauses):
+    with ctrl_c_cancels(dispatcher, answer.command_id):
         async with deaths_swept(stores.root):
             ended = await jobs.until(every_end)
     hops = [root.hop for root in ended if root.hop is not None]
