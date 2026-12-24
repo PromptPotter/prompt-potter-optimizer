@@ -22860,6 +22860,18 @@
               "title": "Provider",
               "type": "string"
             }
+          },
+          {
+            "description": "The app's address to open once signed in; any other opens `/`.",
+            "in": "query",
+            "name": "back",
+            "required": false,
+            "schema": {
+              "default": "/",
+              "description": "The app's address to open once signed in; any other opens `/`.",
+              "title": "Back",
+              "type": "string"
+            }
           }
         ],
         "responses": {
