@@ -128,11 +128,9 @@ _TS_FACT = re.compile(r"^\s*(?:it|test)(?:\.each)?[(`]", re.MULTILINE)
 # roster is the app's own answer and not a hand-kept list.
 CONTRACT = "docs/specs/openapi.generated.json"
 
-# The view builders that render only the terminal's lines: a model one walks whole (`model_fields`)
-# is read field by field (`_walked_fields`).
-_TERMINAL_VIEWS = tuple(
-    f"{_PACKAGE}application/views/render/{name}.py" for name in ("answers", "evidence", "maintenance")
-)
+# The view builders that render only the terminal's lines: the model one hands the printer that walks
+# any model whole (`primitives.py::served_lines`) is read field by field (`_walked_fields`).
+_TERMINAL_VIEWS = tuple(f"{_PACKAGE}application/views/render/{name}.py" for name in ("answers", "maintenance"))
 
 
 def _listed(root: Path) -> dict[str, list[str]]:
@@ -683,16 +681,16 @@ _READ_UNSEEN: dict[tuple[str, str], str] = {
 
 
 def _walked_fields(sites: dict[str, dict[str, Any]]) -> set[tuple[str, str]]:
-    """Every field of each model a terminal view walks whole (`model_fields`), and of every model
-    nested in it, as (model, field): the model a view function takes is read field by field."""
+    """Every field of each model a terminal view walks whole (`served_lines`), and of every model
+    nested in it, as (model, field): the model such a view function takes is read field by field."""
     from pydantic import BaseModel
 
     taken: list[object] = []
     for rel in _TERMINAL_VIEWS:
-        if rel in sites and "model_fields" in sites[rel]["reads"]:
+        if rel in sites:
             module = importlib.import_module(rel.removesuffix(".py").replace("/", "."))
             for fn in vars(module).values():
-                if inspect.isfunction(fn) and fn.__module__ == module.__name__:
+                if inspect.isfunction(fn) and "served_lines" in fn.__code__.co_names:
                     hints = typing.get_type_hints(fn)
                     taken += [t for t in hints.values() if isinstance(t, type) and issubclass(t, BaseModel)]
     return {(m.__name__, name) for m in _models_within(taken) for name in m.model_fields}

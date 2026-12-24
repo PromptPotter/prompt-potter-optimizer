@@ -570,12 +570,7 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
 
 `file` · grep or symbol, today's count → target. No prose; the chain that owns the file empties its lines.
 
-- `promptpotter/application/views/render/evidence.py` · `git grep -c "def _model_lines" -- promptpotter` 1, in
-  `evidence.py` → 1, in `views/render/primitives.py`, one printer over any served model (R24)
-- `paper/bbeh-comparison/bbeh_potter_runner.py` · pins `promptpotter==0.8.20`, imported by no gate check → names the
-  release it runs against; a fix to it targets that release
-- `promptpotter/presentation/teleprompter.py` · the default `Node` model of the README's DSPy example, which the bundled
-  price list gives no output limit, so with no network it stops `no_rate` → a model that list bounds
+None open.
 
 ## Elsewhere
 
