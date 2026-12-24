@@ -1,11 +1,10 @@
 import asyncio
 import re
-import shlex
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from enum import StrEnum
 from typing import Any, Literal, NamedTuple
 
-from pydantic import Field, JsonValue
+from pydantic import Field
 
 from promptpotter.application.bench.line import bench_line, line_launches, line_passes, live_cycle_run, read_bench
 from promptpotter.application.command_reading import CampaignRoots, RefusedRoot, StandingRoot, roots_read
@@ -15,14 +14,9 @@ from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.head_to_head_price import capped_cost, costs_text
 from promptpotter.application.hierarchy_listing import campaign_status
 from promptpotter.application.initialization.roots import stands_in
-from promptpotter.application.jobs.launcher.admission import (
-    NO_REQUEST,
-    admitted,
-    cycle_launch_refusal,
-    next_launch_budget,
-)
+from promptpotter.application.jobs.launcher.admission import admitted, campaign_share, next_launch_budget
 from promptpotter.application.optimizer_manifest import select_optimizer
-from promptpotter.application.path_patch import evidence_command, spelled, start_command
+from promptpotter.application.path_patch import evidence_command, start_command
 from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
 from promptpotter.application.scoring.paired import MemberRows, grade_measurands, in_family, read_arms
 from promptpotter.domain.bench import (
@@ -58,7 +52,6 @@ from promptpotter.domain.command_payloads import (
     SplitLayer,
     StartCheckinPayload,
     StartRunPayload,
-    sent,
 )
 from promptpotter.domain.cycle_index import RunStatus
 from promptpotter.domain.cycle_paths import Subject
@@ -413,8 +406,8 @@ type AnswerState = Literal[
 
 
 class CampaignAnswer(StrictModel):
-    """What a campaign's roots say side by side, or the one priced command that would let them: a fold over the roots
-    it reads, each by its name there, never stored."""
+    """What a campaign's roots say side by side, or the command that would let them: a fold over the roots it reads,
+    each by its name there, never stored."""
 
     campaign_name: str | None = Field(
         description="The name its roots are filed under, never the label of a `campaign_id`; null where the root asked "
@@ -423,7 +416,11 @@ class CampaignAnswer(StrictModel):
     state: AnswerState | None = Field(description="Null beside no campaign, or roots that do not read: `said` says.")
     said: str = Field(description="SERVED: the answer in words, a line each, its commands as a terminal types them.")
     next_acts: list[NextAct] = Field(
-        description="Each command `said` prices, its payload whole, posted as served; none its reader may not file."
+        description="Each command `said` offers, its payload whole, posted as served; none its reader may not file."
+    )
+    priced: bool = Field(
+        description="Whether `said` prices each of them; an answer off the logs leaves a start's price, and its refusal, "
+        "to the start's preview, asked of its `press`."
     )
 
 
@@ -892,107 +889,97 @@ type _Press = MintCampaignPayload | StartCheckinPayload | StartRunPayload | Held
 
 
 class _Ask(NamedTuple):
-    """One command of an answer: what it is for, its payload, and the words its price is followed by."""
+    """One command of an answer: what it is for, its payload, and what is said past it, a sentence each."""
 
     need: str
     press: _Press
+    # The most it may cost where the logs say it; ``None`` for a start, which its preview alone prices or refuses.
+    cost: str | None = None
     after: str = ""
     # What it leaves the reader to fill, so nothing prices it.
     unfilled: str = ""
 
 
+def campaign_answer_read(stores: Stores, campaign_name: str | None) -> CampaignAnswer:
+    """The answer off the logs alone, so no start it offers is planned: each one's preview says what it costs, or why
+    it is refused, where its press is shown."""
+    return _answered(stores, campaign_name, *_campaign_fold(stores, campaign_name))
+
+
 async def campaign_answer(stores: Stores, campaign_name: str | None) -> CampaignAnswer:
-    acts: list[NextAct] = []
-    said: list[str] = []
-    state: AnswerState | None = None
-    lines: list[str | _Ask] = ["It stands in no campaign."]
-    if campaign_name is not None:
-        try:
-            state, lines = await asyncio.to_thread(_campaign_fold, stores, campaign_name)
-        except PotterError as exc:
-            lines = [f"{campaign_name}: not read. {exc}"]
-    for line in lines:
-        if isinstance(line, str):
-            said.append(line)
-            continue
-        if line.unfilled:
-            after = line.after.lstrip(":; ").capitalize()
-            said.append(f"{line.need} Run: {_typed(line.press)} {line.unfilled}. {after}.")
-            continue
-        price, admitted = await _priced(stores, line.press)
-        # A command its preview refuses runs nothing, so its reason stands in its place.
-        if not admitted:
-            said.append(f"{line.need} Its start is refused: {price}.")
-            continue
-        said.append(f"{line.need} Run: {_typed(line.press)}. {price}{line.after}.")
-        kind, press = line.press.kind, line.press.model_dump(mode="json", exclude_unset=True)
-        acts.append(NextAct(kind=kind, press=press))
+    """The answer with each start's preview asked (`start_preview`): its price beside it, or its refusal in its place."""
+    state, lines = await asyncio.to_thread(_campaign_fold, stores, campaign_name)
+    return _answered(stores, campaign_name, state, [await _previewed(stores, line) for line in lines])
+
+
+async def _previewed(stores: Stores, line: str | _Ask) -> str | _Ask:
+    if isinstance(line, str) or line.unfilled or not isinstance(line.press, MintCampaignPayload | StartCheckinPayload):
+        return line
+    try:
+        preview = await start_preview(stores, line.press)
+    except PotterError as unread:
+        return _refused(line.need, str(unread))
+    if preview.refusal is not None:
+        return _refused(line.need, preview.refusal.message)
+    return line._replace(cost=preview.costs)
+
+
+def _refused(need: str, why: str) -> str:
+    """A command refused as it stands runs nothing, so its reason stands in its place."""
+    return f"{need} Its start is refused: {why.rstrip('.')}."
+
+
+def _answered(
+    stores: Stores, campaign_name: str | None, state: AnswerState | None, lines: Sequence[str | _Ask]
+) -> CampaignAnswer:
+    asks = [line for line in lines if isinstance(line, _Ask)]
+    acts = [
+        NextAct(kind=ask.press.kind, press=ask.press.model_dump(mode="json", exclude_unset=True))
+        for ask in asks
+        if not ask.unfilled
+    ]
     return CampaignAnswer(
         campaign_name=campaign_name,
         state=state,
-        said="\n".join(said),
+        said="\n".join(line if isinstance(line, str) else _offered(line) for line in lines),
         next_acts=list(acts_filed(acts, filable(stores.identity))),
+        priced=all(ask.cost is not None or ask.unfilled for ask in asks),
     )
 
 
-def _typed(press: _Press) -> str:
-    """*press* as a terminal types it, parsing back to it; what no flag spells is named as the FILE that holds it."""
-    if isinstance(press, HeldOutPayload):
-        return held_out_command(press.campaign_id)
-    if isinstance(press, StartRunPayload):
-        assert press.kind.cli_verb is not None, "a resume is typed"
-        flags: dict[str, JsonValue] = {"campaign_id": press.hop.campaign_id, "cycle_id": press.hop.cycle_id}
-        flags |= {f"mode.{field}": value for field, value in sent(press.mode).items()}
-        laid = [word for field, value in flags.items() for word in (press.cli_spelling(field), spelled(value))]
-        return shlex.join([press.kind.cli_verb, *laid])
-    return start_command(press)
-
-
-async def _priced(stores: Stores, press: _Press) -> tuple[str, bool]:
-    """The most *press* may cost as its preview serves it, or why nothing bounds it, or its refusal, unended; and
-    whether it is admitted as it stands."""
-    if isinstance(press, HeldOutPayload):
-        campaign = stores.campaigns.campaign(press.campaign_id)
-        joined = stores.campaigns.standing(campaign)
-        named = press.campaign_id if joined is None else joined.name
-        return f"Unpriced: no held-out pass of {named} has been priced", True
-    if isinstance(press, StartRunPayload):
-        at = stores.campaigns.campaign_cycle(press.hop)
-        if (refused := cycle_launch_refusal(stores, at, NO_REQUEST)) is not None:
-            return str(refused).rstrip("."), False
-        budget = next_launch_budget(cycle_config(stores, at).config, stores=stores, at=at)
-        return costs_text([capped_cost(at.campaign.declaration.purpose, budget)]).rstrip("."), True
-    try:
-        preview = await start_preview(stores, press)
-    except PotterError as unread:
-        return str(unread).rstrip("."), False
-    if preview.costs is None:
-        assert preview.refusal is not None, "a preview serves a price or its refusal"
-        return preview.refusal.message.rstrip("."), False
-    return preview.costs.rstrip("."), True
+def _offered(ask: _Ask) -> str:
+    press = ask.press
+    typed = held_out_command(press.campaign_id) if isinstance(press, HeldOutPayload) else start_command(press)
+    run = f"Run: {typed} {ask.unfilled}".rstrip()
+    return " ".join(filter(None, (ask.need, f"{run}.", ask.cost, ask.after)))
 
 
 def _asked_again(stores: Stores, root: RefusedRoot) -> _Ask:
-    """The refused *root* named with why, and its own act asked again for it alone."""
+    """The refused *root* named with why, and its own act asked again as it was asked, for it alone."""
     filed = stores.commands.book().filing(root.command_id)
     assert filed is not None and isinstance(filed.payload, RootsPayload), "a refused root is read off its filing"
-    asked = filed.payload.model_dump(mode="json", exclude_unset=True, exclude={"lookahead"})
+    asked = filed.payload.model_dump(mode="json", exclude_unset=True)
     alone = [one for one in asked["roots"] if one["label"] == root.label]
     press = type(filed.payload).model_validate(asked | {"roots": alone, "into": root.campaign_name})
     assert isinstance(press, MintCampaignPayload | StartCheckinPayload), "a start names roots"
     stated = isinstance(press, MintCampaignPayload) and press.campaign_config is not None
     said = " ".join(root.refusal.message.split()).rstrip(".")
-    after = "; FILE holds the declaration it was asked on" if stated else ""
-    return _Ask(f"{root.said.label}: {root.refusal.code}: {said}.", press, after)
+    after = "FILE holds the declaration it was asked on." if stated else ""
+    return _Ask(f"{root.said.label}: {root.refusal.code}: {said}.", press, after=after)
 
 
-def _campaign_fold(stores: Stores, campaign_name: str) -> tuple[AnswerState, list[str | _Ask]]:
-    roots = roots_read(stores, campaign_name)
-    placed = stands_in(stores, campaign_name).values()
-    unended = {n: one for n, one in roots.standing.items() if one.unended and one.root.campaign_id not in placed}
-    state, lines = _standing_fold(stores, campaign_name, roots, unended.keys())
-    resumes = (_resumed(stores, name, one) for name, one in unended.items())
-    return state, [*lines, *resumes, *(_asked_again(stores, root) for root in roots.refused)]
+def _campaign_fold(stores: Stores, campaign_name: str | None) -> tuple[AnswerState | None, list[str | _Ask]]:
+    if campaign_name is None:
+        return None, ["It stands in no campaign."]
+    try:
+        roots = roots_read(stores, campaign_name)
+        placed = stands_in(stores, campaign_name).values()
+        unended = {n: one for n, one in roots.standing.items() if one.unended and one.root.campaign_id not in placed}
+        state, lines = _standing_fold(stores, campaign_name, roots, unended.keys())
+        resumes = [_resumed(stores, name, one) for name, one in unended.items()]
+        return state, [*lines, *resumes, *(_asked_again(stores, root) for root in roots.refused)]
+    except PotterError as exc:
+        return None, [f"{campaign_name}: not read. {exc}"]
 
 
 def _standing_fold(
@@ -1059,6 +1046,7 @@ def _standing_fold(
         ask = _Ask(
             f"Not comparable yet: {_called(ungraded[0])} has no bench reading.",
             HeldOutPayload(campaign_id=ungraded[0].row.campaign_id),
+            f"Unpriced: no held-out pass of {_called(ungraded[0])} has been priced.",
         )
         return "needs_bench", [ask, *notes]
     evaluator = resolved(stores, standing[_called(measured[0])].root_cycle).evaluator
@@ -1072,15 +1060,21 @@ def _waits(awaited: Mapping[str, RunPhase]) -> str:
     return f"Not comparable yet: {held}. This reads again as each ends."
 
 
-def _resumed(stores: Stores, name: str, one: StandingRoot) -> _Ask:
+def _resumed(stores: Stores, name: str, one: StandingRoot) -> str | _Ask:
     """The root *name*, its search not ended, named with how it stands and its resume, sent as its cycle's read
-    serves it."""
-    offered = admitted(stores, stores.campaigns.campaign_cycle(one.live), one.state)
-    stop = None if one.state.stop is None else one.state.stop.stop_reason
-    return _Ask(
-        f"{name}'s search has not ended ({run_phase_label(one.state.run_phase, stop).lower()}).",
-        StartRunPayload.model_validate({"address": one.live.address, **offered.payload}),
-    )
+    serves it, at what its campaign's ceiling has left."""
+    at = stores.campaigns.campaign_cycle(one.live)
+    offered, stop = admitted(stores, at, one.state), one.state.stop
+    phase = run_phase_label(one.state.run_phase, None if stop is None else stop.stop_reason).lower()
+    need = f"{name}'s search has not ended ({phase})."
+    if offered.refusal is not None:
+        return _refused(need, offered.refusal.message)
+    budget = next_launch_budget(cycle_config(stores, at).config, stores=stores, at=at)
+    if budget.usd is not None:
+        spent, _ = campaign_share(stores, at.campaign, ()).spent(stores.charges.money())
+        budget = budget.model_copy(update={"usd": max(0.0, budget.usd - spent.usd)})
+    press = StartRunPayload.model_validate({"address": one.live.address, **offered.payload})
+    return _Ask(need, press, costs_text([capped_cost(at.campaign.declaration.purpose, budget)]))
 
 
 def _unrowed(a: _Entry, b: _Entry, guard: PairGuard) -> str | None:
@@ -1169,8 +1163,8 @@ def _rows_asks(
                 dataset_split=split,
                 **seed,
             ),
-            "; only origin cells replay",
-            unfilled,
+            after="Only origin cells replay.",
+            unfilled=unfilled,
         )
     return [
         _Ask(
@@ -1183,9 +1177,9 @@ def _rows_asks(
                 dataset_split=split,
                 **seed,
             ),
-            f": one bench pass per root on {rows or 'N'} rows, which {'both searches' if two else 'every search'} may have "
-            f"seen{origins}",
-            unfilled,
+            after=f"One bench pass per root on {rows or 'N'} rows, which {'both searches' if two else 'every search'} may "
+            f"have seen{origins}.",
+            unfilled=unfilled,
         ),
         second,
     ]
