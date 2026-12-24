@@ -376,6 +376,14 @@ GRADER_REPLIES = ("A", "B", "C", "not A, so C")
 # `graded-fitness-resumed`'s twin, unpaused, its grader's replies landing up to three times `GRADER_LAG` loop turns
 # after their asks: a race that reads a verdict decides alike, however late each lands.
 GRADED_LAGGED, GRADER_LAG = f"{GRADED_FITNESS}-lagged", 40
+# A campaign whose held-out pass loses a verdict to its provider, then a second one whose same ask is answered: the
+# first's pass, read again, says what it said.
+GRADE_LATE = "grade-late"
+# One cap met by two graders a row, the second asked on the first's reply, their replies landing in two orders. The cells
+# cost next to nothing, so near the cap several rows' second asks are out at once, and this cap refuses one of them.
+GRADERS_CAPPED = "graders-capped"
+GRADERS_CAPPED_REVERSED = f"{GRADERS_CAPPED}-reversed"
+GRADERS_CAP_USD, GRADERS_CELL_USD = 0.0575, 0.00002
 # A grader whose part reads its reply by no label: every prompt showing its row words it by its value.
 YES_NO = {
     "approved_rubric": "'''Does the answer say what the gold target says? Reply yes or no.\n"
@@ -395,7 +403,7 @@ PRESSED_RESUMED = f"{PRESSED}-{RESUMED}"
 # and its twin paused on the cell after: the resume replays the skip at the depth it was pressed.
 # It sits inside every optimizer's first walk: gepa's eliminator stops its first child on its third cell.
 SKIPPED = "skipped"
-# A switch over members other optimizers' legs already run skipped, and pressed and resumed: it runs neither.
+# A switch over members other optimizers' legs already run resumed and skipped: it runs neither.
 SWITCHES = ("capo-pobb",)
 SKIP_AT = 2
 # Potter's warm run graded under `every_adoption`: a pass per selection its line adopted.
@@ -1055,9 +1063,13 @@ class Knobs:
     varied_grades: bool = False
     """Its shipped graders answer each of `GRADER_REPLIES`, drawn by the call (`ByCallIdentity.grader_replies`)."""
     yes_no: bool = False
-    """Lays `YES_NO`, answered yes or no, which no role part reads."""
+    """Lays `YES_NO`, answered yes or no, which no role part reads; with *graded*, asked only where that one says so."""
     grader_lag: int = 0
     """How far apart, in loop turns, its graders' replies land: each its own draw of 0 to 3 times this."""
+    graders_reversed: bool = False
+    """Its graders' replies land in the other order: 3 less each one's draw."""
+    cap_usd: float | None = None
+    """The campaign's own dollar cap, from its start: no press, so two latencies meet one cap."""
     varied_answers: bool = False
     """A row read apart answers padded, blank or empty (`FakeBackend.read_apart`)."""
     varied_traces: bool = False
@@ -1107,12 +1119,18 @@ class Knobs:
             optimizer, rounds, bench_trigger=self.bench_trigger, crossover=self.crossover, knobs=knobs
         )
         config = lay_renamed_rows(config) if self.renamed_rows else config
+        if self.cap_usd is not None:
+            opt = config.optimization
+            capped = opt.model_copy(update={"budget": opt.budget.model_copy(update={"usd": self.cap_usd})})
+            config = config.model_copy(update={"optimization": capped})
         # A measurement banked beside the row: unless `--graded-fitness`, no role part reads a grader, so no
         # decision does.
         parts = {name: text for part, grader in self.graders.items() for name, text in grader_parts(grader, part)}
         # One role part laid: every other part of the config's map, a composite among them, stands.
         parts |= {"fitness": "clamp(graded)"} if self.graded_fitness else {}
         parts |= (ROUND_PARTS if self.round_parts else {}) | (YES_NO if self.yes_no else {})
+        if self.yes_no and self.graded:
+            parts["approved"] = f"0.0 if graded < 1 else {YES_NO['approved']}"
         laid = {
             "task_framing": None if self.framing else "off",
             "origin_replicates": self.origin_replicates,
@@ -1136,7 +1154,12 @@ class Knobs:
             harness.llm.grading(grader, ast.literal_eval(config.evaluator[f"{part}_rubric"]), replies)
         if self.yes_no:
             harness.llm.grading("approved", ast.literal_eval(YES_NO["approved_rubric"]), ("yes", "no"))
-        harness.llm.grader_lag = lambda grader, call: draw("lag", grader, call) % 4 * self.grader_lag
+
+        def lag(grader: str, call: str) -> int:
+            drawn = draw("lag", grader, call) % 4
+            return (3 - drawn if self.graders_reversed else drawn) * self.grader_lag
+
+        harness.llm.grader_lag = lag
         harness.backend.varied_answers = self.varied_answers
         harness.backend.varied_traces = self.varied_traces
         harness.router.llm.openrouter_reports = not self.unpriced
@@ -2886,6 +2909,39 @@ async def run_dropped_replayed(optimizer: str, workspace: Path, *, rows: int) ->
     await run_campaign(DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode())
     drops = {"optimizer": len(dropped), "backend": len(cuts)}
     file_read(workspace, sends={"first": sent, "replay": len(harness.router.llm.sent)}, drops=drops)
+
+
+async def run_grade_late(optimizer: str, workspace: Path, *, rows: int) -> None:
+    """`GRADE_LATE`: *optimizer*'s one round under a verdict as its fitness, the first grade each held-out pass asks
+    refused by its provider; then a second campaign on the same dataset and config, whose same asks are answered. The
+    first's passes still count the rows they filed (`tests/journeys/served_leg.py::bench_counts_as_filed`). Refuses a
+    world whose refusals did not fire or whose refused asks no later campaign asked."""
+    knobs = Knobs(graded=True, graded_fitness=True)
+    config = knobs.config(optimizer, 1)
+    samples = synthetic_rows(rows)
+    harness = knobs.world(workspace, config, samples, optimizer)
+    stores, _ = knobs.stores(workspace)
+    stand_in_fetch(stores, samples)
+    lost: dict[object, str] = {}
+    answered: set[str] = set()
+
+    def fails(_grader: str, call: str) -> bool:
+        measured = run_scope().measured
+        return measured is not None and measured.role == "bench" and lost.setdefault(measured, call) == call
+
+    def answers(_grader: str, call: str) -> bool:
+        answered.add(call)
+        return False
+
+    harness.llm.grader_fails = fails
+    session, result = await run_campaign(
+        DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
+    )
+    await banked(stores, session, result, harness, workspace, name=GRADE_LATE, bench_trigger="at_end")
+    harness.llm.grader_fails = answers
+    await run_campaign(DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode())
+    if not lost or not answered >= set(lost.values()):
+        raise SystemExit(f"offline run: of {len(lost)} held-out grades refused, some no later campaign asked again")
 
 
 async def run_graded_unanswered(optimizer: str, workspace: Path, *, rows: int) -> None:
@@ -5113,10 +5169,10 @@ def leg_table(
         table += [
             Leg(name, WARM, warmly, "its warm run"),
             Leg(name, PRESSED, (*warmly, "--press"), "its warm run pressed"),
-            Leg(name, RESUMED, (*warmly, walked), "its warm run resumed"),
         ]
         if name not in SWITCHES:
             table += [
+                Leg(name, RESUMED, (*warmly, walked), "its warm run resumed"),
                 Leg(name, PRESSED_RESUMED, (*warmly, "--press", walked), "its warm run pressed and resumed"),
                 Leg(name, SKIPPED, skip, "a skip"),
                 Leg(name, f"{SKIPPED}-{RESUMED}", (*skip, "--skip-resumed"), "a skip's resumed twin"),
@@ -5184,6 +5240,8 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
     crossed = (l1_host, "--charged", "--round-parts")
     # Pressed, so several rows' verdicts are out at once.
     judged = (*warmly, "--press", "--graded", "--varied-grades", "--graded-fitness")
+    near_cap = (*warmly, "--press", "--graded", "--yes-no", f"--grader-lag={GRADER_LAG}")
+    near_cap += (f"--cell-usd={GRADERS_CELL_USD:f}", f"--cap-usd={GRADERS_CAP_USD}")
     return [
         *table,
         # Only potter's L2 proposes a fork; its sixth round is the first whose fork is declined.
@@ -5290,6 +5348,9 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
             (*judged, walked),
             "a judge's verdict as fitness, paused in a walk and resumed",
         ),
+        Leg("potter", GRADE_LATE, ("--grade-late",), "a held-out grade refused, its ask answered once its pass closed"),
+        Leg("potter", GRADERS_CAPPED, near_cap, "two graders a row near a cap"),
+        Leg("potter", GRADERS_CAPPED_REVERSED, (*near_cap, "--graders-reversed"), "their replies in the other order"),
         Leg("potter", GRADED_LAGGED, (*judged, f"--grader-lag={GRADER_LAG}"), "that run whole, its verdicts late"),
     ]
 
@@ -5376,6 +5437,7 @@ OPTIMIZER_LEGS = {
     "dropped_replayed": run_dropped_replayed,
     "arm_unanswered": run_arm_unanswered,
     "graded_unanswered": run_graded_unanswered,
+    "grade_late": run_grade_late,
     "worse_arm": run_worse_arm,
     "upgraded": run_upgraded,
 }

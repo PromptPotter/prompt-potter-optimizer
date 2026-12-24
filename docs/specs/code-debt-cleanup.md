@@ -54,7 +54,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, lb1, 12-23; ev2, ev3, gt2, lg2, 12-24) | P-scorer 0 · P-grade 41 (`two_valued`) · P-kinds 3 · P-readers 0 · 8 rows | L, T, P, B | next C2's `two_valued`, and C1's label in potter's prompt |
 | C 7 | R38 | a cut compares arms on the same rows, and the prompt they must beat is one of them | DONE (rc1, 12-23) | `PhaseEnd` 0 · 0 rows | P, T (moved) | `rolling` as the default waits on the ablation (`roadmap.md`) |
 | B 5 | R39 | what leaves the machine is switched on by name | PARTLY (tv1, 12-24) | `def configured` 0 · 1 row | none | which datasets' rows may be passed on |
-| D 1 | R29 | the offline world owns its clock and doors | PARTLY (lg1, 12-24) | hand-seated records 0 · 2 rows | B | — |
+| D 1 | R29 | the offline world owns its clock and doors | PARTLY (lg1, lg2, 12-24) | hand-seated records 0 · 1 row | B | — |
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18; gt1, gt2, 12-24) | `test_lines` 16,841 · `test_facts` 230 · 2 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
@@ -233,10 +233,11 @@ it asks past its own cell's reservation.
   $Y" from `spend_used_usd`, the cap's own count, which holds the final check's reserve: on `potter/crossed` nearly all of
   X is reserve. Root: the line says what is billed apart from what is set aside. It is prompt text, so it moves with a
   paid read (key P). **Re-test:** the `budget_state` block names the reserve, or counts none.
-- **A grader's second ask near a cap depends on timing** (rg1, 12-24; by reading): an ask behind a condition enters the
+- **A grader's second ask near a cap depends on timing** (rg1, 12-24; reproduced by lg2): an ask behind a condition enters the
   book as the first reply lands (`scoring/replies.py`), so near a ceiling which one is refused is the replies' order; and
   the mean bill can rise between a grader's hold and its call's admission. Root: an ask is held whole, once, in the
-  reads' order. **Re-test:** two graders near a cap, replies landing in either order, refuse the same ask.
+  reads' order. **Re-test:** `potter/graders-capped` and its reversed twin are green (red as lg2 wrote them: each sends
+  one call the other does not, 138 cells scored against 139).
 - **A relaunch reserves too little on a cycle with earlier spend** (cl1, 12-24): `money_admit.py::_reserve` holds at most
   the coupon's room, while the cycle's book counts its earlier draw against that hold: $1 coupon, $0.30 drawn, relaunched
   at $0.90 can send $0.40 where $0.60 is left. Root: the reserve is laid past what the cycle drew, as
@@ -521,8 +522,8 @@ every option and end on the right one) and stands by design: a rule for either w
   prints `f1`.
 - **A pass outside a round is graded on today's replies** (rg1, 12-24): `bench/held_out.py`, `runner/measure.py` and
   `scoring/closed_rounds.py` grade on what the reply store holds now, so a grader's reply landing later moves their
-  re-read. Root: every close files the asks it lacked, as a round's does (`RoundClosedRecord.unanswered`). **Re-test:** a
-  held-out pass with one failed ask reads the same after that reply lands.
+  re-read. Root: every close files the asks it lacked, as a round's does (`RoundClosedRecord.unanswered`). **Re-test:**
+  `potter/grade-late` is green under `bench_counts_as_filed` (red as lg2 wrote it: 0 rows filed, 10 served).
 - **A cell with no label and an empty reply stays ungraded** (rg1, 12-24): `domain/fitness_fold.py` cannot tell it from a
   cell its verifier grades. Root: a connector states which of its cells a verifier grades. **Re-test:** a judge over
   unlabelled rows grades an empty reply.
@@ -537,13 +538,10 @@ every option and end on the right one) and stands by design: a rule for either w
 Lane D · **PARTLY** (a cut lands at a named cell, `scripts/offline_run.py::CellAt`; an operator's worse arm and a home the
 released engine wrote are legs, by lg1, 12-24; a grader answers when a leg says, by lg2, 12-24) · probe:
 `git grep -cE 'append\([^)]*RunPhaseRecord\(state=Running\(\)\)|append\([^)]*StandingBudgetRecord\(|setattr\(loop, "execute_round"' -- tests/edges`
-0; 2 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files: `scripts/offline_world.py`,
+0; 1 row stands · keys: B (`WORLD` bumps once per landing that needs it) · files: `scripts/offline_world.py`,
 `offline_run.py`, `tests/world.py`. Its readings: [`gate-readings.md`](../operations/gate-readings.md). A state no leg
 reaches is written only where its break would lose something in silence.
 
-- **No leg runs a grader that fails late or nears a cap** (rg1, 12-24): two graders near a cap; a failed ask whose reply
-  lands after its pass closed. The world's grader answers when a leg says, as its cells do (lg2, 12-24). **Re-test:** each
-  is a leg, or is dropped by name with its reason.
 - **No leg lays a `max_price`** (lc1, 12-24), so a hold that stops reading the laid cap stays green. Root: the world has a
   door for every fact a hold reads. **Re-test:** with `Connector.price_capped_on` empty, `offline-run` is red.
 
