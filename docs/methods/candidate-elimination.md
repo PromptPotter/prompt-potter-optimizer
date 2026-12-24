@@ -168,14 +168,14 @@ is out at once, never what is committed, so a cut wastes at most the press.
 ## Two regimes
 
 - **Early — high-signal.** A field member clearly behind loses its share in 3–5 queries (Wilcoxon needed ≥8 at α=0.2, being variance-agnostic).
-- **Late — low-signal.** Gaps ≤0.02; near-ties share `p_best` evenly, ride to the cap, and the θ election picks.
+- **Late — low-signal.** Gaps ≤0.02; near-ties share `p_best` evenly, ride to the cap, and the election picks on their paired lifts.
 
 ## Tunable knobs
 
 - potter's `pobb` `stops_on` — the statistic the stop reads: `p_best` (shipped), `e_process` or `off` (capo-pobb reads the same `pobb` config; its selector declares no admission, so `e_process` is refused there: `e_process_without_admission`).
 - potter's `pobb` `epsilon` (`0.05` in its manifest, § What a race in step is worth; the planted-arm bar held at 0.05 and missed at 0.10), under 0.5. A stopped arm stays in the crown's Holm family, whose size its cut never shrinks, and leads no round, by crown or by move (`domain/arms.py::is_leader_eligible`): a lift on its few rows never ranks beside a sibling's on the whole draw. **A stopped arm buys no cell after its stop**: the election reads it on its draw (`runner/measure.py::measure_population`).
 - potter's `paired_election` `admission` (`0.85` in its manifest) — the election's own bar (§ The θ rule).
-- potter's `pobb` `epsilon_floor` — ε at `elimination_n_min`, ramping linearly to `epsilon` over the next `elimination_n_min` cells read (`PoBBCheck.epsilon_at`). Equal to `epsilon` (as shipped) = a flat bar. **The bar ramps IN only, and nothing guards the tail** — else every late loser spends its budget; the price is that `PairedReading.reference_level` refuses an arm stopped short of a parent cell (`selected_by_stop`), so it ranks on θ alone. Aggression belongs here, never in `elimination_n_min`; a floor above `epsilon` goes flat and `epsilon_floor_inverted` reports it.
+- potter's `pobb` `epsilon_floor` — ε at `elimination_n_min`, ramping linearly to `epsilon` over the next `elimination_n_min` cells read (`PoBBCheck.epsilon_at`). Equal to `epsilon` (as shipped) = a flat bar. **The bar ramps IN only, and nothing guards the tail** — else every late loser spends its budget; the price is that a stopped arm leads no round. Aggression belongs here, never in `elimination_n_min`; a floor above `epsilon` goes flat and `epsilon_floor_inverted` reports it.
 - `OptimizationConfig.elimination_n_min` (default `6`) — the one min-samples floor, gating PoBB **and** ruler warmth (δ≡0 ⇒ θ = logit-fitness until this many grade-A samples bank): difficulty and ability become trustworthy at one threshold. A dataset-scope measurement log fits its ruler only where every cycle that bought its graded answers runs on one value, a fork's own beside its root's (`views/measurement_log.py::_campaign_made`).
 
 ## The full elimination ladder
