@@ -22,7 +22,7 @@ from promptpotter.connectors.protocol import Connector, cell_envelope_of, contai
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.connector import InProcessWorkload, PricedPair
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
-from promptpotter.domain.pipeline_schema import LLMSpendBound
+from promptpotter.domain.pipeline_schema import LLMSpendBound, sent_effort
 from promptpotter.domain.scoring import TurnRecord
 from promptpotter.domain.search_point import split_rendered_prompt
 from promptpotter.domain.spend import StepUsage, TokenAccount
@@ -34,7 +34,6 @@ from promptpotter.infrastructure.docker_host import (
     producer_scratch,
     run_cell_container,
 )
-from promptpotter.infrastructure.llm.base import sent_effort
 from promptpotter.infrastructure.llm.capabilities import sent_llm_bound
 from promptpotter.infrastructure.llm.openai_compat import gateway_body
 from promptpotter.infrastructure.llm.registry import openai_compat_spec

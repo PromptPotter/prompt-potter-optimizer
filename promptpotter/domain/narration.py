@@ -23,6 +23,7 @@ from promptpotter.domain.phases import (
     stop_mark,
     stop_said,
 )
+from promptpotter.domain.pipeline_schema import sent_effort
 from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.records.llm_calls import LLMCallProgressRecord, LLMCallRecord, LLMCallStartRecord
 from promptpotter.domain.records.money import SendAdmitted, SendWaiting
@@ -547,6 +548,7 @@ class Narration:
         payload = record.payload
         replayed = bool(payload.get("cached"))
         bits: list[str] = []
+        flags: list[str] = []
         if (duration := _num(payload.get("duration_s"))) is not None:
             bits.append(duration_words(duration))
         if (usage := record.usage) is not None:
@@ -554,6 +556,11 @@ class Narration:
                 bits.append(f"{usage.total} tok")
             if usage.reasoning and usage.output > 0:
                 bits.append(f"{usage.reasoning / usage.output:.0%} reasoning")
+            elif (effort := sent_effort(payload["config"].get("reasoning_effort"))) not in (None, "none"):
+                if usage.reasoning is None:
+                    bits.append("reasoning not reported")
+                else:
+                    flags.append(f"asked to think at {effort}, did not")
             prefix = prefix_reading(usage.cache_share(replayed=replayed), replayed=replayed)
             if prefix.state == "unreported":
                 bits.append("prefix not reported")
@@ -562,7 +569,6 @@ class Narration:
         # "replayed", not "cached": OUR archive served it, and `cached` names the provider's discount.
         if replayed:
             bits.append("replayed")
-        flags: list[str] = []
         if error := payload.get("error"):
             flags.append(f"FAILED {error[:120]}")
         if retries := len(payload.get("schema_repair_errors") or ()):
