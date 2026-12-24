@@ -1,16 +1,18 @@
-import { optimizerRosterRead, startPreviewRead, type StartCheckinOptions } from "@/lib/api";
-import type { ManifestNodeOverlay, OptimizerSetup, RootsPrice } from "@/lib/api/types";
-import { startAsk, type RootDraft, type RootsDraft, type StartForm } from "@/lib/derivations";
+import { optimizerRosterRead } from "@/lib/api";
+import type { ManifestNodeOverlay, OptimizerSetup, RootsPrice, StartPreview } from "@/lib/api/types";
+import type { RootDraft, RootsDraft } from "@/lib/derivations";
 import { fmtDuration, fmtValue } from "@/lib/format";
 import { useRead } from "@/lib/hooks/useRead";
+import type { ReadResult } from "@/lib/read-cache";
 import { Button, CommitInput, ReadState, Said, SegmentedControl } from "@/components/ui";
 import { KnobItem, knobGroups } from "@/components/pipeline/NodeKnobsPanel";
 
+
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-// What the draft's Start would post for this form, served: its refusal, what it leaves unsent, its price.
-function StartPreviewLines({ draftId, ask }: { draftId: string; ask: StartCheckinOptions }) {
-  const previewed = useRead(startPreviewRead(draftId, ask));
+// What the draft's Start would post for this form, served: its refusal, what it leaves unsent, its price. Idle
+// (nothing drawn) while the origin has gaps.
+function StartPreviewLines({ previewed }: { previewed: ReadResult<StartPreview> }) {
   return (
     <ReadState read={previewed} subject="what Start would send" className="mech-empty">
       {(preview) => (
@@ -216,20 +218,16 @@ function RootList({
 }
 
 export function RootsEditor({
-  draftId,
-  form,
+  previewed,
   ...props
-}: Omit<Parameters<typeof RootList>[0], "optimizers" | "value"> & {
-  draftId: string;
-  form: StartForm;
-}) {
+}: Omit<Parameters<typeof RootList>[0], "optimizers"> & { previewed: ReadResult<StartPreview> }) {
   const rosterRead = useRead(optimizerRosterRead());
   return (
     <ReadState read={rosterRead} subject="the optimizers this install runs" className="mech-empty">
       {(roster) => (
         <>
-          <RootList {...props} value={form.compared} optimizers={roster.optimizers.map((o) => o.name)} />
-          <StartPreviewLines draftId={draftId} ask={startAsk(form)} />
+          <RootList {...props} optimizers={roster.optimizers.map((o) => o.name)} />
+          <StartPreviewLines previewed={previewed} />
         </>
       )}
     </ReadState>

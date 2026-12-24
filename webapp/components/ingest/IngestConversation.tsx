@@ -231,8 +231,11 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
     useRead(served ? backendHealthRead(served.pipeline.connector) : null),
   );
   const form = served ? flow.startForm(served) : null;
-  // What Start posts: the press served for the form as it stands, none until that answer lands.
-  const previewed = useRead(served && form ? startPreviewRead(served.draft_id, startAsk(form)) : null);
+  // What Start posts: the press served for the form as it stands, none until that answer lands. An origin with
+  // gaps mints nothing, so none is asked for.
+  const previewed = useRead(
+    served?.readiness.complete && form ? startPreviewRead(served.draft_id, startAsk(form)) : null,
+  );
   const start = readyData(previewed);
   const press = start?.press ?? null;
   // Start sits right below the refusal, so scrolling to it shows both.
@@ -289,11 +292,11 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
         <OptimizerSetupSection onApply={flow.applyPatch} />
         {pipeline && (
           <RootsEditor
-            form={form}
+            value={form.compared}
             onChange={(compared) => flow.editStartForm(draft, (f) => ({ ...f, compared }))}
             base={pipeline.optimizer}
             setup={pipeline.optimizer_setup}
-            draftId={draft.draft_id}
+            previewed={previewed}
           />
         )}
       </SetupStep>
