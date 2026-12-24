@@ -14,13 +14,7 @@ from promptpotter.application.evidence.read import Evidence
 from promptpotter.application.head_to_head_price import RootsPrice, StartPreview
 from promptpotter.application.jobs.machine_status import MachineStatusResponse
 from promptpotter.application.jobs.quota import quota_status
-from promptpotter.application.read_params import (
-    CycleDashboardParams,
-    CycleExportParams,
-    HierarchyParams,
-    ReadParams,
-    TrailParams,
-)
+from promptpotter.application.read_params import CycleDashboardParams, CycleExportParams, HierarchyParams, ReadParams
 from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard
 from promptpotter.application.views.render.evidence import evidence_lines
 from promptpotter.application.views.render.export import ExportFiles
@@ -47,13 +41,13 @@ def bulletins(_params: ReadParams, read: AccountBulletins, _caller: Caller) -> C
     return CommandResult(data=read.model_dump(mode="json"), human="\n".join(lines) or "none")
 
 
-def trail(params: TrailParams, read: AccountTrail, _caller: Caller) -> CommandResult:
+def trail(_params: ReadParams, read: AccountTrail, _caller: Caller, *, email: str | None) -> CommandResult:
     said = (
         (line.at[:19].replace("T", " "), line.what, line.subject, line.by and f"by {line.by}", line.device)
         for line in read.lines
     )
     rows = [" ".join(filter(None, parts)) for parts in said]
-    nothing = "Nothing recorded yet." if read.accounts else f"No account with email {params.email.strip()}."
+    nothing = "Nothing recorded yet." if read.accounts else f"No account with email {email}."
     unread = [f"Could not read: {', '.join(read.unreadable)}"] if read.unreadable else []
     return CommandResult(data=read.model_dump(mode="json"), human="\n".join([*(rows or [nothing]), *unread]))
 
