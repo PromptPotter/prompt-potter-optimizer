@@ -623,19 +623,6 @@ read is a row that names what it folds, asked at its address, and its answer say
 `p_unread_fields` 1 (`CouponGrant.granted_at`: a survivor keeps its shape); `git ls-files webapp/lib/derivations` 25 files ·
 keys: none · files: `views/`, `read_params.py`, `evidence/subjects.py`, `webapp/components/{candidates,ingest}` ·
 needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left to the operator).
-- **Hand words with no served table** (r24h, 12-17): `OpenedCell.tsx`'s `Input tokens`, `Output tokens`,
-  `Provider cache`; `SpendBuckets.tsx`'s `By bucket`, `Line total`. Root: a surface words nothing; each heading is
-  a served word, as `METERED_FIGURE_WORDS` is. Chain r24i. **Re-test:** `git grep -nE "Input tokens|Line total" --
-  webapp/components` prints nothing.
-
-- **A derivation the browser runs holds a fact that serving it would delete** (the suite cut, 12-12).
-  - Root: the server serves the number, word or body, and the client reads it through the generated contract
-    ([`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § When a test exists, rung 2). The fact pinning it goes when it
-    is served.
-  - The command bodies went with r24e (12-16: the fork and start previews serve the press). Unjudged: the
-    terminal door's own wiring (`cmd_resume` dispatching the press it was handed), and the narrowing half of the
-    webapp fact r24e deleted.
-  - **Re-test:** each one served, and its webapp fact gone.
 - **The terminal words a served value by hand** (r24f, 12-16; its spend half closed by r24f-2, 12-17): `ansi.py:67`
   and `views/render/answers.py:281-294` word origin fitness and a price cell, `answers.py::install_spend`
   (`:202,222`) words an account's "billed + priced at our rate", `spend_rollup.py::MeteredSpend.replay_line` words
@@ -655,28 +642,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   page waits on them; a wait on this read's `logs` alone would miss a filer that dies unsaid (read, not run). Root: a
   filer's death gets a write, as a job's END has. **Re-test:** a wait on `CommandParams.folds(...)`'s logs returns
   when the filer is killed.
-- **The served contract is generated and the browser derives nothing (root E)**: re-measured at r24's
-  last landing (`fate`). `webapp/lib/derivations` has 25 files: 23 sources, 1,734 lines, and 2 test files, 136
-  lines (the suite cut took the rest). Its sources read served facts (`facts.stands`, `facts.standing`, `main_line`,
-  `origin`, `rests_on`, `RUN_PHASE_INFO.walks`) and recompute none. 19 are presentation (`compare-items.ts` went,
-  `plot-axis.ts` came) and 4 are mixed, and the mixed share is a surface's own:
-  - `run-phase.ts::withActs` and `refusalText` word served acts "in the browser's words", as the terminal's
-    `views/render/*::acts_line` does;
-  - `node-config.ts::configRows` (`ConfigMode`) and `parseParam` lay and check an editor's rows over the served
-    schema and bounds;
-  - `wonOnTheta` and the run-phase act copy are gone.
-  What the root still owns is the rows that ride with it: the Candidates card and charts below, **Adapters over a
-  flat served shape** (with `candidate-search-point.ts::nodeConfigs`, which filters non-dict nodes out of
-  `resolved_params`), and **Served fields the browser never reads**. Its Python twin, `tests/factories.py`, was
-  measured and its row dropped (`.scratch/wave-10/recon-factories.md`): 5 of its 69 names build a served type, all as
-  in-memory engine inputs with hand-bent fields that no served read varies. **Run data:** none. **Rides with:**
-  webd. **Re-test:** the rows riding with root E are closed.
-- **A leaf's kind is declared but never served** (n100, 12-09): `domain/value_tree.py::ValueLeaf.kind` (`LeafKind`)
-  reaches only `optimized.txt`, and `SubjectDiff.tsx` infers the keyspace from the key's spelling. Gym-general already:
-  `candidates/`, `dashboard/`, `criterion/`, most of `searchpoint/`. Prompt-bound: `node-surface/`,
-  `pipeline/NodeKnobsPanel`, `SubjectDiff`, `SteerForkPanel`, `OpenedCell`'s body. Root: one served `kind` on
-  `CampaignPipelineResponse` and one `kind → view` map, so a domain view is one `LeafKind` member and one row.
-  **Re-test:** `git grep -c LeafKind -- webapp` > 0, and `SubjectDiff` reads the served kind.
 - **EP 08 wording** (12-02), each [U]: a JSON `--set` refusal's wording (`domain/layer_fold.py::wire_value`); the stop box prints the `repr` of
   `pipeline_overlay`; a `\\?\` path prefix in a printed path; "identical origin already run" on head-to-head arms;
   "0 candidates on 40 cells". Root: each is a served row worded once. **Re-test:** none of the five strings prints.
@@ -710,8 +675,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
 
 `file` · grep or symbol, today's count → target. No prose; the chain that owns the file empties its lines.
 
-- `webapp/lib/hooks/useNestedPipelines.ts` · a throw inside `collect` leaves `reads.ts`'s placeholder layers
-  "loading" → the throw reads `failed`, as a per-level failure does
 - `promptpotter/infrastructure/store/campaign_store.py` · `git grep -n "int | None" --
   promptpotter/infrastructure/store/campaign_store.py` names `CampaignStore.append` → names no append;
   `promptpotter/infrastructure/llm/telemetry.py` · `git grep -c "def billing_ledger" -- promptpotter` 1 → 0, its

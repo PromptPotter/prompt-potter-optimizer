@@ -1988,7 +1988,8 @@ export interface LiveCandidate {
   rank: number | null;
   /** `OptSearchPoint.prompts`; null until the candidate is announced. */
   prompts: Record<string, NodePrompt> | null;
-  resolved_params: Record<string, unknown> | null;
+  /** Each node's resolved config; null until the candidate is resolved. */
+  resolved_params: Record<string, Record<string, unknown>> | null;
   validation_failures: ValidationFailure[];
   evidence_grounding: EvidenceGrounding | null;
   /** The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did. */
@@ -2747,7 +2748,8 @@ export interface ServedArm {
   rank: number | null;
   /** `OptSearchPoint.prompts`; null until the candidate is announced. */
   prompts: Record<string, NodePrompt> | null;
-  resolved_params: Record<string, unknown> | null;
+  /** Each node's resolved config; null until the candidate is resolved. */
+  resolved_params: Record<string, Record<string, unknown>> | null;
   validation_failures: ValidationFailure[];
   evidence_grounding: EvidenceGrounding | null;
   /** The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did. */
@@ -3695,6 +3697,8 @@ export interface CampaignPipelineResponse {
   optimizer_setup: OptimizerSetup;
   /** Resolved config: each arm's `resolved_params` bytes */
   params: Record<string, unknown>;
+  /** By node and key, what each leaf a point may differ on is */
+  leaves: Record<string, Record<string, 'prompt' | 'shots' | 'config'>>;
   node_output_schema: Record<string, NodeOutputSchema | null>;
   /** By each node's provider and model here */
   model_capabilities: Record<string, Record<string, ModelCapability>>;
@@ -5798,7 +5802,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "4f7580d30b0c28af";
+export const SERVED_CONTRACT = "087c64c7544262ac";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6068,6 +6072,9 @@ export type LifecycleStatus = 'active' | 'archived' | 'deleted';
 // promptpotter.domain.cell_rows::HitSpread
 export type HitSpread = 'unmeasured' | 'never' | 'partly' | 'always';
 
+// promptpotter.domain.cell_rows::SpanFact
+export type SpanFact = 'model' | 'provider' | 'seconds' | 'config' | 'input_tokens' | 'output_tokens' | 'cache_read_tokens' | 'estimated';
+
 // promptpotter.domain.command_payloads::ArchiveMode
 export type ArchiveMode = 'compact' | 'restore' | 'purge-cold' | 'reclaim';
 
@@ -6094,6 +6101,9 @@ export type RankMove = 'up' | 'down' | 'unchanged';
 
 // promptpotter.domain.money_text::MeteredFigure
 export type MeteredFigure = 'billed' | 'rate_priced' | 'incurred';
+
+// promptpotter.domain.money_text::SpendHeading
+export type SpendHeading = 'bucket' | 'total';
 
 // promptpotter.domain.origin_panel::PanelTrigger
 export type PanelTrigger = 'n_min';
@@ -6595,6 +6605,18 @@ export const HIT_SPREAD_LABELS: Record<HitSpread, string> = {
   "always": "always hit",
 };
 
+// Mirror of domain/cell_rows.py::SPAN_FACT_WORDS, in display order.
+export const SPAN_FACT_WORDS: Record<SpanFact, string> = {
+  "model": "Model",
+  "provider": "Provider",
+  "seconds": "Seconds",
+  "config": "Config",
+  "input_tokens": "Input tokens",
+  "output_tokens": "Output tokens",
+  "cache_read_tokens": "Provider cache",
+  "estimated": "Counted",
+};
+
 // Mirror of domain/command_effects.py::VERIFY_WORDS, in display order.
 export const VERIFY_WORDS: Record<'saturated', string> = {
   "saturated": "Every sample in the {dataset_name} search split is already measured for this config ({already_measured} total). Nothing to add.",
@@ -6723,6 +6745,12 @@ export const METERED_FIGURE_WORDS: Record<MeteredFigure, string> = {
   "billed": "billed",
   "rate_priced": "priced at our rate",
   "incurred": "incurred",
+};
+
+// Mirror of domain/money_text.py::SPEND_HEADING_WORDS, in display order.
+export const SPEND_HEADING_WORDS: Record<SpendHeading, string> = {
+  "bucket": "By bucket",
+  "total": "Line total",
 };
 
 // Mirror of domain/narration.py::LOOKAHEAD_WORDS, in display order.
@@ -7079,6 +7107,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [HARD_SAMPLE_ORDER_LABELS, ["info_gain", "difficulty"]],
   [HEATMAP_SCOPE_LABELS, ["cycle", "campaign", "dataset"]],
   [HIT_SPREAD_LABELS, ["unmeasured", "never", "partly", "always"]],
+  [SPAN_FACT_WORDS, ["model", "provider", "seconds", "config", "input_tokens", "output_tokens", "cache_read_tokens", "estimated"]],
   [VERIFY_WORDS, ["saturated"]],
   [ARCHIVE_MODE_INFO, ["compact", "restore", "purge-cold", "reclaim"]],
   [BACKEND_REACHABILITY_INFO, ["live", "unreachable", "missing_extra"]],
@@ -7097,6 +7126,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [RUN_ACTION_WORDS, ["pause", "resume", "start"]],
   [CEILING_METER_LABELS, ["bill", "search_incurred"]],
   [METERED_FIGURE_WORDS, ["billed", "rate_priced", "incurred"]],
+  [SPEND_HEADING_WORDS, ["bucket", "total"]],
   [LOOKAHEAD_WORDS, ["one_at_a_time", "settled", "followed", "no_run", "past_money", "past_most", "flight", "scope_every_round", "scope_this_round", "no_further_cell", "more_affordable", "holds_every_round", "holds_this_round", "depth_one", "depth_many", "depth_max", "depth_max_hint", "abreast_one", "abreast_one_hint", "abreast_many", "abreast_all", "abreast_all_hint", "axes", "axes_one", "axes_all", "max_speed", "max_speed_hint"]],
   [PANEL_TRIGGER_INFO, ["n_min"]],
   [CELL_SET_NAME_WORDS, ["origin_panel", "reference_cells", "bench_split", "measured_by_both"]],

@@ -62,7 +62,7 @@ if TYPE_CHECKING:
     from promptpotter.domain.optimizer_template import FilledPrompt
     from promptpotter.domain.paired_reading import RoundArm
     from promptpotter.domain.phase_acts import FitnessFact, StepClosed, StepOpened
-    from promptpotter.domain.pipeline_schema import LocusKind, PipelineNode
+    from promptpotter.domain.pipeline_schema import PipelineNode
     from promptpotter.domain.pool import BlockPool
     from promptpotter.domain.records import CycleRecord
     from promptpotter.domain.records.decision import DecisionInputs
@@ -70,7 +70,7 @@ if TYPE_CHECKING:
     from promptpotter.domain.ruler import AbilityReading, DeltaRuler, UnreadAbility
     from promptpotter.domain.scoring import GradedCell
     from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
-    from promptpotter.domain.value_tree import Delivery
+    from promptpotter.domain.value_tree import Delivery, LeafKind
 
 # How many of the pipeline's prompt nodes a member writes: a `one` refuses any other roster before the mint.
 PromptArity = Literal["none", "one", "each"]
@@ -291,7 +291,7 @@ class AxisMemory(Protocol):
     """What the campaign's axis memory says of the axes its rounds moved (`intelligence/indexes/axis.py::AxisIndex`)."""
 
     def peaked_axes(self) -> frozenset[str]: ...
-    def digest(self, *, only: LocusKind | None) -> dict[str, str] | None: ...
+    def digest(self, *, only: LeafKind | None) -> dict[str, str] | None: ...
 
 
 class Ruler(CycleRead, Protocol):
