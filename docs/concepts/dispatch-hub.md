@@ -213,7 +213,7 @@ Ordering and caps live at each `@signal`; here only the role and the rule a read
 | `measurand` | the `composite` role's part by its name🧩 · `parent_ability`🧩's `theta`🧩 `se`🧩 where it is a reading · the arm's `levels`🧩 under a charged formula |
 | `detectable_move` | `detectable_rows`🧩: the expected information of `latest_sample_keys`🧩 at `parent_ability`🧩 where it is a reading, both arms, at `admission`🧩 |
 | `confounds` | `parent_ability`🧩's `caveat`🧩, a reading's or the absence's, in `THETA_CAVEAT_INFO`'s `label`🧩 `detail`🧩, with its number (`round_span`🧩 `ruler_span`🧩, `unlinked`🧩, `pinned_share`🧩, the absence's `cells`🧩) · a subset moved whole (`latest_sample_keys`🧩, `prev_sample_keys`🧩) |
-| `budget_state` | `round_num`🧩 `budget_rounds`🧩 `spend_used_usd`🧩 `spend_budget_usd`🧩 |
+| `budget_state` | `round_num`🧩 `budget_rounds`🧩 `spend_used_usd`🧩 `spend_cap_usd`🧩 |
 | `rebase_capability` | `fork_proposal`🧩 (`reason`🧩 `unlock_schema_field_rename`🧩 `stand_on`🧩) · ELECTIONS `picked`🧩 `locked_in`🧩 `unelected`🧩 · STAND ON `reading`🧩 |
 | `terminate_capability` | `terminate_proposal`🧩 (`reason`🧩) · `terminate_offer`🧩 |
 | `critique_axes` | each `open_prompt_fields`🧩 locus, its `shots`🧩, each running node's `param_keys`🧩 `offers_param`🧩 offers |
@@ -223,8 +223,8 @@ Ordering and caps live at each `@signal`; here only the role and the rule a read
 | `rendered_prompt` | `[node.field]`🧩 per `prompt_fields`🧩, a closed one marked held, an open empty one marked empty · the inner nodes' `[node.field]`🧩 per `RENDER_ORDER`🧩 |
 | `pipeline_param_catalogue` | `param_offers`🧩 (each offered key's `param_row`🧩 description and `param_options`🧩 menu, as the wire reads it) `param_indistinct`🧩 · `output_schema_descriptions.<path>`🧩 · `response_format`🧩 + the matcher's `note`🧩 |
 | `block_pool` | per field `id`🧩 (closed only) `text`🧩 |
-| `demo_pool` | the parent's `shots`🧩 per node, `shot_k_max`🧩 · each row's `sample_tag`🧩 `query`🧩 `ground_truth`🧩 |
-| `recombination_pool`, `l2_recombination_pool` | each entry's `id`🧩 `theta`🧩 `main`🧩 and `recombination_loci`🧩 values · answered as `main`🧩 `donor`🧩 `from_donor`🧩 `changes_description`🧩 |
+| `demo_pool` | the parent's `shots`🧩 per node, `k_max`🧩 · each row's `sample_tag`🧩 `query`🧩 `ground_truth`🧩 |
+| `recombination_pool`, `l2_recombination_pool` | each entry's `id`🧩 `level`🧩 `main`🧩 and `loci`🧩 values · answered as `main`🧩 `donor`🧩 `from_donor`🧩 `changes_description`🧩 |
 | `l1_layout` | `persona`🧩 `task_intent`🧩 `thinking_style`🧩 `problem_description`🧩 · the `possible`🧩 panels in no region |
 | `l1_overrides` | `n_variants`🧩 `temperature`🧩 |
 | `l1_signal_catalogue` | `mandatory`🧩 less `silent_l1_panels`🧩 |
