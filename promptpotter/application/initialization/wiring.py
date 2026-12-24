@@ -99,9 +99,14 @@ def _verify_package_cache_scope(connector: Connector, experiment: BaseModel | No
 
 
 async def session_bank(
-    stores: Stores, dataset: RunnableDefinition, *, connector: Connector, experiment: BaseModel | None
+    stores: Stores,
+    dataset: RunnableDefinition,
+    held: Bank | None,
+    *,
+    connector: Connector,
+    experiment: BaseModel | None,
 ) -> tuple[Bank, tuple[str, ...]]:
-    """The bank and its answer terms, empty where the connector owns the panel."""
+    """The bank (*held* where its caller cut it) and its answer terms, empty where the connector owns the panel."""
     # First, never a fallback: rows cached under the same dataset name describe another instrument.
     if connector.extract_experiment is not None:
         if experiment is None:
@@ -116,7 +121,7 @@ async def session_bank(
                 f"Connector {connector.name!r} could not read {dataset.name!r}'s panel: {type(exc).__name__}: {exc}"
             ) from exc
         return Bank.of(samples_from_dicts(rows)).stating(dataset.fixed_answers), ()
-    bank = opened_bank(stores, dataset)
+    bank = opened_bank(stores, dataset) if held is None else held
     if not bank.samples:
         raise OperatorInputError(
             f"dataset {dataset.name!r} holds no rows: declare a `source:` to cut them from", code="dataset_not_found"
@@ -127,10 +132,15 @@ async def session_bank(
 
 @asynccontextmanager
 async def init_services(
-    dataset: RunnableDefinition, *, stores: Stores, program: object | None = None, served: ServedPipeline | None = None
+    dataset: RunnableDefinition,
+    *,
+    stores: Stores,
+    program: object | None = None,
+    served: ServedPipeline | None = None,
+    bank: Bank | None = None,
 ) -> AsyncIterator[Launch]:
-    """*stores* relocates the tree (an L4 inner run's inner tree); *served* is a check-in Start's one backend read."""
-    async with _session(stores, dataset, dataset.owner, program=program, served=served) as launch:
+    """*stores* relocates the tree (an L4 inner run's inner tree); *served* and *bank* are what a check-in's Start read."""
+    async with _session(stores, dataset, dataset.owner, program=program, served=served, bank=bank) as launch:
         yield launch
 
 
@@ -142,6 +152,7 @@ async def _session(
     *,
     program: object | None = None,
     served: ServedPipeline | None = None,
+    bank: Bank | None = None,
 ) -> AsyncIterator[Launch]:
     """THE opener of a backend client, and its one closer: every door enters it as a block."""
     await ensure_model_capabilities(stores.root.home)
@@ -169,7 +180,7 @@ async def _session(
         _verify_required_observation_keys(pipeline_schema, connector, dataset_name)
         _verify_observation_names(pipeline_schema, connector, dataset_name)
         backend_revision = await _read_backend_revision(client, connector)
-        bank, answer_terms = await session_bank(stores, dataset, connector=connector, experiment=experiment)
+        bank, answer_terms = await session_bank(stores, dataset, bank, connector=connector, experiment=experiment)
         # By hash, never a label: every answer this session files names a bank the store holds.
         stores.tenant_datasets.put_bank(bank)
         yield Launch(

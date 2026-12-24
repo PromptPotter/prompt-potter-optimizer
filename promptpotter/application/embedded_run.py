@@ -151,7 +151,7 @@ async def run_campaign(
             dataset_name=target, budget=budget, step_rounds=step_rounds, campaign_config=campaign_config
         )
     handler = start_run if isinstance(payload, StartRunPayload) else mint_campaign
-    call = CommandCall(payload, door=Door.HOST, here=True, slot="host")
+    call = CommandCall(payload, door=Door.HOST, here=True, slot="host", program=program, rows=rows)
     (launch,) = (await CommandDispatcher(stores).answer(handler, call)).result.launches
     return await run_job(launch.job_id, stores, job_act(program, rows), readout_sink=readout_sink)
 
@@ -170,7 +170,7 @@ async def run_roots(
         raise OperatorInputError("`run_roots` starts named roots; `run_campaign` starts a dataset's one")
     stores = await enter(stores)
     await _tell_release(readout_sink)
-    call = CommandCall(start, door=Door.HOST, here=True, slot="host")
+    call = CommandCall(start, door=Door.HOST, here=True, slot="host", program=program, rows=rows)
     asked = (await CommandDispatcher(stores).answer(mint_campaign, call)).result.launches
     act = job_act(program, rows)
     async with AsyncExitStack() as unrun:
