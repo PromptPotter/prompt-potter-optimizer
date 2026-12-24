@@ -84,9 +84,11 @@ class SpendBucket(StrictModel):
     # cheapness that never happened.
     incurred_unpriced_parts: int = 0
 
-    # No filed document keeps either: each USD figure's exact sum, whose rounding the field is; the replays' tokens.
+    # No filed document keeps these: each USD figure's exact sum, whose rounding the field is; the replays' tokens;
+    # and what the book counts the parts at no price at, ``None`` once nothing bounds one.
     _exact: dict[UsdFigure, UsdTally] = PrivateAttr(default={})
     _replayed: TokenAccount = PrivateAttr(default=TokenAccount())
+    _unpriced: UsdTally | None = PrivateAttr(default=UsdTally())
 
     def tally(self, figure: UsdFigure) -> UsdTally:
         return self._exact.get(figure) or UsdTally().plus(getattr(self, figure))
@@ -114,6 +116,11 @@ class SpendBucket(StrictModel):
             cache_write=self.cache_write_tokens,
         )
         return billed + self._replayed
+
+    @property
+    def incurred_at_most_usd(self) -> float | None:
+        """`incurred_usd` and what the book counts the parts nothing priced at; ``None`` where nothing bounds one."""
+        return None if self._unpriced is None else self.tally("incurred_usd").absorb(self._unpriced).usd
 
     @property
     def cache_share(self) -> float | None:
@@ -151,12 +158,13 @@ class SpendBucket(StrictModel):
             incurred_floor=self.incurred_floor,
         )
 
-    def bank(self, part: TokenUsageRecord, price: CallPrice, *, billed: bool) -> None:
+    def bank(self, part: TokenUsageRecord, price: CallPrice, *, billed: bool, bound_usd: float | None) -> None:
         usd, in_tok, out_tok = price.usd, part.input_tokens, part.output_tokens
         if usd is not None:
             self._tallied("incurred_usd", self.tally("incurred_usd").plus(usd))
         else:
             self.incurred_unpriced_parts += 1
+            self._unpriced = None if self._unpriced is None or bound_usd is None else self._unpriced.plus(bound_usd)
 
         if billed:
             self.input_tokens += in_tok
@@ -181,6 +189,8 @@ class SpendBucket(StrictModel):
             total = reported_sum if name in _REPORTED else add
             setattr(self, name, total(getattr(self, name), getattr(other, name)))
         self._replayed += other._replayed
+        mine, theirs = self._unpriced, other._unpriced
+        self._unpriced = None if mine is None or theirs is None else mine.absorb(theirs)
 
 
 def _usd_over(buckets: Iterable[SpendBucket], figures: Iterable[UsdFigure]) -> float:
@@ -223,9 +233,11 @@ class SpendRollup(StrictModel):
     def _every_kind(cls, held: dict[TokenUsageKind, SpendBucket]) -> dict[TokenUsageKind, SpendBucket]:
         return _bucket_per_kind() | held
 
-    def bank(self, part: TokenUsageRecord, kind: TokenUsageKind, price: CallPrice, *, billed: bool) -> None:
-        """*part* (a sent part, priced by its bill on the account's book, or a replay) at *price*,
-        filed as *kind*; *billed* where a bill closed it."""
+    def bank(
+        self, part: TokenUsageRecord, kind: TokenUsageKind, price: CallPrice, *, billed: bool, bound_usd: float | None
+    ) -> None:
+        """*part* (a sent part, priced by its bill on the account's book, or a replay) at *price*, or where that is
+        none at *bound_usd* (`BookedPrice.bound_usd`), filed as *kind*; *billed* where a bill closed it."""
         buckets = [self.by_kind[kind]]
         if part.node.startswith(NESTED_NODE_PREFIX):
             node = part.node.removeprefix(NESTED_NODE_PREFIX)
@@ -235,7 +247,7 @@ class SpendRollup(StrictModel):
             buckets.append(spend_slot(self._by_role, part.role, SpendBucket))
         buckets.append(spend_slot(self._by_arm, part.arm, _bucket_per_kind)[kind])
         for bucket in buckets:
-            bucket.bank(part, price, billed=billed)
+            bucket.bank(part, price, billed=billed, bound_usd=bound_usd)
         self._retotal()
 
     def absorb(self, other: SpendRollup) -> None:

@@ -33,7 +33,7 @@ from promptpotter.domain.scoring import (
     extract_item_label,
     turn_scalars,
 )
-from promptpotter.domain.spend import NOTHING_METERED, CellPrice, MeterAmount, StepUsage, TokenAccount
+from promptpotter.domain.spend import NOTHING_METERED, Budget, CellPrice, MeterAmount, StepUsage, TokenAccount
 from promptpotter.infrastructure.backend import CellBilling
 from promptpotter.infrastructure.heartbeat import CellBeat, heartbeat
 from promptpotter.infrastructure.llm.base import hold_ceiling
@@ -181,8 +181,8 @@ def _step_parts(step_tokens: Mapping[str, StepUsage], step_timings: Mapping[str,
 
 def recorded_steps(pipeline: PipelineData, figures: NodeFigures | None) -> list[RecordedSpend]:
     """What the row RECORDED of its sends: its reported cost, else the rate stamped when measured; a step the row says
-    closed unread stands at no price (unread), whatever it counts, bounded by its node's figure once per send of the
-    cell (none where the count is unknown)."""
+    closed unread stands at no price (unread), whatever it counts, bounded by the most the step says it cost, else by
+    its node's figure once per send of the cell (none where the count is unknown)."""
     billed = _billed_steps(pipeline.step_tokens)
     bounds = {} if figures is None else {n: pipeline.replay_bound(f.budget) for n, f in figures.by_node.items()}
     return [
@@ -191,7 +191,7 @@ def recorded_steps(pipeline: PipelineData, figures: NodeFigures | None) -> list[
             node_name,
             usage.tokens,
             unread=pipeline.step_closed_unread(usage),
-            within=bounds.get(node_name),
+            within=bounds.get(node_name) if usage.at_most_usd is None else Budget(usd=usage.at_most_usd),
             model=usage.model,
             provider=usage.provider,
             served_by=usage.served_by,
@@ -210,9 +210,12 @@ def emit_replayed_step_tokens(pipeline: PipelineData, figures: NodeFigures | Non
 
 def recorded_amount(facts: MeasuredCell | None, figures: NodeFigures | None) -> MeterAmount:
     """What sending *facts*' row again is expected to cost, alike whether it was bought or replayed: what it recorded,
-    or where it was never sent or errored recording nothing its point's figure, unknown where the point has none."""
-    if facts is None or (facts.errored and not facts.pipeline.step_tokens):
-        return MeterAmount() if figures is None else MeterAmount(usd=figures.cell.usd, tokens=figures.cell.tokens)
+    or where it was never sent or errored its point's figure. A point with none (an L4 seat) has what its own run
+    counted, errored or not, unknown where no door counted its sends."""
+    if figures is not None and (facts is None or facts.errored):
+        return MeterAmount(usd=figures.cell.usd, tokens=figures.cell.tokens)
+    if facts is None or (figures is None and facts.pipeline.unread_sends is None):
+        return MeterAmount()
     return NOTHING_METERED.plus(*(one.amount for one in recorded_steps(facts.pipeline, figures)))
 
 
@@ -470,9 +473,10 @@ def _error_result(
     category: ErrorCategory,
     refused_parameter: str | None = None,
     unread_sends: int | None = None,
+    step_tokens: Mapping[str, StepUsage] | None = None,
 ) -> MeasuredCell:
     """An errored row, stating the prompt length it was sent with (*chars*), known at the send, whatever came back,
-    and how many of its sends closed unread (``None``: no door counted them)."""
+    how many of its sends closed unread (``None``: no door counted them) and what its steps say they spent."""
     return MeasuredCell(
         sample_key=sample.key,
         query=sample.query,
@@ -481,7 +485,7 @@ def _error_result(
         error=error_msg or "unknown error",
         error_category=category,
         refused_parameter=refused_parameter,
-        pipeline=PipelineData(target_prompt_chars=chars, unread_sends=unread_sends),
+        pipeline=PipelineData(target_prompt_chars=chars, unread_sends=unread_sends, step_tokens=step_tokens or {}),
     )
 
 
@@ -521,6 +525,7 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
     ground_truth = sample.ground_truth or ""
     pipeline_schema = session.bound_resolution.chain
     chars = _prompt_chars(pipeline_schema, pipeline_params)
+    pairs: dict[str, PricedPair] = {}
     try:
         wire_params = interpolate_pipeline_params(pipeline_params, sample.model_dump())
         connector = session.backend_client.connector
@@ -569,7 +574,7 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
         # answers for what the operator laid, nor for a graph its backend's answers break: a stop.
         raise
     except Exception as exc:  # noqa: BLE001 -- any fault of the cell is its row
-        return _failed_row(sample, exc, chars)
+        return _failed_row(sample, exc, chars, pairs)
 
 
 def cell_budget_s(own_s: float | None, sample: Sample) -> float | None:
@@ -719,9 +724,16 @@ def _candidate_and_sample_facts(
     return facts
 
 
-def _failed_row(sample: Sample, exc: Exception, chars: int | None) -> MeasuredCell:
+def _failed_row(sample: Sample, exc: Exception, chars: int | None, pairs: Mapping[str, PricedPair]) -> MeasuredCell:
     if isinstance(exc, CellUnscoreableError):
-        return _error_result(sample, str(exc), chars, category=exc.category, unread_sends=exc.unread_sends)
+        return _error_result(
+            sample,
+            str(exc),
+            chars,
+            category=exc.category,
+            unread_sends=exc.unread_sends,
+            step_tokens=_reply_spend({"step_tokens": exc.spent or {}}, pairs).step_tokens,
+        )
     if not isinstance(exc, FailedSendError):
         # A send fails typed at its adapter's door; this is the cell's own, named by TYPE.
         named = exc.category if isinstance(exc, PotterError) else ErrorCategory.UNKNOWN

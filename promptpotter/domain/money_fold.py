@@ -72,10 +72,12 @@ MoneyRecord = Hold | Bill | Release | Refund | Granted | ReplayMetered | TokenUs
 
 class BookedPrice(NamedTuple):
     """One bill's or replay's price on the account's book, and the kind the root of a spawned run
-    files it as (`Hold.spawned`), ``None`` under none."""
+    files it as (`Hold.spawned`), ``None`` under none; and the USD the book counts one at no price
+    at, ``None`` where nothing bounds it."""
 
     price: CallPrice
     root_kind: TokenUsageKind | None
+    bound_usd: float | None
 
 
 class Filed(NamedTuple):
@@ -441,7 +443,8 @@ class MoneyFold:
         """A replay charges nothing: it meters at its own price where a meter prices it."""
         price = replayed.price
         filings = self._filings(replayed.ledger, price.kind, replayed.hold_id)
-        self._replays[replayed.replay_id] = BookedPrice(price, _root_kind(filings))
+        bound_usd = None if replayed.bound is None else replayed.bound.usd
+        self._replays[replayed.replay_id] = BookedPrice(price, _root_kind(filings), bound_usd)
         for above, (ledger, kind) in enumerate(filings):
             if ledger is None or kind is None:
                 continue
@@ -461,7 +464,7 @@ class MoneyFold:
         if self._in_window(at):
             self._coupon_billed = UserSpend.sum((self._coupon_billed, paid.host))
         if (held := self._holds.get(bill.hold_id)) is None:
-            self._parts[(bill.hold_id, bill.part)] = BookedPrice(bill.price, None)
+            self._parts[(bill.hold_id, bill.part)] = BookedPrice(bill.price, None, None)
             return
         first_unpriced = bill.price.usd is None and held.hold_id not in self._unreported
         self._file(bill, paid, held, unpriced=first_unpriced)
@@ -508,7 +511,7 @@ class MoneyFold:
         filings = self._filings(call.ledger, call.resource, call.parent)
         # A call counts its hold's bound once, at its first unpriced bill.
         bound = call.bound if unpriced else Budget(usd=0.0)
-        self._parts[(bill.hold_id, bill.part)] = BookedPrice(bill.price, _root_kind(filings))
+        self._parts[(bill.hold_id, bill.part)] = BookedPrice(bill.price, _root_kind(filings), bound.usd)
         for above, (ledger, kind) in enumerate(filings):
             if ledger is None or kind is None:
                 continue
@@ -632,11 +635,12 @@ def _banked_lines(lines: Iterable[UsageLine], book: Money, *, enclosed: bool) ->
         booked = book.booked(part)
         if booked is None:
             price = CallPrice(kind=part.kind, model=None, provider=None, read="unread", usd=None)
-            kind = part.kind
+            kind, bound_usd = part.kind, None
         else:
-            price = booked.price
+            price, bound_usd = booked.price, booked.bound_usd
             root = booked.root_kind if enclosed else None
             kind = price.kind if root is None else root
         billed = isinstance(part, SentPart)
-        spend_slot(rounds, line.usage.spend_round, SpendRollup).bank(line.usage, kind, price, billed=billed)
+        rollup = spend_slot(rounds, line.usage.spend_round, SpendRollup)
+        rollup.bank(line.usage, kind, price, billed=billed, bound_usd=bound_usd)
     return rounds

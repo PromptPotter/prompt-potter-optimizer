@@ -45,8 +45,8 @@ class ErrorCategory(enum.StrEnum):
 
 
 class CellUnscoreableError(RuntimeError):
-    """``spent``, for a cell that is one send: ``{}`` = already ledgered or never sent; ``None`` = unknown, holds
-    the bound. A connector whose cells hold their own sends (`Connector.holds_own_sends`) says none."""
+    """``spent``: what the cell's steps spent before it ended, which its row files. A cell that is one send closes on
+    it: ``{}`` = nothing, or already ledgered; ``None`` = unknown, holds the bound."""
 
     category: ErrorCategory = ErrorCategory.UNSCOREABLE
     # `FailedSendError.unread_sends`, of the cell this ended.
