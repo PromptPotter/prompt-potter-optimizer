@@ -69,7 +69,7 @@ meter{width:100%;height:8px;display:block}
 
 .list{list-style:none;display:flex;flex-direction:column}
 .list>li+li{border-top:1px solid var(--color-hair)}
-.row{display:flex;align-items:flex-start;gap:var(--space-8);width:100%;min-height:44px;padding:var(--space-10) 0;text-align:start}
+.row{display:flex;align-items:flex-start;gap:var(--space-8);width:100%;min-height:var(--touch-target-min);padding:var(--space-10) 0;text-align:start}
 .row .lead{flex:none;min-width:2.6em;color:var(--color-ink-2);font-size:var(--text-sm);line-height:1.6;font-variant-numeric:tabular-nums}
 .row .line{flex:1;min-width:0}
 .row .line>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
@@ -109,11 +109,11 @@ meter{width:100%;height:8px;display:block}
 .field>label,.field>span{font-size:var(--text-sm);font-weight:600}
 .field :is(input:not([type=checkbox]),select,textarea){width:100%;min-height:40px;padding:var(--space-8) var(--space-10)}
 .field textarea{field-sizing:content;max-height:60dvh;line-height:1.45;resize:vertical}
-.field.is-tick{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:0 var(--space-10);min-height:44px}
+.field.is-tick{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:0 var(--space-10);min-height:var(--touch-target-min)}
 .field.is-tick small{grid-column:2}
 input[type=checkbox]{width:20px;height:20px;accent-color:var(--color-accent)}
 
-.fold summary{display:flex;align-items:center;justify-content:space-between;gap:var(--space-8);min-height:44px;cursor:pointer;list-style:none;font-weight:500}
+.fold summary{display:flex;align-items:center;justify-content:space-between;gap:var(--space-8);min-height:var(--touch-target-min);cursor:pointer;list-style:none;font-weight:500}
 .fold summary::-webkit-details-marker{display:none}
 .fold summary small{display:block;font-weight:400}
 .fold+.fold{border-top:1px solid var(--color-hair)}
@@ -142,7 +142,7 @@ table{border-collapse:collapse;font-size:var(--text-sm)}
 .chips:empty{display:none}
 .chips .act{flex:none;white-space:nowrap}
 .line-in{display:flex;align-items:center;gap:var(--space-4)}
-.line-in input{flex:1;min-width:0;min-height:44px;padding:var(--space-8) var(--space-14)}
+.line-in input{flex:1;min-width:0;min-height:var(--touch-target-min);padding:var(--space-8) var(--space-14)}
 
 .start{display:flex;flex-direction:column;gap:var(--space-12);padding-block:var(--space-24) var(--space-16)}
 .start>span[aria-hidden]{margin-inline-start:-11px}

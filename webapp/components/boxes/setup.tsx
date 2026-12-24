@@ -90,8 +90,8 @@ function DraftBody() {
   const proposals = [...draft.proposals, ...raised];
   const gaps = readiness.gaps;
   const asked = last_resolution?.questions ?? [];
-  // A question the assistant put stands for the gap it would close.
-  const open = gaps.filter((g) => !asked.some((q) => q.field === g.field));
+  // A question the assistant put, or a proposal, stands for the gap it would close.
+  const open = gaps.filter((g) => !asked.some((q) => q.field === g.field) && !proposals.some((p) => p.payload.patch[g.field as keyof typeof p.payload.patch] != null));
   const first = held.sample_preview[0];
   return (
     <>
@@ -114,11 +114,16 @@ function DraftBody() {
           </Say>
         ) : null}
       </div>
-      {proposals.map((p) => (
-        <Say key={`${p.label}${p.evidence}`} said={{ tone: "attention", label: p.label, sub: p.evidence }}>
-          <Act label="Use this" main onPress={() => void edit(p.payload.patch)} />
-        </Say>
-      ))}
+      {proposals.map(({ label, evidence, payload: { patch } }) => {
+        // A yes proposed for an open question may as well be a no.
+        const asks = gaps.find((g) => patch[g.field as keyof typeof patch] === true)?.field;
+        return (
+          <Say key={`${label}${evidence}`} said={{ tone: "attention", label, sub: evidence }}>
+            <Act label={asks ? "Yes" : "Use this"} onPress={() => void edit(patch)} />
+            {asks ? <Act label="No" onPress={() => void edit({ [asks]: false })} /> : null}
+          </Say>
+        );
+      })}
       {asked.map((q) => (
         <Question key={q.field} prompt={q.prompt} options={q.options} onAnswer={(a) => void edit(patchAt(q.path, a))} />
       ))}
