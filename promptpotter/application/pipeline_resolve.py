@@ -436,6 +436,8 @@ def cycle_config(stores: Stores, at: CampaignCycle) -> CycleConfig:
 
 # Each kind of reply a target may give that holds no number, by what a refusal calls it.
 _PROBE_REPLIES = {"a reply of words": "It is unclear.", "a bold reply": "**unclear**", "an empty reply": ""}
+# A gold of each shape a bank's may take: words, a number, an object, none.
+_MADE_GOLDS = ["unclear", "1", '{"label": ["unclear"]}', ""]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -469,7 +471,11 @@ class Resolution:
 
     @functools.cached_property
     def evaluator(self) -> Evaluator:
-        """THE compile of the run's map (B16), over its campaign's table, each value its line bound read in."""
+        """The run's map (B16), each value its line bound read in."""
+        return self._compiled({text: held.value for text, held in self.cycle.bound.items()})
+
+    def _compiled(self, bound_values: Mapping[str, float] | float) -> Evaluator:
+        """THE compile of the run's map, over its campaign's table."""
         try:
             config = self.cycle.config
             return compile_evaluator(
@@ -478,7 +484,7 @@ class Resolution:
                 self.bindings,
                 verifier_graded=self.verifier_graded,
                 labels=self.closed_labels,
-                bound_values={text: held.value for text, held in self.cycle.bound.items()},
+                bound_values=bound_values,
                 nodes=self.chain.running_nodes,
                 replies=self.replies,
             )
@@ -511,23 +517,28 @@ class Resolution:
 
     def _refuse_reply_raises(self) -> None:
         """A target may answer anything, and a role's part that raises on a reply ends the run at that cell: each part
-        is read here on *_PROBE_REPLIES*, beside a gold of the bank it grades."""
-        if self.bank is None or not self.bank.samples:
-            return
-        gold = self.bank.samples[0].ground_truth or ""
+        is read here on *_PROBE_REPLIES*, beside a gold of the bank it grades, or where none is held each of
+        *_MADE_GOLDS*, refused where it raises beside them all. An origin's value not yet measured is read as 1."""
+        held = self.bank.samples[:1] if self.bank is not None else ()
+        golds = [sample.ground_truth or "" for sample in held] or _MADE_GOLDS
+        evaluator = self._compiled(1.0) if self.evaluator.pending else self.evaluator
         sent = PipelineData.from_wire({"step_tokens": {"_": {"input": 100, "output": 100}}})
         for kind, reply in _PROBE_REPLIES.items():
-            try:
+            raised: list[ScoringFormulaError] = []
+            for gold in golds:
                 cell = MeasuredCell(sample_key="_", query="_", ground_truth=gold, predicted=reply, pipeline=sent)
-                self.evaluator.reads_cell(cell, {})
-            except ScoringFormulaError as exc:
+                try:
+                    evaluator.reads_cell(cell, {})
+                except ScoringFormulaError as exc:
+                    raised.append(exc)
+            if len(raised) == len(golds):
                 raise OperatorInputError(
-                    f"{exc} That is {kind}, which a target may give, and it would end the run: grade a number by "
-                    "`gsm8k_match(predicted, ground_truth)`, which reads one out of a reply and scores a reply with "
-                    "none 0",
+                    f"{raised[0]} That is {kind}, which a target may give, and it would end the run: grade a number "
+                    "by `gsm8k_match(predicted, ground_truth)`, which reads one out of a reply and scores a reply "
+                    "with none 0",
                     code="pipeline_config_invalid",
-                    details=exc.details,
-                ) from exc
+                    details=raised[0].details,
+                ) from raised[0]
 
     def _refuse_knob_texts(self) -> None:
         """E8: each text the selected optimizer's knobs hold (`ManifestSelection.knob_texts`), proven over this

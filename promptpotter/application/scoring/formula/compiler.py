@@ -1019,15 +1019,16 @@ def compile_evaluator(
     *,
     verifier_graded: bool,
     labels: tuple[str, ...] | None,
-    bound_values: Mapping[str, float],
+    bound_values: Mapping[str, float] | float,
     nodes: Sequence[PipelineNode],
     replies: ReplyRead | None = None,
 ) -> Evaluator:
     """THE compile of a campaign's map (B16), once per run. *bindings* is its table (`campaign_bindings`), *bound_values*
     each aggregate over a selection with a value (filed, or live for a lens) by what it reads, the parts it names
-    written out (`_inlined`), so one bound under another part's text is pending here; *nodes* the chain's running nodes
-    a cell's record reads (`cell_record`). ``verifier_graded`` and *labels*, its bank's closed set
-    (`Bank.closed_labels`), have no default: a forgotten one would read as armed, or as an open bank."""
+    written out (`_inlined`), so one bound under another part's text is pending here (a lone number is every aggregate's: a
+    proof before any row); *nodes* the chain's running nodes a cell's record reads (`cell_record`). ``verifier_graded``
+    and *labels*, its bank's closed set (`Bank.closed_labels`), have no default: a forgotten one would read as armed,
+    or as an open bank."""
     _refuse_names(texts, bindings)
     parts = _with_own_parts(texts, graded_parts, bindings)
     knob = dict.fromkeys(graded_parts.model_dump().values())
@@ -1048,7 +1049,8 @@ def compile_evaluator(
     _refuse_roles(graded_parts, parts, folds, ranges)
     # What each closed aggregate reads, by its text.
     written = {t: ast.unparse(_inlined(call, parts)) for part in parts.values() for t, call in part.closed.items()}
-    values = {text: bound_values[key] for text, key in written.items() if key in bound_values}
+    held = dict.fromkeys(written.values(), bound_values) if isinstance(bound_values, float) else bound_values
+    values = {text: held[key] for text, key in written.items() if key in held}
     ranking = _ranking_row(parts)
     said = {
         name: _part_id(
