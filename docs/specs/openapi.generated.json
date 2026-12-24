@@ -17777,17 +17777,6 @@
             "title": "Improved",
             "type": "integer"
           },
-          "lift": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/StandingLift"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "`selection`'s level on the line's paired-lift ladder, in the measurand its rung read; null where no rung of these closes read it (the origin, or a fork's pick whose rung sits in its parent's cut)."
-          },
           "reelection": {
             "anyOf": [
               {
@@ -17867,7 +17856,6 @@
           "reelection",
           "changes",
           "vs_origin",
-          "lift",
           "rounds_closed",
           "improved",
           "advanced",
@@ -19857,26 +19845,6 @@
           }
         },
         "title": "StandingForkProposal",
-        "type": "object"
-      },
-      "StandingLift": {
-        "additionalProperties": false,
-        "properties": {
-          "level": {
-            "description": "The declared pick's level on the paired-lift ladder, origin 0.",
-            "title": "Level",
-            "type": "number"
-          },
-          "measurand": {
-            "$ref": "#/components/schemas/Measurand",
-            "description": "The measurand the rung it sits on read."
-          }
-        },
-        "required": [
-          "level",
-          "measurand"
-        ],
-        "title": "StandingLift",
         "type": "object"
       },
       "StartBlock": {

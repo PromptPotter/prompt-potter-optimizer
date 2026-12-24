@@ -41,6 +41,7 @@ From v0.9.2, with `promptpotter land-data --reset` or `update.sh <tag> --reset`.
 ### Changed
 
 - **A skip names the candidate it skips** (`skip-searchpoint CANDIDATE_ID`), and the browser's button says which one. Before, a skip cut whichever candidate was being read when it arrived, so with several running side by side it could end another's. One whose candidate has finished is refused, saying so.
+- **The lead line of a run states the lift measured against the origin**, on the rows both were read on, and says why where none was read. It printed the sum of each round's step as "vs origin", which could read as a gain where the measured lift was a loss. Its rates per dollar, candidate and time follow.
 - **A larger bench keeps your demo pool.** A dataset's example rows are set aside first and its held-out rows after them, so a prompt that quotes examples can be graded on more held-out rows. Every dataset with a demo pool holds out other rows than before, once; the rows a search draws from stay the same.
 - **A comparison that needs more held-out rows offers only a command that starts.** It keeps the examples your prompts quote out of the held-out rows, and "start again" runs on the budget your searches ran on. Where a start would be refused, the answer says why instead of printing it.
 - **A start states its seed as it states its split**: `--set config.run_seed=N` on a dataset's name, and `run_seed` at every other door. The command a comparison offers names the seed its searches drew on.

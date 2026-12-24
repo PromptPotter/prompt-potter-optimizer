@@ -57,7 +57,7 @@ from promptpotter.domain.bench import bench_said
 from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.cycle_state import LEDGER_SPEND, RESOLVED_RUN, STANDING_ROSTER, CycleState
 from promptpotter.domain.dashboard_rows import ServedRound
-from promptpotter.domain.paired_reading import ArmKey
+from promptpotter.domain.paired_reading import ArmKey, ReadingState
 from promptpotter.domain.phase_acts import InitClosed, ProposeClosed, ProposeOpened
 from promptpotter.domain.phases import RUN_PHASE_INFO, CampaignPhase, StopOutcome, stop_reason_outcome
 from promptpotter.domain.records import CycleRecord
@@ -474,8 +474,8 @@ class ReadoutProjection(CheckinReadout):
         self._write(_node_top(f"ROUND {rn} SUMMARY{elapsed_label}"))
         standing = self._cycle.standing.standing
         assert standing is not None, "a round's summary reads the line its close just folded"
-        if (climb := standing.climb) is not None:
-            self._write(_node_line(climb.line))
+        if standing.vs_origin.state is not ReadingState.SAME_INDIVIDUAL:
+            self._write(_node_line(standing.lead))
             self._write(_node_line(f"  {standing.score_line}"))
         closes = self._closes()
         table = render_progress_table(closes, series, graded.graded_parts)
