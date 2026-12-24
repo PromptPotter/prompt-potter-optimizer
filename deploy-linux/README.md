@@ -485,8 +485,9 @@ keeps them in its own small service beside it (`promptpotter-web` repo, `records
 
 - `.env` is `chmod 600` and never committed.
 - The app holds the data root closed to group and others whoever launches it
-  (`store/private_root.py::hold_private`), and every verb `update.sh` runs, `offer-extras` included,
-  runs under the units' own environment and hardening block (`hardening.sh::unit_hardening`).
+  (`store/private_root.py::hold_private`), and every verb `update.sh` runs on it runs
+  under the units' own environment and hardening block (`hardening.sh::unit_hardening`); the build's `offer-extras`
+  reads `.env` alone, over an empty root.
 - A leaked `ADMIN_BOT_TELEGRAM_TOKEN`: re-issue via @BotFather, paste it into the app's `.env`,
   restart both units.
 
