@@ -49,7 +49,7 @@ from promptpotter.application.preflight import (
     refuse_unfit_pipeline,
     route_refusal,
 )
-from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price
+from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price, sized
 from promptpotter.application.session import Launch, Session
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bank import Bank, Sample
@@ -598,7 +598,7 @@ async def refuse_unjoinable(plans: Sequence[CyclePlan]) -> None:
         if not isinstance(plan.purpose, Compare):
             continue
         assert plan.campaign is not None
-        bound = await cell_bound(plan.session, plan.pipeline_params)
+        bound = await cell_bound(plan.session, sized(plan.session, plan.pipeline_params, plan.partition.search))
         measured = measured_cell_price(plan.session.store, plan.session.bank.dataset_hash, plan.pipeline_params)
         refuse_root_below_round(
             f"{plan.label or 'this root'} of {plan.campaign}",

@@ -9,7 +9,8 @@ from pydantic import Field, SecretStr
 from promptpotter.config.settings import EnvBlock
 from promptpotter.connectors.protocol import Connector, Endpoint, UploadDefaults, cell_envelope_of, reached
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.pipeline_params import STEPS_KEY, PipelineParams
+from promptpotter.domain.pipeline_params import STEPS_KEY, NodeCall, PipelineParams
+from promptpotter.domain.pipeline_schema import PipelineNode, answers_in_json
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +39,19 @@ def termnorm_wire_adapter(sample: Sample, pipeline_params: PipelineParams) -> di
         payload["node_config"] = wire_overrides
 
     return payload
+
+
+# What a joiner the backend adds between the texts may take.
+_JOINER_BYTES = 256
+
+
+def _sent_input_bytes(node: PipelineNode, call: NodeCall, sample: Sample) -> int | None:
+    """`llm_only` in text sends its laid prompt and the row's query, alike on each attempt. Any other node fills its
+    prompt itself, and a JSON answer adds the schema's directive and each failed reply a repair quotes."""
+    prompt = call.laid_keys().get("prompt")
+    if node.name != "llm_only" or not isinstance(prompt, str) or answers_in_json(call, node.output_schema):
+        return None
+    return len(prompt.encode()) + len(sample.query.encode()) + _JOINER_BYTES
 
 
 def _error_envelope(reply: httpx.Response) -> dict[str, Any]:
@@ -116,6 +130,7 @@ CONNECTOR = Connector(
     cell_envelope_s=cell_envelope_of(_CELL_ENVELOPE_S),
     # Each node serves its `spend_bound` on the pipeline answer.
     sent_spend_bound=None,
+    sent_input_bytes=_sent_input_bytes,
     cells_priced=True,
     session_factory=TermNormSession,
     expected_revision=_EXPECTED_REVISION,
