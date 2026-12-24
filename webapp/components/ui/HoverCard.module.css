@@ -28,6 +28,7 @@
   max-width: min(var(--hovercard-max-w, 100vw), var(--overlay-room-w));
   max-height: min(var(--hovercard-max-h, 100vh), var(--overlay-room-h));
   overflow-y: auto;
+  overflow-wrap: anywhere;
   background: var(--color-background-secondary);
   border: 0.5px solid var(--color-border);
   border-radius: 8px;

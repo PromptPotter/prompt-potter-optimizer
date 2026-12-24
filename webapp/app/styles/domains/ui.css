@@ -45,6 +45,7 @@ td:first-child{color:var(--color-text-primary);font-weight:500}
   color: var(--color-danger);
   font-size: var(--text-sm);
   line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 /* A tone's glyph and ink, drawn by `.said::before` alone. */
 .tone-attention {

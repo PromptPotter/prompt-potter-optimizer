@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Empty, FailureLine, Loading, SignInPrompt } from "@/components/ui";
+import { Empty, FailureLine, Loading, SignInPrompt, Term } from "@/components/ui";
 import { useAuth } from "@/lib/state/auth";
 import { failureOf, shownData } from "@/lib/hooks/useRead";
 import { useRegistry } from "@/lib/hooks/useRegistry";
@@ -92,12 +92,9 @@ export function SidebarContent() {
       {/* Under no filter: an unread manifest's dataset and lifecycle are unknown. */}
       {loaded &&
         unreadable.map((u) => (
-          <FailureLine
-            key={u.campaign_id}
-            failure={{ message: u.fault }}
-            lead={u.campaign_id}
-            className="sidebar-tree-note"
-          />
+          <Term key={u.campaign_id} content={u.fault}>
+            <FailureLine failure={{ message: "is unreadable" }} lead={u.campaign_id} className="sidebar-tree-note" />
+          </Term>
         ))}
     </div>
   );
