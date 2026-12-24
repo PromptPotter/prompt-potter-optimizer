@@ -5,7 +5,7 @@ import { postDraftFromDataset, postDraftFromOrigin } from "@/lib/api/ingest";
 import type { DraftCampaignWire, HierarchyResponse, StartedCampaign } from "@/lib/api/types";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { readyData, useRead } from "@/lib/hooks/useRead";
-import { go, type SheetAt } from "@/lib/nav";
+import { go, useAddress, type SheetAt } from "@/lib/nav";
 import { ago, count } from "@/lib/format";
 import { cx } from "@/lib/cx";
 import { useMay } from "@/lib/state/run";
@@ -125,7 +125,7 @@ function Known() {
                       key={d.name}
                       title={d.title ?? d.name}
                       sub={d.refusal?.message ?? d.summary}
-                      value={d.n_samples !== null ? d.n_samples.toLocaleString() : null}
+                      value={d.n_samples !== null ? <span className="quiet">{count(d.n_samples, "example")}</span> : null}
                       disabled={d.refusal !== null || cmd.pending !== null}
                       onPress={() => void cmd.run("open", () => postDraftFromDataset(d.name), opened)}
                     />
@@ -249,10 +249,12 @@ export function Notices({ urgent }: { urgent?: boolean }) {
   const bulletins = readyData(useRead(bulletinsRead()))?.bulletins ?? [];
   const machine = readyData(useRead(machineStatusRead()));
   const cmd = useCommand<"dismiss">("notices", ACCOUNT);
+  const { unknown } = useAddress();
   const fresh = bulletins.filter((b) => !b.dismissed && (urgent !== true || b.pops_up));
-  if (fresh.length === 0 && !machine?.notice) return null;
+  if (fresh.length === 0 && !machine?.notice && !unknown) return null;
   return (
     <div>
+      {unknown && <Said tone="attention" label="This link names something this page does not have. Here is the rest of it." />}
       {fresh.map((b) => (
         <Said key={b.id} tone={b.pops_up ? "attention" : "quiet"} label={b.text} sub={ago(b.posted_at)}>
           <Button disabled={cmd.pending !== null} onClick={() => void cmd.run("dismiss", () => commands["dismiss-bulletin"]({ bulletin_id: b.id }))}>
@@ -338,7 +340,7 @@ export function RunsPage() {
                   <RunLine key={c.address} c={c} />
                 ))}
               </Lines>
-              {rows.length === 0 && <p className="quiet">None.</p>}
+              {rows.length === 0 && runs.length > 0 && <p className="quiet">None like this.</p>}
               {runs.length > 1 && (
                 <p>
                   <a className="btn" href={`#/${rows[0]?.address ?? runs[0]!.address}/compare`}>

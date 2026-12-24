@@ -6216,6 +6216,7 @@ export interface AccountTabInfo {
 export interface ArmEndInfo {
   label: string;
   tone: Tone;
+  plain: string;
   sentence: string;
 }
 
@@ -6530,13 +6531,13 @@ export const ARM_VERDICT_LABELS: Record<'retired' | 'invalid' | 'origin' | 'elec
 
 // Mirror of domain/arms.py::ARM_END_INFO, in display order.
 export const ARM_END_INFO: Record<'invalid' | 'skipped' | 'broken' | 'refused' | 'eliminated' | 'locked_in' | 'halted', ArmEndInfo> = {
-  "invalid": { label: "invalid", tone: "danger", sentence: "Refused before its first cell: its own validation failed fatally, so nothing was measured." },
-  "skipped": { label: "skipped", tone: "quiet", sentence: "An operator cut it short." },
-  "broken": { label: "broken", tone: "danger", sentence: "Its measurements kept failing, so the bench stopped it. That is the candidate's own fault, and it is charged to it." },
-  "refused": { label: "refused", tone: "warn", sentence: "What it calls refused a value it sent: one this model does not serve, or an edit the inner optimizer does not take, so its cells measure nothing about the prompt." },
-  "eliminated": { label: "eliminated", tone: "quiet", sentence: "The optimizer's eliminator stopped buying it: a budget call, not a verdict on the idea." },
-  "locked_in": { label: "locked in", tone: "quiet", sentence: "The optimizer's eliminator stopped it far enough ahead to call." },
-  "halted": { label: "halted", tone: "attention", sentence: "Its run stopped buying its cells, at a cap or a backend that left them unanswered: the run's stop says which, and it is no verdict on the idea." },
+  "invalid": { label: "invalid", tone: "danger", plain: "Never asked: it was not valid.", sentence: "Refused before its first cell: its own validation failed fatally, so nothing was measured." },
+  "skipped": { label: "skipped", tone: "quiet", plain: "Stopped by hand.", sentence: "An operator cut it short." },
+  "broken": { label: "broken", tone: "danger", plain: "Stopped: its answers kept failing.", sentence: "Its measurements kept failing, so the bench stopped it. That is the candidate's own fault, and it is charged to it." },
+  "refused": { label: "refused", tone: "warn", plain: "Stopped: the model does not take a value it sets.", sentence: "What it calls refused a value it sent: one this model does not serve, or an edit the inner optimizer does not take, so its cells measure nothing about the prompt." },
+  "eliminated": { label: "eliminated", tone: "quiet", plain: "Stopped early to save money.", sentence: "The optimizer's eliminator stopped buying it: a budget call, not a verdict on the idea." },
+  "locked_in": { label: "locked in", tone: "quiet", plain: "Stopped early: it was far enough ahead.", sentence: "The optimizer's eliminator stopped it far enough ahead to call." },
+  "halted": { label: "halted", tone: "attention", plain: "Cut off when the run stopped.", sentence: "Its run stopped buying its cells, at a cap or a backend that left them unanswered: the run's stop says which, and it is no verdict on the idea." },
 };
 
 // Mirror of domain/bench.py::BENCH_COLUMN_INFO, in display order.

@@ -58,7 +58,7 @@ export function Race() {
               key={arm.key}
               faded={end !== null}
               title={<span className="clip">{c.reading.changes_description || (round === 0 ? "Exactly as you gave it" : versionName(arm.label))}</span>}
-              sub={end ? ARM_END_INFO[end].sentence : samples.scored === null ? null : `${samples.scored} of ${samples.expected ?? "?"} asked`}
+              sub={end ? ARM_END_INFO[end].plain : samples.scored === null ? null : `${samples.scored} of ${samples.expected ?? "?"} asked`}
               value={own?.fitness?.point ?? (state === "proposed" ? "" : "…")}
               under={<Strip squares={squaresOf(c, order, asking)} label={`${samples.scored ?? "none"} of ${samples.expected ?? "?"} examples asked`} />}
               to={["version", `r${arm.round}/${arm.key}`]}
@@ -88,11 +88,11 @@ const rowOf = (run: Run, v: HierarchyCandidate, leads: boolean): TrackRow => {
   const own = reading.own?.fitness ?? null;
   return {
     key: v.address,
-    label: <span className="clip">{reading.changes_description || (v.facts.standing === "origin" ? "Your prompt" : versionName(v.label))}</span>,
+    label: <span className="clip">{v.facts.standing === "origin" ? "Your prompt" : reading.changes_description || versionName(v.label)}</span>,
     sub: [
       versionName(v.label),
       leads && "what the run stands on",
-      reading.end && ARM_END_INFO[reading.end].label,
+      reading.end && ARM_END_INFO[reading.end].plain,
       run.seen.lens !== null && v.facts.lens_value_text,
       v.facts.lens_rank_move && v.facts.lens_rank_move !== "unchanged" && RANK_MOVE_INFO[v.facts.lens_rank_move].word,
     ]

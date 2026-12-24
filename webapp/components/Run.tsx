@@ -29,7 +29,7 @@ function Result() {
           </div>
         </div>
         <Axis est={own} span={[0, 1]} />
-        {!live && pair && <Verdict pair={pair} />}
+        {!live && pair && leader?.facts.standing !== "origin" && <Verdict pair={pair} />}
       </div>
     );
   }
@@ -171,7 +171,7 @@ function Prompt() {
 function Bar() {
   const run = useRun();
   const open = useOpen();
-  const { admission } = run.cycle.state;
+  const { admission, status } = run.cycle.state;
   const cmd = useCommand<"pause">("run", run.address);
   const start = useLaunch<"start-run">("run", run.address, (address) => address !== run.address && go({ run: address }));
   const { along } = useAlong(run, leaderOf(run));
@@ -185,7 +185,7 @@ function Bar() {
   const better = sideTone(pair) === "gain" && admission.offers !== "pause";
   const press = admission.offers !== null && (
     <Button main={!better} disabled={busy || refusal !== null} onClick={act}>
-      {busy ? (admission.offers === "pause" ? "Pausing…" : "Starting…") : admission.offers === "start" ? "Search further" : admission.label}
+      {busy ? (admission.offers === "pause" ? "Pausing…" : "Starting…") : admission.offers === "start" && status.tone !== "warn" && status.tone !== "danger" ? "Search further" : admission.label}
     </Button>
   );
   return (
