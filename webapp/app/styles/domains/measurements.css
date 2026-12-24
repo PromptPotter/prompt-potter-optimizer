@@ -3,7 +3,6 @@
   flex-direction: column;
   gap: var(--space-8);
   min-width: 0;
-  padding: var(--space-12);
 }
 
 .ms-summary {
@@ -13,11 +12,13 @@
 }
 
 .ms-group-line {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--space-10);
+  gap: 1px var(--space-12);
   min-width: 0;
   flex: 1 1 auto;
+  padding-block: var(--space-8);
 }
 
 .ms-rank {
@@ -31,16 +32,18 @@
 }
 
 .ms-query {
-  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  line-height: 1.35;
 }
 
 .ms-dim {
   color: var(--color-text-secondary);
-  white-space: nowrap;
+  font-size: var(--text-sm);
 }
 
 .ms-live {

@@ -2,7 +2,6 @@ import { useState, type FormEvent } from "react";
 import { PotterMark } from "@/components/brand/PotterMark";
 import { Bulletins } from "@/components/shell/Bulletins";
 import { RunControlButton } from "@/components/shell/remote/RunControlButton";
-import { RunSpeed } from "@/components/shell/remote/RunSpeed";
 import { Button, Icon, Menu, MenuItem, MenuSep } from "@/components/ui";
 import { BRAND } from "@/lib/brand";
 import { cx } from "@/lib/cx";
@@ -13,16 +12,17 @@ import { useAuth } from "@/lib/state/auth";
 import { useViewedDashboard } from "@/lib/state/dashboard";
 import { useViewedCycle } from "@/lib/state/lineage";
 import { setDevice, useDevice } from "@/lib/state/view-state";
-import { navigate, openWindow, setDesk, toFront, useCheckin, useChosen, useDesk, useFront, useViewed, useViewedListing } from "@/lib/state/workspace";
+import { navigate, openWindow, setDesk, toFront, useCheckin, useDesk, useFront, useViewed, useViewedListing } from "@/lib/state/workspace";
 import { applyTheme, readStoredTheme } from "@/lib/theme";
 import { WINDOWS } from "./windows";
+
+const flipTheme = () => applyTheme(readStoredTheme() === "light" ? "dark" : "light");
 
 // The app's one bar: which run, how it stands with the one press that changes that, what it cost, what to open.
 export function Bar({ phone }: { phone: boolean }) {
   const { status, openAuthPrompt } = useAuth();
   const viewed = useViewed();
   const checkin = useCheckin();
-  const chosen = useChosen();
   const listing = useViewedListing();
   const cycle = useViewedCycle();
   const { dash } = useViewedDashboard();
@@ -38,23 +38,21 @@ export function Bar({ phone }: { phone: boolean }) {
         {running.length > 0 && <span className="bar-count" aria-hidden="true">{running.length}</span>}
       </button>
       {inner && <Button variant="ghost" className="bar-act" onClick={() => navigate({ cycle: viewed.root! })}>Back to the outer run</Button>}
-      {viewed && state && <span className={cx("bar-state", `tone-${state.tone}`)} aria-live="polite">{state.value}</span>}
+      {viewed && state && !phone && <span className={cx("bar-state", `tone-${state.tone}`)} aria-live="polite">{state.value}</span>}
       {viewed && status === "authed" && <RunControlButton />}
-      {viewed && dash && !phone && <RunSpeed />}
       <span className="bar-room" />
       {viewed && dash && (
         <Button variant="ghost" className="bar-act" onClick={() => openWindow("money")} aria-label={`${dash.spend_metered.billed_usd_text} spent. See the bill`}>
           {dash.spend_metered.billed_usd_text}
         </Button>
       )}
-      {chosen && running.length > 0 && !phone && <Button variant="ghost" className="bar-act" onClick={() => navigate(null)}>Follow the newest</Button>}
-      {!phone && <OpenMenu />}
+      {!phone && <OpenMenu phone={false} />}
       {status === "authed" && !phone && <Button className="bar-act" onClick={() => navigate({ draftId: null })}>New run</Button>}
       {status === "authed" && <Bulletins />}
-      <Button variant="ghost" className="bar-act bar-icon" aria-label="Light or dark" onClick={() => applyTheme(readStoredTheme() === "light" ? "dark" : "light")}>
+      {!phone && <Button variant="ghost" className="bar-act bar-icon" aria-label="Light or dark" onClick={flipTheme}>
         <Icon size={17} viewBox="0 0 16 16" strokeWidth={1.4}><circle cx="8" cy="8" r="5.5" /><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor" /></Icon>
-      </Button>
-      {status === "authed" ? (
+      </Button>}
+      {status === "authed" ? !phone && (
         <Button variant="ghost" className="bar-act bar-icon" aria-label="Account" onClick={() => openWindow("account")}>
           <Icon size={17} viewBox="0 0 16 16" strokeWidth={1.4}><circle cx="8" cy="5.5" r="2.5" /><path d="M2.5 14c.8-2.5 3-4 5.5-4s4.7 1.5 5.5 4" /></Icon>
         </Button>
@@ -67,7 +65,7 @@ export function Bar({ phone }: { phone: boolean }) {
 
 // What can be opened, each by the question it answers, then the arrangements: three that come along and the
 // reader's own. What stands open is a link: the address holds the desk.
-function OpenMenu() {
+function OpenMenu({ phone }: { phone: boolean }) {
   const desk = useDesk();
   const { status } = useAuth();
   const own = useDevice("layouts");
@@ -120,6 +118,8 @@ function OpenMenu() {
           ) : (
             <MenuItem onClick={() => setNaming(true)}><span className="open-name">Keep this arrangement</span><span className="open-says">Its link is the address above</span></MenuItem>
           )}
+          {phone && <MenuItem onClick={() => { flipTheme(); close(); }}><span className="open-name">Light or dark</span></MenuItem>}
+          {phone && status === "authed" && <MenuItem onClick={() => { close(); navigate({ draftId: null }); }}><span className="open-name">New run</span></MenuItem>}
           {own.length > 0 && <MenuItem onClick={() => { setDevice({ layouts: [] }); close(); }}><span className="open-name">Forget my arrangements</span></MenuItem>}
         </div>
       )}
@@ -140,7 +140,7 @@ export function Strip() {
           </button>
         ))}
       </div>
-      <OpenMenu />
+      <OpenMenu phone />
     </nav>
   );
 }

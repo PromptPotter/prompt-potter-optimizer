@@ -60,18 +60,8 @@ const COLUMNS: readonly Column<BucketRow>[] = [
   },
 ];
 
-function Fact({ label, value, className }: { label: string; value: string; className?: string }) {
-  return (
-    <div className={className}>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </div>
-  );
-}
-
 // The one breakdown of a cycle's spend: by bucket, then the served metered line with any cap line
-// beside it (`ServedDashboard.metered_line` / `cap_lines`, the CLI's stop line), then each kind
-// inside the cap or beside it.
+// beside it (`ServedDashboard.metered_line` / `cap_lines`, the CLI's stop line), then each kind no cap counts.
 export function SpendBuckets({
   metered,
   meterLines,
@@ -103,23 +93,9 @@ export function SpendBuckets({
           {line}
         </p>
       ))}
-      <dl>
-        {lines
-          .filter((l) => l.kind.counted)
-          .map((l) => (
-            <Fact key={l.key} label={l.label} value={l.kind.metered_usd_text} />
-          ))}
-        {lines
-          .filter((l) => !l.kind.counted)
-          .map((l) => (
-            <Fact
-              key={l.key}
-              className="spend-buckets-beside"
-              label={`${l.label}, beside the cap`}
-              value={l.kind.metered_usd_text}
-            />
-          ))}
-      </dl>
+      {lines.filter((l) => !l.kind.counted).map((l) => (
+        <p key={l.key} className="quiet">{l.label}: {l.kind.metered_usd_text}, beside the cap</p>
+      ))}
     </div>
   );
 }

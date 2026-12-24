@@ -27,6 +27,7 @@ import {
   MenuSep,
   Pane,
   SegmentedControl,
+  Term,
   ToolbarSpacer,
   type Column,
   type MatrixCell,
@@ -79,17 +80,10 @@ const cellId = (c: CellRow) => `${c.candidate}\u001f${c.position}`;
 function SampleHeader({ it, n }: { it: DatasetItem; n: number }) {
   return (
     <span className="ms-group-line">
-      <span className="ms-rank">#{it.hard_sample_rank}</span>
-      <span className="ms-sid">s{it.position}</span>
-      <span className="ms-query" title={it.query}>
-        {it.query}
-      </span>
-      <span className="ms-dim">
-        {it.n_measured}/{n} graded
-      </span>
+      <span className="ms-query">{it.query}</span>
       <Fitness value={it.mean_fitness} text={it.mean_fitness_text} />
-      <span className="ms-dim" title="Difficulty δ on the ruler (higher = harder)">
-        {it.delta == null ? it.delta_label : `δ ${fmtLogits(it.delta)}`}
+      <span className="ms-dim">
+        example {it.position}, {it.n_measured} of {n} graded, <Term content="How hard the example is, on one scale over every candidate that met it.">{it.delta == null ? it.delta_label : `difficulty ${fmtLogits(it.delta)}`}</Term>
       </span>
     </span>
   );
@@ -281,7 +275,6 @@ export function MeasurementsPane({ preset = {} }: { preset?: MeasurementsPreset 
   return (
     <Pane toolbar={toolbar} read={read} subject="the measurements">
       <div className="ms-body">
-        <p className="ms-summary">{summary}</p>
         {by === "matrix" ? (
           <Matrix
             ariaLabel="Measured cells, sample by candidate"
@@ -315,6 +308,7 @@ export function MeasurementsPane({ preset = {} }: { preset?: MeasurementsPreset 
             empty="No measured cells here yet."
           />
         )}
+        <p className="ms-summary">{summary}</p>
         {by === "matrix" && preset.address === undefined && <SampleTrajectory />}
       </div>
     </Pane>

@@ -1,8 +1,9 @@
-import { memo, useEffect, useMemo, useRef } from "react";
+import { lazy, memo, Suspense, useEffect, useMemo, useRef } from "react";
+import { Details, Empty, Loading, ReadState } from "@/components/ui";
 import { ARM_END_INFO, type LineArm, type LiveCandidate, SAMPLE_STATUS_LABELS } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
 import { useViewedDashboard } from "@/lib/state/dashboard";
-import { openWindow, pickCandidate, usePick } from "@/lib/state/workspace";
+import { openWindow, pickCandidate, useKeys, usePick, useViewed } from "@/lib/state/workspace";
 
 // A candidate is opened by one press wherever its name, bar or lane stands: the pick moves the desk, and its
 // window comes to the front.
@@ -103,3 +104,46 @@ export function RaceBars() {
     </div>
   );
 }
+
+// The race whole: every bar, then every candidate by its idea, the newest round first; under it the same run on
+// one scale, with every range, what each came from, every step and a scoring rule to try.
+export function RaceWindow() {
+  const { dash, read } = useViewedDashboard();
+  const viewed = useViewed();
+  const pick = usePick();
+  const { freed, asked } = usePlotAsked();
+  if (viewed === null) return <Empty>No run is open.</Empty>;
+  const by = new Map<number, LineArm[]>();
+  for (const a of dash?.line ?? []) by.set(a.reading.arm.round, [...(by.get(a.reading.arm.round) ?? []), a]);
+  const stand = dash?.line.findLast((a) => a.reading.election.selected)?.reading.arm.key ?? null;
+  return (
+    <ReadState read={read} subject="the candidates">
+      {() => (
+        <div className="race-all">
+          <RaceBars />
+          {[...by].reverse().map(([round, arms]) => (
+            <section key={round} className="race-list">
+              <h3>{round === 0 ? "Your prompt" : `Round ${round}`}</h3>
+              {arms.map(({ address, reading: { arm, own, end, election, changes_description, samples } }) => (
+                <button key={address} type="button" className={cx("race-row", end === "eliminated" && "is-cut")} aria-current={(arm.key === pick?.arm && round === pick.round) || undefined} onClick={() => openCandidate(arm)}>
+                  <span className="lane-name">{arm.label}</span>
+                  <span className="race-idea">{changes_description || (round === 0 ? "as you gave it" : "being written")}</span>
+                  <span className={cx("race-mark", arm.key === stand && "is-stand")}>{own?.fitness?.point ?? "?"}</span>
+                  <span className="race-end">{arm.key === stand ? "the best one" : end ? ARM_END_INFO[end].label : election.selected ? "won its round" : samples.scored !== null ? `on ${samples.scored}` : ""}</span>
+                </button>
+              ))}
+            </section>
+          ))}
+          <Details key={String(asked)} open={freed || asked} summary="All on one scale: ranges, what each came from, every step, another scoring rule" lazy={() => <Suspense fallback={<Loading />}><Plotted /></Suspense>} />
+        </div>
+      )}
+    </ReadState>
+  );
+}
+
+// A link that carries a scoring rule, a sample set or the freed tree opens on the plot that shows it.
+function usePlotAsked() {
+  const { lens, samples, treeFreed, costDocked } = useKeys();
+  return { freed: treeFreed || costDocked, asked: lens !== null || samples !== null };
+}
+const Plotted = lazy(() => import("@/components/candidates/CandidatesPane").then((m) => ({ default: m.CandidatesPane })));

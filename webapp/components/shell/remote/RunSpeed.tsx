@@ -1,4 +1,4 @@
-import { Button, FailureLine, IconMore, Popover } from "@/components/ui";
+import { Button, FailureLine, Popover } from "@/components/ui";
 import { SamplesInFlight } from "./SamplesInFlight";
 import { useRemoteModel } from "./useRemoteModel";
 
@@ -9,17 +9,17 @@ export function RunSpeed() {
   if (!m) return null;
   const { innerHop, skipping } = m;
   return (
-    <>
-      {innerHop && <Button variant="ghost" className="bar-act" onClick={() => m.toInner(innerHop)}>See the run inside</Button>}
-      {skipping && m.files("skip-searchpoint") && (
-        <Button variant="ghost" className="bar-act" disabled={m.pending !== null || m.skipRefusal !== ""} title={m.skipRefusal || undefined} onClick={() => m.skip(skipping.key)}>
+    <div className="run-speed">
+      {innerHop && <Button onClick={() => m.toInner(innerHop)}>See the run inside</Button>}
+      {skipping && m.skipRefusal === "" && m.files("skip-searchpoint") && (
+        <Button disabled={m.pending !== null} onClick={() => m.skip(skipping.key)}>
           Skip {skipping.label}
         </Button>
       )}
       <FailureLine failure={m.failure} />
       <Popover
         renderTrigger={({ open, toggle }) => (
-          <Button variant="ghost" className="bar-act bar-icon" aria-label="Speed, and calls out now" aria-expanded={open} onClick={toggle}><IconMore size={17} /></Button>
+          <Button aria-expanded={open} onClick={toggle}>Speed</Button>
         )}
       >
         {() => (
@@ -29,6 +29,6 @@ export function RunSpeed() {
           </div>
         )}
       </Popover>
-    </>
+    </div>
   );
 }

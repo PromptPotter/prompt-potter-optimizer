@@ -17,12 +17,13 @@ type Props = {
   title?: string;
   children?: ReactNode;
   disabled?: boolean;
+  variant?: "ghost" | "primary";
 } & (
   | { data: unknown; choices?: never }
   | { data?: never; choices: readonly CopyChoice[] }
 );
 
-export function CopyButton({ data, title = "Copy as JSON", choices, children, disabled }: Props) {
+export function CopyButton({ data, title = "Copy as JSON", choices, children, disabled, variant = children ? "default" : "ghost" }: Props) {
   const [copied, setCopied] = useState(false);
   // The sentence a failed copy leaves on the control until it lapses; null while none stands.
   const [failure, setFailure] = useState<string | null>(null);
@@ -86,8 +87,8 @@ export function CopyButton({ data, title = "Copy as JSON", choices, children, di
     const name = failure ?? (only ? `${title} — ${only.label}` : title);
     return (
       <Button
-        variant="ghost"
-        className={cx(s.copy, !!children && s.text, stateClass)}
+        variant={variant}
+        className={cx(!children && s.copy, stateClass)}
         disabled={disabled}
         onClick={() => void copy(only ? only.data : data)}
         aria-label={copied ? "Copied" : name}
@@ -104,8 +105,8 @@ export function CopyButton({ data, title = "Copy as JSON", choices, children, di
       align="right"
       renderTrigger={({ open, toggle }) => (
         <Button
-          variant="ghost"
-          className={cx(s.copy, !!children && s.text, stateClass)}
+          variant={variant}
+          className={cx(!children && s.copy, stateClass)}
           disabled={disabled}
           onClick={toggle}
           aria-haspopup="menu"

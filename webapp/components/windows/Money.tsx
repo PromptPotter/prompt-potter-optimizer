@@ -17,13 +17,17 @@ export function MoneyWindow() {
         dash && (
           <div className="money">
             <WinHead><span className="head-result">{dash.spend_metered.billed_usd_text}</span></WinHead>
-            <SpendBuckets metered={dash.spend_metered} meterLines={dash} />
-            <SpendPane />
+            <p className="hero-line">{dash.spend_metered.billed_usd_text} <span className="quiet">so far</span></p>
             <section aria-label="When it must stop">
               <h3>When it must stop</h3>
               <p className="quiet">Whichever comes first.</p>
               <RunLimitsControl caps={dash.caps.caps} overshoot={dash.run_limits.overshoot} overshot={dash.overshot} />
             </section>
+            <section aria-label="Where it went">
+              <h3>Where it went</h3>
+              <SpendBuckets metered={dash.spend_metered} meterLines={dash} />
+            </section>
+            <SpendPane />
           </div>
         )
       }

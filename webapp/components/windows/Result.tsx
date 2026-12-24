@@ -1,11 +1,11 @@
-import { useMemo, type ReactNode } from "react";
-import { Button, CopyButton, Empty, FailureLine, Loading, ReadState } from "@/components/ui";
+import type { ReactNode } from "react";
+import { Button, CopyButton, Details, Empty, FailureLine, Loading, ReadState } from "@/components/ui";
 import { WinHead } from "@/components/desk/WinHead";
 import { AuthCore } from "@/components/login/AuthCore";
 import { ChatPane } from "@/components/chat/ChatPane";
 import { BenchGradeAction } from "@/components/searchpoint/BenchGradeAction";
 import { nodeKey } from "@/lib/address";
-import { type MeasuredLift, type ReadPair, type UnreadPair, READING_STATE_INFO } from "@/lib/api/types";
+import { type MeasuredLift, type NodePrompt, type ReadPair, type UnreadPair, READING_STATE_INFO } from "@/lib/api/types";
 import { figureOf, interiorNodes, nodeModel, promptFieldLabel, resultOf, runNextStep } from "@/lib/derivations";
 import { useConnector } from "@/lib/hooks/useConnector";
 import { useCycleEvents } from "@/lib/hooks/useCycleEvents";
@@ -17,6 +17,7 @@ import { useAuth } from "@/lib/state/auth";
 import { useViewedDashboard } from "@/lib/state/dashboard";
 import { useViewedCycle } from "@/lib/state/lineage";
 import { navigate, openWindow, useCheckin, useViewed } from "@/lib/state/workspace";
+import { RunSpeed } from "@/components/shell/remote/RunSpeed";
 import { LiveSegment } from "./Live";
 import { PromptText } from "./PromptText";
 import { Lanes, RaceBars, openCandidate } from "./Race";
@@ -62,10 +63,11 @@ function Run({ address }: { address: string }) {
           <section className="now" aria-label="What is happening now">
             <LiveSegment notices={live.notices} status={live.status} listening={live.connected} decision={live.decision} />
             <Lanes />
+            <RunSpeed />
           </section>
         )}
         <Outcome pair={pair} unseen={unseen} />
-        {!attached && <Next graded={unseen} />}
+        {!attached && <Next address={address} graded={unseen} />}
         <section className="result-race">
           <h3>Every candidate <Button variant="ghost" className="more" onClick={() => openWindow("race")}>Compare them all</Button></h3>
           <RaceBars />
@@ -82,7 +84,7 @@ function Run({ address }: { address: string }) {
   );
 }
 
-const range = (lift: MeasuredLift) => lift.estimate.band?.replace(/[[\]]/g, "").replace(", ", " to ") ?? null;
+const range = (lift: MeasuredLift) => lift.estimate.band?.replace(/[[\]]/g, "").replace(/,\s/, " to ") ?? null;
 
 // The one result: two shares on one set of examples, then how sure in words, then what kind of examples they are.
 function Outcome({ pair, unseen }: { pair: ReadPair | UnreadPair | null; unseen: boolean }) {
@@ -125,26 +127,39 @@ function Outcome({ pair, unseen }: { pair: ReadPair | UnreadPair | null; unseen:
 }
 
 // What to do now, the likeliest first; the reason it ended stands over it, in the server's words.
-function Next({ graded }: { graded: boolean }) {
+function Next({ address, graded }: { address: string; graded: boolean }) {
   const cycle = useViewedCycle();
   const run = useRunControl();
   const standing = cycle?.facts.standing ?? null;
+  const best = standing?.selection && standing.selection.round > 0 ? standing.selection : null;
   const ended = cycle ? runNextStep(cycle.state) : "";
   return (
     <section className="next" aria-label="What to do next">
-      {ended && <p className="next-why">{ended}</p>}
       {!graded && standing?.selection && <p className="next-why">These numbers come from examples the search used to choose. The held-back ones say whether the gain is real.</p>}
       <div className="next-acts">
+        {best && <CopyBest address={address} at={best} />}
         <BenchGradeAction />
         {run?.step && <Button disabled={run.pending} onClick={() => run.step?.(1)}>One more round</Button>}
         {standing?.selection && (
           <Button onClick={() => { openCandidate(standing.selection!); openWindow("steer"); }}>Change it by hand</Button>
         )}
       </div>
+      {ended && <Details summary={`Why it stopped: ${cycle?.state.status.label ?? "no word"}`} lazy={() => <p className="next-why">{ended}</p>} />}
       <FailureLine failure={run?.failure ?? null} />
       {run?.noneReason && <p className="next-why">{run.noneReason}</p>}
     </section>
   );
+}
+
+// A candidate's prompts as the text a person pastes elsewhere.
+const plain = (prompts: Record<string, NodePrompt>): string =>
+  Object.values(prompts)
+    .flatMap((p) => [...Object.entries(p.fields).flatMap(([k, v]) => (v.trim() ? [`${promptFieldLabel(k)}:\n${v.trim()}`] : [])), ...p.shots])
+    .join("\n\n");
+
+function CopyBest({ address, at }: { address: string; at: { round: number; key: string } }) {
+  const prompts = useRound(address, at.round).start(at.key)?.origin_prompts;
+  return prompts ? <CopyButton variant="primary" data={plain(prompts)} title="Copy the better prompt">Copy the better prompt</CopyButton> : null;
 }
 
 function Better({ address, round, arm, label, says }: { address: string; round: number; arm: string | null; label: string; says: string }) {
@@ -153,20 +168,13 @@ function Better({ address, round, arm, label, says }: { address: string; round: 
   const copy = useSearchpointCopy({ address, round, arm, label });
   const prompts = arm === null ? null : (now.start(arm)?.origin_prompts ?? null);
   const origin = start.arms.find((a) => a.reading.arm.round === 0)?.prompts ?? null;
-  const text = useMemo(
-    () =>
-      Object.entries(prompts ?? {})
-        .flatMap(([, p]) => [...Object.entries(p.fields).flatMap(([k, v]) => (v.trim() ? [`${promptFieldLabel(k)}:\n${v.trim()}`] : [])), ...p.shots])
-        .join("\n\n"),
-    [prompts],
-  );
   const best = round > 0;
   return (
     <section className="better" aria-label={best ? "The better prompt" : "Your prompt"}>
       <header className="better-head">
         <h3>{best ? "The better prompt" : "Your prompt"}</h3>
         {arm !== null && <Button variant="ghost" className="more" onClick={() => openCandidate({ round, key: arm })}>{best ? `Why ${label} won` : "Look closer"}</Button>}
-        {prompts && <CopyButton data={text} title="Copy the prompt">Copy</CopyButton>}
+        {prompts && <CopyButton data={plain(prompts)} title="Copy the prompt">Copy</CopyButton>}
       </header>
       {best && says && <p className="better-says">{says}</p>}
       <FailureLine failure={failureOf(now.read) ?? copy.cellsFailure} />

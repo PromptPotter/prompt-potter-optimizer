@@ -26,7 +26,7 @@
 .next{display:grid;gap:var(--space-10)}
 .next-why{color:var(--color-text-secondary);line-height:1.45}
 .next-acts,.cand-acts{display:flex;flex-wrap:wrap;gap:var(--space-8)}
-.next-acts button,.cand-acts button{min-height:40px}
+.next-acts button,.cand-acts button,.better-head button:not(.more){min-height:40px}
 .now{display:grid;gap:var(--space-12)}
 .go{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--space-4) var(--space-12);width:100%;min-height:44px;padding:var(--space-10) 0;border:0;border-block:1px solid var(--color-border);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .go-to{color:var(--color-accent);font-weight:500}
@@ -108,3 +108,13 @@
 .run-row-result[data-side=below] strong{color:var(--color-danger)}
 .run-row-sub{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:0 var(--space-8);font-size:var(--text-sm);color:var(--color-text-secondary)}
 .run-row-state{color:var(--color-text-primary)}
+.race-all{display:grid;gap:var(--space-24);min-width:0}
+.race-all .race-room{height:150px}
+.race-list{display:grid;min-width:0}
+.race-row{display:grid;grid-template-columns:3em minmax(0,1fr) auto;gap:0 var(--space-12);align-items:baseline;width:100%;min-height:44px;padding:var(--space-8) 0;border:0;border-bottom:1px solid var(--color-background-secondary);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.race-row:hover,.race-row[aria-current]{background:rgba(var(--color-accent-rgb),.07)}
+.race-row.is-cut{color:var(--color-text-secondary)}
+.race-idea{line-height:1.4}
+.race-mark{font-size:var(--text-lg);font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
+.race-mark.is-stand{color:var(--color-accent)}
+.race-end{grid-column:2/-1;font-size:var(--text-sm);color:var(--color-text-secondary)}

@@ -70,3 +70,9 @@
 .open-keep{display:flex;gap:var(--space-6);padding:var(--space-8)}
 .open-keep input{flex:1;min-width:0}
 .speed{width:min(320px,calc(100vw - 32px));padding:var(--space-10);display:grid;gap:var(--space-10)}
+.run-ctl{display:inline-flex;align-items:center;gap:var(--space-4);min-width:0;font-size:var(--text-sm)}
+.bar-act{min-height:34px;padding-block:0;flex:0 0 auto}
+.bar .run-ctl .said{overflow:hidden;text-overflow:ellipsis;max-width:22em}
+.run-speed{display:flex;flex-wrap:wrap;gap:var(--space-8)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.sidebar-tree-family.selected{background:rgba(var(--color-accent-rgb),.1)}

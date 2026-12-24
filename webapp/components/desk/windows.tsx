@@ -16,7 +16,7 @@ const keyed = (load: () => Promise<{ default: (p: { id: string | null }) => Reac
 // can stay on one subject, and its body. What draws a plot or an editor loads on its first use.
 export const WINDOWS: Record<WindowKind, { title: string; says: string; pins: boolean; body: (key: string | null) => ReactNode }> = {
   run: { title: "Result", says: "What came out, and what to do next", pins: true, body: () => <ResultWindow /> },
-  race: { title: "Candidates", says: "Who wins, round by round", pins: true, body: later(() => import("@/components/candidates/CandidatesPane").then((m) => ({ default: m.CandidatesPane }))) },
+  race: { title: "Candidates", says: "Who wins, round by round", pins: true, body: later(() => import("@/components/windows/Race").then((m) => ({ default: m.RaceWindow }))) },
   why: { title: "Candidate", says: "One candidate: its idea, what it fixed and broke", pins: true, body: later(() => import("@/components/windows/Candidate").then((m) => ({ default: m.CandidateWindow }))) },
   rows: { title: "Examples", says: "Which examples still fail", pins: true, body: later(() => import("@/components/measurements/MeasurementsPane").then((m) => ({ default: () => <m.MeasurementsPane /> }))) },
   answer: { title: "Answer", says: "One answer, step by step", pins: true, body: keyed(() => import("@/components/windows/Answer").then((m) => ({ default: ({ id }) => <m.AnswerWindow answer={id} /> }))) },
