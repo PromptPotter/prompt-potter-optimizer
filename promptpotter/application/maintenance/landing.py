@@ -111,7 +111,7 @@ from promptpotter.infrastructure.store.io import (
     write_text,
 )
 from promptpotter.infrastructure.store.layout import CampaignLayout, in_inner_tree
-from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
+from promptpotter.infrastructure.store.measurement_archive import ArchiveFile, MeasurementArchive
 from promptpotter.infrastructure.store.private_root import hold_private
 from promptpotter.infrastructure.store.read_model import LedgerIndex, read_rows
 from promptpotter.infrastructure.store.root import Root
@@ -681,6 +681,10 @@ def apply_landing(root: Root, landing: Landing) -> Landing:
             if (dropped := drop_unloadable_rows(one.path, one.found.kind))
         ]
         jobs = live_jobs(registry)
+        # What a dropped answer alone stood behind goes with it; a run in flight may have a line it is yet to answer.
+        if not any(job.holds_spend for job in jobs):
+            for home in {Path(*path.parts[: len(data_root.parts) + 2]) for path in landing.paid}:
+                MeasurementArchive(home).drop_unanswered()
         for mint in landing.torn:
             # Every hold is admitted on its campaign read under the gate (a handoff re-claims under
             # its parent's live claim), so only a mint that wrote its manifest since the plan can be

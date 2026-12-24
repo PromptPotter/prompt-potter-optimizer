@@ -31,6 +31,7 @@ from promptpotter.infrastructure.store.io import (
     iter_files,
     read_lines,
     replace_lines,
+    rewrite_lines,
     rewrite_pair,
     write_json,
 )
@@ -436,6 +437,18 @@ class MeasurementArchive:
 
     def read_cold(self, file_key: str) -> list[MovedFields]:
         return read_file(self.cold_path(file_key), decode_cold) or []
+
+    def drop_unanswered(self) -> None:
+        """Each index line no answer stands behind goes; one whose answers stand undescribed stays, where `reindex`
+        drops it. A writer registers before it files, so its caller answers for there being none."""
+        answers = (answer for file_key in self.keys(ArchiveFile.CELLS) for answer in self.answers(file_key))
+        held = {_fold_key(answer.config_key, answer.dataset_hash) for answer in answers}
+
+        def keep(lines: list[str]) -> tuple[list[str] | None, None]:
+            kept = [line for line in lines if index_row(line)[0] in held]
+            return (kept if len(kept) < len(lines) else None), None
+
+        rewrite_lines(self._index_path(), keep)
 
     def reindex(self, *, apply: bool) -> dict[str, int]:
         if not apply:
