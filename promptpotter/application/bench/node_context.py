@@ -92,7 +92,7 @@ from promptpotter.domain.records.rounds import (
     WalkRead,
 )
 from promptpotter.domain.records.run_phase import PhaseRecord
-from promptpotter.domain.round import Election, Round, initial_arms, initial_round, initial_rows
+from promptpotter.domain.round import Election, Round, initial_arms, initial_round, initial_rows, sealed
 from promptpotter.domain.round_ending import Reelection, RoundEnding
 from promptpotter.domain.ruler import AbilityReading, DeltaRuler, UnreadAbility
 from promptpotter.domain.run_standing import walked_position
@@ -380,9 +380,8 @@ class BenchLineage(_BenchRead, Lineage):
 
 
 class BenchDropped(_BenchRead, Dropped):
-    @property
     def rounds(self) -> Sequence[Round]:
-        return [rr.model_copy(update={"optimizer_state": None}) for rr in dropped_rounds(self._cycle.session)]
+        return sealed(dropped_rounds(self._cycle.session))
 
 
 class BenchParent(_BenchRead, Parent):

@@ -261,7 +261,7 @@ class PotterView:
 
     @functools.cached_property
     def dropped(self) -> Sequence[Round]:
-        return self.ctx.read(Dropped).rounds
+        return self.ctx.read(Dropped).rounds()
 
     @functools.cached_property
     def closed_set(self) -> bool:

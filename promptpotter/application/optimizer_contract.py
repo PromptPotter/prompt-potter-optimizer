@@ -271,7 +271,6 @@ class Lineage(CycleRead, Protocol):
 
 
 class Dropped(CycleRead, Protocol):
-    @property
     def rounds(self) -> Sequence[Round]:
         """The rounds a cut left off the line, sealed and oldest first (`bench/line.py::dropped_rounds`): paid for,
         so an arm of theirs is tried, and none is stood on. A read of its own: only a member that asks pays for it."""
