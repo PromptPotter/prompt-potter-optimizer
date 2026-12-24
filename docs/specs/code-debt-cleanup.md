@@ -286,7 +286,7 @@ reads its own hold tree with no job's liveness asked, and its room once per line
 checkpoint of its own; one decision fits its field once) · 1 row stands · keys: P, T (moved once) · files: `store/io.py`,
 `store/read_model.py`, `store/wallet_store.py`, `llm/spend_book.py`, `intelligence/rasch.py`.
 
-- **An outer round's spend refolds every inner run's ledger** (sp3, 12-24): `bench/line.py::_bench_counted` asks
+- **An outer round's spend refolds every inner run's ledger** (sp3, 12-24): `bench/line.py::line_outlay` asks
   `CampaignStore.spend`, 0.3-0.5 s once at 60 inner runs, since a walk over all campaigns refolds each ledger cold once
   together they outgrow `read_model.py`'s `KEPT_MAX_BYTES`. Root: a campaign's spend stands beside it, moved by each
   line. **Re-test:** the loop's longest stretch at an outer round is flat in its finished inner runs.
