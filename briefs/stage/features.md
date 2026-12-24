@@ -1,7 +1,7 @@
 # What a person can do, learn and watch in the web app today
 The contract for a redesign: each numbered line is one act or one fact in plain words, its mark, and where it stands today. A redesign may change every place and every form; an entry it drops it names, with the reason.
 Marks: **core** most people need it in a normal run · **often** · **rare** keep it reachable, it may be tucked away · **question** looks doubled or unused, and the line says why.
-Places: "list" is the campaigns' list, "head" the strip over a run, "dock" the floating run control, "card" the set-up in the chat. A digit is the presses needed once the named view is open (a view is one press away); "hover" shows only while a pointer rests there. `code` names the command an act sends.
+Places: "list" is the campaigns' list, "head" the strip over a run, "dock" the floating run control, "card" the set-up in the chat. A digit is the presses needed once the named view is open (a view is one press away); "hover" is a card that opens under a resting pointer or the keyboard's focus, and by a tap where nothing else takes the tap. `code` names the command an act sends.
 ## Start something
 1. Start a new campaign from anywhere, and be told on an empty page what to bring (core) · button over the list, 1
 2. Bring your examples as a file, any table or JSON with any column names, see it read, choose when the name is taken (core) · clip or drop in chat · `ingest-upload`
@@ -104,7 +104,7 @@ Places: "list" is the campaigns' list, "head" the strip over a run, "dock" the f
 91. Runs at once and campaigns today against their limits, what waits and its place in line; take a waiting run back (often) · Account, Usage · `cancel-queued`
 92. Use your own provider key (often) · Account, API keys · `set-api-key`, `remove-api-key`
 ## Compare optimizers
-93. Start several optimizers from one set-up, price and time first (often) · card, first fold · `start-checkin`
+93. Start several optimizers, or one with other settings, from one set-up, price and time first (often) · card, first fold · `start-checkin`
 94. Hold a candidate or another run beside this one, in its own colour in every view, kept in the link (often) · square on its row, 1
 95. The start, the leader and the held ones in one table; open one (often) · foot of Leader
 96. Who won, whether the comparison is fair, who did more for the money, and the next step as a button (often) · Leader, "Evidence", 1 · `mint-campaign`, `start-run`, `held-out`
@@ -118,7 +118,7 @@ Places: "list" is the campaigns' list, "head" the strip over a run, "dock" the f
 ## Campaigns and files
 103. All campaigns at a glance: state, money, rounds, last activity, models, which belong together (core) · list
 104. Open one as you left it (core) · its row, 1
-105. Its card without opening it: figures, settings, size on disk (often) · hover on its row
+105. Its card without opening it: figures, settings, size on disk (often) · hover on its row, no tap opens it
 106. Unfold it to forks, candidates and attempts set aside (often) · list, after a preference
 107. Narrow the list: active or archived, one data set (often) · sliders icon over the list, 2
 108. Rename it, group it, archive it, bring it back (often) · row's ⋯ menu, 2–3 · `edit-campaign`, `archive-campaign`, `unarchive-campaign`
@@ -143,23 +143,26 @@ Places: "list" is the campaigns' list, "head" the strip over a run, "dock" the f
 126. How the page states who made it (question: two folds and a raw record few will read) · Account, About
 127. Things announced and not there yet: thinking, web search, code, a search (question: kept on purpose, nothing happens on a press) · chat's "Tools"; list's foot
 128. Reach everything by keyboard (rare) · everywhere
+129. Do all of it on a phone: one view at a time, swiped or opened by its word, the list as a screen of its own (often) · everywhere; arrow back to the list
 ## Trouble said
-129. The most urgent problem in one line, with Pause where it helps (core) · line over everything · `pause`
-130. That the connection is lost and back, the last figures kept; why there is nothing to see; which record cannot be read (often) · in its place
-131. That a link is old or its run gone; why sign-in failed; that an account is switched off (rare) · line in head; own pages
-132. Announcements of the host, put away one by one (rare) · icon at list's foot · `dismiss-bulletin`
+130. The most urgent problem in one line, with Pause where it helps (core) · line over everything · `pause`
+131. That the connection is lost and back, the last figures kept; why there is nothing to see; which record cannot be read (often) · in its place
+132. That a link is old or its run gone; why sign-in failed; that an account is switched off (rare) · line in head; own pages
+133. Announcements of the host, put away one by one (rare) · icon at list's foot · `dismiss-bulletin`
 ## Inside a chat host
-133. See one run in a chat app, moving, to read only, choosing among six views (often) · `/boxes/`, chips
+134. See one run in a chat app, moving, to read only, choosing among six views (often) · `/boxes/`, chips
 ## The server takes it, no page offers it
 Checked: each of the 34 commands a browser may press and 40 of the 42 reads has an entry above, and so has each of the eleven views (chat 2–18, 25–26, 53, 70, 73–77, 93 · leader 34–35, 42–44, 46–48, 66, 95–96, 98–99, 101 · candidates 21–22, 29–34, 36–39, 41, 100, 113 · spend 85 · heatmap 51, 57 · samples 50, 52–57 · optimizer 20, 31, 45, 78, 80–82 · node 71–72, 81 · files 114–115 · account 89–92, 116, 118, 120–123, 125–126 · campaigns 103–109).
+Each of the 34 is sent from some page; what no control lets a person choose is in what they carry (a page may still pass such a value on as the server hands it over):
 - `submit-arms`: hand a waiting run a candidate of your own (prompt, examples, settings, a note), or keep only some of its drafts; where it drafted nothing the page shows the wait and no button.
-- `start-run`: go back to a round in place, run a chosen number of rounds other than one or all, give a budget with it. A speed set at the start, on this or any other launch.
-- `fork-cycle`: fork at a round you name and keep the rounds before it (today only where a what-if parts), with a reason.
-- `mint-campaign`: a new campaign from any candidate of an earlier one, with another cut of the data, a fixed seed or a task text of your own.
-- `edit-draft-campaign`: another backend, possible answers typed in, a new scoring part, a run that holds each round for your own candidates. A reason with pause, archive or delete. `skip-searchpoint` for a candidate other than the one shown, `verify-candidate` with a seed, `cancel` of a check begun in another tab.
+- `start-run`: go back to a round in place, a number of rounds other than one or all, a budget with it. A speed set at the start, on this or any other launch.
+- `fork-cycle`: a round you name, with the rounds before it kept (today only where a what-if parts), and a reason.
+- `mint-campaign`: a new campaign from any candidate of an earlier one, with another cut of the data, a fixed seed or a task text of your own; here and on `start-checkin`, compared starts that differ in their first prompt or in where they come from.
+- `edit-draft-campaign`: another backend, possible answers typed in, a new scoring part, a run that holds each round for your own candidates.
+- The rest: a reason with `pause`, `archive-campaign` or `delete-campaign`; for `skip-searchpoint` a candidate other than the one shown; for `verify-candidate` a seed; for `cancel` a check begun in another tab.
 - Reads: `evidence` over every campaign of one data set; `trail` and `archive-inventory`, the only two reads without a page.
 - By decision the host does these outside any page: `post-bulletin`, `withdraw-bulletin`, `block-email`, `unblock-email`, `grant-delegation`, `revoke-delegation`, `set-coupon`.
-## Tangles in today's code (files under `webapp/components/`, or `webapp/lib/` where the path starts with `lib/`; the number is lines)
+## Tangles in today's code (files under `webapp/components/`, or `webapp/lib/` where the path starts with `lib/`; the number is lines; a file may stand in two, so never add the sums)
 1. Setting up keeps a second machine beside the draft the server holds (stages, a copy of its fields, a write queue, own sentences): `lib/hooks/useIngestFlow.ts` 609, `ingest/IngestConversation.tsx` 435, held above the whole app in `lib/state/ingest-flow.tsx` 60; the set-up is 2,290 in all.
 2. One family of candidates is laid out and drawn three times: `candidates/lineage-tree.ts` 533, `candidates/Forest.tsx` 419, `candidates/FreedForest.tsx` 154, `candidates/DendrogramStrip.tsx` 83, `candidates/TreePairing.tsx` 35, `lib/hooks/useCampaignForest.ts` 166 (runs twice once the tree is freed), `shell/sidebar/ForestRows.tsx` 449: 1,839.
 3. One lane type draws bars, money, tree, time and squares: `ui/Plot.tsx` 713; over it `candidates/CandidatesPane.tsx` 454 counts the same slots on two number lines (`slotLayout`), with `candidates/series.ts` 244: 1,411.
@@ -180,7 +183,7 @@ Checked: each of the 34 commands a browser may press and 40 of the 42 reads has 
 18. Which examples, in which order, is drawn three ways: `dashboard/samples/TrajectorySeriesView.tsx` 136, `candidates/SampleSetControl.tsx` 135, `dashboard/samples/SampleTrajectory.tsx` 77: 348.
 19. Samples and Heatmap are one component under two names, mounted five times with different presets: `measurements/MeasurementsPane.tsx` 347.
 20. "Run a check, watch it, stop it" is written twice, its button a third time in `searchpoint/HeadToHeadVerdict.tsx`: `searchpoint/VerifyAction.tsx` 186, `searchpoint/BenchGradeAction.tsx` 54: 240.
-21. "Lay the draft anew when what it was read from moves" is written by hand five times beside `ui/CommitInput.tsx` 132, which does it for one field: `node-surface/NodeConfigEditor.tsx:66`, `PromptFieldsEditor.tsx:78`, `SnippetLibrary.tsx:58`, `shell/remote/RunLimitsControl.tsx:54`, `candidates/CandidatesPane.tsx:408`.
+21. "Lay the draft anew when what it was read from moves" is written by hand four times beside `ui/CommitInput.tsx` 132, which does it for one field: `node-surface/NodeConfigEditor.tsx:66`, `PromptFieldsEditor.tsx:78`, `shell/remote/RunLimitsControl.tsx:54`, `candidates/CandidatesPane.tsx:408`; the same latch resets a filter, a pick or a scope in eight more files.
 22. An explanation hides behind four devices (a title, `ui/Term.tsx` 23, `ui/HoverCard.tsx` 154, an svg title), a fold behind three (`ui/Details.tsx` 32, a bare details, own buttons).
-23. Written more than once: signing out three times (`shell/sidebar/Sidebar.tsx:28`, `account/AccountProfileTab.tsx:142`, `onboarding/AccessGate.tsx:17`), the theme switch twice (`shell/sidebar/Sidebar.tsx:82`, `account/AccountPreferencesTab.tsx:89`); what is running stands in `shell/JobsDock.tsx` 153, the list, the head and Account.
+23. Written more than once: signing out three times (`shell/sidebar/Sidebar.tsx:29`, `account/AccountProfileTab.tsx:143`, `onboarding/AccessGate.tsx:18`), the theme switch twice (`shell/sidebar/Sidebar.tsx:82`, `account/AccountPreferencesTab.tsx:89`); what is running stands in `shell/JobsDock.tsx` 153, the list, the head and Account.
 24. Kept for a use nobody has yet: `ingest/ComposerTools.tsx` 80 (three switches locked off, on purpose), and the seam by which another app could take the chat (`chat/README.md` 70, `lib/state/chat-thread.ts` 127).
