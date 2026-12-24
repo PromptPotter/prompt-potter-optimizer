@@ -154,11 +154,6 @@ _SPEND_KEYS = ("step_tokens", "step_timings")
 _UNROUTED: PricedPair = (None, None)
 
 
-def _reply_spend(data: Mapping[str, Any], pairs: Mapping[str, PricedPair]) -> PipelineData:
-    spent = PipelineData.from_wire({key: data.get(key) for key in _SPEND_KEYS})
-    return replace(spent, step_tokens=_reported_usage(spent.step_tokens, pairs))
-
-
 def _billed_steps(step_tokens: Mapping[str, StepUsage]) -> dict[str, StepUsage]:
     return {name: step for name, step in step_tokens.items() if step.tokens.total or step.cost_usd or step.said}
 
@@ -244,7 +239,8 @@ def cell_billing(pipeline_schema: PipelineSchema, pairs: Mapping[str, PricedPair
     node = next((n.name for n in pipeline_schema.running_nodes if isinstance(n.spend_bound, WebSpendBound)), None)
 
     def billed(data: dict[str, Any]) -> tuple[ReportedSpend | None, CellBill]:
-        row, usd = _reply_spend(data, pairs), _search_usd(data)
+        said, usd = PipelineData.from_wire({key: data.get(key) for key in _SPEND_KEYS}), _search_usd(data)
+        row = replace(said, step_tokens=_reported_usage(said.step_tokens, pairs))
         if usd is None and not isinstance(data.get("step_tokens"), dict):
             return None, CellBill(row)
         parts = _step_parts(row.step_tokens, row.step_timings)
