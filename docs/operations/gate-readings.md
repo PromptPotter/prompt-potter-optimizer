@@ -118,7 +118,7 @@ the old area sections and is superseded by the root it names, or by none.
   hunks in `scripts/gate.py` and `tests/CLAUDE.md` § Budget per test) was taken back out · desk (cProfile, 40 s
   profiled at `f7b60b8a7`): appends 10.4 s, opening a read (now inside `io.py::_retried`) 6.3 s, `read_tail` 5.6 s ·
   stats per write: `_stamped` fstats the handle and `_names_its_file` stats the path (11.4k of the budget-cut test's
-  32.3k stats); an append fstats its handle as it locks it and before it writes, and stats its path once past the
+  32.3k stats); an append fstats its handle once, as it locks it, and stats its path once past the
   close, for every fold fed; b8-home-3 refuted both one-stat roots: the path stat catches another process's move, and
   the pre-write fstat decides whether `io.py::_whole_end` cuts an unterminated tail · operator, 2026-11-26: close it once the indirections are
   removed, never by adding complexity for seconds; door: a cheaper run, not fewer runs · Linux (r30c, 12-12, cloud,
