@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { readUrl } from "@/lib/api";
 import { API, door } from "@/lib/api/client";
 import { openLiveStream } from "@/lib/live-stream";
-import { useGoneAddress } from "@/lib/state/workspace";
 import type { ActivityState, StampedEnvelope } from "@/lib/api/types";
 
 interface CycleEventsState extends ActivityState {
@@ -22,11 +21,8 @@ export function useCycleEvents(address: string | null): CycleEventsState {
     setConnected(false);
   }
 
-  const goneAddress = useGoneAddress();
-  const addressGone = goneAddress?.cause === "gone" && goneAddress.address === address;
-
   useEffect(() => {
-    if (address === null || addressGone || !door.streams()) return;
+    if (address === null || !door.streams()) return;
     // The newest frame's cursor, sent back as read: a reopen asks only what came after it.
     let cursor: { since: string } | null = null;
     return openLiveStream<StampedEnvelope>(
@@ -42,7 +38,7 @@ export function useCycleEvents(address: string | null): CycleEventsState {
         },
       },
     );
-  }, [address, addressGone]);
+  }, [address]);
 
   return { ...activity, connected };
 }

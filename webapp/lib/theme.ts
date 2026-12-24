@@ -1,69 +1,26 @@
 import { useSyncExternalStore } from "react";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 
-export function getCss(name: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-}
+export type Theme = "light" | "dark";
 
-// A px token's number, for a text measure that cannot read `var()` (`PipelineFlow.tsx`'s label widths).
-export function cssPx(name: string): number {
-  return parseFloat(getCss(name));
-}
+const listeners = new Set<() => void>();
 
-// `--chart-series-1..8` in `foundation/tokens.css`.
-const SERIES_SLOTS = 8;
+const themeNow = (): Theme => (document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark");
 
-function seriesToken(index: number): string {
-  return `--chart-series-${(index % SERIES_SLOTS) + 1}`;
-}
-
-export function seriesVar(index: number): string {
-  return `var(${seriesToken(index)})`;
-}
-
-type Theme = "light" | "dark";
-
-export function readStoredTheme(): Theme {
-  try {
-    const v = window.localStorage.getItem(STORAGE_KEYS.theme);
-    if (v === "dark" || v === "light") return v;
-  } catch {
-    /* ignore */
-  }
-  return "light";
+function subscribe(l: () => void): () => void {
+  listeners.add(l);
+  return () => listeners.delete(l);
 }
 
 export function applyTheme(t: Theme): void {
-  if (t === "light") {
-    document.documentElement.setAttribute("data-theme", "light");
-  } else {
-    document.documentElement.removeAttribute("data-theme");
-  }
+  if (t === "light") document.documentElement.setAttribute("data-theme", "light");
+  else document.documentElement.removeAttribute("data-theme");
   try {
     window.localStorage.setItem(STORAGE_KEYS.theme, t);
   } catch {
-    /* ignore */
+    // Private mode or a host's frame: the choice holds for this page alone.
   }
-  bumpThemeVersion();
+  for (const l of listeners) l();
 }
 
-let themeVersion = 0;
-const themeListeners = new Set<() => void>();
-
-function bumpThemeVersion(): void {
-  themeVersion += 1;
-  for (const l of themeListeners) l();
-}
-
-export function subscribeTheme(cb: () => void): () => void {
-  themeListeners.add(cb);
-  return () => themeListeners.delete(cb);
-}
-
-export function useThemeVersion(): number {
-  return useSyncExternalStore(
-    subscribeTheme,
-    () => themeVersion,
-    () => 0,
-  );
-}
+export const useTheme = (): Theme => useSyncExternalStore(subscribe, themeNow);

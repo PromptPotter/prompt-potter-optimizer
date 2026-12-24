@@ -5,7 +5,7 @@ import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
 
 // The components whose `title` is a heading drawn on the page, not a hover text.
-const HEADINGS = new Set(["AccountSection", "Card", "Dialog", "Empty", "Overrides"]);
+const HEADINGS = new Set(["Dialog", "Fold", "Line", "Section", "Sheet"]);
 // A label fits on one hover line; past this, or past a sentence's end, a title is prose.
 const LABEL_MAX = 60;
 const SENTENCE_END = /[.!?](\s|$)/;
@@ -33,7 +33,7 @@ const titleIsALabel = {
       if (el.type === "JSXIdentifier" && HEADINGS.has(el.name)) return;
       const text = staticText(node.value);
       if (text.length < LABEL_MAX && !SENTENCE_END.test(text)) return;
-      context.report({ node, message: "Teaching prose in `title=`: say it through `ui/Term` or `ui/HoverCard`." });
+      context.report({ node, message: "Teaching prose in `title=`: say it in the page, or in a `Fold`." });
     },
   }),
 };
@@ -54,7 +54,7 @@ const eslintConfig = defineConfig([
   // A focusable `separator` is the ARIA window-splitter widget, so its tab stop is its own.
   {
     rules: {
-      "jsx-a11y/label-has-associated-control": ["error", { controlComponents: ["CommitInput"] }],
+      "jsx-a11y/label-has-associated-control": ["error", { controlComponents: [] }],
       "jsx-a11y/no-noninteractive-tabindex": ["error", { tags: [], roles: ["tabpanel", "separator"], allowExpressionValues: true }],
     },
   },
@@ -73,7 +73,7 @@ const eslintConfig = defineConfig([
       "@typescript-eslint/no-misused-promises": "error",
     },
   },
-  // A `title=` is a label; teaching prose goes through `ui/Term` or `ui/HoverCard` (components/CLAUDE.md).
+  // A `title=` is a label; teaching prose stands in the page.
   {
     files: ["components/**/*.tsx"],
     plugins: { local: { rules: { "title-is-a-label": titleIsALabel } } },
@@ -97,7 +97,7 @@ const eslintConfig = defineConfig([
     },
   },
   // `vitest.config.ts` isolates no file, so a mock misses a module another file loaded first: a fact
-  // mounts the real providers (`lib/test-utils/in-workspace.ts`) and serves their reads off `fetch`.
+  // mounts the real providers and serves their reads off `fetch`.
   {
     files: ["**/__tests__/**"],
     rules: {
@@ -106,7 +106,7 @@ const eslintConfig = defineConfig([
         {
           selector:
             "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock)$/]",
-          message: "Mount the real provider (lib/test-utils/in-workspace.ts) and serve its reads off `fetch`: a mock silently misses a module another file loaded.",
+          message: "Mount the real provider and serve its reads off `fetch`: a mock silently misses a module another file loaded.",
         },
       ],
     },
@@ -121,10 +121,7 @@ const eslintConfig = defineConfig([
         "error",
         {
           patterns: [
-            { group: ["@/lib/derivations/*"], message: "Import from the @/lib/derivations barrel, not a deep path." },
-            { group: ["@/lib/types/*"], message: "Import from the @/lib/types barrel, not a deep path." },
             { group: ["@/components/ui/*", "!@/components/ui/*.css"], message: "Import from the @/components/ui barrel, not a deep path (CSS modules excepted)." },
-            { group: ["@/components/workflow/*"], message: "Import from the @/components/workflow barrel, not a deep path." },
           ],
         },
       ],

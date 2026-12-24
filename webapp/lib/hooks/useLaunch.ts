@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { commandRead } from "@/lib/api/reads";
 import type { CommandReading } from "@/lib/api/types";
-import { refusalText, withActs } from "@/lib/derivations";
+import { refusalText, withActs } from "@/lib/refusal";
 import { useCommand, type CommandFailure } from "./useCommand";
 import { readyData, useRead } from "./useRead";
 
