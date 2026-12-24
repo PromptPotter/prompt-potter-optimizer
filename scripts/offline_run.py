@@ -423,6 +423,9 @@ SEAT_HOLED = frozenset({StopReason.BACKEND_UNREACHABLE, StopReason.PANEL_HOLE})
 # Potter's two rounds, the backend failing one arm of round 1 on every cell past its `ARM_ANSWERED`-th until the run
 # ends (`run_arm_unanswered`).
 ARM_UNANSWERED, ARM_ANSWERED = "arm-unanswered", 2
+# Its twin under one grader and `PRESS`, two arms of round 1 failing: their walks end on errors while a later walk's
+# rows are back behind them, no call left to land, so its phase asks their graders or stalls.
+GRADED_UNANSWERED = "graded-unanswered"
 # The stops that run may end on: the server error's own, else the panel gate's.
 ARM_HOLED = frozenset({StopReason.BACKEND_HOLE, StopReason.PANEL_HOLE})
 # Potter's origin and a steered fork of it on an account granted `COUPON_USD`, its dollar cap then raised past it.
@@ -2490,39 +2493,51 @@ async def run_dropped_replayed(optimizer: str, workspace: Path, *, rows: int) ->
     file_read(workspace, sends={"first": sent, "replay": len(harness.router.llm.sent)}, drops=drops)
 
 
-async def run_arm_unanswered(optimizer: str, workspace: Path, *, rows: int) -> None:
-    """`ARM_UNANSWERED`: from the `ARM_ANSWERED`-th cell round 1's first arm is answered, *optimizer*'s backend answers
-    that arm a 500 until the run ends. An end in `ARM_HOLED` is resumed once, the backend answering. Its `READ`
-    names the first end, the ledger's length there, and each row the backend failed."""
-    config = campaign_config(optimizer, 2, bench_trigger="at_end")
+async def run_graded_unanswered(optimizer: str, workspace: Path, *, rows: int) -> None:
+    """`GRADED_UNANSWERED`: `ARM_UNANSWERED`'s run graded and pressed, round 1's first two arms unanswered."""
+    knobs = Knobs(graded=True, press=True)
+    await run_arm_unanswered(optimizer, workspace, rows=rows, name=GRADED_UNANSWERED, knobs=knobs, arms=2)
+
+
+async def run_arm_unanswered(
+    optimizer: str, workspace: Path, *, rows: int, name: str = ARM_UNANSWERED, knobs: Knobs = PLAIN, arms: int = 1
+) -> None:
+    """`ARM_UNANSWERED`: from the `ARM_ANSWERED`-th cell each of round 1's first *arms* arms is answered, *optimizer*'s
+    backend answers that arm a 500 until the run ends. An end in `ARM_HOLED` is resumed once, the backend answering.
+    Its `READ` names the first end, the ledger's length there, and each row the backend failed. Refuses a world in
+    which no arm past them was asked."""
+    config = knobs.config(optimizer, 2)
     samples = synthetic_rows(rows)
-    harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
-    stores = build_stores(default_identity(), root=Root.from_env())
+    harness = knobs.world(workspace, config, samples, optimizer)
+    stores, _ = knobs.stores(workspace)
     stand_in_fetch(stores, samples)
-    arm: list[str] = []
-    asked: list[str] = []
+    knobs.acts(stores, harness, workspace, 2)
+    # Round 1's prompts in the order first asked, each the rows it asked, each once in the order first asked.
+    asked: dict[str, list[str]] = {}
 
     def fails(prompt: str, query: str) -> bool:
-        """The rows *arm*, round 1's first prompt, asked, each once in the order first asked."""
-        if current_round() != 1 or prompt != (arm or [prompt])[0]:
+        if current_round() != 1:
             return False
-        arm[:] = [prompt]
-        if query not in asked:
-            asked.append(query)
-        return query not in asked[:ARM_ANSWERED]
+        rows_asked = asked.setdefault(prompt, [])
+        if query not in rows_asked:
+            rows_asked.append(query)
+        return prompt in list(asked)[:arms] and query not in rows_asked[:ARM_ANSWERED]
 
     harness.backend.fails = fails
     session, result = await run_campaign(
         DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
     )
     harness.backend.fails, end = None, result.end
+    if len(asked) <= arms:
+        raise SystemExit(f"offline run: {name} asked {len(asked)} arms of round 1, none past the {arms} unanswered")
     lines = len(leg_ledger(workspace))
-    file_read(workspace, end=end.reason, detail=end.detail, lines=lines, failed=asked[ARM_ANSWERED:])
+    failed = [query for rows_asked in list(asked.values())[:arms] for query in rows_asked[ARM_ANSWERED:]]
+    file_read(workspace, end=end.reason, detail=end.detail, lines=lines, failed=failed)
     if end.reason in ARM_HOLED:
         session, result = await run_campaign(
             session.hop, stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
         )
-    await banked(stores, session, result, harness, workspace, name=ARM_UNANSWERED, bench_trigger="at_end")
+    await banked(stores, session, result, harness, workspace, name=name, bench_trigger="at_end")
 
 
 def run_terminal(optimizer: str, workspace: Path, verb: str, *, rounds: int, rows: int, interrupts: int) -> None:
@@ -4853,6 +4868,7 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         Leg("potter", L4_SEAT_REFUSED, (f"--l4-seat-refused={L4_PIN}",), "an L4 seat's input removed at the gate"),
         Leg("potter", L4_SEAT_UNREACHED, (f"--l4-seat-unreached={L4_PIN}",), "an L4 seat's start finding no backend"),
         Leg("potter", ARM_UNANSWERED, ("--arm-unanswered",), "an arm its backend stops answering"),
+        Leg("potter", GRADED_UNANSWERED, ("--graded-unanswered",), "two graded walks ended before a later one's rows"),
         Leg("potter", ARMS_UNREAD, ("--arms-unread",), "roots replaying cells no rate prices, capped"),
         Leg("potter", JOINED_VERDICT, ("--joined-verdict",), "campaigns minted apart, joined by edits"),
         Leg("potter", JOINED_NEEDS_ROWS, ("--joined-needs-rows",), "joined campaigns holding no rows out"),
@@ -5051,7 +5067,11 @@ MEMBERSHIP_LEGS = {
     "root_refused_alike": run_root_refused_alike,
 }
 # What an optimizer's sends meet when they fail, each leg by its flag.
-FAILED_SEND_LEGS = {"dropped_replayed": run_dropped_replayed, "arm_unanswered": run_arm_unanswered}
+FAILED_SEND_LEGS = {
+    "dropped_replayed": run_dropped_replayed,
+    "arm_unanswered": run_arm_unanswered,
+    "graded_unanswered": run_graded_unanswered,
+}
 
 
 def run_child_leg(args: argparse.Namespace) -> None:

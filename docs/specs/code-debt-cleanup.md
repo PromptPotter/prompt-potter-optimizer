@@ -37,7 +37,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 1 | R13 | a fact is filed once; state is its fold | DONE (b2 link 1, 12-23; mc1, 12-24) | `not phase.cancels` 0 · 0 rows | L (moved) | - |
 | B | R14 | a fault is a filed fact | DONE (r14b, r14c, 12-17; hz2, 12-24) | 0 rows | L (moved) | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY (bn1, 12-24) | none yet · 2 rows | L, B unv. | decided 12-11: a budget raise binds at once |
-| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, sr1, 12-23; gt1, 12-24) | none yet · 3 rows | B unv. | R15 |
+| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, sr1, 12-23; gt1, 12-24) | none yet · 2 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; no data is migrated | PARTLY (nm1, ln10, ln11, 12-23) | fates decided 5 · 1 row | L (moved) | — |
 | B 5 | R37 | a scored cell costs the loop its own work | DONE (sp2, 12-23) | 0 rows | P, T (moved) | what one process a seat needs, under its heading |
