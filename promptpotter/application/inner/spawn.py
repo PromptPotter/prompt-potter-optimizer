@@ -2,7 +2,7 @@
 
 import asyncio
 import contextlib
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from typing import Any, NamedTuple
 
@@ -263,26 +263,32 @@ def _keyed_plan(laid: tuple[Launch, CampaignConfig], rows: Sequence[Sample]) -> 
     return resolve_cycle_plan(*laid, Optimize(), rows)
 
 
-async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str, Any]]:
-    """THE build of an outer's bank: each seat keyed (`cell_key`) by the origin `_keyed_plan` plans, either purpose's,
-    one session per seat dataset; a refusal any seat owes refuses before the outer mints."""
+async def seat_plans(stores: Stores, panel: ResolvedInnerPanel) -> AsyncGenerator[tuple[Seat, CyclePlan]]:
+    """Each seat's plan with no arm laid, on its dataset's one open session: closed with the walk (`aclosing`)."""
     cells, definitions = panel.resolved(stores)
-    keys: dict[str, str] = {}
     for name in sorted(cells.by_dataset):
-        dataset = definitions[name]
-        async with init_services(dataset, stores=stores) as session:
+        async with init_services(definitions[name], stores=stores) as session:
             rows = _seat_rows(session, name)
             for seat in (s for s in cells.cells if cells.dataset(s) == name):
-                plan = _keyed_plan(_laid_seat(session, cells, seat, None), rows)
-                laid = plan.cycle.config
-                panel.search_rows[seat.id] = len(plan.partition.search)
-                if (refused := overrun_split(laid, plan.session.optimizer, panel.search_rows[seat.id])) is not None:
-                    raise OperatorInputError(
-                        f"the panel's `inner_campaign` over {name!r} {refused}", code="pipeline_config_invalid"
-                    )
-                rounds = laid.optimization.budget.rounds
-                assert rounds is not None, "a panel lays its seats' rounds (`resolve_cells`)"
-                keys[seat.id] = cell_key(plan.cycle_id, rounds, plan.treatment.digest, knob_part_ids(laid))
+                yield seat, _keyed_plan(_laid_seat(session, cells, seat, None), rows)
+
+
+async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str, Any]]:
+    """THE build of an outer's bank: each seat keyed (`cell_key`) by the origin `_keyed_plan` plans, either purpose's;
+    a refusal any seat owes refuses before the outer mints."""
+    keys: dict[str, str] = {}
+    async with contextlib.aclosing(seat_plans(stores, panel)) as plans:
+        async for seat, plan in plans:
+            laid = plan.cycle.config
+            panel.search_rows[seat.id] = len(plan.partition.search)
+            if (refused := overrun_split(laid, plan.session.optimizer, panel.search_rows[seat.id])) is not None:
+                name = panel.inner_panel.dataset_for(seat)
+                raise OperatorInputError(
+                    f"the panel's `inner_campaign` over {name!r} {refused}", code="pipeline_config_invalid"
+                )
+            rounds = laid.optimization.budget.rounds
+            assert rounds is not None, "a panel lays its seats' rounds (`resolve_cells`)"
+            keys[seat.id] = cell_key(plan.cycle_id, rounds, plan.treatment.digest, knob_part_ids(laid))
     return panel.samples(keys)
 
 

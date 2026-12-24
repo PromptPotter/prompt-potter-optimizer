@@ -1,8 +1,11 @@
 """The roots of a start priced at $0: the archive's measured cell price and each root's treatment's measured rounds, read
-off the plan its mint writes, so the price and the mint cannot part; and the most a start may cost."""
+off the plan its mint writes, so the price and the mint cannot part; the most a start may cost, and what an L4 one is
+expected to."""
 
 import math
 from collections.abc import Iterable, Sequence
+from contextlib import aclosing
+from statistics import fmean
 from typing import Literal
 
 from pydantic import Field, computed_field
@@ -10,8 +13,11 @@ from pydantic import Field, computed_field
 from promptpotter.application.bench.line import line_launches
 from promptpotter.application.command_reading import RefusedRoot, refused_roots
 from promptpotter.application.initialization.mint import CyclePlan
-from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price
+from promptpotter.application.inner.spawn import seat_plans
+from promptpotter.application.inner.tasks import ResolvedInnerPanel
+from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price, sized
 from promptpotter.domain.campaign import Purpose, ceiling_meter
+from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.command_payloads import MintCampaignPayload, StartCheckinPayload
 from promptpotter.domain.cycle_state import LINE_CELLS_BY_ROUND, LINE_SPEND
@@ -140,7 +146,8 @@ class StartPreview(StrictModel):
     unsent: list[Said] = Field(default_factory=list, description="Each launch field the press leaves out, and why.")
     costs: str | None = Field(
         default=None,
-        description="SERVED: the most the press may cost, or why nothing bounds it; null beside `refusal`.",
+        description="SERVED: the most the press may cost, or why nothing bounds it, an L4 start's estimate after it; "
+        "null beside `refusal`.",
     )
     price: RootsPrice | None = Field(
         default=None, description="Its named roots priced; null where it names none or nothing prices them."
@@ -157,11 +164,83 @@ class StartPreview(StrictModel):
 UNPRICED = frozenset({"cell_unpriced", "budget_unpriced", "budget_unbounded"})
 
 
-def costs_text(costs: Sequence[float | str]) -> str:
-    """A start's words, each root's bound in *costs* or why it has none: the first reason, else the bounds' sum."""
+def costs_text(costs: Sequence[float | str], panel: str | None = None) -> str:
+    """A start's words, each root's bound in *costs* or why it has none: the first reason, else the bounds' sum; then
+    an L4 start's estimate (`panel_estimate`)."""
     if reasons := [cost for cost in costs if isinstance(cost, str)]:
-        return f"Unpriced: {reasons[0]}."
-    return f"It costs at most {usd_text(sum(cost for cost in costs if not isinstance(cost, str)))}."
+        said = f"Unpriced: {reasons[0]}."
+    else:
+        said = f"It costs at most {usd_text(sum(cost for cost in costs if not isinstance(cost, str)))}."
+    return said if panel is None else f"{said} {panel}"
+
+
+async def panel_estimate(plans: Sequence[CyclePlan], requested: Budget) -> str | None:
+    """What an L4 start is expected to bill, no cap cutting it, its rounds walked whole: its inner runs at what one
+    of this panel cost in the archive, else each at its seat's own geometry (`_seat_usd`); ``None`` for no panel."""
+    session = plans[0].session
+    if not isinstance(panel := session.backend_client.workload.experiment, ResolvedInnerPanel):
+        return None
+    ran = measured_cell_price(session.store, session.bank.dataset_hash, plans[0].pipeline_params)
+    if ran is not None:
+        search_usd = held_out_usd = ran.usd
+        basis = "each at what such a run cost in the archive, replays included"
+    else:
+        by_seat: dict[bool, list[float]] = {True: [], False: []}
+        said: set[str] = set()
+        async with aclosing(seat_plans(session.store, panel)) as seats:
+            async for seat, plan in seats:
+                usd, bases = await _seat_usd(plan)
+                if usd is None:
+                    return f"Run whole, its panel is unpriced: no rate on file prices a cell of seat {seat.id}."
+                by_seat[seat.held_out].append(usd)
+                said |= bases
+        search_usd, held_out_usd = (fmean(usds) if usds else 0.0 for usds in (by_seat[False], by_seat[True]))
+        basis = ", ".join(sorted(said))
+    usd, runs, open_ended = 0.0, 0, False
+    for plan in plans:
+        config, search = plan.cycle.config, len(plan.partition.search)
+        budget, _ = declare_run_budget(config.optimization.budget, armed=Budget(), requested=requested)
+        open_ended = open_ended or budget.rounds is None
+        rounds = 1 if budget.rounds is None else budget.rounds
+        walked = min(config.sp_budget_origin, search)
+        walked += rounds * plan.session.optimizer.round_walk_cells_ceiling(search)
+        graded = _bench_passes(config, budget) * len(plan.partition.bench)
+        usd += walked * search_usd + graded * held_out_usd
+        runs += walked + graded
+    whole = "To its first round's end" if open_ended else "Run whole"
+    figure = "at most" if _AT_THE_HOLD in basis else "about"
+    return f"{whole}, its inner runs come to {figure} {usd_text(usd)}: up to {runs} of them, {basis}."
+
+
+_AT_THE_HOLD = "a cell the archive does not price at the most it may cost"
+
+
+async def _seat_usd(plan: CyclePlan) -> tuple[float | None, set[str]]:
+    """One inner run of a seat, its rounds walked whole and each adoption graded, with what priced it: a cell at the
+    archive's price or what its hold asks (`cell_bound`), ``None`` where neither prices it."""
+    session, config = plan.session, plan.cycle.config
+    search, held_out, rounds = plan.partition.search, plan.partition.bench, config.optimization.budget.rounds
+    assert rounds is not None, "a panel lays its seats' rounds (`InnerTasks.resolve_cells`)"
+    cells = min(config.sp_budget_origin, len(search)) + (1 + rounds) * len(held_out)
+    cells += rounds * session.optimizer.round_walk_cells_ceiling(len(search))
+    measured = measured_cell_price(session.store, session.bank.dataset_hash, plan.pipeline_params)
+    if measured is not None:
+        cell_usd, said = measured.usd, {"a cell at the archive's price"}
+    else:
+        bound = await cell_bound(session, sized(session, plan.pipeline_params, [*search, *held_out]))
+        if bound is None or bound.usd is None:
+            return None, set()
+        cell_usd, said = bound.usd, {_AT_THE_HOLD}
+    if (calls := optimizer_round_price(session.store, plan.treatment.digest)) is None:
+        return cells * cell_usd, said | {"optimizer calls left out: no campaign here priced a round of them"}
+    if calls.floor:
+        said |= {"some optimizer calls unpriced"}
+    return cells * cell_usd + rounds * calls.usd, said
+
+
+def _bench_passes(config: CampaignConfig, budget: Budget) -> int:
+    """Its held-out passes: an origin no round follows is what it elects, so one grades both."""
+    return 0 if config.bench_trigger == "manual" else 1 if budget.rounds == 0 else 2
 
 
 def capped_cost(purpose: Purpose, budget: Budget) -> float | str:
@@ -245,9 +324,7 @@ def _root_price(
             next_acts=() if on is None else (NextAct(kind=CommandKind.MINT_CAMPAIGN, field="dataset_name", value=on),),
         )
     budget, _ = declare_run_budget(config.optimization.budget, armed=Budget(), requested=requested)
-    # Its origin is what it elects under no round, so one held-out pass grades both.
-    passes = 0 if config.bench_trigger == "manual" else 1 if budget.rounds == 0 else 2
-    held_out = passes * len(plan.partition.bench)
+    held_out = _bench_passes(config, budget) * len(plan.partition.bench)
     bought = _search_bought(
         budget,
         bench_usd=held_out * cell.usd if ceiling_meter(plan.purpose) == "bill" else 0.0,
