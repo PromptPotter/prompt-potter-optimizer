@@ -20,7 +20,7 @@ from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.arms import degradation_reading
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.cycle_state import CycleState
-from promptpotter.domain.evaluator import Evaluator
+from promptpotter.domain.evaluator import Evaluator, GraderAsk
 from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.measurement_provenance import grade_answer
 from promptpotter.domain.paired_reading import MeasuredPass, PassArm
@@ -440,11 +440,15 @@ class Walk:
 
     def ask(self, sid: int, entry: asyncio.Lock) -> Asking | None:
         """Row *sid*'s asks entered, its cell back, in its walk's own context: none where nothing of it sends."""
-        cell = self.finished[sid]
-        row = _returned_row(cell)
-        asks = () if row is None else self.ctx.evaluator.asks(row)
+        row = _returned_row(self.finished[sid])
+
+        def owed(failed: Mapping[str, str] | None) -> Sequence[GraderAsk]:
+            # A walk ended since it first asked reads no reply of the row: it asks nothing more.
+            ended = failed is not None and sid not in self.asking
+            return () if row is None or ended else self.ctx.evaluator.asks(row, failed)
+
         asking = self.asking[sid] = asyncio.create_task(
-            ask(asks, entry), name=f"asking:{sid}", context=self._for_cell(sid)
+            ask(owed, entry), name=f"asking:{sid}", context=self._for_cell(sid)
         )
         asking.add_done_callback(_read_end)
         return asking

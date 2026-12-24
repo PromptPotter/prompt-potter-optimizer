@@ -184,11 +184,13 @@ class Evaluator:
     sending: frozenset[str]
     # Whether a part reads what a compaction moves (`CellBinding.cold`): its answers are graded rejoined.
     reads_cold: bool
-    asks_cell: Callable[[MeasuredCell], tuple[GraderAsk, ...]]
+    # The calls `reads_cell`'s grade makes, each reply it reads and each it awaits.
+    asks_cell: Callable[[MeasuredCell, Mapping[str, str]], tuple[GraderAsk, ...]]
 
-    def asks(self, facts: MeasuredCell) -> tuple[GraderAsk, ...]:
-        """The calls every sending part makes on *facts*: none on an errored cell, nor where a binding is absent."""
-        return self.asks_cell(facts)
+    def asks(self, facts: MeasuredCell, failed: Mapping[str, str] | None = None) -> tuple[GraderAsk, ...]:
+        """The calls the sending parts make as `grade` reads *facts*, so one behind a condition asks once what it reads
+        is answered: none on an errored cell, nor where a binding is absent."""
+        return () if facts.errored or not self.sending else self.asks_cell(facts, failed or {})
 
     def bind(self, cells: Iterable[MeasuredCell]) -> dict[str, tuple[float, int]]:
         """Each pending aggregate as *cells*, its selection's rows, read it: what the selection's close files."""
