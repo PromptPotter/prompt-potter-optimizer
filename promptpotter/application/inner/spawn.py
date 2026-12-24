@@ -13,6 +13,7 @@ from promptpotter.application.initialization.mint import (
     ConfigDriftError,
     CyclePlan,
     mint,
+    refuse_untasked,
     resolve_cycle_plan,
     resolve_resume,
     resumed_session,
@@ -255,7 +256,9 @@ def _laid_seat(session: Launch, cells: InnerCells, cell: Seat, arm: OuterArm | N
 
 def _keyed_plan(session: Launch, config: CampaignConfig) -> CyclePlan:
     """A seat's plan as keyed: under `Optimize` whether its outer optimizes or compares, so the two run one cell."""
-    return resolve_cycle_plan(session, config, Optimize(), session.bank.samples)
+    plan = resolve_cycle_plan(session, config, Optimize(), session.bank.samples)
+    refuse_untasked(plan, owed=None)
+    return plan
 
 
 async def seat_plans(stores: Stores, panel: ResolvedInnerPanel) -> AsyncGenerator[tuple[Seat, CyclePlan]]:

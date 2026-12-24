@@ -47,6 +47,7 @@ from promptpotter.application.initialization.mint import (
     mint,
     open_source,
     refuse_unjoinable,
+    refuse_untasked,
     resolve_cycle_plan,
     resolve_resume,
     resumed_session,
@@ -293,11 +294,10 @@ async def start_preview(stores: Stores, asked: StartCheckinPayload | MintCampaig
         if isinstance(asked, MintCampaignPayload) and (roots is None or not roots.compared):
             served, _ = await _mint_ask(stores, asked, dataset, layers, roots)
         async with source(served=served) as opened:
-            plans = await _planned(stores, opened, roots)
+            plans = await _planned(stores, opened, roots, task_text=_task_text(asked))
             costs = []
             for plan in plans:
-                # A draft's turns decomposed its task before its Start.
-                framed = opened.draft is not None or description_owed(plan, _task_text(asked)) is None
+                framed = description_owed(plan, _task_text(asked)) is None
                 costs.append(await start_cost(plan, asked.budget, framed=framed))
             price = unpriced = None
             try:
@@ -312,18 +312,24 @@ async def start_preview(stores: Stores, asked: StartCheckinPayload | MintCampaig
         return StartPreview(press=None, refusal=Refusal.of(refused))
 
 
-def _task_text(asked: StartCheckinPayload | MintCampaignPayload) -> str | None:
+def _task_text(asked: CommandPayload) -> str | None:
     return asked.task_text if isinstance(asked, MintCampaignPayload) else None
 
 
 async def _planned(
-    stores: Stores, opened: OpenedSource, asked: _RootsAsked | None, *, only: str | None = None, into: str | None = None
+    stores: Stores,
+    opened: OpenedSource,
+    asked: _RootsAsked | None,
+    *,
+    task_text: str | None,
+    only: str | None = None,
+    into: str | None = None,
 ) -> list[CyclePlan]:
     """What a start on *opened* mints: its named roots (*only* one of them, for its own job), else the one root its
     source declares, joining *into*."""
     session = opened.session
     if asked is not None:
-        return await root_plans(
+        plans = await root_plans(
             session,
             asked.over(opened.layers),
             asked.roots,
@@ -334,11 +340,15 @@ async def _planned(
             only=only,
             start=opened.start,
         )
-    laid, config = laid_session(session, opened.layers)
-    purpose = root_purpose(stores, into, Optimize(), compared=False)
-    plans = [replace(resolve_cycle_plan(laid, config, purpose, laid.bank.samples, start=opened.start), campaign=into)]
-    if into is not None:
-        await refuse_unjoinable(plans)
+    else:
+        laid, config = laid_session(session, opened.layers)
+        purpose = root_purpose(stores, into, Optimize(), compared=False)
+        plan = resolve_cycle_plan(laid, config, purpose, laid.bank.samples, start=opened.start)
+        plans = [replace(plan, campaign=into)]
+        if into is not None:
+            await refuse_unjoinable(plans)
+    for plan in plans:
+        refuse_untasked(plan, owed=description_owed(plan, task_text))
     return plans
 
 
@@ -486,7 +496,7 @@ class _Acting[P: CommandPayload]:
         else the one root *source* declares, joining *into*) and minted on its job, every refusal its plan owes asked
         before its draft lands; what the plan opened is closed with the mint."""
         async with source as opened:
-            (plan,) = await _planned(self.stores, opened, asked, only=self.label, into=into)
+            (plan,) = await _planned(self.stores, opened, asked, task_text=task_text, only=self.label, into=into)
             await asyncio.to_thread(opened.land)
             async with framing_paid(plan, task_text, adopting=adopting) as (draft_id, framing):
                 framed = replace(plan, session=plan.session.framed(framing))
@@ -796,7 +806,7 @@ async def _together[P: CommandPayload](
     stores = dispatched.dispatcher.stores
     steps = dispatched.payload.step_rounds if isinstance(dispatched.payload, MintCampaignPayload) else None
     async with source as opened:
-        plans = await _planned(stores, opened, asked)
+        plans = await _planned(stores, opened, asked, task_text=_task_text(dispatched.payload))
         await asyncio.to_thread(opened.land)
         configs = [(effective_config(p.spec, stores.root), p.session.backend_client.connector) for p in plans]
         # A fenced root's plan declares the act's budget; any other's keeps its own, and this launch asks the act's.

@@ -8,9 +8,9 @@ from contextlib import AsyncExitStack
 from promptpotter.application.account import registered_or_default_identity
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
-from promptpotter.application.commands.launching import job_act, mint_campaign, start_run
+from promptpotter.application.commands.launching import description_owed, job_act, mint_campaign, start_run
 from promptpotter.application.datasets.authored import ConfigLayers, documents_definition
-from promptpotter.application.initialization.mint import open_source, resolve_cycle_plan
+from promptpotter.application.initialization.mint import open_source, refuse_untasked, resolve_cycle_plan
 from promptpotter.application.initialization.wiring import laid_session
 from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.reaper import sweep
@@ -109,7 +109,8 @@ async def _filed(
     layers = ConfigLayers.of(stores.root, definition, stated)
     async with open_source(stores, definition, layers, program=program, rows=rows) as opened:
         laid, config = laid_session(opened.session, layers)
-        resolve_cycle_plan(laid, config, Optimize(), laid.bank.samples)
+        plan = resolve_cycle_plan(laid, config, Optimize(), laid.bank.samples)
+        refuse_untasked(plan, owed=description_owed(plan, None))
     await asyncio.to_thread(write_own_definition, stores.dataset_roots, documents)
 
 
