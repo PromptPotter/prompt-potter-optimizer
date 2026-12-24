@@ -1,15 +1,18 @@
-"""A run's trace, sent to each viewer the settings name: from the ledger alone, off the run's own path, and from where
-the last send of it stopped. What a viewer missed waits on the ledger, whose next send catches it up."""
+"""A run's trace, sent to each viewer `TRACE_VIEWERS` names: from the ledger alone, off the run's own path, and from
+where the last send of it stopped. What a viewer missed waits on the ledger, whose next send catches it up."""
 
 import pickle
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from functools import cached_property
 from pathlib import Path
 from typing import Any, ClassVar, NamedTuple
 
+from promptpotter.config.settings import settings
 from promptpotter.domain.records import CycleRecord
-from promptpotter.domain.records.rounds import RoundClosedRecord, RoundEnteredRecord
+from promptpotter.domain.records.rounds import RoundEnteredRecord
+from promptpotter.domain.records.run_phase import Running, RunPhaseRecord
 from promptpotter.infrastructure.identity.accounts import is_host_account
 from promptpotter.infrastructure.projections.run_trace import segments, trace_of
 from promptpotter.infrastructure.projections.trace_viewers import Langfuse, Mlflow, Viewer
@@ -23,14 +26,16 @@ from promptpotter.infrastructure.store.io import (
 from promptpotter.infrastructure.store.layout import in_inner_tree
 from promptpotter.infrastructure.store.read_model import Projection, fork_chain, money_on
 from promptpotter.infrastructure.store.stores import Stores
+from promptpotter.shared.errors import PotterError
 
 _VIEWERS: tuple[type[Viewer], ...] = (Langfuse, Mlflow)
 # What a run's end waits for its last stretch to leave, and one send for another process's of the same ledger.
 _LAST_SEND_S = 10.0
 
 
-def configured_viewers() -> list[type[Viewer]]:
-    return [viewer for viewer in _VIEWERS if viewer.configured()]
+def named_viewers() -> list[type[Viewer]]:
+    """THE gate of where a run's trace goes, a run's own send and `send-traces` alike."""
+    return [viewer for viewer in _VIEWERS if viewer.name in settings.TRACE_VIEWERS]
 
 
 def may_leave(stores: Stores) -> bool:
@@ -92,17 +97,20 @@ def send_run(stores: Stores, cycle_dir: Path, viewer: Viewer, *, whole: bool = T
 
 
 def fault_line(fault: Exception) -> str:
-    """One line of *fault*; an API client's own text holds its response's headers."""
+    """One line of *fault*, our own refusal as its sentence; an API client's own text holds its response's headers."""
+    if isinstance(fault, PotterError):
+        return " ".join(str(fault).split())
     status = getattr(fault, "status_code", None)
     said = f"HTTP {status}" if status is not None else " ".join(str(fault).split())[:300]
     return f"{type(fault).__name__}: {said}"
 
 
 class _SentTrace(Projection):
-    """A viewer's copy of its ledger: a round's entry sends the one before it, the drain the rest, each on a thread no
-    line waits for. A fault is raised at the next line fed, so its ledger says it once (`LedgerIndex.shielded`)."""
+    """A viewer's copy of its ledger: a run's start and each round's entry send what is settled, the drain the rest,
+    each on a thread no line waits for. A fault, a viewer lacking a setting or its package among them, is raised at
+    the next line fed, so its ledger says it once (`LedgerIndex.shielded`)."""
 
-    takes = (RoundEnteredRecord, RoundClosedRecord)
+    takes = (RunPhaseRecord, RoundEnteredRecord)
     viewer: ClassVar[type[Viewer]]
 
     def __init__(self, stores: Stores, cycle_dir: Path) -> None:
@@ -128,16 +136,22 @@ class _SentTrace(Projection):
         if self._fault is not None:
             raise OSError(f"{self._fault}; the next run or `send-traces` sends the rest")
 
-    # An inner run's leaves with its outer cell's.
+    @cached_property
+    def _leaves(self) -> bool:
+        """An inner run's leaves with its outer cell's; an account's whose runs stay is told of no viewer."""
+        return not in_inner_tree(self._cycle_dir) and may_leave(self._stores)
+
     def feed(self, record: CycleRecord) -> None:
-        if in_inner_tree(self._cycle_dir):
+        if not self._leaves:
             return
-        if isinstance(record, RoundEnteredRecord) and (self._sending is None or not self._sending.is_alive()):
-            self._start(whole=False)
+        match record:
+            case RoundEnteredRecord() | RunPhaseRecord(state=Running()):
+                if self._sending is None or not self._sending.is_alive():
+                    self._start(whole=False)
         self._raise()
 
     def drain(self) -> None:
-        if in_inner_tree(self._cycle_dir):
+        if not self._leaves:
             return
         last = self._start(whole=True)
         last.join(_LAST_SEND_S)
@@ -157,9 +171,9 @@ class MlflowTrace(_SentTrace):
 
 
 def viewer_projections() -> list[Callable[[Any], Projection]]:
-    """Each configured viewer's projection, made on a session; none where no viewer is set."""
+    """Each named viewer's projection, made on a session."""
 
     def on(kind: type[_SentTrace]) -> Callable[[Any], Projection]:
         return lambda session: kind(session.store, session.store.campaigns.cycle_dir(session.hop))
 
-    return [on(kind) for kind in (LangfuseTrace, MlflowTrace) if kind.viewer.configured()]
+    return [on(kind) for kind in (LangfuseTrace, MlflowTrace) if kind.viewer in named_viewers()]

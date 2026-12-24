@@ -61,7 +61,7 @@ LangGraph, CrewAI, n8n, Dify or plain FastAPI: put it behind these two endpoints
 - 💸 **Stops paying for losers.** A version that cannot win is cut after a handful of examples.
 - 🎯 **Won't let you fool yourself.** Each round says whether its gain is noise; one command grades the winner on held-out examples.
 - 🔍 **Every number opens down to the call.** The exact input, the answer, the expected answer, paid or replayed.
-- 🔭 **Shows up where you already look.** Set your Langfuse or MLflow keys and every round, call, cost and score lands there ([how](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/operations/observability.md)).
+- 🔭 **Shows up where you already look.** Name Langfuse or MLflow in `TRACE_VIEWERS` and every round, call, cost and score lands there ([how](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/operations/observability.md)).
 - 🌳 **Searches a tree, not a line.** When progress stalls it rewrites its own search plan or backs up to an earlier version.
 - ⚖️ **Runs the others too.** GEPA, CAPO and LEVI run inside it, under one grader and one budget.
 - 🤖 **Runs from Claude Code.** `/potter-run` launches the run, watches it and explains every round.

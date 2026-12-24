@@ -589,7 +589,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "cli.commands.writes:cmd_send_traces",
         terminal_only="it sends the host account's runs off this install, which no tenant door may",
         entry=Entry.READS,
-        help="Send finished runs to each viewer the settings name (Langfuse, MLflow), as a run in flight sends itself: "
+        help="Send finished runs to each viewer `TRACE_VIEWERS` names (langfuse, mlflow), as a run in flight sends itself: "
         "one campaign, or every campaign of the host account. What a viewer already holds is not sent again. Zero spend.",
         args=(Arg("--campaign", default=None, help="One campaign's id (default: every campaign)."),),
     ),

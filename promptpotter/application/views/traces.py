@@ -1,10 +1,9 @@
-"""Finished runs sent to the viewers the settings name, by the door a run in flight sends itself through."""
+"""Finished runs sent to the viewers `TRACE_VIEWERS` names, by the door a run in flight sends itself through."""
 
 from typing import NamedTuple
 
-from promptpotter.infrastructure.projections.trace_sender import configured_viewers, fault_line, may_leave, send_run
+from promptpotter.infrastructure.projections.trace_sender import fault_line, may_leave, named_viewers, send_run
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import PotterError
 
 
 class SentTraces(NamedTuple):
@@ -15,9 +14,8 @@ class SentTraces(NamedTuple):
 
 
 def send_finished(stores: Stores, campaign_id: str | None) -> SentTraces:
-    if not (viewers := configured_viewers()):
-        said = "no viewer is set: LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY, or MLFLOW_TRACKING_URI"
-        return SentTraces(said, {}, failed=True)
+    if not (viewers := named_viewers()):
+        return SentTraces("no viewer is named: set TRACE_VIEWERS to langfuse, mlflow or both", {}, failed=True)
     if not may_leave(stores):
         return SentTraces("only the host account's runs leave this install", {}, failed=True)
     campaigns = stores.campaigns
@@ -30,8 +28,6 @@ def send_finished(stores: Stores, campaign_id: str | None) -> SentTraces:
             viewer = kind.opened()
             for cycle_dir in cycles:
                 sent += send_run(stores, cycle_dir, viewer)
-        except PotterError:
-            raise
         except Exception as fault:  # noqa: BLE001 -- a viewer's client raises its own; the next viewer is still sent
             took[kind.name], failed = f"{sent} trace(s) sent, then {fault_line(fault)}", True
         else:

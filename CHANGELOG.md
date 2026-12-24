@@ -8,7 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- **Your runs in Langfuse or MLflow.** Set `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` (`LANGFUSE_HOST` for your own server), or `MLFLOW_TRACKING_URI`, and install `promptpotter[observability]`: every round arrives as a trace with its candidates, calls, tokens, costs and scores. Off until set, out only, the host account's runs alone, and a viewer that is down never fails a run. `promptpotter send-traces` sends finished runs.
+- **Your runs in Langfuse or MLflow.** Name `langfuse`, `mlflow` or both in `TRACE_VIEWERS`, give each its address and keys (`LANGFUSE_HOST`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`; `MLFLOW_TRACKING_URI`), and install `promptpotter[observability]`: every round arrives as a trace with its candidates, calls, tokens, costs and scores. Off until named, whatever keys are set, out only, the host account's runs alone, and a viewer that is down never fails a run. `promptpotter send-traces` sends finished runs.
 - **An L4 run can vary an optimizer's settings, not only its prompts**: a manifest row lists the settings an outer run may write, and where it lists the values too, an outer run is offered those and any other is refused. Which candidate potter crowns is one of them, with three rules to choose from.
 - **Claude can draw a run's live views in the chat**, where the app shows a server's pages: ask for a run, or for its leader, candidates, spend, heatmap, samples or optimizer. Each call draws a new box, which refreshes while you look at it and only reads.
 - **Start a campaign from a dataset, an earlier campaign or one of its candidates**, with several roots at once, from the browser too.

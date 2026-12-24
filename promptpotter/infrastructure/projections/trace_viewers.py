@@ -1,4 +1,4 @@
-"""The two viewers a run's trace is written to, each on by its own settings and importing its client only then. A
+"""The two viewers a run's trace is written to, each importing its client only once `TRACE_VIEWERS` names it. A
 viewer's `target` is which project of which server it is: another one is sent the whole run again. Its `send` raises
 unless the viewer took the trace whole, and one sent again replaces what it took before."""
 
@@ -12,6 +12,7 @@ from promptpotter.config.settings import APP_VERSION, settings
 from promptpotter.domain.spend import TokenAccount
 from promptpotter.domain.strict_model import filed_dump
 from promptpotter.infrastructure.projections.run_trace import Span, Trace
+from promptpotter.shared.errors import UnprocessableError
 from promptpotter.shared.extras import Extra, require_extra
 from promptpotter.shared.hashing import stable_hash
 
@@ -57,9 +58,9 @@ def _said(span: Span) -> dict[str, object]:
 
 class Langfuse:
     name: ClassVar[str] = "langfuse"
+    needs: ClassVar = ("LANGFUSE_HOST", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY")
 
     def __init__(self, host: str, public: str, secret: str) -> None:
-        require_extra(Extra.OBSERVABILITY)
         from langfuse.api.client import LangfuseAPI
 
         self.target = stable_hash([host, public])
@@ -75,11 +76,8 @@ class Langfuse:
         )
 
     @classmethod
-    def configured(cls) -> bool:
-        return bool(settings.LANGFUSE_PUBLIC_KEY.get_secret_value() and settings.LANGFUSE_SECRET_KEY.get_secret_value())
-
-    @classmethod
     def opened(cls) -> Langfuse:
+        _check_ready(cls)
         keys = settings.LANGFUSE_PUBLIC_KEY, settings.LANGFUSE_SECRET_KEY
         return cls(settings.LANGFUSE_HOST, *(key.get_secret_value() for key in keys))
 
@@ -181,10 +179,10 @@ class Langfuse:
 
 class Mlflow:
     name: ClassVar[str] = "mlflow"
+    needs: ClassVar = ("MLFLOW_TRACKING_URI",)
     _TYPES: ClassVar = {"call": "CHAT_MODEL", "run": "AGENT", "cell": "EVALUATOR"}
 
     def __init__(self, uri: str) -> None:
-        require_extra(Extra.OBSERVABILITY)
         # MLflow reports its own use to its makers unless told not to; its retries outlast a run's end by minutes.
         # The hint is a line it prints at a coding agent, into the run's own terminal.
         for name, value in (
@@ -202,11 +200,8 @@ class Mlflow:
         self._experiments = MlflowClient(tracking_uri=uri)
 
     @classmethod
-    def configured(cls) -> bool:
-        return bool(settings.MLFLOW_TRACKING_URI)
-
-    @classmethod
     def opened(cls) -> Mlflow:
+        _check_ready(cls)
         return cls(settings.MLFLOW_TRACKING_URI)
 
     def send(self, trace: Trace) -> None:
@@ -285,3 +280,10 @@ class Mlflow:
 
 
 Viewer = Langfuse | Mlflow
+
+
+def _check_ready(viewer: type[Viewer]) -> None:
+    """Refuses a viewer lacking a setting or its package, importing no client."""
+    if unset := [name for name in viewer.needs if not getattr(settings, name)]:
+        raise UnprocessableError(f"TRACE_VIEWERS names {viewer.name}, and {', '.join(unset)} is not set")
+    require_extra(Extra.OBSERVABILITY)
