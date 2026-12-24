@@ -3,7 +3,7 @@ import { useCells } from "@/lib/hooks/useCells";
 import { failureOf, shownData } from "@/lib/hooks/useRead";
 import { cx } from "@/lib/cx";
 import { DataTable, FailureLine, HoverCard, type Column } from "@/components/ui";
-import { fmtSampleTag } from "@/lib/format";
+import { PLACEHOLDER, fmtSampleTag } from "@/lib/format";
 
 // A point whose cells a flip is read off, on the cycle that measured it.
 export interface FlipPoint {
@@ -75,10 +75,13 @@ interface Flip {
   now: CellRow | undefined;
 }
 
-const FLIP_COLUMNS: readonly Column<Flip>[] = [
+// "∅" is an answer read empty; a cell not read, its read loading or failed, is the placeholder.
+const answered = (cell: CellRow | undefined) => (cell === undefined ? PLACEHOLDER : cell.predicted || "∅");
+
+const FLIP_COLUMNS:readonly Column<Flip>[] = [
   { id: "sample", label: "sample", width: "6ch", cell: (f) => (f.item === undefined ? "#—" : fmtSampleTag(f.item.position)) },
-  { id: "was", label: "origin", width: "minmax(8ch, 1fr)", wrap: true, cell: (f) => f.was?.predicted || "∅" },
-  { id: "now", label: "now", width: "minmax(8ch, 1fr)", wrap: true, cell: (f) => f.now?.predicted || "∅" },
+  { id: "was", label: "origin", width: "minmax(8ch, 1fr)", wrap: true, cell: (f) => answered(f.was) },
+  { id: "now", label: "now", width: "minmax(8ch, 1fr)", wrap: true, cell: (f) => answered(f.now) },
   { id: "want", label: "want", width: "minmax(8ch, 1fr)", wrap: true, cell: (f) => f.item?.ground_truth ?? "—" },
 ];
 
