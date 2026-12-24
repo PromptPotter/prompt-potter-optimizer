@@ -77,6 +77,13 @@ class ValidationFailure(FrozenModel):
     )
     reason: ValidationReason
 
+    @property
+    def said(self) -> str:
+        """What broke, then what is allowed there, whole; a line that cuts it loses its end first."""
+        at = "" if self.axis is None else f"{self.axis}: "
+        allowed = f", allowed: {', '.join(self.allowed)}" if self.allowed else ""
+        return f"{at}{self.reason}{allowed} (got {self.value!r})"
+
 
 def collapse_reason(failures: Iterable[ValidationFailure]) -> str | None:
     """One per proposal, or the collapse counts would sum past the population."""

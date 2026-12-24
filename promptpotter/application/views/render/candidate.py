@@ -45,11 +45,7 @@ def individual_summary(
     mutations_chunk = f"{CYAN}{mutations}{RESET}  " if mutations else ""
 
     if report.invalid:
-        out: list[str] = []
-        for vf in report.validation_failures:
-            allowed_str = ", ".join(vf.allowed[:3]) + (f" (+{len(vf.allowed) - 3})" if len(vf.allowed) > 3 else "")
-            at = "" if vf.axis is None else f"{vf.axis} = "
-            out.append(f"{YELLOW}⚠{RESET} {at}{vf.value!r}  ∉ [{allowed_str}]")
+        out = [f"{YELLOW}⚠{RESET} {vf.said}" for vf in report.validation_failures]
         reasons = ", ".join(dict.fromkeys(vf.reason for vf in report.validation_failures))
         out.append(f"  ↳ never measured; refused before a cell ({reasons})")
         return IndividualSummary(tag=f"{YELLOW}INVALID{RESET}", body_line="", detail_lines=tuple(out))

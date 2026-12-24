@@ -399,7 +399,7 @@ async def _measured(ctx: RoundContext, population: Proposals) -> MeasuredRound:
             step="enter",
             round=ctx.round_num,
             act=MeasureOpened(
-                candidates=len(population.proposals),
+                candidates=sum(not arm.invalid for arm in population.proposals),
                 cells=len(ctx.panel.cells),
                 rows="random" if race is None else race.rows_ran,
             ),
