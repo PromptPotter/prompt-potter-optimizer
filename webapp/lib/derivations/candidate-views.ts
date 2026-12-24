@@ -91,8 +91,8 @@ export function candidateBars({
   const shown = rows.filter(
     ({ arm }) => every || !arm || !arm.reading.election.held || arm.reading.election.leading,
   );
-  return shown.map<CandidateBar>(({ node, arm }, idx) => {
-    const bar = { key: node.address, idx, label: node.label, withdrawn: withdrawn.has(node.address) };
+  return shown.map<CandidateBar>(({ node, arm }) => {
+    const bar = { key: node.address, label: node.label, withdrawn: withdrawn.has(node.address) };
     if (arm === null) return { ...bar, node, reading: null };
     const { reading, in_flight: inFlight, overlap, verify, bench } = arm;
     return { ...bar, node, reading, inFlight, overlap, verify, bench };
