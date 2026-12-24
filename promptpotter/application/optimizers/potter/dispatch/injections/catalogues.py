@@ -22,23 +22,18 @@ from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.pipeline_schema import (
     ANSWER_AS_JSON,
     ANSWER_AS_TEXT,
-    OUTPUT_SCHEMA_KEY,
     SCHEMA_DESCRIPTION_PREFIX,
     SCHEMA_TOGGLE_PARAM,
     PipelineNode,
     ReplyForm,
-    described_field,
+    runs_at,
 )
 from promptpotter.domain.pool import Access, BlockPool, DemoPool
 
 
 def _schema_description_block(node: PipelineNode, keys: list[str], current: dict[str, Any]) -> list[Item]:
     """Read off the point being improved, never the declaration, which shows the prose earlier winners replaced."""
-    schema = current.get(OUTPUT_SCHEMA_KEY) or (node.output_schema.json_schema if node.output_schema else None)
-    prose = {
-        path: (described_field(schema, path) or {}).get("description")
-        for path in (key.removeprefix(SCHEMA_DESCRIPTION_PREFIX) for key in keys)
-    }
+    prose = {key.removeprefix(SCHEMA_DESCRIPTION_PREFIX): runs_at(node, key, current) for key in keys}
     return [
         *trusted(
             f"    {SCHEMA_DESCRIPTION_PREFIX}<path> — sent with the node's prompt, at most "
