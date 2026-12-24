@@ -6,14 +6,10 @@
 .time-lane-reading{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-4) var(--space-8);font-size:var(--text-xs)}
 .time-lane-when,.time-lane-empty{color:var(--color-text-secondary);font-size:var(--text-xs);font-variant-numeric:tabular-nums}
 
-.cand-dendro-hit{cursor:pointer}
-.cand-dendro-hitarea{fill:transparent}
-.cand-dendro-dot{stroke-width:1.25;transition:r .12s,fill .12s}
+.cand-dendro-dot{stroke-width:1.25;transition:fill .12s}
 .cand-dendro-dot.winner{fill:var(--color-accent);stroke:var(--color-accent)}
 .cand-dendro-dot.unselected{fill:var(--color-background-primary);stroke:var(--color-text-secondary)}
-.cand-dendro-hit:hover .cand-dendro-dot{r:4.5}
-.cand-dendro-hit.selected .cand-dendro-dot{fill:var(--color-selection);stroke:var(--color-selection)}
-.cand-dendro-hit:focus-visible .cand-dendro-dot{stroke:var(--color-accent);filter:drop-shadow(0 0 5px var(--color-accent-glow))}
+.cand-dendro-dot.selected{fill:var(--color-selection);stroke:var(--color-selection)}
 .cand-dendro-fork{cursor:pointer}
 .cand-dendro-fork-glyph{fill:var(--color-text-secondary);font-size:var(--text-xs);text-anchor:middle}
 .cand-dendro-fork:hover .cand-dendro-fork-glyph,.cand-dendro-fork:focus-visible .cand-dendro-fork-glyph{fill:var(--color-accent)}

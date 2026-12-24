@@ -6,7 +6,7 @@ from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any, Literal, NamedTuple, cast
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from promptpotter.application.config_map import refused_couplings
 from promptpotter.application.optimizer_contract import (
@@ -94,6 +94,7 @@ from promptpotter.shared.errors import (
     OperatorInputError,
     PayloadInvalidError,
     unknown_slots_said,
+    validation_reason,
 )
 from promptpotter.shared.hashing import normalized_module, stable_hash
 from promptpotter.shared.import_walk import import_closure, package_imports
@@ -1258,11 +1259,9 @@ def select_optimizer(
     try:
         return _chosen(choice, root)
     except ValueError as exc:
-        raise REFUSED_BY[author](
-            f"optimization.nodes refused by optimizer {choice.optimizer!r}: {exc}",
-            code="optimizer_overlay",
-            details={"refused": str(exc)},
-        ) from exc
+        why = validation_reason(exc, shown=3) if isinstance(exc, ValidationError) else str(exc)
+        said = f"optimization.nodes refused by optimizer {choice.optimizer!r}: {why}"
+        raise REFUSED_BY[author](said, code="optimizer_overlay", details={"refused": why}) from exc
 
 
 def _chosen(choice: OptimizationConfig, root: Root) -> ManifestSelection:

@@ -18,32 +18,30 @@ type Own = {
   called?: string | undefined;
 };
 
-// The fields of one form showing text they refuse, by field: what sends the form names them and waits,
-// or it would send the last value each took.
+// The fields of one form showing text they refuse, each with why: what sends the form says so and
+// waits, or it would send the last value each took.
 export type RefusedFields = ReadonlyMap<string, string>;
-type SetRefused = (field: string, called: string | null) => void;
+type SetRefused = (field: string, why: string | null) => void;
 const Refused = createContext<SetRefused | null>(null);
 export const RefusedProvider = Refused.Provider;
 
 export function useRefusedFields(): [RefusedFields, SetRefused] {
   const [fields, setFields] = useState<RefusedFields>(new Map());
   const [set] = useState(
-    (): SetRefused => (field, called) =>
+    (): SetRefused => (field, why) =>
     setFields((was) => {
       const next = new Map(was);
-      if (called === null) next.delete(field);
-      else next.set(field, called);
+      if (why === null) next.delete(field);
+      else next.set(field, why);
       return next;
     }),
   );
   return [fields, set];
 }
 
-/** Which fields hold the form back, by the names it calls them; null where none refuses its text. */
+/** Which fields hold the form back and why, by the names it calls them; null where none refuses its text. */
 export function refusedLine(fields: RefusedFields): string | null {
-  const called = [...new Set(fields.values())];
-  if (called.length === 0) return null;
-  return `${called.join(", ")}: what is typed there is refused. Correct it or clear it first.`;
+  return fields.size === 0 ? null : `${[...new Set(fields.values())].join("; ")}. Correct it first.`;
 }
 
 type Owned = "value" | "onChange" | "onBlur" | "onKeyDown";
@@ -74,14 +72,17 @@ function useCommitted(
   const shown = refused === draft;
   const field = useId();
   const setRefusedField = useContext(Refused);
+  // Only a required field refuses a blank.
+  const why = shown ? `${called}: ${draft.trim() === "" ? "it may not be blank" : "what is typed there is refused"}` : null;
   useEffect(() => {
-    if (!shown || setRefusedField === null) return;
-    setRefusedField(field, called);
+    if (why === null || setRefusedField === null) return;
+    setRefusedField(field, why);
     return () => setRefusedField(field, null);
-  }, [shown, setRefusedField, field, called]);
+  }, [why, setRefusedField, field]);
   const commit = (asked: boolean) => {
     if (draft === (asked ? value : sent)) return;
     if (validate && !validate(draft)) return setRefused(draft);
+    setRefused(null);
     setSent(draft);
     onCommit(draft);
   };

@@ -47,8 +47,8 @@ function descentLinks<N>(descent: Descent, nodeAt: (address: string) => N | unde
 
 // ---- PAIRED: one node per bar, on its category center (a fraction of the plot's width).
 
-// Half a 24px target, the least a finger hits: a node's is a circle of it, and the lane holds it whole.
-export const NODE_ROW_Y = 12;
+// Half a 24px target, the least a finger hits: the lane is a press target its whole height.
+const NODE_ROW_Y = 12;
 export const FIRST_ROW_Y = 21;
 export const ROW_H = 9;
 // A donor or gene link annotates the tree, it is not its shape: its rows pack under the main line's, tighter.

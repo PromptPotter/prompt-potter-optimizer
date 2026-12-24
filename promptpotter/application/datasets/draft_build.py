@@ -29,7 +29,7 @@ from promptpotter.application.pipeline_resolve import (
 from promptpotter.application.pipeline_responses import CampaignPipelineResponse, resolve_pipeline_for_draft
 from promptpotter.application.preflight import route_refusal
 from promptpotter.application.read_workers import off_loop
-from promptpotter.application.scoring.formula.compiler import fitness_rows
+from promptpotter.application.scoring.formula.compiler import fitness_rows, own_parts
 from promptpotter.application.scoring.formula.matchers import FIELD_SHARE, contracts, fitting_rows, is_object_gold
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign_config import CampaignConfig, OptimizationConfig
@@ -386,7 +386,10 @@ def setup_schema(draft: DraftFile, config: CampaignConfig, *, launch: Budget) ->
         name: {"type": "string", "minLength": 1, "title": f"{name} ({', '.join(words)})"}
         for name, words in roles.items()
     }
-    scoring = {"config": _object({"evaluator": _object(parts, required=list(parts))}, title="This campaign")}
+    # A part the dataset declares would show through its clear: only the draft's own text is dropped.
+    clears = own_parts(config.graded_parts) - (config.evaluator.keys() - (draft.config.get("evaluator") or {}).keys())
+    required = [name for name in parts if name not in clears]
+    scoring = {"config": _object({"evaluator": _object(parts, required=required)}, title="This campaign")}
     steps: dict[str, Any] = {
         SetupStep.DATA: _object(data, title=SETUP_STEP_TITLES[SetupStep.DATA], required=["slug"]),
         SetupStep.SCORING: _object(scoring, title=SETUP_STEP_TITLES[SetupStep.SCORING]),

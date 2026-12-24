@@ -9,7 +9,7 @@ import {
 } from "@/lib/api/types";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useFiles } from "@/lib/hooks/useFiles";
-import { capInput, parseCapIn, type Cap } from "@/lib/run-limits";
+import { numberInput, parseCapIn, type Cap } from "@/lib/run-limits";
 import { useViewedCycle } from "@/lib/state/lineage";
 import { useViewed } from "@/lib/state/workspace";
 import { Button, Dialog, FailureLine, Switch } from "@/components/ui";
@@ -116,7 +116,7 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
             <span className="run-limits-axis">{label}</span>
             <span className="run-limits-input">
               <input
-                {...capInput(info)}
+                {...numberInput(info)}
                 value={drafts[cap.axis]}
                 aria-invalid={"refused" in typed[cap.axis] || undefined}
                 disabled={disabled || pending}

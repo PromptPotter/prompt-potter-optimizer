@@ -1,7 +1,7 @@
 import { CommitInput, Select } from "@/components/ui";
 import { childOf as child, type FieldSchema } from "@/lib/derivations";
 import { CAP_AXIS_INFO, type DraftPatch } from "@/lib/api/types";
-import { isCapAxis, parseCapIn } from "@/lib/run-limits";
+import { isCapAxis, numberInput, parseCapIn } from "@/lib/run-limits";
 
 // `writeOnly`: the value rides Start and is stored nowhere; otherwise it is the draft patch at `path`.
 export type Commit = (path: string[], value: unknown, writeOnly: boolean) => void;
@@ -117,7 +117,6 @@ function SchemaField({
   }
 
   const integer = field.type === "integer";
-  const numeric = integer || field.type === "number";
   // A run cap is typed in its served unit; the wire carries `scale` times it.
   const cap = isCapAxis(name) ? CAP_AXIS_INFO[name] : null;
   const scale = cap ? cap.scale : 1;
@@ -129,11 +128,7 @@ function SchemaField({
         {note}{" "}
         <CommitInput
           value={typeof value === "number" ? String(value / scale) : text}
-          type={numeric ? "number" : "text"}
-          inputMode={integer ? "numeric" : numeric ? "decimal" : undefined}
-          step={cap ? cap.step : integer ? 1 : numeric ? "any" : undefined}
-          min={field.minimum === undefined ? undefined : field.minimum / scale}
-          max={field.maximum === undefined ? undefined : field.maximum / scale}
+          {...(integer || field.type === "number" ? numberInput({ integer }) : { type: "text" })}
           minLength={field.minLength}
           maxLength={field.maxLength}
           required={required}

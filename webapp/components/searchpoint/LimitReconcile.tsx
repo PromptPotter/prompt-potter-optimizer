@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { RunLimitOverrides } from "@/lib/api";
 import { type Budget, type OptimizerLimit, CAP_AXIS_INFO } from "@/lib/api/types";
 import { budgetAxis } from "@/lib/derivations";
-import { capInput, parseCap, parseCapIn, type CapBounds } from "@/lib/run-limits";
+import { numberInput, parseCap, parseCapIn, type CapBounds } from "@/lib/run-limits";
 import { useDashboard } from "@/lib/state/dashboard";
 
 interface Fields {
@@ -75,7 +75,7 @@ export function LimitReconcile({
       <label className="limit-row">
         <span className="limit-label">{ROUNDS.title}</span>
         <input
-          {...capInput(ROUNDS)}
+          {...numberInput(ROUNDS)}
           className="limit-input"
           value={f.rounds}
           aria-invalid={refused(f.rounds, ROUNDS) || undefined}
@@ -93,7 +93,7 @@ export function LimitReconcile({
       <label className="limit-row">
         <span className="limit-label">{WALL_CLOCK.title}</span>
         <input
-          {...capInput(WALL_CLOCK)}
+          {...numberInput(WALL_CLOCK)}
           className="limit-input"
           value={f.wallClock}
           aria-invalid={"refused" in parseCapIn(f.wallClock, WALL_CLOCK) || undefined}
@@ -125,10 +125,7 @@ export function LimitReconcile({
               <label key={limitKey(l)} className="limit-row">
                 <span className="limit-label">{l.label}</span>
                 <input
-                  type="number"
-                  min={0}
-                  max={l.integer ? undefined : 1}
-                  step={l.integer ? 1 : 0.01}
+                  {...numberInput(limitBounds(l))}
                   className="limit-input"
                   value={f.optimizer[limitKey(l)] ?? ""}
                   aria-invalid={refused(f.optimizer[limitKey(l)], limitBounds(l)) || undefined}
