@@ -489,8 +489,7 @@ async def _version_check(_http: httpx.AsyncClient, _base_url: str) -> str | None
         import harbor
     except ImportError:
         return None
-    version = str(getattr(harbor, "__version__", "") or "")
-    return ".".join(version.split(".")[:2]) if version else None
+    return ".".join(harbor.__version__.split(".")[:2])
 
 
 async def _preflight(_backend_url: str) -> str | None:
@@ -579,12 +578,10 @@ _OUTCOME_NOTE_CAP = 300
 
 
 def _tail(text: str, cap: int) -> str:
-    clean = strip_terminal(text)
-    lines = [ln.rstrip() for ln in clean.splitlines()]
     out: list[str] = []
     size = 0
-    for line in reversed(lines):
-        if not line:
+    for raw in reversed(strip_terminal(text).splitlines()):
+        if not (line := raw.rstrip()):
             continue
         if size + len(line) > cap:
             break
@@ -775,11 +772,35 @@ def _trial_failures(result: TrialResult) -> list[tuple[str, str]]:
     ]
 
 
-def _credit_refusal(result: TrialResult) -> tuple[str, ErrorCategory] | None:
+# Harbor's names for what its provider answered an agent that sends by itself (`harbor/agents/installed/base.py`).
+_PROVIDER_FAILURES = {
+    "AgentAuthenticationError": ErrorCategory.KEY_REJECTED,
+    "ApiUsageLimitError": ErrorCategory.PROVIDER_CREDIT,
+    "ApiRateLimitError": ErrorCategory.PROVIDER_THROTTLED,
+    "ApiInternalServerError": ErrorCategory.SERVER,
+    "ApiOverloadedError": ErrorCategory.SERVER,
+    "ApiConnectionClosedError": ErrorCategory.SERVER,
+    "ApiResponseStalledError": ErrorCategory.SERVER,
+}
+# Vibe's own budgets, which Harbor names a usage limit too.
+_OWN_LIMIT = re.compile(r"price limit exceeded: \$|turn limit of \d+ reached|token limit exceeded: \d")
+
+
+def _agent_failure(kind: str, detail: str) -> ErrorCategory | None:
+    if is_provider_credit_refusal(detail):
+        return ErrorCategory.PROVIDER_CREDIT
+    # Harbor names no type for a 401 the agent words as an API error.
+    if kind == "UnknownApiError" and "API Error: 401" in detail:
+        return ErrorCategory.KEY_REJECTED
+    return None if _OWN_LIMIT.search(detail) else _PROVIDER_FAILURES.get(kind)
+
+
+def _provider_failure(result: TrialResult, provider: str | None) -> tuple[str, ErrorCategory] | None:
     """An installed agent's provider speaks only through the harness's words; ours, at its close."""
-    for _, detail in _trial_failures(result):
-        if is_provider_credit_refusal(detail):
-            return (f"the provider account is out of credit: {detail[:300]}", ErrorCategory.PROVIDER_CREDIT)
+    for kind, detail in _trial_failures(result):
+        if (category := _agent_failure(kind, detail)) is not None:
+            # Its end: a failed command is quoted before what it answered.
+            return f"{provider or 'a provider'} answered the agent {category} ({kind}): {detail[-300:]}", category
     return None
 
 
@@ -797,15 +818,10 @@ def _infrastructure_failure(result: TrialResult) -> tuple[str, ErrorCategory] | 
     if result.verifier_result is not None and result.verifier_result.rewards:
         return None
     for log in _trial_root(result).rglob("test-stdout.txt"):
-        if log.parent.name == "verifier" and (line := _first_line(log, _FETCH_FAILURE)):
+        if log.parent.name == "verifier" and (match := _FETCH_FAILURE.search(text := _read(log))):
+            line = text[match.start() :].partition("\n")[0][:300]
             return (f"the verifier could not download what it installs: {line}", ErrorCategory.CONNECTION)
     return None
-
-
-def _first_line(path: Path, pattern: re.Pattern[str]) -> str | None:
-    text = _read(path)
-    match = pattern.search(text)
-    return None if match is None else text[match.start() :].partition("\n")[0][:300]
 
 
 def _unscoreable_step(result: TrialResult) -> str | None:
@@ -950,18 +966,14 @@ class _Episode:
         return model
 
 
-def _panel_dir(workload: InProcessWorkload) -> Path:
-    if workload.experiment_dir is None:
-        raise CellUnscoreableError("a harbor cell ran with no panel directory to resolve", spent={})
-    return workload.experiment_dir
-
-
 def _episode(workload: InProcessWorkload, sample: Sample, payload: dict[str, Any]) -> _Episode:
     task = sample.source_pin
     if task is None:
         raise CellUnscoreableError(
             f"harbor task {sample.query!r} carries no pin, so it is no row of a panel.", spent={}
         )
+    if workload.experiment_dir is None:
+        raise CellUnscoreableError("a harbor cell ran with no panel directory to resolve", spent={})
     panel: HarborPanel = workload.experiment
     agent_cfg = panel.agent
     # From the node config, never the panel's agent block (`datasets/CLAUDE.md`).
@@ -974,7 +986,7 @@ def _episode(workload: InProcessWorkload, sample: Sample, payload: dict[str, Any
     return _Episode(
         query=sample.query,
         task=task,
-        task_root=_panel_dir(workload),
+        task_root=workload.experiment_dir,
         reward_key=panel.reward_key or DEFAULT_TASK_REWARD_KEY,
         agent_name=agent_name,
         agent_kwargs=agent_kwargs,
@@ -1240,7 +1252,8 @@ async def _attempt(episode: _Episode) -> _Ran:
                 await _reuse_task_image(trial.agent_environment, episode.tools, proxied=episode.cached)
         if installed:
             result, usage = await _installed_run(trial, episode)
-            return _Ran(result, time.monotonic() - start, usage, None, _credit_refusal(result))
+            failure = _provider_failure(result, episode.call.provider)
+            return _Ran(result, time.monotonic() - start, usage, None, failure)
         result = await trial.run()
         elapsed = time.monotonic() - start
         if model is None:
