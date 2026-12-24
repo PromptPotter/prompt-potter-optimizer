@@ -34,7 +34,7 @@ from promptpotter.application.optimizer_contract import (
     Target,
     eliminated_arms,
 )
-from promptpotter.application.optimizers.descriptors import stat_fact
+from promptpotter.application.optimizers.round_values import stat_fact
 from promptpotter.application.optimizers.row_policy import FieldRead, RowGround, RowKnobs, send_rows
 from promptpotter.application.optimizers.variation.members import Survival, SurvivalKnobs
 from promptpotter.application.scoring.formula.compiler import compile_expression

@@ -441,8 +441,6 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizer
   connector term on an errored cell states its own error value.
 - **A halted L4 seed cell's `rounds` and `final_lift` are unverified** (E1 landing, 12-23): no leg holds the case.
   **Re-test:** a leg halting an L4 seed cell reads both.
-- **`optimizers/descriptors.py` holds no descriptor** (E1 landing, 12-23): rename it for what it holds, with its doc
-  and `CLAUDE.md` row. **Re-test:** the file's name describes its contents.
 
 - **One fit per look** (e2b): the race asks `rasch.py::p_best_shares` twice a look, once for `cuts_on` and once for
   the ruler's served standing; the shipped text's second ask reads the held fit (sp2, 12-23). Under a custom `cuts_on`, `FieldRead.p_best` sits beside a theta from the other fit, and
@@ -710,10 +708,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
 
 - `webapp/lib/hooks/useNestedPipelines.ts` · a throw inside `collect` leaves `reads.ts`'s placeholder layers
   "loading" → the throw reads `failed`, as a per-level failure does
-- `promptpotter/connectors/dbllmbench.py` · `git grep -c "spent=" -- promptpotter/connectors/dbllmbench.py` 8 → 0:
-  `CellUnscoreableError.spent` belongs to connectors whose cell is one send (R16)
-- `promptpotter/infrastructure/dataset_hub.py` · `SourceKind.extra` is per kind → the `benchmarks` extra belongs to
-  the split reader (`from_hub`); a hub `path:` definition's `source_extra` is `None`
 - `promptpotter/application/views/render/evidence.py` · `git grep -c "def _model_lines" -- promptpotter` 1, in
   `evidence.py` → 1, in `views/render/primitives.py`, one printer over any served model (R24)
 - `tests/edges/test_read_model.py` · `git grep -c 'usefixtures("offline", "optimizing_memory")' -- tests` 1 → 0:

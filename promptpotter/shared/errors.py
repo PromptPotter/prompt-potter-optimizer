@@ -45,13 +45,14 @@ class ErrorCategory(enum.StrEnum):
 
 
 class CellUnscoreableError(RuntimeError):
-    """``spent``: ``{}`` = already ledgered or never sent; ``None`` = unknown, holds the bound."""
+    """``spent``, for a cell that is one send: ``{}`` = already ledgered or never sent; ``None`` = unknown, holds
+    the bound. A connector whose cells hold their own sends (`Connector.holds_own_sends`) says none."""
 
     category: ErrorCategory = ErrorCategory.UNSCOREABLE
     # `FailedSendError.unread_sends`, of the cell this ended.
     unread_sends: int | None = None
 
-    def __init__(self, message: str, *, spent: Mapping[str, Mapping[str, object]] | None) -> None:
+    def __init__(self, message: str, *, spent: Mapping[str, Mapping[str, object]] | None = None) -> None:
         super().__init__(message)
         self.spent = spent
 
@@ -70,14 +71,14 @@ class CellThrottledError(CellUnscoreableError):
 
 class CellSendRefusedError(CellInfrastructureError):
     def __init__(
-        self, message: str, *, category: ErrorCategory, spent: Mapping[str, Mapping[str, object]] | None
+        self, message: str, *, category: ErrorCategory, spent: Mapping[str, Mapping[str, object]] | None = None
     ) -> None:
         super().__init__(message, spent=spent)
         self.category = category
 
 
 def cell_failure(
-    message: str, category: ErrorCategory, *, spent: Mapping[str, Mapping[str, object]] | None
+    message: str, category: ErrorCategory, *, spent: Mapping[str, Mapping[str, object]] | None = None
 ) -> CellUnscoreableError:
     if category is ErrorCategory.PROVIDER_THROTTLED:
         return CellThrottledError(message, spent=spent)
