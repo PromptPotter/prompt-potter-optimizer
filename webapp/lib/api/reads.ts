@@ -264,10 +264,6 @@ export function nestedPipelinesRead(roots: NestedPipelineRef[]): ReadDescriptor<
   };
 }
 
-export function backendsRead(): ReadDescriptor<ReadAnswers["backends"]> {
-  return { ...read("backends", readUrl("backends", {})), auth: true };
-}
-
 export function backendHealthRead(backendId: string): ReadDescriptor<ReadAnswers["backend-health"]> {
   return { ...read("backend-health", readUrl("backend-health", { backend_id: backendId })), auth: true };
 }

@@ -115,21 +115,6 @@ function behind(slot: Slot, produced: Iterable<[string, FeedVersion]>): boolean 
   });
 }
 
-// What an answer composed of *parts* stood on: each subject at the oldest version a part named it at, and
-// nothing known where one part's is not, or two were served by different processes.
-export function stoodOnAll(parts: readonly (FeedVersions | null)[]): FeedVersions | null {
-  const oldest: Record<string, FeedVersion> = {};
-  for (const part of parts) {
-    if (part === null) return null;
-    for (const [subject, version] of Object.entries(part)) {
-      const held = oldest[subject];
-      if (held && held.process !== version.process) return null;
-      if (!held || version.n < held.n) oldest[subject] = version;
-    }
-  }
-  return oldest;
-}
-
 // Insertion order is recency.
 const slots = new Map<string, Slot>();
 const keeps = new Map<string, unknown>();
@@ -341,19 +326,6 @@ export function readResult<T, B>(read: ReadDescriptor<T, B> | null): ReadResult<
 }
 
 // The address's body is forgotten: whoever reads it next asks, a subscriber at once.
-export function dropCachedRead(id: string): void {
-  const slot = slots.get(id);
-  if (!slot) return;
-  if (slot.subs.size === 0) {
-    supersede(slot);
-    slots.delete(id);
-    return;
-  }
-  slot.entry = null;
-  changed(slot);
-  ask(slot, true);
-}
-
 // The account's feed is the signed-in identity's alone: an anon page opens none (I5).
 function followFeed(signedIn: boolean): void {
   closeFeedStream?.();
