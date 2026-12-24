@@ -1857,7 +1857,7 @@
                   "task_intent",
                   "answer_format"
                 ],
-                "title": "CheckinReply",
+                "title": "CheckinOutput",
                 "type": "object"
               }
             },

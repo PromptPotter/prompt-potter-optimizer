@@ -3,12 +3,12 @@
 from collections.abc import Iterable
 from typing import Any, ClassVar
 
-from pydantic import Field, create_model, model_validator
+from pydantic import Field, ValidationInfo, create_model, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
 from promptpotter.application.bench.llm_call import LLMCallContext, answer, routed
 from promptpotter.application.optimizer_manifest import checkin_manifest, checkin_template
-from promptpotter.domain.optimizer_template import PROMPT_FIELDS, FilledPrompt, OptimizerResponseModel
+from promptpotter.domain.optimizer_template import FILED, PROMPT_FIELDS, FilledPrompt, OptimizerResponseModel
 from promptpotter.domain.pipeline_manifest import CHECKIN_NODE
 from promptpotter.domain.records.llm_calls import REPLY_KINDS
 from promptpotter.infrastructure.llm.registry import default_routes
@@ -100,7 +100,9 @@ class CheckinOutput(OptimizerResponseModel):
     )
 
     @model_validator(mode="after")
-    def _check_the_starting_prompt(self) -> CheckinOutput:
+    def _check_the_starting_prompt(self, info: ValidationInfo) -> CheckinOutput:
+        if info.context is FILED:
+            return self
         # Never a wire `maxLength`: a constrained decoder honours that by cutting mid-sentence.
         problems = [
             f"{name} must not be empty"
@@ -121,14 +123,7 @@ class CheckinOutput(OptimizerResponseModel):
 assert set(PROMPT_FIELDS) <= set(CheckinOutput.model_fields)
 
 
-class CheckinReply(CheckinOutput):
-    """A check-in's reply as its line files it: whatever slots `checkin_output` offered it, read whole; its call
-    already held the starting prompt to them, and the line's ``offered`` names them."""
-
-    offered: ClassVar[tuple[str, ...]] = ()
-
-
-REPLY_KINDS.files("bench.checkin", CheckinReply, request=CheckinOutput)
+REPLY_KINDS.files("bench.checkin", CheckinOutput)
 
 
 _SPLICE_FIELDS = ("upstream_context", "downstream_context")
