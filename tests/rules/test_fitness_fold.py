@@ -45,7 +45,8 @@ def test_a_round_scores_the_cells_its_prompt_answered_and_never_an_absence_as_ze
     unlabelled = asked(0, "ERROR", ground_truth="", error="boom", error_category="HALTED")
     labelled = evaluator_over()
     cut_level = labelled.sheet([unlabelled.facts])
-    levels = [(held.value, held.n) for r in ("fitness", "composite") if (held := role_level(r, cut_level))]
+    held = (role_level("fitness", cut_level), role_level("composite", cut_level))
+    levels = [(level.value, level.n) for level in held if level]
     assert levels == [(0.0, 1), (0.0, 1)], "a verifier-graded cut left the fold, so its arm shed its own failure"
 
     # Only a provider fault leaves the count: a refusal and a cut cell are the prompt's own.

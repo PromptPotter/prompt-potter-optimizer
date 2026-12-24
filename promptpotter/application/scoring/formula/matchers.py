@@ -18,8 +18,7 @@ from promptpotter.application.scoring.formula.functions import (
     unit_interval,
 )
 from promptpotter.domain.bank import Bank
-from promptpotter.domain.fitness_fold import rankers_ran
-from promptpotter.domain.pipeline_schema import PipelineNode, PipelineSchema, ReplyForm
+from promptpotter.domain.pipeline_schema import NodeRole, PipelineNode, PipelineSchema, ReplyForm
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.scoring import MeasuredCell, ScoringFormulaError, extract_item_label, find_rank
 from promptpotter.shared.answer_text import (
@@ -65,10 +64,10 @@ def _ranking_rank(facts: MeasuredCell) -> tuple[int | None, int]:
 
 
 def backend_rank(facts: MeasuredCell, nodes: Sequence[PipelineNode]) -> tuple[int | None, int] | None:
-    """The truth's place among the backend's candidates: a miss where one of the chain's *nodes* ranked and gave none,
-    ``None`` where none ranked and the reply is no ranking of two."""
-    ranking = facts.pipeline.result_ranking or ()
-    return _ranking_rank(facts) if len(ranking) > 1 or rankers_ran(facts, nodes) else None
+    """The truth's place among the backend's candidates, a miss where a candidate source of the chain's *nodes* ran and
+    left none; ``None`` where none ran and the reply is no ranking of two (a lone LLM's one answer is a width-1 list)."""
+    sought = any(n.role is NodeRole.CANDIDATE_SOURCE and facts.pipeline.ran(n.name) for n in nodes)
+    return _ranking_rank(facts) if sought or len(facts.pipeline.result_ranking or ()) > 1 else None
 
 
 def _line_rank(facts: MeasuredCell) -> tuple[int | None, int]:

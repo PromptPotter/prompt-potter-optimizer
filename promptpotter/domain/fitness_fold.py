@@ -121,14 +121,6 @@ def _trace(pipeline: PipelineData) -> str:
     return (_rendered(pipeline.turns) if pipeline.turns else pipeline.reasoning_trace or "").strip()
 
 
-def _ran(facts: MeasuredCell, node: PipelineNode) -> bool:
-    return facts.pipeline.terminal_node == node.name or node.name in facts.pipeline.step_timings
-
-
-def rankers_ran(facts: MeasuredCell, nodes: Sequence[PipelineNode]) -> list[PipelineNode]:
-    return [n for n in nodes if n.role in _RANKING_ROLES and _ran(facts, n)]
-
-
 def cell_record(
     facts: MeasuredCell, rank: tuple[int | None, int] | None, nodes: Sequence[PipelineNode]
 ) -> dict[str, object]:
@@ -151,10 +143,10 @@ def cell_record(
     # Each is bound only where the chain runs such a node: a chain with none measured nothing, not an empty map.
     if caches := [n for n in nodes if n.role == NodeRole.CACHE]:
         record["cache_hit"] = {n.name: float(n.name in facts.pipeline.step_timings) for n in caches}
-    if any(n.role in _RANKING_ROLES for n in nodes) and not is_verifier_graded(facts.ground_truth):
-        record["node_rankings"] = {
-            n.name: n.ranking_in(facts.pipeline.observations) or [] for n in rankers_ran(facts, nodes)
-        }
+    rankers = [n for n in nodes if n.role in _RANKING_ROLES]
+    if rankers and not is_verifier_graded(facts.ground_truth):
+        ran = (n for n in rankers if facts.pipeline.ran(n.name))
+        record["node_rankings"] = {n.name: n.ranking_in(facts.pipeline.observations) or [] for n in ran}
     terms = facts.pipeline.terms()
     terms.pop("cell_report", None)
     # The connector's report is bound key by key; the cell's own names win.

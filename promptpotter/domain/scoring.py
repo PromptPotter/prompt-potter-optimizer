@@ -164,6 +164,9 @@ class PipelineData:
     def terms(self) -> dict[str, object]:
         return _PIPELINE.said(self)
 
+    def ran(self, node: str) -> bool:
+        return self.terminal_node == node or node in self.step_timings
+
     @property
     def carried_nothing(self) -> bool:
         """The backend's answer said nothing: its count of our sends and the prompt length we sent are ours, never
