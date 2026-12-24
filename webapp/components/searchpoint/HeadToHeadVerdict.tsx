@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   COST_ABSENCE_WORDS,
   STOP_REASON_INFO,
@@ -27,14 +28,24 @@ type AnswerAct = CampaignAnswer["next_acts"][number];
 // Each command as served, its price in the words above it: a press posts its whole payload.
 export function CampaignAnswerSaid({ answer }: { answer: CampaignAnswer }) {
   const cmd = useCommand<"held-out">("campaign-answer", answer.campaign);
-  const launch = useLaunch<"mint-campaign">("campaign-answer", answer.campaign, (cycle) =>
-    navigate({ cycle }, { resume: true }),
-  );
+  // The acts that started, each by its press: the answer drawn still offers one, and a second press buys it again.
+  const [started, setStarted] = useState<ReadonlySet<string>>(new Set());
+  const [pressed, setPressed] = useState("");
+  const keyOf = (act: AnswerAct) => `${answer.campaign} ${JSON.stringify(act.press)}`;
+  const starts = (key: string) => setStarted((was) => new Set(was).add(key));
+  const launch = useLaunch<"mint-campaign">("campaign-answer", answer.campaign, (cycle) => {
+    starts(pressed);
+    navigate({ cycle }, { resume: true });
+  });
   const busy = cmd.pending !== null || launch.sending !== null || launch.waiting;
-  const run = ({ kind, press }: AnswerAct) => {
-    if (kind === "held-out") void cmd.run(kind, () => commands[kind](press as CommandPayloads["held-out"]));
-    if (kind === "mint-campaign")
+  const run = (act: AnswerAct) => {
+    const { kind, press } = act;
+    if (kind === "held-out")
+      void cmd.run(kind, () => commands[kind](press as CommandPayloads["held-out"]), () => starts(keyOf(act)));
+    if (kind === "mint-campaign") {
+      setPressed(keyOf(act));
       void launch.send(kind, () => commands[kind](press as CommandPayloads["mint-campaign"]));
+    }
   };
   return (
     <>
@@ -42,21 +53,29 @@ export function CampaignAnswerSaid({ answer }: { answer: CampaignAnswer }) {
         <p key={line}>{line}</p>
       ))}
       <p className="ev-badges">
-        {answer.next_acts.map((act) => (
-          <Button key={JSON.stringify(act.press)} disabled={busy} onClick={() => run(act)}>
-            {actLabel(act)}
-          </Button>
-        ))}
+        {answer.next_acts.map((act) =>
+          started.has(keyOf(act)) ? (
+            <span key={keyOf(act)} role="status">
+              {actLabel(act, true)}
+            </span>
+          ) : (
+            <Button key={keyOf(act)} disabled={busy} onClick={() => run(act)}>
+              {actLabel(act)}
+            </Button>
+          ),
+        )}
       </p>
       <FailureLine failure={cmd.failure ?? launch.failure} />
     </>
   );
 }
 
-const actLabel = ({ kind, press }: AnswerAct) =>
+const actLabel = ({ kind, press }: AnswerAct, started = false) =>
   kind === "mint-campaign"
-    ? `Start ${(press as CommandPayloads["mint-campaign"]).roots?.map((root) => root?.label).join(", ")}`
-    : "Grade on held-out rows";
+    ? `${started ? "Started" : "Start"} ${(press as CommandPayloads["mint-campaign"]).roots?.map((root) => root?.label).join(", ")}`
+    : started
+      ? "Started grading on held-out rows"
+      : "Grade on held-out rows";
 
 export function HeadToHeadVerdict({ h2h, evaluatorId }: { h2h: HeadToHead; evaluatorId: string }) {
   const line = h2h.verdict_line;
