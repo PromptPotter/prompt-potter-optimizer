@@ -60,12 +60,10 @@ from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.optimizer_state import STATE_KINDS
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records.llm_calls import REPLY_KINDS
-from promptpotter.domain.records.money import BankedSpend
-from promptpotter.domain.spend import ZERO_SPEND, usd_sum
+from promptpotter.domain.spend import usd_sum
 from promptpotter.domain.strict_model import FrozenModel, filed_json
 from promptpotter.infrastructure import projections
 from promptpotter.infrastructure.data_root import (
-    CHARGES,
     CHECKIN_SHADOW,
     DATASET_ORIGIN,
     DEFINITION_SET,
@@ -87,7 +85,6 @@ from promptpotter.infrastructure.data_root import (
 )
 from promptpotter.infrastructure.landed import landed_as_stamped, landed_stamp, landing_key
 from promptpotter.infrastructure.projections.trace_sender import viewer_projections
-from promptpotter.infrastructure.store.account_spend import billed_under
 from promptpotter.infrastructure.store.campaign_store import CycleIndexProjection
 from promptpotter.infrastructure.store.command_log import COMMAND_LOG_FILE
 from promptpotter.infrastructure.store.dataset_access import (
@@ -115,7 +112,6 @@ from promptpotter.infrastructure.store.private_root import hold_private
 from promptpotter.infrastructure.store.read_model import LedgerIndex, read_rows
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import build_stores
-from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import PotterError, UnavailableError
 from promptpotter.shared.identity import default_identity
@@ -235,20 +231,6 @@ class RowDrops(NamedTuple):
         return f"{self.why.total()} row(s) of {kind.fate.value} {kind.name} {self.path}: {whys}"
 
 
-class Refunded(NamedTuple):
-    """A deleted torn mint's refund to the account whose charge book billed it."""
-
-    book: ChargeBook
-    unit: Path
-    refunded: BankedSpend
-
-    @property
-    def said(self) -> str:
-        spent = self.refunded
-        sent = usd_text(spent.spend.sent_usd)
-        return f"refund {self.book.account_dir.name} {sent} ({spent.used_tokens:,} tokens) for {self.unit}"
-
-
 class LandingRefusal(NamedTuple):
     """What refuses a landing, the paths that do and its remedy."""
 
@@ -289,8 +271,6 @@ class Landing(NamedTuple):
     kept: tuple[Unloadable, ...] = ()
     # A definition swap committed and not yet laid (`dataset_access.py::complete_definition_swap`).
     swaps: tuple[Path, ...] = ()
-    # One per deleted torn mint and account its host key billed for it.
-    refunds: tuple[Refunded, ...] = ()
     # A newer release's root (`landed_newer`), or one a run of the code that landed it still writes (`_landed_under_a_run`):
     # no file of it was read.
     unread: LandingRefusal | None = None
@@ -365,7 +345,6 @@ class Landing(NamedTuple):
             *(f"drop {one.said}" for one in self.caches),
             *(f"drop {one.said}" for one in self.rows),
             *(f"delete {one.said}, its spend banked" for one in self.torn),
-            *(one.said for one in self.refunds),
             *(f"kept {one.said}" for one in self.kept),
             *(f"keep {one.said}: its dataset starts nothing until it is edited" for one in self.blocked),
             *(f"move {path}, which no row names, into {self.aside}" for path in self.moved),
@@ -384,10 +363,6 @@ class Landing(NamedTuple):
                 *(f"dropped {n} {name}" for name, n in sorted(dropped.items())),
                 *(f"dropped {n} {name} row(s), {why}" for (name, why), n in rows.most_common()),
                 *((f"deleted {len(self.torn)} torn mint(s)",) if self.torn else ()),
-                *(
-                    f"refunded {account} {usd_text(usd)}"
-                    for account, usd in sorted(_refunded_by_account(self.refunds).items())
-                ),
                 *((f"kept {len(self.kept)} taken or minted since the plan",) if self.kept else ()),
                 *(() if self.reset is None else (f"reset {len(self.reset.drops):,} run file(s)",)),
                 *((f"moved {len(self.moved)} unnamed file(s) into {self.aside}",) if self.moved else ()),
@@ -399,27 +374,6 @@ class Landing(NamedTuple):
 
 def _wiped(plan: ResetPlan | None) -> Counter[str]:
     return Counter("unnamed" if one.kind is None else one.kind.name for one in (() if plan is None else plan.drops))
-
-
-def _refunded_by_account(refunds: Sequence[Refunded]) -> dict[str, float]:
-    by: dict[str, float] = {}
-    for one in refunds:
-        spent = one.refunded
-        name = one.book.account_dir.name
-        by[name] = usd_sum(by.get(name, 0.0), spent.spend.sent_usd)
-    return by
-
-
-def _refunds(books: Sequence[Path], units: Sequence[Path]) -> tuple[Refunded, ...]:
-    """Each deleted torn mint's host-billed sends, refunded to each account that paid for them since
-    its coupon's grant (`Money.coupon_spent`): the one write a landing makes to a survivor, the book."""
-    refunds: list[Refunded] = []
-    for path in books:
-        book = ChargeBook(path.parent)
-        for unit, billed in billed_under(book, units).items():
-            if billed != ZERO_SPEND:
-                refunds.append(Refunded(book, unit, BankedSpend.of(billed)))
-    return tuple(refunds)
 
 
 def _kept_answer_why(path: Path) -> str | None:
@@ -509,7 +463,6 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
     proven = 0
     # By ancestry, never by pairing each file with each deleted unit: over a real root that holds every other entry.
     dropped = {one.path for one in torn}
-    books = [path for path, found in found_at.items() if found is not None and found.kind is CHARGES and not found.lock]
     for path, found in found_at.items():
         if path in gone or path in dropped or not dropped.isdisjoint(path.parents):
             continue
@@ -535,10 +488,6 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
         moved=tuple(moved),
         aside=data_root.with_name(f"{data_root.name}.unnamed") if moved else None,
         blocked=tuple(blocked),
-        # Off books that load: one that does not refuses above, by name.
-        refunds=()
-        if survivor_refuses
-        else _refunds([p for p in books if p not in dropped and dropped.isdisjoint(p.parents)], [*dropped]),
         swaps=tuple(sorted({p.parent for p in found_at if p.parent.name == DEFINITION_SWAP_DIR})),
         unproven=tuple(unproven),
     )
@@ -692,11 +641,7 @@ def apply_landing(root: Root, landing: Landing) -> Landing:
             with destroying(stores, registry, mint.path.name):
                 stores.campaigns.delete_campaign(mint.path.name, keep_results=False)
             torn.append(mint)
-        gone = {one.path for one in torn}
-        refunds = tuple(refund for refund in landing.refunds if refund.unit in gone)
-        for refund in refunds:
-            refund.book.refund(refund.unit, refund.refunded)
-    applied = landing._replace(rows=tuple(rows), torn=tuple(torn), kept=tuple(kept), refunds=refunds)
+    applied = landing._replace(rows=tuple(rows), torn=tuple(torn), kept=tuple(kept))
     stamp = LandedStamp(key=None if kept else landing_key(), version=APP_VERSION, at=utcnow_iso(), said=applied.said)
     write_text(landed_stamp(jobs_dir(projects_root)), filed_json(stamp))
     return applied

@@ -189,32 +189,6 @@ def test_a_landing_refuses_a_charge_book_whose_settle_another_writer_split(built
     assert "--reset" not in (wiped.refusal or "") and book.path.read_bytes() == split_bytes, wiped.refusal
 
 
-def test_a_landing_that_deletes_a_torn_mint_gives_its_coupon_back_what_it_billed_there(built_stores: Stores) -> None:
-    campaigns, book = built_stores.campaigns, built_stores.charges
-    hop = CycleHop(campaign_id="c__aaaaaa", cycle_id="x")
-    ledger = laid_ledger(campaigns.cycle_dir(hop))
-    # A call's hold on the torn campaign's ledger (no manifest: a mint cut short), one off it.
-    for hold_id, cost, on in (("in", 0.25, book.held_on(ledger.path)), ("off", 0.5, None)):
-        hold = Hold(
-            hold_id=hold_id, on="account", parent=None, key_source="host", bound=Budget(usd=1.0),
-            resource="optimizer", node="l1_generate", ledger=on,
-        )  # fmt: skip
-        booked(book, hold, bill_of(hold_id, cost))
-    ledger.path.parent.mkdir(parents=True, exist_ok=True)
-    ledger.path.write_text('{"record_type": "retired_kind"}\n', encoding="utf-8")
-    before = account_bill(book).host.used_usd
-    planned = plan_landing(built_stores.root, reset=False)
-    unit = campaigns.campaign_root_dir(hop.campaign_id)
-    assert [one.unit for one in planned.refunds] == [unit] and planned.torn, planned.said
-    applied = apply_landing(built_stores.root, planned)
-    assert account_bill(book).host.used_usd == pytest.approx(before - 0.25), (
-        "a landing that deleted a torn mint kept its bills on the account's coupon"
-    )
-    assert f"refunded {book.account_dir.name} $0.250" in applied.tally, applied.tally
-    again = apply_landing(built_stores.root, plan_landing(built_stores.root, reset=False))
-    assert not again.refunds, "a landing refunded a campaign twice"
-
-
 class _Unread(NamedTuple):
     """A tree of run data no reader takes beside one minted campaign: the account's events."""
 
