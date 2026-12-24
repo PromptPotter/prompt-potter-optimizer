@@ -76,9 +76,3 @@ Kept: `lib/api`, the read cache, the live stream, `useRead/useCommand/useLaunch`
 - A prompt of 3,000 words is a long first screen; unchanged stretches fold, but then the page shows less of the prompt.
 - Pipelines that branch are drawn as an ordered list with "after …", not as a graph.
 - A run that changed settings and no words has a quiet text; the changed settings must then stand where the words would.
-</content>
-</invoke>
-<invoke name="Bash">
-<parameter name="command">cd /home/user/prompt-potter-optimizer; git switch -c wip/ui6 -q; git add design.md && git commit -qm "docs(webapp): the design of the prompt-as-page app
-
-Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>" && git push -u origin wip/ui6 2>&1 | tail -2; find webapp -name '*.test.ts*' -not -path '*/node_modules/*'; ls /tmp/w; cat /tmp/w/v.py /tmp/w/types.mjs | head -80

@@ -1,4 +1,4 @@
-import { refusalText } from "@/lib/derivations";
+import { refusalText } from "@/lib/refusal";
 import { ApiError, type FailureKind } from "./client";
 
 export function mintIdempotencyKey(): string {

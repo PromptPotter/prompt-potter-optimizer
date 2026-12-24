@@ -1,13 +1,9 @@
-import { InvalidInputError, door, failureKind, failurePasses } from "./client";
+import { InvalidInputError, door, failureKind } from "./client";
 import { operatorMessage } from "./errors";
 import { reportIncident } from "../diagnostics";
-import { namesCycle, sampleSet, type Pin } from "../address";
 import {
-  answerThrough,
   heldRead,
   readThrough,
-  stoodOnAll,
-  type Answer,
   type ReadDescriptor,
   type ReadResult,
 } from "../read-cache";
@@ -23,7 +19,6 @@ import {
   type DatasetPipelineResponse,
   type HardSamplesScope,
   type HierarchyCampaign,
-  type HierarchyCandidate,
   type HierarchyEntry,
   type ActivityWindow,
   type ActivityGroupBy,
@@ -460,55 +455,6 @@ export function namedStartRead(ask: CommandPayloads["mint-campaign"]): ReadDescr
   return read("start-preview", readUrl("start-preview", {}), ask);
 }
 
-// The address an entry is read as evidence at, a line's its leader's (`facts.live_cycle`): a campaign's own
-// reads its origin. Null where it has none.
-export function servedSubject(entry: HierarchyEntry | undefined): string | null {
-  if (entry?.entry_kind === "campaign") return entry.facts.live_cycle;
-  return entry?.entry_kind === "cycle" || entry?.entry_kind === "candidate" ? entry.address : null;
-}
-
-// A pin's evidence subject, byte-exact with the served `SubjectReading.key`: its address, then its mask,
-// `;lens=` before `;samples=`.
-export function pinSubject(subject: string, { lens, samples }: Pin): string {
-  const mask = [lens ? `${LENS}=${lens}` : "", samples?.length ? `samples=${sampleSet(samples).join(",")}` : ""];
-  return [subject, ...mask.filter(Boolean)].join(";");
-}
-
-// What a pinned address serves as its subject, or the sentence its read refused it with.
-export type PinnedEntry = { subject: string | null; refused: string | null };
-
-// The pinned entries no tree on screen holds, by address: a line's follows its leader, any other never moves.
-export function pinnedRead(addresses: readonly string[]): ReadDescriptor<ReadonlyMap<string, PinnedEntry>> {
-  const sorted = [...addresses].sort();
-  const isPinned = (e: HierarchyEntry): e is RunEntry | HierarchyCandidate => isRun(e) || e.entry_kind === "candidate";
-  return {
-    kind: "pinned",
-    id: `pinned\x1f${sorted.join("\x1e")}`,
-    auth: true,
-    final: () => sorted.every(namesCycle),
-    keep: "pinned",
-    load: async (signal) => {
-      const load = async (address: string): Promise<Answer<[string, PinnedEntry]>> => {
-        try {
-          const { data, stood } = await answerThrough(entryAt(address, new URLSearchParams(), isPinned), signal);
-          return { data: [address, { subject: servedSubject(data), refused: null }], stood };
-        } catch (e) {
-          const kind = failureKind(e);
-          if (signal.aborted || failurePasses(kind)) throw e;
-          reportIncident(e, { surface: "pinned", address });
-          return { data: [address, { subject: null, refused: operatorMessage(e, kind) }], stood: null };
-        }
-      };
-      const parts = await Promise.all(sorted.map(load));
-      const stood = stoodOnAll(parts.map((part) => part.stood));
-      return { kind: "ok", data: new Map(parts.map((part) => part.data)), validator: null, ...(stood && { stood }) };
-    },
-  };
-}
-
-// The lens's one name on the wire: a subject's `;lens=` segment and a tree read's `?lens=`.
-const LENS = "lens";
-
 // Subjects are sorted into the id, so one selection is one read whatever order it was picked in.
 // Built whole on each ask, so it follows its moves only while a measured cycle is live (`live`).
 export function evidenceRead(
@@ -589,7 +535,7 @@ export function subtreeRead(
   moment: SubtreeMoment | null,
 ): ReadDescriptor<HierarchyCampaign> {
   const params = new URLSearchParams();
-  if (mask?.lens) params.set(LENS, mask.lens);
+  if (mask?.lens) params.set("lens", mask.lens);
   if (mask?.samples && mask.samples.length > 0) params.set("samples", mask.samples.join(","));
   if (moment) {
     params.set("at", String(moment.at));
