@@ -2,8 +2,9 @@
 round of it raced the same way (`Test.decide`); a test differs only in its statistic, where it
 files its replayable record, its priors (`p_best`) and its lock-in (`paired_t`)."""
 
+import abc
 import ast
-from collections.abc import Callable, Container, Mapping, Sequence
+from collections.abc import Callable, Container, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import Annotated, Any, ClassVar, Literal, TypedDict
@@ -50,7 +51,7 @@ from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.phase_acts import Coupling, RowsRan
 from promptpotter.domain.pipeline_schema import NodeKind
 from promptpotter.domain.records.decision import ReplayContext, Replayed
-from promptpotter.domain.round import OptimizerFact, initial_rows
+from promptpotter.domain.round import OptimizerFact, RoundRows, initial_rows
 from promptpotter.domain.ruler import DeltaRuler
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell, ScoringFormulaError
 from promptpotter.domain.strict_model import StrictModel
@@ -197,34 +198,57 @@ class Test:
         return {"gate": cr["gate"], "queries_scored": cr["queries_scored"], "total_queries": cr["total_samples"]}
 
 
+class RaceRead(Replayed, kind=None):
+    """What a race decided of *arm* on *text*, off the *cells* each side of the look held by `Sample.key`, in the order
+    it read them: the round goes on buying after a look, so a side named without its cells replays another read."""
+
+    arm: ArmKey
+    text: str
+    cells: dict[ArmKey, list[str]]
+
+    def replay(self, ctx: ReplayContext) -> bool:
+        """`decided` on the round as the look held it, its rows rescored: false where a cell of it is gone, or where
+        the text no longer reads."""
+        held: dict[ArmKey, CellSheet] = {}
+        for side, cells in self.cells.items():
+            banked = ctx.round_data.rows(side)
+            rows = banked.by_key()
+            if any(cell not in rows for cell in cells):
+                return False
+            held[side] = replace(banked, cells=tuple(rows[cell] for cell in cells))
+        looked = ctx.round_data.model_copy(update={"sheets": RoundRows(cells=held)})
+        try:
+            return self.decided(held, ctx._replace(round_data=looked))
+        except ScoringFormulaError:
+            return False
+
+    @abc.abstractmethod
+    def decided(self, held: Mapping[ArmKey, CellSheet], ctx: ReplayContext) -> bool: ...
+
+
+def cells_of(sides: Mapping[ArmKey, Iterable[GradedCell]]) -> dict[ArmKey, list[str]]:
+    return {side: list(dict.fromkeys(cell.key for cell in cells)) for side, cells in sides.items()}
+
+
 # --- paired_t: CAPO's survival race (arXiv 2504.16005 §4) ---
 
 
-class PairedTCut(Replayed, kind="paired_t_cut"):
-    """The rivals are named, not their rows: a replay reads every arm off the rescored round, and `initial` off the
-    line. Its `reading` holds no one value (one cut against many rivals has none, each rival's p stays in the cut's
-    `paired_breakdown`), only the terms every rival's read shares: the divisor it read."""
+class PairedTCut(RaceRead, kind="paired_t_cut"):
+    """Its cells are every arm's the round had walked, `initial`'s among them. Its `reading` holds no one value (one
+    cut against many rivals has none, each rival's p stays in the cut's `paired_breakdown`), only the terms every
+    rival's read shares: the divisor it read."""
 
-    text: str
     reading: PartReading
-    arm: ArmKey
-    queries_scored: int
     alpha: float
     survivors: int
     raced_against: list[ArmKey]
     outscored_by: list[ArmKey]
 
-    def replay(self, ctx: ReplayContext) -> bool:
-        rows = ctx.round_data.rows
-        sheet = rows(self.arm)
-        try:
-            text = compile_expression(self.text, source="paired_t.beaten_on")
-            arm = CellSheet(sheet.evaluator, sheet.cells[: self.queries_scored])
-            initial = initial_rows(ctx.line, ctx.round_data, ctx.made_initial)
-            read = (text.read(arm, rival=rows(pid), initial=initial) for pid in self.raced_against)
-            return sum(outscored(reading, self.alpha) for reading in read) >= self.survivors
-        except ScoringFormulaError:
-            return False
+    def decided(self, held: Mapping[ArmKey, CellSheet], ctx: ReplayContext) -> bool:
+        text = compile_expression(self.text, source="paired_t.beaten_on")
+        initial = initial_rows(ctx.line, ctx.round_data, ctx.made_initial)
+        read = (text.read(held[self.arm], rival=held[pid], initial=initial) for pid in self.raced_against)
+        return sum(outscored(reading, self.alpha) for reading in read) >= self.survivors
 
 
 def outscored(reading: PartReading, alpha: float) -> bool:
@@ -329,6 +353,7 @@ class OutscoredRace(Test):
                     outscored_by=beaten_by,
                     p_best=p_best,
                     paired_breakdown=tested,
+                    cells=cells_of(self._walked),
                     reading=PartReading(value=None, terms=shared),
                 )
         left = [cid for cid in rows if cid not in stops]
@@ -360,7 +385,7 @@ class OutscoredRace(Test):
                 text=self._beaten_on,
                 reading=cr["reading"],
                 arm=key,
-                queries_scored=cr["queries_scored"],
+                cells=cr["cells"],
                 alpha=self._alpha,
                 survivors=self._survivors,
                 raced_against=cr["raced_against"],
@@ -378,31 +403,19 @@ class OutscoredRace(Test):
 # --- stage_gate: GEPA's minibatch gate (arXiv 2507.19457, Alg. 1 lines 13-14), a cascade of stage texts ---
 
 
-class StageRead(Replayed, kind="stage_gate"):
-    """One stage of the gate read on an arm's first *queries_scored* cells, against the arm it names *over* where its
-    text reads a reference."""
+class StageRead(RaceRead, kind="stage_gate"):
+    """One stage of the gate read on the cells an arm had walked, against the arm it names *over* where its text reads
+    a reference."""
 
-    arm: ArmKey
     # 1-based: the blocks the arm had walked.
     stage: int
-    text: str
     over: ArmKey | None
-    queries_scored: int
     reading: PartReading
 
-    def replay(self, ctx: ReplayContext) -> bool:
-        """The same prefix of the arm's rows, and the reference's rows, off the round, both regraded; an arm or a
-        reference the round does not hold, and a text that no longer reads, read absent."""
-        rows = ctx.round_data.rows
-        arm = rows(self.arm)
-        try:
-            text = compile_expression(self.text, source=f"stage {self.stage}")
-            held = {} if self.over is None else {name: rows(self.over) for name in text.aggregates}
-            if not arm or any(not sheet for sheet in held.values()):
-                return False
-            return stage_passed(text.read(CellSheet(arm.evaluator, arm.cells[: self.queries_scored]), **held))
-        except ScoringFormulaError:
-            return False
+    def decided(self, held: Mapping[ArmKey, CellSheet], _ctx: ReplayContext) -> bool:
+        text = compile_expression(self.text, source=f"stage {self.stage}")
+        references = {} if self.over is None else dict.fromkeys(text.aggregates, held[self.over])
+        return stage_passed(text.read(held[self.arm], **references))
 
 
 def stage_of(stages: Sequence[str], walked: int, block_size: int) -> tuple[int, str] | None:
@@ -453,14 +466,14 @@ class StageGate(Test):
             if (at := stage_of(self._stages, len(walk.taken), self.block_size)) is None:
                 continue
             stage, text = at
-            over = self._parts.references(text, cid)
+            references = dict(self._parts.references(text, cid).values())
             reading = self._parts.read(text, cid, walk.taken)
             read = StageRead(
                 arm=cid,
                 stage=stage,
                 text=text,
-                over=next(iter(over.values()), None),
-                queries_scored=len(walk.taken),
+                over=next(iter(references), None),
+                cells=cells_of({cid: walk.taken, **references}),
                 reading=reading,
             )
             if self._replay.decide(read, stage_passed(reading)):
@@ -663,13 +676,13 @@ class PoBBStop(StopSignal):
 
 @dataclass(frozen=True)
 class BoundStop(StopSignal):
-    """What a stop on `bound_on` read, its ``text`` at ``admission`` among ``racing`` arms: the cells the arm and the
-    adopted both scored, and those the arm won and lost over it."""
+    """What a stop on `bound_on` read, its ``text`` at ``admission``: the ``cells`` of every arm racing and the
+    adopted's, and those the arm won and lost over it."""
 
     text: str
     admission: float
     racing: int
-    cells: list[str]
+    cells: dict[ArmKey, list[str]]
     wins: int
     losses: int
 
@@ -678,11 +691,11 @@ def _on(sheet: CellSheet, cells: Container[str]) -> CellSheet:
     return replace(sheet, cells=tuple(cell for cell in sheet.scoreable if cell.key in cells))
 
 
-def _shared_flips(arm: CellSheet, adopted: CellSheet, cells: Sequence[str]) -> tuple[list[str], tuple[int, int]]:
-    """Those of *cells* both sides scored, and the count of them *arm*'s fitness won and lost over *adopted*'s."""
+def _flips(arm: CellSheet, adopted: CellSheet) -> tuple[int, int]:
+    """The cells *arm*'s fitness won and lost over *adopted*'s."""
     own, against = arm.column("fitness"), adopted.column("fitness")
-    shared = [cell for cell in cells if cell in own and cell in against]
-    return shared, discordant_counts([own[cell] for cell in shared], [against[cell] for cell in shared])
+    shared = own.keys() & against.keys()
+    return discordant_counts([own[cell] for cell in shared], [against[cell] for cell in shared])
 
 
 def _read(text: str, field: Mapping[ArmKey, CellSheet], adopted: CellSheet | None, **asked: Any) -> dict[ArmKey, float]:
@@ -822,11 +835,12 @@ class PoBBCheck:
         members = {key: _on(field[key], on) for key in racing}
         won = _read(self.bound_on, members, against, admission=self.admission)
         lost = _read(self.bound_on, members, against, admission=self.admission, turned=True)
+        looked = cells_of(members if against is None else {**members, self.parent: against})
         stops: dict[ArmKey, StopSignal] = {}
         for key in racing:
             if not (won.get(key) or lost.get(key)):
                 continue
-            shared, (wins, losses) = _shared_flips(members[key], against or NO_CELLS, cells)
+            wins, losses = _flips(members[key], against or NO_CELLS)
             context = {
                 "gate": _GATES["e_process"],
                 "wins": wins,
@@ -842,27 +856,24 @@ class PoBBCheck:
                 text=self.bound_on,
                 admission=self.admission,
                 racing=len(racing),
-                cells=shared,
+                cells=looked,
                 wins=wins,
                 losses=losses,
             )
         return stops
 
 
-class EliminationCut(Replayed, kind="elimination_cut"):
-    arm: ArmKey
+class EliminationCut(RaceRead, kind="elimination_cut"):
+    """`text` is what `p_best` and `leader` were read off, `paired_on` the text whose fit drew `paired_breakdown`: one
+    text, one fit. Its cells are those the field was fit on, the arm's last."""
+
     parent: ArmKey
     queries_scored: int
     p_best: float
     leader: ArmKey
     paired_breakdown: dict[ArmKey, float]
-    # The text `p_best` and `leader` were read off, and the one whose fit drew `paired_breakdown`: one text, one fit.
-    text: str
     paired_on: str
     epsilon: float
-    # Each side's cells the field was read on by `Sample.key`, the arm's and every rival's: the
-    # round banks every side, the adopted's walk among them, so a replay re-reads them all.
-    cells: dict[ArmKey, list[str]]
 
     @classmethod
     def of(cls, signal: PoBBStop, arm: ArmKey, parent: ArmKey) -> EliminationCut:
@@ -881,33 +892,19 @@ class EliminationCut(Replayed, kind="elimination_cut"):
             cells=signal.cells,
         )
 
-    def replay(self, ctx: ReplayContext) -> bool:
-        """No cut where a cell the live check read is no longer among its side's rescored rows."""
-        field: dict[ArmKey, CellSheet] = {}
-        for side, cells in self.cells.items():
-            raced = ctx.round_data.rows(side)
-            rows = raced.by_key()
-            if any(cell not in rows for cell in cells):
-                return False
-            field[side] = replace(raced, cells=tuple(rows[cell] for cell in cells))
-        try:
-            return _read(self.text, field, field.get(self.parent)).get(self.arm, 1.0) < self.epsilon
-        except ScoringFormulaError:
-            return False
+    def decided(self, held: Mapping[ArmKey, CellSheet], _ctx: ReplayContext) -> bool:
+        return _read(self.text, held, held.get(self.parent)).get(self.arm, 1.0) < self.epsilon
 
 
-class BoundStopped(Replayed, kind="race_bound_stop"):
-    """What a stop on `bound_on` read of *arm* over the adopted, on the cells both scored."""
+class BoundStopped(RaceRead, kind="race_bound_stop"):
+    """What a stop on `bound_on` read of *arm* over the adopted: its cells are every racing arm's beside the adopted's,
+    since a correction runs over the family the stop read."""
 
-    arm: ArmKey
     parent: ArmKey
     outcome: Literal["eliminated", "locked_in"]
-    text: str
     admission: float
-    racing: int
     wins: int
     losses: int
-    cells: list[str]
 
     @classmethod
     def of(cls, signal: BoundStop, arm: ArmKey, parent: ArmKey) -> BoundStopped:
@@ -918,24 +915,15 @@ class BoundStopped(Replayed, kind="race_bound_stop"):
             outcome=signal.outcome,
             text=signal.text,
             admission=signal.admission,
-            racing=signal.racing,
             wins=signal.wins,
             losses=signal.losses,
             cells=signal.cells,
         )
 
-    def replay(self, ctx: ReplayContext) -> bool:
-        """No stop where a cell the live check read is no longer among either side's rescored rows."""
-        arm, adopted = (_on(ctx.round_data.rows(side), self.cells) for side in (self.arm, self.parent))
-        if any(len(side) != len(self.cells) for side in (arm, adopted)):
-            return False
+    def decided(self, held: Mapping[ArmKey, CellSheet], _ctx: ReplayContext) -> bool:
+        racing = {side: rows for side, rows in held.items() if side != self.parent}
         turned = self.outcome == "eliminated"
-        try:
-            read = _read(
-                self.text, {self.arm: arm}, adopted, admission=self.admission, turned=turned, counted=self.racing
-            )
-        except ScoringFormulaError:
-            return False
+        read = _read(self.text, racing, held.get(self.parent), admission=self.admission, turned=turned)
         return bool(read.get(self.arm))
 
 
