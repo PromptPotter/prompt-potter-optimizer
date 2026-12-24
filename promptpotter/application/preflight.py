@@ -263,7 +263,7 @@ def _unpriced_refusal(res: Resolution) -> PayloadInvalidError | None:
     if res.cycle.config.optimization.budget.usd is None:
         return None
     if unpriced := [
-        f"{model} ({provider})"
+        f"{model} ({provider}{', on ' + ' or '.join(hosts) if hosts else ''})"
         for model, provider, hosts in res.routes
         if route_priced(res.root.home, model, provider, hosts=hosts) is False
     ]:
