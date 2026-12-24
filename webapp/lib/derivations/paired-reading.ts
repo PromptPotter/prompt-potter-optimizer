@@ -17,10 +17,3 @@ export function liftOf(reading: PairedReading | null): MeasuredLift | null {
   const pair = readPaired(reading);
   return pair.read ? pair.lift : null;
 }
-
-export type PairFacet = "rates" | "lift";
-
-export function pairText(lift: MeasuredLift, facet: PairFacet): string {
-  if (facet === "lift") return lift.estimate.point;
-  return `${lift.rate_a_text} → ${lift.rate_b_text}`;
-}
