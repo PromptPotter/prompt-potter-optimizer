@@ -3849,7 +3849,7 @@
         "description": "The measurement log of one scope, in served order: a client never re-sorts it.",
         "properties": {
           "always_hit": {
-            "description": "`samples` whose `hit_spread` is `always`.",
+            "description": "Samples asked for whose `hit_spread` is `always`.",
             "title": "Always Hit",
             "type": "integer"
           },
@@ -3893,7 +3893,7 @@
             "title": "Mean Fitness Text"
           },
           "measured_samples": {
-            "description": "`samples` holding a graded cell in scope.",
+            "description": "Samples asked for holding a graded cell in scope.",
             "title": "Measured Samples",
             "type": "integer"
           },
@@ -3902,7 +3902,7 @@
             "type": "string"
           },
           "never_hit": {
-            "description": "`samples` whose `hit_spread` is `never`.",
+            "description": "Samples asked for whose `hit_spread` is `never`.",
             "title": "Never Hit",
             "type": "integer"
           },
@@ -3921,7 +3921,7 @@
             "type": "integer"
           },
           "partly_hit": {
-            "description": "`samples` whose `hit_spread` is `partly`.",
+            "description": "Samples asked for whose `hit_spread` is `partly`.",
             "title": "Partly Hit",
             "type": "integer"
           },
@@ -3954,12 +3954,12 @@
             "type": "string"
           },
           "total_measurements": {
-            "description": "Graded cells across `samples`.",
+            "description": "Graded cells of all that was asked for, whatever samples the page holds, as every count and mean beside it.",
             "title": "Total Measurements",
             "type": "integer"
           },
           "ungraded_measurements": {
-            "description": "Filed cells across `samples` no criterion grades, so no row or level holds them: their campaign locked none yet, no campaign this account holds made them, or their campaign's ledger is unreadable (`unreadable_campaigns`). A dataset scope's alone; a cycle's are 0.",
+            "description": "Filed cells no criterion grades, so no row or level holds them: their campaign locked none yet, no campaign this account holds made them, or their campaign's ledger is unreadable (`unreadable_campaigns`). A dataset scope's alone; a cycle's are 0.",
             "title": "Ungraded Measurements",
             "type": "integer"
           },
@@ -3975,7 +3975,7 @@
             "description": "What every `fitness` here reads in: its `fitness` role part's. Null where no criterion grades a cell."
           },
           "unmeasured_samples": {
-            "description": "`samples` whose `hit_spread` is `unmeasured`.",
+            "description": "Samples asked for whose `hit_spread` is `unmeasured`.",
             "title": "Unmeasured Samples",
             "type": "integer"
           },
