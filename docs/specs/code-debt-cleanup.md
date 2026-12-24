@@ -506,9 +506,6 @@ every option and end on the right one) and stands by design: a rule for either w
   webapp's labels by ev4, 12-24): `panels.py` (`, composite {…} vs`) prints the role's word. Root: it prints the part
   `graded_parts` gives the role. It is text a model is sent, so it waits for a tested prompt. **Re-test:**
   `git grep -nE ", composite \{" -- promptpotter/application/optimizers/potter` is empty.
-- **The terminal's pass lines name a role, not its part** (ev4, 12-24): `ansi.py` prints "composite" and the reading's
-  headline. Root: the pass record carries the part it was graded by. **Re-test:** a pass graded by a part named `f1`
-  prints `f1`.
 - **A cell with no label and an empty reply stays ungraded** (rg1, 12-24): `domain/fitness_fold.py` cannot tell it from a
   cell its verifier grades. Root: a connector states which of its cells a verifier grades. **Re-test:** a judge over
   unlabelled rows grades an empty reply.
