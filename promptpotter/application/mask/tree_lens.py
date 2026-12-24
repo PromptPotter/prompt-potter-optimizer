@@ -70,7 +70,9 @@ def _composite(c: HierarchyCandidate) -> float | None:
 
 
 def _ranks(values: dict[str, float]) -> dict[str, int]:
-    return {address: i + 1 for i, (address, _) in enumerate(sorted(values.items(), key=lambda kv: (-kv[1], kv[0])))}
+    """Each value's place from the top; equal values share one, so a tie puts nobody under another."""
+    descending = sorted(values.values(), reverse=True)
+    return {address: descending.index(v) + 1 for address, v in values.items()}
 
 
 def _rank_moves(kids: list[HierarchyCandidate]) -> tuple[dict[str, RankMove | None], LensShift | None]:
@@ -80,7 +82,9 @@ def _rank_moves(kids: list[HierarchyCandidate]) -> tuple[dict[str, RankMove | No
     if not by_lens:
         return moves, None
     live = {k.address: k.label for k in kids if k.tag("superseded") is None}
-    top_composite, top_lens = (min(r, key=r.__getitem__, default=None) for r in (by_composite, by_lens))
+    top_composite = min(by_composite, key=by_composite.__getitem__, default=None)
+    # The top by its own composite keeps its place while the lens ranks nobody above it.
+    top_lens = min(by_lens, key=lambda a: (by_lens[a], a != top_composite))
     changed = None not in (top_composite, top_lens) and top_composite != top_lens
     tally = Counter(moves[a] for a in live)
     return moves, LensShift(
