@@ -100,7 +100,7 @@ class RoundView(StrictModel):
 
 
 def _closed(stores: Stores, at: CampaignCycle, round_num: int, *, moment: Moment | None) -> Round | None:
-    evaluator = resolved(stores, at.campaign.root_cycle).evaluator
+    evaluator = resolved(stores, at).evaluator
     return closed_round(stores, at.hop, round_num, evaluator, moment=moment)
 
 

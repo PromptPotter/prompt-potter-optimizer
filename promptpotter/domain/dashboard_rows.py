@@ -437,6 +437,9 @@ class ServedRound(FrozenModel):
         "it, and off the dashboard."
     )
     rows_ran: RowsRan | None = Field(description="How its last measure's rows ran; null where it recorded none.")
+    regraded: str | None = Field(
+        description="Where a fork's own evaluator parts the series at this round, in words; null where none does."
+    )
 
     def served(self, verify: Mapping[ArmKey, VerifyReading], spent: SpendRollup | None) -> ServedRound:
         """Each candidate with its arm's verify reading and its own calls' bill, the round with the rest of

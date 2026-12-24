@@ -4294,7 +4294,8 @@ export const SERVED: ServedValues = {
       "rate_priced_usd": 0.0,
       "reading": "$0.00"
      },
-     "rows_ran": "random"
+     "rows_ran": "random",
+     "regraded": null
     }
    ],
    "composite_formula": "clamp(length * (0.2 + 0.8 * fitness))",
@@ -5857,7 +5858,8 @@ export const SERVED: ServedValues = {
     "rate_priced_usd": 0.0,
     "reading": "$0.00"
    },
-   "rows_ran": "random"
+   "rows_ran": "random",
+   "regraded": null
   },
   VerificationMark: {
    "kind": "bench",

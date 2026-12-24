@@ -63,12 +63,28 @@ const DegradedRounds = memo(function DegradedRounds({ dash }: { dash: ServedDash
   );
 });
 
+// Where a fork's own evaluator parts the bars' one series, as its round says.
+const RegradedRounds = memo(function RegradedRounds({ dash }: { dash: ServedDashboard }) {
+  const parted = dash.rounds.filter((r) => r.regraded !== null);
+  if (parted.length === 0) return null;
+  return (
+    <ul className="rounds-degraded box-full" aria-label="Rounds graded under another evaluator">
+      {parted.map(({ round, regraded }) => (
+        <li key={round}>
+          <Said tone="warn" label="Two evaluators in one series" detail={regraded} />
+        </li>
+      ))}
+    </ul>
+  );
+});
+
 // The run's health, which needs only its dashboard: it stands round the bars, and without them.
 function Health({ dash, children }: { dash: ServedDashboard | null; children: ReactNode }) {
   return (
     <>
       <TopStrip />
       {children}
+      {dash && <RegradedRounds dash={dash} />}
       {dash && <OriginStart dash={dash} />}
       {dash && <DegradedRounds dash={dash} />}
     </>

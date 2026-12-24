@@ -1827,6 +1827,9 @@ export interface ServedRound {
   remainder: BilledSpend | null;
   /** How its last measure's rows ran; null where it recorded none. */
   rows_ran: 'random' | 'informative' | 'cold' | null;
+  /** Where a fork's own evaluator parts the series at this round, in words; null
+   * where none does. */
+  regraded: string | null;
 }
 
 /** One candidate as `dashboard.json` serves it, the same shape live or closed. */
@@ -5816,7 +5819,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "1471bb1ba864e3b8";
+export const SERVED_CONTRACT = "cc12690325796b66";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

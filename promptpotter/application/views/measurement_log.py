@@ -278,9 +278,9 @@ def cycle_hard_samples(stores: Stores, hop: CycleHop, rounds: list[Round], confi
 
 class _Makers(NamedTuple):
     """A dataset scope's grading: it holds no criterion of its own, so each measurement reads under its maker's,
-    the campaign whose own walk bought it (`BOUGHT_ANSWERS`, its ledgers'; the archive names no filer)."""
+    the cycle whose own walk bought it (`BOUGHT_ANSWERS`, its ledger's; the archive names no filer)."""
 
-    # The one evaluator those campaigns grade under; ``None`` where none bought an answer.
+    # The one evaluator those cycles grade under; ``None`` where none bought an answer.
     evaluator: Evaluator | None
     # The answers a campaign under it bought: every other one reads ungraded, never under the definition's.
     graded: frozenset[str]
@@ -292,23 +292,20 @@ class _Makers(NamedTuple):
 
 def _campaign_made(
     stores: Stores, hops: Sequence[CycleHop], answers: Collection[str]
-) -> tuple[Evaluator, set[str], set[int]] | None:
-    """What one campaign made of *answers*: the evaluator its root grades under, the answers its cycles bought and
-    each buying cycle's own `elimination_n_min` (a fork's start may override its root's). ``None``: it bought none."""
+) -> tuple[dict[str, Evaluator], set[str], set[int]]:
+    """What one campaign made of *answers*: the answers its cycles bought, and each buying cycle's own evaluator, by
+    its id, and `elimination_n_min` (a fork's start may override its root's)."""
     campaigns = stores.campaigns
     buying = {hop: held for hop in hops if (held := campaigns.read(hop, BOUGHT_ANSWERS).intersection(answers))}
-    if not buying:
-        return None
-    evaluator = resolved(stores, campaigns.campaign(hops[0].campaign_id).root_cycle).evaluator
-    thresholds = {
-        cycle_config(stores, campaigns.campaign_cycle(hop)).config.optimization.elimination_n_min for hop in buying
-    }
-    return evaluator, set().union(*buying.values()), thresholds
+    cycles = [campaigns.campaign_cycle(hop) for hop in buying]
+    evaluators = {(evaluator := resolved(stores, at).evaluator).id: evaluator for at in cycles}
+    thresholds = {cycle_config(stores, at).config.optimization.elimination_n_min for at in cycles}
+    return evaluators, set().union(*buying.values()), thresholds
 
 
 def _dataset_makers(stores: Stores, name: str, answers: Collection[str]) -> _Makers:
-    """Campaigns graded under different evaluators refuse: no rule picks one, and a campaign scope reads each. One
-    whose records are unreadable refuses nothing: it is named, and what it bought stays ungraded."""
+    """Cycles graded under different evaluators refuse, one campaign's among them: no rule picks one, and a campaign
+    scope reads each. A campaign whose records are unreadable refuses nothing: it is named, and what it bought stays ungraded."""
     evaluators: dict[str, Evaluator] = {}
     under: dict[str, list[str]] = {}
     graded: set[str] = set()
@@ -316,15 +313,13 @@ def _dataset_makers(stores: Stores, name: str, answers: Collection[str]) -> _Mak
     unreadable: dict[str, str] = {}
     for campaign_id, hops in groupby(stores.campaigns.cycle_hops(), key=lambda hop: hop.campaign_id):
         try:
-            made = _campaign_made(stores, list(hops), answers)
+            made, bought, n_mins = _campaign_made(stores, list(hops), answers)
         except FileUnreadableError as exc:
             unreadable[campaign_id] = exc.code
             continue
-        if made is None:
-            continue
-        evaluator, bought, n_mins = made
-        evaluators[evaluator.id] = evaluator
-        under.setdefault(evaluator.id, []).append(campaign_id)
+        evaluators |= made
+        for evaluator_id in made:
+            under.setdefault(evaluator_id, []).append(campaign_id)
         graded |= bought
         thresholds |= n_mins
     if len(under) > 1:
@@ -403,7 +398,7 @@ def _leaderboard_page(
     cells: CellsScope, *, limit: int, max_unmeasured: int | None, order: HardSampleOrder | None
 ) -> _LeaderboardPage:
     """*Measured* is a GRADED cell in this scope, never a δ entry, which forks inherit. A cycle reads off its
-    records, graded as its root is; a dataset, which no campaign scopes, under its measurements' makers."""
+    records, graded under its own evaluator, a fork's never its root's; a dataset, which no campaign scopes, under its measurements' makers."""
     art_store, hop = cells.art_store, cells.hop
     evaluator: Evaluator | None
     walked: dict[int, set[tuple[str, str]]] = {}
@@ -424,7 +419,7 @@ def _leaderboard_page(
         order = order or "difficulty"
     else:
         at = art_store.campaigns.campaign_cycle(hop)
-        evaluator = resolved(art_store, at.campaign.root_cycle).evaluator
+        evaluator = resolved(art_store, at).evaluator
         config = cycle_config(art_store, at).config
         drawn = drawn_partition(art_store.campaigns, hop)
         rounds = closed_rounds(art_store, hop, evaluator, moment=None)

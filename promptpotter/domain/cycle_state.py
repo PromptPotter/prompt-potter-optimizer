@@ -497,6 +497,8 @@ class CycleState:
         self._dashboard = DashboardFold()
         # Each round's held-out reading, the chain's, kept until its round is entered again.
         self._benched: dict[int, BenchReading] = {}
+        # Each cut from which the chain grades under other evaluator parts, those it lays there.
+        self._regraded: dict[int, dict[str, str]] = {}
         # The round last entered (a fork's cut, a re-entry's round), the one cursor every part reads.
         self.live: int | None = None
         # Each round's labels the chain's rewound entries displaced (a fork's cut, a `--from` re-entry): a round run
@@ -648,6 +650,7 @@ class CycleState:
             # and a parent's act in the cut's round or past it lands in a round the fork re-runs.
             if (cut := record.cut_round) is not None:
                 self._enter(cut, rewound=True, at=record.timestamp)
+                self._regrade(cut, {} if record.start is None else record.start.config_overrides.evaluator)
                 if self.intervened_at is not None and self.intervened_at >= cut:
                     self.intervened_at = None
             if record.babysat:
@@ -730,6 +733,15 @@ class CycleState:
         self.live = rnd
         self._reread = 0
 
+    def _regrade(self, cut: int, own: Mapping[str, str]) -> None:
+        """A fork grades under its parent's parts with its *own* over them: from its cut, each the rounds it keeps
+        did not close under."""
+        kept = _before(self._regraded, cut)
+        under = {name: text for _, laid in sorted(kept.items()) for name, text in laid.items()}
+        past = {name: text for _, laid in sorted(self._regraded.items()) for name, text in laid.items()}
+        moved = {name: text for name, text in (past | dict(own)).items() if under.get(name) != text}
+        self._regraded = kept | ({cut: moved} if moved else {})
+
     def _intervene(self) -> None:
         """A human act stands at the live round, a babysat mint's at its cut."""
         self.intervened_at = _earliest(self.intervened_at, self.live or 0)
@@ -795,6 +807,7 @@ class CycleState:
             error=self.facts.error,
             nodes={node: list(calls) for node, calls in self._calls.get(live, {}).items()},
             bench=self._benched,
+            regraded=self._regraded,
         )
 
     def lines_past(self, line: int) -> tuple[ActivityAt, list[tuple[int, str]]]:
