@@ -851,9 +851,10 @@ ERROR_CATEGORY_INFO: dict[ErrorCategory, ErrorCategoryInfo] = {
     ErrorCategory.PRICE_LIST_UNREACHABLE: ErrorCategoryInfo(False, StopReason.PRICE_LIST_UNREACHABLE, None),
     ErrorCategory.NO_RATE: ErrorCategoryInfo(False, StopReason.NO_RATE, None),
     ErrorCategory.PIPELINE: ErrorCategoryInfo(True, None, None),
+    ErrorCategory.REPLY_UNPARSED: ErrorCategoryInfo(True, None, None),
     ErrorCategory.HALTED: ErrorCategoryInfo(True, None, None),
     ErrorCategory.UNSCOREABLE: ErrorCategoryInfo(False, None, None),
-    ErrorCategory.UNKNOWN: ErrorCategoryInfo(True, None, None),
+    ErrorCategory.UNKNOWN: ErrorCategoryInfo(False, None, None),
 }
 assert set(ERROR_CATEGORY_INFO) == set(ErrorCategory), "every ErrorCategory must take a side"
 #: The hole stops a re-measure may heal.

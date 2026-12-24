@@ -43,7 +43,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.",
-  "key": "54dac3c84a48c3c9",
+  "key": "bfdf07307cf89b82",
   "kinds": {
     "account block pack": "ab5f7020d670562a",
     "account opening lock": "7389225e5e11d2f3",
@@ -51,7 +51,7 @@
     "api keys": "66503f434a79c969",
     "api tokens": "745bf673e6b884bc",
     "app visits": "9204737fb679cce2",
-    "archive cells": "c50b0114ee422099",
+    "archive cells": "80873870b840ab67",
     "archive cold": "957e21ca8a362f5d",
     "archive config": "45d888e52cef45a1",
     "archive index": "9195b26e3a75169c",
