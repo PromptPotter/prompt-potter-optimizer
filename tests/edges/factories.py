@@ -1,10 +1,9 @@
-"""The edge tier's builders: what several edge files build through a door (a spend book, an opened round, an L4
-panel, a held cycle), beside `factories.py`, which keeps the values both tiers build."""
+"""The edge tier's builders: what several edge files build through a door (a spend book, an opened round,
+a held cycle), beside `factories.py`, which keeps the values both tiers build."""
 
 import asyncio
 import functools
 import selectors
-import shutil
 import time
 import uuid
 from collections.abc import AsyncIterator, Callable, Coroutine, Sequence
@@ -17,14 +16,13 @@ from typing import Any
 
 import pytest
 from factories import LAUNCHED_DATASET, fact_root, fake_connector, installed_family, priced
-from offline_run import stand_in_fetch, text_templates
-from offline_world import Asked, Router
+from offline_run import stand_in_fetch
+from offline_world import Router
 
 from promptpotter.application.bench.cycle import RoundContext
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.commands.launching import job_act, mint_campaign
-from promptpotter.application.datasets.authored import RunnableDefinition, dataset_campaign_block, runnable_definition
-from promptpotter.application.datasets.startability import offered_dataset
+from promptpotter.application.datasets.authored import dataset_campaign_block, runnable_definition
 from promptpotter.application.embedded_run import enter
 from promptpotter.application.initialization.mint import run_spec
 from promptpotter.application.initialization.open_cycle import close_init, enter_cycle, open_launch
@@ -36,7 +34,6 @@ from promptpotter.application.runner.loop import enter_round
 from promptpotter.application.runner.round import round_context, run_init
 from promptpotter.application.scoring.formula.matchers import FUNCTIONS
 from promptpotter.application.session import Launch, Session
-from promptpotter.config.paths import install_datasets_root, research_datasets_root
 from promptpotter.connectors.protocol import Connector
 from promptpotter.connectors.termnorm import CONNECTOR as TERMNORM
 from promptpotter.domain.bank import Sample, sample_key
@@ -47,7 +44,6 @@ from promptpotter.domain.command_payloads import MintCampaignPayload
 from promptpotter.domain.connector import PROBE_WORKLOAD
 from promptpotter.domain.cycle_paths import PROJECTS_DIR, CycleDir, CycleHop, WorkspaceDir
 from promptpotter.domain.job import CampaignLaunch, LaunchMove, PaidCall
-from promptpotter.domain.l4.cells import InnerCells
 from promptpotter.domain.money_admit import job_hold
 from promptpotter.domain.paired_reading import ArmKey, MeasuredPass, PassArm
 from promptpotter.domain.records.money import Bill, ChargeLine, Hold, SentPart, TokenUsageRecord
@@ -60,7 +56,7 @@ from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import SpendBook
 from promptpotter.infrastructure.llm.wallet import account_stores
 from promptpotter.infrastructure.run_scope import scoped
-from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE, FAMILY_FILE, resolve_dataset
+from promptpotter.infrastructure.store.dataset_access import FAMILY_FILE, resolve_dataset
 from promptpotter.infrastructure.store.io import append_jsonl, make_workspace, read_yaml, write_yaml
 from promptpotter.infrastructure.store.layout import inner_tree_dir, tenant_workspace
 from promptpotter.infrastructure.store.stores import Stores, build_stores
@@ -266,53 +262,6 @@ def launched_bank(stores: Stores, world: Router, bank: Sequence[Sample]) -> None
     stand_in_fetch(stores, list(bank))
 
 
-L4_PANEL = "promptpotter-self/mixed"
-
-
-# Each seat's inner optimizer, narrowed to the fewest cells its run init and two rounds walk.
-_SEAT_NODES: dict[str, dict[str, Any]] = {
-    "potter": {
-        "adaptive_queue": {"config": {"sp_budget_round": 2}},
-        "l1_generate": {"config": {"n_variants": 1, "k_max": 0}},
-    },
-    "capo": {
-        "blocks": {"config": {"block_size": 2, "max_blocks": 2}},
-        "survival": {"config": {"size": 2}},
-        "capo_init": {"config": {"size": 2, "k_max": 0}},
-    },
-}
-
-
-def l4_panel(stores: Stores, world: Router, scratch: Path) -> None:
-    """`L4_PANEL` installed in *stores*: `promptpotter-self/smoke`'s outer over one potter and one
-    CAPO seat, each on a copy of `LAUNCHED_DATASET`'s family selecting its optimizer, the offline
-    *world* answering both optimizers' calls (`offline_world.py::ByCallIdentity`)."""
-    root = stores.root.install_datasets_root
-    family, leaf = LAUNCHED_DATASET.split("/")
-    seats = {name: f"{family}-{name}/{leaf}" for name in _SEAT_NODES}
-    templates: dict[str, Asked] = {}
-    for name, nodes in _SEAT_NODES.items():
-        seat_family = root / seats[name].split("/")[0]
-        shutil.copytree(install_datasets_root() / family, seat_family, dirs_exist_ok=True)
-        held = read_yaml(seat_family / FAMILY_FILE)
-        held["campaign"]["optimization"] = {"optimizer": name, "nodes": nodes}
-        write_yaml(seat_family / FAMILY_FILE, held)
-        block = dataset_campaign_block(runnable_definition(resolve_dataset(stores.dataset_roots, seats[name])))
-        templates |= text_templates(CampaignConfig.model_validate(block))
-    tier = research_datasets_root()
-    assert tier is not None, "a checkout holds the research tier"
-    research, outer = tier / "promptpotter-self", root / "promptpotter-self"
-    (outer / "mixed").mkdir(parents=True, exist_ok=True)
-    shutil.copy(research / "task.md", outer / "task.md")
-    # The panel's `inner_nodes` lay potter's over the potter seat alone: no copy narrows it.
-    for layer in (FAMILY_FILE, f"smoke/{DEFINITION_FILE}"):
-        held = read_yaml(research / layer)
-        if layer != FAMILY_FILE:
-            held["panel"]["tasks"] = [{"id": name, "inner_dataset": dataset} for name, dataset in seats.items()]
-        write_yaml(outer / layer.replace("smoke/", "mixed/"), held)
-    world.answering(scratch, templates)
-
-
 def declaration_of(session: Launch, config: CampaignConfig, purpose: Purpose) -> RunDeclaration:
     """*config* declared under *purpose*, as a mint numbers an arm."""
     return RunDeclaration(spec=run_spec(session, config, purpose), purpose=purpose)
@@ -328,16 +277,15 @@ async def opened_round(
     optimization: dict[str, Any] | None = None,
     split: dict[str, int] | None = None,
     layer: dict[str, Any] | None = None,
-    dataset: str = LAUNCHED_DATASET,
 ) -> AsyncIterator[RoundContext]:
-    """Round *round_num* of a cycle run init opened on *dataset*, as every door opens one: the
+    """Round *round_num* of a cycle run init opened on `LAUNCHED_DATASET`, as every door opens one: the
     offline *world* answers *bank*'s origin walk and an empty price list, admission holds the
-    budget, the mint declares the campaign, unframed, *layer* laid over it. An L4 *dataset*'s
-    cells are inner campaigns on `LAUNCHED_DATASET`'s *bank*. Held open inside the launch's scope,
-    so the block walks the round on the run's own ledger, book and client; a sync journey runs it
-    on `jumping_clock`. Its origin gate is off: a fact's bank may answer none of its cells right."""
+    budget, the mint declares the campaign, unframed, *layer* laid over it. Held open inside the
+    launch's scope, so the block walks the round on the run's own ledger, book and client; a sync
+    journey runs it on `jumping_clock`. Its origin gate is off: a fact's bank may answer none of its
+    cells right."""
     launched_bank(stores, world, bank)
-    raw = dict(dataset_campaign_block(runnable_definition(resolve_dataset(stores.dataset_roots, dataset))))
+    raw = dict(dataset_campaign_block(runnable_definition(resolve_dataset(stores.dataset_roots, LAUNCHED_DATASET))))
     held = raw["optimization"]
     if "optimizer" in (optimization or {}):
         # The template's node overlay is written for the optimizer it selects, and only that one.
@@ -348,7 +296,7 @@ async def opened_round(
         "task_framing": "off",
     } | (layer or {})
     call = CommandCall(
-        MintCampaignPayload.model_validate({"dataset_name": dataset, "campaign_config": raw}),
+        MintCampaignPayload.model_validate({"dataset_name": LAUNCHED_DATASET, "campaign_config": raw}),
         door=Door.HOST,
         here=True,
         slot="host",
@@ -406,11 +354,6 @@ def minted_inner_tree(stores: Stores, owner_campaign_id: str, owner_cycle_id: st
     make_workspace(inner.base_dir)
     inner.campaigns.mint_cycle(CycleHop(campaign_id="innerds__20260101-000000", cycle_id="inner-cycle-0"))
     return inner
-
-
-def seat_definitions(stores: Stores, seats: InnerCells) -> dict[str, RunnableDefinition]:
-    """Each seat dataset's definition, as the panel reads it with its cells."""
-    return {name: offered_dataset(stores, name) for name in seats.by_dataset}
 
 
 def revise_matcher(monkeypatch: pytest.MonkeyPatch, name: str, **declared: Any) -> None:
