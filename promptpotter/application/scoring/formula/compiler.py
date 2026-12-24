@@ -51,6 +51,7 @@ from promptpotter.domain.evaluator import (
 from promptpotter.domain.fitness_fold import ROW_HEALTH, cell_channels_of, cell_record, filed_record, rows_folded
 from promptpotter.domain.pipeline_schema import NodeRole, PipelineNode
 from promptpotter.domain.scoring import (
+    FOLD_OPS,
     PIPELINE_KEYS,
     SERIES_FOLDS,
     TURN_SCALAR_KEYS,
@@ -101,42 +102,11 @@ _RANKING_ROWS = frozenset(name for name, c in _STATED.items() if c.ranking is no
 
 # No Attribute (kills ``().__class__...``), dict, lambda, walrus, subscript, starred or f-string; one generator.
 _ALLOWED_AST_NODES: frozenset[type[ast.AST]] = frozenset(
-    {
-        ast.Expression,
-        ast.BinOp,
-        ast.UnaryOp,
-        ast.BoolOp,
-        ast.Compare,
-        ast.Name,
-        ast.Load,
-        ast.Constant,
-        ast.Call,
-        ast.IfExp,
-        ast.keyword,
-        ast.Add,
-        ast.Sub,
-        ast.Mult,
-        ast.Div,
-        ast.FloorDiv,
-        ast.Mod,
-        ast.Pow,
-        ast.UAdd,
-        ast.USub,
-        ast.Not,
-        ast.And,
-        ast.Or,
-        ast.Eq,
-        ast.NotEq,
-        ast.Lt,
-        ast.LtE,
-        ast.Gt,
-        ast.GtE,
-        ast.List,
-        ast.Dict,
-        ast.GeneratorExp,
-        ast.comprehension,
-        ast.Store,
-    }
+    {ast.Expression, ast.Name, ast.Load, ast.Store, ast.Constant, ast.List, ast.Dict}
+    | {ast.Call, ast.keyword, ast.IfExp, ast.GeneratorExp, ast.comprehension}
+    | {ast.BinOp, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.FloorDiv, ast.Mod, ast.Pow}
+    | {ast.UnaryOp, ast.UAdd, ast.USub, ast.Not, ast.BoolOp, ast.And, ast.Or}
+    | {ast.Compare, ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE}
 )
 
 
@@ -635,11 +605,14 @@ def compile_expression(text: str, *, source: str, sends: bool = False) -> Compil
         raise ScoringFormulaError(nests, details=said) from exc
 
 
-_OPERATORS: dict[type, Callable[..., Range]] = {
-    ast.Add: monotone(float.__add__),
-    ast.Sub: monotone(float.__sub__),
-    ast.Mult: monotone(float.__mul__),
-}
+def _compiled(texts: Mapping[str, str]) -> dict[str, CompiledExpression]:
+    """Each part of a campaign's map, which alone may ask a model."""
+    return {n: compile_expression(text, source=f"evaluator part {n!r}", sends=True) for n, text in texts.items()}
+
+
+_FOLD_OPS: dict[type, Literal["+", "-", "*", "/"]] = {ast.Add: "+", ast.Sub: "-", ast.Mult: "*", ast.Div: "/"}
+# A quotient is no corner's: its divisor may cross 0.
+_OPERATORS = {kind: monotone(FOLD_OPS[sign]) for kind, sign in _FOLD_OPS.items() if sign != "/"}
 _COMPARES: dict[type, Callable[[float, float], bool]] = {
     ast.Lt: operator.lt,
     ast.LtE: operator.le,
@@ -690,6 +663,36 @@ def _range(node: ast.expr, ranges: Mapping[str, Range]) -> Range:
     if isinstance(node, ast.Call) and node.args:
         return FUNCTIONS.get(ast.unparse(node.func)).answers(*(_range(a, ranges) for a in node.args))
     return Range()
+
+
+# The most values `_exact` reads at both ends, each doubling its reads.
+_ENDS_CAP = 12
+
+
+def _linear(
+    node: ast.expr, ranges: Mapping[str, Range]
+) -> tuple[dict[str, Range], Callable[[Mapping[str, float]], float]] | None:
+    """*node* as arithmetic linear in each value it reads: what each answers, by its text, and *node*'s number at one
+    number of each; ``None`` where a value multiplies itself or divides."""
+    if isinstance(node, ast.Constant) and isinstance(number := node.value, int | float):
+        return {}, lambda _: float(number)
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+        node = ast.BinOp(ast.Constant(0.0), ast.Sub(), node.operand)
+    if not isinstance(node, ast.BinOp) or (sign := _FOLD_OPS.get(type(node.op))) is None:
+        return {(text := ast.unparse(node)): _range(node, ranges)}, lambda at: at[text]
+    if (left := _linear(node.left, ranges)) is None or (right := _linear(node.right, ranges)) is None:
+        return None
+    if (left[0].keys() & right[0].keys()) if sign == "*" else sign == "/" and (right[0] or not right[1]({})):
+        return None
+    return left[0] | right[0], lambda at: FOLD_OPS[sign](left[1](at), right[1](at))
+
+
+def _exact(node: ast.expr, ranges: Mapping[str, Range]) -> Range:
+    """`_range`, a value that stands twice read as one: *node* at the ends of each value it is linear in."""
+    values, number = _linear(node, ranges) or ({}, None)
+    if number is None or len(values) > _ENDS_CAP or not all(math.isfinite(v.hi - v.lo) for v in values.values()):
+        return _range(node, ranges)
+    return monotone(lambda *at: number(dict(zip(values, at, strict=True))))(*values.values())
 
 
 def campaign_bindings(
@@ -872,7 +875,7 @@ def _reads_right(part: str, parts: Mapping[str, CompiledExpression], ranges: Map
             self.generic_visit(node)
             return node
 
-    if not _range(body, ranges).binary:
+    if not ranges[part].binary:
         return False
     for value in (1.0, 0.0):
         read = _range(_As(value).visit(ast.parse(ast.unparse(body), mode="eval").body), ranges)
@@ -897,13 +900,25 @@ def _shown(value: float) -> str:
 
 
 def _ranges(
-    order: Iterable[str], parts: Mapping[str, CompiledExpression], bindings: Mapping[str, CellBinding]
+    order: Iterable[str],
+    parts: Mapping[str, CompiledExpression],
+    bindings: Mapping[str, CellBinding],
+    graded_parts: GradedParts,
 ) -> dict[str, Range]:
-    """What each binding, then each part of *order*, answers (B3)."""
+    """What each binding, then each part of *order*, answers (B3): its bound, and for a role's part whose bound
+    `_refuse_roles` would refuse, the range it takes (`_exact`), so no top a `hit` already reads moves."""
     out = {b: Range(unit=r.unit) if r.value_set is None else Range.of(r.value_set) for b, r in bindings.items()}
+    exact = dict(out)
     for name in order:
-        out[name] = _range(parts[name].tree.body, out)
+        held, exact[name] = _range(parts[name].tree.body, out), _exact(parts[name].tree.body, exact)
+        fits = _in_unit(held) if name == graded_parts.fitness else math.isfinite(held.hi - held.lo)
+        out[name] = held if fits or name not in graded_parts.model_dump().values() else exact[name]
     return out
+
+
+def _in_unit(held: Range) -> bool:
+    """Rounded: a float sum of weights that make 1 leaves a residue past it."""
+    return round(held.lo, 9) >= 0 and round(held.hi, 9) <= 1
 
 
 def _filed_ranges(facts: EvaluatorFacts) -> dict[str, Range]:
@@ -925,20 +940,17 @@ def _with_own_parts(
 ) -> dict[str, CompiledExpression]:
     """Each part of the map, and those it leaves unwritten (`own_parts`): `objective` reads the `fitness` role's part,
     and `hit` reads it at its derived top, so a moved role leaves no text behind."""
-    parts = {
-        name: compile_expression(text, source=f"evaluator part {name!r}", sends=True) for name, text in texts.items()
-    }
+    parts = _compiled(texts)
     fitness = graded_parts.fitness
     if fitness not in parts:
         return parts
     unwritten = own_parts(graded_parts) - parts.keys()
     own = {"objective": fitness} if "objective" in unwritten else {}
     if "hit" in unwritten:
-        top = _ranges(_closure(fitness, parts), parts, bindings)[fitness].hi
+        top = _ranges(_closure(fitness, parts), parts, bindings, graded_parts)[fitness].hi
         own["hit"] = f"{fitness} >= {_shown(top)}" if math.isfinite(top) else fitness
     # Beside the part they read, before the parts no role names.
-    held = {name: compile_expression(text, source=f"evaluator part {name!r}") for name, text in own.items()}
-    return {fitness: parts[fitness], **held} | parts
+    return {fitness: parts[fitness], **_compiled(own)} | parts
 
 
 def compile_evaluator(
@@ -965,7 +977,7 @@ def compile_evaluator(
     texts_held = frozenset(name for name, part in parts.items() if part.is_text)
     _refuse_texts(parts, texts_held, knob)
     order = _order(parts)
-    ranges = _ranges(order, parts, bindings)
+    ranges = _ranges(order, parts, bindings, graded_parts)
     folds: dict[str, RowsFold] = {}
     for name in order:
         if _rows_scoped(parts[name], parts, bindings, folds):
@@ -1061,9 +1073,6 @@ def _ranking_row(parts: Mapping[str, CompiledExpression]) -> str | None:
     return held[0] if held else None
 
 
-_FOLD_OPS: dict[type, Literal["+", "-", "*", "/"]] = {ast.Add: "+", ast.Sub: "-", ast.Mult: "*", ast.Div: "/"}
-
-
 def _rows_fold(name: str, node: ast.expr, folds: Mapping[str, RowsFold]) -> RowsFold:
     """What *node* of the rows-scope part *name* folds (B20): arithmetic over numbers, series rows of one name each cell
     holds, and the rows-scope parts it reads (*folds*); any other shape is refused."""
@@ -1153,10 +1162,7 @@ def proven_text(
     where it does not compile, names what no cell of the campaign files, or does not fit its knob's *marker*."""
     compiled = compile_expression(text, source=subject)
     refuse_reply_read(compiled, evaluator)
-    parts = {
-        name: compile_expression(t, source=f"evaluator part {name!r}", sends=True)
-        for name, t in evaluator.texts.items()
-    }
+    parts = _compiled(evaluator.texts)
     if texts := sorted(name for name in compiled.names if name in parts and parts[name].is_text):
         _refused(f"the {subject} names the text part(s) {texts}, which grade no cell: a rubric is read inside a part")
     if marker.bare:
@@ -1251,11 +1257,13 @@ def _refuse_roles(
             _refused(f"the {word} role's part {name!r} is not one number per cell")
         if not math.isfinite(held.lo) or not math.isfinite(held.hi):
             end = "top" if math.isfinite(held.lo) else "bottom"
-            _refused(f"the {word} role's part {name!r} has no derived {end}: write `clamp(...)` around its text")
-        # Rounded: a float sum of weights that make 1 leaves a residue past it.
-        if word == "fitness" and (round(held.lo, 9) < 0 or round(held.hi, 9) > 1):
+            fix = "write `clamp(...)` around its text, rescaled first where it leaves 0 to 1"
+            _refused(f"the {word} role's part {name!r} has no derived {end}: {fix}")
+        if word == "fitness" and not _in_unit(held):
             runs = f"runs from {_shown(held.lo)} to {_shown(held.hi)}, and a fitness is 0 to 1"
-            _refused(f"the fitness role's part {name!r} {runs}: write `clamp(...)` around its text, or rescale it")
+            fix = f"`clamp((text - {_shown(held.lo)}) / {_shown(round(held.hi - held.lo, 9))})`"
+            bare = "or a bare `clamp(text)` only where a penalty or a bonus leaves 0 to 1"
+            _refused(f"the fitness role's part {name!r} {runs}: write {fix} for its text, {bare}")
         if word != "hit" and held.settled is not None:
             _refused(f"the {word} role's part {name!r} reads {_shown(held.lo)} on every cell")
     if not ranges[graded_parts.hit].binary:
@@ -1330,8 +1338,7 @@ def grader_calls(texts: Mapping[str, str]) -> tuple[GraderCall, ...]:
     """Each grader's call, by its part, off the map's texts alone (J18): asked before any pipeline resolves (a mint's
     ask, its routes, admission and the free tier), its constants stated (J7)."""
     out: list[GraderCall] = []
-    for name, text in texts.items():
-        part = compile_expression(text, source=f"evaluator part {name!r}", sends=True)
+    for name, part in _compiled(texts).items():
         if part.sends:
             call = _model_call(part)
             stated = {kw.arg: ast.literal_eval(kw.value) for kw in call.keywords if kw.arg is not None}
@@ -1461,20 +1468,12 @@ def _row_binder(
     return bind_rows
 
 
-def _fitness_closure(config: CampaignConfig) -> list[CompiledExpression]:
-    """The `fitness` role's part and every part it reads, asked before the chain a full compile reads is known."""
-    parts = {
-        name: compile_expression(text, source=f"evaluator part {name!r}", sends=True)
-        for name, text in config.evaluator.items()
-    }
-    name = config.graded_parts.fitness
-    return [parts[p] for p in _closure(name, parts)] if name in parts else []
-
-
 def fitness_rows(config: CampaignConfig) -> tuple[str, ...]:
-    """The contract rows the `fitness` role's part and its closure apply (`_target_rows`): what a cell must be
-    for the campaign's grade to read it."""
-    return tuple(sorted(frozenset().union(*(_target_rows(part.tree) for part in _fitness_closure(config)))))
+    """The contract rows the `fitness` role's part and every part it reads apply (`_target_rows`): what a cell must be
+    for the campaign's grade to read it, asked before the chain a full compile reads is known."""
+    parts, name = _compiled(config.evaluator), config.graded_parts.fitness
+    closure = _closure(name, parts) if name in parts else []
+    return tuple(sorted(frozenset().union(*(_target_rows(parts[p].tree) for p in closure))))
 
 
 def _unbound(texts: Mapping[str, str], graded_parts: GradedParts, bindings: Iterable[CellBinding] = ()) -> Evaluator:
