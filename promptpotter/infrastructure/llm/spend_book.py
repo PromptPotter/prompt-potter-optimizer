@@ -117,7 +117,8 @@ class SendOutcome(NamedTuple):
     may_have_billed: bool
     reported: ReportedSpend | None = None
     failure: ErrorCategory | None = None
-    # Never a timeout: the provider may still be generating, and a resend is a second bill.
+    # Never a timeout: the provider may still be generating, and a resend is a second bill. A grader's ask alone is
+    # asked once more after one (`scoring/replies.py::answered`): its call is small, and a resume buys it again.
     resendable: bool = False
     detail: str = ""
     headers: object | None = None

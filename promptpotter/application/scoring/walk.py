@@ -13,7 +13,7 @@ from promptpotter.application.datasets.loaders import archive_entry
 from promptpotter.application.run_phase_control import Flight, run_control
 from promptpotter.application.run_stop import is_budget_stop
 from promptpotter.application.scoring.race_protocol import Trigger, WalkView
-from promptpotter.application.scoring.replies import FailedAsk, ask
+from promptpotter.application.scoring.replies import ask
 from promptpotter.application.scoring.sample_measurement import NodeFigures, emit_replayed_step_tokens, measure_sample
 from promptpotter.application.session import Session
 from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
@@ -197,11 +197,7 @@ def _returned_row(cell: asyncio.Task[Acquired]) -> MeasuredCell | None:
 
 
 # A row's asks out (J15): what each provider failed with, by request, once they are back.
-type Asking = asyncio.Task[Mapping[str, FailedAsk]]
-
-
-def _words(failed: Mapping[str, FailedAsk] | None) -> dict[str, str]:
-    return {key: lost.words for key, lost in (failed or {}).items()}
+type Asking = asyncio.Task[Mapping[str, str]]
 
 
 def held_out(call: asyncio.Future[Any]) -> bool:
@@ -452,10 +448,10 @@ class Walk:
         """Row *sid*'s asks entered, its cell back, in its walk's own context: none where nothing of it sends."""
         row = _returned_row(self.finished[sid])
 
-        def owed(failed: Mapping[str, FailedAsk] | None) -> Sequence[GraderAsk]:
+        def owed(failed: Mapping[str, str] | None) -> Sequence[GraderAsk]:
             # A walk ended since it first asked reads no reply of the row: it asks nothing more.
             ended = failed is not None and sid not in self.asking
-            return () if row is None or ended else self.ctx.evaluator.asks(row, _words(failed))
+            return () if row is None or ended else self.ctx.evaluator.asks(row, failed or {})
 
         asking = self.asking[sid] = asyncio.create_task(
             ask(owed, entry), name=f"asking:{sid}", context=self._for_cell(sid)
@@ -483,13 +479,10 @@ class Walk:
 
         # Before the snapshot below, which names the cell by its answer's address.
         facts = ctx.file(acq.cell)
-        # A refused ask raises here, in its row's turn, its answer filed and ungraded; a failed one is unscored.
-        failed = {} if asking is None else asking.result()
-        taken = ctx.evaluator.grade(facts, _words(failed))
-        # Asked of every row, replays included: a replay carries the stop its measurement named, and a row whose
-        # fitness awaits a failed ask the one that ask names.
-        lost = failed.get(taken.grade.awaits.get(self._fitness, ""))
-        category, detail = (facts.error_category, facts.error or "") if lost is None else (lost.category, lost.words)
+        # A refused ask raises here, in its row's turn, its answer filed and ungraded; a lost one is unscored.
+        taken = ctx.evaluator.grade(facts, {} if asking is None else asking.result())
+        # Asked of every row, replays included: a replay carries the stop its measurement named.
+        category, detail = facts.error_category, facts.error or ""
         stop = ERROR_CATEGORY_INFO[category].refuses if category is not None else None
         if stop is not None and is_budget_stop(stop):
             # A refusal is never a row: the ceiling refused the cell, it measured nothing.
