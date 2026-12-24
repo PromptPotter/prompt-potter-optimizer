@@ -98,11 +98,10 @@ def send_run(stores: Stores, cycle_dir: Path, viewer: Viewer, *, whole: bool = T
 
 def fault_line(fault: Exception) -> str:
     """One line of *fault*, our own refusal as its sentence; an API client's own text holds its response's headers."""
-    if isinstance(fault, PotterError):
-        return " ".join(str(fault).split())
-    status = getattr(fault, "status_code", None)
-    said = f"HTTP {status}" if status is not None else " ".join(str(fault).split())[:300]
-    return f"{type(fault).__name__}: {said}"
+    if (status := getattr(fault, "status_code", None)) is not None:
+        return f"it answered HTTP {status}"
+    said = " ".join(str(fault).split())
+    return said if isinstance(fault, PotterError) else f"{type(fault).__name__}: {said[:300]}"
 
 
 class _SentTrace(Projection):
