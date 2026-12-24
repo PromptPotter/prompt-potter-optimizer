@@ -264,14 +264,9 @@ def workspace(identity: IdentityContext | None = None) -> Stores:
 LLM_ONLY: NodeChain = [("llm_only", NodeCall(model="X"))]
 
 
-def filed_under(
-    configs: NodeChain = LLM_ONLY, dataset_hash: str = "ds", *, prompt_fields_id: str = "pf"
-) -> ArchiveEntry:
+def filed_under(configs: NodeChain = LLM_ONLY, dataset_hash: str = "ds") -> ArchiveEntry:
     return ArchiveEntry(
-        prompt_fields_id=prompt_fields_id,
-        node_configs=configs,
-        pipeline_params=PipelineParams(),
-        dataset_hash=dataset_hash,
+        prompt_fields_id="pf", node_configs=configs, pipeline_params=PipelineParams(), dataset_hash=dataset_hash
     )
 
 
@@ -341,9 +336,9 @@ def priced(
     )
 
 
-def bill_of(hold_id: str, cost_usd: float | None = None, *, part: int = 0, tokens: int = 1, **price: Any) -> Bill:
-    """*hold_id*'s call's *part*, billed as `priced` prices it, on the host's key."""
-    return Bill(hold_id=hold_id, part=part, key_source="host", price=priced(cost_usd, **price), tokens=tokens)
+def bill_of(hold_id: str, cost_usd: float, *, part: int = 0) -> Bill:
+    """*hold_id*'s call's *part*, billed *cost_usd* on the host's key."""
+    return Bill(hold_id=hold_id, part=part, key_source="host", price=priced(cost_usd), tokens=1)
 
 
 def replayed_call(*, kind: TokenUsageKind = "optimizer", **fields: Any) -> TokenUsageRecord:
