@@ -59,8 +59,8 @@ from promptpotter.application.evidence.subjects import (
 from promptpotter.application.hierarchy_listing import (
     FoldedLogs,
     account_version,
-    campaign_short_label,
     producer_of,
+    root_name,
     spend_logs,
     store_logs,
 )
@@ -119,7 +119,7 @@ class RankedEdit(StrictModel):
 
     sp_hash: str
     campaign_id: str
-    # Its campaign subject's `label` (`hierarchy_listing.py::campaign_short_label`).
+    # Its campaign subject's `label` (`hierarchy_listing.py::root_name`).
     campaign_label: str
     label: str
     provenance: list[EffectProvenance]
@@ -412,7 +412,7 @@ def subject_evidence(
             else derived(
                 ("evidence_subject", at.campaign_dir, spec.key),
                 of=[at.root_ledger],
-                sig=_folded(at).version,
+                sig=(_folded(at).version, at.name),
                 compute=read,
                 awaits=lambda found: found is not None and found.awaits(),
                 replies=at.stores.evaluator_reuse.signature,
@@ -456,7 +456,7 @@ def subject_evidence(
     names = Counter(label for label, _ in {(r.label, campaign_at[r.key]) for r in rows if r.kind == "candidate"})
     for r in rows:
         if r.kind == "candidate" and names[r.label] > 1:
-            r.label = f"{campaign_short_label(answering[r.key].campaign)} · {r.label}"
+            r.label = f"{answering[r.key].name} · {r.label}"
     rows.sort(key=lambda r: (r.created_at, r.round, r.key))
     rows = stamp_comparable(rows)
     # Not behind `include_config`: that flag gates serving the map, and the factors need levels on every read.
@@ -538,13 +538,17 @@ class _Located(NamedTuple):
     def root_ledger(self) -> Path:
         return self.stores.campaigns.ledger(self.campaign.root_hop)
 
+    @property
+    def name(self) -> str:
+        return root_name(self.stores, self.campaign)
+
 
 # Each subject by its key, `None` for an address naming nothing.
 type Locations = Mapping[str, _Located | None]
 
 
 def _at(stores: Stores, spec: Subject) -> _Located | None:
-    """An address that names nothing answers `None`; a manifest that will not read refuses."""
+    """An address that names nothing answers `None`; a deleted campaign refuses, as a manifest that will not read."""
     try:
         leaf = inner_tree(stores, spec.inside)
         campaign_dir = next((d for d in leaf.campaigns.iter_campaign_dirs() if d.name == spec.campaign_id), None)
@@ -554,7 +558,9 @@ def _at(stores: Stores, spec: Subject) -> _Located | None:
         cycle_id = validate_path_component(spec.cycle_id or campaign.root_cycle_id)
     except BadRequestError, NotFoundError, ValueError:
         return None
-    return _Located(leaf, campaign, campaign_dir, campaign_cycles_dir(campaign_dir) / cycle_id)
+    return _Located(
+        leaf, leaf.campaigns.campaign(spec.campaign_id), campaign_dir, campaign_cycles_dir(campaign_dir) / cycle_id
+    )
 
 
 def _folded(at: _Located) -> FoldedLogs:
@@ -652,10 +658,9 @@ def _resolve_head(at: _Located, spec: Subject) -> _Head | None:
     masked = _masked(point, cycle.mask(spec.samples))
     origin = spec.kind == "campaign"
     # Two campaigns of one setup share a cycle id, so a branch head is named with its campaign.
-    named = campaign_short_label(at.campaign)
     return _Head(
         cycle_dir=cycle_dir,
-        label=named if origin else f"{named} · {spec.cycle_id}" if spec.kind == "cycle" else point.label,
+        label=at.name if origin else f"{at.name} · {spec.cycle_id}" if spec.kind == "cycle" else point.label,
         created_at=at.campaign.created_at if origin else "" if index is None else index.created_at,
         point=masked,
         authorship=masked.arm.state.individual.lineage.source,
