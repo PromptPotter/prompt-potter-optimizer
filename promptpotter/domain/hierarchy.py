@@ -293,34 +293,33 @@ class UnreadableEntry(FrozenModel):
 class LensFork(FrozenModel):
     """The round a fork carrying the lens is cut at: where record and re-reading part."""
 
-    round: int = Field(description="The first round re-elected or dimmed, else the next round.")
+    round: int = Field(description="The first round the re-reading decides otherwise, or dims, else the next round.")
     parts: bool = Field(description="The re-reading parts from the record at `round`.")
     lede: Said = Field(description="What applying the lens keeps and where it continues.")
     press: ForkCyclePayload | None = Field(
         description="The `fork-cycle` press laying the lens's evaluator part from `round` on the full bank, "
         "posted as served; null where no fork carries this read: the lens names no part (an `abort:` lens, a "
-        "bare sample mask), a sample mask chose the cut (the fork scores every sample), or the cycle is an inner "
-        "run's (`FORK_CYCLE.on_inner`)."
+        "bare sample mask), a sample mask chose the cut (the fork scores every sample), no round is kept, or the "
+        "cycle is an inner run's (`FORK_CYCLE.on_inner`)."
     )
 
     @classmethod
     def at(cls, round_: int, *, parts: bool, hop: CycleHop | None, lensed: tuple[str, str] | None) -> LensFork:
         """The cut at *round_*, its press laying the *lensed* evaluator part from it on root cycle *hop* (None: none
         is pressed).
-        A line's own cut is round 1 or later (round 0 has no parent to part from, and a line forked after an
-        ancestor's parting is served no fork), so the press's refusal of a kept round 0 is never met."""
+        A line parting at round 0 (its optimizer was edited since) keeps no round, so nothing is pressed."""
         kept = f"{round_} measured round" + ("" if round_ == 1 else "s")
-        way: LensForkWay = "parts" if parts else "held"
+        way: LensForkWay = "held" if not parts else "parts" if round_ else "none_kept"
         label, value, sub = (w.format(at=round_, last=round_ - 1, kept=kept) for w in LENS_FORK_WORDS[way])
         lede = Said(key=f"lens_fork_{way}", tone="quiet", label=label, value=value, sub=sub)
         press = None
-        if hop is not None and lensed:
+        if hop is not None and lensed and round_:
             start = CycleStart(config_overrides=lens_overrides(lensed))
             press = ForkCyclePayload(address=hop.address, round=round_, start=start, keep_rounds=True)
         return cls(round=round_, parts=parts, lede=lede, press=press)
 
 
-type LensForkWay = Literal["parts", "held"]
+type LensForkWay = Literal["parts", "held", "none_kept"]
 # Each way's lede as its `Said` reads it: the lead, the part it stresses, and the rest.
 LENS_FORK_WORDS: Worded[LensForkWay, tuple[str, str, str]] = Worded(
     {
@@ -334,8 +333,13 @@ LENS_FORK_WORDS: Worded[LensForkWay, tuple[str, str, str]] = Worded(
         "held": (
             "This criterion",
             "never parts from the record",
-            "— every election it re-decides lands on the winner that was crowned. Applying it keeps "
+            "— every decision it re-takes lands where the run took it. Applying it keeps "
             "all {kept} and changes only what happens from round {at}.",
+        ),
+        "none_kept": (
+            "The optimizer this run loads now",
+            "is not the one that ran round 0",
+            "— no measured round stands under it, so no fork keeps one: a fresh campaign reads this criterion.",
         ),
     }
 )

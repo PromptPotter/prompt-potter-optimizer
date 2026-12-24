@@ -1,4 +1,4 @@
-"""A race's replays (`application/bench/resume.py::replay_all_mismatches` over `optimizers/race.py`'s records):
+"""A race's replays (`application/mask/divergence.py::replay_all_mismatches` over `optimizers/race.py`'s records):
 the decision a resume re-reads by value on the cells banked now."""
 
 from collections.abc import Mapping, Sequence
@@ -16,7 +16,7 @@ from factories import (
     sheet,
 )
 
-from promptpotter.application.bench.resume import replay_all_mismatches
+from promptpotter.application.mask.divergence import replay_all_mismatches
 from promptpotter.application.optimizers.capo.members import PopulationKept
 from promptpotter.application.optimizers.potter.election import RoundWinner
 from promptpotter.application.optimizers.potter.knobs import NextParent

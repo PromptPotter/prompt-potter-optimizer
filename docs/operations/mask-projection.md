@@ -10,13 +10,13 @@ The **record** is the realized lineage — a tree. A mask splits it: **invariant
 
 | Ask | How | Names an alternative? |
 |---|---|---|
-| **A different scoring formula** | `?lens=evaluator:<part>=<expression>` on `GET /hierarchy/{address}` (one part of the evaluator replaced; each candidate gets a `lens_value`, and the part's text is served as `lens_criterion`) | Yes — the candidate that formula ranks first of those that may lead (`domain/arms.py::is_leader_eligible`: one its race cut is read, never named) |
+| **A different scoring formula** | `?lens=evaluator:<part>=<expression>` on `GET /hierarchy/{address}` (one part of the evaluator replaced; each candidate gets a `lens_value`, and the part's text is served as `lens_criterion`) | Yes — the arm the re-taken election stands on, where one does |
 | **Early abort switched off** | `?lens=abort:all_off` (an `Eliminator`'s `abort_lenses`) | No — the continuation was never measured |
 | **A changed engine or evaluator** | `python -m promptpotter ab [--campaign <id>]` | Where a `round_winner` flips, yes |
 
 **A lens is scored the way the run is.** `evaluator:name=F` is the cycle's own evaluator with part `name` set to `F` (the overrides a fork applying it carries, `domain/fork.py::lens_overrides`), run over each arm's rows — a `lens_value` is what a fresh run under `F` reports, never `F` over a round's means ([`persistence-and-state.md`](persistence-and-state.md) § Changing the composite formula); a parent carried across a fork edge is re-graded under the child's evaluator.
 
-**The lens re-ranks the RECORD; `ab` re-runs the ELECTION.** The lens orders by the `composite` role's level, then `fitness`'s, as `Round.ranked` does; the election ranks θ-lift over the parent, which under another formula needs a re-fit against a re-calibrated ruler — `ab`'s job. Both stop at the first departure. `?samples=<id,…>` composes with an `evaluator:` lens and re-scores the arms and the parent (`Round.reference_rows`) alike.
+**An `evaluator:` lens, `ab` and a resume ask one check** (`application/mask/divergence.py::replay_verdict`): each decision a round recorded, its race's cuts as its election, is re-taken off the round's rows under the evaluator asked, and the first that lands elsewhere is the departure, so the round a lens parts at is the round its launch can keep up to. **A sample mask re-ranks the RECORD** (`divergence.py::reranked`): no decision was taken on a subset, so each round is ranked on the subset's level of the part its election was read on. `?samples=<id,…>` composes with an `evaluator:` lens and re-scores the arms and the parent (`Round.reference_rows`) alike.
 
 **A pin's mask.** `GET /evidence` carries the same segments on a subject (`subject=<c>::<cy>;lens=evaluator:<part>=<F>;samples=3,7`), the mask part of the subject KEY. One masked election decides each round, and the walk ends on the round the two part, served as one line; θ is not re-fitted, so the parting round is a boundary, not a verdict.
 

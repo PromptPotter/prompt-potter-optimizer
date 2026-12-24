@@ -1,7 +1,14 @@
 from collections import Counter
+from collections.abc import Callable
 from typing import cast
 
-from promptpotter.application.mask.divergence import Verdict, find_divergences, make_abort_verdict, make_scoring_verdict
+from promptpotter.application.mask.divergence import (
+    Verdict,
+    find_divergences,
+    make_abort_verdict,
+    replay_verdict,
+    reranked,
+)
 from promptpotter.application.mask.load import load_mask_record
 from promptpotter.application.mask.record import MaskReading, MaskRecord
 from promptpotter.application.optimizer_contract import NODE_MEMBERS, Eliminator
@@ -47,7 +54,7 @@ def _abort_suppress(variant: str) -> frozenset[str]:
 
 
 def _mask_records(
-    stores: Stores, root: HierarchyCampaign, samples: frozenset[int] | None, lens: Lens | None
+    stores: Stores, root: HierarchyCampaign, samples: frozenset[int] | None, lens: Lens | None, *, with_replay: bool
 ) -> dict[CyclePath, MaskRecord]:
     """One per campaign, keyed by a cycle's PATH: one inner campaign id sits in several sibling inner trees."""
     out: dict[CyclePath, MaskRecord] = {}
@@ -60,7 +67,7 @@ def _mask_records(
             continue
         seen.add(campaign)
         leaf_store, leaf = resolve_cycle_path(stores, path)
-        out[path] = load_mask_record(leaf_store, leaf.campaign_id, samples, lens=lens)
+        out[path] = load_mask_record(leaf_store, leaf.campaign_id, samples, lens=lens, with_replay=with_replay)
     return out
 
 
@@ -96,7 +103,9 @@ def _move(before: int | None, after: int | None) -> RankMove | None:
 
 
 class _Overlay:
-    def __init__(self, records: dict[CyclePath, MaskRecord], verdict: Verdict, *, sampled: bool):
+    def __init__(
+        self, records: dict[CyclePath, MaskRecord], verdict_on: Callable[[MaskRecord], Verdict], *, sampled: bool
+    ):
         self.sampled = sampled
         self.diverged: dict[tuple[CyclePath, int], LineageDivergence] = {}
         self.readings: dict[tuple[CyclePath, int, str], MaskReading | None] = {}
@@ -106,7 +115,7 @@ class _Overlay:
         forked_after: set[CyclePath] = set()
         for path, record in records.items():
             owner, campaign_id = path[:-1], path[-1].campaign_id
-            result = find_divergences(record, verdict)
+            result = find_divergences(record, verdict_on(record))
             for d in result.divergences:
                 cycle = (*owner, CycleHop(campaign_id=campaign_id, cycle_id=d.cycle_id))
                 alt = d.alternative_candidate_id
@@ -208,11 +217,14 @@ def lensed(
 ) -> HierarchyCampaign:
     """The subtree as the request's lens and sample mask read it."""
     samples = read_samples(lens, samples)
-    verdict = (
-        make_abort_verdict(_abort_suppress(lens.body))
-        if lens is not None and lens.kind == "abort"
-        else make_scoring_verdict()
-    )
-    out = map_entries(root, _Overlay(_mask_records(stores, root, samples, lens), verdict, sampled=samples is not None))
+    aborts = make_abort_verdict(_abort_suppress(lens.body)) if lens is not None and lens.kind == "abort" else None
+    # An evaluator lens over every sample is asked what the launch laying it is asked.
+    replays = aborts is None and samples is None
+
+    def verdict_on(record: MaskRecord) -> Verdict:
+        return aborts or (replay_verdict(record, []) if replays else reranked)
+
+    records = _mask_records(stores, root, samples, lens, with_replay=replays)
+    out = map_entries(root, _Overlay(records, verdict_on, sampled=samples is not None))
     assert isinstance(out, HierarchyCampaign)
     return out
