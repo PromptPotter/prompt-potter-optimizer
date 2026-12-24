@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from functools import partial
 from pathlib import Path
 from typing import NamedTuple
 
@@ -7,13 +8,12 @@ from promptpotter.domain.arms import ArmState, GeneMatch
 from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath
 from promptpotter.domain.cycle_state import BENCH_READINGS, RECORD_ROUNDS, VERIFY_LEDGER
+from promptpotter.domain.hierarchy import UnreadableEntry
 from promptpotter.domain.origin_panel import line_by_individual
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.round import Election, Round
-from promptpotter.infrastructure.store.campaign_store import UnreadableCampaign
 from promptpotter.infrastructure.store.read_model import Moment
 from promptpotter.infrastructure.store.stores import Stores, inner_tree, resolve_cycle_path
-from promptpotter.shared.errors import FileUnreadableError
 
 # A cost bound, never a caller's dial: inner trees nest re-entrantly, so an unbounded walk is unbounded on disk.
 MAX_CYCLE_DEPTH = 3
@@ -34,7 +34,7 @@ class FamilyCycle(NamedTuple):
 
 class Family(NamedTuple):
     cycles: list[FamilyCycle]
-    unreadable: list[UnreadableCampaign]
+    unreadable: list[UnreadableEntry]
 
 
 class _Reads:
@@ -44,7 +44,7 @@ class _Reads:
         self._cycles: dict[tuple[Path, str], list[tuple[CycleHop, CycleIndex]]] = {}
         # Keyed on the full identity: a cycle_id is a content hash, so campaigns and inner cells repeat it.
         self.seen: set[tuple[Path, str, str]] = set()
-        self.unreadable: list[UnreadableCampaign] = []
+        self.unreadable: list[UnreadableEntry] = []
 
     def cycles(self, stores: Stores, campaign_id: str) -> list[tuple[CycleHop, CycleIndex]]:
         if (key := (stores.base_dir, campaign_id)) not in self._cycles:
@@ -66,20 +66,15 @@ def _child_cycles(stores: Stores, path: CyclePath, reads: _Reads) -> list[Family
 
     tree = inner_tree(stores, (leaf,))
     walk = tree.campaigns.walk_campaigns(None, lifecycle="all")
-    reads.unreadable += walk.unreadable
     for campaign in walk.readable:
-        try:
-            listed = reads.cycles(tree, campaign.campaign_id)
-        except FileUnreadableError as exc:
-            reads.unreadable.append(UnreadableCampaign(campaign.campaign_id, exc))
-            continue
-        for hop, index in listed:
+        for hop, index in walk.read(campaign.campaign_id, partial(reads.cycles, tree, campaign.campaign_id)) or ():
             if index.parent_cycle_id:
                 continue
             if (key := (tree.base_dir, hop.campaign_id, hop.cycle_id)) in reads.seen:
                 continue
             reads.seen.add(key)
             out.append(FamilyCycle(store=tree, path=(*path, hop), manifest=index, inner=True))
+    reads.unreadable += walk.entries()
     return out
 
 

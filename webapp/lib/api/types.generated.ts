@@ -5080,8 +5080,8 @@ export interface OriginListResponse {
   origins: OriginEntry[];
   /** Number of origins */
   total: number;
-  /** Campaigns whose manifest is unreadable: the origin each was minted from is
-   * unknown, so `origins` counts none. */
+  /** Campaigns whose manifest or ledger is unreadable: `origins` counts none of the
+   * first and scores none. */
   unreadable: UnreadableEntry[];
 }
 
@@ -5827,7 +5827,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "3a1630cce04328ee";
+export const SERVED_CONTRACT = "6e60f1bb7a372378";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
