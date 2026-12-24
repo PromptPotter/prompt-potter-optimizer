@@ -47,6 +47,8 @@ class ArmsGate(FrozenModel):
     run_phase: Literal[RunPhase.GATE] = RunPhase.GATE
     # What the hold offers to keep, in the order its act's `keep` indexes.
     drafts: list[Proposal] = Field(default_factory=list)
+    # Per draft, the value each param it moves ran at in what it was made from, which the round's schema alone says.
+    ran_at: list[dict[str, object]] = Field(default_factory=list)
 
 
 type DeclaredPhase = Annotated[Running | Paused | Ended | ArmsGate, Field(discriminator="run_phase")]

@@ -3,6 +3,7 @@ from abc import abstractmethod
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, Self
 
 from pydantic import Field, field_validator, model_validator
@@ -459,12 +460,19 @@ def loci_text(loci: Mapping[Locus, Any]) -> dict[str, str]:
     return {locus.name: _text(value) for locus, value in loci.items()}
 
 
-def edits_text(individual: OptSearchPoint) -> str:
-    """What its variations wrote, whole: a param with the value it holds, a prompt field or its shots by name alone,
-    its text being on its record."""
+def edits_text(individual: OptSearchPoint, ran_at: Mapping[str, object] = MappingProxyType({})) -> str:
+    """What its variations wrote, whole: a param with the value it holds, after the one it *ran_at* before where
+    that is told, a prompt field or its shots by name alone, its text being on its record."""
     held = loci_text(loci_of(individual.pipeline_params.laid_nodes))
     names = dict.fromkeys(name for variation in individual.lineage.variations for name in variation.loci)
-    return ", ".join(f"{name}: {held[name]}" if name in held else name for name in names)
+
+    def said(name: str) -> str:
+        if name in ran_at:
+            before = "unset" if ran_at[name] is None else _text(ran_at[name])
+            return f"{name}: {before} → {held.get(name, 'unset')}"
+        return f"{name}: {held[name]}" if name in held else name
+
+    return ", ".join(said(name) for name in names)
 
 
 def _text(value: object) -> str:

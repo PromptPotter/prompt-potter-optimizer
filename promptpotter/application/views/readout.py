@@ -284,7 +284,7 @@ class ReadoutProjection(Projection):
             # The arms gate is its narration row, its drafts, then the act that answers it.
             self._say()
             if isinstance(state, ArmsGate) and (held := RUN_PHASE_INFO[state.run_phase].refusal):
-                for draft in draft_rows(state.drafts):
+                for draft in draft_rows(state.drafts, state.ran_at):
                     self._write(f"  {said_line(draft)}")
                 for line in acts_line(held.next_acts):
                     self._write(f"    {line}")
