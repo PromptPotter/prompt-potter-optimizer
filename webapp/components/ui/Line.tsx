@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { cx } from "@/lib/cx";
-import type { SheetId } from "@/lib/nav";
+import { useAddress, type SheetId } from "@/lib/nav";
 import { useOpen } from "./Sheet";
 
 export function Lines({ label, children }: { label?: string; children: ReactNode }) {
@@ -22,16 +22,17 @@ interface Props {
   side?: ReactNode;
   to?: readonly [SheetId, (string | null)?] | undefined;
   onPress?: (() => void) | undefined;
-  /** The sheet beside shows this one. */
-  on?: boolean;
   /** Out of the race: still readable, no longer asking for the eye. */
   faded?: boolean;
   disabled?: boolean;
 }
 
 /** The one row of the one list: mark, sentence, number. It opens a sheet, acts, or only says. */
-export function Line({ mark, title, sub, value, under, side, to, onPress, on, faded, disabled }: Props) {
+export function Line({ mark, title, sub, value, under, side, to, onPress, faded, disabled }: Props) {
   const open = useOpen();
+  const { sheets } = useAddress();
+  // The sheet beside shows this one.
+  const on = to?.[1] !== undefined && sheets.some((s) => s.id === to[0] && s.key === to[1]);
   const body = (
     <>
       {mark !== undefined && <span className="line-mark">{mark}</span>}
@@ -43,11 +44,11 @@ export function Line({ mark, title, sub, value, under, side, to, onPress, on, fa
       {under !== undefined && under !== null && <span className="line-under">{under}</span>}
     </>
   );
-  const look = cx("line", on === true && "on", faded === true && "faded");
+  const look = cx("line", on && "on", faded === true && "faded");
   return (
     <li>
       {to ? (
-        <a className={look} {...open(to[0], to[1] ?? null)} aria-current={on === true ? "true" : undefined}>
+        <a className={look} {...open(to[0], to[1] ?? null)} aria-current={on ? "true" : undefined}>
           {body}
         </a>
       ) : onPress ? (
@@ -85,7 +86,7 @@ export function Section({ title, aside, children }: { title: ReactNode; aside?: 
 }
 
 /** Facts as pairs, read down. A value not served is left out by its caller or said as unknown, never drawn as zero. */
-export function Facts({ rows }: { rows: readonly (readonly [ReactNode, ReactNode] | null | false)[] }) {
+export function Facts({ rows }: { rows: readonly (readonly [ReactNode, ReactNode] | null | undefined | false | "")[] }) {
   return (
     <dl className="facts">
       {rows.map(

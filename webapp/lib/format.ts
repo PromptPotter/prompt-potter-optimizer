@@ -47,3 +47,7 @@ export const words = (id: string): string => {
   const s = id.replaceAll("_", " ").replace(/^l1 /, "");
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
+
+/** A version's served label as a page says it: `C4.2` → version 4.2, the start's `C0` → your prompt. */
+export const versionName = (label: string): string =>
+  /^C0$/.test(label) ? "your prompt" : label.replace(/^C(?=\d)/, "version ");

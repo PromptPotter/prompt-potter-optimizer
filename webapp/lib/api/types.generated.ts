@@ -6260,6 +6260,7 @@ export interface PanelTriggerInfo {
 export interface LiftSideInfo {
   tone: Tone;
   verdict: string;
+  plain: string;
 }
 
 export interface ReadingStateInfo {
@@ -6327,6 +6328,7 @@ export interface PromptFieldInfo {
 export interface RoundAdvanceInfo {
   label: string;
   sentence: string;
+  plain: string;
 }
 
 export interface HealthCauseInfo {
@@ -6837,9 +6839,9 @@ export const CELL_SET_NAME_WORDS: Record<CellSetName, string> = {
 
 // Mirror of domain/paired_reading.py::LIFT_SIDE_INFO, in display order.
 export const LIFT_SIDE_INFO: Record<'above' | 'below' | 'spans', LiftSideInfo> = {
-  "above": { tone: "success", verdict: "clears 0" },
-  "below": { tone: "danger", verdict: "clears 0" },
-  "spans": { tone: "quiet", verdict: "could not separate from its reference" },
+  "above": { tone: "success", verdict: "clears 0", plain: "Better, by more than luck explains." },
+  "below": { tone: "danger", verdict: "clears 0", plain: "Worse, by more than luck explains." },
+  "spans": { tone: "quiet", verdict: "could not separate from its reference", plain: "The difference could still be luck." },
 };
 
 // Mirror of domain/paired_reading.py::READING_STATE_INFO, in display order.
@@ -6882,6 +6884,18 @@ export const ROWS_RAN_LABELS: Record<'random' | 'informative' | 'cold', string> 
   "random": "in the sampler's order",
   "informative": "by expected information",
   "cold": "in the sampler's order (informative, on a cold ruler)",
+};
+
+// Mirror of domain/phases.py::PHASE_DOING_WORDS, in display order.
+export const PHASE_DOING_WORDS: Record<CampaignPhase, string> = {
+  "init": "Starting up.",
+  "origin": "Asking your examples with your own prompt first, to have something to beat.",
+  "propose": "Writing the next versions of your prompt.",
+  "measure": "Trying each new version on your examples.",
+  "select": "Deciding which version goes on.",
+  "adapt": "Reading what went wrong, to know what to change next.",
+  "bench": "Checking it on examples the search never saw.",
+  "verify": "Checking a version again on fresh examples.",
 };
 
 // Mirror of domain/phases.py::PHASE_PAUSE_WORDS, in display order.
@@ -7003,14 +7017,14 @@ export const PROMPT_FIELD_INFO: Record<string, PromptFieldInfo> = {
 
 // Mirror of domain/round_ending.py::ROUND_ADVANCE_INFO, in display order.
 export const ROUND_ADVANCE_INFO: Record<RoundAdvance, RoundAdvanceInfo> = {
-  "origin": { label: "origin", sentence: "Round 0 measured the origin every later pick is read against." },
-  "advanced": { label: "advanced", sentence: "The pick's lift over the adopted clears zero on its round's draw, rows no line member had read." },
-  "advanced_unpaired": { label: "advanced, unpaired", sentence: "An arm was promoted, and its round's draw held nothing to pair it with the adopted on." },
-  "not_separated": { label: "not separated", sentence: "An arm was promoted, and on its round's draw it has not separated from the adopted." },
-  "moved_uncrowned": { label: "moved, uncrowned", sentence: "No arm was promoted; the line moved on to the round's leader, which the next round mutates from, while the pick stays the last one promoted." },
-  "reelected": { label: "re-elected", sentence: "A layer moved the line after the round, on rows it had already read: nothing advanced." },
-  "held": { label: "held", sentence: "No arm was promoted, and the line stands on its parent." },
-  "unread": { label: "unread", sentence: "An arm was promoted, and its reading over the adopted on its round's draw was not taken: the round neither advances the line nor counts as a stall." },
+  "origin": { label: "origin", sentence: "Round 0 measured the origin every later pick is read against.", plain: "where it started" },
+  "advanced": { label: "advanced", sentence: "The pick's lift over the adopted clears zero on its round's draw, rows no line member had read.", plain: "found a better one" },
+  "advanced_unpaired": { label: "advanced, unpaired", sentence: "An arm was promoted, and its round's draw held nothing to pair it with the adopted on.", plain: "took a new one, unproven" },
+  "not_separated": { label: "not separated", sentence: "An arm was promoted, and on its round's draw it has not separated from the adopted.", plain: "took one that looks better, maybe luck" },
+  "moved_uncrowned": { label: "moved, uncrowned", sentence: "No arm was promoted; the line moved on to the round's leader, which the next round mutates from, while the pick stays the last one promoted.", plain: "nothing better, went on from the closest" },
+  "reelected": { label: "re-elected", sentence: "A layer moved the line after the round, on rows it had already read: nothing advanced.", plain: "went back to an earlier one" },
+  "held": { label: "held", sentence: "No arm was promoted, and the line stands on its parent.", plain: "nothing better" },
+  "unread": { label: "unread", sentence: "An arm was promoted, and its reading over the adopted on its round's draw was not taken: the round neither advances the line nor counts as a stall.", plain: "took one, not checked" },
 };
 
 // Mirror of domain/round_health.py::HEALTH_CAUSE_INFO, in display order.
@@ -7185,6 +7199,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [READING_STATE_INFO, ["read", "not_asked", "pending", "not_held", "no_holdout", "held_elsewhere", "pass_stopped", "past_tolerance", "member_unscoreable", "under_two_cells", "no_selection", "same_individual", "ranked", "run_failed", "scope_differs", "measurand_differs", "dataset_differs", "cell_set_differs", "instrument_differs"]],
   [UNIT_FORMATS, ["rate", "score", "theta", "seconds", "usd", "tokens", "rank", "rounds"]],
   [ROWS_RAN_LABELS, ["random", "informative", "cold"]],
+  [PHASE_DOING_WORDS, ["init", "origin", "propose", "measure", "select", "adapt", "bench", "verify"]],
   [PHASE_PAUSE_WORDS, ["init", "origin", "propose", "measure", "select", "adapt", "bench", "verify"]],
   [PRODUCER_STATE_INFO, ["live", "idle", "wedged", "held", "silent", "claimed", "absent"]],
   [RUN_PHASE_INFO, ["queued", "starting", "running", "scoring", "paused", "gate", "detached", "terminal"]],

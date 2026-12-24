@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { dashboardRead, entryRead, hierarchyRead, meRead, subtreeRead } from "@/lib/api";
-import type { Filable, HierarchyCampaign, HierarchyCandidate, HierarchyCycle, Said, ServedDashboard } from "@/lib/api/types";
+import type { Filable, HierarchyCampaign, HierarchyCandidate, HierarchyCycle, ReadPair, Said, ServedDashboard, UnreadPair } from "@/lib/api/types";
 import { shownData, useRead } from "@/lib/hooks/useRead";
 import type { ReadResult } from "@/lib/read-cache";
 import { useAddress, type Address } from "@/lib/nav";
@@ -27,6 +27,24 @@ export const candidatesOf = (cycle: HierarchyCycle): HierarchyCandidate[] =>
 
 /** A version's address as its run's sheets spell it: `r4/<key>`. */
 export const below = (address: string): string => address.split("/").slice(-2).join("/");
+
+/** The version the run stands on: its pick, else the prompt it started from. */
+export function leaderOf(run: Run): HierarchyCandidate | null {
+  const pick = run.cycle.facts.standing?.selection;
+  const own = candidatesOf(run.cycle);
+  return (
+    (pick && own.find((v) => v.facts.reading.arm.key === pick.key && v.facts.reading.arm.round === pick.round)) ??
+    own.find((v) => v.facts.standing === "origin") ??
+    null
+  );
+}
+
+/** The reading the run's result is said by: the examples kept aside where they were asked, else those it searched on. */
+export function resultOf(run: Run): { pair: ReadPair | UnreadPair | null; unseen: boolean } {
+  const { bench, standing } = run.cycle.facts;
+  if (bench?.vs_origin.state === "read") return { pair: bench.vs_origin, unseen: true };
+  return { pair: standing?.vs_origin ?? null, unseen: false };
+}
 
 // The run an address names: its own, or the newest of the campaign it names.
 function usePlace(address: string): { cycle: string | null; campaign: string | null; read: ReadResult<unknown> } {
