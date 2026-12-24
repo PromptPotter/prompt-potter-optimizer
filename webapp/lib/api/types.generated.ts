@@ -4921,6 +4921,10 @@ export interface CellsResponse {
   samples: DatasetItem[];
   candidates: CellCandidate[];
   cells: CellRow[];
+  /** The address of a cycle whose evaluator grades every cell here: what the answer
+   * read takes to open one as its row reads. Null where no criterion grades a
+   * cell. */
+  graded_at: string | null;
   /** Graded cells across `samples`: the headline's denominator. */
   total_measurements: number;
   /** Filed cells across `samples` no criterion grades, so no row or level holds
@@ -5045,7 +5049,7 @@ export interface Cell {
   ground_truth_text: string;
   predicted: string;
   status: 'HIT' | 'MISS' | 'ERR' | 'UNSC';
-  /** Why no evaluator reads it: no held campaign bought it. */
+  /** Why no evaluator reads it, in words; null where one does. */
   ungraded: string | null;
   fitness: number | null;
   /** `fitness` in its fitness part's unit; null beside it. */
@@ -5831,7 +5835,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "68d96d5722374498";
+export const SERVED_CONTRACT = "0461f1daa87ecd4c";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5844,6 +5848,10 @@ export interface ReadQueries {
   "answer": {
     /** The answer's address in the log */
     answer: string;
+    /** The cycle whose evaluator grades it, as its log names it
+     * (`CellsResponse.graded_at`); unset, the one of the account's own
+     * campaigns that bought it. */
+    graded_at?: string | null;
   };
   "archive-inventory": {
     /** Scope to one dataset (default: every dataset). */

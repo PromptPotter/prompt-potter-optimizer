@@ -3362,7 +3362,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why no evaluator reads it: no held campaign bought it.",
+            "description": "Why no evaluator reads it, in words; null where one does.",
             "title": "Ungraded"
           }
         },
@@ -3962,6 +3962,18 @@
             "title": "Cells",
             "type": "array"
           },
+          "graded_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The address of a cycle whose evaluator grades every cell here: what the answer read takes to open one as its row reads. Null where no criterion grades a cell.",
+            "title": "Graded At"
+          },
           "mean_fitness": {
             "anyOf": [
               {
@@ -4086,6 +4098,7 @@
           "samples",
           "candidates",
           "cells",
+          "graded_at",
           "total_measurements",
           "ungraded_measurements",
           "unreadable_campaigns",
@@ -22634,7 +22647,7 @@
   "paths": {
     "/api/v1/answers/{answer}": {
       "get": {
-        "description": "One answer opened: its row assembled into a trace, graded as it was filed.",
+        "description": "One answer opened: its row assembled into a trace, graded as the log it stands in grades it.",
         "operationId": "answer_api_v1_answers__answer__get",
         "parameters": [
           {
@@ -22646,6 +22659,25 @@
               "minLength": 1,
               "title": "Answer",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "graded_at",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 1024,
+                  "pattern": "^([a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]~)*[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The cycle whose evaluator grades it, as its log names it (`CellsResponse.graded_at`); unset, the one of the account's own campaigns that bought it.",
+              "title": "Graded At"
             }
           }
         ],

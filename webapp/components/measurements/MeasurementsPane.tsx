@@ -204,7 +204,7 @@ export function MeasurementsPane({
     .filter(Boolean)
     .join(" · ");
 
-  const detail = cell === null || unit === null ? null : {
+  const detail = cell === null || !body ? null : {
     label: opened ? `Sample ${opened.position}` : "Sample",
     step: {
       hasPrev: openIdx > 0,
@@ -215,7 +215,7 @@ export function MeasurementsPane({
       },
     },
     onClose: () => openView("samples", null),
-    children: <OpenedCell answer={cell} />,
+    children: <OpenedCell answer={cell} gradedAt={body.graded_at} />,
   };
 
   // The choices this mount offers: a preset's own are fixed, so they are not among them.

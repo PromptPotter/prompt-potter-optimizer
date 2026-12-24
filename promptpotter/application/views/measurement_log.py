@@ -32,7 +32,7 @@ from promptpotter.domain.cell_rows import (
     HeatmapScope,
     hit_spread,
 )
-from promptpotter.domain.cycle_paths import CycleHop, Subject, encode_cycle_path
+from promptpotter.domain.cycle_paths import CycleHop, Subject, decode_cycle_path, encode_cycle_path
 from promptpotter.domain.cycle_state import BOUGHT_ANSWERS, STANDING_ROUNDS
 from promptpotter.domain.dashboard_rows import sample_status
 from promptpotter.domain.evaluator import Evaluator
@@ -58,7 +58,7 @@ from promptpotter.infrastructure.store.archive_queries import OpenAt, buying_cyc
 from promptpotter.infrastructure.store.dataset_access import resolve_dataset
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
 from promptpotter.infrastructure.store.read_model import Moment, derived, line_walks, read_line
-from promptpotter.infrastructure.store.stores import Stores, inner_tree
+from promptpotter.infrastructure.store.stores import Stores, inner_tree, resolve_cycle_path
 from promptpotter.shared.errors import (
     BadRequestError,
     ConflictError,
@@ -170,10 +170,10 @@ def _assemble(
     )
 
 
-def open_cell(stores: Stores, answer: str) -> Cell:
-    """Read off the answer alone: its position is its own bank's, its grade the evaluator of the campaign whose walk
-    bought it (`buying_cycle`, its root's), so no dataset label (which a re-cut may have moved) is resolved; where no
-    held campaign bought it, it reads ungraded, with the reason."""
+def open_cell(stores: Stores, answer: str, *, graded_at: str | None = None) -> Cell:
+    """Its position is its own bank's, so no dataset label (which a re-cut may have moved) is resolved; its grade the
+    evaluator of the cycle at *graded_at*, the address its row's log names. Opened with none, the cycle of the account's
+    own campaigns whose walk bought it (`buying_cycle`); where none did, it reads ungraded, with the reason."""
     filed = stores.archive.answer(answer)
     if filed is None:
         raise NotFoundError(f"Answer '{answer}' not found")
@@ -185,11 +185,14 @@ def open_cell(stores: Stores, answer: str) -> Cell:
         raise NotFoundError(f"Answer '{answer}' is filed under a bank no longer held")
     position = bank.position_of[filed.cell.sample_key]
     filed = stores.archive.whole(filed)
-    buyer = buying_cycle(stores, answer)
-    if buyer is None:
-        return _assemble(described, filed, position, "no campaign this account holds bought it, so none grades it")
-    campaigns = stores.campaigns
-    evaluator = resolved(stores, campaigns.campaign(buyer.campaign_id).root_cycle).evaluator
+    if graded_at is not None:
+        leaf, hop = resolve_cycle_path(stores, decode_cycle_path(graded_at))
+    elif (buyer := buying_cycle(stores, answer)) is not None:
+        leaf, hop = stores, buyer
+    else:
+        why = "it was opened with no run named, and no campaign of this account's own list bought it"
+        return _assemble(described, filed, position, why)
+    evaluator = resolved(leaf, leaf.campaigns.campaign_cycle(hop)).evaluator
     return _assemble(described, filed, position, (evaluator.grade(filed.cell), evaluator.facts))
 
 
@@ -286,6 +289,8 @@ class _Makers(NamedTuple):
 
     # The one evaluator those cycles grade under; ``None`` where none bought an answer.
     evaluator: Evaluator | None
+    # One of those cycles, whose evaluator an opened row reads under.
+    graded_at: CycleHop | None
     # The answers a campaign under it bought: every other one reads ungraded, never under the definition's.
     graded: frozenset[str]
     # Each `elimination_n_min` a cycle of those campaigns that bought answers runs on, sorted.
@@ -296,13 +301,13 @@ class _Makers(NamedTuple):
 
 def _campaign_made(
     stores: Stores, hops: Sequence[CycleHop], answers: Collection[str]
-) -> tuple[dict[str, Evaluator], set[str], set[int]]:
+) -> tuple[dict[str, tuple[CycleHop, Evaluator]], set[str], set[int]]:
     """What one campaign made of *answers*: the answers its cycles bought, and each buying cycle's own evaluator, by
-    its id, and `elimination_n_min` (a fork's start may override its root's)."""
+    its id beside a cycle it grades, and `elimination_n_min` (a fork's start may override its root's)."""
     campaigns = stores.campaigns
     buying = {hop: held for hop in hops if (held := campaigns.read(hop, BOUGHT_ANSWERS).intersection(answers))}
     cycles = [campaigns.campaign_cycle(hop) for hop in buying]
-    evaluators = {(evaluator := resolved(stores, at).evaluator).id: evaluator for at in cycles}
+    evaluators = {(evaluator := resolved(stores, at).evaluator).id: (at.hop, evaluator) for at in cycles}
     thresholds = {cycle_config(stores, at).config.optimization.elimination_n_min for at in cycles}
     return evaluators, set().union(*buying.values()), thresholds
 
@@ -310,7 +315,7 @@ def _campaign_made(
 def _dataset_makers(stores: Stores, name: str, answers: Collection[str]) -> _Makers:
     """Cycles graded under different evaluators refuse, one campaign's among them: no rule picks one, and a campaign
     scope reads each. A campaign whose records are unreadable refuses nothing: it is named, and what it bought stays ungraded."""
-    evaluators: dict[str, Evaluator] = {}
+    evaluators: dict[str, tuple[CycleHop, Evaluator]] = {}
     under: dict[str, list[str]] = {}
     graded: set[str] = set()
     thresholds: set[int] = set()
@@ -334,7 +339,8 @@ def _dataset_makers(stores: Stores, name: str, answers: Collection[str]) -> _Mak
             code="log_criteria_differ",
             details={"dataset_name": name, "campaigns_by_evaluator": under},
         )
-    return _Makers(next(iter(evaluators.values()), None), frozenset(graded), tuple(sorted(thresholds)), unreadable)
+    at, evaluator = next(iter(evaluators.values()), (None, None))
+    return _Makers(evaluator, at, frozenset(graded), tuple(sorted(thresholds)), unreadable)
 
 
 def _dataset_view(stores: Stores, name: str, bank: Bank, makers: _Makers) -> HardSamples:
@@ -387,6 +393,7 @@ class _LeaderboardPage:
     ranked: list[int]
     """Page positions in served order; index + 1 IS each row's ``hard_sample_rank``."""
     evaluator: Evaluator | None
+    graded_at: CycleHop | None
     ungraded: int
     scale_thresholds: tuple[int, ...]
     unreadable: dict[str, str]
@@ -414,6 +421,7 @@ def _leaderboard_page(
             ]
         makers = _dataset_makers(art_store, cells.name, {a.answer for _, answers in populations for a in answers})
         evaluator, thresholds, unreadable = makers.evaluator, makers.scale_thresholds, makers.unreadable
+        graded_at = makers.graded_at
         view = _dataset_view(art_store, cells.name, bank, makers)
         selected = _selected(view, range(len(bank.samples)), max_unmeasured, limit)
         shown = {sid: bank.samples[sid] for sid in selected}
@@ -422,7 +430,7 @@ def _leaderboard_page(
         # A scope with no stamped ability is ranked by difficulty, whatever any campaign's display config says.
         order = order or "difficulty"
     else:
-        at = art_store.campaigns.campaign_cycle(hop)
+        graded_at, at = hop, art_store.campaigns.campaign_cycle(hop)
         evaluator = resolved(art_store, at).evaluator
         config = cycle_config(art_store, at).config
         drawn = drawn_partition(art_store.campaigns, hop)
@@ -447,6 +455,7 @@ def _leaderboard_page(
         order=sorted_by,
         ranked=[wanted[key] for key in ranked],
         evaluator=evaluator,
+        graded_at=graded_at,
         ungraded=ungraded,
         scale_thresholds=thresholds,
         unreadable=unreadable,
@@ -625,6 +634,9 @@ def measurement_log(
         unmeasured_samples=spreads["unmeasured"],
         candidates=candidates,
         cells=[c for c, _ in kept],
+        graded_at=None
+        if page.graded_at is None
+        else encode_cycle_path((*cells.art_store.campaigns.inside, page.graded_at)),
         total_measurements=n,
         ungraded_measurements=page.ungraded,
         unreadable_campaigns=page.unreadable,

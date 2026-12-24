@@ -119,6 +119,7 @@ from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.domain.cell_rows import Cell, CellsResponse
 from promptpotter.domain.command_kinds import ReadKind, filable
 from promptpotter.domain.command_payloads import (
+    CYCLE_ADDRESS_CHARS,
     CampaignAddressed,
     CycleAddressed,
     DraftAddressed,
@@ -126,7 +127,14 @@ from promptpotter.domain.command_payloads import (
     MintCampaignPayload,
     StartCheckinPayload,
 )
-from promptpotter.domain.cycle_paths import CyclePath, Subject, decode_cycle_path, parse_lens, parse_sample_ids
+from promptpotter.domain.cycle_paths import (
+    CycleAddress,
+    CyclePath,
+    Subject,
+    decode_cycle_path,
+    parse_lens,
+    parse_sample_ids,
+)
 from promptpotter.domain.dataset_name import DatasetName
 from promptpotter.domain.hierarchy import (
     DEFAULT_STEP_LIMIT,
@@ -1124,13 +1132,19 @@ class DatasetCellsParams(
 
 
 class AnswerParams(ReadParams, read=ReadKind.ANSWER, route="/answers/{answer}", framing="hashed", logs=_store):
-    """One answer opened: its row assembled into a trace, graded as it was filed."""
+    """One answer opened: its row assembled into a trace, graded as the log it stands in grades it."""
 
     # `answer` on the wire; `answer` is the read's own method.
     answer_id: str = Field(min_length=1, alias="answer", description="The answer's address in the log")
+    graded_at: CycleAddress | None = Field(
+        default=None,
+        max_length=CYCLE_ADDRESS_CHARS,
+        description="The cycle whose evaluator grades it, as its log names it (`CellsResponse.graded_at`); unset, the "
+        "one of the account's own campaigns that bought it.",
+    )
 
     def answer(self, caller: Caller) -> Cell:
-        return open_cell(caller.stores, self.answer_id)
+        return open_cell(caller.stores, self.answer_id, graded_at=self.graded_at)
 
 
 class OriginsParams(ReadParams, read=ReadKind.ORIGINS, route="/origins", framing="hashed", logs=_entries):

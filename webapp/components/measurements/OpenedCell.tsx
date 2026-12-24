@@ -107,6 +107,7 @@ function CellBody({ cell }: { cell: Cell }) {
     <div className="cell-body">
       <div className="cell-summary">
         <Verdict cell={cell} />
+        {cell.ungraded && <span className="ms-dim">{cell.ungraded}</span>}
         <span className="ms-dim">{cell.seconds_text ?? PLACEHOLDER}</span>
         {cell.cached && <span className="cell-tag">replayed</span>}
         <span className="ms-dim">{cell.role}</span>
@@ -167,10 +168,10 @@ function CellBody({ cell }: { cell: Cell }) {
   );
 }
 
-// The Samples pane's detail: the opened cell, read by its archive answer.
-export function OpenedCell({ answer }: { answer: string }) {
+// The Samples pane's detail: the opened cell, read by its archive answer under the evaluator that grades its log.
+export function OpenedCell({ answer, gradedAt }: { answer: string; gradedAt: string | null }) {
   return (
-    <ReadState read={useRead(cellRead(answer))} subject="this sample">
+    <ReadState read={useRead(cellRead(answer, gradedAt))} subject="this sample">
       {/* Keyed by the address, so a J/K step starts on the first span again. */}
       {(data) => <CellBody key={answer} cell={data} />}
     </ReadState>
