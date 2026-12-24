@@ -444,6 +444,15 @@ class _ScoringPhase[K: Hashable]:
         self.decided.add(i)
         if self.on_decided is not None:
             self.on_decided(self.keys[i], self.walks[i])
+        if (walk := self.walks[i]) is not None and (arm := walk.ctx.recorded) is not None:
+            run_control().void_skips(arm.arm.key)
+
+    def skip_asked(self, walk: Walk) -> bool:
+        """A skip names *walk*'s candidate while its round reads it walking: a re-read of one whose walk ended, or a
+        pass that walks no arm, takes none."""
+        if (arm := walk.ctx.recorded) is None or not run_control().skip_requested(arm.arm.key):
+            return False
+        return self.session.store.campaigns.standing_rounds(self.session.hop, moment=None).walks_on(arm.arm.key)
 
     def first_turn(self) -> bool:
         self.unwalked = [i for i, w in enumerate(self.walks) if w is None or not w.budget]
@@ -556,7 +565,7 @@ class _ScoringPhase[K: Hashable]:
         cut = (head is not None and (head.cancelled() or walk.head_cut())) or any(
             c.cancelled() for c in (*started, *(a for a in asks if a is not None))
         )
-        skip = run_control().skip_requested()
+        skip = self.skip_asked(walk)
         pause = cut or run_control().pause_requested()
         book = None if self.unbounded or walk.rereads_ahead(len(walk.results)) else self.book
         out = bool(self.outstanding())
@@ -578,9 +587,10 @@ class _ScoringPhase[K: Hashable]:
 
     def honour_stop(self, walk: Walk, now: _TurnState) -> bool:
         if now.skip:
-            if run_control().spend_skip():
-                # Stamped where a searchpoint is actually cut, never at the press.
-                self.session.act(ArmAct.SKIP)
+            assert walk.ctx.recorded is not None, "a skip names an arm's walk (`skip_asked`)"
+            run_control().spend_skip(walk.ctx.recorded.arm.key)
+            # Stamped where a searchpoint is actually cut, never at the press.
+            self.session.act(ArmAct.SKIP)
             return self.ends(walk, WalkOutcome(ended_on=WalkEnd.SKIP))
         if now.pause or now.tripped is None:
             raise KeyboardInterrupt("graceful")
@@ -624,10 +634,14 @@ class _ScoringPhase[K: Hashable]:
         return min(armed.cells - self.held(walk), self.client.room(self) - (self.ceiling - ceiling))
 
     def abreast(self, armed: LookaheadWindow) -> list[Walk]:
-        """The live walks that send ahead, counted from the turn's in walk order."""
+        """The live walks that send ahead, counted from the turn's in walk order; one a skip stands on sends no more."""
         n = len(self.walks)
         turning = [
-            walk for k in range(n) if (walk := self.walks[(self.turn + k) % n]) is not None and walk.outcome is None
+            walk
+            for k in range(n)
+            if (walk := self.walks[(self.turn + k) % n]) is not None
+            and walk.outcome is None
+            and not self.skip_asked(walk)
         ]
         return turning if armed.abreast == "all" else turning[: armed.abreast]
 

@@ -28,7 +28,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 |---|---|---|---|---|---|---|
 | A 1 | R04 | a launch is its job's lines | DONE | `LaunchRequest`, `Launched` 0 · 0 rows | L (moved once) | — |
 | A 2 | R05 | a fork's ask is its start | DONE | `class ForkStart` 0 · 0 rows | L (moved once), P (labels) | — |
-| A 3 | R01 | a command is decided by its handler | PARTLY (ag2, 12-24: the round's own verdict on an authored arm is its door's answer) | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 · 4 rows | L (moved by r01c, r01f) | a skip's searchpoint, held on S3; a refusal past START is worded once |
+| A 3 | R01 | a command is decided by its handler | PARTLY (ag2, 12-24: the round's own verdict on an authored arm is its door's answer) | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 · 3 rows | L (moved by r01c, r01f, cl1) | a refusal past START is worded once |
 | A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 534/78 (st1, 12-24) · `type_cycles` 0 | none | R01; alone, last |
 | A | R03 | every holder is a job; one gate per jobs dir | DONE (r03b, 12-21: the kernel tells a waiter; a death files its END) | `hold_cycle`, `hold_pass` 0 · 0 rows | none | — |
 | A | R02 | an inner run differs in values | DONE (r02c, 12-17) | five retired names 0 · 0 rows | L (moved by r02b) | — |
@@ -72,12 +72,8 @@ stands · keys: L moved once.
 ## R01 · A command is decided by its handler; an offer is the same function run dry
 
 Lane A, after R05 · **PARTLY** · probe: `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 · keys: L (the command log) ·
-files: `commands/`, `command_kinds.py`, `command_payloads.py`, `phases.py` · needs: a skip's searchpoint (waits on S3); one holder of a refusal past START.
+files: `commands/`, `command_kinds.py`, `command_payloads.py`, `phases.py` · needs: one holder of a refusal past START.
 
-- **A skip names no searchpoint** (r01b, 12-12): a `skip-searchpoint` asked for candidate A and taken after A's walk
-  ended cuts the next candidate's walk. `SkipSearchpointPayload` names no candidate. Root: a skip names what it skips,
-  and only that walk takes it (key L). **Rides with:** held on S3. **Re-test:** a skip taken after its
-  candidate's walk ended reads `voided`, and the next walk runs whole.
 - **A refusal past START is worded twice** (r01e lander, 12-13; re-stated by nt1, 12-24): in the stop's detail and in the
   END line's message (`JobEnded.refusal`, `domain/records/box.py`). No catalogue words a refusal by its code (each raise
   writes its own sentence and acts), and before START the END line is the sentence's only holder, so filing the code

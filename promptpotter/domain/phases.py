@@ -274,6 +274,11 @@ ARMS_NO_GATE = worded_refusal("run_declined", "This cycle is not holding for a r
 LOOKAHEAD_NO_RUN = worded_refusal("run_declined", "No run of this cycle is in flight to hold calls ahead for.")
 
 
+def skip_unwalked(candidate_id: str) -> Refusal:
+    """What a skip naming a candidate with no walk open or to come in the round is told."""
+    return worded_refusal("run_declined", f"Candidate {candidate_id} has no walk left to skip in this round.")
+
+
 def arms_offered(drafts: Sequence[Said]) -> Refusal:
     """What an answer naming no arm is told: what the hold asks, and each draft it offers."""
     asked = "keep a draft by its index, add an arm of your own, or both" if drafts else "every arm it measures is yours"

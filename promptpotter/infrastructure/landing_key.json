@@ -33,7 +33,7 @@
     "set-limits": "a25888f03e717b77",
     "set-sample-lookahead": "3ecde623627d0620",
     "set-user-settings": "54d0b5d01e1d2b0d",
-    "skip-searchpoint": "684f94c773251418",
+    "skip-searchpoint": "99619ce25589e566",
     "start-checkin": "3ec4d675529064d4",
     "start-run": "6e38f8330bcdeea7",
     "submit-arms": "e53300c8e90886da",
@@ -43,7 +43,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.",
-  "key": "c11630ec16f382f1",
+  "key": "fe0119cc118b9ed0",
   "kinds": {
     "account block pack": "ab5f7020d670562a",
     "account opening lock": "7389225e5e11d2f3",

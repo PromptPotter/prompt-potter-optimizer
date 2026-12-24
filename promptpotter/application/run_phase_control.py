@@ -3,7 +3,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from promptpotter.domain.command_payloads import UNARMED, LookaheadPress, SubmitArmsPayload
+from promptpotter.domain.command_payloads import UNARMED, LookaheadPress, SkipSearchpointPayload, SubmitArmsPayload
 from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.phases import CampaignPhase, PauseCause
 from promptpotter.domain.records.provider import FlightRecord, FlightWaiting
@@ -154,15 +154,25 @@ class RunControl:
             return PauseCause.ENCLOSING, f"enclosing run {outer.cycle_id} was paused"
         return None
 
-    def skip_requested(self) -> bool:
-        return bool(self._inbox().skips)
+    def _skips(self, candidate_id: str) -> list[str]:
+        """The skips standing that name *candidate_id*."""
 
-    def spend_skip(self) -> bool:
-        skips = self._inbox().skips
-        if not skips:
-            return False
-        self._log().ack(skips[0].command_id, "applied")
-        return True
+        def names(command_id: str) -> bool:
+            filed = self._log().book().filing(command_id)
+            asked = None if filed is None else filed.payload
+            return isinstance(asked, SkipSearchpointPayload) and asked.candidate_id == candidate_id
+
+        return [ask.command_id for ask in self._inbox().skips if names(ask.command_id)]
+
+    def skip_requested(self, candidate_id: str) -> bool:
+        return bool(self._skips(candidate_id))
+
+    def spend_skip(self, candidate_id: str) -> None:
+        self._log().ack(self._skips(candidate_id)[0], "applied")
+
+    def void_skips(self, candidate_id: str) -> None:
+        """*candidate_id*'s walk ended: a skip still naming it waits for no other."""
+        self._log().void(self._skips(candidate_id), "its candidate's walk had ended")
 
     def standing_submission(self, opened_at: str) -> tuple[str, SubmitArmsPayload] | None:
         """The first answer to the gate declared at *opened_at*, not taken: the round's arms are banked before
