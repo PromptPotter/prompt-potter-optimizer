@@ -30,7 +30,7 @@ from promptpotter.application.optimizers.rewrite import ReplyForm, Rewrite, rewr
 from promptpotter.application.optimizers.round_values import round_samples, stat_fact
 from promptpotter.application.optimizers.variation.members import Survival, SurvivalKnobs
 from promptpotter.application.scoring.formula.compiler import compile_expression
-from promptpotter.domain.arms import Proposal, is_leader_eligible
+from promptpotter.domain.arms import Proposal, arm_end, is_leader_eligible
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.opt_search_point import Locus, VariationMode
@@ -286,25 +286,38 @@ class PopulationSelector(optimizer_contract.RankingSelector):
         return [s for s in panel.cells if s.key in walked] or panel.cells[: panel.block_size]
 
     def adopted_read(self, panel: optimizer_contract.DrawSize) -> int:
-        # Round 1's origin is no arm and reads block one; later the incumbent races as an arm.
+        # An incumbent racing as an arm is read on its walk; one that is no arm (round 1's origin) reads block one.
         return panel.block_size
 
     def rank(self, ctx: NodeContext, measured: MeasuredRound) -> Ranking:
         lineage, elects_on = ctx.read(Lineage), ctx.knobs(ElectsOnKnobs).elects_on
         part = compile_expression(elects_on, source="population.elects_on")
+        arms, adopted = measured.arms, measured.adopted
+        # Round 1's initial population replaces the origin. From then on the incumbent stands: as the arm it raced as,
+        # unless its race cut it, or on its own cells where the election reads no arm of it.
+        cut = adopted.key in arms and arm_end(arms[adopted.key]) == "eliminated"
+        stands = ctx.round_num > 1 and not cut
+        apart = [adopted.key] if stands and adopted.key not in measured.electable else []
+        survivors, rows = [*apart, *measured.electable], {**measured.rows, **dict.fromkeys(apart, adopted.rows)}
         earlier = {
             key: read
-            for key in measured.electable
+            for key in survivors
             if (read := {k: v for rr in lineage.rounds for k, v in part.cells(rr.rows(key)).items()})
         }
-        inputs = PopulationKept(survivors=measured.electable, elects_on=elects_on, earlier=earlier)
-        ranked = ctx.read(Replay).decide(inputs, inputs.rank(measured.rows))
-        carried = lineage.population
-        # The incumbent races as an arm, so it stands on the score every arm does; one its race cut never leads.
-        means = {k: mean for k, mean in inputs.means(measured.rows).items() if is_leader_eligible(measured.arms[k])}
+        inputs = PopulationKept(survivors=survivors, elects_on=elects_on, earlier=earlier)
+        ranked = ctx.read(Replay).decide(inputs, inputs.rank(rows))
+        means = {k: m for k, m in inputs.means(rows).items() if k in apart or is_leader_eligible(arms[k])}
         # Behind every arm that may lead, a cut one still fills the population: a lone member finds no donor.
-        kept = [measured.arms[key].individual for key in sorted(ranked, key=lambda key: key not in means)]
-        return Ranking(standing=means, arms=means, ranked=kept or carried)
+        kept = [
+            adopted.individual if key in apart else arms[key].individual
+            for key in sorted(ranked, key=lambda key: key not in means)
+        ]
+        return Ranking(
+            # No arm is crowned over an incumbent no cell reads.
+            standing={} if stands and adopted.key not in means else means,
+            arms={k: m for k, m in means.items() if k not in apart},
+            ranked=kept or lineage.population,
+        )
 
 
 MEMBERS = (
