@@ -282,7 +282,7 @@ Departures from the paper:
 - **A reply without a fenced block is one refused child**, as every rewrite's out-of-form reply (`optimizers/rewrite.py::Rewrite`, its `form` `fence`; the reference takes it whole).
 - **A repeated reflection samples afresh** at 0.6, seeded as § CAPO's population and operators states.
 - **One model for reflection and target** is the campaign's overlay, as CAPO's.
-- **A scored member carries a verdict on every Pareto-set cell**; one missing any is refused, a `candidate_refused` decision (ARCHIVAL); a round seating no one reflects on the incumbent again.
+- **A scored member carries a verdict on every Pareto-set cell**; one missing any is refused, a `candidate_refused` decision (ARCHIVAL). Where that is the incumbent, no child is admitted: the round holds, its `pareto_front` fact counts the cells short, and the next round reads the incumbent on the set again.
 - **The draw moves to the close**: the next parent is drawn and banked at round close, so resume and fork re-seat candidates and draw together. Pareto-set scores bank at admission; an evaluator change re-grades none, as LEVI's elites.
 - **`budget.rounds` counts rounds and a GEPA round is one proposal**, so the cap is the child count wanted; the runaway guard (`runner/loop.py::HARD_CAP_ARMS`) counts arms raced.
 - **The incumbent is re-scored** on the whole panel each round, minibatch included.
