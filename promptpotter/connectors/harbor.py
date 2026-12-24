@@ -1147,6 +1147,12 @@ class _AgentModel:
     def cost_usd(self) -> float | None:
         return self._cost if self._answered and not self.unread_sends else None
 
+    @property
+    def refused(self) -> FailedSendError | None:
+        """The send that ended the episode on what the arm asked of its provider, as its close reads it."""
+        ended = self._ended
+        return ended if isinstance(ended, FailedSendError) and ended.outcome.failure not in NOT_THE_PROMPT else None
+
     def failure(self, result: TrialResult) -> tuple[str, ErrorCategory] | None:
         """What ended the episode that was never the prompt's doing, or our own halt; our own refusal raises."""
         if isinstance(ended := self._ended, CellHaltedError):
@@ -1155,8 +1161,8 @@ class _AgentModel:
             if ended.category not in NOT_THE_PROMPT:
                 raise ended
             return str(ended)[:300], ended.category
-        if ended is not None and (fault := ended.outcome).failure in NOT_THE_PROMPT:
-            return fault.detail[:300], fault.failure
+        if ended is not None and (fault := ended.outcome.failure) in NOT_THE_PROMPT:
+            return f"{self._provider}: {ended}"[:300], fault
         if self._client.pushback(self._model) is not None and any(
             kind == "AgentTimeoutError" for kind, _ in _trial_failures(result)
         ):
@@ -1187,6 +1193,7 @@ class _Ran(NamedTuple):
     cost_usd: float | None
     failure: tuple[str, ErrorCategory] | None
     unread_sends: int = 0
+    refused: FailedSendError | None = None
 
 
 async def _attempt(episode: _Episode) -> _Ran:
@@ -1225,7 +1232,8 @@ async def _attempt(episode: _Episode) -> _Ran:
         elapsed = time.monotonic() - start
         if model is None:
             return _Ran(result, elapsed, None, None, None)
-        return _Ran(result, elapsed, model.spent, model.cost_usd, model.failure(result), model.unread_sends)
+        failure = model.failure(result)
+        return _Ran(result, elapsed, model.spent, model.cost_usd, failure, model.unread_sends, model.refused)
 
 
 async def _run_episode(episode: _Episode) -> tuple[TrialResult, float, dict[str, dict[str, object]]]:
@@ -1246,6 +1254,9 @@ async def _run_episode(episode: _Episode) -> tuple[TrialResult, float, dict[str,
         else:
             result, elapsed = ran.result, ran.elapsed_s
             attempts.append(_step_tokens(ran.usage, ran.cost_usd, ran.unread_sends, episode))
+            if ran.refused is not None:
+                ran.refused.spent = _sum_spend(attempts)
+                raise ran.refused
             if (failure := ran.failure or _infrastructure_failure(result)) is None:
                 break
             cause, category = failure

@@ -27,6 +27,7 @@ class ErrorCategory(enum.StrEnum):
     # Refusals no retry clears: a hole, like CONNECTION, since every later cell meets the same one.
     PROVIDER_CREDIT = "PROVIDER_CREDIT"
     PROVIDER_THROTTLED = "PROVIDER_THROTTLED"
+    KEY_REJECTED = "KEY_REJECTED"
     SPEND_CEILING = "SPEND_CEILING"
     TOKEN_CEILING = "TOKEN_CEILING"
     # Not SPEND_CEILING: the campaign's ceiling is the operator's; this is the host's coupon.
