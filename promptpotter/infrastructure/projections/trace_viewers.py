@@ -12,7 +12,7 @@ from promptpotter.config.settings import APP_VERSION, settings
 from promptpotter.domain.spend import TokenAccount
 from promptpotter.domain.strict_model import filed_dump
 from promptpotter.infrastructure.projections.run_trace import Span, Trace
-from promptpotter.shared.errors import UnprocessableError
+from promptpotter.shared.errors import UnavailableError, UnprocessableError
 from promptpotter.shared.extras import Extra, require_extra
 from promptpotter.shared.hashing import stable_hash
 
@@ -142,7 +142,7 @@ class Langfuse:
             taken = self._api.scores.create(request=asked, request_options={"max_retries": 1})
             # A 207 answers no error and names what it refused.
             if rejected := getattr(taken, "rejected", 0):
-                raise OSError(f"Langfuse refused {rejected} of {len(asked)} scores")
+                raise UnavailableError(f"Langfuse refused {rejected} of {len(asked)} scores")
 
     @staticmethod
     def _attributes(trace: Trace, span: Span) -> dict[str, str]:
@@ -202,7 +202,7 @@ class Mlflow:
     @classmethod
     def opened(cls) -> Mlflow:
         _check_ready(cls)
-        return cls(settings.MLFLOW_TRACKING_URI)
+        return cls(settings.MLFLOW_TRACKING_URI.get_secret_value())
 
     def send(self, trace: Trace) -> None:
         from mlflow.entities import AssessmentSource, Feedback, TraceData, TraceInfo, TraceLocation, TraceState

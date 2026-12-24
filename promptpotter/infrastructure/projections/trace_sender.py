@@ -26,7 +26,7 @@ from promptpotter.infrastructure.store.io import (
 from promptpotter.infrastructure.store.layout import in_inner_tree
 from promptpotter.infrastructure.store.read_model import Projection, fork_chain, money_on
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import PotterError
+from promptpotter.shared.errors import PotterError, ServerFaultError, UnavailableError
 
 _VIEWERS: tuple[type[Viewer], ...] = (Langfuse, Mlflow)
 # What a run's end waits for its last stretch to leave, and one send for another process's of the same ledger.
@@ -58,10 +58,10 @@ class _Cursor(NamedTuple):
 def _cursor(ledger: Path, viewer: Viewer) -> Iterator[tuple[_Cursor, Callable[[_Cursor], None]]]:
     """Filed among the ledger's fold checkpoints, which its delete and its move take, and held for the whole send."""
     if (home := checkpoints_of(ledger.parent)) is None:
-        raise OSError(f"{ledger} is under no data root")
+        raise ServerFaultError("its ledger is under no data root")
     kept = home / f"{ledger.name}.{viewer.name}-sent.pickle"
     if (lock := take_lock(kept.with_name(write_lock_name(kept.name)), wait_s=_LAST_SEND_S)) is None:
-        raise OSError(f"another process is still sending {ledger}")
+        raise UnavailableError("another process is still sending this run")
     with lock:
         raw = read_bytes_optional(kept)
         held = _Cursor(viewer.target) if raw is None else _Cursor(*pickle.loads(raw))
@@ -97,11 +97,14 @@ def send_run(stores: Stores, cycle_dir: Path, viewer: Viewer, *, whole: bool = T
 
 
 def fault_line(fault: Exception) -> str:
-    """One line of *fault*, our own refusal as its sentence; an API client's own text holds its response's headers."""
+    """One line of *fault*, on a ledger others read: our own refusal as its sentence, else its class and its cause's
+    alone, since a client's own text holds the address it asked, a password in it, or its response's headers."""
+    if isinstance(fault, PotterError):
+        return " ".join(str(fault).split())
     if (status := getattr(fault, "status_code", None)) is not None:
         return f"it answered HTTP {status}"
-    said = " ".join(str(fault).split())
-    return said if isinstance(fault, PotterError) else f"{type(fault).__name__}: {said[:300]}"
+    cause = fault.__cause__ or fault.__context__
+    return type(fault).__name__ + ("" if cause is None else f", from {type(cause).__name__}")
 
 
 class _SentTrace(Projection):
