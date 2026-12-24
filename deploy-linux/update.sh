@@ -8,7 +8,9 @@
 #   update.sh                    # the tracked branch's tip
 #   update.sh v0.8.17            # a tag, branch or commit on origin — a release deploy names its tag
 #   update.sh v0.8.17 --reset    # and drop ALL run data: every campaign, cycle and draft of every
-#                                # account; a file no data-root row names still refuses
+#                                # account, the queue and today's launch counts. Accounts, terms, API keys,
+#                                # tokens, grants, coupons, bills and own datasets stay, byte for byte; a
+#                                # file no data-root row names still refuses
 #
 # Two roles, one file. The ENTRY (this copy) fetches, takes the target's own scripts out of the object
 # store into the new release dir, and hands off to them, so the landed code's script runs the rest by
