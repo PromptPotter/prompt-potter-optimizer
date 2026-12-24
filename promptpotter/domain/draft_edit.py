@@ -8,22 +8,27 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, create_model
 from pydantic.fields import FieldInfo
 
 from promptpotter.domain.campaign_config import CampaignConfig, Knob, OptimizationConfig
+from promptpotter.domain.layer_fold import Unbounded
 from promptpotter.domain.opt_search_point import CarriesSnippetVersions
 from promptpotter.domain.optimizer_template import AUTHORED_ROOT, PROMPT_FIELDS, authored_output_schema
 from promptpotter.domain.pipeline_schema import ParamIntent
+from promptpotter.domain.spend import LIFTABLE
 from promptpotter.domain.strict_model import StrictModel, UploadBytes
 
 
 @functools.cache
 def _partial(model: type[BaseModel], *, only: Collection[str] | None = None, **nested: type[BaseModel]) -> Any:
     """*model*'s fields, or *only* the ones named, each optional with no default: a layer names
-    only what it sets, a nested instance's keys included, so only the fold is read whole."""
+    only what it sets, a nested instance's keys included, so only the fold is read whole. A ``null``
+    clears, so a `LIFTABLE` knob's "none" is a word here."""
     fields: dict[str, Any] = {}
     for name, info in model.model_fields.items():
         if only is not None and name not in only:
             continue
-        bounds = [m for m in info.metadata if not isinstance(m, Knob)]
+        bounds = [m for m in info.metadata if m is not LIFTABLE and not isinstance(m, Knob)]
         annotation: Any = nested.get(name) or _partial_of(info.annotation)
+        if LIFTABLE in info.metadata:
+            annotation |= Unbounded
         fields[name] = (Annotated[annotation | None, *bounds, FieldInfo(description=info.description)], None)
     return create_model(f"_{model.__name__}Fields", __base__=StrictModel, **fields)
 

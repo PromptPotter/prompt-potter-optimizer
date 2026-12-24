@@ -36,7 +36,7 @@ from promptpotter.domain.records.lineage import CutRead, CycleStart
 from promptpotter.domain.records.run_wiring import EvaluatorBoundRecord, ResolvedRunRecord
 from promptpotter.domain.round_ending import NotSeparatedStall
 from promptpotter.domain.scoring import MAX_PASS_ROWS, GradedParts
-from promptpotter.domain.spend import Budget
+from promptpotter.domain.spend import LIFTABLE, Budget
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.errors import OperatorInputError
 
@@ -44,6 +44,7 @@ GateMode = Literal["strict", "off"]
 ArmGateMode = Literal["off", "review", "author"]
 # A scoring formula: the shipped datasets' longest is 59 characters.
 _Formula = Annotated[str, Field(max_length=16384)]
+_Level = Annotated[float, Field(ge=0.0, le=1.0)]
 
 
 class Estimand(StrEnum):
@@ -187,14 +188,12 @@ class OptimizationConfig(StrictModel):
             "{rounds: unbounded}``."
         ),
     )
-    halt_at_fitness: Annotated[float | None, Knob(Estimand.STOPPING)] = Field(
+    halt_at_fitness: Annotated[_Level | None, LIFTABLE, Knob(Estimand.STOPPING)] = Field(
         None,
-        ge=0.0,
-        le=1.0,
         description=(
             "Stop ``target_hit`` once the declared pick's level over the origin, on the origin's "
-            "panel, reaches this at its paired interval's lower bound. ``None`` → no such stop. Refused on a root of a comparison, which stops only on its "
-            "record's rule."
+            "panel, reaches this at its paired interval's lower bound. A layer's ``unbounded`` states no such stop, "
+            "over one a layer below declares. Refused on a root of a comparison, which stops only on its record's rule."
         ),
     )
     not_separated_stall: Annotated[NotSeparatedStall, Knob(Estimand.STOPPING)] = Field(

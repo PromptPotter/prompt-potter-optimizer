@@ -223,6 +223,7 @@ From v0.9.2, with `promptpotter land-data --reset` or `update.sh <tag> --reset`.
 - **A round that measures only the origin or the parent says so**, not "0 candidates".
 - **A self-optimization run no longer stalls at a round's end to add up what its inner runs spent.**
 - **The host's first web sign-in while a terminal run is going is refused, saying to pause it or let it end**, and signing in afterwards takes over the terminal's campaigns. Before, it opened an empty account beside them that no later sign-in could join to them.
+- **Clearing "Halt at fitness" in a check-in now holds where the dataset states one.** Before, the dataset's own came back and the campaign still stopped on it. A config layer says it as `halt_at_fitness: unbounded`.
 - **A start's preview that is refused is asked once**, and the account's trail no longer lists refusals of previews nobody pressed.
 
 ## [0.9.2] — 2026-12-18

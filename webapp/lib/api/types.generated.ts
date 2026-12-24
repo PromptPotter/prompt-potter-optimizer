@@ -3578,9 +3578,10 @@ export interface OptimizationConfig {
    * wanting the full bank sets ``budget: {rounds: unbounded}``. */
   lives: LivesConfig | null;
   /** Stop ``target_hit`` once the declared pick's level over the origin, on the
-   * origin's panel, reaches this at its paired interval's lower bound.
-   * ``None`` → no such stop. Refused on a root of a comparison, which stops
-   * only on its record's rule. */
+   * origin's panel, reaches this at its paired interval's lower bound. A
+   * layer's ``unbounded`` states no such stop, over one a layer below
+   * declares. Refused on a root of a comparison, which stops only on its
+   * record's rule. */
   halt_at_fitness: number | null;
   /** What a crown its round's draw does not separate from the adopted (its lift's
    * interval spans zero, `RoundAdvance.NOT_SEPARATED`) does to the stall
@@ -4197,10 +4198,11 @@ export interface OptimizationOverrides {
    * answer was already banked. */
   arm_gate: 'off' | 'review' | 'author' | null;
   /** Stop ``target_hit`` once the declared pick's level over the origin, on the
-   * origin's panel, reaches this at its paired interval's lower bound.
-   * ``None`` → no such stop. Refused on a root of a comparison, which stops
-   * only on its record's rule. */
-  halt_at_fitness: number | null;
+   * origin's panel, reaches this at its paired interval's lower bound. A
+   * layer's ``unbounded`` states no such stop, over one a layer below
+   * declares. Refused on a root of a comparison, which stops only on its
+   * record's rule. */
+  halt_at_fitness: number | 'unbounded' | null;
 }
 
 /** One node's authored output contract: the schema whole, and the fields carrying
@@ -4566,10 +4568,11 @@ export interface OptimizationLayer {
    * wanting the full bank sets ``budget: {rounds: unbounded}``. */
   lives: _LivesConfigFields | null;
   /** Stop ``target_hit`` once the declared pick's level over the origin, on the
-   * origin's panel, reaches this at its paired interval's lower bound.
-   * ``None`` → no such stop. Refused on a root of a comparison, which stops
-   * only on its record's rule. */
-  halt_at_fitness: number | null;
+   * origin's panel, reaches this at its paired interval's lower bound. A
+   * layer's ``unbounded`` states no such stop, over one a layer below
+   * declares. Refused on a root of a comparison, which stops only on its
+   * record's rule. */
+  halt_at_fitness: number | 'unbounded' | null;
   /** What a crown its round's draw does not separate from the adopted (its lift's
    * interval spans zero, `RoundAdvance.NOT_SEPARATED`) does to the stall
    * clock L1 patience, `rounds_without_advance` and the life bank read, for
@@ -5802,7 +5805,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "d996287eafa549be";
+export const SERVED_CONTRACT = "c74495a5fc202fb5";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
