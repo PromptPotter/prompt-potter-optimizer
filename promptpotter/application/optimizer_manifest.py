@@ -686,8 +686,10 @@ class ManifestSelection:
 
     @property
     def initial_sources(self) -> frozenset[str]:
-        """The `node_source` of each `initial_population` node: what made an arm a text over `initial` reads."""
-        return frozenset(node_source(self.name, p.name) for p in self.plan.initial_population)
+        """The `node_source` of each `initial_population` node walking under the arm gate: what made an arm a text over
+        `initial` reads. `author` walks none, so no such text runs under it."""
+        walked, seeds = self.plan.walk(stands=False).walked, self.plan.initial_population
+        return frozenset(node_source(self.name, p.name) for p in (*walked.seeds, *walked.proposers) if p in seeds)
 
     def manifest_values(self, *, whole: bool = False) -> list[dict[str, Any]]:
         """What `Treatment.manifest` hashes, each value once: the roster, each row's kind, member, member data
