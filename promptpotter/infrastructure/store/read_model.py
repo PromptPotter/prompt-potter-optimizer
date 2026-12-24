@@ -109,9 +109,10 @@ _ARM_MODELS = {kind.encode(): arm for kind, arm in RECORDS.registered().items()}
 _ROW_ERRORS = (ValueError, KeyError, TypeError)
 
 
-def _reason(exc: Exception) -> str:
+def read_fault(exc: Exception, *, shown: int = 1) -> str:
+    """Why a file does not read, in one wording at a listing, a landing and a refusal."""
     if isinstance(exc, ValidationError):
-        return validation_reason(exc, shown=1)
+        return validation_reason(exc, shown=shown)
     return " ".join(f"{type(exc).__name__}: {exc}".split())
 
 
@@ -128,7 +129,7 @@ def parse_rows[R](path: Path, lines: Iterable[bytes], read: Callable[[bytes], R]
             try:
                 rows.append(read(raw))
             except _ROW_ERRORS as exc:
-                reason = f"the line at byte {at}: {_reason(exc)}"
+                reason = f"the line at byte {at}: {read_fault(exc)}"
                 raise FileUnreadableError(FileKind.STORE, path=str(path), reason=reason) from exc
         at += len(raw)
     return rows
@@ -147,7 +148,7 @@ def read_file[R](path: Path, read: Callable[[bytes], R], kind: FileKind = FileKi
     try:
         return read(raw)
     except _ROW_ERRORS as exc:
-        raise FileUnreadableError(kind, path=str(path), reason=_reason(exc)) from exc
+        raise FileUnreadableError(kind, path=str(path), reason=read_fault(exc)) from exc
 
 
 Signature = tuple[int, int, int]
@@ -203,7 +204,7 @@ def ledger_record[R](validate: Callable[[bytes], R], raw: bytes, *, ledger: Path
     try:
         return validate(raw)
     except ValueError as exc:
-        raise _refusal(ledger, offset, _reason(exc)) from exc
+        raise _refusal(ledger, offset, read_fault(exc)) from exc
 
 
 def feed_fold[T](fold: _Feeds[T], record: T, *, ledger: Path, offset: int, kind: FileKind = FileKind.LEDGER) -> None:
@@ -212,7 +213,7 @@ def feed_fold[T](fold: _Feeds[T], record: T, *, ledger: Path, offset: int, kind:
     try:
         fold.feed(record)
     except Exception as exc:
-        reason = f"{type(fold).__name__} cannot fold it: {_reason(exc)}"
+        reason = f"{type(fold).__name__} cannot fold it: {read_fault(exc)}"
         raise _refusal(ledger, offset, reason, kind) from exc
 
 
@@ -1112,7 +1113,7 @@ class _Feeder:
             record = parse(raw)
         except ValueError as exc:
             blocked = ", ".join(sorted({type(self.folds[make]).__name__ for make in open_readers}))
-            refusal = _refusal(self.path, offset, f"{_reason(exc)}; it blocks {blocked}", self.kind)
+            refusal = _refusal(self.path, offset, f"{read_fault(exc)}; it blocks {blocked}", self.kind)
             self.refused.update(dict.fromkeys(open_readers, refusal))
             return
         for make in open_readers:
