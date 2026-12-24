@@ -1,11 +1,4 @@
-import {
-  type CapabilityMenu,
-  type DraftPatch,
-  type ModelCapability,
-  type NodeConfigParam,
-  type ParamIntent,
-  SCHEMA_DESCRIPTION_PREFIX,
-} from "@/lib/api/types";
+import type { CapabilityMenu, DraftPatch, ModelCapability, NodeConfigParam, ParamIntent } from "@/lib/api/types";
 
 export type ConfigMode = "search-space" | "values";
 
@@ -67,11 +60,6 @@ export function authoredAnswerFields(
   return Array.isArray(fields) ? fields.filter((f): f is string => typeof f === "string") : undefined;
 }
 
-export function descriptionSubtree(keys: readonly string[], path: string): string[] {
-  const key = SCHEMA_DESCRIPTION_PREFIX + path;
-  return path === "" ? [...keys] : keys.filter((k) => k === key || k.startsWith(`${key}.`));
-}
-
 // `valuesSeed` is read in `values` mode only: search-space rows are served (`webapp/CLAUDE.md` I9).
 export function configRows(
   schema: Record<string, NodeConfigParam[]> | null,
@@ -114,42 +102,13 @@ export function nodeOverlayPatch(node: string, rows: ConfigRow[]): DraftPatch {
   return { config: { pipeline_overlay: { [node]: config } }, ...narrowing };
 }
 
-export function nodeLockPatch(
-  schema: Record<string, NodeConfigParam[]> | null,
-  node: string,
-  keys: readonly string[],
-  locked: boolean,
-): DraftPatch {
-  return nodeOverlayPatch(
-    node,
-    configRows(schema, {}, "search-space", node).map((r) =>
-      keys.includes(r.key) ? { ...r, locked } : r,
-    ),
-  );
-}
-
-// The server's `Locus.name` spelling; mint it nowhere else.
-export function flatConfigKey(node: string, param: string): string {
-  return `${node}.${param}`;
-}
-
-// A seeded key whose box an edit emptied is `null`, the wire's clear: the fork drops the
-// candidate's value and the layer below shows through.
-export function seedOverlayFromRows(
-  rows: ConfigRow[],
-  edits: Record<string, string>,
-): Record<string, Record<string, unknown>> {
-  const overlay: Record<string, Record<string, unknown>> = {};
-  for (const r of rows) {
-    if (r.kind === "prompt") continue; // the fork's prompt rides `origin_prompts`, never config
-    const edit = edits[flatConfigKey(r.node, r.key)];
-    if (!r.inSeed && (edit === undefined || edit === r.text)) continue;
-    const raw = edit ?? r.text;
-    const value = raw.trim() === "" ? (r.inSeed ? null : undefined) : parseParam(r, raw);
-    if (value === undefined) continue;
-    (overlay[r.node] ??= {})[r.key] = value;
-  }
-  return overlay;
+// A fork's own settings: what its candidate runs with, and over it what a hand moved, by node.
+export function forkOverlay(own: Readonly<Record<string, Record<string, unknown>>>, edited: Readonly<Record<string, ConfigRow[]>>): Record<string, Record<string, unknown>> {
+  const moved = Object.entries(edited).flatMap(([node, rows]) => {
+    const config = nodeOverlayPatch(node, rows).config?.pipeline_overlay?.[node];
+    return config ? [[node, { ...asObj(own[node]), ...asObj(config) }] as const] : [];
+  });
+  return { ...own, ...Object.fromEntries(moved) };
 }
 
 export function knobText(value: unknown): string {

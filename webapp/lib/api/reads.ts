@@ -5,7 +5,6 @@ import {
   type ExportTier,
   type HardSampleOrder,
   type HealthResponse,
-  type DatasetPipelineResponse,
   type HardSamplesScope,
   type HierarchyCampaign,
   type HierarchyEntry,
@@ -154,10 +153,6 @@ export function campaignPipelineRead(
 ): ReadDescriptor<ReadAnswers["campaign-pipeline"]> {
   const q = new URLSearchParams(at ? { at } : {});
   return read("campaign-pipeline", readUrl("campaign-pipeline", { campaign_id: campaign }, q));
-}
-
-export function datasetPipelineRead(name: string): ReadDescriptor<DatasetPipelineResponse> {
-  return read("dataset-pipeline", readUrl("dataset-pipeline", { name }));
 }
 
 export function backendsRead(): ReadDescriptor<ReadAnswers["backends"]> {

@@ -20,12 +20,14 @@ export function liveSentence(dash: ServedDashboard): string {
   return `${roundName(dash.round)}: ${PHASE_PAUSE_WORDS[dash.phase]}${at}`;
 }
 
-function Line() {
+function Line({ open = false }: { open?: boolean | undefined }) {
   const { dash } = useDash();
   const { cycle } = useTree();
   if (cycle === null) return <>…</>;
   if (dash?.live) return <>{liveSentence(dash)}</>;
   const { stop, status } = cycle.state;
+  // Open, the reason stands right under it with what to do.
+  if (open && stop !== null && stop.stop_reason !== null) return <>{STOP_REASON_INFO[stop.stop_reason].outcome === "success" ? "It is done" : "It stopped"}</>;
   const rounds = cycle.facts.rounds_closed;
   const how = stop?.stop_reason ? STOP_REASON_INFO[stop.stop_reason].label : status.label;
   return (
@@ -78,7 +80,8 @@ function Drawn({ dash }: { dash: ServedDashboard }) {
   const groups = barsOf(dash);
   const live = dash.live ? dash.line.filter((a) => a.in_flight) : [];
   const selection = cycle?.facts.standing?.selection ?? null;
-  const standing = live.at(-1) ?? dash.line.find((a) => selection !== null && armKey(a.reading.arm) === armKey(selection)) ?? dash.line.at(-1);
+  // While it runs the newest round stands open; once it is over, the round of its pick.
+  const standing = live.at(-1) ?? (dash.live || selection?.round === 0 ? undefined : dash.line.find((a) => selection !== null && armKey(a.reading.arm) === armKey(selection))) ?? dash.line.at(-1);
   const picked = dash.line.find((a) => a.address === pressed) ?? standing ?? null;
   const round = picked?.reading.arm.round ?? null;
   const filed = dash.rounds.find((r) => r.round === round) ?? null;
@@ -88,6 +91,7 @@ function Drawn({ dash }: { dash: ServedDashboard }) {
   const stop = cycle?.state.stop ?? null;
   const refused = cycle?.state.admission.refused_with ?? null;
   const health = filed?.health.reading;
+  const cap = dash.caps.caps.find((c) => c.axis === "usd")?.lines.find((l) => l.key === "cap")?.label;
 
   return (
     <>
@@ -148,7 +152,7 @@ function Drawn({ dash }: { dash: ServedDashboard }) {
       ) : null}
       <Figs>
         <Fig name="Rounds" value={cycle?.facts.rounds_closed ?? "?"} note={roundsOf(dash)} />
-        <Fig name="Spent" value={figureOf(cycle, "spend")?.value ?? "?"} note={dash.caps.caps.find((c) => c.axis === "usd")?.lines.find((l) => l.key === "cap")?.label} />
+        <Fig name="Spent" value={figureOf(cycle, "spend")?.value ?? "?"} note={cap ? `of ${cap}` : null} />
         <Fig name="Time" value={fmtDuration(cycle?.facts.standing?.worked_s ?? null)} />
       </Figs>
     </>

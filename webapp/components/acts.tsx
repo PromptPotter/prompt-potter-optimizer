@@ -46,7 +46,7 @@ export function useRunControl() {
       void pause.run("pause", () => commands.pause({ address }));
     },
     // One round, then a pause.
-    step: allowed && offers !== null && offers !== "pause" ? () => start(1) : null,
+    step: allowed && offers !== "pause" ? () => start(1) : null,
   };
 }
 

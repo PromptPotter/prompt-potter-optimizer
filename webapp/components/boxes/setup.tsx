@@ -32,9 +32,15 @@ function DraftLine() {
   );
 }
 function RunLine() {
-  const { cycle } = useTree();
+  const { cycle, campaign } = useTree();
   if (cycle === null) return <>…</>;
-  return <>{cycle.facts.task?.split("\n")[0] || tagLabel(cycle, "dataset")}</>;
+  const models = campaign?.facts.runs_with?.vendors.flatMap((v) => v.models) ?? [];
+  return (
+    <>
+      {tagLabel(cycle, "dataset")}
+      {models.length > 0 ? `, answered by ${models.join(", ")}` : ""}
+    </>
+  );
 }
 
 const Body = () => (useSetupMaybe() ? <DraftBody /> : <RunBody />);
@@ -213,9 +219,9 @@ function Steps({ draft }: { draft: DraftCampaignWire }) {
     <Fold
       key={step}
       name={
-        <>
+        <span>
           {SETUP_STEP_TITLES[step]} <small className="quiet">{now(step)}</small>
-        </>
+        </span>
       }
     >
       {step === "data" ? <Preview draft={draft} /> : null}
@@ -266,7 +272,7 @@ function SchemaFields({ schema, values, path, writeOnly = false }: { schema: Fie
         hint={field.description}
         kind={field.enum ? "choice" : numeric ? "number" : "text"}
         choices={field.enum?.map((value) => ({ value, label: value === "true" ? "Yes" : value === "false" ? "No" : value }))}
-        value={own === undefined || own === null ? "" : typeof own === "number" ? String(own / scale) : String(own as string)}
+        value={own === undefined || own === null ? "" : typeof own === "number" ? String(own / scale) : String(own)}
         check={(t) => parseField(field, t, required, scale) !== undefined}
         onCommit={commit}
       />

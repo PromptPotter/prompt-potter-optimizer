@@ -1,7 +1,6 @@
 // What more than one box draws of a run.
 
 import { ARM_END_INFO, SAMPLE_STATUS_LABELS, type ArmReading, type CellStatus, type HierarchyCandidate, type NodePrompt, type Tone } from "@/lib/api/types";
-import { cx } from "@/lib/cx";
 import { promptFieldLabel, tagLabel } from "@/lib/derivations";
 import { fmtSampleTag } from "@/lib/format";
 import { armKey, useDash, useWithdrawn } from "@/lib/run";
@@ -47,7 +46,7 @@ export function useCandidateRow(): (c: HierarchyCandidate, on?: boolean) => Row 
       key: c.address,
       lead: reading.arm.label,
       line: reading.role === "origin" ? "Your own prompt" : reading.changes_description || "No words for what it changed",
-      sub: tagLabel(c, "verdict"),
+      sub: reading.role === "origin" ? null : tagLabel(c, "verdict"),
       fig: <Level candidate={c} />,
       tone: verdictTone(reading),
       on,
@@ -84,4 +83,3 @@ export function PromptChange({ was, now, all = false }: { was: Record<string, No
 
 // An example as a list shows it: what was asked, cut to its first lines by the page.
 export const rowName = (position: number): string => fmtSampleTag(position);
-export const StatusWord = ({ status }: { status: CellStatus }) => <span className={cx("status", `is-${status.toLowerCase()}`)}>{SAMPLE_STATUS_LABELS[status]}</span>;

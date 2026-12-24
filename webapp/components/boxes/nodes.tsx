@@ -16,19 +16,24 @@ import { knobGroups, NodeRows, OptimizerKnob, PromptFields, words } from "./knob
 export const inOrder = (view: PipelineView | null): PipelineViewNode[] => (view?.nodes ?? []).filter((n) => n.kind !== "io").sort((a, b) => a.tier - b.tier || a.rank - b.rank);
 
 const reachWords = (r: NodeReach | undefined): string | null =>
-  r === undefined || r.state === "nothing" ? null : r.open === 0 ? "held as it is" : `the search may change ${r.open} of its ${r.openable} settings`;
+  r === undefined || r.state === "nothing" || r.open === 0 ? null : `the search may change ${r.open} of its ${r.openable} settings`;
 
-// One line for a step: its role, or its prompt's model.
+// What a step is made of, short: the model it asks, or that it asks none.
+const madeOf = (from: Pick<OptimizerSetup, "node_config_schema">, n: PipelineViewNode): string => {
+  const model = from.node_config_schema[n.id]?.find((r) => r.kind === "model")?.value;
+  return typeof model === "string" ? `asks ${model}` : n.kind === "llm" ? "asks a model" : "code, no prompt";
+};
+
+// One line for a step: what it does and what it is made of.
 function useStepRow(served: CampaignPipelineResponse, active: string | null) {
   const open = useOpen();
   return (scope: NodeScope, n: PipelineViewNode, i: number): Row => {
     const from = scope === "target" ? served : served.optimizer_setup;
-    const model = from.node_config_schema[n.id]?.find((r) => r.kind === "model")?.value;
     return {
       key: `${scope}.${n.id}`,
       lead: i + 1,
       line: words(n.id),
-      sub: [n.description || NODE_KIND_INFO[n.kind].role, typeof model === "string" ? `runs on ${model}` : null, reachWords(from.reach[n.id])].filter(Boolean).join(" · "),
+      sub: [n.description, madeOf(from, n), reachWords(from.reach[n.id])].filter(Boolean).join(" · "),
       tone: active === n.id ? "live" : undefined,
       fig: active === n.id ? "working" : undefined,
       onPress: () => open("node", `${scope}.${n.id}`),
@@ -131,9 +136,11 @@ function RunNodesLine() {
   const { dash } = useDash();
   if (served === null) return <>…</>;
   if (dash?.live && dash.active) return <>At work now: {words(dash.active.node)}</>;
+  const steps = inOrder(served.view).map((n) => words(n.id));
   return (
     <>
-      {inOrder(served.view).map((n) => words(n.id)).join(", then ")}, improved by {served.optimizer}
+      {steps.length === 1 ? "One step: " : ""}
+      {steps.join(", then ")}, improved by {served.optimizer}
     </>
   );
 }
@@ -157,7 +164,16 @@ const RunNodeLine = ({ k }: BoxProps) => <RoleOf k={k} served={usePipeline().ser
 function RoleOf({ k, served }: BoxProps & { served: CampaignPipelineResponse | null }) {
   const { scope, id } = parseNode(k);
   const n = viewNode(served, scope, id);
-  return <>{served === null ? "…" : n ? n.description || NODE_KIND_INFO[n.kind].role : "This pipeline has no such step"}</>;
+  if (served === null) return <>…</>;
+  if (!n) return <>This pipeline has no such step</>;
+  const made = madeOf(scope === "target" ? served : served.optimizer_setup, n);
+  return <>{made.charAt(0).toUpperCase() + made.slice(1)}</>;
+}
+// What it is for, whole, over what it holds.
+function Purpose({ k, served }: BoxProps & { served: CampaignPipelineResponse }) {
+  const { scope, id } = parseNode(k);
+  const n = viewNode(served, scope, id);
+  return n ? <p className="lede">{n.description || NODE_KIND_INFO[n.kind].role}</p> : null;
 }
 
 const NodeBody = ({ k }: BoxProps) => (useSetupMaybe() ? <DraftNode k={k} /> : <RunNode k={k} />);
@@ -184,6 +200,7 @@ function RunNode({ k }: BoxProps) {
         const fields = scope === "target" ? promptText(served.node_config_schema[id]) : (setup.prompts[id]?.fields ?? {});
         return (
           <>
+            <Purpose k={k} served={served} />
             {scope === "target" && candidates.length > 1 ? (
               <Field
                 name="As run by"
@@ -261,7 +278,7 @@ function Call({ call, name }: { call: NodeBlock; name: string }) {
   const { output, usage } = call;
   const facts = [call.model ?? call.asked_model, call.duration_s === null ? null : fmtDuration(call.duration_s), usage ? `${usage.input_text} in, ${usage.output_text} out` : null].filter(Boolean).join(", ");
   return (
-    <Fold name={<>{name} <small className="quiet">{facts}</small></>} open>
+    <Fold name={<span>{name} <small className="quiet">{facts}</small></span>} open>
       {output.error ? <Say said={{ tone: "danger", label: output.error }} /> : null}
       <Said reply={output.reply?.said ?? null} text={output.content} />
       {output.reasoning ? (
@@ -328,6 +345,7 @@ function DraftNode({ k }: BoxProps) {
   const fields = scope === "target" ? (draft.held.origin_prompts[id] ?? promptText(served.node_config_schema[id])) : (setup.prompts[id]?.fields ?? {});
   return (
     <>
+      <Purpose k={k} served={served} />
       {node?.kind === "llm" ? (
         <PromptFields
           fields={fields}
@@ -380,7 +398,7 @@ function Shape({ id, params, onShape }: { id: string; params: Record<string, unk
       {schema ? (
         <>
           <Field name="As a JSON schema" rows={8} value={JSON.stringify(schema, null, 2)} check={(t) => parsed(t) !== null} onCommit={(t) => onShape(parsed(t) ?? schema, graded)} />
-          <Field name="The field that is graded" kind="choice" value={graded?.[0] ?? ""} choices={Object.keys((schema.properties ?? {}) as object).map((v) => ({ value: v, label: v }))} onCommit={(f) => onShape(schema, [f])} />
+          <Field name="The field that is graded" kind="choice" value={graded?.[0] ?? ""} choices={Object.keys(schema.properties ?? {}).map((v) => ({ value: v, label: v }))} onCommit={(f) => onShape(schema, [f])} />
         </>
       ) : (
         <>

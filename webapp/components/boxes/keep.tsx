@@ -32,7 +32,8 @@ const TIER_USE: Record<keyof typeof EXPORT_TIER_INFO, string> = {
 function TakeBody() {
   const { address } = useRun();
   const { pick } = useAnswer();
-  const round = useRound(pick?.round ?? 0);
+  // With no pick yet the start is what there is to take.
+  const round = useRound(pick === null ? 0 : pick.round);
   const arm = pick ? round.arm(pick.key) : (round.view?.candidates[0] ?? null);
   const prompts = Object.entries(arm?.prompts ?? {});
   const tiers = wordRows(EXPORT_TIER_INFO);

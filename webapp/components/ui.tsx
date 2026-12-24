@@ -11,7 +11,6 @@ import { useDialogA11y } from "@/lib/hooks/useDialogA11y";
 import { renderMarkdownSafe } from "@/lib/markdown";
 import type { ReadResult } from "@/lib/read-cache";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
-import { VENDOR_MARKS } from "./ui/vendor-marks.generated";
 
 const ICONS = {
   home: "M10 3 4 8l6 5",
@@ -44,18 +43,6 @@ export function IconButton({ icon, label, onPress, on }: { icon: keyof typeof IC
       <Icon name={icon} on={on === true} />
     </button>
   );
-}
-
-// A model's maker, drawn from the build's own marks.
-export function Vendor({ vendor }: { vendor: string }) {
-  const paths = VENDOR_MARKS[vendor]?.paths;
-  return paths ? (
-    <svg className="vendor" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="currentColor">
-      {paths.map((d) => (
-        <path key={d} d={d} />
-      ))}
-    </svg>
-  ) : null;
 }
 
 // A tone is a shape before it is a colour.
@@ -203,7 +190,7 @@ export function Act({
       <button
         type="button"
         className={cx("act", main && "is-main")}
-        disabled={out || !!off}
+        disabled={out || Boolean(off)}
         aria-describedby={off ? why : undefined}
         aria-busy={out || undefined}
         onClick={ask ? () => setAsking(true) : onPress}
@@ -255,7 +242,7 @@ export function List({ rows, name, empty, head = HEAD }: { rows: readonly Row[];
           return (
             <li key={key}>
               {onPress ? (
-                <button type="button" className="row" aria-current={on || undefined} onClick={onPress}>
+                <button type="button" className="row" aria-current={on === true ? true : undefined} onClick={onPress}>
                   {inside}
                 </button>
               ) : (
@@ -507,7 +494,8 @@ export function Diff({ was, now }: { was: string; now: string }) {
     <div className="diff">
       {parts.map(({ text, is }, i) =>
         !near(i) ? (
-          near(i + 1) || i === parts.length - 1 ? (
+          // What is left out between two changes; before the first and after the last the press under it says so.
+          near(i + 1) && parts.some((_, n) => n < i && near(n)) ? (
             <p key={i} className="quiet" aria-hidden="true">
               …
             </p>

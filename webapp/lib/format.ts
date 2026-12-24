@@ -44,9 +44,9 @@ export function fmtAgo(s: string | null | undefined): string {
   if (!Number.isFinite(t)) return "";
   const mins = Math.floor((Date.now() - t) / 60000);
   if (mins < 1) return "just now";
-  if (mins < 60) return `${unitCount(mins, "minute")} ago`;
+  if (mins < 60) return `${mins} min ago`;
   const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${unitCount(hours, "hour")} ago`;
+  if (hours < 24) return `${hours} h ago`;
   const days = Math.floor(hours / 24);
   if (days < 7) return `${unitCount(days, "day")} ago`;
   return `${unitCount(Math.floor(days / 7), "week")} ago`;
@@ -55,5 +55,5 @@ export function fmtAgo(s: string | null | undefined): string {
 export function fmtValue(v: unknown): string {
   if (typeof v === "boolean") return v ? "on" : "off";
   if (v == null || v === "") return PLACEHOLDER;
-  return typeof v === "object" ? JSON.stringify(v) : String(v as string | number);
+  return typeof v === "object" ? JSON.stringify(v) : String(v);
 }

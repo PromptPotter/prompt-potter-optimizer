@@ -182,7 +182,7 @@ function keptOf(subject: string | null): Pick<Screen, "folded" | "from"> {
 export function openThread(subject: string | null, how: "push" | "replace" = "push"): void {
   const kept = subject === null ? undefined : readMemory()[subject];
   const boxes = (kept?.boxes ?? []).flatMap((b) => parseBox(b) ?? []);
-  go({ ...HOME, subject, boxes, big: null }, { y: kept?.y ?? 0 }, how);
+  go({ ...HOME, subject, boxes, big: null }, { y: kept === undefined ? 0 : kept.y }, how);
 }
 
 const standsIn = (place: Place, box: BoxRef) =>

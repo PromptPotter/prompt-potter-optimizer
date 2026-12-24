@@ -4,7 +4,8 @@ import { COST_ABSENCE_WORDS, LIFT_SIDE_INFO, READING_STATE_INFO } from "@/lib/ap
 import { figureOf, liftOf } from "@/lib/derivations";
 import { armKey, useDash, useRound, useTree } from "@/lib/run";
 import { asks, useOpen, type BoxDef } from "../box";
-import { Diff, Fig, Figs, Quiet, Reading, Say } from "../ui";
+import { Fig, Figs, Quiet, Reading, Say } from "../ui";
+import { PromptChange } from "./shared";
 
 // The lift the answer stands on: over examples the search never saw where they were scored, else the search's own.
 export function useAnswer() {
@@ -73,15 +74,7 @@ function Body() {
       <h3>What changed</h3>
       <p>{standing?.changes ?? candidate?.facts.reading.changes_description}</p>
       <Reading read={round.read} what="the prompt">
-        {() =>
-          Object.entries(prompts ?? {}).map(([node, { fields }]) => (
-            <div key={node} className="prompt">
-              {Object.entries(fields).map(([name, text]) => (
-                <Diff key={name} was={before?.[node] === undefined ? text : (before[node].fields[name] ?? "")} now={text} />
-              ))}
-            </div>
-          ))
-        }
+        {() => <PromptChange was={before} now={prompts} />}
       </Reading>
       <div className="acts">
         <button type="button" className="act" onClick={() => open("take")}>

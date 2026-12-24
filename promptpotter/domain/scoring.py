@@ -517,7 +517,7 @@ assert not (GRADE_KEYS & _CELL.keys), "a grade is a formula's reading, never a f
 #: ERR and UNSC are states of their own, not a bad MISS; a re-grade recovers UNSC.
 SampleStatus = Literal["HIT", "MISS", "ERR", "UNSC"]
 SAMPLE_STATUS_LABELS: Worded[SampleStatus, str] = Worded(
-    {"HIT": "Hit", "MISS": "Miss", "ERR": "Error", "UNSC": "Unscored"}
+    {"HIT": "Right", "MISS": "Wrong", "ERR": "Error", "UNSC": "Not graded"}
 )
 assert SAMPLE_STATUS_LABELS.keys() == set(get_args(SampleStatus))
 

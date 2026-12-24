@@ -8,7 +8,6 @@ import type {
   CampaignPipelineResponse,
   CellsResponse,
   CommandPayloads,
-  CycleEntryFacts,
   EditDraftPatch,
   HierarchyCampaign,
   HierarchyCandidate,
@@ -18,17 +17,12 @@ import type {
   InnerCampaignOutline,
   InnerCycleOutline,
   ReadPair,
-  ServedDashboard,
   UnreadPair,
 } from "./types.generated";
 
 // served: `domain/hierarchy.py::ListedCampaign` — a started campaign, or an open check-in
 // (`entry_kind: "unstarted"`). Narrow on `entry_kind` once.
 export type ListedCampaign = HierarchyResponse["entries"][number];
-
-// What the forest and a bar draw: a run, an inner run as its outer's read outlines it, or one
-// candidate of one. Narrow on `entry_kind` once.
-export type LineageNode = HierarchyCycle | InnerCycleOutline | HierarchyCandidate;
 
 // served: `domain/hierarchy.py::HierarchyEntry` — what `GET /hierarchy/{address}` answers.
 export type HierarchyEntry =
@@ -38,13 +32,9 @@ export type HierarchyEntry =
   | HierarchyCandidate
   | InnerCampaignOutline
   | InnerCycleOutline;
-// Any entry a row or a card renders (`domain/hierarchy.py::_HierarchyEntry`): a round is a node of
-// the tree, never a row, and an outline's row is its own address's entry.
-export type HierarchyRow = Exclude<HierarchyEntry, HierarchyRound | InnerCampaignOutline | InnerCycleOutline>;
 // served: `domain/hierarchy.py::_RunEntry` — a level with a run of its own, all the listing serves
 // under a campaign (`ListedCampaign`'s cycles).
 export type RunEntry = HierarchyCampaign | HierarchyCycle;
-export type CycleMint = CycleEntryFacts["mint"];
 // served: `domain/paired_reading.py::PairedReading` — narrow on `state === "read"` once.
 export type PairedReading = ReadPair | UnreadPair;
 
@@ -55,8 +45,6 @@ export type DraftPatch = Partial<Omit<EditDraftPatch, "config">> &
 export type HardSamplesScope = CellsResponse["scope"];
 export type HardSampleOrder = CellsResponse["order"];
 export type CellStatus = CellsResponse["cells"][number]["status"];
-
-export type MeasuredUnit = ServedDashboard["measured_unit"];
 // served: `command_kinds.py::filable` — a kind the read's own reader may file.
 export type Filable = NonNullable<HierarchyCampaign["facts"]["deep"]>["filable"][number];
 

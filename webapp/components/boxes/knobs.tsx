@@ -10,8 +10,7 @@ import { Field, Fig, Fold, Icon, List, Quiet, Reading } from "../ui";
 
 export const words = (key: string): string => key.replaceAll("_", " ");
 
-type Range = Parameters<typeof knobRange>[0];
-const said = (k: NodeConfigParam): string => [k.summary, knobRange(k as Range) ? `Range ${knobRange(k as Range)}.` : ""].filter(Boolean).join(" ");
+const said = (k: NodeConfigParam): string => [k.summary, knobRange(k) ? `Range ${knobRange(k)}.` : ""].filter(Boolean).join(" ");
 
 // One field a value is typed into, by the served row's kind. `blank` is what an emptied one means.
 export function KnobField({ row, name, text, onText, blank = "null" }: { row: NodeConfigParam; name: string; text: string; onText: (text: string) => void; blank?: "null" | "inherit" }) {

@@ -320,7 +320,12 @@ function useReveal(thread: RefObject<HTMLDivElement | null>): void {
       grown.disconnect();
       revealed();
     };
-    const timer = setTimeout(done, HOLDS_MS);
+    let timer: ReturnType<typeof setTimeout>;
+    // A read still out may yet move what stands above.
+    const rest = () => {
+      timer = setTimeout(() => (document.documentElement.ariaBusy === "true" ? rest() : done()), HOLDS_MS);
+    };
+    rest();
     const ends = ["wheel", "touchmove", "keydown", "pointerdown"] as const;
     for (const e of ends) window.addEventListener(e, done, { once: true, passive: true });
     return () => {

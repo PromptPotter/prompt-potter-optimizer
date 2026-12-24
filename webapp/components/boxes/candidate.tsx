@@ -30,7 +30,7 @@ function Line({ k }: BoxProps) {
   if (candidate === null) return <>…</>;
   const { reading } = candidate.facts;
   const lift = reading.vs_reference ? liftOf(reading.vs_reference) : null;
-  const verdict = tagLabel(candidate, "verdict");
+  const verdict = reading.role === "origin" ? null : tagLabel(candidate, "verdict");
   return (
     <>
       <Level candidate={candidate} /> right{verdict ? `, ${verdict}` : ""}
@@ -113,27 +113,6 @@ function Body({ k }: BoxProps) {
       {isStart ? null : <p className="lede">{reading.changes_description}</p>}
       {reading.end ? <Say said={{ tone: verdictTone(reading), label: ARM_END_INFO[reading.end].sentence, detail: reading.refused_parameter }} /> : null}
       {live ? <Marks samples={live.samples} expected={reading.samples.expected} /> : null}
-      {pair?.read && againstName ? (
-        <Say
-          said={{
-            tone: LIFT_SIDE_INFO[pair.lift.side].tone,
-            label: `${pair.lift.rate_a_text} → ${pair.lift.rate_b_text} against ${againstName}, on the same ${pair.cells} examples.`,
-            sub: LIFT_SIDE_INFO[pair.lift.side].sentence,
-          }}
-        />
-      ) : pair && !pair.read && !isStart ? (
-        <Quiet>{pair.sentence}</Quiet>
-      ) : null}
-      {arm?.evidence_grounding ? (
-        <Say said={{ tone: "quiet", label: "Why it was tried", sub: arm.evidence_grounding.citation }}>
-          {arm.evidence_grounding.row !== null ? (
-            <button type="button" className="act" onClick={() => open("row", String(arm.evidence_grounding?.row))}>
-              Example {rowName(arm.evidence_grounding.row)}
-            </button>
-          ) : null}
-        </Say>
-      ) : null}
-      {donor_note ? <Quiet>{donor_note}</Quiet> : null}
       {arm?.validation_failures.map((f) => <Say key={`${f.axis}${f.value}`} said={{ tone: "warn", label: `${f.axis ?? "A value"} was refused: ${f.value}`, sub: f.allowed.length > 0 ? `Allowed: ${f.allowed.join(", ")}` : null }} />)}
 
       <h3>{isStart ? "The prompt" : `What it changed${parent ? ` in ${parent.facts.reading.arm.label}` : ""}`}</h3>
@@ -148,12 +127,32 @@ function Body({ k }: BoxProps) {
         </Figs>
       ) : null}
 
-      {against && reading.state !== "proposed" && !live ? (
+      {isStart ? null : <h3>What that did to the answers</h3>}
+      {pair?.read && againstName ? (
+        <Say
+          said={{
+            tone: LIFT_SIDE_INFO[pair.lift.side].tone,
+            label: `${pair.lift.rate_a_text} → ${pair.lift.rate_b_text} against ${againstName}, on the same ${pair.cells} examples.`,
+            sub: LIFT_SIDE_INFO[pair.lift.side].sentence,
+          }}
+        />
+      ) : pair && !pair.read && !isStart ? (
+        <Quiet>{pair.sentence}</Quiet>
+      ) : null}
+      {against && !isStart && reading.state !== "proposed" && !live ? <Turned was={`${address}/${against}`} now={candidate.address} wasName={againstName ?? "the one before"} /> : null}
+
+      {arm?.evidence_grounding ? (
         <>
-          <h3>What that did to the answers</h3>
-          <Turned was={`${address}/${against}`} now={candidate.address} wasName={againstName ?? "the one before"} />
+          <h3>Why it was tried</h3>
+          <p>The example it points to: “{arm.evidence_grounding.citation}”</p>
+          {arm.evidence_grounding.row !== null ? (
+            <button type="button" className="act" onClick={() => open("row", String(arm.evidence_grounding?.row))}>
+              Example {rowName(arm.evidence_grounding.row)}
+            </button>
+          ) : null}
         </>
       ) : null}
+      {donor_note ? <Quiet>{donor_note}</Quiet> : null}
 
       {inner.length > 0 ? (
         <>

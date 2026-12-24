@@ -89,6 +89,7 @@ export function Start() {
   const over = useDrop(bring.file);
   const { read, started } = useRegistry();
   const fresh = read.status === "ready" && started.length === 0;
+  const wide = useWide();
   return (
     <section className="start">
       {fresh ? <PotterMark size={48} /> : null}
@@ -101,7 +102,7 @@ export function Start() {
       </div>
       <Clash bring={bring} />
       <Failure failure={bring.failure} />
-      {read.status === "loading" ? null : <Held bring={bring} open={fresh} />}
+      {read.status === "loading" ? null : <Held bring={bring} open={fresh || wide} />}
       <News />
       {fresh ? <Example /> : null}
     </section>

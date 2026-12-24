@@ -41,14 +41,3 @@ export function capText(axis: CapAxisInfo, value: number): string {
   const n = value / axis.scale;
   return `${n} ${n === 1 ? axis.unit.replace(/s$/, "") : axis.unit}`;
 }
-
-// An axis's input bounds in its unit; an exclusive floor sits at `min` too, and `parseCap` refuses it.
-export function capInput(axis: CapAxisInfo) {
-  const floor = axis.minimum ?? axis.exclusive_minimum;
-  return {
-    type: "number",
-    min: floor === null ? undefined : floor / axis.scale,
-    step: axis.step,
-    inputMode: axis.integer ? "numeric" : "decimal",
-  } as const;
-}

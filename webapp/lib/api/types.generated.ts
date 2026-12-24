@@ -6613,23 +6613,23 @@ export const CELL_BINDINGS: Record<string, CellBinding> = {
 
 // Mirror of domain/cell_rows.py::HARD_SAMPLE_ORDER_LABELS, in display order.
 export const HARD_SAMPLE_ORDER_LABELS: Record<'info_gain' | 'difficulty', string> = {
-  "info_gain": "Info gain",
-  "difficulty": "Hardness",
+  "info_gain": "Tells candidates apart best",
+  "difficulty": "Hardest first",
 };
 
 // Mirror of domain/cell_rows.py::HEATMAP_SCOPE_LABELS, in display order.
 export const HEATMAP_SCOPE_LABELS: Record<'cycle' | 'campaign' | 'dataset', string> = {
-  "cycle": "This cycle",
-  "campaign": "This campaign",
-  "dataset": "All campaigns",
+  "cycle": "This run",
+  "campaign": "This run and its other lines",
+  "dataset": "Every run on these examples",
 };
 
 // Mirror of domain/cell_rows.py::HIT_SPREAD_LABELS, in display order.
 export const HIT_SPREAD_LABELS: Record<HitSpread, string> = {
   "unmeasured": "not measured yet",
-  "never": "never hit",
-  "partly": "partly hit",
-  "always": "always hit",
+  "never": "never right",
+  "partly": "sometimes right",
+  "always": "always right",
 };
 
 // Mirror of domain/cell_rows.py::SPAN_FACT_WORDS, in display order.
@@ -7066,10 +7066,10 @@ export const LIVES_WORDS: Record<LivesWord, string> = {
 
 // Mirror of domain/scoring.py::SAMPLE_STATUS_LABELS, in display order.
 export const SAMPLE_STATUS_LABELS: Record<'HIT' | 'MISS' | 'ERR' | 'UNSC', string> = {
-  "HIT": "Hit",
-  "MISS": "Miss",
+  "HIT": "Right",
+  "MISS": "Wrong",
   "ERR": "Error",
-  "UNSC": "Unscored",
+  "UNSC": "Not graded",
 };
 
 // Mirror of domain/spend.py::CAP_AXIS_INFO, in display order.

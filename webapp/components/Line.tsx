@@ -65,6 +65,8 @@ function AskLine({ chips, all, placeholder, said, onText }: { chips: readonly Ch
     if (found[0]) press(found[0]);
   };
   return (
+    // The list closes as focus leaves the line, or on Escape from anywhere in it.
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <div
       className="ask-line"
       role="search"
@@ -83,7 +85,7 @@ function AskLine({ chips, all, placeholder, said, onText }: { chips: readonly Ch
       {said ? <div className="line-said">{said}</div> : null}
       <div className="chips" role="group" aria-label="What you can do now">
         {chips.map((c) => (
-          <button key={c.key} type="button" className={c.main ? "act is-main" : "act"} disabled={c.off || c.busy} aria-busy={c.busy || undefined} onClick={c.onPress}>
+          <button key={c.key} type="button" className={c.main ? "act is-main" : "act"} disabled={c.off === true || c.busy === true} aria-busy={c.busy} onClick={c.onPress}>
             {c.label}
           </button>
         ))}
@@ -123,14 +125,12 @@ export function HomeLine() {
   const bring = useBring();
   const datasets = shownData(useRead(datasetIndexRead()))?.datasets ?? [];
   const conversations = useConversationsFound();
-  const { running, started } = useRegistry();
-  const chips: Chip[] = started.filter((c) => running.some((r) => r.parent === c.address)).map((c) => ({ key: c.address, label: `Running: ${c.label}`, onPress: () => openThread(c.address) }));
   const all: Found[] = [
     ...conversations,
     ...datasets.filter(startable).map((d) => ({ key: `data.${d.name}`, line: `Start from ${d.title ?? d.name}`, sub: d.summary, also: d.name, onPress: () => bring.dataset(d.name) })),
     { key: YOU, line: "Your account", also: YOURS.map((k) => ASKS[k].also).join(" "), onPress: () => openThread(YOU) },
   ];
-  return <AskLine chips={chips} all={all} placeholder="Find a conversation or some examples" said={<Failure failure={bring.failure} />} />;
+  return <AskLine chips={[]} all={all} placeholder="Find a conversation or some examples" said={<Failure failure={bring.failure} />} />;
 }
 
 export function AccountLine() {
@@ -141,7 +141,7 @@ export function AccountLine() {
 export function DraftLine() {
   const { draft, edit, resolve, held, start, starting, previewed, form, saving, thinking } = useSetup();
   const price = previewed?.price ?? null;
-  const roots = form?.compared.roots.length ?? 0;
+  const roots = form?.compared.roots ?? [];
   const ready = held === null && starting === null;
   const open = draft?.readiness.gaps.length ?? NaN;
   // Until the task is said, what is typed here is the task.
@@ -161,7 +161,7 @@ export function DraftLine() {
           <p>{[price.usd_text === null ? null : `At most ${price.usd_text}`, price.wall_clock_s === null ? null : `at most ${fmtDuration(price.wall_clock_s)}`].filter(Boolean).join(", ")}</p>
         ) : null
       }
-      chips={[{ key: "start", label: starting !== null ? "Starting" : roots > 1 ? `Start ${roots} runs` : "Start", onPress: start, main: true, off: !ready || saving, busy: starting !== null }, boxChip("nodes")]}
+      chips={[{ key: "start", label: starting !== null ? "Starting" : roots.length > 1 ? `Start ${roots.length} runs` : "Start", onPress: start, main: true, off: !ready || saving, busy: starting !== null }, boxChip("nodes")]}
     />
   );
 }
@@ -191,7 +191,7 @@ export function RunLine() {
   if (better && !live) chips.push({ key: "take", label: "Take this prompt", onPress: () => openBox("take"), main: !grades && !held.grading });
   if (run.offers) chips.push({ key: "run", label: run.busy ?? (run.offers === "pause" ? "Pause" : run.offers === "resume" || !concluded ? "Go on" : "Run more rounds"), onPress: run.press, main: !grades && (live || !better), busy: run.busy !== null });
   if (run.step && run.busy === null) chips.push({ key: "step", label: "Just one more round", onPress: run.step });
-  if (better && pick) chips.push({ key: "why", label: `Why ${pick.label}?`, onPress: () => openBox("candidate", armKey(pick)) });
+  if (better) chips.push({ key: "why", label: `Why ${pick.label}?`, onPress: () => openBox("candidate", armKey(pick)) });
   for (const kind of (live ? ["speed", "rows", "nodes", "money"] : ["rows", "compare", "money"]) as BoxKind[]) if (!isOpen(kind)) chips.push(boxChip(kind));
 
   const all: Found[] = [

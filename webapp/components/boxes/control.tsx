@@ -23,7 +23,7 @@ import {
   type ServedDashboard,
   type TokenUsageKind,
 } from "@/lib/api/types";
-import { configRows, nodeOverlayPatch, phaseWalks, pickedRoute, rowIntents, type ConfigRow } from "@/lib/derivations";
+import { configRows, forkOverlay, phaseWalks, pickedRoute, rowIntents, type ConfigRow } from "@/lib/derivations";
 import { filled, fmtDuration, unitCount } from "@/lib/format";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useLaunch } from "@/lib/hooks/useLaunch";
@@ -64,14 +64,7 @@ function Steer({ arm, round, at }: { arm: ServedArm; round: number; at: string }
   const [budget, setBudget] = useState<Budget>({});
   const [knobs, setKnobs] = useState<Record<string, Record<string, number>>>({});
   const [touched, setTouched] = useState(false);
-  const overlay = useMemo(() => {
-    const own = structuredClone(arm.resolved_params ?? {}) as Record<string, Record<string, unknown>>;
-    for (const [node, edited] of Object.entries(rows)) {
-      const patch = nodeOverlayPatch(node, edited).config?.pipeline_overlay ?? {};
-      for (const [n, config] of Object.entries(patch)) own[n] = { ...own[n], ...(config as Record<string, unknown>) };
-    }
-    return own;
-  }, [arm, rows]);
+  const overlay = useMemo(() => forkOverlay(arm.resolved_params ?? {}, rows), [arm, rows]);
   const ask: ForkAsk = {
     round,
     candidate_id: arm.reading.arm.key,
@@ -148,7 +141,9 @@ function Steer({ arm, round, at }: { arm: ServedArm; round: number; at: string }
 // A limit as its field holds it: the number in the axis's own unit.
 const inUnit = (axis: CapAxis, value: number): string => String(value / CAP_AXIS_INFO[axis].scale);
 
-const limitCheck =(l: OptimizerLimit) => (l.integer ? { ...CAP_AXIS_INFO.rounds, minimum: null } : { ...CAP_AXIS_INFO.usd, maximum: 1, integer: false });
+const without = <T extends object>(of: T, key: string): T => Object.fromEntries(Object.entries(of).filter(([k]) => k !== key)) as T;
+
+const limitCheck = (l: OptimizerLimit) => (l.integer ? { ...CAP_AXIS_INFO.rounds, minimum: null } : { ...CAP_AXIS_INFO.usd, maximum: 1, integer: false });
 
 // What the new line may spend: blank takes what its parent has.
 function ForkLimits({ dash, budget, onBudget, knobs, onKnobs }: { dash: ServedDashboard; budget: Budget; onBudget: (next: Budget) => void; knobs: Record<string, Record<string, number>>; onKnobs: (next: Record<string, Record<string, number>>) => void }) {
@@ -166,8 +161,7 @@ function ForkLimits({ dash, budget, onBudget, knobs, onKnobs }: { dash: ServedDa
         check={(t) => !("refused" in parseCapIn(t, info))}
         onCommit={(t) => {
           const cap = parseCapIn(t, info);
-          const { [key]: _was, ...rest } = budget;
-          onBudget("value" in cap && cap.value !== null ? { ...rest, [key]: cap.value } : rest);
+          onBudget({ ...without(budget, key), ...("value" in cap ? { [key]: cap.value } : {}) });
         }}
       />
     );
@@ -187,8 +181,7 @@ function ForkLimits({ dash, budget, onBudget, knobs, onKnobs }: { dash: ServedDa
           check={(t) => !("refused" in parseCapIn(t, limitCheck(l)))}
           onCommit={(t) => {
             const cap = parseCapIn(t, limitCheck(l));
-            const { [l.knob]: _was, ...rest } = knobs[l.node] ?? {};
-            onKnobs({ ...knobs, [l.node]: "value" in cap && cap.value !== null ? { ...rest, [l.knob]: cap.value } : rest });
+            onKnobs({ ...knobs, [l.node]: { ...without(knobs[l.node] ?? {}, l.knob), ...("value" in cap ? { [l.knob]: cap.value } : {}) } });
           }}
         />
       ))}
@@ -330,7 +323,7 @@ function Limits({ dash }: { dash: ServedDashboard }) {
     if (text === undefined) continue;
     const cap = parseCapIn(text, CAP_AXIS_INFO[c.axis]);
     if ("refused" in cap) refused = true;
-    else if ("value" in cap && cap.value !== null && cap.value !== c.armed) next[c.axis] = cap.value;
+    else if ("value" in cap && cap.value !== c.armed) next[c.axis] = cap.value;
   }
   const halts = Object.values(next).some((v) => v === 0);
   const send = (change: { budget?: Budget; overshoot?: boolean }, applied: string) => {

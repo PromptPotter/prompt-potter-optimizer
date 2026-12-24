@@ -6,5 +6,3 @@ export const STORAGE_KEYS = {
   threads: "promptpotter.threads",
   chunkReloadAt: "promptpotter.chunk-reload-at",
 } as const;
-
-export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];

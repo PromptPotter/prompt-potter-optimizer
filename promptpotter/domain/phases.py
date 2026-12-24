@@ -41,10 +41,10 @@ PHASE_PAUSE_WORDS: Worded[CampaignPhase, str] = Worded(
         CampaignPhase.ORIGIN: "trying your own prompt",
         CampaignPhase.PROPOSE: "writing new prompts",
         CampaignPhase.MEASURE: "trying them out",
-        CampaignPhase.SELECT: "the optimizer's step",
-        CampaignPhase.ADAPT: "the optimizer's step",
-        CampaignPhase.BENCH: "grading on the bench set",
-        CampaignPhase.VERIFY: "grading the verification pass",
+        CampaignPhase.SELECT: "choosing the best of them",
+        CampaignPhase.ADAPT: "learning from the round",
+        CampaignPhase.BENCH: "checking on examples it never saw",
+        CampaignPhase.VERIFY: "checking one of them again",
     }
 )
 assert set(PHASE_PAUSE_WORDS) == set(CampaignPhase)
