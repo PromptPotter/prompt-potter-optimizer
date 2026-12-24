@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import reduce
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple, NoReturn
+from typing import NamedTuple, NoReturn
 
 from pydantic import Field
 
@@ -57,6 +57,7 @@ from promptpotter.infrastructure.ledger import CycleEventLog, append_record, bou
 from promptpotter.infrastructure.llm.send_pacing import _held
 from promptpotter.infrastructure.llm.telemetry import call_price, campaign_priced, filed_kind, token_usage_record
 from promptpotter.infrastructure.run_scope import held, run_scope, scoped
+from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.io import Listening
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.clock import utcnow_iso
@@ -67,9 +68,6 @@ from promptpotter.shared.errors import (
     SendRefusedError,
     is_provider_credit_refusal,
 )
-
-if TYPE_CHECKING:
-    from promptpotter.infrastructure.store.campaign_store import CampaignStore
 
 
 @dataclass(frozen=True)

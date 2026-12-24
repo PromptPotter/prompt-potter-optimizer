@@ -1,8 +1,8 @@
-"""What was done in one workspace, read off its consent trail, command log and ledgers; `account_spend.py` reads what it cost."""
+"""What a ledger says was done, as trail lines (`application/account.py::_workspace_lines` reads a whole workspace);
+`account_spend.py` reads what it cost."""
 
-from collections.abc import Iterable, Iterator
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, NamedTuple, assert_never
+from typing import ClassVar, NamedTuple, assert_never
 
 from promptpotter.domain.command_events import CommandStatus, draft_of, subject_of
 from promptpotter.domain.cycle_line import RecordClasses
@@ -13,14 +13,8 @@ from promptpotter.domain.visit_device import Device
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.account_spend import workspace_bank
 from promptpotter.infrastructure.store.io import DRAFTS_DIR
-from promptpotter.infrastructure.store.layout import inner_trees
 from promptpotter.infrastructure.store.read_model import LedgerIndex
-from promptpotter.infrastructure.store.user_store import UserStore
-from promptpotter.shared.clock import epoch_seconds, utcnow_iso
-
-if TYPE_CHECKING:
-    from promptpotter.infrastructure.store.stores import Stores
-
+from promptpotter.shared.clock import utcnow_iso
 
 RUN_STOPPED = "run_stopped"
 
@@ -59,7 +53,7 @@ class _Trail:
             case AccountEventRecord():
                 self._found.append(TrailLine(record.timestamp, record.event, record.subject, record.user_id, ""))
             case TombstoneRecord():
-                self._found.extend(_stop_line(record.inside, stop) for stop in record.stops)
+                self._found.extend(stop_line(record.inside, stop) for stop in record.stops)
             case RunPhaseRecord():
                 pass
             case _:
@@ -81,18 +75,18 @@ def _where(subject: Subject) -> str:
     return f"{subject.inside[-1].campaign_id}>{where}" if subject.inside else where
 
 
-def _stop_line(inside: CyclePath, stop: BankedStop) -> TrailLine:
+def stop_line(inside: CyclePath, stop: BankedStop) -> TrailLine:
     subject = Subject.of((*inside, stop.hop))
     said = f"{_where(subject)}: {declared_stop(stop.state, stop.at, None).said}"
     return TrailLine(stop.at, RUN_STOPPED, said, "", subject.root_campaign_id)
 
 
-def _cycle_stops(hop: CycleHop, ledger: Path) -> list[BankedStop]:
+def cycle_stops(hop: CycleHop, ledger: Path) -> list[BankedStop]:
     stops = LedgerIndex.of(ledger).view(_Trail).stops
     return [stop for record in stops if (stop := BankedStop.of(hop, record))]
 
 
-def _command_line(spelled: str, at: str, what: str, actor: str) -> TrailLine:
+def command_line(spelled: str, at: str, what: str, actor: str) -> TrailLine:
     """A cycle's command is addressed as its cycle, in the inner-tree chain above it; a draft's as
     one; a campaign's and the workspace's as nothing."""
     if (draft_id := draft_of(spelled)) is not None:
@@ -112,29 +106,9 @@ def command_what(kind: str, status: CommandStatus | None, refused: bool) -> str:
     return f"{kind} {status}" if status in ("voided", "cancelled") else kind
 
 
-def workspace_lines(stores: Stores) -> Iterator[TrailLine]:
-    """Unordered: the account's consent trail and command log, the workspace's own ledgers, then the
-    cycles of every inner tree it owns."""
-    campaigns = stores.campaigns
-    yield from (
-        TrailLine(line.at, line.event, line.subject, line.user_id, "", line.device)
-        for line in UserStore(campaigns.workspace).consent_trail()
-    )
-    book = stores.commands.book()
-    for spelled, command in book.lines():
-        end = book.end(command.command_id)
-        what = command_what(command.kind, book.status(command.command_id), end is not None and end.refusal is not None)
-        yield _command_line(spelled, command.timestamp, what, command.issued_by.id)
-    yield from LedgerIndex.of(CycleEventLog.workspace_path(campaigns.workspace)).view(_Trail).lines
-    for campaign_id in campaigns.list_campaign_ids():
-        for hop in campaigns.campaign_cycle_hops(campaign_id):
-            yield from (_stop_line((), stop) for stop in _cycle_stops(hop, campaigns.ledger(hop)))
-    for _, owner in inner_trees(campaigns.workspace.parent):
-        if owner is not None:
-            inner_store = campaigns.in_inner_tree(owner)
-            for hop in inner_store.cycle_hops():
-                stops = _cycle_stops(hop, inner_store.ledger(hop))
-                yield from (_stop_line(inner_store.inside, stop) for stop in stops)
+def ledger_lines(workspace: WorkspaceDir) -> tuple[TrailLine, ...]:
+    """What *workspace*'s own ledger says was done, a deleted campaign's banked stops among it."""
+    return LedgerIndex.of(CycleEventLog.workspace_path(workspace)).view(_Trail).lines
 
 
 def bank_before_removal(*, workspace: WorkspaceDir, ledgers: dict[CycleHop, Path], subject: Subject) -> None:
@@ -143,10 +117,5 @@ def bank_before_removal(*, workspace: WorkspaceDir, ledgers: dict[CycleHop, Path
     (`WorkspaceBank.deleted`). What its sends and replays metered is the account's book's, which no delete reaches."""
     if subject in workspace_bank(workspace).subjects:
         return
-    stops = (stop for hop, ledger in ledgers.items() for stop in _cycle_stops(hop, ledger))
+    stops = (stop for hop, ledger in ledgers.items() for stop in cycle_stops(hop, ledger))
     CycleEventLog.open_workspace(workspace).append(TombstoneRecord.banking(subject, stops, utcnow_iso()))
-
-
-def in_time_order(lines: Iterable[TrailLine]) -> list[TrailLine]:
-    """A stamp that will not parse sorts first rather than costing the read."""
-    return sorted(lines, key=lambda line: epoch_seconds(line.at) or 0.0)

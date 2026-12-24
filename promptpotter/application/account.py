@@ -35,10 +35,17 @@ from promptpotter.infrastructure.identity.oidc import OIDCSessionStore
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.registry import providers
 from promptpotter.infrastructure.outbound import FiledNotice, filed_notices
-from promptpotter.infrastructure.store.account_trail import TrailLine, in_time_order, workspace_lines
+from promptpotter.infrastructure.store.account_trail import (
+    TrailLine,
+    command_line,
+    command_what,
+    cycle_stops,
+    ledger_lines,
+    stop_line,
+)
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.io import held_lock, make_workspace, rmtree_robust
-from promptpotter.infrastructure.store.layout import tenant_workspace
+from promptpotter.infrastructure.store.layout import inner_trees, tenant_workspace
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.infrastructure.store.user_store import (
@@ -333,7 +340,8 @@ def _trail(
                 by="" if line.actor in own else line.actor,
                 device=line.device or "",
             )
-            for line in in_time_order(lines)
+            # A stamp that will not parse sorts first rather than costing the read.
+            for line in sorted(lines, key=lambda line: epoch_seconds(line.at) or 0.0)
         ],
         unreadable=unreadable,
     )
@@ -351,10 +359,35 @@ def _notice_lines(notices: Iterable[FiledNotice], about: Collection[str]) -> lis
     ]
 
 
+def _workspace_lines(stores: Stores) -> Iterator[TrailLine]:
+    """Unordered: the account's consent trail and command log, the workspace's own ledgers, then the
+    cycles of every inner tree it owns."""
+    campaigns = stores.campaigns
+    yield from (
+        TrailLine(line.at, line.event, line.subject, line.user_id, "", line.device)
+        for line in UserStore(campaigns.workspace).consent_trail()
+    )
+    book = stores.commands.book()
+    for spelled, command in book.lines():
+        end = book.end(command.command_id)
+        what = command_what(command.kind, book.status(command.command_id), end is not None and end.refusal is not None)
+        yield command_line(spelled, command.timestamp, what, command.issued_by.id)
+    yield from ledger_lines(campaigns.workspace)
+    for campaign_id in campaigns.list_campaign_ids():
+        for hop in campaigns.campaign_cycle_hops(campaign_id):
+            yield from (stop_line((), stop) for stop in cycle_stops(hop, campaigns.ledger(hop)))
+    for _, owner in inner_trees(campaigns.workspace.parent):
+        if owner is not None:
+            inner_store = campaigns.in_inner_tree(owner)
+            for hop in inner_store.cycle_hops():
+                stops = cycle_stops(hop, inner_store.ledger(hop))
+                yield from (stop_line(inner_store.inside, stop) for stop in stops)
+
+
 def tenant_trail(stores: Stores) -> AccountTrail:
     """The caller's own trail; the operator's notices, about it or about no account, are the host's alone to read."""
     own = {acting_principal(stores.identity).id}
-    lines = list(workspace_lines(stores))
+    lines = list(_workspace_lines(stores))
     if stores.identity.host:
         lines += _notice_lines(filed_notices(stores.root), {*own, ""})
     return _trail(own, lines, _datasets(stores.campaigns, lines), [])
@@ -367,7 +400,7 @@ def _scanned(
     operator reads it, no `user.json` asked): it is named, then skipped."""
     for account in accounts:
         try:
-            found = list(workspace_lines(build_stores(default_identity(tenant_id=account.workspace.name), root=root)))
+            found = list(_workspace_lines(build_stores(default_identity(tenant_id=account.workspace.name), root=root)))
         except OSError, FileUnreadableError:
             if (who := _who(account)) not in unreadable:
                 unreadable.append(who)
