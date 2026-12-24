@@ -10,7 +10,7 @@ from promptpotter.application.initialization.roots import stands_in
 from promptpotter.application.jobs.launcher.admission import admitted
 from promptpotter.application.jobs.launcher.opening import untaken_fork
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.pipeline_responses import ROOT_UNRESOLVED, Unread, campaign_runs_with, line_config
+from promptpotter.application.pipeline_responses import Unread, campaign_runs_with, line_config
 from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.arm_reading import ArmReading
@@ -64,6 +64,7 @@ from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.records.run_wiring import RunWiringRecord
 from promptpotter.domain.run_standing import LivesReading
 from promptpotter.domain.said import Said
+from promptpotter.domain.scoring import ScoringFormulaError
 from promptpotter.domain.spend import UserSpend
 from promptpotter.infrastructure.run_state import producer_stamps
 from promptpotter.infrastructure.store.account_spend import campaign_spend, spent_under
@@ -422,11 +423,12 @@ def campaign_entry(
     runs_with = root.value
     held_line = line_config(stores, live_at)
     bench: BenchScore | None = None
-    # The bench passes are read whole, so a replayed moment has no bench reading, as on the dashboard.
-    if moment is None and held_line.value is not None:
+    # The bench passes are read whole, so a replayed moment has no bench reading, as on the dashboard; a deleted
+    # campaign holds no cycle to read one off.
+    if moment is None and held_line.value is not None and held.cycles:
         try:
             bench = cycle_bench(stores, live_at)
-        except ROOT_UNRESOLVED as exc:
+        except ScoringFormulaError as exc:
             held_line = Unread(None, str(exc))
     cycles: dict[str, HierarchyCycle] = {}
     for hop, index, now in held.cycles:
