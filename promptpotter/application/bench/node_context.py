@@ -491,6 +491,10 @@ class BenchTarget(_BenchRead, Target):
     def contract_rows(self) -> tuple[str, ...]:
         return self._cycle.session.evaluator_setup.evaluator.contract_rows
 
+    @property
+    def closed_labels(self) -> tuple[str, ...] | None:
+        return self._cycle.session.bank.closed_labels
+
     def pack_entries(self, names: Sequence[str]) -> dict[str, PoolEntry]:
         admitted = admits(self.schema, self.contract_rows)
         return self._cycle.session.store.block_packs.entries(names, admits=admitted)

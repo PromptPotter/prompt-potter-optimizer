@@ -357,6 +357,10 @@ class Target(CycleRead, Protocol):
 
     @property
     def contract_rows(self) -> tuple[str, ...]: ...
+    @property
+    def closed_labels(self) -> tuple[str, ...] | None:
+        """The bank's closed label set (`Bank.closed_labels`); ``None`` where its truths are open."""
+
     def pack_entries(self, names: Sequence[str]) -> dict[str, PoolEntry]:
         """The entries of packs *names* in the run's account that the run admits, by content id."""
 

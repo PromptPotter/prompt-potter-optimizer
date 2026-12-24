@@ -97,6 +97,7 @@ RUNTIME_FAILURE_RECENCY_WINDOW = 6
 VALIDATION_RENDER_CAP = 8
 ANSWER_LABEL_STEM = 40
 ANSWER_TALLY_ROWS = 5
+CLASS_ROWS_CAP = 12
 DEMO_QUERY_STEM = 80
 RECOMBINATION_VALUE_STEM = 160
 # An id is shown, and answered, by its head, resolved over every individual the cycle measured.

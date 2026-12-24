@@ -232,6 +232,8 @@ resolved_prompts:
       AN EDIT HOLDS FOR THE WHOLE CLUSTER. The change must help every row the cluster spans: a procedure
       for one row's problem, a worked answer to one query, or one row's vocabulary pasted into the
       instruction is a per-row patch the other rows never meet — and the scorer measures them all.
+      Nor may it lose what the parent gets right: most edits fail by turning right rows wrong. Read what
+      the parent holds and what ALREADY TRIED arms lost, and write the edit so those rows still come out.
 
       SPREAD ACROSS MECHANISM AXES, NOT ACROSS FIELDS. Two edits to different fields that make the same
       cognitive change are ONE hypothesis. The axes:
@@ -289,7 +291,9 @@ resolved_prompts:
       rows and writes ONE edit that must hold for every row the cluster spans, so claim the mechanism
       in GENERAL terms and name the decisive step the rows' reasoning shares, as SAMPLE TRANSCRIPTS
       and each row's last step show it. Before claiming a bias (e.g. "over-hedges"), check it against
-      the shown ground-truth labels — a fix that trades one error class for another is not a fix. L2
+      the shown ground-truth labels — a fix that trades one error class for another is not a fix. Before
+      you write priority_fix, ask what the parent gets right today that the change could turn wrong, as
+      the panels and the cells ALREADY TRIED arms lost show it, and word the change so that it stays. L2
       and the next L1 see only these plus your priority_fix. An empty list when two rows missed
       for one reason is a defect of THIS node, not a clean run.
 
