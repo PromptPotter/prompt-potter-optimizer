@@ -392,7 +392,7 @@ def _bench_member(pairs: RoundPairs, read: _ReadPass, bank: str) -> MemberRows:
         name=None,
         role=MeasurementRole.BENCH,
         cut=False,
-        report=sum(1 for *_, replayed in bench_pass.cells if not replayed),
+        report=sum(not cell.replayed for cell in bench_pass.cells),
         cell_set_id=bench_split(bench_pass.sample_keys, bank).id,
     )
 

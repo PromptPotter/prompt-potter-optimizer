@@ -5153,7 +5153,7 @@ export interface PassGradedRecord {
 export interface VerifyPass {
   arm: ArmName;
   sp_hash: string;
-  cells: [string, string, boolean][];
+  cells: unknown[];
   sample_keys: string[];
   stop: PassStop | null;
   evaluator_id: string;
@@ -5166,7 +5166,7 @@ export interface VerifyPass {
 export interface BenchPass {
   arm: ArmName;
   sp_hash: string;
-  cells: [string, string, boolean][];
+  cells: unknown[];
   sample_keys: string[];
   stop: PassStop | null;
   evaluator_id: string;
@@ -5178,7 +5178,7 @@ export interface BenchPass {
 export interface NoiseFloorPass {
   arm: ArmName;
   sp_hash: string;
-  cells: [string, string, boolean][];
+  cells: unknown[];
   sample_keys: string[];
   stop: PassStop | null;
   evaluator_id: string;
@@ -5823,7 +5823,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "c1a4291f985d99ea";
+export const SERVED_CONTRACT = "aea74c4aba6585a3";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

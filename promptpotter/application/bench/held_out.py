@@ -143,7 +143,7 @@ def read_verify(stores: Stores, hop: CycleHop, banked: VerifyPass, evaluator: Ev
     c0 = standing[0].origin
     origin = ArmName(key=ArmKey(c0.individual.id), round=0, label=c0.label)
     measured = banked.arm if origin.key != banked.arm.key else origin
-    bought = sum(1 for *_, replayed in banked.cells if not replayed)
+    bought = sum(not cell.replayed for cell in banked.cells)
     reading = verify_reading(
         banked,
         pairs=pairs,
@@ -263,7 +263,7 @@ async def verify_candidate(
         )
         if stop is not None:
             # A stop takes no outcome, so the rows it took are a fresh pick of their own.
-            picked = [s for s in picked if s.key in {key for key, _, _ in cells}]
+            picked = [s for s in picked if s.key in {cell.key for cell in cells}]
         if not cells and halt is not None:
             if not asked:
                 raise halt
@@ -313,12 +313,12 @@ async def measure_noise_floor(session: Session, origin_sp: JobSearchPoint, k: in
     round_file = stores.campaigns.standing_rounds(session.hop, moment=None).rounds[0]
     origin = round_file.origin
     recorded_cells = round_file.cells[round_file.election.ended_on]
-    sample_keys = {key for key, _, _ in recorded_cells}
+    sample_keys = {cell.key for cell in recorded_cells}
     scoring_set = [s for s in session.bank.samples if s.key in sample_keys]
     evaluator = session.evaluator_setup.evaluator
     kept = {s.key for s in scoring_set}
     # Re-folded on exactly the rows the band re-scores, never round 0's whole fold (bl3.B2).
-    recorded = own_level(walked_rows(stores, [c for c in recorded_cells if c[0] in kept], evaluator).standing())
+    recorded = own_level(walked_rows(stores, [c for c in recorded_cells if c.key in kept], evaluator).standing())
     arm = ArmName(key=ArmKey(origin.individual.id), round=0, label=origin.label)
     cells: list[WalkedCell] = []
     composites: list[float] = []

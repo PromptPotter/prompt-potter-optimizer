@@ -264,7 +264,7 @@ def _banked(strategy: VerifyStrategy = "random", round_num: int = 3) -> VerifyPa
     return VerifyPass(
         arm=ArmName(key=ArmKey("c"), round=round_num, label="C3.1"),
         sp_hash="h",
-        cells=[(f"k{sid}", f"r.{sid}", False) for sid in range(100, 110)],
+        cells=[(f"k{sid}", f"r.{sid}", False, ()) for sid in range(100, 110)],
         sample_keys=[f"k{sid}" for sid in range(100, 110)],
         stop=None,
         evaluator_id=_READER.id,

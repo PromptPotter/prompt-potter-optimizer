@@ -481,8 +481,7 @@ def _cycle_cells(
         if round_no == round:
             closed = standing.rounds.get(round_no)
             filed = arm.rows.addresses() if closed is None else closed.cells.get(arm_key, [])
-            unanswered = () if closed is None else closed.unanswered.get(arm_key, ())
-            own += _scope_cells(walked_rows(stores, filed, evaluator, unanswered).standing(), key, wanted)
+            own += _scope_cells(walked_rows(stores, filed, evaluator).standing(), key, wanted)
         live = isinstance(state, Proposed | Measuring)
         if (column := candidates.get(individual_id)) is not None:
             candidates[individual_id] = column.model_copy(update={"live": column.live or live})
