@@ -46,6 +46,7 @@ from promptpotter.domain.money_admit import (
     Spawned,
     admit,
     admitting_before,
+    ceiling_refusal,
     clamped,
     declare_run_budget,
     job_hold,
@@ -76,7 +77,7 @@ from promptpotter.infrastructure.run_scope import held, run_scope, scoped
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_READ_ERRORS, definition_files, resolve_dataset
 from promptpotter.infrastructure.store.read_model import derived
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import ConflictError, DatasetAccessError, NotFoundError, PotterError, SendRefusedError
+from promptpotter.shared.errors import ConflictError, DatasetAccessError, NotFoundError, PotterError
 from promptpotter.shared.identity import acting_principal
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -128,21 +129,27 @@ def campaign_refusal(stores: Stores, campaign: Campaign) -> CampaignRefusedError
 
 def cycle_launch_refusal(stores: Stores, at: CampaignCycle, requested: Budget) -> PotterError | None:
     """THE refusal a launch of *at* asking *requested* meets at its ask, answered, never raised: its campaign's, then
-    its sends' on the account's wallet. Its handler raises it (`launching.py::_start_refused`), its offer serves it."""
+    its money's (`ask_refusal`). Its handler raises it (`launching.py::_start_refused`), its offer serves it."""
     if (refused := campaign_refusal(stores, at.campaign)) is not None:
         return refused
     declared = next_launch_budget(cycle_config(stores, at).config, stores=stores, at=at, requested=requested)
     return ask_refusal(stores, LaunchAsk(at, at.campaign, declared, campaign_sends(stores, at)))
 
 
-def ask_refusal(stores: Stores, *asks: LaunchAsk) -> SendRefusedError | None:
+def ask_refusal(stores: Stores, *asks: LaunchAsk) -> PotterError | None:
     """THE money refusal of the launches *asks* asks together, answered before any holds a slot, each on what the ones
-    before it leave: a start's, a fork's, a draft's, raised by its handler and served by its preview."""
-    wallet, tier = account_wallet(stores), tier_ceiling(stores)
+    before it leave: a start's, a fork's, a draft's, raised by its handler and served by its preview. One on a campaign,
+    asked alone, is read as `admit` reads it: its wallet past what the campaign spent, then the campaign's ceiling."""
+    (money, running), tier = _account_read(stores, JobRegistry.attach(stores.jobs_dir)), tier_ceiling(stores)
+    share = next((campaign_share(stores, ask.campaign, running) for ask in asks if ask.campaign is not None), None)
+    terms, on = coupon_terms(host=stores.identity.host), None if share is None else share.directory
+    wallet = wallet_on(money, terms, running, excluding=None, campaign=on)
     for ask in asks:
         declared, _ = declare_run_budget(ask.declared, armed=ask.armed, requested=ask.requested)
         if (refused := launch_refusal(wallet, declared, ask.sends, tier=tier, refusing=None)) is not None:
             return refused
+        if share is not None and (full := ceiling_refusal(money, share, declared, ask.sends, tier=tier)) is not None:
+            return full
         wallet = wallet.past(declared, ask.sends, tier=tier)
     return None
 
