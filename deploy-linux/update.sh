@@ -174,15 +174,12 @@ refuse() {
   bad "not landed: $1 — nothing changed"
   exit 1
 }
-# Every release but `current`'s, $NEW_RELEASE and the newest besides: the one `current` replaced stays, a
-# paid run in flight keeps executing from it (`KillMode=process`) and the way back starts it.
+# Every release but `current`'s, the one being built and those that wrote a copy, which its way back starts.
 prune_releases() {
-  local live dir kept=0
-  live="$(readlink -f "$CURRENT")"
-  while IFS= read -r dir; do
-    [[ "$dir" == "$live" || "$dir" == "${NEW_RELEASE:-}" ]] && continue
-    if (( kept == 0 )); then kept=1; else rm -rf "$dir"; fi
-  done < <(find "$RELEASES_DIR" -mindepth 1 -maxdepth 1 -type d | sort -r)
+  local dir keep=" $(basename "$(readlink -f "$CURRENT")") $(basename "$release") ${pending#"$COPY.landing-"} ${standing#"$COPY-"} "
+  for dir in "$RELEASES_DIR"/*/; do
+    [[ "$keep" == *" $(basename "$dir") "* ]] || rm -rf "$dir"
+  done
 }
 
 previous="$(readlink -f "$CURRENT")"
