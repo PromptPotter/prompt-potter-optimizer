@@ -804,7 +804,7 @@ class NodeConfigParam(FrozenModel):
     exclusive_minimum: float | None = Field(default=None, description="A bound every legal value lies above")
     maximum: float | None = Field(default=None, description="The greatest legal value, itself legal")
     exclusive_maximum: float | None = Field(default=None, description="A bound every legal value lies below")
-    options: list[str] = Field(default_factory=list)
+    options: list[str] = Field(default_factory=list, description="The declaration's menu; `permitted` is what is laid")
     description: str = ""
     summary: str = Field(default="", description="The description's first sentence, cut at a clause where long")
     never_axis: NeverAxis = ""
@@ -1062,8 +1062,8 @@ class ParamIntent(FrozenModel):
 
 
 def narrowing_of(params: Iterable[NodeConfigParam], intents: list[ParamIntent]) -> NodeSearchNarrowing:
-    """A value space is written where its ticks differ, as a set, from what *params* permit: the rows of the layer
-    it is laid over. Never "is a subset": axes may widen."""
+    """*intents* over *params*, the rows of the layer it is laid over. An axis whose ticks are its row's `permitted`, as
+    a set, is untouched and states nothing; any other states its list. Never "is a subset": axes may widen."""
     served = {p.key: p for p in params}
     keys: list[str] = []
     held: list[str] = []
@@ -1077,9 +1077,10 @@ def narrowing_of(params: Iterable[NodeConfigParam], intents: list[ParamIntent]) 
                 held.append(intent.key)
             continue
         axis = param.kind in ("enum", "model")
-        if (len(intent.allowed) > 1) if axis else intent.open:
+        moved = axis and set(intent.allowed) != set(param.permitted)
+        if (len(intent.allowed) > 1) if moved else (not param.held if axis else intent.open):
             keys.append(intent.key)
-        if axis and intent.allowed and set(intent.allowed) != set(param.permitted):
+        if moved and intent.allowed:
             allowed[intent.key] = intent.allowed
     return NodeSearchNarrowing(param_keys=keys, prompt_fields_held=held, param_allowed_values=allowed)
 
@@ -1285,22 +1286,18 @@ class PipelineSchema(FrozenModel):
             # The prompt rows lead in the node's declared order: that roster is the editor's.
             ordered = [*n.prompt_fields, *sorted(keys - set(n.prompt_fields) - {OUTPUT_SCHEMA_KEY})]
             for key in ordered:
-                options: list[str] = []
-                permitted: list[str] = []
                 row = n.param_row(key)
+                # What THIS CAMPAIGN states, as a steer's verdict reads it, never the model-resolved space nor
+                # `model_options`, a search's draw where no list is stated: the editor emits it back.
+                permitted = list((row.allowed if row.kind in ("model", "enum") else row.words) or ())
+                options = permitted
                 if row.kind == "model":
                     # The CATALOGUE, never the permitted set: narrowing must not shrink `options`.
                     options = list(self.available_models if model_menu is None else model_menu)
-                    permitted = self.model_options(n)
                 elif row.kind == "enum":
-                    # What THIS CAMPAIGN declared, never the model-resolved space: the editor emits it back.
-                    permitted = list(row.allowed or ())
-                    absent = list(declared_node.param_row(key).allowed or ()) if declared_node else permitted
                     # The toggle's whole space is its menu; the run refuses `json` until a schema exists.
-                    menu = [ANSWER_AS_TEXT, ANSWER_AS_JSON] if key == SCHEMA_TOGGLE_PARAM else absent
-                    options = list(dict.fromkeys([*menu, *permitted]))
-                elif row.words:
-                    options = permitted = list(row.words)
+                    toggles = [ANSWER_AS_TEXT, ANSWER_AS_JSON] if key == SCHEMA_TOGGLE_PARAM else None
+                    options = toggles or list((declared_node or n).param_row(key).allowed or ())
                 never = never_axis(key)
                 reach = {"proposer": row.open, "optimizer": key in (own_axes or {}).get(n.name, set())}
                 movable: list[MovableAgent] = (

@@ -408,7 +408,7 @@ def _admitted_menu(res: Resolution, *, free: bool) -> list[str]:
     its node on, never the one the backend declares. A served read never fetches a price list: a
     route's answer is the last any process's fetch gave (`pricing.remembered_priced`), kept fresh by
     the API's sweep, and a route none answered stays offered, as through an outage."""
-    models = res.schema.selectable_models()
+    models = res.declared.selectable_models()
     if free:
         models = [model for model in models if model in free_tier(res.root).task_models]
     providers = {n.provider for n in res.chain.declared_nodes if n.provider}

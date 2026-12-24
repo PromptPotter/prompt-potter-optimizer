@@ -128,7 +128,7 @@ export function NodeSurface({
         readOnly={configReadOnly}
         compact={compact}
         modelCapabilities={modelCapabilities}
-        onApply={onApply}
+        onApply={author}
         onChange={onConfigChange}
         onNarrowing={onNarrowing}
         keysAskedElsewhere={onAuthor && authored ? described : undefined}

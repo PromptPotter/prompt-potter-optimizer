@@ -279,7 +279,9 @@ function axisNote(
   pickedModel: string,
 ): string {
   const grant =
-    row.movable_by.length > 0
+    row.kind === "model" && row.allowed.length === 0
+      ? "No model list is stated: no steer may pick one, and a search draws on the whole menu. Tick to state it."
+      : row.movable_by.length > 0
       ? `Searched by ${row.movable_by.map((a) => MOVABLE_AGENT_LABELS[a]).join(", ")} — ticks are what it may pick.`
       : "Nothing searches this axis today — ticks sanction a human fork.";
   if (row.role !== "effort" || !pickedModel || !caps) return grant;

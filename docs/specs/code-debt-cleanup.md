@@ -579,32 +579,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   `arm {by.individual_id}`, a 16-hex id a reader cannot place. Root: a surface words nothing; the row serves the arm
   and the browser labels it. **Re-test:** `git grep -n "arm {by.individual_id}" -- promptpotter/domain/narration.py`
   prints nothing.
-- **An operator-added enum value is not marked `user_added`** (r24h, 12-17): `pipeline_schema.py::_axis` reads only
-  the served row, whose enum `options` folds the laid set into the declaration's menu (`node_config_schema`,
-  `options = [*menu, *permitted]`), so `AxisValue.user_added` is false for a value only the operator stated;
-  unfolding `options` would drop it from values mode (`webapp/lib/derivations/node-config.ts:94`). Root: the row
-  serves the declaration's menu apart from the laid set. Chain r24i. **Re-test:** an operator-added enum value
-  serves `user_added: true` and values mode still offers it.
-- **The steer fork sends the whole menu as untouched ticks** (r24h, 12-17): values mode ticks the menu
-  (`node-config.ts::configRows`), which is a stated difference wherever the menu differs from what the row permits,
-  so a fork changing one row narrows the node's model to a price-filtered menu and widens a line-narrowed enum to its
-  declared menu; `launching.py::_narrows`' `own` cuts only an all-untouched node. Never edit `_narrows`'
-  `own=row.options` until this closes. Root: an editor's untouched axis states nothing; values mode ticks
-  `permitted`, and the press's `own` reads `allowed=row.permitted`. Chain r24i. **Re-test:** a fork changing one row
-  files no narrowing on the others.
-- **The model row serves the catalogue as `permitted` while the verdict permits nothing** (r24h, 12-17): on a node
-  with no model list the row's `permitted` is the catalogue (`model_options` fallback), offered as clean picks to a
-  steer-bound reader (`NodeConfigEditor.tsx`), while `permitted_models_from_narrowing` permits none there, so the
-  preview babysits or refuses the pick; and an account whose tier admits no model is served `options == []` beside
-  four `permitted` (the draft-door probe). Root: one served reading of what a steer may pick; the search's draw stays
-  `model_options`. **Decided (the operator, 12-17):** on a node with no model list, a steer may pick nothing until a
-  list is stated. Chain r24i. **Re-test:** the row serves exactly what the verdict permits, and on a node with no
-  model list it serves nothing.
-- **A draft cannot widen past a narrowing laid below it** (r24h, 12-17): restoring a draft's `reasoning_effort` to the
-  declaration clears the draft's block, yet the node stays `[low]` because the upload's defaults narrow it below
-  the draft (same at BASE). Root: what a layer's narrowing may widen is the fold's rule per layer author
-  (`layer_fold.py::fold_layers`), decided once. Chain r24i. **Re-test:** a draft restoring a declared list resolves
-  it, or the editor says which layer holds the narrowing.
 - **Hand words with no served table** (r24h, 12-17): `OpenedCell.tsx`'s `Input tokens`, `Output tokens`,
   `Provider cache`; `SpendBuckets.tsx`'s `By bucket`, `Line total`. Root: a surface words nothing; each heading is
   a served word, as `METERED_FIGURE_WORDS` is. Chain r24i. **Re-test:** `git grep -nE "Input tokens|Line total" --
