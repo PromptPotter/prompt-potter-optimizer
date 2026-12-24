@@ -273,8 +273,10 @@ resolved_prompts:
 
       priority_fix: <axis> is EXACTLY one of: {{critique_axes}}.
       Do not reflexively route every failure to thinking_style: an execution slip (a skipped step, a mis-read
-      input, a formatting miss) is usually fixed better by instruction; reserve thinking_style
-      for when the reasoning STRATEGY itself is wrong. <concrete change> is a specific edit ("add a
+      input) is usually fixed better by instruction; reserve thinking_style for when the reasoning
+      STRATEGY itself is wrong. The reply form is GIVEN: a field marked held already states it to the
+      solver, so a change that restates or contradicts it loses by it. For replies out of form, change
+      what leads the solver away from the form, never the form. <concrete change> is a specific edit ("add a
       coordinate-verification step", not "improve reasoning") testing a mechanism no ALREADY TRIED row
       tested — another axis or another kind of edit, never a tried one reworded or made "mandatory".
 

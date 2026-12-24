@@ -2206,10 +2206,11 @@ export interface OriginQuestion {
 export interface L1CritiqueOutput {
   /** One per DISTINCT failure cluster, ≤3, largest first. */
   failure_highlights: FailureCluster[];
-  /** The single strongest steer, as `<axis>: <concrete change>`. The axis leads,
-   * before the colon, named VERBATIM from the axis list this node's prompt
-   * states. One you invent is dropped downstream and takes the steer's axis
-   * menu with it, so the next round reads a fix naming no lever it can pull. */
+  /** The single strongest steer, as `<axis>: <concrete change>`, any reason after
+   * it: at most 320 characters, the rest is cut. The axis leads, before the
+   * colon, named VERBATIM from the axis list this node's prompt states. One
+   * you invent is dropped downstream and takes the steer's axis menu with it,
+   * so the next round reads a fix naming no lever it can pull. */
   priority_fix: string;
   /** ≤4 axis names from the same list. */
   suggested_axes: string[];
@@ -2223,7 +2224,7 @@ export interface FailureCluster {
    * procedure. */
   claim: string;
   /** The rows showing this mechanism, by the `[#id]` marks in the panels — at least
-   * two, and as many as DETECTABLE MOVE names. Each id appears ONCE in the
+   * two, and every marked row that shows it. Each id appears ONCE in the
    * whole reply: never twice in a list, never in two clusters. Two rows that
    * fail for different reasons are two clusters, never one. */
   sample_ids: number[];
@@ -2239,7 +2240,8 @@ export interface L1GenerateOutput {
  * `validators.py::detect_invariants` drops that arm alone. */
 export interface L1Variant {
   evidence_grounding: VariantEvidenceGrounding | null;
-  /** The failure mechanism this variant tests and the change that tests it. */
+  /** The change this variant makes, FIRST, then the failure mechanism it tests: at
+   * most 320 characters, the rest is cut. */
   mechanism: string;
   /** The rows this edit must hold for, by their `[#id]` marks — at least two, and
    * all inside ONE critique cluster where the CRITIQUE panel lists clusters. */
@@ -5790,7 +5792,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "caf2be3592984306";
+export const SERVED_CONTRACT = "366c334b0efa29a4";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
