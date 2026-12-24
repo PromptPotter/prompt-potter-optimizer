@@ -4895,16 +4895,17 @@ export interface CellsResponse {
   samples: DatasetItem[];
   candidates: CellCandidate[];
   cells: CellRow[];
-  /** Graded cells across `samples`. */
+  /** Graded cells of all that was asked for, whatever samples the page holds, as
+   * every count and mean beside it. */
   total_measurements: number;
   /** Of those, the cells an earlier evaluator of the line graded: `mean_fitness`,
    * over the rest, holds none, and a sample's level pools the newest
    * evaluator's alone. */
   parted_measurements: number;
-  /** Filed cells across `samples` no criterion grades, so no row or level holds
-   * them: their campaign locked none yet, no campaign this account holds made
-   * them, or their campaign's ledger is unreadable (`unreadable_campaigns`).
-   * A dataset scope's alone; a cycle's are 0. */
+  /** Filed cells no criterion grades, so no row or level holds them: their campaign
+   * locked none yet, no campaign this account holds made them, or their
+   * campaign's ledger is unreadable (`unreadable_campaigns`). A dataset
+   * scope's alone; a cycle's are 0. */
   ungraded_measurements: number;
   /** Each campaign whose records this dataset scope could not read, by id, to the
    * refusal code (`ledger_unreadable`): what it bought is counted in
@@ -4920,15 +4921,15 @@ export interface CellsResponse {
   unit: 'rate' | 'score' | 'theta' | 'seconds' | 'usd' | 'tokens' | 'rank' | 'rounds' | null;
   /** Mean graded fitness across those cells; null when none. */
   mean_fitness: number | null;
-  /** `samples` whose `hit_spread` is `never`. */
+  /** Samples asked for whose `hit_spread` is `never`. */
   never_hit: number;
-  /** `samples` whose `hit_spread` is `partly`. */
+  /** Samples asked for whose `hit_spread` is `partly`. */
   partly_hit: number;
-  /** `samples` whose `hit_spread` is `always`. */
+  /** Samples asked for whose `hit_spread` is `always`. */
   always_hit: number;
-  /** `samples` holding a graded cell in scope. */
+  /** Samples asked for holding a graded cell in scope. */
   measured_samples: number;
-  /** `samples` whose `hit_spread` is `unmeasured`. */
+  /** Samples asked for whose `hit_spread` is `unmeasured`. */
   unmeasured_samples: number;
   /** SERVED: `mean_fitness` in `unit`; null beside either. */
   mean_fitness_text: string | null;
@@ -5827,7 +5828,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "6e60f1bb7a372378";
+export const SERVED_CONTRACT = "85158da40c74c9d3";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

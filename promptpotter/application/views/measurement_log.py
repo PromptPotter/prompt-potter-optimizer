@@ -15,9 +15,10 @@ from promptpotter.application.intelligence.rasch import Observation, build_obser
 from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
 from promptpotter.application.scoring.closed_rounds import closed_rounds, cycle_bank, walked_rows, walks_sheet
 from promptpotter.application.scoring.sample_measurement import interpolate_prompt
+from promptpotter.application.session import drawn_bank
 from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.arms import Measuring, Proposed, arm_name
-from promptpotter.domain.bank import Bank, Sample
+from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cell_rows import (
     Cell,
@@ -38,7 +39,6 @@ from promptpotter.domain.evaluator import Evaluator, role_ids
 from promptpotter.domain.fitness_fold import role_level
 from promptpotter.domain.paired_reading import level_text
 from promptpotter.domain.pipeline_params import NodeCall
-from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import RulerReach, RulerScope
 from promptpotter.domain.scoring import (
@@ -244,18 +244,6 @@ def cells_scope(stores: Stores, name: str, *, scope: HeatmapScope, address: str 
     return CellsScope(stores, art_store, name, scope, hop, at)
 
 
-def _drawn_rows(cells: CellsScope, drawn: PartitionRecord, slots: list[int]) -> dict[int, Sample]:
-    """A cycle reads the bank it DREW, by hash, and only the rows a page shows."""
-    rows = cells.stores.tenant_datasets.rows(drawn.dataset_hash, slots)
-    if rows is None:
-        raise ConflictError(
-            f"This campaign drew its samples from a bank no longer held ({drawn.dataset_hash}).",
-            code="campaign_roster_unreadable",
-            details={"dataset_name": cells.name, "dataset_hash": drawn.dataset_hash},
-        )
-    return rows
-
-
 def cycle_hard_samples(stores: Stores, hop: CycleHop, rounds: list[Round], config: CampaignConfig) -> HardSamples:
     """A cycle's scale, folded off its ledger: its closed rounds read on the scale its last close's level series was
     read on, re-fit. It resolves nothing: the caller hands the closed rounds and config it already holds."""
@@ -391,29 +379,18 @@ def _dataset_view(stores: Stores, name: str, bank: Bank, makers: _Makers) -> Har
     return derived(key, of=[stores.ruler.path], sig=reach.version, compute=build)
 
 
-def _trim_unmeasured(order: list[int], measured: set[int], cap: int | None) -> list[int]:
-    if cap is None:
-        return list(order)
-    kept_unmeasured = 0
-    out: list[int] = []
-    for sid in order:
-        if sid in measured:
-            out.append(sid)
-        elif kept_unmeasured < cap:
-            out.append(sid)
-            kept_unmeasured += 1
-    return out
-
-
 @dataclass(frozen=True)
-class _LeaderboardPage:
-    shown: dict[int, Sample]
+class _ScopeRead:
+    """All a scope holds, before a filter or a page: *measured* is a sample with a GRADED cell in it, never a δ entry,
+    which forks inherit."""
+
+    bank: Bank
+    positions: Mapping[str, int]
     view: HardSamples
     candidates: list[CellCandidate]
     cells: list[ScopeCell]
+    measured: set[str]
     order: HardSampleOrder
-    ranked: list[int]
-    """Page positions in served order; index + 1 IS each row's ``hard_sample_rank``."""
     # Each evaluator the cells were graded under, oldest first, and the one each column names.
     graders: list[_Grader]
     graded_by: dict[str, _Grader]
@@ -422,17 +399,9 @@ class _LeaderboardPage:
     unreadable: dict[str, str]
 
 
-def _selected(view: HardSamples, members: Collection[int], max_unmeasured: int | None, limit: int) -> list[int]:
-    in_view = [view.positions[k] for k in view.ranked_keys if view.positions[k] in members]
-    selection = in_view + sorted(set(members).difference(in_view))
-    return _trim_unmeasured(selection, set(in_view), max_unmeasured)[:limit]
-
-
-def _leaderboard_page(
-    cells: CellsScope, *, limit: int, max_unmeasured: int | None, order: HardSampleOrder | None, round: int | None
-) -> _LeaderboardPage:
-    """*Measured* is a GRADED cell in this scope, never a δ entry, which forks inherit. A cycle reads off its
-    records, each round's graded as it closed (`_line_graders`); a dataset, which no campaign scopes, under its measurements' makers."""
+def _scope_read(cells: CellsScope, *, order: HardSampleOrder | None, round: int | None) -> _ScopeRead:
+    """A cycle reads off its records, each round's graded as it closed (`_line_graders`); a dataset, which no campaign
+    scopes, under its measurements' makers."""
     art_store, hop = cells.art_store, cells.hop
     if hop is None:
         bank = _dataset_bank(cells.stores, runnable_definition(resolve_dataset(cells.stores.dataset_roots, cells.name)))
@@ -441,15 +410,12 @@ def _leaderboard_page(
                 (entry, load_population(art_store, entry, bank)) for entry in list_populations(art_store, bank)
             ]
         makers = _dataset_makers(art_store, cells.name, {a.answer for _, answers in populations for a in answers})
-        thresholds, unreadable = makers.scale_thresholds, makers.unreadable
+        thresholds, unreadable, positions = makers.scale_thresholds, makers.unreadable, bank.position_of
         graders = [] if makers.grader is None else [makers.grader]
         view = _dataset_view(art_store, cells.name, bank, makers)
-        selected = _selected(view, range(len(bank.samples)), max_unmeasured, limit)
-        shown = {sid: bank.samples[sid] for sid in selected}
-        wanted = {shown[sid].key: sid for sid in selected}
-        candidates, ranked_on, ungraded = _dataset_cells(art_store, populations, makers, wanted)
+        candidates, held, ungraded = _dataset_cells(art_store, populations, makers, positions)
         graded_by = {c.key: grader for c in candidates for grader in graders}
-        rows = ranked_on if round is None else []
+        rows = held if round is None else []
         # A scope with no stamped ability is ranked by difficulty, whatever any campaign's display config says.
         order = order or "difficulty"
     else:
@@ -459,26 +425,23 @@ def _leaderboard_page(
         graders = _line_graders(art_store, hop, moment)
         config = cycle_config(art_store, art_store.campaigns.campaign_cycle(hop)).config
         drawn = drawn_partition(art_store.campaigns, hop)
-        rounds = closed_rounds(art_store, hop, graders[-1].evaluator, moment=None)
-        view = cycle_hard_samples(art_store, hop, rounds, config)
-        selected = _selected(view, drawn.bank_ids, max_unmeasured, limit)
-        shown = _drawn_rows(cells, drawn, selected)
-        wanted = {shown[sid].key: sid for sid in selected}
-        columns, ranked_on, rows = _cycle_cells(art_store, hop, graders, wanted, moment, round)
+        bank = drawn_bank(cells.stores, drawn)
+        positions = {bank.samples[slot].key: slot for slot in drawn.bank_ids}
+        view = cycle_hard_samples(
+            art_store, hop, closed_rounds(art_store, hop, graders[-1].evaluator, moment=None), config
+        )
+        columns, held, rows = _cycle_cells(art_store, hop, graders, positions, moment, round)
         candidates, graded_by = [c for c, _ in columns], {c.key: grader for c, grader in columns}
         ungraded, thresholds, unreadable = 0, (config.optimization.elimination_n_min,), {}
         order = order or config.hard_sample_order
-
-    sorted_by, ranked = rank_hard_samples(
-        view, wanted, measured={shown[c.position].key for c, _ in ranked_on if c.fitness is not None}, order=order
-    )
-    return _LeaderboardPage(
-        shown=shown,
+    return _ScopeRead(
+        bank=bank,
+        positions=positions,
         view=view,
         candidates=candidates,
         cells=rows,
-        order=sorted_by,
-        ranked=[wanted[key] for key in ranked],
+        measured={cell.key for c, cell in held if c.fitness is not None},
+        order=order,
         graders=graders,
         graded_by=graded_by,
         ungraded=ungraded,
@@ -553,7 +516,7 @@ def _dataset_cells(
     wanted: Mapping[str, int],
 ) -> tuple[list[CellCandidate], list[ScopeCell], int]:
     """A column is a CONFIGURATION's population: the archive names no individual or walk, so no ``RoleScope``.
-    Beside the columns, how many filed cells of the page no criterion grades. A population's sheet is graded once
+    Beside the columns, how many filed cells no criterion grades. A population's sheet is graded once
     per criterion and set of its makers' answers (an answer's cell never moves under its address)."""
     candidates: list[CellCandidate] = []
     cells: list[ScopeCell] = []
@@ -601,10 +564,10 @@ class _Level(NamedTuple):
     evaluator: Evaluator | None
 
 
-def _level(cells: list[ScopeCell], page: _LeaderboardPage) -> _Level:
+def _level(cells: list[ScopeCell], scope: _ScopeRead) -> _Level:
     level = _Level(None, 0, 0, [], None)
-    for grader in page.graders:
-        rows = [c for c in cells if page.graded_by[c[0].candidate] is grader]
+    for grader in scope.graders:
+        rows = [c for c in cells if scope.graded_by[c[0].candidate] is grader]
         columns: dict[str, list[GradedCell]] = {}
         for row, cell in rows:
             columns.setdefault(row.candidate, []).append(cell)
@@ -624,47 +587,45 @@ def measurement_log(
     round: int | None,
     status: SampleStatus | None,
 ) -> CellsResponse:
-    """A cycle scope's ``at`` replays its ledger to that line, under the ranking as it stands NOW."""
-    page = _leaderboard_page(cells, limit=limit, max_unmeasured=max_unmeasured, order=order, round=round)
-    shown = page.shown
-
-    individual_of = {c.key: c.candidate_id for c in page.candidates}
+    """A cycle scope's ``at`` replays its ledger to that line, under the ranking as it stands NOW. Counts and means are
+    of all that was asked for, whatever samples the page holds."""
+    scope = _scope_read(cells, order=order, round=round)
+    column = {c.key: (i, c.candidate_id) for i, c in enumerate(scope.candidates)}
     kept = [
         (c, cell)
-        for c, cell in page.cells
-        if (candidate_id is None or individual_of.get(c.candidate) == candidate_id)
-        and (status is None or c.status == status)
+        for c, cell in scope.cells
+        if (candidate_id is None or column[c.candidate][1] == candidate_id) and (status is None or c.status == status)
     ]
-    rank_of = {sid: i for i, sid in enumerate(page.ranked)}
-    cand_pos = {c.key: i for i, c in enumerate(page.candidates)}
     # Stable, so the walk order inside a candidate survives.
-    kept.sort(key=lambda c: cand_pos[c[0].candidate])
-    by_sample: dict[int, list[ScopeCell]] = {}
+    kept.sort(key=lambda c: column[c[0].candidate][0])
+    by_sample: dict[str, list[ScopeCell]] = {}
     for c in kept:
-        by_sample.setdefault(c[0].position, []).append(c)
+        by_sample.setdefault(c[1].key, []).append(c)
 
-    filtered = candidate_id is not None or round is not None or status is not None
-    ranked = [sid for sid in page.ranked if sid in by_sample] if filtered else page.ranked
-    held = {c.candidate for c, _ in kept}
-    candidates = [c for c in page.candidates if c.key in held] if filtered else page.candidates
+    ranked_by, ranking = rank_hard_samples(scope.view, scope.positions, measured=scope.measured, order=scope.order)
+    # The position in the UNFILTERED ranking.
+    rank_of = {key: i for i, key in enumerate(ranking, 1)}
+    asked, candidates = ranking, scope.candidates
+    if candidate_id is not None or round is not None or status is not None:
+        held = {c.candidate for c, _ in kept}
+        asked, candidates = [key for key in ranking if key in by_sample], [c for c in candidates if c.key in held]
 
-    def _item(sid: int) -> DatasetItem:
-        level = _level(by_sample.get(sid, []), page)
+    def _item(key: str) -> DatasetItem:
+        level = _level(by_sample.get(key, []), scope)
         hit = None if level.evaluator is None else level.evaluator.part("hit")
         graded = [
             (c.fitness, cell.value(hit))
             for c, cell in level.rows
             if c.fitness is not None and hit is not None and cell.scored(hit)
         ]
-        sample = shown[sid]
-        on_ruler = page.view.difficulty(sample.key)
+        sample = scope.bank.samples[scope.positions[key]]
+        on_ruler = scope.view.difficulty(key)
         return DatasetItem(
-            position=sid,
-            sample_key=sample.key,
+            position=scope.positions[key],
+            sample_key=key,
             query=sample.query,
             ground_truth=sample.ground_truth,
-            # The position in the UNFILTERED ranking.
-            hard_sample_rank=rank_of[sid] + 1,
+            hard_sample_rank=rank_of[key],
             delta_label=on_ruler.label,
             delta=on_ruler.delta,
             delta_se=on_ruler.delta_se,
@@ -677,28 +638,32 @@ def measurement_log(
             hit_spread=hit_spread(graded),
         )
 
-    level = _level(kept, page)
-    reads = level.evaluator or (page.graders[-1].evaluator if page.graders else None)
-    samples = [_item(sid) for sid in ranked]
-    spreads = Counter(item.hit_spread for item in samples)
+    items = [_item(key) for key in asked]
+    spreads = Counter(item.hit_spread for item in items)
+    # The ranking trails every unmeasured sample.
+    capped = None if max_unmeasured is None else sum(key in scope.measured for key in asked) + max_unmeasured
+    samples = items[:capped][:limit]
+    shown = {item.position for item in samples}
+    level = _level(kept, scope)
+    reads = level.evaluator or (scope.graders[-1].evaluator if scope.graders else None)
     return CellsResponse(
         name=cells.name,
         scope=cells.scope,
-        order=page.order,
-        ruler=page.view.ruler,
+        order=ranked_by,
+        ruler=scope.view.ruler,
         unit=None if reads is None else reads.role("fitness").unit,
         samples=samples,
         never_hit=spreads["never"],
         partly_hit=spreads["partly"],
         always_hit=spreads["always"],
-        measured_samples=len(samples) - spreads["unmeasured"],
+        measured_samples=len(items) - spreads["unmeasured"],
         unmeasured_samples=spreads["unmeasured"],
         candidates=candidates,
-        cells=[c for c, _ in kept],
+        cells=[c for c, _ in kept if c.position in shown],
         total_measurements=level.n,
         parted_measurements=level.parted,
-        ungraded_measurements=page.ungraded,
-        unreadable_campaigns=page.unreadable,
-        scale_thresholds=list(page.scale_thresholds),
+        ungraded_measurements=scope.ungraded,
+        unreadable_campaigns=scope.unreadable,
+        scale_thresholds=list(scope.scale_thresholds),
         mean_fitness=level.value,
     )
