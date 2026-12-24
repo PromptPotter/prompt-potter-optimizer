@@ -28,6 +28,6 @@ Base df632a6bb (origin/main last commit Fri Dec 18 2026 12:00:05 +0100, 60157bd)
 None.
 
 ## Symptoms
-- `tests/edges/test_account_spend.py:66` flakes: "the ceiling never bound" failed once in a gate run here, and once in 6 solo runs on the untouched base. Its 5 ms real sleep races the burst.
+- `tests/edges/test_account_spend.py:66` flakes: "the ceiling never bound" failed once in a gate run here, and once in 6 solo runs on the untouched base. Cause not found; it runs on the jumping clock, so not a wall-clock wait.
 - `shared/errors.py::CellUnscoreableError.spent` is read only where a cell is one send (`backend.py:552`); every shipped in-process connector holds its own sends, so harbor's, dspy's and L4's values reach no reader.
 - `code-debt-cleanup.md` lines 54 and 463 still say "next C1 and C2"; C2's check-in row is gone, its `two_valued` half is not.
