@@ -13,7 +13,7 @@ export function FitnessRankSummary({
   // The part each level here is read under, by its served name.
   part: string | null;
   views: CandidateBar[];
-  // served: `CycleEntryFacts.lens_shift` — the top by that part, not the arm its round elected on θ.
+  // served: `CycleEntryFacts.lens_shift` — the top by that part, not the arm its round elected.
   shift: LensShift | null;
   // The address carries a lens.
   laid: boolean;

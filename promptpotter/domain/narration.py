@@ -618,7 +618,7 @@ class Narration:
         if order and not any(held.block or held.asked == order for held in walked):
             head = ", ".join(sample_tag(sid) for sid in order[:3])
             priors = f"{arm.n_priors} candidate prior{'' if arm.n_priors == 1 else 's'}"
-            said.append(f"shared order {head}, … ({len(order)} samples, win-opportunities first; {priors})")
+            said.append(f"shared order {head}, … ({len(order)} samples; {priors})")
         if block is not None and not any(held.block and held.block["n"] >= block["n"] for held in walked):
             racing = f"{block['racing']} arm{'' if block['racing'] == 1 else 's'} racing"
             said.append(f"block {block['n']}/{block['of']} · {block['size']} cells · {racing}")

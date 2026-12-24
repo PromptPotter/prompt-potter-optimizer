@@ -434,7 +434,7 @@ export function useIngestFlow({
   }, [phase.stage, draftNow]);
 
   // Every draft write rides this queue: Start awaits its tail, so no edit escapes the launch. A
-  // write's answer lands nothing: it answers once the draft's read stands on it (`commands.ts::acked`),
+  // write's answer lands nothing: it answers once the draft's read stands on it (`read-cache.ts::reached`),
   // so *send* is built at its turn from the served draft, which then holds every earlier write.
   const mutateDraft = (
     verb: "edit" | "library",

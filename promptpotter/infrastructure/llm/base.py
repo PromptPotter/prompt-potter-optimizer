@@ -112,8 +112,7 @@ class LLMResponse(StrictModel):
             "the slot is part of the ask and capturing it is part of the contract. "
             "Strictly ANALYTICAL — it rides the ledger to the audit trail and the "
             "operator's node detail, and must NEVER feed a gate, metric, validator, "
-            "evaluator, or cache key. Having no code reader is by design; do not delete "
-            "it as dead surface."
+            "evaluator, or cache key."
         ),
     )
     model: str = Field(..., description="Model used")

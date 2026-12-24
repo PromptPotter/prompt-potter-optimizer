@@ -46,7 +46,7 @@ not supervision):
    round's `evidence_grounding_present` names each one no citable panel holds); hypotheses distinct; no hallucinated node/param.
 2. **`l1_critique`**: `priority_fix` / `failure_highlights` quote CONCRETE evidence and name a steer the
    generator may make, never the benchmark's vocabulary or labels.
-3. **Scoring**: per-arm `folds`, `election.fit` (θ, θ_se), the matched-parent comparison (never the
+3. **Scoring**: per-arm `folds`, `election.vs_reference` (each arm over the adopted on shared cells, never the
    cross-subset round-0 origin), PoBB `p_best` off 0.5, `decisions` cutting the right arm.
 4. **`l2_context` / `l3_plan` when fired**; **≥1 inner campaign per outer sample batch**, same reads.
 
@@ -66,7 +66,7 @@ never replayed each other's cells: count them before trusting a cross-campaign n
 - **`evidence --subject <campaign_id>` answers variance and power** (`power.cells_for_largest_gap`,
   `said`'s `order_confound`); run it rather than quoting a figure. Short of cells: add paired cells first; cut to
   one seed only when data shows a small arm×seed interaction.
-- **Read the SHAPE**: each cell's per-round matched-parent `improved`; a round 1 that lifts too rarely is
+- **Read the SHAPE**: each cell's per-round `improved` over the adopted; a round 1 that lifts too rarely is
   an `l1_generate` problem.
 - Validate a cheap proxy at the ARM level, never per cell. Widen candidates semantically to raise arm SD.
 - A cell whose constant-answer floor exceeds its origin is disqualified (`floor_rewards_collapse`). An unchanged
