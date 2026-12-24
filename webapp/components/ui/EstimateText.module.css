@@ -4,11 +4,4 @@
   color: var(--color-text-secondary);
   font-weight: normal;
 }
-
-@media (max-width: 880px) {
-  .se {
-    display: block;
-    margin-left: 0;
-  }
-}
 }

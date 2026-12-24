@@ -142,7 +142,8 @@ export function change(d: Desk, id: string, next: Win): Desk {
 }
 
 // *win* opened from the window *from*: the one that follows is turned to it; a new one lands beside its
-// opener, as a tab of the group that is already there, so a desk grows no slivers.
+// opener, as a tab of the group that is already there, so a desk grows no slivers; a pinned window is never
+// covered: the new one stands next to it.
 export function open(d: Desk, win: Win, from: string | null): Desk {
   const id = winId(win);
   if (holds(d, id)) return toFront(change(d, id, win), id);
@@ -151,9 +152,8 @@ export function open(d: Desk, win: Win, from: string | null): Desk {
   const here = groups[at];
   if (!here) return place(d, win, { float: { x: 30, y: 15 } });
   const beside = groups[at + 1] ?? groups[at - 1];
-  return beside
-    ? place(d, win, { on: winId(beside.wins[beside.on]!), side: "tab" })
-    : place(d, win, { on: winId(here.wins[here.on]!), side: "right" });
+  const next = (beside ?? here).wins[(beside ?? here).on]!;
+  return place(d, win, { on: winId(next), side: beside && next.pin === null ? "tab" : "right" });
 }
 
 // Where everything stands: each window's rectangle and tab group, each edge a drag moves.
