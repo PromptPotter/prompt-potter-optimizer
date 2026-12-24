@@ -1,7 +1,7 @@
 import { optimizerRosterRead, startPreviewRead, type StartCheckinOptions } from "@/lib/api";
 import type { ManifestNodeOverlay, OptimizerSetup, RootsPrice } from "@/lib/api/types";
 import { startAsk, type RootDraft, type RootsDraft, type StartForm } from "@/lib/derivations";
-import { fmtDuration } from "@/lib/format";
+import { fmtDuration, fmtValue } from "@/lib/format";
 import { useRead } from "@/lib/hooks/useRead";
 import { Button, CommitInput, ReadState, Said, SegmentedControl } from "@/components/ui";
 import { KnobItem, knobGroups } from "@/components/pipeline/NodeKnobsPanel";
@@ -48,6 +48,12 @@ function nextLabel(base: string, roots: RootDraft[]): string {
   return label;
 }
 
+// Every knob the root sends, by `node.knob`.
+const movesOf = (root: RootDraft): [string, unknown][] =>
+  Object.entries(root.nodes).flatMap(([node, { config }]) =>
+    Object.entries(config).map(([key, to]): [string, unknown] => [`${node}.${key}`, to]),
+  );
+
 // *patch* laid on the root, kept sparse: a knob set back to the setup's value leaves the root.
 function moved(
   root: RootDraft,
@@ -78,7 +84,7 @@ function RootKnobs({
   setup: OptimizerSetup;
   onRoot: (root: RootDraft) => void;
 }) {
-  const count = Object.values(root.nodes).reduce((n, o) => n + Object.keys(o.config).length, 0);
+  const count = movesOf(root).length;
   const groups = knobGroups(setup);
   return (
     <details className="mech-all">
@@ -171,9 +177,26 @@ function RootList({
             {root.optimizer === base ? (
               <RootKnobs root={root} setup={setup} onRoot={(next) => setRoot(i, next)} />
             ) : (
-              <p className="mech-row-desc">
-                Knobs move here on {base} alone, the optimizer the setup above runs.
-              </p>
+              <>
+                <p className="mech-row-desc">
+                  Knobs move here on {base} alone, the optimizer the setup above runs.
+                </p>
+                {movesOf(root).length > 0 ? (
+                  // Moved while the setup ran this root's optimizer, and still sent: said, never dropped.
+                  <p className="mech-row-default">
+                    <span>
+                      Starts with {movesOf(root).map(([name, to]) => `${name} = ${fmtValue(to)}`).join(", ")}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      className="mech-reset"
+                      onClick={() => setRoot(i, { ...root, nodes: {} })}
+                    >
+                      Reset
+                    </Button>
+                  </p>
+                ) : null}
+              </>
             )}
           </li>
         ))}
