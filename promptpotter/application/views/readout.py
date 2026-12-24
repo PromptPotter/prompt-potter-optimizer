@@ -20,7 +20,7 @@ from promptpotter.application.views.render.ansi import (
     render_spend_breakdown,
     to_text,
 )
-from promptpotter.application.views.render.candidate import fmt_individual_header, individual_summary
+from promptpotter.application.views.render.candidate import fmt_individual_header, gate_lines, individual_summary
 from promptpotter.application.views.render.heatmap import render_hard_sample_heatmap
 from promptpotter.application.views.render.phase import (
     acts_line,
@@ -58,7 +58,7 @@ from promptpotter.domain.bench import bench_said
 from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.cycle_state import LEDGER_SPEND, RESOLVED_RUN, STANDING_ROSTER, CycleState
 from promptpotter.domain.dashboard_rows import ServedRound
-from promptpotter.domain.fitness_fold import ArmFold
+from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.phase_acts import InitClosed, ProposeClosed, ProposeOpened
 from promptpotter.domain.phases import RUN_PHASE_INFO, CampaignPhase, StopOutcome, stop_reason_outcome
 from promptpotter.domain.records import CycleRecord
@@ -425,10 +425,7 @@ class ReadoutProjection(CheckinReadout):
                 self.on_sample_order(state.sample_order, state.n_priors)
                 self.on_arm_measuring(state)
             case Cut() | Measured():
-                narration = self._cycle.narration
-                self.on_arm_concluded(
-                    state, narration.fold(record.round, record.arm), len(narration.caught(record.round, record.arm))
-                )
+                self.on_arm_concluded(state, record.round, record.arm)
 
     def _handle_race_standing(self, record: RaceStandingRecord) -> None:
         current, breakdown = record.current, record.paired_breakdown
@@ -490,9 +487,10 @@ class ReadoutProjection(CheckinReadout):
             self._headed.add(idx)
         self._write(fmt_individual_header(label, total, arm.individual))
 
-    def on_arm_concluded(self, scores: Concluded, fold: ArmFold | None, caught: int) -> None:
-        """*caught*: of its cells, those its race caught it up on; it was decided in its own walk."""
-        w = 66
+    def on_arm_concluded(self, scores: Concluded, round_num: int, arm: ArmKey) -> None:
+        w, narration = 66, self._cycle.narration
+        # Of its cells, those its race caught it up on: it was decided in its own walk.
+        fold, caught = narration.fold(round_num, arm), len(narration.caught(round_num, arm))
         assert scores.position is not None
         label, total = scores.label, scores.position.total
         cut = isinstance(scores, Cut)
@@ -511,6 +509,12 @@ class ReadoutProjection(CheckinReadout):
             self._write(f"  {_box_bottom_info(summary.detail_lines[-1], width=w)}")
         else:
             self._write(f"  {_box_bottom(width=w)}")
+        # A gate read against one arm (`race.py::StageGate`) cuts on their cells alone, so each prints its terms.
+        stop, basis = arm_elimination(scores), self._cycle.filed_basis
+        if cut and stop is not None and basis is not None and (over := stop.context.get("over")) is not None:
+            (_, own), (_, held) = narration.tape(round_num, arm), narration.tape(round_num, over)
+            for line in gate_lines(label, own, held, basis):
+                self._write(line)
 
     def on_round_complete(self, round_result: RoundClosedRecord) -> None:
         series = self._cycle.standing.series[round_result.round]

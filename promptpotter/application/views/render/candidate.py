@@ -1,13 +1,20 @@
+from collections.abc import Sequence
 from dataclasses import dataclass
+from textwrap import wrap
 from typing import Any
 
 from promptpotter.application.views.render.primitives import CYAN, DIM, GREEN, RESET, YELLOW, composite_lines
 from promptpotter.domain.arm_reading import ArmSamples, level_said, walk_end
 from promptpotter.domain.arms import ARM_END_INFO, Broken, Concluded, Cut, Refused, arm_elimination
+from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.connector import MeasuredUnit, unit_count
 from promptpotter.domain.failures import failure_text
-from promptpotter.domain.fitness_fold import ArmFold
+from promptpotter.domain.fitness_fold import ArmFold, FoldBasis
 from promptpotter.domain.opt_search_point import OptSearchPoint, edits_text, loci_of, loci_text
+from promptpotter.domain.scoring import GradedCell
+
+# What a line of an individual's box holds, so a stop's reason prints whole.
+_REASON_WIDTH = 60
 
 
 def fmt_pipeline_overlay(pp: dict[str, Any] | None) -> str:
@@ -27,6 +34,32 @@ class IndividualSummary:
     tag: str
     body_line: str
     detail_lines: tuple[str, ...]
+
+
+def _cell_terms(cell: GradedCell | None, basis: FoldBasis) -> str:
+    """One cell's composite, then each other part a cell answers and each number its formula reads there."""
+    if cell is None:
+        return "not measured"
+    fold, facts = basis.fold([cell]), basis.evaluator
+    parts = (name for name, part in facts.parts.items() if part.rows_fold is None and name != facts.graded_parts.hit)
+    names = dict.fromkeys((facts.graded_parts.composite, *parts, *sorted(facts.role("composite").reads)))
+    levels = ((name, level) for name in names if (level := fold.level(name)) is not None)
+    return "  ".join(f"{name}={level.value:.4g}" for name, level in levels) or "ungraded"
+
+
+def gate_lines(
+    label: str, arm: Sequence[tuple[int, GradedCell]], over: Sequence[tuple[int, GradedCell]], basis: FoldBasis
+) -> list[str]:
+    """The cells a gate read an arm on, each its own composite's terms above those of the arm it is read *over*: a mean
+    over them hides the formula, f(mean) being no mean(f)."""
+    against = {cell.key: cell for _, cell in over}
+    lines: list[str] = []
+    for slot, cell in arm:
+        lines += [
+            f"    {sample_tag(slot)}  {label:<6}  {_cell_terms(cell, basis)}",
+            f"    {'':4}  {'parent':<6}  {_cell_terms(against.get(cell.key), basis)}",
+        ]
+    return lines
 
 
 def individual_summary(
@@ -65,8 +98,9 @@ def individual_summary(
 
     detail_lines: list[str] = []
     if (elimination := arm_elimination(report)) is not None:
-        mark = f"{YELLOW}✂" if cut is not None else f"{GREEN}✓"
-        detail_lines.append(f"{mark} {elimination.reason}{RESET}")
+        ink, mark = (YELLOW, "✂") if cut is not None else (GREEN, "✓")
+        said = wrap(f"{mark} {elimination.reason}", _REASON_WIDTH, subsequent_indent="  ")
+        detail_lines += [f"{ink}{line}{RESET}" for line in said]
     elif isinstance(cut, Broken):
         degrad = cut.degradation
         tag = "fatal" if degrad["fatal"] else f"{degrad['degraded_rate']:.0%} degraded"
