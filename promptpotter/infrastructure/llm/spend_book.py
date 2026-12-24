@@ -876,7 +876,7 @@ async def room(
 
 @contextmanager
 def reserved(label: CallLabel, bound: SendBound, *, paid_by: KeySource) -> Iterator[None]:
-    """``bound`` is the worst case the cell's nodes' caps declare: a hold its sends draw on,
+    """``bound`` is the most the cell's nodes' caps let it cost: a hold its sends draw on,
     released at its exit."""
     label = filed(label)
     book = require_spend_book(label.node)

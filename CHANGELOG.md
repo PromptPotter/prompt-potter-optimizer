@@ -23,6 +23,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **A call reserves what it can cost, not the longest prompt its backend takes.** A cell whose prompt PromptPotter writes whole is reserved at that prompt's size, and an optimizer call pinned to a host at that host's price, so a small cap runs more cells side by side and a first comparison asks for far less before it starts. Cells that answer in JSON still reserve the backend's own limit, since a repair may quote the failed reply.
 - **A run stopped at its dollar or token cap names the cap that runs another example**, with the part of it set aside again for the held-out reading. Where that cannot be known, as when the stop fell while candidates were being written or your scoring calls a model, it says so.
 - **The origin panel is set once, by the original's own round**, and every later round reads the same examples. Before, a run over several benchmarks could add examples to it after a winner was picked, so an earlier winner's reading fell short of it. A benchmark the original was not scored on in that round is on no panel.
 - **An arm you submit that cannot run is refused on the spot**, at every door: the answer names the arm, what broke, what is allowed there and, where a setting sat one level too deep, how to write it. None of that submission is taken, the round keeps holding, and you correct the arm and send again, in a host's form too. Before, it was accepted and the arm was never measured.

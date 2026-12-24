@@ -185,7 +185,7 @@ def refuse_root_below_round(
         return
     raise OperatorInputError(
         f"{root} cannot close one round: its {usd_text(cap)} is under the {usd_text(short.need)} "
-        f"{'one round is expected to cost' if short.billed else 'certain to close one'}. "
+        f"{'one round is expected to cost' if short.billed else "one round of its origin's cells may cost"}. "
         f"{short.costing}. Nothing was minted: raise the start's budget, "
         "which every root runs, or size this root's round down with its own knobs.",
         code="spend_cap_below_round",

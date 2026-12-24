@@ -2,7 +2,7 @@ import asyncio
 import contextlib
 import json
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from statistics import fmean
@@ -273,9 +273,33 @@ def cell_billing(pipeline_schema: PipelineSchema, pairs: Mapping[str, PricedPair
     return billed
 
 
+INPUT_CAP_KEY = "input_bytes"
+
+
+def _input_cap(cfg: NodeCall, spend: LLMSpendBound) -> int:
+    """What the backend refuses a longer request past, unsent: its served cap, or the one *cfg* lays over it."""
+    return int(cfg.laid_keys().get(INPUT_CAP_KEY) or spend.input_tokens)
+
+
+def sized(session: Launch, params: PipelineParams, samples: Sequence[Sample]) -> PipelineParams:
+    """*params* as a cell of any of *samples* is held: each node whose text we write whole
+    (`Connector.sent_input_bytes`) capped at the longest of theirs. The backend enforces the cap, so a hold read off
+    it never under-counts: a backend that adds text past it is refused by its own door, before a provider."""
+    laid, text_bytes = params.nodes, session.backend_client.connector.sent_input_bytes
+    sent = [(sample, interpolate_pipeline_params(params, sample.model_dump())) for sample in samples]
+    for node, cfg, spend in _node_spends(session, params.nodes):
+        if not isinstance(spend, LLMSpendBound) or not node.reads(INPUT_CAP_KEY):
+            continue
+        sizes = [text_bytes(node, as_sent.node(node.name), sample) for sample, as_sent in sent]
+        known = [size for size in sizes if size is not None]
+        if known and len(known) == len(sizes) and (cap := max(known)) < _input_cap(cfg, spend):
+            laid = laid | {node.name: NodeCall.model_validate({**cfg.laid_keys(), INPUT_CAP_KEY: cap})}
+    return params if laid is params.nodes else params.with_nodes(laid)
+
+
 async def _attempt_bound(home: Path, spend: LLMSpendBound, cfg: NodeCall, priced_as: PricedPair) -> SendBound:
     reply = cfg.max_tokens or spend.max_tokens
-    reads = spend.input_tokens + FRAMING_TOKENS
+    reads = _input_cap(cfg, spend) + FRAMING_TOKENS
     model, provider = priced_as
     ceiling = await hold_ceiling(home, model, provider, hosts=spend.hosts) if model and provider else None
     if ceiling is None:
@@ -604,6 +628,8 @@ async def _send_cell(
     the envelope that timed it. A search billed on a graph that declares none would bill every cell past its hold,
     so it is the backend's breach, raised once its cost is booked."""
     client = session.backend_client
+    # Its own size, sent as its cap: on the wire alone, so no cell's key reads it.
+    wire_params = sized(session, wire_params, [sample])
     bound = await cell_bound(session, wire_params)
     envelope = CellEnvelope(
         cell_budget_s(client.connector.cell_envelope_s(client.workload, sample, wire_params), sample),

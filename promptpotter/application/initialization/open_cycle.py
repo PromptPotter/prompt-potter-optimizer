@@ -16,7 +16,7 @@ from promptpotter.application.origin import launch_origin
 from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.application.preflight import run_preflight_checks
 from promptpotter.application.run_phase_control import FlightGauge, RunBoundary, close_dead_bench
-from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price
+from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price, sized
 from promptpotter.application.scoring.turns import NEXT_CELL
 from promptpotter.application.session import Session, cycle_projections
 from promptpotter.domain.arms import Concluded
@@ -226,7 +226,7 @@ def _banked_instruments(session: Session, survey: CampaignSurvey) -> list[str]:
 async def _enter_init(
     dataset: list[Sample], session: Session, framing: TaskDecomposition, survey: CampaignSurvey
 ) -> None:
-    bound = await cell_bound(session, session.pipeline_params)
+    bound = await cell_bound(session, sized(session, session.pipeline_params, dataset))
     measured = measured_cell_price(session.store, session.bank.dataset_hash, session.pipeline_params)
     # An L4 cell's instrument names its inner origin; another's is its bank alone.
     inner = inner_origin_of(session.pipeline_params.keyed_by(session.cell_identity))
