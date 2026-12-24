@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import contextvars
 from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -107,7 +108,7 @@ class _ProgramCalls:
             raise CellUnscoreableError(msg, spent={})
         self.key = sending_key(self.provider)
         self.home = account_stores("a dspy send").root.home
-        self.loop = asyncio.get_running_loop()
+        self.loop, self.scope = asyncio.get_running_loop(), contextvars.copy_context()
         self.budget = drawn_budget()
         self.used = TokenAccount()
         # Raised again on every later call: the program may catch a failure or answer around it.
@@ -220,7 +221,9 @@ class _ProgramCalls:
         raise CellUnscoreableError(said, spent=self.step_tokens()) from exc
 
     def _on_loop(self, step: Coroutine[Any, Any, Any]) -> Any:
-        return asyncio.run_coroutine_threadsafe(step, self.loop).result()
+        # In the cell's own scope: a thread the program opened (`dspy.Parallel`) carries none, and the step takes the
+        # caller's. A copy, since one context runs in one thread at a time.
+        return self.scope.copy().run(asyncio.run_coroutine_threadsafe, step, self.loop).result()
 
     async def asend(
         self, lm: _Metered, call: Callable[[], Awaitable[Any]], args: tuple[Any, ...], kwargs: dict[str, Any]
