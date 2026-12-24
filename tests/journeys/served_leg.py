@@ -28,6 +28,7 @@ from offline_run import (
     AUTHORED_TEXT,
     BANKED_ARMS,
     BILL,
+    CAPO_EDIT,
     CAPPED,
     CAPPED_GRADED,
     CAPPED_UNMEASURED,
@@ -49,6 +50,7 @@ from offline_run import (
     L4_FORKED_IN_WALK,
     L4_FORKED_RESUMED,
     L4_LEVERS_REVERSED,
+    L4_MIXED,
     L4_RENAMED_ROWS,
     L4_SEAT_REFUSED,
     L4_SEAT_UNREACHED,
@@ -1765,6 +1767,104 @@ def an_outer_reads_a_renamed_rows_lever(leg: ServedLeg) -> Iterator[str]:
             yield f"{where} opens {len(gates)} arms gates in its last round: a refused press leaves the one it met open"
 
 
+def an_edit_reaches_the_seat_it_names(leg: ServedLeg) -> Iterator[str]:
+    """The loss: an outer edit of an inner optimizer's prompt that its panel's other seats do not run is measured on
+    the parent, or one dropping a port its seat reads is paid for. On `L4_MIXED`: each of `SEVERED`'s arms is refused
+    at its press by the port it drops; the arm adding `CAPO_EDIT` names that one locus, unrefused, and is scored; and
+    CAPO's own call in some inner run sends it."""
+    if leg.workspace.name != L4_MIXED:
+        return
+    for node, said in leg_read(leg.workspace)["refused"].items():
+        if f"{node}.prompt: dropped_mandatory_placeholder" not in (said or ""):
+            yield f"the arm severing {node}'s port was answered {said!r}"
+    banks = [line for line in leg.ledger if line["record_type"] == "round_proposed"]
+    edited = [
+        p for p in next(b["proposals"] for b in banks if b["submitted"]) if CAPO_EDIT in json.dumps(p["individual"])
+    ]
+    filed = [([v["loci"] for v in p["individual"]["lineage"]["variations"]], p["validation_failures"]) for p in edited]
+    if filed != [([["capo_mutate.instruction"]], [])]:
+        yield f"the arm adding {CAPO_EDIT!r} is banked at these loci with these failures: {filed}"
+    arms = [line for line in leg.ledger if line["record_type"] == "arm"]
+    keys = {line["arm"] for line in arms if CAPO_EDIT in json.dumps(line["state"]["individual"])}
+    if not keys & {line["individual_id"] for line in leg.ledger if line["record_type"] == "sample_scored"}:
+        yield f"no cell is scored of the arm adding {CAPO_EDIT!r}"
+    sent = (leg.workspace / "requests").glob("capo_mutate_*.json")
+    if not any(CAPO_EDIT in path.read_text(encoding="utf-8") for path in sent):
+        yield f"no inner run's capo_mutate sends {CAPO_EDIT!r}"
+
+
+def a_halted_seat_reports_the_rounds_it_closed(leg: ServedLeg) -> Iterator[str]:
+    """The loss: a seat halted inside a round enters its arm's score with a round it never closed, or a lift it never
+    read. On `L4_MIXED`: a floored cell's `rounds` is its inner ledger's closes past the origin, and its `final_lift`
+    the sum, over the closes whose election moved, of the elected arm's level less that of the parent it displaced."""
+    if leg.workspace.name != L4_MIXED:
+        return
+    runs = {hop.campaign_id: leg.logs[inner.campaigns.layout(hop).ledger] for inner, hop in _seats(leg)}
+    halted = 0
+    for line in leg.ledger:
+        report = line["result"]["pipeline_data"]["cell_report"] if line["record_type"] == "sample_scored" else {}
+        if not report.get("floored"):
+            continue
+        run = runs[report[INNER_CAMPAIGN_KEY]]
+        closes = [filed for filed in run if filed["record_type"] == "round_closed" and filed["round"]]
+        halted += len(closes) < max(filed["round"] for filed in run if filed["record_type"] == "round_entered")
+        lift = 0.0
+        for close in closes:
+            level = {arm: fold["levels"]["fitness"]["value"] for arm, fold in close["folds"].items()}
+            if (election := close["election"])["ending"] != "held":
+                lift += level[election["leading"]] - level[election["adopted"]["arm"]]
+        if report["rounds"] != len(closes) or not isclose(report["final_lift"], lift, abs_tol=1e-9):
+            yield (
+                f"{line['result']['query']} r{line['round']} reports {report['rounds']} rounds and a final lift of"
+                f" {report['final_lift']}; its run closed {len(closes)}, lifting {lift}"
+            )
+    if not halted:
+        yield "held vacuously: no floored seat was halted inside a round"
+
+
+def a_cut_seat_is_counted_and_billed(leg: ServedLeg) -> Iterator[str]:
+    """The loss: an outer cell cut in flight is money no line names. On `L4_MIXED`, whose skip cuts a round's seats:
+    the dashboard counts the launches the ledger files no score of, one or more; every inner run that sent under a
+    cut walk is a launch of it; and no line of a round, or of an inner run under it, is filed past its close. Its
+    arm's bill is `arm_bills_as_filed`'s."""
+    if leg.workspace.name != L4_MIXED:
+        return
+    (outer,) = (cycle for cycle in leg.cycles if cycle.own_nested)
+    walks: defaultdict[tuple[Any, ...], Counter[str]] = defaultdict(Counter)
+    closed: dict[int, str] = {}
+    for line in outer.own:
+        if (kind := line["record_type"]) == "round_closed":
+            closed[line["round"]] = line["timestamp"]
+        elif kind in ("sample_started", "sample_scored") and line["round"] is not None:
+            walks[line["round"], line["individual_id"], line["role"]][kind] += 1
+            if line["round"] in closed:
+                yield f"r{line['round']} files a {kind} past its close"
+    cut = {walk: n["sample_started"] for walk, n in walks.items() if n["sample_started"] > n["sample_scored"]}
+    discards = sum(launched - walks[walk]["sample_scored"] for walk, launched in cut.items())
+    cycle = CycleLayout.of_ledger(leg_ledger_path(leg.workspace)).cycle_dir
+    shown = json.loads((cycle / "dashboard.json").read_text(encoding="utf-8"))["sample_lookahead_discards"]
+    if not discards or shown != discards:
+        yield f"the ledger files {discards} cells cut, the dashboard {shown}"
+    sending: defaultdict[tuple[int, str], set[str]] = defaultdict(set)
+    for tree, hop in _seats(leg):
+        for line in leg.logs[tree.campaigns.layout(hop).ledger]:
+            if line["record_type"] == "token_usage":
+                root = line["root_filing"]
+                sending[root["round"], root["arm"]].add(hop.campaign_id)
+                if line["timestamp"] > closed[root["round"]]:
+                    yield f"{hop.campaign_id} files a send of r{root['round']} past its close"
+    for (n, arm, _), launched in cut.items():
+        if len(sending[n, arm]) != launched:
+            yield f"r{n}/{arm} files {launched} launches, and {len(sending[n, arm])} inner runs sent under it"
+
+
+def _seats(leg: ServedLeg) -> Iterator[tuple[Stores, CycleHop]]:
+    """Each inner run of the leg's one outer, beside the tree that holds it."""
+    outers = [Subject.parse_address(cycle.entry.address).path[-1] for cycle in leg.cycles if cycle.own_nested]
+    tree = inner_tree(leg.stores, tuple(outers))
+    yield from ((tree, hop) for hop in tree.campaigns.cycle_hops())
+
+
 def a_seat_refusal_the_operator_owes_stops_the_outer(leg: ServedLeg) -> Iterator[str]:
     """An input the operator owes an L4 seat, gone once the outer's init planned it (`L4_SEAT_REFUSED`: the pool's
     `SEAT_PACK` removed at round 1's open arms gate), stops the outer: it ends `input_refused`, its job's filed
@@ -2234,8 +2334,11 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(row_spend_is_its_own_filed_bill, (*_BILLED, *_L4, (FULL, REBASED), *_FLOORED)),
     Invariant(
         arm_bills_as_filed,
-        (*_BILLED, (FULL, RESUMED), (FULL, PRESSED_RESUMED), (FULL, f"{SKIPPED}-{RESUMED}"), (FULL, STEPPED)),
+        (*_BILLED, *((FULL, n) for n in (RESUMED, PRESSED_RESUMED, f"{SKIPPED}-{RESUMED}", STEPPED, L4_MIXED))),
     ),
+    Invariant(an_edit_reaches_the_seat_it_names, ((FULL, L4_MIXED),)),
+    Invariant(a_halted_seat_reports_the_rounds_it_closed, ((FULL, L4_MIXED),)),
+    Invariant(a_cut_seat_is_counted_and_billed, ((FULL, L4_MIXED),)),
     Invariant(cells_as_filed, ((FULL, WARM), (FULL, f"{CROSSED}-l2"), (FULL, CROSSED), (FULL, GATED))),
     Invariant(
         stop_as_declared, tuple((FULL, n) for n in (f"{INTERRUPTED[1]}/new", CAPPED, GATED, REBASED, GRADED_UNANSWERED))
