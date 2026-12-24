@@ -28,7 +28,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 |---|---|---|---|---|---|---|
 | A 1 | R04 | a launch is its job's lines | DONE | `LaunchRequest`, `Launched` 0 · 0 rows | L (moved once) | — |
 | A 2 | R05 | a fork's ask is its start | DONE | `class ForkStart` 0 · 0 rows | L (moved once), P (labels) | — |
-| A 3 | R01 | a command is decided by its handler | PARTLY (ag2, 12-24: the round's own verdict on an authored arm is its door's answer) | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 · 2 rows | L (moved by r01c, r01f, cl1) | a refusal past START is worded once |
+| A 3 | R01 | a command is decided by its handler | PARTLY (ag2, 12-24: the round's own verdict on an authored arm is its door's answer) | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 · 1 row | L (moved by r01c, r01f, cl1) | a refusal past START is worded once |
 | A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 534/78 (st1, 12-24) · `type_cycles` 0 | none | R01; alone, last |
 | A | R03 | every holder is a job; one gate per jobs dir | DONE (r03b, 12-21: the kernel tells a waiter; a death files its END) | `hold_cycle`, `hold_pass` 0 · 0 rows | none | — |
 | A | R02 | an inner run differs in values | DONE (r02c, 12-17) | five retired names 0 · 0 rows | L (moved by r02b) | — |
@@ -79,9 +79,6 @@ files: `commands/`, `command_kinds.py`, `command_payloads.py`, `phases.py` · ne
   writes its own sentence and acts), and before START the END line is the sentence's only holder, so filing the code
   alone would leave those endings unreported. Root: one holder past START; before it the END line stays the only one.
   **Rides with:** R01's next chain. **Re-test:** a run refused past START files its sentence on one line.
-- **A compile whose own `scoring` has no bound is refused after its dataset is filed** (rd1, 12-24):
-  `embedded_run.py::run_campaign` files the dataset, then the mint refuses. Root: what the evaluator's text says is asked
-  before anything is written. **Re-test:** the refused compile leaves no dataset directory.
 
 ## R06 · `Stores` is the opened account; each part is handed the part it reads
 
