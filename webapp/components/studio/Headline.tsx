@@ -1,7 +1,7 @@
 import { useViewedLineage } from "@/lib/state/lineage";
 import { searchpointText } from "@/lib/derivations";
 import { useRound } from "@/lib/hooks/useRound";
-import { openDoc, pickCandidate, useAt, useViewedListing } from "@/lib/state/workspace";
+import { pickCandidate, useAt, useViewedListing } from "@/lib/state/workspace";
 import { Button, Copy, Said } from "@/components/ui";
 import type { Scene } from "@/components/picture/useScene";
 
@@ -66,7 +66,7 @@ export function Headline({ scene, still = false }: { scene: Scene; still?: boole
             <Button onClick={() => pickCandidate({ round: lead.round, arm: lead.arm })}>Read it</Button>
           </>
         )}
-        {!lead && start && <Button onClick={() => openDoc("run")}>How it stands</Button>}
+        {!lead && start && <Button onClick={() => pickCandidate({ round: start.round, arm: start.arm })}>Read the start</Button>}
       </div>}
     </header>
   );
