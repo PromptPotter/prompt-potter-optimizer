@@ -105,7 +105,7 @@ class Race(Eliminator):
         return self.test.limits(self.name, selected)
 
     def round_facts(self, selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
-        return self.test.round_facts(selected, closing)
+        return self.test.round_facts(self.name, selected, closing)
 
     def race(self, ctx: NodeContext, panel: RoundSamples) -> Test:
         return self.test(ctx, panel)
@@ -139,7 +139,7 @@ class Test:
         return ()
 
     @classmethod
-    def round_facts(cls, _selected: SelectedOptimizer, _closing: ClosingRound) -> list[OptimizerFact]:
+    def round_facts(cls, _node: str, _selected: SelectedOptimizer, _closing: ClosingRound) -> list[OptimizerFact]:
         return []
 
     @property
@@ -251,10 +251,10 @@ class PairedTKnobs(StrictModel):
     )
 
 
-def _unread_initial(selected: SelectedOptimizer, closing: ClosingRound) -> list[str]:
-    """What each `rows=initial` term of `beaten_on` reads, where it reads absent off the closing line: no initial arm
-    stands, or none of its cells states it; so the race cut nothing on it."""
-    text = compile_expression(selected.knobs_of(OutscoredRace.name, PairedTKnobs).beaten_on, source="beaten_on")
+def _unread_initial(node: str, selected: SelectedOptimizer, closing: ClosingRound) -> list[str]:
+    """What each `rows=initial` term of *node*'s `beaten_on` reads, where it reads absent off the closing line: no
+    initial arm stands, or none of its cells states it; so the race cut nothing on it."""
+    text = compile_expression(selected.knobs_of(node, PairedTKnobs).beaten_on, source="beaten_on")
     initial = initial_rows(closing.line, closing.round, selected.initial_sources)
     terms = (compile_expression(t, source="beaten_on") for t in text.aggregates.get("initial", {}))
     return sorted({name for term in terms if term.read(NO_CELLS, initial=initial).value is None for name in term.names})
@@ -281,13 +281,13 @@ class OutscoredRace(Test):
         self._walked: dict[ArmKey, Sequence[GradedCell]] = {}
 
     @classmethod
-    def round_facts(cls, selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
+    def round_facts(cls, node: str, selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
         arms = closing.round.proposed
         if not arms:
             return []
         cut = eliminated_arms(closing.round)
         said = f"{cut} of {len(arms)} arms"
-        if len(arms) > 1 and (unread := _unread_initial(selected, closing)):
+        if len(arms) > 1 and (unread := _unread_initial(node, selected, closing)):
             said = f"{said} · beaten_on unread: {', '.join(unread)} absent"
         return [stat_fact("cut", "Cut", said, cut)]
 
