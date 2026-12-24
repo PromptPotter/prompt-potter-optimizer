@@ -2487,8 +2487,9 @@ export interface MeteredSpend {
   kinds: Record<string, KindSpend>;
   /** THE spend sentence, as `SpendRollup` words it. */
   billed_beside_incurred: string;
-  /** What share of the search a replay served free. */
-  replay_line: string;
+  /** What share of the search a replay served free, as `billed_beside_incurred`
+   * says it; null where the search incurred nothing. */
+  replay_line: string | null;
   /** Each kind in the meter's units: those inside the caps, then those beside. */
   buckets_line: string;
   /** `billed_usd` in dollars, `≥` where a part nothing priced is left out. */
@@ -5788,7 +5789,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "4ccf0f70780a4ea3";
+export const SERVED_CONTRACT = "88e277e659e2bade";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

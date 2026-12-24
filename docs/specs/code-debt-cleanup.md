@@ -666,15 +666,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
     terminal door's own wiring (`cmd_resume` dispatching the press it was handed), and the narrowing half of the
     webapp fact r24e deleted.
   - **Re-test:** each one served, and its webapp fact gone.
-- **The terminal words a served value by hand** (r24f, 12-16; its spend half closed by r24f-2, 12-17): `ansi.py:67`
-  and `views/render/answers.py:281-294` word origin fitness and a price cell, `answers.py::install_spend`
-  (`:202,222`) words an account's "billed + priced at our rate", `spend_rollup.py::MeteredSpend.replay_line` words
-  "The search incurred nothing…" for `SpendBuckets.tsx` where the served sentence omits the replay share (two rules
-  for one fact), and `StopSpend.meter_lines`' `metered_line` repeats "billed + priced at our rate" on the stop line
-  (r24i). Root: a surface words nothing; the
-  terminal reads the served word. **Re-test:** `git grep -nE "_usd:|:\.[0-9]f" -- promptpotter/application/views/render`
-  holds no served figure. `presentation/cli/commands/launch.py` dumps `ended.spend.model_dump()`, the raw rollup,
-  with r16e2's counts in it (r24i).
 - **The served contract is generated and the browser derives nothing (root E)**: re-measured at r24's
   last landing (`fate`). `webapp/lib/derivations` has 25 files: 23 sources, 1,734 lines, and 2 test files, 136
   lines (the suite cut took the rest). Its sources read served facts (`facts.stands`, `facts.standing`, `main_line`,

@@ -11724,9 +11724,16 @@
             "type": "string"
           },
           "replay_line": {
-            "description": "What share of the search a replay served free.",
-            "title": "Replay Line",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What share of the search a replay served free, as `billed_beside_incurred` says it; null where the search incurred nothing.",
+            "title": "Replay Line"
           }
         },
         "required": [
