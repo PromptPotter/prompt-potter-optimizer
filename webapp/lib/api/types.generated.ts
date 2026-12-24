@@ -2296,8 +2296,8 @@ export interface L1Recombination {
 }
 
 export interface L2ContextReply {
-  fork_proposal: StandingForkProposal | null;
   terminate_proposal: TerminateProposal | null;
+  fork_proposal: StandingForkProposal | null;
   /** Where the failure cluster's fix lands in the TARGET prompt, as
    * `<node>.<field>` for a semantic failure or a param for a quantitative one
    * — even where it shares a name with an l1_layout region. Name it on every
@@ -2314,6 +2314,11 @@ export interface L2ContextReply {
   recombinations: L1Recombination[];
 }
 
+export interface TerminateProposal {
+  /** 1-2 sentences naming the cause and what the operator must fix. */
+  reason: string;
+}
+
 /** A ``fork_proposal`` that may name the arm it stands on; only
  * ``fork_proposal_model`` builds one, its ``stand_on`` closed on what
  * ``PotterView.reelect_offer`` lists. */
@@ -2328,11 +2333,6 @@ export interface StandingForkProposal {
   stand_on: string;
 }
 
-export interface TerminateProposal {
-  /** 1-2 sentences naming the cause and what the operator must fix. */
-  reason: string;
-}
-
 export interface L1Overrides {
   /** L1's sampling temperature. */
   temperature: number | null;
@@ -2341,8 +2341,8 @@ export interface L1Overrides {
 }
 
 export interface L3PlanReply {
-  fork_proposal: StandingForkProposal | null;
   terminate_proposal: TerminateProposal | null;
+  fork_proposal: StandingForkProposal | null;
   plan: string;
   note: string;
   rationale: string;

@@ -423,30 +423,21 @@ def fork_proposal_model(offer: tuple[str, ...]) -> type[StandingForkProposal]:
     )
 
 
-# The reply carries `fork_proposal` only where `PotterView.rebase_offered` holds: a model volunteers
-# any field its schema carries, and a proposal the bit does not offer would leave no record.
-class Forking(OptimizerResponseModel):
-    fork_proposal: ForkProposal | None = None
-
-
-def proposed_fork(reply: BaseModel) -> ForkProposal | None:
-    return reply.fork_proposal if isinstance(reply, Forking) else None
-
-
 class TerminateProposal(OptimizerResponseModel):
     reason: Annotated[str, BeforeValidator(_truncate_marked(150)), _PROSE] = Field(
         default="", description="1-2 sentences naming the cause and what the operator must fix."
     )
 
 
-# The reply carries `terminate_proposal` only where `PotterView.terminate_offer` names a
-# starved node: a model volunteers any field its schema carries, and an honored stop aborts.
-class Terminating(OptimizerResponseModel):
+# A reply carries a control only where `PotterView.terminate_offer` or `.rebase_offered` holds: a model volunteers
+# any field its schema carries, an honored stop aborts, and an unoffered proposal would leave no record.
+class LayerControls(OptimizerResponseModel):
     terminate_proposal: TerminateProposal | None = None
+    fork_proposal: ForkProposal | None = None
 
-
-def proposed_terminate(reply: BaseModel) -> TerminateProposal | None:
-    return reply.terminate_proposal if isinstance(reply, Terminating) else None
+    @classmethod
+    def of(cls, reply: BaseModel) -> LayerControls:
+        return reply if isinstance(reply, LayerControls) else cls()
 
 
 def _layout_edit(withheld: frozenset[str]) -> tuple[BeforeValidator, WithJsonSchema]:
@@ -529,7 +520,7 @@ def _recombinations_field(offer: RecombinationOffer) -> tuple[Any, Any]:
     return held, Field(default_factory=list)
 
 
-class OneMove(OptimizerResponseModel):
+class OneMove(LayerControls):
     """A layer's reply where a control is offered. Its wire is one ``reply``, the layer's steer or one control
     alone: a control sent as a key ahead of the steer's required ones is closed by the model as its whole answer,
     and a strict decoder pads to `max_tokens`. The union sits under a key since a strict host takes no union at the
@@ -551,29 +542,29 @@ class OneMove(OptimizerResponseModel):
 
 
 def _controls[M: OptimizerResponseModel](
-    steer: type[M], terminating: bool, forking: bool, stand_on: tuple[str, ...]
+    steer: type[M], move: type[OneMove], terminating: bool, forking: bool, stand_on: tuple[str, ...]
 ) -> type[M]:
-    """*steer*, else the `OneMove` of it and of each control offered: the stop where *terminating*, the fork
+    """*steer*, else the *move* of it and of each control offered: the stop where *terminating*, the fork
     where *forking*, its ``stand_on`` closed on the re-elections offered."""
     fork = fork_proposal_model(stand_on) if stand_on else ForkProposal
-    offered = [(Terminating, "terminate_proposal", TerminateProposal)] if terminating else []
-    offered += [(Forking, "fork_proposal", fork)] if forking else []
-    if not offered:
+    offered: dict[str, Any] = {
+        "terminate_proposal": TerminateProposal if terminating else None,
+        "fork_proposal": fork if forking else None,
+    }
+    if not any(offered.values()):
         return steer
-    fields: dict[str, Any] = {name: (proposal | None, None) for _, name, proposal in offered}
-    model = create_model(steer.__name__, __base__=(OneMove, steer, *(base for base, _, _ in offered)), **fields)
-    alone = [
-        create_model(proposal.__name__ + "Alone", __base__=OptimizerResponseModel, **{name: (proposal, ...)})
-        for _, name, proposal in offered
-    ]
-    model.arms = (steer, *alone)
+    held: dict[str, Any] = {name: (kind and kind | None, None) for name, kind in offered.items()}
+    model = cast(type[OneMove], create_model(steer.__name__, __base__=(move, steer), **held))
+    alone: dict[str, Any] = {name: (kind, ...) for name, kind in offered.items() if kind}
+    model.arms = (steer, *(create_model(n, __base__=OptimizerResponseModel, **{n: f}) for n, f in alone.items()))
     return cast(type[M], model)
 
 
 def control_alone(reply: BaseModel) -> bool:
     """Whether a layer's reply is a control and no steer: it holds nothing to land or to judge as one."""
-    said = {n for n, f in type(reply).model_fields.items() if getattr(reply, n) != f.get_default(call_default_factory=True)}
-    return bool(said) and said <= {*Terminating.model_fields, *Forking.model_fields}
+    fields = type(reply).model_fields.items()
+    said = {name for name, f in fields if getattr(reply, name) != f.get_default(call_default_factory=True)}
+    return bool(said) and said <= LayerControls.model_fields.keys()
 
 
 @functools.lru_cache(maxsize=4)
@@ -593,12 +584,12 @@ def build_l2_response_model(
     if recombination is not None:
         fields["recombinations"] = _recombinations_field(recombination)
     steer = create_model("L2ContextOutput", __base__=base, **fields) if fields else base
-    return _controls(steer, terminating, forking, stand_on)
+    return _controls(steer, OneMove, terminating, forking, stand_on)
 
 
 # Potter's L2 reply as its line files it: the whole every model `build_l2_response_model` cuts is read by, stated once;
 # its line's `offered` says which of these fields the call sent.
-class L2ContextReply(L2RecombiningOutput, Terminating, Forking):
+class L2ContextReply(L2RecombiningOutput, LayerControls):
     fork_proposal: StandingForkProposal | None = None
 
 
@@ -606,7 +597,7 @@ L2_REPLY_KIND = "potter.l2_context"
 REPLY_KINDS.files(L2_REPLY_KIND, L2ContextReply, request=L2ContextOutput)
 
 
-_Plan =Annotated[str, BeforeValidator(_truncate_marked(L3_PLAN_MAX_CHARS)), _PROSE]
+_Plan = Annotated[str, BeforeValidator(_truncate_marked(L3_PLAN_MAX_CHARS)), _PROSE]
 
 
 class L3PlanOutput(OptimizerResponseModel):
@@ -624,24 +615,21 @@ class L3PlanOutput(OptimizerResponseModel):
 
 @functools.lru_cache(maxsize=4)
 def build_l3_response_model(*, terminating: bool, forking: bool, stand_on: tuple[str, ...] = ()) -> type[L3PlanOutput]:
-    model = _controls(L3PlanOutput, terminating, forking, stand_on)
-    if model is L3PlanOutput:
-        return model
-    move = create_model("L3PlanOutput", __base__=model, __validators__=_PLAN_OR_CONTROL, plan=(_Plan, ""))
-    return move
+    return _controls(L3PlanOutput, _PlanOrControl, terminating, forking, stand_on)
 
 
-def _plan_or_control(reply: L3PlanOutput) -> L3PlanOutput:
-    if "plan" not in reply.model_fields_set and not control_alone(reply):
-        raise ValueError("no plan and no proposal: write one")
-    return reply
+class _PlanOrControl(OneMove):
+    plan: _Plan = ""
 
-
-_PLAN_OR_CONTROL: dict[str, Any] = {"_plan_or_control": model_validator(mode="after")(_plan_or_control)}
+    @model_validator(mode="after")
+    def _says_one(self) -> Self:
+        if "plan" not in self.model_fields_set and not control_alone(self):
+            raise ValueError("no plan and no proposal: write one")
+        return self
 
 
 # Potter's L3 reply as its line files it: the whole every model `build_l3_response_model` cuts is read by.
-class L3PlanReply(L3PlanOutput, Terminating, Forking):
+class L3PlanReply(L3PlanOutput, LayerControls):
     # Empty where the reply is a control alone.
     plan: _Plan = ""
     fork_proposal: StandingForkProposal | None = None

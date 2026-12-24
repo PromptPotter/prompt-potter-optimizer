@@ -58,11 +58,10 @@ from promptpotter.application.optimizers.potter.dispatch.schemas import (
     L2ContextOutput,
     L2RecombiningOutput,
     L3PlanOutput,
+    LayerControls,
     build_l2_response_model,
     build_l3_response_model,
     control_alone,
-    proposed_fork,
-    proposed_terminate,
 )
 from promptpotter.application.optimizers.potter.election import elect_on_pairings
 from promptpotter.application.optimizers.potter.escalation import (
@@ -417,6 +416,7 @@ class L2Context(LayoutNode):
         raw = replied.said
         steer, accepted, layout_result = l2_steer(raw, ctx.read(Calls).levers(ctx.row(L1Generate)))
         named = raw.recombinations if isinstance(raw, L2RecombiningOutput) else []
+        controls = LayerControls.of(raw)
         return TransitionResult(
             rationale=raw.rationale,
             steer=steer,
@@ -424,8 +424,8 @@ class L2Context(LayoutNode):
             l1_layout=accepted,
             l1_layout_refused=not layout_result.is_valid,
             l2_guard_breaches=list(layout_result.outcomes),
-            fork_proposal=proposed_fork(raw),
-            terminate_proposal=proposed_terminate(raw),
+            fork_proposal=controls.fork_proposal,
+            terminate_proposal=controls.terminate_proposal,
             recombinations=[
                 Recombination.model_validate({**spec.model_dump(), "source": replied.item(f"recombinations.{i}")})
                 for i, spec in enumerate(named[: ctx.knobs(L1GenerateKnobs).recombine])
@@ -520,18 +520,14 @@ class L3Plan(LayoutNode):
 
     def parse(self, ctx: NodeContext, replied: Replied[L3PlanOutput]) -> TransitionResult:
         raw = replied.said
-        if control_alone(raw):
-            return TransitionResult(
-                rationale="", fork_proposal=proposed_fork(raw), terminate_proposal=proposed_terminate(raw)
-            )
-        failures = l3_plan_breaches(raw.plan, prior_plan=ctx.slice(L3Memory).plan)
+        controls, alone = LayerControls.of(raw), control_alone(raw)
         return TransitionResult(
             rationale=raw.rationale,
-            plan=raw.plan,
+            plan=None if alone else raw.plan,
             l3_note=raw.note,
-            l3_guard_breaches=failures,
-            fork_proposal=proposed_fork(raw),
-            terminate_proposal=proposed_terminate(raw),
+            l3_guard_breaches=[] if alone else l3_plan_breaches(raw.plan, prior_plan=ctx.slice(L3Memory).plan),
+            fork_proposal=controls.fork_proposal,
+            terminate_proposal=controls.terminate_proposal,
         )
 
     def land(self, ctx: NodeContext, result: TransitionResult) -> None:
