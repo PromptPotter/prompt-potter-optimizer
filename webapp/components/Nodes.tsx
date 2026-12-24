@@ -282,12 +282,10 @@ export function Words({
               hint={was && was[f] !== undefined && was[f] !== text ? "Changed by you." : info.hint}
               onCommit={(t) => onField(f, t)}
             />
-            <div className="pair">
-              <Fold title="Borrow a phrase">
-                <Borrow field={f} onTake={(t) => onField(f, [text, t].filter(Boolean).join("\n"))} />
-              </Fold>
+            <Fold title={intent?.open === false ? "Locked: the search leaves it alone" : onIntent && intent ? "Borrow a phrase, or lock it" : "Borrow a phrase"}>
               {onIntent && intent && <Tick label="The search may rewrite it" checked={intent.open} onTick={(open) => onIntent({ ...intent, open })} />}
-            </div>
+              <Borrow field={f} onTake={(t) => onField(f, [text, t].filter(Boolean).join("\n"))} />
+            </Fold>
           </div>
         );
       })}

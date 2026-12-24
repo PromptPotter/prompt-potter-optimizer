@@ -57,6 +57,7 @@ from promptpotter.domain.spend import (
     CeilingMeter,
     Overshoot,
     SpendCount,
+    usd_sum,
 )
 from promptpotter.domain.spend_rollup import MeteredSpend, SpendRollup
 from promptpotter.domain.strict_model import StrictModel, filed_dump
@@ -180,6 +181,8 @@ class SpendByRound(StrictModel):
 
     rounds: list[int]
     series: list[KindSeries] = Field(description="Every kind, in `SPEND_KIND_LABELS` order.")
+    billed_usd: list[float] = Field(description="Each round's whole bill, as `rounds`.")
+    billed_text: list[str] = Field(description="That bill as a reader is shown it.")
     readings: list[str] = Field(description="Each round's bill by kind in one line, as `rounds`.")
     empty: str | None = Field(description="Said in place of the series where no round billed anything; null otherwise.")
 
@@ -187,7 +190,13 @@ class SpendByRound(StrictModel):
     def of(cls, by_round: Mapping[int, SpendRollup]) -> SpendByRound:
         ordered = sorted(by_round.items())
         billed = {kind: [spent.by_kind[kind].used_usd for _, spent in ordered] for kind in SPEND_KIND_LABELS}
+        whole = [usd_sum(*parts) for parts in zip(*billed.values(), strict=True)]
         return cls(
+            billed_usd=whole,
+            billed_text=[
+                bill_text(usd, floor=any(spent.by_kind[kind].bill_floor for kind in SPEND_KIND_LABELS))
+                for usd, (_, spent) in zip(whole, ordered, strict=True)
+            ],
             empty=None
             if any(any(usd) for usd in billed.values())
             else "Nothing billed yet: a bill lands per round as a provider reports one, and a "
