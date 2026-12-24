@@ -42,8 +42,8 @@ export function RunDoc({ scene }: { scene: Scene }) {
   const kin = useMemo(() => (tree?.children ?? []).filter((c) => c.address !== address), [tree, address]);
 
   return (
-    <Doc title={bench?.state === "read" ? "Did it get better?" : "Is it getting better?"}>
-      {bench && (
+    <Doc title={lead === start && start ? "Nothing beats the start yet" : bench?.state === "read" ? "Did it get better?" : "Is it getting better?"}>
+      {bench && lead !== start && (
         <section>
           {bench.state === "read" ? (
             <Pair pair={bench.vs_origin} from="at the start" to="now" />

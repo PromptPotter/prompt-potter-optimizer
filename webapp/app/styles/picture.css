@@ -38,7 +38,7 @@
 .pic-field.is-reading{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
 .pic-field svg{display:block}
 .col{transition:transform var(--slide)}
-.c-hit{fill:var(--cell-hit)} .c-miss{fill:var(--cell-miss)} .c-err{fill:none;stroke:var(--cell-err);stroke-width:.14}
+.c-hit{fill:var(--cell-hit)} .c-miss{fill:var(--cell-miss)} .c-err{fill:none;stroke:var(--cell-err);stroke-width:1.5;vector-effect:non-scaling-stroke}
 .c-gained{fill:var(--cell-gained)} .c-lost{fill:var(--cell-lost)}
 .c-fresh{fill:var(--color-accent);animation:land .9s var(--ease) forwards}
 .c-asking{fill:var(--color-accent);animation:breathe 1s ease-in-out infinite;opacity:.6}
@@ -61,6 +61,7 @@
 .calls button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 var(--space-8);width:100%;text-align:left;align-content:center;padding:var(--space-4);font-size:var(--text-s)}
 .calls :is(b,small){overflow-wrap:anywhere}
 .calls small{color:var(--color-ink-quiet);font-variant-numeric:tabular-nums}
+.calls span{grid-column:1/-1;line-height:1.35;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 .calls i{grid-column:1/-1;height:4px;margin-top:3px;background:var(--cost-optimizer);transform-origin:0 0}
 .calls .is-on b{color:var(--color-accent)}
 .calls .is-live{padding:var(--space-4);font-size:var(--text-s);color:var(--color-accent);animation:breathe 1.6s ease-in-out infinite}
@@ -86,7 +87,18 @@
 .strip .pic-score{position:absolute;inset:0}
 .strip .mark .dot{transition:none}
 
+/* Runs above one another on one axis. */
+.lanes{height:56dvh;overflow-y:auto;display:grid;grid-auto-rows:minmax(132px,1fr);border-bottom:1px solid var(--color-line)}
+.lane{display:grid;grid-template-rows:auto minmax(0,1fr);width:100%;border-top:1px solid var(--color-line);padding-top:var(--space-8)}
+.lane-name{display:flex;align-items:baseline;gap:var(--space-8);padding:0 var(--space-16)}
+.lane-name small{color:var(--color-ink-quiet);font-size:var(--text-s)}
+.lane[aria-current] .lane-name b{color:var(--color-accent)}
+.lane-band,.lane .pic-score{display:block;position:relative;min-height:0;height:100%}
+
 @media (min-width:880px){
+  .lanes{height:auto;min-height:0;border:0}
+  .lane{padding:var(--space-8) var(--space-24)}
+  .lane-name{padding:0}
   .pic,.is-in .pic{height:auto;min-height:0;border:0}
   .pic-bands{grid-template-rows:26px minmax(120px,32%) minmax(0,1fr) 40px 24px;margin:0 var(--space-24)}
   .pic-says{padding:var(--space-8) var(--space-24)}

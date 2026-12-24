@@ -17,6 +17,7 @@ import { RoundDoc, RunDoc } from "@/components/doc/Run";
 import { RowDoc, RowsDoc } from "@/components/doc/RowsDoc";
 import { Runs } from "@/components/list/Runs";
 import { Picture } from "@/components/picture/Picture";
+import { Stack, useCompared } from "@/components/picture/Stack";
 import { stepOut } from "@/components/picture/steps";
 import { useScene, type Scene } from "@/components/picture/useScene";
 import { Headline } from "./Headline";
@@ -81,6 +82,7 @@ export function DocOf({ scene }: { scene: Scene }) {
 function View({ scene }: { scene: Scene }) {
   const open = useOpenDoc();
   const at = useAt();
+  const compared = useCompared(scene.address);
   const docs = useRef<HTMLDivElement>(null);
   const flow = useRef<HTMLDivElement>(null);
   const place = `${open?.kind ?? ""}.${open?.key ?? ""} ${scene.picked?.address ?? ""} ${scene.round ?? ""}`;
@@ -110,7 +112,7 @@ function View({ scene }: { scene: Scene }) {
   return (
     <div className="flow" ref={flow}>
       <Headline scene={scene} />
-      <div className="stage"><Picture key={scene.address} scene={scene} still={at !== null} /></div>
+      <div className="stage">{open?.kind === "compare" && compared.length > 1 ? <Stack runs={compared} /> : <Picture key={scene.address} scene={scene} still={at !== null} />}</div>
       <main className="docs" ref={docs} id="main-content">
         <nav className="docs-switch" aria-label="About this run">
           <Segments label="About this run" value={on} options={SWITCH} onChange={go} />

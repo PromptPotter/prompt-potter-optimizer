@@ -16,10 +16,8 @@ import { navigate, openDoc, pin, usePins, useViewed } from "@/lib/state/workspac
 import { Button, ReadState, Segments, Select } from "@/components/ui";
 import { columnsOf, layoutOf } from "@/components/picture/columns";
 import { ScoreBand } from "@/components/picture/ScoreBand";
+import { RATE } from "@/components/picture/Stack";
 import { RunActs } from "./RunActs";
-
-// One axis for every strip, so two runs read against each other: a rate's own bounds.
-const RATE: [number, number] = [0, 1];
 
 function StripOf({ campaign, line }: { campaign: string; line: string }) {
   const tree = shownData(useRead(subtreeRead(campaign, null, null)));
@@ -32,7 +30,7 @@ function StripOf({ campaign, line }: { campaign: string; line: string }) {
 }
 
 // A strip's tree is read once it comes near the screen.
-export function Strip(props: { campaign: string; line: string }) {
+function Strip(props: { campaign: string; line: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
   useEffect(() => {
@@ -72,7 +70,7 @@ function Run({ campaign, here }: { campaign: ListedCampaign; here: boolean }) {
     <li className={cx("run", here && "is-on")}>
       <button type="button" className="run-in" aria-current={here || undefined} onClick={() => navigate({ cycle: campaign.facts.live_cycle })}>
         <b>{campaign.label}</b>
-        <span className="num">{bench?.value ?? lift?.sub?.replace(/^.*?· /, "") ?? ""}</span>
+        <span className="num">{(line?.facts.bench?.state === "read" ? bench?.value : lift?.sub?.match(/· (?:origin )?(.*%)$/)?.[1]) ?? "–"}</span>
         <Strip campaign={campaign.address} line={campaign.facts.live_cycle} />
         <small>
           <span className={cx("said", `tone-${status.tone}`)}>{status.label}</span>

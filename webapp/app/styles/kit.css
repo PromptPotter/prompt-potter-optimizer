@@ -4,7 +4,7 @@
 .mono{font-family:var(--font-mono);font-size:var(--text-s)}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-8);min-height:36px;padding:0 var(--space-16);border:1px solid var(--color-ink);border-radius:var(--border-radius-sm);font-weight:550;white-space:nowrap;touch-action:manipulation;transition:transform .12s var(--ease),opacity .15s}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-8);min-height:36px;padding:0 var(--space-16);border:1px solid var(--color-ink);border-radius:var(--border-radius-sm);font-weight:550;white-space:nowrap;text-decoration:none;color:inherit;touch-action:manipulation;transition:transform .12s var(--ease),opacity .15s}
 .btn:active:not(:disabled){transform:scale(.97)}
 .btn:disabled{opacity:.45}
 .btn.is-primary{background:var(--color-accent);border-color:var(--color-accent);color:var(--color-on-accent)}
@@ -41,11 +41,11 @@ button.row-in:hover .row-label{color:var(--color-accent)}
 .said-detail{display:block;color:var(--color-ink-quiet);font-size:var(--text-s)}
 
 .fold{border-bottom:1px solid var(--color-line)}
-.fold>summary{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 var(--space-12);padding:var(--space-12) 0;cursor:pointer;list-style:none;font-weight:600}
+.fold>summary{display:flex;align-items:baseline;gap:0 var(--space-12);padding:var(--space-12) 0;cursor:pointer;list-style:none;font-weight:600}
 .fold>summary::-webkit-details-marker{display:none}
-.fold>summary::before{content:"+";width:14px;color:var(--color-accent);font-weight:500}
+.fold>summary::before{content:"+";flex:0 0 14px;color:var(--color-accent);font-weight:500}
 .fold[open]>summary::before{content:"−"}
-.fold>summary small{margin-left:auto;font-weight:400;color:var(--color-ink-quiet);text-align:right;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fold>summary small{margin-left:auto;font-weight:400;color:var(--color-ink-quiet);text-align:right;max-width:55%;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fold-in{padding:0 0 var(--space-16);display:grid;gap:var(--space-12);animation:rise .22s var(--ease)}
 .fold-in>*{min-width:0}
 

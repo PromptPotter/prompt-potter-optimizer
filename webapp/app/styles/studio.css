@@ -3,7 +3,8 @@
 
 .studio{height:100dvh;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);padding:0 var(--safe-right) 0 var(--safe-left)}
 .studio-top{padding-top:var(--safe-top)}
-.trouble{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-4) var(--space-16);padding:var(--space-8) var(--space-16);background:var(--color-depth);color:var(--color-ground)}
+.trouble{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-4) var(--space-16);padding:var(--space-8) var(--space-16);background:var(--color-well);color:var(--color-ink)}
+.trouble.is-danger{background:var(--color-depth);color:var(--color-ground)}
 .trouble :is(.said,.quiet,.said-detail,.btn){color:inherit;border-color:currentColor}
 .trouble .btn{min-height:32px}
 .bar{display:flex;align-items:center;gap:var(--space-4);height:52px;padding:0 var(--space-8)}
