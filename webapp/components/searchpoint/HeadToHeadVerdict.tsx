@@ -23,59 +23,64 @@ import { useLaunch } from "@/lib/hooks/useLaunch";
 import { navigate } from "@/lib/state/workspace";
 import { Badge, Button, DataTable, EstimateText, FailureLine, Said, type Column } from "@/components/ui";
 
-type AnswerAct = CampaignAnswer["next_acts"][number];
-
 // Each command as served, its price in the words above it: a press posts its whole payload.
 export function CampaignAnswerSaid({ answer }: { answer: CampaignAnswer }) {
-  const cmd = useCommand<"held-out">("campaign-answer", answer.campaign);
-  // The acts that started, each by its press: the answer drawn still offers one, and a second press buys it again.
-  const [started, setStarted] = useState<ReadonlySet<string>>(new Set());
-  const [pressed, setPressed] = useState("");
-  const keyOf = (act: AnswerAct) => `${answer.campaign} ${JSON.stringify(act.press)}`;
-  const starts = (key: string) => setStarted((was) => new Set(was).add(key));
-  const launch = useLaunch<"mint-campaign">("campaign-answer", answer.campaign, (cycle) => {
-    starts(pressed);
-    navigate({ cycle }, { resume: true });
-  });
-  const busy = cmd.pending !== null || launch.sending !== null || launch.waiting;
-  const run = (act: AnswerAct) => {
-    const { kind, press } = act;
-    if (kind === "held-out")
-      void cmd.run(kind, () => commands[kind](press as CommandPayloads["held-out"]), () => starts(keyOf(act)));
-    if (kind === "mint-campaign") {
-      setPressed(keyOf(act));
-      void launch.send(kind, () => commands[kind](press as CommandPayloads["mint-campaign"]));
-    }
-  };
   return (
     <>
       {answer.said.split("\n").map((line) => (
         <p key={line}>{line}</p>
       ))}
-      <p className="ev-badges">
-        {answer.next_acts.map((act) =>
-          started.has(keyOf(act)) ? (
-            <span key={keyOf(act)} role="status">
-              {actLabel(act, true)}
-            </span>
-          ) : (
-            <Button key={keyOf(act)} disabled={busy} onClick={() => run(act)}>
-              {actLabel(act)}
-            </Button>
-          ),
-        )}
-      </p>
-      <FailureLine failure={cmd.failure ?? launch.failure} />
+      {answer.next_acts.map(({ kind, press }) => {
+        const key = `${answer.campaign} ${JSON.stringify(press)}`;
+        if (kind === "mint-campaign")
+          return <StartAct key={key} campaign={answer.campaign} press={press as CommandPayloads["mint-campaign"]} />;
+        return kind === "held-out" ? (
+          <GradeAct key={key} campaign={answer.campaign} press={press as CommandPayloads["held-out"]} />
+        ) : null;
+      })}
     </>
   );
 }
 
-const actLabel = ({ kind, press }: AnswerAct, started = false) =>
-  kind === "mint-campaign"
-    ? `${started ? "Started" : "Start"} ${(press as CommandPayloads["mint-campaign"]).roots?.map((root) => root?.label).join(", ")}`
-    : started
-      ? "Started grading on held-out rows"
-      : "Grade on held-out rows";
+// Asked, it says how each root stands as its command reads, a refused one beside those that started.
+function StartAct({ campaign, press }: { campaign: string | null; press: CommandPayloads["mint-campaign"] }) {
+  const launch = useLaunch<"mint-campaign">("campaign-answer", campaign, (cycle) => navigate({ cycle }, { resume: true }));
+  const roots = press.roots?.map((root) => root?.label).join(", ");
+  const asked = launch.following !== null && launch.launch.stage !== "ended";
+  return (
+    <p className="ev-badges">
+      {asked ? (
+        <span role="status">{launch.said ?? `Asked for ${roots}`}</span>
+      ) : (
+        <Button
+          disabled={launch.sending !== null}
+          onClick={() => void launch.send("mint-campaign", () => commands["mint-campaign"](press))}
+        >
+          Start {roots}
+        </Button>
+      )}
+      <FailureLine failure={launch.failure} />
+    </p>
+  );
+}
+
+// Its command answers once the whole pass is graded.
+function GradeAct({ campaign, press }: { campaign: string | null; press: CommandPayloads["held-out"] }) {
+  const cmd = useCommand<"held-out">("campaign-answer", campaign);
+  const [graded, setGraded] = useState(false);
+  return (
+    <p className="ev-badges">
+      {graded || cmd.pending !== null ? (
+        <span role="status">{graded ? "Graded on held-out rows" : "Grading on held-out rows…"}</span>
+      ) : (
+        <Button onClick={() => void cmd.run("held-out", () => commands["held-out"](press), () => setGraded(true))}>
+          Grade on held-out rows
+        </Button>
+      )}
+      <FailureLine failure={cmd.failure} />
+    </p>
+  );
+}
 
 export function HeadToHeadVerdict({ h2h, evaluatorId }: { h2h: HeadToHead; evaluatorId: string }) {
   const line = h2h.verdict_line;
