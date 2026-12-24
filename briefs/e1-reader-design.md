@@ -71,7 +71,7 @@
   \.number\(|_Reader|_score_cells|fitness=fitness` over the three files and `comparison.py` (`compile_expression` parses).
 
 ## Prototype
-- **Patch:** `C:\Users\dsacc\AppData\Local\Temp\claude\s\165293479498\scratchpad\e1-reader\prototype.patch` (183 lines):
+- **Patch:** `briefs/e1-reader-prototype.patch` (183 lines):
   `filed_record` + `arm_fold` on it, `CompiledExpression.cells`, `_values` for `_Reader`. `git apply --check` clean at
   df33c3038; ruff + mypy clean on a copy; `pp-land-r21e` untouched (`git status` empty).
 - **`compare.py`, base vs new (`out-*.json`):** equal: GRADE `fitness`, `fitness - 0.05*target_prompt_chars/120` (0.95,
