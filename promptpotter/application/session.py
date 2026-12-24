@@ -29,6 +29,7 @@ from promptpotter.domain.phases import SELF_PAUSE_CAUSE, StopOutcome, StopReason
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.records.partition import PartitionRecord
+from promptpotter.domain.records.passes import FoldBasisRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.records.run_wiring import BackendRevision, EvaluatorBoundRecord, PipelineRead
 from promptpotter.domain.refusal import Refusal
@@ -188,6 +189,8 @@ class Session(Launch):
         own = self.bound_resolution.cycle.spans[-1].bound
         if own is not None and own != self.store.campaigns.read(self.hop, last(EvaluatorBoundRecord, CYCLE)):
             self.store.campaigns.append(self.hop, own)
+            # Seated here, so the round that closes the selection closes on it.
+            self.store.campaigns.append(self.hop, FoldBasisRecord(basis=self.evaluator_setup.basis))
 
     def record_resolved_run(self) -> None:
         """The launch's roster, filed whole, and whether it moved off the standing one: equal documents

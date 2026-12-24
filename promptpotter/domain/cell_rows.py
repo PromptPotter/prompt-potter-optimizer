@@ -105,6 +105,10 @@ class CellCandidate(StrictModel):
     created_at: str | None = Field(
         default=None, description="When the configuration was first measured; dataset scope only."
     )
+    graded_at: str = Field(
+        description="The address of a cycle whose evaluator grades its cells: what the answer read takes to open one "
+        "as its row reads. An individual two evaluators of a line graded is a column under each."
+    )
 
 
 class CellRow(StrictModel):
@@ -246,11 +250,11 @@ class CellsResponse(StrictModel):
     samples: list[DatasetItem]
     candidates: list[CellCandidate]
     cells: list[CellRow]
-    graded_at: str | None = Field(
-        description="The address of a cycle whose evaluator grades every cell here: what the answer read takes to "
-        "open one as its row reads. Null where no criterion grades a cell."
+    total_measurements: int = Field(description="Graded cells across `samples`.")
+    parted_measurements: int = Field(
+        description="Of those, the cells an earlier evaluator of the line graded: `mean_fitness`, over the rest, holds "
+        "none, and a sample's level pools the newest evaluator's alone."
     )
-    total_measurements: int = Field(description="Graded cells across `samples`: the denominator of `mean_fitness`.")
     ungraded_measurements: int = Field(
         description="Filed cells across `samples` no criterion grades, so no row or level holds them: their campaign "
         "locked none yet, no campaign this account holds made them, or their campaign's ledger is unreadable "

@@ -47,6 +47,7 @@ from promptpotter.domain.run_standing import RunStanding
 from promptpotter.domain.scoring import (
     GradedCell,
     GradedParts,
+    RoleWord,
     SampleStatus,
     graded_answer,
     ground_truth_text,
@@ -137,12 +138,12 @@ def served_rounds(
     narration: Narration,
     rows_ran: Mapping[int, RowsRan],
     sends: ArmSends,
-    regraded: Mapping[int, Mapping[str, str]],
+    regraded: Mapping[int, Sequence[RoleWord]],
 ) -> list[ServedRound]:
     """*closes* as a dashboard serves them, each candidate read on the line's origin panel, the
     *bench* reading of its round where its point is the one benched, its leader's precision
     on the outer cells it and the origin hold (`narration.py::Narration.outer`), how its rows ran, and
-    where a fork's own evaluator (*regraded*, the parts it lays by its cut) parts the series."""
+    where another evaluator (*regraded*, `StandingRounds.regraded`) parts the series."""
     ordered = sorted(closes, key=lambda r: r.round)
     head = ordered[0].election if ordered and ordered[0].round == 0 else None
     origin = () if head is None else narration.outer(0, head.ended_on)
@@ -197,20 +198,17 @@ def served_rounds(
                 hold_withheld=None if series is None or held is None else series.withholding(close.round, held.round),
                 remainder=None,
                 rows_ran=rows_ran.get(close.round),
-                # A fork cut at the origin parts nothing: no round stands before it.
-                regraded=_regraded_said(close.round, regraded[close.round])
-                if close.round and close.round in regraded
-                else None,
+                regraded=_regraded_said(close.round, regraded[close.round]) if close.round in regraded else None,
             )
         )
     return served
 
 
-def _regraded_said(cut: int, laid: Mapping[str, str]) -> str:
-    parts = ", ".join(f"`{name}` = `{text}`" for name, text in laid.items())
+def _regraded_said(cut: int, roles: Sequence[RoleWord]) -> str:
+    said = " and ".join(f"`{role}`" for role in roles)
     return (
-        f"From round {cut} this line is graded under {parts}. The rounds before it keep the grades they closed on, "
-        "so a number before it compares with none after."
+        f"From round {cut} this line's {said} reads another formula. The rounds before it keep the grades they closed "
+        f"on, so no {said} before it compares with one after."
     )
 
 
@@ -601,7 +599,7 @@ class DashboardFold:
         error: ErrorRecord | None,
         nodes: dict[str, list[NodeBlock]],
         bench: Mapping[int, BenchReading],
-        regraded: Mapping[int, Mapping[str, str]],
+        regraded: Mapping[int, Sequence[RoleWord]],
     ) -> LiveDashboard | None:
         """A snapshot, ``None`` before the first wiring (a check-in still authoring its origin): the
         fold replaces a field, never changes one in place, so what it shares stands. The keywords

@@ -654,6 +654,6 @@ def cycle_result(
         clocks=RoundClocks(rounds_to_separable=None, rounds_to_improved=None),
         bench=bench,
         level_series=level_series(origin, levels, origin_se=origin_se, ses=ses, cold=cold, caveat=caveat),
-        lift_levels=None if picks is None else LiftLevels({}, picks),
+        lift_levels=None if picks is None else LiftLevels({}, picks, {}),
         spend=SpendRollup(total_used_usd=cost if billed is None else billed, total_incurred_usd=cost),
     )

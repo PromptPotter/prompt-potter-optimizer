@@ -366,7 +366,7 @@ class BenchLineage(_BenchRead, Lineage):
 
     def branch_round(self, *, changing: bool) -> int | ForkDecline:
         return select_branch_round(
-            load_lineage_spine(self._cycle.session.store, self._cycle.session.campaign_id),
+            load_lineage_spine(self._cycle.session.store, self._cycle.session.hop),
             cycle_id=self._cycle.session.cycle_id,
             # The last close: a layer fires in the opening of the round after it.
             current_round=self._cycle.rounds[-1].round,

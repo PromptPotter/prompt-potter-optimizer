@@ -1125,7 +1125,7 @@ class AnswerParams(ReadParams, read=ReadKind.ANSWER, route="/answers/{answer}", 
     graded_at: CycleAddress | None = Field(
         default=None,
         max_length=CYCLE_ADDRESS_CHARS,
-        description="The cycle whose evaluator grades it, as its log names it (`CellsResponse.graded_at`); unset, the "
+        description="The cycle whose evaluator grades it, as its log names it (`CellCandidate.graded_at`); unset, the "
         "one of the account's own campaigns that bought it.",
     )
 

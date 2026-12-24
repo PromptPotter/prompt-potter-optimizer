@@ -13,7 +13,7 @@ from promptpotter.application.scoring.closed_rounds import closed_rounds, cycle_
 from promptpotter.domain.arms import ArmState, arm_elimination, is_electable, is_leader_eligible
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import start_layer
-from promptpotter.domain.cycle_paths import Lens, lens_part
+from promptpotter.domain.cycle_paths import CycleHop, Lens, lens_part
 from promptpotter.domain.cycle_state import OWN_ROUNDS
 from promptpotter.domain.fitness_fold import part_level, role_level
 from promptpotter.domain.fork import lens_overrides
@@ -38,9 +38,11 @@ def mask_reading(sheet: CellSheet, elects_on: str) -> MaskReading | None:
     )
 
 
-def load_lineage_spine(stores: Stores, campaign_id: str) -> list[SpineCycle]:
-    """Every cycle of the campaign valued off its closes: a fork climbs on its parent's levels."""
-    listed = stores.campaigns.campaign_cycles(campaign_id)
+def load_lineage_spine(stores: Stores, at: CycleHop) -> list[SpineCycle]:
+    """Every cycle of *at*'s campaign valued off its closes, a fork on its parent's levels: those whose ladder reads
+    the fitness part *at*'s does, since no level of another compares with its own."""
+    listed = stores.campaigns.campaign_cycles(at.campaign_id)
+    under = stores.campaigns.lift_levels(at).parts
     parents = {hop.cycle_id: index.parent_cycle_id for hop, index in listed}
 
     def depth(cid: str) -> int:
@@ -51,7 +53,7 @@ def load_lineage_spine(stores: Stores, campaign_id: str) -> list[SpineCycle]:
         parent = index.parent_cycle_id
         line = stores.campaigns.standing_rounds(hop, moment=None).rounds
         climbed = stores.campaigns.lift_levels(hop)
-        if not climbed.picks:
+        if not climbed.picks or (climbed.parts and under and climbed.parts != under):
             continue
         # The cycle's OWN closes: a fork's lifted rounds are its parent's simulations.
         own = frozenset(stores.campaigns.read(hop, OWN_ROUNDS).rounds)
