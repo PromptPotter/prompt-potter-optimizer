@@ -250,7 +250,7 @@ class Lineage(CycleRead, Protocol):
     @property
     def lift_levels(self) -> Mapping[str, float]:
         """Each measured individual's level on the line's paired-lift ladder (`run_standing.py::lift_levels`),
-        in fitness units, origin 0; one absent sits on a rung never read."""
+        in fitness units, 0 where the ladder starts; one absent sits on a rung never read."""
 
     @property
     def rounds(self) -> Sequence[Round]:

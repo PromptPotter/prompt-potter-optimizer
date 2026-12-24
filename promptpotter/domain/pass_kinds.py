@@ -114,6 +114,8 @@ class IndividualWalk[C: tuple[Any, ...]](NamedTuple):
     individual_id: str
     roles: frozenset[MeasurementRole]
     cells: Sequence[C]
+    # The round it was walked in, a verify's its arm's.
+    round: int
 
 
 def by_individual[C: tuple[Any, ...]](walks: Iterable[IndividualWalk[C]]) -> dict[str, list[IndividualWalk[C]]]:
