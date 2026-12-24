@@ -28,7 +28,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 |---|---|---|---|---|---|---|
 | A 1 | R04 | a launch is its job's lines | DONE | `LaunchRequest`, `Launched` 0 · 0 rows | L (moved once) | — |
 | A 2 | R05 | a fork's ask is its start | DONE | `class ForkStart` 0 · 0 rows | L (moved once), P (labels) | — |
-| A 3 | R01 | a command is decided by its handler | PARTLY (ag2, cl1, 12-24: the round's own verdict on an authored arm is its door's answer) | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 · 1 row | L (moved by r01c, r01f, cl1) | — |
+| A 3 | R01 | a command is decided by its handler | DONE (ag2, cl1, pe1, 12-24: the round's own verdict on an authored arm is its door's answer) | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 · 0 rows | L (moved by r01c, r01f, cl1) | — |
 | A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 534/78 (st1, 12-24) · `type_cycles` 0 | none | R01; alone, last |
 | A | R03 | every holder is a job; one gate per jobs dir | DONE (r03b, 12-21: the kernel tells a waiter; a death files its END) | `hold_cycle`, `hold_pass` 0 · 0 rows | none | — |
 | A | R02 | an inner run differs in values | DONE (r02c, 12-17) | five retired names 0 · 0 rows | L (moved by r02b) | — |
@@ -70,14 +70,10 @@ stands · keys: L moved once.
 
 ## R01 · A command is decided by its handler; an offer is the same function run dry
 
-Lane A, after R05 · **PARTLY** (cl1, 12-24; 1 row stands) · probe: `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 · keys: L (the command log) ·
+Lane A, after R05 · **DONE** (cl1, pe1, 12-24; no row stands) · probe: `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 · keys: L (the command log) ·
 files: `commands/`, `command_kinds.py`, `command_payloads.py`, `phases.py`.
 
 Ruled (cl1, 12-24): past START a refusal's sentence stands in the cycle's stop and on its job's END line, since a command's read outlives its cycle and one holder would cost every reader a join of two logs.
-
-- **A fork to an optimizer that needs the task is refused late** (jf1, 12-24): one to levi or capo on a campaign that says
-  no task is refused as it opens, its cut standing. Root: the fork's handler asks what its opening will. **Re-test:** such a
-  fork ends `rejected` at its ask and leaves no cycle.
 
 ## R06 · `Stores` is the opened account; each part is handed the part it reads
 
