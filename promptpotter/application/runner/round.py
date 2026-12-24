@@ -516,8 +516,8 @@ async def execute_round(cycle: Cycle, round_num: int) -> RoundWalked:
 async def _verify_saturation(cycle: Cycle, closed: Round) -> None:
     session, fold, election = cycle.session, closed.fold, closed.election
     await verify_on_saturation(
-        stores=session.store,
-        at=session.at,
+        session,
+        cycle.points,
         round_num=closed.round,
         fitness=None if fold is None else fold.value("fitness"),
         winner_id=election.selected,
