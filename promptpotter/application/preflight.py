@@ -1,3 +1,4 @@
+import functools
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
@@ -31,6 +32,7 @@ from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.scoring import MAX_PASS_ROWS
 from promptpotter.domain.search_point import TaskDecomposition
+from promptpotter.infrastructure.backend import first_answer
 from promptpotter.infrastructure.llm.capabilities import unlisted_model
 from promptpotter.infrastructure.llm.model_catalogue import CATALOGUE_FILE, model_row
 from promptpotter.infrastructure.llm.pricing import route_priced
@@ -313,14 +315,19 @@ async def probe_backend(
 async def refuse_unreachable(
     stores: Stores, dataset: RunnableDefinition | None, connector: Connector, endpoint: str | None
 ) -> None:
-    """THE launch probe, asked at every door before anything mints: the backend *dataset* runs on, then each backend a
+    """THE launch probe, asked at every door before anything mints, a seat's waiting an outage out
+    (`backend.py::first_answer`): the backend *dataset* runs on, then each backend a
     dataset its connector's own declaration nests runs on (an L4 panel's seats), each once. A check-in's draft holds no
     definition yet: its connector serves uploads and owns no panel."""
     nested = _nested_definitions(stores, dataset, connector)
     pairs = [(connector, endpoint), *((d.owner, d.endpoint) for d in nested)]
     for backend, at in {(c.name, at): (c, at) for c, at in pairs}.values():
-        if (down := await probe_backend(backend, at)) is not None:
-            raise down
+        await first_answer(backend, at, functools.partial(_refuse_down, backend, at))
+
+
+async def _refuse_down(connector: Connector, endpoint: str | None) -> None:
+    if (down := await probe_backend(connector, endpoint)) is not None:
+        raise down
 
 
 def _nested_definitions(

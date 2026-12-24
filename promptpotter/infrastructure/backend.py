@@ -2,7 +2,7 @@ import asyncio
 import contextlib
 import logging
 import time
-from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -63,7 +63,7 @@ from promptpotter.shared.errors import (
 from promptpotter.shared.tls import tls_context
 
 _OUTAGE_POLL_S = 5.0
-# How long a cell waits for a backend that stopped answering; the cell's own clock may end it sooner.
+# How long a cell, or a seat's start, waits for a backend that stopped answering; a cell's own clock may end it sooner.
 _OUTAGE_WAIT_S = 600.0
 _HTTP_TIMEOUT_S = 30.0
 # Under uvicorn's 5 s `timeout_keep_alive`: at httpx's own 5 s a pooled socket the server is closing
@@ -78,6 +78,40 @@ CELL = CallLabel("backend_cell", "backend")
 
 
 logger = logging.getLogger(__name__)
+
+
+async def _reachable_within(connector: CellConnector, endpoint: str | None, down_since: float) -> bool:
+    pause = run_scope().pause
+    while loop_now() - down_since < _OUTAGE_WAIT_S:
+        if pause is not None and pause.pause_requested():
+            raise asyncio.CancelledError("backend outage wait aborted")
+        started = loop_now()
+        await asyncio.sleep(_OUTAGE_POLL_S)
+        answered = await connector.unreachable(endpoint) is None
+        give_back_wait(loop_now() - started)
+        if answered:
+            return True
+    return False
+
+
+async def first_answer[T](connector: CellConnector, endpoint: str | None, ask: Callable[[], Awaitable[T]]) -> T:
+    """*ask*, a run's question to its backend before its first cell: a launch's fails at once; a seat's, its campaign
+    running, waits an outage out as a cell does, warned on the ledger of the run that asked for it."""
+    down_since: float | None = None
+    while True:
+        try:
+            return await ask()
+        except BackendUnreachableError as down:
+            if run_scope().spawner is None or connector.unconfigured(endpoint) is not None:
+                raise
+            if down_since is None:
+                down_since = loop_now()
+                warned = BackendWarningRecord(
+                    kind="transport_error", attempt=1, max_attempts=1, wait_s=_OUTAGE_WAIT_S, detail=str(down)
+                )
+                append_record(warned)
+            if not await _reachable_within(connector, endpoint, down_since):
+                raise
 
 
 def _reply_data(resp: httpx.Response, read: ReplyReader) -> dict[str, Any] | None:
@@ -286,20 +320,10 @@ class BackendClient[C: CellConnector]:
     async def aclose(self) -> None:
         await self.http.aclose()
 
-    async def _reachable_within(self, down_since: float) -> bool:
-        pause = run_scope().pause
-        while loop_now() - down_since < _OUTAGE_WAIT_S:
-            if pause is not None and pause.pause_requested():
-                raise asyncio.CancelledError("backend outage wait aborted")
-            started = loop_now()
-            await asyncio.sleep(_OUTAGE_POLL_S)
-            answered = await self._connector.unreachable(self._endpoint) is None
-            give_back_wait(loop_now() - started)
-            if answered:
-                return True
-        return False
-
     async def fetch_pipeline(self) -> dict[str, Any]:
+        return await first_answer(self._connector, self._endpoint, self._declared_pipeline)
+
+    async def _declared_pipeline(self) -> dict[str, Any]:
         """The declaration out of its ``data`` envelope. No answer or a 5xx (a tunnel up, its backend
         booting) is an outage; any other answer naming no ``nodes`` is the backend's refusal."""
         url = f"{self.base_url}/pipeline"
@@ -488,7 +512,7 @@ class BackendClient[C: CellConnector]:
                 "Backend unreachable (%s); waiting up to %.0fs for it to answer", error_class, _OUTAGE_WAIT_S
             )
             sends.warn("transport_error", wait_s=_OUTAGE_WAIT_S, error_class=error_class)
-        if not await self._reachable_within(sends.down_since):
+        if not await _reachable_within(self._connector, self._endpoint, sends.down_since):
             sends.warn("transport_error", wait_s=0.0, error_class=error_class, final=True)
             raise FailedSendError(outage.outcome) from outage.error
 
