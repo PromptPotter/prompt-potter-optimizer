@@ -538,9 +538,6 @@ export const SERVED: ServedValues = {
       }
      },
      "resolved_params": {
-      "steps": [
-       "llm_only"
-      ],
       "llm_only": {
        "provider": "openrouter",
        "model": "openai/gpt-oss-20b:nitro",
@@ -3058,9 +3055,6 @@ export const SERVED: ServedValues = {
     }
    },
    "resolved_params": {
-    "steps": [
-     "llm_only"
-    ],
     "llm_only": {
      "provider": "openrouter",
      "model": "openai/gpt-oss-20b:nitro",
@@ -3639,9 +3633,6 @@ export const SERVED: ServedValues = {
       }
      },
      "resolved_params": {
-      "steps": [
-       "llm_only"
-      ],
       "llm_only": {
        "provider": "openrouter",
        "model": "openai/gpt-oss-20b:nitro",
@@ -4025,9 +4016,6 @@ export const SERVED: ServedValues = {
     }
    },
    "resolved_params": {
-    "steps": [
-     "llm_only"
-    ],
     "llm_only": {
      "provider": "openrouter",
      "model": "openai/gpt-oss-20b:nitro",
@@ -4602,9 +4590,6 @@ export const SERVED: ServedValues = {
        }
       },
       "resolved_params": {
-       "steps": [
-        "llm_only"
-       ],
        "llm_only": {
         "provider": "openrouter",
         "model": "openai/gpt-oss-20b:nitro",

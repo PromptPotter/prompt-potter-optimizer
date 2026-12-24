@@ -6,6 +6,7 @@ import {
   type CellSpan,
   METERED_FIGURE_WORDS,
   SAMPLE_STATUS_LABELS,
+  SPAN_FACT_WORDS,
 } from "@/lib/api/types";
 import { PLACEHOLDER } from "@/lib/format";
 import { fitnessStyle } from "@/lib/derivations";
@@ -60,13 +61,13 @@ function SpanBody({ span, tab }: { span: CellSpan; tab: SpanTab }) {
   if (tab === "details")
     return (
       <dl className="cell-facts">
-        <dt>Model</dt>
+        <dt>{SPAN_FACT_WORDS.model}</dt>
         <dd>{span.model ?? PLACEHOLDER}</dd>
-        <dt>Provider</dt>
+        <dt>{SPAN_FACT_WORDS.provider}</dt>
         <dd>{span.provider ?? PLACEHOLDER}</dd>
-        <dt>Seconds</dt>
+        <dt>{SPAN_FACT_WORDS.seconds}</dt>
         <dd>{span.seconds_text ?? PLACEHOLDER}</dd>
-        <dt>Config</dt>
+        <dt>{SPAN_FACT_WORDS.config}</dt>
         <dd>
           <pre className="cell-pre">{show(span.config)}</pre>
         </dd>
@@ -74,11 +75,11 @@ function SpanBody({ span, tab }: { span: CellSpan; tab: SpanTab }) {
     );
   return (
     <dl className="cell-facts">
-      <dt>Input tokens</dt>
+      <dt>{SPAN_FACT_WORDS.input_tokens}</dt>
       <dd>{span.input_tokens ?? PLACEHOLDER}</dd>
-      <dt>Output tokens</dt>
+      <dt>{SPAN_FACT_WORDS.output_tokens}</dt>
       <dd>{span.output_tokens ?? PLACEHOLDER}</dd>
-      <dt>Provider cache</dt>
+      <dt>{SPAN_FACT_WORDS.cache_read_tokens}</dt>
       <dd>{span.cache_read_tokens ?? PLACEHOLDER}</dd>
       <dt>{METERED_FIGURE_WORDS.billed}</dt>
       <dd>{span.cost_usd_text ?? PLACEHOLDER}</dd>
@@ -90,7 +91,7 @@ function SpanBody({ span, tab }: { span: CellSpan; tab: SpanTab }) {
       )}
       {span.estimated && (
         <>
-          <dt>Counted</dt>
+          <dt>{SPAN_FACT_WORDS.estimated}</dt>
           <dd>estimated (chars/4) — the provider reported no usage</dd>
         </>
       )}
