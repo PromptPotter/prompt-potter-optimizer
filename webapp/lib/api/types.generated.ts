@@ -4677,7 +4677,7 @@ export interface RootPrice {
   /** Cells the budget buys this root's search, the origin's in; null where
    * unmeasured. */
   search_cells: number | null;
-  /** Its held-out passes: the origin's and the selection's, or their one. */
+  /** Its held-out passes: the origin's and each graded pick's, or their one. */
   bench_cells: number;
   /** Its cells at the cell price, plus its round price per round it opens; null
    * where unmeasured. */
@@ -5799,7 +5799,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "38bbc04bbcd79304";
+export const SERVED_CONTRACT = "65e5a1389db3382c";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

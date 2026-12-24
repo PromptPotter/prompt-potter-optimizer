@@ -16565,7 +16565,7 @@
         "additionalProperties": false,
         "properties": {
           "bench_cells": {
-            "description": "Its held-out passes: the origin's and the selection's, or their one.",
+            "description": "Its held-out passes: the origin's and each graded pick's, or their one.",
             "title": "Bench Cells",
             "type": "integer"
           },

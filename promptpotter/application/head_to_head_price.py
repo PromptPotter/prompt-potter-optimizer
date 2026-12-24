@@ -10,6 +10,7 @@ from typing import Literal
 
 from pydantic import Field, computed_field
 
+from promptpotter.application.bench.held_out import derive_verify_samples
 from promptpotter.application.bench.line import line_launches
 from promptpotter.application.command_reading import RefusedRoot, refused_roots
 from promptpotter.application.initialization.mint import CyclePlan
@@ -53,7 +54,7 @@ class RootPrice(StrictModel):
     search_cells: int | None = Field(
         description="Cells the budget buys this root's search, the origin's in; null where unmeasured."
     )
-    bench_cells: int = Field(description="Its held-out passes: the origin's and the selection's, or their one.")
+    bench_cells: int = Field(description="Its held-out passes: the origin's and each graded pick's, or their one.")
     usd: float | None = Field(
         description="Its cells at the cell price, plus its round price per round it opens; null where unmeasured."
     )
@@ -203,17 +204,13 @@ async def panel_estimate(plans: Sequence[CyclePlan], requested: Budget) -> str |
         budget, _ = declare_run_budget(config.optimization.budget, armed=Budget(), requested=requested)
         open_ended = open_ended or budget.rounds is None
         rounds = 1 if budget.rounds is None else budget.rounds
-        walked = min(config.sp_budget_origin, search)
+        walked = min(config.sp_budget_origin, search) * (1 + (config.origin_replicates or 0))
         walked += rounds * plan.session.optimizer.round_walk_cells_ceiling(search)
-        graded = _bench_passes(config, budget) * len(plan.partition.bench)
+        graded = (_bench_passes(config, rounds) or 0) * len(plan.partition.bench)
         usd += walked * search_usd + graded * held_out_usd
         runs += walked + graded
     whole = "To its first round's end" if open_ended else "Run whole"
-    figure = "at most" if _AT_THE_HOLD in basis else "about"
-    return f"{whole}, its inner runs come to {figure} {usd_text(usd)}: up to {runs} of them, {basis}."
-
-
-_AT_THE_HOLD = "a cell the archive does not price at the most it may cost"
+    return f"{whole}, its inner runs come to about {usd_text(usd)}: up to {runs} of them, {basis}."
 
 
 async def _cell_bounds(plan: CyclePlan, rounds: int | None) -> tuple[SendBound | None, SendBound | None]:
@@ -230,7 +227,7 @@ async def _seat_usd(plan: CyclePlan) -> tuple[float | None, set[str]]:
     session, config = plan.session, plan.cycle.config
     search, held_out, rounds = plan.partition.search, plan.partition.bench, config.optimization.budget.rounds
     assert rounds is not None, "a panel lays its seats' rounds (`InnerTasks.resolve_cells`)"
-    origin = min(config.sp_budget_origin, len(search)) + len(held_out)
+    origin = min(config.sp_budget_origin, len(search)) * (1 + (config.origin_replicates or 0)) + len(held_out)
     unwritten = rounds * (session.optimizer.round_walk_cells_ceiling(len(search)) + len(held_out))
     measured = measured_cell_price(session.store, session.bank.dataset_hash, plan.pipeline_params)
     if measured is not None:
@@ -239,7 +236,10 @@ async def _seat_usd(plan: CyclePlan) -> tuple[float | None, set[str]]:
         cell, later = await _cell_bounds(plan, rounds)
         if cell is None or cell.usd is None or later is None or later.usd is None:
             return None, set()
-        usd, said = origin * cell.usd + unwritten * later.usd, {_AT_THE_HOLD}
+        usd = origin * cell.usd + unwritten * later.usd
+        said = {"a cell the archive does not price at the most it may cost"}
+    if session.bound_resolution.evaluator.sending:
+        said |= {"graders' calls left out"}
     if (calls := optimizer_round_price(session.store, plan.treatment.digest)) is None:
         return usd, said | {"optimizer calls left out: no campaign here priced a round of them"}
     if calls.floor:
@@ -247,9 +247,24 @@ async def _seat_usd(plan: CyclePlan) -> tuple[float | None, set[str]]:
     return usd + rounds * calls.usd, said
 
 
-def _bench_passes(config: CampaignConfig, budget: Budget) -> int:
-    """Its held-out passes: an origin no round follows is what it elects, so one grades both."""
-    return 0 if config.bench_trigger == "manual" else 1 if budget.rounds == 0 else 2
+def _bench_passes(config: CampaignConfig, rounds: int | None) -> int | None:
+    """The most held-out passes *rounds* send: an origin no round follows is what it elects, so one grades both; under
+    `every_adoption` one more a round, ``None`` where nothing bounds the rounds."""
+    if config.bench_trigger == "manual":
+        return 0
+    if config.bench_trigger == "every_adoption":
+        return None if rounds is None else 1 + rounds
+    return 1 if rounds == 0 else 2
+
+
+def _verify_cells(plan: CyclePlan, rounds: int | None) -> int | None:
+    """The most cells the saturation verifies of *rounds* buy, one pass a round, since a rebased cycle counts its own
+    (`held_out.py::verify_on_saturation`); ``None`` where nothing bounds the rounds."""
+    if rounds is None:
+        return None
+    search = len(plan.partition.search)
+    per_round = plan.session.optimizer.round_cells(search)
+    return rounds * derive_verify_samples(round_cell_budget=per_round, rounds_unverified=rounds, unmeasured=search)
 
 
 def capped_cost(purpose: Purpose, budget: Budget) -> float | str:
@@ -262,7 +277,7 @@ def capped_cost(purpose: Purpose, budget: Budget) -> float | str:
 
 async def start_cost(plan: CyclePlan, requested: Budget, *, framed: bool) -> float | str:
     """The most *plan* may bill on *requested*, or why nothing bounds it: its dollar cap, or its cells at the most one
-    may cost, a held-out pass being graded past a comparison's cap."""
+    may cost, beside each pass past a comparison's cap: its held-out ones, its origin's replicates and its verifies."""
     config = plan.cycle.config
     budget, _ = declare_run_budget(config.optimization.budget, armed=Budget(), requested=requested)
     if isinstance(capped := capped_cost(plan.purpose, budget), float):
@@ -271,16 +286,20 @@ async def start_cost(plan: CyclePlan, requested: Budget, *, framed: bool) -> flo
         return capped
     if not framed:
         return "its dataset's task is framed first, by a call nothing bounds"
-    held_out = plan.partition.bench
+    passes, verified = _bench_passes(config, budget.rounds), _verify_cells(plan, budget.rounds)
+    if passes is None or verified is None:
+        return "it bounds no rounds, and a round may send a pass its dollar cap leaves out"
+    if plan.session.bound_resolution.evaluator.sending:
+        return "a model grades its answers, and nothing bounds a grader's call before the answer it reads is written"
     cell, elected = await _cell_bounds(plan, budget.rounds)
     if cell is None or cell.usd is None or elected is None or elected.usd is None:
         unpriced = () if elected is None else elected.unpriced
         return f"no rate on file prices {', '.join(unpriced)}" if unpriced else "its backend bounds no cell"
-    if budget.rounds == 0:
-        # Its origin is what it elects, so one held-out pass grades both.
-        return (min(config.sp_budget_origin, len(plan.partition.search)) + len(held_out)) * cell.usd
-    assert budget.usd is not None
-    return budget.usd + len(held_out) * (cell.usd + elected.usd)
+    origin, held_out = min(config.sp_budget_origin, len(plan.partition.search)), len(plan.partition.bench)
+    searched = origin * cell.usd if budget.rounds == 0 or budget.usd is None else budget.usd
+    of_origin = (config.origin_replicates or 0) * origin + min(passes, 1) * held_out
+    of_elected = max(passes - 1, 0) * held_out + verified
+    return searched + of_origin * cell.usd + of_elected * elected.usd
 
 
 def price_roots(plans: Sequence[CyclePlan], requested: Budget, *, on: str | None) -> RootsPrice:
@@ -333,7 +352,12 @@ def _root_price(
             next_acts=() if on is None else (NextAct(kind=CommandKind.MINT_CAMPAIGN, field="dataset_name", value=on),),
         )
     budget, _ = declare_run_budget(config.optimization.budget, armed=Budget(), requested=requested)
-    held_out = _bench_passes(config, budget) * len(plan.partition.bench)
+    if (passes := _bench_passes(config, budget.rounds)) is None:
+        raise OperatorInputError(
+            "every adoption is graded on the held-out rows, and this budget bounds no round: name `rounds`.",
+            code="budget_unbounded",
+        )
+    held_out = passes * len(plan.partition.bench)
     bought = _search_bought(
         budget,
         bench_usd=held_out * cell.usd if ceiling_meter(plan.purpose) == "bill" else 0.0,
