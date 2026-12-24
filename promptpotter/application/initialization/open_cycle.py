@@ -16,11 +16,10 @@ from promptpotter.application.origin import launch_origin
 from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.application.preflight import run_preflight_checks
 from promptpotter.application.run_phase_control import FlightGauge, RunBoundary, close_dead_bench
-from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price, sized
+from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price, point_bound
 from promptpotter.application.scoring.turns import NEXT_CELL
 from promptpotter.application.session import Session, cycle_projections
 from promptpotter.domain.arms import Concluded
-from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.cycle_state import RESUMED_FROM_ROUND, RUN_LIMITS
@@ -220,8 +219,9 @@ def _banked_instruments(session: Session, survey: CampaignSurvey) -> list[str]:
     return banked
 
 
-async def _enter_init(dataset: list[Sample], session: Session, survey: CampaignSurvey) -> None:
-    bound = await cell_bound(session, sized(session, session.pipeline_params, dataset))
+async def _enter_init(origin: Concluded, session: Session, survey: CampaignSurvey) -> None:
+    dataset = list(session.drawn.search)
+    bound = await point_bound(session, session.points.job(origin.individual), dataset)
     measured = measured_cell_price(session.store, session.bank.dataset_hash, session.pipeline_params)
     # An L4 cell's instrument names its inner origin; another's is its bank alone.
     inner = inner_origin_of(session.pipeline_params.keyed_by(session.cell_identity))
@@ -250,7 +250,7 @@ async def open_line_cycle(origin: Concluded, *, session: Session, mode: RunMode)
     _init_cycle(session)
     # The one cross-campaign read of this cycle: preflight's and every round's earned blocks.
     survey = CampaignSurvey(session.store.campaigns)
-    await _enter_init(list(session.drawn.search), session, survey)
+    await _enter_init(origin, session, survey)
     # A round the ledger closed, the origin's included, is replayed, never closed again; a rewind
     # keeps the round it rewinds to, so it always replays and is written once the replay proceeds.
     last_closed = session.store.campaigns.standing_rounds(session.hop, moment=None).last_closed

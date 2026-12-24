@@ -33,6 +33,7 @@ from promptpotter.domain.scoring import (
     extract_item_label,
     turn_scalars,
 )
+from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.spend import NOTHING_METERED, Budget, CellPrice, MeterAmount, StepUsage, TokenAccount
 from promptpotter.infrastructure.backend import CellBilling
 from promptpotter.infrastructure.heartbeat import CellBeat, heartbeat
@@ -284,6 +285,31 @@ def sized(session: Launch, params: PipelineParams, samples: Sequence[Sample]) ->
         if known and len(known) == len(sizes) and (cap := max(known)) < _input_cap(cfg, spend):
             laid = laid | {node.name: NodeCall.model_validate({**cfg.laid_keys(), INPUT_CAP_KEY: cap})}
     return params if laid is params.nodes else params.with_nodes(laid)
+
+
+async def point_bound(session: Launch, point: JobSearchPoint, samples: Sequence[Sample]) -> SendBound | None:
+    """The most a cell of *samples* may cost on *point*, a prompt as it is sent, its reply form and labels in it."""
+    return await cell_bound(session, sized(session, point.pipeline_params, samples))
+
+
+def refuse_unsendable(session: Launch, point: JobSearchPoint, samples: Sequence[Sample]) -> None:
+    """RAISES where a prompt of *point* alone, before what its backend adds, is past the backend's input cap on every
+    one of *samples*: each cell would come back refused, after a Start that was priced."""
+    sent = [interpolate_pipeline_params(point.pipeline_params, sample.model_dump()).nodes for sample in samples]
+    for node, cfg, spend in _node_spends(session, point.pipeline_params.nodes):
+        if not isinstance(spend, LLMSpendBound) or not node.reads(INPUT_CAP_KEY):
+            continue
+        prompts = [str(nodes[node.name].laid_keys().get("prompt") or "") for nodes in sent if node.name in nodes]
+        least, cap = min((len(prompt.encode()) for prompt in prompts), default=0), _input_cap(cfg, spend)
+        if least > cap:
+            labels = session.bank.closed_labels
+            listed = f", the list of its {len(labels):,} fixed answers in it" if labels else ""
+            raise OperatorInputError(
+                f"`{node.name}` would be sent at least {least:,} bytes a row{listed}, and its backend takes at most "
+                f"{cap:,}: shorten the prompt{' or state fewer fixed answers' if labels else ''}",
+                code="pipeline_config_invalid",
+                details={"node": node.name, "sent_bytes": least, "cap_bytes": cap},
+            )
 
 
 async def _attempt_bound(home: Path, spend: LLMSpendBound, cfg: NodeCall, priced_as: PricedPair) -> SendBound:
