@@ -249,7 +249,7 @@ plus the backend when `BACKEND_DIR` is set. Re-runnable. Worth knowing:
   without that room the deploy refuses before it stops anything, naming the older copy you may remove. Both hold
   every account's data: remove one by hand sooner once you will not go back.
 - **The way back is that copy and its release, both or neither.** After a red health line, or a `land-data` that
-  crashed (services stopped, exit 3), the script prints the one
+  crashed (services stopped, exit 3), and at every refusal while the services are stopped, the script prints the one
   command: it stops the services, moves what landed aside and what the copy holds into the root (a mount point
   too), switches `current` back and starts. What was written since the landing is lost to it, so no run may be in
   flight. Where no landing changed the root it is the switch of `current` alone, and loses nothing. The venv a
