@@ -6,6 +6,7 @@ import sys
 from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
+from functools import partial
 from operator import attrgetter, methodcaller
 from typing import Any, ClassVar, NamedTuple, assert_never, cast, get_args
 
@@ -1115,20 +1116,25 @@ DASHBOARD: Line[LiveDashboard | None, LiveDashboard | None] = Line(
 RUN_LIMITS: Line[RunLimits | None, RunLimits | None] = Line(
     CycleState, lambda: None, _own, CYCLE, read=attrgetter("limits")
 )
+# The cycle's own patches alone, which no fork inherits.
+STANDING_BUDGET: Line[StandingBudgetRecord, StandingBudgetRecord] = Line(
+    CycleState, StandingBudgetRecord, _own, CYCLE, read=attrgetter("standing_budget")
+)
 RESUMED_FROM_ROUND: Line[int, int] = Line(CycleState, int, _own, CYCLE, read=attrgetter("resumed_from_round"))
 LABELS_DISPLACED: Line[dict[int, int], dict[int, int]] = Line(
     CycleState, dict, _own, CYCLE, read=lambda state: dict(state.labels_displaced)
 )
 
 
-def _index_of(_held: CycleIndex | None, own: CycleState, span: NamedSpan) -> CycleIndex | None:
-    """A cycle's own facts are its own ledger's; its rounds and formula stand over its chain."""
+def _index_of(own: CycleState) -> Callable[..., CycleIndex] | None:
+    """The index of the cycle its span names. A cycle's own facts are its own ledger's; its rounds and formula stand over
+    its chain."""
     facts, standing, formula = own.facts, own.value(), own.formula
     minted = facts.minted
     if minted is None:
         return None
-    return CycleIndex(
-        cycle_id=span.cycle_id,
+    return partial(
+        CycleIndex,
         created_at=minted.timestamp,
         updated_at=facts.updated_at,
         parent=minted.parent,
@@ -1158,8 +1164,12 @@ def _index_of(_held: CycleIndex | None, own: CycleState, span: NamedSpan) -> Cyc
 CYCLE_FACTS: Line[CycleFacts, CycleFacts] = Line(CycleState, CycleFacts, _own, CYCLE, read=attrgetter("facts"))
 
 # A cycle's `index.json`: ``None`` before its own mint.
-CYCLE_INDEX: Line[CycleState, CycleIndex | None] = Line(
-    CycleState, lambda: None, _index_of, CYCLE, read=lambda state: state
+CYCLE_INDEX: Line[Callable[..., CycleIndex] | None, CycleIndex | None] = Line(
+    CycleState,
+    lambda: None,
+    lambda _held, own, span: None if own is None else own(cycle_id=span.cycle_id),
+    CYCLE,
+    read=_index_of,
 )
 
 

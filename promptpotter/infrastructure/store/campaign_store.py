@@ -20,8 +20,8 @@ from promptpotter.domain.cycle_state import (
     OWN_ROUNDS,
     RESOLVED_RUN,
     RUN_LIMITS,
+    STANDING_BUDGET,
     STANDING_ROUNDS,
-    CycleState,
     LedgerSpend,
     SpentSpan,
     StandingRounds,
@@ -77,9 +77,9 @@ from promptpotter.infrastructure.store.read_model import (
     LedgerIndex,
     Moment,
     Projection,
-    derived,
     money_on,
     read_file,
+    read_fold,
     read_line,
     read_spans,
     supersede_line,
@@ -323,22 +323,14 @@ class CampaignStore:
     def spend(self, hop: CycleHop, line: Line[Money, list[SpentSpan]], *, moment: Moment | None = None) -> LedgerSpend:
         """*line*'s spend at *hop*, each send priced by its bill on the account's charges, read
         after the ledger: a send's bill is booked before its line lands, so its price is fixed, and each ledger's fold
-        banks the lines read here (`LedgerIndex.bank`)."""
-        read = read_spans(self._line_at(hop, line), line, moment=moment)
+        banks it as it is read (`LedgerIndex.bank`), so what is kept of a ledger is its rounds' sums."""
         spans = line.start()
-        for span, own in read:
+        for span, own in read_spans(self._line_at(hop, line), line, moment=moment):
+            if (book := money_on(self._charges.path)).prices(own):
+                LedgerIndex.of(span.path).bank(span.until, book)
+                own = read_fold(span, line.fold, line.read)
             spans = line.then(spans, own, span.named)
-        book = money_on(self._charges.path)
-        for (span, _), spent in zip(read, spans, strict=True):
-            LedgerIndex.of(span.path).bank(span.until, book, spent.money.usage_lines, enclosed=span.enclosed)
-        # A fold's view is replaced exactly when a line feeds it or it banks (a landed bill is a new book), so the same
-        # views price alike; the entry keeps them, so no id names another.
-        views = (book, *(span.money for span in spans))
-        sig = (moment, *map(id, views))
-        of = [self._charges.path, *(span.path for span, _ in read)]
-        return derived(
-            (self._charges.path, hop, line), of=of, sig=sig, compute=lambda: (views, spans_spend(spans, book))
-        )[1]
+        return spans_spend(spans, money_on(self._charges.path))
 
     def search_incurred_usd(self, hop: CycleHop) -> float | None:
         """What the search on *hop*'s line has incurred, an L4 inner run's off the account's book, so no close folds an
@@ -655,7 +647,7 @@ class CampaignStore:
 
     def read_standing_budget(self, hop: CycleHop) -> StandingBudgetRecord:
         """Read live by the book at each send, so a running change binds its next one."""
-        return LedgerIndex.of(self.ledger(hop)).live(CycleState).standing_budget
+        return self.read(hop, STANDING_BUDGET)
 
     def claimer(self, hop: CycleHop) -> str | None:
         """The job whose claim of *hop*'s cycle the account's book filed last: its holder while in
