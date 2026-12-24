@@ -49,12 +49,12 @@ export function searchpointCopyChoices({
   const scored = reading ? { ...(spec ?? { label }), scored: reading } : null;
 
   const choices: { key: string; label: string; data: unknown }[] = [];
-  if (spec) choices.push({ key: "spec", label: "Searchpoint spec", data: spec });
-  if (scored) choices.push({ key: "scored", label: "Spec + scores", data: scored });
+  if (spec) choices.push({ key: "spec", label: "Prompt and settings", data: spec });
+  if (scored) choices.push({ key: "scored", label: "The same with its scores", data: scored });
   if (scored && cells.length > 0) {
     choices.push({
       key: "full",
-      label: `Spec + scores + ${cells.length} cells`,
+      label: `The same with its ${cells.length} answers`,
       data: { ...scored, cells },
     });
   }
@@ -124,9 +124,9 @@ function subjectTitle(state: ObserveState, target: ObserveTarget, inFlight: bool
     case "round":
       return `round ${target.round} · ${target.label}`;
     case "best":
-      return `${target.round === 0 ? "origin" : "best"} · ${target.label}`;
+      return `${target.round === 0 ? "your prompt" : "best"} · ${target.label}`;
     case "latest":
-      return inFlight ? `live — ${target.label}` : `latest · ${target.label}`;
+      return inFlight ? `now · ${target.label}` : `latest · ${target.label}`;
   }
 }
 

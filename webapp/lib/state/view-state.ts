@@ -22,10 +22,6 @@ export interface SubjectView {
   viewedPick: string | null;
   // The top-level cycle it ran under (`HierarchyCycle.owner`): the listing says whether it still stands.
   viewedRoot: string | null;
-  // Lane keys (cycle addresses), the same space `lineage-tree.ts::layout` matches.
-  expandedLanes: readonly string[];
-  // The viewed lane last opened for its visit: a manual collapse is not undone.
-  expandedForLane: string | null;
   // The candidates card's criterion panel, on its campaign.
   maskOpen: boolean;
   // How far back the cycle's steps were paged, on the cursor the head had when first paged.
@@ -46,8 +42,6 @@ export interface SubjectView {
 
 // What this device shows whatever the subject: its display preferences.
 export interface DeviceView {
-  sidebarCollapsed: boolean;
-  sidebarWidth: number;
   // Off, so the `/hierarchy/{address}` read behind the sidebar's candidate rows never fires.
   treeShowCandidates: boolean;
   // On, every arm a round raced keeps its bar; off, a held round reads as its leading arm
@@ -57,6 +51,8 @@ export interface DeviceView {
   showCache: boolean;
   // The sidebar's filter: a reload lists every active campaign again.
   listedFilter: { lifecycle: HierarchyCampaign["facts"]["lifecycle"]; dataset: string | null };
+  // The reader's own arrangements of windows, each as `desk.ts` spells it.
+  layouts: readonly { name: string; desk: string }[];
 }
 
 export type ViewField = keyof SubjectView;
@@ -69,15 +65,13 @@ type Fields<V> = { readonly [K in keyof V]: { initial: V[K]; stored: ((x: unknow
 const strings = (x: unknown) => Array.isArray(x) && x.every((s) => typeof s === "string");
 const key = (x: unknown) => x === null || typeof x === "string";
 const flag = (x: unknown) => typeof x === "boolean";
-const count = (x: unknown) => typeof x === "number" && Number.isFinite(x);
+const named = (x: unknown) => Array.isArray(x) && x.every((l) => typeof l?.name === "string" && typeof l?.desk === "string");
 
 const FIELDS: Fields<SubjectView> = {
   flipped: { initial: [], stored: strings },
   viewedCycle: { initial: null, stored: key },
   viewedPick: { initial: null, stored: key },
   viewedRoot: { initial: null, stored: key },
-  expandedLanes: { initial: [], stored: strings },
-  expandedForLane: { initial: null, stored: key },
   maskOpen: { initial: false, stored: flag },
   paging: { initial: { anchor: null, pages: 0 }, stored: null },
   cells: { initial: { scope: "cycle", rankedBy: null }, stored: null },
@@ -87,16 +81,14 @@ const FIELDS: Fields<SubjectView> = {
   steerEdited: { initial: null, stored: null },
 };
 
-export const SIDEBAR_WIDTH = { initial: 200, min: 160, max: 480 } as const;
 export const UNFILTERED: DeviceView["listedFilter"] = { lifecycle: "active", dataset: null };
 
 const DEVICE_FIELDS: Fields<DeviceView> = {
-  sidebarCollapsed: { initial: false, stored: flag },
-  sidebarWidth: { initial: SIDEBAR_WIDTH.initial, stored: count },
   treeShowCandidates: { initial: false, stored: flag },
   everyCandidate: { initial: true, stored: flag },
   showCache: { initial: false, stored: null },
   listedFilter: { initial: UNFILTERED, stored: null },
+  layouts: { initial: [], stored: named },
 };
 
 const storedNames = <V>(fields: Fields<V>) => (Object.keys(fields) as (keyof V)[]).filter((f) => fields[f].stored !== null);

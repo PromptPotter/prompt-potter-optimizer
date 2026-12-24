@@ -1,6 +1,5 @@
-import { useEffect, useMemo } from "react";
+import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
 import {
-  DEFAULT_VIEWS,
   EMPTY_ADDRESS,
   NO_KEYS,
   campaignKeys,
@@ -12,22 +11,21 @@ import {
   parsePick,
   pickedAddressOf,
   samePin,
-  withViews,
   type Address,
   type AddressRefusal,
   type CandidatePick,
-  type FamilyId,
   type Pin,
   type SelectedNode,
-  type View,
   type ViewKeys,
   type ViewedSubject,
 } from "@/lib/address";
+import * as desks from "@/lib/desk";
+import { FIRST_DESK, winId, type Desk, type Win, type WindowKind } from "@/lib/desk";
 import { activeRead, dashboardRead, entryRead, hierarchyRead } from "@/lib/api/reads";
 import type { HierarchyCycle, ListedCampaign, RunEntry } from "@/lib/api/types";
 import { GONE_NOTICE_MS } from "@/lib/cadence";
 import { registryOf, useRegistry } from "@/lib/hooks/useRegistry";
-import { shownData } from "@/lib/hooks/useRead";
+import { shownData, useRead } from "@/lib/hooks/useRead";
 import { heldRead, readResult, subscribe, type ReadDescriptor, type ReadResult } from "@/lib/read-cache";
 import { useAuth } from "./auth";
 import { createModuleStore } from "./module-store";
@@ -56,8 +54,9 @@ interface Workspace {
   screen: Address;
   // A hash refused on load: while held nothing is viewed, never another run beneath.
   held: string | null;
-  // The view the last `openView` asked to see: a fresh object per ask, so an open view is scrolled to again.
-  reveal: { family: FamilyId } | null;
+  // The window last pressed or opened: what a phone shows, and what the next one opens beside. A fresh
+  // object per ask, so one already open is scrolled to again.
+  front: { id: string };
   goneAddress: GoneAddress | null;
   // The screen joined with the reads it names, one object per address for every reader.
   viewed: ViewedCycle | null;
@@ -66,8 +65,8 @@ interface Workspace {
   unlisted: string;
 }
 
-const FOLLOWING: Address = { subject: null, views: DEFAULT_VIEWS, keys: NO_KEYS, pins: [] };
-const UNOPENED: Workspace = { screen: FOLLOWING, held: null, reveal: null, goneAddress: null, viewed: null, unlisted: "" };
+const FOLLOWING: Address = { subject: null, desk: FIRST_DESK, keys: NO_KEYS, pins: [], solo: null };
+const UNOPENED: Workspace = { screen: FOLLOWING, held: null, front: { id: "run" }, goneAddress: null, viewed: null, unlisted: "" };
 
 const store = createModuleStore<Workspace>(UNOPENED);
 
@@ -247,7 +246,7 @@ function unservedLens(screen: Address, viewed: ViewedCycle | null): Address {
 
 // The one writer: every move is reconciled with the followed run and the reads of the screen it
 // commits, joined to the viewed cycle, then written to the bar and to view memory.
-function commit(patch: Partial<Pick<Workspace, "screen" | "held" | "reveal">>): void {
+function commit(patch: Partial<Pick<Workspace, "screen" | "held" | "front">>, heard = false): void {
   const was = store.get();
   const active = activeNow();
   const asked = patch.screen ?? was.screen;
@@ -273,6 +272,7 @@ function commit(patch: Partial<Pick<Workspace, "screen" | "held" | "reveal">>): 
   }
   if (refused !== null) sayGone({ address: refused, cause: "malformed" });
   if (!opened) return;
+  if (!heard && (screen.subject !== was.screen.subject || screen.keys !== was.screen.keys)) tell(screen);
   if (held === null) writeHash(screen);
   remember(viewed, screen.subject);
 }
@@ -290,7 +290,7 @@ function openHash(hash: string, onLoad: boolean): void {
     return;
   }
   written = keyedOn = null;
-  commit({ held: null, screen: a });
+  commit({ held: null, screen: a, front: { id: winId(desks.windowsOf(a.desk)[0]!) } });
 }
 
 function resumed(to: { cycle: string } | { campaign: string }, here: ViewedCycle | null): ViewedSubject {
@@ -307,20 +307,19 @@ function resumed(to: { cycle: string } | { campaign: string }, here: ViewedCycle
   return line !== null ? { cycle: line } : { cycle: viewedCycle, pick: parsePick(viewedPick ?? "") };
 }
 
-// The list screen closes on a subject switch; a check-in opens on its chat. `resume` is a campaign
-// ROOT row's: view memory may open a cycle under it.
+// Another run or a check-in comes to the front in the Result window, which every subject has; a pick on the
+// run in view leaves the desk as it stands. `resume` is a campaign ROOT row's: view memory may open a cycle
+// under it.
 export function navigate(to: ViewedSubject, opts: { resume?: boolean } = {}): void {
   const { screen, viewed: here } = store.get();
   const target =
     to !== null && opts.resume && (("cycle" in to && !to.pick) || "campaign" in to) ? resumed(to, here) : to;
+  const stays = target !== null && "cycle" in target && target.cycle === here?.address;
+  const desk = stays || screen.solo !== null ? screen.desk : desks.open(screen.desk, RESULT, null);
   commit({
     held: null,
-    screen: {
-      ...screen,
-      subject: target,
-      views: target !== null && "draftId" in target ? DEFAULT_VIEWS : withViews(screen.views.filter((v) => v.family !== "campaigns")),
-      keys: keysAfter(screen, here?.address ?? null, target),
-    },
+    screen: { ...screen, subject: target, desk, keys: keysAfter(screen, here?.address ?? null, target) },
+    ...(!stays && { front: { id: "run" } }),
   });
 }
 
@@ -338,25 +337,91 @@ export function setViewKeys(patch: Partial<ViewKeys>): void {
   });
 }
 
-// Opened again it moves to the end, never shows twice; an omitted key keeps the one it had.
-export function openView(family: FamilyId, key?: string | null): void {
+const RESULT: Win = { kind: "run", key: null, pin: null };
+
+// The desk's one writer: an emptied one is the first desk again.
+export function setDesk(next: Desk, front?: string): void {
   const { screen } = store.get();
-  const was = screen.views.find((v) => v.family === family);
-  const view = { family, key: key === undefined ? (was ? was.key : null) : key };
-  commit({ screen: { ...screen, views: [...screen.views.filter((v) => v.family !== family), view] }, reveal: { family } });
+  const desk = desks.windowsOf(next).length > 0 ? next : FIRST_DESK;
+  if (desk !== screen.desk || front !== undefined) commit({ screen: { ...screen, desk }, ...(front !== undefined && { front: { id: front } }) });
 }
 
-export function closeView(family: FamilyId): void {
-  const { screen } = store.get();
-  commit({ screen: { ...screen, views: withViews(screen.views.filter((v) => v.family !== family)) } });
+// The window of *kind* that follows the desk, turned to *key* and brought to the front, beside the one in
+// front where it was not open. An omitted key keeps the one it had.
+export function openWindow(kind: WindowKind, key?: string | null): void {
+  const { screen, front } = store.get();
+  const win = { kind, key: key === undefined ? (desks.holds(screen.desk, kind)?.key ?? null) : key, pin: null };
+  setDesk(desks.open(screen.desk, win, front.id), kind);
 }
 
-// The open views become exactly `families`, in order, each keeping the key it had: one act.
-export function arrange(families: readonly FamilyId[]): void {
-  const { screen, reveal } = store.get();
-  const views = withViews(families.map((family) => ({ family, key: screen.views.find((v) => v.family === family)?.key ?? null })));
-  const last = families.at(-1);
-  commit({ screen: { ...screen, views }, reveal: last ? { family: last } : reveal });
+// A second window of *kind* that stays on *address*, beside the one in front: how two are read together.
+export function openPinned(kind: WindowKind, address: string): void {
+  const { screen, front } = store.get();
+  const win: Win = { kind, key: null, pin: address };
+  setDesk(desks.open(screen.desk, win, front.id), winId(win));
+}
+
+export const closeWindow = (id: string): void => setDesk(desks.close(store.get().screen.desk, id));
+
+export function toFront(id: string): void {
+  if (store.get().front.id !== id) setDesk(desks.toFront(store.get().screen.desk, id), id);
+}
+
+// A window that follows stays on what it shows, or follows again: *address* is its subject now, null lets go.
+export function pinWindow(win: Win, address: string | null): void {
+  const next = { ...win, pin: address };
+  setDesk(desks.change(store.get().screen.desk, winId(win), next), winId(next));
+}
+
+// ---- a window taken out into a browser window of its own: the same page at an address naming it alone. The
+// two tell each other their pick on one channel, so it follows the desk from where it stands.
+interface Outside {
+  channel: BroadcastChannel;
+  win: Win;
+  // The desk it left, and what was left of it: unmoved since, it comes back to exactly where it was.
+  before: Desk;
+  after: Desk;
+}
+const outside = new Map<string, Outside>();
+const HOME = "home";
+
+function tell(screen: Address): void {
+  if (outside.size === 0) return;
+  const said = formatAddress({ ...screen, desk: FIRST_DESK, solo: null });
+  for (const { channel } of outside.values()) channel.postMessage(said);
+}
+
+function hear(solo: string, onHome: () => void): BroadcastChannel {
+  const channel = new BroadcastChannel(`promptpotter.desk.${solo}`);
+  channel.onmessage = ({ data }: MessageEvent<string>) => {
+    if (data === HOME) return onHome();
+    const said = parseAddress(data);
+    if ("refused" in said) return;
+    const { screen } = store.get();
+    commit({ screen: { ...screen, subject: said.subject, keys: said.keys, pins: said.pins } }, true);
+  };
+  return channel;
+}
+
+// False where the browser let no window open: the desk keeps it.
+export function takeOut(win: Win): boolean {
+  const { screen, viewed } = store.get();
+  const solo = Math.random().toString(36).slice(2, 10);
+  // The run in view is named, so the window stays on it however the followed one moves meanwhile.
+  const subject = screen.subject ?? (viewed && { cycle: viewed.address });
+  const url = new URL(window.location.href);
+  url.hash = formatAddress({ ...screen, subject, desk: { root: { wins: [win], on: 0 }, floats: [] }, solo });
+  if (!window.open(url, solo, "popup,width=760,height=860")) return false;
+  const after = desks.close(screen.desk, winId(win));
+  const back = () => {
+    outside.get(solo)?.channel.close();
+    outside.delete(solo);
+    const now = store.get().screen.desk;
+    setDesk(now === after ? screen.desk : desks.open(now, win, null), winId(win));
+  };
+  outside.set(solo, { channel: hear(solo, back), win, before: screen.desk, after });
+  setDesk(after);
+  return true;
 }
 
 // The pick's one writer: on `cycle` (the viewed one when omitted), keeping the moment while it
@@ -413,7 +478,16 @@ export function WorkspaceListener(): null {
     openHash(window.location.hash, true);
     const onHash = () => openHash(window.location.hash, false);
     window.addEventListener("hashchange", onHash);
+    // Taken out, it hears the desk it left and says so when it closes.
+    const { solo, desk } = store.get().screen;
+    const home = solo === null ? null : hear(solo, () => {});
+    if (home && solo !== null) outside.set(solo, { channel: home, win: desks.windowsOf(desk)[0]!, before: desk, after: desk });
+    const leave = () => home?.postMessage(HOME);
+    window.addEventListener("pagehide", leave);
     return () => {
+      window.removeEventListener("pagehide", leave);
+      home?.close();
+      if (solo !== null) outside.delete(solo);
       window.removeEventListener("hashchange", onHash);
       window.clearTimeout(goneTimer);
       opened = false;
@@ -433,38 +507,87 @@ export function WorkspaceListener(): null {
   return null;
 }
 
+// A pinned window's own subject: every hook below reads it before the desk's, so a surface inside one is the
+// same surface, and two pinned windows of a kind are the comparison.
+interface Pinned {
+  viewed: ViewedCycle;
+  pick: CandidatePick | null;
+}
+const PinnedScope = createContext<Pinned | null>(null);
+
+const PICK_RE = /\/(r\d+\/[^/]+)$/;
+
+// *address* is a cycle's or a candidate's; its place is what its own entry says, as the viewed one's is.
+export function PinnedTo({ address, children }: { address: string; children: ReactNode }) {
+  const at = address.replace(PICK_RE, "");
+  const entry = shownData(useRead(entryRead(at)));
+  const cycle = entry?.entry_kind === "cycle" ? entry : null;
+  const root = cycle?.owner ?? null;
+  const outer = shownData(useRead(root === null || root === at ? null : entryRead(root)));
+  const campaign = cycle?.parent ?? null;
+  const rootCampaign = root === at ? campaign : (outer?.parent ?? null);
+  const value = useMemo(
+    () => ({ viewed: { address: at, campaign, root, rootCampaign }, pick: parsePick(PICK_RE.exec(address)?.[1] ?? "") }),
+    [address, at, campaign, root, rootCampaign],
+  );
+  return <PinnedScope value={value}>{children}</PinnedScope>;
+}
+
 // Null while a check-in is viewed: an unstarted campaign has no cycle, so nothing of a run shows.
-export const useViewed = (): ViewedCycle | null => store.useStore((s) => s.viewed);
+export function useViewed(): ViewedCycle | null {
+  const pinned = useContext(PinnedScope);
+  const viewed = store.useStore((s) => s.viewed);
+  return pinned ? pinned.viewed : viewed;
+}
 
 // The one candidate pick, on the viewed cycle (the hash's `/r{round}/{arm}`); `address` is its hierarchy entry's.
 export function usePick(): (CandidatePick & { address: string }) | null {
   const viewed = useViewed();
-  const chosen = store.useStore((s) => chosenOf(s.screen.subject)?.pick ?? null);
+  const pinned = useContext(PinnedScope);
+  const picked = store.useStore((s) => chosenOf(s.screen.subject)?.pick ?? null);
+  const chosen = pinned ? pinned.pick : picked;
   return useMemo(
     () => (viewed && chosen ? { ...chosen, address: pickedAddressOf(viewed.address, chosen) } : null),
     [viewed, chosen],
   );
 }
 
-export const useCheckin = (): { draftId: string | null } | null =>
-  store.useStore((s) => (s.screen.subject !== null && "draftId" in s.screen.subject ? s.screen.subject : null));
+export function useCheckin(): { draftId: string | null } | null {
+  const pinned = useContext(PinnedScope);
+  const checkin = store.useStore((s) => (s.screen.subject !== null && "draftId" in s.screen.subject ? s.screen.subject : null));
+  return pinned ? null : checkin;
+}
 
 // An offset in the viewed LEAF's ledger (`StepFacts.offset`); null is the head.
-export const useAt = (): number | null => store.useStore((s) => chosenOf(s.screen.subject)?.at ?? null);
+export function useAt(): number | null {
+  const pinned = useContext(PinnedScope);
+  const at = store.useStore((s) => chosenOf(s.screen.subject)?.at ?? null);
+  return pinned ? null : at;
+}
 
 // The subject is one the operator chose, a campaign's line or a cycle, not the active run followed.
 export const useChosen = (): boolean =>
   store.useStore((s) => chosenOf(s.screen.subject) !== null || lineOf(s.screen.subject) !== null);
 
-export const useViews = (): readonly View[] => store.useStore((s) => s.screen.views);
-export const useKeys = (): ViewKeys => store.useStore((s) => s.screen.keys);
+// The key the following window of *kind* shows, null where none is open: the row a list marks.
+export const useKeyOf = (kind: WindowKind): string | null => desks.holds(useDesk(), kind)?.key ?? null;
+export const deskNow = (): Desk => store.get().screen.desk;
+export const useDesk = (): Desk => store.useStore((s) => s.screen.desk);
+export const useSolo = (): boolean => store.useStore((s) => s.screen.solo !== null);
+export const useFront = (): { id: string } => store.useStore((s) => s.front);
+export function useKeys(): ViewKeys {
+  const pinned = useContext(PinnedScope);
+  const keys = store.useStore((s) => s.screen.keys);
+  return pinned ? NO_KEYS : keys;
+}
 export const usePins = (): readonly Pin[] => store.useStore((s) => s.screen.pins);
-export const useReveal = (): { family: FamilyId } | null => store.useStore((s) => s.reveal);
 export const useGoneAddress = (): GoneAddress | null => store.useStore((s) => s.goneAddress);
 
 // The round read: the key's, else the pick's own; null follows live.
-export const useRound = (): number | null =>
-  store.useStore((s) => s.screen.keys.round ?? chosenOf(s.screen.subject)?.pick?.round ?? null);
+export function useRound(): number | null {
+  const pick = usePick();
+  return useKeys().round ?? pick?.round ?? null;
+}
 
 export function useMomentAt(cycle: string | null): number | null {
   const at = useAt();
@@ -472,10 +595,10 @@ export function useMomentAt(cycle: string | null): number | null {
   return cycle !== null && viewed?.address === cycle ? at : null;
 }
 
-// What every pipeline graph lights and the one `NodeDetail` shows: the open `node` view's.
+// The step every pipeline graph lights: the Step window's that follows the desk.
 export function useViewedNode(): SelectedNode | null {
-  const view = useViews().find((v) => v.family === "node");
-  return view?.key ? nodeOfKey(view.key) : null;
+  const key = desks.holds(useDesk(), "node")?.key;
+  return key ? nodeOfKey(key) : null;
 }
 
 // The viewed subject's listing: a check-in's unstarted campaign by its draft id, else the run's

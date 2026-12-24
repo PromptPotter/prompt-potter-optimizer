@@ -3,6 +3,7 @@
 
 import { BENCH_COLUMN_INFO, ID_COMPONENT_RE, type BenchColumn, type CycleHop } from "@/lib/api/types";
 import { wordKeys } from "@/lib/api/words";
+import { FIRST_DESK, readDesk, spellDesk, type Desk } from "@/lib/desk";
 
 // An id of the browser's own parts of the hash: a draft's, a view's key, an arm's.
 const validIdComponent = (s: string): boolean => ID_COMPONENT_RE.test(s);
@@ -16,28 +17,6 @@ export function hopAddress({ campaign_id, cycle_id }: Pick<CycleHop, "campaign_i
   return `${above === undefined ? "" : `${above}~`}${campaign_id}::${cycle_id}`;
 }
 
-// A client-side closed set on purpose: no route names a view, and a host is offered some of them (`HOST_VIEWS`). `components/shell/families.tsx` labels each.
-export const FAMILY_IDS = [
-  "chat",
-  "leader",
-  "candidates",
-  "spend",
-  "heatmap",
-  "samples",
-  "optimizer",
-  "node",
-  "files",
-  "account",
-  "campaigns",
-] as const;
-export type FamilyId = (typeof FAMILY_IDS)[number];
-
-// One open view family; `key` picks what it shows (a cell's archive answer, a node, an account tab).
-export interface View {
-  family: FamilyId;
-  key: string | null;
-}
-
 // A node id alone is ambiguous: `promptpotter-self`'s TARGET pipeline reuses the OPTIMIZER's node ids.
 export type NodeScope = "optimizer" | "target";
 
@@ -46,7 +25,7 @@ export interface SelectedNode {
   scope: NodeScope;
 }
 
-// The `node` view's key: `<scope>.<node id>`.
+// The Step window's key: `<scope>.<node id>`.
 export function nodeKey({ scope, id }: SelectedNode): string {
   return `${scope}.${id}`;
 }
@@ -103,8 +82,6 @@ export interface ViewKeys {
   observe: ObserveState | null;
   // Minted by `scoring-mask.ts::lensOf` alone; `null` reads under the run's own criterion.
   lens: string | null;
-  // The lineage tree freed from the bars into its own card (`;tree=freed`).
-  treeFreed: boolean;
   // The bars shown, in served order; `null` is fitness and the elected metric.
   metrics: BenchColumn[] | null;
   // The overlap reading hidden where a round serves one (`;overlap=off`).
@@ -120,7 +97,6 @@ export const NO_KEYS: ViewKeys = {
   samples: null,
   observe: null,
   lens: null,
-  treeFreed: false,
   metrics: null,
   overlapHidden: false,
   costPerCandidate: false,
@@ -128,8 +104,8 @@ export const NO_KEYS: ViewKeys = {
 };
 
 // The keys a move within the root campaign keeps: the lens and the arrangement.
-export function campaignKeys({ lens, treeFreed, metrics, overlapHidden, costPerCandidate, costDocked }: ViewKeys): ViewKeys {
-  return { ...NO_KEYS, lens, treeFreed, metrics, overlapHidden, costPerCandidate, costDocked };
+export function campaignKeys({ lens, metrics, overlapHidden, costPerCandidate, costDocked }: ViewKeys): ViewKeys {
+  return { ...NO_KEYS, lens, metrics, overlapHidden, costPerCandidate, costDocked };
 }
 
 function pickOf(subject: ViewedSubject): string | null {
@@ -155,11 +131,13 @@ export interface Pin {
 
 export interface Address {
   subject: ViewedSubject;
-  // Never empty: the order is the order opened, the newest the ones a screen shows.
-  views: readonly View[];
+  // The windows and where they stand; a move of the subject keeps them.
+  desk: Desk;
   keys: ViewKeys;
   // In roster order; a move of the subject keeps them.
   pins: readonly Pin[];
+  // The page is one window taken out of another page's desk: the channel the two share their pick on.
+  solo: string | null;
 }
 
 // A sample set, each id once and ascending: the one form a key, a pin and its evidence subject hold, as the server's.
@@ -204,22 +182,16 @@ export interface RefusedAddress {
 const MALFORMED: RefusedAddress = { refused: "malformed" };
 // The cycle segment of the grammar before the hierarchy's.
 const RETIRED_CYCLE_SEG = "c";
-// The view Leader absorbed: its old links refuse, never open Leader.
-const RETIRED_FAMILY = "compare";
 const DRAFT_SEG = "d";
 const NEW_SEG = "new";
 const KEY_SEP = "=";
 
-export const DEFAULT_VIEWS: readonly View[] = [{ family: "chat", key: null }];
-
-export function withViews(views: readonly View[]): readonly View[] {
-  return views.length > 0 ? views : DEFAULT_VIEWS;
-}
-
 // `workspace.tsx` writes this address as no hash at all.
 export const EMPTY_ADDRESS = "#/";
 
-export function formatAddress({ subject, views, keys, pins }: Address): string {
+const FIRST_SPELLED = spellDesk(FIRST_DESK);
+
+export function formatAddress({ subject, desk, keys, pins, solo }: Address): string {
   const segs: string[] = [];
   const named: string[] = [];
   if (subject !== null && "draftId" in subject) {
@@ -230,33 +202,21 @@ export function formatAddress({ subject, views, keys, pins }: Address): string {
     segs.push(subject.pick ? pickedAddressOf(subject.cycle, subject.pick) : subject.cycle);
     if (subject.at != null) named.push(`at=${subject.at}`);
   }
-  // The default view is omitted, so the common address stays short.
-  const bare = views.length === 1 && views[0]!.family === "chat" && views[0]!.key === null;
-  if (!bare) for (const v of views) segs.push(v.key === null ? v.family : `${v.family}${KEY_SEP}${v.key}`);
   if (keys.round !== null) named.push(`round=${keys.round}`);
   if (keys.samples !== null) named.push(`samples=${keys.samples.join(",")}`);
   if (keys.observe !== null) named.push(`observe=${keys.observe}`);
   // A formula may hold `;` or `/`.
   if (keys.lens !== null) named.push(`lens=${encodeURIComponent(keys.lens)}`);
-  if (keys.treeFreed) named.push("tree=freed");
   if (keys.metrics !== null) named.push(`metrics=${keys.metrics.join(",")}`);
   if (keys.overlapHidden) named.push("overlap=off");
   if (keys.costPerCandidate) named.push("cost=candidate");
   if (keys.costDocked) named.push("spend=docked");
   for (const pin of pins) named.push(`pin=${encodeURIComponent(pinText(pin))}`);
+  // The first desk is omitted, so the common address stays short.
+  const windows = spellDesk(desk);
+  if (windows !== FIRST_SPELLED) named.push(`desk=${windows}`);
+  if (solo !== null) named.push(`solo=${solo}`);
   return `#/${[segs.join("/"), ...named].join(";")}`;
-}
-
-function isFamily(s: string): s is FamilyId {
-  return (FAMILY_IDS as readonly string[]).includes(s);
-}
-
-function parseView(seg: string): View | null {
-  const [family, key, extra] = seg.split(KEY_SEP);
-  if (family === undefined || !isFamily(family) || extra !== undefined) return null;
-  if (key === undefined) return { family, key: null };
-  if (family === "node" && !nodeOfKey(key)) return null;
-  return validIdComponent(key) ? { family, key } : null;
 }
 
 const COUNT_RE = /^\d+$/;
@@ -292,7 +252,7 @@ function takeSubject(segs: string[]): ViewedSubject | undefined {
     segs.splice(0, 2);
     return draftId !== undefined && validIdComponent(draftId) ? { draftId } : undefined;
   }
-  if (head === undefined || head === RETIRED_FAMILY || isFamily(head.split(KEY_SEP)[0] ?? "")) return null;
+  if (head === undefined) return null;
   segs.shift();
   if (!namesCycle(head)) return { campaign: head };
   if (!/^r\d+$/.test(segs[0] ?? "")) return { cycle: head, pick: null, at: null };
@@ -307,15 +267,11 @@ export function parseAddress(hash: string): Address | RefusedAddress {
   if (segs[0] === RETIRED_CYCLE_SEG) return { refused: "retired" };
   const subject = takeSubject(segs);
   if (subject === undefined) return MALFORMED;
-  const views: View[] = [];
-  for (const seg of segs) {
-    if (seg === RETIRED_FAMILY) return { refused: "retired" };
-    const view = parseView(seg);
-    // Trailing junk is not ignorable, and one family never shows twice.
-    if (!view || views.some((v) => v.family === view.family)) return MALFORMED;
-    views.push(view);
-  }
+  // Trailing junk is not ignorable.
+  if (segs.length > 0) return MALFORMED;
 
+  let desk: Desk = FIRST_DESK;
+  let solo: string | null = null;
   const keys: ViewKeys = { ...NO_KEYS };
   const pins: Pin[] = [];
   let at: number | null = null;
@@ -332,7 +288,12 @@ export function parseAddress(hash: string): Address | RefusedAddress {
       const pin = text === null ? null : parsePin(text);
       if (pin === null) return MALFORMED;
       if (!pins.some((p) => samePin(p, pin))) pins.push(pin);
-    } else if (name === "at" && COUNT_RE.test(value) && subject !== null && "cycle" in subject) at = Number(value);
+    } else if (name === "desk") {
+      const read = readDesk(value);
+      if (read === null) return MALFORMED;
+      desk = read;
+    } else if (name === "solo" && validIdComponent(value)) solo = value;
+    else if (name === "at" && COUNT_RE.test(value) && subject !== null && "cycle" in subject) at = Number(value);
     else if (name === "round" && COUNT_RE.test(value)) keys.round = Number(value);
     else if (name === "observe" && (OBSERVE_STATES as readonly string[]).includes(value)) keys.observe = value as ObserveState;
     else if (name === "samples" && SAMPLES_RE.test(value)) keys.samples = samplesOf(value);
@@ -340,8 +301,7 @@ export function parseAddress(hash: string): Address | RefusedAddress {
       const lens = decoded(value);
       if (lens === null) return MALFORMED;
       keys.lens = lens;
-    } else if (name === "tree" && value === "freed") keys.treeFreed = true;
-    else if (name === "overlap" && value === "off") keys.overlapHidden = true;
+    } else if (name === "overlap" && value === "off") keys.overlapHidden = true;
     else if (name === "cost" && value === "candidate") keys.costPerCandidate = true;
     else if (name === "spend" && value === "docked") keys.costDocked = true;
     else if (name === "metrics") {
@@ -352,8 +312,9 @@ export function parseAddress(hash: string): Address | RefusedAddress {
   }
   return {
     subject: subject !== null && "cycle" in subject ? { ...subject, at } : subject,
-    views: withViews(views),
+    desk,
     keys,
     pins,
+    solo,
   };
 }
