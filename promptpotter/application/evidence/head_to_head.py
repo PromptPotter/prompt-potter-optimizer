@@ -22,7 +22,7 @@ from promptpotter.application.jobs.launcher.admission import (
     next_launch_budget,
 )
 from promptpotter.application.optimizer_manifest import select_optimizer
-from promptpotter.application.path_patch import path_sets, root_spec, spelled
+from promptpotter.application.path_patch import spelled, start_command
 from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
 from promptpotter.application.scoring.paired import MemberRows, grade_measurands, in_family, read_arms
 from promptpotter.domain.bench import (
@@ -898,31 +898,13 @@ def _typed(press: _Press) -> str:
     """*press* as a terminal types it, parsing back to it; what no flag spells is named as the FILE that holds it."""
     if isinstance(press, HeldOutPayload):
         return held_out_command(press.campaign_id)
-    assert press.kind.cli_verb is not None, "a start is typed"
     if isinstance(press, StartRunPayload):
+        assert press.kind.cli_verb is not None, "a resume is typed"
         flags: dict[str, JsonValue] = {"campaign_id": press.hop.campaign_id, "cycle_id": press.hop.cycle_id}
         flags |= {f"mode.{field}": value for field, value in sent(press.mode).items()}
         laid = [word for field, value in flags.items() for word in (press.cli_spelling(field), spelled(value))]
         return shlex.join([press.kind.cli_verb, *laid])
-    into = [] if press.into is None else ["--into", press.into]
-    roots = [word for root in press.roots for word in ("--root", root_spec(root))]
-    budget, laid = sent(press.budget), list[str]()
-    if isinstance(press, StartCheckinPayload):
-        subject = [press.cli_spelling("draft_id"), press.draft_id]
-        laid = [word for axis, cap in budget.items() for word in (press.cli_spelling(f"budget.{axis}"), spelled(cap))]
-    else:
-        subject, config = [press.dataset_name], dict[str, JsonValue]()
-        if knobs := sent(press.optimization) | ({"budget": budget} if budget else {}):
-            config["optimization"] = knobs
-        if press.dataset_split is not None:
-            config["dataset_split"] = sent(press.dataset_split)
-        if press.run_seed is not None:
-            config["run_seed"] = press.run_seed
-        laid = [word for said in path_sets({"config": config} if config else {}) for word in ("--set", said)]
-        for field, value in (("step_rounds", press.step_rounds), ("task_text", press.task_text)):
-            laid += [] if value is None else [press.cli_spelling(field), spelled(value)]
-        laid += [] if press.campaign_config is None else ["--config", "FILE"]
-    return shlex.join([press.kind.cli_verb, *subject, *into, *roots, *laid])
+    return start_command(press)
 
 
 async def _priced(stores: Stores, press: _Press) -> tuple[str, bool]:
