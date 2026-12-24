@@ -8522,18 +8522,6 @@
             "title": "Rows",
             "type": "array"
           },
-          "verdict": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Null where it gives none: `verdict_line` says why.",
-            "title": "Verdict"
-          },
           "verdict_line": {
             "$ref": "#/components/schemas/Said"
           }
@@ -8542,7 +8530,6 @@
           "rows",
           "guard",
           "headline",
-          "verdict",
           "refused_roots",
           "contrasts",
           "verdict_line",
@@ -16782,15 +16769,6 @@
             "description": "Rounds closed after the origin; null where `usd` binds an unmeasured root.",
             "title": "Rounds"
           },
-          "rounds_basis": {
-            "description": "`unmeasured`: no round of it closed here.",
-            "enum": [
-              "measured",
-              "unmeasured"
-            ],
-            "title": "Rounds Basis",
-            "type": "string"
-          },
           "search_cells": {
             "anyOf": [
               {
@@ -16802,18 +16780,6 @@
             ],
             "description": "Cells the budget buys this root's search, the origin's in; null where unmeasured.",
             "title": "Search Cells"
-          },
-          "serial_s": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "One cell at a time; null as `wall_clock_s` is.",
-            "title": "Serial S"
           },
           "treatment": {
             "description": "Its selection's `Treatment.digest`, as its mint hashes it.",
@@ -16851,13 +16817,11 @@
           "treatment",
           "cell",
           "rounds",
-          "rounds_basis",
           "search_cells",
           "pass_cells",
           "usd",
           "left_out",
           "wall_clock_s",
-          "serial_s",
           "ended_refused"
         ],
         "title": "RootPrice",
@@ -16981,17 +16945,6 @@
             "title": "Search Rows",
             "type": "integer"
           },
-          "serial_s": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Serial S"
-          },
           "usd": {
             "anyOf": [
               {
@@ -17039,7 +16992,6 @@
           "roots",
           "usd",
           "wall_clock_s",
-          "serial_s",
           "usd_text"
         ],
         "title": "RootsPrice",
