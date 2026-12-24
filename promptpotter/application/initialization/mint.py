@@ -1,7 +1,7 @@
 import asyncio
 import functools
 from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -650,17 +650,6 @@ def _minted(plan: CyclePlan, *, campaign_id: str, adopting: str | None, opening:
     now = utcnow_iso()
     session = plan.session
     campaigns = session.store.campaigns
-    if adopting is not None:
-        session.store.drafts.become(adopting, campaigns.cycle_dir(hop))
-        # What was filed on the draft reads as this cycle's, ahead of its own.
-        drafted = draft_subject(adopting)
-        log = session.store.commands
-        if log.book().subject_events(drafted):
-            log.append(CommandLanded(subject=drafted, onto=session.store.campaigns.subject(hop).key))
-    # The mint first, its start on it; then the draw, so it is on disk before any launch, fork or
-    # read of the cycle, and what the origin hash was taken under, before the campaign is visible.
-    campaigns.mint_cycle(hop, CycleMintedRecord(start=plan.cycle.own_start))
-    campaigns.append(hop, plan.drawn)
     campaign = Campaign(
         campaign_id=hop.campaign_id,
         dataset_name=session.measured_dataset,
@@ -673,9 +662,24 @@ def _minted(plan: CyclePlan, *, campaign_id: str, adopting: str | None, opening:
         lifecycle_status="active",
     )
     at = CampaignCycle(campaign, hop.cycle_id)
-    # Its job lands with its admission on a ledger that exists, before any sibling can list the campaign.
-    if opening is not None:
-        with opening.job_registry.admission_gate():
+    # One gate from its first write to its LAND: a stop asked of its job (`JobRegistry.withdraw`) ends it before the
+    # draft is taken, or finds the cycle to pause.
+    with nullcontext() if opening is None else opening.job_registry.admission_gate():
+        if opening is not None:
+            opening.job_registry.refuse_withdrawn(opening.job_id)
+        if adopting is not None:
+            session.store.drafts.become(adopting, campaigns.cycle_dir(hop))
+            # What was filed on the draft reads as this cycle's, ahead of its own.
+            drafted = draft_subject(adopting)
+            log = session.store.commands
+            if log.book().subject_events(drafted):
+                log.append(CommandLanded(subject=drafted, onto=session.store.campaigns.subject(hop).key))
+        # The mint first, its start on it; then the draw, so it is on disk before any launch, fork or
+        # read of the cycle, and what the origin hash was taken under, before the campaign is visible.
+        campaigns.mint_cycle(hop, CycleMintedRecord(start=plan.cycle.own_start))
+        campaigns.append(hop, plan.drawn)
+        # Its job lands with its admission on a ledger that exists, before any sibling can list the campaign.
+        if opening is not None:
             land_admitted(opening, at)
     session = bind_resolution(session.bound(at), plan.cycle)
     session.record_resolved_run()

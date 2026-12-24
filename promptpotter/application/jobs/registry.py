@@ -45,7 +45,7 @@ from promptpotter.domain.records.box import (
     asked_job,
     moved,
 )
-from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.spend import HeldBudget
 from promptpotter.infrastructure.holders import BoxLog, died, held_faults, in_flight, producer_alive, unsaid_ending
 from promptpotter.infrastructure.landed import landing_key
@@ -314,6 +314,24 @@ class JobRegistry:
                 return None
             self._end(job_id, _withdrawn("withdrawn from the queue"))
             return job
+
+    def withdraw(self, job_id: str) -> bool:
+        """The one stop of a launch no cycle's pause reaches: queued, or holding no cycle yet, it is ENDED here, so its
+        process admits, mints and starts nothing past this line (`LAUNCH_MOVES`). ``False`` where it holds a cycle or
+        has ended."""
+        with self.admission_gate():
+            if self.cancel_queued(job_id) is None:
+                if (job := self.get(job_id)) is None or job.released or job.hop is not None:
+                    return False
+                self._end(job_id, _withdrawn("stopped on request before it held a cycle"))
+        self.promote()
+        return True
+
+    def refuse_withdrawn(self, job_id: str) -> None:
+        """Raises the END a stop on request filed on *job_id*, asked by the process that acts it: a `withdraw` comes
+        from outside it."""
+        if (refusal := self.known(job_id).refusal) is not None and refusal.code == "command_cancelled":
+            raise RefusalError(refusal)
 
     def move(
         self, job_id: str, move: LaunchMove, *, hop: CycleHop | None = None, granted: HeldBudget | None = None

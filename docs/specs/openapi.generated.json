@@ -6198,37 +6198,9 @@
             "title": "Answer Terms Size",
             "type": "integer"
           },
-          "column_ground_truth": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The target header; null until one is set.",
-            "title": "Column Ground Truth"
-          },
-          "column_query": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The input header; null until one is set.",
-            "title": "Column Query"
-          },
           "config": {
             "$ref": "#/components/schemas/CampaignConfig",
             "description": "What Start declares: the draft's partial config laid over its basis."
-          },
-          "created_at": {
-            "title": "Created At",
-            "type": "string"
           },
           "dependencies": {
             "items": {
@@ -6241,32 +6213,8 @@
             "title": "Draft Id",
             "type": "string"
           },
-          "field_provenance": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/Provenance"
-            },
-            "description": "By checklist field id; none mints until `confirmed`.",
-            "title": "Field Provenance",
-            "type": "object"
-          },
-          "fixed_answers": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Whether an upload's answers are a fixed set; null until said.",
-            "title": "Fixed Answers"
-          },
-          "headers": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Headers",
-            "type": "array"
+          "held": {
+            "$ref": "#/components/schemas/HeldDraft"
           },
           "launch_refusal": {
             "anyOf": [
@@ -6299,21 +6247,6 @@
             "title": "Modes",
             "type": "array"
           },
-          "n_samples": {
-            "title": "N Samples",
-            "type": "integer"
-          },
-          "origin_prompts": {
-            "additionalProperties": {
-              "additionalProperties": {
-                "type": "string"
-              },
-              "type": "object"
-            },
-            "description": "Per active step, its origin prompt's fields.",
-            "title": "Origin Prompts",
-            "type": "object"
-          },
           "pipeline": {
             "$ref": "#/components/schemas/CampaignPipelineResponse",
             "description": "`GET /campaigns/{id}/pipeline`'s answer, off the draft."
@@ -6326,18 +6259,6 @@
             "title": "Proposals",
             "type": "array"
           },
-          "raw_task_description": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The task; null until one is set.",
-            "title": "Raw Task Description"
-          },
           "readiness": {
             "$ref": "#/components/schemas/OriginReadiness",
             "description": "The server's mint gate, recomputed per read."
@@ -6347,45 +6268,20 @@
             "title": "Recap",
             "type": "string"
           },
-          "sample_preview": {
-            "description": "The upload's head, keyed by the RAW headers (`headers`).",
-            "items": {
-              "additionalProperties": {
-                "type": "string"
-              },
-              "type": "object"
-            },
-            "title": "Sample Preview",
-            "type": "array"
-          },
           "setup_schema": {
             "additionalProperties": true,
             "description": "JSON Schema of the settings; a `writeOnly` subtree rides Start.",
             "title": "Setup Schema",
             "type": "object"
-          },
-          "slug": {
-            "title": "Slug",
-            "type": "string"
           }
         },
         "required": [
           "draft_id",
-          "slug",
-          "sample_preview",
-          "n_samples",
+          "held",
           "config",
           "pipeline",
-          "raw_task_description",
-          "headers",
-          "column_query",
-          "column_ground_truth",
-          "fixed_answers",
           "proposals",
-          "field_provenance",
-          "origin_prompts",
           "answer_terms_size",
-          "created_at",
           "active_steps",
           "modes",
           "mode",
@@ -8914,6 +8810,124 @@
           "version"
         ],
         "title": "HealthResponse",
+        "type": "object"
+      },
+      "HeldDraft": {
+        "additionalProperties": false,
+        "description": "What a draft holds that its wire serves as held; every other served field is a read of the draft.",
+        "properties": {
+          "column_ground_truth": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The target header; null until one is set.",
+            "title": "Column Ground Truth"
+          },
+          "column_query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The input header; null until one is set.",
+            "title": "Column Query"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "field_provenance": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Provenance"
+            },
+            "description": "By checklist field id; none mints until `confirmed`.",
+            "title": "Field Provenance",
+            "type": "object"
+          },
+          "fixed_answers": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether an upload's answers are a fixed set; null until said.",
+            "title": "Fixed Answers"
+          },
+          "headers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Headers",
+            "type": "array"
+          },
+          "n_samples": {
+            "title": "N Samples",
+            "type": "integer"
+          },
+          "origin_prompts": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "description": "Per active step, its origin prompt's fields.",
+            "title": "Origin Prompts",
+            "type": "object"
+          },
+          "raw_task_description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The task; null until one is set.",
+            "title": "Raw Task Description"
+          },
+          "sample_preview": {
+            "description": "The upload's head, keyed by the RAW `headers`.",
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "title": "Sample Preview",
+            "type": "array"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "n_samples",
+          "sample_preview",
+          "raw_task_description",
+          "created_at",
+          "headers",
+          "column_query",
+          "column_ground_truth",
+          "fixed_answers",
+          "field_provenance",
+          "origin_prompts"
+        ],
+        "title": "HeldDraft",
         "type": "object"
       },
       "HeldOutPayload": {
@@ -20026,6 +20040,18 @@
             "title": "Gap Before S",
             "type": "number"
           },
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The outer candidate whose pass asked the inner launch it is a step of, by address; null elsewhere.",
+            "title": "Host"
+          },
           "offset": {
             "description": "The line index in its cycle's OWN ledger; sparse.",
             "minimum": 0.0,
@@ -20057,7 +20083,8 @@
           "activity",
           "round",
           "arm",
-          "candidate"
+          "candidate",
+          "host"
         ],
         "title": "StepFacts",
         "type": "object"
