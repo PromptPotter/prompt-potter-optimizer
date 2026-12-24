@@ -138,7 +138,6 @@ L1_CRITIQUE_LAYOUT = NodeLayoutSpec(
             "budget_state",
             "evidence_health",
             "diagnostics",
-            "answer_distribution",
             "mutation_memory",
             "sample_transcripts",
             "failing_samples",
