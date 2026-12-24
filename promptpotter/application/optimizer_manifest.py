@@ -417,8 +417,10 @@ class ManifestSelection:
         for pipeline, walk in self.plan.round_walks.items():
             panel, arms = self.round_panel(search, pipeline), self.walk_arms(walk)
             read = self.selector.adopted_read(panel) + sum(p.parent_read(panel) for p in walk)
-            # The parent's reads are a union inside the panel's cells; a pooled parent is a second individual on them.
-            ceilings.append(arms * panel.cells + min(read, panel.cells) + (panel.cells if pooled else 0))
+            # The parent's reads are a union inside the panel's cells; a pooled parent is a second individual on them, and
+            # so, on its block, is the parent of an operator's arm.
+            seat = panel.block_size if self.plan.gate == "review" and self.tests_parent else 0
+            ceilings.append(arms * panel.cells + min(read, panel.cells) + (panel.cells if pooled else 0) + seat)
         return max(ceilings)
 
     def node_config(self, name: str) -> NodeCall:
@@ -665,6 +667,13 @@ class ManifestSelection:
                 held = value if isinstance(value, list) else [value]
                 out += [KnobText(node, name, text, marker, name not in laid) for text in held]
         return tuple(out)
+
+    @property
+    def tests_parent(self) -> bool:
+        """Whether a knob's text reads an arm against its own `parent`, whose cells the round must then hold."""
+        return any(
+            "parent" in compile_expression(held.text, source=held.subject).aggregates for held in self.knob_texts
+        )
 
     @property
     def reads_parent(self) -> bool:
