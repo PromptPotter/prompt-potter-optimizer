@@ -21,3 +21,5 @@ export * from "./setup-step";
 export * from "./spend";
 export * from "./start-form";
 export * from "./time-ray";
+export * from "./result";
+export * from "./word-diff";

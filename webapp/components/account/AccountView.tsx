@@ -14,7 +14,7 @@ import { meRead } from "@/lib/api";
 import { ACCOUNT_TAB_INFO, type AccountTab } from "@/lib/api/types";
 import { wordRows } from "@/lib/api/words";
 import { readyData, useRead } from "@/lib/hooks/useRead";
-import { openView } from "@/lib/state/workspace";
+import { openWindow } from "@/lib/state/workspace";
 
 // Each served tab's body; its label and group are `ACCOUNT_TAB_INFO`'s, which refusals name too.
 const BODIES: Record<AccountTab, ComponentType> = {
@@ -58,7 +58,7 @@ export function AccountView({ tab }: { tab: string | null }) {
                       type="button"
                       className={cx("account-nav-item", t === shown && "active")}
                       aria-current={t === shown ? "page" : undefined}
-                      onClick={() => openView("account", t.key)}
+                      onClick={() => openWindow("account", t.key)}
                     >
                       {t.label}
                     </button>

@@ -1,4 +1,4 @@
-import { Figure, FigureRow } from "@/components/shell/FigureRow";
+import { Figure, FigureRow } from "./FigureRow";
 import { Loading, ReadState, Said, Unasked } from "@/components/ui";
 import type { HierarchyCycle } from "@/lib/api/types";
 import { figureOf, type FigureKey } from "@/lib/derivations";

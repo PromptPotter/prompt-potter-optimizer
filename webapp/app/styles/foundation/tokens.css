@@ -45,15 +45,17 @@
 
   /* Text inputs do NOT read this scale: below 16px, iOS zooms the page on their focus. */
   --input-text-floor:16px;
-  --text-xs:11px;
-  --text-sm:12px;
-  --text-base:13px;
-  --text-md:14px;
-  --text-lg:15px;
-  --text-xl:16px;
-  --text-2xl:18px;
-  --text-3xl:clamp(18px,calc(16.5px + 0.4vw),22px);
-  --text-4xl:clamp(22px,calc(20.5px + 0.4vw),26px);
+  --text-xs:12px;
+  --text-sm:13px;
+  --text-base:15px;
+  --text-md:15px;
+  --text-lg:17px;
+  --text-xl:17px;
+  --text-2xl:20px;
+  --text-3xl:20px;
+  --text-4xl:28px;
+  /* The one result of a window, and nothing else. */
+  --text-hero:clamp(56px,calc(48px + 2.2vw),84px);
 
   /* Named by DESKTOP value (exact at >=1400px); steps from 10 up are fluid. */
   --space-4:4px;

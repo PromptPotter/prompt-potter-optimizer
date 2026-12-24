@@ -68,11 +68,14 @@ export const holds = (d: Desk, id: string): Win | null => windowsOf(d).find((w) 
 function mapGroups(n: DeskNode | null, f: (g: Tabs) => DeskNode | null): DeskNode | null {
   if (n === null) return null;
   if (isTabs(n)) return f(n);
-  const kept = n.kids.map((kid, i) => ({ kid: mapGroups(kid, f), at: n.at[i]! })).filter((k) => k.kid !== null);
+  const kept = n.kids.flatMap((k, i) => {
+    const kid = mapGroups(k, f);
+    return kid === null ? [] : [{ kid, at: n.at[i]! }];
+  });
   if (kept.length <= 1) return kept[0]?.kid ?? null;
   // A kid split the way its parent is joins it, so an edge is always between two neighbours.
   const flat = kept.flatMap(({ kid, at }) =>
-    !isTabs(kid!) && kid.dir === n.dir ? kid.kids.map((k, i) => ({ kid: k, at: (at * kid.at[i]!) / 100 })) : [{ kid: kid!, at }],
+    !isTabs(kid) && kid.dir === n.dir ? kid.kids.map((k, i) => ({ kid: k, at: (at * kid.at[i]!) / 100 })) : [{ kid, at }],
   );
   const sum = flat.reduce((s, k) => s + k.at, 0);
   return { dir: n.dir, kids: flat.map((k) => k.kid), at: flat.map((k) => (k.at / sum) * 100) };

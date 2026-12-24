@@ -2,14 +2,15 @@ import { useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "@modelcontextprotocol/ext-apps";
 import "../styles/index.css";
-import { Boxes } from "@/components/boxes/Boxes";
+import { Boxes, HOST_WINDOWS } from "@/components/boxes/Boxes";
 import { Button, Empty, ErrorBoundary, FailureLine, Loading, Said } from "@/components/ui";
 import { NO_KEYS, formatAddress } from "@/lib/address";
 import { failureKind, meRead } from "@/lib/api";
+import { FIRST_DESK, deskOf } from "@/lib/desk";
 import { setDoor } from "@/lib/api/client";
 import { operatorMessage } from "@/lib/api/errors";
 import { answerOf, hostDoor } from "@/lib/api/host-door";
-import { HOST_VIEWS, SERVED_CONTRACT, type ShownRun } from "@/lib/api/types";
+import { SERVED_CONTRACT, type ShownRun } from "@/lib/api/types";
 import { failureOf } from "@/lib/hooks/useRead";
 import { readResult } from "@/lib/read-cache";
 import { AuthProvider, useAuth } from "@/lib/state/auth";
@@ -35,7 +36,7 @@ function Run({ said, framed }: { said: ShownRun["said"]; framed: boolean }) {
   return (
     <>
       {said && <Said tone={said.tone} label={said.label} value={said.value} sub={said.sub} detail={said.detail} />}
-      <Boxes offered={HOST_VIEWS} framed={framed} />
+      <Boxes framed={framed} />
     </>
   );
 }
@@ -78,9 +79,8 @@ app.addEventListener("toolresult", (result) => {
   }
   const { address, said, views } = run;
   if (address === null) return draw(() => <Empty>{said ? <Said {...said} /> : "There is no run to draw."}</Empty>);
-  // The oldest view opened first: `Views` draws the newest on top.
-  const open = [...views].reverse().map((family) => ({ family, key: null }));
-  showHash(formatAddress({ subject: { cycle: address }, views: open, keys: NO_KEYS, pins: [] }));
+  const kinds = [...new Set(views.map((v) => HOST_WINDOWS[v]))];
+  showHash(formatAddress({ subject: { cycle: address }, desk: kinds.length > 0 ? deskOf(...kinds) : FIRST_DESK, keys: NO_KEYS, pins: [], solo: null }));
   draw((framed) => (
     <AuthProvider>
       <WorkspaceListener />

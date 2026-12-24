@@ -5,7 +5,6 @@ import {
   useEffect,
   useMemo,
   useRef,
-  type ReactNode,
 } from "react";
 import type { MessageItem, ThreadItem } from "@/lib/state/chat-thread";
 
@@ -81,13 +80,7 @@ export function useThreadFollow(): ThreadFollow {
   return v;
 }
 
-export function Thread<R>({
-  items,
-  renderRun,
-}: {
-  items: readonly ThreadItem<R>[];
-  renderRun: (run: R) => ReactNode;
-}) {
+export function Thread({ items }: { items: readonly ThreadItem[] }) {
   const threadRef = useRef<HTMLDivElement | null>(null);
   const followRef = useRef(true);
   // A listener (scroll does not bubble; the scroller may be an ancestor), and BEFORE the follow effect, or the first paint misses the tail.
@@ -122,8 +115,6 @@ export function Thread<R>({
             <Message key={item.id} item={item} />
           ) : item.kind === "file" ? (
             <FileChip key={item.id} name={item.name} detail={item.detail} />
-          ) : item.kind === "run" ? (
-            <Fragment key={item.id}>{renderRun(item.run)}</Fragment>
           ) : (
             <Fragment key={item.id}>{item.node}</Fragment>
           ),

@@ -15,10 +15,9 @@ import { readyData, shownData, useRead } from "@/lib/hooks/useRead";
 import type { IngestFlow } from "@/lib/hooks/useIngestFlow";
 import { useRegistry } from "@/lib/hooks/useRegistry";
 import type { BlockItem } from "@/lib/state/chat-thread";
-import { useCheckinSubject, useIngest } from "@/lib/state/ingest-flow";
+import { useIngest } from "@/lib/state/ingest-flow";
 import { useAuth } from "@/lib/state/auth";
-import { arrange, navigate, useViews } from "@/lib/state/workspace";
-import { familiesNamed } from "@/components/shell/families";
+import { navigate } from "@/lib/state/workspace";
 import { Composer } from "@/components/chat/Composer";
 import { useThreadFollow } from "@/components/chat/Thread";
 import {
@@ -197,28 +196,17 @@ export function useIngestItems(threadEmpty: boolean): { head: BlockItem[]; tail:
   return { head, tail };
 }
 
-// Off a check-in a file opens a fresh one, and text is command words: the view labels it names open.
+// The set-up's one text box: it takes the task in words when that is asked, and a file at any time.
 export function IngestComposer() {
   const flow = useIngest();
-  const subject = useCheckinSubject();
-  const views = useViews();
-  const [words, setWords] = useState("");
-  const onRun = subject === null;
-  const asking = !onRun && flow.asksTask;
-  // One act: the views named open beside what is open, newest last, each once.
-  const say = () => {
-    const named = familiesNamed(words);
-    if (named === null) return;
-    arrange([...views.map((v) => v.family).filter((f) => !named.includes(f)), ...named]);
-    setWords("");
-  };
+  const asking = flow.asksTask;
   return (
     <Composer
-      value={onRun ? words : asking ? flow.inputText : ""}
-      onChange={onRun ? setWords : flow.setInputText}
-      onSubmit={onRun ? say : flow.submitContext}
-      canSend={onRun || asking}
-      placeholder={onRun ? "View name or file…" : asking ? "Describe the task…" : "Drop a dataset file…"}
+      value={asking ? flow.inputText : ""}
+      onChange={flow.setInputText}
+      onSubmit={flow.submitContext}
+      canSend={asking}
+      placeholder={asking ? "Describe the task…" : "Drop a dataset file…"}
       onFile={flow.attachFile}
       accept=".csv,.tsv,.tab,.txt,.json,.jsonl,.ndjson,.xlsx,.xlsm,.xls,.ods,text/csv,application/json"
       attachLabel="Attach a dataset file"

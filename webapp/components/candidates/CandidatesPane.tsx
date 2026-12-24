@@ -1,7 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { CANDIDATES_EMPTY_WORDS, HEALTH_GRADE_INFO, type ServedDashboard } from "@/lib/api/types";
 import { MASK_LENS_DEBOUNCE_MS } from "@/lib/cadence";
-import { usePickedCandidate } from "@/lib/hooks/usePickedCandidate";
 import { DendrogramStrip, usePairedTree } from "./DendrogramStrip";
 import { plotSeries } from "./series";
 import { CandidatesToolbar } from "./CandidatesToolbar";
@@ -13,7 +12,6 @@ import { fmtPlotted, PLACEHOLDER } from "@/lib/format";
 import { Criterion } from "@/components/criterion/Criterion";
 import { ApplyScenarioPanel } from "@/components/candidates/ApplyScenarioPanel";
 import { TopStrip } from "@/components/dashboard/layout/TopStrip";
-import { ScoringInspector } from "@/components/dashboard/scoring/ScoringInspector";
 import { lensOf } from "@/lib/state/scoring-mask";
 import { useDevice, useViewState } from "@/lib/state/view-state";
 import { useCampaignForest } from "@/lib/hooks/useCampaignForest";
@@ -27,7 +25,7 @@ import { SampleSetControl } from "./SampleSetControl";
 import { cx } from "@/lib/cx";
 import { LINEAGE_WARMING, useViewedCycle, useViewedLineage } from "@/lib/state/lineage";
 import { useViewedDashboard } from "@/lib/state/dashboard";
-import { navigate, pickCandidate, setViewKeys, useKeys, usePick, useViewed } from "@/lib/state/workspace";
+import { navigate, openWindow, pickCandidate, setViewKeys, useKeys, usePick, useViewed } from "@/lib/state/workspace";
 import { costLane } from "./CostLane";
 import { usePinMarks } from "@/lib/hooks/useLeaderEvidence";
 import { TreePairing } from "./TreePairing";
@@ -157,7 +155,10 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
     // A cycle bar is no arm: there is nothing to inspect. An arm is picked on the cycle that ran
     // it: a fork's bars lead with its parent's rounds below the cut.
     if (!v?.reading) pickCandidate(null);
-    else pickCandidate({ round: v.reading.arm.round, arm: v.reading.arm.key }, ranOn.get(v.key));
+    else {
+      pickCandidate({ round: v.reading.arm.round, arm: v.reading.arm.key }, ranOn.get(v.key));
+      openWindow("why");
+    }
   }, [ranOn]);
   const onFreeHierarchy = useCallback(
     (cycle: { address: string }) => {
@@ -280,22 +281,12 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
         : [],
     [dash, axis, lay, views, ahead, keys, areCycles],
   );
-  const picked = usePickedCandidate();
   const pickedSlot = lay.slotOf(views.findIndex((v) => v.key === selectedKey));
   const standing = lay.slotOf(views.findIndex((v) => v.reading !== null && v.node.facts.stands));
   const viewAt = (i: number) => views[lay.viewOf(i)];
 
   return (
-    <Pane
-      toolbar={<CandidatesToolbar dash={dash} bars={bars} drilled={drilled} />}
-      detail={
-        picked && {
-          label: `Scoring · ${picked.label}`,
-          onClose: () => pickCandidate(null),
-          children: <ScoringInspector selected={picked} />,
-        }
-      }
-    >
+    <Pane toolbar={<CandidatesToolbar dash={dash} bars={bars} drilled={drilled} />}>
       <Health dash={dash}>
       {/* Freed, the tree leaves the bars a row of their own: they take the row's width. */}
       <div className={cx("fitness-body", (treeFreed || maskOpen) && "box-full", maskOpen && "mask-open")}>

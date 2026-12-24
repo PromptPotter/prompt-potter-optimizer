@@ -15,7 +15,7 @@ import { fitnessStyle } from "@/lib/derivations";
 import { useCells, useCellsSubject, type CellsPreset } from "@/lib/hooks/useCells";
 import { shownData } from "@/lib/hooks/useRead";
 import { setViewState, useViewState, type SubjectView } from "@/lib/state/view-state";
-import { openView } from "@/lib/state/workspace";
+import { openWindow, useKeyOf } from "@/lib/state/workspace";
 import {
   Chip,
   DataTable,
@@ -28,15 +28,13 @@ import {
   Pane,
   SegmentedControl,
   ToolbarSpacer,
-  tableItems,
-  useRowFlips,
   type Column,
   type MatrixCell,
   type RowGroup,
 } from "@/components/ui";
 import { SampleTrajectory } from "@/components/dashboard/samples/SampleTrajectory";
 import { measured } from "./columns";
-import { Fitness, OpenedCell } from "./OpenedCell";
+import { Fitness } from "./OpenedCell";
 
 type By = SubjectView["samples"]["by"];
 
@@ -108,14 +106,9 @@ function CandidateHeader({ c, n }: { c: CellCandidate; n: number }) {
   );
 }
 
-// `cell` is the Samples view's key: that one mount opens a cell, and a row anywhere opens it there.
-export function MeasurementsPane({
-  preset = {},
-  cell = null,
-}: {
-  preset?: MeasurementsPreset;
-  cell?: string | null;
-}) {
+// A row anywhere opens its answer in the one Answer window, and the one open there is marked.
+export function MeasurementsPane({ preset = {} }: { preset?: MeasurementsPreset }) {
+  const cell = useKeyOf("answer");
   const subject = useCellsSubject(preset);
   const shown = useViewState(subject, "samples");
   const show = (patch: Partial<SubjectView["samples"]>) => setViewState(subject, { samples: { ...shown, ...patch } });
@@ -168,15 +161,11 @@ export function MeasurementsPane({
     });
   })();
 
-  // Prev and next step over the rows the table draws: a folded group's are not among them.
   const records = groups ? { groups } : { rows: cells };
   const expandedByDefault = by !== "sample";
-  const { flipped } = useRowFlips(subject);
-  const walk = tableItems(records, cellId, flipped, expandedByDefault).flatMap((it) => (it.kind === "row" ? [it.row] : []));
-  const openIdx = cell === null ? -1 : walk.findIndex((c) => c.answer === cell);
-  const opened = openIdx >= 0 ? walk[openIdx]! : null;
+  const opened = cell === null ? undefined : cells.find((c) => c.answer === cell);
 
-  const open = (c: CellRow) => openView("samples", c.answer);
+  const open = (c: CellRow) => openWindow("answer", c.answer);
 
   // The scope and key the rows were read under, off the server's echo — never the pick, which moves first.
   const scope: HardSamplesScope = body?.scope ?? preset.scope ?? view.scope;
@@ -203,20 +192,6 @@ export function MeasurementsPane({
   ]
     .filter(Boolean)
     .join(" · ");
-
-  const detail = cell === null || !body ? null : {
-    label: opened ? `Sample ${opened.position}` : "Sample",
-    step: {
-      hasPrev: openIdx > 0,
-      hasNext: openIdx >= 0 && openIdx < walk.length - 1,
-      onStep: (shift: -1 | 1) => {
-        const next = walk[openIdx + shift];
-        if (next) open(next);
-      },
-    },
-    onClose: () => openView("samples", null),
-    children: <OpenedCell answer={cell} gradedAt={body.graded_at} />,
-  };
 
   // The choices this mount offers: a preset's own are fixed, so they are not among them.
   const choices = (close: () => void) => [
@@ -304,7 +279,7 @@ export function MeasurementsPane({
 
   // A 404 answers no cells yet: a landed read with none is the table's empty, never a wait.
   return (
-    <Pane toolbar={toolbar} detail={detail} read={read} subject="the measurements">
+    <Pane toolbar={toolbar} read={read} subject="the measurements">
       <div className="ms-body">
         <p className="ms-summary">{summary}</p>
         {by === "matrix" ? (
@@ -334,7 +309,7 @@ export function MeasurementsPane({
             subject={subject}
             rowCount={body?.total_measurements}
             getRowId={cellId}
-            activeRowId={opened && cellId(opened)}
+            {...(opened && { activeRowId: cellId(opened) })}
             onRowClick={open}
             expandedByDefault={expandedByDefault}
             empty="No measured cells here yet."

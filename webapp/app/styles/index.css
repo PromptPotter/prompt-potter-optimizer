@@ -31,6 +31,8 @@
 @import "./domains/onboarding-consent.css";
 @import "./domains/scoring.css";
 @import "./domains/boxes.css";
+@import "./domains/desk.css";
+@import "./domains/windows.css";
 
 @import "./foundation/reduced-motion.css";
 @import "./foundation/responsive.css";

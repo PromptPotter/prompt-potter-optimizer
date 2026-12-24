@@ -46,8 +46,6 @@ export interface SubjectView {
 
 // What this device shows whatever the subject: its display preferences.
 export interface DeviceView {
-  sidebarCollapsed: boolean;
-  sidebarWidth: number;
   // Off, so the `/hierarchy/{address}` read behind the sidebar's candidate rows never fires.
   treeShowCandidates: boolean;
   // On, every arm a round raced keeps its bar; off, a held round reads as its leading arm
@@ -57,6 +55,8 @@ export interface DeviceView {
   showCache: boolean;
   // The sidebar's filter: a reload lists every active campaign again.
   listedFilter: { lifecycle: HierarchyCampaign["facts"]["lifecycle"]; dataset: string | null };
+  // The reader's own arrangements of windows, each as `desk.ts` spells it.
+  layouts: readonly { name: string; desk: string }[];
 }
 
 export type ViewField = keyof SubjectView;
@@ -69,7 +69,7 @@ type Fields<V> = { readonly [K in keyof V]: { initial: V[K]; stored: ((x: unknow
 const strings = (x: unknown) => Array.isArray(x) && x.every((s) => typeof s === "string");
 const key = (x: unknown) => x === null || typeof x === "string";
 const flag = (x: unknown) => typeof x === "boolean";
-const count = (x: unknown) => typeof x === "number" && Number.isFinite(x);
+const named = (x: unknown) => Array.isArray(x) && x.every((l) => typeof l?.name === "string" && typeof l?.desk === "string");
 
 const FIELDS: Fields<SubjectView> = {
   flipped: { initial: [], stored: strings },
@@ -87,16 +87,14 @@ const FIELDS: Fields<SubjectView> = {
   steerEdited: { initial: null, stored: null },
 };
 
-export const SIDEBAR_WIDTH = { initial: 200, min: 160, max: 480 } as const;
 export const UNFILTERED: DeviceView["listedFilter"] = { lifecycle: "active", dataset: null };
 
 const DEVICE_FIELDS: Fields<DeviceView> = {
-  sidebarCollapsed: { initial: false, stored: flag },
-  sidebarWidth: { initial: SIDEBAR_WIDTH.initial, stored: count },
   treeShowCandidates: { initial: false, stored: flag },
   everyCandidate: { initial: true, stored: flag },
   showCache: { initial: false, stored: null },
   listedFilter: { initial: UNFILTERED, stored: null },
+  layouts: { initial: [], stored: named },
 };
 
 const storedNames = <V>(fields: Fields<V>) => (Object.keys(fields) as (keyof V)[]).filter((f) => fields[f].stored !== null);

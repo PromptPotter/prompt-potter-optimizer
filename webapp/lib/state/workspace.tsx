@@ -25,7 +25,7 @@ import { activeRead, dashboardRead, entryRead, hierarchyRead } from "@/lib/api/r
 import type { HierarchyCycle, ListedCampaign, RunEntry } from "@/lib/api/types";
 import { GONE_NOTICE_MS } from "@/lib/cadence";
 import { registryOf, useRegistry } from "@/lib/hooks/useRegistry";
-import { shownData } from "@/lib/hooks/useRead";
+import { shownData, useRead } from "@/lib/hooks/useRead";
 import { heldRead, readResult, subscribe, type ReadDescriptor, type ReadResult } from "@/lib/read-cache";
 import { useAuth } from "./auth";
 import { createModuleStore } from "./module-store";
@@ -354,6 +354,13 @@ export function openWindow(kind: WindowKind, key?: string | null): void {
   setDesk(desks.open(screen.desk, win, front.id), kind);
 }
 
+// A second window of *kind* that stays on *address*, beside the one in front: how two are read together.
+export function openPinned(kind: WindowKind, address: string): void {
+  const { screen, front } = store.get();
+  const win: Win = { kind, key: null, pin: address };
+  setDesk(desks.open(screen.desk, win, front.id), winId(win));
+}
+
 export const closeWindow = (id: string): void => setDesk(desks.close(store.get().screen.desk, id));
 
 export function toFront(id: string): void {
@@ -508,16 +515,23 @@ interface Pinned {
 }
 const PinnedScope = createContext<Pinned | null>(null);
 
-// *address* is a cycle's or a candidate's; `place` what its entry says of the cycle.
-export function PinnedTo({ address, place, children }: { address: string; place: Omit<ViewedCycle, "address">; children: ReactNode }) {
-  const { campaign, root, rootCampaign } = place;
-  const value = useMemo(() => ({ viewed: { ...pinnedAt(address), campaign, root, rootCampaign }, pick: pinnedPick(address) }), [address, campaign, root, rootCampaign]);
+const PICK_RE = /\/(r\d+\/[^/]+)$/;
+
+// *address* is a cycle's or a candidate's; its place is what its own entry says, as the viewed one's is.
+export function PinnedTo({ address, children }: { address: string; children: ReactNode }) {
+  const at = address.replace(PICK_RE, "");
+  const entry = shownData(useRead(entryRead(at)));
+  const cycle = entry?.entry_kind === "cycle" ? entry : null;
+  const root = cycle?.owner ?? null;
+  const outer = shownData(useRead(root === null || root === at ? null : entryRead(root)));
+  const campaign = cycle?.parent ?? null;
+  const rootCampaign = root === at ? campaign : (outer?.parent ?? null);
+  const value = useMemo(
+    () => ({ viewed: { address: at, campaign, root, rootCampaign }, pick: parsePick(PICK_RE.exec(address)?.[1] ?? "") }),
+    [address, at, campaign, root, rootCampaign],
+  );
   return <PinnedScope value={value}>{children}</PinnedScope>;
 }
-
-const PICK_RE = /\/(r\d+\/[^/]+)$/;
-const pinnedPick = (address: string): CandidatePick | null => parsePick(PICK_RE.exec(address)?.[1] ?? "");
-export const pinnedAt = (address: string): { address: string } => ({ address: address.replace(PICK_RE, "") });
 
 // Null while a check-in is viewed: an unstarted campaign has no cycle, so nothing of a run shows.
 export function useViewed(): ViewedCycle | null {
@@ -555,6 +569,9 @@ export function useAt(): number | null {
 export const useChosen = (): boolean =>
   store.useStore((s) => chosenOf(s.screen.subject) !== null || lineOf(s.screen.subject) !== null);
 
+// The key the following window of *kind* shows, null where none is open: the row a list marks.
+export const useKeyOf = (kind: WindowKind): string | null => desks.holds(useDesk(), kind)?.key ?? null;
+export const deskNow = (): Desk => store.get().screen.desk;
 export const useDesk = (): Desk => store.useStore((s) => s.screen.desk);
 export const useSolo = (): boolean => store.useStore((s) => s.screen.solo !== null);
 export const useFront = (): { id: string } => store.useStore((s) => s.front);

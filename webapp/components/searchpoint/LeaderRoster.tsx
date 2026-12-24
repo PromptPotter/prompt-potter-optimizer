@@ -7,15 +7,14 @@ import { PLACEHOLDER } from "@/lib/format";
 import { readyData } from "@/lib/hooks/useRead";
 import type { LeaderEvidence, RosterEntry } from "@/lib/hooks/useLeaderEvidence";
 import { useWithdrawn } from "@/lib/state/lineage";
-import { pin } from "@/lib/state/workspace";
+import { openPinned, pin } from "@/lib/state/workspace";
 import { PinMask } from "./PinMask";
 
 type Row = RosterEntry & { reading: SubjectReading | null; withdrawn: boolean; lead: string };
 
 // The subjects Leader reads, in roster order: the origin, the point, then the pins, each in its ink,
 // under its own mask, its lift over the origin read on the cells they share.
-// `onRead` opens a pin's Document in Leader's one detail.
-export function LeaderRoster({ leader, onRead }: { leader: LeaderEvidence; onRead: (subject: string) => void }) {
+export function LeaderRoster({ leader }: { leader: LeaderEvidence }) {
   const evidence = readyData(leader.read);
   const withdrawn = useWithdrawn();
   // The pin the mask form edits, by its own text (re-masked, `pin` moves with it), and the form's
@@ -46,9 +45,9 @@ export function LeaderRoster({ leader, onRead }: { leader: LeaderEvidence; onRea
       cell: ({ reading, ...r }) => (
         <span title={r.subject ?? pinText(r.pin)}>
           <span className="ev-swatch" style={{ background: r.ink }} aria-hidden="true" />{" "}
-          {/* A pin's label opens its Document in Leader's one detail. */}
+          {/* A held one opens as a window that stays on it. */}
           {r.pinned && reading ? (
-            <Button variant="ghost" aria-label={`Read ${reading.label}`} onClick={() => onRead(reading.key)}>
+            <Button variant="ghost" aria-label={`Read ${reading.label}`} onClick={() => openPinned("why", reading.address)}>
               {reading.label}
             </Button>
           ) : (

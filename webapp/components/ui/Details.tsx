@@ -12,21 +12,28 @@ export interface DetailsFact {
 // The phone breakpoint the CSS uses.
 const PHONE = "(max-width: 880px)";
 
-/** The one fold of a set of facts: open on a desktop, folded on a phone at mount; a person's toggle stands. */
-export function Details({ summary, facts }: { summary: ReactNode; facts: readonly DetailsFact[] }) {
+type Holds = { facts: readonly DetailsFact[]; lazy?: never; open?: never } | { facts?: never; lazy: () => ReactNode; open?: boolean };
+
+/** The one fold. A set of facts is open on a desktop and folded on a phone at mount; a `lazy` body is drawn, and
+ * reads, only once it is opened. A person's toggle stands. */
+export function Details({ summary, facts, lazy, open: opens = false }: { summary: ReactNode } & Holds) {
   const phone = useMediaQuery(PHONE);
-  const [open, setOpen] = useState(!phone);
+  const [open, setOpen] = useState(lazy ? opens : !phone);
   return (
     <details className={s.details} open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className={s.summary}>{summary}</summary>
-      <dl className={s.facts}>
-        {facts.map((f) => (
-          <div key={f.key} className={s.fact}>
-            <dt>{f.label}</dt>
-            <dd>{f.value}</dd>
-          </div>
-        ))}
-      </dl>
+      {lazy ? (
+        open && <div className={s.body}>{lazy()}</div>
+      ) : (
+        <dl className={s.facts}>
+          {facts.map((f) => (
+            <div key={f.key} className={s.fact}>
+              <dt>{f.label}</dt>
+              <dd>{f.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </details>
   );
 }

@@ -31,7 +31,6 @@ import { CampaignAnswerSaid } from "@/components/searchpoint/HeadToHeadVerdict";
 import { AnswerContext, CampaignMenu } from "./CampaignMenu";
 import { CampaignRowLabel, PhaseMark } from "./CampaignRowLabel";
 import { PinToggle } from "./PinToggle";
-import { RowHoverCard } from "./RowHoverCard";
 
 // Every row starts closed; only the operator's press opens one (`view-state.ts::flipRow`), kept
 // under its campaign.
@@ -291,7 +290,6 @@ function UnstartedRow({ node, row }: RowProps<"unstarted">) {
   const selected = checkin?.draftId === campaign.address;
   const press = () => navigate({ draftId: campaign.address });
   return (
-    <RowHoverCard card={campaign}>
       <Family row={row} press={press} current={selected} className={selected && "selected"}>
         <button
           type="button"
@@ -304,7 +302,6 @@ function UnstartedRow({ node, row }: RowProps<"unstarted">) {
         </button>
         <CampaignMenu campaign={campaign} />
       </Family>
-    </RowHoverCard>
   );
 }
 
@@ -315,7 +312,6 @@ function RunRow({ node, row }: RowProps<"run">) {
   const selected = useIsViewed(campaign.facts.live_cycle);
   const press = archived ? undefined : () => navigate({ campaign: campaign.address }, { resume: true });
   return (
-    <RowHoverCard card={campaign}>
       <Family row={row} press={press} current={selected} className={cx(selected && "selected", archived && "archived")}>
         <button
           type="button"
@@ -330,7 +326,6 @@ function RunRow({ node, row }: RowProps<"run">) {
         <PinToggle campaign={campaign} />
         <CampaignMenu campaign={campaign} />
       </Family>
-    </RowHoverCard>
   );
 }
 
@@ -376,7 +371,6 @@ function CycleRow({ node, row }: RowProps<"cycle">) {
   const lift = figureOf(cycle, "lift")?.value ?? PLACEHOLDER;
   const press = () => navigate({ cycle: cycle.address }, { resume: true });
   return (
-    <RowHoverCard card={cycle}>
       <Family row={row} press={press} current={selected} className={selected && "selected"}>
         <button
           type="button"
@@ -394,7 +388,6 @@ function CycleRow({ node, row }: RowProps<"cycle">) {
           </span>
         </button>
       </Family>
-    </RowHoverCard>
   );
 }
 
@@ -426,7 +419,6 @@ function CandidateRow({ node, row }: RowProps<"candidate">) {
   const [headline] = cand.figures;
   const press = () => pick(cand, cycle);
   return (
-    <RowHoverCard card={cand}>
       <Family row={row} press={press} current={selected} className={cx(selected && "selected", retired && "retired")}>
         <button
           type="button"
@@ -444,6 +436,5 @@ function CandidateRow({ node, row }: RowProps<"candidate">) {
           </span>
         </button>
       </Family>
-    </RowHoverCard>
   );
 }

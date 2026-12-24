@@ -1,0 +1,210 @@
+import { useMemo, type ReactNode } from "react";
+import { Button, CopyButton, Empty, FailureLine, Loading, ReadState } from "@/components/ui";
+import { WinHead } from "@/components/desk/WinHead";
+import { AuthCore } from "@/components/login/AuthCore";
+import { ChatPane } from "@/components/chat/ChatPane";
+import { BenchGradeAction } from "@/components/searchpoint/BenchGradeAction";
+import { nodeKey } from "@/lib/address";
+import { type MeasuredLift, type ReadPair, type UnreadPair, READING_STATE_INFO } from "@/lib/api/types";
+import { figureOf, interiorNodes, nodeModel, promptFieldLabel, resultOf, runNextStep } from "@/lib/derivations";
+import { useConnector } from "@/lib/hooks/useConnector";
+import { useCycleEvents } from "@/lib/hooks/useCycleEvents";
+import { failureOf, readGap, shownData } from "@/lib/hooks/useRead";
+import { useRound } from "@/lib/hooks/useRound";
+import { useRunControl } from "@/lib/hooks/useRunControl";
+import { useSearchpointCopy } from "@/lib/hooks/useSearchpointCopy";
+import { useAuth } from "@/lib/state/auth";
+import { useViewedDashboard } from "@/lib/state/dashboard";
+import { useViewedCycle } from "@/lib/state/lineage";
+import { navigate, openWindow, useCheckin, useViewed } from "@/lib/state/workspace";
+import { LiveSegment } from "./Live";
+import { PromptText } from "./PromptText";
+import { Lanes, RaceBars, openCandidate } from "./Race";
+
+// What came out, how sure that is, the better prompt, what to do next; while the run works, the race. The one
+// window every reader needs, so the one a desk opens with; under a check-in it is the set-up.
+export function ResultWindow() {
+  const { status } = useAuth();
+  const viewed = useViewed();
+  const checkin = useCheckin();
+  if (status === "unauthed") return <AuthCore />;
+  if (checkin !== null) return <ChatPane />;
+  if (viewed === null) return status === "loading" ? <Loading /> : <Nothing />;
+  return <Run address={viewed.address} />;
+}
+
+function Nothing() {
+  return (
+    <div className="result-empty">
+      <p className="hero-line">Your prompt gets some answers wrong. Bring the examples, and a better one comes back.</p>
+      <p>A table of questions and right answers is enough: CSV, Excel or JSON, any column names. Twenty rows are a start.</p>
+      <Button variant="primary" onClick={() => navigate({ draftId: null })}>Bring your examples</Button>
+      <Button variant="ghost" onClick={() => openWindow("runs")}>See the runs</Button>
+    </div>
+  );
+}
+
+function Run({ address }: { address: string }) {
+  const { dash, read, isLive } = useViewedDashboard();
+  const cycle = useViewedCycle();
+  const live = useCycleEvents(address);
+  const gap = readGap(read);
+  if (!dash) {
+    return gap ? <ReadState read={gap} subject="this run" idle={<Empty>No run is open.</Empty>}>{() => null}</ReadState> : <Loading />;
+  }
+  const standing = cycle?.facts.standing ?? null;
+  const { pair, unseen } = resultOf(cycle?.facts);
+  const attached = cycle?.state.attached ?? isLive;
+  return (
+    <div className="result" data-live={isLive || undefined}>
+      <div className="result-main">
+        {attached && (
+          <section className="now" aria-label="What is happening now">
+            <LiveSegment notices={live.notices} status={live.status} listening={live.connected} decision={live.decision} />
+            <Lanes />
+          </section>
+        )}
+        <Outcome pair={pair} unseen={unseen} />
+        {!attached && <Next graded={unseen} />}
+        <section className="result-race">
+          <h3>Every candidate <Button variant="ghost" className="more" onClick={() => openWindow("race")}>Compare them all</Button></h3>
+          <RaceBars />
+        </section>
+        <StillWrong pair={standing?.vs_origin ?? null} />
+        <Strip />
+      </div>
+      {standing?.selection && standing.selection.round > 0 ? (
+        <Better address={address} round={standing.selection.round} arm={standing.selection.key} label={standing.selection.label} says={standing.changes} />
+      ) : (
+        <Better address={address} round={0} arm={dash.line.find((a) => a.reading.arm.round === 0)?.reading.arm.key ?? null} label="Your prompt" says="" />
+      )}
+    </div>
+  );
+}
+
+const range = (lift: MeasuredLift) => lift.estimate.band?.replace(/[[\]]/g, "").replace(", ", " to ") ?? null;
+
+// The one result: two shares on one set of examples, then how sure in words, then what kind of examples they are.
+function Outcome({ pair, unseen }: { pair: ReadPair | UnreadPair | null; unseen: boolean }) {
+  const cycle = useViewedCycle();
+  const state = figureOf(cycle, "state");
+  if (pair === null || pair.state !== "read") {
+    return (
+      <section className="outcome" aria-label="What came out">
+        <p className="hero-line">{state?.value ?? "Starting"}</p>
+        <p className="outcome-how">{pair === null ? "No candidate has been compared with your prompt yet." : READING_STATE_INFO[pair.state].sentence}</p>
+      </section>
+    );
+  }
+  const { headline, coverage } = pair;
+  const { side, flips } = headline;
+  const sure =
+    side === "above"
+      ? "A real gain: even the low end of the range is better."
+      : side === "below"
+        ? "Worse than your prompt: even the high end of the range is lower."
+        : "Not settled: the range still holds zero, so this may be luck.";
+  const band = range(headline);
+  return (
+    <section className="outcome" aria-label="What came out">
+      <WinHead><span className="head-result">{headline.rate_a_text} → {headline.rate_b_text}</span></WinHead>
+      <p className="hero" data-side={side}>
+        <span className="hero-was"><span className="sr-only">Your prompt: </span>{headline.rate_a_text}</span>
+        <span className="hero-arrow" aria-hidden="true">→</span>
+        <span className="hero-now"><span className="sr-only">The best one: </span>{headline.rate_b_text}</span>
+      </p>
+      <p className="outcome-what">
+        right on {coverage.scored} examples {unseen ? "the search never saw" : "the search worked with"}
+      </p>
+      <p className={`outcome-sure is-${side}`}>{sure}</p>
+      <p className="outcome-how">
+        {headline.estimate.point}{band && `, somewhere from ${band}`} · {flips.gained} now right, {flips.lost} now wrong
+      </p>
+    </section>
+  );
+}
+
+// What to do now, the likeliest first; the reason it ended stands over it, in the server's words.
+function Next({ graded }: { graded: boolean }) {
+  const cycle = useViewedCycle();
+  const run = useRunControl();
+  const standing = cycle?.facts.standing ?? null;
+  const ended = cycle ? runNextStep(cycle.state) : "";
+  return (
+    <section className="next" aria-label="What to do next">
+      {ended && <p className="next-why">{ended}</p>}
+      {!graded && standing?.selection && <p className="next-why">These numbers come from examples the search used to choose. The held-back ones say whether the gain is real.</p>}
+      <div className="next-acts">
+        <BenchGradeAction />
+        {run?.step && <Button disabled={run.pending} onClick={() => run.step?.(1)}>One more round</Button>}
+        {standing?.selection && (
+          <Button onClick={() => { openCandidate(standing.selection!); openWindow("steer"); }}>Change it by hand</Button>
+        )}
+      </div>
+      <FailureLine failure={run?.failure ?? null} />
+      {run?.noneReason && <p className="next-why">{run.noneReason}</p>}
+    </section>
+  );
+}
+
+function Better({ address, round, arm, label, says }: { address: string; round: number; arm: string | null; label: string; says: string }) {
+  const now = useRound(address, round);
+  const start = useRound(address, 0);
+  const copy = useSearchpointCopy({ address, round, arm, label });
+  const prompts = arm === null ? null : (now.start(arm)?.origin_prompts ?? null);
+  const origin = start.arms.find((a) => a.reading.arm.round === 0)?.prompts ?? null;
+  const text = useMemo(
+    () =>
+      Object.entries(prompts ?? {})
+        .flatMap(([, p]) => [...Object.entries(p.fields).flatMap(([k, v]) => (v.trim() ? [`${promptFieldLabel(k)}:\n${v.trim()}`] : [])), ...p.shots])
+        .join("\n\n"),
+    [prompts],
+  );
+  const best = round > 0;
+  return (
+    <section className="better" aria-label={best ? "The better prompt" : "Your prompt"}>
+      <header className="better-head">
+        <h3>{best ? "The better prompt" : "Your prompt"}</h3>
+        {arm !== null && <Button variant="ghost" className="more" onClick={() => openCandidate({ round, key: arm })}>{best ? `Why ${label} won` : "Look closer"}</Button>}
+        {prompts && <CopyButton data={text} title="Copy the prompt">Copy</CopyButton>}
+      </header>
+      {best && says && <p className="better-says">{says}</p>}
+      <FailureLine failure={failureOf(now.read) ?? copy.cellsFailure} />
+      {prompts ? <PromptText prompts={prompts} before={best ? origin : null} /> : !failureOf(now.read) && <Loading />}
+    </section>
+  );
+}
+
+function StillWrong({ pair }: { pair: ReadPair | UnreadPair | null }) {
+  if (pair?.state !== "read") return null;
+  const { gained, lost, unchanged } = pair.headline.flips;
+  return (
+    <button type="button" className="go" onClick={() => openWindow("rows")}>
+      <span><strong>{gained}</strong> fixed, <strong>{lost}</strong> broken, {unchanged} as before</span>
+      <span className="go-to">See the examples</span>
+    </button>
+  );
+}
+
+// The steps from question to answer, each a door to its prompt and knobs.
+function Strip() {
+  const setup = shownData(useConnector());
+  const nodes = interiorNodes(setup?.view);
+  if (!setup || nodes.length === 0) return null;
+  const step = (id: string, scope: "target" | "optimizer", label: ReactNode, sub: string) => (
+    <button key={id} type="button" className="step" onClick={() => openWindow("node", nodeKey({ scope, id }))}>
+      <span className="step-name">{label}</span>
+      {sub && <span className="step-sub">{sub}</span>}
+    </button>
+  );
+  return (
+    <section className="strip" aria-label="The pipeline">
+      <h3>From question to answer <Button variant="ghost" className="more" onClick={() => openWindow("nodes")}>Whole pipeline</Button></h3>
+      <div className="strip-row">
+        <span className="strip-end">question</span>
+        {nodes.map((n) => step(n.id, "target", n.id, nodeModel(setup.node_config_schema, n.id)))}
+        <span className="strip-end">answer</span>
+      </div>
+    </section>
+  );
+}

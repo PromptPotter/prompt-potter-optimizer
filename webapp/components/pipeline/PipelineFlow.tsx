@@ -11,7 +11,7 @@ import { nodeKey, type NodeScope } from "@/lib/address";
 import { shownData } from "@/lib/hooks/useRead";
 import type { ReadResult } from "@/lib/read-cache";
 import { useViewedDashboard } from "@/lib/state/dashboard";
-import { closeView, openView, useViewedNode } from "@/lib/state/workspace";
+import { openWindow, useViewedNode } from "@/lib/state/workspace";
 import { useConnector } from "@/lib/hooks/useConnector";
 import { interiorNodes, layoutGrid, nodeModel, rowHopD, wrapAt } from "@/lib/derivations";
 import { reportIncident } from "@/lib/diagnostics";
@@ -140,9 +140,7 @@ function PipelineBox({ view, layer, compact }: BoxProps) {
   const HIT_BAND = compact ? 24 : 40;
   const isSel = (id: string) => scope != null && selected?.scope === scope && selected.id === id;
   const activate = (id: string) => {
-    if (scope == null) return;
-    if (isSel(id)) closeView("node");
-    else openView("node", nodeKey({ id, scope }));
+    if (scope != null) openWindow("node", nodeKey({ id, scope }));
   };
 
   // The view serves ranks 0..cols-1 on the rail; a rank past them breaks that contract.

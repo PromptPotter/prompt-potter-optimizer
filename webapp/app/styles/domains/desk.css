@@ -1,0 +1,72 @@
+/* The app: one bar, the desk, and on a phone the strip of open windows at the thumb. */
+.app{display:flex;flex-direction:column;height:var(--vh-full);background:var(--color-background-tertiary)}
+.app-desk{position:relative;flex:1;min-height:0;display:flex}
+.bar{flex:0 0 auto;display:flex;align-items:center;gap:var(--space-6);min-height:48px;padding:var(--safe-top) max(var(--space-8),var(--safe-right)) 0 max(var(--space-8),var(--safe-left));border-bottom:1px solid var(--color-border);white-space:nowrap}
+.bar-room{flex:1}
+.bar-name{display:flex;align-items:center;gap:var(--space-8);min-width:0;min-height:36px;padding:0 var(--space-8);border:0;border-radius:var(--border-radius-md);background:none;color:inherit;font:600 var(--text-lg)/1.2 var(--font-sans);cursor:pointer}
+.bar-name:hover{background:var(--color-background-hover)}
+.bar-title{overflow:hidden;text-overflow:ellipsis}
+.bar-count{min-width:20px;padding:1px 6px;border-radius:10px;background:var(--color-accent);color:var(--color-text-on-accent);font-size:var(--text-xs);text-align:center}
+.bar-state{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--color-text-secondary);font-size:var(--text-sm)}
+.bar-state.tone-live{color:var(--color-live-text)}
+.bar-state.tone-danger{color:var(--color-danger)}
+.bar-icon{min-width:36px;padding-inline:0;justify-content:center}
+
+.desk{position:relative;flex:1;min-width:0;min-height:0;overflow:hidden}
+.win{position:absolute;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--color-background-tertiary);box-shadow:inset -1px 0 0 var(--color-border),inset 0 -1px 0 var(--color-border);container:column / inline-size}
+.win.is-off{visibility:hidden;pointer-events:none}
+.win.is-whole{inset:0}
+.win.is-float{border-radius:var(--border-radius-lg);box-shadow:0 0 0 1px var(--color-border),0 18px 50px rgba(0,0,0,.28);overflow:hidden}
+.win-head{flex:0 0 auto;display:flex;align-items:center;gap:2px;min-height:44px;padding:0 var(--space-6) 0 2px;user-select:none;touch-action:none}
+.win-grip{flex:0 0 auto;display:grid;place-items:center;width:28px;height:36px;border:0;border-radius:var(--border-radius-md);background:none;color:var(--color-text-secondary);opacity:.55;cursor:grab}
+.win-grip:hover,.win-grip:focus-visible,.win.is-front .win-grip{opacity:1}
+.win-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--text-md);font-weight:600;color:var(--color-text-secondary)}
+.win.is-front .win-title{color:var(--color-text-primary)}
+.win-pinned{margin-left:var(--space-8);font-weight:400;font-size:var(--text-sm);color:var(--color-accent)}
+.win-pin{vertical-align:-1px}
+.win-tabs{display:flex;min-width:0;align-self:stretch;overflow-x:auto;scrollbar-width:none}
+.win-tab{flex:0 0 auto;padding:0 var(--space-10);border:0;border-bottom:2px solid transparent;border-top:2px solid transparent;background:none;color:var(--color-text-secondary);font:500 var(--text-md)/1 var(--font-sans);cursor:pointer}
+.win-tab:hover{color:var(--color-text-primary)}
+.win-tab[aria-selected=true]{color:var(--color-text-primary);font-weight:600;border-bottom-color:var(--color-accent)}
+.win-slot{flex:1;min-width:0;display:flex;align-items:center;justify-content:flex-end;gap:var(--space-6);padding-inline:var(--space-8);overflow:hidden}
+.win-btn{flex:0 0 auto;min-width:32px;min-height:32px;padding:0;justify-content:center;color:var(--color-text-secondary);opacity:0;transition:opacity .12s}
+.win:hover .win-btn,.win:focus-within .win-btn,.win.is-front .win-btn{opacity:1}
+.head-result{font-size:var(--text-md);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.win-act{min-height:32px}
+.win-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:var(--space-8) var(--space-18) var(--space-40);-webkit-overflow-scrolling:touch}
+.win-corner{position:absolute;right:0;bottom:0;width:18px;height:18px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 60%,var(--color-text-secondary) 60% 68%,transparent 68% 78%,var(--color-text-secondary) 78% 86%,transparent 86%)}
+.desk-edge{position:absolute;z-index:5;touch-action:none}
+.desk-edge.is-row{width:11px!important;margin-left:-6px;cursor:col-resize}
+.desk-edge.is-col{height:11px!important;margin-top:-6px;cursor:row-resize}
+.desk-edge:hover,.desk-edge:active{background:linear-gradient(var(--color-accent),var(--color-accent)) center/3px 100% no-repeat}
+.desk-edge.is-col:hover,.desk-edge.is-col:active{background-size:100% 3px}
+.desk-target{position:absolute;z-index:70;pointer-events:none;border:2px solid var(--color-accent);background:rgba(var(--color-accent-rgb),.13);border-radius:var(--border-radius-md)}
+.desk.is-dragging .win-body{pointer-events:none}
+.desk-ghost{position:fixed;left:0;top:0;z-index:200;padding:var(--space-8) var(--space-12);border-radius:var(--border-radius-md);background:var(--color-accent);color:var(--color-text-on-accent);font-weight:600;pointer-events:none;will-change:transform}
+
+/* A phone lays the same windows in a row, one a screen. */
+.desk.is-strip{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none}
+.desk.is-strip .win{position:relative;flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;box-shadow:none}
+.desk.is-strip .win.is-off{visibility:visible}
+.desk.is-strip .win-head{touch-action:pan-x}
+.desk.is-strip .win-btn{opacity:1;min-width:44px;min-height:44px}
+.desk.is-strip .win-grip{width:36px;height:44px}
+.desk.is-strip .win-body{padding-inline:var(--space-16)}
+.desk.is-stack{overflow:visible}
+.desk.is-stack .win{position:relative;box-shadow:none;border-top:1px solid var(--color-border)}
+.desk.is-stack .win-grip{display:none}
+.desk.is-stack .win-title{padding-left:var(--space-16)}
+.desk.is-stack .win-body{overflow:visible}
+
+.thumb{flex:0 0 auto;display:flex;align-items:stretch;gap:var(--space-6);padding:4px max(var(--space-8),var(--safe-right)) calc(4px + var(--safe-bottom)) var(--space-8);border-top:1px solid var(--color-border);background:var(--color-background-primary)}
+.thumb-row{flex:1;min-width:0;display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+.thumb-win{flex:0 0 auto;min-height:44px;padding:0 var(--space-12);border:0;border-radius:var(--border-radius-md);background:none;color:var(--color-text-secondary);font:500 var(--text-md)/1 var(--font-sans);cursor:pointer}
+.thumb-win[aria-current]{background:var(--color-background-tertiary);color:var(--color-text-primary);font-weight:600}
+.open-menu{width:min(330px,calc(100vw - 32px));max-height:min(70dvh,640px);overflow-y:auto}
+.open-menu button[role^=menuitem]{display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-height:44px}
+.open-name{font-weight:600}
+.open-name.is-open::after{content:" · open";font-weight:400;color:var(--color-accent)}
+.open-says{font-size:var(--text-sm);color:var(--color-text-secondary);white-space:normal;text-align:left}
+.open-keep{display:flex;gap:var(--space-6);padding:var(--space-8)}
+.open-keep input{flex:1;min-width:0}
+.speed{width:min(320px,calc(100vw - 32px));padding:var(--space-10);display:grid;gap:var(--space-10)}
