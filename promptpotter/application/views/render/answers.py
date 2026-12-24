@@ -12,8 +12,6 @@ from promptpotter.application.cycle_addressing import latest_launch
 from promptpotter.application.cycle_reads import write_export
 from promptpotter.application.evidence.read import Evidence
 from promptpotter.application.head_to_head_price import RootsPrice, StartPreview
-from promptpotter.application.jobs.capacity import SLOT_BOUND_WORDS
-from promptpotter.application.jobs.install_spend import InstallSpend
 from promptpotter.application.jobs.machine_status import MachineStatusResponse
 from promptpotter.application.jobs.quota import quota_status
 from promptpotter.application.read_params import (
@@ -32,7 +30,7 @@ from promptpotter.domain.cell_rows import CellsResponse
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.dashboard_rows import AHEAD_LABELS
 from promptpotter.domain.hierarchy import REFUSED_WITH_WORDS, HierarchyCampaign, HierarchyCycle, HierarchyResponse
-from promptpotter.domain.money_text import METERED_FIGURE_WORDS, LifetimeSpend, bill_text, unpriced_parts_text, usd_text
+from promptpotter.domain.money_text import bill_text, usd_text
 from promptpotter.domain.phase_acts import ROWS_RAN_LABELS
 from promptpotter.domain.phases import RUN_PHASE_INFO
 from promptpotter.domain.said import said_text
@@ -179,59 +177,9 @@ def measurement_log(_params: ReadParams, log: CellsResponse, _caller: Caller) ->
 
 
 def machine_status(_params: ReadParams, status: MachineStatusResponse, caller: Caller) -> CommandResult:
-    lines = [f"running {status.occupied} of {status.ceiling}, {status.queued} queued"]
-    quota = quota_status(stores=caller.stores, job_registry=caller.jobs)
-    if quota.bound:
-        lines.append(SLOT_BOUND_WORDS[quota.bound].format(**quota.model_dump()))
-    notice = status.notice
-    lines.append("a slot is free" if notice is None else said_text(notice))
-    lines += [f"running: {slot.what} ({slot.user}) since {slot.started_at or 'starting'}" for slot in status.running]
-    lines += [
-        f"queued #{entry.position}: {entry.job_id}  {entry.what}  since {entry.created_at}" for entry in status.queue
-    ]
-    lines += [
-        f"refused {refusal.released_at or 'at an unknown time'}: {refusal.job_id}  {refusal.what}  {refusal.reason}"
-        for refusal in status.refused
-    ]
-    lines += [f"unswept {step}" for step in status.unswept]
-    lines += [f"unloadable {job}" for job in status.unloadable]
+    bound = quota_status(stores=caller.stores, job_registry=caller.jobs).bound_text
+    lines = [*map(said_text, status.lines), *([] if bound is None else [bound])]
     return CommandResult(data=status.model_dump(mode="json"), human="\n".join(lines))
-
-
-def install_spend(spend: InstallSpend) -> str:
-    """The host's every account, its totals first, as its admin bot says them."""
-    rows = spend.accounts
-    if not rows:
-        return "No accounts on this install."
-    torn = spend.unreadable
-    total = spend.total
-    lines = [
-        f"{len(rows)} account{'' if len(rows) == 1 else 's'}, "
-        f"{LifetimeSpend.of(total).bill} billed + {usd_text(total.rate_priced_usd)} "
-        f"{METERED_FIGURE_WORDS['rate_priced']} / {total.used_tokens:,} tokens"
-        + (f" (excludes {torn} unreadable)" if torn else "")
-    ]
-    for r in rows:
-        who = r.email or r.user_id
-        if r.unreadable:
-            lines.append(f"{who}: unreadable — {r.unreadable}")
-            continue
-        spent = r.spent.total
-        flags = []
-        if r.face.usd is None:
-            flags.append("host, unmetered")
-        if spent.bill_floor:
-            flags.append(unpriced_parts_text(spent.unpriced_parts))
-        if r.spent.user.used_tokens:
-            flags.append(f"{usd_text(r.spent.user.sent_usd)} on its own keys")
-        if r.over.usd_amount or r.over.token_amount:
-            flags.append(f"⚠ {usd_text(r.over.usd_amount)}/{r.over.token_amount:,} past its coupon")
-        lines.append(
-            f"{who}: {LifetimeSpend.of(spent).bill} billed + {usd_text(spent.rate_priced_usd)} "
-            f"{METERED_FIGURE_WORDS['rate_priced']} / {spent.used_tokens:,} tok · "
-            f"{r.campaigns} campaigns / {r.cycles} cycles" + (f" · {'; '.join(flags)}" if flags else "")
-        )
-    return "\n".join(lines)
 
 
 _ROOT_COLUMNS = (

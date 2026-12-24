@@ -651,9 +651,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   `shared/composite.py`, `render/ansi.py` and `optimizers/levi/members.py` format a composite fitness at `:.4f`
   beside `level_text(.., "score")`, which `shared/` cannot import. Root: the score unit's format sits below
   `domain/`. **Re-test:** `git grep -nE ':\.4f' -- promptpotter` holds only the head-to-head spend lines.
-- **Machine status and install spend word their jobs shapes by hand** (x21-printer, 12-03): the `machine-status`
-  and `install-spend` renderers word `application/jobs/` shapes that carry no `Said` row, so no record printer can
-  print them. Root: each jobs shape serves its `Said` rows. **Re-test:** both renderers lay out served `Said` only.
 - **The draft wire restates the draft** (x21-draft, 12-03): `DraftCampaignWire` repeats ten `DraftFile` fields.
   Root: serve the held part as one nested object; `useIngestFlow` and the `ingest/` readers move with it.
   **Re-test:** `git grep -c "draft\.\(slug\|headers\)" webapp/` 4 → 0.

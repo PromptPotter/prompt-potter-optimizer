@@ -7,7 +7,7 @@ from typing import NamedTuple, assert_never
 from pydantic import Field
 
 from promptpotter.application.account import account_of, account_or_opening
-from promptpotter.application.jobs.capacity import SlotBound, run_limit
+from promptpotter.application.jobs.capacity import SLOT_BOUND_WORDS, SlotBound, run_limit
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.settings import settings
 from promptpotter.domain.cycle_paths import CycleHop
@@ -168,6 +168,11 @@ class QuotaStatus(StrictModel):
     bound: SlotBound | None = Field(description="`machine` while `max_concurrent_cycles` passes `ceiling`, else null.")
     campaigns_today: int
     max_campaigns_per_day: int
+
+    @property
+    def bound_text(self) -> str | None:
+        """What holds its launches below its own limit; null where nothing does."""
+        return None if self.bound is None else SLOT_BOUND_WORDS[self.bound].format(**self.model_dump())
 
 
 def quota_status(*, stores: Stores, job_registry: JobRegistry) -> QuotaStatus:
