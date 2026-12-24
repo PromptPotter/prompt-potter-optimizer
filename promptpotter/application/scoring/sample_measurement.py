@@ -208,10 +208,10 @@ def emit_replayed_step_tokens(pipeline: PipelineData, figures: NodeFigures | Non
     meter_replay(cell_key, recorded_steps(pipeline, figures), what, pipeline.step_timings)
 
 
-def recorded_amount(facts: MeasuredCell, figures: NodeFigures | None) -> MeterAmount:
+def recorded_amount(facts: MeasuredCell | None, figures: NodeFigures | None) -> MeterAmount:
     """What sending *facts*' row again is expected to cost, alike whether it was bought or replayed: what it recorded,
-    or where it errored recording nothing its point's figure, unknown where the point has none."""
-    if facts.errored and not facts.pipeline.step_tokens:
+    or where it was never sent or errored recording nothing its point's figure, unknown where the point has none."""
+    if facts is None or (facts.errored and not facts.pipeline.step_tokens):
         return MeterAmount() if figures is None else MeterAmount(usd=figures.cell.usd, tokens=figures.cell.tokens)
     return NOTHING_METERED.plus(*(one.amount for one in recorded_steps(facts.pipeline, figures)))
 
