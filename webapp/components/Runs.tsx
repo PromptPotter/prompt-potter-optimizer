@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Button, Choice, Dialog, Failure, Field, Fold, Line, Lines, Reading, Said, Section, Sheet, useOpen } from "@/components/ui";
 import { ACCOUNT, bulletinsRead, commands, datasetIndexRead, hierarchyRead, machineStatusRead, originsRead } from "@/lib/api";
 import { postDraftFromDataset, postDraftFromOrigin } from "@/lib/api/ingest";
-import type { DraftCampaignWire, HierarchyResponse, StartedCampaign } from "@/lib/api/types";
+import { STOP_REASON_PLAIN_WORDS, type DraftCampaignWire, type HierarchyResponse, type StartedCampaign } from "@/lib/api/types";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { readyData, useRead } from "@/lib/hooks/useRead";
 import { go, useAddress, type SheetAt } from "@/lib/nav";
@@ -199,7 +199,7 @@ function RunLine({ c }: { c: StartedCampaign }) {
       title={c.label}
       sub={
         <>
-          {troubled ? (stop?.said ?? status.label) : status.run_phase === "terminal" ? ago(c.span.last_at) : status.label}
+          {troubled && stop?.stop_reason ? STOP_REASON_PLAIN_WORDS[stop.stop_reason] : status.run_phase === "terminal" ? ago(c.span.last_at) : status.label}
           {[dataset !== c.label && dataset, optimizer, spent, c.children.length > 1 && `${count(c.children.length - 1, "branch", "branches")}`]
             .filter(Boolean)
             .map((t) => ` · ${t}`)

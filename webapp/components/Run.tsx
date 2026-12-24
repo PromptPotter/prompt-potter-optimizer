@@ -1,6 +1,6 @@
 import { Axis, Button, Copy, Failure, Fold, Line, Lines, Plain, Reading, Said, Section, Sheet, Text, useOpen } from "@/components/ui";
 import { commands } from "@/lib/api";
-import { CAP_AXIS_INFO, PHASE_DOING_WORDS, RUN_PHASE_INFO } from "@/lib/api/types";
+import { CAP_AXIS_INFO, PHASE_DOING_WORDS, RUN_PHASE_INFO, STOP_REASON_PLAIN_WORDS } from "@/lib/api/types";
 import { capText, refusalText, stopStep } from "@/lib/refusal";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useLaunch } from "@/lib/hooks/useLaunch";
@@ -91,7 +91,12 @@ function State() {
   if (said && status.run_phase !== "terminal") return <Said {...said} />;
   if (status.tone === "warn" || status.tone === "danger")
     return (
-      <Said tone={status.tone} label={stop?.said ?? status.label} sub={stop ? stopStep(stop, admission.stop_acts) : null} detail={refused} />
+      <Said
+        tone={status.tone}
+        label={stop?.stop_reason ? STOP_REASON_PLAIN_WORDS[stop.stop_reason] : status.label}
+        sub={stop ? stopStep(stop, admission.stop_acts) : null}
+        detail={[stop?.said, refused].filter(Boolean).join("\n") || null}
+      />
     );
   return (
     <div role="status">
@@ -142,7 +147,7 @@ function Prompt() {
       {added && <p className="quiet">Underlined: what the search added. Press a sentence to see why.</p>}
       <div className="stack doc">
         {fields.map((f, i) => (
-          <div key={f.id}>
+          <div key={f.id} className={added && f.steps.every((s) => s.text === f.steps[0]?.text) ? "kept" : undefined}>
             {nodes.size > 1 && fields[i - 1]?.node !== f.node && <h4>{f.node}</h4>}
             <h4 className="quiet">{f.label}</h4>
             {f.field === "shots" ? <Plain text={f.steps.at(-1)?.text ?? ""} /> : <Text steps={f.steps} />}

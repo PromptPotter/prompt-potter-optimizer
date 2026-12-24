@@ -190,6 +190,8 @@ del{color:var(--color-text-secondary);text-decoration:line-through;text-decorati
 .lines>li>.btn{align-self:center;border-color:var(--color-border);padding:0 var(--space-12);font-size:var(--text-sm);margin-left:var(--space-12)}
 .doc h4.quiet{margin-bottom:var(--space-4);font-weight:400}
 .doc>*+*{margin-top:var(--space-24)}
+.doc>.kept+.kept{margin-top:var(--space-12)}
+.kept .prose{font-size:var(--text-md);color:var(--color-text-secondary)}
 @media (min-width:900px){.phone{display:none}}
 
 /* —— signing in —— */

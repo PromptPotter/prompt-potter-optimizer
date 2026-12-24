@@ -6990,6 +6990,41 @@ export const STOP_REASON_INFO: Record<StopReason, StopReasonInfo> = {
   "optimizer_timeout": { label: "Optimizer timeout", outcome: "failed", category: "failure", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
 };
 
+// Mirror of domain/phases.py::STOP_REASON_PLAIN_WORDS, in display order.
+export const STOP_REASON_PLAIN_WORDS: Record<StopReason, string> = {
+  "rounds_budget": "It ran every round it was allowed.",
+  "target_hit": "It reached the result you asked for.",
+  "lives_exhausted": "It stopped finding better versions.",
+  "hard_cap_reached": "It tried as many versions as it was allowed.",
+  "optimizer_exhausted": "It ran out of things to try.",
+  "nothing_kept": "It found nothing better than your prompt.",
+  "rebased_to_fork": "It goes on in another run.",
+  "paused": "Paused.",
+  "panel_hole": "Some examples got no answer, so the round does not count.",
+  "adapter_output_owed": "A step between two rounds failed. It is tried again when the run goes on.",
+  "optimizer_abort": "The optimizer gave up, and says why.",
+  "spend_budget": "It reached your money limit.",
+  "token_budget": "It reached your token limit.",
+  "host_allowance": "The free allowance is used up.",
+  "wall_clock": "It reached your time limit.",
+  "origin_gate": "Your prompt could not be measured cleanly, so nothing was tried against it.",
+  "backend_unreachable": "The service that answers your examples cannot be reached.",
+  "backend_hole": "The service that answers your examples failed.",
+  "provider_credit_exhausted": "The model's provider says the key is out of credit.",
+  "provider_throttled": "The model's provider allows no more calls for now.",
+  "key_rejected": "A key was turned down.",
+  "price_list_unreachable": "The price list did not answer, so nothing was sent.",
+  "no_rate": "This model has no known price, so your money limit cannot hold.",
+  "crashed": "It broke off on an error of its own.",
+  "input_refused": "A value in the set-up cannot be used.",
+  "optimizer_output_refused": "The optimizer wrote something that cannot be used.",
+  "backend_answer_refused": "The service answered in a form that cannot be read.",
+  "producer_vanished": "The program running it went away.",
+  "render_error": "It broke off while writing its report.",
+  "diverged": "The optimizer changed since this run began, so it cannot go on as it is.",
+  "optimizer_timeout": "The optimizer took too long.",
+};
+
 // Mirror of domain/phases.py::WALK_END_WORDS, in display order.
 export const WALK_END_WORDS: Record<WalkEnd, string> = {
   "skip": "it was skipped, its cells so far accepted",
@@ -7249,6 +7284,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [PRODUCER_STATE_INFO, ["live", "idle", "wedged", "held", "silent", "claimed", "absent"]],
   [RUN_PHASE_INFO, ["queued", "starting", "running", "scoring", "paused", "gate", "detached", "terminal"]],
   [STOP_REASON_INFO, ["rounds_budget", "target_hit", "lives_exhausted", "hard_cap_reached", "optimizer_exhausted", "nothing_kept", "rebased_to_fork", "paused", "panel_hole", "adapter_output_owed", "optimizer_abort", "spend_budget", "token_budget", "host_allowance", "wall_clock", "origin_gate", "backend_unreachable", "backend_hole", "provider_credit_exhausted", "provider_throttled", "key_rejected", "price_list_unreachable", "no_rate", "crashed", "input_refused", "optimizer_output_refused", "backend_answer_refused", "producer_vanished", "render_error", "diverged", "optimizer_timeout"]],
+  [STOP_REASON_PLAIN_WORDS, ["rounds_budget", "target_hit", "lives_exhausted", "hard_cap_reached", "optimizer_exhausted", "nothing_kept", "rebased_to_fork", "paused", "panel_hole", "adapter_output_owed", "optimizer_abort", "spend_budget", "token_budget", "host_allowance", "wall_clock", "origin_gate", "backend_unreachable", "backend_hole", "provider_credit_exhausted", "provider_throttled", "key_rejected", "price_list_unreachable", "no_rate", "crashed", "input_refused", "optimizer_output_refused", "backend_answer_refused", "producer_vanished", "render_error", "diverged", "optimizer_timeout"]],
   [WALK_END_WORDS, ["skip", "stop_rule", "budget", "client_error", "parameter_refused", "pipeline_error", "consecutive_errors", "cells_unmeasured"]],
   [MOVABLE_AGENT_LABELS, ["proposer", "optimizer"]],
   [NODE_KIND_INFO, ["io", "llm", "tool", "retriever", "cache", "measurement", "member"]],
