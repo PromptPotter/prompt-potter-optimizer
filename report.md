@@ -2,7 +2,7 @@
 
 Base `76013c8b8`, tip `arc/jl1` `ef689bff`; origin/main dated Fri Dec 18 12:00:05 2026 +0100.
 Full gate `--py --web --against <base>`: 32 checks green, every offline leg UNMOVED. L4 digests equal at base and tip.
-`update.sh` 332 -> 330 lines. `promptpotter/` +71 -24 (`package_lines` 112112 -> 112158); tests +0 -0 (16841 lines, 230 facts).
+`update.sh` 332 -> 330 lines. `promptpotter/` +70 -23 (`package_lines` 112112 -> 112158); tests +0 -0 (16841 lines, 230 facts).
 Red and green are the real scripts on a scratch box (stand-ins for the brief's seven commands), at base and at each commit.
 
 | Finding | Commit | Red at base | Green |
