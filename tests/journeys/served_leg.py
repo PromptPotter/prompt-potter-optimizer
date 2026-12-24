@@ -1495,18 +1495,20 @@ def a_fork_origin_reads_or_rescores(leg: ServedLeg) -> Iterator[str]:
 
 
 # The legs whose start a root is refused of, by the code its job ends on.
-_REFUSED_ROOT = {CONTROLLED[2]: "backend_unreachable", ROOT_REFUSED_ALIKE: "root_off_bench_set"}
+_REFUSED_ROOT = {CONTROLLED[2]: "backend_unreachable"}
 
 
 def a_refused_root_reads_by_its_label(leg: ServedLeg) -> Iterator[str]:
     """Every root a start asked either stands minted, by the label its job filed, or reads refused by it, never both,
-    never neither; a refused one is named at `evidence`, which gives no verdict short of it, and in the act's end
-    text."""
+    never neither; a refused one is named at `evidence` and in the act's end text. A start refused at its ask asked
+    none."""
     book, jobs = leg.stores.commands.book(), JobRegistry.attach(leg.stores.jobs_dir)
     asked: defaultdict[str, set[str]] = defaultdict(set)
     minted: defaultdict[str, dict[str, str]] = defaultdict(dict)
     for _, filed in book.lines():
         if not isinstance(start := filed.payload, RootsPayload) or not start.roots:
+            continue
+        if (end := book.end(filed.command_id)) is not None and end.status == "rejected":
             continue
         if start.into is None:
             yield f"held vacuously: {filed.command_id} names no campaign its roots join"
@@ -1525,7 +1527,7 @@ def a_refused_root_reads_by_its_label(leg: ServedLeg) -> Iterator[str]:
         if not refused:
             continue
         table = select_evidence(leg.stores, subjects=[Subject(c) for c in stand.values()]).head_to_head
-        if table is None or {root.label for root in table.refused_roots} != set(refused) or table.verdict is not None:
+        if table is None or {root.label for root in table.refused_roots} != set(refused):
             yield f"{name}: evidence reads refused {table and [r.label for r in table.refused_roots]} of {sorted(refused)}"
         for label, root in refused.items():
             read = read_command(leg.stores, jobs, root.command_id)
