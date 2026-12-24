@@ -192,8 +192,8 @@ class RoundWarningRecord(CycleRecord):
 def stale_file_warning(file: str, offset: int, reason: str) -> RoundWarningRecord:
     return RoundWarningRecord(
         kind="derived_file_stale",
-        message=f"{file} could not take line {offset}; it is stale until its next write",
-        detail={"file": file, "offset": offset, "reason": reason},
+        message=f"{file} could not take line {offset}, so it is stale until its next write: {reason}",
+        detail={"file": file, "offset": offset},
     )
 
 
