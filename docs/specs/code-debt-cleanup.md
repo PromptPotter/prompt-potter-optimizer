@@ -719,9 +719,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
 
 - `webapp/lib/hooks/useNestedPipelines.ts` · a throw inside `collect` leaves `reads.ts`'s placeholder layers
   "loading" → the throw reads `failed`, as a per-level failure does
-- `promptpotter/infrastructure/store/ruler_store.py` · `fold` files its delta outside the lock → the delta is computed
-  under the write, `Log.append` taking rows made under its lock; two concurrent folds on one tenant file
-  consecutive versions
 - `promptpotter/connectors/dbllmbench.py` · `git grep -c "spent=" -- promptpotter/connectors/dbllmbench.py` 8 → 0:
   `CellUnscoreableError.spent` belongs to connectors whose cell is one send (R16)
 - `promptpotter/infrastructure/dataset_hub.py` · `SourceKind.extra` is per kind → the `benchmarks` extra belongs to

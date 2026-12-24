@@ -959,9 +959,13 @@ class Log[R]:
     def append(self, *rows: R, check: Callable[[], object] = lambda: None) -> Appended:
         """Each tail this process holds on the file takes its own lines, so none re-opens it for them; the kernel tells
         its waiters of the write as its handle closes (`io.py::Listening`)."""
-        lines = tuple(map(self._encode, rows))
-        with appending(self.path, durable=any(map(self._durable, rows))) as put:
-            check()
+        return self.append_made(lambda: (check(), rows)[1], durable=any(map(self._durable, rows)))
+
+    def append_made(self, make: Callable[[], Sequence[R]], *, durable: bool = False) -> Appended:
+        """`append` of the rows *make* reads off the file under its lock, so no other writer's land between."""
+        with appending(self.path, durable=durable) as put:
+            if not (lines := tuple(map(self._encode, make()))):
+                return Appended((), range(0))
             appended = Appended(lines, put(b"\n".join(lines)))
         for held in _FED.get(self.path, ()):
             if (tail := held()) is None:
