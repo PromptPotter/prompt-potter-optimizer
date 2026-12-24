@@ -145,7 +145,6 @@ key with why it exists — the brand block included; this is the map:
 | `TUNNEL_NAME` | `$APP_NAME` | cloudflared tunnel name |
 | `PUBLIC_HOSTNAME` | `app.example.com` | public hostname to route |
 | `PUBLIC_ORIGIN` (in `.env`) | `https://$PUBLIC_HOSTNAME`, derived | the MCP door's one host and a CORS origin; `brand-env.sh` writes it |
-| `OIDC_CALLBACK_PATH` | `/api/v1/auth/callback/google` | OAuth callback path |
 
 ## What's where after install
 
