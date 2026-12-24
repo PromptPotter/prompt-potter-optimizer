@@ -225,7 +225,7 @@ def sent_call(
     account's *book* as a settle files them, priced as `priced` prices *fields*' price terms; the
     rest of *fields* bend its ledger line, which is returned for its caller to append."""
     terms = {term: fields.pop(term) for term in ("model", "provider", "rate_priced_usd") if term in fields}
-    record: dict[str, Any] = {"node": "l1_generate", "input_tokens": 1, "output_tokens": 0, "arm": None} | fields
+    record = dict[str, Any](call_id=None, node="l1_generate", input_tokens=1, output_tokens=0, arm=None) | fields
     hold_id = uuid.uuid4().hex
     call = Hold(
         hold_id=hold_id,

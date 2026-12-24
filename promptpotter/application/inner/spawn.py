@@ -362,10 +362,10 @@ async def run_inner_cycle(
     while True:
         asks += 1
         # Awaited DIRECTLY, never under `asyncio.shield`/`wait`, which orphan it to keep billing.
-        # The context binds no OUTER candidate, or inner optimizer calls bill under the outer cell's role, nor
+        # The context binds no OUTER candidate or call, or inner optimizer calls bill under the outer cell's, nor
         # the outer cell's line, which nothing inside lays on.
         inner_task = asyncio.create_task(
-            _run_inner_campaign(cell, sample.query), context=scope_context(measured=None, cell_line=None)
+            _run_inner_campaign(cell, sample.query), context=scope_context(measured=None, call_id=None, cell_line=None)
         )
         try:
             result, rounds = await inner_task
