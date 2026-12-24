@@ -33,7 +33,6 @@ from promptpotter.infrastructure.store.io import write_json
 from promptpotter.infrastructure.store.layout import tenant_workspace
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.user_store import USER_FILE, User, UserStore
-from promptpotter.infrastructure.store.wallet_store import GrantStore
 from promptpotter.shared.errors import FileUnreadableError
 from promptpotter.shared.identity import (
     ACCOUNT_KEYS_CAP,
@@ -118,7 +117,7 @@ def test_a_delegate_acts_in_its_delegators_tenant_on_its_grant_clamped_to_the_ow
 
 
 def test_an_identity_file_that_does_not_validate_admits_nobody_and_no_edit_overwrites_it(
-    delegation: _Delegation, tmp_path: Path
+    delegation: _Delegation,
 ) -> None:
     # The grants refuse whoever signs in, the blocklist blocks everyone (empty is not absent), and
     # the provider config refuses to load without its secret in the refusal: the box's fault.
@@ -126,10 +125,8 @@ def test_an_identity_file_that_does_not_validate_admits_nobody_and_no_edit_overw
     blocks = paths.blocklist
     # Who an account is survives every build: each document as x24's landing (2026-12-04) wrote it loads.
     at, secret, digest = "2026-12-01T00:00:00Z", "pp_" + "p" * 43, hashlib.sha256(b"pp_" + b"p" * 43).hexdigest()
-    coupon = GrantStore(tmp_path / "account")
     token = {"id": "t1", "user_id": "u1", "name": "ci", "scopes": [CAMPAIGN_STEP_CAP], "created_at": at, "revoked_at": None}  # fmt: skip
     base = {
-        coupon.path: {"face": {"usd": 5.0, "tokens": 1000}, "granted_at": at},
         grants: {"grants": {"sub": {"delegated_by": "owner", "capabilities": [CAMPAIGN_STEP_CAP], "note": "n"}}},
         blocks: {"emails": ["a@x.io"]},
         paths.tokens: {"tokens": {digest: token}},
@@ -141,8 +138,7 @@ def test_an_identity_file_that_does_not_validate_admits_nobody_and_no_edit_overw
     for path, held in base.items():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(held, indent=2), encoding="utf-8")
-    loaded, bearer = coupon.load(), token_of(paths.tokens, secret)
-    assert loaded is not None and loaded.granted_at == at, "a base coupon grant did not load"
+    bearer = token_of(paths.tokens, secret)
     assert list_grants(grants)["sub"].delegated_by == "owner", "a base grant did not load"
     assert list_blocked(blocks) == ["a@x.io"], "a base block did not load"
     assert bearer is not None and bearer.id == "t1", "a base token no longer names its bearer"

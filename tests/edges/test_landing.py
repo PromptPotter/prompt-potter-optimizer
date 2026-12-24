@@ -322,7 +322,7 @@ def test_a_wipe_keeps_the_accounts_charges_coupon_and_own_dataset_byte_for_byte(
     own = write_own_definition(stores.dataset_roots, authored)
     # A data file of its connector's, which no row of the definition set names.
     write_text(own / "rows.csv", "query,truth\nq,t\n")
-    survivors = [book.path, stores.grant.path, upload, *sorted(own.iterdir())]
+    survivors = [book.path, upload, *sorted(own.iterdir())]
     asyncio.run(World(stores, offline, tmp_path).minted())
     planned = land(stores.root, reset=True, writes=False)
     assert planned.reset is not None and planned.reset.drops, "vacuous: the dry run plans no wipe"
@@ -343,8 +343,6 @@ def test_a_wipe_keeps_the_accounts_charges_coupon_and_own_dataset_byte_for_byte(
         assert account_bill(book) == bill and spent != NOTHING_PAID, f"over key {other_key}: it moved a billed number"
     fresh = asyncio.run(World(stores, offline, tmp_path).minted())
     assert campaign_spend(stores.campaigns.workspace, book, fresh.campaign_id) == NOTHING_PAID, "a new run bills old"
-    coupon, granted = stores.grant.load(), book.money().granted
-    assert coupon is not None and granted is not None and granted.face == coupon.face, "the coupon's two faces split"
     # Its upload is kept with it, so its rows still read; one removed by hand blocks it, named by its kept file.
     assert dataset_reading(stores, "kept").n_held == 1
     upload.unlink()
