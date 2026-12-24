@@ -6,6 +6,7 @@ failed, is switched off or has not answered yet is unknown, never current. One G
 but the version in its path; nothing is written."""
 
 import json
+import threading
 import time
 import urllib.request
 from typing import Any, Literal
@@ -76,20 +77,31 @@ def _checked() -> ReleaseNotice:
 
 
 _held: tuple[float, ReleaseNotice] | None = None
+_checking = threading.Lock()
+
+
+def _due() -> bool:
+    return _held is None or time.monotonic() - _held[0] > _RECHECK_S
 
 
 def refresh_release() -> list[str]:
-    """Check again where this process's last answer is a day old or absent: the server's periodic step
-    (`maintenance/periodic.py::periodic_sweep`), at its start and each tick. A failed check is its notice's own
-    unknown, never a step fault."""
+    """Check again where this process's last answer is a day old or absent, one check at a time: the server's periodic
+    step (`maintenance/periodic.py::periodic_sweep`), at its start and each tick, and a read no such step runs beside
+    (`held_release`). A failed check is its notice's own unknown, never a step fault."""
     global _held
-    if _held is None or time.monotonic() - _held[0] > _RECHECK_S:
-        _held = (time.monotonic(), _checked())
+    with _checking:
+        if _due():
+            _held = (time.monotonic(), _checked())
     return []
 
 
 def held_release() -> ReleaseNotice:
-    """The last answer, read without waiting on PyPI (`/me`); unknown until the first arrives."""
+    """The last answer, read without waiting on PyPI (`/me`), a check started behind it where one is due: a door that
+    runs no periodic step (the stdio MCP server) reads its answer on a later ask, unknown until then."""
+    if not settings.RELEASE_CHECK:
+        refresh_release()  # asks nobody, so it is answered here
+    elif _due() and not _checking.locked():
+        threading.Thread(target=refresh_release, name="release check", daemon=True).start()
     return _held[1] if _held is not None else _notice("unknown", "No answer from PyPI yet")
 
 
