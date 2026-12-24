@@ -3,6 +3,7 @@
 import asyncio
 import concurrent.futures
 import contextlib
+import logging
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -30,10 +31,12 @@ from promptpotter.application.maintenance.landing import entry_root
 from promptpotter.connectors.dspy_module import PROGRAM_NODE, SCORE_KEY, DspyProgram, dataset_pipeline
 from promptpotter.domain.draft_edit import CampaignLayer, OptimizationLayer
 from promptpotter.domain.export import PromptExport
-from promptpotter.domain.phases import StopOutcome, stop_reason_outcome
+from promptpotter.domain.phases import STOP_REASON_INFO, StopOutcome
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import Budget
+
+logger = logging.getLogger(__name__)
 
 
 def compile_loop(**knobs: Any) -> OptimizationLayer:
@@ -121,7 +124,10 @@ class PromptPotterOpt(Teleprompter):  # type: ignore[misc]  # dspy is follow_imp
         )
         session, result = await run_campaign(definition, program=program, budget=Budget(), mode=RunMode())
 
-        if stop_reason_outcome(result.end.reason) is not StopOutcome.SUCCESS:
+        stop = STOP_REASON_INFO[result.end.reason]
+        if stop.outcome is not StopOutcome.SUCCESS:
+            said = ": ".join(filter(None, (stop.label, result.end.detail)))
+            logger.warning("The compile of %s ended early, your program unchanged: %s", self.dataset_name, said)
             return student
         self.export = session.store.campaigns.read_export(session.hop)
         if self.export is None or PROGRAM_NODE not in self.export.prompts:

@@ -5,7 +5,7 @@ import contextlib
 from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from promptpotter.connectors.protocol import Connector, cell_envelope_of
 from promptpotter.domain.bank import Sample
@@ -21,7 +21,15 @@ from promptpotter.infrastructure.llm.openai_compat import ReportedUsage
 from promptpotter.infrastructure.llm.registry import openai_compat_spec
 from promptpotter.infrastructure.llm.send_failure import NOT_THE_PROMPT, FailedSendError, failed_send
 from promptpotter.infrastructure.llm.send_pacing import drawn_budget
-from promptpotter.infrastructure.llm.spend_book import Admission, Billed, CallLabel, ReportedSpend, admitted, answered
+from promptpotter.infrastructure.llm.spend_book import (
+    Admission,
+    Billed,
+    CallLabel,
+    HeldOut,
+    ReportedSpend,
+    admitted,
+    answered,
+)
 from promptpotter.infrastructure.llm.wallet import account_stores, sending_key
 from promptpotter.shared.errors import (
     CellHaltedError,
@@ -104,6 +112,9 @@ class _ProgramCalls:
         self.used = TokenAccount()
         # Raised again on every later call: the program may catch a failure or answer around it.
         self.ended: Exception | None = None
+        # Its last send, where the arm's own prompt or params failed it; and whether any was answered.
+        self.refused: FailedSendError | None = None
+        self.replied = False
 
     def __deepcopy__(self, _memo: object) -> _ProgramCalls:
         # DSPy deep-copies an LM to vary a call; the copy's sends are still this cell's.
@@ -150,8 +161,8 @@ class _ProgramCalls:
             admission = hold.enter_context(
                 admitted(_SEND, bound, model=model, provider=provider, paid_by=self.key.paid_by)
             )
-        except SendRefusedError as refused:
-            raise self.end(refused) from None
+        except (SendRefusedError, HeldOut) as unsent:
+            raise self.end(unsent) from None
         return hold, admission
 
     async def _settle(
@@ -170,6 +181,7 @@ class _ProgramCalls:
         with hold:
             if failure is None:
                 admission.close(answered(bill))
+                self.refused, self.replied = None, True
                 return
             outcome = failed_send(failure)
             if bill is not None:
@@ -184,7 +196,28 @@ class _ProgramCalls:
             raise self.end(
                 cell_failure(f"{self.what}: {outcome.detail[:300]}", outcome.failure, spent=self.step_tokens())
             ) from failure
-        raise FailedSendError(outcome) from failure
+        self.refused = FailedSendError(outcome)
+        raise self.refused from failure
+
+    def program_raised(self, exc: Exception) -> NoReturn:
+        """The arm's miss where a reply came and the program could not use it; what failed a send, or the program's
+        own tool, is no reply's fault, and a raise before any reply is nobody's yet."""
+        from dspy import AdapterParseError
+
+        if (failed := self.ended or self.refused) is not None:
+            raise failed
+        said, spent = f"{self.what}: its program raised {type(exc).__name__}: {exc}", self.step_tokens()
+        world = isinstance(exc, TimeoutError) or failed_send(exc).failure in NOT_THE_PROMPT
+        if isinstance(exc, AdapterParseError) or (self.replied and not world):
+            raise cell_failure(said, ErrorCategory.REPLY_UNPARSED, spent=spent) from exc
+        raise CellUnscoreableError(said, spent=spent) from exc
+
+    def metric_raised(self, exc: Exception) -> NoReturn:
+        """Never the arm's, a judge the metric asks included: the program had answered."""
+        if self.ended is not None:
+            raise self.ended
+        said = f"{self.what}: its metric raised {type(exc).__name__}: {exc}"
+        raise CellUnscoreableError(said, spent=self.step_tokens()) from exc
 
     def _on_loop(self, step: Coroutine[Any, Any, Any]) -> Any:
         return asyncio.run_coroutine_threadsafe(step, self.loop).result()
@@ -320,15 +353,15 @@ async def _in_process_run(
     default = dspy.settings.lm
     try:
         with dspy.context(lm=None if default is None else _metered(default, sends, lm_kwargs)):
-            prediction = await _acall(student, example)
-            # Off the loop, and metered: an LLM-judge metric's sends are the cell's.
-            score = float(await dspy.asyncify(program.metric)(example, prediction))
-    except Exception as exc:
-        if sends.ended is not None and sends.ended is not exc:
-            raise sends.ended from exc
-        if isinstance(exc, dspy.AdapterParseError):
-            raise cell_failure(f"{sends.what}: {exc}", ErrorCategory.REPLY_UNPARSED, spent=sends.step_tokens()) from exc
-        raise
+            try:
+                prediction = await _acall(student, example)
+            except Exception as exc:  # noqa: BLE001 -- raised again as whose fault it is
+                sends.program_raised(exc)
+            try:
+                # Off the loop, and metered: an LLM-judge metric's sends are the cell's.
+                score = float(await dspy.asyncify(program.metric)(example, prediction))
+            except Exception as exc:  # noqa: BLE001 -- raised again as the metric's
+                sends.metric_raised(exc)
     finally:
         # The student's worker thread outlives a cancelled cell: nothing it calls from here is sent.
         ended = sends.ended
