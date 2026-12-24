@@ -499,6 +499,8 @@ class CycleState:
         self._benched: dict[int, BenchReading] = {}
         # Each cut from which the chain grades under other evaluator parts, those it lays there.
         self._regraded: dict[int, dict[str, str]] = {}
+        # The evaluator each of the chain's rounds closed under, by its id.
+        self._graded_under: dict[int, str] = {}
         # The round last entered (a fork's cut, a re-entry's round), the one cursor every part reads.
         self.live: int | None = None
         # Each round's labels the chain's rewound entries displaced (a fork's cut, a `--from` re-entry): a round run
@@ -670,6 +672,8 @@ class CycleState:
         match record:
             case RoundEnteredRecord():
                 self._enter(rnd, rewound=record.rewound, at=record.timestamp)
+                if record.rewound:
+                    self._regrade(rnd, {})
             case LevelSeriesRecord():
                 held.series[rnd] = record.series
             case DecisionRecord():
@@ -680,6 +684,11 @@ class CycleState:
                 held.reads.pop(rnd, None)
                 if self._ran_under is not None:
                     held.treatments.setdefault(rnd, self._ran_under)
+                if self.filed_basis is not None and not self.told.restated:
+                    self._graded_under[rnd] = self.filed_basis.evaluator.id
+                    # A fork that restates the evaluator the round before it closed under parts nothing.
+                    if self._graded_under.get(rnd - 1) == self._graded_under[rnd]:
+                        self._regraded.pop(rnd, None)
             case RoundProposedRecord():
                 (held.submitted if record.submitted else held.proposals)[rnd] = record
             case ArmRecord():
@@ -734,8 +743,8 @@ class CycleState:
         self._reread = 0
 
     def _regrade(self, cut: int, own: Mapping[str, str]) -> None:
-        """A fork grades under its parent's parts with its *own* over them: from its cut, each the rounds it keeps
-        did not close under."""
+        """A fork grades under its parent's parts with its *own* over them: from its cut, or the round below it a rewind
+        enters, each the rounds it keeps did not close under."""
         kept = _before(self._regraded, cut)
         under = {name: text for _, laid in sorted(kept.items()) for name, text in laid.items()}
         past = {name: text for _, laid in sorted(self._regraded.items()) for name, text in laid.items()}
