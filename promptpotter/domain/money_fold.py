@@ -5,7 +5,6 @@ from collections.abc import Callable, Collection, Iterable
 from datetime import datetime
 from fractions import Fraction
 from functools import reduce
-from pathlib import PurePosixPath
 from typing import ClassVar, NamedTuple, assert_never, get_args
 
 from promptpotter.domain.cycle_line import NamedSpan, RecordClasses
@@ -208,7 +207,7 @@ class Money(NamedTuple):
             return ledger
         total = NOTHING_FILED
         for ledger_of, filed in self.filed.items():
-            if PurePosixPath(ledger_of).is_relative_to(under):
+            if ledger_of.startswith(f"{under}/"):
                 total = total.plus(filed)
         return total
 
