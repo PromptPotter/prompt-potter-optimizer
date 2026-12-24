@@ -387,7 +387,9 @@ async def cmd_new(args: argparse.Namespace, dispatcher: CommandDispatcher) -> Co
         started = await _checkin(args, dispatcher)
     if isinstance(started, CommandResult):
         return started
-    return await (_watch if len(started.launches) == 1 else _watch_all)(dispatcher, started)
+    if len(started.launches) == 1:
+        return await _watch(dispatcher, started)
+    return await _watch_all(args, dispatcher, started)
 
 
 async def _started(
@@ -399,7 +401,7 @@ async def _started(
     return await _launch(args, dispatcher, payload, here=len(payload.roots) < 2)
 
 
-async def _watch_all(dispatcher: CommandDispatcher, answer: LaunchAnswer) -> CommandResult:
+async def _watch_all(args: argparse.Namespace, dispatcher: CommandDispatcher, answer: LaunchAnswer) -> CommandResult:
     """Each root runs in its own process, as a server launch does; this waits on every root's END line, woken by its
     write. A root refused before it minted fails the act, named by its label."""
     stores, jobs = dispatcher.stores, dispatcher.job_registry
@@ -428,10 +430,14 @@ async def _watch_all(dispatcher: CommandDispatcher, answer: LaunchAnswer) -> Com
         if standing.refusal is not None and not standing.started
     ]
     said = answers.command(params, read, Caller(stores, jobs))
-    subjects = " ".join(f"--subject {hop.campaign_id}" for hop in hops)
+    left = [] if hops else ["\n".join(interrupted_lines(args))]
+    # The one campaign they stand in, whole: the roots it held before this start too.
+    if hops and (stands := stores.campaigns.standing(stores.campaigns.campaign(hops[0].campaign_id))) is not None:
+        roots = stores.campaigns.roots(stands.campaign).values()
+        left = [" ".join(["Read it: python -m promptpotter evidence", *(f"--subject {r.campaign_id}" for r in roots)])]
     return CommandResult(
         data=to_jsonable_python(LaunchAnswer(command_id=answer.command_id, launches=list(map(LaunchedJob.of, ended)))),
-        human=f"{said.human}\n\nRead it: python -m promptpotter evidence {subjects}",
+        human="\n\n".join([said.human or "", *left]),
         exit_code=worst_exit(
             [
                 *(None if s is None or s.stop_reason is None else stop_reason_outcome(s.stop_reason) for s in stops),
