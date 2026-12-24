@@ -226,8 +226,10 @@ plus the backend when `BACKEND_DIR` is set. Re-runnable. Worth knowing:
     the script goes on: the copy below is what still holds them.
   - **`--reset` also drops** every account's campaigns, cycles, drafts and command log, and the box log
     (`jobs/box.jsonl`: every job, the queue and today's launch counts, so each account's daily quota starts
-    again), and **moves** each file no row names (`site_records/` among them: hand it to the website's own
-    service, `promptpotter-web`, `records/`) into `$DATA_DIR.unnamed/<time>/`, never deleting one.
+    again), and **moves** each file no row names, never deleting one: an account's into its own
+    `projects/<account>/.unnamed/<time>/`, any other (`site_records/` among them: hand it to the website's own
+    service, `promptpotter-web`, `records/`) into `$DATA_DIR.unnamed/<time>/`. One inside a campaign's folder
+    is that campaign's, and goes with its run.
   - **It keeps**, byte for byte, each account's user, terms, API keys, coupon, bills, uploads and own
     datasets, and the box's tokens, grants, blocklist and bulletins. A dataset the release cannot read is named,
     and starts nothing until it is edited; any other of these that does not load refuses, `--reset` or not. The

@@ -190,6 +190,8 @@ INSTALL_KINDS: tuple[Kind, ...] = (
 
 
 _DATASETS = "datasets"
+# Under an account; what belongs to none stands beside the data root, under its name and this (`landing.py::_aside`).
+SET_ASIDE_DIR = ".unnamed"
 _WS = Scope.WORKSPACE
 # The account's charge book, a survivor (a billed number is never erased unasked), its coupon's fate (a `Granted` line
 # is the face `grant.json` keeps).
@@ -218,6 +220,7 @@ ACCOUNT_KINDS: tuple[Kind, ...] = (
         ("consent trail", CONSENT_FILE, _SURVIVOR, TypeAdapter(ConsentLine)),
         ("grant", GRANT_FILE, _SURVIVOR, TypeAdapter(CouponGrant)),
         ("api keys", API_KEYS_FILE, _SURVIVOR, TypeAdapter(SealedKeys)),
+        ("set aside", f"{SET_ASIDE_DIR}/**", _SURVIVOR, Opaque("what no row named as a reset landed")),
     ),
     CHARGES,
     *rows(
