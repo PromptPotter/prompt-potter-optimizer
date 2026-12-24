@@ -916,6 +916,8 @@ class FakeBackend:
         # none.
         self.varied_answers = False
         self.varied_traces = False
+        # Whether the solver files its reasoning apart; off, its reply opens with it and no trace is filed.
+        self.reasons_apart = True
 
     def _said(self, label: str, node: str, sent: dict[str, Any]) -> str:
         """A label as TermNorm hands it back: a call asked in one JSON slot gets the slot's value bare,
@@ -1058,19 +1060,22 @@ class FakeBackend:
             if self.searches
             else {}
         )
+        said, trace = self._said(label, terminal, node_cfg), f"offline trace for k={k}"
+        if not self.reasons_apart:
+            said, trace = f"{trace}\n{said}", ""
         return {
             "status": "success",
             "message": "ok",
             "data": {
-                "final_ranking": [{"candidate": self._said(label, terminal, node_cfg), "relevance_score": 1.0}],
-                "reasoning_trace": f"offline trace for k={k}",
+                "final_ranking": [{"candidate": said, "relevance_score": 1.0}],
+                "reasoning_trace": trace,
                 **web,
                 "diagnostics": {"step_statuses": {terminal: "success"}, "warnings": []},
                 "step_timings": {terminal: CELL_SECONDS},
                 "step_tokens": {terminal: step},
                 "total_time": 1.0,
                 "terminal_node": terminal,
-                **self.read_apart(query, self._said(label, terminal, node_cfg), k),
+                **self.read_apart(query, said, k),
             },
         }
 
