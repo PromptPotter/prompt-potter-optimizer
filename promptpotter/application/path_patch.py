@@ -2,6 +2,7 @@
 model's. The CLI's ``--set`` and ``--root`` lay their pairs through it, and a root is spelled back in it
 (`root_spec`)."""
 
+import contextlib
 import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
@@ -75,25 +76,25 @@ def set_pairs(sets: Sequence[str]) -> list[tuple[str, str]]:
     return pairs
 
 
-# A comma opens a knob only where `name=` follows it, outside any quote or bracket: a value may hold one.
-_KNOB_NAME = re.compile(r"[\w.]+=")
+# A comma opens a knob only where `name=` follows it.
+_NEXT_KNOB = re.compile(r",(?=[\w.]+=)")
 
 
 def _knob_split(spec: str) -> list[str]:
-    parts, start, depth, quote = [], 0, 0, ""
-    for i, ch in enumerate(spec):
-        if quote:
-            quote = "" if ch == quote and spec[i - 1] != "\\" else quote
-        elif ch in "\"'":
-            quote = ch
-        elif ch in "[{(":
-            depth += 1
-        elif ch in "]})":
-            depth -= 1
-        elif ch == "," and depth == 0 and _KNOB_NAME.match(spec, i + 1):
-            parts.append(spec[start:i])
-            start = i + 1
-    return [*parts, spec[start:]]
+    """A value that is one JSON list, object or string up to the next knob is read whole, commas included; any other
+    is plain text to the next knob, its quotes and brackets no grammar's."""
+    parts: list[str] = []
+    start = 0
+    while True:
+        at = spec.find("=", start) + 1
+        if spec.startswith(("[", "{", '"'), at):
+            with contextlib.suppress(ValueError):
+                _, end = json.JSONDecoder().raw_decode(spec, at)
+                at = end if end == len(spec) or _NEXT_KNOB.match(spec, end) else at
+        if (knob := _NEXT_KNOB.search(spec, at)) is None:
+            return [*parts, spec[start:]]
+        parts.append(spec[start : knob.start()])
+        start = knob.end()
 
 
 def root_request(raw: str) -> dict[str, Any]:
