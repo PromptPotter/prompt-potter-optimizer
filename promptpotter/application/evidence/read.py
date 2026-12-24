@@ -8,7 +8,7 @@ from typing import NamedTuple
 from pydantic import Field
 
 from promptpotter.application.bench.difficulty import JudgingRuler, restamped
-from promptpotter.application.command_reading import RefusedRoot, campaign_read, unminted_roots
+from promptpotter.application.command_reading import RefusedRoot, roots_read, unminted_roots
 from promptpotter.application.evidence.comparison import (
     ArmReplicate,
     Comparability,
@@ -569,12 +569,12 @@ def located(stores: Stores, subjects: Iterable[Subject]) -> Locations:
 
 def _beside(at: _Located) -> FoldedLogs:
     """Its campaign's, and those of every root it stands beside, as the campaign's one reading holds them
-    (`command_reading.py::campaign_read`): what holds each standing one, and each unminted one's place, off the box log; and
+    (`command_reading.py::roots_read`): what holds each standing one, and each unminted one's place, off the box log; and
     the unminted ones of the campaign its answer starts them again in."""
     own = {at.campaign.campaign_id}
     if (line := at.stores.campaigns.standing(at.campaign)) is None:
         return spend_logs(at.stores, own)
-    standing = campaign_read(at.stores, line.campaign_name).standing.values()
+    standing = roots_read(at.stores, line.campaign_name).standing.values()
     unminted = unminted_roots(at.stores, [line.campaign_name, unseen_campaign(line.campaign_name)])
     places = ((seat, root.command_id if isinstance(root, RefusedRoot) else root) for seat, root in unminted.items())
     return FoldedLogs.of(

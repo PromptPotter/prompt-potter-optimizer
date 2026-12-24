@@ -1,14 +1,14 @@
 import asyncio
 import re
 import shlex
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from enum import StrEnum
 from typing import Any, Literal, NamedTuple
 
 from pydantic import Field, JsonValue
 
 from promptpotter.application.bench.line import bench_line, line_launches, line_passes, live_cycle_run, read_bench
-from promptpotter.application.command_reading import CampaignRoots, RefusedRoot, StandingRoot, campaign_read
+from promptpotter.application.command_reading import CampaignRoots, RefusedRoot, StandingRoot, roots_read
 from promptpotter.application.commands.launching import start_preview
 from promptpotter.application.datasets.authored import ConfigLayers
 from promptpotter.application.datasets.startability import offered_dataset
@@ -66,7 +66,7 @@ from promptpotter.domain.cycle_state import ARM_ACTS, LINE_SPEND, ORIGIN_PAIRING
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.layer_fold import UNBOUNDED
 from promptpotter.domain.paired_reading import LIFT_SIDE_INFO, Measurand, MeasuredLift, PairedReading, ReadPair
-from promptpotter.domain.phases import RUN_PHASE_INFO, run_phase_label
+from promptpotter.domain.phases import RUN_PHASE_INFO, RunPhase, run_phase_label
 from promptpotter.domain.pipeline_params import CellIdentity
 from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.records.partition import PartitionRecord
@@ -528,17 +528,26 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead |
 
     reference = max(graded, key=agreeing, default=None) if record is None else None
     guard = _guard(graded, record, origins)
-    ungraded = [g for g in read if not isinstance(g.row.bench, ReadBench)]
+    stores = entries[0].stores
+    roots = CampaignRoots({}, {}, []) if record is None else roots_read(stores, record.name)
+    # A root running beside those asked for is read too: it is waited for while no bench grades it.
+    asked = replaced | {g.row.campaign_id for g in read}
+    running = [one.root for one in roots.standing.values() if one.in_flight and one.root.campaign_id not in asked]
+    counted, _ = _measured(
+        [
+            *(g for g in read if g.row.campaign_id not in replaced),
+            *(_read(_root_entry(stores, root), evaluator, record) for root in running),
+        ]
+    )
     pending = [
         _called(g)
-        for g in ungraded
-        if g.row.campaign_id not in replaced
+        for g in counted
+        if not isinstance(g.row.bench, ReadBench)
         and record is not None
         and record.fences(g.member)
         and not g.member.left_comparison
     ]
-    roots = CampaignRoots({}, {}, []) if record is None else campaign_read(entries[0].stores, record.name)
-    refused, waited = roots.refused, list(dict.fromkeys([*pending, *roots.in_flight]))
+    refused, waited = roots.refused, list(dict.fromkeys([*pending, *_awaited(roots, counted)]))
     alike, absent = guard.state is not GuardState.DIFFERS, None
     if len(graded) < 2:
         absent = f"No verdict: a head-to-head needs two campaigns with a graded bench set. {len(graded)} here."
@@ -576,7 +585,21 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead |
             label="Bench head-to-head" + ("" if guard.campaign_name is None else f" {guard.campaign_name}"),
             sub=(absent or guard.sentence) + beside,
         ),
-        notes=_notes(verdict, guard, read, graded, doubled, len(ungraded) - len(pending)),
+        notes=_notes(
+            verdict,
+            guard,
+            read,
+            graded,
+            doubled,
+            sum(not isinstance(g.row.bench, ReadBench) and _called(g) not in waited for g in read),
+        ),
+    )
+
+
+def _root_entry(stores: Stores, root: Campaign) -> HeadToHeadEntry:
+    index = stores.campaigns.load(root.root_hop, moment=None)
+    return HeadToHeadEntry(
+        Subject(root.campaign_id).key, index is not None and index.human_intervened, stores, root.campaign_id
     )
 
 
@@ -584,16 +607,26 @@ def _called(entry: _Entry) -> str:
     return entry.row.root_name or entry.row.campaign_id
 
 
-def _measured(graded: Sequence[_Entry]) -> tuple[list[_Entry], list[tuple[_Entry, _Entry]]]:
-    """*graded*, oldest first, less each campaign alike an older one in origin, treatment, declared run seed and draw,
-    which is that one's measurement again; and each of those beside the older."""
+def _awaited(roots: CampaignRoots, counted: Sequence[_Entry]) -> dict[str, RunPhase]:
+    """How each root a verdict over *counted* waits for runs: one no bench grades yet, or one still opening."""
+    ungraded = {g.row.campaign_id for g in counted if not isinstance(g.row.bench, ReadBench)}
+    running = {
+        n: r.state.run_phase for n, r in roots.standing.items() if r.in_flight and r.root.campaign_id in ungraded
+    }
+    return running | roots.opening
+
+
+def _measured(read: Sequence[_Entry]) -> tuple[list[_Entry], list[tuple[_Entry, _Entry]]]:
+    """*read*, oldest first, less each campaign alike another in origin, treatment, declared run seed and draw, which
+    is that one's measurement again; and each of those beside the one counted, the oldest graded, else the oldest."""
     first: dict[object, _Entry] = {}
     doubled = []
-    for g in graded:
+    for g in sorted(read, key=lambda g: not isinstance(g.row.bench, ReadBench)):
         older = first.setdefault((g.member.side, g.member.run_seed, g.member.draw), g)
         if older is not g:
             doubled.append((g, older))
-    return list(first.values()), doubled
+    again = {g.row.campaign_id for g, _ in doubled}
+    return [g for g in read if g.row.campaign_id not in again], doubled
 
 
 # Each pair of graded arms on one bench set, by campaign, and how their origins read against each other.
@@ -954,30 +987,31 @@ def _asked_again(stores: Stores, root: RefusedRoot) -> _Ask:
 
 
 def _campaign_fold(stores: Stores, campaign_name: str) -> tuple[AnswerState, list[str | _Ask]]:
-    roots = campaign_read(stores, campaign_name)
-    state, lines = _standing_fold(stores, campaign_name, roots)
-    return state, [*lines, *(_asked_again(stores, root) for root in roots.refused)]
+    roots = roots_read(stores, campaign_name)
+    placed = stands_in(stores, campaign_name).values()
+    unended = {n: one for n, one in roots.standing.items() if one.unended and one.root.campaign_id not in placed}
+    state, lines = _standing_fold(stores, campaign_name, roots, unended.keys())
+    resumes = (_resumed(stores, name, one) for name, one in unended.items())
+    return state, [*lines, *resumes, *(_asked_again(stores, root) for root in roots.refused)]
 
 
-def _standing_fold(stores: Stores, campaign_name: str, roots: CampaignRoots) -> tuple[AnswerState, list[str | _Ask]]:
-    """The first state that holds of *campaign_name*'s roots, less each another reads in place of. A draw filed twice
-    is one, read off whichever is graded."""
-    if roots.opening:
-        return "running", [_waits(roots)]
+def _standing_fold(
+    stores: Stores, campaign_name: str, roots: CampaignRoots, unended: Collection[str]
+) -> tuple[AnswerState, list[str | _Ask]]:
+    """The first state that holds of *campaign_name*'s roots, less each another reads in place of, *unended* the names
+    of those whose search stands short of its end. A draw filed twice is one, read off whichever is graded."""
     standing = {name: one.root for name, one in roots.standing.items()}
     record = _read_against([(stores, root) for root in standing.values()])
-    read = []
-    for filed in standing.values():
-        index = stores.campaigns.load(filed.root_hop, moment=None)
-        entry = HeadToHeadEntry(
-            Subject(filed.campaign_id).key, index is not None and index.human_intervened, stores, filed.campaign_id
-        )
-        read.append(_read(entry, resolved(stores, filed.root_cycle).evaluator, record))
+    read = [
+        _read(_root_entry(stores, root), resolved(stores, root.root_cycle).evaluator, record)
+        for root in standing.values()
+    ]
     replaced = {source for g in read for source in g.sources}
     reading = [g for g in read if g.row.campaign_id not in replaced]
-    graded_first = sorted(reading, key=lambda g: not isinstance(g.row.bench, ReadBench))
-    kept, doubled = _measured(graded_first)
-    measured = [g for g in reading if any(g is one for one in kept)]
+    measured, doubled = _measured(reading)
+    awaited = _awaited(roots, measured)
+    if roots.opening:
+        return "running", [_waits(awaited)]
     notes: list[str | _Ask] = [
         f"Note: {_called(again)} is the same draw as {_called(older)}; it is counted once." for again, older in doubled
     ]
@@ -1002,12 +1036,12 @@ def _standing_fold(stores: Stores, campaign_name: str, roots: CampaignRoots) -> 
             f"{campaign_name}: {len(measured)} draws of one search. Add a root that differs to compare.",
             *notes,
         ]
-    unended = [g for g in measured if roots.standing[_called(g)].unended]
-    resumes = [_resumed(stores, _called(g), roots.standing[_called(g)]) for g in unended]
-    if any(roots.standing[_called(g)].in_flight for g in measured):
-        return "running", [_waits(roots), *resumes]
-    if any(not isinstance(g.row.bench, ReadBench) for g in unended):
-        return "unended", [*resumes, *notes]
+    if awaited:
+        return "running", [_waits(awaited)]
+    searching = [g for g in measured if _called(g) in unended]
+    short = "Not comparable yet: a search has not ended."
+    if any(not isinstance(g.row.bench, ReadBench) for g in searching):
+        return "unended", [short, *notes]
     for a, b in pairs:
         if a.target_models and b.target_models and a.target_models != b.target_models:
             x, y = (", ".join(sorted(g.target_models)) for g in (a, b))
@@ -1018,8 +1052,8 @@ def _standing_fold(stores: Stores, campaign_name: str, roots: CampaignRoots) -> 
     for a, b in pairs:
         if (fact := _unrowed(a, b, _guard([a, b], record, origins))) is not None:
             # Only a search that ended can lack held-out rows.
-            if unended:
-                return "unended", [*resumes, *notes]
+            if searching:
+                return "unended", [short, *notes]
             return "needs_rows", [*_rows_asks(stores, campaign_name, fact, measured, read, standing), *notes]
     if ungraded := [g for g in measured if not isinstance(g.row.bench, ReadBench)]:
         ask = _Ask(
@@ -1033,8 +1067,8 @@ def _standing_fold(stores: Stores, campaign_name: str, roots: CampaignRoots) -> 
     return "verdict", [*(_contrast_line(campaign_name, c, named, record) for c in contrasts), *notes]
 
 
-def _waits(roots: CampaignRoots) -> str:
-    held = _listed([f"{name} is {RUN_PHASE_INFO[phase].label.lower()}" for name, phase in roots.in_flight.items()])
+def _waits(awaited: Mapping[str, RunPhase]) -> str:
+    held = _listed([f"{name} is {RUN_PHASE_INFO[phase].label.lower()}" for name, phase in awaited.items()])
     return f"Not comparable yet: {held}. This reads again as each ends."
 
 
@@ -1044,7 +1078,7 @@ def _resumed(stores: Stores, name: str, one: StandingRoot) -> _Ask:
     offered = admitted(stores, stores.campaigns.campaign_cycle(one.live), one.state)
     stop = None if one.state.stop is None else one.state.stop.stop_reason
     return _Ask(
-        f"Not comparable yet: {name}'s search has not ended ({run_phase_label(one.state.run_phase, stop).lower()}).",
+        f"{name}'s search has not ended ({run_phase_label(one.state.run_phase, stop).lower()}).",
         StartRunPayload.model_validate({"address": one.live.address, **offered.payload}),
     )
 
@@ -1118,7 +1152,7 @@ def _rows_asks(
     )
     two = len(measured) == 2
     unseen = f"For rows {'neither' if two else 'no'} search saw, {'both' if two else 'all'}"
-    begun = campaign_read(stores, into := unseen_campaign(campaign_name))
+    begun = roots_read(stores, into := unseen_campaign(campaign_name))
     second: str | _Ask
     if begun.standing:
         second = f"{unseen} started again. Read them: {evidence_command(r.root.campaign_id for r in begun.standing.values())}"
