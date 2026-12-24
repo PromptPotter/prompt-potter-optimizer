@@ -467,8 +467,6 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizer
   connector term on an errored cell states its own error value.
 - **A halted L4 seed cell's `rounds` and `final_lift` are unverified** (E1 landing, 12-23): no leg holds the case.
   **Re-test:** a leg halting an L4 seed cell reads both.
-- **`optimizers/descriptors.py` holds no descriptor** (E1 landing, 12-23): rename it for what it holds, with its doc
-  and `CLAUDE.md` row. **Re-test:** the file's name describes its contents.
 
 - **One fit per look** (e2b): the race asks `rasch.py::p_best_shares` twice a look, once for `cuts_on` and once for
   the ruler's served standing; the shipped text's second ask reads the held fit (sp2, 12-23). Under a custom `cuts_on`, `FieldRead.p_best` sits beside a theta from the other fit, and
@@ -747,8 +745,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   `grade_measurands` each resolve `column.unit` → one def reads `GradeColumn.unit`, resolved under a fitness unit
 - `promptpotter/domain/results_health.py` · `origin_said` checks `none_right` before `out_of_form` → ordered by
   cause; an origin whose every reply falls back says the form
-- `promptpotter/connectors/dbllmbench.py` · `git grep -c "spent=" -- promptpotter/connectors/dbllmbench.py` 8 → 0:
-  `CellUnscoreableError.spent` belongs to connectors whose cell is one send (R16)
 - `promptpotter/application/commands/cycle_acts.py` · `git grep -c read_payload_file --
   promptpotter/application/commands` 1 → 0: the reader moves into `presentation/cli/commands/writes.py`
 - `promptpotter/application` · `git grep -cE "is NodeKind.LLM" -- promptpotter/application` 3 → 1: `PipelineSchema`
@@ -756,8 +752,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
 - `promptpotter/application/optimizer_manifest.py` · `_walk` counts `selected.member_nodes` as reached → the round's
   walk (`_round_plan`); under `arm_gate: author` it holds no escalation layer (a row in
   `tests/rules/test_optimizer_manifest.py`'s author table)
-- `promptpotter/infrastructure/dataset_hub.py` · `SourceKind.extra` is per kind → the `benchmarks` extra belongs to
-  the split reader (`from_hub`); a hub `path:` definition's `source_extra` is `None`
 - `promptpotter/application/optimizers/potter/knobs.py` · `EscalationKnobs.couplings` lists its knobs by hand → the
   rung a knob is read under is declared on the field; a new field without a rung fails at import (R09's leftover)
 - `promptpotter/application/views/render/evidence.py` · `git grep -c "def _model_lines" -- promptpotter` 1, in

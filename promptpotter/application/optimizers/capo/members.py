@@ -25,9 +25,9 @@ from promptpotter.application.optimizer_contract import (
     SelectedOptimizer,
     Target,
 )
-from promptpotter.application.optimizers.descriptors import round_samples, stat_fact
 from promptpotter.application.optimizers.race import OutscoredRace, Race
 from promptpotter.application.optimizers.rewrite import ReplyForm, Rewrite, rewritten, task_description
+from promptpotter.application.optimizers.round_values import round_samples, stat_fact
 from promptpotter.application.optimizers.variation.members import Survival, SurvivalKnobs
 from promptpotter.application.scoring.formula.compiler import compile_expression
 from promptpotter.domain.arms import Proposal, is_leader_eligible

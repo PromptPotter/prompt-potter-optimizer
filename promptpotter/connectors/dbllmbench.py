@@ -138,8 +138,7 @@ def _upstream_question(workload: InProcessWorkload, sample: Sample) -> dict[str,
     questions = workload.experiment.questions
     if sample.id >= len(questions) or questions[sample.id].get("question") != sample.query:
         raise CellUnscoreableError(
-            f"dbllmbench question {sample.query[:80]!r} is not row {sample.id} of the panel this run opened with.",
-            spent={},
+            f"dbllmbench question {sample.query[:80]!r} is not row {sample.id} of the panel this run opened with."
         )
     return dict(questions[sample.id])
 
@@ -354,27 +353,23 @@ async def _check_image(image: str) -> None:
     code, out = await docker("image", "inspect", "--format", f'{{{{index .Config.Labels "{_COMMIT_LABEL}"}}}}', image)
     built = "Build it from promptpotter/connectors/resources/dbllmbench.Dockerfile, whose header has the command."
     if code != 0:
-        raise CellInfrastructureError(
-            f"dbllmbench: the runner image {image!r} is not on this Docker host. {built}", spent={}
-        )
+        raise CellInfrastructureError(f"dbllmbench: the runner image {image!r} is not on this Docker host. {built}")
     named = image.rpartition(":")[2].partition("-")[0]
     if not named or not out.startswith(named):
         raise CellInfrastructureError(
             f"dbllmbench: the runner image {image!r} was built from upstream commit "
-            f"{out or 'unknown'!r}, not the one its tag names. {built}",
-            spent={},
+            f"{out or 'unknown'!r}, not the one its tag names. {built}"
         )
 
 
-def _failure(query: str, log: str, spent: dict[str, dict[str, object]]) -> CellUnscoreableError:
+def _failure(query: str, log: str) -> CellUnscoreableError:
     tail = log[-600:]
     message = f"dbllmbench question {query[:80]!r} ended without a verdict: {tail}"
     if "transient provider error" in log or "provider timeout" in log:
-        return cell_failure(message, ErrorCategory.PROVIDER_THROTTLED, spent=spent)
+        return cell_failure(message, ErrorCategory.PROVIDER_THROTTLED)
     if "fatal provider error" in log and is_provider_credit_refusal(log):
-        return cell_failure(message, ErrorCategory.PROVIDER_CREDIT, spent=spent)
-    # No record of what it sent: the cell's whole bound is held.
-    return cell_failure(message, ErrorCategory.CONNECTION, spent=spent or None)
+        return cell_failure(message, ErrorCategory.PROVIDER_CREDIT)
+    return cell_failure(message, ErrorCategory.CONNECTION)
 
 
 async def _in_process_run(
@@ -435,15 +430,14 @@ async def _in_process_run(
             rmtree_robust(work)
 
     top = _at(records, levels[-1])
-    spent = {} if usage is None else {WRITER_NODE: StepUsage(usage, model=model).wire()}
     if code != 0:
-        raise _failure(query, log, spent)
+        raise _failure(query, log)
     if stall := next((s for r in top if (s := _stalled(r)) is not None), None):
-        raise CellThrottledError(f"dbllmbench question {query[:80]!r}: {stall}", spent=spent)
+        raise CellThrottledError(f"dbllmbench question {query[:80]!r}: {stall}")
     try:
         observed = project_records(records, levels, repetitions(cfg))
     except ValueError as exc:
-        raise CellUnscoreableError(f"dbllmbench question {query[:80]!r}: {exc}.", spent=spent) from exc
+        raise CellUnscoreableError(f"dbllmbench question {query[:80]!r}: {exc}.") from exc
 
     first = _at(records, levels[0])
     missed = next((n for n, r in enumerate(first) if not r.get("accurate")), 0)
@@ -452,7 +446,7 @@ async def _in_process_run(
         **observed,
         ANSWER_KEY: str(shown.get("generated") or ""),
         "terminal_node": WRITER_NODE,
-        "step_tokens": spent,
+        "step_tokens": {} if usage is None else {WRITER_NODE: StepUsage(usage, model=model).wire()},
         "reasoning_trace": _digest(top),
         "turns": _turns(query, shown),
     }

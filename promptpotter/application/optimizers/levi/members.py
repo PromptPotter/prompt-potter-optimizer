@@ -26,9 +26,9 @@ from promptpotter.application.optimizer_contract import (
     SelectedOptimizer,
     Target,
 )
-from promptpotter.application.optimizers.descriptors import mean_on, round_samples, stat_fact
 from promptpotter.application.optimizers.fence import UntrustedText, fence_untrusted
 from promptpotter.application.optimizers.rewrite import Rewrite, shown, task_description
+from promptpotter.application.optimizers.round_values import mean_on, round_samples, stat_fact
 from promptpotter.application.scoring.formula.compiler import compile_expression
 from promptpotter.domain.arms import Proposal
 from promptpotter.domain.bank import Sample

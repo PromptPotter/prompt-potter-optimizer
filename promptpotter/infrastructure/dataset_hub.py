@@ -30,6 +30,12 @@ def source_file(src: Source, path: str) -> str:
         return str(response.read().decode("utf-8"))
 
 
+def source_extra(src: Source | None) -> Extra | None:
+    """What a fetch of *src* imports: the hub split's reader's (`from_hub`), never a `path`'s, read raw."""
+    split = src is not None and src.kind is SourceKind.HUB and "path" not in src.params
+    return Extra.BENCHMARKS if split else None
+
+
 def source_rows(src: Source, names: Iterable[str] = ()) -> list[dict[str, Any]]:
     """*src*'s rows: its `path`, a JSONL file read raw, since a row's nested fields may share no
     schema an Arrow table holds, split on ``\n`` alone (a row's text may hold a U+2028); else its hub
