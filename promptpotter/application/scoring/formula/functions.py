@@ -86,6 +86,11 @@ class Range(NamedTuple):
         """Its one value, where it has one."""
         return self.lo if self.lo == self.hi else None
 
+    @property
+    def span(self) -> float | None:
+        """Its bounds' width, where both are finite and apart."""
+        return width if math.isfinite(width := self.hi - self.lo) and width > 0 else None
+
 
 def two_valued(*_: Range) -> Range:
     return Range.of(TWO_VALUES)
@@ -179,6 +184,8 @@ class Function:
     takes_text: bool = False
     # It reads a confidence at the admission its reader hands (`FieldArgs.admission`); handed none, it is absent.
     at_admission: bool = False
+    # It reads its argument as a place on the argument's range (`Range.span`), so a knob's text states one that has it.
+    on_span: bool = False
 
 
 class _Absent:
@@ -422,8 +429,8 @@ def _p_best(field: FieldArgs) -> MemberReads:
     """Each member's share of the posterior draws in which it is the field's best (`rasch.py::p_best_shares`), each
     read on its own cells on the argument's range, seeded by the count of cells handed; a member with none is
     absent."""
-    lo, span = field.answers.lo, field.answers.hi - field.answers.lo
-    if not math.isfinite(span) or span <= 0:
+    lo = field.answers.lo
+    if (span := field.answers.span) is None:
         return dict.fromkeys(field.members)
     responses = {key: {c: (v - lo) / span for c, v in own.items()} for key, (own, _) in field.members.items()}
     shares, _, _ = p_best_shares(responses, field.handed, binary=field.answers.binary)
@@ -446,5 +453,7 @@ FIELD_SCOPE_ROWS: tuple[Function, ...] = (
         revision=1,
         at_admission=True,
     ),
-    Function(name="p_best", call=cast("Callable[..., float]", _p_best), answers=unit_interval, revision=2),
+    Function(
+        name="p_best", call=cast("Callable[..., float]", _p_best), answers=unit_interval, revision=2, on_span=True
+    ),
 )
