@@ -22,6 +22,7 @@ from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_effects import VerifySaturated
 from promptpotter.domain.command_payloads import HeldOutPayload, VerifyCandidatePayload
 from promptpotter.domain.cycle_paths import CycleDir
+from promptpotter.domain.paired_reading import READING_STATE_INFO
 from promptpotter.domain.phases import StopReason, stop_refused
 from promptpotter.domain.records.passes import PassGradedRecord
 from promptpotter.domain.run_handles import LaunchClock
@@ -137,4 +138,21 @@ async def grade_line_bench(*, stores: Stores, at: CampaignCycle, acting: str) ->
                     if banked is not None:
                         phases = session.bound_resolution.optimizer.phases
                         bank_campaign_result(session, clock=clock, finished_at=utcnow_iso(), optimizer_phases=phases)
+            _refuse_unread(score)
             return score
+
+
+def _refuse_unread(score: BenchScore) -> None:
+    """RAISES where a pass the line's reading stands on ended with nothing to read, once it is banked: its asker gets
+    a refusal, never an answer with no score in it. A pause's cut pass is owed, not faulted."""
+    info = READING_STATE_INFO[score.state]
+    paused = score.stop is not None and score.stop.cause is StopReason.PAUSED
+    if score.subject is None or paused or not info.fault:
+        return
+    assert score.expected is not None and score.scored is not None, "a pass that decides the line states its rows"
+    if score.stop is not None and isinstance(score.stop.cause, StopReason):
+        raise stop_refused(score.stop.cause, unmeasured=score.expected - score.scored)
+    warned = f" Its backend said: {score.stop.warning}" if score.stop is not None and score.stop.warning else ""
+    raise DiagnosticError(
+        f"The held-out pass of the {score.subject} graded {score.scored} of {score.expected} rows. {info.sentence}{warned}"
+    )
