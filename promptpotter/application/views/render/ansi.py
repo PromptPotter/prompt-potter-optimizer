@@ -46,6 +46,7 @@ from promptpotter.domain.records.passes import PassGradedRecord
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading, UnreadAbility
+from promptpotter.domain.scoring import GradedParts
 from promptpotter.domain.spend_rollup import SpendBucket, SpendRollup, StopSpend
 from promptpotter.domain.verification import NoiseBand, VerifyReading
 from promptpotter.shared.answer_text import truncate
@@ -163,7 +164,12 @@ def _render_measure_enter(v: MeasureOpened) -> str:
 
 
 def render_round_verdict(
-    v: Round, basis: Sequence[str], level: AbilityReading | UnreadAbility | None, *, composite_text: CellFormula | None
+    v: Round,
+    basis: Sequence[str],
+    level: AbilityReading | UnreadAbility | None,
+    *,
+    parts: GradedParts,
+    composite_text: CellFormula | None,
 ) -> str:
     """Never re-chosen by a point estimate here, which could name another arm than the one kept."""
     # Less the proposals an invariant collapsed: they burned no call.
@@ -171,7 +177,7 @@ def render_round_verdict(
         row.reading for row in v.ranked() if collapse_reason(v.arms[row.reading.arm.key].validation_failures) is None
     ]
     out: list[str] = [""]
-    if board := _scoreboard(arms):
+    if board := _scoreboard(arms, parts):
         out.append(board)
 
     fold = v.fold

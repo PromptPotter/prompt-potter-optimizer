@@ -453,8 +453,10 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizer
   (`scripts/offline_run.py::head_to_head_read`), so its hunk goes first, a holdout change. **Re-test:**
   `git grep -c "for state in (GuardState.CONTROLLED, GuardState.UNCONTROLLED)" --
   promptpotter/application/evidence/head_to_head.py` prints nothing.
-- **A display column is a fixed name** (C1): `BENCH_COLUMNS`, `scoreboard_rank_key`, the word `composite`. Root:
-  each names a part. **Re-test:** `BENCH_COLUMNS|scoreboard_rank_key` 0.
+- **A display column is a fixed name** (C1; the terminal's and the export's columns closed by ev3, 12-24): the webapp
+  (`BENCH_COLUMN_INFO` labels, `RoundFileView`, `SearchpointDocument`, `VerifyReading`) and potter's prompt
+  (`panels.py`, `, composite {…} vs`) print the role's word. Root: each prints the part the served `graded_parts` gives
+  the role. **Re-test:** `git grep -nE "composite" -- webapp/components` names no label.
 - **No leg reads a round part over several folds** (er1, 12-24): `1 - average(errored)` and `average(tokens) /
   average(latency)` compile and fold (`fitness_fold.py::rows_folded`). Root: a leg's map holds one, a holdout change.
   **Re-test:** a leg's served levels name such a part.

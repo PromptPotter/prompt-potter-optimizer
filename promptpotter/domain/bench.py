@@ -1,4 +1,4 @@
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Annotated, Literal, NamedTuple, Self, TypedDict, Unpack, get_args
@@ -26,7 +26,6 @@ from promptpotter.domain.paired_reading import (
 from promptpotter.domain.phases import StopOutcome, StopReason, WalkEnd, stop_reason_outcome
 from promptpotter.domain.round_ending import Reelection
 from promptpotter.domain.said import Said, Tone
-from promptpotter.domain.scoring import RoleWord
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.hashing import stable_hash
@@ -153,6 +152,7 @@ class PassStop(FrozenModel):
         return ReadingState.PENDING if paused else ReadingState.PASS_STOPPED
 
 
+# The roles a level is shown in, each its part of the campaign's evaluator (`scoring.py::GradedParts`).
 type BenchColumn = Literal["fitness", "composite"]
 
 
@@ -193,16 +193,8 @@ class OwnLevel(FrozenModel):
     composite: Estimate | None = Field(description="Under the formula, which charges cost and length: never hit rate.")
     n: int = Field(description="Rows carrying a verdict, a prompt-caused miss included: both columns' population.")
 
-
-class BenchColumnRow(NamedTuple):
-    role: RoleWord  # the role whose part its pairs are read in
-    of: Callable[[OwnLevel], Estimate | None]  # where its own level sits on an `OwnLevel`
-
-
-BENCH_COLUMNS = {
-    "fitness": BenchColumnRow("fitness", lambda own: own.fitness),
-    "composite": BenchColumnRow("composite", lambda own: own.composite),
-}
+    def role(self, role: BenchColumn) -> Estimate | None:
+        return self.fitness if role == "fitness" else self.composite
 
 
 class BenchReading(OwnLevel):
@@ -223,7 +215,7 @@ class BenchReading(OwnLevel):
             reelection=reelection,
             sp_hash=sp_hash,
             headline=headline,
-            level=BENCH_COLUMNS[headline].of(own),
+            level=own.role(headline),
             fitness=own.fitness,
             composite=own.composite,
             n=own.n,
@@ -237,7 +229,7 @@ class BenchReading(OwnLevel):
 
     @model_validator(mode="after")
     def _level_is_the_headline_column(self) -> Self:
-        if self.level != BENCH_COLUMNS[self.headline].of(self):
+        if self.level != self.role(self.headline):
             raise ValueError("a bench reading's level is its headline column's")
         return self
 
@@ -462,9 +454,6 @@ class _BenchScore(PassAdmission):
         per, pair = self.cost.lift_per_usd, self.vs_origin
         return None if per is None or not isinstance(pair, ReadPair) else lift_text(per, pair.headline.measurand.unit)
 
-    def lift(self, column: BenchColumn) -> MeasuredLift | None:
-        return self.vs_origin.lift(BENCH_COLUMNS[column].role)
-
 
 class ReadBench(_BenchScore):
     state: Literal[ReadingState.READ]
@@ -476,9 +465,9 @@ class ReadBench(_BenchScore):
         """THE headline's text on every surface: both levels, each column's lift (`—` where the
         selection is the origin: one pass read twice compares nothing), whom and on how many rows."""
         lifts = [
-            f"{column} {lift.estimate.text}"
-            for column in get_args(BenchColumn.__value__)
-            if (lift := self.lift(column)) is not None
+            f"{' '.join(lift.measurand.parts)} {lift.estimate.text}"
+            for role in get_args(BenchColumn.__value__)
+            if (lift := self.vs_origin.lift(role)) is not None
         ]
         return Said(
             key="bench",

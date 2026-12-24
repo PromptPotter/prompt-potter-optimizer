@@ -16,6 +16,7 @@ from promptpotter.application.views.render.primitives import (
     fmt_coverage,
     level_lines,
     overlap_series,
+    part_column,
     render_pipeline_overlay,
 )
 from promptpotter.domain.arm_reading import fold_fitness_text
@@ -37,7 +38,7 @@ from promptpotter.domain.round_ending import ROUND_ADVANCE_INFO, StallEffect
 from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading, LevelSeries, UnreadAbility
 from promptpotter.domain.run_standing import RoundClocks
 from promptpotter.domain.said import Said, said_text
-from promptpotter.domain.scoring import EvaluatorFacts
+from promptpotter.domain.scoring import EvaluatorFacts, GradedParts
 from promptpotter.domain.stop import CycleResult
 from promptpotter.shared.clock import duration_words
 
@@ -99,7 +100,7 @@ def stop_lines(
     return lines
 
 
-def render_progress_table(rounds: Sequence[Round], series: LevelSeries) -> str:
+def render_progress_table(rounds: Sequence[Round], series: LevelSeries, parts: GradedParts) -> str:
     if not rounds:
         return ""
     # Trend reads ABILITY, never fitness: under `per_round_resubset` consecutive fitnesses sit different exams.
@@ -119,7 +120,7 @@ def render_progress_table(rounds: Sequence[Round], series: LevelSeries) -> str:
                 "-" if step is None else f"{step.value:+.3f}",
             ]
         )
-    spec = [("Round", "<7"), ("Fitness", ">10"), ("n", ">6"), ("Composite", ">11")]
+    spec = [("Round", "<7"), part_column(parts.fitness, 10), ("n", ">6"), part_column(parts.composite, 11)]
     spec += [("Ability θ", ">11"), ("Trend", ">10")]
     return "\n".join(_node_line(line) for line in [*_table(spec, rows), ""])
 
