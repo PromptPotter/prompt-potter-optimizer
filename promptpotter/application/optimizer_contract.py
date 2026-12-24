@@ -270,6 +270,12 @@ class Lineage(CycleRead, Protocol):
         """The closed round a fork of this line stands on (UCB over the campaign's lineage), else why none may."""
 
 
+class Dropped(CycleRead, Protocol):
+    def rounds(self) -> Sequence[Round]:
+        """The rounds a cut left off the line, sealed and oldest first (`bench/line.py::dropped_rounds`): paid for,
+        so an arm of theirs is tried, and none is stood on. A read of its own: only a member that asks pays for it."""
+
+
 class Parent(CycleRead, Protocol):
     @property
     def point(self) -> JobSearchPoint: ...

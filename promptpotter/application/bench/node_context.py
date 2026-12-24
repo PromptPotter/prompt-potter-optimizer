@@ -14,7 +14,7 @@ from promptpotter.application.bench.children import (
     placeholder_failures,
     skill_body_failures,
 )
-from promptpotter.application.bench.line import line_reads
+from promptpotter.application.bench.line import dropped_rounds, line_reads
 from promptpotter.application.bench.llm_call import LLMCallContext, answer, llm_call, routed
 from promptpotter.application.intelligence.earned_blocks import answer_space_signature, earned_blocks_for
 from promptpotter.application.mask.backprop import select_branch_round
@@ -25,6 +25,7 @@ from promptpotter.application.optimizer_contract import (
     Calls,
     Children,
     CycleRead,
+    Dropped,
     Lineage,
     NodeContext,
     Parent,
@@ -91,7 +92,7 @@ from promptpotter.domain.records.rounds import (
     WalkRead,
 )
 from promptpotter.domain.records.run_phase import PhaseRecord
-from promptpotter.domain.round import Election, Round, initial_arms, initial_round, initial_rows
+from promptpotter.domain.round import Election, Round, initial_arms, initial_round, initial_rows, sealed
 from promptpotter.domain.round_ending import Reelection, RoundEnding
 from promptpotter.domain.ruler import AbilityReading, DeltaRuler, UnreadAbility
 from promptpotter.domain.run_standing import walked_position
@@ -376,6 +377,11 @@ class BenchLineage(_BenchRead, Lineage):
             origin_id=self.origin.id,
             changing=changing,
         )
+
+
+class BenchDropped(_BenchRead, Dropped):
+    def rounds(self) -> Sequence[Round]:
+        return sealed(dropped_rounds(self._cycle.session))
 
 
 class BenchParent(_BenchRead, Parent):
@@ -820,6 +826,7 @@ class BenchParts(_BenchRead, Parts):
 _IMPLEMENTED: dict[type[CycleRead], type[_BenchRead]] = {
     Parts: BenchParts,
     Lineage: BenchLineage,
+    Dropped: BenchDropped,
     Parent: BenchParent,
     Ruler: BenchRuler,
     Bounds: BenchBounds,

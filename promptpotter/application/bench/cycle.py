@@ -26,7 +26,7 @@ from promptpotter.domain.phases import StopOutcome, stop_reason_outcome
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.records.decision import DecisionRecord
 from promptpotter.domain.records.rounds import RoundProposedRecord
-from promptpotter.domain.round import Election, InRunCells, Round, RoundRows
+from promptpotter.domain.round import Election, InRunCells, Round, RoundRows, sealed
 from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.run_standing import declared_selection, line_reference, measured_arm
 from promptpotter.domain.scoring import NO_CELLS, CellSheet
@@ -254,8 +254,7 @@ class Cycle:
     def sealed_rounds(self) -> tuple[Round, ...]:
         """Every round less its optimizer state, copied once per version of the rounds."""
         if self._sealed is None or self._sealed[0] != self._rounds_version:
-            sealed = tuple(rr.model_copy(update={"optimizer_state": None}) for rr in self._rounds)
-            self._sealed = (self._rounds_version, sealed)
+            self._sealed = (self._rounds_version, sealed(self._rounds))
         return self._sealed[1]
 
     @property

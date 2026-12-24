@@ -448,7 +448,11 @@ def clustered_sample_ids(b: PotterView) -> list[int]:
 @view_fact
 def _labels(b: PotterView) -> dict[str, str]:
     """Each individual a round of the cycle walked, by the one label its newest walk gave it; a refused arm walked none."""
-    arms = (arm for rr in b.lineage.rounds for arm in rr.arms.values())
+    return _walked_labels(b.lineage.rounds)
+
+
+def _walked_labels(rounds: Sequence[Round]) -> dict[str, str]:
+    arms = (arm for rr in rounds for arm in rr.arms.values())
     return {arm.individual.id: arm.position.label for arm in arms if arm.position is not None and not arm.invalid}
 
 
@@ -720,6 +724,8 @@ class _Edit:
     key: ArmKey
     candidate: Concluded
     made_from: str
+    # Its round is one of `PotterView.dropped`.
+    dropped: bool
 
     @property
     def mechanism(self) -> str:
@@ -728,7 +734,8 @@ class _Edit:
 
     @property
     def name(self) -> str:
-        return f"{self.candidate.label} from {self.made_from}" if self.made_from else self.candidate.label
+        named = f"{self.candidate.label}{' (off the line)' if self.dropped else ''}"
+        return f"{named} from {self.made_from}" if self.made_from else named
 
     @property
     def against(self) -> str:
@@ -775,17 +782,24 @@ def _made_from(cand: Concluded, labels: Mapping[str, str]) -> str:
 
 @view_fact
 def _edits(b: PotterView) -> list[_Edit]:
-    """Windowed on rounds that EDITED: a refused arm counts whatever it changed, its refusal being what the generator
-    is told."""
-    labels = _labels(b)
+    """Windowed on rounds that EDITED, those a rebase dropped where they were run, before the line's own past its cut: a
+    refused arm counts whatever it changed, its refusal being what the generator is told."""
+    rounds, dropped = b.lineage.rounds, b.dropped
+    cut = min((rr.round for rr in dropped), default=0)
+    ran = [
+        *((rr, False) for rr in rounds if rr.round < cut),
+        *((rr, True) for rr in dropped),
+        *((rr, False) for rr in rounds if rr.round >= cut),
+    ]
+    named = {False: _labels(b), True: _labels(b) | _walked_labels(dropped)}
     by_round = [
         [
-            _Edit(rr, key, cand, _made_from(cand, labels))
+            _Edit(rr, key, cand, _made_from(cand, named[off]), off)
             for key, cand in rr.proposed.items()
             if isinstance(cand, Cut | Measured)
             and (cand.invalid or cand.individual.id not in cand.individual.lineage.parent_ids)
         ]
-        for rr in b.lineage.rounds
+        for rr, off in ran
     ]
     return [edit for edits in [held for held in by_round if held][-MEMORY_ROUND_CAP:] for edit in edits]
 
@@ -809,7 +823,7 @@ def _repeatedly_lost(b: PotterView) -> list[tuple[str, _Loss]]:
     one the parent misses is a miss, never a hit to keep."""
     missed = {r.key for r in _misses(b)}
     cells: dict[str, _Loss] = {}
-    for edit in _edits(b):
+    for edit in (e for e in _edits(b) if not e.dropped):
         delta = edit.flipped()
         for key in (*delta.kept, *delta.lost):
             cells.setdefault(key, _Loss()).tried += 1
@@ -832,12 +846,14 @@ def _theta_fit_on_formula(b: PotterView) -> bool:
 def _r_mutation_memory(b: PotterView) -> list[Item]:
     # This cycle alone under either purpose; an arm's own search is what is compared.
     lines = [f"  r{edit.round.round} {edit.name} {_edit_outcome(b, edit)}" for edit in reversed(_edits(b))]
+    fork = "an arm off the line ran on a branch a fork left, and its reading stands; " if b.dropped else ""
     items = (
         [
             *trusted(
                 "ALREADY TRIED (this cycle, newest round first — every edit by the arm it was made from, what its "
                 "round's election did with it, its score against the arm that round read it against, and the "
-                "mechanism it tested, the arm that led with the cells it gained and lost; one that lost on replies "
+                "mechanism it tested, the arm that led with the cells it gained and lost; "
+                f"{fork}one that lost on replies "
                 "in form does not improve by being proposed again, and one whose replies left the form lost to "
                 "the form, its idea unread):"
             ),
