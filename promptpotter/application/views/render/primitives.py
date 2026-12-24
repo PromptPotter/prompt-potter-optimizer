@@ -1,13 +1,23 @@
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Sequence
 from typing import Any
 
-from promptpotter.domain.arm_reading import ArmReading
+from promptpotter.domain.arm_reading import ArmReading, level_said
+from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.origin_panel import LineRate, OverlapReading, overlap_line, triggered_rates
-from promptpotter.domain.paired_reading import READING_STATE_INFO, Coverage, level_text
+from promptpotter.domain.paired_reading import (
+    READING_STATE_INFO,
+    Coverage,
+    Estimate,
+    PairedReading,
+    level_text,
+    lift_text,
+)
+from promptpotter.domain.phase_acts import CellFormula
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
 from promptpotter.domain.said import Said, pins, said_text
+from promptpotter.domain.scoring import EvaluatorFacts, SeriesFold
 from promptpotter.shared.terminal_text import strip_terminal
 
 
@@ -44,9 +54,25 @@ def overlap_series(overlap: OverlapReading) -> str:
     return f"origin panel of {len(overlap.positions)}{paid}: {arms}{side}"
 
 
-def fmt_keyed_level(part: str, shares: Mapping[str, float]) -> str:
-    """A map-valued part's level per key, each a share."""
-    return f"{part}: " + " · ".join(f"{name} {share:.0%}" for name, share in shares.items())
+def composite_lines(fold: ArmFold | None, formula: CellFormula | None, over: PairedReading | None) -> list[str]:
+    """The `composite` role part's level, *over* its reference's where a pair reads one, and the text reading it."""
+    if fold is None or (own := fold.role("composite")) is None:
+        return []
+    line = f"{fold.graded_parts.composite} = {own.point}"
+    if over is not None and (reference := over.reference_level("composite")) is not None:
+        moved = lift_text(own.value - reference, own.unit)
+        line += f"   reference={level_text(reference, own.unit)}  Δ{moved}"
+    return [line, *([] if formula is None else [f"formula:  {formula.formula}"])]
+
+
+def level_lines(fold: ArmFold, facts: EvaluatorFacts) -> list[str]:
+    """Every level of *fold* no role's part holds, its numbers on one line and a map-valued part on its own; the mean
+    of a binding the `composite` role's part reads is that binding's level, said once."""
+    said = set(facts.graded_parts.model_dump().values())
+    means = [SeriesFold(row="average", of=name) for name in fold.criterion_reads]
+    said |= {name for name, part in facts.parts.items() if part.rows_fold in means}
+    numbers = [level_said(n, held) for n, held in fold.levels.items() if isinstance(held, Estimate) and n not in said]
+    return [*(["  ".join(numbers)] if numbers else []), *(level_said(n, held) for n, held in fold.keyed.items())]
 
 
 def _visible_len(text: str) -> int:

@@ -15,7 +15,7 @@ from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_paths import Lens, lens_part
 from promptpotter.domain.cycle_state import OWN_ROUNDS, StandingRounds
 from promptpotter.domain.evaluator import Evaluator
-from promptpotter.domain.fitness_fold import level_of
+from promptpotter.domain.fitness_fold import role_level
 from promptpotter.domain.fork import lens_overrides
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.round import Round
@@ -27,11 +27,12 @@ from promptpotter.shared.errors import OperatorInputError
 def mask_reading(sheet: CellSheet, evaluator: Evaluator) -> MaskReading | None:
     """``None`` where no row carries a verdict: no reading, never a 0.0 floor."""
     graded = sheet if sheet.evaluator.id == evaluator.id else evaluator.sheet(cell.facts for cell in sheet)
-    if (composite := level_of(graded, "composite")) is None:
+    if (composite := role_level("composite", graded, banded=False)) is None:
         return None
+    fitness = role_level("fitness", graded, banded=False)
     return MaskReading(
-        composite=composite,
-        fitness=level_of(graded, "fitness"),
+        composite=composite.value,
+        fitness=None if fitness is None else fitness.value,
         n_scored=len(measured_cells(graded, graded.part("fitness"))),
     )
 

@@ -25,7 +25,7 @@ from promptpotter.domain.dashboard_rows import (
     sample_movements,
     sample_status,
 )
-from promptpotter.domain.fitness_fold import FoldBasis, level_band
+from promptpotter.domain.fitness_fold import FoldBasis, role_level
 from promptpotter.domain.l4.proxies import panel_precision
 from promptpotter.domain.narration import Narration, row_basis
 from promptpotter.domain.origin_panel import line_by_individual
@@ -558,7 +558,7 @@ class DashboardFold:
             if held.state == "running" and held.kind == record.role.value and held.arm.key == record.individual_id:
                 self._pass_rows.append(record.result)
                 sheet = row_basis(basis, record).sheet(self._pass_rows)
-                self._mark(held.scored_one(level_band(sheet, "fitness")))
+                self._mark(held.scored_one(role_level("fitness", sheet)))
                 return
 
     def _label(self, key: ArmKey, narration: Narration, live: int) -> str:

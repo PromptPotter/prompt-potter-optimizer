@@ -16,14 +16,13 @@ from promptpotter.domain.run_standing import LivesReading
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.verification import VerifyStrategy
-from promptpotter.shared.composite import to_short_formula
 from promptpotter.shared.measurement_context import MeasurementRole
 from promptpotter.shared.worded import Worded
 
 
 class CellFormula(FrozenModel):
-    """What a cell's worth is read by, the text of the `composite` role's part; a short form exists only where that
-    text names the `fitness` role's part alone, never an override."""
+    """What a cell's worth is read by, the text of the `composite` role's part, and whether it says more than the
+    `fitness` role's part."""
 
     formula: str
     overridden: bool
@@ -32,10 +31,6 @@ class CellFormula(FrozenModel):
     def of(cls, evaluator: Evaluator) -> CellFormula:
         formula = evaluator.text("composite")
         return cls(formula=formula, overridden=formula.strip() != evaluator.part("fitness"))
-
-    @property
-    def short(self) -> str | None:
-        return None if self.overridden else to_short_formula(self.formula)
 
 
 class _Note(FrozenModel):

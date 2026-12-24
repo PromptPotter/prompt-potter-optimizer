@@ -458,11 +458,6 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizer
 - **No leg reads a round part over several folds** (er1, 12-24): `1 - average(errored)` and `average(tokens) /
   average(latency)` compile and fold (`fitness_fold.py::rows_folded`). Root: a leg's map holds one, a holdout change.
   **Re-test:** a leg's served levels name such a part.
-- **One level reader, and every printer reads it** (b1b3's link 3, dropped whole): a level reader with its own n
-  where the served n is the fold's; an empty ranking is not a miss where a ranker ran; keyed levels do not print
-  under their names; the readout asks `"composite"`; a bool binds as `float`; a stored answer is graded without
-  its nodes; an L4 seat keeps `graded_parts`. Root: one level read every printer calls. **Re-test:** the
-  readout's `"composite"` literal 0 and one `level` def.
 - **`gate.py --against <base>` builds the base without the holdout** (`scripts/gatehouse/offline_legs.py:136`), so
   a holdout-dependent base cannot be compared. Root: the holdout is a commit. **Re-test:** `--against` a base
   whose legs need the holdout runs green.

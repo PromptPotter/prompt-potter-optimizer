@@ -13,6 +13,7 @@ from promptpotter.application.views.render.primitives import (
     _node_top,
     _round_rule,
     _scoreboard,
+    composite_lines,
     said_line,
 )
 from promptpotter.domain.arm_reading import fold_fitness_text
@@ -48,7 +49,6 @@ from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading, UnreadA
 from promptpotter.domain.spend_rollup import SpendBucket, SpendRollup, StopSpend
 from promptpotter.domain.verification import NoiseBand, VerifyReading
 from promptpotter.shared.answer_text import truncate
-from promptpotter.shared.composite import render_composite_block, render_composite_oneliner
 
 
 def _render_init_enter(v: InitOpened) -> str:
@@ -174,18 +174,7 @@ def render_round_verdict(
     if board := _scoreboard(arms):
         out.append(board)
 
-    short = None if composite_text is None else composite_text.short
-    formula = short or (None if composite_text is None else composite_text.formula)
-    show_inline = not formula
     fold = v.fold
-    fitness = None if fold is None else fold.value("fitness")
-    composite = None if fold is None else fold.value("composite")
-    comp_tag = (
-        f"  {render_composite_oneliner(fold.graded_parts.composite, composite)}"
-        if show_inline and fold is not None and composite is not None and composite != fitness
-        else ""
-    )
-
     headline = fold_fitness_text(fold)
     detail: list[str] = []
 
@@ -194,18 +183,17 @@ def render_round_verdict(
     pair = v.election.deciding_pair
     ended_on = v.head.label
     if (stated := v.election.reelection) is not None:
-        out.append(f"  {YELLOW}{BOLD}↺ RE-ELECTED {ended_on}{RESET}  by {stated.by.display}: {stated.reason}{comp_tag}")
+        out.append(f"  {YELLOW}{BOLD}↺ RE-ELECTED {ended_on}{RESET}  by {stated.by.display}: {stated.reason}")
     elif v.improved:
         # The reading the round was decided on, never the pick's own draw beside it.
         assert pair is not None, "a selector's crown files the pairing it was decided on"
-        decided = pair.decided_text
-        out.append(f"  {GREEN}{BOLD}✓ SELECTED {ended_on}{RESET}  {decided}{comp_tag}")
+        out.append(f"  {GREEN}{BOLD}✓ SELECTED {ended_on}{RESET}  {pair.decided_text}")
     elif ending is RoundEnding.MOVED:
         detail += ["the pick held", f"n={0 if fold is None else fold.total}"]
-        out.append(f"  {YELLOW}{BOLD}→ MOVED {ended_on}, uncrowned{RESET}  {headline} ({', '.join(detail)}){comp_tag}")
+        out.append(f"  {YELLOW}{BOLD}→ MOVED {ended_on}, uncrowned{RESET}  {headline} ({', '.join(detail)})")
     else:
         detail += ["the best-so-far held", f"n={0 if fold is None else fold.total}"]
-        out.append(f"  {YELLOW}{BOLD}· HELD{RESET}  {headline} ({', '.join(detail)}){comp_tag}")
+        out.append(f"  {YELLOW}{BOLD}· HELD{RESET}  {headline} ({', '.join(detail)})")
     if pair is not None and (not v.improved or ending is RoundEnding.REELECTED):
         out.append(f"  {DIM}decided on: {pair.decided_text}{RESET}")
     # Every number above still renders under a SILENT caveat: this line is the terminal's only notice.
@@ -213,16 +201,7 @@ def render_round_verdict(
         out.append(f"  {YELLOW}⚠ θ caveat: {THETA_CAVEAT_INFO[caveat].label}{RESET} {DIM}[{caveat.value}]{RESET}")
     out.extend(f"  {line}" for line in basis)
 
-    if not show_inline and fold is not None and composite is not None:
-        for line in render_composite_block(
-            fold.graded_parts.composite,
-            formula,
-            fold.values(),
-            reference=selected.reference_level("composite") if selected else None,
-            use_short_names=bool(short),
-            unlisted=frozenset({fold.graded_parts.hit}),
-        ):
-            out.append(f"  {line}")
+    out.extend(f"  {line}" for line in composite_lines(fold, composite_text, selected))
     return "\n".join(out)
 
 

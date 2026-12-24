@@ -46,7 +46,7 @@ from promptpotter.domain.cycle_index import supersede_walk
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import BENCH_PASSES, CYCLE_FACTS, LAUNCH_CLOCKS, TIMELINES, wall_clock_of
 from promptpotter.domain.evaluator import Evaluator
-from promptpotter.domain.fitness_fold import cell_channels_of, level_band
+from promptpotter.domain.fitness_fold import cell_channels_of, role_level
 from promptpotter.domain.fork import ForkTrigger
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.paired_reading import ArmKey, ArmName, CellSetName, PairedReading, PassArm, ReadingState
@@ -407,9 +407,7 @@ def pair_on_bench(pairs: RoundPairs, a: MemberRows, b: MemberRows, *, sample_key
 
 def own_level(sheet: CellSheet) -> OwnLevel:
     return OwnLevel(
-        fitness=level_band(sheet, BENCH_COLUMNS["fitness"].role),
-        composite=level_band(sheet, BENCH_COLUMNS["composite"].role),
-        n=len(sheet.scoreable),
+        fitness=role_level("fitness", sheet), composite=role_level("composite", sheet), n=len(sheet.scoreable)
     )
 
 

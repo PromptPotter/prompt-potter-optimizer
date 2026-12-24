@@ -8,10 +8,10 @@ from promptpotter.domain.backend import BackpressureReading
 from promptpotter.domain.command_payloads import LookaheadAbreast
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.failures import failure_text, fatal_validation_failures
-from promptpotter.domain.fitness_fold import ArmFold, FoldBasis, level_of
+from promptpotter.domain.fitness_fold import ArmFold, FoldBasis, role_level
 from promptpotter.domain.l4.proxies import outer_cells
 from promptpotter.domain.money_text import budget_text
-from promptpotter.domain.paired_reading import ArmKey, MeasurandUnit, level_text
+from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phase_acts import InitOpened, PassOpened
 from promptpotter.domain.phases import (
@@ -191,10 +191,6 @@ def _num(value: object) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     return value
-
-
-def _level(value: float | None, unit: MeasurandUnit) -> str | None:
-    return None if value is None else level_text(value, unit)
 
 
 def _node_label(node: str, at: int | None) -> str:
@@ -592,7 +588,7 @@ class Narration:
             case Cut() | Measured():
                 fold = self.fold(record.round, record.arm)
                 composite = None if fold is None else fold.role("composite")
-                detail = None if composite is None else level_text(composite.value, composite.unit)
+                detail = None if composite is None else composite.point
         tone: Tone = "success" if isinstance(arm, Cut | Measured) else "quiet"
         return _Line(tone, arm.label, detail or None, round=record.round, arm=record.arm)
 
@@ -604,19 +600,18 @@ class Narration:
         # A pass no arm walks (a bench pass, a verify) is no candidate of the round.
         if (arm := self.take(record, basis)) is not None:
             label = f"{self._labels[arm]} · scoring"
-            composite = level_of(self._arms[at, arm].rows, "composite")
-            level = None if composite is None else _level(composite, basis.evaluator.role("composite").unit)
-            return _Line("quiet", f"{label} {count}" if count else label, level, round=at, arm=arm)
+            composite = role_level("composite", self._arms[at, arm].rows, banded=False)
+            said = None if composite is None else composite.point
+            return _Line("quiet", f"{label} {count}" if count else label, said, round=at, arm=arm)
         if self._bench is None:
             return _Line("quiet", f"scoring {count}" if count else "scoring", round=at)
         # The candidate and the count lead: a ray chip truncates.
         arm, candidate, who, rows, taken = self._bench
         tally = f"bench {scored}/{total or ('?' if rows is None else rows)}"
         taken.append(record.result)
-        fitness = level_of(basis.sheet(taken), "fitness")
-        so_far = None if fitness is None else _level(fitness, basis.evaluator.role("fitness").unit)
+        fitness = role_level("fitness", basis.sheet(taken), banded=False)
         label = f"{candidate} · {tally}" if candidate else tally
-        return _Line("quiet", label, f"{who} · {so_far} so far" if so_far else who, arm=arm)
+        return _Line("quiet", label, who if fitness is None else f"{who} · {fitness.point} so far", arm=arm)
 
     def _lookahead(self, record: SampleStartedRecord) -> _Line | None:
         """The look-ahead a walk runs under, said where it moves."""
