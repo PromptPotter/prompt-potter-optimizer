@@ -250,13 +250,15 @@ class CellsResponse(StrictModel):
     samples: list[DatasetItem]
     candidates: list[CellCandidate]
     cells: list[CellRow]
-    total_measurements: int = Field(description="Graded cells across `samples`.")
+    total_measurements: int = Field(
+        description="Graded cells of all that was asked for, whatever samples the page holds, as every count and mean beside it."
+    )
     parted_measurements: int = Field(
         description="Of those, the cells an earlier evaluator of the line graded: `mean_fitness`, over the rest, holds "
         "none, and a sample's level pools the newest evaluator's alone."
     )
     ungraded_measurements: int = Field(
-        description="Filed cells across `samples` no criterion grades, so no row or level holds them: their campaign "
+        description="Filed cells no criterion grades, so no row or level holds them: their campaign "
         "locked none yet, no campaign this account holds made them, or their campaign's ledger is unreadable "
         "(`unreadable_campaigns`). A dataset scope's alone; a cycle's are 0."
     )
@@ -274,11 +276,11 @@ class CellsResponse(StrictModel):
         "cell."
     )
     mean_fitness: float | None = Field(description="Mean graded fitness across those cells; null when none.")
-    never_hit: int = Field(description="`samples` whose `hit_spread` is `never`.")
-    partly_hit: int = Field(description="`samples` whose `hit_spread` is `partly`.")
-    always_hit: int = Field(description="`samples` whose `hit_spread` is `always`.")
-    measured_samples: int = Field(description="`samples` holding a graded cell in scope.")
-    unmeasured_samples: int = Field(description="`samples` whose `hit_spread` is `unmeasured`.")
+    never_hit: int = Field(description="Samples asked for whose `hit_spread` is `never`.")
+    partly_hit: int = Field(description="Samples asked for whose `hit_spread` is `partly`.")
+    always_hit: int = Field(description="Samples asked for whose `hit_spread` is `always`.")
+    measured_samples: int = Field(description="Samples asked for holding a graded cell in scope.")
+    unmeasured_samples: int = Field(description="Samples asked for whose `hit_spread` is `unmeasured`.")
 
     @computed_field(description="SERVED: `mean_fitness` in `unit`; null beside either.")  # type: ignore[prop-decorator]
     @property
