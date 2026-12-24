@@ -192,12 +192,12 @@ class _ProgramCalls:
         if wait is not None:
             await send_pacing.held_wait(wait, self.what)
             return
+        refused = FailedSendError(outcome)
         if outcome.failure in NOT_THE_PROMPT:
-            raise self.end(
-                cell_failure(f"{self.what}: {outcome.detail[:300]}", outcome.failure, spent=self.step_tokens())
-            ) from failure
-        self.refused = FailedSendError(outcome)
-        raise self.refused from failure
+            said = f"{self.what}: {self.provider}: {refused}"
+            raise self.end(cell_failure(said, outcome.failure, spent=self.step_tokens())) from failure
+        self.refused = refused
+        raise refused from failure
 
     def program_raised(self, exc: Exception) -> NoReturn:
         """The arm's miss where a reply came and the program could not use it; what failed a send, or the program's

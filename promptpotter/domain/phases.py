@@ -79,6 +79,7 @@ class StopReason(enum.StrEnum):
     BACKEND_HOLE = "backend_hole"
     PROVIDER_CREDIT = "provider_credit_exhausted"
     PROVIDER_THROTTLED = "provider_throttled"
+    KEY_REJECTED = "key_rejected"
     PRICE_LIST_UNREACHABLE = "price_list_unreachable"
     NO_RATE = "no_rate"
     RENDER_ERROR = "render_error"
@@ -718,6 +719,15 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             True,
             (NextAct(kind=CommandKind.START_RUN),),
         ),
+        StopReason.KEY_REJECTED: StopReasonInfo(
+            "Key rejected",
+            StopOutcome.HALTED,
+            StopCategory.EXTERNAL,
+            False,
+            "Replace the key or token the detail names, then resume; a refused cell is a hole it re-measures.",
+            True,
+            (NextAct(kind=CommandKind.START_RUN),),
+        ),
         # Not BACKEND_UNREACHABLE: the send was refused before it left, for want of a price.
         StopReason.PRICE_LIST_UNREACHABLE: StopReasonInfo(
             "Price list unreachable",
@@ -876,6 +886,7 @@ ERROR_CATEGORY_INFO: dict[ErrorCategory, ErrorCategoryInfo] = {
     ErrorCategory.CONNECTION: ErrorCategoryInfo(False, StopReason.BACKEND_UNREACHABLE, None),
     ErrorCategory.PROVIDER_CREDIT: ErrorCategoryInfo(False, StopReason.PROVIDER_CREDIT, None),
     ErrorCategory.PROVIDER_THROTTLED: ErrorCategoryInfo(False, StopReason.PROVIDER_THROTTLED, None),
+    ErrorCategory.KEY_REJECTED: ErrorCategoryInfo(False, StopReason.KEY_REJECTED, None),
     ErrorCategory.SPEND_CEILING: ErrorCategoryInfo(False, StopReason.SPEND_BUDGET, None),
     ErrorCategory.TOKEN_CEILING: ErrorCategoryInfo(False, StopReason.TOKEN_BUDGET, None),
     ErrorCategory.HOST_ALLOWANCE: ErrorCategoryInfo(False, StopReason.HOST_ALLOWANCE, None),
