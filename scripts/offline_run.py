@@ -495,15 +495,22 @@ AUTHORED_TEMPERATURE = 0.2
 AUTHORED_TEXT = "Variant quillfeather: close every answer with the single word zephyr."
 # An optimizer whose own arms never race an operator's, under the gate that leaves the operator's alone or beside its
 # drafts (`run_worse_arm`), and the arms pressed a round each, by the skill the world gives each tag
-# (`FakeBackend.SKILL`; the origin's is 3): one better than the origin, then one, then two, worse than it.
+# (`FakeBackend.SKILL`; the origin's is 3): one better than the origin, then one, then two, worse than it, the last two
+# far enough apart that a race of theirs cuts one.
 WORSE_ARM = "worse-arm"
 # CAPO's race settles a field no larger than its population after one of the bench's five-cell blocks, so its floor of
-# reads is that block. GEPA's rows carry a yes/no grader, which its reflection reads.
+# reads is that block; its population is one arm, and its race's text reads no initial arm, which none of an operator's
+# is. GEPA's rows carry a yes/no grader, which its reflection reads.
 WORSE_ARM_GATES: dict[str, tuple[str, dict[str, Any], dict[str, dict[str, Any]], dict[str, str]]] = {
-    "capo": ("author", {"elimination_n_min": 5}, {}, {}),
+    "capo": (
+        "author",
+        {"elimination_n_min": 5},
+        {"paired_t": {"beaten_on": "outscored_p(fitness, over=rival)"}, "survival": {"size": 1}},
+        {},
+    ),
     "gepa": ("review", {}, {}, YES_NO),
 }
-WORSE_PRESSES = (("g0v1",), ("g0v0",), ("g0v0", "g0v2"))
+WORSE_PRESSES = (("g0v1",), ("g0v0",), ("g0v0", "g2v2"))
 # A home the last released engine wrote, landed by this tree (`run_upgraded`): the commit v0.9.2 tags.
 UPGRADED, RELEASED = "upgraded", "906c28cbb09af9a2dafdd52112efaa02bf6130d6"
 # The declared knobs an L4 authored leg presses, an arm each: an election knob, a union knob, and that union knob beside
@@ -2079,8 +2086,9 @@ async def run_authored_arm(workspace: Path, *, rows: int) -> None:
 async def run_worse_arm(optimizer: str, workspace: Path, *, rows: int) -> None:
     """`WORSE_ARM`: *optimizer*'s origin closed and paused here, then one resume whose arms gate the operator answers
     with `WORSE_PRESSES`, a round each: an arm better than the origin, crowned, then arms worse than it, on which the
-    line holds. Where its proposer drafts too, some round draws its parent apart from the one the operator's arms are
-    made from, whose cells the round then buys for them."""
+    line holds; under `author`, where they alone race, one of the last two is cut. Where its proposer drafts too, some
+    round draws its parent apart from the one the operator's arms are made from, whose cells the round then buys for
+    them."""
     gate, laid, knobs, parts = WORSE_ARM_GATES[optimizer]
     config = campaign_config(optimizer, len(WORSE_PRESSES), bench_trigger="at_end", knobs=knobs)
     config = config.model_copy(
@@ -2111,6 +2119,10 @@ async def run_worse_arm(optimizer: str, workspace: Path, *, rows: int) -> None:
     endings = [line["election"]["ending"] for line in ledger if line["record_type"] == "round_closed"]
     if endings != ["adopted", "crowned", *["held"] * (len(WORSE_PRESSES) - 1)]:
         raise SystemExit(f"offline run: {optimizer}'s rounds ended {endings}: a worse arm was crowned, or none stood")
+    # A race that can cut nothing would leave the incumbent's standing unread beside a cut.
+    reasons = [(line["state"].get("reason") or {}).get("kind") for line in ledger if line["record_type"] == "arm"]
+    if gate == "author" and "eliminated" not in reasons:
+        raise SystemExit(f"offline run: {optimizer}'s race cut none of the operator's arms")
     parents: defaultdict[tuple[int, bool], set[str]] = defaultdict(set)
     for line in ledger:
         if line["record_type"] == "round_proposed":
