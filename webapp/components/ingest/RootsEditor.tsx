@@ -1,37 +1,12 @@
 import { optimizerRosterRead, startPreviewRead, type StartCheckinOptions } from "@/lib/api";
 import type { ManifestNodeOverlay, OptimizerSetup, RootsPrice } from "@/lib/api/types";
+import { startAsk, type RootDraft, type RootsDraft, type StartForm } from "@/lib/derivations";
 import { fmtDuration } from "@/lib/format";
 import { useRead } from "@/lib/hooks/useRead";
 import { Button, CommitInput, ReadState, Said, SegmentedControl } from "@/components/ui";
 import { KnobItem, knobGroups } from "@/components/pipeline/NodeKnobsPanel";
 
-/** One root as declared: what it runs unlike the setup above, and nothing else. */
-export interface RootDraft {
-  label: string;
-  optimizer: string;
-  // Sparse: a knob sits here only while this root runs it unlike the setup.
-  nodes: Record<string, ManifestNodeOverlay>;
-}
-
-export interface RootsDraft {
-  // The campaign the roots join, by name.
-  into: string;
-  roots: RootDraft[];
-}
-
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-
-const overridesOf = (r: RootDraft) => ({
-  optimizer: r.optimizer,
-  ...(Object.keys(r.nodes).length > 0 ? { nodes: r.nodes } : {}),
-});
-
-// The form as it stands, asked of the draft's start preview, whose `press` is what Start posts.
-export function startAsk(launch: StartCheckinOptions, { into, roots }: RootsDraft): StartCheckinOptions {
-  if (roots.length === 0) return launch;
-  const asked = roots.map((r) => ({ label: r.label, patch: { config_overrides: overridesOf(r) } }));
-  return { ...launch, into, roots: asked };
-}
 
 // What the draft's Start would post for this form, served: its refusal, what it leaves unsent, its price.
 function StartPreviewLines({ draftId, ask }: { draftId: string; ask: StartCheckinOptions }) {
@@ -219,19 +194,19 @@ function RootList({
 
 export function RootsEditor({
   draftId,
-  launch,
+  form,
   ...props
-}: Omit<Parameters<typeof RootList>[0], "optimizers"> & {
+}: Omit<Parameters<typeof RootList>[0], "optimizers" | "value"> & {
   draftId: string;
-  launch: StartCheckinOptions;
+  form: StartForm;
 }) {
   const rosterRead = useRead(optimizerRosterRead());
   return (
     <ReadState read={rosterRead} subject="the optimizers this install runs" className="mech-empty">
       {(roster) => (
         <>
-          <RootList {...props} optimizers={roster.optimizers.map((o) => o.name)} />
-          <StartPreviewLines draftId={draftId} ask={startAsk(launch, props.value)} />
+          <RootList {...props} value={form.compared} optimizers={roster.optimizers.map((o) => o.name)} />
+          <StartPreviewLines draftId={draftId} ask={startAsk(form)} />
         </>
       )}
     </ReadState>

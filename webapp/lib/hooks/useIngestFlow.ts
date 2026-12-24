@@ -19,6 +19,7 @@ import type {
   Tone,
 } from "@/lib/api/types";
 import { draftRead } from "@/lib/api/reads";
+import { seedForm, type StartForm } from "@/lib/derivations";
 import { checkinThreadKey, useThreads } from "@/lib/state/chat-thread";
 import { useCommand, type CommandFailure } from "@/lib/hooks/useCommand";
 import { useLaunch } from "@/lib/hooks/useLaunch";
@@ -104,6 +105,9 @@ export interface IngestFlow {
   uploadAnswerTerms: (file: File) => void;
   buildAnswerTermsFromColumn: (column: string) => void;
   rerunCheckin: () => void;
+  // What a draft's Start sends beside it, as typed so far: held here, so no view left or closed drops it.
+  startForm: (draft: DraftCampaignWire) => StartForm;
+  editStartForm: (draft: DraftCampaignWire, edit: (form: StartForm) => StartForm) => void;
   startFromReady: (limits: StartCheckinOptions) => void;
   useExistingFromCollision: () => void;
   saveAsNew: () => void;
@@ -131,6 +135,8 @@ export function useIngestFlow({
   const [phase, setPhase] = useState<IngestPhase>({ stage: "idle" });
   const [draftId, setDraftId] = useState<string | null>(null);
   const [inputText, setInputText] = useState("");
+  // By draft id, one a draft typed on: another check-in viewed keeps this one's.
+  const [startForms, setStartForms] = useState<ReadonlyMap<string, StartForm>>(new Map());
   const [minting, setMinting] = useState(false);
   // How a Start's job ended unminted, beside Start as its handler's own refusal would be.
   const [unminted, setUnminted] = useState<CommandFailure | null>(null);
@@ -585,6 +591,11 @@ export function useIngestFlow({
     uploadAnswerTerms: (file) => void uploadAnswerTerms(file),
     buildAnswerTermsFromColumn: (column) => void buildAnswerTermsFromColumn(column),
     rerunCheckin,
+    startForm: (draft) => startForms.get(draft.draft_id) ?? seedForm(draft),
+    editStartForm: (draft, edit) =>
+      setStartForms((all) =>
+        new Map(all).set(draft.draft_id, edit(all.get(draft.draft_id) ?? seedForm(draft))),
+      ),
     startFromReady: (limits) => void startFromReady(limits),
     useExistingFromCollision,
     saveAsNew,
