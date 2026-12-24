@@ -67,7 +67,8 @@ def _reason(exc: BaseException) -> StopReason:
 def run_end(exc: BaseException) -> RunEnd:
     """THE reading of the end *exc* raises: its stop, its own words (a `StopLoop`'s, a refused
     send's sentence, a failure's message), its error record where it failed, the cancel
-    still owed, and the refusal it stopped on (a stop's own raise, `RUN_STOPS`, is none). A ceiling stop names no raise: no one hold bounds a round's sends before a cell."""
+    still owed, and the refusal it stopped on (a stop's own raise, `RUN_STOPS`, is none). The cap a ceiling stop
+    names is its record's (`session.py::run_stop_record`)."""
     info = STOP_REASON_INFO[reason := _reason(exc)]
     error = None
     if info.outcome is StopOutcome.FAILED:
