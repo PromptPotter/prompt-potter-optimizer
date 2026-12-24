@@ -2251,7 +2251,8 @@ export interface L1Variant {
    * `output_schema_descriptions.<path>` prose, each a param under ITS NODE,
    * NEVER a top-level key beside the nodes. Scalar params (temperature,
    * tokens, effort) are a last resort: at most one, and only where a panel or
-   * a runtime failure points there. */
+   * a runtime failure points there. Name each param you move in `mechanism`,
+   * as `node.param`; one set to the value it already runs at is no change. */
   pipeline_overlay: Record<string, Record<string, unknown>>;
   /** Per prompt node, the shots it runs with: demo-pool ids from the DEMO POOL
    * panel, in order. Replaces that node's list; null keeps it. */
@@ -5793,7 +5794,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "d90471198bfe0561";
+export const SERVED_CONTRACT = "c2d4507fdaa2623d";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6861,7 +6862,7 @@ export const STOP_REASON_INFO: Record<StopReason, StopReasonInfo> = {
   "nothing_kept": { label: "Nothing kept", outcome: "success", category: "search", has_traceback: false, next_step: "No round the run closed past the origin elected an arm, so the origin stands. Read the review for why its arms fell short, then start a campaign that searches otherwise or resume this one.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "readout.log", kind: null, press: null }, { field: "", value: "", reads: "", kind: "mint-campaign", press: null }, { field: "", value: "", reads: "", kind: "start-run", press: null }] },
   "rebased_to_fork": { label: "Rebased to fork", outcome: "success", category: "search", has_traceback: false, next_step: "", grades_selection: false, next_acts: [] },
   "paused": { label: "Paused", outcome: "paused", category: "operator", has_traceback: false, next_step: "Resuming picks it up at the next checkpoint.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
-  "panel_hole": { label: "Panel left holed", outcome: "halted", category: "limit", has_traceback: false, next_step: "The round is discarded, each hole named by its category and error: resuming re-measures them. The panel gate off elects on the holed panel.", grades_selection: true, next_acts: [{ field: "optimization.panel_gate", value: "off", reads: "", kind: null, press: null }, { field: "", value: "", reads: "", kind: "start-run", press: null }] },
+  "panel_hole": { label: "Panel left holed", outcome: "halted", category: "limit", has_traceback: false, next_step: "The round is discarded, each hole named by its category and error: resuming re-measures the holes alone. One that comes back fails the same way each time: mend what its error names, or turn the panel gate off, which elects on the holed panel.", grades_selection: true, next_acts: [{ field: "optimization.panel_gate", value: "off", reads: "", kind: null, press: null }, { field: "", value: "", reads: "", kind: "start-run", press: null }] },
   "adapter_output_owed": { label: "Adapter output owed", outcome: "paused", category: "failure", has_traceback: false, next_step: "The round before's adapter landed nothing in its re-runs; resuming re-runs it before the next walk.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
   "optimizer_abort": { label: "Optimizer abort", outcome: "halted", category: "search", has_traceback: false, next_step: "The optimizer judged the run past recovering and said why: fix what it names, then resume, or start a fresh campaign.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }, { field: "", value: "", reads: "", kind: "mint-campaign", press: null }] },
   "spend_budget": { label: "Spend budget reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "The spend cap counts every launch so far, the bench's set-aside included, and a resume holds the set-aside again: a cap at or under what the stop counted sends nothing, and how far above it a resume's first send needs is not known.", grades_selection: true, next_acts: [{ field: "budget.usd", value: "above what the stop counted", reads: "", kind: "set-limits", press: null }, { field: "", value: "", reads: "", kind: "start-run", press: null }] },
