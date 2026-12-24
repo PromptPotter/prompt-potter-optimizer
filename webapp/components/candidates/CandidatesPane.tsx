@@ -152,8 +152,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
   );
   const pickedAddress = usePick()?.address ?? null;
   const selectedKey = views.some((v) => v.key === pickedAddress) ? pickedAddress : null;
-  // Under a mask just asked, or refused, the read keeps the last one's tree: its lens facts are that one's.
-  const answered = overlay.treeRead.status === "ready";
+  const { answered } = overlay;
   const lensed = answered ? cycleAt(overlay.index, address)?.facts.deep : null;
   // served: where a fork carrying the lens cuts; a drilled card's bars are runs, cut nowhere.
   const lensFork = drilled ? null : (lensed?.lens_fork ?? null);
@@ -355,7 +354,6 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
             lensCriterion={lensed?.lens_criterion ?? null}
             views={views}
             lensShift={viewedNode?.entry_kind === "cycle" ? (viewedNode.facts.deep?.lens_shift ?? null) : null}
-            read={overlay.treeRead}
             isLive={isLive}
             fork={lensFork}
           />
@@ -376,7 +374,6 @@ function LensCriterion({
   lensCriterion,
   views,
   lensShift,
-  read,
   isLive,
   fork,
 }: {
@@ -385,12 +382,12 @@ function LensCriterion({
   lensCriterion: string | null;
   views: CandidateBar[];
   lensShift: LensShift | null;
-  read: ReturnType<typeof useViewedLineage>["treeRead"];
   isLive: boolean;
   fork: LensFork | null;
 }) {
   const served = useServedCriterion();
   const { lens } = useKeys();
+  const { treeRead, answered } = useViewedLineage();
   const seed = { address, campaign, lens, text: lens ?? "", edited: false };
   const [draft, setDraft] = useState(seed);
   const own = lensOf(draft.text, served);
@@ -413,8 +410,8 @@ function LensCriterion({
     return () => clearTimeout(t);
   }, [draft, own]);
 
-  const failure = lens === null || draft.edited ? null : failureOf(read);
-  const answers = !draft.edited && (lens === null || read.status === "ready");
+  const failure = lens === null || draft.edited ? null : failureOf(treeRead);
+  const answers = !draft.edited && (lens === null || answered);
   return (
     <>
       <Criterion
