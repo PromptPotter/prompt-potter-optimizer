@@ -34,7 +34,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A | R02 | an inner run differs in values | DONE (r02c, 12-17) | five retired names 0 · 0 rows | L (moved by r02b) | — |
 | A 5 | R07 | who an account is, is a log | PARTLY (ac1, 12-24) | `_append_audit` 5/1 · 1 row | L | — |
 | B 1 | R13 | a fact is filed once; state is its fold | DONE (b2 link 1, 12-23; mc1, 12-24) | `not phase.cancels` 0 · 0 rows | L (moved) | - |
-| B | R14 | a fault is a filed fact | PARTLY (r14b, r14c, 12-17; hz2, jk1, hd1, 12-24) | 3 rows | L (moved) | — |
+| B | R14 | a fault is a filed fact | PARTLY (r14b, r14c, 12-17; hz2, jk1, hd1, 12-24) | 2 rows | L (moved) | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY (bn1, lg1, 12-24) | none yet · 1 row | L, B unv. | decided 12-11: a budget raise binds at once |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, sr1, 12-23; mc1, hb1, gt1, ln19, mo1, rm1, pa1, hp1, cl1, jm1, lc1, fx5, cb1, 12-24) | none yet · 6 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
@@ -139,14 +139,11 @@ r14b, 12-17: a standing roster that no longer resolves is a refusal its launch f
 12-17: a frontier states its absence, `UnreadAbility`, on every surface θ reaches) · probe: `git grep -c
 "standing_refusal" -- promptpotter/application/views/readout.py` is 2; `git grep -c "NO_CARRIED_CELL" --
 promptpotter/domain/ruler.py` is 4; `git grep -c "def caveat" -- promptpotter/application/bench/difficulty.py` is
-nothing; 3 rows stand (hz2, 12-24: only an error its arm answers for breaks an arm) · keys: L · files:
+nothing; 2 rows stand (hz2, 12-24: only an error its arm answers for breaks an arm) · keys: L · files:
 `application/session.py`, `domain/records/run_wiring.py`, `infrastructure/store/campaign_store.py`,
 `application/views/readout.py`, `domain/ruler.py`, `application/bench/difficulty.py`, `application/scoring/walk.py`,
 `connectors/harbor.py`, `connectors/dspy_module.py`.
 
-- **A move of Harbor's own version is charged to the arm** (jk1, 12-24): a trial whose files are not laid out as
-  `connectors/harbor.py` reads them files `PIPELINE`, a miss. Root: what the installed package changed is the install's fault,
-  a hole. **Re-test:** a trial missing its result file stops the run and names the version.
 - **A Harbor agent that sends its own calls hides a rejected key** (jk1, 12-24): answered 401 it files `UNSCOREABLE`, no key
   named, where every other backend ends the run `key_rejected`. Root: its log is read for the failure its provider said.
   **Re-test:** such an agent's 401 ends the run `key_rejected`.
