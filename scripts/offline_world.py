@@ -544,7 +544,8 @@ class ByCallIdentity:
     """The offline run's `FakeLLM` policy: an answer follows what the REQUEST asks (its node, and the round
     its prompt names or the seed it sends), never who asked, how often, in what order or in what words, so
     two askers of one request read one reply, as off a bank. Each request is kept in *capture* (none: kept
-    nowhere). *rebasing*, every L2 fire steers L1, and it and every replan propose a fork (`_fork`).
+    nowhere). *rebasing*, L2 answers a fork alone where one is offered (`_fork`), else steers L1, and
+    every replan proposes a fork beside its plan.
     *crossing*, every variant rewrites a second field, so any two arms differ on two loci a crossover swaps."""
 
     def __init__(
@@ -681,6 +682,8 @@ class ByCallIdentity:
         """*obj* with what *layer* (its member's name; none: a reply no layer makes) scripts over the filler's, in
         the envelope its wire asks where a control is offered."""
         if obj.keys() == {"reply"}:
+            if self.rebasing and layer == "l2_context":
+                return {"reply": {"fork_proposal": _fork(f"L2 fire {call}", prompt)}}
             held = filler.said(filler.resolve(schema)["properties"]["reply"])
             return {"reply": self._shape(layer, call, obj["reply"], filler, held, prompt)}
         if layer == "l1_generate":
@@ -721,7 +724,6 @@ class ByCallIdentity:
             obj.pop("fork_proposal", None)
             if self.rebasing:
                 obj["l1_overrides"] = L2_STEER
-                obj["fork_proposal"] = _fork(f"L2 fire {call}", prompt)
         elif layer == "l3_plan":
             obj["plan"] = f"Replan {call}: L1 rewrites the instruction to track negation explicitly."
             obj["note"] = f"l3 note {call}"
