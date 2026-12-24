@@ -118,9 +118,7 @@ class Launch:
             | {
                 "bank": bank,
                 "two_valued_observations": drawn.two_valued_observations,
-                "pipeline_read": self.pipeline_read
-                if minted is None
-                else self.pipeline_read.model_copy(update={"laid": minted.read.laid}),
+                "pipeline_read": self.pipeline_read if minted is None else self.pipeline_read.laying(minted.read.laid),
             },
             campaign=at.campaign,
             cycle_id=at.cycle_id,
@@ -131,6 +129,15 @@ class Launch:
         """THE bind of a launch to *res*: its evaluator is proven here, where the resolution meets its
         connector, so a refused name raises before any spend reads it."""
         return replace(self, bound_setup=_setup_of(res))
+
+    def framed(self, framing: TaskDecomposition) -> Self:
+        """What its mint files as its campaign's framing (`MintLaid.framing`)."""
+        laid = self.pipeline_read.laid.model_copy(update={"framing": framing})
+        return replace(self, pipeline_read=self.pipeline_read.laying(laid))
+
+    @property
+    def framing(self) -> TaskDecomposition:
+        return self.pipeline_read.laid.framing
 
     @property
     def evaluator_setup(self) -> EvaluatorSetup:
@@ -221,8 +228,9 @@ class Session(Launch):
         """Derived, never stored: a ``cycle_id`` repeats across inner trees."""
         return CycleHop(campaign_id=self.campaign_id, cycle_id=self.cycle_id)
 
-    def points(self, framing: TaskDecomposition) -> PointContext:
-        return PointContext(schema=self.bound_resolution.chain, framing=framing, demo=self.drawn.demo)
+    @property
+    def points(self) -> PointContext:
+        return PointContext(schema=self.bound_resolution.chain, framing=self.framing, demo=self.drawn.demo)
 
     def run_budget(self) -> Budget:
         """THE budget a running cycle reads: its last declared wiring's (`RUN_LIMITS`), its standing

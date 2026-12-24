@@ -6,7 +6,7 @@ from promptpotter.application import optimizer_contract as contract
 from promptpotter.application.bench.cycle import Cycle, RoundContext
 from promptpotter.application.bench.held_out import measure_noise_floor
 from promptpotter.application.bench.line import LaunchWord, bench_origin, declare_line_bench
-from promptpotter.application.datasets.authored import DatasetDefinition, campaign_framing
+from promptpotter.application.datasets.authored import DatasetDefinition
 from promptpotter.application.datasets.loaders import sample_dataset
 from promptpotter.application.datasets.prompts import StartLayer, starting_prompts
 from promptpotter.application.optimizer_contract import NodeContext
@@ -31,7 +31,6 @@ from promptpotter.domain.results_health import health_reading, origin_said
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.scoring import GradedParts
-from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
@@ -229,9 +228,9 @@ def resolve_origin_opt_search_point(
     return configured(home, origin.model_copy(update={"pipeline_params": pipeline_params}), schema)
 
 
-def launch_origin(session: Session, dataset: list[Sample]) -> tuple[Concluded, TaskDecomposition]:
-    """Round 0's head before its walk, unmeasured, and the framing it is read under. Check-in's
-    plan walks it after INIT closes (`checkin_plan`); a line whose round 0 closed replays it."""
+def launch_origin(session: Session, dataset: list[Sample]) -> Concluded:
+    """Round 0's head before its walk, unmeasured. Check-in's plan walks it after INIT closes
+    (`checkin_plan`); a line whose round 0 closed replays it."""
     cycle = session.bound_resolution.cycle
     campaign_config = cycle.config
     resolved_origin = resolve_origin_opt_search_point(
@@ -241,9 +240,7 @@ def launch_origin(session: Session, dataset: list[Sample]) -> tuple[Concluded, T
         pipeline_params=session.pipeline_params,
         schema=session.bound_resolution.chain,
     )
-    # The SAME read identity uses; handed in, it could be a value the cycle id never saw.
-    framing = campaign_framing(session.store, campaign_config, session.dataset)
-    sp = session.points(framing).job(resolved_origin)
+    sp = session.points.job(resolved_origin)
     # Never infer "no program" from an empty searchpoint: the L4 outer origin's is empty too.
     if not dataset and (pending := session.evaluator_setup.evaluator.pending):
         raise OperatorInputError(
@@ -263,4 +260,4 @@ def launch_origin(session: Session, dataset: list[Sample]) -> tuple[Concluded, T
         expected=len(scoring_set),
         sample_order=[s.id for s in scoring_set],
     )
-    return conclude(unmeasured, None, round_num=0), framing
+    return conclude(unmeasured, None, round_num=0)

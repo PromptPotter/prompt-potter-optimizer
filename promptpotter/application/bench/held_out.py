@@ -14,7 +14,7 @@ from promptpotter.application.run_stop import budget_stop
 from promptpotter.application.scoring.closed_rounds import LineCells, walked_rows
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grade_measurands
 from promptpotter.application.scoring.walk import filed_entry
-from promptpotter.domain.arms import BankedSearchPointError, Concluded, PointContext, arm_name
+from promptpotter.domain.arms import BankedSearchPointError, Concluded, arm_name
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import BENCH_COLUMNS, PASS_REFUSAL_INFO, BenchColumn, PassStop
 from promptpotter.domain.campaign import CampaignCycle
@@ -192,13 +192,7 @@ def _verify_pass(
 
 
 async def verify_candidate(
-    session: Session,
-    points: PointContext,
-    *,
-    candidate_id: str,
-    samples: int | None,
-    strategy: VerifyStrategy,
-    seed: int | None,
+    session: Session, *, candidate_id: str, samples: int | None, strategy: VerifyStrategy, seed: int | None
 ) -> PassGradedRecord | VerifySaturated:
     """The graded pass however its walk ended, or what was already measured where that is every sample; only a
     refusal before the walk raises, and a halt that ends the run, once its pass is filed. Scored on *session*, the
@@ -209,7 +203,7 @@ async def verify_candidate(
     label = arm.label
     campaign_config = session.bound_resolution.cycle.config
     # Before a cell is bought: fresh cells of another searchpoint would read as this one's.
-    jsp = points.measured(entry)
+    jsp = session.points.measured(entry)
     sp_hash = session.bound_resolution.chain.sp_hash(jsp.pipeline_params)
     # What this run remembers of it, on this bank's rows whichever bank measured them.
     remembered = load_population(stores, filed_entry(jsp, session), session.bank)
@@ -290,7 +284,7 @@ async def verify_candidate(
 
 
 async def verify_on_saturation(
-    session: Session, points: PointContext, *, round_num: int, fitness: float | None, winner_id: str | None, seed: int
+    session: Session, *, round_num: int, fitness: float | None, winner_id: str | None, seed: int
 ) -> None:
     """A verify the round owed and could not send banks its refusal on the pass, never stopping the run."""
     if fitness is None or fitness < 1.0 or not winner_id:
@@ -302,7 +296,7 @@ async def verify_on_saturation(
     if mine and round_num - max(mine) < _VERIFY_LIFT_CAP:
         return
     try:
-        await verify_candidate(session, points, candidate_id=winner_id, samples=None, strategy="random", seed=seed)
+        await verify_candidate(session, candidate_id=winner_id, samples=None, strategy="random", seed=seed)
     except (DiagnosticError, BankedSearchPointError) as exc:
         # No round may name the winner here, so its id is its label.
         refused = _verify_pass(ArmName(key=ArmKey(winner_id), round=round_num, label=winner_id), seed=seed)

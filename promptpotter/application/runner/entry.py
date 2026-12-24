@@ -54,7 +54,6 @@ from promptpotter.domain.records.lineage import CycleFinalRecord, CycleStart
 from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.run_standing import round_clocks
-from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import MeterAmount
 from promptpotter.domain.stop import CycleResult, RunEnd
 from promptpotter.infrastructure.ledger import CycleEventLog
@@ -165,10 +164,10 @@ def launch_scope(session: Session, clock: LaunchClock) -> Iterator[None]:
 
 
 async def open_line(
-    origin: Concluded, framing: TaskDecomposition, *, session: Session, entered: EnteredCycle, mode: RunMode
+    origin: Concluded, *, session: Session, entered: EnteredCycle, mode: RunMode
 ) -> tuple[Cycle, EnteredCycle]:
     """The line's cycle, INIT open for `close_init`, and what it entered: a fork run init took is a cycle of its own."""
-    cycle, fork = await open_line_cycle(origin, framing, session=session, mode=mode)
+    cycle, fork = await open_line_cycle(origin, session=session, mode=mode)
     if fork is not None:
         # On the parent's own ledger, its stop filed by the cut, before its readout names the fork.
         end = RunEnd(StopReason.REBASED, detail=rebased_detail(session.store, session.hop, fork))
@@ -204,7 +203,7 @@ def _cut_rebase_fork(session: Session, rebase_req: RebaseRequest, learned: dict[
 
 
 async def _run_line(
-    origin: Concluded, framing: TaskDecomposition, *, session: Session, entered: EnteredCycle, mode: RunMode
+    origin: Concluded, *, session: Session, entered: EnteredCycle, mode: RunMode
 ) -> tuple[Session, CycleResult]:
     """Each cycle of the line to its close, onto the fork a rebase cut until one ends it, the last it
     *entered* released on every exit. Answers the session the line ENDED on: run init may fork it."""
@@ -213,7 +212,7 @@ async def _run_line(
             cycle: Cycle | None = None
             book: SpendBook | None = None
             try:
-                cycle, entered = await open_line(origin, framing, session=session, entered=entered, mode=mode)
+                cycle, entered = await open_line(origin, session=session, entered=entered, mode=mode)
                 close_init(cycle)
                 session = cycle.session
                 declare_round_allowance(
@@ -246,11 +245,7 @@ async def _run_line(
                     # Under the last round, as the `held-out` verb grades it (`commands/measuring.py::grade_line_bench`).
                     with scoped(round=cycle.rounds[-1].round):
                         cycle.bench_passes = await bench_selection(
-                            session,
-                            cycle.rounds,
-                            points=cycle.points,
-                            banked=cycle.bench_passes,
-                            trigger=cycle.config.bench_trigger,
+                            session, cycle.rounds, banked=cycle.bench_passes, trigger=cycle.config.bench_trigger
                         )
                 elif cycle is not None and end.fork is not None and end.owed is None:
                     # Before the stop, which names the fork; off the loop: its reads wait on the line. A
@@ -331,12 +326,12 @@ async def run_job(
                 try:
                     if owed is not None:
                         raise owed
-                    origin, framing = await open_launch(session)
+                    origin = await open_launch(session)
                 except (*RUN_STOPS, KeyboardInterrupt, asyncio.CancelledError) as stop:
                     # Prep sits outside the line's try: unclosed, it leaves a dead run `running`.
                     ended = close_cycle(None, session, run_end(stop), entered=entered, rebasing=False)
                 else:
-                    session, ended = await _run_line(origin, framing, session=session, entered=entered, mode=mode)
+                    session, ended = await _run_line(origin, session=session, entered=entered, mode=mode)
                 # The refusal its line closed into the cycle's stop: its job's END line's, never re-raised.
                 opening.refused = ended.end.refused
                 if ended.end.owed is not None:

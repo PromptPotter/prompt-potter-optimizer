@@ -9,7 +9,12 @@ from typing import Any
 import httpx
 from pydantic import BaseModel
 
-from promptpotter.application.datasets.authored import ConfigLayers, RunnableDefinition, dataset_experiment
+from promptpotter.application.datasets.authored import (
+    ConfigLayers,
+    RunnableDefinition,
+    campaign_framing,
+    dataset_experiment,
+)
 from promptpotter.application.datasets.loaders import build_panel, opened_bank, samples_from_dicts
 from promptpotter.application.pipeline_resolve import (
     Resolution,
@@ -219,15 +224,15 @@ def declare_run_wiring(session: Session, budget: Budget) -> None:
 
 
 def laid_session[L: Launch](session: L, layers: ConfigLayers) -> tuple[L, CampaignConfig]:
-    """The mint's `laid_config`: *session* records what its mint lays of the read."""
+    """The mint's `laid_config`: *session* records what its mint lays of the read, its dataset's framing as filed now."""
     config, laid = laid_config(
         session.store,
         layers,
         connector=session.backend_client.connector,
         schema=session.pipeline_read.declared_schema(),
     )
-    read = session.pipeline_read.model_copy(update={"laid": laid})
-    return replace(session, pipeline_read=read), config
+    framing = campaign_framing(session.store, config, session.dataset)
+    return replace(session, pipeline_read=session.pipeline_read.laying(laid)).framed(framing), config
 
 
 def identity_layer(
