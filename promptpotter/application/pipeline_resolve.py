@@ -530,7 +530,8 @@ class Resolution:
                 raise OperatorInputError(str(exc), code="pipeline_config_invalid", details=exc.details) from exc
             if "parent" in compiled.aggregates and not selected.reads_parent:
                 raise OperatorInputError(
-                    f"the {held.subject} reads `parent`, whose cells no proposer of optimizer {selected.name!r} buys",
+                    f"the {held.subject} reads `parent`, whose cells no proposer of optimizer {selected.name!r} buys "
+                    f"in every round under `arm_gate: {selected.plan.gate}`",
                     code="pipeline_config_invalid",
                 )
             if "initial" in compiled.aggregates and not selected.initial_sources:

@@ -668,11 +668,11 @@ class ManifestSelection:
 
     @property
     def reads_parent(self) -> bool:
-        """Whether a proposer buys its parent's cells in the round, which a text over `parent` reads."""
-        return any(
-            p.parent_read(self._asked_panel(1, pipeline)) > 0
-            for pipeline, walk in self.plan.round_walks.items()
-            for p in walk
+        """Whether a proposer walking under the arm gate buys its parent's cells in every round, which a text over
+        `parent` reads: `author` walks none, so no such text runs under it."""
+        walks = (self.plan.walk(stands=True), self.plan.walk(stands=False))
+        return all(
+            any(p.parent_read(self._asked_panel(1, walk.pipeline)) > 0 for p in walk.walked.proposers) for walk in walks
         )
 
     @property
