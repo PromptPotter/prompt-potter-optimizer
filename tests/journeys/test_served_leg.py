@@ -25,6 +25,7 @@ from journeys.served_leg import (
     a_replayed_outer_cell_is_metered,
     a_resume_is_the_lines_past_its_cursor,
     a_seat_refusal_the_operator_owes_stops_the_outer,
+    a_seat_with_no_backend_is_a_hole,
     a_send_never_bills_past_its_hold,
     a_sends_parts_are_each_its_bill,
     a_start_press_is_priced_on_the_keys_it_mints,
@@ -217,6 +218,10 @@ def test_an_l4_outer_is_offered_and_judged_on_a_renamed_inner_rows_lever(
 
 def test_an_input_the_operator_owes_an_l4_seat_stops_the_outer(otherwise_than_filed: dict[str, list[str]]) -> None:
     _held(otherwise_than_filed, a_seat_refusal_the_operator_owes_stops_the_outer)
+
+
+def test_a_seat_with_no_backend_is_a_hole(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_seat_with_no_backend_is_a_hole)
 
 
 def test_an_unread_replay_meters_at_its_bound(otherwise_than_filed: dict[str, list[str]]) -> None:
