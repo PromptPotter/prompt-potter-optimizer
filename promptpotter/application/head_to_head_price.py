@@ -27,6 +27,7 @@ from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.said import Said
 from promptpotter.domain.spend import Budget, CellPrice
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.infrastructure.llm.spend_book import SendBound
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError
 
@@ -215,27 +216,35 @@ async def panel_estimate(plans: Sequence[CyclePlan], requested: Budget) -> str |
 _AT_THE_HOLD = "a cell the archive does not price at the most it may cost"
 
 
+async def _cell_bounds(plan: CyclePlan, rounds: int | None) -> tuple[SendBound | None, SendBound | None]:
+    """The most a cell may cost on the prompt *plan* starts from, sized to its rows, and on one its *rounds* are yet to
+    write, which has no size and so stands at the backend's own limit; with no round to write one, the first is both."""
+    session, params = plan.session, plan.pipeline_params
+    written = await cell_bound(session, sized(session, params, [*plan.partition.search, *plan.partition.bench]))
+    return written, written if rounds == 0 else await cell_bound(session, params)
+
+
 async def _seat_usd(plan: CyclePlan) -> tuple[float | None, set[str]]:
     """One inner run of a seat, its rounds walked whole and each adoption graded, with what priced it: a cell at the
-    archive's price or what its hold asks (`cell_bound`), ``None`` where neither prices it."""
+    archive's price or the most it may cost (`_cell_bounds`), ``None`` where neither prices it."""
     session, config = plan.session, plan.cycle.config
     search, held_out, rounds = plan.partition.search, plan.partition.bench, config.optimization.budget.rounds
     assert rounds is not None, "a panel lays its seats' rounds (`InnerTasks.resolve_cells`)"
-    cells = min(config.sp_budget_origin, len(search)) + (1 + rounds) * len(held_out)
-    cells += rounds * session.optimizer.round_walk_cells_ceiling(len(search))
+    origin = min(config.sp_budget_origin, len(search)) + len(held_out)
+    unwritten = rounds * (session.optimizer.round_walk_cells_ceiling(len(search)) + len(held_out))
     measured = measured_cell_price(session.store, session.bank.dataset_hash, plan.pipeline_params)
     if measured is not None:
-        cell_usd, said = measured.usd, {"a cell at the archive's price"}
+        usd, said = (origin + unwritten) * measured.usd, {"a cell at the archive's price"}
     else:
-        bound = await cell_bound(session, sized(session, plan.pipeline_params, [*search, *held_out]))
-        if bound is None or bound.usd is None:
+        cell, later = await _cell_bounds(plan, rounds)
+        if cell is None or cell.usd is None or later is None or later.usd is None:
             return None, set()
-        cell_usd, said = bound.usd, {_AT_THE_HOLD}
+        usd, said = origin * cell.usd + unwritten * later.usd, {_AT_THE_HOLD}
     if (calls := optimizer_round_price(session.store, plan.treatment.digest)) is None:
-        return cells * cell_usd, said | {"optimizer calls left out: no campaign here priced a round of them"}
+        return usd, said | {"optimizer calls left out: no campaign here priced a round of them"}
     if calls.floor:
         said |= {"some optimizer calls unpriced"}
-    return cells * cell_usd + rounds * calls.usd, said
+    return usd + rounds * calls.usd, said
 
 
 def _bench_passes(config: CampaignConfig, budget: Budget) -> int:
@@ -262,10 +271,8 @@ async def start_cost(plan: CyclePlan, requested: Budget, *, framed: bool) -> flo
         return capped
     if not framed:
         return "its dataset's task is framed first, by a call nothing bounds"
-    session, params, held_out = plan.session, plan.pipeline_params, plan.partition.bench
-    cell = await cell_bound(session, sized(session, params, [*plan.partition.search, *held_out]))
-    # A prompt a round is yet to write has no size, so the selection's pass is held at the backend's own limit.
-    elected = cell if budget.rounds == 0 else await cell_bound(session, params)
+    held_out = plan.partition.bench
+    cell, elected = await _cell_bounds(plan, budget.rounds)
     if cell is None or cell.usd is None or elected is None or elected.usd is None:
         unpriced = () if elected is None else elected.unpriced
         return f"no rate on file prices {', '.join(unpriced)}" if unpriced else "its backend bounds no cell"
