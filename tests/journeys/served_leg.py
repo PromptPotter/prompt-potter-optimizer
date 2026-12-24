@@ -926,7 +926,7 @@ def cells_as_filed(leg: ServedLeg) -> Iterator[str]:
 def a_round_part_folds_its_arms_cells(leg: ServedLeg) -> Iterator[str]:
     """The loss: a part over several folds of an arm's cells (`ROUND_PARTS`) files a number its rows do not hold. On
     `CROSSED`, whose origin errs on some rows: each close's levels of them are the archive's rows folded by hand, the
-    errored ones no part of a fold of what they never measured."""
+    errored ones in a fold of tokens only where their sends billed any."""
     if leg.workspace.name != CROSSED:
         return
     cells = (leg.stores.root.projects_root.parent).glob(f"**/{MEASUREMENTS_DIR}/{ArchiveFile.CELLS.folder}/*")
@@ -935,10 +935,11 @@ def a_round_part_folds_its_arms_cells(leg: ServedLeg) -> Iterator[str]:
     erred = 0
     for close, arm in ((line, arm) for line in closes for arm, filed in line["cells"].items() if filed):
         held = [rows[answer] for _, answer, _ in close["cells"][arm]]
-        steps = [s for row in held if row["error"] is None for s in row["pipeline_data"]["step_tokens"].values()]
-        erred += len(held) - len(steps)
+        steps = [s for row in held for s in row["pipeline_data"]["step_tokens"].values()]
+        answered = sum(row["error"] is None for row in held)
+        erred += len(held) - answered
         out = sum(s["output"] for s in steps)
-        want = (len(steps) / len(held), len(held)), (out / (out + sum(s["input"] for s in steps)), len(steps))
+        want = (answered / len(held), len(held)), (out / (out + sum(s["input"] for s in steps)), len(steps))
         for name, (value, n) in zip(ROUND_PARTS, want, strict=True):
             level = close["folds"][arm]["levels"].get(name) or {"value": -1.0, "n": 0}
             if not isclose(level["value"], value, abs_tol=1e-9) or level["n"] != n:

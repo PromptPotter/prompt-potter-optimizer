@@ -892,8 +892,8 @@ class FakeBackend:
         self.fails: Callable[[str, str], bool] | None = None
         # Whether the step answering now names itself failed beside its answer: evidence starved, no hole.
         self.starves: Callable[[], bool] = lambda: False
-        # One in this many of the origin's rows answered as the pipeline's ERROR candidate, a
-        # charged error, on every ask of that row (0: none).
+        # One in this many of the origin's rows refused for one of the call's settings, a charged error, on every
+        # ask of that row (0: none).
         self.origin_errors = 0
         # Awaited before each cell is answered, inside the run's own task: an operator acting mid-walk.
         self.before_answer: Callable[[], Awaitable[None]] | None = None
@@ -939,11 +939,11 @@ class FakeBackend:
 
     def _said(self, label: str, node: str, sent: dict[str, Any]) -> str:
         """A label as TermNorm hands it back: a call asked in one JSON slot gets the slot's value bare,
-        one asked in text the form `label_match` asks, bolded unless it is the pipeline's ERROR."""
+        one asked in text the form `label_match` asks, bolded."""
         served = parse_pipeline_response(self.declared()).get_node(node)
         if reply_slot(NodeCall.model_validate(sent), None if served is None else served.output_schema) is not None:
             return label
-        return label if label == "ERROR" else f"**{label}**"
+        return f"**{label}**"
 
     def declared(self, *_: Any) -> dict[str, Any]:
         """The graph `/pipeline` serves: an in-process connector's `pipeline_declaration`."""
@@ -983,6 +983,9 @@ class FakeBackend:
                     self.asks[key := (prompt, payload["query"])] += 1
                     if self.asks[key] > self.refuse_from_ask:
                         return _json(400, {"detail": "offline: the backend refused this cell"}, request)
+                origin = self.origin_errors and not MARKER.search(prompt)
+                if origin and draw("errs", payload["query"]) % self.origin_errors == 0:
+                    return _json(400, {"detail": "offline: the provider refused this `temperature`"}, request)
                 answer = self.matches(payload)
                 hook = self.before_answer
                 # A cell's own lag, in loop turns keyed on what it asks: calls out at once return
@@ -1050,9 +1053,6 @@ class FakeBackend:
         if self.answers is not None:
             right = self.answers(prompt, query)
             label = gt if right else next(lab for lab in labels if lab != gt)
-        elif tag is None and self.origin_errors and draw("errs", query) % self.origin_errors == 0:
-            # The pipeline's own failure on the row, which the walk charges as a miss.
-            label = "ERROR"
         elif draw("cell", decided, query) % 10 < k:
             label = gt
         else:
