@@ -555,7 +555,7 @@ captured `ByCallIdentity` row, each `run_one` knob lays itself, by r30j links 1-
 12-17; equals-main reads every campaign a root holds, a derived hash is named by its record, a replay's verdicts, a
 manual launch's bench and a live set-aside are rules, by r30k, 12-17; a served stamp ranks by its root, by r29c2,
 12-18) · next: r29c carries its clamped-cap row ·
-probe: `complexity_ledger.py` rows `test_lines` and `test_facts`; 4 rows stand · keys: none ·
+probe: `complexity_ledger.py` rows `test_lines` and `test_facts`; 3 rows stand · keys: none ·
 files: `tests/`,
 `webapp/**/__tests__/`, `scripts/gatehouse/`, `complexity_ledger.py`. Its readings (pytest's wall, the children's
 cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operations/gate-readings.md).
@@ -579,11 +579,6 @@ cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operati
   which r30m bounds by one weight, for a server too; a leg's do not die with it. Dropping them returns 10-20 MB:
   pymalloc keeps 340 MB of arenas, 87 MB of it live (Linux). Root: a leg's state dies with its leg, which only its
   process's end returns to the machine. **Re-test:** a worker's commit after its last leg is within its first leg's.
-- **A journey fixture re-reads its leg's logs per fact** (r18f+r21d2 landing, 12-18): `tests/journeys/served_leg.py`
-  (`lines`, `_chain`, `_inner_scored` through `scripts/offline_run.py::_jsonl`) parses a leg's JSONL again for each
-  fact that asks, so once evj's legs grew the logs, one fixture ran past pytest's 5-minute timeout on two loaded desk
-  gates (green alone, 282 s and 361 s for the whole check). Root: a leg's files are parsed once per check and every
-  fact reads the parse. **Re-test:** the check's wall on the desk falls, and no fixture parses a file twice.
 
 ## R20 · The environment, the home and the install's public host are read once, at the edge
 
