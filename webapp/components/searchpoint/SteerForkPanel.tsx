@@ -51,7 +51,8 @@ export function SteerForkPanel({
   // Each node's snippet versions, as its last patch typed them, banked by the fork as a draft's edit banks its own.
   const [versions, setVersions] = useState<Record<string, SnippetVersion[]>>({});
   const [narrowing, setNarrowing] = useState<Record<string, ParamIntent[]>>({});
-  const [limits, setLimits] = useState<RunLimitOverrides>({});
+  // Null while a typed limit is refused: a fork sent without it would drop it unsaid.
+  const [limits, setLimits] = useState<RunLimitOverrides | null>({});
   const typed = [...new Map(Object.values(versions).flat().map((v) => [JSON.stringify(v), v])).values()];
   const ask: ForkAsk = {
     round: candidate.round,
@@ -60,10 +61,10 @@ export function SteerForkPanel({
       origin_prompts: seeded,
       ...(typed.length > 0 ? { snippet_versions: typed } : {}),
       pipeline_overlay: edited,
-      config_overrides: limits.nodes ? { nodes: limits.nodes } : {},
+      config_overrides: limits?.nodes ? { nodes: limits.nodes } : {},
       node_narrowing: narrowing,
     },
-    ...(limits.budget ? { budget: limits.budget } : {}),
+    ...(limits?.budget ? { budget: limits.budget } : {}),
   };
   // Re-asked on every edit: Confirm posts the press served for what the editor holds now.
   const preview = useRead(forkPreviewRead(address, ask));
@@ -172,7 +173,7 @@ export function SteerForkPanel({
             onClick={confirm}
             // Offered only with the press served for the editor's current state: a pending or failed preview, or a
             // refused one, withholds it.
-            disabled={pending || press === null || refusal !== null}
+            disabled={pending || press === null || refusal !== null || limits === null}
           >
             {pending ? "Forking…" : isLive ? "Stop & steer-fork" : "Confirm steered fork"}
           </button>
