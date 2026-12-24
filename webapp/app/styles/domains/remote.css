@@ -30,3 +30,4 @@
 .run-limits-set{padding:var(--space-6) var(--space-12);border-radius:5px;border:0.5px solid var(--color-accent);background:var(--color-accent);color:var(--color-text-on-accent);font-size:var(--text-sm);font-weight:500;cursor:pointer;flex-shrink:0}
 .run-limits-set:disabled{opacity:0.5;cursor:not-allowed}
 .run-limits-note{color:var(--color-success);font-size:var(--text-sm)}
+.limit-switch{display:flex;align-items:center;justify-content:space-between;gap:var(--space-12);min-height:44px}

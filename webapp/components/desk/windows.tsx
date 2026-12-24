@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { Loading } from "@/components/ui";
 import type { WindowKind } from "@/lib/desk";
+import { useCheckin } from "@/lib/state/workspace";
 import { ResultWindow } from "@/components/windows/Result";
 
 const later = (load: () => Promise<{ default: () => ReactNode }>) => {
@@ -29,3 +30,9 @@ export const WINDOWS: Record<WindowKind, { title: string; says: string; pins: bo
   runs: { title: "Runs", says: "Every run, and what came out", pins: false, body: later(() => import("@/components/windows/Runs").then((m) => ({ default: m.RunsWindow }))) },
   account: { title: "Account", says: "Keys, usage, storage, you", pins: false, body: keyed(() => import("@/components/account/AccountView").then((m) => ({ default: ({ id }) => <m.AccountView tab={id} /> }))) },
 };
+
+// Under a check-in the first window is the set-up, not a result.
+export function useWindowTitle() {
+  const setUp = useCheckin() !== null;
+  return (kind: WindowKind) => (setUp && kind === "run" ? "Set up a run" : WINDOWS[kind].title);
+}

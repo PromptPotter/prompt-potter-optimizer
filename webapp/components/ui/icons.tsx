@@ -36,15 +36,6 @@ interface GlyphProps {
   size?: number;
 }
 
-export const IconTree = ({ size = 15 }: GlyphProps) => (
-  <Icon size={size} strokeWidth={1.7}>
-    <circle cx="5" cy="12" r="2" />
-    <circle cx="18" cy="6" r="2" />
-    <circle cx="18" cy="18" r="2" />
-    <path d="M7 12h4M11 12l5-5M11 12l5 5" />
-  </Icon>
-);
-
 export const IconMore = ({ size = 15 }: GlyphProps) => (
   <Icon size={size} strokeWidth={1.7}>
     <circle cx="5" cy="12" r="1" />
@@ -63,13 +54,6 @@ export const IconDownload = ({ size = 15 }: GlyphProps) => (
 export const IconClose =({ size = 16 }: GlyphProps) => (
   <Icon size={size} strokeWidth={1.7}>
     <path d="M6 6l12 12M18 6 6 18" />
-  </Icon>
-);
-
-export const IconBroom = ({ size = 15 }: GlyphProps) => (
-  <Icon size={size} strokeWidth={1.7}>
-    <path d="M15 4l5 5" />
-    <path d="M13 6l5 5-6.5 6.5a3 3 0 0 1-2 .9L4 19l.6-5.5a3 3 0 0 1 .9-2z" />
   </Icon>
 );
 

@@ -1,4 +1,5 @@
 import { useRef, useState, type ComponentProps } from "react";
+import { Details } from "@/components/ui";
 import { PromptFieldsEditor, type PromptFieldsHandle } from "./PromptFieldsEditor";
 import { SnippetLibrary } from "./SnippetLibrary";
 
@@ -11,7 +12,6 @@ export function PromptWithLibrary(props: Props) {
   const field = opened !== null && props.fields.includes(opened) ? opened : (props.fields[0] ?? null);
   const editor = useRef<PromptFieldsHandle>(null);
   return (
-    // Stacked on a phone; side by side on a wide screen, the library beside the prompt it feeds.
     <div className="prompt-lib">
       <PromptFieldsEditor
         {...props}
@@ -20,9 +20,9 @@ export function PromptWithLibrary(props: Props) {
         onTarget={setField}
       />
       {field === null ? null : (
-        <SnippetLibrary
-          field={field}
-          onPick={(s) => editor.current?.insert(field, s.text)}
+        <Details
+          summary="Put in a proven phrase"
+          lazy={() => <SnippetLibrary field={field} onPick={(s) => editor.current?.insert(field, s.text)} />}
         />
       )}
     </div>

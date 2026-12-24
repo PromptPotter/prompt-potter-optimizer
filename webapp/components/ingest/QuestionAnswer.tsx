@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { CheckinQuestion, DraftPatch } from "@/lib/api/types";
-import { Select } from "@/components/ui";
+import { Button, Select } from "@/components/ui";
 import { patchAt } from "./SchemaFields";
 
 // A served question carries the patch path its answer is written at, and the answers it takes.
@@ -20,7 +20,7 @@ export function QuestionAnswer({
 
   return (
     <>
-      {question.prompt}{" "}
+      <p>{question.prompt}</p>
       {question.options.length > 0 ? (
         <Select
           value={text}
@@ -32,18 +32,16 @@ export function QuestionAnswer({
           }}
         />
       ) : (
-        <>
+        <form className="ask-say" onSubmit={(e) => { e.preventDefault(); submit(text); }}>
           <input
             type="text"
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder="Your answer"
-            aria-label="Your answer"
-          />{" "}
-          <button type="button" disabled={!text.trim()} onClick={() => submit(text)}>
-            Answer
-          </button>
-        </>
+            aria-label={question.prompt}
+          />
+          <Button type="submit" disabled={!text.trim()}>Answer</Button>
+        </form>
       )}
     </>
   );

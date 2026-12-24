@@ -99,7 +99,8 @@ export function PipelineStack({ datasetName }: Props) {
   const at = (level: number) => layers.filter((l) => l.level === level);
   const inspected = at(anchor)[0]?.key;
 
-  const zoomStrip = (
+  // One level is no choice.
+  const zoomStrip = anchor > 1 && (
     <div className="pipeline-zoom">
       {Array.from({ length: anchor }, (_, level) => {
         const shown = level >= start;

@@ -4,14 +4,12 @@ import { OuterSignalPanel } from "@/components/dashboard/scoring/OuterSignalPane
 import { EvidenceDetail } from "@/components/searchpoint/EvidenceDetail";
 import type { EvidenceView } from "@/components/searchpoint/EvidenceCharts";
 import { LeaderRoster } from "@/components/searchpoint/LeaderRoster";
-import { WinnerStanding } from "@/components/searchpoint/WinnerStanding";
 import { hasTag } from "@/lib/derivations";
 import type { EvidenceAsk } from "@/lib/hooks/useEvidence";
 import { useLeaderEvidence } from "@/lib/hooks/useLeaderEvidence";
 import { useObserveSubject } from "@/lib/hooks/useObserveSubject";
 import { useEntry } from "@/lib/hooks/useRegistry";
 import { useViewedDashboard } from "@/lib/state/dashboard";
-import { useViewedCycle } from "@/lib/state/lineage";
 import { openWindow, useViewed } from "@/lib/state/workspace";
 
 const FIRST_ASK: EvidenceAsk = { config: true };
@@ -22,7 +20,6 @@ export function CompareWindow() {
   const { read } = useViewedDashboard();
   const viewed = useViewed();
   const selfOpt = hasTag(useEntry(viewed?.rootCampaign ?? null), "self_optimization");
-  const standing = useViewedCycle()?.facts.standing ?? null;
   const subject = useObserveSubject();
   const [ask, setAsk] = useState<EvidenceAsk>(FIRST_ASK);
   const [view, setView] = useState<EvidenceView>("grouped");
@@ -45,7 +42,6 @@ export function CompareWindow() {
             </p>
           )}
           <LeaderRoster leader={leader} />
-          {standing && <WinnerStanding standing={standing} />}
           <EvidenceDetail leader={leader} controls={{ ask, onAsk: (patch) => setAsk((a) => ({ ...a, ...patch })), view, onView: setView }} />
           {viewed !== null && viewed.root === viewed.address && selfOpt && <Details summary="How noisy the reading is" lazy={() => <OuterSignalPanel />} open />}
         </div>

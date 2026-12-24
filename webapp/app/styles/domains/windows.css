@@ -118,3 +118,16 @@
 .race-mark{font-size:var(--text-lg);font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
 .race-mark.is-stand{color:var(--color-accent)}
 .race-end{grid-column:2/-1;font-size:var(--text-sm);color:var(--color-text-secondary)}
+/* Several held side by side: a line each, its score, its range on one scale, what it cost. */
+.stands{list-style:none;margin:0;padding:0;display:grid}
+.stand{display:grid;grid-template-columns:12px minmax(8em,1fr) auto minmax(0,2fr) auto;gap:2px var(--space-12);align-items:center;padding:var(--space-12) 0;border-bottom:1px solid var(--color-border)}
+.stand-name{min-height:32px;padding:0;border:0;background:none;color:inherit;font:600 var(--text-lg)/1.35 var(--font-sans);text-align:left;overflow-wrap:anywhere;display:flex;align-items:center}
+button.stand-name{cursor:pointer;text-decoration:underline;text-decoration-color:var(--color-border);text-underline-offset:3px}
+.stand-score{font-size:var(--text-4xl);line-height:1;font-variant-numeric:tabular-nums}
+.stand-range{grid-column:4;position:relative;height:18px;background:linear-gradient(var(--color-border),var(--color-border)) center/100% 1px no-repeat}
+.stand-range i{position:absolute;top:7px;height:4px;border-radius:2px;background:currentColor;opacity:.45}
+.stand-range b{position:absolute;top:3px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:currentColor}
+.stand-acts{grid-column:5;grid-row:1;display:flex;justify-content:flex-end}
+.stand-sub,.stand-lift{grid-column:2/-1;color:var(--color-text-secondary);font-size:var(--text-sm)}
+.stand-lift{font-variant-numeric:tabular-nums}
+@container column (max-width:640px){.stand{grid-template-columns:12px minmax(0,1fr) auto}.stand-range{grid-column:2/-1;grid-row:2}.stand-acts{grid-column:2/-1;grid-row:auto;justify-content:flex-start}.stand-acts button{min-height:44px;padding-left:0}}

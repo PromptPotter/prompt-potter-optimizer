@@ -2,6 +2,7 @@
 .app{display:flex;flex-direction:column;height:var(--vh-full);background:var(--color-background-tertiary)}
 .app-desk{position:relative;flex:1;min-height:0;display:flex}
 .bar{flex:0 0 auto;display:flex;align-items:center;gap:var(--space-6);min-height:48px;padding:var(--safe-top) max(var(--space-8),var(--safe-right)) 0 max(var(--space-8),var(--safe-left));border-bottom:1px solid var(--color-border);white-space:nowrap}
+@media (pointer:coarse){.bar{min-height:54px}}
 .bar-room{flex:1}
 .bar-name{display:flex;align-items:center;gap:var(--space-8);min-width:0;min-height:36px;padding:0 var(--space-8);border:0;border-radius:var(--border-radius-md);background:none;color:inherit;font:600 var(--text-lg)/1.2 var(--font-sans);cursor:pointer}
 .bar-name:hover{background:var(--color-background-hover)}
@@ -33,7 +34,8 @@
 .win:hover .win-btn,.win:focus-within .win-btn,.win.is-front .win-btn{opacity:1}
 .head-result{font-size:var(--text-md);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .win-act{min-height:32px}
-.win-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:var(--space-8) var(--space-18) var(--space-40);-webkit-overflow-scrolling:touch}
+.win-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:var(--space-8) var(--space-18) 0;-webkit-overflow-scrolling:touch}
+.win-body::after{content:"";display:block;height:var(--space-40)}
 .win-corner{position:absolute;right:0;bottom:0;width:18px;height:18px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 60%,var(--color-text-secondary) 60% 68%,transparent 68% 78%,var(--color-text-secondary) 78% 86%,transparent 86%)}
 .desk-edge{position:absolute;z-index:5;touch-action:none}
 .desk-edge.is-row{width:11px!important;margin-left:-6px;cursor:col-resize}
@@ -50,6 +52,7 @@
 .desk.is-strip .win.is-off{visibility:visible}
 .desk.is-strip .win-head{touch-action:pan-x}
 .desk.is-strip .win-btn{opacity:1;min-width:44px;min-height:44px}
+.desk.is-strip .win-head>.win-title:first-child{padding-left:var(--space-16)}
 .desk.is-strip .win-grip{width:36px;height:44px}
 .desk.is-strip .win-body{padding-inline:var(--space-16)}
 .desk.is-stack{overflow:visible}

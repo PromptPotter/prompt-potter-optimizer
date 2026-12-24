@@ -14,7 +14,7 @@ import { useViewedCycle } from "@/lib/state/lineage";
 import { setDevice, useDevice } from "@/lib/state/view-state";
 import { navigate, openWindow, setDesk, toFront, useCheckin, useDesk, useFront, useViewed, useViewedListing } from "@/lib/state/workspace";
 import { applyTheme, readStoredTheme } from "@/lib/theme";
-import { WINDOWS } from "./windows";
+import { WINDOWS, useWindowTitle } from "./windows";
 
 const flipTheme = () => applyTheme(readStoredTheme() === "light" ? "dark" : "light");
 
@@ -129,6 +129,7 @@ function OpenMenu({ phone }: { phone: boolean }) {
 
 // The phone's row at the thumb: every open window, the one in front inked, then what else there is.
 export function Strip() {
+  const titleOf = useWindowTitle();
   const wins = windowsOf(useDesk());
   const front = useFront().id;
   return (
@@ -136,7 +137,7 @@ export function Strip() {
       <div className="thumb-row">
         {wins.map((w) => (
           <button key={winId(w)} type="button" className="thumb-win" aria-current={winId(w) === front || undefined} onClick={() => toFront(winId(w))}>
-            {WINDOWS[w.kind].title}
+            {titleOf(w.kind)}
           </button>
         ))}
       </div>

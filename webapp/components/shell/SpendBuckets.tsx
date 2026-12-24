@@ -40,6 +40,7 @@ const COLUMNS: readonly Column<BucketRow>[] = [
   {
     id: "billed",
     label: METERED_FIGURE_WORDS.billed,
+    wide: true,
     width: "9ch",
     align: "end",
     cell: (r) => usd(r, r.usd.billed_usd_text),
@@ -47,6 +48,7 @@ const COLUMNS: readonly Column<BucketRow>[] = [
   {
     id: "priced",
     label: METERED_FIGURE_WORDS.rate_priced,
+    wide: true,
     width: "9ch",
     align: "end",
     cell: (r) => usd(r, r.usd.rate_priced_usd_text),

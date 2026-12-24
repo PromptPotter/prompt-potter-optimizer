@@ -9,7 +9,7 @@ import { useEntry } from "@/lib/hooks/useRegistry";
 import { BusyPane } from "@/lib/state/busy";
 import { PinnedTo, closeWindow, deskNow, pinWindow, setDesk, takeOut, toFront, useDesk, useFront, usePick, useSolo, useViewed } from "@/lib/state/workspace";
 import { WinSlot } from "./WinHead";
-import { WINDOWS } from "./windows";
+import { WINDOWS, useWindowTitle } from "./windows";
 
 export const PHONE = "(max-width: 760px)";
 const CALM = "(prefers-reduced-motion: reduce)";
@@ -179,7 +179,7 @@ function Window({ placed, on, inFront, alone, full, wide, z, onFull, onDrag, say
   const solo = useSolo();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const grip = useGrip(placed, wide && !full, onDrag);
-  const title = WINDOWS[win.kind].title;
+  const title = useWindowTitle()(win.kind);
   const out = () => !takeOut(win) && (setDesk(desks.place(desks.close(deskNow(), id), win, { float: { x: 30, y: 15 } }), id), say(`The browser opened no window, so ${title} floats here.`));
   return (
     <BusyPane

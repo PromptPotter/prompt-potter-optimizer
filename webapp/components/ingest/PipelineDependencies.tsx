@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { DraftDependency } from "@/lib/api/types";
-import { Select } from "@/components/ui";
+import { Button, Select } from "@/components/ui";
 
 interface DependencyProps {
   answerTermsSize: number;
@@ -37,7 +37,7 @@ function DependencyRow({
   return (
     <fieldset>
       <legend>
-        {dep.title} — {dep.fulfilled ? `✓ ${answerTermsSize} targets` : "missing"}
+        {dep.title} — {dep.fulfilled ? `${answerTermsSize} targets` : "missing"}
       </legend>
       <p>{dep.hint}</p>
       {headers.length > 0 ? (
@@ -49,9 +49,9 @@ function DependencyRow({
             onChange={setColumn}
             aria-label="Dataset column to build the library from"
           />{" "}
-          <button type="button" disabled={busy || !column} onClick={() => onBuildFromColumn(column)}>
+          <Button disabled={busy || !column} onClick={() => onBuildFromColumn(column)}>
             Build from this column
-          </button>
+          </Button>
         </p>
       ) : null}
       <input
@@ -65,9 +65,9 @@ function DependencyRow({
           e.target.value = "";
         }}
       />
-      <button type="button" disabled={busy} onClick={() => inputRef.current?.click()}>
+      <Button disabled={busy} onClick={() => inputRef.current?.click()}>
         {dep.fulfilled ? "Replace with a file" : "or drop a file"}
-      </button>
+      </Button>
     </fieldset>
   );
 }

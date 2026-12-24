@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { Button, CopyButton, Details, Empty, FailureLine, Loading, ReadState } from "@/components/ui";
-import { WinHead } from "@/components/desk/WinHead";
 import { AuthCore } from "@/components/login/AuthCore";
 import { ChatPane } from "@/components/chat/ChatPane";
 import { BenchGradeAction } from "@/components/searchpoint/BenchGradeAction";
@@ -90,11 +89,12 @@ const range = (lift: MeasuredLift) => lift.estimate.band?.replace(/[[\]]/g, "").
 function Outcome({ pair, unseen }: { pair: ReadPair | UnreadPair | null; unseen: boolean }) {
   const cycle = useViewedCycle();
   const state = figureOf(cycle, "state");
+  const best = cycle?.facts.standing?.selection;
   if (pair === null || pair.state !== "read") {
     return (
       <section className="outcome" aria-label="What came out">
         <p className="hero-line">{state?.value ?? "Starting"}</p>
-        <p className="outcome-how">{pair === null ? "No candidate has been compared with your prompt yet." : READING_STATE_INFO[pair.state].sentence}</p>
+        <p className="outcome-how">{best?.round === 0 ? "Nothing has beaten your prompt so far." : pair === null ? "No candidate has been compared with your prompt yet." : READING_STATE_INFO[pair.state].sentence}</p>
       </section>
     );
   }
@@ -109,14 +109,13 @@ function Outcome({ pair, unseen }: { pair: ReadPair | UnreadPair | null; unseen:
   const band = range(headline);
   return (
     <section className="outcome" aria-label="What came out">
-      <WinHead><span className="head-result">{headline.rate_a_text} → {headline.rate_b_text}</span></WinHead>
       <p className="hero" data-side={side}>
         <span className="hero-was"><span className="sr-only">Your prompt: </span>{headline.rate_a_text}</span>
         <span className="hero-arrow" aria-hidden="true">→</span>
         <span className="hero-now"><span className="sr-only">The best one: </span>{headline.rate_b_text}</span>
       </p>
       <p className="outcome-what">
-        right on {coverage.scored} examples {unseen ? "the search never saw" : "the search worked with"}
+        {headline.rate_b_text.endsWith("%") ? "right on" : "average score on"} {coverage.scored} examples {unseen ? "the search never saw" : "the search worked with"}
       </p>
       <p className={`outcome-sure is-${side}`}>{sure}</p>
       <p className="outcome-how">
@@ -135,7 +134,7 @@ function Next({ address, graded }: { address: string; graded: boolean }) {
   const ended = cycle ? runNextStep(cycle.state) : "";
   return (
     <section className="next" aria-label="What to do next">
-      {!graded && standing?.selection && <p className="next-why">These numbers come from examples the search used to choose. The held-back ones say whether the gain is real.</p>}
+      {!graded && best && <p className="next-why">These numbers come from examples the search used to choose. The held-back ones say whether the gain is real.</p>}
       <div className="next-acts">
         {best && <CopyBest address={address} at={best} />}
         <BenchGradeAction />
@@ -144,7 +143,7 @@ function Next({ address, graded }: { address: string; graded: boolean }) {
           <Button onClick={() => { openCandidate(standing.selection!); openWindow("steer"); }}>Change it by hand</Button>
         )}
       </div>
-      {ended && <Details summary={`Why it stopped: ${cycle?.state.status.label ?? "no word"}`} lazy={() => <p className="next-why">{ended}</p>} />}
+      {ended && <Details summary={`Why it stopped: ${cycle?.state.status.label ?? "no word"}`} open={best === null} lazy={() => <p className="next-why">{ended}</p>} />}
       <FailureLine failure={run?.failure ?? null} />
       {run?.noneReason && <p className="next-why">{run.noneReason}</p>}
     </section>

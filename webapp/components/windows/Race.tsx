@@ -1,3 +1,5 @@
+import { useViewedCycle } from "@/lib/state/lineage";
+import { WinnerStanding } from "@/components/searchpoint/WinnerStanding";
 import { lazy, memo, Suspense, useEffect, useMemo, useRef } from "react";
 import { Details, Empty, Loading, ReadState } from "@/components/ui";
 import { ARM_END_INFO, type LineArm, type LiveCandidate, SAMPLE_STATUS_LABELS } from "@/lib/api/types";
@@ -112,6 +114,7 @@ export function RaceWindow() {
   const viewed = useViewed();
   const pick = usePick();
   const asked = usePlotAsked();
+  const standing = useViewedCycle()?.facts.standing ?? null;
   if (viewed === null) return <Empty>No run is open.</Empty>;
   const by = new Map<number, LineArm[]>();
   for (const a of dash?.line ?? []) by.set(a.reading.arm.round, [...(by.get(a.reading.arm.round) ?? []), a]);
@@ -134,6 +137,7 @@ export function RaceWindow() {
               ))}
             </section>
           ))}
+          {standing && <WinnerStanding standing={standing} />}
           <Details key={String(asked)} open={asked} summary="All on one scale: ranges, what each came from, every step, another scoring rule" lazy={() => <Suspense fallback={<Loading />}><Plotted /></Suspense>} />
         </div>
       )}

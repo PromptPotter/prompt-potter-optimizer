@@ -161,8 +161,8 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
           </div>
         );
       })}
-      <div className="row">
-        <span className="lbl">Hold calls at mean bill</span>
+      <div className="limit-switch">
+        <span className="lbl">Count every call at what one usually costs</span>
         <span className="val">
           <Switch
             checked={overshoot}

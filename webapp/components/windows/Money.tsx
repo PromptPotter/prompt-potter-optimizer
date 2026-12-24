@@ -1,5 +1,4 @@
 import { SpendPane } from "@/components/dashboard/scoring/SpendPane";
-import { WinHead } from "@/components/desk/WinHead";
 import { RunLimitsControl } from "@/components/shell/remote/RunLimitsControl";
 import { SpendBuckets } from "@/components/shell/SpendBuckets";
 import { Empty, ReadState } from "@/components/ui";
@@ -16,7 +15,6 @@ export function MoneyWindow() {
       {() =>
         dash && (
           <div className="money">
-            <WinHead><span className="head-result">{dash.spend_metered.billed_usd_text}</span></WinHead>
             <p className="hero-line">{dash.spend_metered.billed_usd_text} <span className="quiet">so far</span></p>
             <section aria-label="When it must stop">
               <h3>When it must stop</h3>

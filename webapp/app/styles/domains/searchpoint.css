@@ -12,15 +12,12 @@
 .subject-signal-now.is-lower{color:var(--color-success)}
 .subject-signal-now.is-higher{color:var(--color-warn)}
 
-.subject-facts{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 var(--space-4);font-size:var(--text-sm);line-height:1.6;color:var(--color-text-secondary)}
-.subject-fact-note{margin:0;white-space:pre-wrap}
 
 /* Leader's roster and its Evidence detail (`EvidenceDetail.tsx`, `LeaderRoster.tsx`). */
 .ev-roster{display:flex;flex-direction:column;gap:var(--space-6);min-width:0}
 .ev-swatch{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:baseline}
 .ev-detail{display:flex;flex-direction:column;gap:var(--space-16);min-width:0}
 .ev-section{display:flex;flex-direction:column;gap:var(--space-6);min-width:0}
-.ev-title{margin:0;margin-right:auto;font-size:var(--text-base);font-weight:600}
 .ev-badges{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-6);margin:0}
 .ev-row-muted{opacity:.6}
 .ev-row-nested{padding-left:var(--space-16)}

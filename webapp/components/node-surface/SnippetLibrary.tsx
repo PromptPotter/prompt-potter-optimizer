@@ -131,9 +131,6 @@ export function SnippetLibrary({
               ))}
               <div className="snippet-filters">
                 <div className="snippet-head">
-                  <svg className="snippet-glyph" viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H9v16H5.5A1.5 1.5 0 0 1 4 18.5zM10 4h3v16h-3zM14.2 5.1l2.9-.8 3.7 14.5-2.9.8z" />
-                  </svg>
                   <label className="snippet-search">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                       <circle cx="11" cy="11" r="6.5" />
@@ -205,7 +202,7 @@ export function SnippetLibrary({
                   </Chip>
                 ))}
                 <span className="snippet-count" aria-live="polite">
-                  {matching.length}/{library.snippets.length}
+                  {matching.length} of {library.snippets.length}
                   {onPick ? (
                     <>
                       {" "}
