@@ -137,10 +137,12 @@ def served_rounds(
     narration: Narration,
     rows_ran: Mapping[int, RowsRan],
     sends: ArmSends,
+    regraded: Mapping[int, Mapping[str, str]],
 ) -> list[ServedRound]:
     """*closes* as a dashboard serves them, each candidate read on the line's origin panel, the
     *bench* reading of its round where its point is the one benched, its leader's precision
-    on the outer cells it and the origin hold (`narration.py::Narration.outer`), and how its rows ran."""
+    on the outer cells it and the origin hold (`narration.py::Narration.outer`), how its rows ran, and
+    where a fork's own evaluator (*regraded*, the parts it lays by its cut) parts the series."""
     ordered = sorted(closes, key=lambda r: r.round)
     head = ordered[0].election if ordered and ordered[0].round == 0 else None
     origin = () if head is None else narration.outer(0, head.ended_on)
@@ -195,9 +197,21 @@ def served_rounds(
                 hold_withheld=None if series is None or held is None else series.withholding(close.round, held.round),
                 remainder=None,
                 rows_ran=rows_ran.get(close.round),
+                # A fork cut at the origin parts nothing: no round stands before it.
+                regraded=_regraded_said(close.round, regraded[close.round])
+                if close.round and close.round in regraded
+                else None,
             )
         )
     return served
+
+
+def _regraded_said(cut: int, laid: Mapping[str, str]) -> str:
+    parts = ", ".join(f"`{name}` = `{text}`" for name, text in laid.items())
+    return (
+        f"From round {cut} this line is graded under {parts}. The rounds before it keep the grades they closed on, "
+        "so a number before it compares with none after."
+    )
 
 
 class WaitingOn(StrictModel):
@@ -587,10 +601,12 @@ class DashboardFold:
         error: ErrorRecord | None,
         nodes: dict[str, list[NodeBlock]],
         bench: Mapping[int, BenchReading],
+        regraded: Mapping[int, Mapping[str, str]],
     ) -> LiveDashboard | None:
         """A snapshot, ``None`` before the first wiring (a check-in still authoring its origin): the
         fold replaces a field, never changes one in place, so what it shares stands. The keywords
-        are what its `CycleState` folds: the live round's node calls and each round's bench."""
+        are what its `CycleState` folds: the live round's node calls, each round's bench and where an
+        evaluator parts the series."""
         if self._unwired is not None:
             return None
         s = self.state
@@ -631,7 +647,9 @@ class DashboardFold:
                 "composite_formula": formula,
                 "graded_parts": graded_parts,
                 "error": error,
-                "rounds": served_rounds(list(rounds.values()), series, bench, narration, self._rows_ran, self._sends),
+                "rounds": served_rounds(
+                    list(rounds.values()), series, bench, narration, self._rows_ran, self._sends, regraded
+                ),
                 "run_standing": line_standing(rounds),
                 "at_offset": at_offset,
                 "current_round": current,

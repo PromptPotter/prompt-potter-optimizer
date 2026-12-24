@@ -5512,6 +5512,18 @@
             "description": "The lever `panel_precision` calls for.",
             "title": "Panel Precision Verdict"
           },
+          "regraded": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where a fork's own evaluator parts the series at this round, in words; null where none does.",
+            "title": "Regraded"
+          },
           "remainder": {
             "anyOf": [
               {
@@ -5581,7 +5593,8 @@
           "hold_up",
           "hold_withheld",
           "remainder",
-          "rows_ran"
+          "rows_ran",
+          "regraded"
         ],
         "title": "ServedRound",
         "type": "object"
