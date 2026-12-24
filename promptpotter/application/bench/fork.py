@@ -193,7 +193,7 @@ def cut_run_fork(
         claim = stores.campaigns.claim(parent, job.job_id)
         if claim is None:
             raise RuntimeError(f"job {job.job_id} runs on {parent} with no claim of it filed")
-        spent = stores.campaigns.cycle_metered(parent, ceiling_meter(session.purpose))
+        spent = stores.campaigns.metered_under(stores.campaigns.ledger(parent), ceiling_meter(session.purpose)).admitted
         # What stands on the line now, a set-limits past the launch's admission included, less an axis its start names,
         # and what its step has left, past the rounds the fork lifts.
         standing = stores.campaigns.read_standing_budget(parent)

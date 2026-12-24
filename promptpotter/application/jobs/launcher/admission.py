@@ -5,7 +5,7 @@ from collections.abc import AsyncIterator, Callable, Iterable, Sequence
 from contextlib import AsyncExitStack, ExitStack, asynccontextmanager, suppress
 from functools import cmp_to_key, partial, reduce
 from types import TracebackType
-from typing import Any, NoReturn, Protocol, Self
+from typing import Any, NoReturn, Self
 
 from promptpotter.application.datasets.authored import runnable_definition
 from promptpotter.application.free_tier import tier_ceiling
@@ -138,8 +138,8 @@ def cycle_launch_refusal(stores: Stores, at: CampaignCycle, requested: Budget) -
 
 def ask_refusal(stores: Stores, *asks: LaunchAsk) -> PotterError | None:
     """THE money refusal of the launches *asks* asks together, answered before any holds a slot, each on what the ones
-    before it leave: a start's, a fork's, a draft's, raised by its handler and served by its preview. One on a campaign,
-    asked alone, is read as `admit` reads it: its wallet past what the campaign spent, then the campaign's ceiling."""
+    before it leave: a start's, a fork's, a draft's, raised by its handler and served by its preview. One on a campaign is
+    asked alone: of its wallet past what the campaign spent, then of the campaign's ceiling, as `admit` reads both."""
     (money, running), tier = _account_read(stores, JobRegistry.attach(stores.jobs_dir)), tier_ceiling(stores)
     share = next((campaign_share(stores, ask.campaign, running) for ask in asks if ask.campaign is not None), None)
     terms, on = coupon_terms(host=stores.identity.host), None if share is None else share.directory
@@ -366,13 +366,7 @@ def _ranked(arm: tuple[Job, Opening, LaunchAsk], other: tuple[Job, Opening, Laun
     return admitting_before(other[0], arm[0]) - admitting_before(arm[0], other[0])
 
 
-class Withdrawable(Protocol):
-    async def withdraw(self, exc: BaseException) -> None:
-        """What an admission took, given back through its own exit, no run having held it."""
-        ...
-
-
-async def admitted_off_loop[W: Withdrawable](admit: Callable[[], W]) -> W:
+async def admitted_off_loop(admit: Callable[[], Asked]) -> Asked:
     """*admit* run off the loop to its end however its asker ends: a cancel landing meanwhile
     waits it out, and what it admitted is withdrawn through its own door before the cancel goes
     on (one that raised gave back on its way out), so no admission is held for an asker gone."""
@@ -536,14 +530,9 @@ def campaign_share(stores: Stores, campaign: Campaign, running: Sequence[Job]) -
             _landed(stores, job, on)
             for job in running
             if (on := job.landed_on(stores.campaigns.workspace, campaign.campaign_id)) is not None
-            and not _stop_declared(stores, job, on)
+            and ((stop := stores.campaigns.run_state(on).stop) is None or (job.started_at or stop.at) >= stop.at)
         ),
     )
-
-
-def _stop_declared(stores: Stores, job: Job, on: CycleHop) -> bool:
-    stop = stores.campaigns.run_state(on).stop
-    return job.started_at is not None and stop is not None and stop.at > job.started_at
 
 
 def _campaign_directory(stores: Stores, campaign_id: str) -> str:
