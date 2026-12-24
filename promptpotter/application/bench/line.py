@@ -44,14 +44,7 @@ from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.cycle_index import supersede_walk
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_state import (
-    BENCH_PASSES,
-    CYCLE_FACTS,
-    LAUNCH_CLOCKS,
-    LINE_SPEND,
-    TIMELINES,
-    wall_clock_of,
-)
+from promptpotter.domain.cycle_state import BENCH_PASSES, CYCLE_FACTS, LAUNCH_CLOCKS, TIMELINES, wall_clock_of
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.fitness_fold import cell_channels_of, level_band
 from promptpotter.domain.fork import ForkTrigger
@@ -706,14 +699,13 @@ def line_launches(stores: Stores, campaign: Campaign) -> list[LaunchClockRecord]
 
 
 def line_outlay(session: Session, phases: frozenset[str]) -> LineOutlay:
-    """What the line has paid by now: every cycle's spend read whole, and the worked seconds of
-    each ended launch and of this one to now."""
+    """What the line has paid by now, and the worked seconds of each ended launch and of this one to now."""
     stores, clock = session.store, held(run_scope().launch_clock, LaunchClock)
     campaign = session.campaign
     line = stores.campaigns.line(campaign.root_hop)
     closing = launch_clock_record(stores, line, clock, utcnow_iso(), phases)
     return LineOutlay(
-        search_usd=stores.campaigns.spend(campaign.root_hop, LINE_SPEND).spend.search_incurred_usd,
+        search_usd=stores.campaigns.search_incurred_usd(campaign.root_hop),
         worked_s=worked_seconds([*line_launches(stores, campaign), closing]),
     )
 

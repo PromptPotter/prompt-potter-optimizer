@@ -326,13 +326,14 @@ class SpendRollup(StrictModel):
             replay_share=self.search_replay_share,
         )
 
-    @property
-    def search_incurred_usd(self) -> float | None:
-        """``None`` on a search part nothing priced: an understated divisor reads as false cheapness."""
+    def search_incurred_usd(self, *nested: UsdTally | None) -> float | None:
+        """With what the search of its *nested* runs incurred (`money_fold.py::Filed.nested`), rounded once; ``None`` on
+        a search part nothing priced: an understated divisor reads as false cheapness."""
         search = [self.by_kind[k] for k in SEARCH_KINDS]
-        if any(b.incurred_floor for b in search):
+        if None in nested or any(b.incurred_floor for b in search):
             return None
-        return _usd_over(search, _INCURRED)
+        tallies = [*(b.tally("incurred_usd") for b in search), *(tally for tally in nested if tally is not None)]
+        return reduce(UsdTally.absorb, tallies).usd
 
 
 class KindSpend(StrictModel):
