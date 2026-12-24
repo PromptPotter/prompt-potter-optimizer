@@ -295,7 +295,7 @@ class Money(NamedTuple):
 PART_VALUES = 500
 
 
-class _Part(NamedTuple):
+class _Sealed(NamedTuple):
     """Values `Grown` sealed, as their own bytes: a checkpoint writes one once and names it after, and nothing in it is
     named by a number that another writer of the file may have dropped (`read_model.py::_Frames`)."""
 
@@ -307,19 +307,19 @@ class Grown[K, V]:
 
     def __init__(self) -> None:
         self.held: dict[K, V] = {}
-        self._full: tuple[_Part, ...] = ()
+        self._full: tuple[_Sealed, ...] = ()
         self._since: dict[K, V] = {}
 
     def add(self, key: K, value: V) -> None:
         self.held[key] = self._since[key] = value
         if len(self._since) == PART_VALUES:
-            self._full = (*self._full, _Part(pickle.dumps(self._since, pickle.HIGHEST_PROTOCOL)))
+            self._full = (*self._full, _Sealed(pickle.dumps(self._since, pickle.HIGHEST_PROTOCOL)))
             self._since = {}
 
-    def __getstate__(self) -> tuple[tuple[_Part, ...], dict[K, V]]:
+    def __getstate__(self) -> tuple[tuple[_Sealed, ...], dict[K, V]]:
         return self._full, self._since
 
-    def __setstate__(self, state: tuple[tuple[_Part, ...], dict[K, V]]) -> None:
+    def __setstate__(self, state: tuple[tuple[_Sealed, ...], dict[K, V]]) -> None:
         self._full, self._since = state
         self.held = {}
         for part in self._full:
