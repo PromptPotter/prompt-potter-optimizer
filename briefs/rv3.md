@@ -1,0 +1,11 @@
+# rv3: read the release as somebody who runs v0.9.2 and updates
+
+You are reading chain **rv3**. Read `git show origin/brief/wave-5:briefs/reader.md` first: it is your whole way of working; this stub wins where it differs.
+
+- **Base** `v0.9.2` (`906c28cbb`), not checkpoint 16. **Tip**: `origin/arc/ln27` if it exists when you start, else `origin/wip/ln27`; say the sha.
+- **Your area:** every sentence the release says about itself, and the way there. You do not read the 2,000 changed files; you test claims.
+  1. **`CHANGELOG.md` `[Unreleased]`, line by line.** For each line: what did v0.9.2 do (read or run it at the tag's tree: `git worktree add ../v092 v0.9.2`), what does the tip do, is the line true, and would a user of v0.9.2 miss something from it? A thing that never worked badly in v0.9.2 is no line; a change such a user will trip over and that stands in no line is a finding (a removed command, flag, field, route, setting or file name; a number that now means something else; a default that moved).
+  2. **What a user types.** Every command in `README.md`, `docs/manual/`, `docs/operations/`, `.claude/skills/` and `examples/` that needs no key: run it at the tip as written. Every command, flag and route that v0.9.2 had and the tip has not: what does the terminal or the server answer to it, and is that answer a way on?
+  3. **The update itself.** `deploy-linux/update.sh` from a v0.9.2 installation laid in a temporary folder with stub `systemctl`/`sudo`: accounts, logins, keys, terms, grants, uploads and money books are the same after it as before; the old run data goes only by the command that names it; a failure at any step leaves the old version serving; a second run after a kill ends healthy; the way back works. `fx2`'s report says 125 kills were healthy: try what it did not (a full disk, a missing right on one folder, an update from an older release first, two updates at once).
+  4. **`python -m promptpotter --help` and every verb's `--help`,** `docs/README.md`'s map, the root `CLAUDE.md` and each layer's: a sentence about something that is gone or renamed is a finding (`minor`).
+- What the release takes away on purpose, no finding: old run data is not carried over, the head-to-head command, `scoring:` in a dataset file (now `evaluator:`), migrations.
