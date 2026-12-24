@@ -70,7 +70,6 @@
   background: var(--color-background-secondary);
   color: var(--color-text-primary);
   font: inherit;
-  font-family: var(--font-mono);
 }
 
 button.mark {

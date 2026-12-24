@@ -17,7 +17,7 @@ type Props = {
   title?: string;
   children?: ReactNode;
   disabled?: boolean;
-  variant?: "ghost" | "primary";
+  variant?: "default" | "ghost" | "primary";
 } & (
   | { data: unknown; choices?: never }
   | { data?: never; choices: readonly CopyChoice[] }

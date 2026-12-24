@@ -7,6 +7,7 @@ import { useFiles } from "@/lib/hooks/useFiles";
 import { useLaunch } from "@/lib/hooks/useLaunch";
 import { readyData, useRead } from "@/lib/hooks/useRead";
 import { useIngest } from "@/lib/state/ingest-flow";
+import { useViewedLineage } from "@/lib/state/lineage";
 import { navigate, useViewed } from "@/lib/state/workspace";
 import { Button, CommitInput, Dialog, FailureLine, Menu, MenuItem, ReadState, Said, Switch } from "@/components/ui";
 
@@ -14,7 +15,7 @@ import { Button, CommitInput, Dialog, FailureLine, Menu, MenuItem, ReadState, Sa
 export const AnswerContext = createContext<(answer: CampaignAnswer) => void>(() => {});
 
 export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
-  const cmd = useCommand<"archive" | "unarchive" | "edit" | "delete">("campaign-menu", campaign.address);
+  const cmd = useCommand<"archive" | "unarchive" | "edit" | "delete" | "clean">("campaign-menu", campaign.address);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [keepResults, setKeepResults] = useState(false);
   // Which edit its one dialog takes the words of.
@@ -37,6 +38,15 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
   const flow = useIngest();
   // An unstarted campaign has no run to rename or archive: Delete is its one action.
   const unstarted = campaign.entry_kind === "unstarted";
+  // Its forks that never ran, counted by the open run's read alone.
+  const drawn = useViewedLineage().tree;
+  const mine = drawn?.address === campaign.address ? drawn : null;
+  const stubs = mine?.facts.deep?.deletable_stubs ?? null;
+  const [cleaning, setCleaning] = useState(false);
+  const runClean = () => {
+    setCleaning(false);
+    if (mine) void cmd.run("clean", () => commands["cleanup-empty-cycles"]({ address: mine.facts.root }));
+  };
   // A delegate is offered only the acts its grant files.
   const files = useFiles("account");
 
@@ -179,6 +189,16 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
                 {archived ? "Unarchive" : "Archive"}
               </MenuItem>
             )}
+            {stubs !== null && stubs > 0 && files("cleanup-empty-cycles") && (
+              <MenuItem
+                onClick={() => {
+                  close();
+                  setCleaning(true);
+                }}
+              >
+                Delete {stubs} {stubs === 1 ? "fork" : "forks"} that never ran
+              </MenuItem>
+            )}
             {deletes && (
               <MenuItem
                 onClick={() => {
@@ -250,6 +270,19 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
           </label>
         </form>
         <p className="campaign-rename-id">{campaign.address}</p>
+      </Dialog>
+      <Dialog
+        open={cleaning}
+        title="Delete the forks that never ran?"
+        onClose={() => setCleaning(false)}
+        footer={
+          <>
+            <Button onClick={() => setCleaning(false)}>Cancel</Button>
+            <Button variant="danger" onClick={runClean}>Delete them</Button>
+          </>
+        }
+      >
+        <p>Each fork of this run without a round and without forks of its own goes. Whatever measured something, and the run at work, stay.</p>
       </Dialog>
       <Dialog
         open={confirmDelete}

@@ -5,13 +5,14 @@ import type { BenchColumn, HierarchyCycle } from "@/lib/api/types";
 import { cssPct, PLACEHOLDER } from "@/lib/format";
 import { useStableContent } from "@/lib/stable";
 import { PlotLinks, pressable } from "@/components/ui";
+import { navigate } from "@/lib/state/workspace";
 import type { CandidateBar } from "@/lib/types";
-import { layout, NODE_ROW_Y, pairedRow, type PairedRow } from "./lineage-tree";
+import { pairedTree, NODE_ROW_Y, pairedRow, type PairedRow } from "./lineage-tree";
 
 // The paired tree, laid on the bars' own axis.
 export function usePairedTree(views: readonly CandidateBar[], axis: PlotAxis) {
   const rows = useStableContent(useMemo<PairedRow[]>(() => views.map(pairedRow), [views]));
-  return useMemo(() => layout({ paired: rows, centers: axis.centers }), [rows, axis]);
+  return useMemo(() => pairedTree(rows, axis.centers), [rows, axis]);
 }
 
 interface Props {
@@ -19,10 +20,9 @@ interface Props {
   views: readonly CandidateBar[];
   metric: BenchColumn;
   onSelect: (view: CandidateBar | null) => void;
-  // The pick's address (`workspace.tsx::usePick`): the one pick the freed tree lights too.
+  // The pick's address (`workspace.tsx::usePick`):.
   pickedAddress: string | null;
   forkedFrom: ReadonlyMap<string, HierarchyCycle>;
-  onFreeHierarchy: (cycle: HierarchyCycle) => void;
 }
 
 // The lineage lane's marks: each candidate hangs from the main it continues; a dashed link reaches
@@ -35,7 +35,6 @@ export const DendrogramStrip = memo(function DendrogramStrip({
   pickedAddress,
   onSelect,
   forkedFrom,
-  onFreeHierarchy,
 }: Props) {
   const byKey = useMemo(() => new Map(views.map((v) => [v.key, v])), [views]);
   return (
@@ -65,11 +64,11 @@ export const DendrogramStrip = memo(function DendrogramStrip({
             </g>
             {forkCycle && (
               <g
-                {...pressable(() => onFreeHierarchy(forkCycle))}
-                aria-label={`A sibling cycle was forked from ${n.label} — free the lineage tree on it`}
+                {...pressable(() => navigate({ cycle: forkCycle.address }))}
+                aria-label={`Open the run forked from ${n.label}`}
                 className="cand-dendro-fork"
               >
-                <title>Forked here — free the lineage tree on the sibling cycle</title>
+                <title>Forked here: open that run</title>
                 <text className="cand-dendro-fork-glyph" x={cssPct(n.xf)} y={n.y - 6}>
                   ⑂
                 </text>

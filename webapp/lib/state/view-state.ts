@@ -22,10 +22,6 @@ export interface SubjectView {
   viewedPick: string | null;
   // The top-level cycle it ran under (`HierarchyCycle.owner`): the listing says whether it still stands.
   viewedRoot: string | null;
-  // Lane keys (cycle addresses), the same space `lineage-tree.ts::layout` matches.
-  expandedLanes: readonly string[];
-  // The viewed lane last opened for its visit: a manual collapse is not undone.
-  expandedForLane: string | null;
   // The candidates card's criterion panel, on its campaign.
   maskOpen: boolean;
   // How far back the cycle's steps were paged, on the cursor the head had when first paged.
@@ -76,8 +72,6 @@ const FIELDS: Fields<SubjectView> = {
   viewedCycle: { initial: null, stored: key },
   viewedPick: { initial: null, stored: key },
   viewedRoot: { initial: null, stored: key },
-  expandedLanes: { initial: [], stored: strings },
-  expandedForLane: { initial: null, stored: key },
   maskOpen: { initial: false, stored: flag },
   paging: { initial: { anchor: null, pages: 0 }, stored: null },
   cells: { initial: { scope: "cycle", rankedBy: null }, stored: null },

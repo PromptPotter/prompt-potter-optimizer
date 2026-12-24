@@ -41,7 +41,7 @@
 
 .check {
   flex: 0 0 12px;
-  font-size:var(--text-xs);
+  font-size:var(--text-sm);
   line-height: 1;
 }
 
@@ -57,9 +57,7 @@
 
 .groupLabel,
 .heading {
-  font-size:var(--text-xs);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size:var(--text-sm);
   color: var(--color-text-secondary);
   font-weight: 600;
   padding: var(--space-6) var(--space-8) 2px;

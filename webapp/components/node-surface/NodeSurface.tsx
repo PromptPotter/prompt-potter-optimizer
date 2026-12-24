@@ -19,6 +19,7 @@ import {
 import { Button } from "@/components/ui";
 import type { NodeScope } from "@/lib/address";
 import type { EditSubject } from "./PromptFieldsEditor";
+import { PromptText } from "@/components/windows/PromptText";
 import { PromptWithLibrary } from "./PromptWithLibrary";
 import { LockButton, NodeConfigEditor } from "./NodeConfigEditor";
 import { SchemaTreeEditor } from "./SchemaTreeEditor";
@@ -74,8 +75,6 @@ export function NodeSurface({
       : { [node.id]: ownOutput }
     : schema.output;
 
-  const readOnly = !onApply;
-  const configReadOnly = mode === "search-space" ? !onApply : !onConfigChange;
 
   // A registry schema (`schema_family`) is the backend's: an inline one over it is ignored at parse.
   const nodeId = node?.id;
@@ -122,13 +121,35 @@ export function NodeSurface({
     <>
       {label ? <p className="setup-preview-sub">{label}</p> : null}
 
+      {promptNodes.map(([name, params]) =>
+        onApply ? (
+          <PromptWithLibrary
+            key={name}
+            scope={promptScope}
+            node={name}
+            edited={edited}
+            prompts={point.origin_prompts}
+            fields={params.map((p) => p.key)}
+            compact={compact}
+            onApply={onApply}
+            writtenIn={writtenIn}
+            locks={Object.fromEntries(params.map((p) => [p.key, p.movable_by.length === 0]))}
+            onLock={lockKeys ? (field, locked) => lockKeys([field], locked) : undefined}
+          />
+        ) : point.origin_prompts[name] ? (
+          <section key={name} className="node-prompt">
+            <h3>{promptNodes.length > 1 ? `The prompt of ${name}` : "Its prompt"}</h3>
+            <PromptText prompts={{ [name]: point.origin_prompts[name] }} before={null} />
+          </section>
+        ) : null,
+      )}
+
       <NodeConfigEditor
         mode={mode}
         scope={promptScope}
         address={address}
         node={node?.id}
         overlay={overlay}
-        readOnly={configReadOnly}
         compact={compact}
         modelCapabilities={modelCapabilities}
         onApply={author}
@@ -137,27 +158,9 @@ export function NodeSurface({
         keysAskedElsewhere={onAuthor && authored ? described : undefined}
       />
 
-      {promptNodes.length > 0 ? <hr className="setup-preview-divider" /> : null}
-      {promptNodes.map(([name, params]) => (
-        <PromptWithLibrary
-          key={name}
-          scope={promptScope}
-          node={name}
-          edited={edited}
-          prompts={point.origin_prompts}
-          fields={params.map((p) => p.key)}
-          readOnly={readOnly}
-          compact={compact}
-          onApply={readOnly ? undefined : onApply}
-          writtenIn={readOnly ? null : writtenIn}
-          locks={Object.fromEntries(params.map((p) => [p.key, p.movable_by.length === 0]))}
-          onLock={lockKeys ? (field, locked) => lockKeys([field], locked) : undefined}
-        />
-      ))}
-
       {compact ? (
         <details className="node-output-fold">
-          <summary>Output contract</summary>
+          <summary>The shape of its answer</summary>
           <OutputContract schema={nodeOutput} {...tree} />
         </details>
       ) : (
@@ -198,15 +201,15 @@ function OutputContract({
     return (
       <p className="config-hint">
         {entries.length === 1
-          ? "No structured output — this node answers in free text, and the matcher reads the answer out of it."
-          : "No node here declares a structured output."}
+          ? "It answers in free text, and the answer is read out of it."
+          : "Every step answers in free text."}
       </p>
     );
   }
 
   return (
     <div className="node-output-schema">
-      <span className="node-output-title">Structured output</span>
+      <span className="node-output-title">The shape of its answer</span>
       {nodes.map(([node, fields]) => (
         <dl key={node} className="node-output-list" aria-label={`${node} output schema`}>
           {fields.map((f) => (
@@ -256,16 +259,15 @@ function SchemaAuthor({
   return (
     <div className="node-output-schema">
       <div className="schema-head">
-        <span className="node-output-title">Structured output</span>
+        <span className="node-output-title">The shape of its answer</span>
         {onLock && tuning && tuning.descriptions > 0 ? (
           <>
             <LockButton
               locked={tuning.descriptions_open === 0}
-              readOnly={false}
               onClick={() => onLock("", tuning.descriptions_open > 0)}
             />
             <small className="config-hint">
-              {tuning.descriptions_open}/{tuning.descriptions} descriptions tunable
+              {tuning.descriptions_open}/{tuning.descriptions} descriptions the search may change
             </small>
           </>
         ) : null}

@@ -5,8 +5,8 @@
 .lane,.playhead{--label-w:0px}
 .lane{display:grid;grid-template-columns:1fr;min-width:0}
 .label{display:flex;align-items:center;gap:var(--space-6);min-height:20px;font-size:var(--text-xs);
-  color:var(--color-text-secondary);letter-spacing:.06em}
-.label strong{text-transform:uppercase;font-weight:600;color:var(--color-text-primary)}
+  color:var(--color-text-secondary);}
+.label strong{font-weight:600;color:var(--color-text-primary)}
 .track{position:relative;margin-left:var(--plot-l);margin-right:var(--plot-r);min-width:0;cursor:pointer;touch-action:pan-y}
 .unit{position:relative;height:var(--chart-h)}
 .unit.second{margin-top:var(--space-8)}
@@ -26,7 +26,7 @@
 .glyph{overflow:visible}
 .point{fill:var(--color-background-primary);stroke:var(--ink);stroke-width:1.5}
 .point.filled{fill:var(--ink)}
-.unknown,.caption{font-size:var(--text-xs);font-family:var(--font-mono);text-anchor:middle;fill:var(--color-text-secondary)}
+.unknown,.caption{font-size:var(--text-xs);text-anchor:middle;fill:var(--color-text-secondary)}
 .crown{font-size:var(--text-sm);fill:var(--color-accent)}
 .rule{stroke:var(--color-danger);stroke-width:2;filter:drop-shadow(0 0 3px var(--color-danger))}
 .column{fill:var(--color-text-secondary);fill-opacity:.08}
@@ -41,7 +41,7 @@
   color:var(--color-text-secondary);font-variant-numeric:tabular-nums;transform:translateY(-50%)}
 .yaxis em{top:0;transform:translateY(-150%)}
 .xaxis{position:relative;height:1.4em}
-.xaxis span{position:absolute;top:0;transform:translateX(-50%);font-size:var(--text-xs);font-family:var(--font-mono);
+.xaxis span{position:absolute;top:0;transform:translateX(-50%);font-size:var(--text-xs);
   color:var(--color-text-secondary);white-space:nowrap}
 .link{stroke:var(--color-text-secondary);stroke-width:1;opacity:.55}
 .link.donor{stroke:var(--color-accent);opacity:.9;stroke-dasharray:3 2}
@@ -62,7 +62,7 @@
 .cell.at{outline:1.5px solid var(--color-selection);outline-offset:-1px}
 .playhead{position:absolute;top:0;bottom:0;width:1px;background:var(--color-accent);pointer-events:none;
   left:calc(var(--label-w) + var(--plot-l) + var(--at) * (100% - var(--label-w) - var(--plot-l) - var(--plot-r)))}
-.legend{display:flex;flex-wrap:wrap;gap:var(--space-4) var(--space-14);font-size:var(--text-xs);font-family:var(--font-mono);
+.legend{display:flex;flex-wrap:wrap;gap:var(--space-4) var(--space-14);font-size:var(--text-xs);
   color:var(--color-text-secondary);margin-bottom:var(--space-4)}
 .swatch{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:var(--space-4);vertical-align:middle;background:var(--ink)}
 .swatch.of-point{width:7px;height:7px;border-radius:0;transform:rotate(45deg);background:transparent;border:1.4px solid var(--ink)}
@@ -76,7 +76,7 @@
 .keyed{display:inline-flex;align-items:center;gap:var(--space-4)}
 .keyed .tile{width:12px;height:12px;font-size:0}
 /* The cell mark. Its tone is the caller's reading of the cell; the class only inks it. */
-.tile{width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;font-family:var(--font-mono);
+.tile{width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;
   font-size:var(--text-xs);border:0.5px solid var(--color-border);border-radius:2px;background:var(--color-background-secondary);
   color:var(--color-text-secondary);flex-shrink:0}
 .tile:global(.tone-success){color:var(--color-success);border-color:var(--color-success-border);background:var(--color-success-bg)}
@@ -89,12 +89,12 @@
 .compact .lane,.compact .playhead{--label-w:44px}
 .compact .lane{grid-template-columns:var(--label-w) minmax(0,1fr);align-items:center;margin-bottom:3px}
 .compact .track{margin-left:0;margin-right:0;cursor:default}
-.compact .label{justify-content:flex-end;padding-right:var(--space-6);font-family:var(--font-mono)}
+.compact .label{justify-content:flex-end;padding-right:var(--space-6);}
 .compact .label strong{font-weight:400;color:var(--color-text-secondary)}
 /* Rotated: one lane per subject, the value axis across. */
 .rows{display:flex;flex-direction:column;gap:1px}
 .row{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--space-10);font-size:var(--text-sm);font-variant-numeric:tabular-nums}
-.rowLabel{flex:0 1 12ch;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-mono);
+.rowLabel{flex:0 1 12ch;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   font-size:var(--text-xs);color:var(--color-text-secondary)}
 /* Takes what the row leaves; the marks are drawn in percent, so it shrinks without clipping. */
 .rowAxis{flex:1 1 0;min-width:0;height:1.5em;overflow:visible}

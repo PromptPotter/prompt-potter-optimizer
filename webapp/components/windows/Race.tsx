@@ -111,7 +111,7 @@ export function RaceWindow() {
   const { dash, read } = useViewedDashboard();
   const viewed = useViewed();
   const pick = usePick();
-  const { freed, asked } = usePlotAsked();
+  const asked = usePlotAsked();
   if (viewed === null) return <Empty>No run is open.</Empty>;
   const by = new Map<number, LineArm[]>();
   for (const a of dash?.line ?? []) by.set(a.reading.arm.round, [...(by.get(a.reading.arm.round) ?? []), a]);
@@ -134,16 +134,16 @@ export function RaceWindow() {
               ))}
             </section>
           ))}
-          <Details key={String(asked)} open={freed || asked} summary="All on one scale: ranges, what each came from, every step, another scoring rule" lazy={() => <Suspense fallback={<Loading />}><Plotted /></Suspense>} />
+          <Details key={String(asked)} open={asked} summary="All on one scale: ranges, what each came from, every step, another scoring rule" lazy={() => <Suspense fallback={<Loading />}><Plotted /></Suspense>} />
         </div>
       )}
     </ReadState>
   );
 }
 
-// A link that carries a scoring rule, a sample set or the freed tree opens on the plot that shows it.
+// A link that carries a scoring rule, a sample set or the bill opens on the plot that shows it.
 function usePlotAsked() {
-  const { lens, samples, treeFreed, costDocked } = useKeys();
-  return { freed: treeFreed || costDocked, asked: lens !== null || samples !== null };
+  const { lens, samples, costDocked } = useKeys();
+  return lens !== null || samples !== null || costDocked;
 }
 const Plotted = lazy(() => import("@/components/candidates/CandidatesPane").then((m) => ({ default: m.CandidatesPane })));

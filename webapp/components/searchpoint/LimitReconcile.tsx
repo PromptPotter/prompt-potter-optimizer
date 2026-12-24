@@ -70,7 +70,7 @@ export function LimitReconcile({
 
   return (
     <div className="limit-reconcile">
-      <span className="limit-reconcile-title">Reconcile run limits</span>
+      <h3>When the new run must stop</h3>
 
       <label className="limit-row">
         <span className="limit-label">{ROUNDS.title}</span>
@@ -85,8 +85,8 @@ export function LimitReconcile({
         />
         <small className="limit-note">
           {left?.parent_rounds != null
-            ? `${left.rounds_closed} of ${left.parent_rounds} used — blank runs the rest from R1`
-            : "parent uncapped — set a cap for the fork"}
+            ? `${left.rounds_closed} of ${left.parent_rounds} used; empty runs what is left`
+            : "no limit yet: set one for the new run"}
         </small>
       </label>
 
@@ -103,8 +103,8 @@ export function LimitReconcile({
         />
         <small className="limit-note">
           {wall != null && parentWallClock != null
-            ? `parent cap ${wall.label} per launch; blank inherits`
-            : `${WALL_CLOCK.unit} per launch; a remote cell still open at the edge is cut — blank inherits`}
+            ? `parent cap ${wall.label} per launch; empty keeps it`
+            : `${WALL_CLOCK.unit} a start; empty keeps the limit there is`}
         </small>
       </label>
 
@@ -112,14 +112,14 @@ export function LimitReconcile({
         <span className="limit-label">{CAP_AXIS_INFO.usd.title}</span>
         <small className="limit-note">
           {!capped
-            ? "the campaign is uncapped — set its cap on the run's controls"
-            : `${caps.length ? caps.join(" · ") : "the campaign's cap"} — one cap the fork shares with every live cycle, never a remainder`}
+            ? "no limit: set one under Money"
+            : `${caps.length ? caps.join(" · ") : "the campaign's cap"} — shared with every run of this campaign`}
         </small>
       </div>
 
       {declared.length > 0 ? (
         <details className="limit-advanced">
-          <summary>Advanced — the optimizer&apos;s own limits</summary>
+          <summary>The optimizer&apos;s own limits</summary>
           <div className="limit-advanced-body">
             {declared.map((l) => (
               <label key={limitKey(l)} className="limit-row">
@@ -140,16 +140,11 @@ export function LimitReconcile({
                 />
               </label>
             ))}
-            <small className="limit-note">Blank inherits the parent&apos;s value.</small>
+            <small className="limit-note">Empty keeps the value it has.</small>
           </div>
         </details>
-      ) : (
-        <small className="limit-note">
-          This optimizer declares no run limits of its own; its knobs are on the Optimizer page.
-        </small>
-      )}
+      ) : null}
 
-      <small className="limit-reconcile-foot">The fork numbers rounds from 1.</small>
     </div>
   );
 }

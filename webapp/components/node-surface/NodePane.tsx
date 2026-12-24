@@ -34,6 +34,7 @@ import {
   Term,
   ToolbarSpacer,
 } from "@/components/ui";
+import { WinHead } from "@/components/desk/WinHead";
 import { NodeSurface } from "./NodeSurface";
 import type { EditSubject } from "./PromptFieldsEditor";
 import { MeasurementRun } from "./MeasurementRun";
@@ -55,7 +56,7 @@ export function NodePane({ nodeKey }: { nodeKey: string | null }) {
   if (node === null) {
     return (
       <Pane>
-        <Empty>Pick a node in a pipeline graph.</Empty>
+        <Empty>Pick a step in the pipeline.</Empty>
       </Pane>
     );
   }
@@ -95,7 +96,6 @@ function NodeDetail({ node: selected }: { node: SelectedNode }) {
   const {
     nodes: roundNodes,
     round: viewedRound,
-    showsCurrent: viewingLive,
     audit,
   } = useRoundNodes();
   // A node absent from the round's audit made no call in it.
@@ -134,15 +134,11 @@ function NodeDetail({ node: selected }: { node: SelectedNode }) {
       {servedKind && (
         <span className={cx("bnode-kind", `kind-${servedKind}`)}>{NODE_KIND_INFO[servedKind].label}</span>
       )}
-      <code className="opt-detail-id">{id}</code>
+      <WinHead><span className="head-result">{id}</span></WinHead>
       <ToolbarSpacer />
-      {/* The round axis sets the round; the dot lights while this node is the one firing. */}
-      <span className={cx("opt-detail-status", isLiveNow && "live")}>
-        ●{" "}
-        {isOptimizer && viewedRound != null
-          ? `round ${viewedRound}${viewingLive ? " · live" : ""}`
-          : scopeLabel(isOptimizer)}
-      </span>
+      {isOptimizer && viewedRound != null && (
+        <span className={cx("opt-detail-status", isLiveNow && "live")}>{isLiveNow ? "working now" : `round ${viewedRound}`}</span>
+      )}
       <CopyButton choices={copyChoices} title="Copy this node as JSON" />
     </>
   );
@@ -196,10 +192,6 @@ function NodeDetail({ node: selected }: { node: SelectedNode }) {
       </ReadState>
     </Pane>
   );
-}
-
-function scopeLabel(isOptimizer: boolean): string {
-  return isOptimizer ? "the optimizer's own loop" : "this campaign's pipeline";
 }
 
 // What the manifest says this node does, else what its kind is.
@@ -284,8 +276,8 @@ function TargetProgram({
   const unmeasured = (
     <p className="detail-note">
       {isLive
-        ? "Scoring in progress — the resolved spec appears when the round closes."
-        : "No measured searchpoint yet."}
+        ? "Being measured. It stands here once the round closes."
+        : "No candidate has been measured yet."}
     </p>
   );
 
@@ -293,12 +285,12 @@ function TargetProgram({
     <>
       {subject.options.length > 1 && (
         <div className="observe-toggle">
-          <span className="observe-toggle-label">Searchpoint</span>
+          <span className="quiet">As in</span>
           <SegmentedControl<ObserveState>
             options={subject.options}
             value={subject.state}
             onChange={setObserve}
-            ariaLabel="Which searchpoint to show"
+            ariaLabel="Whose prompt and settings to show"
           />
         </div>
       )}
@@ -316,8 +308,7 @@ function TargetProgram({
               />
               {Object.keys(cfg.prompts).length === 0 && (
                 <p className="detail-note">
-                  The optimizer has not changed this node&apos;s prompt — it still runs the
-                  one its dataset shipped.
+                  Nothing has changed this step&apos;s prompt: it runs the one the data set came with.
                 </p>
               )}
             </>
@@ -351,7 +342,6 @@ function RunSection({
   if (kind != null && kind !== "measurement" && kind !== "llm") return null;
   return (
     <>
-      <hr className="setup-preview-divider" />
       {kind == null ? (
         <Empty className="opt-detail-empty">This node is not in the served pipeline.</Empty>
       ) : kind === "measurement" ? (
@@ -435,23 +425,23 @@ function CallRun({
   const chips = [
     // Served: the ask keeps the routing suffix an echo drops (`:nitro`).
     { label: "model", value: block?.asked_model ?? "" },
-    { label: "dur", value: block ? fmtSecs(block.duration_s) : "" },
+    { label: "took", value: block ? fmtSecs(block.duration_s) : "" },
     {
       label: "tokens",
       value: !block
         ? ""
         : usage && block.tokens_total !== null
-          ? `${usage.input}in / ${usage.output}out / ${block.tokens_total}t`
+          ? `${usage.input} in, ${usage.output} out`
           : "not reported",
     },
     // The provider's cache, apart from OUR archive: null is a provider that said nothing.
     {
-      label: "cache r/w",
+      label: "provider cache, read / written",
       value: !usage ? "" : `${usage.cache_read ?? "not reported"} / ${usage.cache_write ?? "not reported"}`,
     },
     // Never labelled "cached": app-wide that means OUR archive answered, the opposite fact.
     {
-      label: "prefix cached",
+      label: "of the prompt from the provider's cache",
       value:
         prefix?.state === "unreported"
           ? "not reported"
@@ -460,7 +450,7 @@ function CallRun({
             : "",
     },
     {
-      label: "arms built this round",
+      label: "candidates it wrote",
       value: !block
         ? ""
         : built.length === 0
@@ -468,7 +458,7 @@ function CallRun({
           : [...new Set(built.map((b) => b.arm.reading.arm.label))].join(" "),
     },
     { label: "template", value: block?.input.template_name ?? "" },
-    { label: "ts", value: block?.timestamp ?? "" },
+    { label: "at", value: block?.timestamp ?? "" },
   ].filter((c) => c.value !== "" && c.value !== PLACEHOLDER);
 
   return (
@@ -485,7 +475,7 @@ function CallRun({
       )}
 
       {!block ? (
-        <Empty className="opt-detail-empty">This node has not fired in any cached round yet.</Empty>
+        <Empty className="opt-detail-empty">This step has not been called yet.</Empty>
       ) : (
         <>
           {l1 && l1.said.variants.length > 0 && (
@@ -495,7 +485,7 @@ function CallRun({
           <div className="opt-detail-cols">
             <section className="opt-detail-col opt-detail-col-fields" aria-label="Template fields">
               <div className="opt-detail-col-head">
-                <span>Rendered input</span>
+                <span>What it was asked</span>
                 {templateFields.length > 0 && (
                   <span className="opt-detail-col-count">{templateFields.length}</span>
                 )}
@@ -513,7 +503,7 @@ function CallRun({
                     ))}
                   </dl>
                 ) : (
-                  <Empty className="opt-detail-col-empty">No template fields on this block.</Empty>
+                  <Empty className="opt-detail-col-empty">The call holds no parts of a prompt.</Empty>
                 )}
               </div>
             </section>
@@ -521,7 +511,7 @@ function CallRun({
             {!l1 && (
               <section className="opt-detail-col opt-detail-col-response" aria-label="Response">
                 <div className="opt-detail-col-head">
-                  <span>Response</span>
+                  <span>What it answered</span>
                 </div>
                 <div className="opt-detail-col-body">
                   {response != null ? (
@@ -534,10 +524,10 @@ function CallRun({
                     />
                   ) : inFlight ? (
                     <Loading className="opt-detail-col-empty">
-                      In flight — response not yet written.
+                      Asked, not answered yet.
                     </Loading>
                   ) : (
-                    <Empty className="opt-detail-col-empty">No response on this block.</Empty>
+                    <Empty className="opt-detail-col-empty">It holds no answer.</Empty>
                   )}
                 </div>
               </section>
@@ -549,12 +539,12 @@ function CallRun({
                 aria-label="Model thinking"
               >
                 <div className="opt-detail-col-head">
-                  <span>Thinking</span>
+                  <span>What it thought</span>
                   <Term
                     className="opt-detail-col-note"
                     content="The model's own reasoning, recorded for analysis. It never feeds the optimizer's decisions — no score, gate or selection reads it."
                   >
-                    analysis only
+                    nothing reads it
                   </Term>
                 </div>
                 <div className="opt-detail-col-body">
@@ -565,7 +555,7 @@ function CallRun({
           </div>
           <footer className="opt-detail-footer">
             <details className="opt-detail-disclosure">
-              <summary>raw block</summary>
+              <summary>The call as filed</summary>
               <pre className="opt-detail-pre">{fmtValue(block, { pretty: true })}</pre>
             </details>
           </footer>

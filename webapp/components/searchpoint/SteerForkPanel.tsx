@@ -16,7 +16,7 @@ import { useEntry } from "@/lib/hooks/useRegistry";
 import { phaseWalks, refusalText, searchPoint } from "@/lib/derivations";
 import type { SelectedCandidate } from "@/lib/types";
 import { NodeSurface } from "@/components/node-surface/NodeSurface";
-import {
+import { Button,
   Empty,
   FailureLine,
   HoverCard,
@@ -104,16 +104,14 @@ export function SteerForkPanel({
   return (
     <div className="steer-fork">
       <p className="steer-fork-sub">
-        Review or edit this searchpoint&apos;s evolved prompt, model &amp; parameters,
-        then fork-continue optimizing from it. Edits are optional.
+        Change what you like in {candidate.label}. A run of its own goes on from it, and this one stays as it is.
       </p>
 
       {!start && (
         <ReadState read={round.read} subject="this searchpoint">
           {() => (
             <Empty>
-              This searchpoint isn&apos;t loaded yet — its prompt appears here once it is, and
-              seeds the fork&apos;s origin.
+              This candidate is not read yet. Its prompt stands here once it is.
             </Empty>
           )}
         </ReadState>
@@ -177,21 +175,18 @@ export function SteerForkPanel({
       <FailureLine failure={launch.failure} lead="fork:" />
 
       <div className="steer-fork-actions">
-        <button type="button" className="steer-fork-cancel" onClick={onCancel} disabled={pending}>
-          Cancel
-        </button>
-        <HoverCard content="Mint a fork rooted at this searchpoint, carrying your edits. Tagged operator_steered in lineage.">
-          <button
-            type="button"
-            className="steer-fork-confirm"
+        <HoverCard content="It starts a run from this candidate with your changes. The run says it was steered by hand.">
+          <Button
+            variant="primary"
             onClick={confirm}
             // Offered only with the press served for the editor's current state: a pending or failed preview, or a
             // refused one, withholds it.
             disabled={pending || press === null || refusal !== null || limits === null || refusedText !== null}
           >
-            {pending ? "Forking…" : isLive ? "Stop & steer-fork" : "Confirm steered fork"}
-          </button>
+            {pending ? "Starting…" : isLive ? "Stop this one and go on from here" : "Go on from here"}
+          </Button>
         </HoverCard>
+        <Button onClick={onCancel} disabled={pending}>Cancel</Button>
       </div>
     </div>
   );

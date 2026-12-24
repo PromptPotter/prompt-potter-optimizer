@@ -1,5 +1,4 @@
 @media (max-width:640px){
-  .auth-chip{height:32px;padding:0 var(--space-12);font-size:var(--text-sm)}
 
   .wf-hero-flow{justify-content:center;gap:0;padding:var(--space-4) 0;flex-wrap:nowrap;overflow:visible;max-width:100%;min-width:0}
   .wf-hero-end{
@@ -24,13 +23,10 @@
   .pipeline-stack{padding:0}
   .round-axis-label{display:none}
   .round-tab{min-width:30px;height:30px;min-height:30px;font-size:var(--text-xs)}
-  .run-card{font-size:var(--text-sm)}
-  .hsp-spread{flex-direction:row;align-items:baseline;gap:var(--space-8);width:100%;justify-content:space-between;border-left:0;border-top:1px solid var(--color-border);padding:var(--space-4) 0 0}
   .wf-hero-arrow{flex:0 1 auto;min-width:14px;max-width:32px}
 
   /* `both-edges` centres a desktop column; on a phone it is 2× a scrollbar width of dead margin. */
   .content{scrollbar-gutter:auto}
-  .chat-grid{padding:0;gap:var(--space-14);grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(240px,1fr)}
   .chat-messages{padding:var(--space-8);gap:var(--space-10)}
   .chat-msg{max-width:88%;font-size:var(--text-base);padding:var(--space-8) var(--space-12)}
   .chat-input-row{padding:var(--space-8);gap:var(--space-6)}
