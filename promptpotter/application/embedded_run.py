@@ -10,6 +10,8 @@ from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.commands.launching import job_act, mint_campaign, start_run
 from promptpotter.application.datasets.authored import ConfigLayers, documents_definition
+from promptpotter.application.initialization.mint import open_source, resolve_cycle_plan
+from promptpotter.application.initialization.wiring import laid_session
 from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.reaper import sweep
 from promptpotter.application.maintenance import landing
@@ -21,6 +23,7 @@ from promptpotter.application.session import Session
 from promptpotter.application.views.readout import StatusFn
 from promptpotter.config.logging import setup_logging
 from promptpotter.domain.bank import Sample
+from promptpotter.domain.campaign import Optimize
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import MintCampaignPayload, StartRunPayload
 from promptpotter.domain.cycle_paths import CycleHop
@@ -94,11 +97,20 @@ async def _tell_release(readout_sink: StatusFn | None) -> None:
         readout_sink(line)
 
 
-def _filed(stores: Stores, documents: DefinitionDocuments, stated: CampaignLayer | None) -> None:
-    """A host's definition, written once it reads as one and its campaign's config stands."""
-    definition = documents_definition(stores.dataset_roots, documents)
-    ConfigLayers.of(stores.root, definition, stated).config(stores.root)
-    write_own_definition(stores.dataset_roots, documents)
+async def _filed(
+    stores: Stores,
+    documents: DefinitionDocuments,
+    stated: CampaignLayer | None,
+    program: object | None,
+    rows: Sequence[Sample] | None,
+) -> None:
+    """A host's definition, written once its mint's plan passed its refusals, as a check-in's is (`OpenedSource.land`)."""
+    definition = await asyncio.to_thread(documents_definition, stores.dataset_roots, documents)
+    layers = ConfigLayers.of(stores.root, definition, stated)
+    async with open_source(stores, definition, layers, program=program, rows=rows) as opened:
+        laid, config = laid_session(opened.session, layers)
+        resolve_cycle_plan(laid, config, Optimize(), laid.bank.samples)
+    await asyncio.to_thread(write_own_definition, stores.dataset_roots, documents)
 
 
 async def run_campaign(
@@ -122,7 +134,7 @@ async def run_campaign(
     stores = await enter(stores)
     await _tell_release(readout_sink)
     if isinstance(target, DefinitionDocuments):
-        await asyncio.to_thread(_filed, stores, target, campaign_config)
+        await _filed(stores, target, campaign_config, program, rows)
         target = target.slug
     payload: StartRunPayload | MintCampaignPayload
     if isinstance(target, CycleHop):
