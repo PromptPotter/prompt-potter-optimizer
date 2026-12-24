@@ -95,23 +95,8 @@ files: `commands/`, `command_kinds.py`, `command_payloads.py`, `phases.py` · ne
 Lane A, after R01, alone and last · **OPEN** · probe: `git grep -cE "\bStores\b" -- promptpotter` 534 / 78 files;
 `complexity_ledger.py`'s `type_cycles` 0 · keys: none (the embedding API changes) · files: the 79 · needs: R01.
 
-- **`ActiveSessionResponse` carries `address` and `said` together only for an exhibit**: two shapes in one
-  response. Action: one shape, the follow read as its own row. **Re-test:** every
-  `/sessions/active` answer has one shape.
-- **A follower reads with the host's whole `Stores`** (tv-2's access review): `exhibit.py::exhibit_stores`
-  serves every host store, so the exhibit's ETag folds the host's command log, drafts and every
-  campaign (`application/hierarchy_listing.py::entry_logs`), an activity side channel; the raw cycle and campaign
-  files a follower reads carry the host's `issued_by` principal (`ForkSpec`, `RebaseRequest`). The
-  descent, the moment and the root are refused off the exhibit (landing 89's fix pass), each a
-  check. Action: a `Stores` narrowed to the exhibit's campaign, so no read can name another, and the
-  served files carry no principal a follower may not see. **Rides with:** the next access chain.
-  **Re-test:** the exhibit's hierarchy ETag holds while the host edits a draft. w11-reads (11-28): this
-  row is the root of the one above it. `exhibit.py::read_stores` hands the follower the host's
-  `Stores`, so the session's shape and the follow check are each spelled per reader. The
-  narrowed `Stores` lives in `infrastructure/store/stores.py`, and both rows ride it (areas 13
-  and 02). x16-acct (12-03): a follower's `Account` now reaches one campaign and the exhibit's listing, load
-  and `store:exhibit` feed version stand on it; open are the descent (`Account.descend` carrying `reaches`)
-  and `exhibit_stores` rebuilt on every `feed_versions` read (each reads the host user and the settings).
+No row stands beside the rename (nt1, 12-24: a follower's `Account` reaches the exhibit's campaign alone, its descent
+included, and no file it reads names who acted).
 
 ## R03 · Every holder is a job; one admission gate per jobs dir
 

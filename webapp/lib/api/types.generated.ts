@@ -243,13 +243,14 @@ export interface TrailEntry {
   device: string;
 }
 
-/** The run to follow (`followed_cycle`), and the line saying whose it is where it
- * is not the caller's own (`key` ``exhibit``), or why there is none. */
+/** The run to follow (`followed_cycle`), and the line saying whose it is, or why
+ * there is none. */
 export interface ActiveSessionResponse {
   /** The address of the cycle to follow; null where none is. */
   address: string | null;
-  /** Null on the caller's own run. */
-  said: Said | null;
+  /** Whose the run is, the caller's own or the host's exhibit, or why there is
+   * none. */
+  said: Said;
 }
 
 export interface MachineStatusResponse {
@@ -609,7 +610,7 @@ export interface StopReading {
   stop_reason: 'rounds_budget' | 'lives_exhausted' | 'paused' | 'panel_hole' | 'adapter_output_owed' | 'crashed' | 'diverged' | 'optimizer_abort' | 'optimizer_exhausted' | 'nothing_kept' | 'hard_cap_reached' | 'target_hit' | 'spend_budget' | 'token_budget' | 'host_allowance' | 'wall_clock' | 'origin_gate' | 'backend_unreachable' | 'backend_hole' | 'provider_credit_exhausted' | 'provider_throttled' | 'price_list_unreachable' | 'no_rate' | 'render_error' | 'optimizer_timeout' | 'rebased_to_fork' | 'producer_vanished' | 'input_refused' | 'optimizer_output_refused' | 'backend_answer_refused' | null;
   /** What paused it; null on a run that ended. */
   cause: 'command' | 'enclosing' | 'interrupt' | 'cancelled' | 'step' | 'owed' | null;
-  /** Who asked, or what its raiser said, in its own words. */
+  /** Its command's reason, or what its raiser said, in its own words. */
   detail: string;
   /** Where a failed run raised, off the traceback its error filed; null where it
    * filed none. */
@@ -761,7 +762,7 @@ export interface CycleSpawn {
   parent: string;
   /** The first round it ran itself. */
   cut_round: number;
-  /** The cut: its glyphs, who steered it, where the line goes on. */
+  /** The cut: its glyphs, whether a person steered it, where the line goes on. */
   said: Said;
 }
 
@@ -5235,7 +5236,7 @@ export interface MintedToken {
 export interface ShownRun {
   /** The cycle's hierarchy address; null where there is no run to draw. */
   address: string | null;
-  /** Why there is none, or whose a followed run is where not the caller's own. */
+  /** Why there is none, or whose a followed run is; null where the call named it. */
   said: Said | null;
   views: ('leader' | 'candidates' | 'spend' | 'heatmap' | 'samples' | 'optimizer')[];
 }
@@ -5788,7 +5789,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "0b9064b637e17f23";
+export const SERVED_CONTRACT = "6220fdddde75c6e2";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

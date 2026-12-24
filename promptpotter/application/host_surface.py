@@ -392,7 +392,9 @@ class ShownRun(FrozenModel):
     """What the page draws, and all it reads: a run pinned by its address, or why there is none."""
 
     address: str | None = Field(description="The cycle's hierarchy address; null where there is no run to draw.")
-    said: Said | None = Field(description="Why there is none, or whose a followed run is where not the caller's own.")
+    said: Said | None = Field(
+        description="Why there is none, or whose a followed run is; null where the call named it."
+    )
     views: tuple[HostView, ...]
 
 
