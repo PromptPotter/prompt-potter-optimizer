@@ -16490,7 +16490,7 @@
       },
       "RefusedRoot": {
         "additionalProperties": false,
-        "description": "A root asked of *campaign* that was never minted, by the label its job filed: the refusal its job's END line\nfiled, whole, and the command that asked it. Every reader of the campaign names it; none counts a root fewer.",
+        "description": "A root asked of *campaign* that was never minted, by the label its job filed: the refusal its job's END line\nfiled, whole, and the command that asked it.",
         "properties": {
           "campaign": {
             "title": "Campaign",

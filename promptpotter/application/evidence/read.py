@@ -8,6 +8,7 @@ from typing import NamedTuple
 from pydantic import Field
 
 from promptpotter.application.bench.difficulty import JudgingRuler, restamped
+from promptpotter.application.command_reading import campaign_read
 from promptpotter.application.evidence.comparison import (
     ArmReplicate,
     Comparability,
@@ -53,6 +54,7 @@ from promptpotter.application.hierarchy_listing import (
     FoldedLogs,
     account_version,
     campaign_short_label,
+    producer_of,
     spend_logs,
     store_logs,
 )
@@ -560,10 +562,21 @@ def located(stores: Stores, subjects: Iterable[Subject]) -> Locations:
 
 
 def _beside(at: _Located) -> FoldedLogs:
-    """Its campaign's, and those of every root it stands beside, which the campaign's answer reads (`campaign_answer`)."""
-    line = at.stores.campaigns.standing(at.campaign)
-    roots = () if line is None else at.stores.campaigns.roots(line.campaign).values()
-    return spend_logs(at.stores, {at.campaign.campaign_id, *(root.campaign_id for root in roots)})
+    """Its campaign's, and those of every root it stands beside, as the campaign's one reading holds them
+    (`command_reading.py::campaign_read`): what holds each standing one, and each unminted one's place, off the box log."""
+    own = {at.campaign.campaign_id}
+    if (line := at.stores.campaigns.standing(at.campaign)) is None:
+        return spend_logs(at.stores, own)
+    roots = campaign_read(at.stores, line.campaign)
+    unminted = (*roots.opening.items(), *((root.label, root.command_id) for root in roots.refused))
+    return FoldedLogs.of(
+        (
+            spend_logs(at.stores, own | {one.root.campaign_id for one in roots.standing.values()}),
+            FoldedLogs((), unmarked=unminted),
+            # The box log marks both: *at* stands here, so one of these names it.
+            *(producer_of(at.stores, one.live) for one in roots.standing.values()),
+        )
+    )
 
 
 def evidence_logs(stores: Stores, held: Locations, dataset: str) -> FoldedLogs:

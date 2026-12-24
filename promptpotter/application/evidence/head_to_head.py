@@ -8,7 +8,7 @@ from typing import Any, Literal, NamedTuple
 from pydantic import Field, JsonValue
 
 from promptpotter.application.bench.line import bench_line, line_launches, line_passes, live_cycle_run, read_bench
-from promptpotter.application.command_reading import RefusedRoot, refused_roots
+from promptpotter.application.command_reading import CampaignRoots, RefusedRoot, campaign_read
 from promptpotter.application.commands.launching import start_preview
 from promptpotter.application.datasets.authored import ConfigLayers
 from promptpotter.application.datasets.startability import offered_dataset
@@ -51,6 +51,7 @@ from promptpotter.domain.cycle_state import ARM_ACTS, LINE_SPEND, ORIGIN_PAIRING
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.layer_fold import UNBOUNDED
 from promptpotter.domain.paired_reading import LIFT_SIDE_INFO, Measurand, MeasuredLift, PairedReading, ReadPair
+from promptpotter.domain.phases import RUN_PHASE_INFO
 from promptpotter.domain.pipeline_params import CellIdentity
 from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.records.partition import PartitionRecord
@@ -509,19 +510,20 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead |
     guard = _guard(graded, record, origins)
     ungraded = [g for g in read if not isinstance(g.row.bench, ReadBench)]
     pending = [
-        g.row.campaign_id
+        _called(g)
         for g in ungraded
         if g.row.campaign_id not in replaced
         and record is not None
         and record.fences(g.member)
         and not g.member.left_comparison
     ]
-    refused = [] if record is None else refused_roots(entries[0].stores, [record.name])
+    roots = CampaignRoots({}, {}, []) if record is None else campaign_read(entries[0].stores, record.name)
+    refused, waited = roots.refused, list(dict.fromkeys([*pending, *roots.in_flight]))
     alike, absent = guard.state is not GuardState.DIFFERS, None
     if len(graded) < 2:
         absent = f"No verdict: a head-to-head needs two campaigns with a graded bench set. {len(graded)} here."
-    elif alike and (pending or refused):
-        absent = _pending(pending, refused)
+    elif alike and (waited or refused):
+        absent = _pending(waited, refused)
     verdict = alike if absent is None else None
     everywhere = frozenset.intersection(*(g.walks for g in read))
     contrasts = _contrasts(measured, record, evaluator, origins)
@@ -783,8 +785,8 @@ def _contrast(a: list[_Entry], b: list[_Entry], headline: Measurand, guard: Pair
 
 def _pending(ungraded: list[str], refused: list[RefusedRoot]) -> str:
     said = (
-        "No verdict yet: a declared root of this campaign has no bench headline or was never minted, so the graded "
-        "rows are not the comparison that was declared."
+        "No verdict yet: a root of this campaign has no bench headline or was never minted, so the graded rows are not "
+        "the whole comparison."
     )
     said += f" Ungraded: {', '.join(ungraded)}." if ungraded else ""
     asked = ", ".join(f"{root.label} ({root.refusal.code})" for root in refused)
@@ -917,7 +919,10 @@ async def _priced(stores: Stores, press: MintCampaignPayload | HeldOutPayload) -
 def _campaign_fold(stores: Stores, campaign: str) -> tuple[AnswerState, list[str | _Ask]]:
     """The first state that holds of *campaign*'s roots, less each another reads in place of. A draw filed twice is one,
     read off whichever is graded."""
-    standing = stores.campaigns.roots(campaign)
+    roots = campaign_read(stores, campaign)
+    if roots.opening:
+        return "running", [_waits(roots)]
+    standing = {name: one.root for name, one in roots.standing.items()}
     record = _campaign_read([(stores, root) for root in standing.values()])
     read = []
     for filed in standing.values():
@@ -955,9 +960,8 @@ def _campaign_fold(stores: Stores, campaign: str) -> tuple[AnswerState, list[str
             f"{campaign}: {len(measured)} draws of one search. Add a root that differs to compare.",
             *notes,
         ]
-    for g in measured:
-        if stores.campaigns.holder(stores.campaigns.live_cycle(standing[_called(g)].root_hop)) is not None:
-            return "running", [f"Not comparable yet: {_called(g)} is still running. This reads again when it ends."]
+    if any(roots.standing[_called(g)].in_flight for g in measured):
+        return "running", [_waits(roots)]
     for a, b in pairs:
         if a.target_models and b.target_models and a.target_models != b.target_models:
             x, y = (", ".join(sorted(g.target_models)) for g in (a, b))
@@ -978,6 +982,11 @@ def _campaign_fold(stores: Stores, campaign: str) -> tuple[AnswerState, list[str
     contrasts = _contrasts(measured, record, evaluator, origins)
     named = {g.row.campaign_id: g for g in measured}
     return "verdict", [*(_contrast_line(campaign, c, named, record) for c in contrasts), *notes]
+
+
+def _waits(roots: CampaignRoots) -> str:
+    held = _listed([f"{name} is {RUN_PHASE_INFO[phase].label.lower()}" for name, phase in roots.in_flight.items()])
+    return f"Not comparable yet: {held}. This reads again as each ends."
 
 
 def _unrowed(a: _Entry, b: _Entry, guard: PairGuard) -> str | None:
