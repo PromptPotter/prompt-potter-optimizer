@@ -375,7 +375,7 @@ class FieldArgs(NamedTuple):
     """What a field row reads (`compiler.py::CompiledExpression.read_field`): by member, its argument's values and
     its reference's by cell key, and the pairs it carries from earlier rounds, a key free to repeat; how many cells
     the members were handed, valued or not; the admission its reader hands; the family it counts (``None``: the
-    members); and the argument's derived bounds. A row answers, by member, its value and the cells it read, ``None``
+    members); and what the argument answers. A row answers, by member, its value and the cells it read, ``None``
     where absent."""
 
     members: Mapping[str, FieldPair]
@@ -383,8 +383,7 @@ class FieldArgs(NamedTuple):
     handed: int
     admission: float | None
     counted: int | None
-    lo: float
-    hi: float
+    answers: Range
 
 
 type MemberReads = dict[str, tuple[float, int] | None]
@@ -423,11 +422,11 @@ def _p_best(field: FieldArgs) -> MemberReads:
     """Each member's share of the posterior draws in which it is the field's best (`rasch.py::p_best_shares`), each
     read on its own cells on the argument's range, seeded by the count of cells handed; a member with none is
     absent."""
-    if not (math.isfinite(field.lo) and math.isfinite(field.hi)) or field.hi <= field.lo:
+    lo, span = field.answers.lo, field.answers.hi - field.answers.lo
+    if not math.isfinite(span) or span <= 0:
         return dict.fromkeys(field.members)
-    span = field.hi - field.lo
-    responses = {key: {c: (v - field.lo) / span for c, v in own.items()} for key, (own, _) in field.members.items()}
-    shares, _, _ = p_best_shares(responses, field.handed)
+    responses = {key: {c: (v - lo) / span for c, v in own.items()} for key, (own, _) in field.members.items()}
+    shares, _, _ = p_best_shares(responses, field.handed, binary=field.answers.binary)
     return {key: None if key not in shares else (shares[key], len(responses[key])) for key in field.members}
 
 
@@ -447,5 +446,5 @@ FIELD_SCOPE_ROWS: tuple[Function, ...] = (
         revision=1,
         at_admission=True,
     ),
-    Function(name="p_best", call=cast("Callable[..., float]", _p_best), answers=unit_interval, revision=1),
+    Function(name="p_best", call=cast("Callable[..., float]", _p_best), answers=unit_interval, revision=2),
 )

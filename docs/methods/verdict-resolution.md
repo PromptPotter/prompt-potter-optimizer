@@ -59,9 +59,10 @@ fits a φ.
 **θ's SE is corrected for graded variance.** The logistic information `Σ a²·p(1−p)` assumes coin-flip
 variance and OVERSTATES a graded response's uncertainty — measured against θ̂'s true spread at n=28:
 ×1.02 binary, ×1.51 reciprocal-rank-of-20, ×4.66 on the L4 outer composite (which left the outer
-election unable to crown). `fit_theta` scales the SE by `√φ`, the Pearson dispersion off
-the fit's residuals (Wedderburn 1974) — **an estimate, not a knob**, shrunk toward 1.0 by an
-inverse-gamma prior so `φ→0` cannot report infinite confidence. **A sheet whose evaluator declares its composite part two-valued takes `φ = 1`** (`scoring.py::PartFacts.binary`, never read off the values: a 0.999 for a 1.0 is still Bernoulli): its residuals against a δ fit on the same rows read as
+election unable to crown). Both fits, `fit_theta` and the race's joint `fit_rasch`, scale an arm's SE by `√φ`, the Pearson
+dispersion off that arm's own residuals (Wedderburn 1974) — **an estimate, not a knob**, shrunk toward 1.0 by an
+inverse-gamma prior so `φ→0` cannot report infinite confidence; the joint fit's δ took part of the same residuals, so
+each cell counts for the freedom its δ left it. **A sheet whose evaluator declares its composite part two-valued takes `φ = 1`** (`scoring.py::PartFacts.binary`, never read off the values: a 0.999 for a 1.0 is still Bernoulli): its residuals against a δ fit on the same rows read as
 underdispersion (measured `φ = 0.10`, θ_se 0.28 where the information gives 0.89).
 
 **1PL by default; a dataset graduates to 2PL where it wins held-out CV** (`rasch.py::graduate_ruler_model`).

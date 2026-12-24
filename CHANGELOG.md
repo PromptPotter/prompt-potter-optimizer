@@ -102,6 +102,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **A task description given at launch (`--task-text`, `--task-file`) frames that campaign only.** It used to become the dataset's own, so every other campaign on the dataset refused its next resume with `config_drift`. A campaign keeps the framing it started with, and one started from another campaign starts on that one's.
 - **A resume grades under the yes/no reading its campaign drew its rows with**, even where the connector declares another since.
+- **A race on partial scores stops a losing candidate at the scores' real spread.** Partial scores, as a ranking's or a self-optimization's are, were read as if each were a coin toss, so a candidate 0.20 behind ran on for about 24 examples; it now stops within about twelve. Right-or-wrong scores read as before.
 - **An evaluator part over a round may combine several folds**, such as `1 - average(errored)` or `average(tokens) / average(latency)`. Before, only one `average` or `median` of one name was taken.
 - **A score that comes out as no number on one example leaves that example unscored, with its reason**, instead of stopping the run. The composite's breakdown at a round's end shows again what it was read against.
 - **Potter can propose a fork or a stop as its whole answer.** Before, the model had to write its steer too, and on some hosts such a call ran on in blank text to its token limit, billed whole. A strategy layer that only forks or stops keeps the plan that stands.

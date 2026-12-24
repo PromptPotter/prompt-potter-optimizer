@@ -85,13 +85,13 @@ def test_the_fields_p_best_sums_to_one_discriminates_graded_rows_and_reads_no_sl
         return sheet(measurement(i, v, objective=v) for i, v in enumerate(values))
 
     def shares(field: dict[ArmKey, CellSheet]) -> dict[ArmKey, float]:
-        return p_best_shares({key: responses_of(rows) for key, rows in field.items()}, 12)[0]
+        return p_best_shares({key: responses_of(rows) for key, rows in field.items()}, 12, binary=False)[0]
 
-    strong, weak = uncharged(*[0.66] * 12), uncharged(*[0.30] * 12)
+    strong, weak = uncharged(*[0.6, 0.7] * 6), uncharged(*[0.5, 0.4] * 6)
     field = {ArmKey("a"): weak, ArmKey("b"): strong, ArmKey("c"): weak}
     p_best = shares(field)
     assert sum(p_best.values()) == pytest.approx(1.0), "the field's shares do not sum to 1"
-    assert p_best[ArmKey("b")] > 0.8, f"graded rows failed to discriminate: {p_best}"
+    assert p_best[ArmKey("a")] < 0.05, f"a graded arm 0.20 behind is cut inside twelve cells: {p_best}"
     reordered = shares(dict(reversed(field.items())))
     assert reordered == p_best, "the order the field was walked in moved an arm's p_best"
     ties = shares({ArmKey("a"): weak, ArmKey("c"): weak})

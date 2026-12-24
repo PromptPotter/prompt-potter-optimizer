@@ -168,8 +168,9 @@ def _map_fit(
     return _Fit(theta, delta, a, se_theta, se_delta, converged)
 
 
-def fit_rasch(observations: Sequence[Observation], *, free_a: bool = False) -> RaschPosterior:
-    """The 1PL fit with its empirical-Bayes priors; *free_a* then frees a from that fit."""
+def fit_rasch(observations: Sequence[Observation], *, binary: bool, free_a: bool = False) -> RaschPosterior:
+    """The 1PL fit with its empirical-Bayes priors; *free_a* then frees a from that fit. *binary* as `fit_theta`'s: a
+    graded arm's θ SE is scaled by its own residuals' dispersion, on the freedom the δ fit on them leaves."""
     if not observations:
         return RaschPosterior(theta={}, theta_se={}, delta={}, delta_se={})
     candidate_ids = sorted({o.candidate_id for o in observations})
@@ -203,9 +204,17 @@ def fit_rasch(observations: Sequence[Observation], *, free_a: bool = False) -> R
     f = _map_fit(*design, np.zeros(n_c), np.full(n_s, sigmas[2]), sigmas, free_a=False)
     if free_a:
         f = _map_fit(*design, f.theta, f.delta, sigmas, free_a=True)
+    se_theta = f.se_theta
+    if not binary:
+        rows, cols, y = design
+        p = logistic(f.a[cols] * (f.theta[rows] - f.delta[cols]))
+        free = 1.0 - f.a[cols] ** 2 * p * (1.0 - p) * f.se_delta[cols] ** 2
+        arms = [rows == i for i in range(n_c)]
+        phi = [_dispersion(y[own], p[own], dof=max(float(free[own].sum()) - 1.0, 0.0)) for own in arms]
+        se_theta = se_theta * np.sqrt(phi)
     return RaschPosterior(
         theta=dict(zip(candidate_ids, f.theta.tolist(), strict=True)),
-        theta_se=dict(zip(candidate_ids, f.se_theta.tolist(), strict=True)),
+        theta_se=dict(zip(candidate_ids, se_theta.tolist(), strict=True)),
         delta=dict(zip(keys, f.delta.tolist(), strict=True)),
         delta_se=dict(zip(keys, f.se_delta.tolist(), strict=True)),
         converged=f.converged,
@@ -244,7 +253,7 @@ def fit_theta(responses: Mapping[str, float], delta: Ruler | None, *, binary: bo
     return theta, float(np.sqrt(phi) / np.sqrt(max(info, 1e-9)))
 
 
-def _dispersion(y: NDArray[np.floating[Any]], p: NDArray[np.floating[Any]], *, dof: int) -> float:
+def _dispersion(y: NDArray[np.floating[Any]], p: NDArray[np.floating[Any]], *, dof: float) -> float:
     """Pearson φ of a graded response, shrunk toward 1."""
     misfit = float(np.sum((y - p) ** 2 / np.clip(p * (1.0 - p), 1e-6, None)))
     return (misfit + _EB_NU0 * _EB_S0_SQ) / (dof + _EB_NU0)
@@ -288,7 +297,7 @@ _DRAWS = 4000
 
 
 def p_best_shares[K: str](
-    responses: Mapping[K, Mapping[str, float]], seed: int
+    responses: Mapping[K, Mapping[str, float]], seed: int, *, binary: bool
 ) -> tuple[dict[K, float], dict[K, NDArray[np.float64]], RaschPosterior]:
     """Each member's posterior probability of being the field's best, each read on the cells it answered (by key, on
     its range): one hierarchical Rasch fit of the field, θ and δ together, so a cell a member never answered is no
@@ -296,14 +305,15 @@ def p_best_shares[K: str](
     The shares sum to 1; the draws and the fit ride beside them, read and never written: one decision asks twice of
     one field (the race's fit, then the `p_best` row its text calls), so the last field's read is held."""
     observations = tuple(Observation(key, cell, y) for key, held in responses.items() for cell, y in held.items())
-    return cast("tuple[dict[K, float], dict[K, NDArray[np.float64]], RaschPosterior]", _field_read(observations, seed))
+    read = _field_read(observations, seed, binary)
+    return cast("tuple[dict[K, float], dict[K, NDArray[np.float64]], RaschPosterior]", read)
 
 
 @lru_cache(maxsize=1)
 def _field_read(
-    observations: tuple[Observation, ...], seed: int
+    observations: tuple[Observation, ...], seed: int, binary: bool
 ) -> tuple[dict[str, float], dict[str, NDArray[np.float64]], RaschPosterior]:
-    fit = fit_rasch(observations)
+    fit = fit_rasch(observations, binary=binary)
     if not fit.theta:
         return {}, {}, fit
     rng = np.random.default_rng(seed)
@@ -352,7 +362,7 @@ def _cv_loglik(observations: list[Observation]) -> tuple[float, float] | None:
         train = [o for j, f in enumerate(folds) if j != k for o in f]
         if not test or not train:
             continue
-        f1, f2 = fit_rasch(train), fit_rasch(train, free_a=True)
+        f1, f2 = fit_rasch(train, binary=True), fit_rasch(train, binary=True, free_a=True)
         for o in test:
             if o.candidate_id not in f1.theta or o.key not in f1.delta:
                 continue
@@ -363,10 +373,11 @@ def _cv_loglik(observations: list[Observation]) -> tuple[float, float] | None:
 
 
 def graduate_ruler_model(observations: list[Observation]) -> tuple[CalibrationModel, RaschPosterior]:
-    base = fit_rasch(observations)
+    # A ruler keeps δ and no θ SE, the one figure `binary` moves.
+    base = fit_rasch(observations, binary=True)
     if len(base.delta) < 2:
         return "1PL", base
-    full_2pl = fit_rasch(observations, free_a=True)
+    full_2pl = fit_rasch(observations, binary=True, free_a=True)
     n_obs, n_s = len(observations), len(full_2pl.delta)
     bic_gain = 2.0 * (_loglik(observations, full_2pl) - _loglik(observations, base))
     if bic_gain <= n_s * float(np.log(max(n_obs, 2))):
