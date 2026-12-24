@@ -5478,9 +5478,10 @@ export interface SetCouponPayload {
 
 /** Raise or lower an existing cycle's spend, token, round or wall-clock bound, or
  * switch its overshoot; a budget- or round-halted cycle continues by a higher
- * ceiling, then a `start-run`. Spend is clamped against the account
- * allowance. On a root of a comparison it moves that root alone, and leaves
- * the comparison only when a ceiling or the switch moved. */
+ * ceiling, then a `start-run`, but beside a live cycle, which a raise goes
+ * to, by a `start-run` naming the higher ceiling. Spend is clamped against
+ * the account allowance. On a root of a comparison it moves that root alone,
+ * and leaves the comparison only when a ceiling or the switch moved. */
 export interface ChangeRunLimitsPayload {
   /** The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows
    * its owner's, `~`-joined. A command takes a prefix of the last campaign's
@@ -5827,7 +5828,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "0d3596d08589447f";
+export const SERVED_CONTRACT = "82e20f500836d6fb";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
