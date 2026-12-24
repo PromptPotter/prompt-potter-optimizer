@@ -30,7 +30,7 @@ from promptpotter.application.optimizers.race import OutscoredRace, Race
 from promptpotter.application.optimizers.rewrite import ReplyForm, Rewrite, rewritten, task_description
 from promptpotter.application.optimizers.variation.members import Survival, SurvivalKnobs
 from promptpotter.application.scoring.formula.compiler import compile_expression
-from promptpotter.domain.arms import Proposal
+from promptpotter.domain.arms import Proposal, is_leader_eligible
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.opt_search_point import Locus, VariationMode
@@ -300,11 +300,11 @@ class PopulationSelector(optimizer_contract.RankingSelector):
         inputs = PopulationKept(survivors=measured.electable, elects_on=elects_on, earlier=earlier)
         ranked = ctx.read(Replay).decide(inputs, inputs.rank(measured.rows))
         carried = lineage.population
-        # The incumbent races as an arm, so it stands on the score every arm does.
-        means = inputs.means(measured.rows)
-        return Ranking(
-            standing=means, arms=means, ranked=[measured.arms[key].individual for key in ranked] if ranked else carried
-        )
+        # The incumbent races as an arm, so it stands on the score every arm does; one its race cut never leads.
+        means = {k: mean for k, mean in inputs.means(measured.rows).items() if is_leader_eligible(measured.arms[k])}
+        # Behind every arm that may lead, a cut one still fills the population: a lone member finds no donor.
+        kept = [measured.arms[key].individual for key in sorted(ranked, key=lambda key: key not in means)]
+        return Ranking(standing=means, arms=means, ranked=kept or carried)
 
 
 MEMBERS = (
