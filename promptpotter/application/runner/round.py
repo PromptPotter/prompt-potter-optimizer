@@ -142,8 +142,8 @@ async def operator_arms(ctx: RoundContext, drafts: list[Proposal]) -> list[Propo
     standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
     if (answered := standing.submitted.get(ctx.round_num)) is not None:
         return list(answered.proposals)
-    held = ArmsGate(drafts=list(drafts), ran_at=[_ran_at(ctx.cycle, draft) for draft in drafts])
-    append_record(gate := RunPhaseRecord(state=held))
+    ran_at = {draft.individual.id: ran for draft in drafts if (ran := _ran_at(ctx.cycle, draft))}
+    append_record(gate := RunPhaseRecord(state=ArmsGate(drafts=list(drafts), ran_at=ran_at)))
 
     def _take() -> list[Proposal] | None:
         while (standing := run_control().standing_submission(gate.timestamp)) is not None:

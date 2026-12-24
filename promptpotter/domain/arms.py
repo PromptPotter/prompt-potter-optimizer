@@ -150,7 +150,7 @@ class Proposal(FrozenModel):
         return arm_key(self.individual, self.validation_failures, round_num, idx)
 
 
-def draft_rows(drafts: Iterable[Proposal], ran_at: Iterable[Mapping[str, object]]) -> tuple[Said, ...]:
+def draft_rows(drafts: Iterable[Proposal], ran_at: Mapping[str, Mapping[str, object]]) -> tuple[Said, ...]:
     """The drafts an arms gate offers, each at the index `submit-arms` keeps it by: its title, its edits (a param's
     value after the one it *ran_at*) and, where keeping it would measure nothing, why."""
     return tuple(
@@ -159,10 +159,10 @@ def draft_rows(drafts: Iterable[Proposal], ran_at: Iterable[Mapping[str, object]
             tone="warn" if (refused := fatal_validation_failures(draft.validation_failures)) else "quiet",
             label=f"draft {idx}",
             value=draft.individual.lineage.changes_description or "—",
-            sub=f"edits {edits_text(draft.individual, before) or 'nothing'}",
+            sub=f"edits {edits_text(draft.individual, ran_at.get(draft.individual.id, {})) or 'nothing'}",
             detail="invalid, never measured: " + "; ".join(failure_text(vf) for vf in refused) if refused else None,
         )
-        for idx, (draft, before) in enumerate(zip(drafts, ran_at, strict=True))
+        for idx, draft in enumerate(drafts)
     )
 
 
