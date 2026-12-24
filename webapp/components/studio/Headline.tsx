@@ -21,17 +21,19 @@ export function Headline({ scene, still = false }: { scene: Scene; still?: boole
   const read = grade ?? own;
   const n = grade && bench?.vs_origin.state === "read" ? bench.vs_origin.coverage.shared : null;
   const better = read?.side === "above";
+  // Only a rate is a share of right answers; a run that measures whole runs has a score.
+  const right = lead?.level?.unit === "rate" ? " right" : "";
 
   return (
     <header className="head">
       <h1>
         {read && lead ? (
           <>
-            {better ? <em>{read.rate_b_text} right</em> : `${read.rate_b_text} right`}
+            {better ? <em>{read.rate_b_text}{right}</em> : `${read.rate_b_text}${right}`}
             {read.rate_a_text === read.rate_b_text ? ", as at the start" : `${better ? ", up from " : read.side === "below" ? ", down from " : ", from "}${read.rate_a_text}`}
           </>
         ) : start?.level ? (
-          <>The start gets {start.level.point} right</>
+          start.level.unit === "rate" ? `The start gets ${start.level.point} right` : `The start scores ${start.level.point}`
         ) : columns.length > 0 ? (
           "Measuring where it starts"
         ) : (

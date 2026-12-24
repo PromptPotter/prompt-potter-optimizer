@@ -90,6 +90,8 @@
 /* Runs above one another on one axis. */
 .lanes{height:56dvh;overflow-y:auto;display:grid;grid-auto-rows:minmax(132px,1fr);border-bottom:1px solid var(--color-line)}
 .lane{display:grid;grid-template-rows:auto minmax(0,1fr);width:100%;border-top:1px solid var(--color-line);padding-top:var(--space-8)}
+.inner-lanes{display:grid;grid-auto-rows:124px;border-bottom:1px solid var(--color-line)}
+.inner-lanes .lane-name{padding:0}
 .lane-name{display:flex;align-items:baseline;gap:var(--space-8);padding:0 var(--space-16)}
 .lane-name small{color:var(--color-ink-quiet);font-size:var(--text-s)}
 .lane[aria-current] .lane-name b{color:var(--color-accent)}

@@ -83,7 +83,7 @@ function Field({ name, field, value, required, writeOnly, onCommit }: { name: st
           onCommit={(draft) => onCommit([], parse(field, draft, required, scale), writeOnly)}
         />
       )}
-      {field.description && <small>{field.description}</small>}
+      {field.description && !(field.enum && text === "") && <small>{field.description}</small>}
     </div>
   );
 }

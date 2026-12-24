@@ -1,7 +1,7 @@
 // The one line that says something is wrong, over everything: the connection first, else the loudest served row.
 
 import { commands, healthRead, meRead } from "@/lib/api";
-import { BACKEND_REACHABILITY_INFO, TONES, type Said as SaidRow } from "@/lib/api/types";
+import { BACKEND_REACHABILITY_INFO, STOP_REASON_INFO, TONES, type Said as SaidRow } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useBackend } from "@/lib/hooks/useConnector";
@@ -33,7 +33,9 @@ export function Trouble() {
     health === null || health.status === "live"
       ? null
       : { key: "backend", ...BACKEND_REACHABILITY_INFO[health.status], value: null, sub: null, detail: null };
-  const own = dash?.said && (dash.said.tone === "danger" || dash.said.tone === "warn" || dash.said.tone === "attention") ? dash.said : null;
+  // How a run ended is its result, said where the result stands; only an ending that is a fault stands up here.
+  const result = dash?.stop?.stop_reason != null && STOP_REASON_INFO[dash.stop.stop_reason].outcome === "success";
+  const own = dash?.said && !result && (dash.said.tone === "danger" || dash.said.tone === "warn" || dash.said.tone === "attention") ? dash.said : null;
   const said =
     connection ??
     [own, backend, page, release?.state === "security" ? release.said : null]

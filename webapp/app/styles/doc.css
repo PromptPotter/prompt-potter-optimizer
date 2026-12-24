@@ -12,6 +12,8 @@
 .doc-nav{display:flex;justify-content:space-between;align-items:center;gap:var(--space-8)}
 .big{font-size:var(--text-xxl);font-weight:650;letter-spacing:-.02em;line-height:1;font-variant-numeric:tabular-nums}
 
+.big::first-letter{text-transform:uppercase}
+
 /* A measured difference and its band on one line, zero marked. */
 .span{display:block;width:100%;height:42px;overflow:visible}
 .span .axis{stroke:var(--color-line)} .span .zero{stroke:var(--color-ink)}

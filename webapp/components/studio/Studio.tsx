@@ -7,7 +7,7 @@ import { cx } from "@/lib/cx";
 import { ThreadProvider } from "@/lib/state/chat-thread";
 import { IngestFlowProvider } from "@/lib/state/ingest-flow";
 import { useAuth } from "@/lib/state/auth";
-import { navigate, openDoc, setViewKeys, closeDoc, pickCandidate, useAt, useCheckin, useOpenDoc, usePins, useViewed, useViewedListing } from "@/lib/state/workspace";
+import { navigate, openDoc, setViewKeys, closeDoc, pickCandidate, useAt, useCheckin, useOpenDoc, useOuter, usePins, useViewed, useViewedListing } from "@/lib/state/workspace";
 import { useRegistry } from "@/lib/hooks/useRegistry";
 import { shownData } from "@/lib/hooks/useRead";
 import { PotterMark } from "@/components/brand/PotterMark";
@@ -134,7 +134,8 @@ function Inner() {
   const { read, entries } = useRegistry();
   const wall = open?.kind === "all" || open?.kind === "account";
   const running = scene !== null && !wall && checkin === null;
-  const entered = running && (open !== null || scene.picked !== null || scene.round !== null);
+  const inner = useOuter() !== null;
+  const entered = running && (inner || open !== null || scene.picked !== null || scene.round !== null);
   const nothing = !running && !wall && checkin === null && viewed === null;
   const listed = shownData(read) !== null;
 
@@ -150,7 +151,7 @@ function Inner() {
   }, []);
 
   const name = open?.kind === "account" ? "Your account" : open?.kind === "all" ? "All runs" : checkin ? "New run" : (listing?.label ?? "PromptPotter");
-  const under = running ? (scene.cycle?.state.status.label ?? "") : "";
+  const under = running ? [inner ? scene.cycle?.label : null, scene.cycle?.state.status.label].filter(Boolean).join(" · ") : "";
   return (
     <div className={cx("studio", entered && "is-in")}>
       <div className="studio-top">
