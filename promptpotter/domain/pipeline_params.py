@@ -220,7 +220,7 @@ class PipelineParams(FrozenModel):
 
     @model_serializer(mode="plain")
     def dump(self) -> dict[str, Any]:
-        return {**self._laid_steps, **self.laid_nodes}
+        return {**({} if self.steps is None else {STEPS_KEY: list(self.steps)}), **self.laid_nodes}
 
     @classmethod
     def __get_pydantic_json_schema__(cls, core: CoreSchema, handler: GetJsonSchemaHandler) -> JsonSchemaValue:
@@ -229,10 +229,6 @@ class PipelineParams(FrozenModel):
         document = handler.resolve_ref_schema(served)
         document |= {"additionalProperties": document["properties"].pop("nodes")["additionalProperties"]}
         return served
-
-    @property
-    def _laid_steps(self) -> dict[str, list[str]]:
-        return {} if self.steps is None else {STEPS_KEY: list(self.steps)}
 
     @property
     def laid_nodes(self) -> dict[str, dict[str, Any]]:
@@ -249,12 +245,8 @@ class PipelineParams(FrozenModel):
     def node(self, name: str) -> NodeCall:
         return self.nodes.get(name) or NodeCall()
 
-    def with_steps(self, steps: list[str] | None) -> Self:
-        laid = {} if steps is None else {STEPS_KEY: list(steps)}
-        return self.model_validate({**laid, **self.nodes})
-
     def with_nodes(self, nodes: Mapping[str, NodeCall | Mapping[str, object]]) -> Self:
-        return self.model_validate({**self._laid_steps, **nodes})
+        return self.model_validate({STEPS_KEY: self.steps, **nodes})
 
     def keyed_by(self, identity: Mapping[str, Mapping[str, object]]) -> Self:
         """As the archive files a cell of it: each node's *identity* (what keys a cell, never sent)
