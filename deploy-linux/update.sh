@@ -246,6 +246,14 @@ provisioned() {
 
 # --- entry: fetch, take the target's own scripts, hand off ------------------
 if [[ -z "${UPDATE_HANDED:-}" ]]; then
+  # An installed app with no release: v0.9.1's update.sh, which reset the checkout that app runs from, called this copy.
+  if [[ ! -e "$CURRENT" ]] && systemctl cat "$SERVICE_NAME.service" >/dev/null 2>&1; then
+    bad "not landed: this box has no releases, so it is from v0.9.1 or older, whose update.sh has already moved"
+    bad "the app's checkout to $(git -C "$INSTALL_DIR" describe --tags --always). Restart nothing; go to v0.9.2 first, which carries the bills over:"
+    bad "  git -C $INSTALL_DIR fetch --tags origin && git -C $INSTALL_DIR reset --hard v0.9.2 && $INSTALL_DIR/deploy-linux/install-service.sh"
+    bad "and from there on: $CURRENT/deploy-linux/update.sh ${REF:-<tag>}"
+    exit 1
+  fi
   provisioned || refuse "run ./install-service.sh first (README § Updating later)"
   say "app: $INSTALL_DIR"
   target="$(fetch_target "$INSTALL_DIR" "$REF")" || refuse "$target"
