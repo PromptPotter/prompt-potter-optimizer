@@ -765,10 +765,6 @@ export interface RunStanding {
   changes: string;
   /** `selection` (`b`) over C0 (`a`): the newest origin-panel reading. */
   vs_origin: ReadPair | UnreadPair;
-  /** `selection`'s level on the line's paired-lift ladder, in the measurand its
-   * rung read; null where no rung of these closes read it (the origin, or a
-   * fork's pick whose rung sits in its parent's cut). */
-  lift: StandingLift | null;
   /** Rounds closed AFTER the origin — the unit a rounds cap counts. */
   rounds_closed: number;
   /** Of those, how many PROMOTED an arm: a bare point estimate, never a result. */
@@ -973,13 +969,6 @@ export interface UnreadPair {
   instrument_id: string | null;
   /** The selector whose rule ranked the round's arms, where `state` is `ranked`. */
   ranked_by: string | null;
-}
-
-export interface StandingLift {
-  /** The declared pick's level on the paired-lift ladder, origin 0. */
-  level: number;
-  /** The measurand the rung it sits on read. */
-  measurand: Measurand;
 }
 
 /** The readers' one choice of parts, role word to part name
@@ -5802,7 +5791,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "a6a274cfe3242609";
+export const SERVED_CONTRACT = "1e516dad678d6287";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

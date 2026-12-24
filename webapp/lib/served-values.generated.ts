@@ -1321,18 +1321,6 @@ export const SERVED: ServedValues = {
          }
         ]
        },
-       "lift": {
-        "level": 0.6,
-        "measurand": {
-         "kind": "grade",
-         "key": "fitness",
-         "parts": {
-          "fitness": "part_8918a43d"
-         },
-         "binary": true,
-         "unit": "rate"
-        }
-       },
        "rounds_closed": 4,
        "improved": 1,
        "advanced": 1,
@@ -1605,7 +1593,7 @@ export const SERVED: ServedValues = {
      "climb": {
       "key": "climb",
       "tone": "quiet",
-      "label": "C1.1 (round 1): +60.0 pts vs origin · +37037.0 pts per $ · +5.5 pts per candidate · 0s per point",
+      "label": "C1.1 (round 1): +71.4 pts vs origin on the origin panel · +44091.7 pts per $ · +6.5 pts per candidate · 0s per point",
       "value": null,
       "sub": null,
       "detail": "lift in fitness"
@@ -2035,18 +2023,6 @@ export const SERVED: ServedValues = {
        }
       ]
      },
-     "lift": {
-      "level": 0.6,
-      "measurand": {
-       "kind": "grade",
-       "key": "fitness",
-       "parts": {
-        "fitness": "part_8918a43d"
-       },
-       "binary": true,
-       "unit": "rate"
-      }
-     },
      "rounds_closed": 4,
      "improved": 1,
      "advanced": 1,
@@ -2319,7 +2295,7 @@ export const SERVED: ServedValues = {
    "climb": {
     "key": "climb",
     "tone": "quiet",
-    "label": "C1.1 (round 1): +60.0 pts vs origin · +37037.0 pts per $ · +5.5 pts per candidate · 0s per point",
+    "label": "C1.1 (round 1): +71.4 pts vs origin on the origin panel · +44091.7 pts per $ · +6.5 pts per candidate · 0s per point",
     "value": null,
     "sub": null,
     "detail": "lift in fitness"
@@ -2689,7 +2665,6 @@ export const SERVED: ServedValues = {
         "instrument_id": "00000000000000000000000000000009",
         "ranked_by": null
        },
-       "lift": null,
        "rounds_closed": 2,
        "improved": 0,
        "advanced": 0,
@@ -2786,7 +2761,6 @@ export const SERVED: ServedValues = {
       "instrument_id": "00000000000000000000000000000009",
       "ranked_by": null
      },
-     "lift": null,
      "rounds_closed": 2,
      "improved": 0,
      "advanced": 0,
@@ -3899,18 +3873,6 @@ export const SERVED: ServedValues = {
       "rate_b_text": "0.97"
      }
     ]
-   },
-   "lift": {
-    "level": 0.6,
-    "measurand": {
-     "kind": "grade",
-     "key": "fitness",
-     "parts": {
-      "fitness": "part_8918a43d"
-     },
-     "binary": true,
-     "unit": "rate"
-    }
    },
    "rounds_closed": 4,
    "improved": 1,
