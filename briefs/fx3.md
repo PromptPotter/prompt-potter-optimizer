@@ -1,0 +1,17 @@
+# fx3: a campaign's answer, a start and its ask, repaired at the root
+
+You are chain **fx3**. Read `common.md` and `wave-9.md` (`git show origin/brief/wave-5:briefs/<file>`). This stub wins over all.
+
+- **Model: Opus. BASE: `c3f0ac11e8d055d0165c2972cb7b6afb101bd7ab`** (`origin/wip/r35`, whose seven commits are complete: checkpoint 16 plus the one name of a campaign's set, `campaign_name`): `git fetch -q origin release/next wip/r35 && git checkout -B arc/fx3 c3f0ac11e8d055d0165c2972cb7b6afb101bd7ab`.
+- **Your work is `briefs/fx3-findings.md`**: 19 findings, each with how it was seen and the root its second reader named. The root is a proposal by somebody who knew the code: check it against today's lines (names have moved in your base), take a better one if you find it, and say so. A finding that is no longer true at your base is named, not built; 38 speaks of a join
+  that has since been made: run both cases it names on your base first.
+- **What the owner wants from it:** fewer mechanisms, not more. These 19 are few roots; look for the one def that answers several, and delete what it replaces.
+- **Four commits, by subject:**
+  1. **A verdict waits only for a root that has none** (34, 35, 42, 45, 50): a graded root is graded whatever runs beside it; a root that left the campaign is asked nothing; a paused root's resume stands beside whatever else the answer says; a label is minted when a root bears it. Red then green on every state the findings name, at the CLI's, REST's and the page's own reading of it.
+  2. **An answer offers a start as it was asked, by one speller, and plans nothing itself** (38, 39, 40, 47, 48): `head_to_head.py` serves the press; what it costs and why it is refused is the start preview's, asked where the press is shown, on every surface alike. A read framed by its logs asks no backend. One def spells every start.
+  3. **What a start is refused for is said at its ask** (36, 41, 44, 46): one def turns a plan into its ask and answers its refusal, for a lone root, several and none; a preview refuses what its Start refuses; a bank is cut once.
+  4. **The terminal keeps what was typed and says what was kept** (37, 43), **the held-out press claims nothing** (20), and the two lines of `CHANGELOG.md` (33, 49), in the form its new text has: short, one line a thing.
+- **Not yours:** the files `fx1` and `fx4` hold (`arm_reading.py`, `hierarchy_listing.py` beyond what your commit 1 must touch, `measurement_log.py`, `connectors/`, `scoring/formula/`, the launch form's fields), `deploy-linux/` (`fx2`), `infrastructure/ledger.py` and `store/io.py` (`io1`), `optimizers/potter/dispatch/` (`lc1`).
+- **Shortest root fix.** No new concept; a new test only for a silent loss nothing else reaches: say which charter line admits it. The lines under `promptpotter/` do not grow.
+- **Proof:** `python scripts/gate.py --changed` a commit; at the tip the full gate `--py --web --against c3f0ac11e8d055d0165c2972cb7b6afb101bd7ab` once. Name every digest that moves and why; no prompt text moves.
+- **Push** `wip/fx3` after every commit, `arc/fx3`, `out/fx3-report` (under 40 lines: finding by finding, fixed in which commit, or why not; the net lines). No pull request, no paid call. The repository is public: a weakness somebody could use against a running installation is "one row, told apart", nothing more. Trailer: `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`.
