@@ -21880,7 +21880,8 @@
           "client_error",
           "parameter_refused",
           "pipeline_error",
-          "consecutive_errors"
+          "consecutive_errors",
+          "cells_unmeasured"
         ],
         "title": "WalkEnd",
         "type": "string"

@@ -13,7 +13,7 @@ from promptpotter.application.run_stop import run_end
 from promptpotter.application.scoring.closed_rounds import closed_rounds, walks_sheet
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grade_measurands, mean_lift
 from promptpotter.application.scoring.search_point_scorer import DrivenPass, drive_pass, pass_bracket
-from promptpotter.application.scoring.walk import SCORING_ERROR_ABORT, WalkOpening
+from promptpotter.application.scoring.walk import WalkOpening
 from promptpotter.domain.arms import BankedSearchPointError, Concluded, PointContext, candidate_label
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import (
@@ -484,11 +484,7 @@ def pass_stop(driven: DrivenPass[ArmKey]) -> PassStop | None:
     walk, halt = driven.only, driven.stop
     if halt is not None:
         return PassStop(cause=run_end(halt).reason, warning=None)
-    if walk.stopped is None:
-        return None
-    signal = walk.signal
-    aborted = None if signal is None or signal.check_name != SCORING_ERROR_ABORT else signal
-    return PassStop(cause=walk.stopped, warning=None if aborted is None else aborted.check_result["dominant_warning"])
+    return None if walk.stopped is None else PassStop(cause=walk.stopped, warning=walk.failed_on)
 
 
 async def _send_on_bench(

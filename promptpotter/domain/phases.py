@@ -102,6 +102,8 @@ class WalkEnd(enum.StrEnum):
     PARAMETER_REFUSED = "parameter_refused"
     PIPELINE_ERROR = "pipeline_error"
     CONSECUTIVE_ERRORS = "consecutive_errors"
+    # Holes in a row, no fault of the arm's: its panel is left holed.
+    UNMEASURED = "cells_unmeasured"
 
 
 assert not {end.value for end in WalkEnd} & {reason.value for reason in StopReason}
