@@ -1,5 +1,6 @@
 import asyncio
 import re
+import shlex
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from enum import StrEnum
 from typing import Any, Literal, NamedTuple
@@ -889,8 +890,10 @@ def _typed(press: MintCampaignPayload | HeldOutPayload) -> str:
     if press.run_seed is not None:
         config["run_seed"] = press.run_seed
     sets = path_sets({"config": config}) if config else ()
-    roots = [f"--root {root_spec(root)}" for root in press.roots]
-    return " ".join([f"{press.kind.cli_verb} {press.dataset_name}", *into, *roots, *(f"--set {said}" for said in sets)])
+    # Each as its door spells it, quoted for the shell it is typed in.
+    laid = [f"--root {shlex.quote(root_spec(root))}" for root in press.roots]
+    laid += [f"--set {shlex.quote(said)}" for said in sets]
+    return " ".join([f"{press.kind.cli_verb} {press.dataset_name}", *into, *laid])
 
 
 async def _priced(stores: Stores, press: MintCampaignPayload | HeldOutPayload) -> tuple[str, bool]:
