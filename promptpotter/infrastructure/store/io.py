@@ -831,9 +831,10 @@ class HeldLock:
     """An OS lock on a file: the kernel drops it with its holder, and it shuts out every other handle,
     this process's included. Released from any thread; never reentrant."""
 
-    def __init__(self, name: str, fd: int, at: int) -> None:
+    def __init__(self, name: str, fd: int, at: int, found: os.stat_result) -> None:
         self._name, self._at = name, at
         self._fd: int | None = fd
+        self.found = found  # its file as the lock was taken
 
     @property
     def held(self) -> bool:
@@ -885,8 +886,8 @@ def _take(path: Path, file: _Lockable = _LOCK_FILE, *, block: bool) -> HeldLock 
             os.close(fd)
             return None
         # A retired file's waiter holds an unlinked inode: the name is reopened instead.
-        if os.fstat(fd).st_nlink:
-            return HeldLock(name, fd, file.at)
+        if (found := os.fstat(fd)).st_nlink:
+            return HeldLock(name, fd, file.at, found)
         _unlock(fd, file.at)
         os.close(fd)
 
@@ -1501,7 +1502,7 @@ def append_lines(
             return Appended((), range(0), None)
         data = b"".join(line + b"\n" for line in lines)
         try:
-            size, written = _whole_end(name, fd), 0
+            size, written = _whole_end(name, held.found), 0
             while written < len(data):
                 written += os.write(fd, data[written:])
             if durable:
@@ -1517,11 +1518,10 @@ def append_lines(
     return Appended(lines, at, sig)
 
 
-def _whole_end(name: str, fd: int) -> int:
+def _whole_end(name: str, st: os.stat_result) -> int:
     """Where the file's last whole line ends, under its lock: no append is in flight, so an unterminated last line is a
     crashed one, cut here. No reader counted those bytes (`complete_lines`, `FileMark.end`), and the append that wrote
     them never returned. A file still ending where this process's last append left it is not read: it ends whole."""
-    st = os.fstat(fd)
     if not (size := st.st_size) or _APPENDED.get(name) == (st.st_ino, size, st.st_mtime_ns):
         return size
     with _created(Path(name), lambda: open(name, "r+b")) as f:
