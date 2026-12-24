@@ -896,7 +896,7 @@ async def open_source(
     # Off the loop: the slug's claim reads every tier.
     definition = await asyncio.to_thread(draft_definition, stores, draft, documents)
     # Its typed task is its framing where no turn decomposed one: a check-in's Start owes none.
-    if not committed_task_context(stores, definition):
+    if draft.raw_task_description and not committed_task_context(stores, definition):
         framing = DatasetFraming(draft.confirmed_task(), draft_task_context(draft))
         definition = replace(definition, framing=framing)
     # An origin authored over an existing slug writes no dataset: only the start its draft lays carries it.
