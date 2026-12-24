@@ -104,8 +104,8 @@ BASELINE = {
     "test_files": 86,
     # Every line of test code (the suite with its helpers, and vitest) and every fact it states:
     # the default is no test (`tests/CLAUDE.md` § When a test exists), so a raise names its admitted loss.
-    "test_lines": 16842,
-    "test_facts": 231,
+    "test_lines": 16879,
+    "test_facts": 232,
     # Test functions over 150 lines across them: each holds one fact (`tests/CLAUDE.md`).
     "test_functions_over_150": 0,
     # Top-level class names the package defines twice, private ones included: one name, two things.

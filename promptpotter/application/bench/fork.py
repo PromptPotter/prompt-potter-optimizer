@@ -205,9 +205,12 @@ def cut_run_fork(
         if cycle.named or overshoot or step is not None:
             stands = StandingBudgetRecord(budget=cycle, overshoot=overshoot, pause_at_round=step)
             stores.campaigns.append(fork, stands)
-        land_job(stores, job_registry, job.job_id, fork, *forked(claim, spent))
+        share, kept = forked(claim, spent)
+        land_job(stores, job_registry, job.job_id, fork, share, claim.part)
         end = RunEnd(StopReason.REBASED, detail=rebased_detail(stores, parent, fork))
         stores.campaigns.declare_stop(parent, run_stop_record(session, end, job_id=job.job_id))
+        # Past the stop, which files the share the run had.
+        stores.charges.file(kept)
     return fork
 
 
