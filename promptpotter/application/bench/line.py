@@ -388,6 +388,11 @@ def read_curve(
     return BenchCurve(state=state, origin=level(origin), levels=[level(key) for key in standing], area=area, rows=rows)
 
 
+def _bench_pairs(hop: CycleHop, on: PartitionRecord, evaluator: Evaluator) -> RoundPairs:
+    grades = tuple(grade_measurands(evaluator))
+    return RoundPairs(path=(hop,), instrument_id=on.instrument_id, dataset_hash=on.dataset_hash, measurands=grades)
+
+
 def _bench_member(pairs: RoundPairs, read: _ReadPass, bank: str) -> MemberRows:
     bench_pass = read.bench_pass
     return pairs.member(
@@ -444,12 +449,7 @@ def _grade_line(
     stores: Stores, passes: BenchPasses, evaluator: Evaluator, line: BenchLine
 ) -> _PairedLine | _UnpairedLine:
     read = partial(_read_pass, stores, evaluator=evaluator, tolerance=passes.tolerance, refused=passes.refused)
-    pairs = RoundPairs(
-        path=(line.hop,),
-        instrument_id=line.drawn.instrument_id,
-        dataset_hash=(bank := line.drawn.dataset_hash),
-        measurands=tuple(grade_measurands(evaluator)),
-    )
+    pairs, bank = _bench_pairs(line.hop, line.drawn, evaluator), line.drawn.dataset_hash
     origin = read(passes.origin, reelection=None)
     # Ended unfailed, a run decided under either purpose: at no round closed it stands on the origin, read as adopted.
     ended = line.run.ending is not None and STOP_REASON_INFO[line.run.ending].outcome.exit_code == 0
@@ -768,37 +768,36 @@ async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin: O
         reelection=None,
         reserve=MeterAmount(usd=passes.reserve_usd, tokens=passes.reserve_tokens),
     )
-    _pair_origins(session, passes)
+    if not stores.campaigns.inner:
+        _pair_origins(session, passes)
     return passes
 
 
 def _pair_origins(session: Session, passes: BenchPasses) -> None:
     """As the line's origin bench pass banks, after its own line: its rows over each other campaign's origin pass
     on the same drawn bench rows and instrument, under this line's evaluator, filed once (`OriginBenchPairedRecord`).
-    Of two lines, the one banking second reads the first's pass, so a comparison pairs no bench itself."""
+    Of two lines, the one banking second reads the first's pass, so a comparison pairs no bench itself. An L4 seat
+    files none: its siblings on its rows and instrument ran its own origin."""
     stores, evaluator = session.store, session.evaluator_setup.evaluator
     drawn = drawn_partition(stores.campaigns, session.hop)
-    measurands = tuple(grade_measurands(evaluator))
 
     def member(hop: CycleHop, on: PartitionRecord, held: BenchPasses) -> MemberRows | None:
         read = _read_pass(
             stores, held.origin, evaluator, reelection=None, tolerance=held.tolerance, refused=held.refused
         )
-        pairs = RoundPairs(
-            path=(hop,), instrument_id=on.instrument_id, dataset_hash=on.dataset_hash, measurands=measurands
-        )
+        pairs = _bench_pairs(hop, on, evaluator)
         return _bench_member(pairs, read, on.dataset_hash) if isinstance(read, _ReadPass) else None
 
     if (own := member(session.hop, drawn, passes)) is None:
         return
-    pairs = RoundPairs(
-        path=(session.hop,), instrument_id=drawn.instrument_id, dataset_hash=drawn.dataset_hash, measurands=measurands
-    )
+    pairs = _bench_pairs(session.hop, drawn, evaluator)
     for campaign in stores.campaigns.list_campaigns(lifecycle="all"):
-        if campaign.campaign_id == session.hop.campaign_id or (held := line_passes(stores, campaign)) is None:
+        if campaign.campaign_id == session.hop.campaign_id:
             continue
         theirs = drawn_partition(stores.campaigns, campaign.root_hop)
         if (theirs.instrument_id, theirs.bench_rows) != (drawn.instrument_id, drawn.bench_rows):
+            continue
+        if (held := line_passes(stores, campaign)) is None:
             continue
         if (other := member(campaign.root_hop, theirs, held)) is not None:
             reading = pair_on_bench(pairs, other, own, sample_keys=passes.origin.sample_keys)
