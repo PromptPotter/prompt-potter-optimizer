@@ -373,6 +373,16 @@ EVERY_JUDGE = "every-judge"
 GRADED_FITNESS = "graded-fitness"
 # What a grader answers under `--varied-grades`: each letter, and one first-match and last-match read apart.
 GRADER_REPLIES = ("A", "B", "C", "not A, so C")
+# `graded-fitness-resumed`'s twin, unpaused, its grader's replies landing up to three times `GRADER_LAG` loop turns
+# after their asks: a race that reads a verdict decides alike, however late each lands.
+GRADED_LAGGED, GRADER_LAG = f"{GRADED_FITNESS}-lagged", 40
+# A grader whose part reads its reply by no label: every prompt showing its row words it by its value.
+YES_NO = {
+    "approved_rubric": "'''Does the answer say what the gold target says? Reply yes or no.\n"
+    "Question: {question}\nGold target: {target}\nAnswer: {predicted_answer}'''",
+    "approved": 'label_match(model("openai/gpt-oss-120b", render(approved_rubric, question=question, '
+    'target=ground_truth, predicted_answer=answer), provider="groq", temperature=0.0, max_tokens=1024), "yes")',
+}
 STEPPED = "stepped"
 CAPPED_CELLS = 2
 CAPPED_LAG = 40
@@ -385,6 +395,8 @@ PRESSED_RESUMED = f"{PRESSED}-{RESUMED}"
 # and its twin paused on the cell after: the resume replays the skip at the depth it was pressed.
 # It sits inside every optimizer's first walk: gepa's eliminator stops its first child on its third cell.
 SKIPPED = "skipped"
+# A switch over members other optimizers' legs already run skipped, and pressed and resumed: it runs neither.
+SWITCHES = ("capo-pobb",)
 SKIP_AT = 2
 # Potter's warm run graded under `every_adoption`: a pass per selection its line adopted.
 EVERY = "every-adoption"
@@ -488,10 +500,10 @@ AUTHORED_TEXT = "Variant quillfeather: close every answer with the single word z
 # (`FakeBackend.SKILL`; the origin's is 3): one better than the origin, then one, then two, worse than it.
 WORSE_ARM = "worse-arm"
 # CAPO's race settles a field no larger than its population after one of the bench's five-cell blocks, so its floor of
-# reads is that block.
-WORSE_ARM_GATES: dict[str, tuple[str, dict[str, Any]]] = {
-    "capo": ("author", {"elimination_n_min": 5}),
-    "gepa": ("review", {}),
+# reads is that block. GEPA's rows carry a yes/no grader, which its reflection reads.
+WORSE_ARM_GATES: dict[str, tuple[str, dict[str, Any], dict[str, dict[str, Any]], dict[str, str]]] = {
+    "capo": ("author", {"elimination_n_min": 5}, {}, {}),
+    "gepa": ("review", {}, {}, YES_NO),
 }
 WORSE_PRESSES = (("g0v1",), ("g0v0",), ("g0v0", "g0v2"))
 # A home the last released engine wrote, landed by this tree (`run_upgraded`): the commit v0.9.2 tags.
@@ -1034,7 +1046,11 @@ class Knobs:
     round_parts: bool = False
     """Lays `ROUND_PARTS`, which no role part reads, so no decision does."""
     varied_grades: bool = False
-    """Its graders answer each of `GRADER_REPLIES`, drawn by the call (`ByCallIdentity.grader_replies`)."""
+    """Its shipped graders answer each of `GRADER_REPLIES`, drawn by the call (`ByCallIdentity.grader_replies`)."""
+    yes_no: bool = False
+    """Lays `YES_NO`, answered yes or no, which no role part reads."""
+    grader_lag: int = 0
+    """How far apart, in loop turns, its graders' replies land: each its own draw of 0 to 3 times this."""
     varied_answers: bool = False
     """A row read apart answers padded, blank or empty (`FakeBackend.read_apart`)."""
     varied_traces: bool = False
@@ -1089,7 +1105,7 @@ class Knobs:
         parts = {name: text for part, grader in self.graders.items() for name, text in grader_parts(grader, part)}
         # One role part laid: every other part of the config's map, a composite among them, stands.
         parts |= {"fitness": "clamp(graded)"} if self.graded_fitness else {}
-        parts |= ROUND_PARTS if self.round_parts else {}
+        parts |= (ROUND_PARTS if self.round_parts else {}) | (YES_NO if self.yes_no else {})
         laid = {
             "task_framing": None if self.framing else "off",
             "origin_replicates": self.origin_replicates,
@@ -1109,9 +1125,11 @@ class Knobs:
             cell_usd=self.cell_usd,
         )
         for part, grader in self.graders.items():
-            harness.llm.grading(grader, ast.literal_eval(config.evaluator[f"{part}_rubric"]))
-        if self.varied_grades:
-            harness.llm.grader_replies = GRADER_REPLIES
+            replies = GRADER_REPLIES if self.varied_grades else ("A",)
+            harness.llm.grading(grader, ast.literal_eval(config.evaluator[f"{part}_rubric"]), replies)
+        if self.yes_no:
+            harness.llm.grading("approved", ast.literal_eval(YES_NO["approved_rubric"]), ("yes", "no"))
+        harness.llm.grader_lag = lambda grader, call: draw("lag", grader, call) % 4 * self.grader_lag
         harness.backend.varied_answers = self.varied_answers
         harness.backend.varied_traces = self.varied_traces
         harness.router.llm.openrouter_reports = not self.unpriced
@@ -2104,13 +2122,18 @@ async def run_worse_arm(optimizer: str, workspace: Path, *, rows: int) -> None:
     with `WORSE_PRESSES`, a round each: an arm better than the origin, crowned, then arms worse than it, on which the
     line holds. Where its proposer drafts too, some round draws its parent apart from the one the operator's arms are
     made from, whose cells the round then buys for them."""
-    gate, laid = WORSE_ARM_GATES[optimizer]
-    config = campaign_config(optimizer, len(WORSE_PRESSES), bench_trigger="at_end")
+    gate, laid, knobs, parts = WORSE_ARM_GATES[optimizer]
+    config = campaign_config(optimizer, len(WORSE_PRESSES), bench_trigger="at_end", knobs=knobs)
     config = config.model_copy(
-        update={"optimization": config.optimization.model_copy(update={"arm_gate": gate, **laid})}
+        update={
+            "optimization": config.optimization.model_copy(update={"arm_gate": gate, **laid}),
+            "evaluator": {**config.evaluator, **parts},
+        }
     )
     samples = synthetic_rows(rows)
     harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
+    if parts:
+        harness.llm.grading("approved", ast.literal_eval(YES_NO["approved_rubric"]), ("yes", "no"))
     stores = build_stores(default_identity(), root=Root.from_env())
     stand_in_fetch(stores, samples)
     origin = await paused_origin(DATASET, config, stores)
@@ -5079,10 +5102,13 @@ def leg_table(
             Leg(name, WARM, warmly, "its warm run"),
             Leg(name, PRESSED, (*warmly, "--press"), "its warm run pressed"),
             Leg(name, RESUMED, (*warmly, walked), "its warm run resumed"),
-            Leg(name, PRESSED_RESUMED, (*warmly, "--press", walked), "its warm run pressed and resumed"),
-            Leg(name, SKIPPED, skip, "a skip"),
-            Leg(name, f"{SKIPPED}-{RESUMED}", (*skip, "--skip-resumed"), "a skip's resumed twin"),
         ]
+        if name not in SWITCHES:
+            table += [
+                Leg(name, PRESSED_RESUMED, (*warmly, "--press", walked), "its warm run pressed and resumed"),
+                Leg(name, SKIPPED, skip, "a skip"),
+                Leg(name, f"{SKIPPED}-{RESUMED}", (*skip, "--skip-resumed"), "a skip's resumed twin"),
+            ]
         if potter and name in WORSE_ARM_GATES:
             table.append(Leg(name, WORSE_ARM, ("--worse-arm",), "an operator's arms worse than the line's"))
         if potter and name in STRICT_ELECTORS:
@@ -5144,6 +5170,8 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
     capped = (*warmly, "--press", f"--cell-usd={CELL_USD}", f"--cap-in-walk={pause_after + 1}")
     paused_at = f"--pause-after={pause_after}"
     crossed = (l1_host, "--charged", "--round-parts")
+    # Pressed, so several rows' verdicts are out at once.
+    judged = (*warmly, "--press", "--graded", "--varied-grades", "--graded-fitness")
     return [
         *table,
         # Only potter's L2 proposes a fork; its sixth round is the first whose fork is declined.
@@ -5238,15 +5266,19 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         Leg(
             "potter",
             EVERY_JUDGE,
-            (*warmly, "--every-judge", "--varied-grades", "--varied-answers", "--varied-traces", "--whole-transcripts"),
-            "every shipped judge, on every answer and trace form, L1 reading each transcript whole",
+            (
+                *(*warmly, "--every-judge", "--yes-no", "--varied-grades"),
+                *("--varied-answers", "--varied-traces", "--whole-transcripts"),
+            ),
+            "every shipped judge and a yes/no one, on every answer and trace form, L1 reading each transcript whole",
         ),
         Leg(
             "potter",
             f"{GRADED_FITNESS}-{RESUMED}",
-            (*warmly, "--graded", "--varied-grades", "--graded-fitness", walked),
+            (*judged, walked),
             "a judge's verdict as fitness, paused in a walk and resumed",
         ),
+        Leg("potter", GRADED_LAGGED, (*judged, f"--grader-lag={GRADER_LAG}"), "that run whole, its verdicts late"),
     ]
 
 
