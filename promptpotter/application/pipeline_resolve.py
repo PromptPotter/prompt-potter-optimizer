@@ -560,10 +560,10 @@ class Resolution:
                     f"in every round under `arm_gate: {selected.plan.gate}`",
                     code="pipeline_config_invalid",
                 )
-            if "initial" in compiled.aggregates and not selected.initial_sources:
+            if "initial" in compiled.aggregates and (selected.plan.gate == "author" or not selected.initial_sources):
                 raise OperatorInputError(
                     f"the {held.subject} reads `initial`, which no `initial_population` of optimizer "
-                    f"{selected.name!r} makes",
+                    f"{selected.name!r} makes under `arm_gate: {selected.plan.gate}`",
                     code="pipeline_config_invalid",
                 )
 

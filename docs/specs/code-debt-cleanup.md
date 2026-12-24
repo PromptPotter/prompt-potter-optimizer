@@ -43,7 +43,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 5 | R37 | a scored cell costs the loop its own work | PARTLY (sp2, 12-23; sp3, mo1, rs2, 12-24) | 2 rows | P, T (moved) | what one process a seat needs, under its heading |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 1 row | none (moved none) | its last row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | DONE (r21e, 12-21; r21b, 12-17; r21c links 1–3, r21d, 12-18) | `dict[str, Any]` 461/122 · 0 rows | L, P | — |
-| C 3 | R10 | an optimizer is a manifest of library members | PARTLY (r10f, 12-17; ld1, 12-24) | `Proposer` subclasses 7/4 · 3 rows | L, T, P, B | — |
+| C 3 | R10 | an optimizer is a manifest of library members | PARTLY (r10f, 12-17; ld1, lg2, 12-24) | `Proposer` subclasses 7/4 · 2 rows | L, T, P, B | — |
 | C 4 | R19 | an identity names what was measured | DONE (r19d, l4w1b, r19f, 12-23; wd1, 12-24) | shuffle, mtime, module digest 0 · 0 rows | T (moved by r19, r19b, r19c), L (r19c, r19e, l4w1b), P and B (every built-in re-keyed once by r19d, once by r19f, once by wd1) | — |
 | C 4 | R33 | an outer run varies declared levers | PARTLY (lv1, lv1c, lv2, 12-23) | `outer_levers` 0 · 6 rows | L (moved), T, P, B (moved) | next w97c |
 | C 4 | R35 | a campaign is one root's tree; the roots filed under one name share a `campaign_name` | PARTLY (cmp2a2, cmp2b, cmp2c, 12-23; cm1, hp1, r35, 12-24) | the set typed as a bare `campaign` 0 · 1 row | L (moved) | — |
@@ -353,7 +353,7 @@ r10c, 12-16: a reply's kind is filed with its line and its member registers the 
 offered; r10e, 12-17: a lever states its wire schema where its member declares it, the outer is offered it off the
 target node, and every proposal is judged by the seat's own selection before a cell, judged by h10d's
 `potter/l4-renamed-rows`; r10f, 12-17: a reply is banked once its kind accepts it, a round's audit holds every call
-by its id, every arm names the reply items it was built from, and a rename's refusal is worded once per lever) · 3 rows stand · probe:
+by its id, every arm names the reply items it was built from, and a rename's refusal is worded once per lever; lg2, 12-24: a race reading an initial arm is refused under `author`) · 2 rows stand · probe:
 `git grep -cE "optimizer_contract\.Proposer\)" -- promptpotter` 7 / 4 files (`Proposer` subclasses) · keys: L + T +
 P + B (every shipped manifest is rewritten; potter's own node names move) · files: `optimizer_manifest.py`,
 `optimizers/*`, `assets/optimizers/*/pipeline.yaml`, `landing.py::complete_registries`.
@@ -366,9 +366,6 @@ P + B (every shipped manifest is rewritten; potter's own node names move) · fil
   `runner/measure.py::measure_population` and no round can crown. Shipped values (30, floor 6) do not reach it. Root: a race's
   first settling is never below the floor its election reads. **Re-test:** CAPO with a five-cell block and the floor at 6
   is refused at Start or can crown.
-- **A CAPO race whose rows are fixed at its start never cuts** (ln25, 12-24): under `arm_gate: author` with `rows=initial`
-  the run starts, and no arm is ever stopped early. It is not refused, since the leg `capo/worse-arm` runs that very start.
-  Root: a race that can cut nothing says so at Start. **Re-test:** such a start is refused, or its race stops a worse arm.
 
 ## R19 · An identity names what was measured or decided, never bytes, mtimes, a control or a monitor
 
