@@ -71,7 +71,14 @@ export function SidebarContent() {
           are reversible from this tab.
         </Empty>
       )}
-      {loaded && shown.length === 0 && filter.lifecycle !== "archived" && (
+      {loaded && shown.length === 0 && filter.lifecycle !== "archived" && entries.length > 0 && (
+        <Empty className="sidebar-tree-note" title="No active campaign here">
+          {filter.dataset === null
+            ? "Every campaign is archived. Pick Archived in the filter above to see them."
+            : `None on ${filter.dataset} is active. Clear the filter above to see the others.`}
+        </Empty>
+      )}
+      {loaded && entries.length === 0 && filter.lifecycle !== "archived" && (
         <Empty className="sidebar-tree-note" title="No campaigns yet">
           Hit <strong>+ New campaign</strong> above. Bring the data your pipeline gets wrong — the
           Potter reads it, sets up the first run, and starts improving.
