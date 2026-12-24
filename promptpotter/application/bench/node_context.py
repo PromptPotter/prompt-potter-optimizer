@@ -754,16 +754,22 @@ class BenchParts(_BenchRead, Parts):
     def _compiled(self, text: str) -> CompiledExpression:
         return compile_expression(text, source=f"{self._member.name}'s text")
 
-    def references(self, text: str, arm: ArmKey) -> dict[str, ArmKey]:
-        session = self._cycle.session
+    def references(self, text: str, arm: ArmKey) -> dict[str, tuple[ArmKey, CellSheet]]:
+        session, rnd = self._cycle.session, self._round.round_num
         standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
-        out: dict[str, ArmKey] = {}
+        out: dict[str, tuple[ArmKey, CellSheet]] = {}
         for name in self._compiled(text).aggregates:
             if name == "parent":
-                lineage = standing.arms[(self._round.round_num, arm)].state.individual.lineage
+                lineage = standing.arms[(rnd, arm)].state.individual.lineage
                 if len(lineage.parent_ids) != 1:
                     raise ValueError(f"{text!r} reads arm {arm[:8]}'s parent, and it has {len(lineage.parent_ids)}")
-                out[name] = ArmKey(lineage.parent_ids[0])
+                reference = ArmKey(lineage.parent_ids[0])
+                if (filed := standing.arms.get((rnd, reference))) is None or not filed.rows:
+                    raise LookupError(
+                        f"{text!r} reads arm {arm[:8]} against its {name} {reference[:8]}, which filed no cell in "
+                        f"round {rnd}"
+                    )
+                out[name] = reference, session.evaluator_setup.evaluator.graded(filed.rows.cells)
         return out
 
     def read(
@@ -775,20 +781,14 @@ class BenchParts(_BenchRead, Parts):
         rival: Iterable[GradedCell] | None = None,
         walked: Mapping[ArmKey, Sequence[GradedCell]] | None = None,
     ) -> PartReading:
-        session, rnd = self._cycle.session, self._round.round_num
+        session = self._cycle.session
         evaluator = session.evaluator_setup.evaluator
-        standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
         compiled = self._compiled(text)
-        held: dict[str, Selected] = {}
-        for name, reference in self.references(text, arm).items():
-            if (filed := standing.arms.get((rnd, reference))) is None or not filed.rows:
-                raise LookupError(
-                    f"{text!r} reads arm {arm[:8]} against its {name} {reference[:8]}, which filed no cell in round {rnd}"
-                )
-            held[name] = evaluator.graded(filed.rows.cells)
+        held: dict[str, Selected] = {name: rows for name, (_, rows) in self.references(text, arm).items()}
         if rival is not None:
             held["rival"] = evaluator.graded(rival)
         if "initial" in compiled.aggregates:
+            standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
             held["initial"] = self._initial(standing, walked or {})
         return compiled.read(evaluator.graded(cells), **held)
 
@@ -800,14 +800,13 @@ class BenchParts(_BenchRead, Parts):
         *,
         admission: float | None = None,
         turned: bool = False,
-        counted: int | None = None,
         earlier: Mapping[ArmKey, Sequence[tuple[CellSheet, CellSheet]]] = MappingProxyType({}),
     ) -> dict[ArmKey, PartReading]:
         evaluator = self._cycle.session.evaluator_setup.evaluator
         held: dict[str, Selected] = {} if adopted is None else {"adopted": evaluator.graded(adopted)}
         members = {key: evaluator.graded(cells) for key, cells in field.items()}
         compiled = self._compiled(text)
-        return compiled.read_field(members, held, admission=admission, turned=turned, counted=counted, earlier=earlier)
+        return compiled.read_field(members, held, admission=admission, turned=turned, earlier=earlier)
 
     def _initial(
         self, standing: StandingRounds, walked: Mapping[ArmKey, Sequence[GradedCell]]

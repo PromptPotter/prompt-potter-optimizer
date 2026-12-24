@@ -381,15 +381,13 @@ type FieldPair = tuple[Mapping[str, float], Mapping[str, float]]
 class FieldArgs(NamedTuple):
     """What a field row reads (`compiler.py::CompiledExpression.read_field`): by member, its argument's values and
     its reference's by cell key, and the pairs it carries from earlier rounds, a key free to repeat; how many cells
-    the members were handed, valued or not; the admission its reader hands; the family it counts (``None``: the
-    members); and what the argument answers. A row answers, by member, its value and the cells it read, ``None``
-    where absent."""
+    the members were handed, valued or not; the admission its reader hands; and what the argument answers. A
+    row answers, by member, its value and the cells it read, ``None`` where absent."""
 
     members: Mapping[str, FieldPair]
     earlier: Mapping[str, Sequence[FieldPair]]
     handed: int
     admission: float | None
-    counted: int | None
     answers: Range
 
 
@@ -409,16 +407,15 @@ def _counts(field: FieldArgs) -> dict[str, tuple[int, int, int] | None]:
 
 
 def _confidence(clears: Callable[..., list[bool]]) -> Callable[[FieldArgs], MemberReads]:
-    """A flag per member at its reader's admission, the family the members counted (or *counted*); a member with no
-    shared cell is absent and still counted; read with no admission, every member is absent."""
+    """A flag per member at its reader's admission, the family every member it is handed; a member with no shared cell
+    is absent and still counted; read with no admission, every member is absent."""
 
     def call(field: FieldArgs) -> MemberReads:
         counts = _counts(field)
         if field.admission is None:
             return dict.fromkeys(counts)
         read = {key: held for key, held in counts.items() if held is not None}
-        family = len(counts) if field.counted is None else field.counted
-        flags = clears([(won, lost) for won, lost, _ in read.values()], field.admission, family)
+        flags = clears([(won, lost) for won, lost, _ in read.values()], field.admission, len(counts))
         cleared = {key: (float(flag), read[key][2]) for key, flag in zip(read, flags, strict=True)}
         return {key: cleared.get(key) for key in counts}
 
