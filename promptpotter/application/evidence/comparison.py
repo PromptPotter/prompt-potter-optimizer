@@ -85,7 +85,8 @@ class ConfigKeys(StrictModel):
 
 
 class PairwiseComparison(StrictModel):
-    """One roster pair, ``a`` older than ``b`` so a lift reads parent-to-descendant; a thin one says so in `state`."""
+    """One roster pair, ``a`` the subject the read is graded by, else the older, so a lift reads over the origin or
+    parent-to-descendant; a thin one says so in `state`."""
 
     subject_a: str
     subject_b: str
@@ -171,9 +172,10 @@ def metric_reading(
     members: Mapping[str, SubjectMember],
     measurand: Measurand,
     evaluator: Evaluator,
+    graded_by: str | None,
 ) -> MetricReading:
     scored = [r for r in rows if r.values]
-    pairwise = _pairwise(rows, members, measurand, evaluator)
+    pairwise = _pairwise(rows, members, measurand, evaluator, graded_by)
     return MetricReading(
         spec=spec,
         catalogue=list(catalogue_for(available, evaluator.part("fitness"))),
@@ -186,9 +188,13 @@ def metric_reading(
 
 
 def _pairwise(
-    rows: list[SubjectReading], members: Mapping[str, SubjectMember], measurand: Measurand, evaluator: Evaluator
+    rows: list[SubjectReading],
+    members: Mapping[str, SubjectMember],
+    measurand: Measurand,
+    evaluator: Evaluator,
+    graded_by: str | None,
 ) -> list[PairwiseComparison]:
-    pairs = [(a, b) for i, a in enumerate(rows) for b in rows[i + 1 :]]
+    pairs = [(b, a) if b.key == graded_by else (a, b) for i, a in enumerate(rows) for b in rows[i + 1 :]]
     readings = as_family(
         [pair_subjects(members[a.key], members[b.key], measurand) for a, b in pairs], f"pairwise:{measurand.key}"
     )

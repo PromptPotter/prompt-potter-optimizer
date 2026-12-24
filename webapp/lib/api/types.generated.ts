@@ -3225,8 +3225,9 @@ export interface MetricSpec {
   axis_label: string;
 }
 
-/** One roster pair, ``a`` older than ``b`` so a lift reads parent-to-descendant;
- * a thin one says so in `state`. */
+/** One roster pair, ``a`` the subject the read is graded by, else the older, so a
+ * lift reads over the origin or parent-to-descendant; a thin one says so in
+ * `state`. */
 export interface PairwiseComparison {
   subject_a: string;
   subject_b: string;
@@ -5799,7 +5800,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "38bbc04bbcd79304";
+export const SERVED_CONTRACT = "c900acd7e0e5e6f0";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5932,7 +5933,8 @@ export interface ReadQueries {
     /** The subject, in `subject`'s grammar, whose campaign's evaluator grades the
      * read; unset, the oldest campaign's. A subject another evaluator grades is
      * not read: it is named in `unread_subjects` and said why, never a refusal
-     * of the read. */
+     * of the read. It is `subject_a` of every pair holding it, so each lift
+     * there is over it. */
     graded_by?: string;
     /** Cross two of the factors in `factors` and serve the POOLED value at each
      * coordinate — `dataset,llm_only.model`. Answers 'which combination', where
