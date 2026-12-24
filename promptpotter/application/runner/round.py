@@ -272,7 +272,7 @@ def _unbought_cells(arm: ArmState, rows: CellSheet, cut: StopLoop | None) -> int
 
 class PanelGate(NamedTuple):
     holes: dict[ArmKey, int]
-    # The leader-eligible arms it holes: a broken arm's error rows its own outcome charges.
+    # The arms leaving a reading that it holes: a broken arm's error rows its own outcome charges.
     holed: list[ArmKey]
     tripped: StopLoop | None
 
