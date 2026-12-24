@@ -3807,6 +3807,8 @@ export interface OptimizerSetup {
   main: [string, string][];
   /** Each member taking a knob to its knobs' keys */
   knobs: Record<string, string[]>;
+  /** By member, what its seat does in a round, in a reader's words */
+  does: Record<string, string>;
   /** By node, each running a prompt */
   prompts: Record<string, OptimizerNodePrompt>;
   /** Arms each round tests */
@@ -5825,7 +5827,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "2bd615dbde87cd56";
+export const SERVED_CONTRACT = "601811641f6f6897";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
