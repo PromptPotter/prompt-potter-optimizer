@@ -1276,10 +1276,8 @@ def _grader_rows(
         request = request_of(name, _text_of(prompt), temperature=temperature, max_tokens=max_tokens)
         key = hash_call(request, provider=provider)
         asks.append(GraderAsk(part, key, request, provider))
-        if (words := failed.get(key)) is not None:
-            raise BindingAbsentError(words)
-        if replies is None or (reply := replies(key)) is None:
-            raise ReplyAbsentError(f"no reply is filed for {part}'s request {key}")
+        if key in failed or replies is None or (reply := replies(key)) is None:
+            raise ReplyAbsentError(failed.get(key) or f"no reply is filed for {part}'s request {key}", key)
         return reply
 
     def scored(
@@ -1359,7 +1357,7 @@ def _cell_reader(
         values: dict[str, PartValue] = {}
         unscored: dict[str, str] = {}
         readings: dict[str, dict[str, object]] = {}
-        awaits: set[str] = set()
+        awaits: dict[str, str] = {}
         asks: list[GraderAsk] = []
         for name, part in parts.items():
             if name in awaited:
@@ -1372,7 +1370,7 @@ def _cell_reader(
             if (lost := next((r for r in sorted(part.names & unscored.keys())), None)) is not None:
                 unscored[name] = unscored[lost]
                 if lost in awaits:
-                    awaits.add(name)
+                    awaits[name] = awaits[lost]
                 continue
             # A grader's part names its model, scored or absent: what a printer reads it as (J21).
             said: dict[str, object] = {} if (model := models.get(name)) is None else {"model": model}
@@ -1383,7 +1381,7 @@ def _cell_reader(
                 if name in filed or isinstance(exc, NonFiniteError):
                     unscored[name] = str(exc)
                     if isinstance(exc, ReplyAbsentError):
-                        awaits.add(name)
+                        awaits[name] = exc.key
                 if said and not cell.errored:
                     readings[name] = said
                 continue
@@ -1401,7 +1399,7 @@ def _cell_reader(
                 readings.setdefault(name, {}).update(span=reading.text, answer_form=carried_form(cell, reading))
             if name == rank_under and rank is not None:
                 readings.setdefault(name, {}).update(zip(_RANK_NAMES, rank, strict=True))
-        return _CellRead(Grade(values, unscored, readings, frozenset(awaits)), {**record, **values}, tuple(asks))
+        return _CellRead(Grade(values, unscored, readings, awaits), {**record, **values}, tuple(asks))
 
     return read_cell
 
