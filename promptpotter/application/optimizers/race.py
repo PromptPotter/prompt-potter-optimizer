@@ -2,6 +2,7 @@
 round of it raced the same way (`Test.decide`); a test differs only in its statistic, where it
 files its replayable record, its priors (`p_best`) and its lock-in (`paired_t`)."""
 
+import ast
 from collections.abc import Callable, Container, Mapping, Sequence
 from dataclasses import dataclass, replace
 from types import MappingProxyType
@@ -657,6 +658,7 @@ class PoBBStop(StopSignal):
     cells: dict[ArmKey, list[str]]
     paired_breakdown: dict[ArmKey, float]
     text: str
+    paired_on: str
 
 
 @dataclass(frozen=True)
@@ -692,7 +694,7 @@ def _read(text: str, field: Mapping[ArmKey, CellSheet], adopted: CellSheet | Non
 
 class PoBBCheck:
     """The field's stop on the text `stops_on` picks, beside one fit of PoBB's joint posterior on the ruler's
-    column, which serves θ and the standing; ``docs/methods/candidate-elimination.md``."""
+    column, which serves θ, the standing and the shipped `cuts_on`; ``docs/methods/candidate-elimination.md``."""
 
     name = "elimination"
 
@@ -758,7 +760,11 @@ class PoBBCheck:
         binary = all(responses_binary(sheet) for sheet in held.values())
         answers = {key: responses_of(sheet) for key, sheet in held.items()}
         shares, draws, fit = p_best_shares(answers, len(cells), binary=binary)
-        p_best = _read(self.cuts_on, held, held.get(self.parent)) if self.stops_on == "p_best" else shares
+        # What that fit reads, as a text: a `cuts_on` saying it is served by it, any other by a fit of its own.
+        standing_text = f"p_best({held[racing[0]].part('composite')}, over=entrants)"
+        cuts_on = ast.unparse(compile_expression(self.cuts_on, source="pobb's text").tree.body)
+        fits_apart = self.stops_on == "p_best" and cuts_on != standing_text
+        p_best = _read(self.cuts_on, held, held.get(self.parent)) if fits_apart else shares
         bar = {key: self.epsilon_at(n) for key, n in depth.items()}
         self.read = FieldRead(
             theta={ArmKey(key): theta for key, theta in theta_on_ruler(fit, self.ruler).items()},
@@ -797,6 +803,7 @@ class PoBBCheck:
                 },
                 paired_breakdown=paired_breakdown,
                 text=self.cuts_on,
+                paired_on=standing_text if fits_apart else self.cuts_on,
             )
         return self._bound_stops(field, racing, cells, standing) if self.stops_on == "e_process" else stops
 
@@ -849,7 +856,9 @@ class EliminationCut(Replayed, kind="elimination_cut"):
     p_best: float
     leader: ArmKey
     paired_breakdown: dict[ArmKey, float]
+    # The text `p_best` and `leader` were read off, and the one whose fit drew `paired_breakdown`: one text, one fit.
     text: str
+    paired_on: str
     epsilon: float
     # Each side's cells the field was read on by `Sample.key`, the arm's and every rival's: the
     # round banks every side, the adopted's walk among them, so a replay re-reads them all.
@@ -867,6 +876,7 @@ class EliminationCut(Replayed, kind="elimination_cut"):
             leader=context["leader"],
             paired_breakdown=signal.paired_breakdown,
             text=signal.text,
+            paired_on=signal.paired_on,
             epsilon=context["epsilon"],
             cells=signal.cells,
         )
