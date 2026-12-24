@@ -33,13 +33,11 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     TRANSCRIPT_PREDICTED_CAP,
     TRANSCRIPT_QUERY_CAP,
     WIDE_REBUT,
-    InjectionKind,
     Item,
     rotated_by_round,
-    signal,
     trusted,
 )
-from promptpotter.application.optimizers.potter.dispatch.facade import PotterView, view_fact
+from promptpotter.application.optimizers.potter.dispatch.facade import InjectionKind, PotterView, signal, view_fact
 from promptpotter.application.optimizers.potter.knobs import ElectionKnobs, TranscriptKnobs, crown_said
 from promptpotter.application.optimizers.potter.records import ExplorationBudget
 from promptpotter.application.scoring.paired import FlippedCells, flipped_keys
