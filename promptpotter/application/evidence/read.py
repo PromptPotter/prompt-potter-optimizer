@@ -1,3 +1,4 @@
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
@@ -443,6 +444,11 @@ def subject_evidence(
         )
         for key, found in reads.items()
     ]
+    # Every campaign has a C1.1: a candidate two of them here would call alike is named with its own.
+    names = Counter(label for label, _ in {(r.label, campaign_at[r.key]) for r in rows if r.kind == "candidate"})
+    for r in rows:
+        if r.kind == "candidate" and names[r.label] > 1:
+            r.label = f"{campaign_short_label(answering[r.key].campaign)} · {r.label}"
     rows.sort(key=lambda r: (r.created_at, r.round, r.key))
     rows = stamp_comparable(rows)
     # Not behind `include_config`: that flag gates serving the map, and the factors need levels on every read.
