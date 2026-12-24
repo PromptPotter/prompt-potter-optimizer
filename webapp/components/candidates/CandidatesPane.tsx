@@ -353,7 +353,10 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
                   ? { current: null, said: () => "" }
                   : {
                       ...pick,
-                      reading: (i: number) => tree.nodes[lay.viewOf(i)]?.verdict,
+                      reading: (i: number) => {
+                        const n = tree.nodes[lay.viewOf(i)];
+                        return n?.retiredBy ?? n?.verdict;
+                      },
                       body: (
                         <DendrogramStrip
                           geo={tree}

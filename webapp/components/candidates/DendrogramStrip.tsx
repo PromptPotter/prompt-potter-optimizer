@@ -40,7 +40,7 @@ export const DendrogramStrip = memo(function DendrogramStrip({
         const tone = n.address === pickedAddress ? "selected" : n.is_selected ? "winner" : "unselected";
         return (
           <g key={`${n.key}|${i}`}>
-            <circle className={cx("cand-dendro-dot", tone)} cx={cssPct(n.xf)} cy={n.y} r={3} />
+            <circle className={cx("cand-dendro-dot", tone, n.retiredBy && "retired")} cx={cssPct(n.xf)} cy={n.y} r={3} />
             {forkCycle && (
               <g
                 {...pressable(() => onFreeHierarchy(forkCycle))}

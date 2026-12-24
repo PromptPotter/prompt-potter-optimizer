@@ -64,7 +64,7 @@ export function FailureLine({
 export function ReadState<T>({
   read,
   subject,
-  idle = null,
+  idle = <Unasked />,
   gone,
   empty,
   className,

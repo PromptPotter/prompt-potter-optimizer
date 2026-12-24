@@ -8,7 +8,7 @@ import { AccountKeysTab } from "./AccountKeysTab";
 import { AccountActivityTab } from "./AccountActivityTab";
 import { AccountPreferencesTab } from "./AccountPreferencesTab";
 import { AccountStorageTab } from "./AccountStorageTab";
-import { Pane, ToolbarFold, ToolbarSpacer, Unasked } from "@/components/ui";
+import { Pane, ToolbarFold, ToolbarSpacer } from "@/components/ui";
 import { cx } from "@/lib/cx";
 import { meRead } from "@/lib/api";
 import { ACCOUNT_TAB_INFO, type AccountTab } from "@/lib/api/types";
@@ -78,7 +78,7 @@ export function AccountView({ tab }: { tab: string | null }) {
   return (
     <Pane toolbar={toolbar}>
       <div className="account-body">
-        <Unasked>{shown && <shown.Body />}</Unasked>
+        {shown && <shown.Body />}
       </div>
     </Pane>
   );

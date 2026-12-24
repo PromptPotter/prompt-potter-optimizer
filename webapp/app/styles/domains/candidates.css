@@ -10,6 +10,7 @@
 .cand-dendro-dot.winner{fill:var(--color-accent);stroke:var(--color-accent)}
 .cand-dendro-dot.unselected{fill:var(--color-background-primary);stroke:var(--color-text-secondary)}
 .cand-dendro-dot.selected{fill:var(--color-selection);stroke:var(--color-selection)}
+.cand-dendro-dot.retired{opacity:0.55}
 .cand-dendro-fork{cursor:pointer}
 .cand-dendro-fork-glyph{fill:var(--color-text-secondary);font-size:var(--text-xs);text-anchor:middle}
 .cand-dendro-fork:hover .cand-dendro-fork-glyph,.cand-dendro-fork:focus-visible .cand-dendro-fork-glyph{fill:var(--color-accent)}
