@@ -60,7 +60,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **The lead line of a run states the lift measured against the original**, or why there is none, instead of adding up each round's step.
 - **A comparison that is not controlled says why and still gives its verdict**, without a corrected p-value, and names each root that was refused or waits, with its own button.
 - **A call reserves what its prompt can cost**, not the longest its backend takes, and at most the `max_price` you lay on an OpenRouter node, so a small cap runs more samples side by side.
-- **A run stopped by its cap names the cap that would measure one more sample**, and a dollar cap stops a run when something it counted has no known price.
+- **A run stopped by its cap names the cap that would measure one more sample** and the one start that goes on with it, `resume --max-usd` or `resume --max-tokens`, and a dollar cap stops a run when something it counted has no known price.
 - **More is refused before anything is bought**: a prompt longer than its backend takes, a run with no task stated, a race's formula that names one sample's value outside its comparison, a host or node nothing knows, a `dataset.yaml` with an unknown or empty section, an `origin.yaml` prompt that is not text.
 - **A campaign keeps what it started with**: the defaults, the task description and the seed (`--set config.run_seed=N`) of its launch.
 - **A dataset with a demo pool draws other held-out and demo rows, once**, so a larger bench keeps its examples. The search rows stay the same.
@@ -95,7 +95,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **A candidate stopped early no longer leads a round** on the few samples it ran, and in CAPO and GEPA the current prompt is no longer displaced without being compared.
 - **A race on partial scores stops a losing candidate sooner**, at the scores' real spread.
 - **`gsm8k_match` reads an amount with its currency sign**, and an answer spelled `ERROR` is graded as that answer.
-- **A changed campaign ceiling is shared out once** among its running cycles, in the proportion they started with.
+- **A changed campaign ceiling is shared out once** among its running cycles, in the proportion they started with, or evenly where none started under one. A run keeps its proportion on the fork it makes, and lowering a ceiling and raising it back changes nothing.
 - **Limits, pause and Max speed follow a run onto the fork it makes**, and one set on the cycle it left is refused, naming the fork.
 - **Stopping a start of several roots stops every one of them.**
 - **Costs are counted whole**: a failed answer files what it cost, and a replayed web search counts.
@@ -106,11 +106,11 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **The DSPy optimizer runs as the README prints it.** `PromptPotterOpt` failed on every compile; name models with their provider (`openrouter/openai/gpt-oss-120b`). A compile that ends early says why, and neither a metric that raises nor a tool of your program that is down is charged to the prompt.
 - **Harbor and n8n**: a Harbor task runs to its context limit, where it stopped at about a quarter of it, and a refused setting is named; an n8n workflow that answers with a number, a list or a blank text is graded on it.
 - **A task description given at launch stays with that campaign** and no longer makes the dataset's other campaigns refuse to resume.
-- **`new FILE` and `new --draft` take `--config`, `--task-text` and `--task-file`**, Ctrl+C before a campaign exists says that nothing started, and a bare `promptpotter` continues your last run again.
+- **`new FILE` and `new --draft` take `--config`, `--task-text` and `--task-file`**, all of them or none: where one is refused, the line printed to go on with states them again. Ctrl+C before a campaign exists says that nothing started, and a bare `promptpotter` continues your last run again.
 - **One unreadable campaign or dataset no longer hides the others**: its row names the fault.
 - **A run or launch waiting on another starts as soon as that one ends or dies**, and two runs on one dataset no longer stall each other on Linux.
 - **A server that stays up holds less memory**, and an account with many old campaigns no longer reads them all again at each start.
-- **The check-in and Steer & fork forms send what they show**: a refused field holds Start and is named, a cleared one is cleared, a refused limit holds the fork, and a steer you did not touch narrows nothing.
+- **The check-in and Steer & fork forms send what they show**: a refused field holds Start and is named, a cleared one is cleared, a limit the page cannot read (`0,01`) is marked, a refused limit holds the fork, and a steer you did not touch narrows nothing.
 - **`held-out` fails when its pass scored nothing**, saying what stopped it.
 - **Signing in from a shared link opens that link**, a deleted campaign's page says it is gone, and a run started beside the one you watch no longer takes the screen.
 
