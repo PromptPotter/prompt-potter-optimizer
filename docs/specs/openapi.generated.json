@@ -4486,8 +4486,15 @@
             "anyOf": [
               {
                 "additionalProperties": {
-                  "maxLength": 16384,
-                  "type": "string"
+                  "anyOf": [
+                    {
+                      "maxLength": 16384,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "type": "object"
               },

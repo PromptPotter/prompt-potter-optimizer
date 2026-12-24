@@ -43,7 +43,7 @@ from promptpotter.shared.errors import OperatorInputError
 GateMode = Literal["strict", "off"]
 ArmGateMode = Literal["off", "review", "author"]
 # A scoring formula: the shipped datasets' longest is 59 characters.
-_Formula = Annotated[str, Field(max_length=16384)]
+FormulaText = Annotated[str, Field(max_length=16384)]
 _Level = Annotated[float, Field(ge=0.0, le=1.0)]
 
 
@@ -308,7 +308,7 @@ class CampaignConfig(StrictModel):
         "asked when a fork's start is parsed). Nothing declared for a node = nothing sanctioned there, the restrictive "
         "default.",
     )
-    evaluator: Annotated[dict[str, _Formula], Knob(Estimand.GATE)] = Field(
+    evaluator: Annotated[dict[str, FormulaText], Knob(Estimand.GATE)] = Field(
         description="The campaign's evaluator: one map of named parts, each an expression over a cell's bindings and "
         "the parts it names, compiled once per run. `graded_parts` names which part plays each role."
     )

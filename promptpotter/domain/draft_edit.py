@@ -7,7 +7,7 @@ from typing import Annotated, Any, Union, get_args, get_origin
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, create_model
 from pydantic.fields import FieldInfo
 
-from promptpotter.domain.campaign_config import CampaignConfig, Knob, OptimizationConfig
+from promptpotter.domain.campaign_config import CampaignConfig, FormulaText, Knob, OptimizationConfig
 from promptpotter.domain.layer_fold import Unbounded
 from promptpotter.domain.opt_search_point import CarriesSnippetVersions
 from promptpotter.domain.optimizer_template import AUTHORED_ROOT, PROMPT_FIELDS, authored_output_schema
@@ -17,7 +17,7 @@ from promptpotter.domain.strict_model import StrictModel, UploadBytes
 
 
 @functools.cache
-def _partial(model: type[BaseModel], *, only: Collection[str] | None = None, **nested: type[BaseModel]) -> Any:
+def _partial(model: type[BaseModel], *, only: Collection[str] | None = None, **nested: Any) -> Any:
     """*model*'s fields, or *only* the ones named, each optional with no default: a layer names
     only what it sets, a nested instance's keys included, so only the fold is read whole. A ``null``
     clears, so a `LIFTABLE` knob's "none" is a word here."""
@@ -56,7 +56,9 @@ class OptimizationOverrides(
     laid over the one it names. Every other knob is the dataset's declaration."""
 
 
-class ConfigEdit(_partial(CampaignConfig, optimization=OptimizationOverrides)):  # type: ignore[misc]
+class ConfigEdit(
+    _partial(CampaignConfig, optimization=OptimizationOverrides, evaluator=dict[str, FormulaText | None])  # type: ignore[misc]
+):
     """A check-in edit's ``config``, by `CampaignConfig`'s own paths. Only the fields sent move
     anything: its ``exclude_unset`` dump is a layer of `campaign_config.py::CAMPAIGN_RULE`'s fold."""
 

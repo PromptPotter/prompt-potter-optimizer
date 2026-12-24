@@ -284,6 +284,15 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
   const pickedSlot = lay.slotOf(views.findIndex((v) => v.key === selectedKey));
   const standing = lay.slotOf(views.findIndex((v) => v.reading !== null && v.node.facts.stands));
   const viewAt = (i: number) => views[lay.viewOf(i)];
+  // One pick for the bars and the tree under them, by the lane's one hit test.
+  const pick = {
+    current: pickedSlot < 0 ? null : pickedSlot,
+    onPick: (i: number) => onSelect(i === pickedSlot ? null : (viewAt(i) ?? null)),
+    said: (i: number) => {
+      const v = viewAt(i);
+      return v ? `${v.label} — ${barValueLabel(metric, v)}` : "";
+    },
+  };
 
   return (
     <Pane
@@ -329,12 +338,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
                 crown: standing < 0 ? null : standing,
                 pulse: inFlight.map(lay.slotOf),
                 rule: divergenceBoundary === null ? null : lay.slotOf(divergenceBoundary),
-                current: pickedSlot < 0 ? null : pickedSlot,
-                onPick: (i) => onSelect(i === pickedSlot ? null : (viewAt(i) ?? null)),
-                said: (i) => {
-                  const v = viewAt(i);
-                  return v ? `${v.label} — ${barValueLabel(metric, v)}` : "";
-                },
+                ...pick,
                 reading: (i) =>
                   [viewAt(i)?.label, ...series.flatMap((sr) => (sr.values[i] == null ? [] : [`${sr.label} ${fmtPlotted(sr.unit, sr.values[i])}`]))].join(" · "),
               },
@@ -345,19 +349,20 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
                 sub: treeFreed ? "freed below" : "what each continues",
                 control: <TreePairing freed={treeFreed} setFreed={setTreeFreed} candidates={candidates} />,
                 height: tree.height,
-                body: !drilled && !treeFreed && (
-                  <DendrogramStrip
-                    geo={tree}
-                    views={views}
-                    metric={metric}
-                    pickedAddress={selectedKey}
-                    onSelect={onSelect}
-                    forkedFrom={forkedFrom}
-                    onFreeHierarchy={onFreeHierarchy}
-                  />
-                ),
-                current: null,
-                said: () => "",
+                ...(drilled || treeFreed
+                  ? { current: null, said: () => "" }
+                  : {
+                      ...pick,
+                      reading: (i: number) => tree.nodes[lay.viewOf(i)]?.verdict,
+                      body: (
+                        <DendrogramStrip
+                          geo={tree}
+                          pickedAddress={selectedKey}
+                          forkedFrom={forkedFrom}
+                          onFreeHierarchy={onFreeHierarchy}
+                        />
+                      ),
+                    }),
               },
               stepsLane(lane),
             ]}
