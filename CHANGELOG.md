@@ -42,7 +42,7 @@ From v0.9.2, with `promptpotter land-data --reset` or `update.sh <tag> --reset`.
 ### Changed
 
 - **"It costs at most" counts the fresh checks a run can really send.** Before, it counted one for every round, where a cycle sends one every fifth round at most, so a long comparison read several times what it could bill.
-- **A raised campaign ceiling reaches every running cycle in the proportion it started with.** Before, a raise went by what each had left, so the one about to stop got next to nothing. Lowering a ceiling and raising it back leaves every cycle where it was, below what is already spent too.
+- **A raised campaign ceiling reaches every running cycle in the proportion it started with.** Before, a raise went by what each had left, so the one about to stop got next to nothing. A run that moved onto its own fork keeps its proportion, and cycles that started under no ceiling share the first one set evenly. Lowering a ceiling and raising it back leaves every cycle where it was, below what is already spent too.
 - **A skip names the candidate it skips** (`skip-searchpoint CANDIDATE_ID`), and the browser's button says which one. Before, a skip cut whichever candidate was being read when it arrived, so with several running side by side it could end another's. One whose candidate has finished is refused, saying so.
 - **The lead line of a run states the lift measured against the origin**, on the rows both were read on, and says why where none was read. It printed the sum of each round's step as "vs origin", which could read as a gain where the measured lift was a loss. Its rates per dollar, candidate and time follow.
 - **Signing in from a shared link opens that link**, where it opened the front page.

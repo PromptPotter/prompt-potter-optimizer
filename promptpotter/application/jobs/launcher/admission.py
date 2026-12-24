@@ -321,7 +321,7 @@ def land_admitted(opening: Opening, at: CampaignCycle) -> None:
     share = campaign_share(stores, at.campaign, running)
     on = _landed(stores, job, at.hop)
     claim = money.refiling(Hold.claim(job.job_id, on.ledger, held.share))
-    stores.charges.file(claim, *reshare(money, share, held.standing, asked=held.standing, pending=(claim, on)))
+    stores.charges.file(*reshare(money, share, held.standing, asked=held.standing, pending=(claim, on)))
     job_registry.move(job.job_id, LaunchMove.LAND, hop=at.hop, granted=held)
 
 

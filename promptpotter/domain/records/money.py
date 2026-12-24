@@ -111,8 +111,8 @@ class Hold(FrozenModel):
     # On a ceiling: what the operator asked of each money axis it names, above it only where the
     # account's allowance clamped it (`money_admit.py::clamped`).
     asked: Budget = Budget()
-    # On a claim of a cycle a limit's move has restated: the part of the ceiling it was admitted at, which every later
-    # move derives its share from (`money_admit.py::reshare`). ``None``: its bound is that part.
+    # On a claim an admission shared: the part of the ceiling its run's whole line holds, as the last admission on the
+    # campaign left it, which every move derives its share from (`money_admit.py::reshare`); a run's fork keeps it.
     part: Budget | None = None
     timestamp: str = Field(default_factory=utcnow_iso)
 
@@ -192,9 +192,7 @@ class Hold(FrozenModel):
 
     def restated(self, bound: Budget, part: Budget | None = None) -> Hold:
         """This hold at *bound*, a claim's *part* beside it, every other field its own: a set-limits' move of it."""
-        return self.model_copy(
-            update={"bound": bound, "part": None if part == bound else part, "timestamp": utcnow_iso()}
-        )
+        return self.model_copy(update={"bound": bound, "part": part, "timestamp": utcnow_iso()})
 
 
 class Bill(FrozenModel):

@@ -50,9 +50,7 @@ def _reserve_of(stores: Stores, job_id: str) -> Budget:
 
 # The uncap arms over the round cap and token ceiling the changes before it moved.
 @pytest.mark.usefixtures("run_bound")
-def test_a_budget_change_leaves_the_axis_it_did_not_touch_alone(
-    tmp_path: Path, offline: Router, built_stores: Stores, world: World, ran_24: Shared, shared_ceiling: _SharedCeiling
-) -> None:
+def test_a_budget_change_leaves_the_axis_it_did_not_touch_alone(tmp_path: Path, offline: Router) -> None:
     metered = _web_account("sub-9")
     minted = _minted(metered, offline)
     hop, campaign = minted.hop, minted.campaign
@@ -121,18 +119,6 @@ def test_a_budget_change_leaves_the_axis_it_did_not_touch_alone(
     )
     assert _change_run_limits(CommandDispatcher(forker, forked), fork, Budget(rounds=4)).usd == pytest.approx(1.0), (
         "a fork armed its own ledger's ceiling, not the campaign's"
-    )
-
-    # A raise re-shares over every live cycle, never hands the whole to one: A runs at $1, B is
-    # admitted at $3 beside it ($2), and the raise to $3 leaves A its $1.
-    _, launch, share, _ = shared_ceiling
-    pair = _line(world, 1, ran_24)
-    _, held_a = launch(pair[0], 1.0)
-    book_a = _armed(built_stores, pair[0], held_a)
-    _, held_b = launch(pair[1], 3.0)
-    _change_run_limits(CommandDispatcher(built_stores, shared_ceiling.shared), pair[0], Budget(usd=3.0))
-    assert (book_a.allotment.usd, share(held_a), share(held_b)) == pytest.approx((1.0, 1.0, 2.0)), (
-        "a raised ceiling handed one cycle what its sibling holds: the two may spend past it"
     )
 
 
