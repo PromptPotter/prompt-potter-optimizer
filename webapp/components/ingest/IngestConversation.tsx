@@ -21,7 +21,15 @@ import { arrange, navigate, useViews } from "@/lib/state/workspace";
 import { familiesNamed } from "@/components/shell/families";
 import { Composer } from "@/components/chat/Composer";
 import { useThreadFollow } from "@/components/chat/Thread";
-import { Button, FailureLine, Loading, Said } from "@/components/ui";
+import {
+  Button,
+  FailureLine,
+  Loading,
+  RefusedProvider,
+  Said,
+  refusedLine,
+  useRefusedFields,
+} from "@/components/ui";
 import { DatasetPreview } from "./DatasetPreview";
 import { SchemaFields, patchAt, setIn, type Commit } from "./SchemaFields";
 import { ComposerTools } from "./ComposerTools";
@@ -222,6 +230,7 @@ export function IngestComposer() {
 
 function ReadyBlock({ flow }: { flow: IngestFlow }) {
   const blockersId = useId();
+  const [refusedFields, setRefusedField] = useRefusedFields();
   const notice = readyData(useMachineStatus())?.notice ?? null;
   const served = flow.phase.stage === "ready" ? flow.phase.draft : null;
   // The draft's pipeline as every section under it reads it: the connector read.
@@ -246,13 +255,15 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
   }, [failure]);
   if (flow.phase.stage !== "ready" || form === null) return null;
   const { draft, resolution, raised, degradedCause } = flow.phase;
-  // `blocked` mirrors the two served gates alone: the origin's and the allowance's at the declared budget.
+  // `blocked` mirrors the two served gates, the origin's and the allowance's at the declared budget, and
+  // what the card shows and could not send: a field refusing its text.
   const { complete: ready, gaps } = draft.readiness;
   const refusal = draft.launch_refusal;
   // Narrowed as `useIngestFlow` narrows a collision's facts: `details` is the refusal's, by name.
   const refusalReason = wordKeys(LAUNCH_REFUSAL_LABELS).find((r) => r === refusal?.details.reason);
   const backend = health === null || health.status === "live" ? null : BACKEND_REACHABILITY_INFO[health.status];
-  const blocked = !ready || refusal !== null;
+  const refusedText = refusedLine(refusedFields);
+  const blocked = !ready || refusal !== null || refusedText !== null;
   const gapped = new Set<Step | null>(gaps.map((g) => g.step));
   const steps = (draft.setup_schema as FieldSchema).properties ?? {};
   const { roots } = form.compared;
@@ -263,6 +274,7 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
   };
 
   return (
+    <RefusedProvider value={setRefusedField}>
     <div className="chat-msg ai ingest-ready">
       {degradedCause ? (
         <p role="status">
@@ -344,6 +356,11 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
           {gaps.map((g) => (
             <li key={g.field}>{g.hint}</li>
           ))}
+          {refusedText !== null ? (
+            <li>
+              <Said tone="warn" label={refusedText} />
+            </li>
+          ) : null}
           {refusal ? (
             <li>
               {refusalReason === undefined ? (
@@ -384,6 +401,7 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
               : "Start campaign"}
       </button>
     </div>
+    </RefusedProvider>
   );
 }
 
