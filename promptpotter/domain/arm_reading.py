@@ -208,7 +208,7 @@ class ArmReading(FrozenModel):
     @property
     def vs_reference_name(self) -> str | None:
         pair = self.vs_reference
-        return None if pair is None else lift_versus("parent", pair.cell_set)
+        return None if pair is None else lift_versus("adopted", pair.cell_set)
 
     @computed_field(  # type: ignore[prop-decorator]
         description="SERVED: it holds less than its panel: still measuring, or its own walks drew fewer cells than asked."
