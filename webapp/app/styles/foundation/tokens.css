@@ -3,7 +3,7 @@
   /* Tertiary is the ground, primary a raised surface, secondary a well cut into either. */
   --color-background-primary:#1f1f1f; --color-background-secondary:#141414; --color-background-tertiary:#181818;
   --color-background-hover:#2a2a2a;
-  --color-background-tint-active:#2a1f10;
+  --color-background-tint-active:rgba(var(--color-accent-rgb),.12);
   --color-background-tint-icon:#3a2a10;
   /* Both clear 4.5:1 on every background above, hover included. */
   --color-text-primary:#ede9e1; --color-text-secondary:#b5afa5;
@@ -45,15 +45,17 @@
 
   /* Text inputs do NOT read this scale: below 16px, iOS zooms the page on their focus. */
   --input-text-floor:16px;
-  --text-xs:11px;
-  --text-sm:12px;
-  --text-base:13px;
-  --text-md:14px;
-  --text-lg:15px;
-  --text-xl:16px;
-  --text-2xl:18px;
-  --text-3xl:clamp(18px,calc(16.5px + 0.4vw),22px);
-  --text-4xl:clamp(22px,calc(20.5px + 0.4vw),26px);
+  --text-xs:12px;
+  --text-sm:13px;
+  --text-base:15px;
+  --text-md:15px;
+  --text-lg:17px;
+  --text-xl:17px;
+  --text-2xl:20px;
+  --text-3xl:20px;
+  --text-4xl:28px;
+  /* The one result of a window, and nothing else. */
+  --text-hero:clamp(56px,calc(48px + 2.2vw),84px);
 
   /* Named by DESKTOP value (exact at >=1400px); steps from 10 up are fluid. */
   --space-4:4px;
@@ -107,4 +109,3 @@
 *::-webkit-scrollbar-thumb:hover{background:var(--scrollbar-thumb-hover)}
 *::-webkit-scrollbar-thumb:active{background:var(--scrollbar-thumb-active)}
 *::-webkit-scrollbar-corner{background:transparent}
-
