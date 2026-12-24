@@ -624,9 +624,11 @@ def _resolve_head(at: _Located, spec: Subject) -> _Head | None:
         return None
     masked = _masked(point, cycle.mask(spec.samples))
     origin = spec.kind == "campaign"
+    # Two campaigns of one setup share a cycle id, so a branch head is named with its campaign.
+    named = campaign_short_label(at.campaign)
     return _Head(
         cycle_dir=cycle_dir,
-        label=campaign_short_label(at.campaign) if origin else spec.cycle_id if spec.kind == "cycle" else point.label,
+        label=named if origin else f"{named} · {spec.cycle_id}" if spec.kind == "cycle" else point.label,
         created_at=at.campaign.created_at if origin else "" if index is None else index.created_at,
         point=masked,
         authorship=masked.arm.state.individual.lineage.source,
