@@ -221,18 +221,14 @@ stands · keys: L moved once (a kept refusal is its refusal alone).
 
 ## R18 · Every file is one `KINDS` row with a decided fate; no data is migrated; a deploy waits on nothing it does not read
 
-Lane B, last · **PARTLY** (nm1, 12-23: the steps, their homes and their proof are gone; ln10, 12-23: a landing
+Lane B, last · **DONE** (pe1, 12-24: a run loads its own release's modules; nm1, 12-23: the steps, their homes and their proof are gone; ln10, 12-23: a landing
 reads the files, not the key, and refuses run data that does not load until `land-data --reset`, the one verb that
 drops run data; ln11, 12-23: a root on another landing key is refused, by the run's name, while a job holds spend on it;
 bl1, 12-24: the box log is run data, so a reset lands a root v0.9.2 wrote, but one whose
 bill book holds an old group's hold, which refuses by ruling until its hand edit)
 · probe: fates decided, `git grep -cE '^    "(charges|grant|dataset definition|dataset
-framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 1 row stands · files: `data_root.py`,
+framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; no row stands · files: `data_root.py`,
 `maintenance/`, `deploy-linux/`.
-
-- **A run in flight can load the next release's modules** (jl1, 12-24): it imports lazily through `current`, which an upgrade
-  switches under it. Root: a run's process is started from its release's resolved path (`releases/<name>`), and pruning
-  asks which releases run. **Re-test:** a run started before a switch imports a module first after it, from its own release.
 
 ## R37 · What a scored cell costs the one event loop is its own work, never a recomputation of what already stood
 
