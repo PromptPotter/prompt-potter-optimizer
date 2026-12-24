@@ -9,6 +9,7 @@ from promptpotter.domain.pipeline_schema import (
     OUTPUT_CONTRACT_KEYS,
     SCHEMA_TOGGLE_PARAM,
     NodeSearchNarrowing,
+    PipelineNode,
     PipelineSchema,
     described_field,
     description_path,
@@ -42,6 +43,12 @@ def overlaid(
     return params.with_nodes(fold_layers(node_rule(schema), layers).document) if overlay else params
 
 
+def runs_or_default(node: PipelineNode, key: str, laid: Mapping[str, object]) -> object:
+    """`runs_at`, else the default *node* declares for *key*; ``None`` where neither says one."""
+    runs = runs_at(node, key, laid)
+    return (node.param_row(key).value_schema or {}).get("default") if runs is None else runs
+
+
 def moved_writes(
     params: PipelineParams, overlay: Mapping[str, Mapping[str, object]], schema: PipelineSchema
 ) -> dict[str, dict[str, object]]:
@@ -53,9 +60,7 @@ def moved_writes(
         held: dict[str, object] = params.node(name).laid_keys()
         if (node := schema.get_node(name)) is not None:
             for key in written.keys() - held.keys():
-                if (runs := runs_at(node, key, held)) is None:
-                    runs = (node.param_row(key).value_schema or {}).get("default")
-                if runs is not None:
+                if (runs := runs_or_default(node, key, held)) is not None:
                     held[key] = runs
         laid = fold_layers(rule, [Layer("node", {name: held}), Layer("node", {name: written})]).document
         moved = patch_between(rule, held, laid[name], name)

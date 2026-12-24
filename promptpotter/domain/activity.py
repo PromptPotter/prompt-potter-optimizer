@@ -51,7 +51,7 @@ class ActivityAt(NamedTuple):
             at_offset,
             None if status is None else status.said,
             [n.said for n in notices if narration.lives(n)],
-            None if gate is None else _ArmsHeld(live, list(draft_rows(gate.drafts))),
+            None if gate is None else _ArmsHeld(live, list(draft_rows(gate.drafts, gate.ran_at))),
         )
 
     def read_by(self, kinds: Collection[CommandKind]) -> ActivityState:

@@ -74,7 +74,8 @@ def read_run_state(
     elif asked is not None or declared is RunPhase.PAUSED:
         run = RunState(RunPhase.PAUSED, producer)
     elif producer.state is ProducerState.HELD and last is not None and isinstance(last.state, ArmsGate):
-        return RunState(RunPhase.GATE, producer, drafts=draft_rows(last.state.drafts), held_at=last.timestamp)
+        drafts = draft_rows(last.state.drafts, last.state.ran_at)
+        return RunState(RunPhase.GATE, producer, drafts=drafts, held_at=last.timestamp)
     else:
         return RunState(RunPhase.RUNNING if producer.attached else RunPhase.DETACHED, producer)
     if run.run_phase is not RunPhase.PAUSED:

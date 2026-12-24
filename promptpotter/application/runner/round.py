@@ -38,10 +38,11 @@ from promptpotter.domain.arms import ArmState, Measured, Proposal, gene_sources,
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.command_payloads import SubmittedArm
 from promptpotter.domain.failures import ValidationFailure, ValidationReason, failure_text
-from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, loci_of
+from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, candidate_delta, loci_of
 from promptpotter.domain.paired_reading import ArmKey, ReadingState, RoundArm
 from promptpotter.domain.phase_acts import CountFact, MeasureOpened, ProposeClosed, ProposeOpened, TextFact
 from promptpotter.domain.phases import CampaignPhase, StopReason
+from promptpotter.domain.pipeline_overlay import runs_or_default
 from promptpotter.domain.pipeline_schema import INITIAL_POPULATION
 from promptpotter.domain.records.decision import PanelCoverage, decision
 from promptpotter.domain.records.lineage import ArmAct, GeneSourcesRecord
@@ -122,6 +123,18 @@ def _arms_refusal(asked: Sequence[SubmittedArm], authored: Sequence[Proposal]) -
     return Refusal(code="payload_invalid", message=message, details={})
 
 
+def _ran_at(cycle: Cycle, draft: Proposal) -> dict[str, object]:
+    """What each param *draft* moves ran at in the individual it was made from; empty where this cycle holds none."""
+    known = {k: held[0] for k, held in cycle.measured_pool().items()} | {p.id: p for p in cycle.population}
+    if (main := known.get(next(iter(draft.individual.lineage.parent_ids), ""))) is None:
+        return {}
+    ran: dict[str, object] = {}
+    for node, key in candidate_delta(draft.individual, main).params:
+        if (declared := cycle.session.bound_resolution.chain.get_node(node)) is not None:
+            ran[f"{node}.{key}"] = runs_or_default(declared, key, main.pipeline_params.node(node).laid_keys())
+    return ran
+
+
 async def operator_arms(ctx: RoundContext, drafts: list[Proposal]) -> list[Proposal]:
     """Holds once per round: an answer standing for the round IS the round's arms. One holding an arm of the
     operator's own that cannot run is refused whole, which its door waits for (`cycle_acts.py::_arms_word`)."""
@@ -129,7 +142,8 @@ async def operator_arms(ctx: RoundContext, drafts: list[Proposal]) -> list[Propo
     standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
     if (answered := standing.submitted.get(ctx.round_num)) is not None:
         return list(answered.proposals)
-    append_record(gate := RunPhaseRecord(state=ArmsGate(drafts=list(drafts))))
+    ran_at = {draft.individual.id: ran for draft in drafts if (ran := _ran_at(ctx.cycle, draft))}
+    append_record(gate := RunPhaseRecord(state=ArmsGate(drafts=list(drafts), ran_at=ran_at)))
 
     def _take() -> list[Proposal] | None:
         while (standing := run_control().standing_submission(gate.timestamp)) is not None:
