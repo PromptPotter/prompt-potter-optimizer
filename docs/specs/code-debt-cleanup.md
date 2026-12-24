@@ -258,7 +258,8 @@ stands · keys: L moved once (a kept refusal is its refusal alone).
 Lane B, last · **DONE** (nm1, 12-23: the steps, their homes and their proof are gone; ln10, 12-23: a landing
 reads the files, not the key, and refuses run data that does not load until `land-data --reset`, the one verb that
 drops run data; ln11, 12-23: a root on another landing key is refused, by the run's name, while a job holds spend on it;
-bl1, 12-24: the box log is run data, so a reset lands every root v0.9.2 wrote)
+bl1, 12-24: the box log is run data, so a reset lands a root v0.9.2 wrote, but one whose
+bill book holds an old group's hold, which refuses by ruling until its hand edit)
 · probe: fates decided, `git grep -cE '^    "(charges|grant|dataset definition|dataset
 framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 0 rows · files: `data_root.py`,
 `maintenance/`, `deploy-linux/`.
