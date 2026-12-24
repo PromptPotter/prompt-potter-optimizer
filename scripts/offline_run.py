@@ -477,11 +477,14 @@ AUTHORED_TEMPERATURE = 0.2
 # Marked as the world marks its own, so its backend reads the arm as another prompt (`FakeBackend.decided`).
 AUTHORED_TEXT = "Variant quillfeather: close every answer with the single word zephyr."
 # The declared knobs an L4 authored leg presses, an arm each: an election knob, a union knob, and that union knob beside
-# a race knob, so the last two arms' seats send one request and whichever asks second replays it.
+# L3's layout, so the last two arms' seats send the same requests and whichever asks second replays them. Whatever a
+# race cuts, at any epsilon: only L3's own prompt renders its layout, and L3 fires on `l2_patience` (2) stalled asks of
+# L2, the first of which counts none, so on no boundary of a two-round inner run (`escalation.py::ask_l2_escalation`),
+# or on a layout of L2's it refuses, which the scripted L2 never sends.
 LEVER_ARMS: tuple[dict[str, dict[str, Any]], ...] = (
     {"paired_election": {"next_parent": "crowned"}},
     {"l1_generate": {"transcript_rounds": 2}},
-    {"l1_generate": {"transcript_rounds": 2}, "pobb": {"stops_on": "off"}},
+    {"l1_generate": {"transcript_rounds": 2}, "l3_plan": {"layout": {"problem_description": ["task_context"]}}},
 )
 # Its twin pressing them in the other order, so the other arm's seats ask first (`test_resume.py`).
 L4_LEVERS_REVERSED = f"{L4}-levers-reversed"
