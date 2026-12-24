@@ -294,9 +294,10 @@ class PopulationSelector(optimizer_contract.RankingSelector):
         part = compile_expression(elects_on, source="population.elects_on")
         arms, adopted = measured.arms, measured.adopted
         # Round 1's initial population replaces the origin. From then on the incumbent stands: as the arm it raced as,
-        # unless its race cut it, or on its own cells where the election reads no arm of it.
+        # unless its race cut it, or on its own cells where others are electable and it is not. With no arm electable the
+        # population is carried whole.
         cut = adopted.key in arms and arm_end(arms[adopted.key]) == "eliminated"
-        stands = ctx.round_num > 1 and not cut
+        stands = ctx.round_num > 1 and bool(measured.electable) and not cut
         apart = [adopted.key] if stands and adopted.key not in measured.electable else []
         survivors, rows = [*apart, *measured.electable], {**measured.rows, **dict.fromkeys(apart, adopted.rows)}
         earlier = {
