@@ -7,9 +7,11 @@ import contextlib
 import dataclasses
 import json
 import math
+import os
+import shutil
 import sys
 from collections import Counter
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
@@ -47,7 +49,7 @@ from promptpotter.application.scoring.closed_rounds import RoundFileProjection
 from promptpotter.application.scoring.formula.compiler import campaign_bindings
 from promptpotter.application.session import project_every_cycle
 from promptpotter.application.views.readout import ReadoutProjection
-from promptpotter.config.paths import ACCOUNTS_LOCK, LANDED_SCHEMA_FILE, jobs_dir
+from promptpotter.config.paths import ACCOUNTS_LOCK, LANDED_SCHEMA_FILE, jobs_dir, long_form
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.config.settings import APP_VERSION, release_order
 from promptpotter.domain.archive_row import ArchiveConfig
@@ -66,15 +68,20 @@ from promptpotter.infrastructure.data_root import (
     CHARGES,
     CHECKIN_SHADOW,
     DATASET_ORIGIN,
+    DEFINITION_SET,
     KINDS,
     LIVE_LOCKS,
     LOAD_ERRORS,
     OPTIMIZER_SHADOW,
+    PAID_CACHES,
+    DroppedRow,
     Found,
     archive_glob,
+    beside_survivors,
     classify,
     drop_unloadable_rows,
     run_owner,
+    stated_usd,
     unloadable_rows,
     unloadable_why,
 )
@@ -173,10 +180,34 @@ def check_every_treatment(root: Root) -> None:
     checkin_manifest(root)
 
 
+class Paid(NamedTuple):
+    """Banked answers a landing drops, and what those that state a cost say they cost."""
+
+    answers: int
+    usd: float
+    unstated: int
+
+    @classmethod
+    def of(cls, found: Found, raws: Iterable[str]) -> Paid | None:
+        if found.kind not in PAID_CACHES or found.lock:
+            return None
+        bills = [stated_usd(raw) for raw in raws]
+        stated = [usd for usd in bills if usd is not None]
+        return cls(len(bills), math.fsum(stated), len(bills) - len(stated))
+
+    @property
+    def said(self) -> str:
+        if self.unstated == self.answers:
+            return "none states a cost"
+        return f"{usd_text(self.usd)} stated" + (f", {self.unstated:,} state no cost" if self.unstated else "")
+
+
 class Unloadable(NamedTuple):
     path: Path
     found: Found
     why: str
+    # On a paid cache's file, which drops whole.
+    paid: Paid | None = None
 
     @property
     def said(self) -> str:
@@ -189,6 +220,11 @@ class RowDrops(NamedTuple):
     path: Path
     found: Found
     why: Counter[str]
+    paid: Paid | None
+
+    @classmethod
+    def of(cls, path: Path, found: Found, dropped: Sequence[DroppedRow]) -> RowDrops:
+        return cls(path, found, Counter(one.why for one in dropped), Paid.of(found, (one.line for one in dropped)))
 
     @property
     def said(self) -> str:
@@ -230,8 +266,8 @@ _NAMED = 3
 class Landing(NamedTuple):
     # Asked with `--reset`: every account's run data, whether it loads or not.
     reset: ResetPlan | None = None
-    # What the landing drops unasked: each cache file that does not load, and each line cache's rows that do not. Run
-    # data never: a wipe is the operator's word (`--reset`).
+    # Each cache file that does not load, and each line cache's rows that do not: what the landing drops, an entry's
+    # only where none was paid for (`unasked`). Run data never: a wipe is the operator's word (`--reset`).
     caches: tuple[Unloadable, ...] = ()
     rows: tuple[RowDrops, ...] = ()
     # A workspace campaign a mint left before its manifest: no verb lists it, and a draft's billed
@@ -241,6 +277,11 @@ class Landing(NamedTuple):
     # What refuses the landing: a file no row names, and a survivor's or a run's file that does not load.
     unknown: tuple[Path, ...] = ()
     unloadable: tuple[Unloadable, ...] = ()
+    # Under a reset, each file no row names that may hold no account's own (`beside_survivors`), moved to *aside*.
+    moved: tuple[Path, ...] = ()
+    aside: Path | None = None
+    # An account's dataset file that does not load, kept byte for byte: it blocks its own dataset, never the landing.
+    blocked: tuple[Unloadable, ...] = ()
     # What the act found a run or a pass took since the plan, or a mint it planned torn that wrote its manifest since,
     # so it kept (`apply_landing`): the stamp then names no key, and the next entry lands the root again.
     kept: tuple[Unloadable, ...] = ()
@@ -262,7 +303,9 @@ class Landing(NamedTuple):
             return self.unread
         if unread := tuple(one.path for one in self.unloadable if one.found.kind.fate is Fate.SURVIVOR):
             return LandingRefusal(
-                "a survivor does not load", unread, "the release that wrote it, a backup, or your own hand"
+                "a survivor does not load",
+                unread,
+                "the hand edit CHANGELOG.md names under this release's `Upgrading`, the release that wrote it, or a backup",
             )
         if self.reset is not None and self.reset.refusal is not None:
             return LandingRefusal(self.reset.refusal, ())
@@ -270,8 +313,9 @@ class Landing(NamedTuple):
             return LandingRefusal(
                 "a file no row names is in the way",
                 self.unknown,
-                "an older release's may hold an account's money: land each release between in turn; else move it out of "
-                "the data root (one this code writes owes a row in `data_root.py::KINDS`)",
+                "`land-data --reset` moves it beside the data root, but one beside an account's own files or the box's "
+                "grants, which may hold its money under an older release's name: land each release between in turn (one "
+                "this code writes owes a row in `data_root.py::KINDS`)",
             )
         if self.unloadable:
             return LandingRefusal(
@@ -286,16 +330,43 @@ class Landing(NamedTuple):
         return None if self.refused is None else self.refused.said
 
     @property
+    def paid(self) -> dict[Path, tuple[str, Paid]]:
+        """Each file it drops banked answers of: its kind, and those."""
+        drops: tuple[Unloadable | RowDrops, ...] = (*self.caches, *self.rows)
+        return {one.path: (one.found.kind.name, one.paid) for one in drops if one.paid is not None}
+
+    @property
+    def paid_said(self) -> tuple[str, ...]:
+        by: dict[str, Paid] = {}
+        for name, paid in self.paid.values():
+            was = by.get(name, Paid(0, 0.0, 0))
+            by[name] = Paid(was.answers + paid.answers, was.usd + paid.usd, was.unstated + paid.unstated)
+        return tuple(f"drop {paid.answers:,} paid {name}: {paid.said}" for name, paid in sorted(by.items()))
+
+    @property
+    def unasked(self) -> LandingRefusal | None:
+        """Why no entry applies it, though `land-data` does: what somebody paid for goes on that command alone."""
+        if not self.paid:
+            return None
+        return LandingRefusal(
+            f"it would {'; '.join(self.paid_said)}, which this code cannot read",
+            tuple(self.paid),
+            "`land-data` drops them on your word, and each is bought again when next needed",
+        )
+
+    @property
     def said(self) -> tuple[str, ...]:
-        """What applying it writes, drops and keeps, a line each: `land_at_entry` logs the applied
-        landing's, and the stamp keeps them."""
+        """What applying it writes, drops, moves and keeps, a line each, the paid answers first: the stamp keeps them."""
         return (
+            *self.paid_said,
             *(f"complete the definition swap {swap}" for swap in self.swaps),
             *(f"drop {one.said}" for one in self.caches),
             *(f"drop {one.said}" for one in self.rows),
             *(f"delete {one.said}, its spend banked" for one in self.torn),
             *(one.said for one in self.refunds),
             *(f"kept {one.said}" for one in self.kept),
+            *(f"keep {one.said}: its dataset starts nothing until it is edited" for one in self.blocked),
+            *(f"move {path}, which no row names, into {self.aside}" for path in self.moved),
             *(f"reset {n:,} {name} file(s)" for name, n in sorted(_wiped(self.reset).items())),
         )
 
@@ -317,6 +388,8 @@ class Landing(NamedTuple):
                 ),
                 *((f"kept {len(self.kept)} taken or minted since the plan",) if self.kept else ()),
                 *(() if self.reset is None else (f"reset {len(self.reset.drops):,} run file(s)",)),
+                *((f"moved {len(self.moved)} unnamed file(s) into {self.aside}",) if self.moved else ()),
+                *((f"kept {len(self.blocked)} dataset file(s) that do not load",) if self.blocked else ()),
                 *((f"left {len(self.unproven)} dataset origin(s) unproven",) if self.unproven else ()),
             )
         )
@@ -376,19 +449,20 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
     for path in sorted(path for path, _st in iter_files(data_root)):
         found = found_at[path] = classify(path.relative_to(data_root))
         if found is not None and found.kind.drops_rows and not found.lock:
-            if whys := unloadable_rows(path, found):
-                rows.append(RowDrops(path, found, whys))
+            if dropped_rows := unloadable_rows(path, found):
+                rows.append(RowDrops.of(path, found, dropped_rows))
             why_at[path] = None
         elif found is not None and found.kind.fate is not Fate.RUN:
             why_at[path] = unloadable_why(path, found) or _shadow_why(root, path, found) or _keyed_why(path, found)
     # A survivor that does not load refuses the landing whole; a reset is planned over survivors that load.
     survivor_refuses = any(
-        why is not None and (found := found_at[path]) is not None and found.kind.fate is Fate.SURVIVOR
+        why is not None
+        and (found := found_at[path]) is not None
+        and found.kind.fate is Fate.SURVIVOR
+        and found.kind not in DEFINITION_SET
         for path, why in why_at.items()
     )
     swept = plan_reset(projects_root) if reset and not survivor_refuses else None
-    # A file no row names outside a campaign or a draft refuses whether or not the reset would drop it: it may be a
-    # survivor under a name an older release gave it.
     gone = {path for path, found in found_at.items() if reset and is_run_data(path.relative_to(data_root), found)}
     unproven: list[Unloadable] = []
     for path, found in found_at.items():
@@ -426,7 +500,9 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
         else:
             torn.append(Unloadable(unit, found, why))
     caches: list[Unloadable] = []
+    blocked: list[Unloadable] = []
     unknown: list[Path] = []
+    moved: list[Path] = []
     unread = {one.path for one in unproven}
     proven = 0
     # By ancestry, never by pairing each file with each deleted unit: over a real root that holds every other entry.
@@ -436,10 +512,14 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
         if path in gone or path in dropped or not dropped.isdisjoint(path.parents):
             continue
         if found is None:
-            unknown.append(path)
+            (moved if reset and not beside_survivors(path.relative_to(data_root)) else unknown).append(path)
         elif (fault := why_at[path]) is not None:
-            # Run data too: never dropped unasked.
-            (caches if found.kind.fate is Fate.CACHE else unloadable).append(Unloadable(path, found, fault))
+            if found.kind.fate is Fate.CACHE:
+                raw = path.read_bytes().decode("utf-8", "replace")
+                caches.append(Unloadable(path, found, fault, Paid.of(found, (raw,))))
+            else:
+                # Run data too: never dropped unasked.
+                (blocked if found.kind in DEFINITION_SET else unloadable).append(Unloadable(path, found, fault))
         elif path not in unread:
             proven += 1
     return Landing(
@@ -450,7 +530,13 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
         proven,
         tuple(unknown),
         tuple(unloadable),
-        refunds=_refunds([p for p in books if p not in dropped and dropped.isdisjoint(p.parents)], [*dropped]),
+        moved=tuple(moved),
+        aside=data_root.with_name(f"{data_root.name}.unnamed") if moved else None,
+        blocked=tuple(blocked),
+        # Off books that load: one that does not refuses above, by name.
+        refunds=()
+        if survivor_refuses
+        else _refunds([p for p in books if p not in dropped and dropped.isdisjoint(p.parents)], [*dropped]),
         swaps=tuple(sorted({p.parent for p in found_at if p.parent.name == DEFINITION_SWAP_DIR})),
         unproven=tuple(unproven),
     )
@@ -577,12 +663,17 @@ def apply_landing(root: Root, landing: Landing) -> Landing:
     with registry.admission_gate() if landing.reset is None else resetting(landing.reset, registry):
         if (live := _landed_under_a_run(projects_root)) is not None:
             raise _refusal(data_root, live)
+        # First: the one write that may find no room.
+        if landing.aside is not None:
+            _move_aside(data_root, landing.moved, landing.aside)
         for swap in landing.swaps:
             complete_definition_swap(swap)
         for cache in landing.caches:
             unlink_robust(cache.path)
         rows = [
-            one._replace(why=whys) for one in landing.rows if (whys := drop_unloadable_rows(one.path, one.found.kind))
+            RowDrops.of(one.path, one.found, dropped)
+            for one in landing.rows
+            if (dropped := drop_unloadable_rows(one.path, one.found.kind))
         ]
         jobs = live_jobs(registry)
         for mint in landing.torn:
@@ -607,6 +698,21 @@ def apply_landing(root: Root, landing: Landing) -> Landing:
     stamp = LandedStamp(key=None if kept else landing_key(), version=APP_VERSION, at=utcnow_iso(), said=applied.said)
     write_text(landed_stamp(jobs_dir(projects_root)), filed_json(stamp))
     return applied
+
+
+def _move_aside(data_root: Path, moved: Sequence[Path], aside: Path) -> None:
+    """Each landing's into a folder of its own, so no move meets a file an earlier one laid. Copied, then unlinked: a
+    box's unit writes the folder beside its root through another mount, which no rename crosses."""
+    hold_private(aside)
+    into = aside / utcnow_iso().replace(":", "")
+    for path in moved:
+        to = into / path.relative_to(data_root)
+        Path(long_form(to.parent)).mkdir(parents=True, exist_ok=True)
+        with open(long_form(path), "rb") as held, open(long_form(to), "xb") as copy:
+            shutil.copyfileobj(held, copy)
+            copy.flush()
+            os.fsync(copy.fileno())
+        unlink_robust(path)
 
 
 def _minting(jobs: Sequence[Job], unit: Path, data_root: Path) -> str | None:
@@ -643,7 +749,7 @@ def holding_landing(projects_root: Path) -> Iterator[None]:
 
 
 def land(root: Root, *, reset: bool, writes: bool) -> Landing:
-    """The landing every door runs, under its hold. A dry run names what is live in a reset's reach and plans past it:
+    """`land-data`'s landing, under its hold. A dry run names what is live in a reset's reach and plans past it:
     a deploy asks with its services still up (`deploy-linux/update.sh`)."""
     landing = plan_landing(root, reset=reset)
     if writes:
@@ -671,16 +777,19 @@ def land_at_entry(root: Root, *, every_treatment: bool) -> None:
     """Every process's first step, before it reads the data root (its registries completed as this
     module imported; *every_treatment* reads each one, for a process serving any campaign): the
     root lands under this code's record schema, once per schema. What it wrote and dropped is
-    said here as one tally to the operator, for every entry alike; the stamp keeps its lines. A landing that refuses raises,
-    having written nothing. The box's own workspace is opened here, read and made in one hold of the accounts lock, so no
-    host's first claim falls between the two and leaves a second, empty one."""
+    said here as one tally to the operator, for every entry alike; the stamp keeps its lines. A landing that refuses, or
+    would drop an answer somebody paid for (`Landing.unasked`), raises, having written nothing. The box's own workspace
+    is opened here, read and made in one hold of the accounts lock, so no host's first claim falls between the two and
+    leaves a second, empty one."""
     if every_treatment:
         check_every_treatment(root)
     if not _landed(root):
         with holding_landing(root.projects_root):
-            landing = None if _landed(root) else land(root, reset=False, writes=True)
-            if landing is not None and (refused := landing.refused) is not None:
-                raise _refusal(root.home, refused)
+            landing = None if _landed(root) else plan_landing(root, reset=False)
+            if landing is not None:
+                if (refused := landing.refused or landing.unasked) is not None:
+                    raise _refusal(root.home, refused)
+                landing = apply_landing(root, landing)
         if landing is not None:
             tell_landed(root, landing.tally)
     # Unbounded, as `holding_landing`'s wait is: a long delete delays an entry, never fails a worker's.

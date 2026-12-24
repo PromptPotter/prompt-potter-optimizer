@@ -26,7 +26,7 @@ from promptpotter.shared.errors import ConflictError, FileUnreadableError
 @dataclass(frozen=True, slots=True)
 class Drop:
     path: Path
-    # ``None``: no row names the file.
+    # ``None``: no row names the file, which goes with the campaign or draft it lies in.
     kind: Kind | None
 
 
@@ -48,7 +48,7 @@ def is_run_data(rel: PurePath, found: Found | None) -> bool:
 
 def _drop(path: Path, data_root: Path) -> Drop | None:
     found = classify(rel := path.relative_to(data_root))
-    if found is None or is_run_data(rel, found):
+    if is_run_data(rel, found):
         return Drop(path, None if found is None else found.kind)
     return None
 
