@@ -14,6 +14,7 @@ from promptpotter.application.maintenance.archive_maintenance import reindex_mea
 from promptpotter.application.maintenance.landing import Landing, holding_landing, land, last_landing
 from promptpotter.application.views.render.maintenance import render_compaction, render_landing
 from promptpotter.application.views.traces import send_finished
+from promptpotter.config.logging import setup_logging
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CompactArchivePayload, CyclePayload
@@ -128,6 +129,7 @@ async def cmd_reindex(args: argparse.Namespace) -> CommandResult:
 
 
 async def cmd_send_traces(args: argparse.Namespace) -> CommandResult:
+    setup_logging(style="cli")
     sent = await asyncio.to_thread(send_finished, args.stores, args.campaign)
     if sent.refusal is not None:
         return CommandResult(

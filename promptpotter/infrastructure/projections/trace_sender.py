@@ -1,7 +1,9 @@
 """A run's trace, sent to each viewer `TRACE_VIEWERS` names: from the ledger alone, off the run's own path, and from
 where the last send of it stopped. What a viewer missed waits on the ledger, whose next send catches it up."""
 
+import logging
 import pickle
+import re
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -31,6 +33,10 @@ from promptpotter.shared.errors import PotterError, ServerFaultError, Unavailabl
 _VIEWERS: tuple[type[Viewer], ...] = (Langfuse, Mlflow)
 # What a run's end waits for its last stretch to leave, and one send for another process's of the same ledger.
 _LAST_SEND_S = 10.0
+# To the last `@` of the word: a password may hold one, or a `/`.
+_USER_PART = re.compile(r"//\S*@")
+
+logger = logging.getLogger(__name__)
 
 
 def named_viewers() -> list[type[Viewer]]:
@@ -98,12 +104,15 @@ def send_run(stores: Stores, cycle_dir: Path, viewer: Viewer, *, whole: bool = T
 
 def fault_line(fault: Exception) -> str:
     """One line of *fault*, on a ledger others read: our own refusal as its sentence, else its class and its cause's
-    alone, since a client's own text holds the address it asked, a password in it, or its response's headers."""
+    alone, since a client's own text holds the address it asked, a password in it, or its response's headers. That
+    text goes to the operator's own log or terminal, the address's user part out."""
     if isinstance(fault, PotterError):
         return " ".join(str(fault).split())
+    cause = fault.__cause__ or fault.__context__
+    said = " from ".join(f"{type(one).__name__}: {one}" for one in (fault, cause) if one is not None)
+    logger.warning("A trace viewer failed: %s", _USER_PART.sub("//", " ".join(said.split())))
     if (status := getattr(fault, "status_code", None)) is not None:
         return f"it answered HTTP {status}"
-    cause = fault.__cause__ or fault.__context__
     return type(fault).__name__ + ("" if cause is None else f", from {type(cause).__name__}")
 
 
