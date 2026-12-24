@@ -173,8 +173,8 @@ function lineMovedTo(root: string): string | null {
   return row?.entry_kind === "cycle" && row.facts.line_live !== root ? row.facts.line_live : null;
 }
 
-// A chosen cycle moves only onto a fork of its OWN campaign, the cycle its served line runs on where a fork
-// took it; a followed run that moves is a new leaf, its keys going with the old one but its campaign's staying.
+// A chosen cycle moves only onto the cycle its OWN served line runs on, where a fork took that line; a run
+// started beside it, another root or a steered fork, leaves the screen where it is. A followed run that moves is a new leaf, its keys going with the old one but its campaign's staying.
 function followPointer(screen: Address, active: string | null, join: Join): Address {
   if (active === null || active === pointer) return screen;
   const first = pointer === null;
@@ -190,7 +190,7 @@ function followPointer(screen: Address, active: string | null, join: Join): Addr
   pointer = active;
   if (campaign !== rootCampaign || root === active) return screen;
   const line = lineMovedTo(root);
-  return { ...screen, subject: line === null ? null : { cycle: line }, keys: campaignKeys(screen.keys) };
+  return line === null ? screen : { ...screen, subject: { cycle: line }, keys: campaignKeys(screen.keys) };
 }
 
 // `replaceState`, not `push`: Back leaves the app. The page's whole URL is written: in a host's

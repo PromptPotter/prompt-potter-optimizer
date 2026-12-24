@@ -31,7 +31,7 @@ export function SteerForkPanel({
 }: {
   candidate: SelectedCandidate;
   address: string;
-  onDone: () => void;
+  onDone: (fork: string) => void;
   onCancel: () => void;
 }) {
   const rootCycle = useEntry(usePlaceAt(address).root);
