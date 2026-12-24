@@ -217,6 +217,7 @@ From v0.9.2, with `promptpotter land-data --reset` or `update.sh <tag> --reset`.
 - **A candidate its run's cap or pause cut short says "halted"** instead of nothing.
 - **A round that measures only the origin or the parent says so**, not "0 candidates".
 - **A self-optimization run no longer stalls at a round's end to add up what its inner runs spent.**
+- **A start's preview that is refused is asked once**, and the account's trail no longer lists refusals of previews nobody pressed.
 
 ## [0.9.2] — 2026-12-18
 
