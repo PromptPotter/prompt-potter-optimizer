@@ -14,11 +14,11 @@ from promptpotter.application.views.render.primitives import (
     _node_line,
     _table,
     fmt_coverage,
-    fmt_keyed_level,
+    level_lines,
     overlap_series,
     render_pipeline_overlay,
 )
-from promptpotter.domain.arm_reading import criterion_reads_text, fold_fitness_text
+from promptpotter.domain.arm_reading import fold_fitness_text
 from promptpotter.domain.bench import bench_said
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CyclePayload
@@ -37,6 +37,7 @@ from promptpotter.domain.round_ending import ROUND_ADVANCE_INFO, StallEffect
 from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading, LevelSeries, UnreadAbility
 from promptpotter.domain.run_standing import RoundClocks
 from promptpotter.domain.said import Said, said_text
+from promptpotter.domain.scoring import EvaluatorFacts
 from promptpotter.domain.stop import CycleResult
 from promptpotter.shared.clock import duration_words
 
@@ -142,7 +143,8 @@ def round_verdict_basis(round_result: Round) -> list[str]:
     return lines
 
 
-def render_round_stats(round_result: RoundClosedRecord, unit: MeasuredUnit = "sample") -> str:
+def render_round_stats(round_result: RoundClosedRecord, facts: EvaluatorFacts, unit: MeasuredUnit) -> str:
+    """*facts* are the map its rows were graded under."""
     lines: list[str] = []
     fold = round_result.fold
     fitness = fold_fitness_text(fold)
@@ -163,8 +165,6 @@ def render_round_stats(round_result: RoundClosedRecord, unit: MeasuredUnit = "sa
 
             total, deprecated = best.n, 0
     suffix = f"  ({deprecated} deprecated)" if deprecated else ""
-    if fold is not None and (terms := criterion_reads_text(fold.criterion_levels)):
-        suffix += f"  |  {terms}"
     lines.append(
         _node_line(
             f"fitness: {fitness} of {unit_count(total, unit)}{suffix}  |  "
@@ -187,10 +187,8 @@ def render_round_stats(round_result: RoundClosedRecord, unit: MeasuredUnit = "sa
     # No per-node tally: `terminal_node` is the deepest node each sample REACHED, constant on a healthy round.
     if fold is not None and fold.degraded and fold.walked:
         lines.append(_node_line(f"Degradation: {fold.degraded / fold.walked:.0%}"))
-    if fold is not None and (recall := fold.keyed("recall_at")):
-        lines.append(_node_line("Recall: " + " ".join(f"top-{k}={at.value:.0%}" for k, at in recall.items())))
-    if fold is not None and (fields := fold.keyed("fields")):
-        lines.append(_node_line(fmt_keyed_level("fields", {key: at.value for key, at in fields.items()})))
+    if fold is not None:
+        lines += map(_node_line, level_lines(fold, facts))
     return "\n".join(lines)
 
 

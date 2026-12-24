@@ -83,7 +83,7 @@ export const SERVED: ServedValues = {
     },
     "n": 14
    },
-   "criterion_reads": "tokens=1088.000",
+   "criterion_reads": "tokens 1.1k tok (n=14)",
    "samples": {
     "scored": 14,
     "expected": 14,
@@ -344,7 +344,7 @@ export const SERVED: ServedValues = {
        },
        "n": 20
       },
-      "criterion_reads": "tokens=967.000",
+      "criterion_reads": "tokens 967 tok (n=20)",
       "samples": {
        "scored": 20,
        "expected": 20,
@@ -896,7 +896,7 @@ export const SERVED: ServedValues = {
      },
      "n": 14
     },
-    "criterion_reads": "tokens=1088.000",
+    "criterion_reads": "tokens 1.1k tok (n=14)",
     "samples": {
      "scored": 14,
      "expected": 14,
@@ -1355,7 +1355,7 @@ export const SERVED: ServedValues = {
        "can_run": false,
        "refusal": "graded",
        "bench_size": 10,
-       "evaluator_id": "evaluator_52634549",
+       "evaluator_id": "evaluator_20f6d4d0",
        "headline": "fitness",
        "offered": false,
        "subject": null,
@@ -1701,7 +1701,7 @@ export const SERVED: ServedValues = {
       },
       "n": 14
      },
-     "criterion_reads": "tokens=1088.000",
+     "criterion_reads": "tokens 1.1k tok (n=14)",
      "samples": {
       "scored": 14,
       "expected": 14,
@@ -2069,7 +2069,7 @@ export const SERVED: ServedValues = {
      "can_run": false,
      "refusal": "graded",
      "bench_size": 10,
-     "evaluator_id": "evaluator_52634549",
+     "evaluator_id": "evaluator_20f6d4d0",
      "headline": "fitness",
      "offered": false,
      "subject": null,
@@ -2417,7 +2417,7 @@ export const SERVED: ServedValues = {
         },
         "n": 14
        },
-       "criterion_reads": "tokens=1088.000",
+       "criterion_reads": "tokens 1.1k tok (n=14)",
        "samples": {
         "scored": 14,
         "expected": 14,
@@ -2863,7 +2863,7 @@ export const SERVED: ServedValues = {
      },
      "n": 20
     },
-    "criterion_reads": "tokens=967.000",
+    "criterion_reads": "tokens 967 tok (n=20)",
     "samples": {
      "scored": 20,
      "expected": 20,
@@ -3585,7 +3585,7 @@ export const SERVED: ServedValues = {
        },
        "n": 14
       },
-      "criterion_reads": "tokens=1088.000",
+      "criterion_reads": "tokens 1.1k tok (n=14)",
       "samples": {
        "scored": 14,
        "expected": 14,
@@ -3721,7 +3721,7 @@ export const SERVED: ServedValues = {
      },
      "n": 14
     },
-    "criterion_reads": "tokens=1088.000",
+    "criterion_reads": "tokens 1.1k tok (n=14)",
     "samples": {
      "scored": 14,
      "expected": 14,
@@ -3971,7 +3971,7 @@ export const SERVED: ServedValues = {
      },
      "n": 14
     },
-    "criterion_reads": "tokens=1088.000",
+    "criterion_reads": "tokens 1.1k tok (n=14)",
     "samples": {
      "scored": 14,
      "expected": 14,
@@ -4135,7 +4135,7 @@ export const SERVED: ServedValues = {
          },
          "n": 14
         },
-        "criterion_reads": "tokens=1088.000",
+        "criterion_reads": "tokens 1.1k tok (n=14)",
         "samples": {
          "scored": 14,
          "expected": 14,
@@ -4407,7 +4407,7 @@ export const SERVED: ServedValues = {
         },
         "n": 20
        },
-       "criterion_reads": "tokens=967.000",
+       "criterion_reads": "tokens 967 tok (n=20)",
        "samples": {
         "scored": 20,
         "expected": 20,
@@ -5456,7 +5456,7 @@ export const SERVED: ServedValues = {
        },
        "n": 14
       },
-      "criterion_reads": "tokens=1088.000",
+      "criterion_reads": "tokens 1.1k tok (n=14)",
       "samples": {
        "scored": 14,
        "expected": 14,
@@ -5701,7 +5701,7 @@ export const SERVED: ServedValues = {
        },
        "n": 14
       },
-      "criterion_reads": "tokens=1088.000",
+      "criterion_reads": "tokens 1.1k tok (n=14)",
       "samples": {
        "scored": 14,
        "expected": 14,

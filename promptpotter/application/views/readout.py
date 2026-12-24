@@ -43,6 +43,7 @@ from promptpotter.application.views.render.primitives import (
     _node_line,
     _node_top,
     _round_rule,
+    composite_lines,
     display_tags,
     said_line,
 )
@@ -80,7 +81,6 @@ from promptpotter.infrastructure.store.io import append_line
 from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.read_model import LedgerIndex, Projection, round_audits
 from promptpotter.shared.clock import duration_words
-from promptpotter.shared.composite import render_composite_block
 from promptpotter.shared.errors import NotFoundError
 from promptpotter.shared.terminal_text import strip_terminal
 
@@ -513,25 +513,12 @@ class ReadoutProjection(Projection):
         for line in self._render_block_lines():
             self._write(_node_line(line))
         self._block_racing, self._block_decided, self._headed = {}, {}, set()
-        formula = self._cycle.formula
-        formula_short = None if formula is None else formula.short
-        formula_full = None if formula is None else formula.formula
-        fold, election = round_result.fold, round_result.election
-        composite = None if fold is None else fold.value("composite")
-        if not verdict and fold is not None and composite is not None and (formula_short or formula_full):
-            # No round-0 fallback reference: a cross-subset one reads draw difficulty as candidate lift.
-            for line in render_composite_block(
-                fold.graded_parts.composite,
-                formula_short or formula_full,
-                fold.values(),
-                reference=None
-                if election.selected is None or (pair := round_result.vs_reference(election.selected)) is None
-                else pair.reference_level("composite"),
-                use_short_names=bool(formula_short),
-                unlisted=frozenset({fold.graded_parts.hit}),
-            ):
+        election = round_result.election
+        if not verdict:
+            for line in composite_lines(round_result.fold, self._cycle.formula, None):
                 self._write(_node_line(line))
-        if stats := render_round_stats(round_result, self.measured_unit):
+        graded = self._bound.evaluator_setup.evaluator.facts
+        if stats := render_round_stats(round_result, graded, self.measured_unit):
             for line in stats.split("\n"):
                 if line:
                     self._write(line)
