@@ -13,7 +13,7 @@ from promptpotter.application.run_stop import run_end
 from promptpotter.application.scoring.closed_rounds import closed_rounds, walks_sheet
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grade_measurands, mean_lift
 from promptpotter.application.scoring.replies import ask_amount
-from promptpotter.application.scoring.sample_measurement import node_figures, recorded_amount
+from promptpotter.application.scoring.sample_measurement import node_figures, recorded_amount, sized
 from promptpotter.application.scoring.search_point_scorer import DrivenPass, drive_pass, pass_bracket
 from promptpotter.application.scoring.walk import WalkOpening
 from promptpotter.domain.arms import BankedSearchPointError, Concluded, candidate_label
@@ -719,13 +719,15 @@ def line_outlay(session: Session, phases: frozenset[str]) -> LineOutlay:
 
 
 async def _to_send_again(session: Session, sheet: CellSheet, point: JobSearchPoint) -> MeterAmount:
-    """What the end's pass over *sheet*'s rows is expected to cost, off what the rows and their graders' replies
+    """What the end's pass over the drawn bench is expected to cost, off what *sheet*'s rows and their graders' replies
     recorded, never off what this pass paid: a replayed row is priced as a bought one. A content sent twice is billed once."""
-    figures = await node_figures(session, point.pipeline_params)
-    rows = {cell.facts.sample_key: cell.facts for cell in sheet.cells}.values()
-    asks = {one.key: one for row in rows for one in session.evaluator_setup.evaluator.asks(row)}.values()
+    drawn = session.drawn.bench
+    figures = await node_figures(session, sized(session, point.pipeline_params, drawn))
+    rows = {cell.facts.sample_key: cell.facts for cell in sheet.cells}
+    asks = {one.key: one for row in rows.values() for one in session.evaluator_setup.evaluator.asks(row)}.values()
     return NOTHING_METERED.plus(
-        *(recorded_amount(row, figures) for row in rows), *[await ask_amount(one) for one in asks]
+        *(recorded_amount(rows.get(key), figures) for key in dict.fromkeys(sample.key for sample in drawn)),
+        *[await ask_amount(one) for one in asks],
     )
 
 
