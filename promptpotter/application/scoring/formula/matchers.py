@@ -496,7 +496,7 @@ _BUILTIN: tuple[Function, ...] = (
     ),
     Function(
         name="gsm8k_match",
-        revision=2,
+        revision=3,
         call=_number_match(extract_gsm8k_number),
         answers=two_valued,
         contract=AnswerContract(
