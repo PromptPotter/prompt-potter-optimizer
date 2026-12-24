@@ -8,7 +8,7 @@ from contextlib import AbstractAsyncContextManager, contextmanager
 from dataclasses import replace
 
 from promptpotter.application.bench.cycle import Cycle
-from promptpotter.application.bench.fork import cut_run_fork, fork_remainder, rebased_detail
+from promptpotter.application.bench.fork import cut_run_fork, rebased_detail
 from promptpotter.application.bench.line import (
     LaunchWord,
     bank_campaign_result,
@@ -50,7 +50,7 @@ from promptpotter.domain.job import Job
 from promptpotter.domain.optimizer_state import StateSlice
 from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.phases import STOP_REASON_INFO, StopOutcome, StopReason
-from promptpotter.domain.records.lineage import CycleFinalRecord, CycleStart
+from promptpotter.domain.records.lineage import CycleFinalRecord
 from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.run_standing import round_clocks
@@ -182,12 +182,8 @@ def _cut_rebase_fork(session: Session, rebase_req: RebaseRequest, learned: dict[
     its line has left; its working state is what the optimizer *learned* on the line up to the fire that asked for the
     fork, since the cut rewinds the line, never that. A re-election is the round it hangs from, so the line continues
     from the arm a layer named. Untaken: `onto_fork` takes it."""
-    parent = session.hop
     store = session.store.campaigns
     cut = rebase_req.fork_from_round
-    overrides = (
-        fork_remainder(session.store, parent).past_cut(cut).under(rebase_req.config_overrides or ConfigOverrides())
-    )
     hung = rebase_req.hangs_from
     picked = hung.election.selected if hung is not None else None
     fork = cut_run_fork(
@@ -195,8 +191,7 @@ def _cut_rebase_fork(session: Session, rebase_req: RebaseRequest, learned: dict[
         cut,
         rebase_req.ask,
         named=None if picked is None else RoundArm(round=cut - 1, arm=picked),
-        # No `origin_prompts`: a rebase replays its origin from the parent's round.
-        start=CycleStart(config_overrides=overrides),
+        rebased=rebase_req.config_overrides or ConfigOverrides(),
     )
     branch = hung or store.standing_rounds(fork, moment=None).rounds[cut - 1]
     store.append(fork, branch.restated(branch.optimizer_state.model_copy(update={"slices": learned})))

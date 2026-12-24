@@ -21,7 +21,7 @@ from promptpotter.domain.command_payloads import ForkCyclePayload
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop, parent_address
 from promptpotter.domain.cycle_state import StandingRounds
 from promptpotter.domain.dashboard_rows import RunLimits
-from promptpotter.domain.fork import ForkDirection, ForkRemainder, ForkSpec, ForkTrigger
+from promptpotter.domain.fork import ConfigOverrides, ForkDirection, ForkRemainder, ForkSpec, ForkTrigger
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.phases import RunState, StopReason
 from promptpotter.domain.pipeline_overlay import steers_disallowed_model
@@ -169,13 +169,14 @@ def cut_run_fork(
     ask: ForkSpec,
     *,
     named: RoundArm | None = None,
-    start: CycleStart | None = None,
+    rebased: ConfigOverrides | None = None,
 ) -> CycleHop:
     """THE in-run cut, a rebase's and a divergence's, under the run's admission gate with its job
     landed on the child and the parent's REBASED stop filed, as `launching.py::_fork_act` cuts an
     operator's: no set-limits between them re-shares the campaign without the fork, and no sweep or
     launch reads the parent unheld and unended. Its share is what the line has left, since
-    *session*'s metered spend is the campaign's."""
+    *session*'s metered spend is the campaign's. A rebase's start is what the line has left under what it *rebased*;
+    it names no `origin_prompts`, since it replays its origin from the parent's round."""
     held = session.run_grant()
     stores, parent = session.store, session.hop
     job_registry = JobRegistry.attach(stores.jobs_dir)
@@ -183,6 +184,10 @@ def cut_run_fork(
         job = job_registry.get(held.job_id)
         if job is None:
             raise RuntimeError(f"a run forks only on its own job, and {held.job_id} is gone")
+        start = None
+        if rebased is not None:
+            left = fork_remainder(stores, parent).past_cut(fork_from_round)
+            start = CycleStart(config_overrides=left.under(rebased))
         fork = cut_fork(stores, parent, fork_from_round, ask, named=named, start=start)
         claim = stores.campaigns.claim(parent, job.job_id)
         if claim is None:
