@@ -21,7 +21,7 @@ Base `276af8ceb`. App: `arc/ui4`, 8 commits. Pictures and films from the stage; 
 | node-surface 2,843 · pipeline 1,562 | node 670 |
 | ingest 1,467 · chat 636 · onboarding 152 | start 644 |
 
-**Coverage**: 120 built, 7 in part, 6 dropped, of 133. All 45 core entries are built. Dropped whole: 37, 97, 111, 115, 127 (marked "question") and **110, arranging views side by side**, which this idea has no use for: there is one picture. In part: 30, 57, 85, 86, 105, 106, 124.
+**Coverage**: 121 built, 7 in part, 6 dropped, of the 134 entries `features.md` holds since 24 December, 23:34. All 45 core entries are built. Dropped whole: 37, 97, 111, 115, 127 (marked "question") and **110, arranging views side by side**, which this idea has no use for: there is one picture. In part: 30, 57, 85, 86, 105, 106, 124.
 
 **What the server serves differently**: nothing. No dependency was added. The tokens have a new, shorter scale (`design.md`).
 

@@ -5,10 +5,10 @@ Presses are counted from a run's page. **partly**: built, and the line says what
 | mark | built | partly | placed | dropped | all |
 |---|---|---|---|---|---|
 | core | 45 | 0 | 0 | 0 | 45 |
-| often | 54 | 6 | 0 | 1 | 61 |
+| often | 55 | 6 | 0 | 1 | 62 |
 | rare | 20 | 1 | 0 | 0 | 21 |
 | question | 1 | 0 | 0 | 5 | 6 |
-| **all** | 120 | 7 | 0 | 6 | 133 |
+| **all** | 121 | 7 | 0 | 6 | 134 |
 
 | # | mark | state | where, or why not | presses |
 |---|---|---|---|---|
@@ -104,7 +104,7 @@ Presses are counted from a run's page. **partly**: built, and the line says what
 | 90 | often | built | Account, Activity | 2 |
 | 91 | often | built | Account, Usage and limits; a waiting run is taken back there | 2 |
 | 92 | often | built | Account, API keys | 2 |
-| 93 | often | built | New run: several optimizers, price first | 3 |
+| 93 | often | built | New run, "Compare several runs": several optimizers, or one with other settings, price first | 3 |
 | 94 | often | built | "Compare" on a list row or a candidate; kept in the link | 1 |
 | 95 | often | built | Compare, the first table | 1 |
 | 96 | often | built | Compare: who won, fair or not, per dollar, the next step as a button | 1 |
@@ -140,8 +140,9 @@ Presses are counted from a run's page. **partly**: built, and the line says what
 | 126 | question | built | Account, About, one fold | 2 |
 | 127 | question | dropped | a press did nothing: tools not there yet |  |
 | 128 | rare | built | everywhere; arrows, Enter, Escape, + and − in the picture | 0 |
-| 129 | core | built | line over everything, with its act | 0 |
-| 130 | often | built | in its place; the last figures stay, marked as old | 0 |
-| 131 | rare | built | in the place of the picture; own pages | 0 |
-| 132 | rare | built | a line under the bar, put away one by one | 0 |
-| 133 | often | built | `/boxes/`: picture, sentence and four documents; read only | 0 |
+| 129 | often | built | everywhere: one column at 390, the list a sheet of its own, the arrow walks back | 0 |
+| 130 | core | built | line over everything, with its act | 0 |
+| 131 | often | built | in its place; the last figures stay, marked as old | 0 |
+| 132 | rare | built | in the place of the picture; own pages | 0 |
+| 133 | rare | built | a line under the bar, put away one by one | 0 |
+| 134 | often | built | `/boxes/`: picture, sentence and four documents; read only | 0 |
