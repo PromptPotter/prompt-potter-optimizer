@@ -193,3 +193,26 @@ del{color:var(--color-text-secondary);text-decoration:line-through;text-decorati
 .showcase h2{font-size:var(--text-xl);font-weight:400;max-width:22ch}
 .showcase a{text-decoration:underline}
 @media (min-width:900px){.login.split{grid-template-columns:1fr 1.15fr}}
+
+/* —— a path: the steps an example takes, one under another —— */
+.path .line{position:relative}
+.path .line-mark{align-self:stretch;align-items:center}
+.path li{border:0}
+.path li:not(:last-child) .line-mark::before,.path li:not(:first-child) .line-mark::after{content:"";position:absolute;left:calc(var(--space-8) + 9px);width:2px;background:var(--color-border)}
+.path li:not(:last-child) .line-mark::before{top:50%;bottom:0}
+.path li:not(:first-child) .line-mark::after{top:0;bottom:50%}
+.stop{position:relative;z-index:1;width:14px;height:14px;border:2px solid var(--color-text-primary);border-radius:50%;background:var(--color-background-tertiary)}
+.over .stop{background:var(--color-background-primary)}
+.stop.llm{background:var(--color-text-primary)}
+.stop.measurement{border-radius:2px;background:var(--color-text-primary)}
+.stop.aside{transform:scale(.7)}
+.stop.at{border-color:var(--color-accent);background:var(--color-accent);animation:now 1.4s infinite}
+.path .line:has(.at) .line-value{color:var(--color-accent)}
+.knob{flex:1;min-width:0;display:flex;justify-content:space-between;align-items:center;gap:var(--space-12);color:var(--color-text-primary);font-size:var(--text-md)}
+.knob>span{min-width:0;display:flex;flex-direction:column}
+.knob>strong{max-width:50%;overflow-wrap:anywhere;text-align:right}
+.knobs>.fold,.shape>.fold{border-bottom:1px solid var(--color-rule);padding-block:var(--space-4)}
+.knobs>.fold:last-child{border-bottom:0}
+.shape .shape{padding-left:var(--space-16)}
+.pair{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:0 var(--space-24)}
+.pair>.fold[open]{flex:1 0 100%}

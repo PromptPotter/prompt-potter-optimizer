@@ -2,13 +2,25 @@ import typing
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import Any, NamedTuple
 
 from pydantic import Field
 
 from promptpotter.application.config_map import KNOBS, check_couplings, declared_couplings, node_decls
 from promptpotter.application.free_tier import free_tier
-from promptpotter.application.optimizer_contract import KnobDraw, MintFacts
+from promptpotter.application.optimizer_contract import (
+    Adapter,
+    Controller,
+    Eliminator,
+    Initializer,
+    KnobDraw,
+    MintFacts,
+    NodeMember,
+    Proposer,
+    Sampler,
+    Selector,
+    Survivor,
+)
 from promptpotter.application.optimizer_manifest import (
     ManifestSelection,
     bench_choice,
@@ -72,9 +84,6 @@ from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.identity import CAMPAIGN_BABYSIT_CAP, has_capability
 from promptpotter.shared.worded import Worded
 
-if TYPE_CHECKING:
-    from promptpotter.application.optimizer_contract import Initializer
-
 
 # One knob of one optimizer node, `(node, knob)`: its row is `node_config_schema[node]`'s `knob`.
 type KnobAt = tuple[str, str]
@@ -130,6 +139,23 @@ class ProposerRow(StrictModel):
     makes: str = Field(description="What its arms are, in plain words: the manifest node's `makes`")
 
 
+# What a member does in a round, by the seat of the round its class takes, in a reader's words.
+_SEAT_DOES: Mapping[type[NodeMember], str] = {
+    Initializer: "Fills a pool once, before the first round, for the steps after it to draw from.",
+    Sampler: "Picks the examples this round asks, and in which order.",
+    Proposer: "Writes or combines the new versions this round tries.",
+    Eliminator: "Stops asking a version once it can hardly win any more.",
+    Selector: "Compares what was measured and says which version leads now.",
+    Survivor: "Keeps the versions the next round starts from.",
+    Adapter: "Reads the round just over and tells the next one what to try.",
+    Controller: "Decides what changes when the rounds stop finding better versions.",
+}
+
+
+def _does(member: NodeMember) -> str | None:
+    return next((said for seat, said in _SEAT_DOES.items() if seat in type(member).__mro__), None)
+
+
 class OptimizerSetup(PipelineGraph):
     """What the selected optimizer runs under a config: its graph, knobs, prompts and pools."""
 
@@ -138,6 +164,7 @@ class OptimizerSetup(PipelineGraph):
     model_capabilities: CapabilityMenu = Field(description="The locked models' rungs and prices")
     main: list[KnobAt] = Field(description="The knobs a setup surface leads with, in order")
     knobs: dict[str, list[str]] = Field(description="Each member taking a knob to its knobs' keys")
+    does: dict[str, str] = Field(description="By member, what its seat does in a round, in a reader's words")
     prompts: dict[str, OptimizerNodePrompt] = Field(description="By node, each running a prompt")
     arms_per_round: int = Field(description="Arms each round tests")
     proposers: list[ProposerRow] = Field(description="The nodes making each round's arms, walk order")
@@ -336,6 +363,7 @@ def optimizer_setup(
             for node in selected.member_nodes
             if node not in initializers and (keys := list(selected.member(node).knobs.model_fields))
         },
+        does={node: said for node in selected.member_nodes if (said := _does(selected.member(node))) is not None},
         prompts=_node_prompts(selected),
         arms_per_round=selected.arms_per_round,
         proposers=[ProposerRow(node=p.name, makes=selected.makes(p)) for p in selected.proposing],
