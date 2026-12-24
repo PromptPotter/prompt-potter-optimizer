@@ -41,6 +41,12 @@ nodes:
   # (`methods/verdict-resolution.md` § The round order).
   adaptive_queue:
     member: adaptive_queue
+    optimizer:
+      param_keys: [sp_budget_round]
+      # From this row's own draw to the L4 seat's (`promptpotter-self/family.yaml`): four rounds past it
+      # overrun the seat's search split, and one below it leaves a race few rows past its first cut.
+      param_allowed_values:
+        sp_budget_round: ["20", "40", "80", "120"]
     config:
       sp_budget_round: 20
       per_round_resubset: true
@@ -51,11 +57,15 @@ nodes:
     # `param_keys`: the levers an outer run may write here beside the prompt; L2's reach is its own
     # member's `steers`. The rest are menus the operator picks from; `model`'s is `available_models`.
     optimizer:
-      param_keys: [output_schema_field_names, transcript_rounds, transcript_chars]
-      param_allowed_values: &node_menus
-        # Mirrors `capabilities.py::STANDARD_EFFORT_LADDER`.
-        reasoning_effort: [none, default, low, medium, high]
-        provider: [openrouter, groq, openai]
+      param_keys: [output_schema_field_names, transcript_rounds, transcript_chars, n_variants, recombine]
+      param_allowed_values:
+        <<: &node_menus
+          # Mirrors `capabilities.py::STANDARD_EFFORT_LADDER`.
+          reasoning_effort: [none, default, low, medium, high]
+          provider: [openrouter, groq, openai]
+        # Two arms are the fewest a round can compare with each other.
+        n_variants: ["2", "3", "4", "5"]
+        recombine: ["0", "1", "2"]
     config:
       temperature: 0.4
       prompt_family: l1_generate
