@@ -445,7 +445,8 @@ drops nothing; e2b, 12-23: potter's crown, the race's stops and what an election
 the one label a reply commits, and its form is judged by that; ev3, 12-24: one reader of a graded level, the terminal's
 columns named by their part, one ability fit a look; ev2, 12-24: a definition states its fixed answers, a check-in
 proposes its `fitness` part; gt2, 12-24: legs read a halted L4 seat and a part over several folds; lg2, 12-24: a race on late verdicts decides as on
-prompt ones, judged by `potter/graded-fitness-lagged`) · probes, in `promptpotter/**/*.py`:
+prompt ones, judged by `potter/graded-fitness-lagged`; cp1, 12-24: a reading is graded by its own cycle's evaluator, and
+a campaign under two is compared with none) · probes, in `promptpotter/**/*.py`:
 P-scorer `"\bScorer\b|compile_scorer|ScoringSpec|split_scoring_block|parse_dials|origin_anchors|scoring_lock|DraftCriterion|scorer_id"` 0 ·
 P-grade `"fitness_unit|two_valued|\bRowGrade\b|\bCellGrade\b|ROW_GRADES\b|cell_formula|is_hit\b"` 41, all `two_valued` (B2, C2) ·
 P-kinds `"\bMATCHERS\b|\bMatcher\b|matcher_of|\bJUDGES\b|\bJudge\b|JudgeSpec|judge_instrument|JUDGE_INSTRUMENT_KEY|CELL_TERMS|cell_terms\b"` 3, each the word `Judge` (a grader's line, a usage kind's label) ·
@@ -461,11 +462,6 @@ every option and end on the right one) and stands by design: a rule for either w
   webapp's labels by ev4, 12-24): `panels.py` (`, composite {…} vs`) prints the role's word. Root: it prints the part
   `graded_parts` gives the role. It is text a model is sent, so it waits for a tested prompt. **Re-test:**
   `git grep -nE ", composite \{" -- promptpotter/application/optimizers/potter` is empty.
-- **A comparison reads a fork through its root's evaluator** (jp1, 12-24): `evidence/head_to_head.py` and
-  `evidence/read.py::_Located.graded` resolve `campaign.root_cycle`, so a campaign whose live line is a fork under another
-  evaluator is compared on its root's. Root: it is decided which cycle speaks for a campaign (today the origin is read on
-  the root, the bench on the live line), each reading takes that cycle's evaluator, and two lines that differ refuse as
-  `log_criteria_differ` does. **Re-test:** such a campaign compares under its fork's evaluator, or is refused.
 
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 

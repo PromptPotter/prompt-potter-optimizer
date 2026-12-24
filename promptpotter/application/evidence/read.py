@@ -375,13 +375,13 @@ def subject_evidence(
     }
     campaign_of = {key: spec.campaign_id for key, spec in wanted.items()}
     campaign_at = {key: Subject(spec.campaign_id, inside=spec.inside).address for key, spec in wanted.items()}
-    owners = {campaign_at[key]: (at.stores, at.campaign) for key, at in answering.items()}
+    owners = {at.cycle_dir: (at.stores, at.cycle) for at in answering.values()}
     named = None if graded_by is None else held[graded_by.key]
     if graded_by is not None and named is None:
         raise BadRequestError(f"`graded_by` {graded_by.key!r} names no campaign to read an evaluator off.")
-    grader = comparison_grader(owners, named and (named.stores, named.campaign)) if owners else None
+    grader = comparison_grader(owners, named and (named.stores, named.cycle)) if owners else None
     # Another evaluator's subject is unread beside the rest, never a refusal of the read.
-    ungraded = [] if grader is None else [key for key in answering if campaign_at[key] not in grader.grades]
+    ungraded = [] if grader is None else [k for k, at in answering.items() if at.cycle_dir not in grader.grades]
     reads: dict[str, _SubjectRead] = {}
     for key, at in answering.items():
         if key in ungraded:
@@ -445,7 +445,7 @@ def subject_evidence(
     levels = levels_by_subject(rows, {k: _config_of(found.head.point) for k, found in reads.items()})
     rows = [r.model_copy(update={"levels": levels[r.key]}) for r in rows]
 
-    members = {key: _member(answering[key].at.hop, wanted[key], found) for key, found in reads.items()}
+    members = {key: _member(answering[key].cycle.hop,wanted[key], found) for key, found in reads.items()}
     measurand = metric_measurand(spec_metric, compiled, grader.evaluator)
     unranked: list[RankedEdit] = []
     if include_ranking:
@@ -516,7 +516,7 @@ class _Located(NamedTuple):
     cycle_dir: Path
 
     @property
-    def at(self) -> CampaignCycle:
+    def cycle(self) -> CampaignCycle:
         return CampaignCycle(self.campaign, self.cycle_dir.name)
 
     @property
@@ -528,7 +528,7 @@ class _Located(NamedTuple):
         return root_name(self.stores, self.campaign)
 
     def graded(self) -> _Cycle:
-        hop, graded_under = self.at.hop, resolved(self.stores, self.campaign.root_cycle).evaluator
+        hop, graded_under = self.cycle.hop, resolved(self.stores, self.cycle).evaluator
         cells = LineCells(self.stores, line_walks(self.cycle_dir, moment=None), graded_under)
         return _Cycle(self.stores, hop, self.stores.campaigns.read(hop, STANDING_ROUNDS), cells)
 
@@ -601,7 +601,7 @@ def _read_subject(at: _Located, spec: Subject) -> _SubjectRead | None:
     head = _resolve_head(at, spec)
     if head is None or not head.point.sheet:
         return None
-    return _SubjectRead(head, cell_channels(head.point.sheet), *_cycle_basis(at.stores, at.at, head.point.round))
+    return _SubjectRead(head, cell_channels(head.point.sheet), *_cycle_basis(at.stores, at.cycle, head.point.round))
 
 
 def _member(hop: CycleHop, spec: Subject, read: _SubjectRead) -> SubjectMember:
