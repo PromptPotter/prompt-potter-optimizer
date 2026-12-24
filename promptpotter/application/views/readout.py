@@ -1,7 +1,9 @@
 import operator
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from typing import ClassVar
 
 from promptpotter.application.intelligence.hard_sample_sorter import rank_hard_samples
 from promptpotter.application.pipeline_resolve import cycle_config, resolved
@@ -51,6 +53,7 @@ from promptpotter.application.views.render.sample import fmt_query_result
 from promptpotter.domain.arms import Concluded, Cut, Measured, Measuring, Proposed, arm_elimination, draft_rows
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.bench import bench_said
+from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.cycle_state import LEDGER_SPEND, RESOLVED_RUN, STANDING_ROSTER, CycleState
 from promptpotter.domain.dashboard_rows import ServedRound
 from promptpotter.domain.fitness_fold import ArmFold
@@ -79,6 +82,7 @@ from promptpotter.domain.spend_rollup import SpendRollup
 from promptpotter.infrastructure.store.io import append_line
 from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.read_model import LedgerIndex, Projection, round_audits
+from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import duration_words
 from promptpotter.shared.composite import render_composite_block
 from promptpotter.shared.errors import NotFoundError
@@ -103,10 +107,11 @@ def launch_header(session: Session) -> list[str]:
     ]
 
 
-class ReadoutProjection(Projection):
+class CheckinReadout(Projection):
+    """A readout's lines, on disk and to one sink: a check-in's are its calls' narrated rows, and its mint's cycle
+    writes on after them (`draft_store.py::DraftStore.become`)."""
+
     derives = "readout.log"
-    # Its rows are the cycle's fold's: it takes every line the fold does.
-    takes = CycleState.records
     # The kinds whose line is their narrated row alone.
     _SAYS = (
         LLMCallStartRecord,
@@ -119,10 +124,63 @@ class ReadoutProjection(Projection):
         ProviderEasedRecord,
         SampleStartedRecord,
     )
+    takes: ClassVar[RecordClasses] = _SAYS
+
+    def __init__(self, readout: Path | None, *, sink: StatusFn | None) -> None:
+        self._readout, self._sink = readout, sink
+        # The lines a feed has said so far, mirrored at its end; ``None`` outside a feed.
+        self._said: list[str] | None = None
+
+    def _write(self, line: str) -> None:
+        if self._sink is not None:
+            self._sink(line)
+        if self._said is None:
+            self._mirror(line)
+        else:
+            self._said.append(line)
+
+    def _mirror(self, *lines: str) -> None:
+        """One locked append: a feed's lines land at its end, together."""
+        if self._readout is None or not lines:
+            return
+        try:
+            append_line(self._readout, "\n".join(map(strip_terminal, lines)).encode("utf-8"))
+        except OSError, NotFoundError:
+            # Said once, as the ledger's `derived_file_stale`: a readout that just ends reads as a run that stopped.
+            self._readout = None
+            raise
+
+    def _say(self) -> None:
+        """The fold's row of the line just fed, as one line: its tone's glyph, then its words."""
+        if (row := self.told.said) is not None:
+            said = row.said
+            ink = YELLOW if said.tone in ("attention", "warn", "danger") else DIM
+            self._write(f"  {ink}{GLYPH[said.tone]} {said_text(said)}{RESET}")
+
+    def feed(self, record: CycleRecord) -> None:
+        if isinstance(record, self._SAYS):
+            self._say()
+
+
+@contextmanager
+def checkin_readout(stores: Stores, draft_id: str, sink: StatusFn | None = None) -> Iterator[None]:
+    """A check-in's calls told in its draft's readout, at every door: one that watches holds it first, on its *sink*."""
+    layout = CycleLayout(stores.drafts.draft_dir(draft_id))
+    index = LedgerIndex.of(layout.ledger)
+    # Held from the first line: it narrates what the readout says.
+    index.live(CycleState)
+    with index.projecting() as held:
+        held.add(CheckinReadout(layout.readout, sink=sink))
+        yield
+
+
+class ReadoutProjection(CheckinReadout):
+    # Its rows are the cycle's fold's: it takes every line the fold does.
+    takes = CycleState.records
 
     def __init__(self, session: Session, *, sink: StatusFn | None) -> None:
+        super().__init__(None, sink=sink)
         self._stores = session.store
-        self._sink = sink
         self._schema = session.bound_resolution.chain
         self._display_tags = display_tags(self._schema)
         # The round's opening, whose proposer and parent its population's table reads.
@@ -139,9 +197,6 @@ class ReadoutProjection(Projection):
         self._blocks_of = 0
         self._block_size = 1
         self._headed: set[int] = set()
-        self._readout: Path | None = None
-        # The lines a feed has said so far, mirrored at its end; ``None`` outside a feed.
-        self._said: list[str] | None = None
         self._campaigns = session.store.campaigns
         # The cycle it reads, bound at each opening.
         self._session: Session | None = None
@@ -176,25 +231,6 @@ class ReadoutProjection(Projection):
         self._session = session
         self._mirror(line)
 
-    def _write(self, line: str) -> None:
-        if self._sink is not None:
-            self._sink(line)
-        if self._said is None:
-            self._mirror(line)
-        else:
-            self._said.append(line)
-
-    def _mirror(self, *lines: str) -> None:
-        """One locked append: a feed's lines land at its end, together."""
-        if self._readout is None or not lines:
-            return
-        try:
-            append_line(self._readout, "\n".join(map(strip_terminal, lines)).encode("utf-8"))
-        except OSError, NotFoundError:
-            # Said once, as the ledger's `derived_file_stale`: a readout that just ends reads as a run that stopped.
-            self._readout = None
-            raise
-
     def feed(self, record: CycleRecord) -> None:
         """The readout writes what the fold told of the line: a close the fold closed already is one
         line (`Narration.restates`), never a round's block."""
@@ -206,7 +242,7 @@ class ReadoutProjection(Projection):
                 self._say()
             elif closed is not None:
                 self.on_round_complete(closed)
-            super().feed(record)
+            Projection.feed(self, record)
         finally:
             said, self._said = self._said or [], None
             self._mirror(*said)
@@ -365,13 +401,6 @@ class ReadoutProjection(Projection):
             )
         if record.backend_revision is not None and (said := record.backend_revision.drift()):
             self._write(f"  {YELLOW}⚠ {said}: this launch measures on it as it is{RESET}")
-
-    def _say(self) -> None:
-        """The fold's row of the line just fed, as one line: its tone's glyph, then its words."""
-        if (row := self.told.said) is not None:
-            said = row.said
-            ink = YELLOW if said.tone in ("attention", "warn", "danger") else DIM
-            self._write(f"  {ink}{GLYPH[said.tone]} {said_text(said)}{RESET}")
 
     def _handle_sample_scored(self, record: SampleScoredRecord) -> None:
         result, at = record.result, "" if record.sample_idx is None else record.sample_idx + 1

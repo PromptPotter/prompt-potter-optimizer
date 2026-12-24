@@ -31,6 +31,7 @@ from promptpotter.application.origin_listing import no_dataset_hint
 from promptpotter.application.path_patch import path_patch, root_request, set_pairs
 from promptpotter.application.read_params import CommandParams
 from promptpotter.application.runner.entry import run_job
+from promptpotter.application.views.readout import checkin_readout
 from promptpotter.application.views.render import answers
 from promptpotter.application.views.render.phase import refusal_text, render_completion
 from promptpotter.config.logging import setup_logging
@@ -64,6 +65,9 @@ from promptpotter.shared.command_result import CommandResult
 from promptpotter.shared.errors import DatasetAccessError, OperatorInputError, PotterError
 
 logger = logging.getLogger("promptpotter.presentation.cli")
+
+# Where this terminal reads a readout: its check-in's, then its run's.
+_SINK = functools.partial(print, flush=True)
 
 _Verb = Callable[[argparse.Namespace, CommandDispatcher], Coroutine[Any, Any, CommandResult]]
 
@@ -159,9 +163,8 @@ async def _watch(dispatcher: CommandDispatcher, answer: LaunchAnswer) -> Command
 
     with _ctrl_c(dispatcher, pause, unheld=True):
         # The render's session is the one the run ended on: under `--on-divergence fork`, it differs.
-        sink = functools.partial(print, flush=True)
         try:
-            session, ended = await run_job(launch.job_id, stores, job_act(), readout_sink=sink)
+            session, ended = await run_job(launch.job_id, stores, job_act(), readout_sink=_SINK)
         except asyncio.CancelledError:
             # Stopped before its job held a cycle: its END line says so, and the terminal quits as on a Ctrl+C.
             raise KeyboardInterrupt from None
@@ -258,7 +261,8 @@ async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> L
         turn = None
         if (await reopen_draft(dispatcher.stores, draft_id)).turn_owed:
             resolve = CommandCall(ResolveOriginPayload(draft_id=draft_id), door=Door.TERMINAL)
-            turn = (await dispatcher.answer(campaign_acts.resolve_origin, resolve)).result.resolution
+            with checkin_readout(dispatcher.stores, draft_id, _SINK):
+                turn = (await dispatcher.answer(campaign_acts.resolve_origin, resolve)).result.resolution
         try:
             return await _started(args, dispatcher, payload)
         except OriginIncompleteError as refused:

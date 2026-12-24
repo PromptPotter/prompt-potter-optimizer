@@ -95,6 +95,7 @@ from promptpotter.application.pipeline_responses import ForkPreviewResponse, res
 from promptpotter.application.preflight import refuse_unreachable
 from promptpotter.application.runner.entry import JobAct
 from promptpotter.application.session import Launch, Session
+from promptpotter.application.views.readout import checkin_readout
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import Campaign, CampaignCycle, Optimize
@@ -539,7 +540,7 @@ async def _decomposed(session: Launch, draft_id: str, description: str) -> TaskD
     provider = checkin_provider(stores)
     # Each prompt field the chain's prompt nodes declare, once per node declaring it.
     fields = (f for node in session.pipeline_read.declared_schema().prompt_nodes() for f in node.prompt_fields)
-    with scoped(ledger=draft_ledger(stores, draft_id)):
+    with checkin_readout(stores, draft_id), scoped(ledger=draft_ledger(stores, draft_id)):
         async with paid_call(stores=stores, bucket="checkin", provider=provider):
             answer, _ = await run_checkin(
                 response_model=checkin_output(fields),

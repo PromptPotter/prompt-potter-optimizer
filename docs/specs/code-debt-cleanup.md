@@ -700,10 +700,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
 - **EP 08 wording** (12-02), each [U]: a JSON `--set` refusal's wording (`domain/layer_fold.py::wire_value`); the stop box prints the `repr` of
   `pipeline_overlay`; a `\\?\` path prefix in a printed path; "identical origin already run" on head-to-head arms;
   "0 candidates on 40 cells". Root: each is a served row worded once. **Re-test:** none of the five strings prints.
-- **A check-in says nothing on the terminal until the readout opens** (x14-term, 12-02):
-  `presentation/cli/commands/launch.py::_checkin` lost its progress lines with the stderr summary, so the
-  resolver's turn is silent. Root: a check-in has no readout of its own, though its turn bills the draft's cycle
-  ledger. **Re-test:** a launch's resolver turn leaves lines in the draft's readout.
 - **The readout words a run's blocks beside the fold** (x20-onefold, 12-03; its formula, served rounds, `Said` line
   and look-ahead (x21-printer) closed): `readout.py` keeps the block tally (`_block_racing`, `_block_decided`,
   `_blocks_of`, `_block_size`, `_headed`), `_handle_race_standing`, `on_sample_order`, `_standing_printed_for` and
