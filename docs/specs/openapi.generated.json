@@ -557,6 +557,7 @@
           "same_draw",
           "one_side",
           "running",
+          "unended",
           "apart",
           "needs_rows",
           "needs_bench",

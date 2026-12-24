@@ -3188,7 +3188,7 @@ export interface CampaignAnswer {
   /** Null where the root asked about stands in none. */
   campaign: string | null;
   /** Null beside no campaign, or roots that do not read: `said` says. */
-  state: 'single' | 'same_draw' | 'one_side' | 'running' | 'apart' | 'needs_rows' | 'needs_bench' | 'verdict' | null;
+  state: 'single' | 'same_draw' | 'one_side' | 'running' | 'unended' | 'apart' | 'needs_rows' | 'needs_bench' | 'verdict' | null;
   /** SERVED: the answer in words, a line each, its commands as a terminal types
    * them. */
   said: string;
@@ -5826,7 +5826,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "5eed043f88226b95";
+export const SERVED_CONTRACT = "b32bc9ad3cbc3e27";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

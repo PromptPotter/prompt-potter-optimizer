@@ -8,13 +8,19 @@ from typing import Any, Literal, NamedTuple
 from pydantic import Field, JsonValue
 
 from promptpotter.application.bench.line import bench_line, line_launches, line_passes, live_cycle_run, read_bench
-from promptpotter.application.command_reading import CampaignRoots, RefusedRoot, campaign_read
+from promptpotter.application.command_reading import CampaignRoots, RefusedRoot, StandingRoot, campaign_read
 from promptpotter.application.commands.launching import start_preview
 from promptpotter.application.datasets.authored import ConfigLayers
 from promptpotter.application.datasets.startability import offered_dataset
+from promptpotter.application.head_to_head_price import capped_cost, costs_text
 from promptpotter.application.hierarchy_listing import campaign_status
 from promptpotter.application.initialization.roots import stands_in
-from promptpotter.application.jobs.launcher.admission import next_launch_budget
+from promptpotter.application.jobs.launcher.admission import (
+    NO_REQUEST,
+    admitted,
+    cycle_launch_refusal,
+    next_launch_budget,
+)
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.path_patch import path_sets, root_spec, spelled
 from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
@@ -51,6 +57,7 @@ from promptpotter.domain.command_payloads import (
     RootStart,
     SplitLayer,
     StartCheckinPayload,
+    StartRunPayload,
     sent,
 )
 from promptpotter.domain.cycle_index import RunStatus
@@ -59,7 +66,7 @@ from promptpotter.domain.cycle_state import ARM_ACTS, LINE_SPEND, ORIGIN_PAIRING
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.layer_fold import UNBOUNDED
 from promptpotter.domain.paired_reading import LIFT_SIDE_INFO, Measurand, MeasuredLift, PairedReading, ReadPair
-from promptpotter.domain.phases import RUN_PHASE_INFO
+from promptpotter.domain.phases import RUN_PHASE_INFO, run_phase_label
 from promptpotter.domain.pipeline_params import CellIdentity
 from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.records.partition import PartitionRecord
@@ -398,7 +405,7 @@ class ArmContrast(StrictModel):
 
 
 type AnswerState = Literal[
-    "single", "same_draw", "one_side", "running", "apart", "needs_rows", "needs_bench", "verdict"
+    "single", "same_draw", "one_side", "running", "unended", "apart", "needs_rows", "needs_bench", "verdict"
 ]
 
 
@@ -848,7 +855,7 @@ def _notes(
     return notes
 
 
-type _Press = MintCampaignPayload | StartCheckinPayload | HeldOutPayload
+type _Press = MintCampaignPayload | StartCheckinPayload | StartRunPayload | HeldOutPayload
 
 
 class _Ask(NamedTuple):
@@ -895,6 +902,12 @@ def _typed(press: _Press) -> str:
     """*press* as a terminal types it, parsing back to it; what no flag spells is named as the FILE that holds it."""
     if isinstance(press, HeldOutPayload):
         return held_out_command(press.campaign_id)
+    assert press.kind.cli_verb is not None, "a start is typed"
+    if isinstance(press, StartRunPayload):
+        flags: dict[str, JsonValue] = {"campaign_id": press.hop.campaign_id, "cycle_id": press.hop.cycle_id}
+        flags |= {f"mode.{field}": value for field, value in sent(press.mode).items()}
+        laid = [word for field, value in flags.items() for word in (press.cli_spelling(field), spelled(value))]
+        return shlex.join([press.kind.cli_verb, *laid])
     into = [] if press.into is None else ["--into", press.into]
     roots = [word for root in press.roots for word in ("--root", root_spec(root))]
     budget, laid = sent(press.budget), list[str]()
@@ -913,7 +926,6 @@ def _typed(press: _Press) -> str:
         for field, value in (("step_rounds", press.step_rounds), ("task_text", press.task_text)):
             laid += [] if value is None else [press.cli_spelling(field), spelled(value)]
         laid += [] if press.campaign_config is None else ["--config", "FILE"]
-    assert press.kind.cli_verb is not None, "a start is typed"
     return shlex.join([press.kind.cli_verb, *subject, *into, *roots, *laid])
 
 
@@ -925,6 +937,12 @@ async def _priced(stores: Stores, press: _Press) -> tuple[str, bool]:
         joined = stores.campaigns.standing(campaign)
         named = press.campaign_id if joined is None else joined.name
         return f"Unpriced: no held-out pass of {named} has been priced", True
+    if isinstance(press, StartRunPayload):
+        at = stores.campaigns.campaign_cycle(press.hop)
+        if (refused := cycle_launch_refusal(stores, at, NO_REQUEST)) is not None:
+            return str(refused).rstrip("."), False
+        budget = next_launch_budget(cycle_config(stores, at).config, stores=stores, at=at)
+        return costs_text([capped_cost(at.campaign.declaration.purpose, budget)]).rstrip("."), True
     try:
         preview = await start_preview(stores, press)
     except PotterError as unread:
@@ -998,8 +1016,12 @@ def _standing_fold(stores: Stores, campaign: str, roots: CampaignRoots) -> tuple
             f"{campaign}: {len(measured)} draws of one search. Add a root that differs to compare.",
             *notes,
         ]
+    unended = [g for g in measured if roots.standing[_called(g)].unended]
+    resumes = [_resumed(stores, _called(g), roots.standing[_called(g)]) for g in unended]
     if any(roots.standing[_called(g)].in_flight for g in measured):
-        return "running", [_waits(roots)]
+        return "running", [_waits(roots), *resumes]
+    if any(not isinstance(g.row.bench, ReadBench) for g in unended):
+        return "unended", [*resumes, *notes]
     for a, b in pairs:
         if a.target_models and b.target_models and a.target_models != b.target_models:
             x, y = (", ".join(sorted(g.target_models)) for g in (a, b))
@@ -1009,6 +1031,9 @@ def _standing_fold(stores: Stores, campaign: str, roots: CampaignRoots) -> tuple
             ]
     for a, b in pairs:
         if (fact := _unrowed(a, b, _guard([a, b], record, origins))) is not None:
+            # Only a search that ended can lack held-out rows.
+            if unended:
+                return "unended", [*resumes, *notes]
             return "needs_rows", [*_rows_asks(stores, campaign, fact, measured, read, standing), *notes]
     if ungraded := [g for g in measured if not isinstance(g.row.bench, ReadBench)]:
         ask = _Ask(
@@ -1025,6 +1050,17 @@ def _standing_fold(stores: Stores, campaign: str, roots: CampaignRoots) -> tuple
 def _waits(roots: CampaignRoots) -> str:
     held = _listed([f"{name} is {RUN_PHASE_INFO[phase].label.lower()}" for name, phase in roots.in_flight.items()])
     return f"Not comparable yet: {held}. This reads again as each ends."
+
+
+def _resumed(stores: Stores, name: str, one: StandingRoot) -> _Ask:
+    """The root *name*, its search not ended, named with how it stands and its resume, sent as its cycle's read
+    serves it."""
+    offered = admitted(stores, stores.campaigns.campaign_cycle(one.live), one.state)
+    stop = None if one.state.stop is None else one.state.stop.stop_reason
+    return _Ask(
+        f"Not comparable yet: {name}'s search has not ended ({run_phase_label(one.state.run_phase, stop).lower()}).",
+        StartRunPayload.model_validate({"address": one.live.address, **offered.payload}),
+    )
 
 
 def _unrowed(a: _Entry, b: _Entry, guard: PairGuard) -> str | None:
