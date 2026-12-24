@@ -3,10 +3,10 @@
 | mark | built | partly | dropped | all |
 |---|---|---|---|---|
 | core | 41 | 4 | 0 | 45 |
-| often | 42 | 17 | 2 | 61 |
+| often | 43 | 17 | 2 | 62 |
 | rare | 17 | 2 | 2 | 21 |
 | question | 1 | 1 | 4 | 6 |
-| all | 101 | 24 | 8 | 133 |
+| all | 102 | 24 | 8 | 134 |
 
 "Presses" counts from the page of the run. **partly** says what is missing; **dropped** says why. The number is the entry's own.
 
@@ -104,7 +104,7 @@
 | 90 | Money, requests and tokens over time, by model or by key | often | built | You: "Where did the money go?" | 2 |
 | 91 | Runs at once and campaigns today against their limits, what waits and its place in line; take a waiting run back | often | built | You: "What is left to spend?" | 2 |
 | 92 | Use your own provider key | often | built | You: "Whose keys pay?" | 2 |
-| 93 | Start several optimizers from one set-up, price and time first | often | built | set-up, Optimizer fold, "Compare several optimizers" | 2 |
+| 93 | Start several optimizers, or one with other settings, from one set-up, price and time first | often | built | set-up, Optimizer fold, "Compare several optimizers" | 2 |
 | 94 | Hold a candidate or another run beside this one, in its own colour in every view, kept in the link | often | partly | "Hold to compare", kept in the link; no colour of its own | 2 |
 | 95 | The start, the leader and the held ones in one table; open one | often | built | Compare | 1 |
 | 96 | Who won, whether the comparison is fair, who did more for the money, and the next step as a button | often | built | Compare: verdict, fairness, the next step as a button | 1 |
@@ -140,8 +140,9 @@
 | 126 | How the page states who made it | question | partly | the raw record alone, folded | 3 |
 | 127 | Things announced and not there yet: thinking, web search, code, a search | question | dropped | nothing happened on a press | - |
 | 128 | Reach everything by keyboard | rare | partly | every control is a native one with a visible focus; walked by code, not with a screen reader | 0 |
-| 129 | The most urgent problem in one line, with Pause where it helps | core | built | line over the thread; Pause is always on the line below | 0 |
-| 130 | That the connection is lost and back, the last figures kept; why there is nothing to see; which record cannot be read | often | built | in its place; last figures kept | 0 |
-| 131 | That a link is old or its run gone; why sign-in failed; that an account is switched off | rare | built | in the thread's place | 0 |
-| 132 | Announcements of the host, put away one by one | rare | built | empty page and home; all of them under You: about | 0-2 |
-| 133 | See one run in a chat app, moving, to read only, choosing among six views | often | partly | `/boxes/`: the same boxes, five kinds (answer, run, money, examples, steps) | 0 |
+| 129 | Do all of it on a phone: one view at a time, swiped or opened by its word, the list as a screen of its own | often | built | one column; a box takes the whole screen; the list is the home page; no swiping, boxes are pressed or scrolled to | 0-1 |
+| 130 | The most urgent problem in one line, with Pause where it helps | core | built | line over the thread; Pause is always on the line below | 0 |
+| 131 | That the connection is lost and back, the last figures kept; why there is nothing to see; which record cannot be read | often | built | in its place; last figures kept | 0 |
+| 132 | That a link is old or its run gone; why sign-in failed; that an account is switched off | rare | built | in the thread's place | 0 |
+| 133 | Announcements of the host, put away one by one | rare | built | empty page and home; all of them under You: about | 0-2 |
+| 134 | See one run in a chat app, moving, to read only, choosing among six views | often | partly | `/boxes/`: the same boxes, five kinds (answer, run, money, examples, steps) | 0 |

@@ -16,7 +16,7 @@
 | app | 2,529 | other components, brand mark included | 1,847 |
 | | | app | 401 |
 
-**Coverage** (`coverage.md`): of 133 entries 101 built, 24 partly, 8 dropped. Core: 41 built, 4 partly, none dropped.
+**Coverage** (`coverage.md`): of 134 entries 102 built, 24 partly, 8 dropped. Core: 41 built, 4 partly, none dropped.
 **Dropped, and why.** 26 drafts for a waiting run: no page sets a run to wait. 27 `/stage/`: the run box at full screen shows the same. 30 what the bars show: one measure, the server's. 110 sets of views and tabs: ended by the idea. 37, 97, 115, 127 were questions: a second way into 36, a window that opened by itself, a round drawn twice, presses that did nothing.
 
 **Server changes: words, and one list of names.** Plainer sentences in `domain/phases.py`, `arm_reading.py`, `round_ending.py`, `paired_reading.py` (new `sentence` for a lift), `scoring.py`, `cell_rows.py`, `datasets/origin_readiness.py`, and the end-of-rounds detail in `runner/loop.py`. `application/host_surface.py`: a chat host now draws `answer, run, money, rows, nodes`. The labels an optimizer prompt prints were left alone, but potter's key in `behaviour_keys.json` moved: it covers whole modules, words included. I did not compare a run's traces with the base.
