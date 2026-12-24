@@ -91,6 +91,8 @@ class Launch:
     backend_revision: BackendRevision | None = None
     # The label's bank at init; a bound cycle's is the one it drew, never re-cut.
     bank: Bank = field(default_factory=lambda: Bank.of(()))
+    # What the panel's connector declares 0/1 at init; a bound cycle's is what its draw filed.
+    two_valued_observations: frozenset[str] = frozenset()
     # Ranked beside the bank's ground truths; empty where a connector owns the panel.
     answer_terms: tuple[str, ...] = ()
     dataset_name: str | None = None
@@ -103,9 +105,9 @@ class Launch:
     cell_identity: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def bound(self, at: CampaignCycle) -> Session:
-        """The bank and partition are what *at*'s chain drew, and the mint's own layers of the read
-        what its mint laid: an account leaving the tier moves no minted run. Its resolution is
-        *at*'s own, which `wiring.py::bind_resolution` binds, and its evaluator that one's."""
+        """The bank, its two-valued reading and the partition are what *at*'s chain drew, and the mint's own
+        layers of the read what its mint laid: an account leaving the tier moves no minted run. Its resolution
+        is *at*'s own, which `wiring.py::bind_resolution` binds, and its evaluator that one's."""
         hop = at.hop
         drawn = drawn_partition(self.store.campaigns, hop)
         bank = drawn_bank(self.store, drawn, held=self.bank)
@@ -115,6 +117,7 @@ class Launch:
             **launch
             | {
                 "bank": bank,
+                "two_valued_observations": drawn.two_valued_observations,
                 "pipeline_read": self.pipeline_read
                 if minted is None
                 else self.pipeline_read.model_copy(update={"laid": minted.read.laid}),
