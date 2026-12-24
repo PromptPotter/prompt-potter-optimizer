@@ -196,7 +196,7 @@ class Cell(StrictModel):
     ground_truth_text: str = Field(description="That label as a surface shows it (`scoring::ground_truth_text`).")
     predicted: str
     status: SampleStatus
-    ungraded: str | None = Field(default=None, description="Why no evaluator reads it: no held campaign bought it.")
+    ungraded: str | None = Field(default=None, description="Why no evaluator reads it, in words; null where one does.")
     fitness: float | None = None
     fitness_text: str | None = Field(default=None, description="`fitness` in its fitness part's unit; null beside it.")
     error: str | None = None
@@ -246,6 +246,10 @@ class CellsResponse(StrictModel):
     samples: list[DatasetItem]
     candidates: list[CellCandidate]
     cells: list[CellRow]
+    graded_at: str | None = Field(
+        description="The address of a cycle whose evaluator grades every cell here: what the answer read takes to "
+        "open one as its row reads. Null where no criterion grades a cell."
+    )
     total_measurements: int = Field(description="Graded cells across `samples`: the denominator of `mean_fitness`.")
     ungraded_measurements: int = Field(
         description="Filed cells across `samples` no criterion grades, so no row or level holds them: their campaign "
