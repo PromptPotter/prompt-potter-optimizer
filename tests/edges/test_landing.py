@@ -333,7 +333,7 @@ def test_a_wipe_keeps_the_accounts_charges_coupon_and_own_dataset_byte_for_byte(
     authored = DefinitionDocuments(
         "kept", source, {"connector": "termnorm"}, {}, "Sort the row.", TaskDecomposition(), {}
     )
-    own = write_own_definition(stores, authored)
+    own = write_own_definition(stores.dataset_roots, authored)
     # A data file of its connector's, which no row of the definition set names.
     write_text(own / "rows.csv", "query,truth\nq,t\n")
     survivors = [book.path, stores.grant.path, upload, *sorted(own.iterdir())]

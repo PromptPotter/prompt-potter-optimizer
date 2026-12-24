@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from itertools import count
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any, Literal
+from typing import Annotated, Any, Literal
 
 import yaml
 from pydantic import Field, StringConstraints, TypeAdapter, ValidationError
@@ -25,8 +25,8 @@ from promptpotter.infrastructure.store.io import (
     write_text,
     write_yaml,
 )
-from promptpotter.infrastructure.store.read_model import derived, file_sig, read_file
-from promptpotter.infrastructure.store.root import Root
+from promptpotter.infrastructure.store.read_model import derived, read_file
+from promptpotter.infrastructure.store.root import DatasetRoots, Root
 from promptpotter.shared.errors import (
     DatasetAccessError,
     FileKind,
@@ -35,9 +35,6 @@ from promptpotter.shared.errors import (
     SlugTakenError,
     validation_reason,
 )
-
-if TYPE_CHECKING:
-    from promptpotter.infrastructure.store.stores import Stores
 
 DEFINITION_FILE = "dataset.yaml"
 FAMILY_FILE = "family.yaml"
@@ -285,36 +282,34 @@ def read_dataset_origin(dataset: ResolvedDataset) -> dict[str, dict[str, str]]:
     return out
 
 
-def _holders(stores: Stores, name: str) -> list[ResolvedDataset]:
+def _holders(roots: DatasetRoots, name: str) -> list[ResolvedDataset]:
     """Each tier holding a definition *name*, in reading order: tenant, then install, then
     research; raises ``ValueError`` on a name no tier could hold."""
-    research = stores.root.research_datasets_root
-    tiers = [
-        tenant_dataset(name, stores.tenant_datasets.dataset_dir(name), stores.root.install_datasets_root),
-        install_dataset(stores.root.install_datasets_root, name),
-    ]
+    validate_dataset_name(name)
+    own, install, research = roots
+    tiers = [tenant_dataset(name, own / name, install), install_dataset(install, name)]
     if research is not None:
-        tiers.append(ResolvedDataset(name, research / name, "research", research, stores.root.install_datasets_root))
+        tiers.append(ResolvedDataset(name, research / name, "research", research, install))
     return [dataset for dataset in tiers if is_dataset_dir(dataset.directory)]
 
 
-def own_definition(stores: Stores, slug: str) -> ResolvedDataset | None:
+def own_definition(roots: DatasetRoots, slug: str) -> ResolvedDataset | None:
     """THE read of a name the account holds: its definition, where its own tier is the first
     holding *slug*; ``None`` for a name it does not hold, or no name at all."""
     try:
-        held = _holders(stores, slug)
+        held = _holders(roots, slug)
     except ValueError:
         return None
     return held[0] if held and held[0].tier == "yours" else None
 
 
-def claim_own_definition(stores: Stores, slug: str, *, new: bool) -> None:
+def claim_own_definition(roots: DatasetRoots, slug: str, *, new: bool) -> None:
     """THE claim on the name of an account's definition: refused where the install or research tier holds it, since the
     account's would shadow theirs. A re-write of a name the account holds is admitted; *new* is a draft naming a dataset
     the account does not hold yet, refused where it does. The suggestion is a name no tier holds."""
-    held = _holders(stores, slug)
+    held = _holders(roots, slug)
     if held and (new or held[0].tier != "yours"):
-        free = next(f"{slug}-{n}" for n in count(2) if not _holders(stores, f"{slug}-{n}"))
+        free = next(f"{slug}-{n}" for n in count(2) if not _holders(roots, f"{slug}-{n}"))
         raise SlugTakenError(slug, free)
 
 
@@ -337,11 +332,11 @@ class DefinitionDocuments:
         return {"source": self.source, "pipeline": self.pipeline, "campaign": self.campaign}
 
 
-def write_own_definition(stores: Stores, documents: DefinitionDocuments) -> Path:
+def write_own_definition(roots: DatasetRoots, documents: DefinitionDocuments) -> Path:
     """THE writer of an account's definition, claimed over every tier (`claim_own_definition`).
     WHOLE files: no family lies under the tenant tier, only the install's defaults."""
-    claim_own_definition(stores, documents.slug, new=False)
-    dst = stores.tenant_datasets.dataset_dir(documents.slug)
+    claim_own_definition(roots, documents.slug, new=False)
+    dst = roots.own / documents.slug
     staged = dst / _STAGED_DIR
     rmtree_robust(staged)
     write_text(staged / FRAMING_FILE, render_framing_file(documents.description, documents.framing))
@@ -370,31 +365,22 @@ def complete_definition_swap(swap: Path) -> None:
     rmtree_robust(swap)
 
 
-def dataset_not_found(stores: Stores, name: str) -> DatasetAccessError:
+def dataset_not_found(roots: DatasetRoots, name: str) -> DatasetAccessError:
     """The one 404 for a dataset *name* this caller may not start: an unoffered name reads
     exactly as an absent one, so the answer never says which."""
-    return DatasetAccessError(name, research_tier=stores.root.research_datasets_root is not None)
+    return DatasetAccessError(name, research_tier=roots.research is not None)
 
 
-def resolve_dataset(stores: Stores, name: str) -> ResolvedDataset:
+def resolve_dataset(roots: DatasetRoots, name: str) -> ResolvedDataset:
     """The first tier holding *name*, in reading order: an account's own shadows the install's,
     which shadows the research tier's."""
     try:
-        held = _holders(stores, name)
+        held = _holders(roots, name)
     except ValueError as exc:
-        raise dataset_not_found(stores, name) from exc
+        raise dataset_not_found(roots, name) from exc
     if held:
         return held[0]
-    raise dataset_not_found(stores, name)
-
-
-def definition_version(stores: Stores, name: str) -> tuple[object, ...]:
-    """Stats only: which tier *name* resolves to, and what its definition stands on there (`definition_places`)."""
-    try:
-        dataset = resolve_dataset(stores, name)
-    except DatasetAccessError:
-        return (name, None)
-    return (name, str(dataset.directory), *(file_sig(path) for path in definition_places(dataset)))
+    raise dataset_not_found(roots, name)
 
 
 # What resolving a name to its `authored.py::runnable_definition` raises: each reader that answers it unread.
@@ -422,24 +408,15 @@ class DatasetRef:
     card: DatasetCard | None
 
 
-def list_readable_datasets(stores: Stores) -> list[DatasetRef]:
+def list_readable_datasets(roots: DatasetRoots) -> list[DatasetRef]:
     """An account's own, then the install's named unlike them: each name once, as it resolves.
     The research tier is never listed."""
-    refs: list[DatasetRef] = []
-    own: set[str] = set()
-    for slug in stores.tenant_datasets.list_slugs():
-        own.add(slug)
-        refs.append(
-            _dataset_ref(
-                tenant_dataset(slug, stores.tenant_datasets.dataset_dir(slug), stores.root.install_datasets_root)
-            )
-        )
-
-    if stores.root.install_datasets_root.is_dir():
-        for name in definition_names(stores.root.install_datasets_root):
-            if name not in own:
-                refs.append(_dataset_ref(install_dataset(stores.root.install_datasets_root, name)))
-    return refs
+    own = definition_names(roots.own)
+    shipped = definition_names(roots.install) if roots.install.is_dir() else []
+    return [
+        *(_dataset_ref(tenant_dataset(slug, roots.own / slug, roots.install)) for slug in own),
+        *(_dataset_ref(install_dataset(roots.install, name)) for name in shipped if name not in own),
+    ]
 
 
 def _dataset_ref(dataset: ResolvedDataset) -> DatasetRef:

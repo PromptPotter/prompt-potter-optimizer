@@ -826,8 +826,8 @@ class OpenedSource:
             return
         stores, slug = self.session.store, draft.dataset_name
         if self.documents is not None:
-            write_own_definition(stores, self.documents)
-        if draft.answer_terms and own_definition(stores, slug) is not None:
+            write_own_definition(stores.dataset_roots, self.documents)
+        if draft.answer_terms and own_definition(stores.dataset_roots, slug) is not None:
             stores.tenant_datasets.write_answer_terms(slug, draft.answer_terms)
 
 

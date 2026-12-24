@@ -598,7 +598,7 @@ def definition_logs(stores: Stores, names: Iterable[str]) -> FoldedLogs:
     unheld: list[str] = []
     for name in sorted(names):
         try:
-            dataset = resolve_dataset(stores, name)
+            dataset = resolve_dataset(stores.dataset_roots, name)
         except DatasetAccessError:
             unheld.append(name)
         else:

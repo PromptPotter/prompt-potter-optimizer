@@ -22,7 +22,7 @@ from promptpotter.infrastructure.store.layout import (
     tenant_workspace,
 )
 from promptpotter.infrastructure.store.measurement_archive import MeasurementArchive
-from promptpotter.infrastructure.store.root import Root
+from promptpotter.infrastructure.store.root import DatasetRoots, Root
 from promptpotter.infrastructure.store.ruler_store import RulerStore
 from promptpotter.infrastructure.store.tenant_dataset_store import TenantDatasetStore
 from promptpotter.infrastructure.store.user_store import UserStore
@@ -74,6 +74,11 @@ class Stores:
     @property
     def account_drafts_dir(self) -> Path:
         return drafts_root_dir_for(self.account_dir)
+
+    @property
+    def dataset_roots(self) -> DatasetRoots:
+        own = self.tenant_datasets.committed_datasets_root()
+        return DatasetRoots(own, self.root.install_datasets_root, self.root.research_datasets_root)
 
     @property
     def holds_account(self) -> bool:
