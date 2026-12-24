@@ -1,0 +1,71 @@
+import { useViewedLineage } from "@/lib/state/lineage";
+import { searchpointText } from "@/lib/derivations";
+import { useRound } from "@/lib/hooks/useRound";
+import { openDoc, pickCandidate, useViewedListing } from "@/lib/state/workspace";
+import { Button, Copy, Said } from "@/components/ui";
+import type { Scene } from "@/components/picture/useScene";
+
+// What came out and how sure, in one sentence composed of served figures, and the prompt that did it. `still` draws no control.
+export function Headline({ scene, still = false }: { scene: Scene; still?: boolean }) {
+  const { lead, columns, cycle, dash, address } = scene;
+  const start = columns.find((c) => c.round === 0) ?? null;
+  const bench = cycle?.facts.bench ?? null;
+  const standing = cycle?.facts.standing ?? null;
+  const { readUnder } = useViewedLineage();
+  const round = useRound(lead ? address : null, lead?.round ?? null);
+  const cfg = lead ? round.cfg(lead.arm, lead.label) : null;
+  const listing = useViewedListing();
+  const task = cycle?.facts.task ?? listing?.label ?? "This run";
+  const own = standing?.vs_origin.state === "read" ? standing.vs_origin.headline : null;
+  const grade = bench?.state === "read" && bench.vs_origin.state === "read" ? bench.vs_origin.headline : null;
+  const read = grade ?? own;
+  const n = grade && bench?.vs_origin.state === "read" ? bench.vs_origin.coverage.shared : null;
+  const better = read?.side === "above";
+
+  return (
+    <header className="head">
+      <h1>
+        {read && lead ? (
+          <>
+            {better ? <em>{read.rate_b_text} right</em> : `${read.rate_b_text} right`}
+            {read.side === "above" ? ", up from " : read.side === "below" ? ", down from " : " against "}
+            {read.rate_a_text}
+          </>
+        ) : start?.level ? (
+          <>The start gets {start.level.point} right</>
+        ) : columns.length > 0 ? (
+          "Measuring where it starts"
+        ) : (
+          task
+        )}
+      </h1>
+      <p>
+        {grade ? (
+          <>
+            On {n} examples nothing had seen before. {better ? "The gain is real: " : "Not told apart yet: "}
+            {grade.estimate.text}.
+          </>
+        ) : read && lead ? (
+          <>
+            {better ? "Ahead beyond doubt so far, " : "Not told apart from the start yet, "}
+            {read.estimate.text}, on the examples of the race.
+          </>
+        ) : dash?.live ? (
+          `${columns.length} candidate${columns.length === 1 ? "" : "s"} so far. Each answer appears below as it lands.`
+        ) : (
+          "Nothing has beaten the start."
+        )}
+        {readUnder && <> <Said said={readUnder} /></>}
+      </p>
+      {!still && <div className="acts">
+        {cfg && lead && (
+          <>
+            <Copy data={searchpointText(cfg)} variant="primary">Copy the best prompt</Copy>
+            <Button onClick={() => pickCandidate({ round: lead.round, arm: lead.arm })}>Read it</Button>
+          </>
+        )}
+        {!lead && start && <Button onClick={() => openDoc("run")}>How it stands</Button>}
+      </div>}
+    </header>
+  );
+}

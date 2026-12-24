@@ -1,7 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { buildIsStale } from "@/lib/api";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
-import s from "./ErrorBoundary.module.css";
+import { Button } from "./Button";
 
 interface Props {
   children: ReactNode;
@@ -60,21 +60,19 @@ export class ErrorBoundary extends Component<Props, State> {
     if (!error) return this.props.children;
     const stale = fromStaleBuild(error);
     return (
-      <div role="alert" className={s.panel}>
-        <h1 className={s.heading}>
+      <div role="alert" className="crash">
+        <h1>
           {stale ? "This tab's build does not match the server" : "The dashboard hit a render error"}
         </h1>
-        <p className={s.body}>
+        <p>
           {!stale
             ? "A render error never writes to disk — your campaign is untouched. Reloading usually clears it; if it repeats, the console has the component stack."
             : reload === "already-tried"
               ? "Your campaign is untouched. Reloading was tried once and did not clear it: the webapp the server holds is older than the server, or its build is still running. Once it is rebuilt (`npm run build` in `webapp/`), reload."
               : "Your campaign is untouched — this tab was built against another version of the server. Reload once any build has finished."}
         </p>
-        <pre className={s.detail}>{error.message}</pre>
-        <button type="button" className={s.action} onClick={() => window.location.reload()}>
-          Reload
-        </button>
+        <pre className="raw">{error.message}</pre>
+        <Button variant="primary" onClick={() => window.location.reload()}>Reload</Button>
       </div>
     );
   }

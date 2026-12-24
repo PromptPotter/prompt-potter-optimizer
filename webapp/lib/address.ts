@@ -1,10 +1,9 @@
 // The hash: the viewed subject's hierarchy address as served (`domain/cycle_paths.py::Subject.address`),
-// the open views, then the view keys as `;name=value`. The server validates an address, never this file.
+// the open document, then the view keys as `;name=value`. The server validates an address, never this file.
 
-import { BENCH_COLUMN_INFO, ID_COMPONENT_RE, type BenchColumn, type CycleHop } from "@/lib/api/types";
-import { wordKeys } from "@/lib/api/words";
+import { ID_COMPONENT_RE, type CycleHop } from "@/lib/api/types";
 
-// An id of the browser's own parts of the hash: a draft's, a view's key, an arm's.
+// An id of the browser's own parts of the hash: a draft's, a document's key, an arm's.
 const validIdComponent = (s: string): boolean => ID_COMPONENT_RE.test(s);
 
 // A cycle's address ends on `<campaign>::<cycle>`, a campaign's on its id: what a hash opens before any
@@ -16,25 +15,29 @@ export function hopAddress({ campaign_id, cycle_id }: Pick<CycleHop, "campaign_i
   return `${above === undefined ? "" : `${above}~`}${campaign_id}::${cycle_id}`;
 }
 
-// A client-side closed set on purpose: no route names a view, and a host is offered some of them (`HOST_VIEWS`). `components/shell/families.tsx` labels each.
-export const FAMILY_IDS = [
-  "chat",
-  "leader",
-  "candidates",
-  "spend",
-  "heatmap",
-  "samples",
-  "optimizer",
+// What the one document says beside the picture, where the address below it (round, candidate) does not already
+// name it. `all` is the farthest place: every run as a strip.
+export const DOC_KINDS = [
+  "all",
+  "run",
+  "steps",
+  "rows",
+  "row",
+  "cell",
   "node",
+  "bill",
+  "limits",
+  "log",
   "files",
+  "compare",
+  "steer",
   "account",
-  "campaigns",
 ] as const;
-export type FamilyId = (typeof FAMILY_IDS)[number];
+export type DocKind = (typeof DOC_KINDS)[number];
 
-// One open view family; `key` picks what it shows (a cell's archive answer, a node, an account tab).
-export interface View {
-  family: FamilyId;
+// The open document; `key` picks its subject (a cell's archive answer, a row's position, a node, an account tab).
+export interface OpenDoc {
+  kind: DocKind;
   key: string | null;
 }
 
@@ -46,7 +49,7 @@ export interface SelectedNode {
   scope: NodeScope;
 }
 
-// The `node` view's key: `<scope>.<node id>`.
+// The `node` document's key: `<scope>.<node id>`.
 export function nodeKey({ scope, id }: SelectedNode): string {
   return `${scope}.${id}`;
 }
@@ -89,48 +92,19 @@ export type ViewedSubject =
   | null;
 
 // What rides beside the subject on the viewed leaf; a subject switch clears them.
-// The `;observe=` key, in the order its picker offers it. The Leader shows the leader: the pick
-// renders in the inspector alone (`ScoringInspector`).
-export const OBSERVE_STATES = ["best", "latest", "round"] as const;
-export type ObserveState = (typeof OBSERVE_STATES)[number];
-
 export interface ViewKeys {
   // null follows live; a pick reads its own round.
   round: number | null;
-  // `null` is no pick (the served set); `[]` is the picker open with nothing selected.
+  // The examples every candidate is compared on; `null` is the served set.
   samples: number[] | null;
-  // `null` follows `resolveObserveSubject`'s own rule.
-  observe: ObserveState | null;
   // Minted by `scoring-mask.ts::lensOf` alone; `null` reads under the run's own criterion.
   lens: string | null;
-  // The lineage tree freed from the bars into its own card (`;tree=freed`).
-  treeFreed: boolean;
-  // The bars shown, in served order; `null` is fitness and the elected metric.
-  metrics: BenchColumn[] | null;
-  // The overlap reading hidden where a round serves one (`;overlap=off`).
-  overlapHidden: boolean;
-  // The cost lane's grain: a round's bill across its band, or each candidate's own (`;cost=candidate`).
-  costPerCandidate: boolean;
-  // The cost lane docked under the candidates' bars, on their axis (`;spend=docked`).
-  costDocked: boolean;
 }
 
-export const NO_KEYS: ViewKeys = {
-  round: null,
-  samples: null,
-  observe: null,
-  lens: null,
-  treeFreed: false,
-  metrics: null,
-  overlapHidden: false,
-  costPerCandidate: false,
-  costDocked: false,
-};
+export const NO_KEYS: ViewKeys = { round: null, samples: null, lens: null };
 
-// The keys a move within the root campaign keeps: the lens and the arrangement.
-export function campaignKeys({ lens, treeFreed, metrics, overlapHidden, costPerCandidate, costDocked }: ViewKeys): ViewKeys {
-  return { ...NO_KEYS, lens, treeFreed, metrics, overlapHidden, costPerCandidate, costDocked };
-}
+// The keys a move within the root campaign keeps: the lens.
+export const campaignKeys = ({ lens }: ViewKeys): ViewKeys => ({ ...NO_KEYS, lens });
 
 function pickOf(subject: ViewedSubject): string | null {
   return subject !== null && "cycle" in subject && subject.pick ? formatPick(subject.pick) : null;
@@ -143,7 +117,7 @@ export function keysAfter(from: Address, here: string | null, to: ViewedSubject)
   if (here === null || to === null || "draftId" in to) return NO_KEYS;
   if (!("cycle" in to) || to.cycle !== here) return campaignKeys(from.keys);
   if (pickOf(to) === pickOf(from.subject)) return from.keys;
-  return { ...from.keys, observe: null, round: pickOf(to) || pickOf(from.subject) ? null : from.keys.round };
+  return { ...from.keys, round: pickOf(to) || pickOf(from.subject) ? null : from.keys.round };
 }
 
 // One subject read beside the viewed one: a hierarchy address under its own mask, never the viewed lens.
@@ -155,8 +129,7 @@ export interface Pin {
 
 export interface Address {
   subject: ViewedSubject;
-  // Never empty: the order is the order opened, the newest the ones a screen shows.
-  views: readonly View[];
+  open: OpenDoc | null;
   keys: ViewKeys;
   // In roster order; a move of the subject keeps them.
   pins: readonly Pin[];
@@ -204,22 +177,14 @@ export interface RefusedAddress {
 const MALFORMED: RefusedAddress = { refused: "malformed" };
 // The cycle segment of the grammar before the hierarchy's.
 const RETIRED_CYCLE_SEG = "c";
-// The view Leader absorbed: its old links refuse, never open Leader.
-const RETIRED_FAMILY = "compare";
 const DRAFT_SEG = "d";
 const NEW_SEG = "new";
 const KEY_SEP = "=";
 
-export const DEFAULT_VIEWS: readonly View[] = [{ family: "chat", key: null }];
-
-export function withViews(views: readonly View[]): readonly View[] {
-  return views.length > 0 ? views : DEFAULT_VIEWS;
-}
-
 // `workspace.tsx` writes this address as no hash at all.
 export const EMPTY_ADDRESS = "#/";
 
-export function formatAddress({ subject, views, keys, pins }: Address): string {
+export function formatAddress({ subject, open, keys, pins }: Address): string {
   const segs: string[] = [];
   const named: string[] = [];
   if (subject !== null && "draftId" in subject) {
@@ -230,46 +195,29 @@ export function formatAddress({ subject, views, keys, pins }: Address): string {
     segs.push(subject.pick ? pickedAddressOf(subject.cycle, subject.pick) : subject.cycle);
     if (subject.at != null) named.push(`at=${subject.at}`);
   }
-  // The default view is omitted, so the common address stays short.
-  const bare = views.length === 1 && views[0]!.family === "chat" && views[0]!.key === null;
-  if (!bare) for (const v of views) segs.push(v.key === null ? v.family : `${v.family}${KEY_SEP}${v.key}`);
+  if (open !== null) named.push(`open=${docText(open)}`);
   if (keys.round !== null) named.push(`round=${keys.round}`);
   if (keys.samples !== null) named.push(`samples=${keys.samples.join(",")}`);
-  if (keys.observe !== null) named.push(`observe=${keys.observe}`);
   // A formula may hold `;` or `/`.
   if (keys.lens !== null) named.push(`lens=${encodeURIComponent(keys.lens)}`);
-  if (keys.treeFreed) named.push("tree=freed");
-  if (keys.metrics !== null) named.push(`metrics=${keys.metrics.join(",")}`);
-  if (keys.overlapHidden) named.push("overlap=off");
-  if (keys.costPerCandidate) named.push("cost=candidate");
-  if (keys.costDocked) named.push("spend=docked");
   for (const pin of pins) named.push(`pin=${encodeURIComponent(pinText(pin))}`);
   return `#/${[segs.join("/"), ...named].join(";")}`;
 }
 
-function isFamily(s: string): s is FamilyId {
-  return (FAMILY_IDS as readonly string[]).includes(s);
-}
+export const docText = ({ kind, key }: OpenDoc): string => (key === null ? kind : `${kind}.${key}`);
 
-function parseView(seg: string): View | null {
-  const [family, key, extra] = seg.split(KEY_SEP);
-  if (family === undefined || !isFamily(family) || extra !== undefined) return null;
-  if (key === undefined) return { family, key: null };
-  if (family === "node" && !nodeOfKey(key)) return null;
-  return validIdComponent(key) ? { family, key } : null;
+function parseDoc(text: string): OpenDoc | null {
+  const dot = text.indexOf(".");
+  const kind = dot < 0 ? text : text.slice(0, dot);
+  const key = dot < 0 ? null : text.slice(dot + 1);
+  if (!(DOC_KINDS as readonly string[]).includes(kind)) return null;
+  if (key !== null && (!validIdComponent(key) || (kind === "node" && !nodeOfKey(key)))) return null;
+  return { kind: kind as DocKind, key };
 }
 
 const COUNT_RE = /^\d+$/;
 const SAMPLES_RE = /^(\d+(,\d+)*)?$/;
 const samplesOf = (value: string): number[] => sampleSet(value ? value.split(",").map(Number) : []);
-
-// The served metrics named, in served order; null where one is no metric.
-function metricsOf(value: string): BenchColumn[] | null {
-  const named = value.split(",");
-  const served = wordKeys(BENCH_COLUMN_INFO);
-  if (!named.every((m) => (served as string[]).includes(m))) return null;
-  return served.filter((m) => named.includes(m));
-}
 
 function decoded(value: string): string | null {
   try {
@@ -292,7 +240,7 @@ function takeSubject(segs: string[]): ViewedSubject | undefined {
     segs.splice(0, 2);
     return draftId !== undefined && validIdComponent(draftId) ? { draftId } : undefined;
   }
-  if (head === undefined || head === RETIRED_FAMILY || isFamily(head.split(KEY_SEP)[0] ?? "")) return null;
+  if (head === undefined) return null;
   segs.shift();
   if (!namesCycle(head)) return { campaign: head };
   if (!/^r\d+$/.test(segs[0] ?? "")) return { cycle: head, pick: null, at: null };
@@ -307,18 +255,13 @@ export function parseAddress(hash: string): Address | RefusedAddress {
   if (segs[0] === RETIRED_CYCLE_SEG) return { refused: "retired" };
   const subject = takeSubject(segs);
   if (subject === undefined) return MALFORMED;
-  const views: View[] = [];
-  for (const seg of segs) {
-    if (seg === RETIRED_FAMILY) return { refused: "retired" };
-    const view = parseView(seg);
-    // Trailing junk is not ignorable, and one family never shows twice.
-    if (!view || views.some((v) => v.family === view.family)) return MALFORMED;
-    views.push(view);
-  }
+  // Trailing junk is not ignorable.
+  if (segs.length > 0) return MALFORMED;
 
   const keys: ViewKeys = { ...NO_KEYS };
   const pins: Pin[] = [];
   let at: number | null = null;
+  let open: OpenDoc | null = null;
   const seen = new Set<string>();
   for (const seg of named) {
     const eq = seg.indexOf(KEY_SEP);
@@ -332,27 +275,21 @@ export function parseAddress(hash: string): Address | RefusedAddress {
       const pin = text === null ? null : parsePin(text);
       if (pin === null) return MALFORMED;
       if (!pins.some((p) => samePin(p, pin))) pins.push(pin);
+    } else if (name === "open") {
+      open = parseDoc(value);
+      if (open === null) return MALFORMED;
     } else if (name === "at" && COUNT_RE.test(value) && subject !== null && "cycle" in subject) at = Number(value);
     else if (name === "round" && COUNT_RE.test(value)) keys.round = Number(value);
-    else if (name === "observe" && (OBSERVE_STATES as readonly string[]).includes(value)) keys.observe = value as ObserveState;
     else if (name === "samples" && SAMPLES_RE.test(value)) keys.samples = samplesOf(value);
     else if (name === "lens" && value) {
       const lens = decoded(value);
       if (lens === null) return MALFORMED;
       keys.lens = lens;
-    } else if (name === "tree" && value === "freed") keys.treeFreed = true;
-    else if (name === "overlap" && value === "off") keys.overlapHidden = true;
-    else if (name === "cost" && value === "candidate") keys.costPerCandidate = true;
-    else if (name === "spend" && value === "docked") keys.costDocked = true;
-    else if (name === "metrics") {
-      const metrics = metricsOf(value);
-      if (metrics === null) return MALFORMED;
-      keys.metrics = metrics;
     } else return MALFORMED;
   }
   return {
     subject: subject !== null && "cycle" in subject ? { ...subject, at } : subject,
-    views: withViews(views),
+    open,
     keys,
     pins,
   };

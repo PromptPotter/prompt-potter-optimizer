@@ -1,22 +1,28 @@
-/* Layered beneath the `ui` primitives: an unlayered `*` reset out-ranks every layered rule and strips their padding. The focus ring is important here,
-   as a touch target's box is, so no surface's own `outline` or `all:unset` strips it: it is every control's one focus look, restated nowhere. */
+/* Layered beneath every surface: an unlayered `*` reset would strip their padding. The focus ring and a touch target's box are
+   important here, so no surface's own rule undercuts them. */
 @layer ui.reset {
 *{box-sizing:border-box;margin:0;padding:0}
 *:focus{outline:none}
 *:focus-visible{outline:2px solid var(--color-accent) !important;outline-offset:2px;border-radius:2px}
-/* An SVG mark paints `outline` unreliably (iOS): its surface draws its focus on the mark instead. */
-svg :focus-visible{outline:none !important}
-/* The ONE field look: a surface sizes a field, never re-skins it. */
-input:not([type=checkbox],[type=radio],[type=file],[type=range]),select,textarea{font:inherit;padding:1px var(--space-4);border:1px solid var(--color-border);border-radius:var(--border-radius-md);background:Field;color:FieldText}
-/* Its refused state, said by the field's own `aria-invalid`. */
+button{font:inherit;color:inherit;background:none;border:0;text-align:inherit;cursor:pointer}
+button:disabled{cursor:default}
+ul,ol{list-style:none}
+a{color:var(--color-accent)}
+h1,h2,h3{font-weight:600;text-wrap:balance}
+/* The ONE field look. */
+input:not([type=checkbox],[type=radio],[type=file],[type=range]),select,textarea{font:inherit;width:100%;min-height:40px;padding:var(--space-8) var(--space-12);border:1px solid var(--color-line);border-radius:var(--border-radius-sm);background:var(--color-raised);color:var(--color-ink)}
+textarea{resize:vertical;line-height:1.5;field-sizing:content;max-height:50dvh}
 :is(input,select,textarea)[aria-invalid=true]{border-color:var(--color-danger)}
-/* A field framed with its own controls (the composer's Tools, a snippet's tag): the frame wears the skin, the field inside none. */
-.chat-field{background:Field;border:1px solid var(--color-border);border-radius:var(--border-radius-md)}
-.chat-field:focus-within{border-color:var(--color-accent)}
-:is(.chat-field,.prompt-snippet) :is(input,textarea){border:0;background:transparent}
-.chat-field :is(input,textarea):focus-visible{outline:none !important}
-fieldset{padding:var(--space-4) var(--space-8);border:1px solid var(--color-border);border-radius:var(--border-radius-md)}
+input::placeholder,textarea::placeholder{color:var(--color-ink-quiet)}
+input:is([type=checkbox],[type=radio]){accent-color:var(--color-accent);width:20px;height:20px;flex:none}
 }
-
-body{font-family:var(--font-sans);background:var(--color-background-tertiary);color:var(--color-text-primary);font-size:var(--text-base)}
-
+@layer ui.reset{
+  @media (pointer:coarse){
+    button,summary,.row-in{min-block-size:var(--touch-target-min)!important;min-inline-size:var(--touch-target-min)!important}
+  }
+}
+@media (pointer:coarse){
+  input:not([type=checkbox],[type=radio]),select,textarea{font-size:max(var(--input-text-floor),1em)!important}
+}
+html,body,#root{height:100%}
+body{font-family:var(--font-sans);font-size:var(--text-m);line-height:1.45;background:var(--color-ground);color:var(--color-ink);-webkit-text-size-adjust:100%;overscroll-behavior:none}

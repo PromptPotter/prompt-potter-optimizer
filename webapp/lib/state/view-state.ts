@@ -1,6 +1,5 @@
-import { useCallback, useMemo } from "react";
+import { useCallback } from "react";
 import type {
-  CellStatus,
   HardSampleOrder,
   HardSamplesScope,
   HierarchyCampaign,
@@ -14,31 +13,19 @@ import { createModuleStore } from "./module-store";
 // about: a campaign's own fields sit under its campaign address. Ids, flags and UI keys only —
 // never a measurement, a mask or a lens.
 export interface SubjectView {
-  // Rows flipped from their list's default, under the subject the list reads: a sidebar row
-  // starts closed, under its campaign; a Files folder starts open, under its cycle.
-  flipped: readonly string[];
   // The cycle and pick last chosen on the campaign (`address.ts::formatPick`'s spelling).
   viewedCycle: string | null;
   viewedPick: string | null;
   // The top-level cycle it ran under (`HierarchyCycle.owner`): the listing says whether it still stands.
   viewedRoot: string | null;
-  // Lane keys (cycle addresses), the same space `lineage-tree.ts::layout` matches.
-  expandedLanes: readonly string[];
-  // The viewed lane last opened for its visit: a manual collapse is not undone.
-  expandedForLane: string | null;
-  // The candidates card's criterion panel, on its campaign.
-  maskOpen: boolean;
   // How far back the cycle's steps were paged, on the cursor the head had when first paged.
   paging: { anchor: string | null; pages: number };
   // The cycle's cell roster controls; `rankedBy` null reads the served order.
   cells: { scope: HardSamplesScope; rankedBy: HardSampleOrder | null };
-  // How the Samples pane arranges the cycle's cells, and which it draws: flat, grouped, or the
-  // sample × candidate matrix; a null status draws every one.
-  samples: { by: "none" | "sample" | "candidate" | "matrix"; status: CellStatus | null; hideUnmeasured: boolean };
+  // How the picture gathers the cycle's rows: as served, by what the picked candidate moved, or by the answer wanted.
+  rowOrder: "served" | "moved" | "wanted";
   // The cycle's look-ahead as pressed before Max speed went on: switching it off returns there.
   beforeMaxSpeed: { cells: LookaheadDepth["cells"]; abreast: LookaheadAbreastStep["abreast"] } | null;
-  // The file the Files pane shows, under the viewed cycle it lists.
-  filePick: { scope: string; path: string } | null;
   // The candidate an open Steer & fork draft has edited, under its root campaign, naming its panel's cycle
   // (`lineage.tsx::useWithdrawn`).
   steerEdited: { cycle: string; candidate: string } | null;
@@ -46,16 +33,7 @@ export interface SubjectView {
 
 // What this device shows whatever the subject: its display preferences.
 export interface DeviceView {
-  sidebarCollapsed: boolean;
-  sidebarWidth: number;
-  // Off, so the `/hierarchy/{address}` read behind the sidebar's candidate rows never fires.
-  treeShowCandidates: boolean;
-  // On, every arm a round raced keeps its bar; off, a held round reads as its leading arm
-  // (`candidateBars`), for a run of hundreds of rounds.
-  everyCandidate: boolean;
-  // The candidates card's replayed-answer bars.
-  showCache: boolean;
-  // The sidebar's filter: a reload lists every active campaign again.
+  // The run list's filter: a reload lists every active campaign again.
   listedFilter: { lifecycle: HierarchyCampaign["facts"]["lifecycle"]; dataset: string | null };
 }
 
@@ -66,36 +44,22 @@ export type DeviceField = keyof DeviceView;
 // none and never reaches storage.
 type Fields<V> = { readonly [K in keyof V]: { initial: V[K]; stored: ((x: unknown) => boolean) | null } };
 
-const strings = (x: unknown) => Array.isArray(x) && x.every((s) => typeof s === "string");
 const key = (x: unknown) => x === null || typeof x === "string";
-const flag = (x: unknown) => typeof x === "boolean";
-const count = (x: unknown) => typeof x === "number" && Number.isFinite(x);
 
 const FIELDS: Fields<SubjectView> = {
-  flipped: { initial: [], stored: strings },
   viewedCycle: { initial: null, stored: key },
   viewedPick: { initial: null, stored: key },
   viewedRoot: { initial: null, stored: key },
-  expandedLanes: { initial: [], stored: strings },
-  expandedForLane: { initial: null, stored: key },
-  maskOpen: { initial: false, stored: flag },
   paging: { initial: { anchor: null, pages: 0 }, stored: null },
   cells: { initial: { scope: "cycle", rankedBy: null }, stored: null },
-  samples: { initial: { by: "sample", status: null, hideUnmeasured: false }, stored: null },
+  rowOrder: { initial: "served", stored: null },
   beforeMaxSpeed: { initial: null, stored: null },
-  filePick: { initial: null, stored: null },
   steerEdited: { initial: null, stored: null },
 };
 
-export const SIDEBAR_WIDTH = { initial: 200, min: 160, max: 480 } as const;
 export const UNFILTERED: DeviceView["listedFilter"] = { lifecycle: "active", dataset: null };
 
 const DEVICE_FIELDS: Fields<DeviceView> = {
-  sidebarCollapsed: { initial: false, stored: flag },
-  sidebarWidth: { initial: SIDEBAR_WIDTH.initial, stored: count },
-  treeShowCandidates: { initial: false, stored: flag },
-  everyCandidate: { initial: true, stored: flag },
-  showCache: { initial: false, stored: null },
   listedFilter: { initial: UNFILTERED, stored: null },
 };
 
@@ -210,36 +174,6 @@ export function useViewState<K extends ViewField>(address: string | null, field:
     [address, field],
   );
   return store.useStore(select);
-}
-
-// The one writer of a flip; a null subject keeps nothing.
-export function flipRow(subject: string | null, key: string): void {
-  const now = viewStateOf(subject).flipped;
-  setViewState(subject, { flipped: now.includes(key) ? now.filter((k) => k !== key) : [...now, key] });
-}
-
-// A list's flipped rows and its flip; a null subject keeps nothing, so its `flip` is null.
-export function useFlipped(subject: string | null): {
-  flipped: readonly string[];
-  flip: ((key: string) => void) | null;
-} {
-  const flipped = useViewState(subject, "flipped");
-  const flip = useCallback((key: string) => flipRow(subject, key), [subject]);
-  return { flipped, flip: subject === null ? null : flip };
-}
-
-// The flipped rows of a list whose rows sit under several subjects: a sidebar row under its campaign.
-export function useFlippedUnder(rows: readonly { key: string; subject: string | null }[]): ReadonlySet<string> {
-  const select = useCallback(
-    (s: { subjects: Store }) =>
-      rows
-        .filter((r) => r.subject !== null && s.subjects[r.subject]?.flipped?.includes(r.key) === true)
-        .map((r) => r.key)
-        .join("\n"),
-    [rows],
-  );
-  const joined = store.useStore(select);
-  return useMemo(() => new Set(joined === "" ? [] : joined.split("\n")), [joined]);
 }
 
 const loadedDevice = (): Partial<DeviceView> => storedOf(DEVICE_FIELDS, readStored(STORAGE_KEYS.device));

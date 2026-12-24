@@ -1,19 +1,21 @@
 import type { ButtonHTMLAttributes } from "react";
 import { cx } from "@/lib/cx";
-import s from "./Button.module.css";
-
-type ButtonVariant = "default" | "primary" | "danger" | "ghost";
 
 interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: ButtonVariant;
+  // One primary a place; `plain` is text that acts; `icon` a bare mark, named by its `aria-label`.
+  variant?: "default" | "primary" | "danger" | "plain" | "icon";
 }
 
 export function Button({ variant = "default", className, type = "button", ...rest }: Props) {
+  return <button type={type} className={cx("btn", variant !== "default" && `is-${variant}`, className)} {...rest} />;
+}
+
+// A command and why it cannot be pressed: the reason stands beside it, never behind a pointer.
+export function Act({ why, note, ...rest }: Props & { why?: string | null | undefined; note?: string | null | undefined }) {
   return (
-    <button
-      type={type}
-      className={cx(s.btn, variant !== "default" && s[variant], className)}
-      {...rest}
-    />
+    <span className="act">
+      <Button {...rest} disabled={rest.disabled || !!why} />
+      {(why ?? note) && <small>{why ?? note}</small>}
+    </span>
   );
 }

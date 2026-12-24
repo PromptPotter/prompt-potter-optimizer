@@ -1,0 +1,40 @@
+/* The places before and around a run: beginning, signing in, agreeing, and the boxes a chat draws. */
+
+.start{max-width:680px;margin:0 auto;display:grid;gap:var(--space-24);padding-top:var(--space-16)}
+.start>*{min-width:0}
+.start h1{font-size:var(--text-xxl);line-height:1.08;letter-spacing:-.025em}
+.start h1+p{margin-top:var(--space-12);font-size:var(--text-l);max-width:46ch}
+.drop{display:grid;place-items:center;gap:var(--space-8);text-align:center;border:2px dashed var(--color-accent);border-radius:var(--border-radius-lg);padding:var(--space-40) var(--space-16);cursor:pointer;background:var(--color-raised);width:100%}
+.drop b{font-size:var(--text-xl)}
+.drop:focus-within{outline:2px solid var(--color-accent);outline-offset:2px}
+.told{border-left:3px solid var(--color-line);padding-left:var(--space-16);display:grid;gap:var(--space-8)}
+.told .is-mine{color:var(--color-ink);font-weight:550}
+
+.sign{min-height:100dvh;display:grid;align-content:center;gap:var(--space-24);max-width:420px;margin:0 auto;padding:var(--space-24) var(--space-16) calc(var(--space-24) + var(--safe-bottom))}
+.sign h1{font-size:var(--text-xxl);letter-spacing:-.025em;line-height:1.08}
+.sign .btn{width:100%;min-height:48px}
+.sign-foot{display:flex;flex-wrap:wrap;gap:var(--space-8) var(--space-16);font-size:var(--text-s)}
+.gate{position:fixed;inset:0;z-index:30;background:var(--color-ground);overflow-y:auto}
+.crash{max-width:560px;margin:15dvh auto;padding:var(--space-16);display:grid;gap:var(--space-16)}
+.crash h1{font-size:var(--text-xl)}
+.legal{max-height:46dvh;overflow-y:auto;background:var(--color-well);padding:var(--space-16)}
+
+.boxes{padding:var(--space-8) var(--space-16) var(--space-16);display:grid;gap:var(--space-8)}
+.boxes>*{min-width:0}
+.boxes .stage{position:static}
+.boxes .pic{height:380px}
+.boxes .head{padding:0}
+.boxes.is-framed{height:100dvh;overflow-y:auto}
+.across{height:100dvh;padding:var(--space-24);display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:var(--space-16)}
+.across .head{max-width:none;padding:0}
+.across .head h1{font-size:clamp(2rem,6vw,6rem)}
+.across .head p{font-size:var(--text-xl)}
+.across .stage{position:static;display:grid;min-height:0}
+.across .pic{height:auto}
+
+.bars{display:flex;align-items:flex-end;gap:1px;height:90px;border-bottom:1px solid var(--color-line);cursor:crosshair;touch-action:pan-y}
+.bars span{flex:1;height:100%;display:flex;flex-direction:column-reverse;min-width:0}
+.bars .is-on{background:var(--color-well)}
+.bars i{display:block}
+.start h2{font-size:var(--text-l)}
+.start section{display:grid;gap:var(--space-8)}

@@ -1,0 +1,81 @@
+/* What is said about one place: a sentence, the change or the text, the numbers, what one can do. */
+
+.doc{display:grid;gap:var(--space-24);padding-top:var(--space-16);animation:rise .25s var(--ease)}
+.doc>*{min-width:0}
+.doc-lead h2{font-size:var(--text-xl);line-height:1.2;letter-spacing:-.01em}
+.doc-lead p{margin-top:var(--space-4);max-width:62ch}
+.doc-lead .acts{margin-top:var(--space-12)}
+.doc h3{font-size:var(--text-m);margin-bottom:var(--space-8)}
+.doc section>p+*,.doc section>*+p{margin-top:var(--space-8)}
+.doc p{max-width:66ch}
+.doc-nav{display:flex;justify-content:space-between;align-items:center;gap:var(--space-8)}
+.big{font-size:var(--text-xxl);font-weight:650;letter-spacing:-.02em;line-height:1;font-variant-numeric:tabular-nums}
+
+/* A measured difference and its band on one line, zero marked. */
+.span{display:block;width:100%;height:34px;overflow:visible}
+.span .axis{stroke:var(--color-line)} .span .zero{stroke:var(--color-ink)}
+.span .reach{stroke:var(--color-ink-quiet);stroke-width:3} .span .point{fill:var(--color-ink)}
+.span.is-above .reach,.span.is-above .point{stroke:var(--color-gain);fill:var(--color-gain)}
+.span.is-below .reach,.span.is-below .point{stroke:var(--color-danger);fill:var(--color-danger)}
+.span text{font-size:10px;fill:var(--color-ink-quiet)}
+
+.prose{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font-size:var(--text-m);max-width:70ch}
+.prose ins{text-decoration:none;color:var(--color-accent);background:color-mix(in srgb,var(--color-accent) 12%,transparent);box-shadow:0 1px var(--color-accent)}
+.prose del{color:var(--color-ink-quiet);text-decoration-thickness:1px}
+.part+.part{margin-top:var(--space-16)}
+.part>h4{font-size:var(--text-s);font-weight:600;color:var(--color-ink-quiet);margin-bottom:var(--space-4)}
+.sheet{background:var(--color-raised);border-left:3px solid var(--color-accent);padding:var(--space-16)}
+.raw{font-family:var(--font-mono);font-size:var(--text-s);white-space:pre-wrap;overflow-wrap:anywhere;background:var(--color-well);padding:var(--space-12);max-height:60dvh;overflow:auto}
+.verdict{display:flex;align-items:baseline;gap:var(--space-8);flex-wrap:wrap}
+.is-right{color:var(--color-gain)} .is-wrong{color:var(--color-danger)}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--space-16)}
+.meter{height:6px;background:var(--color-well);margin-top:var(--space-4);grid-column:2/-1}
+.meter i{display:block;height:100%;background:var(--color-accent);transform-origin:left;transition:transform .4s var(--ease)}
+.bill{display:flex;height:14px;gap:1px;background:var(--color-well)}
+.bill i{display:block}
+.swatch{display:inline-block;width:10px;height:10px;margin-right:var(--space-8)}
+
+/* The pipeline as the path an example takes: in, each step, out. */
+.path{display:grid;gap:0}
+.path>li{display:grid;grid-template-columns:20px minmax(0,1fr);gap:0 var(--space-12)}
+.path>li::before{content:"";width:10px;height:10px;border-radius:50%;border:2px solid var(--color-ink-quiet);margin:15px 4px 0;background:var(--color-ground);grid-row:1;grid-column:1;z-index:1}
+.path>li::after{content:"";grid-column:1;grid-row:1;width:2px;margin:20px 8px -20px;background:var(--color-line)}
+.path>li:last-child::after{display:none}
+.path>li.is-now::before{border-color:var(--color-accent);background:var(--color-accent);animation:breathe 1.2s infinite}
+.path>li.is-on::before{border-color:var(--color-accent)}
+.path>li.is-end::before{border-radius:0}
+.path .row-in{width:100%;grid-template-columns:0 minmax(0,1fr) auto;gap:0 0}
+.path ol{padding-left:var(--space-16)}
+.pic-gap .path>li{font-size:var(--text-s)}
+
+.field{display:grid;gap:var(--space-4)}
+.field>span,.field>label{font-weight:600}
+.field>small{color:var(--color-ink-quiet);font-size:var(--text-s)}
+.field-row{display:flex;flex-wrap:wrap;gap:var(--space-8);align-items:end}
+.field-row>*{flex:1 1 130px;min-width:0}
+.field-row>.btn{flex:none}
+.ticks{display:flex;flex-wrap:wrap;gap:0 var(--space-16)}
+fieldset{border:0;display:grid;gap:var(--space-12);min-width:0}
+.form{display:grid;gap:var(--space-16)}
+.press-bar{position:sticky;bottom:0;background:var(--color-ground);border-top:1px solid var(--color-line);padding:var(--space-12) 0;display:grid;gap:var(--space-8);z-index:2}
+.press-bar .btn.is-primary{width:100%;min-height:48px;font-size:var(--text-l)}
+
+.runs{display:grid;gap:0;max-width:1100px}
+.run{border-bottom:1px solid var(--color-line);padding:var(--space-12) 0}
+.run-in{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--space-4) var(--space-12)}
+.run-in b{font-size:var(--text-l);font-weight:600;overflow-wrap:anywhere}
+.run-in small{color:var(--color-ink-quiet);font-size:var(--text-s);grid-column:1/-1}
+.run-in .strip{grid-column:1/-1}
+.run.is-on{box-shadow:inset 3px 0 var(--color-accent);padding-left:var(--space-12)}
+.run-foot{display:flex;justify-content:space-between;align-items:center;gap:var(--space-8)}
+.group-name{font-size:var(--text-s);font-weight:600;color:var(--color-ink-quiet);padding-top:var(--space-24)}
+/* A file's own markdown. */
+.md{display:grid;gap:var(--space-12);overflow-wrap:anywhere}
+.md>*{min-width:0}
+.md :is(h1,h2,h3){font-size:var(--text-l)}
+.md :is(pre,table){overflow-x:auto;display:block}
+.md :is(ul,ol){padding-left:var(--space-24);list-style:revert}
+
+.grid-scroll{overflow-x:auto}
+.table{border-collapse:collapse;font-size:var(--text-s);min-width:100%}
+.table :is(th,td){text-align:left;padding:var(--space-8);border-bottom:1px solid var(--color-line);vertical-align:top;max-width:32ch;overflow-wrap:anywhere}
