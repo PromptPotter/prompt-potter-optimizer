@@ -23,7 +23,13 @@ from promptpotter.infrastructure.llm.send_failure import NOT_THE_PROMPT, FailedS
 from promptpotter.infrastructure.llm.send_pacing import drawn_budget
 from promptpotter.infrastructure.llm.spend_book import Admission, Billed, CallLabel, ReportedSpend, admitted, answered
 from promptpotter.infrastructure.llm.wallet import account_stores, sending_key
-from promptpotter.shared.errors import CellHaltedError, CellUnscoreableError, SendRefusedError, cell_failure
+from promptpotter.shared.errors import (
+    CellHaltedError,
+    CellUnscoreableError,
+    ErrorCategory,
+    SendRefusedError,
+    cell_failure,
+)
 from promptpotter.shared.extras import Extra
 
 PROGRAM_NODE = "program"
@@ -320,6 +326,8 @@ async def _in_process_run(
     except Exception as exc:
         if sends.ended is not None and sends.ended is not exc:
             raise sends.ended from exc
+        if isinstance(exc, dspy.AdapterParseError):
+            raise cell_failure(f"{sends.what}: {exc}", ErrorCategory.REPLY_UNPARSED, spent=sends.step_tokens()) from exc
         raise
     finally:
         # The student's worker thread outlives a cancelled cell: nothing it calls from here is sent.

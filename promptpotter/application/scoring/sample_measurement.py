@@ -66,6 +66,7 @@ from promptpotter.shared.errors import (
     CellUnscoreableError,
     ErrorCategory,
     OperatorInputError,
+    PotterError,
     SendRefusedError,
 )
 
@@ -711,7 +712,8 @@ def _failed_row(sample: Sample, exc: Exception, chars: int | None) -> MeasuredCe
         return _error_result(sample, str(exc), chars, category=exc.category, unread_sends=exc.unread_sends)
     if not isinstance(exc, FailedSendError):
         # A send fails typed at its adapter's door; this is the cell's own, named by TYPE.
-        return _error_result(sample, f"{type(exc).__name__}: {exc}", chars, category=ErrorCategory.UNKNOWN)
+        named = exc.category if isinstance(exc, PotterError) else ErrorCategory.UNKNOWN
+        return _error_result(sample, f"{type(exc).__name__}: {exc}", chars, category=named)
     # Never a backend 429: `BackendClient.run_query` answers each with the run's backpressure.
     outcome = exc.outcome
     category = outcome.failure or ErrorCategory.UNKNOWN

@@ -562,8 +562,9 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.HALTED,
             StopCategory.LIMIT,
             False,
-            "The round is discarded, each hole named by its category and error: resuming re-measures "
-            "them. The panel gate off elects on the holed panel.",
+            "The round is discarded, each hole named by its category and error: resuming re-measures the holes alone. "
+            "One that comes back fails the same way each time: mend what its error names, or turn the panel gate off, "
+            "which elects on the holed panel.",
             True,
             (NextAct(field="optimization.panel_gate", value="off"), NextAct(kind=CommandKind.START_RUN)),
         ),
@@ -861,9 +862,10 @@ ERROR_CATEGORY_INFO: dict[ErrorCategory, ErrorCategoryInfo] = {
     ErrorCategory.PRICE_LIST_UNREACHABLE: ErrorCategoryInfo(False, StopReason.PRICE_LIST_UNREACHABLE, None),
     ErrorCategory.NO_RATE: ErrorCategoryInfo(False, StopReason.NO_RATE, None),
     ErrorCategory.PIPELINE: ErrorCategoryInfo(True, None, None),
+    ErrorCategory.REPLY_UNPARSED: ErrorCategoryInfo(True, None, None),
     ErrorCategory.HALTED: ErrorCategoryInfo(True, None, None),
     ErrorCategory.UNSCOREABLE: ErrorCategoryInfo(False, None, None),
-    ErrorCategory.UNKNOWN: ErrorCategoryInfo(True, None, None),
+    ErrorCategory.UNKNOWN: ErrorCategoryInfo(False, None, None),
 }
 assert set(ERROR_CATEGORY_INFO) == set(ErrorCategory), "every ErrorCategory must take a side"
 #: The hole stops a re-measure may heal.

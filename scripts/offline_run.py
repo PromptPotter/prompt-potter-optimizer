@@ -190,6 +190,7 @@ from promptpotter.application.served_dashboard import ServedDashboard, current_c
 from promptpotter.config.paths import PACKAGE_ROOT, install_datasets_root
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.config.settings import Settings, settings
+from promptpotter.connectors import termnorm
 from promptpotter.domain.arm_reading import ScoreboardRow
 from promptpotter.domain.arms import candidate_label
 from promptpotter.domain.bank import Bank, Sample
@@ -415,6 +416,10 @@ L4_FORKED_ROUNDS = 3
 # An L4 outer whose panel's inner pool draws `SEAT_PACK`, an account pack the operator removes at round 1's open arms
 # gate: each seat's plan after the press refuses `optimizer_overlay`, an input the operator owes, which stops the outer.
 L4_SEAT_REFUSED = f"{L4}-seat-refused"
+# That outer, its panel as shipped, its seats' backend gone once round 1's arm answered one, until the next failed.
+L4_SEAT_UNREACHED = f"{L4}-seat-unreached"
+# The stops a run may end on where a seat measured nothing: the backend's own, else the panel gate's.
+SEAT_HOLED = frozenset({StopReason.BACKEND_UNREACHABLE, StopReason.PANEL_HOLE})
 SEAT_PACK = "quillfeather"
 SEAT_PACK_TEXT = {
     "works": {},
@@ -1879,15 +1884,16 @@ async def answer_gate(
     origin: CycleHop,
     *presses: list[SubmittedArm],
     before: Callable[[], Awaitable[bool]] | None = None,
+    heard: Callable[[str], None] = print,
 ) -> tuple[Any, Any]:
     """*origin*, paused after its origin, resumed to its end: at each arms gate from round 1's the operator files the
     next of *presses*, and keeps the first draft at each gate after; the resume's session and result. *before* acts
-    once the first gate opened, and says whether it left that gate open."""
+    once the first gate opened, and says whether it left that gate open. *heard* takes each line the readout says."""
     gates: asyncio.Queue[int] = asyncio.Queue()
     seen: set[int] = set()
 
     def gate_seen(line: str) -> None:
-        print(line)
+        heard(line)
         ledger = leg_ledger_path(workspace).read_bytes().splitlines()
         if at_gate(json.loads(ledger[-1])) and len(ledger) not in seen:
             seen.add(len(ledger))
@@ -2350,6 +2356,31 @@ async def run_l4_seat_refused(workspace: Path, member: str, *, rows: int) -> Non
         bench_trigger=config.bench_trigger,
         ends=StopReason.INPUT_REFUSED,
     )
+
+
+async def run_l4_seat_unreached(workspace: Path, member: str, *, rows: int) -> None:
+    """`L4_SEAT_UNREACHED`: *member*'s outer under `arm_gate: review`, paused after its origin; resumed, its seats'
+    backend has no address while round 1 holds one cell, so its arm's second seat finds none. Where that ends the run
+    on a hole (`SEAT_HOLED`) it is resumed once, the backend answering. Its `READ` names the first end and the ledger's
+    length there."""
+    dataset, config, harness, stores = l4_world(workspace, member, rows=rows, gated=True, origin_only=False)
+    origin = await paused_origin(dataset, config, stores)
+    held = termnorm.env_block.ENDPOINTS
+
+    def heard(line: str) -> None:
+        print(line)
+        cells = sum(r["record_type"] == "sample_scored" and r["round"] == 1 for r in leg_ledger(workspace))
+        termnorm.env_block.ENDPOINTS = {} if cells == 1 else held
+
+    session, result = await answer_gate(stores, workspace, origin, heard=heard)
+    file_read(workspace, end=result.end.reason, detail=result.end.detail, lines=len(leg_ledger(workspace)))
+    if result.end.reason in SEAT_HOLED:
+        session, result = await answer_gate(stores, workspace, origin)
+    await banked(stores, session, result, harness, workspace, name=workspace.name, bench_trigger=config.bench_trigger)
+
+
+# The legs breaking what an L4 seat reads live, by their flag.
+SEAT_LEGS = {"l4_seat_refused": run_l4_seat_refused, "l4_seat_unreached": run_l4_seat_unreached}
 
 
 def dropped_once(
@@ -4695,6 +4726,7 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
             "an L4 outer over inner rows named apart from their members",
         ),
         Leg("potter", L4_SEAT_REFUSED, (f"--l4-seat-refused={L4_PIN}",), "an L4 seat's input removed at the gate"),
+        Leg("potter", L4_SEAT_UNREACHED, (f"--l4-seat-unreached={L4_PIN}",), "an L4 seat's start finding no backend"),
         Leg("potter", ARMS_UNREAD, ("--arms-unread",), "roots replaying cells no rate prices, capped"),
         Leg("potter", JOINED_VERDICT, ("--joined-verdict",), "campaigns minted apart, joined by edits"),
         Leg("potter", JOINED_NEEDS_ROWS, ("--joined-needs-rows",), "joined campaigns holding no rows out"),
@@ -4874,7 +4906,7 @@ def leg_flags() -> list[tuple[str, dict[str, Any]]]:
         ("--interrupts", {"type": int, "default": 0}),
         ("--worker", {"action": "store_true"}),
         ("--l4-renamed-rows", {"action": "store_true"}),
-        ("--l4-seat-refused", {"choices": (L4_PIN,)}),
+        *((f"--{flag.replace('_', '-')}", {"choices": (L4_PIN,)}) for flag in SEAT_LEGS),
         ("--arms-unread", {"action": "store_true"}),
         *((f"--{flag.replace('_', '-')}", {"action": "store_true"}) for flag in MEMBERSHIP_LEGS),
         ("--dropped-replayed", {"action": "store_true"}),
@@ -4945,8 +4977,8 @@ def run_child_leg(args: argparse.Namespace) -> None:
             )
         elif args.l4_renamed_rows:
             asyncio.run(run_l4_renamed_rows(workspace, rows=args.rows))
-        elif args.l4_seat_refused:
-            asyncio.run(run_l4_seat_refused(workspace, args.l4_seat_refused, rows=args.rows))
+        elif seated := next((flag for flag in SEAT_LEGS if getattr(args, flag)), None):
+            asyncio.run(SEAT_LEGS[seated](workspace, getattr(args, seated), rows=args.rows))
         elif args.arms_unread:
             asyncio.run(run_roots(workspace, list(ARMS), rounds=1, rows=args.rows, unread=True))
         elif membership := next((run for flag, run in MEMBERSHIP_LEGS.items() if getattr(args, flag)), None):

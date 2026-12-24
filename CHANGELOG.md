@@ -94,6 +94,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A sample nobody could measure no longer counts as a 0 against the candidate.** When a backend could not be reached as an inner run started, or a sample failed on an error nothing names, the candidate was graded 0 on it and the round went on. Now the run stops, names the error, and a resume measures that sample alone. If the same error comes back on a resume, fix what it names, or turn the panel gate off to go on without that sample. Samples an earlier version graded 0 this way are measured again when a run next needs them. A DSPy reply your program cannot parse still counts against the prompt.
 - **A candidate CAPO's Potter-race variant (`capo-pobb`) stopped early no longer leads a round**: it was ranked on its few samples beside candidates that answered them all.
 - **A candidate stopped early no longer leads a round**: potter neither crowns it nor moves on to it, so a lift read on a few samples never beats a sibling's on the whole draw. A fork is refused where only such candidates remain, and says so.
 - **The optimizer's prompt now shows every field it may edit**, an empty one included.
