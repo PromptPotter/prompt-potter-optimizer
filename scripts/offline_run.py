@@ -394,6 +394,8 @@ BENCH_PAUSE_AT = 6
 # The crossed pair's origin errs on one row in this many, so the resume replays the parent's bar
 # at the grade its live election charged.
 CHARGED = 8
+# The crossed pair's parts folding more than one series of an arm's cells, the first over its errored ones too.
+ROUND_PARTS = {"answered": "1 - average(errored)", "output_share": "average(output_tokens) / average(tokens)"}
 ARRIVAL = {"pobb": {"read_order": "arrival", "dispatch": "rolling", "shape": "per_round"}}
 # L1's transcripts at the two values no manifest ships: the line's last two rounds read, each row shown whole.
 WHOLE_TRANSCRIPTS = {"l1_generate": {"transcript_rounds": 2, "transcript_chars": "unbounded"}}
@@ -983,6 +985,8 @@ class Knobs:
     (`ByCallIdentity.grading`)."""
     every_judge: bool = False
     """Lays each of `SHIPPED_GRADERS` as its own part, named by the grader (`EVERY_JUDGE`)."""
+    round_parts: bool = False
+    """Lays `ROUND_PARTS`, which no role part reads, so no decision does."""
     varied_grades: bool = False
     """Its graders answer each of `GRADER_REPLIES`, drawn by the call (`ByCallIdentity.grader_replies`)."""
     varied_answers: bool = False
@@ -1034,6 +1038,7 @@ class Knobs:
         parts = {name: text for part, grader in self.graders.items() for name, text in grader_parts(grader, part)}
         # One role part laid: every other part of the config's map, a composite among them, stands.
         parts |= {"fitness": "clamp(graded)"} if self.graded_fitness else {}
+        parts |= ROUND_PARTS if self.round_parts else {}
         laid = {
             "task_framing": None if self.framing else "off",
             "origin_replicates": self.origin_replicates,
@@ -4913,7 +4918,7 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
     # reread walk would never read.
     capped = (*warmly, "--press", f"--cell-usd={CELL_USD}", f"--cap-in-walk={pause_after + 1}")
     paused_at = f"--pause-after={pause_after}"
-    paused = (l1_host, "--charged", paused_at)
+    crossed = (l1_host, "--charged", "--round-parts")
     return [
         *table,
         # Only potter's L2 proposes a fork; its sixth round is the first whose fork is declined.
@@ -4935,8 +4940,8 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
             (f"--l4={L4_PIN}", "--replayed-outer"),
             "a second L4 campaign replaying the first's outer cells",
         ),
-        Leg("potter", CROSSED, (l1_host, "--charged"), "crossover on"),
-        Leg("potter", f"{CROSSED}-{RESUMED}", paused, "crossover resumed"),
+        Leg("potter", CROSSED, crossed, "crossover on"),
+        Leg("potter", f"{CROSSED}-{RESUMED}", (*crossed, paused_at), "crossover resumed"),
         # On a warm ruler, whose block race catches an early arm up past its own walk.
         Leg("potter", f"{CROSSED}-l2", (l2_host, *warmly), "crossover hosted by L2"),
         Leg(

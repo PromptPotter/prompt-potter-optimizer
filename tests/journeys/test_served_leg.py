@@ -27,6 +27,7 @@ from journeys.served_leg import (
     a_replay_of_a_dropped_send_reads_unread,
     a_replayed_outer_cell_is_metered,
     a_resume_is_the_lines_past_its_cursor,
+    a_round_part_folds_its_arms_cells,
     a_seat_refusal_the_operator_owes_stops_the_outer,
     a_seat_with_no_backend_is_a_hole,
     a_send_never_bills_past_its_hold,
@@ -108,6 +109,7 @@ def test_an_arms_bill_is_its_own_sends_and_with_the_remainder_sums_to_its_rounds
 
 def test_an_arms_served_counts_are_the_rows_its_round_filed(otherwise_than_filed: dict[str, list[str]]) -> None:
     _held(otherwise_than_filed, cells_as_filed)
+    _held(otherwise_than_filed, a_round_part_folds_its_arms_cells)
 
 
 def test_a_cycle_is_served_stopped_as_its_ledger_last_declared(otherwise_than_filed: dict[str, list[str]]) -> None:
