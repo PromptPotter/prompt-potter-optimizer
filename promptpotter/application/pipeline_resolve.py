@@ -865,7 +865,7 @@ def merge_outside_run(
 
 
 def draft_pipeline(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Resolution:
-    """*draft*'s, its Start's start laid: an origin it authors over a dataset's rides it (`mint.py::open_source`),
+    """*draft*'s, its Start's start laid: an origin it authors over a dataset's rides it (`mint.py::open_draft`),
     so what run init refuses of that origin reads on the draft as on its mint."""
     source = draft_source(stores, draft)
     bank = draft_bank(stores, draft, source.dataset)

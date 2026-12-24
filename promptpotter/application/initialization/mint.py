@@ -16,7 +16,6 @@ from promptpotter.application.datasets.authored import (
     effective_config,
 )
 from promptpotter.application.datasets.draft_build import draft_task_context, origin_readiness
-from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.application.datasets.origin_readiness import FieldGap
 from promptpotter.application.datasets.startability import upload_source
 from promptpotter.application.initialization.roots import elected, stands_in, start_of
@@ -36,7 +35,6 @@ from promptpotter.application.pipeline_resolve import (
     campaign_admits,
     cycle_config,
     defaults_drift,
-    draft_pipeline,
     draft_source,
     drawn_partition,
     resolved,
@@ -869,28 +867,27 @@ class OpenedSource:
 @asynccontextmanager
 async def open_source(
     stores: Stores,
-    dataset: RunnableDefinition | None,
-    layers: ConfigLayers | None,
+    dataset: RunnableDefinition,
+    layers: ConfigLayers,
     *,
-    draft_id: str | None = None,
-    served: ServedPipeline | None = None,
     program: object | None = None,
     rows: Sequence[Sample] | None = None,
 ) -> AsyncIterator[OpenedSource]:
-    """A definition's, on a host's own *program* and *rows* where its run is one (`embedded_run.py`), or a check-in's
-    draft: a read of it, which only a caller holding its claim lands."""
-    if draft_id is None:
-        assert dataset is not None and layers is not None, "a source opens a definition or a draft"
-        async with init_services(dataset, stores=stores, program=program, served=served) as session:
-            if rows is not None:
-                bank = Bank.of(rows).stating(dataset.fixed_answers)
-                stores.tenant_datasets.put_bank(bank)
-                session = replace(session, bank=bank)
-            yield OpenedSource(session, layers)
-        return
-    assert served is not None, "a check-in opens on the Start's one backend read"
-    draft = owned_draft(stores, draft_id)
-    pipeline = draft_pipeline(stores, draft, served)
+    """A definition's, on a host's own *program* and *rows* where its run is one (`embedded_run.py`)."""
+    async with init_services(dataset, stores=stores, program=program) as session:
+        if rows is not None:
+            bank = Bank.of(rows).stating(dataset.fixed_answers)
+            stores.tenant_datasets.put_bank(bank)
+            session = replace(session, bank=bank)
+        yield OpenedSource(session, layers)
+
+
+@asynccontextmanager
+async def open_draft(
+    stores: Stores, draft: DraftFile, pipeline: Resolution, served: ServedPipeline
+) -> AsyncIterator[OpenedSource]:
+    """A check-in's *draft*, on the *pipeline* and bank its Start's one backend read (*served*) resolved: a read of it,
+    which only a caller holding its claim lands."""
     documents = upload_documents(stores, draft, pipeline)
     # Off the loop: the slug's claim reads every tier.
     definition = await asyncio.to_thread(draft_definition, stores, draft, documents)
@@ -900,6 +897,6 @@ async def open_source(
         definition = replace(definition, framing=framing)
     # An origin authored over an existing slug writes no dataset: only the start its draft lays carries it.
     start = pipeline.cycle.own_start
-    async with init_services(definition, stores=stores, served=served) as session:
+    async with init_services(definition, stores=stores, served=served, bank=pipeline.bank) as session:
         layers = draft_source(stores, draft).layers
         yield OpenedSource(session, layers, start, draft, documents)
