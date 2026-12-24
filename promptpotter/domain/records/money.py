@@ -316,6 +316,9 @@ class TokenUsageRecord(CycleRecord):
     """ONE answered send's part, or a replay; a send that reported no usage writes none."""
 
     record_type: Literal["token_usage"] = "token_usage"
+    # The call it bills: an optimizer call's `LLMCallRecord.call_id`, or its cell's (`passes.py::cell_call_id`), a
+    # grader's send for the cell included; ``None`` on a send neither made.
+    call_id: str | None
     node: str
     # WHICH upstream host answered, where the price's provider is a gateway; ``None`` where it is.
     served_by: str | None = None

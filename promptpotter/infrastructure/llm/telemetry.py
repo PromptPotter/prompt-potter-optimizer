@@ -139,6 +139,7 @@ def token_usage_record(
     """Filed once, on the ledger its run bound; a nested run's names how its root files it."""
     book, measured = run_scope().book, run_scope().measured
     return TokenUsageRecord(
+        call_id=run_scope().call_id,
         node=node,
         served_by=served_by,
         # Flat on purpose: every lifetime-spend read sums these counts off raw JSON.

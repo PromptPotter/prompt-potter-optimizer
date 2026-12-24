@@ -186,23 +186,16 @@ two rows.
 
 ## R13 · A fact is filed once, on the run that made it; state is its fold
 
-Lane B, first · **PARTLY** (b2 link 1, 12-23; done: the walk fold, attempts, the answer→filer record, the filed pairing, the bank on every
+Lane B, first · **DONE** (mc1, 12-24: a send's bill names the call or the cell it is for; b2 link 1, 12-23; done: the walk fold, attempts, the answer→filer record, the filed pairing, the bank on every
 pair and gene sources at proposal; r13c: an arm whose whole walk replayed serves the empty bill, and `run_walks`
 has one exit, so no call outlives its phase; r13e: a walk ended ahead of its turn files its launch lines; r13f,
 12-16: a launch displaces no round; r13g, 12-17: the live table reads the run's one record of its walk, a seat's
 launch line names its asker, the latest launch is the box log's fold (no session pointer), a relaunch files its own
 roster, a fork's wiring is checked against its own launch, a round never read serves an unknown bill, a campaign's
 name is not a dataset's, a verify files the cells it measured) · probe: `git grep -c "not phase.cancels" --
-promptpotter/application/scoring/turns.py` 0; 1 row stands · keys: L moved by r13g (two steps) and b2 (one) · files:
+promptpotter/application/scoring/turns.py` 0; no row stands · keys: L moved by r13g (two steps) and b2 (one) · files:
 `domain/records/`, `domain/cycle_state.py`, `scoring/walk.py`, `scoring/turns.py`, `bench/node_context.py`,
 `inner/spawn.py`.
-
-- **A model call is filed as two records that share no id** (lf1, 12-23): `domain/records/llm_calls.py::LLMCallRecord`
-  holds a `call_id`, and `domain/records/money.py::TokenUsageRecord`, the same send's tokens and bill, holds none, so
-  a reader pairs them by tokens and seconds, and a call that could belong to several cells is sent to Langfuse and
-  MLflow marked unknown. Root: one call is one record, or both name it by one id, written where the send is.
-  **Re-test:** `TokenUsageRecord` names the call it bills.
-
 
 
 ## R14 · A fault is a filed fact some surface reports; no error ends in a log or a note

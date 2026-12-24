@@ -350,7 +350,7 @@ def bill_of(hold_id: str, cost_usd: float | None = None, *, part: int = 0, token
 
 def replayed_call(*, kind: TokenUsageKind = "optimizer", **fields: Any) -> TokenUsageRecord:
     """A replay's ledger line, whose price only its book's meter files; *fields* bend it."""
-    record: dict[str, Any] = {"node": "l1_generate", "input_tokens": 1, "output_tokens": 0, "arm": None} | fields
+    record = dict[str, Any](call_id=None, node="l1_generate", input_tokens=1, output_tokens=0, arm=None) | fields
     return TokenUsageRecord(money=ReplayPart(replay_id=uuid.uuid4().hex, kind=kind), **record)
 
 

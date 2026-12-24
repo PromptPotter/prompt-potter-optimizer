@@ -263,9 +263,10 @@ async def _asked(
         return await _provider_reply(call)
 
     try:
-        answered = await context.cache.answer(
-            send, node=node, kind="optimizer", provider=provider, request=call.request
-        )
+        with scoped(call_id=call.call_id):
+            answered = await context.cache.answer(
+                send, node=node, kind="optimizer", provider=provider, request=call.request
+            )
         line = _answered_record(call, answered, trace_meta)
     # A pause's cancel included: an `llm_call_start` with no close reads as a call still waiting.
     except BaseException as failure:
