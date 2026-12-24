@@ -226,3 +226,4 @@
 .st-chip.computed{color:var(--color-success);border-color:var(--color-success-border);background:var(--color-success-bg)}
 .st-chip.current{color:var(--color-new);border-color:var(--color-new-border);background:var(--color-new-bg)}
 .st-chip.planned{color:var(--color-text-secondary);background:var(--color-background-secondary)}
+@container column (max-width:480px){.ms-hard{display:none}}

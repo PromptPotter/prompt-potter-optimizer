@@ -32,6 +32,7 @@ import {
   type Column,
   type MatrixCell,
   type RowGroup,
+  Details,
 } from "@/components/ui";
 import { SampleTrajectory } from "@/components/dashboard/samples/SampleTrajectory";
 import { measured } from "./columns";
@@ -83,7 +84,7 @@ function SampleHeader({ it, n }: { it: DatasetItem; n: number }) {
       <span className="ms-query">{it.query}</span>
       <Fitness value={it.mean_fitness} text={it.mean_fitness_text} />
       <span className="ms-dim">
-        example {it.position}, {it.n_measured} of {n} graded, <Term content="How hard the example is, on one scale over every candidate that met it.">{it.delta == null ? it.delta_label : `difficulty ${fmtLogits(it.delta)}`}</Term>
+        example {it.position}, {it.n_measured} of {n} graded<span className="ms-hard">, <Term content="How hard the example is, on one scale over every candidate that met it.">{it.delta == null ? it.delta_label : `difficulty ${fmtLogits(it.delta)}`}</Term></span>
       </span>
     </span>
   );
@@ -95,7 +96,7 @@ function CandidateHeader({ c, n }: { c: CellCandidate; n: number }) {
       <span className="ms-rank">{c.label}</span>
       {c.round != null && <span className="ms-dim">round {c.round}</span>}
       {c.live && <span className="ms-live">live</span>}
-      <span className="ms-dim">{n} cells</span>
+      <span className="ms-dim">{n} answers</span>
     </span>
   );
 }
@@ -166,23 +167,22 @@ export function MeasurementsPane({ preset = {} }: { preset?: MeasurementsPreset 
   const ranked = bySample ? (body?.order ?? null) : null;
 
   // Every choice that moves the numbers below is named here, so none hides behind the ⋯ menu.
+  const lead = [
+    body ? `${body.measured_samples} of ${body.measured_samples + body.unmeasured_samples} examples asked` : `${samples.length} examples`,
+    ranked ? `ranked by ${HARD_SAMPLE_ORDER_LABELS[ranked].toLowerCase()}` : null,
+    body?.mean_fitness_text != null ? `${body.mean_fitness_text} on average` : null,
+  ].filter(Boolean).join(" · ");
   const summary = [
     datasetName,
     HEATMAP_SCOPE_LABELS[scope],
     by === "none" ? null : by === "matrix" ? "sample × candidate" : `by ${by}`,
-    ranked ? `ranked by ${HARD_SAMPLE_ORDER_LABELS[ranked].toLowerCase()}` : null,
-    `${samples.length} samples`,
-    body ? `${body.total_measurements} graded cells` : null,
+    body ? `${body.total_measurements} graded answers` : null,
     // Cells no campaign's criterion grades: served counted, never graded here.
-    body?.ungraded_measurements ? `${body.ungraded_measurements} ungraded cells` : null,
+    body?.ungraded_measurements ? `${body.ungraded_measurements} answers not graded` : null,
     // A campaign whose records could not be read: its cells are among the ungraded.
     ...Object.entries(body?.unreadable_campaigns ?? {}).map(([id, why]) => `${id} unreadable (${why})`),
     body && body.scale_thresholds.length > 1 ? `no ruler: thresholds ${body.scale_thresholds.join(" vs ")}` : null,
     body ? (body.ruler.state === "fitted" ? `δ ruler ${body.ruler.calibration_model}` : DELTA_STATE_LABEL.not_fitted) : null,
-    body?.mean_fitness_text != null
-      ? `${body.mean_fitness_text} mean fitness`
-      : null,
-    body ? `${body.measured_samples} measured · ${body.unmeasured_samples} unmeasured` : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -292,7 +292,7 @@ export function MeasurementsPane({ preset = {} }: { preset?: MeasurementsPreset 
             }))}
             columns={candidates.map((c) => ({ key: c.key, label: c.label, title: c.label }))}
             cell={matrixCell}
-            empty="No measured cells here yet."
+            empty="No answers here yet."
           />
         ) : (
           <DataTable
@@ -305,10 +305,10 @@ export function MeasurementsPane({ preset = {} }: { preset?: MeasurementsPreset 
             {...(opened && { activeRowId: cellId(opened) })}
             onRowClick={open}
             expandedByDefault={expandedByDefault}
-            empty="No measured cells here yet."
+            empty="No answers here yet."
           />
         )}
-        <p className="ms-summary">{summary}</p>
+        <div className="ms-summary"><Details summary={lead} lazy={() => <p>{summary}</p>} /></div>
         {by === "matrix" && preset.address === undefined && <SampleTrajectory />}
       </div>
     </Pane>
