@@ -30,7 +30,7 @@ from promptpotter.domain.phases import (
 from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.said import Said
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.infrastructure.store.command_log import VoidCause
+from promptpotter.infrastructure.store.command_log import FILER_DIED, VoidCause
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ConflictError, NotFoundError, OperatorInputError, PotterError
 
@@ -157,7 +157,8 @@ class OwnedCommand(FrozenModel):
 
     filed: CommandRecord
     end: CommandAckRecord | None
-    # `CommandBook.status`: a filing with no end reads ``cancelled`` once its filer is gone.
+    # `CommandBook.status`: a filing with no end reads ``cancelled`` once its filer is gone, and a wait files that end
+    # (`dispatcher.py::filer_outlived`).
     status: CommandStatus
     # Why it reads `voided` before an ack says so (`CommandBook.void_cause`); null otherwise.
     void_cause: VoidCause | None
@@ -291,7 +292,7 @@ def read_command(stores: Stores, jobs: JobRegistry, command_id: str) -> CommandR
         acts = tuple(dict.fromkeys(act for job in read for act in job.acts))
         updated = max([updated, *(j.released_at or j.started_at or j.created_at for j in launched)])
     elif end is None and owned.status == "cancelled":
-        status, said = "cancelled", f"{filed.kind}: its filer died before it ended"
+        status, said = "cancelled", f"{filed.kind}: {FILER_DIED}"
     elif end is None:
         status, said = "working", f"{filed.kind}: running"
     else:
@@ -307,10 +308,8 @@ def read_command(stores: Stores, jobs: JobRegistry, command_id: str) -> CommandR
                 status, said = "working", f"{filed.kind}: accepted, standing for its loop"
             case "applied":
                 status, said = "completed", f"{filed.kind}: answered"
-            case "voided":
-                status, said = "cancelled", f"{filed.kind}: {end.detail or 'voided'}"
-            case "cancelled":
-                status, said = "cancelled", f"{filed.kind}: cancelled"
+            case "voided" | "cancelled":
+                status, said = "cancelled", f"{filed.kind}: {end.detail or end.status}"
             case "rejected" if end.refusal is not None:
                 refusal = end.refusal
                 status, said = _refused(filed.kind, refusal, stopped=refusal.code == PassStoppedError.code)
