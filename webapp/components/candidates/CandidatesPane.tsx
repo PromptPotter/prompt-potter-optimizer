@@ -429,7 +429,7 @@ function LensCriterion({
         note="Read this branch under a criterion it was not scored on. Every cell the run recorded is re-graded and folded, as a run under it would — the elections are re-decided, never re-run."
         summary={
           answers ? (
-            <FitnessRankSummary part={served.composite} views={views}shift={lensShift} criterion={lens !== null} />
+            <FitnessRankSummary part={served.composite} views={views} shift={lensShift} criterion={lens !== null} />
           ) : failure === null ? (
             <Loading>Reading this criterion…</Loading>
           ) : null
