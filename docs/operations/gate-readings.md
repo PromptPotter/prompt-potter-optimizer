@@ -161,7 +161,7 @@ the old area sections and is superseded by the root it names, or by none.
   state, never a 500.
 - **A re-score under the served formula disagrees with the served tree** (S1, 12-04, PLAUSIBLE, root unmeasured;
   R25): `lens=score:fitness`, the served formula, flipped one candidate's divergent mark in the same measurement.
-  Owner: `mask/tree_lens.py::lensed`. **Re-test:** under `lens=score:<served formula>`, every candidate's value and
+  Owner: `mask/tree_lens.py::lensed`. **Re-test:** under `lens=evaluator:<part>=<its served text>`, every candidate's value and
   divergent mark equal the unlensed read's.
 - **A wiped campaign answers two failure kinds**: after the landing, a still-open tab asked
   `/campaigns/<wiped>/pipeline` (400) beside its `/hierarchy` and `/dashboard` (404). I7's GONE stops on a 404

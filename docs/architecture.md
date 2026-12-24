@@ -139,7 +139,7 @@ runs*. **The effective-config seam consumes the dataset-file seam, never the rev
 
 #### A campaign has one root cycle — there is no Session tier
 
-**A fork never switches the optimizer manifest**: a head-to-head is two campaigns. Measurement
+**A fork never switches the optimizer manifest**: another optimizer is another root. Measurement
 scopes to dataset or workspace; configuration resolves per campaign —
 [`../promptpotter/infrastructure/store/CLAUDE.md`](../promptpotter/infrastructure/store/CLAUDE.md)
 § The archive is not scoped by campaign.
