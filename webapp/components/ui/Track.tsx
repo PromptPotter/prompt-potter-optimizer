@@ -18,7 +18,6 @@ export interface TrackRow {
   tone?: "gain" | "loss" | null;
   to?: readonly [SheetId, (string | null)?];
   side?: ReactNode;
-  on?: boolean;
   faded?: boolean;
 }
 
@@ -62,7 +61,6 @@ export function Track({ rows, label }: { rows: readonly TrackRow[]; label: strin
           under={<Axis est={r.est} from={r.from ?? null} tone={r.tone ?? null} span={span} />}
           to={r.to}
           side={r.side}
-          on={r.on ?? false}
           faded={r.faded ?? false}
         />
       ))}

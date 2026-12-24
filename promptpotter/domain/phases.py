@@ -48,6 +48,20 @@ PHASE_PAUSE_WORDS: Worded[CampaignPhase, str] = Worded(
     }
 )
 assert set(PHASE_PAUSE_WORDS) == set(CampaignPhase)
+#: The same phases as a page says them to somebody waiting on the run.
+PHASE_DOING_WORDS: Worded[CampaignPhase, str] = Worded(
+    {
+        CampaignPhase.INIT: "Starting up.",
+        CampaignPhase.ORIGIN: "Asking your examples with your own prompt first, to have something to beat.",
+        CampaignPhase.PROPOSE: "Writing the next versions of your prompt.",
+        CampaignPhase.MEASURE: "Trying each new version on your examples.",
+        CampaignPhase.SELECT: "Deciding which version goes on.",
+        CampaignPhase.ADAPT: "Reading what went wrong, to know what to change next.",
+        CampaignPhase.BENCH: "Checking it on examples the search never saw.",
+        CampaignPhase.VERIFY: "Checking a version again on fresh examples.",
+    }
+)
+assert set(PHASE_DOING_WORDS) == set(CampaignPhase)
 
 
 class StopReason(enum.StrEnum):

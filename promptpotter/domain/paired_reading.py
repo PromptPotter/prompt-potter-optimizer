@@ -170,14 +170,16 @@ LiftSide = Literal["above", "below", "spans"]
 class LiftSideInfo(NamedTuple):
     tone: Tone
     verdict: str
+    # The same reading for somebody who reads no interval.
+    plain: str
 
 
 #: A side's ink and verdict on every surface drawing a lift: one its test sets apart from zero is loud, else quiet.
 LIFT_SIDE_INFO: Worded[LiftSide, LiftSideInfo] = Worded(
     {
-        "above": LiftSideInfo("success", "clears 0"),
-        "below": LiftSideInfo("danger", "clears 0"),
-        "spans": LiftSideInfo("quiet", "could not separate from its reference"),
+        "above": LiftSideInfo("success", "clears 0", "Better, by more than luck explains."),
+        "below": LiftSideInfo("danger", "clears 0", "Worse, by more than luck explains."),
+        "spans": LiftSideInfo("quiet", "could not separate from its reference", "The difference could still be luck."),
     }
 )
 
