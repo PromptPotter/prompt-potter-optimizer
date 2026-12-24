@@ -1,14 +1,13 @@
 from dataclasses import dataclass
 from typing import Any
 
-from promptpotter.application.views.render.primitives import CYAN, DIM, GREEN, RESET, YELLOW, fmt_keyed_level
-from promptpotter.domain.arm_reading import ArmSamples
+from promptpotter.application.views.render.primitives import CYAN, DIM, GREEN, RESET, YELLOW, composite_lines
+from promptpotter.domain.arm_reading import ArmSamples, level_said
 from promptpotter.domain.arms import Broken, Concluded, Cut, Refused, arm_elimination, arm_end
 from promptpotter.domain.connector import MeasuredUnit, unit_count
 from promptpotter.domain.failures import failure_text
 from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.opt_search_point import OptSearchPoint, edits_text, loci_of, loci_text
-from promptpotter.shared.composite import render_composite_oneliner
 
 
 def fmt_pipeline_overlay(pp: dict[str, Any] | None) -> str:
@@ -77,9 +76,7 @@ def individual_summary(
     elif isinstance(cut, Refused):
         detail_lines.append(f"{YELLOW}✂ refused: {cut.parameter}{RESET}")
 
-    if (comp := fold.value("composite")) is not None:
-        detail_lines.append(render_composite_oneliner(fold.graded_parts.composite, comp))
-    if fields := {key: level.value for key, level in fold.keyed("fields").items()}:
-        detail_lines.append(fmt_keyed_level("fields", fields))
+    detail_lines += composite_lines(fold, None, None)
+    detail_lines += [level_said(name, held) for name, held in fold.keyed.items()]
 
     return IndividualSummary(tag=tag, body_line=body_line, detail_lines=tuple(detail_lines))

@@ -17,7 +17,7 @@ from promptpotter.domain.arms import (
     walked_short,
 )
 from promptpotter.domain.bench import BenchReading, OwnLevel
-from promptpotter.domain.fitness_fold import ArmFold
+from promptpotter.domain.fitness_fold import ArmFold, Level
 from promptpotter.domain.origin_panel import LineRate
 from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, PairedReading, level_text, lift_versus
 from promptpotter.domain.said import Said
@@ -61,9 +61,10 @@ def fold_fitness_text(fold: ArmFold | None) -> str:
     return "—" if fitness is None else level_text(fitness.value, fitness.unit)
 
 
-def criterion_reads_text(reads: Mapping[str, float]) -> str:
-    """Each level the composite's text reads, as the composite block prints one."""
-    return "  ".join(f"{name}={value:.3f}" for name, value in reads.items())
+def level_said(name: str, held: Level) -> str:
+    """One level under its own name, in its unit and on its own n; a map-valued part's per key."""
+    keyed = {name: held} if isinstance(held, Estimate) else {f"{name}[{key}]": at for key, at in held.items()}
+    return "  ".join(f"{said} {at.point} (n={at.n})" for said, at in keyed.items())
 
 
 Crown = Literal["elected", "uncontested"]
@@ -257,14 +258,10 @@ class ArmReading(FrozenModel):
             else None,
             own=None
             if fold is None or (fitness is None and composite is None)
-            else OwnLevel(
-                fitness=fitness,
-                composite=None
-                if composite is None
-                else Estimate.unbanded(composite.value, n=fold.total, unit=composite.unit),
-                n=fold.total,
-            ),
-            criterion_reads="" if fold is None else criterion_reads_text(fold.criterion_levels),
+            else OwnLevel(fitness=fitness, composite=composite, n=fold.total),
+            criterion_reads=""
+            if fold is None
+            else "  ".join(level_said(name, held) for name in fold.criterion_reads if (held := fold.level(name))),
             samples=ArmSamples.of(arm, fold, caught),
             tokens=tokens,
             prefix=None if tokens is None else tokens.prefix(replayed=False),
