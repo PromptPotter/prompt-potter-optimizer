@@ -100,9 +100,7 @@ def _edited_membership(dispatched: Dispatched[EditCampaignPayload]) -> str | Non
     with dispatched.dispatcher.job_registry.admission_gate():
         held = stores.campaigns.standing(root)
         stood = None if held is None else (held.campaign_name, held.name)
-        campaign_name = None if held is None else held.campaign_name
-        if "into" in sent.model_fields_set:
-            campaign_name = sent.into
+        campaign_name = sent.into if "into" in sent.model_fields_set else stood and stood[0]
         own = root.label if sent.label is None else sent.label
         name = held.name if held is not None and sent.label is None else own or root.campaign_id
         stands = None if campaign_name is None else (campaign_name, name)
@@ -119,9 +117,7 @@ def _edited_membership(dispatched: Dispatched[EditCampaignPayload]) -> str | Non
 
 def _refuse_membership(stores: Stores, root: Campaign, campaign_name: str, name: str) -> None:
     refuse_root_named(stores, campaign_name)
-    others = {
-        label: r for label, r in stores.campaigns.roots(campaign_name).items() if r.campaign_id != root.campaign_id
-    }
+    others = {at: r for at, r in stores.campaigns.roots(campaign_name).items() if r.campaign_id != root.campaign_id}
     if any(other.dataset_name != root.dataset_name for other in others.values()):
         raise ConflictError(
             f"{root.campaign_id} cannot join {campaign_name}: these measured different datasets; nothing in them reads "

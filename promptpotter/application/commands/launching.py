@@ -452,19 +452,14 @@ class _Acting[P: CommandPayload]:
         return self.dispatcher.stores
 
     @property
-    def door(self) -> Door:
+    def command(self) -> LaunchCommand:
         assert self.job.command is not None, "an act is its command's"
-        return self.job.command.door
+        return self.job.command
 
     @property
     def label(self) -> str | None:
         """The root its job is, where its act named them."""
         return self.job.holder.label if isinstance(self.job.holder, CampaignLaunch) else None
-
-    @property
-    def command_id(self) -> str:
-        assert self.job.command is not None, "an act is its command's"
-        return self.job.command.command_id
 
     async def minted(
         self,
@@ -635,7 +630,7 @@ async def _fork_act(acting: _Acting[ForkCyclePayload]) -> CycleHop:
             await cycle_opened(stores, fork, bound)
         # It spends the arm's ceiling and moves its parent, so the campaign leaves.
         stores.campaigns.act(parent.hop, ArmAct.FORK)
-        await _leave_parent(acting.dispatcher, parent.hop, fork, acting.door)
+        await _leave_parent(acting.dispatcher, parent.hop, fork, acting.command.door)
         # The fork's act on its parent: from here the fork stands.
         await asyncio.to_thread(supersede_parent, stores, fork)
     except BaseException:
@@ -726,16 +721,13 @@ async def _mint_ask(
     check-in's Start is: before its job."""
     source = DraftSource(dataset, dataset.owner, dataset.endpoint, {}, stores.root)
     served, start = await source_served(stores, source), None
-    if asked is None:
-        config = None
-    elif asked.copies:
+    if asked is not None and asked.copies:
         address = asked.roots[0].from_
         assert address is not None, "a copy names the root it copies"
         config = effective_config(root_source(stores, address)[1].declaration.spec, stores.root)
     else:
-        layers, start = root_lay(stores, asked.over(layers), asked.roots[0], alone=True)
-        config = None
-    if config is None:
+        if asked is not None:
+            layers, start = root_lay(stores, asked.over(layers), asked.roots[0], alone=True)
         res = merge_outside_run(stores, source.local, layers, served, bank=None)
         res = replace(res, cycle=CycleConfig.laid(res.cycle.config, [LaidSpan(start=start)]))
         if (refused := unrunnable_refusal(res, dataset.name, dataset)) is not None:
@@ -768,7 +760,7 @@ async def _mint_act(acting: _Acting[MintCampaignPayload]) -> CycleHop:
     """Admits, plans, mints; one of a comparison's in its turn, its money its ask's."""
     stores, payload = acting.stores, acting.payload
     dataset, layers = _mint_layers(stores, payload)
-    if (asked := _roots_asked(stores, dataset.name, payload, acting.command_id)) is not None and asked.compared:
+    if (asked := _roots_asked(stores, dataset.name, payload, acting.command.command_id)) is not None and asked.compared:
         await _root_turn(acting, asked)
     await refuse_unreachable(stores, dataset, dataset.owner, dataset.endpoint)
     served = None
@@ -813,13 +805,10 @@ async def _root_turn(acting: _Acting[Any], asked: _RootsAsked) -> None:
     before = set(order[: order.index(acting.label)] if acting.label in order else ())
 
     def turn(box: Box) -> bool | None:
-        ahead = (
-            job for job in box.jobs.values() if job.command is not None and job.command.command_id == acting.command_id
-        )
         waits = any(
             isinstance(job.holder, CampaignLaunch) and job.holder.label in before and job.started_at is None
-            for job in ahead
-            if not job.released
+            for job in box.jobs.values()
+            if not job.released and job.command is not None and job.command.command_id == acting.command.command_id
         )
         return None if waits else True
 
@@ -861,7 +850,7 @@ async def _checkin_act(acting: _Acting[StartCheckinPayload]) -> CycleHop:
     their ask's, and the draft is paid toward the cycle that adopts it: its one cycle, or its last root's, every root
     before it having planned on the draft."""
     stores, start = acting.stores, acting.payload
-    named = _roots_asked(stores, owned_draft(stores, start.draft_id).dataset_name, start, acting.command_id)
+    named = _roots_asked(stores, owned_draft(stores, start.draft_id).dataset_name, start, acting.command.command_id)
     if named is not None:
         await _root_turn(acting, named)
         owned_draft(stores, start.draft_id)

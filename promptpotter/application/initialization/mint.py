@@ -1,6 +1,6 @@
 import asyncio
 import functools
-from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Iterable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager, nullcontext
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Literal
@@ -75,7 +75,7 @@ from promptpotter.domain.command_payloads import RootStart, sent
 from promptpotter.domain.cycle_paths import CycleHop, Subject, validate_path_component
 from promptpotter.domain.cycle_state import LAUNCH_WIRING, RESOLVED_RUN
 from promptpotter.domain.layer_fold import Layer, fold_layers
-from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
+from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint, SnippetVersion
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.pipeline_params import CellIdentity, PipelineParams, laid_calls, moved_leaves
 from promptpotter.domain.pipeline_schema import NodeSearchNarrowing, PipelineSchema
@@ -412,15 +412,16 @@ def _candidate_laid(stores: Stores, at: CampaignCycle, named: RoundArm) -> tuple
     arm = fork_edge(stores.campaigns.standing_rounds(at.hop, moment=None), named.round, named)
     laid = fork_config(stores, at, CycleStart(), CutRead(candidate=arm, rows={}, rounds=None))
     prompts = {} if laid.origin is None else laid.origin.origin_prompts
+    filed = [version for span in laid.spans if span.start for version in span.start.snippet_versions or ()]
+    return laid, CycleStart(origin_prompts=prompts, snippet_versions=_held_versions(filed, prompts))
+
+
+def _held_versions(
+    versions: Iterable[SnippetVersion], prompts: Mapping[str, NodePrompt]
+) -> list[SnippetVersion] | None:
+    """Those of *versions* a prompt of *prompts* holds."""
     texts = [text for prompt in prompts.values() for text in prompt.fields.values()]
-    versions = [
-        version
-        for span in laid.spans
-        if span.start is not None
-        for version in span.start.snippet_versions or ()
-        if any(version.text in text for text in texts)
-    ]
-    return laid, CycleStart(origin_prompts=prompts, snippet_versions=versions or None)
+    return [version for version in versions if any(version.text in text for text in texts)] or None
 
 
 def laid_over(layers: ConfigLayers, edit: Mapping[str, Any]) -> ConfigLayers:
@@ -478,17 +479,14 @@ def _started(start: CycleStart, came_from: str | None, edited: Mapping[str, Node
     versions no prompt holds any more."""
     prompts, versions = {**start.origin_prompts, **edited}, start.snippet_versions
     if edited:
-        texts = [text for prompt in prompts.values() for text in prompt.fields.values()]
-        versions = [v for v in versions or () if any(v.text in text for text in texts)] or None
+        versions = _held_versions(versions or (), prompts)
     return start.model_copy(update={"origin_prompts": prompts, "snippet_versions": versions, "came_from": came_from})
 
 
 def root_purpose(stores: Stores, campaign_name: str, held: Purpose, *, compared: bool) -> Purpose:
     """The fence of a root that *held* its source's purpose: *compared* (its act's roots are one comparison, or the
     campaign it is started into holds a fenced one), a comparison whose version its mint names."""
-    fenced = any(
-        isinstance(root.declaration.purpose, Compare) for root in stores.campaigns.roots(campaign_name).values()
-    )
+    fenced = any(isinstance(r.declaration.purpose, Compare) for r in stores.campaigns.roots(campaign_name).values())
     return Compare(ruler_version=None) if compared or fenced or isinstance(held, Compare) else held
 
 
@@ -549,9 +547,8 @@ def refuse_root_named(stores: Stores, name: str) -> None:
 
 
 def _drawn(plan: CyclePlan, campaign_name: str) -> tuple[CyclePlan, int]:
-    """*plan* as a root of *campaign_name*, read under its hold: a comparison fenced at the ruler version its oldest
-    standing fenced root holds, whose rounds have moved the tenant's since, and the draw after the last one filed
-    there."""
+    """*plan* as a root of *campaign_name*, read under its hold: a comparison at the ruler version its oldest standing
+    fenced root holds, whose rounds have moved the tenant's since, and the draw after the last one filed there."""
     stores = plan.session.store
     if isinstance(plan.purpose, Compare):
         fences = (root.declaration.purpose for root in stores.campaigns.roots(campaign_name).values())

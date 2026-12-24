@@ -222,8 +222,7 @@ class RefusedRoot(FrozenModel):
 
 
 def _campaign_name_of(stores: Stores, asked: RootsPayload, command_id: str) -> str:
-    """The name of the campaign its roots were asked of, as its act named it; a copy whose source is gone names its
-    act's."""
+    """The name its roots were asked under, as its act named it; a copy whose source is gone names its act's."""
     source = None
     if asked.copies and (address := asked.roots[0].from_) is not None:
         with contextlib.suppress(NotFoundError, OperatorInputError):
@@ -266,8 +265,7 @@ class CampaignRoots(NamedTuple):
 
 
 def campaign_read(stores: Stores, campaign_name: str) -> CampaignRoots:
-    """THE reading of *campaign_name*'s roots: its answer, its verdict and every surface
-    serving either read this one."""
+    """THE reading of *campaign_name*'s roots: its answer, its verdict and every surface serving either read it."""
     standing = {}
     for name, root in campaign_roots(stores, campaign_name).items():
         live = stores.campaigns.live_cycle(root.root_hop)
