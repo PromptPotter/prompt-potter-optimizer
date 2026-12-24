@@ -42,7 +42,7 @@ from promptpotter.infrastructure.heartbeat import CellBeat, heartbeat
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import HeldOut, bound_book
 from promptpotter.infrastructure.llm.telemetry import bound_round, claim_campaign_price, current_round
-from promptpotter.infrastructure.run_scope import scope_context, scoped
+from promptpotter.infrastructure.run_scope import scope_context
 from promptpotter.infrastructure.store.command_log import LookaheadWindow
 from promptpotter.infrastructure.store.io import KeyHold, handed_unless
 from promptpotter.infrastructure.store.measurement_archive import ReplayFeed
@@ -464,8 +464,8 @@ class Walk:
             ctx.claim_price(acq.sample)
         else:
             assert ctx.feed is not None, "a replay is fed"
-            with scoped(call_id=ctx.call_id(acq.sample.id)):
-                emit_replayed_step_tokens(acq.cell.pipeline, figures, ctx.feed.cell_key(acq.sample.key))
+            replayed = (acq.cell.pipeline, figures, ctx.feed.cell_key(acq.sample.key))
+            self._for_cell(acq.sample.id).run(emit_replayed_step_tokens, *replayed)
 
         # Before the snapshot below, which names the cell by its answer's address.
         facts = ctx.file(acq.cell)
