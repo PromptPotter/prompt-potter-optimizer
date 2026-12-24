@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal, NamedTuple, Self, Typ
 
 from pydantic import ConfigDict, Field, model_validator
 
-from promptpotter.domain.failures import RuntimeFailure, ValidationFailure, fatal_validation_failures
+from promptpotter.domain.failures import RuntimeFailure, ValidationFailure, failure_text, fatal_validation_failures
 from promptpotter.domain.opt_search_point import CandidateDelta, OptSearchPoint, candidate_delta, edits_text
 from promptpotter.domain.paired_reading import ArmKey, ArmName, RoundArm
 from promptpotter.domain.pipeline_schema import PipelineSchema
@@ -159,8 +159,8 @@ def draft_rows(drafts: Iterable[Proposal]) -> tuple[Said, ...]:
             tone="warn" if (refused := fatal_validation_failures(draft.validation_failures)) else "quiet",
             label=f"draft {idx}",
             value=draft.individual.lineage.changes_description or "—",
-            sub=f"edits {edits_text(draft.individual)}",
-            detail="invalid, never measured: " + "; ".join(vf.said for vf in refused) if refused else None,
+            sub=f"edits {edits_text(draft.individual) or 'nothing'}",
+            detail="invalid, never measured: " + "; ".join(failure_text(vf) for vf in refused) if refused else None,
         )
         for idx, draft in enumerate(drafts)
     )

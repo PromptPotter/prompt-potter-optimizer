@@ -464,7 +464,7 @@ def edits_text(individual: OptSearchPoint) -> str:
     its text being on its record."""
     held = loci_text(loci_of(individual.pipeline_params.laid_nodes))
     names = dict.fromkeys(name for variation in individual.lineage.variations for name in variation.loci)
-    return ", ".join(f"{name}: {held[name]}" if name in held else name for name in names) or "nothing"
+    return ", ".join(f"{name}: {held[name]}" if name in held else name for name in names)
 
 
 def _text(value: object) -> str:

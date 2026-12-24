@@ -5,6 +5,7 @@ from promptpotter.application.views.render.primitives import CYAN, DIM, GREEN, R
 from promptpotter.domain.arm_reading import ArmSamples
 from promptpotter.domain.arms import Broken, Concluded, Cut, Refused, arm_elimination, arm_end
 from promptpotter.domain.connector import MeasuredUnit, unit_count
+from promptpotter.domain.failures import failure_text
 from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.opt_search_point import OptSearchPoint, edits_text, loci_of, loci_text
 from promptpotter.shared.composite import render_composite_oneliner
@@ -18,7 +19,8 @@ def fmt_individual_header(label: str, total: int, individual: OptSearchPoint) ->
     """Its title, then what it edits: each whole, neither standing for the other."""
     title = " ".join(individual.lineage.changes_description.split())
     title = f"{CYAN}{title}{RESET}" if title else f"{DIM}no change described{RESET}"
-    return f"  {label}/{total}  {title}  {DIM}(edits {edits_text(individual)}){RESET}"
+    edits = edits_text(individual)
+    return f"  {label}/{total}  {title}" + (f"  {DIM}(edits {edits}){RESET}" if edits else "")
 
 
 @dataclass(frozen=True)
@@ -37,7 +39,7 @@ def individual_summary(
     mutations_chunk = f"{CYAN}{mutations}{RESET}  " if mutations else ""
 
     if report.invalid:
-        out = [f"{YELLOW}⚠{RESET} {vf.said}" for vf in report.validation_failures]
+        out = [f"{YELLOW}⚠{RESET} {failure_text(vf)}" for vf in report.validation_failures]
         reasons = ", ".join(dict.fromkeys(vf.reason for vf in report.validation_failures))
         out.append(f"  ↳ never measured; refused before a cell ({reasons})")
         return IndividualSummary(tag=f"{YELLOW}INVALID{RESET}", body_line="", detail_lines=tuple(out))

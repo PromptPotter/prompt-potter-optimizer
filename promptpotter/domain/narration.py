@@ -7,7 +7,7 @@ from promptpotter.domain.arms import ArmState, Cut, Measured, Measuring, Propose
 from promptpotter.domain.backend import BackpressureReading
 from promptpotter.domain.command_payloads import LookaheadAbreast
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.failures import fatal_validation_failures
+from promptpotter.domain.failures import failure_text, fatal_validation_failures
 from promptpotter.domain.fitness_fold import ArmFold, FoldBasis, level_of
 from promptpotter.domain.l4.proxies import outer_cells
 from promptpotter.domain.money_text import budget_text
@@ -582,7 +582,7 @@ class Narration:
         match arm:
             case Proposed() if refused := fatal_validation_failures(arm.validation_failures):
                 # Said as its round is proposed, and through it: no cell of its own ever says it.
-                said = "; ".join(vf.said for vf in refused)
+                said = "; ".join(failure_text(vf) for vf in refused)
                 label = f"{arm.label} is invalid and will not be measured"
                 return _Line("warn", label, said, "round", record.round, record.arm)
             case Proposed():
