@@ -308,7 +308,17 @@ def refuse_unsendable(session: Launch, point: JobSearchPoint, samples: Sequence[
             )
 
 
-async def _attempt_bound(home: Path, spend: LLMSpendBound, cfg: NodeCall, priced_as: PricedPair) -> SendBound:
+def _price_cap(cfg: NodeCall) -> dict[str, float]:
+    """The ``max_price`` *cfg* lays, in USD a token by side, each side that states a price."""
+    laid = cfg.laid_keys().get("max_price")
+    sides = laid.items() if isinstance(laid, Mapping) else ()
+    return {side: usd / 1_000_000 for side, usd in sides if isinstance(usd, int | float) and usd >= 0}
+
+
+async def _attempt_bound(
+    home: Path, spend: LLMSpendBound, cfg: NodeCall, priced_as: PricedPair, *, price_cap: Mapping[str, float]
+) -> SendBound:
+    """At the dearest host that may answer, each side no dearer than *price_cap*, which the backend enforces."""
     reply = cfg.max_tokens or spend.max_tokens
     reads = _input_cap(cfg, spend) + FRAMING_TOKENS
     model, provider = priced_as
@@ -321,7 +331,11 @@ async def _attempt_bound(home: Path, spend: LLMSpendBound, cfg: NodeCall, priced
             unpriced=(f"{model or 'no model'} ({provider or 'no provider'})",),
         )
     tier = ceiling.at(reads)
-    usd = ceiling.per_request + reads * tier.input + reply * tier.output
+    read_usd, written_usd = (
+        min(listed, price_cap.get(side, listed))
+        for side, listed in (("prompt", tier.input), ("completion", tier.output))
+    )
+    usd = ceiling.per_request + reads * read_usd + reply * written_usd
     return SendBound(input_tokens=reads, output_tokens=reply, usd=usd)
 
 
@@ -400,7 +414,9 @@ async def node_figures(session: Launch, params: PipelineParams) -> NodeFigures |
         elif isinstance(spend, WebSpendBound):
             by_node[node.name] = SendBound(input_tokens=0, output_tokens=0, usd=spend.queries * spend.usd_per_query)
         else:
-            each = await _attempt_bound(home, spend, cfg, client.connector.priced_as(cfg, home))
+            pair = client.connector.priced_as(cfg, home)
+            capped = pair[1] in client.connector.price_capped_on and node.reads("max_price")
+            each = await _attempt_bound(home, spend, cfg, pair, price_cap=_price_cap(cfg) if capped else {})
             by_node[node.name] = SendBound(
                 input_tokens=spend.attempts * each.input_tokens,
                 output_tokens=spend.attempts * (each.output_tokens or 0),
