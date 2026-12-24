@@ -16,7 +16,7 @@ const limitBounds = (l: OptimizerLimit): CapBounds => (l.integer ? { integer: tr
 const ROUNDS = CAP_AXIS_INFO.rounds;
 const WALL_CLOCK = CAP_AXIS_INFO.wall_clock_s;
 
-// A refused entry is named on its field, never dropped as if blank: blank inherits the parent's.
+// A refused entry is named on its field and answers null, which holds Confirm: blank alone inherits the parent's.
 const refused = (typed: string | undefined, bounds: CapBounds) =>
   typed !== undefined && "refused" in parseCap(typed, bounds);
 
@@ -25,7 +25,7 @@ export function LimitReconcile({
   onChange,
 }: {
   address: string;
-  onChange: (limits: RunLimitOverrides) => void;
+  onChange: (limits: RunLimitOverrides | null) => void;
 }) {
   const { dash } = useDashboard(address);
   const left = dash?.fork_remainder ?? null;
@@ -39,6 +39,13 @@ export function LimitReconcile({
 
   const set = (next: Fields) => {
     setF(next);
+    if (
+      refused(next.rounds, ROUNDS) ||
+      "refused" in parseCapIn(next.wallClock, WALL_CLOCK) ||
+      declared.some((l) => refused(next.optimizer[limitKey(l)], limitBounds(l)))
+    ) {
+      return onChange(null);
+    }
     const nodes: Record<string, { config: Record<string, number> }> = {};
     for (const l of declared) {
       const typed = next.optimizer[limitKey(l)];
