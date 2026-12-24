@@ -446,9 +446,6 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizer
   (`BENCH_COLUMN_INFO` labels, `RoundFileView`, `SearchpointDocument`, `VerifyReading`) and potter's prompt
   (`panels.py`, `, composite {…} vs`) print the role's word. Root: each prints the part the served `graded_parts` gives
   the role. **Re-test:** `git grep -nE "composite" -- webapp/components` names no label.
-- **No leg reads a round part over several folds** (er1, 12-24): `1 - average(errored)` and `average(tokens) /
-  average(latency)` compile and fold (`fitness_fold.py::rows_folded`). Root: a leg's map holds one, a holdout change.
-  **Re-test:** a leg's served levels name such a part.
 - **`gate.py --against <base>` builds the base without the holdout** (`scripts/gatehouse/offline_legs.py:136`), so
   a holdout-dependent base cannot be compared. Root: the holdout is a commit. **Re-test:** `--against` a base
   whose legs need the holdout runs green.
