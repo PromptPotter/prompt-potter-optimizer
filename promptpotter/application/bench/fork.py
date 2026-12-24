@@ -188,10 +188,20 @@ def cut_run_fork(
         if claim is None:
             raise RuntimeError(f"job {job.job_id} runs on {parent} with no claim of it filed")
         spent = stores.campaigns.cycle_metered(parent, ceiling_meter(session.purpose))
+        # What stands on the line now, a set-limits past the launch's admission included, less an axis its start names,
+        # and what its step has left, past the rounds the fork lifts.
+        standing = stores.campaigns.read_standing_budget(parent)
+        laid = frozenset[str]() if start is None else start.config_overrides.budget.named
+        cycle, overshoot, step = standing.budget.only(CYCLE_AXES - laid), standing.overshoot, standing.pause_at_round
+        if step is not None:
+            closed = stores.campaigns.standing_rounds(parent, moment=None).last_closed or 0
+            step += max(fork_from_round - 1, 0) - closed
+        if cycle.named or overshoot or step is not None:
+            stands = StandingBudgetRecord(budget=cycle, overshoot=overshoot, pause_at_round=step)
+            stores.campaigns.append(fork, stands)
         land_job(stores, job_registry, job.job_id, fork, claim.bound.as_amount.less(spent).budget)
         end = RunEnd(StopReason.REBASED, detail=rebased_detail(stores, parent, fork))
         stores.campaigns.declare_stop(parent, run_stop_record(session, end, job_id=job.job_id))
-    stand_held_budget(stores, fork, held)
     return fork
 
 
