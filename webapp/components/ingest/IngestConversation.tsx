@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, useState } from "react";
-import type { StartCheckinOptions } from "@/lib/api";
 import {
   type Refusal,
   type SetupStep as Step,
@@ -9,13 +8,12 @@ import {
 import { backendHealthRead, datasetIndexRead, originsRead, startPreviewRead } from "@/lib/api/reads";
 import { wordKeys } from "@/lib/api/words";
 import { ELAPSED_TICK_MS } from "@/lib/cadence";
-import { stepAnswer, type FieldSchema } from "@/lib/derivations";
+import { startAsk, stepAnswer, type FieldSchema } from "@/lib/derivations";
 import { useMachineStatus } from "@/lib/hooks/useMachineStatus";
 import { useConnector } from "@/lib/hooks/useConnector";
 import { readyData, shownData, useRead } from "@/lib/hooks/useRead";
 import type { IngestFlow } from "@/lib/hooks/useIngestFlow";
 import { useRegistry } from "@/lib/hooks/useRegistry";
-import { useSeededOnce } from "@/lib/hooks/useSeededOnce";
 import type { BlockItem } from "@/lib/state/chat-thread";
 import { useCheckinSubject, useIngest } from "@/lib/state/ingest-flow";
 import { useAuth } from "@/lib/state/auth";
@@ -25,7 +23,7 @@ import { Composer } from "@/components/chat/Composer";
 import { useThreadFollow } from "@/components/chat/Thread";
 import { Button, FailureLine, Loading, Said } from "@/components/ui";
 import { DatasetPreview } from "./DatasetPreview";
-import { SchemaFields, patchAt, setIn, writeOnlyDefaults, type Commit } from "./SchemaFields";
+import { SchemaFields, patchAt, setIn, type Commit } from "./SchemaFields";
 import { ComposerTools } from "./ComposerTools";
 import { SetupStep } from "./SetupStep";
 import { PipelineSetupSection, pipelineLabel } from "./PipelineSetupSection";
@@ -33,7 +31,7 @@ import { OptimizerSetupSection } from "./OptimizerSetupSection";
 import { PipelineDependencies } from "./PipelineDependencies";
 import { OriginCheckinPanel } from "./OriginCheckinPanel";
 import { DatasetPickList } from "./DatasetPickList";
-import { RootsEditor, startAsk, type RootsDraft } from "./RootsEditor";
+import { RootsEditor } from "./RootsEditor";
 
 function CheckinLoadingWindow({ model }: { model: string }) {
   const [secs, setSecs] = useState(0);
@@ -225,8 +223,6 @@ export function IngestComposer() {
 function ReadyBlock({ flow }: { flow: IngestFlow }) {
   const blockersId = useId();
   const notice = readyData(useMachineStatus())?.notice ?? null;
-  // The schema's `writeOnly` subtree, already in `StartCheckinOptions` shape.
-  const [launch, setLaunch] = useState<StartCheckinOptions>({});
   const served = flow.phase.stage === "ready" ? flow.phase.draft : null;
   // The draft's pipeline as every section under it reads it: the connector read.
   const pipeline = shownData(useConnector());
@@ -234,28 +230,18 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
   const health = readyData(
     useRead(served ? backendHealthRead(served.pipeline.connector) : null),
   );
-  const [compared, setCompared] = useState<RootsDraft>({ into: "", roots: [] });
+  const form = served ? flow.startForm(served) : null;
   // What Start posts: the press served for the form as it stands, none until that answer lands.
-  const previewed = useRead(served ? startPreviewRead(served.draft_id, startAsk(launch, compared)) : null);
+  const previewed = useRead(served && form ? startPreviewRead(served.draft_id, startAsk(form)) : null);
   const start = readyData(previewed);
   const press = start?.press ?? null;
-  useSeededOnce(served?.draft_id ?? null, () => {
-    if (!served) return;
-    // A slug may hold "/" or ".": the name is a RootName, `[A-Za-z0-9_-]+`.
-    setCompared({ into: served.held.slug.replace(/[^A-Za-z0-9_-]/g, "-"), roots: [] });
-    // Per step: a step's key is no patch path, so its fields commit from their own root.
-    const stepSchemas = Object.values((served.setup_schema as FieldSchema).properties ?? {});
-    setLaunch(
-      Object.assign({}, ...stepSchemas.map((s) => writeOnlyDefaults(s))) as StartCheckinOptions,
-    );
-  });
   // Start sits right below the refusal, so scrolling to it shows both.
   const startRef = useRef<HTMLButtonElement>(null);
   const failure = flow.failure;
   useEffect(() => {
     if (failure) startRef.current?.scrollIntoView({ block: "nearest" });
   }, [failure]);
-  if (flow.phase.stage !== "ready") return null;
+  if (flow.phase.stage !== "ready" || form === null) return null;
   const { draft, resolution, raised, degradedCause } = flow.phase;
   // `blocked` mirrors the two served gates alone: the origin's and the allowance's at the declared budget.
   const { complete: ready, gaps } = draft.readiness;
@@ -266,10 +252,10 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
   const blocked = !ready || refusal !== null;
   const gapped = new Set<Step | null>(gaps.map((g) => g.step));
   const steps = (draft.setup_schema as FieldSchema).properties ?? {};
-  const { roots } = compared;
-  const runValues = { ...draft, ...launch };
+  const { roots } = form.compared;
+  const runValues = { ...draft, ...form.launch };
   const commit: Commit = (path, value, writeOnly) => {
-    if (writeOnly) setLaunch((l) => setIn(l, path, value));
+    if (writeOnly) flow.editStartForm(draft, (f) => ({ ...f, launch: setIn(f.launch, path, value) }));
     else flow.applyPatch(patchAt(path, value));
   };
 
@@ -303,12 +289,11 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
         <OptimizerSetupSection onApply={flow.applyPatch} />
         {pipeline && (
           <RootsEditor
-            value={compared}
-            onChange={setCompared}
+            form={form}
+            onChange={(compared) => flow.editStartForm(draft, (f) => ({ ...f, compared }))}
             base={pipeline.optimizer}
             setup={pipeline.optimizer_setup}
             draftId={draft.draft_id}
-            launch={launch}
           />
         )}
       </SetupStep>
