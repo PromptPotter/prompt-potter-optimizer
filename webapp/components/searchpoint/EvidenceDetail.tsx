@@ -43,13 +43,15 @@ export interface EvidenceControls {
 
 function Section({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
   return (
-    <section className="ev-section" aria-label={title}>
-      <Toolbar>
-        <h3 className="ev-title">{title}</h3>
-        {actions}
-      </Toolbar>
-      {children}
-    </section>
+    <Details
+      summary={title}
+      lazy={() => (
+        <div className="ev-section">
+          {actions && <Toolbar>{actions}</Toolbar>}
+          {children}
+        </div>
+      )}
+    />
   );
 }
 
@@ -74,12 +76,12 @@ function Read({ evidence, invalid, inkOf, controls }: { evidence: Evidence; inva
   return (
     <div className="ev-detail">
       {evidence.head_to_head && (
-        <Section title="Head-to-head">
+        <section className="ev-section" aria-label="Who won">
           <HeadToHeadVerdict h2h={evidence.head_to_head} evaluatorId={evidence.evaluator_id} />
-        </Section>
+        </section>
       )}
       <Section
-        title="Levels"
+        title="Example by example"
         actions={
           <>
             <MetricPicker reading={evidence.metric} metric={metric} onMetric={(m) => onAsk({ metric: m })} />
@@ -131,21 +133,21 @@ function Read({ evidence, invalid, inkOf, controls }: { evidence: Evidence; inva
             </Section>
           )}
           {evidence.subjects.some((s) => s.ability) && (
-            <Section title="Ability (θ)">
+            <Section title="Allowing for how hard the examples were">
               <AbilityTable evidence={evidence} />
             </Section>
           )}
-          <Section title="Pairwise">
+          <Section title="Each against each">
             <PairwisePanel evidence={evidence} />
           </Section>
-          <Section title="What this selection can settle">
+          <Section title="What these numbers can settle">
             <Readings evidence={evidence} />
           </Section>
-          <Section title="Factor grid">
+          <Section title="One setting against another">
             <FactorGrid evidence={evidence} grid={ask.grid ?? ""} onGrid={(grid) => onAsk({ grid })} />
           </Section>
           <Section
-            title="Branches behind these subjects"
+            title="How each got there"
             actions={hasBranch && !ask.winnerChain && <Button onClick={() => onAsk({ winnerChain: true })}>Show winner chains</Button>}
           >
             {!hasBranch ? (
@@ -160,7 +162,7 @@ function Read({ evidence, invalid, inkOf, controls }: { evidence: Evidence; inva
           </Section>
         </>
       )}
-      <Section title="Measured edits" actions={!ask.ranking && <Button onClick={() => onAsk({ ranking: true })}>Compute ranking</Button>}>
+      <Section title="Which edits have paid off" actions={!ask.ranking && <Button onClick={() => onAsk({ ranking: true })}>Compute ranking</Button>}>
         <Ranking evidence={evidence} />
       </Section>
     </div>

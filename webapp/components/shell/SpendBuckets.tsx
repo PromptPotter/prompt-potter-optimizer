@@ -32,7 +32,7 @@ const COLUMNS: readonly Column<BucketRow>[] = [
         <>
           {r.label}{" "}
           {r.prefix?.badge ? (
-            <Term content={PREFIX_STATE_TITLES[r.prefix.state]}>{r.prefix.badge}</Term>
+            <Term content={PREFIX_STATE_TITLES[r.prefix.state]}>cache {r.prefix.share_text ?? "?"}</Term>
           ) : null}
         </>
       ),
@@ -60,18 +60,8 @@ const COLUMNS: readonly Column<BucketRow>[] = [
   },
 ];
 
-function Fact({ label, value, className }: { label: string; value: string; className?: string }) {
-  return (
-    <div className={className}>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </div>
-  );
-}
-
 // The one breakdown of a cycle's spend: by bucket, then the served metered line with any cap line
-// beside it (`ServedDashboard.metered_line` / `cap_lines`, the CLI's stop line), then each kind
-// inside the cap or beside it.
+// beside it (`ServedDashboard.metered_line` / `cap_lines`, the CLI's stop line), then each kind no cap counts.
 export function SpendBuckets({
   metered,
   meterLines,
@@ -80,11 +70,13 @@ export function SpendBuckets({
   meterLines: Pick<ServedDashboard, "metered_line" | "cap_lines">;
 }) {
   const lines = spendLines(metered);
+  // Billed whole, the three figures are one.
+  const split = [metered, ...lines.map((l) => l.kind)].some((k) => k.billed_usd_text !== k.incurred_usd_text);
   return (
     <div className="spend-buckets">
       <DataTable
         ariaLabel="Spend by bucket"
-        columns={COLUMNS}
+        columns={split ? COLUMNS : COLUMNS.filter((c) => c.id === "bucket" || c.id === "billed")}
         rows={[
           ...lines.map((l) => ({
             key: l.key,
@@ -103,23 +95,9 @@ export function SpendBuckets({
           {line}
         </p>
       ))}
-      <dl>
-        {lines
-          .filter((l) => l.kind.counted)
-          .map((l) => (
-            <Fact key={l.key} label={l.label} value={l.kind.metered_usd_text} />
-          ))}
-        {lines
-          .filter((l) => !l.kind.counted)
-          .map((l) => (
-            <Fact
-              key={l.key}
-              className="spend-buckets-beside"
-              label={`${l.label}, beside the cap`}
-              value={l.kind.metered_usd_text}
-            />
-          ))}
-      </dl>
+      {lines.filter((l) => !l.kind.counted).map((l) => (
+        <p key={l.key} className="quiet">{l.label}: {l.kind.metered_usd_text}, beside the cap</p>
+      ))}
     </div>
   );
 }

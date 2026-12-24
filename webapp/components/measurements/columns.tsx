@@ -34,7 +34,7 @@ type Spec<V> = { label: ReactNode; width: string; cell: (value: V) => ReactNode 
 // One declaration per measured column: its word, its track and its cell.
 const SPECS: { [K in keyof Values]: Spec<Values[K]> } = {
   rank: { label: "#", width: "3rem", cell: (rank) => rank },
-  sample: { label: "Sample", width: "7ch", cell: (position) => `s${position}` },
+  sample: { label: "Example", width: "7ch", cell: (position) => `s${position}` },
   candidate: {
     label: "Candidate",
     width: "minmax(10ch, 2fr)",

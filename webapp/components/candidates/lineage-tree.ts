@@ -1,18 +1,9 @@
-import type {
-  ArmElection,
-  CycleMint,
-  CycleSpawn,
-  HierarchyCandidate,
-  LineageDivergence,
-  HierarchyCampaign,
-  HierarchyCycle,
-} from "@/lib/api/types";
-import { campaignCandidates, candidatesOf, figureOf, tagLabel } from "@/lib/derivations";
+import type { ArmElection, HierarchyCandidate } from "@/lib/api/types";
+import { tagLabel } from "@/lib/derivations";
 import type { CandidateBar } from "@/lib/types";
 
-// The lineage tree, laid out two ways: PAIRED under the candidates' bars, x-aligned on the bars
-// whose order it is (`DendrogramStrip`), and FREED as the stand-alone forest of lanes (`Forest`).
-// Both draw one derivation, `descentLinks`: what each drawn individual descends from, among the drawn.
+// The lineage tree under the candidates' bars, x-aligned on the bars whose order it is: what each drawn
+// individual descends from, among the drawn.
 
 // `chain`: a main to what descends from it. `donor`: a declared donor to the child it gave loci.
 // `gene`: a source to the child whose locus, which no declared parent explains, resembles it.
@@ -22,30 +13,28 @@ const RANK: Record<DescentVariant, number> = { chain: 0, donor: 1, gene: 2 };
 interface DescentLink<N> {
   from: N;
   variant: DescentVariant;
-  // What a donor or gene link says on hover.
-  note: string | null;
 }
 
 // The served descent of a candidate (one gene source per locus); a run drawn as a bar has none.
-type Descent = Pick<HierarchyCandidate["facts"], "descends_from" | "donor" | "donor_note" | "gene_sources"> | null;
+type Descent = Pick<HierarchyCandidate["facts"], "descends_from" | "donor" | "gene_sources"> | null;
 
-// Which links draw is the tree's (a giver that is not the parent, a source the tree lists); what each says is served.
+// Which links draw is the tree's (a giver that is not the parent, a source the tree lists).
 function descentLinks<N>(descent: Descent, nodeAt: (address: string) => N | undefined): DescentLink<N>[] {
   if (descent === null) return [];
-  const { descends_from: parent, donor, donor_note, gene_sources: genes } = descent;
+  const { descends_from: parent, donor, gene_sources: genes } = descent;
   const from = parent === null ? undefined : nodeAt(parent);
-  const links: DescentLink<N>[] = from ? [{ from, variant: "chain", note: null }] : [];
+  const links: DescentLink<N>[] = from ? [{ from, variant: "chain" }] : [];
   const giver = donor === null ? undefined : nodeAt(donor);
-  if (giver && giver !== from) links.push({ from: giver, variant: "donor", note: donor_note });
+  if (giver && giver !== from) links.push({ from: giver, variant: "donor" });
   // Unread sources (an arm whose proposal filed none) draw no gene link, as a source the tree lists no node for.
   for (const gene of genes ?? []) {
     const source = gene.source === null ? undefined : nodeAt(gene.source);
-    if (source && source !== from && source !== giver) links.push({ from: source, variant: "gene", note: gene.note });
+    if (source && source !== from && source !== giver) links.push({ from: source, variant: "gene" });
   }
   return links;
 }
 
-// ---- PAIRED: one node per bar, on its category center (a fraction of the plot's width).
+// One node per bar, on its category center (a fraction of the plot's width).
 
 // Half a 24px target, the least a finger hits: a node's is a circle of it, and the lane holds it whole.
 export const NODE_ROW_Y = 12;
@@ -117,7 +106,7 @@ interface PairedLayout {
   height: number;
 }
 
-function paired(rows: readonly PairedRow[], centers: readonly number[]): PairedLayout {
+export function pairedTree(rows: readonly PairedRow[], centers: readonly number[]): PairedLayout {
   const nodes: PairedNode[] = [];
   const stubs: PairedStub[] = [];
   const beams: PairedBeam[] = [];
@@ -172,362 +161,4 @@ function paired(rows: readonly PairedRow[], centers: readonly number[]): PairedL
 
   const deepest = Math.max(...beams.map((b) => b.y));
   return { nodes, stubs, beams, height: beams.length === 0 ? FLOOR_H : deepest + BOTTOM_PAD };
-}
-
-// ---- FREED: one lane per cycle, one column per round, in pixels.
-
-export interface Density {
-  colW: number;
-  leftPad: number;
-  rightPad: number;
-  stub: number;
-  candStub: number;
-  labels: boolean;
-}
-
-export const ROOMY: Density = {
-  colW: 110,
-  leftPad: 48,
-  rightPad: 80,
-  stub: 14,
-  candStub: 22,
-  labels: true,
-};
-export const DENSE: Density = {
-  colW: 34,
-  leftPad: 18,
-  rightPad: 24,
-  stub: 7,
-  candStub: 10,
-  labels: false,
-};
-
-const forestWidth = (d: Density, maxCol: number): number =>
-  d.leftPad + (maxCol + 1) * d.colW + d.rightPad;
-
-// A lane label in the mono face at --text-xs (11px, ~7px a character): up to three spawn glyphs, the
-// name 4px on, the hearts 6px after it. Counted, so the drawing is as wide as what it draws.
-const LABEL_CH = 7;
-const labelWidth = (e: LaneEnd): number =>
-  (3 + e.name.length) * LABEL_CH + 4 + (e.hearts ? 6 + e.hearts.length * LABEL_CH : 0);
-
-export const LANE_H = 26;
-export const HEADER_H = 18;
-export const TOP_PAD = HEADER_H + 8;
-export const NODE_R = 3.5;
-
-const candidateRound = (c: HierarchyCandidate): number => c.facts.reading.arm.round;
-// The served `superseded` tag's words: "retired by" the card of the cycle that took its place.
-const retiredBy = (c: HierarchyCandidate): string | null => tagLabel(c, "superseded");
-
-function groupRounds(cands: readonly HierarchyCandidate[]): Map<number, HierarchyCandidate[]> {
-  const byRound = new Map<number, HierarchyCandidate[]>();
-  for (const c of cands) {
-    const r = candidateRound(c);
-    const arr = byRound.get(r) ?? [];
-    arr.push(c);
-    byRound.set(r, arr);
-  }
-  return byRound;
-}
-
-function pickWinner(cands: readonly HierarchyCandidate[]): HierarchyCandidate | null {
-  return cands.find((c) => c.facts.selected) ?? null;
-}
-
-export function expandedLaneSpan(cands: readonly HierarchyCandidate[]): number {
-  let max = 1;
-  for (const n of groupRounds(cands).values()) {
-    if (n.length > max) max = n.length;
-  }
-  return max;
-}
-
-export interface LaneLayout {
-  cycle: HierarchyCycle;
-  candidates: HierarchyCandidate[];
-  expanded: boolean;
-  // In LANE_H units.
-  laneOffset: number;
-  laneSpan: number;
-  // The candidate address the lane hangs from: a fork's spawn candidate.
-  anchor: string | null;
-  parentKey: string | null;
-}
-
-export interface CladogramAnchor {
-  // The candidate's address.
-  address: string;
-}
-
-// The chain that PRODUCED the anchor is its served `main_line`, across forks.
-export function extentKeys(
-  root: HierarchyCampaign,
-  anchor: CladogramAnchor,
-): ReadonlySet<string> | null {
-  const point = campaignCandidates(root).find((c) => c.address === anchor.address);
-  if (point === undefined) return null;
-  return new Set([point.address, ...point.facts.main_line.flatMap((s) => s.candidates)]);
-}
-
-// One lane per cycle of the campaign, never a nested campaign's: a fork shares its parent's round
-// axis and hangs at its spawn candidate.
-function lanes(
-  root: HierarchyCampaign,
-  expanded: ReadonlySet<string>,
-): {
-  laneByKey: Map<string, LaneLayout>;
-  totalLaneRows: number;
-  maxCol: number;
-} {
-  const laneByKey = new Map<string, LaneLayout>();
-  let nextRow = 0;
-  let maxCol = 0;
-  for (const cycle of root.children) {
-    const key = cycle.address;
-    const cands = candidatesOf(cycle);
-    const isExpanded = expanded.has(key);
-    const laneSpan = isExpanded ? expandedLaneSpan(cands) : 1;
-    const laneOffset = nextRow;
-    nextRow += laneSpan;
-    const rightmost = cands.length > 0 ? Math.max(...cands.map(candidateRound)) : 0;
-    if (rightmost > maxCol) maxCol = rightmost;
-    const spawn = cycle.facts.spawn;
-    laneByKey.set(key, {
-      cycle,
-      candidates: cands,
-      expanded: isExpanded,
-      laneOffset,
-      laneSpan,
-      anchor: spawn ? (cycle.facts.deep?.from_candidate ?? null) : null,
-      parentKey: spawn?.parent ?? null,
-    });
-  }
-  return { laneByKey, totalLaneRows: nextRow, maxCol };
-}
-
-export interface RoundNodePos {
-  // Its cycle's address.
-  cycleKey: string;
-  round: number;
-  x: number;
-  y: number;
-  // The candidate's label; a collapsed round's, its winner's or none.
-  label: string;
-  node: HierarchyCandidate;
-  // The candidate's address.
-  candKey: string;
-  isWinner: boolean;
-  crown: ArmElection["crown"];
-  isExpanded: boolean;
-  cycleKind: CycleMint;
-  spawn: CycleSpawn | null;
-  divergence: LineageDivergence | null;
-  divergent: boolean;
-  retiredBy: string | null;
-}
-
-interface BranchSeg {
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
-  // `fork`: a lane to the candidate or cycle it hangs from; else a descent link.
-  variant: DescentVariant | "fork";
-  note: string | null;
-}
-
-function bandCenterY(l: LaneLayout): number {
-  return TOP_PAD + (l.laneOffset + (l.laneSpan - 1) / 2) * LANE_H;
-}
-
-function placedNode(
-  laneKey: string,
-  l: LaneLayout,
-  cand: HierarchyCandidate,
-  x: number,
-  y: number,
-  isExpanded: boolean,
-  label: string,
-): RoundNodePos {
-  const { round } = cand.facts.reading.arm;
-  const { selected, crown } = cand.facts;
-  return {
-    cycleKey: laneKey,
-    round,
-    x,
-    y,
-    label,
-    node: cand,
-    candKey: cand.address,
-    isWinner: selected,
-    crown,
-    isExpanded,
-    cycleKind: l.cycle.facts.mint,
-    spawn: l.cycle.facts.spawn,
-    divergence: cand.facts.divergence,
-    divergent: cand.facts.divergent,
-    retiredBy: retiredBy(cand),
-  };
-}
-
-// A lane's name sits past its LAST column, clear of the labels a node there carries: a collapsed
-// round's, centred above it, or an expanded candidate's, running right of it.
-const LANE_LABEL_GAP = { collapsed: 40, expanded: 88 };
-
-export interface LaneEnd {
-  lane: LaneLayout;
-  x: number;
-  y: number;
-  name: string;
-  hearts: string | null;
-}
-
-function laneEnds(laneByKey: ReadonlyMap<string, LaneLayout>, d: Density): LaneEnd[] {
-  return [...laneByKey.values()].flatMap((l) => {
-    const rounds = [...groupRounds(l.candidates).keys()];
-    if (rounds.length === 0) return [];
-    const gap = l.expanded ? LANE_LABEL_GAP.expanded : LANE_LABEL_GAP.collapsed;
-    const x = d.leftPad + Math.max(...rounds) * d.colW + gap;
-    const hearts = figureOf(l.cycle, "lives")?.value ?? null;
-    return [{ lane: l, x, y: bandCenterY(l), name: l.cycle.label, hearts }];
-  });
-}
-
-interface FreedLayout {
-  laneByKey: Map<string, LaneLayout>;
-  // Empty in the label-free drawing.
-  ends: LaneEnd[];
-  width: number;
-  totalLaneRows: number;
-  maxCol: number;
-  d: Density;
-  nodes: RoundNodePos[];
-  segs: BranchSeg[];
-  spineByKeyRound: Map<string, RoundNodePos>;
-}
-
-function freed(
-  root: HierarchyCampaign,
-  expanded: ReadonlySet<string>,
-  boxW: number | null,
-): FreedLayout {
-  const { laneByKey, totalLaneRows, maxCol } = lanes(root, expanded);
-  // The labelled drawing where it fits the box, its lane names included, else the label-free one;
-  // DENSE until the box is measured.
-  const roomyEnds = laneEnds(laneByKey, ROOMY);
-  const roomyW = Math.max(forestWidth(ROOMY, maxCol), ...roomyEnds.map((e) => e.x + labelWidth(e)));
-  const roomy = boxW !== null && roomyW <= boxW;
-  const d = roomy ? ROOMY : DENSE;
-  const ends = roomy ? roomyEnds : [];
-  const width = roomy ? roomyW : forestWidth(DENSE, maxCol);
-  const nodes: RoundNodePos[] = [];
-  const segs: BranchSeg[] = [];
-  const spineByKeyRound = new Map<string, RoundNodePos>();
-  const nodeByCandidate = new Map<string, RoundNodePos>();
-  const seg = (x1: number, y1: number, x2: number, y2: number, variant: BranchSeg["variant"]) =>
-    segs.push({ x1, y1, x2, y2, variant, note: null });
-
-  for (const [laneKey, l] of laneByKey) {
-    const rounds = [...groupRounds(l.candidates).entries()].sort((a, b) => a[0] - b[0]);
-    const colX = (round: number): number => d.leftPad + round * d.colW;
-
-    if (!l.expanded) {
-      const y = bandCenterY(l);
-      let prev: RoundNodePos | null = null;
-      for (const [round, cands] of rounds) {
-        const winner = pickWinner(cands);
-        const stand = winner ?? cands.find((c) => !retiredBy(c)) ?? cands[0];
-        if (!stand) continue;
-        const node = placedNode(laneKey, l, stand, colX(round), y, false, winner?.label ?? "");
-        nodes.push(node);
-        spineByKeyRound.set(`${laneKey}::r${round}`, node);
-        // A collapsed round is drawn as one node, so every candidate of it is drawn there.
-        for (const c of cands) nodeByCandidate.set(c.address, node);
-        if (prev) {
-          seg(prev.x, prev.y, node.x - d.stub, node.y, "chain");
-          seg(node.x - d.stub, node.y, node.x, node.y, "chain");
-        }
-        prev = node;
-      }
-      continue;
-    }
-
-    let lastWinnerNode: RoundNodePos | null = null;
-
-    for (const [round, cands] of rounds) {
-      if (cands.length === 0) continue;
-      const topRow = (l.laneSpan - cands.length) / 2;
-      const x = colX(round);
-      const roundNodes: RoundNodePos[] = [];
-      cands.forEach((cand, i) => {
-        const y = TOP_PAD + (l.laneOffset + topRow + i) * LANE_H;
-        const node = placedNode(laneKey, l, cand, x, y, true, cand.label);
-        nodes.push(node);
-        roundNodes.push(node);
-        nodeByCandidate.set(cand.address, node);
-      });
-      const winner = pickWinner(cands);
-      const winnerNode = winner ? roundNodes.find((n) => n.candKey === winner.address) : undefined;
-      if (winnerNode) {
-        spineByKeyRound.set(`${laneKey}::r${round}`, winnerNode);
-        lastWinnerNode = winnerNode;
-      } else if (lastWinnerNode) {
-        spineByKeyRound.set(`${laneKey}::r${round}`, lastWinnerNode);
-      }
-    }
-  }
-
-  // Every node is placed before any edge, so a parent in a later lane is drawn from too. The stub
-  // itself is drawn by the node group, so each edge is only the slant to it.
-  for (const n of nodes) {
-    if (!n.isExpanded) continue;
-    for (const { from, variant, note } of descentLinks(n.node.facts,(a) => nodeByCandidate.get(a))) {
-      segs.push({ x1: from.x, y1: from.y, x2: n.x - d.candStub, y2: n.y, variant, note });
-    }
-  }
-
-  for (const [laneKey, l] of laneByKey) {
-    if (!l.parentKey) continue;
-    const parentLayout = laneByKey.get(l.parentKey);
-    if (!parentLayout) continue;
-    const anchorNode = l.anchor ? nodeByCandidate.get(l.anchor) : undefined;
-    const anchorX = anchorNode?.x ?? d.leftPad;
-    const anchorY = anchorNode?.y ?? bandCenterY(parentLayout);
-
-    const childBandY = bandCenterY(l);
-    // A fork shares its parent's round axis, so it starts no left of its anchor.
-    const firstRound = l.candidates.length > 0
-      ? Math.min(...l.candidates.map(candidateRound))
-      : null;
-    let childX = anchorX;
-    if (firstRound != null) {
-      const firstNode = spineByKeyRound.get(`${laneKey}::r${firstRound}`);
-      if (firstNode) childX = firstNode.x;
-    }
-    if (childX < anchorX) childX = anchorX;
-    seg(anchorX, anchorY, childX - d.stub, childBandY, "fork");
-    seg(childX - d.stub, childBandY, childX, childBandY, "fork");
-  }
-
-  return { laneByKey, ends, width, totalLaneRows, maxCol, d, nodes, segs, spineByKeyRound };
-}
-
-// ---- The one entry: a placement names the layout, and the layout answers in its own shape.
-
-export type TreePlacement =
-  | { paired: readonly PairedRow[]; centers: readonly number[] }
-  | {
-      freed: HierarchyCampaign;
-      expanded: ReadonlySet<string>;
-      boxW: number | null;
-    };
-
-type LayoutOf<P extends TreePlacement> = P extends { paired: readonly PairedRow[] }
-  ? PairedLayout
-  : FreedLayout;
-
-export function layout<P extends TreePlacement>(p: P): LayoutOf<P> {
-  const out = "paired" in p ? paired(p.paired, p.centers) : freed(p.freed, p.expanded, p.boxW);
-  return out as LayoutOf<P>;
 }

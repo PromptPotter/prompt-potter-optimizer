@@ -11,7 +11,7 @@ import { nodeKey, type NodeScope } from "@/lib/address";
 import { shownData } from "@/lib/hooks/useRead";
 import type { ReadResult } from "@/lib/read-cache";
 import { useViewedDashboard } from "@/lib/state/dashboard";
-import { closeView, openView, useViewedNode } from "@/lib/state/workspace";
+import { openWindow, useViewedNode } from "@/lib/state/workspace";
 import { useConnector } from "@/lib/hooks/useConnector";
 import { interiorNodes, layoutGrid, nodeModel, rowHopD, wrapAt } from "@/lib/derivations";
 import { reportIncident } from "@/lib/diagnostics";
@@ -140,9 +140,7 @@ function PipelineBox({ view, layer, compact }: BoxProps) {
   const HIT_BAND = compact ? 24 : 40;
   const isSel = (id: string) => scope != null && selected?.scope === scope && selected.id === id;
   const activate = (id: string) => {
-    if (scope == null) return;
-    if (isSel(id)) closeView("node");
-    else openView("node", nodeKey({ id, scope }));
+    if (scope != null) openWindow("node", nodeKey({ id, scope }));
   };
 
   // The view serves ranks 0..cols-1 on the rail; a rank past them breaks that contract.
@@ -275,7 +273,9 @@ function PipelineBox({ view, layer, compact }: BoxProps) {
 
   const totalW = ring ? ring.width : isRing ? 0 : railW;
   const canvasH = ring ? ring.height : isRing ? 0 : ROW_H;
-  // Text sits in the box under its dot: one `pitch` per line, the baseline at 0.8 of it.
+  // Clears the ring of a movable step.
+const LABEL_GAP = 5;
+// Text sits in the box under its dot: one `pitch` per line, the baseline at 0.8 of it.
   const textTop = ring ? ring.textTop : RADIUS;
   const pitch = ring ? ring.lineH : LINE;
 
@@ -365,7 +365,7 @@ function PipelineBox({ view, layer, compact }: BoxProps) {
               : reach.open === 0
                 ? `no axis open of ${reach.openable}${reach.held ? " — narrowed at mint" : ""}; open one by forking`
                 : `${reach.open} of ${reach.openable} axes open — ${reach.agents.map((a) => MOVABLE_AGENT_LABELS[a]).join(", ")}`;
-          const baseline = m.y + textTop + pitch * 0.8;
+          const baseline = m.y + textTop + LABEL_GAP + pitch * 0.8;
           const inert = scope == null;
           return (
             <g

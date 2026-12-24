@@ -15,7 +15,7 @@ import { fitnessStyle } from "@/lib/derivations";
 import { useCells, useCellsSubject, type CellsPreset } from "@/lib/hooks/useCells";
 import { shownData } from "@/lib/hooks/useRead";
 import { setViewState, useViewState, type SubjectView } from "@/lib/state/view-state";
-import { openView } from "@/lib/state/workspace";
+import { openWindow, useKeyOf } from "@/lib/state/workspace";
 import {
   Chip,
   DataTable,
@@ -27,16 +27,16 @@ import {
   MenuSep,
   Pane,
   SegmentedControl,
+  Term,
   ToolbarSpacer,
-  tableItems,
-  useRowFlips,
   type Column,
   type MatrixCell,
   type RowGroup,
+  Details,
 } from "@/components/ui";
 import { SampleTrajectory } from "@/components/dashboard/samples/SampleTrajectory";
 import { measured } from "./columns";
-import { Fitness, OpenedCell } from "./OpenedCell";
+import { Fitness } from "./OpenedCell";
 
 type By = SubjectView["samples"]["by"];
 
@@ -81,17 +81,10 @@ const cellId = (c: CellRow) => `${c.candidate}\u001f${c.position}`;
 function SampleHeader({ it, n }: { it: DatasetItem; n: number }) {
   return (
     <span className="ms-group-line">
-      <span className="ms-rank">#{it.hard_sample_rank}</span>
-      <span className="ms-sid">s{it.position}</span>
-      <span className="ms-query" title={it.query}>
-        {it.query}
-      </span>
-      <span className="ms-dim">
-        {it.n_measured}/{n} graded
-      </span>
+      <span className="ms-query">{it.query}</span>
       <Fitness value={it.mean_fitness} text={it.mean_fitness_text} />
-      <span className="ms-dim" title="Difficulty δ on the ruler (higher = harder)">
-        {it.delta == null ? it.delta_label : `δ ${fmtLogits(it.delta)}`}
+      <span className="ms-dim">
+        example {it.position}, {it.n_measured} of {n} graded<span className="ms-hard">, <Term content="How hard the example is, on one scale over every candidate that met it.">{it.delta == null ? it.delta_label : `difficulty ${fmtLogits(it.delta)}`}</Term></span>
       </span>
     </span>
   );
@@ -103,19 +96,14 @@ function CandidateHeader({ c, n }: { c: CellCandidate; n: number }) {
       <span className="ms-rank">{c.label}</span>
       {c.round != null && <span className="ms-dim">round {c.round}</span>}
       {c.live && <span className="ms-live">live</span>}
-      <span className="ms-dim">{n} cells</span>
+      <span className="ms-dim">{n} answers</span>
     </span>
   );
 }
 
-// `cell` is the Samples view's key: that one mount opens a cell, and a row anywhere opens it there.
-export function MeasurementsPane({
-  preset = {},
-  cell = null,
-}: {
-  preset?: MeasurementsPreset;
-  cell?: string | null;
-}) {
+// A row anywhere opens its answer in the one Answer window, and the one open there is marked.
+export function MeasurementsPane({ preset = {} }: { preset?: MeasurementsPreset }) {
+  const cell = useKeyOf("answer");
   const subject = useCellsSubject(preset);
   const shown = useViewState(subject, "samples");
   const show = (patch: Partial<SubjectView["samples"]>) => setViewState(subject, { samples: { ...shown, ...patch } });
@@ -168,55 +156,36 @@ export function MeasurementsPane({
     });
   })();
 
-  // Prev and next step over the rows the table draws: a folded group's are not among them.
   const records = groups ? { groups } : { rows: cells };
   const expandedByDefault = by !== "sample";
-  const { flipped } = useRowFlips(subject);
-  const walk = tableItems(records, cellId, flipped, expandedByDefault).flatMap((it) => (it.kind === "row" ? [it.row] : []));
-  const openIdx = cell === null ? -1 : walk.findIndex((c) => c.answer === cell);
-  const opened = openIdx >= 0 ? walk[openIdx]! : null;
+  const opened = cell === null ? undefined : cells.find((c) => c.answer === cell);
 
-  const open = (c: CellRow) => openView("samples", c.answer);
+  const open = (c: CellRow) => openWindow("answer", c.answer);
 
   // The scope and key the rows were read under, off the server's echo — never the pick, which moves first.
   const scope: HardSamplesScope = body?.scope ?? preset.scope ?? view.scope;
   const ranked = bySample ? (body?.order ?? null) : null;
 
   // Every choice that moves the numbers below is named here, so none hides behind the ⋯ menu.
+  const lead = [
+    body ? `${body.measured_samples} of ${body.measured_samples + body.unmeasured_samples} examples asked` : `${samples.length} examples`,
+    ranked ? `ranked by ${HARD_SAMPLE_ORDER_LABELS[ranked].toLowerCase()}` : null,
+    body?.mean_fitness_text != null ? `${body.mean_fitness_text} on average` : null,
+  ].filter(Boolean).join(" · ");
   const summary = [
     datasetName,
     HEATMAP_SCOPE_LABELS[scope],
     by === "none" ? null : by === "matrix" ? "sample × candidate" : `by ${by}`,
-    ranked ? `ranked by ${HARD_SAMPLE_ORDER_LABELS[ranked].toLowerCase()}` : null,
-    `${samples.length} samples`,
-    body ? `${body.total_measurements} graded cells` : null,
+    body ? `${body.total_measurements} graded answers` : null,
     // Cells no campaign's criterion grades: served counted, never graded here.
-    body?.ungraded_measurements ? `${body.ungraded_measurements} ungraded cells` : null,
+    body?.ungraded_measurements ? `${body.ungraded_measurements} answers not graded` : null,
     // A campaign whose records could not be read: its cells are among the ungraded.
     ...Object.entries(body?.unreadable_campaigns ?? {}).map(([id, why]) => `${id} unreadable (${why})`),
     body && body.scale_thresholds.length > 1 ? `no ruler: thresholds ${body.scale_thresholds.join(" vs ")}` : null,
     body ? (body.ruler.state === "fitted" ? `δ ruler ${body.ruler.calibration_model}` : DELTA_STATE_LABEL.not_fitted) : null,
-    body?.mean_fitness_text != null
-      ? `${body.mean_fitness_text} mean fitness`
-      : null,
-    body ? `${body.measured_samples} measured · ${body.unmeasured_samples} unmeasured` : null,
   ]
     .filter(Boolean)
     .join(" · ");
-
-  const detail = cell === null || !body ? null : {
-    label: opened ? `Sample ${opened.position}` : "Sample",
-    step: {
-      hasPrev: openIdx > 0,
-      hasNext: openIdx >= 0 && openIdx < walk.length - 1,
-      onStep: (shift: -1 | 1) => {
-        const next = walk[openIdx + shift];
-        if (next) open(next);
-      },
-    },
-    onClose: () => openView("samples", null),
-    children: <OpenedCell answer={cell} gradedAt={body.graded_at} />,
-  };
 
   // The choices this mount offers: a preset's own are fixed, so they are not among them.
   const choices = (close: () => void) => [
@@ -304,9 +273,8 @@ export function MeasurementsPane({
 
   // A 404 answers no cells yet: a landed read with none is the table's empty, never a wait.
   return (
-    <Pane toolbar={toolbar} detail={detail} read={read} subject="the measurements">
+    <Pane toolbar={toolbar} read={read} subject="the measurements">
       <div className="ms-body">
-        <p className="ms-summary">{summary}</p>
         {by === "matrix" ? (
           <Matrix
             ariaLabel="Measured cells, sample by candidate"
@@ -324,7 +292,7 @@ export function MeasurementsPane({
             }))}
             columns={candidates.map((c) => ({ key: c.key, label: c.label, title: c.label }))}
             cell={matrixCell}
-            empty="No measured cells here yet."
+            empty="No answers here yet."
           />
         ) : (
           <DataTable
@@ -334,12 +302,13 @@ export function MeasurementsPane({
             subject={subject}
             rowCount={body?.total_measurements}
             getRowId={cellId}
-            activeRowId={opened && cellId(opened)}
+            {...(opened && { activeRowId: cellId(opened) })}
             onRowClick={open}
             expandedByDefault={expandedByDefault}
-            empty="No measured cells here yet."
+            empty="No answers here yet."
           />
         )}
+        <div className="ms-summary"><Details summary={lead} lazy={() => <p>{summary}</p>} /></div>
         {by === "matrix" && preset.address === undefined && <SampleTrajectory />}
       </div>
     </Pane>

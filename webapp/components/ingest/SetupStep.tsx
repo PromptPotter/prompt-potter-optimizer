@@ -19,9 +19,10 @@ export function SetupStep({
   return (
     <details className="setup-step" open={initiallyOpen}>
       <summary>
-        <b>{SETUP_STEP_TITLES[step]}</b> <small>{answer}</small>
+        <span className="setup-name">{SETUP_STEP_TITLES[step]}</span>
+        <span className="setup-answer">{answer}</span>
       </summary>
-      {children}
+      <div className="setup-body">{children}</div>
     </details>
   );
 }

@@ -44,9 +44,7 @@ export function PromptFieldsEditor({
   fields: keys,
   edited,
   onApply,
-  readOnly = false,
   compact = false,
-  folded = false,
   locks,
   onLock,
   writtenIn,
@@ -63,13 +61,10 @@ export function PromptFieldsEditor({
   fields: readonly string[];
   // The fields this config sets over the optimizer's template; absent for a target prompt.
   edited?: readonly string[] | undefined;
-  onApply: ((patch: DraftPatch) => void) | undefined;
+  onApply: (patch: DraftPatch) => void;
   locks: Record<string, boolean>;
   onLock: ((field: string, locked: boolean) => void) | undefined;
-  readOnly?: boolean;
   compact?: boolean | undefined;
-  // Each field one line, its first, opening to its box.
-  folded?: boolean | undefined;
 }) {
   const own = prompts[node];
   const value = own?.fields ?? {};
@@ -123,13 +118,12 @@ export function PromptFieldsEditor({
       ),
     );
   const dragged = useDraggedSnippet();
-  const droppable = !readOnly && onApply != null && dragged !== null;
+  const droppable = dragged !== null;
 
   const setField = (key: string, v: string) => setDraft((prev) => ({ ...prev, [key]: v }));
 
   // Never re-sends a sent value: each patch is a CommandRecord filed on the draft.
   const commit = (next: Record<string, string>) => {
-    if (readOnly || !onApply) return;
     const nextFp = JSON.stringify(asStrings(keys, next));
     if (nextFp === sentFp) return;
     setSentFp(nextFp);
@@ -150,7 +144,6 @@ export function PromptFieldsEditor({
 
   // A drop is an edit committed at once: the field takes the snippet after its own text.
   const land = (key: string, snippet: string) => {
-    if (readOnly || !onApply) return;
     const next = { ...draft, [key]: withSnippet(draft[key] ?? "", snippet) };
     setDraft(next);
     commit(next);
@@ -165,16 +158,15 @@ export function PromptFieldsEditor({
 
   const fewShot = own ? own.shots.length : null;
   const rows = keys.map((key) => ({ key, ...promptField(key) }));
-  const shown = compact && readOnly ? rows.filter((f) => (draft[f.key] ?? "").trim()) : rows;
 
   return (
-    <section className={cx("prompt-editor", compact && "is-compact", folded && "is-folded")}>
+    <section className={cx("prompt-editor", compact && "is-compact")}>
       <span className="prompt-editor-title">
-        {readOnly ? "Prompt, as banked" : scope === "optimizer" ? "Optimizer prompt" : "Starting prompt"}
+        {scope === "optimizer" ? "The optimizer's prompt" : "The prompt"}
         {Object.keys(prompts).length > 1 ? <code className="opt-detail-id">{node}</code> : null}
       </span>
       <div className="prompt-editor-grid">
-        {shown.map((f) => {
+        {rows.map((f) => {
           const locked = locks[f.key];
           const suited = dragged?.suits.some((part) => part === f.key) === true;
           const text = draft[f.key] ?? "";
@@ -191,11 +183,7 @@ export function PromptFieldsEditor({
                 </Term>
               ) : null}
               {onLock && locked !== undefined ? (
-                <LockButton
-                  locked={locked}
-                  readOnly={readOnly}
-                  onClick={() => onLock(f.key, !locked)}
-                />
+                <LockButton locked={locked} onClick={() => onLock(f.key, !locked)} />
               ) : null}
             </span>
           );
@@ -222,14 +210,12 @@ export function PromptFieldsEditor({
                 library={library}
                 rows={compact ? 2 : (f.rows ?? 2)}
                 placeholder={f.hint ?? undefined}
-                structured={folded && STRUCTURED.test(text)}
-                readOnly={readOnly}
+                structured={STRUCTURED.test(text)}
                 onText={(v) => setField(f.key, v)}
                 onEdit={(was, v) => onEdit(f.key, was, v)}
               />
             </div>
           );
-          if (folded) {
             const isTarget = target === f.key;
             return (
               <details
@@ -248,19 +234,11 @@ export function PromptFieldsEditor({
                 {box}
               </details>
             );
-          }
-          return (
-            // A div, not a label: the lock beside the name must not join the box's accessible name.
-            <div key={f.key} className="prompt-field">
-              {label}
-              {box}
-            </div>
-          );
         })}
       </div>
       {fewShot !== null && fewShot > 0 ? (
         <p className="prompt-editor-fewshot">
-          + {fewShot} shot{fewShot === 1 ? "" : "s"} (kept as-is)
+          and {fewShot} worked example{fewShot === 1 ? "" : "s"}, kept as they are
         </p>
       ) : null}
     </section>

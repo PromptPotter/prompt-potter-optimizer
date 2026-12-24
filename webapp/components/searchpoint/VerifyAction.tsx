@@ -100,12 +100,12 @@ export function VerifyAction({
             admission.refusal
               ? PASS_REFUSAL_INFO[admission.refusal]
               : counted
-                ? "Re-score this candidate on search cells it has never been measured on."
-                : `“${samples}” is no count of cells: give a whole number in the options, or leave it blank.`
+                ? "Score it again on examples it has never been asked."
+                : `“${samples}” is no count of examples: give a whole number in the options, or leave it blank.`
           }
         >
           <Button onClick={run} disabled={busy || !counted || !admission.can_run}>
-            {busy ? "Verifying…" : `Verify ${candidate.label}`}
+            {busy ? "Testing…" : "Test on new examples"}
           </Button>
         </HoverCard>
         {stopping && (
@@ -125,8 +125,8 @@ export function VerifyAction({
               icon
               on={open || strategy !== "random" || samples !== ""}
               expanded={open}
-              ariaLabel="Verify options"
-              title="Which cells a verify picks, and how many"
+              ariaLabel="Which new examples"
+              title="Which new examples, and how many"
               onClick={toggle}
             >
               <IconMore />
@@ -136,20 +136,20 @@ export function VerifyAction({
           {() => (
             <>
               <MenuRadioGroup
-                label="Fresh cells picked"
+                label="New examples picked"
                 value={strategy}
                 options={STRATEGIES}
                 onChange={setStrategy}
               />
               <MenuSep />
               <label className="verify-samples">
-                <span>cells</span>
+                <span>examples</span>
                 <CommitInput
                   type="text"
                   inputMode="numeric"
                   value={samples}
                   placeholder="derived"
-                  aria-label="Fresh cells to measure; blank lets the round budget decide"
+                  aria-label="New examples to ask; blank lets the round budget decide"
                   aria-invalid={!counted}
                   onCommit={setSamples}
                 />
@@ -166,7 +166,7 @@ export function VerifyAction({
         <p className="verify-action-note">
           {flying && unit
             ? `Measuring ${flying.arm.label} on ${unitCount(flying.rows, unit)} it has never seen, ${flying.scored} scored.`
-            : `Measuring ${candidate.label} on cells it has never seen.`}{" "}
+            : `Measuring ${candidate.label} on examples it has never seen.`}{" "}
           This mints no round, so the cycle&rsquo;s own series does not move.
         </p>
       )}

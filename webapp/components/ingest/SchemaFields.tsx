@@ -82,7 +82,7 @@ function SchemaField({
   writeOnly: boolean;
   onCommit: Commit;
 }) {
-  const note = field.description ? <small> {field.description}</small> : null;
+  const note = field.description ? <span className="field-note">{field.description}</span> : null;
 
   if (field.type === "object") {
     const inner = <SchemaFields schema={field} values={value} writeOnly={writeOnly} onCommit={onCommit} />;
@@ -91,7 +91,7 @@ function SchemaField({
       <fieldset>
         <legend>{field.title}</legend>
         {inner}
-        {note ? <p>{note}</p> : null}
+        {note}
       </fieldset>
     ) : (
       inner
@@ -101,18 +101,16 @@ function SchemaField({
   const text = value === undefined || value === null ? "" : String(value);
   if (field.enum) {
     return (
-      <p>
-        <label>
-          {field.title}
-          {note}{" "}
+        <label className="field">
+          <span className="field-name">{field.title}</span>
           <Select
             value={text}
             placeholder="— pick —"
             options={field.enum.map((v) => ({ value: v, label: v }))}
             onChange={(v) => onCommit([], v, writeOnly)}
           />
+          {note}
         </label>
-      </p>
     );
   }
 
@@ -122,11 +120,8 @@ function SchemaField({
   const cap = isCapAxis(name) ? CAP_AXIS_INFO[name] : null;
   const scale = cap ? cap.scale : 1;
   return (
-    <p>
-      <label>
-        {field.title}
-        {cap ? ` (${cap.unit})` : null}
-        {note}{" "}
+      <label className="field">
+        <span className="field-name">{field.title}{cap ? ` (${cap.unit})` : null}</span>
         <CommitInput
           value={typeof value === "number" ? String(value / scale) : text}
           type={numeric ? "number" : "text"}
@@ -141,7 +136,7 @@ function SchemaField({
           validate={(draft) => parse(field, draft, required, scale) !== INVALID}
           onCommit={(draft) => onCommit([], parse(field, draft, required, scale), writeOnly)}
         />
+        {note}
       </label>
-    </p>
   );
 }

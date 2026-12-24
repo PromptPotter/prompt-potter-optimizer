@@ -1,8 +1,6 @@
-import { VendorLogo } from "@/components/ui";
-import { type ListedCampaign, type HierarchyCampaign, type RunStatus } from "@/lib/api/types";
-import { cx } from "@/lib/cx";
+import { READING_STATE_INFO, type ListedCampaign, type HierarchyCampaign, type RunStatus } from "@/lib/api/types";
+import { figureOf, resultOf, tagLabel, tagValue } from "@/lib/derivations";
 import { fmtAgo } from "@/lib/format";
-import { figureOf, tagLabel } from "@/lib/derivations";
 
 // A run's served status, an inner run's outline's included.
 export function PhaseMark({ status }: { status: RunStatus }) {
@@ -13,37 +11,34 @@ export function PhaseMark({ status }: { status: RunStatus }) {
   );
 }
 
+// A run in the list: what came out first, then which run it is, then how it stands, what it cost, when.
 export function CampaignRowLabel({ campaign }: { campaign: ListedCampaign | HierarchyCampaign }) {
-  const vendors = campaign.tags.filter((t) => t.kind === "vendor");
   const started = campaign.entry_kind === "campaign" ? campaign : null;
-  // An unstarted campaign has no run: its lifecycle word stands where the rounds would.
-  const rounds =
-    started === null ? tagLabel(campaign, "lifecycle") : figureOf(started, "rounds")?.value;
-  const sub = [rounds, fmtAgo(campaign.span.last_at)].filter(Boolean).join(" · ");
+  const line = started?.children.find((c) => c.address === started.facts.live_cycle);
+  const { pair } = resultOf(line?.facts);
+  const dataset = tagValue(campaign, "dataset");
+  const optimizer = tagLabel(campaign, "optimizer");
+  const sub = [
+    dataset === campaign.label ? null : dataset,
+    optimizer,
+    started ? figureOf(started, "rounds")?.value : tagLabel(campaign, "lifecycle"),
+    figureOf(campaign, "spend_lifetime")?.value,
+    fmtAgo(campaign.span.last_at),
+  ];
   return (
-    <span className="sidebar-tree-row">
-      <span className="sidebar-tree-name sidebar-tree-name-split">
-        {vendors.length > 0 && (
-          <span className="sidebar-tree-vendors">
-            {vendors.map((v) => (
-              <VendorLogo key={v.value} vendor={v.value} />
-            ))}
-          </span>
-        )}
-        <span className="sidebar-tree-name-head">{campaign.label}</span>
-      </span>
-      <span className="sidebar-tree-meta sidebar-tree-meta-marked">
-        {started && <PhaseMark status={started.state.status} />}
-        <span className="sidebar-tree-spend">{figureOf(campaign, "spend_lifetime")?.value}</span>
-      </span>
-      {sub && (
-        <span
-          className={cx("sidebar-tree-sub", vendors.length > 0 && "sidebar-tree-sub-indent")}
-          title={sub}
-        >
-          {sub}
+    <span className="run-row">
+      <span className="run-row-name">{campaign.label}</span>
+      {pair?.state === "read" ? (
+        <span className="run-row-result" data-side={pair.headline.side}>
+          {pair.headline.rate_a_text} → <strong>{pair.headline.rate_b_text}</strong>
         </span>
+      ) : (
+        <span className="run-row-result quiet">{pair ? READING_STATE_INFO[pair.state].label : started ? "no result yet" : "not started"}</span>
       )}
+      <span className="run-row-sub">
+        {started && <span className="run-row-state"><PhaseMark status={started.state.status} /> {started.state.status.label}</span>}
+        {sub.filter(Boolean).join(" · ")}
+      </span>
     </span>
   );
 }

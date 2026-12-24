@@ -30,7 +30,6 @@ export function PromptSegments({
   rows,
   placeholder,
   structured,
-  readOnly,
   onText,
   onEdit,
 }: {
@@ -41,7 +40,6 @@ export function PromptSegments({
   rows: number;
   placeholder: string | undefined;
   structured: boolean;
-  readOnly: boolean;
   onText: (text: string) => void;
   // A block's text changed: the snippet it stood for and what it now reads.
   onEdit: (was: KnownSnippet, text: string) => void;
@@ -64,7 +62,7 @@ export function PromptSegments({
         if (s.kind === "free") {
           const value = freeText(s);
           // Around a snippet an empty box stays one line; alone it is the whole field.
-          return readOnly && holds && value === "" ? null : (
+          return (
             <textarea
               key={`f${i}`}
               className={cx("prompt-field-input", holds && "prompt-seg-free", structured && "is-structured")}
@@ -72,8 +70,6 @@ export function PromptSegments({
               rows={holds ? 1 : rows}
               value={value}
               placeholder={holds ? "…" : placeholder}
-              readOnly={readOnly}
-              disabled={readOnly}
               onChange={(e) =>
                 write(segments.map((x, j) => (j === i ? withFreeText(s, e.target.value) : x)))
               }
@@ -87,24 +83,20 @@ export function PromptSegments({
             <span className="prompt-snippet-tag">
               {edited ? <span className="prompt-snippet-edited">✎ from</span> : null}
               {source === null ? null : <span className="prompt-snippet-source">{source}</span>}
-              {readOnly ? null : (
-                <button
-                  type="button"
-                  className="prompt-snippet-drop"
-                  aria-label="Remove this snippet"
-                  onClick={() => remove(i)}
-                >
-                  ×
-                </button>
-              )}
+              <button
+                type="button"
+                className="prompt-snippet-drop"
+                aria-label="Remove this snippet"
+                onClick={() => remove(i)}
+              >
+                ×
+              </button>
             </span>
             <textarea
               className="prompt-field-input prompt-snippet-input"
               aria-label={source === null ? `${label}, snippet` : `${label}, snippet from ${source}`}
               rows={1}
               value={s.text}
-              readOnly={readOnly}
-              disabled={readOnly}
               onChange={(e) => {
                 if (e.target.value.trim() === "") {
                   remove(i);

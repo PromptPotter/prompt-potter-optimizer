@@ -7,7 +7,7 @@ import {
   type ParamIntent,
   MOVABLE_AGENT_LABELS,
 } from "@/lib/api/types";
-import { CommitInput, HoverCard, ReadState, Switch, Term, ValueList } from "@/components/ui";
+import { CommitInput, Details, HoverCard, ReadState, Switch, Term, ValueList } from "@/components/ui";
 import { cx } from "@/lib/cx";
 import { PLACEHOLDER } from "@/lib/format";
 import {
@@ -31,7 +31,6 @@ export function NodeConfigEditor(props: {
   address: string | null;
   overlay: Record<string, unknown>;
   node: string | undefined;
-  readOnly: boolean;
   compact: boolean | undefined;
   // Absent = UNKNOWN, never "no model supports it".
   modelCapabilities: CapabilityMenu | undefined;
@@ -46,7 +45,6 @@ export function NodeConfigEditor(props: {
     address,
     overlay,
     node,
-    readOnly,
     compact = false,
     modelCapabilities,
     onApply,
@@ -92,6 +90,10 @@ export function NodeConfigEditor(props: {
   if (shown.length === 0) {
     return stands(() => <EmptyConfig schema={declared} node={node} />);
   }
+  // Nothing here writes: what it runs with, as facts.
+  if (!onApply && !onChange && !onNarrowing) {
+    return stands(() => <ConfigFacts rows={shown} caps={pickedRoute(rows, modelCapabilities).caps} />);
+  }
   // Unscoped, the rows are every node's, laid node by node (`configRows`). Where they span several nodes,
   // each node's first drawn row is headed by its id, as the prompt editor names its node, and a control
   // is named by `flatConfigKey`, so no two nodes' knobs read as one.
@@ -123,7 +125,6 @@ export function NodeConfigEditor(props: {
   };
 
   const narrowChannel = onApply !== undefined || onNarrowing !== undefined;
-  const canSetValue = onApply !== undefined || onChange !== undefined;
 
   // Served (`NodeReach`): the node's one params lock, never a fold of the rows' ticks.
   const tuning = node !== undefined ? reach?.[node] : undefined;
@@ -172,9 +173,9 @@ export function NodeConfigEditor(props: {
                 row={r}
                 name={named(r)}
                 ignoredBy={caps?.unsupported_params?.includes(r.key) ? pickedModel : undefined}
-                readOnly={readOnly || r.pickable === "none"}
+                readOnly={r.pickable === "none"}
                 onToggleLock={lockable(r) ? () => update(i, { locked: !r.locked }) : undefined}
-                onValue={canSetValue ? (v) => update(i, { text: v }) : undefined}
+                onValue={(v) => update(i, { text: v })}
               />
             </Fragment>
           );
@@ -205,9 +206,8 @@ export function NodeConfigEditor(props: {
                   inert={[...inert, ...barred]}
                   userAdded={userAdded}
                   note={axisNote(r, caps, pickedModel)}
-                  readOnly={readOnly}
                   addPlaceholder={r.kind === "model" ? "another model id…" : "another value…"}
-                  onPick={canSetValue ? (v) => update(i, { text: v }) : undefined}
+                  onPick={(v) => update(i, { text: v })}
                   onToggle={narrowChannel ? (v) => toggle(i, v) : undefined}
                   onAdd={narrowChannel ? (v) => add(i, v) : undefined}
                 />
@@ -232,20 +232,19 @@ export function NodeConfigEditor(props: {
               type="button"
               className={cx("config-lock", paramsLocked && "is-locked")}
               onClick={toggleParamsLock}
-              disabled={readOnly}
               aria-pressed={paramsLocked}
             >
-              {paramsLocked ? "🔒 Params locked" : "🔓 Params open"}
+              {paramsLocked ? "All held fixed" : "The search may change them"}
             </button>
           </HoverCard>
         </div>
       ) : null}
       {narrowChannel ? (
         <details className="config-hint">
-          <summary>How axes work</summary>
-          Click an axis to drop its list. The first value is where this point starts — click
-          another to move it there; ☑ = what the optimizer may pick, and one value left pins the
-          axis. 🔒 / 🔓 = held / tunable, for the params that carry no value list.
+          <summary>How to read this</summary>
+          Open a setting to see its values. The first is where it starts; press another to start there.
+          A tick is what the search may pick, and one tick left holds the setting fixed. A setting
+          without a list says fixed or searched; press the word to change it.
         </details>
       ) : null}
     </div>
@@ -266,7 +265,7 @@ function EmptyConfig({
     node !== undefined && schema !== null && scoped === undefined
       ? `The served pipeline declares no node called ${node}.`
       : declared && declared.length > 0
-        ? `Every param on this ${subject} is a prompt field — the prompt editor below is where they are.`
+        ? `Every setting of this ${subject} is a part of its prompt, above.`
         : `This ${subject} declares no params.`;
   return (
     <div className="config-editor">
@@ -325,7 +324,7 @@ function ModelCard({ caps }: { caps: ModelCapability }) {
 function EvolvedMark({ row }: { row: ConfigRow }) {
   return row.source === "evolved" ? (
     <span className="config-evolved" title="Set by this searchpoint's own mutation">
-      ·evolved
+      changed by this candidate
     </span>
   ) : null;
 }
@@ -343,7 +342,7 @@ function ConfigRowView({
   readOnly: boolean;
   ignoredBy: string | undefined;
   onToggleLock: (() => void) | undefined;
-  onValue: ((v: string) => void) | undefined;
+  onValue: (v: string) => void;
 }) {
   return (
     <div className="config-row">
@@ -355,30 +354,25 @@ function ConfigRowView({
             className="config-optlocked"
             content={`${ignoredBy} does not accept ${row.key} — it is dropped by the provider, so this value has no effect.`}
           >
-            ⊘
+            ignored
           </Term>
         ) : null}
         {onToggleLock ? (
-          <LockButton locked={row.locked} readOnly={readOnly} onClick={onToggleLock} />
+          <LockButton locked={row.locked} onClick={onToggleLock} />
         ) : row.movable_by.length > 0 ? (
           <Term
             className="config-optmovable"
             content={`Searched by ${row.movable_by.map((a) => MOVABLE_AGENT_LABELS[a]).join(", ")}.`}
           >
-            🔓
+            searched
           </Term>
         ) : (
-          <span className="config-optlocked" title={lockReason(row, readOnly)}>
-            🔒
-          </span>
+          <Term className="config-optlocked" content={lockReason(row, readOnly)}>
+            fixed
+          </Term>
         )}
       </span>
       <div className="config-value">
-        {!onValue ? (
-          <span className={cx("config-static", row.kind === "nested" && "is-structured")}>
-            {row.text || PLACEHOLDER}
-          </span>
-        ) : (
           <KnobValue
             type={row}
             name={name}
@@ -388,7 +382,6 @@ function ConfigRowView({
             className="config-input"
             onCommit={onValue}
           />
-        )}
       </div>
     </div>
   );
@@ -479,27 +472,47 @@ function lockReason(row: ConfigRow, readOnly: boolean): string {
   return "Nothing searches this, and no fork can open it: an axis is a key in the dataset's own `param_keys` for this node.";
 }
 
-export function LockButton({
-  locked,
-  readOnly,
-  onClick,
-}: {
-  locked: boolean;
-  readOnly: boolean;
-  onClick: () => void;
-}) {
+export function LockButton({ locked, onClick }: { locked: boolean; onClick: () => void }) {
   return (
     // A bare button: `.schema-field-row > .config-lock` places it in its grid column.
-    // Its label says the state; `aria-pressed` says a press flips it.
-    <button
-      type="button"
-      className={cx("config-lock", locked && "is-locked")}
-      onClick={onClick}
-      disabled={readOnly}
-      aria-pressed={locked}
-      title={locked ? "Origin-locked" : "Open to tuning"}
-    >
-      {locked ? "🔒" : "🔓"}
+    // Its word says the state; `aria-pressed` says a press flips it.
+    <button type="button" className={cx("config-lock", locked && "is-locked")} onClick={onClick} aria-pressed={locked}>
+      {locked ? "fixed" : "searched"}
     </button>
+  );
+}
+
+// What a node runs with: the model and what the search may change first, what is held fixed behind a fold.
+function ConfigFacts({ rows, caps }: { rows: ConfigRow[]; caps: ModelCapability | undefined }) {
+  const line = (r: ConfigRow) => (
+    <div key={flatConfigKey(r.node, r.key)}>
+      <dt>
+        <Term
+          content={[
+            r.description,
+            r.movable_by.length > 0
+              ? `The search may change it${r.permitted.length > 1 ? `: ${r.permitted.join(", ")}` : ""}.`
+              : lockReason(r, true),
+            caps?.unsupported_params?.includes(r.key) ? "This model does not take it, so it has no effect." : "",
+          ].filter(Boolean).join(" ")}
+        >
+          {r.key}
+        </Term>
+        <EvolvedMark row={r} />
+      </dt>
+      <dd>{r.text || PLACEHOLDER}</dd>
+    </div>
+  );
+  const first = rows.filter((r) => r.kind === "model" || r.movable_by.length > 0);
+  const held = rows.filter((r) => !first.includes(r));
+  return (
+    <div className="config-facts">
+      <h3>{first.length > 0 ? "What it runs with" : "Its settings"}</h3>
+      {first.length > 0 && <dl className="facts">{first.map(line)}</dl>}
+      {caps && <ModelCard caps={caps} />}
+      {held.length > 0 && (
+        <Details summary={`${held.length} setting${held.length === 1 ? "" : "s"} held fixed`} lazy={() => <dl className="facts">{held.map(line)}</dl>} />
+      )}
+    </div>
   );
 }

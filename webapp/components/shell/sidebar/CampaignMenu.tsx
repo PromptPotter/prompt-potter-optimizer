@@ -1,20 +1,19 @@
-import { createContext, useContext, useId, useState } from "react";
+import { useId, useState } from "react";
 import { commands, namedStartRead } from "@/lib/api";
-import type { CampaignAnswer, ListedCampaign } from "@/lib/api/types";
+import type { ListedCampaign } from "@/lib/api/types";
 import { tagValue } from "@/lib/derivations";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useFiles } from "@/lib/hooks/useFiles";
 import { useLaunch } from "@/lib/hooks/useLaunch";
 import { readyData, useRead } from "@/lib/hooks/useRead";
 import { useIngest } from "@/lib/state/ingest-flow";
-import { navigate, useViewed } from "@/lib/state/workspace";
+import { useViewedLineage } from "@/lib/state/lineage";
+import { samePin } from "@/lib/address";
+import { navigate, openWindow, pin, usePins, useViewed } from "@/lib/state/workspace";
 import { Button, CommitInput, Dialog, FailureLine, Menu, MenuItem, ReadState, Said, Switch } from "@/components/ui";
 
-// Where an edit's answer is drawn.
-export const AnswerContext = createContext<(answer: CampaignAnswer) => void>(() => {});
-
 export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
-  const cmd = useCommand<"archive" | "unarchive" | "edit" | "delete">("campaign-menu", campaign.address);
+  const cmd = useCommand<"archive" | "unarchive" | "edit" | "delete" | "clean">("campaign-menu", campaign.address);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [keepResults, setKeepResults] = useState(false);
   // Which edit its one dialog takes the words of.
@@ -22,6 +21,9 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
   const [draft, setDraft] = useState("");
   const editFormId = useId();
   // The copy's name while its dialog is open: one root from this one, nothing laid over it.
+  // Held, it follows the line: the comparison reads its leader.
+  const line = { address: campaign.address, lens: null, samples: null };
+  const held = usePins().some((p) => samePin(p, line));
   const [copying, setCopying] = useState<string | null>(null);
   const dataset = tagValue(campaign, "dataset");
   const copy =
@@ -37,6 +39,15 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
   const flow = useIngest();
   // An unstarted campaign has no run to rename or archive: Delete is its one action.
   const unstarted = campaign.entry_kind === "unstarted";
+  // Its forks that never ran, counted by the open run's read alone.
+  const drawn = useViewedLineage().tree;
+  const mine = drawn?.address === campaign.address ? drawn : null;
+  const stubs = mine?.facts.deep?.deletable_stubs ?? null;
+  const [cleaning, setCleaning] = useState(false);
+  const runClean = () => {
+    setCleaning(false);
+    if (mine) void cmd.run("clean", () => commands["cleanup-empty-cycles"]({ address: mine.facts.root }));
+  };
   // A delegate is offered only the acts its grant files.
   const files = useFiles("account");
 
@@ -50,18 +61,10 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
       commands["unarchive-campaign"]({ campaign_id: campaign.address }),
     );
 
-  const answered = useContext(AnswerContext);
   const standsIn = tagValue(campaign, "campaign");
   const runEdit = (edit: { label: string } | { campaign: string | null }) => {
     setEditing(null);
-    void cmd.run(
-      "edit",
-      () => commands["edit-campaign"]({ campaign_id: campaign.address, ...edit }),
-      // A rename outside any campaign compares nothing.
-      (answer) => {
-        if ("campaign" in edit || answer.campaign !== null) answered(answer);
-      },
-    );
+    void cmd.run("edit", () => commands["edit-campaign"]({ campaign_id: campaign.address, ...edit }));
   };
 
   // The listing serves what Delete files, on every row it lists: the dialog presses it and decides nothing.
@@ -98,7 +101,7 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
   const archives = !unstarted && files(archived ? "unarchive-campaign" : "archive-campaign");
   const deletes = files(act.kind);
   const duplicates = !unstarted && files("mint-campaign");
-  if (!edits && !archives && !deletes && !duplicates) return null;
+  if (unstarted && !deletes) return null;
 
   return (
     <>
@@ -123,6 +126,11 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
       >
         {({ close }) => (
           <>
+            {!unstarted && (
+              <MenuItem onClick={() => { close(); pin(line); if (!held) openWindow("compare"); }}>
+                {held ? "Let go of it" : "Hold it to compare"}
+              </MenuItem>
+            )}
             {duplicates && (
               <MenuItem
                 onClick={() => {
@@ -131,7 +139,7 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
                   setCopying(`${campaign.label.replace(/[^A-Za-z0-9_-]+/g, "-")}-2`);
                 }}
               >
-                Duplicate
+                Start another like it
               </MenuItem>
             )}
             {edits && (
@@ -144,7 +152,7 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
                     setEditing("campaign");
                   }}
                 >
-                  Move to campaign…
+                  Put in a group…
                 </MenuItem>
                 {standsIn !== null && (
                   <MenuItem
@@ -153,7 +161,7 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
                       runEdit({ campaign: null });
                     }}
                   >
-                    Remove from campaign
+                    Take out of its group
                   </MenuItem>
                 )}
                 <MenuItem
@@ -177,6 +185,16 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
                 }}
               >
                 {archived ? "Unarchive" : "Archive"}
+              </MenuItem>
+            )}
+            {stubs !== null && stubs > 0 && files("cleanup-empty-cycles") && (
+              <MenuItem
+                onClick={() => {
+                  close();
+                  setCleaning(true);
+                }}
+              >
+                Delete {stubs} {stubs === 1 ? "fork" : "forks"} that never ran
               </MenuItem>
             )}
             {deletes && (
@@ -250,6 +268,19 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
           </label>
         </form>
         <p className="campaign-rename-id">{campaign.address}</p>
+      </Dialog>
+      <Dialog
+        open={cleaning}
+        title="Delete the forks that never ran?"
+        onClose={() => setCleaning(false)}
+        footer={
+          <>
+            <Button onClick={() => setCleaning(false)}>Cancel</Button>
+            <Button variant="danger" onClick={runClean}>Delete them</Button>
+          </>
+        }
+      >
+        <p>Each fork of this run without a round and without forks of its own goes. Whatever measured something, and the run at work, stay.</p>
       </Dialog>
       <Dialog
         open={confirmDelete}

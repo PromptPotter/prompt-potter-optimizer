@@ -44,14 +44,14 @@ export function DatasetPickList({
     );
   const originMeta = (o: OriginEntry): string => {
     const acc = o.origin_fitness_text == null ? "" : ` · ${o.origin_fitness_text}`;
-    return `${o.n_campaigns} campaign${o.n_campaigns === 1 ? "" : "s"}${acc}`;
+    return `${o.n_campaigns} run${o.n_campaigns === 1 ? "" : "s"}${acc}`;
   };
 
   return (
-    <div className="chat-msg ai ingest-picklist">
+    <div className="ingest-picklist">
       {drafts.length > 0 ? (
         <div className="ingest-picklist-group">
-          <span className="ingest-picklist-head">Open check-ins</span>
+          <span className="ingest-picklist-head">Unfinished</span>
           <ul className="ingest-picklist-items ingest-picklist-scroll">
             {drafts.map((d) => (
               <li key={d.address}>
@@ -87,14 +87,13 @@ export function DatasetPickList({
             {({ datasets }) =>
               drafts.length === 0 && origins.length === 0 && datasets.length === 0 ? (
                 <p>
-                  Drop a table below to start — CSV or TSV in any separator or encoding, JSON, JSONL,
-                  Excel or OpenDocument. Any column names work.
+                  Drop a table with questions and right answers below: CSV, JSON, Excel or OpenDocument, any column names.
                 </p>
               ) : (
                 <>
       {origins.length > 0 ? (
         <div className="ingest-picklist-group">
-          <span className="ingest-picklist-head">Origins</span>
+          <span className="ingest-picklist-head">Started before</span>
           <ul className="ingest-picklist-items ingest-picklist-scroll">
             {origins.map((o) => (
               <li key={`${o.origin_id}:${o.dataset_name}`}>
@@ -102,7 +101,7 @@ export function DatasetPickList({
                   type="button"
                   className="ingest-pick-btn"
                   disabled={busy}
-                  title="Open this origin to review, then start"
+                  title="Start again from this one"
                   onClick={() => onOpenOrigin(o)}
                 >
                   <span className="ingest-pick-name">
@@ -126,7 +125,7 @@ export function DatasetPickList({
                   type="button"
                   className="ingest-pick-btn"
                   disabled={busy || d.start_block !== null}
-                  title="Make an origin with the check-in assistant"
+                  title="Set up a run on these examples"
                   onClick={() => onPick(d)}
                 >
                   <span className="ingest-pick-name">

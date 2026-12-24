@@ -10,8 +10,7 @@
 
 .segment {
   font-family: inherit;
-  font-size:var(--text-xs);
-  letter-spacing: 0.04em;
+  font-size:var(--text-sm);
   padding: 3px var(--space-10);
   background: transparent;
   color: var(--color-text-secondary);

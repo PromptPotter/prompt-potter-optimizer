@@ -1,36 +1,30 @@
 import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { CANDIDATES_EMPTY_WORDS, HEALTH_GRADE_INFO, type ServedDashboard } from "@/lib/api/types";
 import { MASK_LENS_DEBOUNCE_MS } from "@/lib/cadence";
-import { usePickedCandidate } from "@/lib/hooks/usePickedCandidate";
 import { DendrogramStrip, usePairedTree } from "./DendrogramStrip";
 import { plotSeries } from "./series";
 import { CandidatesToolbar } from "./CandidatesToolbar";
-import { FreedForest } from "./FreedForest";
 import { useCandidateBars } from "./useCandidateBars";
 import { Empty, Loading, Pane, Plot, ReadState, Said } from "@/components/ui";
-import { barValueLabel, cycleAt, electedColumns, overlapRung, plotAxis, shownMetrics, type AxisSlot } from "@/lib/derivations";
+import { barValueLabel, candidatesAt, cycleAt, electedColumns, overlapRung, plotAxis, primaryMetric, shownMetrics, type AxisSlot } from "@/lib/derivations";
 import { fmtPlotted, PLACEHOLDER } from "@/lib/format";
 import { Criterion } from "@/components/criterion/Criterion";
 import { ApplyScenarioPanel } from "@/components/candidates/ApplyScenarioPanel";
 import { TopStrip } from "@/components/dashboard/layout/TopStrip";
-import { ScoringInspector } from "@/components/dashboard/scoring/ScoringInspector";
 import { lensOf } from "@/lib/state/scoring-mask";
 import { useDevice, useViewState } from "@/lib/state/view-state";
-import { useCampaignForest } from "@/lib/hooks/useCampaignForest";
 import { useServedCriterion } from "@/lib/hooks/useServedCriterion";
 import type { CandidateBar } from "@/lib/types";
 import type { LensFork, LensShift } from "@/lib/api/types";
 import { failureOf } from "@/lib/hooks/useRead";
 import { FitnessRankSummary } from "./FitnessRankSummary";
-import { OverlapTriggers } from "./OverlapTriggers";
 import { SampleSetControl } from "./SampleSetControl";
 import { cx } from "@/lib/cx";
 import { LINEAGE_WARMING, useViewedCycle, useViewedLineage } from "@/lib/state/lineage";
 import { useViewedDashboard } from "@/lib/state/dashboard";
-import { navigate, pickCandidate, setViewKeys, useKeys, usePick, useViewed } from "@/lib/state/workspace";
+import { openWindow, pickCandidate, setViewKeys, useKeys, usePick, useViewed } from "@/lib/state/workspace";
 import { costLane } from "./CostLane";
 import { usePinMarks } from "@/lib/hooks/useLeaderEvidence";
-import { TreePairing } from "./TreePairing";
 import { stepsLane, useTimeLane } from "./TimeLane";
 import { barRound } from "./lineage-tree";
 
@@ -147,25 +141,25 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
   const facts = useViewedCycle()?.facts;
   const parts = facts?.graded_parts ?? null;
   const elected = useMemo(() => electedColumns(facts), [facts]);
-  const { metric, forkedFrom, revealLane, treeFreed, setTreeFreed, candidates } = useCampaignForest({
-    address,
-    displayMetric,
-    elected,
-  });
+  const metric = primaryMetric(metrics, elected);
+  // The forks cut from each of the viewed cycle's candidates, by candidate address.
+  const forkedFrom = useMemo(() => {
+    const own = new Set(candidatesAt(overlay.index, address).map((c) => c.address));
+    return new Map(overlay.index.cycles.flatMap((c) => {
+      const from = c.facts.deep?.from_candidate ?? null;
+      return from !== null && own.has(from) ? [[from, c] as const] : [];
+    }));
+  }, [overlay.index, address]);
   const { ranOn } = overlay.index;
   const onSelect = useCallback((v: CandidateBar | null) => {
     // A cycle bar is no arm: there is nothing to inspect. An arm is picked on the cycle that ran
     // it: a fork's bars lead with its parent's rounds below the cut.
     if (!v?.reading) pickCandidate(null);
-    else pickCandidate({ round: v.reading.arm.round, arm: v.reading.arm.key }, ranOn.get(v.key));
+    else {
+      pickCandidate({ round: v.reading.arm.round, arm: v.reading.arm.key }, ranOn.get(v.key));
+      openWindow("why");
+    }
   }, [ranOn]);
-  const onFreeHierarchy = useCallback(
-    (cycle: { address: string }) => {
-      revealLane(cycle.address);
-      navigate({ cycle: cycle.address });
-    },
-    [revealLane],
-  );
   const pickedAddress = usePick()?.address ?? null;
   const selectedKey = views.some((v) => v.key === pickedAddress) ? pickedAddress : null;
   const { answered } = overlay;
@@ -280,29 +274,17 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
         : [],
     [dash, axis, lay, views, ahead, keys, areCycles],
   );
-  const picked = usePickedCandidate();
   const pickedSlot = lay.slotOf(views.findIndex((v) => v.key === selectedKey));
   const standing = lay.slotOf(views.findIndex((v) => v.reading !== null && v.node.facts.stands));
   const viewAt = (i: number) => views[lay.viewOf(i)];
 
   return (
-    <Pane
-      toolbar={<CandidatesToolbar dash={dash} bars={bars} drilled={drilled} />}
-      detail={
-        picked && {
-          label: `Scoring · ${picked.label}`,
-          onClose: () => pickCandidate(null),
-          children: <ScoringInspector selected={picked} />,
-        }
-      }
-    >
+    <Pane toolbar={<CandidatesToolbar dash={dash} bars={bars} drilled={drilled} />}>
       <Health dash={dash}>
-      {/* Freed, the tree leaves the bars a row of their own: they take the row's width. */}
-      <div className={cx("fitness-body", (treeFreed || maskOpen) && "box-full", maskOpen && "mask-open")}>
+      <div className={cx("fitness-body", maskOpen && "box-full mask-open")}>
         {keys.samples != null && !areCycles && (
           <SampleSetControl rounds={bars.history} coverage={bars.coverage} overlap={overlap} unit={dash.measured_unit} />
         )}
-        {overlap != null && !areCycles && <OverlapTriggers overlap={overlap} />}
         <div className="fitness-chart-wrap">
           {/* Lanes with no reading to draw say so, never stand blank (I1). */}
           {views.every((v) => v.reading === null) && (
@@ -342,10 +324,9 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
               {
                 key: "lineage",
                 label: "Lineage",
-                sub: treeFreed ? "freed below" : "what each continues",
-                control: <TreePairing freed={treeFreed} setFreed={setTreeFreed} candidates={candidates} />,
+                sub: "what each continues",
                 height: tree.height,
-                body: !drilled && !treeFreed && (
+                body: !drilled && (
                   <DendrogramStrip
                     geo={tree}
                     views={views}
@@ -353,7 +334,6 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
                     pickedAddress={selectedKey}
                     onSelect={onSelect}
                     forkedFrom={forkedFrom}
-                    onFreeHierarchy={onFreeHierarchy}
                   />
                 ),
                 current: null,
@@ -376,7 +356,6 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
         )}
       </div>
       </Health>
-      {treeFreed && <FreedForest dash={dash} />}
     </Pane>
   );
 }

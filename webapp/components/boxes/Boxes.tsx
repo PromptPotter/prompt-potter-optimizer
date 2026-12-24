@@ -1,29 +1,37 @@
-import { Views } from "@/components/shell/Views";
-import { FAMILIES, openColumns } from "@/components/shell/families";
+import { Desk } from "@/components/desk/Desk";
+import { WINDOWS } from "@/components/desk/windows";
 import { Chip, ChipGroup } from "@/components/ui";
-import type { FamilyId } from "@/lib/address";
+import type { HOST_VIEWS } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
-import { closeView, openView, useViews } from "@/lib/state/workspace";
+import { windowsOf, type WindowKind } from "@/lib/desk";
+import { closeWindow, openWindow, useDesk } from "@/lib/state/workspace";
 
-// A run's open views stacked in a host's page, under a chip for each it may draw. `framed` where the
-// host fixed the page's height; else the frame is as tall as this page.
-export function Boxes({ offered, framed }: { offered: readonly FamilyId[]; framed: boolean }) {
-  const open = openColumns(useViews()).map((v) => v.family);
-  const press = (family: FamilyId) => {
-    if (!open.includes(family)) openView(family);
-    // The last one stands: a page of no view reads as a broken one.
-    else if (open.length > 1) closeView(family);
+// Which window answers each view a chat may ask for.
+export const HOST_WINDOWS: { [V in (typeof HOST_VIEWS)[number]]: WindowKind } = {
+  leader: "run",
+  candidates: "race",
+  spend: "money",
+  heatmap: "rows",
+  samples: "rows",
+  optimizer: "nodes",
+};
+const OFFERED = [...new Set(Object.values(HOST_WINDOWS))];
+
+// A run's open windows stacked in a host's page, under a chip for each it may show. `framed` where the host
+// fixed the page's height; else the frame is as tall as this page.
+export function Boxes({ framed }: { framed: boolean }) {
+  const open = windowsOf(useDesk()).map((w) => w.kind);
+  const press = (kind: WindowKind) => {
+    if (!open.includes(kind)) openWindow(kind);
+    // The last one stands: a page of no window reads as a broken one.
+    else if (open.length > 1) closeWindow(kind);
   };
   return (
     <div className={cx("boxes", framed && "framed")}>
-      <ChipGroup label="Views">
-        {offered.map((family) => (
-          <Chip key={family} on={open.includes(family)} onClick={() => press(family)}>
-            {FAMILIES[family].label}
-          </Chip>
-        ))}
+      <ChipGroup label="Windows">
+        {OFFERED.map((kind) => <Chip key={kind} on={open.includes(kind)} onClick={() => press(kind)}>{WINDOWS[kind].title}</Chip>)}
       </ChipGroup>
-      <Views />
+      <Desk stacked />
     </div>
   );
 }

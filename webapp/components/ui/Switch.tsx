@@ -1,4 +1,4 @@
-// Styled by `.toggle` in app/styles/domains/chat.css.
+// Styled by `.toggle` in app/styles/domains/ui.css.
 
 import { cx } from "@/lib/cx";
 

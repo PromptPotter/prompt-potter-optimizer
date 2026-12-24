@@ -201,7 +201,7 @@ function FieldRow({
           onCommit={(d) => onChange({ ...field, description: d })}
         />
         {lock.onLock && locked !== undefined ? (
-          <LockButton locked={locked} readOnly={false} onClick={() => lock.onLock?.(path, !locked)} />
+          <LockButton locked={locked} onClick={() => lock.onLock?.(path, !locked)} />
         ) : null}
         {onAnswer ? (
           <span className="schema-field-answer">

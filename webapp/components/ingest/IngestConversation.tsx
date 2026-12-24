@@ -15,10 +15,9 @@ import { readyData, shownData, useRead } from "@/lib/hooks/useRead";
 import type { IngestFlow } from "@/lib/hooks/useIngestFlow";
 import { useRegistry } from "@/lib/hooks/useRegistry";
 import type { BlockItem } from "@/lib/state/chat-thread";
-import { useCheckinSubject, useIngest } from "@/lib/state/ingest-flow";
+import { useIngest } from "@/lib/state/ingest-flow";
 import { useAuth } from "@/lib/state/auth";
-import { arrange, navigate, useViews } from "@/lib/state/workspace";
-import { familiesNamed } from "@/components/shell/families";
+import { navigate } from "@/lib/state/workspace";
 import { Composer } from "@/components/chat/Composer";
 import { useThreadFollow } from "@/components/chat/Thread";
 import {
@@ -30,9 +29,9 @@ import {
   refusedLine,
   useRefusedFields,
 } from "@/components/ui";
+import { WinHead } from "@/components/desk/WinHead";
 import { DatasetPreview } from "./DatasetPreview";
 import { SchemaFields, patchAt, setIn, type Commit } from "./SchemaFields";
-import { ComposerTools } from "./ComposerTools";
 import { SetupStep } from "./SetupStep";
 import { PipelineSetupSection, pipelineLabel } from "./PipelineSetupSection";
 import { OptimizerSetupSection } from "./OptimizerSetupSection";
@@ -49,7 +48,7 @@ function CheckinLoadingWindow({ model }: { model: string }) {
   }, []);
   return (
     <p role="status" aria-live="polite">
-      Check-in agent setting up · {model} · {secs}s
+      Reading your examples · {model} · {secs}s
       {/* The resolve is one blocking call, and a server-side repair retry can push it past a minute. */}
       {secs >= 45
         ? " — the model is slow right now; this can take a couple of minutes. I’ll flag it if the response comes back thin."
@@ -79,8 +78,8 @@ function EntryList({
   const datasetList = readyData(datasets);
   const counts =
     originList && datasetList
-      ? `${count(originList.origins.length, "origin")} · ${count(datasetList.datasets.length, "dataset")}`
-      : "origins and datasets";
+      ? `${count(originList.origins.length, "earlier start")} · ${count(datasetList.datasets.length, "dataset")}`
+      : "earlier starts and datasets";
   return (
     <details
       open={open}
@@ -89,9 +88,7 @@ function EntryList({
       }}
     >
       <summary>
-        Start a campaign —{" "}
-        {drafts.length > 0 ? `${count(drafts.length, "open check-in")} · ` : ""}
-        {counts}
+        Or go on from what you have: {drafts.length > 0 ? `${count(drafts.length, "unfinished set-up")} · ` : ""}{counts}
       </summary>
       <DatasetPickList
         drafts={drafts}
@@ -197,33 +194,21 @@ export function useIngestItems(threadEmpty: boolean): { head: BlockItem[]; tail:
   return { head, tail };
 }
 
-// Off a check-in a file opens a fresh one, and text is command words: the view labels it names open.
+// The set-up's one text box: it takes the task in words when that is asked, and a file at any time.
 export function IngestComposer() {
   const flow = useIngest();
-  const subject = useCheckinSubject();
-  const views = useViews();
-  const [words, setWords] = useState("");
-  const onRun = subject === null;
-  const asking = !onRun && flow.asksTask;
-  // One act: the views named open beside what is open, newest last, each once.
-  const say = () => {
-    const named = familiesNamed(words);
-    if (named === null) return;
-    arrange([...views.map((v) => v.family).filter((f) => !named.includes(f)), ...named]);
-    setWords("");
-  };
+  const asking = flow.asksTask;
   return (
     <Composer
-      value={onRun ? words : asking ? flow.inputText : ""}
-      onChange={onRun ? setWords : flow.setInputText}
-      onSubmit={onRun ? say : flow.submitContext}
-      canSend={onRun || asking}
-      placeholder={onRun ? "View name or file…" : asking ? "Describe the task…" : "Drop a dataset file…"}
+      value={asking ? flow.inputText : ""}
+      onChange={flow.setInputText}
+      onSubmit={flow.submitContext}
+      canSend={asking}
+      placeholder={asking ? "Describe the task…" : "Drop your table here…"}
       onFile={flow.attachFile}
       accept=".csv,.tsv,.tab,.txt,.json,.jsonl,.ndjson,.xlsx,.xlsm,.xls,.ods,text/csv,application/json"
       attachLabel="Attach a dataset file"
       attachDisabled={flow.busy}
-      tools={<ComposerTools />}
     />
   );
 }
@@ -275,14 +260,14 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
 
   return (
     <RefusedProvider value={setRefusedField}>
-    <div className="chat-msg ai ingest-ready">
+    <div className="ready">
+      <WinHead><span className="head-result">{draft.held.n_samples} examples</span></WinHead>
       {degradedCause ? (
         <p role="status">
-          The check-in came back degraded — {degradedCause}. Re-run it, or adjust the setup
-          below by hand before starting.{" "}
-          <button type="button" disabled={flow.busy || flow.turnRefusal !== null} onClick={flow.rerunCheckin}>
-            {flow.busy ? "Re-running…" : "Re-run check-in"}
-          </button>
+          The answer came back thin — {degradedCause}. Ask again, or fill in what is below by hand.{" "}
+          <Button disabled={flow.busy || flow.turnRefusal !== null} onClick={flow.rerunCheckin}>
+            {flow.busy ? "Asking again…" : "Ask again"}
+          </Button>
           <RefusedBeside refusal={flow.turnRefusal} />
         </p>
       ) : null}
@@ -293,6 +278,30 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
           raised={[...draft.proposals, ...raised]}
           onApply={flow.applyPatch}
         />
+      ) : null}
+
+      {/* A disabled button carries no tooltip on touch, so the reason must be text on the page. */}
+      {blocked ? (
+        <ul id={blockersId} className="ready-gaps">
+          {gaps.map((g) => (
+            <li key={g.field}>{g.hint}</li>
+          ))}
+          {refusedText !== null ? (
+            <li>
+              <Said tone="warn" label={refusedText} />
+            </li>
+          ) : null}
+          {refusal ? (
+            <li>
+              {refusalReason === undefined ? (
+                <Said tone="warn" label={refusal.message} />
+              ) : (
+                <Said tone="warn" label={LAUNCH_REFUSAL_LABELS[refusalReason]} detail={refusal.message} />
+              )}
+              <RefusalDoors refusal={refusal} />
+            </li>
+          ) : null}
+        </ul>
       ) : null}
 
       {/* The backbone leads: its knobs and prompts frame every step after it. */}
@@ -350,34 +359,12 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
         {steps.run ? <SchemaFields schema={steps.run} values={runValues} onCommit={commit} /> : null}
       </SetupStep>
 
-      {/* A disabled button carries no tooltip on touch, so the reason must be text on the page. */}
-      {blocked ? (
-        <ul id={blockersId}>
-          {gaps.map((g) => (
-            <li key={g.field}>{g.hint}</li>
-          ))}
-          {refusedText !== null ? (
-            <li>
-              <Said tone="warn" label={refusedText} />
-            </li>
-          ) : null}
-          {refusal ? (
-            <li>
-              {refusalReason === undefined ? (
-                <Said tone="warn" label={refusal.message} />
-              ) : (
-                <Said tone="warn" label={LAUNCH_REFUSAL_LABELS[refusalReason]} detail={refusal.message} />
-              )}
-              <RefusalDoors refusal={refusal} />
-            </li>
-          ) : null}
-        </ul>
-      ) : null}
-
       {notice ? <Said tone={notice.tone} label={notice.label} detail={notice.detail} /> : null}
       {backend ? <Said tone={backend.tone} label={backend.label} /> : null}
       {!blocked && start?.refusal ? <Said tone="warn" label={start.refusal.message} /> : null}
-      {start?.costs ? <p>{start.costs}</p> : null}
+      <div className="ready-go">
+      {blocked && <p className="quiet">First answer what is open above.</p>}
+      {start?.costs ? <p className="ready-price">{start.costs}</p> : null}
 
       <FailureLine failure={failure} />
 
@@ -385,7 +372,7 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
       <button
         ref={startRef}
         type="button"
-        className="chat-cta-btn"
+        className="start-btn"
         disabled={blocked || flow.busy || press === null}
         aria-describedby={blocked ? blockersId : undefined}
         onClick={() => {
@@ -397,9 +384,10 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
           : flow.saving
             ? "Saving…"
             : roots.length > 1
-              ? `Start ${roots.length} roots`
-              : "Start campaign"}
+              ? `Start ${roots.length} side by side`
+              : "Start"}
       </button>
+      </div>
     </div>
     </RefusedProvider>
   );
@@ -417,18 +405,12 @@ function CollisionCard({
   return (
     <div className="chat-msg ai" role="group" aria-label="Dataset name already exists">
       <p>
-        You already have a dataset named <strong>{existingSlug}</strong>. What would you like to do?
+        You already have a dataset named <strong>{existingSlug}</strong>.
       </p>
-      <p>
-        <button type="button" onClick={flow.useExistingFromCollision}>
-          Use existing → new campaign
-        </button>{" "}
-        <button type="button" onClick={flow.saveAsNew}>
-          Save as new ({suggestedSlug})
-        </button>{" "}
-        <button type="button" onClick={flow.cancelCollision}>
-          Cancel
-        </button>
+      <p className="next-acts">
+        <Button variant="primary" onClick={flow.useExistingFromCollision}>Use the one you have</Button>
+        <Button onClick={flow.saveAsNew}>Save as {suggestedSlug}</Button>
+        <Button variant="ghost" onClick={flow.cancelCollision}>Cancel</Button>
       </p>
     </div>
   );

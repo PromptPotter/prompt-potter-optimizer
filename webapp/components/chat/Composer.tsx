@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState } from "react";
 import { cx } from "@/lib/cx";
 
 export function Composer({
@@ -11,7 +11,6 @@ export function Composer({
   accept,
   attachLabel,
   attachDisabled,
-  tools,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -23,7 +22,6 @@ export function Composer({
   accept: string;
   attachLabel: string;
   attachDisabled: boolean;
-  tools?: ReactNode;
 }) {
   const [dragging, setDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -83,7 +81,6 @@ export function Composer({
           disabled={!canSend}
           aria-label="Chat input"
         />
-        {tools}
       </div>
       <button
         className="chat-send"
