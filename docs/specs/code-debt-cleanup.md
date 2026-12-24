@@ -520,10 +520,6 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizer
   the ruler's served standing; the shipped text's second ask reads the held fit (sp2, 12-23). Under a custom `cuts_on`, `FieldRead.p_best` sits beside a theta from the other fit, and
   `EliminationCut.p_best` beside `paired_breakdown`. Root: one fit per look serves both, or the record names which fit
   each field read. **Re-test:** one `p_best_shares` call a look.
-- **The race reads a graded score on no scale of its own** (rc1, 12-23): `rasch.py::fit_theta` rescales its error by the
-  scores' dispersion, `fit_rasch` does not, so PoBB reads a graded answer as if it were a coin toss and an outer L4 arm
-  0.20 worse is cut only after about 24 cells, one 0.10 worse never. Root: one fit states one dispersion rule (moves the
-  estimator). **Re-test:** `fit_rasch` calls `_dispersion`, and a planted graded arm 0.20 worse is cut inside a draw.
 - **The language cannot state L4 item 5 whole** (e2b): it has no `std` over a family of lifts and no area under a run's
   curve. Root: both are rows of the one function table. **Re-test:** each compiles over `rivals`.
 - **An uncontrolled contrast is corrected as a family of its own** (cmp2b, 12-23): `evidence/head_to_head.py::_contrasts`

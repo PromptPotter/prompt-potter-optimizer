@@ -755,7 +755,9 @@ class PoBBCheck:
         if max(depth.values()) < self.n_min:
             return {}
         held = {key: _on(sheet, read) for key, sheet in field.items()}
-        shares, draws, fit = p_best_shares({key: responses_of(sheet) for key, sheet in held.items()}, len(cells))
+        binary = all(responses_binary(sheet) for sheet in held.values())
+        answers = {key: responses_of(sheet) for key, sheet in held.items()}
+        shares, draws, fit = p_best_shares(answers, len(cells), binary=binary)
         p_best = _read(self.cuts_on, held, held.get(self.parent)) if self.stops_on == "p_best" else shares
         bar = {key: self.epsilon_at(n) for key, n in depth.items()}
         self.read = FieldRead(
