@@ -16,6 +16,7 @@ from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.records.run_phase import PhaseRecord
 from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.treatment import Treatment
@@ -130,14 +131,16 @@ class EvaluatorBoundRecord(CycleRecord):
 
 
 class MintLaid(FrozenModel):
-    """What a mint lays of its read (`pipeline_resolve.py::laid_config`), which every cycle it
-    binds keeps (`session.py::Launch.bound`): an account leaving the tier moves no minted run."""
+    """What a mint lays of its read (`wiring.py::laid_session`), which every cycle it binds keeps
+    (`session.py::Launch.bound`): an account leaving the tier, or its dataset framed anew, moves no minted run."""
 
     # The free tier's launch defaults (`free_tier.py::free_tier_overlay`).
     free_tier_overlay: dict[str, NodeCall] = Field(default_factory=dict)
     # Per knob by its dotted config path, a bench knob's or an optimizer node's, the last layer
     # that set it; `default` where none did.
     stamps: dict[str, ParamLayer] = Field(default_factory=dict)
+    # The campaign's task framing, frozen: every render of its points splices it. Empty under `task_framing: off`.
+    framing: TaskDecomposition = Field(default_factory=TaskDecomposition)
 
 
 class PipelineRead(FrozenModel):

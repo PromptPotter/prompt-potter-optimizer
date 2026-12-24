@@ -379,8 +379,8 @@ async def launched(running: Session, *, round_num: int) -> AsyncIterator[RoundCo
     entered = await asyncio.to_thread(enter_cycle, running)
     try:
         with launch_scope(running, LaunchClock(started_at=utcnow_iso(), monotonic=time.monotonic())):
-            origin, framing = await open_launch(running)
-            cycle, entered = await open_line(origin, framing, session=running, entered=entered, mode=RunMode())
+            origin = await open_launch(running)
+            cycle, entered = await open_line(origin, session=running, entered=entered, mode=RunMode())
             close_init(cycle)
             run_init(cycle, 0)
             ended = await enter_round(cycle, 0)

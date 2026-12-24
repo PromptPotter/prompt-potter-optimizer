@@ -14,7 +14,7 @@ from promptpotter.application.scoring.closed_rounds import closed_rounds, walks_
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grade_measurands, mean_lift
 from promptpotter.application.scoring.search_point_scorer import DrivenPass, drive_pass, pass_bracket
 from promptpotter.application.scoring.walk import WalkOpening
-from promptpotter.domain.arms import BankedSearchPointError, Concluded, PointContext, candidate_label
+from promptpotter.domain.arms import BankedSearchPointError, Concluded, candidate_label
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import (
     BENCH_COLUMNS,
@@ -631,10 +631,10 @@ def selection_sends[M](
 
 
 async def bench_selection(
-    session: Session, rounds: Sequence[Round], *, points: PointContext, banked: BenchPasses, trigger: BenchTrigger
+    session: Session, rounds: Sequence[Round], *, banked: BenchPasses, trigger: BenchTrigger
 ) -> BenchPasses:
     """Only a pause escapes a pass: any other stop ends it short, banked as a stopped pass, and sends no other."""
-    origin = banked.origin
+    origin, points = banked.origin, session.points
     adopted = _adoptions(session, rounds, origin=origin.arm.key, trigger=trigger)
     # Every member rebuilds before any sends.
     rebuilt: dict[str, JobSearchPoint | str] = {}

@@ -122,7 +122,6 @@ def run_preflight_checks(
     session: Session,
     dataset: Sequence[Sample],
     *,
-    framing: TaskDecomposition,
     cell_usd: float | None,
     measured_cell_usd: float | None,
     origin_campaigns: Sequence[str],
@@ -141,7 +140,7 @@ def run_preflight_checks(
         RoundOverBank(asked=asked, bank=bank) if 0 < bank < asked else None,
         check_cap_funds_round(res, budget.usd, len(dataset), cell_usd, measured_cell_usd),
         _check_optimizer_below_target(selected.model(), target_models),
-        _check_task_context_present(config, framing),
+        _check_task_context_present(config, session.framing),
         OriginAlreadyRun(campaigns=tuple(origin_campaigns)) if origin_campaigns else None,
         InstrumentNovel(
             instrument=instrument, campaigns=len(banked_instruments), fingerprints=len(set(banked_instruments))
