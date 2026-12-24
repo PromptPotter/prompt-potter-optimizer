@@ -183,7 +183,7 @@ def test_every_level_holds_a_sends_whole_bound_whatever_such_sends_billed_before
             "an own key spent",
             spent_own,
             None,
-            [(sliver, "host", "o", False), (sliver, "host", "o", True), (sliver, "user", "o", False)],
+            [(sliver, "host", "o", False), (half, "host", "o", True), (sliver, "user", "o", False)],
         ),
     )
     for name, book, reservation, sends in books:

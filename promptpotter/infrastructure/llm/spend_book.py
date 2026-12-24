@@ -36,6 +36,7 @@ from promptpotter.domain.spend import (
     METER_KINDS,
     METER_PRICES_REPLAYS,
     MONEY_AXES,
+    NOTHING,
     NOTHING_METERED,
     RESERVE_PER_CEILING,
     USD_RESOLUTION,
@@ -394,6 +395,20 @@ class SpendBook:
             if host or self.binds(kind):
                 yield hold
 
+    def _closing(self, money: Money, *, host: bool) -> tuple[Hold, ...]:
+        """The sends out under its job, a run it spawned's included, that a wait may wait on: each closes by itself,
+        since a send that waits holds nothing and one drawing on its cell's hold never waits. A set-aside, or a job's
+        own hold, stands until its run moves, which may wait on the asker."""
+        return tuple(
+            hold
+            for hold in money.open.values()
+            if hold.node is not None
+            and (kind := self._filed(money, hold)) is not None
+            and (host or self.binds(kind))
+            and (hold.parent is None or money.holds[hold.parent].node is None)
+            and money.holding(hold.hold_id)
+        )
+
     def count(
         self, money: Money | None = None, *, host: bool = False, beside: TokenUsageKind | None = None
     ) -> SpendCount:
@@ -456,16 +471,6 @@ class SpendBook:
         """A bill meter prices no replay; the other prices one the first time its campaign reads it."""
         return not METER_PRICES_REPLAYS[self.meters] or campaign_priced(cell_key)
 
-    def left(self, money: Money | None = None, *, host: bool = False, beside: TokenUsageKind | None = None) -> Amount:
-        """What the share (*host*: the reserve) still admits past what it counted and has out."""
-        limit = self.reserve if host else self.allotment
-        if limit.usd is None and limit.tokens is None:
-            return Amount()
-        count = self.count(money, host=host, beside=beside)
-        if (left := limit.less(count.counted, count.out)) is None:
-            raise self.unknown(count, "a run it spawns")
-        return left
-
     def exhausted(self) -> ErrorCategory | None:
         """The share spent by what settled: a call still out stops nothing, and an unknown count refuses the next
         send in its own words (`unknown`)."""
@@ -525,11 +530,10 @@ class SpendBook:
 
     def reading(self, bound: SendBound, label: CallLabel, *, what: str, paid_by: KeySource) -> tuple[Hold, ...]:
         """THE read of one send the door, its wait and a phase's stall ask, at every level it binds
-        on. Raises the refusal where settled spend leaves no room; admits (``()``) a send asking
-        nothing past the hold it draws on, or fitting past the holds out; where only other holds
-        fill the room, answers the holds it waits on: on this book's own level alone, for an asker
-        holding nothing. An enclosing level, the reserve, or a send asking past its cell's
-        reservation could wait on itself, so it is refused there."""
+        on. Admits (``()``) a send asking nothing past the hold it draws on, or fitting past the holds
+        out; where it would fit once the sends out close (`_closing`), answers those, which it waits on;
+        else raises the refusal: what settled, or stands until a run moves, leaves it no room. A send
+        asking past its cell's reservation holds that cell while it waits, so it is refused."""
         money = self.money
         return self._reading(money, draws_on(self, money), bound, label, what, paid_by)
 
@@ -541,13 +545,14 @@ class SpendBook:
             asks = book._past_cells(money, bound, parent)
             book.refuse_unpriced(asks[0], kind, what, paid_by)
             for side in book._room(money, asks, None, paid_by):
-                if not (side.reserve or book.binds(kind)):
+                if side.admits >= 1 or not (side.reserve or book.binds(kind)):
                     continue
-                if side.admits >= 1:
-                    continue
-                if side.each is None or side.gone or book is not self or side.reserve or parent != self.hold_id:
+                closing = book._closing(money, host=side.reserve) if parent == self.hold_id else ()
+                freed = reduce(Amount.plus, (money.kept(hold, host=side.reserve) for hold in closing), NOTHING)
+                back = freed.usd if side.category is ErrorCategory.SPEND_CEILING else freed.tokens
+                if side._replace(left=side.left + back).admits < 1:
                     book.refuse_unless_room(side, asks[side.reserve], what)
-                held_by = tuple(book._holds_out(money, host=False, beside=None))
+                held_by = closing
         return held_by
 
     def hold(

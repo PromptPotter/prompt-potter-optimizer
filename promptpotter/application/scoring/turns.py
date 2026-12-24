@@ -35,7 +35,7 @@ from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.backend import CELL
 from promptpotter.infrastructure.ledger import append_record
-from promptpotter.infrastructure.llm.spend_book import SendBound, bound_book, filed
+from promptpotter.infrastructure.llm.spend_book import SendBound, bound_book, filed, until_moved
 from promptpotter.infrastructure.llm.telemetry import bound_round
 from promptpotter.infrastructure.run_scope import held, run_scope
 from promptpotter.infrastructure.store.command_log import LookaheadWindow, effective_lookahead
@@ -664,14 +664,19 @@ class _ScoringPhase[K: Hashable]:
     async def wait(self, walk: Walk, armed: LookaheadWindow) -> None:
         calls = self.outstanding()
         full = self.client.room(self) <= 0
-        if not calls and not full:
-            # The door's own read: it raises the refusal `hold` would, naming the ceiling that binds. Every hold
-            # its book counts out is a call of this phase, so with none out nothing else fills the room.
-            if self.book is not None and self.cell is not None:
-                self.book.reading(self.cell, self.label, what=NEXT_CELL, paid_by=self.payer)
-            at = f"{len(walk.results)}/{walk.budget}"
-            raise RuntimeError(f"scoring phase stalled: nothing out or to take at query {at}")
         polls: list[asyncio.Future[object]] = []
+        if not calls and not full:
+            # The door's own read: it raises the refusal `hold` would, naming the ceiling that binds, or answers the
+            # sends of a run beside this one that fill the room, whose close rings this wait.
+            book, cell, label, payer = self.book, self.cell, self.label, self.payer
+            on = () if book is None or cell is None else book.reading(cell, label, what=NEXT_CELL, paid_by=payer)
+            if not on:
+                at = f"{len(walk.results)}/{walk.budget}"
+                raise RuntimeError(f"scoring phase stalled: nothing out or to take at query {at}")
+            assert book is not None and cell is not None, "a reading waits on sends of its book"
+            pause = run_scope().pause
+            closed = until_moved(book, cell, label, what=NEXT_CELL, paid_by=payer, waits_on=on, pause=pause)
+            polls.append(asyncio.ensure_future(closed))
         watched = set[asyncio.Future[Any]](calls)
         rung_by = run_control().rung_by
         if rung_by and armed[:2] != effective_lookahead(MAX_SPEED, self.ceiling)[:2]:
