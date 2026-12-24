@@ -149,7 +149,7 @@ _INFRA_KEYS: frozenset[str] = frozenset(
 )
 assert _INFRA_KEYS <= PIPELINE_KEYS, "an infra key PipelineData does not declare is filed as a dataset observation"
 
-_SPEND_KEYS = ("step_tokens", "step_timings")
+_SPEND_KEYS = ("step_tokens", "step_timings", "terminal_node")
 
 _UNROUTED: PricedPair = (None, None)
 
@@ -227,22 +227,22 @@ class CellBill:
     def __init__(self, pipeline_schema: PipelineSchema, pairs: Mapping[str, PricedPair]) -> None:
         self.pairs = pairs
         self._webs = [n.name for n in pipeline_schema.running_nodes if isinstance(n.spend_bound, WebSpendBound)][:1]
-        # Its steps are every closed send's summed, its clocks the last one's, as `last` is that one's own steps.
-        self.row, self.last = PipelineData(), dict[str, StepUsage]()
+        # Its steps are every closed send's summed, its clocks the last one's, whose own nodes `last` names.
+        self.row = self.last = PipelineData()
         self.undeclared_search: float | None = None  # The cost, as said, of a search its graph declares no node for.
 
     def __call__(self, data: dict[str, Any]) -> ReportedSpend | None:
         """``None`` where the reply reports no usage at all, closing at no cost; *unread* where a
         step's attempt left and reported none, which closes at unknown."""
         said, usd = PipelineData.from_wire({key: data.get(key) for key in _SPEND_KEYS}), _search_usd(data)
-        self.last = steps = _reported_usage(said.step_tokens, self.pairs)
+        self.last, steps = said, _reported_usage(said.step_tokens, self.pairs)
         parts, search = _step_parts(steps, said.step_timings), _at_our_rate(StepUsage(cost_usd=usd))
         if usd is not None:
             steps |= dict.fromkeys(self._webs, search)
         if usd:
             parts.append(Billed(TokenAccount(), usd, node=next(iter(self._webs), None)))
             self.undeclared_search = self.undeclared_search if self._webs else usd
-        self.row = replace(said, step_tokens=_plus(self.row.step_tokens, steps))
+        self.row = PipelineData(step_timings=said.step_timings, step_tokens=_plus(self.row.step_tokens, steps))
         if usd is None and not isinstance(data.get("step_tokens"), dict):
             return None
         return ReportedSpend(tuple(parts), unread=any(usage.closed_unread for usage in (*steps.values(), search)))
@@ -430,10 +430,14 @@ async def cell_bound(session: Launch, params: PipelineParams) -> SendBound | Non
 def _compute_step_tokens(
     bill: CellBill, resp_data: Mapping[str, Any], pipeline_schema: PipelineSchema, wire_params: PipelineParams
 ) -> dict[str, StepUsage]:
+    """The cell's bill, each LLM node its last reply names as run and reports nothing of estimated; every one of them
+    where the reply names no node, since which ran is then unknown."""
+    last = bill.last
     unreported = {
         node.name: _estimated_usage(node, resp_data, wire_params, bill.pairs.get(node.name, _UNROUTED))
         for node in pipeline_schema.nodes
-        if node.is_llm and node.name not in bill.last
+        if node.is_llm and node.name not in last.step_tokens
+        if last.carried_nothing or last.ran(node.name) or _observed_texts(node, resp_data)
     }
     return _plus(bill.row.step_tokens, unreported)
 
@@ -473,12 +477,9 @@ def _estimated_usage(
     node: PipelineNode, resp_data: Mapping[str, Any], wire_params: PipelineParams, priced_as: PricedPair
 ) -> StepUsage:
     prompt = wire_params.node(node.name).laid_keys().get("prompt")
-    in_text = prompt if isinstance(prompt, str) else ""
-    out_text = " ".join(_observed_texts(node, resp_data))
-    model, provider = priced_as
-    return StepUsage(
-        TokenAccount(input=len(in_text) // 4, output=len(out_text) // 4), estimated=True, model=model, provider=provider
-    )
+    sent, wrote = prompt if isinstance(prompt, str) else "", " ".join(_observed_texts(node, resp_data))
+    counted = TokenAccount(input=len(sent) // 4, output=len(wrote) // 4)
+    return StepUsage(counted, estimated=True, model=priced_as[0], provider=priced_as[1])
 
 
 def _observed_texts(node: PipelineNode, resp_data: Mapping[str, Any]) -> list[str]:
