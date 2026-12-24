@@ -28,7 +28,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 |---|---|---|---|---|---|---|
 | A 1 | R04 | a launch is its job's lines | DONE | `LaunchRequest`, `Launched` 0 · 0 rows | L (moved once) | — |
 | A 2 | R05 | a fork's ask is its start | DONE | `class ForkStart` 0 · 0 rows | L (moved once), P (labels) | — |
-| A 3 | R01 | a command is decided by its handler | PARTLY (ag2, 12-24: the round's own verdict on an authored arm is its door's answer) | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 · 1 row | L (moved by r01c, r01f, cl1) | a refusal past START is worded once |
+| A 3 | R01 | a command is decided by its handler | DONE (ag2, cl1, 12-24: the round's own verdict on an authored arm is its door's answer) | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 · 0 rows | L (moved by r01c, r01f, cl1) | — |
 | A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 534/78 (st1, 12-24) · `type_cycles` 0 | none | R01; alone, last |
 | A | R03 | every holder is a job; one gate per jobs dir | DONE (r03b, 12-21: the kernel tells a waiter; a death files its END) | `hold_cycle`, `hold_pass` 0 · 0 rows | none | — |
 | A | R02 | an inner run differs in values | DONE (r02c, 12-17) | five retired names 0 · 0 rows | L (moved by r02b) | — |
@@ -71,14 +71,10 @@ stands · keys: L moved once.
 
 ## R01 · A command is decided by its handler; an offer is the same function run dry
 
-Lane A, after R05 · **PARTLY** · probe: `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 · keys: L (the command log) ·
-files: `commands/`, `command_kinds.py`, `command_payloads.py`, `phases.py` · needs: one holder of a refusal past START.
+Lane A, after R05 · **DONE** (cl1, 12-24; 0 rows stand) · probe: `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 · keys: L (the command log) ·
+files: `commands/`, `command_kinds.py`, `command_payloads.py`, `phases.py`.
 
-- **A refusal past START is worded twice** (r01e lander, 12-13; re-stated by nt1, 12-24): in the stop's detail and in the
-  END line's message (`JobEnded.refusal`, `domain/records/box.py`). No catalogue words a refusal by its code (each raise
-  writes its own sentence and acts), and before START the END line is the sentence's only holder, so filing the code
-  alone would leave those endings unreported. Root: one holder past START; before it the END line stays the only one.
-  **Rides with:** R01's next chain. **Re-test:** a run refused past START files its sentence on one line.
+Ruled (cl1, 12-24): past START a refusal's sentence stands in the cycle's stop and on its job's END line, since a command's read outlives its cycle and one holder would cost every reader a join of two logs.
 
 ## R06 · `Stores` is the opened account; each part is handed the part it reads
 
