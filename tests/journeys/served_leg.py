@@ -46,6 +46,7 @@ from offline_run import (
     L4_LEVERS_REVERSED,
     L4_RENAMED_ROWS,
     L4_SEAT_REFUSED,
+    ONCE_PLACED,
     PRESS,
     PRESSED,
     PRESSED_RESUMED,
@@ -1616,8 +1617,10 @@ def an_outer_reads_a_renamed_rows_lever(leg: ServedLeg) -> Iterator[str]:
     convicted. On `L4_RENAMED_ROWS`'s outer (`offline_run.py::run_l4_renamed_rows`): the run ends with an exit code;
     its inner runs file `gen` and `crit` and no library name; each `l1_generate` call past the origin renders a
     PIPELINE PARAM CATALOGUE line for `crit` listing `layout` (none for `l1_critique`) and its reply schema offers
-    `pipeline_overlay.crit.layout` over the panels `crit`'s member may place; and the operator's arm laying
-    `TWICE_PLACED` there files a `crit.layout` validation failure on each of its lines and no cell."""
+    `pipeline_overlay.crit.layout` over the panels `crit`'s member may place; and the operator's press laying
+    `TWICE_PLACED` there is refused at its door, its command ended `rejected` in the sentence the door raised, which
+    names `crit.layout`: no arm line and no bank holds it, the round's one gate stays open, and the press laying
+    `ONCE_PLACED` at it is applied, its arm measured."""
     if leg.workspace.name != L4_RENAMED_ROWS:
         return
     member = next(name for name, row in ROW_RENAMES.items() if row == "crit")
@@ -1649,22 +1652,40 @@ def an_outer_reads_a_renamed_rows_lever(leg: ServedLeg) -> Iterator[str]:
                     f" {bool(shown[1])}); reply schema offers `pipeline_overlay.crit.layout` as"
                     f" {enum.get('enum') or lever}, not {member}'s panels {may_place}"
                 )
-        arms = [
-            line for line in cycle.own if line["record_type"] == "arm" and "crit" in (line["state"]["overlay"] or {})
-        ]
         stand, displaced = filed_arms(cycle.own)
-        for key in sorted({line["arm"] for line in arms if "layout" in line["state"]["overlay"]["crit"]}) or [None]:
-            if key is None:
-                yield f"{where} files no arm laying {TWICE_PLACED} on `crit.layout`"
+        said = leg_read(leg.workspace)["refused"]
+        for laid, ends in ((TWICE_PLACED, ("rejected", said)), (ONCE_PLACED, ("applied", None))):
+            overlay = {"crit": {"layout": laid}}
+            presses = [
+                owned_command(leg.stores, line["command_id"])
+                for line in _jsonl(leg.stores.commands.path)
+                if line["record_type"] == "command" and line["kind"] == "submit-arms"
+                if [arm["pipeline_overlay"] for arm in line["payload"]["arms"]] == [overlay]
+            ]
+            filed = [(p.status, p.end.refusal.message if p.end and p.end.refusal else None) for p in presses]
+            if filed != [ends]:
+                yield f"{where} ends its presses laying {overlay} as {filed}, not once as {ends}"
+            arms = [line for line in cycle.own if line["record_type"] == "arm" and line["state"]["overlay"] == overlay]
+            banked = [
+                line
+                for line in cycle.own
+                if line["record_type"] == "round_proposed" and overlay in [p["overlay"] for p in line["proposals"]]
+            ]
+            if laid is TWICE_PLACED:
+                if arms or banked:
+                    yield f"{where} files {len(arms)} arm lines and {len(banked)} banks of the refused {overlay}"
                 continue
-            for line in (held := [line for line in arms if line["arm"] == key]):
-                if not any(vf.get("axis") == "crit.layout" for vf in line["state"]["validation_failures"]):
-                    yield f"{where} arm {key} r{line['round']} {line['state']['state']} files no `crit.layout` failure"
-            if not any(line["state"]["state"] == "proposed" for line in held):
-                yield f"{where} arm {key} files no `proposed` line"
-            filed = [arm for at, arm in (*stand.items(), *displaced.items()) if at[1] == key]
-            if cells := sum(len(arm.cells) for arm in filed):
-                yield f"{where} arm {key} laying `crit.layout` files {cells} cells: paid before it was judged"
+            keys = {line["arm"] for line in arms}
+            cells = sum(len(arm.cells) for at, arm in (*stand.items(), *displaced.items()) if at[1] in keys)
+            if not cells or any(line["state"]["validation_failures"] for line in arms):
+                yield f"{where} measures {cells} cells of the arm laying {overlay}, its lines {len(arms)}"
+        if said is None or "crit.layout" not in said:
+            yield f"{where} answers the press laying {TWICE_PLACED} on `crit.layout` with {said!r}"
+        entered = [i for i, line in enumerate(cycle.own) if line["record_type"] == "round_entered"][-1]
+        round_one = cycle.own[entered:]
+        gates = [ln for ln in round_one if ln["record_type"] == "run_phase" and ln["state"]["run_phase"] == "gate"]
+        if len(gates) != 1:
+            yield f"{where} opens {len(gates)} arms gates in its last round: a refused press leaves the one it met open"
 
 
 def a_seat_refusal_the_operator_owes_stops_the_outer(leg: ServedLeg) -> Iterator[str]:

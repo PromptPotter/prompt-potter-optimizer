@@ -540,9 +540,11 @@ ROWS_LAID_LAYOUT = {
     ]
 }
 # The L4 fixture's outer over seats running `RENAMED_OPTIMIZER` (`run_l4_renamed_rows`): at round 1's arms gate the
-# operator lays `TWICE_PLACED` on the inner row `crit`, one panel its member may place, in two of its regions.
+# operator lays `TWICE_PLACED` on the inner row `crit`, one panel its member may place, in two of its regions, then,
+# that arm refused, `ONCE_PLACED`, the same panel in one of them.
 L4_RENAMED_ROWS = f"{L4}-renamed-rows"
 TWICE_PLACED = {"problem_description": ["task_context"], "persona": ["task_context"]}
+ONCE_PLACED = {"problem_description": ["task_context"]}
 # The roots of `ARMS`, their cells reporting a cost that is no measurement from a host no listing names: the first
 # started alone, the rest as one comparison into another campaign, under a ceiling of half a cell's hold past what the
 # first's cells priced, so one replay no rate prices, counted at its bound, stops each (`run_roots`'s *unread*).
@@ -1872,10 +1874,15 @@ async def run_banked_arms(workspace: Path, *, rows: int) -> None:
 
 
 async def answer_gate(
-    stores: Stores, workspace: Path, origin: CycleHop, *presses: list[SubmittedArm]
+    stores: Stores,
+    workspace: Path,
+    origin: CycleHop,
+    *presses: list[SubmittedArm],
+    before: Callable[[], Awaitable[bool]] | None = None,
 ) -> tuple[Any, Any]:
     """*origin*, paused after its origin, resumed to its end: at each arms gate from round 1's the operator files the
-    next of *presses*, and keeps the first draft at each gate after; the resume's session and result."""
+    next of *presses*, and keeps the first draft at each gate after; the resume's session and result. *before* acts
+    once the first gate opened, and says whether it left that gate open."""
     gates: asyncio.Queue[int] = asyncio.Queue()
     seen: set[int] = set()
 
@@ -1894,6 +1901,9 @@ async def answer_gate(
         await asyncio.wait({resume, asyncio.ensure_future(gates.get())}, return_when=asyncio.FIRST_COMPLETED)
         if resume.done() and gates.empty():
             break
+        if before is not None and not answered and not await before():
+            answered += 1
+            continue
         answer = {"arms": presses[answered]} if answered < len(presses) else {"keep": [0]}
         await _pressed(stores, SubmitArmsPayload(address=origin.address, **answer))
         answered += 1
@@ -2251,7 +2261,9 @@ def renamed_inner_panel(stores: Stores, dataset: str, config: CampaignConfig) ->
 async def run_l4_renamed_rows(workspace: Path, *, rows: int) -> None:
     """`L4_RENAMED_ROWS`: the `L4_SMOKE` outer, gated, over seats running potter's rows renamed
     (`renamed_inner_panel`), paused after its origin and resumed once: at round 1's arms gate the operator files an arm
-    laying `TWICE_PLACED` on row `crit`. Each name is legal alone, so only its member's own validator refuses it."""
+    laying `TWICE_PLACED` on row `crit`. Each name is legal alone, so only its member's own validator refuses it. The
+    refusal it met is filed (`READ`'s `refused`, null where the press was taken), and at the gate still open they file
+    an arm laying `ONCE_PLACED` there."""
     member = next(name for name, row in ROW_RENAMES.items() if row == "crit")
     spec = llm_nodes()[member].layout_spec  # type: ignore[attr-defined]
     regions = [region for region in TWICE_PLACED if region in spec.regions]
@@ -2262,8 +2274,21 @@ async def run_l4_renamed_rows(workspace: Path, *, rows: int) -> None:
     dataset, config, harness, stores = l4_world(workspace, L4_SMOKE, rows=rows, gated=True, origin_only=False)
     config = renamed_inner_panel(stores, dataset, config)
     origin = await paused_origin(dataset, config, stores)
-    arm = SubmittedArm(pipeline_overlay={"crit": {"layout": TWICE_PLACED}}, changes_description="the operator's arm")
-    session, result = await answer_gate(stores, workspace, origin, [arm])
+    twice, once = (
+        SubmittedArm(pipeline_overlay={"crit": {"layout": laid}}, changes_description="the operator's arm")
+        for laid in (TWICE_PLACED, ONCE_PLACED)
+    )
+
+    async def refused() -> bool:
+        said = None
+        try:
+            await _pressed(stores, SubmitArmsPayload(address=origin.address, arms=[twice]))
+        except PotterError as refusal:
+            said = str(refusal)
+        file_read(workspace, refused=said)
+        return said is not None
+
+    session, result = await answer_gate(stores, workspace, origin, [once], before=refused)
     await banked(stores, session, result, harness, workspace, name=workspace.name, bench_trigger=config.bench_trigger)
 
 
