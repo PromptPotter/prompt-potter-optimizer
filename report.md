@@ -4,9 +4,9 @@ All fifteen moments and both films are here, each opened and read by eye; the pa
 
 **Commands**, from the checkout's root (`python` = `.venv/bin/python`)
 - `uv sync --locked --all-extras` 7 s · `(cd webapp && npm run build)` 2 s
-- `python -X utf8 briefs/stage/stage.py lay /tmp/stage`: LAYTIME
+- `python -X utf8 briefs/stage/stage.py lay /tmp/stage`: about 2.5 min (finished 9 s, fork 10, paused 4, halted 2, compare 18, draft 3, self 99), at most 350 MB
 - `... serve /tmp/stage --port 8021 --live`: 8 s, 300 to 480 MB, and 220 to 300 MB for each live run · `... serve /tmp/empty --port 8022`: 220 MB
-- `node briefs/stage/shoot.mjs --base http://127.0.0.1:8021 --empty http://127.0.0.1:8022 --out /tmp/pictures`: the stills about 2 min, `--only live` with its two films 2 to 3 min. Take the stills while no live run is in flight: one server core carries both.
+- `node briefs/stage/shoot.mjs --base http://127.0.0.1:8021 --empty http://127.0.0.1:8022 --out /tmp/pictures`: the whole set 5 min 49 s, films included, with another live run in flight on the same server; two or three moments with `--only` take well under a minute. The first page after a server's start takes up to 7 s.
 
 **Mended or added in the kit**
 - `shoot.mjs`: the box was laid out at half its width on a phone (sandboxed frames now stay in the page's process); a picture waits until no pane says it is still reading; a failed press leaves `-failed.png` and exit 1; three pictures at a time; every moment has its press; `--empty` and `--only` work.

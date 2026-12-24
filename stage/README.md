@@ -21,7 +21,7 @@ For the empty app, serve a folder that holds nothing on another port:
 
 Then the pictures:
 `node briefs/stage/shoot.mjs --base http://127.0.0.1:8021 --empty http://127.0.0.1:8022 --out /tmp/pictures`. It says
-which Playwright and which browser it took, then a line a picture, then how many faults the pages had (`errors.log`).
+which Playwright and which browser it took, then (the whole set takes about six minutes) a line a picture, then how many faults the pages had (`errors.log`).
 `--only answer why` takes those moments alone. A moment it could not reach is named at the end and leaves
 `<name>-<size>-failed.png`, the page as it stood; without `--empty` it leaves out `start` and `ask`. `ask` leaves two
 check-ins behind: before you take `start` again, stop the empty server, delete its folder and serve it anew.
