@@ -4,7 +4,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from enum import StrEnum
 from typing import Any, Literal, NamedTuple
 
-from pydantic import Field, JsonValue
+from pydantic import Field
 
 from promptpotter.application.bench.line import bench_line, line_launches, line_passes, live_cycle_run, read_bench
 from promptpotter.application.command_reading import RefusedRoot, refused_roots
@@ -15,7 +15,7 @@ from promptpotter.application.hierarchy_listing import campaign_status
 from promptpotter.application.initialization.roots import stands_in
 from promptpotter.application.jobs.launcher.admission import next_launch_budget
 from promptpotter.application.optimizer_manifest import select_optimizer
-from promptpotter.application.path_patch import path_sets, root_spec
+from promptpotter.application.path_patch import start_command
 from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
 from promptpotter.application.scoring.paired import MemberRows, grade_measurands, in_family, read_arms
 from promptpotter.domain.bench import (
@@ -43,7 +43,7 @@ from promptpotter.domain.campaign import (
     worked_seconds,
 )
 from promptpotter.domain.command_kinds import NextAct, acts_filed, filable
-from promptpotter.domain.command_payloads import HeldOutPayload, MintCampaignPayload, RootStart, SplitLayer, sent
+from promptpotter.domain.command_payloads import HeldOutPayload, MintCampaignPayload, RootStart, SplitLayer
 from promptpotter.domain.cycle_index import RunStatus
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.cycle_state import ARM_ACTS, LINE_SPEND, ORIGIN_PAIRINGS
@@ -880,17 +880,7 @@ async def campaign_answer(stores: Stores, campaign: str | None) -> CampaignAnswe
 def _typed(press: MintCampaignPayload | HeldOutPayload) -> str:
     if isinstance(press, HeldOutPayload):
         return held_out_command(press.campaign_id)
-    into = [] if press.into is None else [f"--into {press.into}"]
-    config: dict[str, JsonValue] = {}
-    if budget := sent(press.budget):
-        config["optimization"] = {"budget": budget}
-    if press.dataset_split is not None:
-        config["dataset_split"] = sent(press.dataset_split)
-    if press.run_seed is not None:
-        config["run_seed"] = press.run_seed
-    sets = path_sets({"config": config}) if config else ()
-    roots = [f"--root {root_spec(root)}" for root in press.roots]
-    return " ".join([f"{press.kind.cli_verb} {press.dataset_name}", *into, *roots, *(f"--set {said}" for said in sets)])
+    return start_command(press)
 
 
 async def _priced(stores: Stores, press: MintCampaignPayload | HeldOutPayload) -> tuple[str, bool]:

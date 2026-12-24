@@ -1,10 +1,11 @@
 """The dotted-path grammar a door spells a patch in: each ``PATH`` walks a model's own fields, so every bound is the
-model's. The CLI's ``--set`` and ``--root`` lay their pairs through it, and a root is spelled back in it
-(`root_spec`)."""
+model's. The CLI's ``--set`` and ``--root`` lay their pairs through it, and a start is spelled back in it
+(`start_command`)."""
 
 import contextlib
 import json
 import re
+import shlex
 from collections.abc import Iterable, Mapping, Sequence
 from enum import StrEnum
 from types import UnionType
@@ -12,7 +13,15 @@ from typing import Any, Literal, Union, get_args, get_origin
 
 from pydantic import BaseModel
 
-from promptpotter.domain.command_payloads import ROOT_GRAMMAR, SET_GRAMMAR, RootPatch, RootStart
+from promptpotter.domain.command_payloads import (
+    ROOT_GRAMMAR,
+    SET_GRAMMAR,
+    MintCampaignPayload,
+    RootPatch,
+    RootStart,
+    StartCheckinPayload,
+    sent,
+)
 from promptpotter.domain.layer_fold import wire_value
 from promptpotter.shared.errors import OperatorInputError
 
@@ -128,3 +137,23 @@ def path_sets(laid: Mapping[str, Any], under: str = "") -> list[str]:
 
 def spelled(value: object) -> str:
     return value if isinstance(value, str) else json.dumps(value)
+
+
+def start_command(press: MintCampaignPayload | StartCheckinPayload) -> str:
+    """*press* as a terminal takes it, whole: the line parses back to the same press."""
+    laid = sent(press)
+    assert laid.pop("campaign_config", None) is None, "a definition file's block is spelled by its file alone"
+    flags = [(name, laid.get(name)) for name in ("draft_id", "into", "task_text", "step_rounds")]
+    flags += [("roots", root_spec(root)) for root in press.roots]
+    for part, held in (("budget", press.budget), ("lookahead", press.lookahead)):
+        flags += [(f"{part}.{name}", value) for name, value in sent(held).items()]
+    line = [str(press.kind.cli_verb), *([press.dataset_name] if isinstance(press, MintCampaignPayload) else [])]
+    for path, value in flags:
+        if value is not None and value is not False:
+            line += [press.cli_spelling(path), *([] if value is True else [spelled(value)])]
+    config = {
+        key: laid[key] for key in ("optimization", "dataset_split", "run_seed") if laid.get(key) not in (None, {})
+    }
+    for pair in path_sets({"config": config} if config else {}):
+        line += ["--set", pair]
+    return shlex.join(line)

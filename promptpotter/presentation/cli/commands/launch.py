@@ -6,9 +6,10 @@ import asyncio
 import contextlib
 import functools
 import logging
+import shlex
 import signal
 import sys
-from collections.abc import Callable, Coroutine, Iterator
+from collections.abc import Callable, Coroutine, Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -22,13 +23,13 @@ from promptpotter.application.commands.launching import fork_preview, job_act, s
 from promptpotter.application.cycle_addressing import cycle_target
 from promptpotter.application.datasets.authored import campaign_file_block
 from promptpotter.application.datasets.draft_build import reopen_draft
-from promptpotter.application.datasets.origin_readiness import checklist_field
+from promptpotter.application.datasets.origin_readiness import FieldGap, checklist_field
 from promptpotter.application.head_to_head_price import StartPreview
 from promptpotter.application.initialization.mint import ConfigDriftError, OriginIncompleteError
 from promptpotter.application.jobs.machine_status import machine_status
 from promptpotter.application.jobs.reaper import deaths_swept
 from promptpotter.application.origin_listing import no_dataset_hint
-from promptpotter.application.path_patch import path_patch, root_request, set_pairs
+from promptpotter.application.path_patch import path_patch, root_request, set_pairs, start_command
 from promptpotter.application.read_params import CommandParams
 from promptpotter.application.runner.entry import run_job
 from promptpotter.application.views.readout import checkin_readout
@@ -194,33 +195,30 @@ _SPLIT = "config.dataset_split"
 _SEED = "config.run_seed"
 
 
-def _draft_kept(draft_id: str) -> str:
+def _draft_kept(args: argparse.Namespace, press: StartCheckinPayload, gaps: Sequence[FieldGap] = ()) -> str:
+    """The line typed, on the check-in it kept: the press, what this terminal alone was asked, and each open field."""
+    here = [flag for flag, asked in (("--preview", args.preview), ("--no-wait", args.no_wait)) if asked]
+    potter = "promptpotter" if args.tenant is None else shlex.join(["promptpotter", "--tenant", args.tenant])
+    line = [potter, start_command(press), *here]
+    for gap in gaps:
+        # A gap names a checklist row (`FieldGap.of`), which `--set` confirms by its patch path.
+        row = checklist_field(gap.field)
+        assert row is not None, gap.field
+        line.append(f"--set {'.'.join(row.patch_path)}=<value>")
     return (
-        f"Check-in {draft_id} is kept: finish it by `promptpotter new --draft {draft_id}` or in "
-        f"the browser, or drop it with `promptpotter discard-draft {draft_id}`."
+        f"Check-in {press.draft_id} is kept. Go on in the browser, or by:\n  {' '.join(line)}\n"
+        f"Drop it by:\n  {potter} discard-draft {press.draft_id}"
     )
 
 
-def _said_incomplete(
-    refused: OriginIncompleteError, turn: OriginResolution | None, draft_id: str
-) -> OriginIncompleteError:
-    """The Start's own refusal, with what this terminal can do about it."""
-    gaps = refused.gaps
+def _still_open(gaps: Sequence[FieldGap], turn: OriginResolution | None) -> str:
     lines = ["Open fields:", *(f"  - {g.field}: {g.hint}" for g in gaps)]
     if turn is not None and turn.degraded_cause:
         lines += ["", f"The resolver turn came back thin: {turn.degraded_cause}."]
     questions = turn.last_resolution.questions if turn and turn.last_resolution else []
     if questions:
         lines += ["", "The resolver asked:", *(f"  - {q.prompt}".rstrip() for q in questions)]
-    sets = []
-    for gap in gaps:
-        # A gap names a checklist row (`FieldGap.of`), which `--set` confirms by its patch path.
-        row = checklist_field(gap.field)
-        assert row is not None, gap.field
-        sets.append(f"--set {'.'.join(row.patch_path)}=<value>")
-    lines += ["", "Confirm the open fields and re-run:", f"  promptpotter new --draft {draft_id} " + " ".join(sets)]
-    refused.add_note("\n".join(lines))
-    return refused
+    return "\n".join(lines)
 
 
 async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> LaunchAnswer | StartPreview:
@@ -236,17 +234,19 @@ async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> L
     }
     if args.step_rounds is not None:
         start["step_rounds"] = args.step_rounds
+    # Refused before the file is read, which then names the draft.
+    OperatorInputError.validating(StartCheckinPayload, {"draft_id": args.draft or "to-ingest", **start})
     patch = OperatorInputError.validating(EditDraftPatch, path_patch(EditDraftPatch, set_pairs(args.sets)))
     draft_id = args.draft or await _ingested(args, dispatcher)
+    payload, turn = StartCheckinPayload.model_validate({"draft_id": draft_id, **start}), None
     try:
-        payload = OperatorInputError.validating(StartCheckinPayload, {"draft_id": draft_id, **start})
         # Dispatched, as the browser's: a direct draft write records nothing and re-bills every retry.
         if args.sets:
             edit = EditDraftCampaignPayload(draft_id=draft_id, patch=patch)
             await dispatcher.answer(campaign_acts.edit_draft_campaign, CommandCall(edit, door=Door.TERMINAL))
         # The draft's read decides whether a turn is owed; one turn, and a residual gap surfaces
         # below with --set instructions.
-        turn, opened = None, await reopen_draft(dispatcher.stores, draft_id)
+        opened = await reopen_draft(dispatcher.stores, draft_id)
         draft = opened.draft
         if opened.turn_owed:
             resolve = CommandCall(ResolveOriginPayload(draft_id=draft_id), door=Door.TERMINAL)
@@ -258,12 +258,12 @@ async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> L
             laid = CommandCall(proposal.payload, door=Door.TERMINAL)
             await dispatcher.answer(campaign_acts.edit_draft_campaign, laid)
             logger.info("Check-in laid: %s (%s)", proposal.label, proposal.evidence)
-        try:
-            return await _started(args, dispatcher, payload)
-        except OriginIncompleteError as refused:
-            raise _said_incomplete(refused, turn, draft_id) from None
+        return await _started(args, dispatcher, payload)
+    except OriginIncompleteError as refused:
+        refused.add_note(f"{_still_open(refused.gaps, turn)}\n\n{_draft_kept(args, payload, refused.gaps)}")
+        raise
     except PotterError as exc:
-        exc.add_note(_draft_kept(draft_id))
+        exc.add_note(_draft_kept(args, payload))
         raise
 
 
