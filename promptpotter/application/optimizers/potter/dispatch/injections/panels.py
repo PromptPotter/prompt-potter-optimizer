@@ -14,6 +14,7 @@ from promptpotter.application.optimizers.fence import UntrustedText
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     ANSWER_LABEL_STEM,
     ANSWER_TALLY_ROWS,
+    CLASS_ROWS_CAP,
     DEGENERATE_TRACE_CAP,
     GROUND_TRUTH_CAP,
     JUDGE_REASON_CAP,
@@ -56,14 +57,7 @@ from promptpotter.domain.results_health import evidence_starved_node, ran_to_out
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import ROUND_ADVANCE_INFO, RoundEnding
 from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading, ThetaCaveat, UnreadAbility, detectable
-from promptpotter.domain.scoring import (
-    CellSheet,
-    GradedCell,
-    all_verifier_graded,
-    constant_answer,
-    enumerable_truth_labels,
-    graded_answer,
-)
+from promptpotter.domain.scoring import CellSheet, GradedCell, all_verifier_graded, constant_answer, graded_answer
 from promptpotter.domain.spend import TokenAccount
 from promptpotter.shared.answer_text import tail, truncate
 from promptpotter.shared.composite import render_composite_block
@@ -491,31 +485,42 @@ def _tally(counts: Counter[str], total: int, *, rows: int | None = None) -> str:
 
 @signal("answer_distribution", kind=InjectionKind.MEASUREMENT, char_cap=None, citable=True)
 def _r_answer_distribution(b: PotterView) -> list[Item]:
-    labelled = b.parent_rows.where(lambda c: bool(c.facts.ground_truth))
-    rows = list(labelled)
-    # `None`: no repeated label to be constant about (free text, or identity-keyed answers).
-    truth = enumerable_truth_labels(rows)
-    if truth is None:
-        return []
-    said = _predicted_counts(rows)
-    n = len(rows)
-
-    top_label, constant = constant_answer(truth)
+    rows = b.parent_rows
     # Mean fitness, never a `fitness >= 1.0` count, which reads 0.00 on every graded fitness part.
-    scored = level_band(labelled, "fitness")
-    if scored is None:
-        return trusted("")
-
+    if not b.closed_set or (scored := level_band(rows, "fitness")) is None:
+        return []
+    said, n = _predicted_counts(rows.cells), len(rows)
+    top_label, constant = constant_answer(Counter(c.facts.ground_truth for c in rows))
     tally = (
         f"  you answer : {_tally(said, n, rows=ANSWER_TALLY_ROWS) if said else '(nothing parsed)'}\n"
-        f"  the truth  : {_tally(truth, n)}\n"
         f'  Answering "{top_label}" to EVERY {b.target.measured_unit} would score {constant:.2f}. '
         f"You score {scored.value:.2f}."
     )
     return [
-        *trusted(f"ANSWER DISTRIBUTION (over the parent's {unit_count(n, b.target.measured_unit)}):"),
-        Item(UntrustedText(tally)),
+        *trusted(
+            f"ANSWER DISTRIBUTION (over {_parent_name(b)}'s {unit_count(n, b.target.measured_unit)}; each true "
+            "label, the most missed first: what it gets right is what an edit must not lose):"
+        ),
+        Item(UntrustedText("\n".join([*_class_lines(b), tally]))),
     ]
+
+
+def _class_lines(b: PotterView) -> list[str]:
+    by_class: dict[str, list[GradedCell]] = {}
+    for cell in b.parent_rows:
+        by_class.setdefault(cell.facts.ground_truth, []).append(cell)
+    missed = {label: [c for c in cells if not b.parent_rows.hit(c)] for label, cells in by_class.items()}
+    ordered = sorted(by_class, key=lambda label: (-len(missed[label]), label))
+    lines = []
+    for label in ordered[:CLASS_ROWS_CAP]:
+        wrong = _predicted_counts(missed[label]).most_common(1)
+        mostly = "".join(f", wrong mostly as {truncate(said, ANSWER_LABEL_STEM)} ({k})" for said, k in wrong)
+        n = len(by_class[label])
+        lines.append(f"  true {truncate(label, ANSWER_LABEL_STEM)}: {n - len(missed[label])} of {n} right{mostly}")
+    if rest := ordered[CLASS_ROWS_CAP:]:
+        n, wrong_n = sum(len(by_class[label]) for label in rest), sum(len(missed[label]) for label in rest)
+        lines.append(f"  the {len(rest)} other labels: {n - wrong_n} of {n} right")
+    return lines
 
 
 def _miss_difficulty(b: PotterView, cell: GradedCell) -> float | None:
@@ -582,7 +587,7 @@ def holds_run(outer: tuple[str, ...], inner: tuple[str, ...]) -> bool:
 
 def _extent_can_miss(b: PotterView) -> bool:
     """A label answer has no extent to overlap."""
-    return not _no_labels(b) and not enumerable_truth_labels(b.parent_rows.cells)
+    return not _no_labels(b) and not b.closed_set
 
 
 def _span_near_miss(cell: GradedCell) -> bool:
@@ -859,7 +864,7 @@ def _edit_outcome(b: PotterView, edit: _Edit) -> str:
         return f"refused before a cell ({refusals}) · {edit.mechanism}"
     if isinstance(cand, Cut) and not edit.led:
         # The cells a stop kept are the ones that stopped it, so no score is said of them.
-        return f"{cand.kind} short of its set · {edit.mechanism}"
+        return f"{cand.kind} short of its set{_classes_moved(b, edit)} · {edit.mechanism}"
     if not isinstance(pair, ReadPair):
         return f"{edit.verdict}, unread against {edit.against} · {edit.mechanism}"
     lift = pair.headline
@@ -874,7 +879,20 @@ def _edit_outcome(b: PotterView, edit: _Edit) -> str:
         for verb, keys in (("gained", delta.gained), ("lost", delta.lost))
         if keys
     )
-    return f"{edit.verdict}: {scored} · {edit.mechanism}{cells}"
+    return f"{edit.verdict}: {scored}{_classes_moved(b, edit)} · {edit.mechanism}{cells}"
+
+
+def _classes_moved(b: PotterView, edit: _Edit) -> str:
+    """The true labels whose rows it won and lost, the most moved first; empty over an open answer set."""
+    if not b.closed_set:
+        return ""
+    truth, delta = {c.key: c.facts.ground_truth for c in edit.cells()}, edit.flipped()
+    won, lost = (Counter(truth[key] for key in keys) for keys in (delta.gained, delta.lost))
+    moved = [
+        f"{truncate(label, ANSWER_LABEL_STEM)} +{won[label]} -{lost[label]}"
+        for label, _ in (won + lost).most_common(ANSWER_TALLY_ROWS)
+    ]
+    return f" · by true label {', '.join(moved)}" if moved else ""
 
 
 @signal("measurand", kind=InjectionKind.DERIVED, char_cap=None, citable=True)
