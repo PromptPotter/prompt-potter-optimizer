@@ -489,8 +489,7 @@ async def _version_check(_http: httpx.AsyncClient, _base_url: str) -> str | None
         import harbor
     except ImportError:
         return None
-    version = str(getattr(harbor, "__version__", "") or "")
-    return ".".join(version.split(".")[:2]) if version else None
+    return ".".join(harbor.__version__.split(".")[:2])
 
 
 async def _preflight(_backend_url: str) -> str | None:
@@ -579,12 +578,10 @@ _OUTCOME_NOTE_CAP = 300
 
 
 def _tail(text: str, cap: int) -> str:
-    clean = strip_terminal(text)
-    lines = [ln.rstrip() for ln in clean.splitlines()]
     out: list[str] = []
     size = 0
-    for line in reversed(lines):
-        if not line:
+    for raw in reversed(strip_terminal(text).splitlines()):
+        if not (line := raw.rstrip()):
             continue
         if size + len(line) > cap:
             break
@@ -821,15 +818,10 @@ def _infrastructure_failure(result: TrialResult) -> tuple[str, ErrorCategory] | 
     if result.verifier_result is not None and result.verifier_result.rewards:
         return None
     for log in _trial_root(result).rglob("test-stdout.txt"):
-        if log.parent.name == "verifier" and (line := _first_line(log, _FETCH_FAILURE)):
+        if log.parent.name == "verifier" and (match := _FETCH_FAILURE.search(text := _read(log))):
+            line = text[match.start() :].partition("\n")[0][:300]
             return (f"the verifier could not download what it installs: {line}", ErrorCategory.CONNECTION)
     return None
-
-
-def _first_line(path: Path, pattern: re.Pattern[str]) -> str | None:
-    text = _read(path)
-    match = pattern.search(text)
-    return None if match is None else text[match.start() :].partition("\n")[0][:300]
 
 
 def _unscoreable_step(result: TrialResult) -> str | None:
@@ -974,18 +966,14 @@ class _Episode:
         return model
 
 
-def _panel_dir(workload: InProcessWorkload) -> Path:
-    if workload.experiment_dir is None:
-        raise CellUnscoreableError("a harbor cell ran with no panel directory to resolve", spent={})
-    return workload.experiment_dir
-
-
 def _episode(workload: InProcessWorkload, sample: Sample, payload: dict[str, Any]) -> _Episode:
     task = sample.source_pin
     if task is None:
         raise CellUnscoreableError(
             f"harbor task {sample.query!r} carries no pin, so it is no row of a panel.", spent={}
         )
+    if workload.experiment_dir is None:
+        raise CellUnscoreableError("a harbor cell ran with no panel directory to resolve", spent={})
     panel: HarborPanel = workload.experiment
     agent_cfg = panel.agent
     # From the node config, never the panel's agent block (`datasets/CLAUDE.md`).
@@ -998,7 +986,7 @@ def _episode(workload: InProcessWorkload, sample: Sample, payload: dict[str, Any
     return _Episode(
         query=sample.query,
         task=task,
-        task_root=_panel_dir(workload),
+        task_root=workload.experiment_dir,
         reward_key=panel.reward_key or DEFAULT_TASK_REWARD_KEY,
         agent_name=agent_name,
         agent_kwargs=agent_kwargs,
