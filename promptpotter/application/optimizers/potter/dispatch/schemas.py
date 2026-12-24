@@ -10,6 +10,7 @@ from pydantic import (
     BaseModel,
     BeforeValidator,
     Field,
+    ValidationInfo,
     WithJsonSchema,
     create_model,
     field_validator,
@@ -26,7 +27,7 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
 )
 from promptpotter.application.optimizers.potter.dispatch.layout import L1_GENERATE_LAYOUT, layout_json_schema
 from promptpotter.domain.failures import ValidationReason
-from promptpotter.domain.optimizer_template import OptimizerResponseModel, unbounded_arrays
+from promptpotter.domain.optimizer_template import FILED, OptimizerResponseModel, on_arrival, unbounded_arrays
 from promptpotter.domain.records.llm_calls import REPLY_KINDS
 from promptpotter.domain.strict_model import NonNegativeWireFloat, WireInt
 from promptpotter.shared.answer_text import truncate
@@ -72,8 +73,9 @@ def _free_of_markup(value: str) -> str:
     return value
 
 
+_ONE_SCRIPT = on_arrival(_one_script)
 # Every free-text field of a reply the next prompt renders bare.
-_PROSE = AfterValidator(_free_of_markup)
+_PROSE = on_arrival(_free_of_markup)
 
 
 def _one_script_values(value: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -128,7 +130,7 @@ class L1Edit(OptimizerResponseModel):
     at: str
     op: EditOp
     anchor: str = Field(description="A verbatim span the field's CURRENT text holds once; empty for the whole field.")
-    text: Annotated[str, AfterValidator(_one_script)] = Field(description="The new text; empty for delete.")
+    text: Annotated[str, _ONE_SCRIPT] = Field(description="The new text; empty for delete.")
 
 
 class L1Variant(OptimizerResponseModel):
@@ -137,9 +139,7 @@ class L1Variant(OptimizerResponseModel):
     # Field order is GENERATION order; optional at the PARSE boundary only, REQUIRED on the wire (`l1_wire_schema.py`).
     evidence_grounding: VariantEvidenceGrounding | None = None
     # The child's `changes_description`: decided before the edits, it can only state what they carry.
-    mechanism: Annotated[
-        str, BeforeValidator(_truncate_marked(VARIANT_PROSE_MAX)), AfterValidator(_one_script), _PROSE
-    ] = Field(
+    mechanism: Annotated[str, BeforeValidator(_truncate_marked(VARIANT_PROSE_MAX)), _ONE_SCRIPT, _PROSE] = Field(
         description=(
             "The change this variant makes, FIRST, then the failure mechanism it tests: "
             f"at most {VARIANT_PROSE_MAX} characters, the rest is cut."
@@ -157,7 +157,7 @@ class L1Variant(OptimizerResponseModel):
     # A field left unedited is no key, so nothing restates the parent.
     edits: list[L1Edit] = Field(default_factory=list)
     pipeline_overlay: Annotated[
-        dict[str, dict[str, Any]], WithJsonSchema(_PER_PIPELINE), AfterValidator(_one_script_values)
+        dict[str, dict[str, Any]], WithJsonSchema(_PER_PIPELINE), on_arrival(_one_script_values)
     ] = Field(
         default_factory=dict,
         description=(
@@ -188,9 +188,7 @@ class L1Recombination(OptimizerResponseModel):
         description="The loci, as `node.field`, the donor gives: fewer than half of those the two "
         "differ on, one where they differ on two; more drops the child mechanically."
     )
-    changes_description: Annotated[
-        str, BeforeValidator(_truncate_marked(VARIANT_PROSE_MAX)), AfterValidator(_one_script), _PROSE
-    ]
+    changes_description: Annotated[str, BeforeValidator(_truncate_marked(VARIANT_PROSE_MAX)), _ONE_SCRIPT, _PROSE]
 
 
 class L1GenerateOutput(OptimizerResponseModel):
@@ -270,16 +268,14 @@ def _wire_variant(items: tuple[tuple[str, str], ...], rows: int) -> type[L1Varia
 class FailureCluster(OptimizerResponseModel):
     # GENERATION order: the cluster says what it holds before its list opens, so the list ends at
     # the last row showing that mechanism; ids first ran a list on to `max_tokens`.
-    mechanism: Annotated[
-        str, BeforeValidator(_truncate_marked(CLUSTER_MECHANISM_MAX)), AfterValidator(_one_script), _PROSE
-    ] = Field(description=("The ONE root cause, as a short label naming the cognitive move that fails."))
-    claim: Annotated[str, BeforeValidator(_truncate_marked(CLUSTER_CLAIM_MAX)), AfterValidator(_one_script), _PROSE] = (
-        Field(
-            description=(
-                "WHY these rows land wrong, in your own words: the step that breaks and what was "
-                f"said against the truth, in at most {CRITIQUE_SENTENCE_WORDS} words. General over the cluster, never "
-                "one row's procedure."
-            )
+    mechanism: Annotated[str, BeforeValidator(_truncate_marked(CLUSTER_MECHANISM_MAX)), _ONE_SCRIPT, _PROSE] = Field(
+        description=("The ONE root cause, as a short label naming the cognitive move that fails.")
+    )
+    claim: Annotated[str, BeforeValidator(_truncate_marked(CLUSTER_CLAIM_MAX)), _ONE_SCRIPT, _PROSE] = Field(
+        description=(
+            "WHY these rows land wrong, in your own words: the step that breaks and what was "
+            f"said against the truth, in at most {CRITIQUE_SENTENCE_WORDS} words. General over the cluster, never "
+            "one row's procedure."
         )
     )
     # A host may ignore `minItems`; `critique_response_model` drops what it does not hold.
@@ -308,9 +304,7 @@ class L1CritiqueOutput(OptimizerResponseModel):
             "invent is dropped downstream, so the next round reads a fix naming no lever it can pull."
         )
     )
-    priority_fix: Annotated[
-        str, BeforeValidator(_truncate_marked(VARIANT_PROSE_MAX)), AfterValidator(_one_script), _PROSE
-    ] = Field(
+    priority_fix: Annotated[str, BeforeValidator(_truncate_marked(VARIANT_PROSE_MAX)), _ONE_SCRIPT, _PROSE] = Field(
         description=(
             "The single strongest steer on that axis: the concrete change, any reason after it, in one sentence "
             f"of at most {CRITIQUE_SENTENCE_WORDS} words."
@@ -320,31 +314,25 @@ class L1CritiqueOutput(OptimizerResponseModel):
         default_factory=list, max_length=4, description="≤4 axis names from the same list."
     )
 
-    @field_validator("failure_highlights", mode="after")
-    @classmethod
-    def _capped(cls, clusters: list[FailureCluster]) -> list[FailureCluster]:
-        return _struck(clusters, marked=None)
-
     @model_validator(mode="after")
-    def _names_a_fix(self) -> Self:
-        if not self.priority_fix.strip():
+    def _names_a_fix(self, info: ValidationInfo) -> Self:
+        if info.context is not FILED and not self.priority_fix.strip():
             raise ValueError("priority_fix is empty: name the one change")
         return self
 
 
-# A per-call critique (`critique_response_model`) strikes to a roster, so the base reads every reply one wrote.
 REPLY_KINDS.files("potter.l1_critique", L1CritiqueOutput)
 
 
-def _struck(clusters: list[FailureCluster], *, marked: frozenset[int] | None) -> list[FailureCluster]:
-    """A cluster keeps the ids *marked* by a panel (any, if None) that no earlier one holds: a row
+def _struck(clusters: list[FailureCluster], *, marked: frozenset[int]) -> list[FailureCluster]:
+    """A cluster keeps the ids *marked* by a panel that no earlier one holds: a row
     shows one mechanism, the largest cluster first. One left under `CLUSTER_ROWS_MIN` is dropped
     and the cap counts what stands. As `_truncate` heals an overrun: no bad cluster costs a paid repair."""
     held: set[int] = set()
     kept: list[FailureCluster] = []
     for cluster in clusters:
         ids = [i for i in dict.fromkeys(cluster.sample_ids) if i not in held]
-        if len(ids := [i for i in ids if marked is None or i in marked]) >= CLUSTER_ROWS_MIN:
+        if len(ids := [i for i in ids if i in marked]) >= CLUSTER_ROWS_MIN:
             kept.append(cluster.model_copy(update={"sample_ids": ids}))
             held.update(ids)
     return kept[:CLUSTERS_MAX]
@@ -364,7 +352,6 @@ def critique_response_model(marked: frozenset[int]) -> type[L1CritiqueOutput]:
         __base__=FailureCluster,
         sample_ids=(list[int], Field(json_schema_extra=spans, description=ids.description)),
     )
-    # Named as the base's, so it replaces the cap rather than run after it.
     return create_model(
         "L1CritiqueOutput",
         __base__=L1CritiqueOutput,

@@ -2124,7 +2124,32 @@
           },
           "pipeline_overlay": {
             "additionalProperties": {
-              "$ref": "#/components/schemas/NodeCall"
+              "$ref": "#/components/schemas/NodeCall",
+              "properties": {
+                "output_schema": {
+                  "properties": {
+                    "additionalProperties": {
+                      "const": false
+                    },
+                    "type": {
+                      "enum": [
+                        "string",
+                        "number",
+                        "boolean",
+                        "object",
+                        "array"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ],
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                }
+              }
             },
             "title": "Pipeline Overlay",
             "type": "object"
@@ -2500,7 +2525,32 @@
             "anyOf": [
               {
                 "additionalProperties": {
-                  "$ref": "#/components/schemas/NodeCall"
+                  "$ref": "#/components/schemas/NodeCall",
+                  "properties": {
+                    "output_schema": {
+                      "properties": {
+                        "additionalProperties": {
+                          "const": false
+                        },
+                        "type": {
+                          "enum": [
+                            "string",
+                            "number",
+                            "boolean",
+                            "object",
+                            "array"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ],
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    }
+                  }
                 },
                 "type": "object"
               },
@@ -4639,7 +4689,32 @@
             "anyOf": [
               {
                 "additionalProperties": {
-                  "$ref": "#/components/schemas/NodeCall"
+                  "$ref": "#/components/schemas/NodeCall",
+                  "properties": {
+                    "output_schema": {
+                      "properties": {
+                        "additionalProperties": {
+                          "const": false
+                        },
+                        "type": {
+                          "enum": [
+                            "string",
+                            "number",
+                            "boolean",
+                            "object",
+                            "array"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ],
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    }
+                  }
                 },
                 "type": "object"
               },
@@ -7794,7 +7869,7 @@
                   "task_intent",
                   "answer_format"
                 ],
-                "title": "CheckinReply",
+                "title": "CheckinOutput",
                 "type": "object"
               }
             },
@@ -12778,6 +12853,151 @@
       },
       "NodeCall": {
         "additionalProperties": true,
+        "description": "A node's engine call keys typed as laid (strict: a wrong type refuses, a number stays the int\nor float it was hashed as), each field its key's one spelling; other keys are its backend's.",
+        "properties": {
+          "max_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Tokens"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "prompt_family": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Family"
+          },
+          "prompt_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Version"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "reasoning_effort": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning Effort"
+          },
+          "route_order": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Order"
+          },
+          "schema_family": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schema Family"
+          },
+          "schema_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schema Version"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "temperature": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature"
+          },
+          "top_p": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top P"
+          }
+        },
+        "title": "NodeCall",
         "type": "object"
       },
       "NodeConfigParam": {

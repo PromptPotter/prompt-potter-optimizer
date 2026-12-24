@@ -2108,16 +2108,15 @@ export interface NodeOutput {
  * it said, read as the kind's shape. A path of ``said`` not in ``offered``
  * was never asked, so its value says nothing. */
 export type FiledReply =
-  | { kind: "bench.checkin"; offered: string[]; said: CheckinReply }
+  | { kind: "bench.checkin"; offered: string[]; said: CheckinOutput }
   | { kind: "potter.l1_critique"; offered: string[]; said: L1CritiqueOutput }
   | { kind: "potter.l1_generate"; offered: string[]; said: L1GenerateOutput }
   | { kind: "potter.l2_context"; offered: string[]; said: L2ContextReply }
   | { kind: "potter.l3_plan"; offered: string[]; said: L3PlanReply };
 
-/** A check-in's reply as its line files it: whatever slots `checkin_output`
- * offered it, read whole; its call already held the starting prompt to them,
- * and the line's ``offered`` names them. */
-export interface CheckinReply {
+/** Task decomposition leaves the origin block empty; origin resolution fills it
+ * AND the Layer-1 fields `checkin_output` offers. */
+export interface CheckinOutput {
   persona: string;
   task_intent: string;
   /** The output contract only: the exact shape of the reply. Offered only where
@@ -3454,7 +3453,7 @@ export interface CampaignConfig {
    * campaign manifest keeps the delta, so the result never reads as a framed
    * one. */
   task_framing: 'committed' | 'off';
-  pipeline_overlay: Record<string, Record<string, unknown>>;
+  pipeline_overlay: Record<string, NodeCall>;
   /** Per-node declaration over the dataset's optimizer search space — the per-
    * campaign param-lock + value-space lever beside `exclude_nodes` (whole
    * node). `provider`/`route_order` are always locked. **`param_keys` SUBSETS
@@ -3520,6 +3519,25 @@ export interface CampaignConfig {
    * its comparison is the bench score. */
   bench_trigger: 'manual' | 'at_end' | 'every_adoption';
   optimization: OptimizationConfig;
+}
+
+/** A node's engine call keys typed as laid (strict: a wrong type refuses, a
+ * number stays the int or float it was hashed as), each field its key's one
+ * spelling; other keys are its backend's. */
+export interface NodeCall {
+  provider?: string | null;
+  model?: string | null;
+  route_order?: string[] | null;
+  temperature?: number | null;
+  max_tokens?: number | null;
+  reasoning_effort?: string | null;
+  top_p?: number | null;
+  seed?: number | null;
+  prompt_family?: string | null;
+  prompt_version?: number | null;
+  schema_family?: string | null;
+  schema_version?: number | null;
+  [key: string]: unknown;
 }
 
 /** A campaign's own declaration over the dataset's, whose three parts compose
@@ -4079,7 +4097,7 @@ export interface ConfigEdit {
    * campaign manifest keeps the delta, so the result never reads as a framed
    * one. */
   task_framing: 'committed' | 'off' | null;
-  pipeline_overlay: Record<string, Record<string, unknown>> | null;
+  pipeline_overlay: Record<string, NodeCall> | null;
   /** Per-node declaration over the dataset's optimizer search space — the per-
    * campaign param-lock + value-space lever beside `exclude_nodes` (whole
    * node). `provider`/`route_order` are always locked. **`param_keys` SUBSETS
@@ -4451,7 +4469,7 @@ export interface CampaignLayer {
    * campaign manifest keeps the delta, so the result never reads as a framed
    * one. */
   task_framing: 'committed' | 'off' | null;
-  pipeline_overlay: Record<string, Record<string, unknown>> | null;
+  pipeline_overlay: Record<string, NodeCall> | null;
   /** Per-node declaration over the dataset's optimizer search space — the per-
    * campaign param-lock + value-space lever beside `exclude_nodes` (whole
    * node). `provider`/`route_order` are always locked. **`param_keys` SUBSETS
@@ -5802,7 +5820,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "d996287eafa549be";
+export const SERVED_CONTRACT = "261e9a8475d9cbd2";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
