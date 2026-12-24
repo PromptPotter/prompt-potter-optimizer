@@ -11,11 +11,12 @@ _MB = 1024 * 1024
 
 
 def render_landing(landing: Landing, *, written: bool, last: LandedStamp | None) -> str:
-    lines = [] if last is None else [f"last landed {last.at}"]
-    # The last landing's lines only where this one has none, so no total reads as a count of them.
-    if last is not None and not landing.said:
-        lines += [f"  {one}" for one in last.said]
-    lines += landing.said
+    # What it would drop that was paid for, before anything else.
+    lines = [*landing.said]
+    if last is not None:
+        lines.append(f"last landed {last.at}")
+        # The last landing's lines only where this one has none, so no total reads as a count of them.
+        lines += [] if landing.said else [f"  {one}" for one in last.said]
     lines += [f"unknown {path}" for path in landing.unknown]
     lines += [f"unloadable {one.said}" for one in landing.unloadable]
     lines += [f"unproven {one.said}" for one in landing.unproven]
