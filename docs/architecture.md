@@ -230,7 +230,7 @@ Surface whose work is invisible to a sweep that counts readers. A PR touching on
   is keyed by its behaviour, what it never ran by what the code means: every name it reads by what that
   name is, never its spelling. A local is its place in its scope, a literal its value, a member's or the
   toolkit's binding the hash of its definition with all that reads there, an engine binding its own
-  definition's text, a name read off a module object the binding it names. **Blind spot:** which package names an engine definition reads, and the engine past
+  definition's text (a class's less each method no such code names), a name read off a module object the binding it names. **Blind spot:** which package names an engine definition reads, and the engine past
   it, are not keyed; there the trace stands for the engine, as on every engine line a straight run
   reaches. So renaming a top-level binding, a local or a module, moving a file or rewording a def's or
   class's docstring re-keys no cell; an edit to an un-run statement, or to a definition one reads, re-keys its

@@ -4377,18 +4377,62 @@ def _reads(form: Any) -> set[_Referent]:
     return {read for part in form for read in _reads(part)} if isinstance(form, list) else set()
 
 
+def _words(form: Any) -> set[str]:
+    """Every string *form* spells, a name written as a string literal by that name."""
+    match form:
+        case str():
+            return {form}
+        case ["Constant", "str", str(spelled)]:
+            return {ast.literal_eval(spelled)}
+        case list():
+            return {word for part in form for word in _words(part)}
+    return set()
+
+
+# A method under none but these runs only where something names it; any other decorator may hand it to a framework.
+_CALLED_BY_NAME = (
+    ["builtin", "property"],
+    ["builtin", "classmethod"],
+    ["builtin", "staticmethod"],
+    ["import", "functools.cached_property"],
+    ["import", "abc.abstractmethod"],
+    ["import", "typing.override"],
+)
+
+
+def _named_off(form: Any, words: set[str]) -> Any:
+    """A class's form less each method nothing names: not *words*, not the class's own statements, not a
+    method kept. A field, a special method and a framework's hook run unnamed, so they stay."""
+    match form:
+        case ["ClassDef", *_, list(body)]:
+            pass
+        case _:
+            return form
+    unnamed: dict[int, Any] = {}
+    for at, part in enumerate(body):
+        match part:
+            case ["FunctionDef" | "AsyncFunctionDef", ["attribute", str(name)], decorators, *_]:
+                if not name.startswith(("__", "model_")) and all(d in _CALLED_BY_NAME for d in decorators):
+                    unnamed[at] = part
+    words = words | {w for at, part in enumerate(body) if at not in unnamed for w in _words(part)}
+    while named := [at for at, part in unnamed.items() if part[1][1] in words]:
+        words |= {w for at in named for w in _words(unnamed.pop(at))}
+    return [*form[:-1], [part for at, part in enumerate(body) if at not in unnamed]]
+
+
 def _by_closure(source: _PackageSource, fence: Collection[str], forms: Any) -> tuple[dict[_Referent, Any], list[Any]]:
     """Each package binding *forms* read, and each those read in turn, to what it is keyed by: a
     literal by its value; a binding of a *fence* module by the hash of its definition, its own reads
-    keyed alike; any other, the engine's, by the hash of its definition alone, every package read in
-    it one blank hole: past that edge the trace vouches, so which binding stands in a hole is not
-    keyed. Beside them, every form an id hashes."""
+    keyed alike; any other, the engine's, by the hash of its definition alone, a class's less the methods
+    none of those forms names (`_named_off`), every package read in it one blank hole: past that edge the
+    trace vouches, so which binding stands in a hole is not keyed. Beside them, every form an id hashes."""
     tokens: dict[_Referent, Any] = {}
     defined: dict[_Referent, list[Any]] = {}
+    engine: set[_Referent] = set()
     behind: list[Any] = []
     todo = _reads(forms)
     while todo:
-        if (read := todo.pop()) in tokens or read in defined:
+        if (read := todo.pop()) in tokens or read in defined or read in engine:
             continue
         if (value := source.literal(read)) is not None:
             tokens[read] = value
@@ -4396,8 +4440,12 @@ def _by_closure(source: _PackageSource, fence: Collection[str], forms: Any) -> t
             defined[read] = source.definition(read)
             todo |= _reads(defined[read])
         else:
-            behind.append(_settled(source.definition(read), lambda _: ["hole"]))
-            tokens[read] = ["binding", stable_hash(behind[-1])]
+            engine.add(read)
+    words = _words([forms, *defined.values()])
+    for read in engine:
+        kept = [_named_off(form, words) for form in source.definition(read)]
+        behind.append(_settled(kept, lambda _: ["hole"]))
+        tokens[read] = ["binding", stable_hash(behind[-1])]
     direct = {read: _reads(form) & defined.keys() for read, form in defined.items()}
     reached: dict[_Referent, set[_Referent]] = {}
     for read in direct:
