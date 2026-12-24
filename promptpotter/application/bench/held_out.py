@@ -14,6 +14,7 @@ from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import budget_stop
 from promptpotter.application.scoring.closed_rounds import LineCells, walked_rows
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grade_measurands
+from promptpotter.application.scoring.walk import filed_entry
 from promptpotter.domain.arms import BankedSearchPointError, Concluded, arm_name
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import BENCH_COLUMNS, PASS_REFUSAL_INFO, BenchColumn, PassStop
@@ -22,16 +23,17 @@ from promptpotter.domain.command_effects import VerifySaturated
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import VERIFY_LEDGER
+from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.paired_reading import ArmKey, ArmName, CellSetName, Estimate, MeasurandUnit, ReadingState
 from promptpotter.domain.phases import stop_refused
-from promptpotter.domain.pipeline_params import laid_chain
 from promptpotter.domain.records.passes import PassGradedRecord
-from promptpotter.domain.scoring import MAX_PASS_ROWS, ROW_GRADES, CellSheet, Scorer, WalkedCell
+from promptpotter.domain.scoring import MAX_PASS_ROWS, CellSheet, WalkedCell
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop
 from promptpotter.domain.verification import NoiseBand, NoiseFloorPass, VerifyPass, VerifyReading, VerifyStrategy
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
 from promptpotter.infrastructure.run_scope import scoped
+from promptpotter.infrastructure.store.archive_queries import load_population
 from promptpotter.infrastructure.store.read_model import line_walks
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import DiagnosticError
@@ -70,11 +72,11 @@ def pick_fresh(
 def _difference(fresh: CellSheet, recorded: CellSheet, column: BenchColumn, unit: MeasurandUnit) -> Estimate | None:
     """Fresh − recorded in *column*, with the band of the difference of two independent means
     (`difference_interval`); ``None`` where a side reads no cell."""
-    grade = BENCH_COLUMNS[column].grade
-    a, b = (list(sheet.column(ROW_GRADES[grade]).values()) for sheet in (fresh, recorded))
+    role = BENCH_COLUMNS[column].role
+    a, b = (list(sheet.column(role).values()) for sheet in (fresh, recorded))
     if not a or not b:
         return None
-    lo, hi = difference_interval(a, b, binary=grade in fresh.two_valued) or (None, None)
+    lo, hi = difference_interval(a, b, binary=fresh.evaluator.role(role).binary) or (None, None)
     value = sum(a) / len(a) - sum(b) / len(b)
     return Estimate(value=value, ci_lo=lo, ci_hi=hi, n=len(a) + len(b), se=None, unit=unit, form="lift")
 
@@ -96,15 +98,15 @@ def verify_reading(
     origin: MemberRows,
 ) -> VerifyReading:
     """Fresh beside recorded, never pooled: a pooled rate moves with how many cells each holds.
-    *pairs* reads under the verify's scorer, which grades its first measurand."""
-    scorer_id = pairs.measurands[0].scorer_id
+    *pairs* reads under the verify's evaluator, *fresh*'s."""
+    evaluator_id = fresh.evaluator.id
     unit = pairs.measurands[0].unit
     fresh_level, recorded_level = own_level(fresh), own_level(recorded)
     difference = _difference(fresh, recorded, "fitness", unit)
     strategy = banked.strategy
     return VerifyReading(
         label=banked.arm.label,
-        scorer_id=scorer_id,
+        evaluator_id=evaluator_id,
         strategy=strategy,
         fresh=fresh_level,
         recorded=recorded_level,
@@ -117,14 +119,14 @@ def verify_reading(
     )
 
 
-def read_verify(stores: Stores, hop: CycleHop, banked: VerifyPass, scorer: Scorer) -> VerifyReading | None:
+def read_verify(stores: Stores, hop: CycleHop, banked: VerifyPass, evaluator: Evaluator) -> VerifyReading | None:
     """``None`` where its fresh cells read no scoreable sample: nothing to read beside the recorded measurement."""
     # A pass is read before it is banked, so it joins the walks whether or not the ledger holds it.
     walks = line_walks(stores.campaigns.cycle_dir(hop), moment=None)
     walks.setdefault(banked.arm.key, []).append(banked.walk())
 
-    folded = LineCells(stores, walks, scorer).sheet
-    fresh = walked_rows(stores, list(banked.walk().cells), scorer)
+    folded = LineCells(stores, walks, evaluator).sheet
+    fresh = walked_rows(stores, list(banked.walk().cells), evaluator)
     if not fresh:
         return None
     standing = stores.campaigns.standing_rounds(hop, moment=None).rounds
@@ -133,7 +135,7 @@ def read_verify(stores: Stores, hop: CycleHop, banked: VerifyPass, scorer: Score
         path=(hop,),
         instrument_id=drawn.instrument_id,
         dataset_hash=drawn.dataset_hash,
-        measurands=tuple(grade_measurands(scorer)),
+        measurands=tuple(grade_measurands(evaluator)),
     )
     c0 = standing[0].origin
     origin = ArmName(key=ArmKey(c0.individual.id), round=0, label=c0.label)
@@ -173,7 +175,7 @@ def _verify_pass(
     cells: list[WalkedCell] | None = None,
     picked: Sequence[Sample] = (),
     stop: PassStop | None = None,
-    scorer_id: str = "",
+    evaluator_id: str = "",
     strategy: VerifyStrategy = "random",
     seed: int | None,
 ) -> VerifyPass:
@@ -184,7 +186,7 @@ def _verify_pass(
         cells=cells or [],
         sample_keys=[s.key for s in picked],
         stop=stop,
-        scorer_id=scorer_id,
+        evaluator_id=evaluator_id,
         strategy=strategy,
         seed=seed,
     )
@@ -209,16 +211,12 @@ async def verify_candidate(
     async with open_diagnostic(stores, at) as opened:
         session, campaign = opened.session, at.campaign
         campaign_config = session.bound_resolution.cycle.config
-        schema = session.bound_resolution.chain
         # Before a cell is bought: fresh cells of another searchpoint would read as this one's.
         jsp = opened.points.measured(entry)
-        sp_hash = schema.sp_hash(jsp.pipeline_params)
-        # Carries the prompt: keyed on config alone, candidates sharing a model read as one.
-        predicate = dict(laid_chain(schema.node_configs(jsp.pipeline_params.keyed_by(session.cell_identity))))
-
-        # By sample key under every bank: a re-cut bank re-measures none of the rows it kept.
-        prior = stores.archive.measurements_for_config(predicate)
-        measured_keys = {m.cell.sample_key for m in prior} & session.bank.position_of.keys()
+        sp_hash = session.bound_resolution.chain.sp_hash(jsp.pipeline_params)
+        # What this run remembers of it, on this bank's rows whichever bank measured them.
+        remembered = load_population(stores, filed_entry(jsp, session), session.bank)
+        measured_keys = {answer.cell.sample_key for answer in remembered}
         # Search split only: `verify_on_saturation` runs inside the loop, which must decide on no bench row.
         search = session.drawn.search
         unmeasured = [s for s in search if s.key not in measured_keys]
@@ -245,7 +243,6 @@ async def verify_candidate(
             session_ruler_scope(session),
             ruler_clock(session),
             {sp_hash},
-            objective_id=session.scoring.scorer.id,
             n_min=campaign_config.optimization.elimination_n_min,
         ).ruler
         picked = pick_fresh(
@@ -260,7 +257,9 @@ async def verify_candidate(
         with (
             verb_ledger(stores, hop),
             scoped(round=round_num),
-            one_pass(session, MeasurementRole.VERIFY, arm, jsp, picked, strategy=strategy) as one,
+            one_pass(
+                session, MeasurementRole.VERIFY, arm, entry.individual.pass_arm, jsp, picked, strategy=strategy
+            ) as one,
         ):
             driven = await one.drive()
             cells, halt, stop = driven.only.sheet.addresses(), driven.stop, pass_stop(driven)
@@ -283,11 +282,11 @@ async def verify_candidate(
                 cells=cells,
                 picked=picked,
                 stop=stop,
-                scorer_id=session.scoring.scorer.id,
+                evaluator_id=session.evaluator_setup.evaluator.id,
                 strategy=strategy,
                 seed=seed,
             )
-            reading = read_verify(stores, hop, banked, session.scoring.scorer)
+            reading = read_verify(stores, hop, banked, session.evaluator_setup.evaluator)
             filed = file_graded(
                 banked, reading, ReadingState.MEMBER_UNSCOREABLE if reading is None else ReadingState.READ
             )
@@ -325,20 +324,20 @@ async def measure_noise_floor(session: Session, origin_sp: JobSearchPoint, k: in
     recorded_cells = round_file.cells[round_file.election.ended_on]
     sample_keys = {key for key, _, _ in recorded_cells}
     scoring_set = [s for s in session.bank.samples if s.key in sample_keys]
-    scorer = session.scoring.scorer
+    evaluator = session.evaluator_setup.evaluator
     kept = {s.key for s in scoring_set}
     # Re-folded on exactly the rows the band re-scores, never round 0's whole fold (bl3.B2).
-    recorded = own_level(walked_rows(stores, [c for c in recorded_cells if c[0] in kept], scorer).standing())
+    recorded = own_level(walked_rows(stores, [c for c in recorded_cells if c[0] in kept], evaluator).standing())
     arm = ArmName(key=ArmKey(origin.individual.id), round=0, label=origin.label)
     cells: list[WalkedCell] = []
     composites: list[float] = []
     fitnesses: list[float] = []
     kind = MeasurementRole.NOISE_FLOOR
-    with one_pass(session, kind, arm, origin_sp, scoring_set, times=k) as one:
+    with one_pass(session, kind, arm, origin.individual.pass_arm, origin_sp, scoring_set, times=k) as one:
         for _ in range(k):
             walk = (await one.drive()).only
             cells += walk.sheet.addresses()
-            fitness, composite = walk.scores.fitness, walk.scores.composite_fitness
+            fitness, composite = walk.scores.value("fitness"), walk.scores.value("composite")
             if walk.stopped is None and fitness is not None and composite is not None:
                 composites.append(composite)
                 fitnesses.append(fitness)
@@ -350,9 +349,17 @@ async def measure_noise_floor(session: Session, origin_sp: JobSearchPoint, k: in
             if band is None or recorded.composite is None
             else NoiseBand(
                 raw=composites,
-                band=Estimate(value=band[0], ci_lo=band[1], ci_hi=band[2], n=k, se=band[4], unit="score", form="level"),
+                band=Estimate(
+                    value=band[0],
+                    ci_lo=band[1],
+                    ci_hi=band[2],
+                    n=k,
+                    se=band[4],
+                    unit=evaluator.role("composite").unit,
+                    form="level",
+                ),
                 fresh_fitness=Estimate.unbanded(
-                    sum(fitnesses) / len(fitnesses), n=len(fitnesses), unit=scorer.fitness_unit
+                    sum(fitnesses) / len(fitnesses), n=len(fitnesses), unit=evaluator.role("fitness").unit
                 ),
                 recorded=recorded,
             )
@@ -364,7 +371,7 @@ async def measure_noise_floor(session: Session, origin_sp: JobSearchPoint, k: in
                 cells=cells,
                 sample_keys=[s.key for s in scoring_set],
                 stop=None,
-                scorer_id=scorer.id,
+                evaluator_id=evaluator.id,
             ),
             reading,
             ReadingState.MEMBER_UNSCOREABLE if reading is None else ReadingState.READ,

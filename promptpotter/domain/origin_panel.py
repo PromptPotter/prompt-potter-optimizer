@@ -5,7 +5,6 @@ from typing import NamedTuple
 from pydantic import Field
 
 from promptpotter.domain.arms import ArmState, Measured, walked_short
-from promptpotter.domain.cell_fold import measured_cells
 from promptpotter.domain.paired_reading import (
     ArmName,
     MeasurandUnit,
@@ -14,7 +13,7 @@ from promptpotter.domain.paired_reading import (
     UnreadPair,
     UnreadState,
 )
-from promptpotter.domain.scoring import CellSheet
+from promptpotter.domain.scoring import CellSheet, measured_cells
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.worded import Worded
 
@@ -48,7 +47,7 @@ def panel_trigger(arm: ArmState, rows: CellSheet, n_min: int) -> PanelTrigger | 
         not isinstance(arm, Measured)
         or walked_short(arm)
         or not arm.role.is_proposal
-        or len(measured_cells(rows)) < n_min
+        or len(measured_cells(rows, rows.part("fitness"))) < n_min
     ):
         return None
     return PanelTrigger.N_MIN

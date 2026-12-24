@@ -71,16 +71,16 @@ None folds into another.
 - **Treatment** — which optimizer ran; a resume diverges on the call digests each round stamps,
   never on a config edit.
 - **Bench set** — what graded the headline. Two headlines are one quantity only where it agrees; a
-  head-to-head reads every arm under ONE scorer.
+  head-to-head reads every arm under ONE evaluator.
 
 #### The controlled comparison — one declaration every mechanism reads
 
-A campaign minted as an **arm** of a declared head-to-head (`RunDeclaration.purpose` is `Compare`)
+A root started beside others, or into their campaign, to compare (`RunDeclaration.purpose` is `Compare`)
 is **controlled**; every mechanism reading past the declaration asks that predicate alone
-([`decisions.md`](decisions.md) § 0009). The head-to-head pins one bench set and one budget; under
-it search is the prompt's own fields, memory is the arm's own line on a frozen ruler (the cache
-still replays), an act on an arm takes it out of the comparison, and one served guard labels each
-pair and refuses none.
+([`decisions.md`](decisions.md) § 0009). The campaign pins one bench set; under it search is the
+prompt's own fields, memory is the root's own line on a frozen ruler (the cache still replays), and
+one served guard labels each pair: what graded two roots apart leaves no verdict, what only searched
+them apart (a budget, a steer, an act) serves it as not controlled.
 
 ### Central loop
 
@@ -126,9 +126,9 @@ bounded where it is PRODUCED**; a composition site selects whole items, never cu
   declaration is the `RunDeclaration`, written by every door through one `declare`.
 - **Cycle** — one node of that tree (root | fork). A check-in is a draft, never a cycle. On
   disk: [`operations/persistence-and-state.md`](operations/persistence-and-state.md).
-- **Group** — campaigns declared as one for a purpose, beside the campaigns it names
-  (`domain/campaign.py::Group`): a head-to-head is a group whose purpose is to compare, what its
-  arms declare alike.
+- **Campaign by name** — the roots filed under one name (`domain/command_events.py::CampaignRootRecord`),
+  each a campaign directory with its own declaration, fence and draw, called there by a name of its own
+  that no label moves: joining and leaving file a line and move no file.
 
 #### Two resolution seams
 
@@ -193,7 +193,8 @@ wrong cadence, never retire the other surface —
 ### Tracing
 
 The ledger is the trace, so every optimizer is traced and no member opens a span. **Fan-out only —
-the optimizer never reads it.** No external sink ships; one returns as a projection on the ledger's roster.
+the optimizer never reads it.** A viewer (Langfuse, MLflow) is a projection on the ledger's roster:
+[`operations/observability.md`](operations/observability.md) § Langfuse and MLflow.
 
 ### Measurement archive (the actual database)
 
@@ -225,9 +226,16 @@ Surface whose work is invisible to a sweep that counts readers. A PR touching on
 - **`infrastructure/producer_lock.py` and `jobs/interlock.py`** — the OS locks are the only box
   facts that outlive a process; a heartbeat has a window where the answer is wrong.
 - **An optimizer's behaviour key** — L4 identity is a built-in's fingerprint on the offline world
-  and the world's version (generated `behaviour_keys`, re-derived by the gate): what the world ran
-  is keyed by its behaviour, what it never ran by its source (a scope's imports by the set of names they
-  bind, never their module paths or order), so a rename on a run line or of a module re-keys no cell; the whole-tree hash is recorded beside it, never keyed on.
+  (generated `behaviour_keys`, re-derived by the gate), never the world's version: what the world ran
+  is keyed by its behaviour, what it never ran by what the code means: every name it reads by what that
+  name is, never its spelling. A local is its place in its scope, a literal its value, a member's or the
+  toolkit's binding the hash of its definition with all that reads there, an engine binding its own
+  definition's text, a name read off a module object the binding it names. **Blind spot:** which package names an engine definition reads, and the engine past
+  it, are not keyed; there the trace stands for the engine, as on every engine line a straight run
+  reaches. So renaming a top-level binding, a local or a module, moving a file or rewording a def's or
+  class's docstring re-keys no cell; an edit to an un-run statement, or to a definition one reads, re-keys its
+  optimizer once. Spelled still: a class's name, a wire model's docstring (a request can
+  carry its schema), an object's attribute, a keyword, a class body's own names. The whole-tree hash is recorded beside it, never keyed on.
 - **The core/extra split** — moving a package into core charges every embedder.
 - **Resume and fork-on-divergence** (`DecisionRecord`, `DecisionInputs`).
 - **No campaign fact on a side file** — a campaign's result is a fold of its line's ledgers. <!-- probe: git grep -cE "result\.json" -- promptpotter/infrastructure/store/layout.py == 0 -->
@@ -244,7 +252,8 @@ Surface whose work is invisible to a sweep that counts readers. A PR touching on
 - **The discoverability injections**, **the `new` verb + `/potter-run` onboarding**, and
   **check-in's one `task_context` decomposition**.
 - **Per-dataset configs are the source of truth** — a default goes in the dataset's file, never code.
-- **`Evaluator` and its registry** — the only sanctioned "eval" vocabulary.
+- **`Evaluator` and its registry** — the only sanctioned "eval" vocabulary; a grader, an LLM's included, is one of
+  its parts, so an answer is filed once and graded by whoever reads it.
 
 **Fitness is never one number — ask "under which formula?"** Formula-relative (the **active**
 formula; a **mask** picked by a **lens**; a **replay**) and mode-relative (`measured` vs `all`);

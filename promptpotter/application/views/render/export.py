@@ -27,7 +27,8 @@ class ExportProvenance:
     cycle_id: str
     dataset_name: str
     dataset_hash: str
-    treatment: Treatment
+    # What the round that measured the selection ran under; ``None`` where no round closed.
+    treatment: Treatment | None
     # By node, the model the selection runs on.
     models: dict[str, str]
     # The cycle's own ledger line its served state stands at; ``None`` before its wiring.
@@ -118,11 +119,12 @@ def provenance_lines(p: ExportProvenance, kind: str) -> list[str]:
     stamp = json.dumps({"tool": "promptpotter", "kind": kind, "tool_version": p.tool_version})
     models = ", ".join(f"{node}={model}" for node, model in p.models.items()) or "—"
     t = p.treatment
+    ran = "—" if t is None else f"{t.optimizer} {t.version} · manifest {t.manifest} · behaviour {t.behaviour}"
     return [
         stamp,
         f"campaign {p.campaign_id} · cycle {p.cycle_id}",
         f"dataset {p.dataset_name} · dataset_hash {p.dataset_hash}",
-        f"optimizer {t.optimizer} {t.version} · manifest {t.manifest} · behaviour {t.behaviour}",
+        f"optimizer {ran}",
         f"model {models}",
         f"ledger offset {'—' if p.ledger_offset is None else p.ledger_offset}",
     ]
@@ -288,7 +290,7 @@ def skill_md(export: PromptExport, p: ExportProvenance) -> str:
         "model": models,
         "dataset": export.dataset_name,
         "dataset_hash": export.dataset_hash,
-        "scorer": export.bench.scorer_id,
+        "evaluator": export.bench.evaluator_id,
         "bench": bench,
         "campaign_id": export.campaign_id,
         "cycle_id": export.cycle_id,

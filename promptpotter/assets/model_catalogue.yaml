@@ -2,7 +2,9 @@
 # `<data root>/model_catalogue.yaml` lies over it, per model and per section: a row there adds a
 # model or moves one of these with no release. A `profile` is MEASURED, read off a round whose
 # arms differ in `reasoning_effort`; it only narrows. `accepts` is a claim where no fetched card
-# says; `rate` (per provider, USD per million tokens) prices a model no fetched list holds.
+# says, and its `ranges` (`{temperature: {low: 0, high: 2}}`, a sampling key's stated range) refuse
+# a setting outside them at the selection: no row here states one, so every range is unknown until
+# a host's row does. `rate` (per provider, USD per million tokens) prices a model no fetched list holds.
 models:
   deepseek/deepseek-v4-flash:
     profile: {min_max_tokens: 8000}

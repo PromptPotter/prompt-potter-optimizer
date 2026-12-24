@@ -19,9 +19,8 @@ export function useKnobClashes(): {
   read: ReadResult<ConfigMapResponse>;
   active: Coupling[] | null;
 } {
-  const viewed = useViewed();
-  const campaignId = viewed?.root.campaignId ?? null;
-  const read = useRead(campaignId ? configMapRead(campaignId) : null);
+  const campaign = useViewed()?.rootCampaign ?? null;
+  const read = useRead(campaign ? configMapRead(campaign) : null);
   const map = readyData(read);
   return { read, active: map ? violated(map) : null };
 }

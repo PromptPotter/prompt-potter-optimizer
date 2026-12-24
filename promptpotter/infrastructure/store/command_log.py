@@ -13,6 +13,7 @@ from promptpotter.domain.command_effects import StandingEffect
 from promptpotter.domain.command_events import (
     COMMAND_LOG_ADAPTER,
     COMMAND_TRANSITIONS,
+    CampaignRootRecord,
     CommandAckRecord,
     CommandAckStatus,
     CommandLanded,
@@ -270,10 +271,14 @@ class _State:
         self.drafts_onto: dict[str, list[str]] = {}
         self.events: dict[str, _Versions[_Event]] = {}
         self.inboxes: dict[str, tuple[_Inbox, _Versions[Controls]]] = {}
+        # Each root's membership lines, by its subject.
+        self.roots: dict[str, _Versions[CampaignRootRecord]] = {}
 
     def feed(self, line: int, row: CommandLogRow) -> None:
         if isinstance(row, CommandLanded):
             self._land(line, row.subject, row.onto)
+        elif isinstance(row, CampaignRootRecord):
+            self.roots.setdefault(row.subject, _Versions()).set(line, row)
         elif isinstance(row, CommandRecord):
             if row.command_id in self.filed:
                 return
@@ -456,6 +461,18 @@ class CommandBook:
         for line, record in list(self._state.filed.values()):
             if line <= self._line:
                 yield self._spelled(record.subject), record
+
+    def standing_root(self, root: Subject) -> CampaignRootRecord | None:
+        """*root*'s last membership line, where that line joined it: the campaign it stands in and its name there."""
+        held = self._state.roots.get(root.key)
+        last = None if held is None else held.at(self._line)
+        return last if last is not None and last.state == "joined" else None
+
+    def last_draw(self, campaign: str, origin: str, treatment: str) -> int:
+        """The highest draw any line of *campaign* filed on *origin* and *treatment*, a left or deleted root's too."""
+        rows = [row for held in list(self._state.roots.values()) for row in held.upto(self._line)]
+        of = (campaign, origin, treatment)
+        return max((row.draw or 0 for row in rows if (row.campaign, row.origin, row.treatment) == of), default=0)
 
     def _spelled(self, subject: Subject | str) -> str:
         spelled = subject if isinstance(subject, str) else subject.key

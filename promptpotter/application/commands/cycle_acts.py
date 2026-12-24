@@ -29,7 +29,6 @@ from promptpotter.domain.command_payloads import (
     SkipSearchpointPayload,
     SubmitArmsPayload,
 )
-from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.dashboard_rows import ArmedCaps
 from promptpotter.domain.phases import ARMS_NO_GATE, LOOKAHEAD_NO_RUN, PAUSE_NO_RUN, SKIP_NO_WALK
 from promptpotter.domain.records.lineage import ArmAct
@@ -60,9 +59,9 @@ async def cancel(dispatched: Dispatched[CancelPayload]) -> None:
 
 def change_run_limits(dispatched: DispatchedToCycle[ChangeRunLimitsPayload]) -> ArmedCaps:
     """Answers the caps as ARMED, each against its own book: a clamp is said where it was made. Clamped to the account
-    FIRST: unclamped, a raise here is the way around the host-wallet gate. Settable on every arm of a head-to-head: a
-    change that moves a ceiling the arm runs under moves it alone, off its head-to-head's budget, so the act is its exit
-    (decisions.md § 0009); a change restating the ceilings it stands under leaves the arm in its comparison."""
+    FIRST: unclamped, a raise here is the way around the host-wallet gate. Settable on every root of a comparison: a
+    change that moves a ceiling the root runs under moves it alone, off its comparison's budget, so the act is its exit
+    (decisions.md § 0009); a change restating the ceilings it stands under leaves the root in its comparison."""
     dispatcher, at, change = dispatched.dispatcher, dispatched.at, dispatched.payload
     stores = dispatcher.stores
     changed = change_budget(
@@ -82,9 +81,7 @@ def change_run_limits(dispatched: DispatchedToCycle[ChangeRunLimitsPayload]) -> 
 async def limits_armed(replaying: Replaying[ChangeRunLimitsPayload]) -> ArmedCaps:
     """Off the cycle as it stands: caps are a standing state, so what binds now is the honest answer
     to a retry, whatever moved them since; a cycle deleted since answers its 404."""
-    sent = replaying.payload
-    hop = CycleHop(campaign_id=sent.campaign_id, cycle_id=sent.cycle_id)
-    return await asyncio.to_thread(current_caps, replaying.stores, hop)
+    return await asyncio.to_thread(current_caps, replaying.stores, replaying.payload.hop)
 
 
 def cancel_queued_run(dispatched: Dispatched[CancelQueuedRunPayload]) -> None:

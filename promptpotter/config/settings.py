@@ -5,11 +5,11 @@ import tomllib
 from functools import cache
 from importlib.metadata import version
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, PositiveFloat, SecretStr, ValidationInfo, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from promptpotter.config.paths import env_file_path, os_user_dir, source_checkout_root
 
@@ -142,6 +142,20 @@ class Settings(EnvBlock):
     # provider -> [rpm, tpm] per rolling 60s; a missing provider or a null slot is unthrottled.
     RATE_LIMITS: dict[str, list[int | None]] = {}
 
+    # THE switch: the viewers the host account's runs are sent to (`projections/trace_sender.py`), comma-separated.
+    # A key or an address below switches nothing on.
+    TRACE_VIEWERS: Annotated[tuple[Literal["langfuse", "mlflow"], ...], NoDecode] = ()
+
+    @field_validator("TRACE_VIEWERS", mode="before")
+    @classmethod
+    def _named(cls, value: object) -> object:
+        return [name for name in map(str.strip, value.split(",")) if name] if isinstance(value, str) else value
+
+    LANGFUSE_PUBLIC_KEY: SecretStr = SecretStr("")
+    LANGFUSE_SECRET_KEY: SecretStr = SecretStr("")
+    LANGFUSE_HOST: str = ""
+    MLFLOW_TRACKING_URI: str = ""
+
     # The box key's file, which seals every account's held keys (`identity/sealing.py`): never
     # under the data root. On the box, the unit's credential (`%d/box.key`); unset, a per-user one.
     BOX_KEY_FILE: str = ""
@@ -198,7 +212,7 @@ class Settings(EnvBlock):
     USER_RATE_BURST: int = 5
     USER_RATE_PER_MIN: PositiveFloat = 1.0
 
-    # The machine's ceiling, not an allowance: `jobs/capacity.py::resolve_run_capacity` may only lower it.
+    # The machine's ceiling, not an allowance: the campaigns it admits at once, read live (`JobRegistry.attach`).
     MACHINE_RUN_CAPACITY: int = 3
     QUEUE_MAX_WAIT_S: float = 6 * 3600.0
 

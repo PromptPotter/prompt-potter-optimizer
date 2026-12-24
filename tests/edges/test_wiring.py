@@ -5,18 +5,16 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
-from factories import fake_connector
+from factories import evaluator_over, fact_root, fake_connector
 from offline_world import Router
 from world import World
 
 from edges.identity_world import _DECL, _MODELS, _account_dataset, _DeclaredLaunch, _MintedRoot, _opened
 from promptpotter.application.datasets.authored import effective_config
 from promptpotter.application.embedded_run import run_campaign
-from promptpotter.application.initialization import wiring
 from promptpotter.application.initialization.mint import ConfigDriftError, resolve_resume
-from promptpotter.application.initialization.wiring import JUDGE_INSTRUMENT_KEY, bind_resolution, declare_run_wiring
+from promptpotter.application.initialization.wiring import bind_resolution, declare_run_wiring
 from promptpotter.application.pipeline_resolve import cycle_config
-from promptpotter.application.scoring.formula.compiler import auto_scorer_id
 from promptpotter.application.session import Session
 from promptpotter.connectors.dbllmbench import DbllmbenchPanel
 from promptpotter.domain.bank import Bank, Sample
@@ -35,23 +33,13 @@ from promptpotter.shared.errors import ConflictError
 
 
 def test_a_resume_whose_origin_moved_refuses_naming_what_moved(
-    built_stores: Stores,
-    offline: Router,
-    declared_launch: _DeclaredLaunch,
-    minted_root: _MintedRoot,
-    monkeypatch: pytest.MonkeyPatch,
+    built_stores: Stores, offline: Router, declared_launch: _DeclaredLaunch, minted_root: _MintedRoot
 ) -> None:
     # A row is what moved under the resume and the leaves its refusal names: never an origin other
     # than its rounds stand on. The candidates a ranker reads beside the bank's answers are origin
-    # content too; the origin hashes what it sends alone, so only the drawn record sees a moved grader.
+    # content too.
     opened, held_campaign = minted_root
-    rows_30, last = declared_launch.rows_30, opened.pipeline_read.declared_schema().active_steps[-1]
-    real = wiring.identity_layer
-
-    def regraded(*args: Any, **kwargs: Any) -> dict[str, dict[str, Any]]:
-        out = real(*args, **kwargs)
-        out.setdefault(last, {})[JUDGE_INSTRUMENT_KEY] = "moved"
-        return out
+    rows_30 = declared_launch.rows_30
 
     def refused(at: Session, rows: list[Sample]) -> dict[str, Any]:
         with pytest.raises(ConfigDriftError) as drift:
@@ -60,14 +48,9 @@ def test_a_resume_whose_origin_moved_refuses_naming_what_moved(
 
     refused(replace(opened, bank=Bank.of(rows_30[:-1])), rows_30[:-1])
     refused(replace(opened, answer_terms=("an unlisted label",)), rows_30)
-    with monkeypatch.context() as moved:
-        moved.setattr(wiring, "identity_layer", regraded)
-        assert refused(opened, rows_30)["identity_moved"] == [f"{last}.{JUDGE_INSTRUMENT_KEY}"], (
-            "a resume under another grader than its cells were graded by ran, or named another leaf"
-        )
     # What the origin read of a card is the floor it laid: one moving it refuses, naming that leaf.
     offline.catalogue = [{"id": _MODELS[1], "supported_parameters": ["temperature"]}]
-    assert asyncio.run(refresh_model_capabilities()) == 1, "no snapshot refreshed"
+    assert asyncio.run(refresh_model_capabilities(fact_root().home)) == 1, "no snapshot refreshed"
     assert refused(opened, rows_30)["floors_moved"] == ["llm_only.reasoning_effort"], (
         "a resume past a card moving its laid floor ran, or its refusal named another leaf"
     )
@@ -142,13 +125,14 @@ def test_a_resume_after_a_recut_reads_the_bank_its_cycle_drew(
     assert reopened.bound(campaign.root_cycle).bank == opened.bank, (
         "a resume after a re-cut switched its cycle onto the new bank"
     )
-    # Nor the scorer its definition names since: the mint's `scoring` rides its declared patch.
-    edited = "em_match(predicted, ground_truth)"
-    rescored = {**_DECL, "campaign": {**_DECL["campaign"], "scoring": edited}}
+    # Nor the evaluator its definition names since: the mint's `evaluator` rides its declared patch.
+    edited = "clamp(em_match(predicted, ground_truth))"
+    rescored = {**_DECL, "campaign": {**_DECL["campaign"], "evaluator": {"fitness": edited}}}
     write_yaml(built_stores.tenant_datasets.dataset_dir("decl") / DEFINITION_FILE, rescored)
     reopened, laid = _opened(built_stores, "decl")
-    assert laid.scoring == edited and auto_scorer_id(edited, None, judge_instrument=None) != opened.scoring.scorer.id, (
-        "guard: the edited definition lays the scorer the mint declared"
+    minted = opened.evaluator_setup.evaluator.id
+    assert laid.evaluator["fitness"] == edited and evaluator_over(fitness=edited).id != minted, (
+        "guard: the edited definition lays the evaluator the mint declared"
     )
     resumed = bind_resolution(reopened.bound(campaign.root_cycle), cycle_config(built_stores, campaign.root_cycle))
-    assert resumed.scoring.scorer.id == opened.scoring.scorer.id, "a resume scored on its definition's edited scorer"
+    assert resumed.evaluator_setup.evaluator.id == minted, "a resume graded on its definition's edited evaluator"

@@ -11,7 +11,7 @@ A focus dataset for L1 optimizer prompt evolution:
 2. **Reachable ceiling** of 50–75% under strong prompt engineering.
 3. **N ≥ 400, preferably 800+**; smaller N needs per-subtask stratification.
 4. **Multiple distinct subtask categories** — each an independent L1 lever.
-5. **Deterministic per-sample grading** (exact match, MC, F1, regex). An LLM judge is admissible only through `promptpotter/application/scoring/judges/`, only where no matcher can grade, validated against the published grader before a number is quoted.
+5. **Deterministic per-sample grading** (exact match, MC, F1, regex). An LLM grader is admissible only as two evaluator parts (§ A grader is two parts), only where no matcher can grade, validated against the published grader before a number is quoted.
 6. **No mode-collapse on one gold class** — a modal answer over 40% of gold inflates the origin; stratify by `prop` / `category` / `subtask` first.
 7. **HF-loadable.** 8. **Contamination-resistant** — 2024+ or synthetic. 9. **Anchored by measurement** — a 25-sample recon on `gpt-oss-20b @ low` is the verdict.
 
@@ -67,7 +67,17 @@ A prompt-cache discount holds only while many calls share one prompt on one host
 A new dataset is a tenant definition (`.promptpotter/projects/{tenant}/datasets/{name}/`), never a package one ([`../../promptpotter/assets/datasets/CLAUDE.md`](../../promptpotter/assets/datasets/CLAUDE.md)).
 
 1. **Research the canonical protocol first** — the author-recommended split and evaluation protocol, every claim cited; for a private task the operator names the slice reserved as test.
-2. **Record it in `README.md`** — a **Data** section quoting the protocol with citations, sample counts and any sister training set. A multi-turn task is ONE cell with a fixed SEMANTIC step schema, never a turn index ([`../specs/roadmap.md`](../specs/roadmap.md) § Judged and turn-structured scoring; [`../../promptpotter/application/scoring/judges/CLAUDE.md`](../../promptpotter/application/scoring/judges/CLAUDE.md) § The step schema).
+2. **Record it in `README.md`** — a **Data** section quoting the protocol with citations, sample counts and any sister training set. A multi-turn task is ONE cell with a fixed SEMANTIC step schema, never a turn index ([`../specs/roadmap.md`](../specs/roadmap.md) § Judged and turn-structured scoring; § The step schema).
 3. **The operator confirms the cut before any wire.** Never invent a split; a canonical test set consumed as an optimization pool is not leaderboard-comparable, and the operator accepts that; any deviation is stated in `README.md`.
 4. **Then wire** `dataset.yaml` (WHOLE — [`../../promptpotter/assets/datasets/CLAUDE.md`](../../promptpotter/assets/datasets/CLAUDE.md) § A dataset file is a partial; its `card:` is what the listing calls it, exactly a plain-text `title` and `summary`, and any other shape refuses the run), `task.md`, `origin.yaml`, `README.md`. Without `origin.yaml` the origin is empty and the solver is never told the matcher's grammar. A node graded on several fields names them in `config.answer_fields`, scores with `fields_match(predicted, ground_truth)`, and gives each `rows` item an object `ground_truth` ([`../research/structured-output.md`](../research/structured-output.md) § Several graded fields).
 5. **A shipped one opens at the gate**: `definitions-open` opens every install and research definition to its first row read, and a `source:` lacking a key its recipe reads (`dataset_source.py::RECIPES`, or a panel recipe's own `Recipe` in `dataset_source.py::PANEL_RECIPES`) refuses at its parse.
+
+### A grader is two parts
+
+An LLM grader is two text lines under `evaluator:`: `<term>_rubric`, a quoted Python literal with its slots as `{name}`, and `<term>`, the `score_of(model(…, render(<term>_rubric, …)), …)` expression a role's part reads. The shipped four are `promptpotter/assets/checkin/graders.yaml`, under each grader's name, pasted as they stand; each states its route, which a user replaces. A changed rubric or model is a new part id, so its readers re-read the stored answers and buy only its own calls.
+
+### The step schema
+
+- **One schema per task SHAPE, its steps the map's terms**: `retrieve → ground → answer` is the search-augmented one, `open → adhere` the agent-harness one; a third shape earns a third schema. retrieve = `evidence_retrieval` (no gold; never reads the answer); ground = `answer_grounding` (traceable to the cell's own evidence); answer = `sealqa` / `simpleqa`, or the backend's verifier (`connectors/harbor.py::REWARD_KEY`). A step may be graded by a free connector observation (`open` by `connectors/harbor.py::_skill_opened`).
+- **The schema is fixed BEFORE a cell is bought**: a grader's rubric and model are in its part's closure id, so one formula over two graders is two evaluators.
+- **Our rubrics (and `PARTIAL = 0.5`) are invented**: screen them on an origin round (its constant-answer floor, and `origin_replicates`' noise floor) before funding a campaign; the reading, and any departure from the upstream grader, goes in the dataset's `README.md`.

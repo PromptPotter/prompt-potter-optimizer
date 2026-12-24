@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple, Self
 
 from pydantic import Field, field_validator, model_validator
 
+from promptpotter.domain.paired_reading import ArmKey, PassArm
 from promptpotter.domain.pipeline_overlay import overlaid
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import REPLY_FORM_FIELD, PipelineNode, PipelineSchema
@@ -29,9 +30,11 @@ def render_prompt(fields: Mapping[str, str], order: Sequence[str]) -> str:
 
 
 class EvidenceGrounding(FrozenModel):
-    """The citation L1 declares to justify a mutation, and the panel found holding it."""
+    """The citation L1 declares to justify a mutation, and the panel found holding it, citable or not."""
 
-    field: str = Field(description="The first citable panel holding the citation; stall_exploration for an empty one.")
+    field: str = Field(
+        description="The first panel holding the citation, the citable ones read first; stall_exploration for an empty one."
+    )
     citation: str = Field(description="The verbatim span L1 quoted.")
     row: int | None = Field(
         default=None, description="The `[#id]` row whose own entry holds the citation, where L1 named one."
@@ -186,6 +189,11 @@ class OptSearchPoint(FrozenModel):
         prompts = {node: filed_dump(prompt) for node, prompt in self.prompts.items()}
         return stable_hash([prompts, self.pipeline_params.dump()])
 
+    @property
+    def pass_arm(self) -> PassArm:
+        """The arm a pass over it measures, as its lineage's author wrote it."""
+        return PassArm(key=ArmKey(self.id), author=self.lineage.author)
+
     def prompt(self, node: str) -> NodePrompt:
         return self.prompts.get(node) or NodePrompt()
 
@@ -196,7 +204,7 @@ class OptSearchPoint(FrozenModel):
         return dict(node.taking(self.prompt(node.name).fields, by=by, author=author))
 
     def reply_asked(self, node: PipelineNode) -> str:
-        """The form its render on *node* asks of a reply: the node's laid one, where its scorer
+        """The form its render on *node* asks of a reply: the node's laid one, where its evaluator
         declares a form (`PipelineNode.reply_at`), else its own `REPLY_FORM_FIELD`."""
         if node.reply_form is not None:
             return node.reply_at(self.pipeline_params.node(node.name))

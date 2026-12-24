@@ -3,26 +3,27 @@ from dataclasses import replace
 
 from promptpotter.application.pipeline_resolve import drawn_partition, resolved
 from promptpotter.domain.bank import Bank
-from promptpotter.domain.campaign import CampaignCycle
+from promptpotter.domain.campaign import Campaign, CampaignCycle
 from promptpotter.domain.command_kinds import MINT_FRESH, CommandKind, NextAct
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import MOVES_ROUNDS, OWN_ROUNDS
+from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.pass_kinds import IndividualWalk, individual_cells
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.round import Round, RoundRows
-from promptpotter.domain.scoring import CellSheet, MeasuredCell, Scorer, WalkedCell
+from promptpotter.domain.scoring import CellSheet, MeasuredCell, WalkedCell
 from promptpotter.domain.strict_model import filed_dump
 from promptpotter.infrastructure.store.archive_queries import walked_answers
 from promptpotter.infrastructure.store.io import unlink_robust, write_json
 from promptpotter.infrastructure.store.layout import ROUND_GLOB, round_number
-from promptpotter.infrastructure.store.read_model import Moment, Projection, derived, file_sig, read_line
+from promptpotter.infrastructure.store.read_model import Moment, Projection, derived, read_line
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import NotFoundError
 from promptpotter.shared.measurement_context import RoleScope
 
 
-def walked_rows(stores: Stores, cells: Sequence[WalkedCell], scorer: Scorer) -> CellSheet:
+def walked_rows(stores: Stores, cells: Sequence[WalkedCell], evaluator: Evaluator) -> CellSheet:
     """Replicates kept (one row per sample is ``CellSheet.standing``); the sheet is shared, so read-only."""
     replayed = {answer: was for _, answer, was in cells}
 
@@ -31,36 +32,38 @@ def walked_rows(stores: Stores, cells: Sequence[WalkedCell], scorer: Scorer) -> 
         return facts.replayed() if was_replayed else replace(facts, cached=False)
 
     def grade() -> CellSheet:
-        return scorer.sheet(
+        return evaluator.sheet(
             read(facts, replayed[answer])
-            for facts in walked_answers(stores, cells)
+            for facts in walked_answers(stores, cells, cold=evaluator.reads_cold)
             if (answer := facts.answer) is not None
         )
 
     return derived(
-        ("walked_rows", stores.archive.base_dir, scorer.id, tuple(cells)),
-        sig=tuple(
-            file_sig(stores.archive.cell_path(key)) for key in sorted({answer.partition(".")[0] for answer in replayed})
-        ),
+        ("walked_rows", stores.archive.base_dir, evaluator.id, tuple(cells)),
+        of=stores.archive.cell_paths(replayed),
         compute=grade,
+        awaits=CellSheet.awaits,
+        replies=stores.evaluator_reuse.signature,
     )
 
 
 def walks_sheet(
-    stores: Stores, walks: Iterable[IndividualWalk[WalkedCell]], scorer: Scorer, scope: RoleScope
+    stores: Stores, walks: Iterable[IndividualWalk[WalkedCell]], evaluator: Evaluator, scope: RoleScope
 ) -> CellSheet:
     """One individual's graded rows over its *walks* in *scope*, one per sample."""
-    return walked_rows(stores, individual_cells(walks, scope), scorer).standing()
+    return walked_rows(stores, individual_cells(walks, scope), evaluator).standing()
 
 
 class LineCells:
     """A line's graded cells per individual, over its walks as `line_walks` keyed them."""
 
-    def __init__(self, stores: Stores, walks: Mapping[str, list[IndividualWalk[WalkedCell]]], scorer: Scorer) -> None:
-        self._stores, self._scorer, self._walks = stores, scorer, walks
+    def __init__(
+        self, stores: Stores, walks: Mapping[str, list[IndividualWalk[WalkedCell]]], evaluator: Evaluator
+    ) -> None:
+        self._stores, self._evaluator, self._walks = stores, evaluator, walks
 
     def sheet(self, individual_id: str, scope: RoleScope = RoleScope.REPORT) -> CellSheet:
-        return walks_sheet(self._stores, self._walks.get(individual_id, ()), self._scorer, scope)
+        return walks_sheet(self._stores, self._walks.get(individual_id, ()), self._evaluator, scope)
 
 
 def cycle_bank(stores: Stores, hop: CycleHop) -> Bank:
@@ -70,28 +73,37 @@ def cycle_bank(stores: Stores, hop: CycleHop) -> Bank:
     return bank
 
 
+def origin_cells(stores: Stores, campaign: Campaign, *, cold: bool) -> list[MeasuredCell]:
+    """The root's origin as its round 0 filed it: what ``rows=origin`` names on every cycle; empty before it closed.
+    Rejoined where *cold* (`walked_answers`)."""
+    close = stores.campaigns.standing_rounds(campaign.root_hop, moment=None).rounds.get(0)
+    if close is None:
+        return []
+    return [cell for cells in close.cells.values() for cell in walked_answers(stores, cells, cold=cold)]
+
+
 def closed_rounds(
-    stores: Stores, hop: CycleHop, scorer: Scorer, *, before_round: int | None = None, moment: Moment | None
+    stores: Stores, hop: CycleHop, evaluator: Evaluator, *, before_round: int | None = None, moment: Moment | None
 ) -> list[Round]:
     """What a round IS to a resume, a fork and a served read; ``rounds/round_NNNN.json`` is a checkout of it."""
     return [
-        _with_rows(stores, hop, close, scorer)
+        _with_rows(stores, hop, close, evaluator)
         for n, close in stores.campaigns.standing_rounds(hop, moment=moment).rounds.items()
         if before_round is None or n < before_round
     ]
 
 
 def closed_round(
-    stores: Stores, hop: CycleHop, round_num: int, scorer: Scorer, *, moment: Moment | None
+    stores: Stores, hop: CycleHop, round_num: int, evaluator: Evaluator, *, moment: Moment | None
 ) -> Round | None:
     close = stores.campaigns.standing_rounds(hop, moment=moment).rounds.get(round_num)
-    return None if close is None else _with_rows(stores, hop, close, scorer)
+    return None if close is None else _with_rows(stores, hop, close, evaluator)
 
 
-def _with_rows(stores: Stores, hop: CycleHop, close: RoundClosedRecord, scorer: Scorer) -> Round:
+def _with_rows(stores: Stores, hop: CycleHop, close: RoundClosedRecord, evaluator: Evaluator) -> Round:
     def rows(cells: list[WalkedCell]) -> CellSheet:
         walked = {key for key, _, _ in cells}
-        taken = walked_rows(stores, cells, scorer)
+        taken = walked_rows(stores, cells, evaluator)
         if len(taken) != len(walked):
             kept = {cell.key for cell in taken}
             # The origin has no round before it: only a fresh campaign measures it again.
@@ -155,12 +167,12 @@ class RoundFileProjection(Projection):
             if round_number(path) in stale:
                 unlink_robust(path)
         # Off the records, as every outside reader: a criterion lock moves them, never a held session.
-        scorer = resolved(self._stores, self._at).scorer
+        evaluator = resolved(self._stores, self._at).evaluator
         for n in due:
             written[n] = landed[n]
             path = self._layout.round_file(n)
             try:
-                closed = closed_round(self._stores, self._hop, n, scorer, moment=None)
+                closed = closed_round(self._stores, self._hop, n, evaluator, moment=None)
             except NotFoundError:
                 # The round read refuses it, so its file says nothing either.
                 unlink_robust(path)

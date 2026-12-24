@@ -6,6 +6,7 @@ from promptpotter.application.optimizer_contract import (
     Bounds,
     Calls,
     CycleRead,
+    Dropped,
     Lineage,
     NodeContext,
     Parent,
@@ -56,14 +57,6 @@ from promptpotter.domain.run_standing import rounds_without_advance
 from promptpotter.domain.scoring import CellSheet
 from promptpotter.shared.errors import PromptCompositionError
 from promptpotter.shared.measurement_context import MeasurementRole
-
-
-def line_reads(rounds: Sequence[Round]) -> dict[str, int]:
-    """Each search row a line member holds a cell on, by the last round that read it: a member is
-    an individual a round ended on, the origin first."""
-    line = {rr.election.ended_on for rr in rounds}
-    return {cell.key: rr.round for rr in rounds for key in line for cell in rr.rows(key)}
-
 
 # Selection still runs under no ceiling, so the preview path is the ONE composition path.
 _NO_CEILING = 1 << 30
@@ -178,7 +171,7 @@ def _sample_keys(round_result: Round) -> frozenset[str]:
 
 # What `PotterView` reads, sees and draws, so every node rendering through one declares each.
 VIEW_READS: frozenset[type[StatePart]] = frozenset({L2Memory, Steer, L3Memory, Ladder, L1Readout, Critique})
-VIEW_SEES: frozenset[type[CycleRead]] = frozenset({Lineage, Parent, Ruler, Bounds, Target})
+VIEW_SEES: frozenset[type[CycleRead]] = frozenset({Lineage, Dropped, Parent, Ruler, Bounds, Target})
 
 
 def l1_overrides(steer: Steer, generate: str) -> dict[str, Any]:
@@ -265,6 +258,16 @@ class PotterView:
     def lineage(self) -> Lineage:
         """Its `rounds` hold the round under render LAST."""
         return self.ctx.read(Lineage)
+
+    @functools.cached_property
+    def dropped(self) -> Sequence[Round]:
+        return self.ctx.read(Dropped).rounds()
+
+    @functools.cached_property
+    def closed_set(self) -> bool:
+        """The scored reply commits one label of its bank's closed set (`ReplyForm.one_of`), so a truth names a class."""
+        scored = self.pipeline_schema.scored_node
+        return scored is not None and scored.reply_form is not None and bool(scored.reply_form.one_of)
 
     @functools.cached_property
     def ruler(self) -> Ruler:

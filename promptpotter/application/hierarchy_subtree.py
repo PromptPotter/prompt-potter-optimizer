@@ -556,9 +556,8 @@ class _Build:
             filable_refusals=refusals,
             candidates=len(found),
         )
-        # A listed row's acts stay on the listing: an inner campaign is deleted with its outer.
         facts = entry.facts.model_copy(update={"deep": deep})
-        return entry.model_copy(update={"children": children, "delete": None, "facts": facts})
+        return entry.model_copy(update={"children": children, "facts": facts})
 
     def _inners(self, stores: Stores, inside: CyclePath, cycles: list[_ListedCycle], *, depth: int) -> None:
         for cycle in cycles if depth > 0 else ():
@@ -658,6 +657,7 @@ class _Build:
         lineage = c.arm.state.individual.lineage
         standing = _standing(c, stood_on=stood_on)
         facts = CandidateFacts(
+            subject=Subject.parse_address(c.address).key,
             individual=c.arm.state.individual.id,
             variations=list(lineage.variations),
             standing=standing,
@@ -787,7 +787,7 @@ def line_retired(stores: Stores, hop: CycleHop, moment: Moment | None) -> frozen
         )
 
     sig = tuple(LedgerIndex.of(span.path).view(CycleState, span.until, read=_placing) for span in spans)
-    return derived(("line_retired", *spans), sig=sig, compute=placed)
+    return derived(("line_retired", *spans), of=[span.path for span in spans], sig=sig, compute=placed)
 
 
 def subtree_cycle(stores: Stores, path: CyclePath) -> HierarchyCycle:

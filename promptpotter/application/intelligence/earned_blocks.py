@@ -51,7 +51,7 @@ class CampaignSurvey:
                 yield standing
 
 
-# instruction/problem_description are task-specific; the reply form is its scorer's (`matchers.py::reply_form`).
+# instruction/problem_description are task-specific; the reply form is its evaluator's (`matchers.py::reply_form`).
 _REUSABLE_FIELDS: frozenset[str] = frozenset({"persona", "task_intent", "thinking_style"})
 assert set(PROMPT_FIELDS) >= _REUSABLE_FIELDS
 
@@ -79,7 +79,7 @@ def answer_space_signature(labels: Iterable[Any], *, dataset: str) -> str:
 def _answer_space_signature(stores: Stores, closed: RoundClosedRecord, dataset: str) -> str:
     walked = {cell[0]: cell for cells in closed.cells.values() for cell in cells}
     return answer_space_signature(
-        (cell.ground_truth for cell in walked_answers(stores, walked.values())), dataset=dataset
+        (cell.ground_truth for cell in walked_answers(stores, walked.values(), cold=False)), dataset=dataset
     )
 
 

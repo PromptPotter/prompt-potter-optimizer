@@ -3,20 +3,19 @@ re-read, and after the election the line topped up and read on the origin panel 
 
 Why the origin panel is fixed at C0 rather than re-chosen: ``domain/origin_panel.py::origin_panel``."""
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING
 
 from promptpotter.application.bench.cycle import Cycle, RoundContext
 from promptpotter.application.bench.node_context import BenchContext, measure_reference
-from promptpotter.application.optimizer_contract import MeasuredRound, Proposals, ReadArm, RoundSamples
-from promptpotter.application.origin import lock_criterion
+from promptpotter.application.optimizer_contract import DrawSize, MeasuredRound, Proposals, ReadArm, RoundSamples
 from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import budget_cut
 from promptpotter.application.scoring.arm_states import conclude, cut_invalid, measuring
 from promptpotter.application.scoring.closed_rounds import walked_rows
 from promptpotter.application.scoring.paired import MemberRows, fresh_cells
 from promptpotter.application.scoring.search_point_scorer import drive_pass, reread_cells
-from promptpotter.application.scoring.turns import CatchUps, Turn
+from promptpotter.application.scoring.turns import CatchUps, PriorPass, Turn
 from promptpotter.application.scoring.walk import SCORING_ERROR_ABORT, Walk, WalkOpening, filed_entry
 from promptpotter.domain.arms import (
     Concluded,
@@ -26,7 +25,7 @@ from promptpotter.domain.arms import (
     Proposed,
     arm_name,
     is_electable,
-    is_leader_eligible,
+    leaves_reading,
     walked_short,
 )
 from promptpotter.domain.bank import Sample
@@ -36,7 +35,7 @@ from promptpotter.domain.paired_reading import ArmKey, CellSetName, PairedReadin
 from promptpotter.domain.records.rounds import ArmRecord
 from promptpotter.domain.round import InRunCells, Round
 from promptpotter.domain.run_standing import LineStep, best_line, walked_position
-from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell, WalkedCell
+from promptpotter.domain.scoring import NO_CELLS, CellSheet, WalkedCell
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.ledger import append_record
@@ -95,7 +94,7 @@ async def measure_overlap(ctx: RoundContext, scoring_pool: list[Sample]) -> tupl
 
     held = _topped_up(cycle)
     owed = {
-        ArmKey(step.opt_sp.id): WalkOpening(cycle.points.job(step.opt_sp), gaps, step.opt_sp.id)
+        ArmKey(step.opt_sp.id): WalkOpening(cycle.points.job(step.opt_sp), gaps, step.opt_sp.pass_arm)
         for step in ordered
         if (gaps := short(step, held))
     }
@@ -154,14 +153,14 @@ async def measure_overlap(ctx: RoundContext, scoring_pool: list[Sample]) -> tupl
 
 
 def _topped_up(cycle: Cycle) -> dict[str, CellSheet]:
-    """Each individual's overlap passes on the line's ledger, graded by the scorer that reads the round."""
+    """Each individual's overlap passes on the line's ledger, graded by the evaluator that reads the round."""
     session = cycle.session
     walked: dict[str, list[WalkedCell]] = {}
     for (_, individual_id, role), sheet in cycle.closes.passes.items():
         if role is MeasurementRole.OVERLAP:
             walked.setdefault(individual_id, []).extend(sheet.addresses())
     return {
-        individual_id: walked_rows(session.store, cells, session.scoring.scorer).standing()
+        individual_id: walked_rows(session.store, cells, session.evaluator_setup.evaluator).standing()
         for individual_id, cells in walked.items()
     }
 
@@ -182,10 +181,10 @@ def _report_rows(step: LineStep, held: InRunCells) -> CellSheet:
     return held.sheet(step.opt_sp.id)
 
 
-def _slots(rows: Iterable[GradedCell], position_of: Mapping[str, int]) -> list[int]:
+def _slots(rows: CellSheet, position_of: Mapping[str, int]) -> list[int]:
     """By bank slot, in the order the rows were walked: the panel is served as the sample ids the
     operator selects on."""
-    return list(dict.fromkeys(position_of[cell.key] for cell in rows if cell.scored))
+    return list(dict.fromkeys(position_of[cell.key] for cell in rows if rows.scored(cell)))
 
 
 async def measure_population(
@@ -193,7 +192,10 @@ async def measure_population(
 ) -> MeasuredRound:
     cycle, selector, role = ctx.cycle, plan.selector, plan.reference.role
     panel = ctx.panel
-    arms, rows, cut, caught = await _walk_population(ctx, population, eliminator, race)
+    size = DrawSize(len(panel.cells), panel.block_size)
+    # It races where its reading is the whole draw anyway, so the field holds it at no cell more.
+    races = race is not None and race.races_adopted and selector.adopted_read(size) == size.cells
+    arms, rows, cut = await _walk_population(ctx, population, race, races_adopted=races)
     # Clamped so a tiny dataset stays electable.
     coverage_floor = min(cycle.config.optimization.elimination_n_min, len(panel.cells))
     seat = BenchContext(ctx, selector)
@@ -203,23 +205,19 @@ async def measure_population(
         return selector.covered(ctx.optimizer, rows[key], answered) >= coverage_floor
 
     # The REPLICATION cohort, deliberately the looser predicate: the election admits on `is_electable`.
-    scored = [key for key, arm in arms.items() if is_leader_eligible(arm)]
+    scored = [key for key, arm in arms.items() if leaves_reading(arm)]
     cells = selector.adopted_cells(seat, panel, rows)
+    # Raced, its walk is its round reading, cut or whole.
+    raced = _walked_arms(ctx).get(ArmKey(cycle.adopted.individual.id)) if races else None
     if cut is not None:
-        # The spent budget buys the adopted no cell: it is read where the archive already holds it.
-        held = reread_cells(cycle.adopted_point, cells, cycle.session, kind=role)
+        # The spent budget buys the adopted no cell: unraced, it is read where the archive already holds it.
+        held = reread_cells(cycle.adopted_point, cells, cycle.session, kind=role) if raced is None else raced.rows
         on_disk = held.by_key()
         cells = [sample for sample in cells if sample.key in on_disk]
         # Nothing the cut left can be elected, so the round is unwound as an unkept cut is.
         if not cells or not any(readable(key, held) for key in rows):
             raise cut
-    # The criterion locks on the read where the config still declares dials: the seat's alone.
-    adopted = lock_criterion(
-        ctx, await measure_reference(ctx, cycle.adopted.individual, cycle.adopted_point, cells, role=role)
-    )
-    if adopted.key not in arms and caught.get(adopted.key):
-        # The cells its race caught the adopted up on are its round reading's rows, as an arm's are.
-        adopted = _walked_arms(ctx)[adopted.key]
+    adopted = raced or await measure_reference(ctx, cycle.adopted.individual, cycle.adopted_point, cells, role=role)
     # A second reference, walked where the adopted's is: the parent the line moved to uncrowned. A cut buys it none.
     parent = None
     if cut is None and selector.pools_parent(ctx.optimizer) and cycle.parent.id not in (adopted.key, *arms):
@@ -267,7 +265,6 @@ async def measure_population(
         folds=arm_folds(
             {key: read.state for key, read in filed.items()},
             {key: read.rows for key, read in filed.items()},
-            cycle.session.scoring.scorer,
             cycle.session.bound_resolution.chain,
         ),
         vs_reference=readings,
@@ -280,8 +277,9 @@ async def measure_population(
 
 
 async def _walk_population(
-    ctx: RoundContext, population: Proposals, eliminator: Eliminator | None, race: RoundRace | None
-) -> tuple[dict[ArmKey, Concluded], dict[ArmKey, CellSheet], StopLoop | None, Mapping[ArmKey, Sequence[GradedCell]]]:
+    ctx: RoundContext, population: Proposals, race: RoundRace | None, *, races_adopted: bool
+) -> tuple[dict[ArmKey, Concluded], dict[ArmKey, CellSheet], StopLoop | None]:
+    """The proposed arms walked, the adopted last among them where it races and is not one of them already."""
     cycle = ctx.cycle
     round_num = ctx.round_num
     panel = ctx.panel
@@ -291,22 +289,23 @@ async def _walk_population(
     labels = {key: arm.label for key, arm in proposed.items()}
     order = [int(s.id) for s in panel.order]
     sps = {key: cycle.points.job(arm.individual) for key, arm in proposed.items()}
+    walking = dict(proposed)
+    if race is not None and (adopted := ArmKey(cycle.adopted.individual.id)) not in proposed:
+        at, individual = walked_position(cycle.rounds, adopted), cycle.adopted.individual
+        # Announced as the proposed arms are, whether it walks here or is read after them.
+        bar = Proposed(role=MeasurementRole.ADOPTED, position=at, individual=individual, built_from=[])
+        append_record(ArmRecord(round=round_num, arm=adopted, state=bar, fold=None))
+        if races_adopted:
+            walking[adopted] = bar
+            sps[adopted] = cycle.adopted_point
     session = cycle.session
     standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
-    walks = {key: standing.walk(round_num, key) for key in proposed}
-    catch_ups: CatchUps | None = None
-    if eliminator is not None and race is not None:
-        if (adopted := ArmKey(cycle.adopted.individual.id)) not in proposed:
-            # Announced before the walks, so its catch-up is its arm's pass, which its read continues.
-            at = walked_position(cycle.rounds, adopted)
-            state = Proposed(
-                role=MeasurementRole.ADOPTED, position=at, individual=cycle.adopted.individual, built_from=[]
-            )
-            append_record(ArmRecord(round=round_num, arm=adopted, state=state))
+    walks = {key: standing.walk(round_num, key) for key in walking}
+    catch_ups = None
+    if race is not None:
         catch_ups = CatchUps(
             race,
-            {adopted: (cycle.adopted_point, MeasurementRole.ADOPTED, standing.walk(round_num, adopted))}
-            | {key: (sp, MeasurementRole.PANEL, walks[key]) for key, sp in sps.items()},
+            {key: PriorPass(sps[key], arm.individual.pass_arm, arm.role, walks[key]) for key, arm in walking.items()},
         )
     states = {
         key: measuring(
@@ -317,11 +316,11 @@ async def _walk_population(
             expected=len({*standing.asked(round_num, key), *order}),
             sample_order=order,
         )
-        for key, arm in proposed.items()
+        for key, arm in walking.items()
     }
     openings = {
         key: _arm_opening(arm, sps[key], panel, walks[key], standing.skip_at(round_num, key, walks[key]))
-        for key, arm in proposed.items()
+        for key, arm in walking.items()
     }
 
     def on_turn(key: ArmKey, turn: Turn) -> None:
@@ -340,11 +339,11 @@ async def _walk_population(
                 },
             }
         )
-        append_record(ArmRecord(round=round_num, arm=key, state=states[key]))
+        append_record(ArmRecord(round=round_num, arm=key, state=states[key], fold=None))
 
     def on_decided(key: ArmKey, walk: Walk | None) -> None:
         concluded[key] = arm = _conclude_arm(ctx, states[key], walk, key, race, labels)
-        append_record(ArmRecord(round=round_num, arm=key, state=arm))
+        append_record(ArmRecord(round=round_num, arm=key, state=arm, fold=None))
 
     driven = await drive_pass(
         openings,
@@ -355,7 +354,6 @@ async def _walk_population(
         on_turn=on_turn,
         on_decided=on_decided,
     )
-    caught = driven.caught
     cut = None if driven.stop is None else budget_cut(driven.stop)
     if driven.stop is not None and cut is None:
         raise driven.stop
@@ -363,18 +361,18 @@ async def _walk_population(
     # so the race and the election read one sheet.
     walked = _walked_arms(ctx)
     ranked = [key for key in proposed if key in concluded]
-    return ({key: concluded[key] for key in ranked}, {key: walked[key].rows for key in ranked}, cut, caught)
+    return {key: concluded[key] for key in ranked}, {key: walked[key].rows for key in ranked}, cut
 
 
 def _walked_arms(ctx: RoundContext) -> dict[ArmKey, ReadArm]:
     """Each arm the round walked, every read of it and each cell its race caught it up on, as its
     lines file them, read off the archive (a line holds a cell's address, never every fact an
-    evaluator reads) by the scorer that reads the round, the one a lock just set."""
+    evaluator reads) by the evaluator that reads the round."""
     session = ctx.cycle.session
-    scorer, stores = session.scoring.scorer, session.store
+    evaluator, stores = session.evaluator_setup.evaluator, session.store
     standing = stores.campaigns.standing_rounds(session.hop, moment=None)
     return {
-        key: ReadArm(key, state, walked_rows(stores, arm.rows.addresses(), scorer))
+        key: ReadArm(key, state, walked_rows(stores, arm.rows.addresses(), evaluator))
         for (rnd, key), arm in standing.arms.items()
         if rnd == ctx.round_num and isinstance(state := arm.state, Cut | Measured)
     }
@@ -386,7 +384,7 @@ def _arm_opening(
     if arm.invalid:
         return None
     # Handed to the driver rather than bound here, so no re-entrant asker inherits it.
-    return WalkOpening(sp, panel.order, arm.individual.id, skip_at, walk)
+    return WalkOpening(sp, panel.order, arm.individual.pass_arm, skip_at, walk, role=arm.role)
 
 
 def _conclude_arm(

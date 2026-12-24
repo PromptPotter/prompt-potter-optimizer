@@ -14,6 +14,7 @@ from promptpotter.domain.l4.inner_origin import inner_origin_of
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.said import Tone
 from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.shared.errors import InputAuthor
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
 from promptpotter.shared.worded import Worded
@@ -147,7 +148,7 @@ READING_STATE_INFO: Worded[ReadingState, ReadingStateInfo] = Worded(
             "scopes differ", "The members were read in different scopes.", False
         ),
         ReadingState.MEASURAND_DIFFERS: ReadingStateInfo(
-            "scorers differ", "The members were graded by different scorers.", False
+            "evaluators differ", "The members were graded by different evaluators.", False
         ),
         ReadingState.DATASET_DIFFERS: ReadingStateInfo(
             "datasets differ", "The members were measured on different datasets.", False
@@ -197,10 +198,17 @@ def interval_side(value: float, p_value: float, alpha: float) -> LiftSide:
 ArmKey = NewType("ArmKey", str)
 
 
+class PassArm(FrozenModel):
+    """The arm a pass measures: its key, and who wrote it last."""
+
+    key: ArmKey
+    author: InputAuthor
+
+
 class MeasuredPass(FrozenModel):
     """The scoring pass a run scope measures in: the arm it reads and why it ran."""
 
-    individual_id: ArmKey
+    arm: PassArm
     role: MeasurementRole
 
 
@@ -310,11 +318,13 @@ type MeasurandUnit = Literal["rate", "score", "theta", "seconds", "usd", "tokens
 
 
 class Measurand(FrozenModel):
-    """What is read off each cell, and under which scorer."""
+    """What is read off each cell, and under which parts."""
 
     kind: MeasurandKind
-    key: str = Field(description="The grade, the channel name or the expression text.")
-    scorer_id: str
+    key: str = Field(description="The role whose part is read, the channel name or the expression text.")
+    parts: dict[str, str] = Field(
+        description="Each part of the evaluator the reading reads, by name: its closure id. Another id re-reads."
+    )
     binary: bool = Field(
         description="DECLARED, never inferred from the values: every cell is 0 or 1, so a cell can flip."
     )
@@ -543,7 +553,7 @@ class Coverage(FrozenModel):
 
     state: CoverageState
     shared: int = Field(description="Cells of the set both members hold a row on.")
-    scored: int = Field(description="Shared cells both scored — the n of every lift here.")
+    scored: int = Field(description="Shared cells both scored — the n of the headline.")
     excluded_unscored: int = Field(
         description="Shared cells dropped because the formula could not grade a member's row."
     )
@@ -573,7 +583,10 @@ class ReadPair(_Paired):
     )
     coverage: Coverage
     headline: MeasuredLift
-    beside: tuple[MeasuredLift, ...] = Field(description="Other measurands over the SAME scored cells as `headline`.")
+    beside: tuple[MeasuredLift, ...] = Field(
+        description="Other measurands, each over the headline's cells both members state it on; one stated on under "
+        "two is absent."
+    )
 
     @property
     def on_whole_set(self) -> MeasuredLift | None:
@@ -597,8 +610,9 @@ class ReadPair(_Paired):
         )
 
     def reference_level(self, key: str) -> float | None:
-        lift = self.lift(key) if self.on_whole_set is not None else None
-        return None if lift is None else lift.rate_a
+        """``None`` where *key* is not stated on every cell of the set: its mean there is no level of it."""
+        lift = self.lift(key)
+        return lift.rate_a if lift is not None and lift.estimate.n == self.cell_set.size else None
 
     @model_validator(mode="after")
     def _lifts_read_off_their_tests(self) -> Self:
@@ -613,8 +627,10 @@ class ReadPair(_Paired):
                 or lift.side != interval_side(lift.estimate.value, lift.p_value, self.spec.alpha)
             ):
                 raise ValueError("a lift's side is read off its own test, and its p is never below its floor")
-            if lift.flips.gained + lift.flips.lost + lift.flips.unchanged != self.coverage.scored:
-                raise ValueError("flips partition the scored cells")
+            if lift.flips.gained + lift.flips.lost + lift.flips.unchanged != lift.estimate.n:
+                raise ValueError("flips partition the cells their lift is read on")
+            if not lift.estimate.n <= self.coverage.scored == self.headline.estimate.n:
+                raise ValueError("the headline is read on every scored cell, and no lift on more")
         return self
 
 

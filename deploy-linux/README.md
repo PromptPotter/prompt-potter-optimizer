@@ -219,18 +219,17 @@ plus the backend when `BACKEND_DIR` is set. Re-runnable. Worth knowing:
   killed after the stop leaves the services stopped, and re-running `update.sh` lands and starts.
 - **A refusal changes nothing; what is left is stop → land → switch → start.** The new release's
   `land-data --dry-run` loads every file under the data root (a survivor is pinned in
-  `docs/specs/data-root.generated.json`), its pending steps walked on a hard-link clone of the root,
-  writing nothing to it; the API still serving is named, not refused, but a job still running or queued
-  refuses (a step rewrites what it may write). On an `unloadable` line (a survivor's or a run's), a file no
+  `docs/specs/data-root.generated.json`), writing nothing; the API still serving is named, not refused,
+  but a job still running or queued refuses a `--reset`. On an `unloadable` line (a survivor's or a run's), a file no
   row names, a failed build or a held lock, the script removes the release and exits 1: the old release
-  never stopped serving. Only a cache that will not load is dropped unasked. `--reset`
-  (`update.sh v0.8.19 --reset`) drops every account's run data besides, refused while a run is live.
+  never stopped serving. Only a cache that will not load is dropped unasked. No data is ever migrated:
+  where run data does not load under the release, it lands with `--reset` (`update.sh v0.8.19 --reset`), which
+  drops every account's run data and keeps the accounts, refused while a run is live.
   Last, with the API and the admin bot stopped, `land-data` plans again and writes (exit 3: nothing
   written, the old services start again, exit 1); from then on nothing rolls back. A `land-data` that
-  crashed or refused past its steps exits 3 with the services stopped, naming the release.
+  crashed leaves the services stopped, naming the release.
 - **After a red health line** the script prints the one command that puts the previous release back
-  (the newest release it replaced is kept for that), safe only where `land-data` printed that it
-  translated nothing. The venv a pre-release box ran from is never deleted by a script:
+  (the newest release it replaced is kept for that), safe only where `land-data` reset nothing. The venv a pre-release box ran from is never deleted by a script:
   remove it by hand after a healthy deploy.
 - **Before the first update past `/site-records` (CHANGELOG, 2b82aa95a), move `site_records/` out of
   the data root**: no row names it, so the landing refuses it and the deploy rolls back. Re-runnable:
@@ -264,7 +263,7 @@ APP_NAME="myapp-preview"                     # unit, box key path
 SERVICE_NAME="myapp-preview"
 INSTALL_DIR="$HOME/myapp/preview/your-repo"
 BIND_PORT="8002"
-DATA_DIR=/var/lib/myapp-preview              # never live's: a branch's land-data would reshape it
+DATA_DIR=/var/lib/myapp-preview              # never live's: a branch's land-data may reset it
 PUBLIC_HOSTNAME="preview.example.com"
 BRAND_SHORT_NAME="MyApp Preview"             # the login wordmark says which instance this is
 # BACKEND_DIR stays unset: a preview deploy never syncs or restarts the backend, or rewrites its token.
@@ -275,7 +274,7 @@ BRAND_SHORT_NAME="MyApp Preview"             # the login wordmark says which ins
 - Add `MAX_ACCOUNTS=0`, so only `HOST_ADMIN_EMAIL` opens an account.
 - Add `MACHINE_RUN_CAPACITY=1`. Run slots, the daily quota and provider rate ceilings are counted per data
   root, so two instances otherwise double-book the machine and the provider key.
-- Delete the `ADMIN_BOT_*` and `N8N_*` lines, so the preview sends no notices or sign-ups into live's channels.
+- Delete the `ADMIN_BOT_*`, `N8N_*` and `TRACE_VIEWERS` lines, so the preview sends no notices, sign-ups or traces into live's channels.
 
 **Steps.** Run these on the box, in order:
 
@@ -464,6 +463,8 @@ webhooks one n8n Header Auth credential with that name and value.
   probe's own `state`, `said`, `since` and `fix` stand under `health`): a
   receiver prints it, and reads an arrival as the box talking, never as the box well. `/api/v1/health`
   serves the same word as `status`, as last checked. The briefing cannot ask — that would be an inbound cross-tenant read.
+- **Your own runs' traces, to Langfuse or MLflow** — `TRACE_VIEWERS` in the app's file names the viewers; unset,
+  nothing leaves, whatever keys the file holds ([observability](../docs/operations/observability.md)).
 - **The box's health** — `promptpotter health` runs every probe (`application/health.py::probes`:
   remote backends, each sign-in provider's view of `oidc.json`, each LLM key, and the operator
   channel itself, `channel:telegram`, broken on a refused token or a webhook holding the bot, which

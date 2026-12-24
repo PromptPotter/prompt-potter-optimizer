@@ -20,6 +20,7 @@ from promptpotter.application.optimizer_contract import (
     NodeContext,
     OptimizerPhase,
     Parent,
+    Parts,
     Progress,
     PromptArity,
     Proposals,
@@ -39,7 +40,6 @@ from promptpotter.application.optimizers.potter.dispatch.facade import (
     DispatchHub,
     PotterView,
     l1_overrides,
-    line_reads,
 )
 from promptpotter.application.optimizers.potter.dispatch.injections.registry import LayoutNode
 from promptpotter.application.optimizers.potter.dispatch.layout import (
@@ -108,7 +108,6 @@ from promptpotter.application.optimizers.potter.records import (
 )
 from promptpotter.application.optimizers.potter.validators import l3_plan_breaches
 from promptpotter.application.optimizers.race import PBestTest, Race
-from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import Replied
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.dashboard_rows import OptimizerLimit
@@ -124,10 +123,13 @@ from promptpotter.domain.records.rounds import RoundWarningRecord
 from promptpotter.domain.results_health import evidence_starved_node
 from promptpotter.domain.round import OptimizerFact, Round
 from promptpotter.domain.run_standing import rounds_without_advance
-from promptpotter.domain.scoring import CellSheet
+from promptpotter.domain.scoring import CellSheet, GradedParts
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.stop import StopLoop
 from promptpotter.domain.strict_model import StrictModel
+
+# The most blocks a round's draw is read in (`docs/methods/candidate-elimination.md` § The θ rule).
+DRAW_BLOCKS = 10
 
 
 def _strata(pool: list[Sample], by: CellStrata) -> list[list[Sample]]:
@@ -140,15 +142,8 @@ def _strata(pool: list[Sample], by: CellStrata) -> list[list[Sample]]:
     return list(out.values())
 
 
-def seen_rows(line: Sequence[Round]) -> int:
-    """The rows of *line*'s last round's draw a line member held before it opened."""
-    *before, rr = line
-    read = line_reads(before)
-    return len({cell.key for sheet in rr.held_rows.cells.values() for cell in sheet if cell.key in read})
-
-
 def unseen_prefix(ordered: Sequence[Sample], read: Mapping[str, int], budget: int) -> list[Sample]:
-    """*budget* rows of *ordered*, the never-read first, then by the round that last read them,
+    """*budget* rows of *ordered*, the never-read first, then the longest unread,
     each tier covered (`covered_prefix`) in its own order."""
 
     def last_read(s: Sample) -> int:
@@ -166,19 +161,20 @@ class AdaptiveQueue(optimizer_contract.Sampler):
     name: str = "adaptive_queue"
     kind: ClassVar[NodeKind] = NodeKind.SAMPLER
     knobs: ClassVar[type[StrictModel]] = AdaptiveQueueKnobs
-    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Ruler, Replay})
+    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Bounds, Lineage, Ruler, Replay})
     size_knob: ClassVar[str | None] = "sp_budget_round"
     reads_unseen: ClassVar[bool] = True
 
     def drawn(self, knobs: AdaptiveQueueKnobs, _search: int, _pipeline: str) -> optimizer_contract.DrawSize:
-        # Unclamped: a budget above the search split is the finding preflight reports.
-        return optimizer_contract.DrawSize(knobs.sp_budget_round, 1)
+        # Unclamped: a budget above the search split is the finding preflight reports. Its block is the
+        # draw's own share: `elimination_n_min`, which can only raise it, is the bench's and read at the draw.
+        return optimizer_contract.DrawSize(knobs.sp_budget_round, max(1, knobs.sp_budget_round // DRAW_BLOCKS))
 
     def draw(self, ctx: NodeContext, pool: list[Sample]) -> RoundSamples:
         knobs = ctx.knobs(AdaptiveQueueKnobs)
         # The line's unseen rows first, then the longest unread: no crown reads a row the line was
         # selected on while the split holds one it never read.
-        read = line_reads(ctx.read(Lineage).rounds)
+        read = ctx.read(Lineage).line_reads
         # No outcome and no ability choose a cell, so the walks and the election read one draw.
         # A cold ruler keeps the bank's order, whose shared cells warm it fastest.
         resubset = knobs.per_round_resubset and ctx.read(Ruler).delta_ruler is not None
@@ -190,12 +186,14 @@ class AdaptiveQueue(optimizer_contract.Sampler):
         strata = _strata(pool, knobs.strata)
         shares = stratum_shares([len(s) for s in strata], knobs.sp_budget_round)
         picks = [pick(s, n) for s, n in zip(strata, shares, strict=True) if n]
-        # The strata interleave, so a prefix a cut stops at reads each as evenly as the draw can;
-        # every cell closes a block: PoBB decides after each one.
-        return round_samples([cell for at in itertools.zip_longest(*picks) for cell in at if cell is not None], 1)
+        # The strata interleave, so a prefix a cut stops at reads each as evenly as the draw can.
+        cells = [cell for at in itertools.zip_longest(*picks) for cell in at if cell is not None]
+        # PoBB reads the field a block at a time, never before the depth it may first cut at.
+        return round_samples(cells, max(ctx.read(Bounds).elimination_n_min, len(cells) // DRAW_BLOCKS))
 
     def round_facts(self, _selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
-        seen = seen_rows(closing.line)
+        drawn = {cell.key for sheet in closing.round.held_rows.cells.values() for cell in sheet}
+        seen = len(drawn & closing.line_reads.keys())
         return [stat_fact("seen_rows", "draw rows the line had read", str(seen), float(seen))]
 
 
@@ -224,8 +222,8 @@ class L1Generate(LayoutNode, optimizer_contract.Proposer):
         return frozenset({AdaptiveQueue, Escalation, PairedElection})
 
     @property
-    def outer_levers(self) -> Mapping[str, dict[str, Any]]:
-        """L2 steers this node's panels, so the outer's only lever here is its output schema's names, a closed map."""
+    def lever_schemas(self) -> Mapping[str, dict[str, Any]]:
+        """L2 steers this node's panels, so its one lever is its output schema's names, a closed map."""
         return {
             SCHEMA_RENAME_PARAM: {
                 "type": "object",
@@ -330,11 +328,11 @@ def framing_asks(framing: TaskDecomposition) -> list[str]:
 
 
 def check_fact(check: CheckResult) -> OptimizerFact:
-    """One behaviour check, scored and never gating: its value 1 where it passed, 0 where not."""
-    mark = "✓" if check.passed else "✗"
-    return stat_fact(
-        f"check_{check.check_id}", f"behaviour check {check.check_id}", f"{mark} {check.evidence}", float(check.passed)
-    )
+    """One behaviour check, scored and never gating: its value 1 where it passed, 0 where not, none where the
+    round asked nothing of it."""
+    mark = {True: "✓", False: "✗", None: "—"}[check.passed]
+    value = None if check.passed is None else float(check.passed)
+    return stat_fact(f"check_{check.check_id}", f"behaviour check {check.check_id}", f"{mark} {check.evidence}", value)
 
 
 def review_stat_fact(key: str, stat: ReviewStat) -> OptimizerFact:
@@ -349,9 +347,10 @@ class PairedElection(optimizer_contract.Selector):
     name: str = "paired_election"
     kind: ClassVar[NodeKind] = NodeKind.SELECTOR
     knobs: ClassVar[type[StrictModel]] = ElectionKnobs
-    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Replay})
-    # Every crown reads the paired fitness verdicts.
-    elects_on: ClassVar[DisplayMetric] = "fitness"
+    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Parts, Replay})
+
+    def elects_on(self, selected: SelectedOptimizer, _graded: GradedParts) -> str:
+        return selected.knobs_of(self.name, ElectionKnobs).elects_on
 
     def pools_parent(self, selected: SelectedOptimizer) -> bool:
         return selected.knobs_of(self.name, ElectionKnobs).pools_parent
@@ -361,7 +360,7 @@ class PairedElection(optimizer_contract.Selector):
 
     def covered(self, _selected: SelectedOptimizer, cells: CellSheet, adopted: Collection[str]) -> int:
         """The cells the adopted answered too: all its pairing can read (`election.py::covered`)."""
-        return sum(1 for cell in cells if cell.scored and cell.key in adopted)
+        return sum(1 for cell in cells if cells.scored(cell) and cell.key in adopted)
 
     def select(self, ctx: NodeContext, measured: MeasuredRound) -> Selection:
         return elect_on_pairings(ctx, measured)
@@ -398,7 +397,6 @@ class L2Context(LayoutNode):
     response_model: ClassVar[type[BaseModel] | None] = L2ContextOutput
     layout_spec: ClassVar[NodeLayoutSpec] = L2_CONTEXT_LAYOUT
     phase: ClassVar[OptimizerPhase] = OptimizerPhase(phase=PotterPhase.REFINE_STRATEGY, activity="refining strategy")
-    # `l1_generate`'s empty manifest `param_keys` say L1 does not search its own config; L2 does.
     steers: ClassVar[Mapping[type, frozenset[str]]] = {L1Generate: frozenset({"temperature", "n_variants", "layout"})}
 
     @property

@@ -13,7 +13,6 @@ from promptpotter.domain.activity import ActivityAt
 from promptpotter.domain.arms import ArmState, Cut, GeneMatch, Measured, Proposed, Skipped
 from promptpotter.domain.bench import BenchReading, BenchScore
 from promptpotter.domain.campaign_config import LivesConfig
-from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.cycle_index import CycleIndex, IndexRound
 from promptpotter.domain.cycle_line import (
     CAMPAIGN,
@@ -36,7 +35,7 @@ from promptpotter.domain.cycle_line import (
 from promptpotter.domain.cycle_result import WallClock
 from promptpotter.domain.dashboard_fold import DashboardFold, LiveDashboard
 from promptpotter.domain.dashboard_rows import RoundHealth, RunLimits
-from promptpotter.domain.fitness_fold import FoldBasis
+from promptpotter.domain.fitness_fold import ArmFold, FoldBasis
 from promptpotter.domain.money_fold import Money, MoneyFold, filed, priced_by_round
 from promptpotter.domain.narration import Narrated, NarratedRecord, Narration, on_enclosing_ray, row_basis
 from promptpotter.domain.paired_reading import ArmKey, PairedReading
@@ -57,13 +56,7 @@ from promptpotter.domain.records.lineage import (
     SpawnedRecord,
 )
 from promptpotter.domain.records.llm_calls import LLMCallProgressRecord, LLMCallRecord
-from promptpotter.domain.records.money import (
-    PricedKeyRecord,
-    SendWaiting,
-    SentPart,
-    StandingBudgetRecord,
-    TokenUsageRecord,
-)
+from promptpotter.domain.records.money import PricedKeyRecord, SentPart, StandingBudgetRecord, TokenUsageRecord
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.passes import (
     BenchScoredRecord,
@@ -86,9 +79,9 @@ from promptpotter.domain.records.rounds import (
 from promptpotter.domain.records.run_phase import ArmsGate, Ended, ErrorRecord, Paused, PhaseRecord, RunPhaseRecord
 from promptpotter.domain.records.run_wiring import (
     BenchOpenFold,
+    EvaluatorBoundRecord,
     ResolvedRunRecord,
     RunWiringRecord,
-    ScoringLockedRecord,
 )
 from promptpotter.domain.round import Election
 from promptpotter.domain.round_audit import NodeBlock, RoundAudit, build_node_block
@@ -97,6 +90,7 @@ from promptpotter.domain.run_standing import LivesReading, RunStanding, stalls_l
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, WalkedCell
 from promptpotter.domain.spend import spend_slot
 from promptpotter.domain.spend_rollup import SpendRollup
+from promptpotter.domain.treatment import Treatment
 from promptpotter.domain.verification import BenchPass, BenchPasses, VerificationPass, VerifyReading
 from promptpotter.shared.clock import epoch_seconds
 from promptpotter.shared.measurement_context import MeasurementRole
@@ -216,20 +210,13 @@ class StandingArm(NamedTuple):
     """One arm of one round as its records left it; ``fold`` is `Narration.fold`."""
 
     state: ArmState
-    fold: ScoreSummary | None
+    fold: ArmFold | None
     # Of its cells, those its race caught it up on (`Narration.caught`).
     caught: tuple[str, ...]
     # The live round's walk as its lines file it (`Narration.walked`): its rows, and the sample
     # ids its openers asked, in order; none once its round closes.
     rows: CellSheet
     asked: tuple[int, ...]
-
-
-class StandingProposal(NamedTuple):
-    record: RoundProposedRecord
-    # Where the generation landed, never where its phase opened: everything it read, a critique
-    # restated late included, was on the ledger by then.
-    at_offset: int
 
 
 _Pass = tuple[int, str, MeasurementRole]
@@ -250,7 +237,7 @@ _ASKED_PARTS = frozenset({"proposals", "submitted", "skipped", "reads"})
 class StandingRounds(NamedTuple):
     # Each round's last close, `landed` at its offset.
     rounds: dict[int, RoundClosedRecord]
-    proposals: dict[int, StandingProposal]
+    proposals: dict[int, RoundProposedRecord]
     # The operator's answer at the arm gate, beside the drafts it answered and never over them.
     submitted: dict[int, RoundProposedRecord]
     # An individual is an arm of every round that walked it: ``(round, key)`` is the join.
@@ -271,6 +258,8 @@ class StandingRounds(NamedTuple):
     reads: dict[int, list[tuple[ArmKey, int]]]
     # Each proposed arm's gene sources as its round's proposal filed them; no entry = none filed (unread).
     gene_sources: dict[tuple[int, ArmKey], list[GeneMatch]]
+    # The treatment each round closed under: its launch's, kept as its first close filed it.
+    treatments: dict[int, Treatment]
     # The first round the chain entered: its root's, or on an own read, the ledger's own first.
     entered: int | None = None
 
@@ -338,6 +327,11 @@ class StandingRounds(NamedTuple):
     def crowns(self) -> dict[int, ArmKey]:
         held = self.elections.items()
         return {n: key for n, election in held if (key := election.selected) is not None}
+
+    @property
+    def treatment(self) -> Treatment | None:
+        """The treatment the round that crowned the line's prompt closed under (`declared_selection`'s round)."""
+        return self.treatments.get(max(self.crowns, default=-1))
 
 
 def _walked_cell(scored: SampleScoredRecord) -> WalkedCell | None:
@@ -501,6 +495,8 @@ class CycleState:
         self._reread = 0
         # The round of the line's first human act: a fork keeps its parent's below its cut.
         self.intervened_at: int | None = None
+        # The treatment the chain's last launch ran: a close files it for its round, a fork's below its cut.
+        self._ran_under: Treatment | None = None
         self._start_own()
 
     def _start_own(self) -> None:
@@ -533,10 +529,6 @@ class CycleState:
         # Each round's cells this ledger's own closes bought (walked, no replay answering): a rewound
         # round buys again; a restatement buys nothing.
         self.bought: dict[int, int] = {}
-        # The waits for room other sends' holds fill, by id (a node's send or a cell's resend at its door, a
-        # scoring phase's stall for its next cell): each closes at the next answered part of its kind (oldest
-        # first), its round's close or its run's pause or stop.
-        self.waiting: dict[str, SendWaiting] = {}
 
     def forked(self) -> CycleState:
         """A fork's start, its parent's state at the cut: the chain's rounds, arms, holds, narration
@@ -565,6 +557,7 @@ class CycleState:
         self._ray.feed(self.at_offset, record, said)
         if isinstance(record, RunWiringRecord):
             self._seats.append((self.at_offset, record.seated_by))
+            self._ran_under = record.treatment
         if isinstance(record, PhaseRecord) and (formula := _init_formula(record)) is not None:
             self.formula = formula
         # A cycle's last moment is its newest record's, whichever fold takes it.
@@ -578,14 +571,6 @@ class CycleState:
             self._audit(cast("_Audited", record))
         if isinstance(record, _ROUND_STEPS):
             self._step(cast("_RoundStep", record))
-        match record:
-            case SendWaiting():
-                self.waiting[record.send_id] = record
-            case TokenUsageRecord(money=SentPart(kind=kind)):
-                if (sent := next((at for at, w in self.waiting.items() if w.kind == kind), None)) is not None:
-                    del self.waiting[sent]
-            case RoundClosedRecord() | RunPhaseRecord(state=Paused() | Ended()):
-                self.waiting.clear()
         # A declared bench carries the line's readings, graded off passes a fork's own ledger never holds.
         benched = (
             (record.bench.origin, record.bench.selected)
@@ -679,10 +664,10 @@ class CycleState:
                 self.narration.close(record, record.arms)
                 held.rounds[rnd] = record.landed(offset)
                 held.reads.pop(rnd, None)
-            case RoundProposedRecord() if record.submitted:
-                held.submitted[rnd] = record
+                if self._ran_under is not None:
+                    held.treatments.setdefault(rnd, self._ran_under)
             case RoundProposedRecord():
-                held.proposals[rnd] = StandingProposal(record, offset)
+                (held.submitted if record.submitted else held.proposals)[rnd] = record
             case ArmRecord():
                 held.file_walk(rnd, record.arm, record.state)
             case GeneSourcesRecord():
@@ -791,6 +776,7 @@ class CycleState:
             held.level_series,
             live,
             formula=None if self.formula is None else self.formula.formula,
+            graded_parts=None if self.filed_basis is None else self.filed_basis.evaluator.graded_parts,
             error=self.facts.error,
             nodes={node: list(calls) for node, calls in self._calls.get(live, {}).items()},
             bench=self._benched,
@@ -1018,12 +1004,12 @@ ARM_ACTS: Line[list[ArmAct], list[ArmAct]] = Line(
     CAMPAIGN,
     read=lambda acts: [record.act for record in acts.value()],
 )
-# Each origin bench pairing the campaign's lines filed, by the other campaign and the scorer it was read under: a later
+# Each origin bench pairing the campaign's lines filed, by the other campaign and the evaluator it was read under: a later
 # filing of one pair stands over an earlier.
 ORIGIN_PAIRINGS: Line[list[OriginBenchPairedRecord], dict[tuple[str, str], PairedReading]] = Line(
     EachOf(OriginBenchPairedRecord),
     dict,
-    lambda held, own, _: held | {(record.other, record.scorer_id): record.reading for record in own},
+    lambda held, own, _: held | {(record.other, record.part_id): record.reading for record in own},
     CAMPAIGN,
 )
 # Each cycle's OWN appends: a launch banks on the cycle holding the line as it ends.
@@ -1082,8 +1068,8 @@ def _bench_then(held: BenchPasses | None, own: list[PassGradedRecord], _: NamedS
             held = BenchPasses(
                 tolerance=view.tolerance or 0,
                 origin=taken,
-                reserve_usd=view.reserve_usd or 0.0,
-                reserve_tokens=view.reserve_tokens or 0,
+                reserve_usd=view.reserve_usd,
+                reserve_tokens=view.reserve_tokens,
                 selections={},
                 refused={},
             )
@@ -1147,13 +1133,15 @@ def _index_of(_held: CycleIndex | None, own: CycleState, span: NamedSpan) -> Cyc
         from_candidate=minted.from_candidate,
         fork=minted.fork,
         spawned_by=facts.spawned_by,
-        scorer_cell_formula=None if formula is None else formula.formula,
+        composite_formula=None if formula is None else formula.formula,
         intervened_at=own.intervened_at,
         superseded_by=facts.superseded_by,
         taken_forks=sorted(facts.taken_forks),
         rounds=[
             IndexRound(
-                round=n, fitness=None if (fold := close.fold) is None else fold.fitness, health=RoundHealth.of(close)
+                round=n,
+                fitness=None if (fold := close.fold) is None else fold.value("fitness"),
+                health=RoundHealth.of(close),
             )
             for n, close in standing.rounds.items()
         ],
@@ -1384,7 +1372,7 @@ SCREENED = (
     LastOf(PartitionRecord),
     LastOf(RunPhaseRecord),
     LastOf(RunWiringRecord),
-    LastOf(ScoringLockedRecord),
+    LastOf(EvaluatorBoundRecord),
     LastOf(ResolvedRunRecord),
     LedgerClock,
     EachOf(ArmActRecord),

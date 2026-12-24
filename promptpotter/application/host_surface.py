@@ -1,7 +1,8 @@
-"""The surface a host assistant drives: tools, resources and prompts, one registry for every host.
+"""The surface a host assistant drives: tools and prompts, one registry for every host.
 
 The tools ARE the catalogue — a `CommandKind` row a host may press (`Press.host`) and a `ReadKind`
-row a host may call (`ReadParams.host`) that answers once — so no transport adds or drops one. A `HostSession` serves one caller: every
+row a host may call (`ReadParams.host`) that answers once — so no transport adds or drops one, but the
+two a door offers a host that draws the page (`PAGE_TOOLS`). A `HostSession` serves one caller: every
 `HostRequest` enters at `HostSession.answer`, admitted there once; a tool call validates its
 arguments as the row's own model off the event loop, and runs a command through the one dispatcher
 or a read through its `ReadParams.answer`. A kind its row answers as a task
@@ -18,10 +19,10 @@ import json
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Coroutine, Mapping
 from dataclasses import dataclass
-from typing import Any, cast, get_origin
-from urllib.parse import quote, unquote
+from pathlib import Path
+from typing import Any, Literal, cast, get_args, get_origin
 
-from pydantic import JsonValue, TypeAdapter, ValidationError
+from pydantic import Field, JsonValue, TypeAdapter, ValidationError
 from pydantic_core import to_jsonable_python
 
 from promptpotter.application.caller import Caller
@@ -41,26 +42,31 @@ from promptpotter.application.commands.dispatcher import (
     kept_answer,
     launches,
 )
+from promptpotter.application.cycle_addressing import followed_cycle, resolve_cycle
+from promptpotter.application.cycle_reads import view_cycle
+from promptpotter.application.exhibit import read_stores
 from promptpotter.application.jobs.quota import refuse_request_rate
 from promptpotter.application.optimizer_manifest import checkin_template
-from promptpotter.application.read_params import PARAMS_FOR_READ, HierarchyParams, HierarchySubtreeParams, ReadParams
+from promptpotter.application.read_params import PARAMS_FOR_READ, CommandParams, ReadEnvelope, ReadParams, read_at
 from promptpotter.application.read_workers import off_loop
-from promptpotter.config.paths import BOX_LOG_FILE
+from promptpotter.config.paths import webapp_static_root
 from promptpotter.domain.command_effects import LaunchAnswer
 from promptpotter.domain.command_events import CommandAckRecord
 from promptpotter.domain.command_kinds import CommandKind, Door, ReadKind, filable
 from promptpotter.domain.command_payloads import (
+    CYCLE_ADDRESS_CHARS,
     PAYLOAD_MODELS,
     CancelPayload,
     CommandAcceptedBody,
     CommandPayload,
     SubmitArmsPayload,
 )
-from promptpotter.domain.hierarchy import HierarchyCampaign, HierarchyCycle
+from promptpotter.domain.cycle_paths import Subject, encode_cycle_path
 from promptpotter.domain.refusal import Refusal, RefusalError
+from promptpotter.domain.said import Said
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.infrastructure.store.io import rung_until
-from promptpotter.shared.errors import ConflictError, NotFoundError, OperatorInputError
+from promptpotter.infrastructure.store.io import Listening
+from promptpotter.shared.errors import ConflictError, ForbiddenError, NotFoundError, OperatorInputError
 from promptpotter.shared.named_rows import returned
 
 # A command tool's one argument beside its payload: what a retried call is recognised by.
@@ -235,12 +241,7 @@ class HostHold(FrozenModel):
             arms = json.loads(str(content.get("arms") or "[]"))
         except ValueError as exc:
             raise OperatorInputError(f"arms is no JSON list: {exc}") from exc
-        sent = {
-            "campaign_id": self.hold.hop.campaign_id,
-            "cycle_id": self.hold.hop.cycle_id,
-            "arms": arms,
-            "keep": [int(i) for i in content.get("keep") or []],
-        }
+        sent = {"address": self.hold.hop.address, "arms": arms, "keep": [int(i) for i in content.get("keep") or []]}
         return OperatorInputError.validating(SubmitArmsPayload, sent)
 
 
@@ -274,22 +275,6 @@ class HostAnswer:
 
     value: JsonValue = None
     task: HostTask | None = None
-
-
-# Resources: every cycle and campaign by its hierarchy address, read as its subtree.
-RESOURCE_PREFIX = "promptpotter://hierarchy/"
-RESOURCE_TEMPLATE = RESOURCE_PREFIX + "{address}"
-
-
-@dataclass(frozen=True, slots=True)
-class HostResource:
-    uri: str
-    name: str
-    description: str
-
-
-def resource_uri(address: str) -> str:
-    return RESOURCE_PREFIX + quote(address, safe=":~@")
 
 
 class HostRequest[A](ABC):
@@ -389,28 +374,89 @@ class ListTools(HostRequest[list[HostTool]]):
 
 
 @dataclass(frozen=True, slots=True)
-class ListResources(HostRequest[list[HostResource]]):
-    """The caller's campaigns and their cycles, as the hierarchy listing serves them."""
-
-    async def answered_by(self, session: HostSession) -> list[HostResource]:
-        return await session._host_resources()
-
-
-@dataclass(frozen=True, slots=True)
-class ReadResource(HostRequest[JsonValue]):
-    uri: str
-
-    async def answered_by(self, session: HostSession) -> JsonValue:
-        return await session._read_resource(self.uri)
-
-
-@dataclass(frozen=True, slots=True)
 class RenderPrompt(HostRequest[str]):
     name: str
     arguments: Mapping[str, str]
 
     async def answered_by(self, session: HostSession) -> str:
         return await session._render_prompt(self.name, self.arguments)
+
+
+# The webapp's views a host's page may draw, by `webapp/lib/address.ts::FAMILY_IDS`' names.
+type HostView = Literal["leader", "candidates", "spend", "heatmap", "samples", "optimizer"]
+HOST_VIEWS: tuple[HostView, ...] = get_args(HostView.__value__)
+
+
+class ShownRun(FrozenModel):
+    """What the page draws, and all it reads: a run pinned by its address, or why there is none."""
+
+    address: str | None = Field(description="The cycle's hierarchy address; null where there is no run to draw.")
+    said: Said | None = Field(description="Why there is none, or whose a followed run is where not the caller's own.")
+    views: tuple[HostView, ...]
+
+
+class ShowRun(FrozenModel, HostRequest[ShownRun]):
+    """Draws a run's live views in the chat. Each call draws a new box; earlier boxes stay and refresh
+    themselves while they are on screen, so call it again only for another run or other views, never to
+    update one. Draw no chart of your own."""
+
+    address: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=CYCLE_ADDRESS_CHARS,
+        description="The run's address, `campaign::cycle`, as `hierarchy` lists it; the run to follow where none is sent.",
+    )
+    views: tuple[HostView, ...] = Field(default=("leader", "candidates"), min_length=1, description="What to draw.")
+
+    async def answered_by(self, session: HostSession) -> ShownRun:
+        return await off_loop(self._shown, session.caller)
+
+    def _shown(self, caller: Caller) -> ShownRun:
+        if self.address is None:
+            followed = followed_cycle(caller.stores)
+            return ShownRun(address=followed.address, said=followed.said, views=self.views)
+        named = Subject.parse_address(self.address)
+        stores = read_stores(caller.stores, named.root_campaign_id)
+        nowhere = NotFoundError(f"No run stands at {self.address!r}: read `{ReadKind.HIERARCHY}` for its address.")
+        if not named.cycle_id:  # a bare id: which campaign's cycle it names is never guessed
+            raise nowhere
+        try:
+            path = view_cycle(stores, resolve_cycle(stores, named).path).path
+        except NotFoundError as exc:
+            raise nowhere from exc
+        return ShownRun(address=encode_cycle_path(path), said=None, views=self.views)
+
+
+class ReadAddress(FrozenModel, HostRequest[ReadEnvelope]):
+    """The drawn page's own read: the answer at an address, or a null body where the validator held still stands."""
+
+    address: str = Field(min_length=1, description="A read's route under the API, its query included.")
+    held: str | None = Field(default=None, description="The validator of the answer the page holds.")
+
+    async def answered_by(self, session: HostSession) -> ReadEnvelope:
+        try:
+            read = read_at(self.address)
+        except NotFoundError as exc:
+            raise ForbiddenError(_ONLY_READS) from exc
+        # A write's address, `/commands/<kind>`, reads as the command of that id.
+        writes = isinstance(read, CommandParams) and read.command_id in CommandKind
+        if writes or not read.host or read.frame is not None or read.framing == "file":
+            raise ForbiddenError(_ONLY_READS)
+        return await read.enveloped(session.caller, self.held)
+
+
+# What a press in the page meets, and a read no host is answered.
+_ONLY_READS = "This box only reads: ask for it in the chat, or open PromptPotter."
+
+# What a door offers beside the catalogue where its host draws `HOST_PAGE`: each described by its own model.
+PAGE_TOOLS: dict[str, type[ShowRun] | type[ReadAddress]] = {"show-run": ShowRun, "read": ReadAddress}
+HOST_PAGE = "ui://promptpotter/run"
+
+
+def host_page() -> Path | None:
+    """The page as built, one file loading nothing beside it; ``None`` where the install holds none."""
+    page = webapp_static_root() / "boxes" / "index.html"
+    return page if page.is_file() else None
 
 
 class HostSession:
@@ -467,22 +513,21 @@ class HostSession:
         return await off_loop(read_command, stores, jobs, command_id)
 
     async def _task_result(self, task_id: str, asked: frozenset[str]) -> tuple[str, HostAnswer] | HostHold:
-        """Woken by each write its reading folds (its command's end, its jobs' moves, their cycles'
-        ledgers), wherever its act or its jobs run; a run held at one round's gate holds afresh at the next."""
+        """Woken by each write its reading folds (`CommandParams.folds`), wherever its act or its jobs run; a run held
+        at one round's gate holds afresh at the next."""
         stores, jobs = self.caller.stores, self.caller.jobs
         read = await self._read(task_id)
         while read.status not in TERMINAL:
             for held in HostTask.of(read).holds:
                 if held.key not in asked:
                     return held
-            hops = [launch.hop for launch in read.launches or () if launch.hop is not None]
-            folded = (stores.commands.path, jobs.jobs_dir / BOX_LOG_FILE, *map(stores.campaigns.ledger, hops))
+            folded, _ = await off_loop(CommandParams(command_id=task_id).folds, self.caller)
 
             def moved(standing: CommandReading = read) -> CommandReading | None:
                 fresh = read_command(stores, jobs, task_id)
                 return None if fresh == standing else fresh
 
-            read = await rung_until(moved, *folded)
+            read = await Listening().until(moved, *folded.logs)
         tool = host_tool(read.kind)
         owned = await off_loop(owned_command, self.caller.stores, task_id)
         match owned.end:
@@ -513,23 +558,6 @@ class HostSession:
         cancel = CommandCall(CancelPayload(command_id=command_id), f"cancel:{command_id}", door=Door.HOST)
         await self._dispatcher().dispatch(cancel)
         return await self._read(command_id)
-
-    async def _host_resources(self) -> list[HostResource]:
-        listing = await HierarchyParams().answered(self.caller)
-        listed: list[HostResource] = []
-        for campaign in listing.entries:  # type: ignore[attr-defined]
-            if not isinstance(campaign, HierarchyCampaign):
-                continue
-            entries: list[HierarchyCampaign | HierarchyCycle] = [campaign, *campaign.children]
-            listed += [HostResource(resource_uri(e.address), e.label, f"The {e.entry_kind}'s subtree") for e in entries]
-        return listed
-
-    async def _read_resource(self, uri: str) -> JsonValue:
-        if not uri.startswith(RESOURCE_PREFIX):
-            raise NotFoundError(f"no resource {uri!r}")
-        address = unquote(uri.removeprefix(RESOURCE_PREFIX))
-        read = OperatorInputError.validating(HierarchySubtreeParams, {"address": address})
-        return _jsonable(await read.answered(self.caller))
 
     async def _render_prompt(self, name: str, arguments: Mapping[str, str]) -> str:
         prompt = HOST_PROMPTS.get(name)

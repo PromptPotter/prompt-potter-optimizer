@@ -15,18 +15,18 @@ from promptpotter.application.optimizer_manifest import (
     fired_on,
     select_optimizer,
 )
-from promptpotter.application.session import InnerSpawnContext
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import CampaignConfig
-from promptpotter.domain.l4.cells import CellOptimizer, InnerCell, InnerCells, PinnedCell, Seat
+from promptpotter.domain.l4.cells import DECLARED, CellOptimizer, InnerCell, InnerCells, PinnedCell, Seat
 from promptpotter.domain.layer_fold import LaidAs, Layer
 from promptpotter.domain.paired_reading import MeasuredPass
 from promptpotter.domain.pipeline_schema import ManifestNodeOverlay, NodeKind, PipelineNode
 from promptpotter.domain.run_handles import Spawner
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.backend import CELL
+from promptpotter.infrastructure.ledger import bound_ledger
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
-from promptpotter.infrastructure.llm.telemetry import billing_ledger, filed_kind
+from promptpotter.infrastructure.llm.telemetry import filed_kind
 from promptpotter.infrastructure.run_scope import rescope, run_scope
 from promptpotter.infrastructure.store.archive_queries import ArmOf, CampaignWalks
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
@@ -73,7 +73,7 @@ class InnerTasks(FrozenModel):
             raise ValueError("`axes:` must be a non-empty mapping of cell field → list of levels")
         # A route order belongs to ONE model, so it is declared on the cell and never crossed; a
         # held-out seat is a role in the panel, which a factorial has no level for.
-        griddable = set(Seat.model_fields) - {"kind", "id", "inner_route_order", "held_out"}
+        griddable = set(Seat.model_fields) - {"id", "inner_route_order", "held_out"}
         for key, levels in axes.items():
             if key not in griddable:
                 raise ValueError(f"`axes.{key}` is no griddable cell field: one of {', '.join(sorted(griddable))}")
@@ -83,7 +83,7 @@ class InnerTasks(FrozenModel):
                 raise ValueError(f"`axes.{key}` repeats a level: two spellings of one value are one cell")
         keys = list(axes)
         raw["tasks"] = [
-            {"kind": "seat", "id": "__".join(_level_slug(v) for v in combo), **dict(zip(keys, combo, strict=True))}
+            {"id": "__".join(_level_slug(v) for v in combo), **dict(zip(keys, combo, strict=True))}
             for combo in itertools.product(*(axes[k] for k in keys))
         ]
         return raw
@@ -104,10 +104,11 @@ class InnerTasks(FrozenModel):
 
     def resolve_cells(self, stores: Stores) -> tuple[InnerCells, dict[str, RunnableDefinition]]:
         """Each cell runs its own optimizer: the treatment is the cell's."""
-        if "scoring" not in self.inner_campaign:
-            # The inner scoring and ladder are the panel's alone (`_laid` clears each seat's).
+        if named := sorted({"evaluator", "graded_parts"} & self.inner_campaign.keys()):
             raise OperatorInputError(
-                "declare `scoring` in the panel's `inner_campaign`", code="pipeline_config_invalid"
+                f"the panel's `inner_campaign` names `{'`, `'.join(named)}`: a seat is graded by its own dataset's, "
+                "declared in that dataset's `campaign:` block",
+                code="pipeline_config_invalid",
             )
         by_dataset: dict[str, InnerCell] = {}
         definitions: dict[str, RunnableDefinition] = {}
@@ -133,16 +134,15 @@ class InnerTasks(FrozenModel):
                 raise OperatorInputError(
                     f"the panel's `inner_campaign` over {name!r} {refused}", code="pipeline_config_invalid"
                 )
-            by_dataset[name] = InnerCell(laid, cell_optimizer(selected, laid.scoring))
+            by_dataset[name] = InnerCell(laid, cell_optimizer(selected))
         datasets = {seat.id: self.dataset_for(seat) for seat in self.tasks}
-        estimator = BehaviourKeys.held().cell_estimator
+        estimator = BehaviourKeys.held().estimator
         return InnerCells(tuple(self.tasks), by_dataset, datasets, estimator), definitions
 
     def _laid(self, own: CampaignConfig, root: Root) -> CampaignConfig:
-        """*own* under the panel's one measurand and geometry, then its optimizer's `inner_nodes`
-        over its nodes, the seat's controllers cleared: one grade and one ladder across a panel."""
+        """*own*, its grader its dataset's, under the panel's one geometry, then its optimizer's `inner_nodes`
+        over its nodes, the seat's controllers cleared: one ladder across a panel."""
         laid = own.overlaid(
-            Layer("seat", {"scoring": None}),
             Layer("panel", self.inner_campaign),
             # Last: an instrument cannot ask a human anything, so its cycle selects under no gate.
             Layer("seat", {"optimization": {"arm_gate": "off"}}),
@@ -191,6 +191,12 @@ class ResolvedInnerPanel(FrozenModel):
 
     inner_panel: InnerTasks
     _resolved: tuple[InnerCells, dict[str, RunnableDefinition]] | None = PrivateAttr(None)
+    # By seat id, the rows its plan's search split holds: laid as the bank is built, before any arm is.
+    _search_rows: dict[str, int] = PrivateAttr(default_factory=dict)
+
+    @property
+    def search_rows(self) -> dict[str, int]:
+        return self._search_rows
 
     @classmethod
     def read(cls, stores: Stores, panel: Mapping[str, Any]) -> ResolvedInnerPanel:
@@ -252,7 +258,7 @@ def _unreadable_geometry(laid: CampaignConfig) -> str | None:
 def overrun_split(laid: CampaignConfig, selected: ManifestSelection, search: int) -> str | None:
     """A seat whose origin and rounds draw past its *search*-row split re-reads rows its line was selected
     on, which a draw reading unseen rows first promises it never does. Asked of the seat's plan, off the
-    cut it made (`spawn.py::panel_rows`): what the cells are reads no row."""
+    cut it made (`spawn.py::panel_rows`), and of each arm laid on it (`spawn.py::_refuse_arm`)."""
     rounds = laid.optimization.budget.rounds
     if not selected.sampler.reads_unseen or rounds is None:
         return None
@@ -265,26 +271,26 @@ def overrun_split(laid: CampaignConfig, selected: ManifestSelection, search: int
     )
 
 
-def cell_optimizer(inner: ManifestSelection, scoring: object) -> CellOptimizer:
+def cell_optimizer(inner: ManifestSelection) -> CellOptimizer:
     llm = inner.schema.llm_node_names
     return CellOptimizer(
         name=inner.name,
         declared=tuple(inner.schema.declared_nodes),
         pipelines={name: list(steps) for name, steps in inner.schema.pipelines.items()},
-        levers={node.name: _lever(inner, node, scoring) for node in inner.schema.declared_nodes},
-        outer_levers={name: inner.outer_levers(name) for name in llm},
+        levers={node.name: _lever(inner, node) for node in inner.schema.declared_nodes},
+        lever_schemas={node.name: inner.lever_schemas(node.name) for node in inner.schema.declared_nodes},
+        knobs=inner.node_knobs,
         fired_on=fired_on(inner),
         measurement=inner.plan.measurement,
         templates={name: base_optimizer_template(inner, name) for name in llm},
     )
 
 
-def _lever(inner: ManifestSelection, node: PipelineNode, scoring: object) -> dict[str, Any]:
-    """*node*'s row as resolved, less its prose, beside what makes two cells' measurands one (`InnerCells.owners`)."""
-    declared = inner.manifest.nodes[node.name].model_dump(mode="json", exclude={"config", *inner.ROW_PROSE})
-    lever = {**declared, "config": inner.call_settings(node.name)}
-    if node.name == inner.plan.measurement:
-        lever["scoring"] = scoring
+def _lever(inner: ManifestSelection, node: PipelineNode) -> dict[str, Any]:
+    """*node*'s row as resolved, less what no run reads of it, with each lever it declares at its value, beside a
+    controller's ladder, which two cells of one panel share (`InnerCells.owners`)."""
+    row = inner.manifest.nodes[node.name].model_dump(mode="json", exclude={"config", *inner.ROW_UNRUN})
+    lever = {**row, "config": inner.call_settings(node.name), DECLARED: inner.declared_levers(node.name)}
     if node.kind is NodeKind.CONTROLLER:
         lever["ladder"] = inner.knobs(node.name).model_dump(mode="json")
     return lever
@@ -323,18 +329,19 @@ def seat_layer(cell: Seat, solver: Sequence[PipelineNode]) -> Layer[str]:
 
 
 def enter_inner_cell(
-    ctx: InnerSpawnContext, campaigns: CampaignStore, campaign_id: str, host: MeasuredPass | None, task: str
+    campaigns: CampaignStore, campaign_id: str, host: MeasuredPass, task: str
 ) -> tuple[ArmOf, Spawner]:
-    """The archive stays the cell's CACHE, and MEMORY only for its campaign's walks; *host* is the
-    outer pass whose cell it is, which only the outer task knows, and *task* the panel cell it measures."""
+    """The archive stays the cell's CACHE, and MEMORY only for its campaign's walks, its ruler for that campaign's
+    lines; *host* is the outer pass whose cell it is, which only the outer task knows, and *task* the panel cell it
+    measures."""
     # INSIDE the cell's own task, or the cleared bucket leaks to the spawner.
     spawner = Spawner(
         require_spend_book("an inner cell"),
         filed_kind(CELL.kind),
         run_scope().round,
         host,
-        billing_ledger("an inner cell").path,
+        bound_ledger("an inner cell").path,
         task,
     )
     rescope(filed_as=None)
-    return ArmOf(CampaignWalks(campaigns, campaign_id), ctx.ruler), spawner
+    return ArmOf(CampaignWalks(campaigns, campaign_id), ruler_version=0), spawner

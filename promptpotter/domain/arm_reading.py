@@ -1,6 +1,6 @@
 import math
 from collections.abc import Mapping
-from typing import Literal, NamedTuple, get_args
+from typing import Literal, get_args
 
 from pydantic import Field, computed_field
 
@@ -17,17 +17,9 @@ from promptpotter.domain.arms import (
     walked_short,
 )
 from promptpotter.domain.bench import BenchReading, OwnLevel
-from promptpotter.domain.cell_fold import CellFold, ScoreSummary
+from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.origin_panel import LineRate
-from promptpotter.domain.paired_reading import (
-    ArmKey,
-    ArmName,
-    Estimate,
-    MeasurandUnit,
-    PairedReading,
-    level_text,
-    lift_versus,
-)
+from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, PairedReading, level_text, lift_versus
 from promptpotter.domain.said import Said
 from promptpotter.domain.spend import PrefixReading, TokenAccount
 from promptpotter.domain.spend_rollup import BilledSpend, SpendRollup
@@ -45,14 +37,14 @@ ScoreboardRankKey = tuple[bool, bool, float, float]
 
 
 def scoreboard_rank_key(
-    composite_fitness: float | None, fitness: float | None, *, is_leading: bool = False, is_partial: bool = False
+    composite: float | None, fitness: float | None, *, is_leading: bool = False, is_partial: bool = False
 ) -> ScoreboardRankKey:
     """A mask lens (``mask/divergence.py``) passes no `is_leading`: pinned to rank 1 it cannot disagree."""
     return (
         is_leading,
         # A walk cut short read the prefix its race chose, a biased slice, not a smaller sample.
         not is_partial,
-        order_floor(composite_fitness),
+        order_floor(composite),
         order_floor(fitness),
     )
 
@@ -64,44 +56,14 @@ class ScoreboardRow(FrozenModel):
     reading: ArmReading
 
 
-type DisplayMetric = Literal["fitness", "composite"]
+def fold_fitness_text(fold: ArmFold | None) -> str:
+    fitness = None if fold is None else fold.role("fitness")
+    return "—" if fitness is None else level_text(fitness.value, fitness.unit)
 
 
-def fold_fitness_text(fold: CellFold | None) -> str:
-    return "—" if fold is None else level_text(fold.fitness, fold.fitness_unit)
-
-
-def fitness_terms_text(terms: Mapping[str, float]) -> str:
-    """Each scoring-formula term's round mean, as the composite block prints one."""
-    return "  ".join(f"{name}={value:.3f}" for name, value in terms.items())
-
-
-class DisplayMetricInfo(NamedTuple):
-    label: str
-    glyph: str
-    title: str
-    unit: MeasurandUnit
-
-
-#: IN PICK ORDER — the tiebreak where the elected column is not among those shown.
-DISPLAY_METRIC_INFO: Worded[DisplayMetric, DisplayMetricInfo] = Worded(
-    {
-        "fitness": DisplayMetricInfo(
-            "fitness",
-            "ƒ",
-            "Mean per-cell fitness under the scoring formula, over the candidate's measured subset (subset-relative).",
-            "score",
-        ),
-        "composite": DisplayMetricInfo(
-            "composite",
-            "∑",
-            "Composite fitness under the active scoring formula (equals fitness when no formula is set).",
-            "score",
-        ),
-    }
-)
-if set(DISPLAY_METRIC_INFO) != set(get_args(DisplayMetric.__value__)):
-    raise RuntimeError("DISPLAY_METRIC_INFO is out of step with DisplayMetric (domain/arm_reading.py)")
+def criterion_reads_text(reads: Mapping[str, float]) -> str:
+    """Each level the composite's text reads, as the composite block prints one."""
+    return "  ".join(f"{name}={value:.3f}" for name, value in reads.items())
 
 
 Crown = Literal["elected", "uncontested"]
@@ -141,7 +103,7 @@ class ArmSamples(FrozenModel):
         )
 
     @classmethod
-    def of(cls, arm: ArmState, fold: ScoreSummary | None, caught: int) -> ArmSamples:
+    def of(cls, arm: ArmState, fold: ArmFold | None, caught: int) -> ArmSamples:
         """*caught* is the cells its lines drew as a catch-up (`StandingArm.caught`)."""
         expected = None if isinstance(arm, Proposed) else arm.expected_samples
         scored, cached = (None, None) if fold is None else (fold.walked, fold.cached)
@@ -225,7 +187,7 @@ class ArmReading(FrozenModel):
     walked_short: bool = Field(description="`end` names a stop of its walk; false on `invalid`, which never started.")
     refused_parameter: str | None = Field(description="The parameter the endpoint refused, where `end` is `refused`.")
     own: OwnLevel | None = Field(description="Its own level on its round's cells; null before a grade, or `invalid`.")
-    fitness_terms: dict[str, float] = Field(description="Round mean of each formula term, `fitness` aside.")
+    criterion_reads: dict[str, float] = Field(description="Each level the composite's text reads, `fitness` aside.")
     samples: ArmSamples
     tokens: TokenAccount | None = Field(description="The BACKEND bucket, replays excluded; null until a report folds.")
     prefix: PrefixReading | None = Field(
@@ -241,7 +203,7 @@ class ArmReading(FrozenModel):
     )
     spend: BilledSpend | None = Field(
         description="Its own calls' bill: every pass on it filed in its round, so far on the live round, a shared call "
-        "never split in. Null where its round's split is unknown (`RoundRemainder.unknown`) and off the dashboard; "
+        "never split in. Null off the dashboard; "
         "where no call names it, the empty bill if it took its whole walk, all of it replayed, with no verify or "
         "bench reading and every launch line answered replayed (`launches_unreplayed` 0), else null."
     )
@@ -269,7 +231,7 @@ class ArmReading(FrozenModel):
         name: ArmName,
         arm: ArmState,
         *,
-        fold: ScoreSummary | None,
+        fold: ArmFold | None,
         caught: int,
         election: ArmElection,
         vs_reference: PairedReading | None,
@@ -278,7 +240,8 @@ class ArmReading(FrozenModel):
         its lines drew as a catch-up; *vs_reference* the election's pairing of it, ``None`` until held."""
         walked = None if isinstance(arm, Proposed) else arm
         tokens = None if fold is None else fold.tokens
-        composite = None if fold is None else fold.composite_fitness
+        fitness = None if fold is None else fold.role("fitness")
+        composite = None if fold is None else fold.role("composite")
         return cls(
             arm=name,
             role=arm.role,
@@ -291,13 +254,15 @@ class ArmReading(FrozenModel):
             if isinstance(arm, Cut) and isinstance(arm.reason, Refused)
             else None,
             own=None
-            if fold is None or (fold.fitness is None and composite is None)
+            if fold is None or (fitness is None and composite is None)
             else OwnLevel(
-                fitness=fold.fitness_band,
-                composite=None if composite is None else Estimate.unbanded(composite, n=fold.total, unit="score"),
+                fitness=fitness,
+                composite=None
+                if composite is None
+                else Estimate.unbanded(composite.value, n=fold.total, unit=composite.unit),
                 n=fold.total,
             ),
-            fitness_terms={} if fold is None else fold.term_means,
+            criterion_reads={} if fold is None else fold.criterion_levels,
             samples=ArmSamples.of(arm, fold, caught),
             tokens=tokens,
             prefix=None if tokens is None else tokens.prefix(replayed=False),
@@ -339,7 +304,7 @@ def sent_nothing(
 def arm_bill(arm: ArmKey, spent: SpendRollup | None, *, sent_nothing: bool) -> BilledSpend | None:
     """What *arm* billed in its round, off its round's calls (*spent*, ``None`` where it filed none):
     where none names it, the empty bill if it sent nothing (`sent_nothing`), else unknown."""
-    filed = None if spent is None else spent.own_bill(arm)  # null where which arm paid is unknown
-    if filed is not None or (spent is not None and spent.arm_unknown):
+    filed = None if spent is None else spent.own_bill(arm)
+    if filed is not None:
         return filed
     return BilledSpend.empty() if sent_nothing else None

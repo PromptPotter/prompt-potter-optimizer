@@ -122,16 +122,13 @@ class Replied[T]:
 
 _BUILT_FROM = (
     "The reply items that wrote it, in the order they wrote it; `[]`: no reply wrote it (the origin, a"
-    " reference re-read, an operator's arm, a deterministic variation, a rejoined member); `None`: unknown,"
-    " filed before arms named their reply items."
+    " reference re-read, an operator's arm, a deterministic variation, a rejoined member)."
 )
 
 
-def joined_items(*held: list[ReplyItem] | None) -> list[ReplyItem] | None:
-    """Reply items held apart, in order, none twice; unknown where any is."""
-    if any(items is None for items in held):
-        return None
-    return list(dict.fromkeys(item for items in held for item in items or ()))
+def joined_items(*held: list[ReplyItem]) -> list[ReplyItem]:
+    """Reply items held apart, in order, none twice."""
+    return list(dict.fromkeys(item for items in held for item in items))
 
 
 class Proposal(FrozenModel):
@@ -143,7 +140,7 @@ class Proposal(FrozenModel):
     # The sparse fork transport; the individual's own params are the resolved whole.
     overlay: dict[str, dict[str, Any]] = Field(default_factory=dict)
     validation_failures: list[ValidationFailure] = Field(default_factory=list)
-    built_from: list[ReplyItem] | None = Field(description=_BUILT_FROM)
+    built_from: list[ReplyItem] = Field(description=_BUILT_FROM)
 
     @property
     def invalid(self) -> bool:
@@ -163,7 +160,7 @@ class _Arm(FrozenModel):
     individual: OptSearchPoint
     overlay: dict[str, dict[str, Any]] = Field(default_factory=dict)
     validation_failures: list[ValidationFailure] = Field(default_factory=list)
-    built_from: list[ReplyItem] | None = Field(description=_BUILT_FROM)
+    built_from: list[ReplyItem] = Field(description=_BUILT_FROM)
 
     @model_validator(mode="after")
     def _only_a_parent_is_unwalked(self) -> Self:
@@ -341,14 +338,20 @@ def arm_elimination(arm: ArmState) -> Elimination | None:
             return None
 
 
-def is_leader_eligible(arm: ArmState) -> bool:
-    """Measured or eliminated: the bench's own stops and a refusal leave no reading."""
+def leaves_reading(arm: ArmState) -> bool:
+    """Measured or eliminated: the bench's own stops and a refusal leave none."""
     return isinstance(arm, Measured) or (isinstance(arm, Cut) and arm.kind == "eliminated")
 
 
+def is_leader_eligible(arm: ArmState) -> bool:
+    """May lead a round or be stood on: no cut arm, whose few rows never rank beside a whole draw's."""
+    return isinstance(arm, Measured)
+
+
 def is_electable(arm: ArmState, rows: Sequence[GradedCell], parent: CellSheet) -> bool:
-    """NOT the whole election rule: the coverage floor is `potter/election.py::covered`."""
-    return is_leader_eligible(arm) and bool(rows) and not is_answer_collapsed(rows, parent)
+    """The one eligibility rule, the live election's and the mask's: a failure costs an arm its election only where it
+    cut it. NOT the whole election rule: an eliminated arm is read, and leads none (`is_leader_eligible`)."""
+    return leaves_reading(arm) and bool(rows) and not is_answer_collapsed(rows, parent)
 
 
 def arm_name(key: ArmKey, arm: ArmState, round_num: int) -> ArmName:

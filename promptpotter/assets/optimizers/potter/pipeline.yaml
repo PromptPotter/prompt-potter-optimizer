@@ -48,10 +48,11 @@ nodes:
   l1_generate:
     member: l1_generate
     makes: rewrites
-    # Menus the operator picks from; they open no search axis (`param_keys` stays empty, and
-    # L2's reach is its own member's `steers`). `model` falls back to `available_models`.
-    optimizer: &node_menus
-      param_allowed_values:
+    # `param_keys`: the levers an outer run may write here beside the prompt; L2's reach is its own
+    # member's `steers`. The rest are menus the operator picks from; `model`'s is `available_models`.
+    optimizer:
+      param_keys: [output_schema_field_names, transcript_rounds, transcript_chars]
+      param_allowed_values: &node_menus
         # Mirrors `capabilities.py::STANDARD_EFFORT_LADDER`.
         reasoning_effort: [none, default, low, medium, high]
         provider: [openrouter, groq, openai]
@@ -78,7 +79,7 @@ nodes:
       schema_field_rename: false
       transcripts: 3
       transcript_chars: 2200
-      earlier_runs: false
+      transcript_rounds: 0
       # Room for two whole transcripts behind the frame.
       discretionary_chars: 11000
     description: >-
@@ -100,33 +101,50 @@ nodes:
   l1_score:
     type: measurement
     description: >-
-      L1 Score: runs each candidate over the dataset, computes composite_fitness.
+      L1 Score: runs each candidate over the dataset, computes its evaluator's levels.
     config: {}
-  # A candidate keeps measuring while its share of P(best of the field) holds; ε is a family-wise
-  # share, so a field of six reads 1/6 apiece on a tie (`methods/candidate-elimination.md`).
+  # A candidate keeps measuring while its share of P(best of the field) holds, the field every arm
+  # standing and the adopted pick, never cut; ε is a family-wise share, so a field of six reads 1/6
+  # apiece on a tie (`methods/candidate-elimination.md`). The arms walk in step, so a cut compares
+  # them on the same rows, a block at a time (§ What a race in step is worth).
   pobb:
     member: pobb
+    optimizer:
+      param_keys: [epsilon, stops_on]
     config:
-      epsilon: 0.05
-      epsilon_floor: 0.05
+      epsilon: 0.02
+      epsilon_floor: 0.02
       stops_on: p_best
+      cuts_on: "p_best(objective, over=entrants)"
+      bound_on: "e_process(fitness, over=racing)"
       row_choice: informative
       refit: per_decision
-      shape: per_round
-      dispatch: rolling
+      shape: per_candidate
+      dispatch: batch
       read_order: launch
-  # The next parent: the arm `crown` ranks first of those it crowns (`election.py::crowned`), else
-  # the round's leader where the adopted did not beat it.
+  # The next parent: the arm ranked first on `elects_on` of those `crown` reads true for
+  # (`election.py::RoundWinner.decide`), else the round's leader where the adopted did not beat it.
   paired_election:
     member: paired_election
+    optimizer:
+      param_keys: [crown, next_parent]
+      # Whole texts, each compiled at load: how sure a crown must be, from any net gain up.
+      param_allowed_values:
+        crown:
+          - "lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness, over=adopted)"
+          - "sign_test(fitness, over=rivals)"
+          - "e_process(fitness, over=rivals)"
     config:
       admission: 0.85
-      crown: paired_point
+      elects_on: fitness
+      crown: "lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness, over=adopted)"
       next_parent: not_lost
       pool_parent: false
   l1_critique:
     member: l1_critique
-    optimizer: *node_menus
+    optimizer: &layout_lever
+      param_keys: [layout]
+      param_allowed_values: *node_menus
     config:
       temperature: 0.3
       schema_family: l1_critique
@@ -138,13 +156,13 @@ nodes:
       max_tokens: 16000
       transcripts: 3
       transcript_chars: 2200
-      earlier_runs: false
+      transcript_rounds: 0
       discretionary_chars: 7500
     description: >-
       L1 Critique: reads round results, writes the critique L1 Generate reads next round.
   l2_context:
     member: l2_context
-    optimizer: *node_menus
+    optimizer: *layout_lever
     config:
       temperature: 0.3
       prompt_family: l2_context
@@ -157,7 +175,7 @@ nodes:
       stall.
   l3_plan:
     member: l3_plan
-    optimizer: *node_menus
+    optimizer: *layout_lever
     config:
       temperature: 0.5
       prompt_family: l3_plan
@@ -209,13 +227,17 @@ resolved_prompts:
       lift climbs steeply with the number of distinct mechanisms tested. Where the critique names fewer
       clusters than you have variants, spend the spare variant on a SECOND mechanism for the largest cluster.
 
-      NEW, NOT RESTATED. A mechanism an ALREADY TRIED row tested is the same hypothesis in other words
-      or in another field, and it does not improve by being proposed again. The critique's priority_fix
+      NEW, NOT RESTATED. A mechanism an ALREADY TRIED row lost with on replies in form is the same
+      hypothesis in other words or in another field, and it does not improve by being proposed again. An
+      arm whose replies left the form tested nothing: its mechanism is open to an edit that keeps the
+      form. The critique's priority_fix
       is one hypothesis among yours, never all of them.
 
       AN EDIT HOLDS FOR THE WHOLE CLUSTER. The change must help every row the cluster spans: a procedure
       for one row's problem, a worked answer to one query, or one row's vocabulary pasted into the
       instruction is a per-row patch the other rows never meet — and the scorer measures them all.
+      Nor may it lose what the parent gets right: most edits fail by turning right rows wrong. Read what
+      the parent holds and what ALREADY TRIED arms lost, and write the edit so those rows still come out.
 
       SPREAD ACROSS MECHANISM AXES, NOT ACROSS FIELDS. Two edits to different fields that make the same
       cognitive change are ONE hypothesis. The axes:
@@ -228,7 +250,7 @@ resolved_prompts:
           round, and apply it where it has not been tried. Cite the panel that measured it.
 
       TEMPERAMENT — read escalation_panel.exploration_budget and mutation_memory. If mutation_memory
-      shows a recent addition scored BELOW its parent, cut it rather than piling on. At wide (a
+      shows a recent addition scored BELOW the arm it was read against, cut it rather than piling on. At wide (a
       measured stall, or a round whose candidates regressed below the parent), abandon the attractor for
       a categorically different stance. This prompt becomes next round's parent, so text that makes the
       solver EMIT more is paid on every sample from here on.
@@ -237,8 +259,8 @@ resolved_prompts:
       tagged PEAKED sits at its measured peak: leave it unless your citation names a real rebut.
     answer_format: |-
       Return JSON: {"variants": [...]}. Each variant, IN THIS ORDER:
-        - "evidence_grounding": {row, citation}: row is the `[#id]` whose entry you quote (null for a line naming no row); citation the shortest verbatim span of ONE of its lines, the id left out — never two lines joined, never your own words; a quote that entry does not hold is rejected mechanically.
-        - "mechanism": the failure mechanism this variant tests and the concrete change that tests it, in one or two sentences, decided before the edits.
+        - "evidence_grounding": {row, citation}: row is the `[#id]` whose entry you quote (null for a line naming no row); citation the shortest verbatim span of ONE of its lines, the id left out — never two lines joined, never your own words.
+        - "mechanism": the concrete change this variant makes, FIRST, then the failure mechanism it tests, in one or two sentences under 320 characters, decided before the edits.
         - "targets_rows": the rows this variant's edit must hold for, as `[#id]` ids — at least 2, all from ONE cluster of the CRITIQUE panel where it lists clusters, else rows of one panel that fail the same way. Two variants share a cluster only as two DIFFERENT mechanisms for it.
         - "edits": the changes, at least one, each {at, op, anchor, text} on one field of CURRENT PROMPTS:
           * "at": the field as `node.field`.
@@ -257,23 +279,26 @@ resolved_prompts:
 
       priority_fix: <axis> is EXACTLY one of: {{critique_axes}}.
       Do not reflexively route every failure to thinking_style: an execution slip (a skipped step, a mis-read
-      input, a formatting miss) is usually fixed better by instruction; reserve thinking_style
-      for when the reasoning STRATEGY itself is wrong. <concrete change> is a specific edit ("add a
+      input) is usually fixed better by instruction; reserve thinking_style for when the reasoning
+      STRATEGY itself is wrong. The reply form is GIVEN: a field marked held already states it to the
+      solver, so a change that restates or contradicts it loses by it. For replies out of form, change
+      what leads the solver away from the form, never the form. <concrete change> is a specific edit ("add a
       coordinate-verification step", not "improve reasoning") testing a mechanism no ALREADY TRIED row
-      tested — another axis or another kind of edit, never a tried one reworded or made "mandatory".
+      tested on replies in form — another axis or another kind of edit, never a tried one reworded or made "mandatory".
 
 
       failure_highlights: ONE ENTRY PER CLUSTER, largest first. A cluster is a MECHANISM that at least
-      two rows a panel marks `[#id]` share, and as many as DETECTABLE MOVE names: read every row of
-      FAILING SAMPLES and put each id in the ONE cluster whose mechanism it shows; a row sharing none is
+      two rows a panel marks `[#id]` share: read every row of FAILING SAMPLES and put each id in the ONE cluster whose mechanism it shows; a row sharing none is
       no cluster and is left out. Each id appears ONCE in the whole reply, so a cluster's list ends at
       its last row; an id no panel marks is struck, and a cluster left narrower is dropped
       mechanically while the other clusters stand. The next L1 targets a cluster by its
       rows and writes ONE edit that must hold for every row the cluster spans, so claim the mechanism
       in GENERAL terms and name the decisive step the rows' reasoning shares, as SAMPLE TRANSCRIPTS
       and each row's last step show it. Before claiming a bias (e.g. "over-hedges"), check it against
-      the shown ground-truth labels — a fix that trades one error class for another is not a fix. L2
-      and the next L1 see only these plus your priority_fix. An empty list when that many rows missed
+      the shown ground-truth labels — a fix that trades one error class for another is not a fix. Before
+      you write priority_fix, ask what the parent gets right today that the change could turn wrong, as
+      the panels and the cells ALREADY TRIED arms lost show it, and word the change so that it stays. L2
+      and the next L1 see only these plus your priority_fix. An empty list when two rows missed
       for one reason is a defect of THIS node, not a clean run.
 
 
@@ -284,8 +309,8 @@ resolved_prompts:
     answer_format: |-
       Return JSON with the fields in EXACTLY this order — failure_highlights FIRST so it is never dropped when the output runs long:
       {
-        "failure_highlights": [{"mechanism": "<a few words>", "claim": "<one sentence: why these rows land wrong>", "sample_ids": [<id>, <id>, ...]}, ...],
-        "priority_fix": "<axis>: <one sentence naming the change>",
+        "failure_highlights": [{"mechanism": "<a few words>", "claim": "<one sentence of at most 35 words: why these rows land wrong>", "sample_ids": [<id>, <id>, ...]}, ...],
+        "priority_fix": "<axis>: <one sentence of at most 35 words, opening on the change>",
         "suggested_axes": ["<axis>", ...]
       }
       failure_highlights: at most 3, each with >=2 sample_ids from the panels' `[#id]` marks; each id appears once in the whole reply. suggested_axes: at most 4.

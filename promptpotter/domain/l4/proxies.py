@@ -7,14 +7,14 @@ from typing import Any, Literal, Self, get_args
 from pydantic import BaseModel, Field, create_model, model_validator
 from pydantic.fields import FieldInfo
 
-from promptpotter.domain.cell_terms import CellTerm
+from promptpotter.domain.cell_bindings import CellBinding
 from promptpotter.domain.l4.inner_facts import InnerCellFacts, SeriesGap
 from promptpotter.domain.paired_reading import READING_STATE_INFO
 from promptpotter.domain.phases import StopOutcome, StopReason, stop_reason_outcome
 from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import AbilityReading, ThetaCaveat, withheld
 from promptpotter.domain.scoring import GradedCell, PipelineData
-from promptpotter.domain.spend import StepUsage, TokenAccount
+from promptpotter.domain.spend import StepUsage
 from promptpotter.domain.stop import CycleResult
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.errors import CellUnscoreableError
@@ -48,22 +48,31 @@ OUTER_PROXY_KEYS: tuple[str, ...] = tuple(OuterSampleProxies.model_fields)
 INNER_RESULT_KEY = "final_ranking"
 # The facts no term names (the θ series and its reason): columns a reader shows, never a ranked term.
 INNER_FACTS_KEY = "inner"
+# The per-row matrix the held-out area reads (`BenchCurve.rows`), banked whole on the cell's row.
+BENCH_ROWS_KEY = "bench_rows"
+# The content id of the campaign the cell ran (`inner/spawn.py::inner_campaign_id`): what it is and the edits laid
+# on it, never where it ran, which its reader finds by the cycle that bought the answer.
+INNER_CAMPAIGN_KEY = "inner_campaign"
 
 
-def _term(name: str, direction: str, description: str, **rest: object) -> CellTerm:
-    return CellTerm.model_validate({"name": name, "direction": direction, "description": description, **rest})
+def _term(name: str, description: str, kind: Literal["number", "text", "many"] = "number") -> CellBinding:
+    return CellBinding(name=name, source="connector", description=description, kind=kind)
 
 
-# The `promptpotter` connector's cell vocabulary (`Connector.cell_terms`).
-INNER_CELL_TERMS: tuple[CellTerm, ...] = (
-    _term("floored", "low", "1 where the optimizer prompt spoiled the inner campaign, else 0."),
-    _term("held_out_lift", "high", "The inner campaign's mean lift over its origin on its held-out rows."),
-    _term("held_out_origin", "high", "The inner origin's headline on the held-out rows."),
-    _term("held_out_final_lift", "high", "The held-out lift the inner campaign ended on."),
-    _term("final_lift", "high", "The paired fitness lift over its origin the inner campaign ended on."),
-    _term("peak_lift", "high", "The best paired fitness lift over its origin the inner campaign reached."),
-    _term("rounds", "low", "Rounds the inner campaign ran.", dial="anchored"),
-    _term("round_budget", "high", "Rounds the inner campaign was allowed."),
+# The `promptpotter` connector's cell bindings (`Connector.cell_bindings`): its ranked terms, then what it reports.
+INNER_CELL_BINDINGS: tuple[CellBinding, ...] = (
+    _term("floored", "1 where the optimizer prompt spoiled the inner campaign, else 0."),
+    _term("held_out_lift", "The inner campaign's mean lift over its origin on its held-out rows."),
+    _term("held_out_origin", "The inner origin's headline on the held-out rows."),
+    _term("held_out_final_lift", "The held-out lift the inner campaign ended on."),
+    _term("final_lift", "The paired fitness lift over its origin the inner campaign ended on."),
+    _term("peak_lift", "The best paired fitness lift over its origin the inner campaign reached."),
+    _term("rounds", "Rounds the inner campaign ran."),
+    _term("round_budget", "Rounds the inner campaign was allowed."),
+    _term(INNER_FACTS_KEY, "The inner campaign's facts no ranked term names: its θ series and its reason.", "many"),
+    _term(BENCH_ROWS_KEY, "The per-row matrix the held-out area reads, banked whole.", "many"),
+    _term(INNER_CAMPAIGN_KEY, "The content id of the campaign the cell ran.", "text"),
+    _term("held_out_lift_se", "The held-out lift's SE, a precision no formula reads."),
 )
 
 # Each reported key's `InnerCellFacts` field: the fact rides ONCE, under the key, never in `inner`.
@@ -75,16 +84,6 @@ _FACT_OF_KEY: dict[str, str] = {
     "rounds": "rounds_ran",
     "round_budget": "round_budget",
 }
-
-# The per-row matrix the held-out area reads (`BenchCurve.rows`), banked whole on the cell's row.
-BENCH_ROWS_KEY = "bench_rows"
-
-# The content id of the campaign the cell ran (`inner/spawn.py::inner_campaign_id`): what it is and the edits laid
-# on it, never where it ran, which its reader finds by the cycle that bought the answer.
-INNER_CAMPAIGN_KEY = "inner_campaign"
-
-# What the connector reports beside its terms (`Connector.reported_keys`).
-INNER_REPORTED_KEYS: tuple[str, ...] = (INNER_FACTS_KEY, BENCH_ROWS_KEY, INNER_CAMPAIGN_KEY, "held_out_lift_se")
 
 
 class _HoldsItsProxies(FrozenModel):
@@ -113,7 +112,7 @@ _REPORT: dict[str, Any] = {k: _reported(i) for k, i in OuterSampleProxies.model_
 # The report a recursion row is held to (`Connector.cell_report_model`), which the archive's reader proves a row
 # by alone (`read_inner_report`) and the landing key hashes: `inner` holds the facts no key carries.
 InnerCellReport: type[BaseModel] = create_model("InnerCellReport", __base__=_HoldsItsProxies, **_REPORT)
-assert set(_REPORT) == {*(t.name for t in INNER_CELL_TERMS), *INNER_REPORTED_KEYS}, "a reported key went unreported"
+assert set(_REPORT) == {row.name for row in INNER_CELL_BINDINGS}, "a reported key went unreported"
 
 
 def inner_cell_report(facts: InnerCellFacts, proxies: OuterSampleProxies) -> dict[str, object]:
@@ -229,25 +228,16 @@ def inner_cell_facts(result: CycleResult) -> InnerCellFacts:
 
 
 def inner_step_tokens(result: CycleResult) -> dict[str, StepUsage]:
-    """The inner run's bill, one step per node that sent: its counts as its bucket holds them; its cost where every
-    call reported one; none where any was priced at our rate or at no price, and each no-price call that counted no
-    token an attempt that left unreported."""
+    """What the inner run read, wrote and incurred, a step per node that called, a replay as the send it stands for; no
+    cost where a call held no price, and each no-price send that counted no token an attempt left unreported."""
     steps: dict[str, StepUsage] = {}
     for node, bucket in result.spend.by_node.items():
-        unpriced = bucket.unpriced_parts or 0
-        if not (bucket.sent or unpriced):
+        tokens, unpriced = bucket.incurred_tokens, bucket.unpriced_parts
+        if not (tokens.total or bucket.incurred_usd or bucket.incurred_floor):
             continue
-        tokens = TokenAccount(
-            input=bucket.input_tokens,
-            output=bucket.output_tokens,
-            reasoning=bucket.reasoning_tokens or None,
-            cache_read=bucket.cache_read_tokens or None,
-            cache_write=bucket.cache_write_tokens or None,
-        )
-        reported = not bucket.bill_floor and bucket.rate_priced_usd == 0
         steps[node] = StepUsage(
             tokens=tokens,
-            cost_usd=bucket.used_usd if reported else None,
+            cost_usd=None if bucket.incurred_floor else bucket.incurred_usd,
             unreported_attempts=unpriced if unpriced and not bucket.unpriced_tokens else 0,
         )
     return steps

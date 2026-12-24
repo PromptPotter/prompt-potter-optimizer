@@ -5,7 +5,8 @@ from typing import Any, Literal, Self
 
 from pydantic import ConfigDict, Field, model_validator
 
-from promptpotter.domain.arms import ArmRole, ArmState, Proposal
+from promptpotter.domain.arms import ArmRole, ArmState, Measuring, Proposal, Proposed
+from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.optimizer_state import OptimizerState
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pass_kinds import IndividualWalk
@@ -30,7 +31,7 @@ class RoundClosedRecord(Round, CycleRecord):
     """A round's close, and the run's clock: the last close per round stands and IS the round, its
     rows filed as archive addresses. The run's standing is the line fold's over the chain's closes
     (`cycle_state.py::StandingRounds.standing`). A round closed again is a restatement, which announces nothing: it is the round WHOLE, so a
-    repair's restatement makes its ledger the owner of every arm in it."""
+    fork's branch makes its ledger the owner of every arm in it."""
 
     record_type: Literal["round_closed"] = "round_closed"
     optimizer_state: OptimizerState
@@ -103,11 +104,11 @@ class WalkRead(FrozenModel):
 
 
 class RoundProposedRecord(CycleRecord):
-    """Banked by the bench once per round; replayed on a resume unless a digest the round ``consumed`` has moved."""
+    """Banked by the bench once per round; replayed on a resume until an entry displaces it (a ``--from``'s, a fork's
+    cut)."""
 
     record_type: Literal["round_proposed"] = "round_proposed"
     round: int
-    consumed: str
     proposals: list[Proposal]
     walked: OptimizerState
     reads: list[WalkRead]
@@ -127,7 +128,9 @@ class RoundProposedRecord(CycleRecord):
 
 
 class ArmRecord(CycleRecord):
-    """One arm's transition, LAST wins: proposed, walking, then cut or measured."""
+    """One arm's transition, LAST wins: proposed, walking, then cut or measured. *fold* is stated only by the
+    read that closes a selection (the origin's, which locks the criterion): its rows' fold under what it closed;
+    every other line files none, its fold being what its filed lines fold to."""
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -135,6 +138,13 @@ class ArmRecord(CycleRecord):
     round: int
     arm: ArmKey
     state: ArmState
+    fold: ArmFold | None
+
+    @model_validator(mode="after")
+    def _only_a_concluded_arm_states_a_fold(self) -> Self:
+        if self.fold is not None and isinstance(self.state, Proposed | Measuring):
+            raise ValueError("an arm states its fold only once concluded")
+        return self
 
 
 # A halt is its `StopReason`, and an outcome the loop decided is a field of the record of its step.
@@ -182,8 +192,8 @@ class RoundWarningRecord(CycleRecord):
 def stale_file_warning(file: str, offset: int, reason: str) -> RoundWarningRecord:
     return RoundWarningRecord(
         kind="derived_file_stale",
-        message=f"{file} could not take line {offset}; it is stale until its next write",
-        detail={"file": file, "offset": offset, "reason": reason},
+        message=f"{file} could not take line {offset}, so it is stale until its next write: {reason}",
+        detail={"file": file, "offset": offset},
     )
 
 

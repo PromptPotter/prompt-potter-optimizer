@@ -1,7 +1,7 @@
 # BBEH Competitor Comparison
 
 The uncontrolled reference arm: **PromptPotter vs CAPO vs DSPy optimizers** on BBEH (Big-Bench
-Extra Hard), each peer run its own way. The controlled arms are one `head-to-head` —
+Extra Hard), each peer run its own way. The controlled arms are the roots of one start —
 [`../../docs/specs/roadmap.md`](../../docs/specs/roadmap.md) § The bench.
 
 ## The protocol
@@ -26,8 +26,8 @@ hyperparameters are unmeasured starting points, tagged in `config.note`.
 - **The budget.** CAPO spends tokens, DSPy trials, PromptPotter rounds × variants. Match it in spent
   tokens, and report it as a dimension rather than a constant — the claim is fitness per dollar.
 - **The grader.** The notebooks' `exact_match` lives only in their `%%writefile shared_config.py`
-  cells and compares whole strings; PromptPotter grades with `matchers.py::_label_match` (last bold
-  span, then BBEH's `fuzzy_match`), which favours us on chain-of-thought. The cells are meant to
+  cells and compares whole strings; PromptPotter grades with `matchers.py::_bbeh_equates` (BBEH's
+  `fuzzy_match`) on the last bold span, or on a closed set the one label it commits, which favours us on chain-of-thought. The cells are meant to
   match `shared_config.py` byte for byte and nothing checks it.
 
 ## How to run

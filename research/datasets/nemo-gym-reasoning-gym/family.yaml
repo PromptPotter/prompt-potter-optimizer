@@ -69,4 +69,4 @@ pipeline:
         - pipeline_key: skill_opened
           output_field: skill_opened
 campaign:
-  scoring: max(0.0, min(1.0, env_reward))
+  evaluator: {fitness: "clamp(max(0.0, min(1.0, env_reward)))"}

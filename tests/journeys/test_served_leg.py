@@ -10,14 +10,15 @@ from journeys.served_leg import (
     a_bill_is_what_its_world_answered,
     a_campaign_runs_the_config_it_froze,
     a_cost_no_bill_can_be_is_kept_unread,
-    a_cursor_of_another_landing_is_answered_a_snapshot,
     a_cut_reply_is_asked_again,
+    a_draw_is_numbered_once_per_minted_root,
     a_drifted_fork_resume_is_refused,
     a_fork_leaves_its_parent_and_replays_its_cells,
     a_fork_origin_reads_or_rescores,
     a_fork_press_is_the_asks_moves,
+    a_lever_arm_runs_its_overlay,
     a_manual_bench_waits_for_its_ask,
-    a_refused_arm_reads_by_its_key,
+    a_refused_root_reads_by_its_label,
     a_renamed_row_runs_its_member,
     a_replay_of_a_dropped_cell_reads_unread,
     a_replay_of_a_dropped_send_reads_unread,
@@ -135,6 +136,7 @@ def test_an_arm_the_operator_wrote_is_measured_as_written(otherwise_than_filed: 
 
 def test_an_l4_outers_authored_arm_is_measured_in_its_inner_runs(otherwise_than_filed: dict[str, list[str]]) -> None:
     _held(otherwise_than_filed, authored_arm_measured_inner)
+    _held(otherwise_than_filed, a_lever_arm_runs_its_overlay)
 
 
 def test_a_head_to_head_counts_the_bench_rows_its_archive_files_a_verdict_of(
@@ -165,8 +167,12 @@ def test_a_fork_origin_reads_or_rescores_by_whether_its_start_edited_it(
     _held(otherwise_than_filed, a_fork_origin_reads_or_rescores)
 
 
-def test_a_refused_arm_is_read_by_its_key_at_every_reader(otherwise_than_filed: dict[str, list[str]]) -> None:
-    _held(otherwise_than_filed, a_refused_arm_reads_by_its_key)
+def test_a_refused_root_is_read_by_its_label_at_every_reader(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_refused_root_reads_by_its_label)
+
+
+def test_a_draw_is_numbered_once_per_minted_root(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_draw_is_numbered_once_per_minted_root)
 
 
 def test_a_cost_that_is_no_measurement_keeps_its_bound(otherwise_than_filed: dict[str, list[str]]) -> None:
@@ -241,10 +247,6 @@ def test_a_start_press_is_priced_on_the_keys_it_mints(otherwise_than_filed: dict
 
 def test_a_resume_is_the_lines_past_its_cursor(otherwise_than_filed: dict[str, list[str]]) -> None:
     _held(otherwise_than_filed, a_resume_is_the_lines_past_its_cursor)
-
-
-def test_a_cursor_of_another_landing_is_answered_a_snapshot(otherwise_than_filed: dict[str, list[str]]) -> None:
-    _held(otherwise_than_filed, a_cursor_of_another_landing_is_answered_a_snapshot)
 
 
 def test_no_request_quotes_a_bank_row_outside_the_dataset_fence(otherwise_than_filed: dict[str, list[str]]) -> None:

@@ -11,16 +11,12 @@ from promptpotter.domain.records.money import (
     TokenUsageRecord,
 )
 from promptpotter.domain.spend import Budget, TokenAccount, TokenUsageKind
-from promptpotter.infrastructure.ledger import CycleEventLog, append_record, bound_ledger
+from promptpotter.infrastructure.ledger import append_record, bound_ledger
 from promptpotter.infrastructure.llm.pricing import compute_usd, listed_price
-from promptpotter.infrastructure.run_scope import run_scope
+from promptpotter.infrastructure.run_scope import bound_account, run_scope
 from promptpotter.infrastructure.store.io import write_lock
 from promptpotter.infrastructure.store.layout import CampaignLayout
 from promptpotter.infrastructure.store.read_model import read_line
-
-
-def billing_ledger(what: str) -> CycleEventLog:
-    return bound_ledger(what)
 
 
 def filed_kind(kind: TokenUsageKind) -> TokenUsageKind:
@@ -45,8 +41,13 @@ def _at_our_rate(
     usage: TokenAccount, *, model: str | None, provider: str | None, served_by: str | None
 ) -> tuple[float, str] | None:
     """OUR price of a send no bill reports, and who priced it: its (provider, model) pair's rate,
-    else on OpenRouter the row of the host that served it on the route's listing."""
+    else on OpenRouter the row of the host that served it on the route's listing. Priced off the bound
+    account's home: every scope that prices (a book's close, a replay, a step's stamp) binds one."""
+    if model is None or provider is None:
+        return None
+    home = bound_account("a send priced at our rate").root.home
     usd = compute_usd(
+        home,
         model,
         usage.input,
         usage.output,
@@ -56,9 +57,9 @@ def _at_our_rate(
     )
     if usd is not None:
         return usd, f"{provider}/{model}"
-    if model is None or served_by is None or (provider or "").lower() != "openrouter":
+    if served_by is None or provider.lower() != "openrouter":
         return None
-    listed = listed_price(model, served_by, input_tokens=usage.input, output_tokens=usage.output)
+    listed = listed_price(home, model, served_by, input_tokens=usage.input, output_tokens=usage.output)
     return None if listed is None else (listed[0], f"{listed[1]} on OpenRouter's listing")
 
 
@@ -114,27 +115,6 @@ def replay_price(
     )
 
 
-def replay_bound(send: Budget | None, unread_sends: int | None) -> Budget | None:
-    """THE bound an unread replay meters at: each of its answer's unread sends and the one that answered at *send*,
-    one send's bound; ``None`` where either is unknown, which nothing multiplies."""
-    if send is None or unread_sends is None:
-        return None
-    sends = unread_sends + 1
-    return Budget(
-        usd=None if send.usd is None else sends * send.usd, tokens=None if send.tokens is None else sends * send.tokens
-    )
-
-
-def rate_priced_usd(
-    usage: TokenAccount, *, model: str | None, provider: str | None, served_by: str | None, cost_usd: float | None
-) -> float | None:
-    """What a backend's step stamps on its row: the price `call_price` reads the step at, where
-    our rate prices it."""
-    return call_price(
-        "backend", usage, model=model, provider=provider, served_by=served_by, cost_usd=cost_usd, recorded=None
-    ).rate_priced_usd
-
-
 def emit_replay_usage(
     *, node: str, usage: TokenAccount, duration_s: float, price: CallPrice, served_by: str | None, bound: Budget | None
 ) -> None:
@@ -173,7 +153,7 @@ def token_usage_record(
         root_filing=None if book is None else book.root_filing(),
         round=current_round(),
         role=None if measured is None else measured.role,
-        arm=None if measured is None else measured.individual_id,
+        arm=None if measured is None else measured.arm.key,
     )
 
 

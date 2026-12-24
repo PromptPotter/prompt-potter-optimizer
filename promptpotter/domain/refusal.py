@@ -2,14 +2,32 @@
 `main.py::ErrorEnvelope`, MCP's error data and `tools/call` error result, the terminal's `--json`),
 each door only rendering it, and what a store holds beside what it serves."""
 
-from typing import Any, Never
+from collections.abc import Mapping
+from typing import Any, Literal, Never
 
 from pydantic import Field
 
 from promptpotter.domain.account_words import refusal_words
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.shared.errors import FiledCode, PotterError, served_row
+from promptpotter.shared.errors import FILED_STATUS, FiledCode, PotterError, served_row
+
+#: What a reader does with a refusal: it passes (`transient`; `throttled`, the rate's 429, its act
+#: never ran), asks a sign-in, ends its subject, or is the server's no, whose sentence is the remedy.
+type FailureKind = Literal["transient", "throttled", "auth", "gone", "denied", "invalid", "refused"]
+_KIND_OF_STATUS: Mapping[int, FailureKind] = {
+    400: "invalid",
+    401: "auth",
+    403: "denied",
+    404: "gone",
+    422: "invalid",
+    429: "throttled",
+}
+#: Each filed code's kind, by the status group it is served in.
+FAILURE_KINDS: Mapping[str, FailureKind] = {
+    code: _KIND_OF_STATUS.get(status, "refused" if status < 500 else "transient")
+    for code, status in FILED_STATUS.items()
+}
 
 
 class Refusal(FrozenModel):

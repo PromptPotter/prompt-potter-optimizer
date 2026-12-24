@@ -2,7 +2,7 @@ from collections.abc import Collection, Mapping, Sequence
 from typing import Any, Literal, NamedTuple
 
 from promptpotter.application.datasets.authored import DatasetDefinition, load_dataset_campaign_config
-from promptpotter.application.scoring.formula.compiler import scoring_matcher
+from promptpotter.application.scoring.formula.compiler import fitness_rows
 from promptpotter.application.scoring.formula.matchers import reply_form
 from promptpotter.domain.layer_fold import Layer, fold_layers, untyped_rule
 from promptpotter.domain.opt_search_point import NodePrompt
@@ -15,23 +15,12 @@ from promptpotter.domain.pipeline_schema import (
     refuse_scorers_field,
 )
 from promptpotter.infrastructure.store.dataset_access import ORIGIN_FILE, declared_pipelines
-from promptpotter.shared.errors import InputAuthor, OperatorInputError
-
-
-def _authored_fields(dataset: DatasetDefinition, node: str, authored: object) -> dict[str, str]:
-    if not isinstance(authored, dict) or not all(
-        isinstance(k, str) and isinstance(v, str) for k, v in authored.items()
-    ):
-        raise OperatorInputError(
-            f"{_by(dataset)}: node {node!r} holds {authored!r}; a starting prompt is `{{field: text}}` under its node.",
-            code="pipeline_config_invalid",
-        )
-    return dict(authored)
+from promptpotter.shared.errors import InputAuthor
 
 
 def origin_prompts(dataset: DatasetDefinition, steps: Collection[str]) -> dict[str, NodePrompt]:
     origin = dataset.origin
-    return {node: NodePrompt(fields=_authored_fields(dataset, node, origin[node])) for node in steps if node in origin}
+    return {node: NodePrompt(fields=dict(origin[node])) for node in steps if node in origin}
 
 
 def declared_origin_prompts(dataset: DatasetDefinition, nodes: Sequence[PipelineNode]) -> dict[str, NodePrompt]:
@@ -48,7 +37,7 @@ def _by(dataset: DatasetDefinition) -> str:
 
 
 class HeldForm(NamedTuple):
-    """An origin holding `REPLY_FORM_FIELD` where its scorer declares *form* (`held_form`)."""
+    """An origin holding `REPLY_FORM_FIELD` where its evaluator declares *form* (`held_form`)."""
 
     form: ReplyForm
     # The node Start lays the form on, as the definition alone names it; `None` where only its backend's graph does.
@@ -57,11 +46,11 @@ class HeldForm(NamedTuple):
 
 def held_form(dataset: DatasetDefinition) -> HeldForm | None:
     """Read off the definition, no backend asked: ``None`` where no origin node holds the field, its
-    scorer declares no form (`Resolution.declared`), or Start takes no origin on the node it names (excluded)."""
+    evaluator declares no form (`Resolution.declared`), or Start takes no origin on the node it names (excluded)."""
     if not any(REPLY_FORM_FIELD in fields for fields in dataset.origin.values()):
         return None
     config = load_dataset_campaign_config(dataset)
-    if (form := reply_form(scoring_matcher(config), None)) is None:
+    if (form := reply_form(fitness_rows(config), None)) is None:
         return None
     scored = _scored_node(dataset.pipeline)
     return None if scored in config.exclude_nodes else HeldForm(form, scored)
@@ -82,7 +71,7 @@ def _scored_node(pipeline: Mapping[str, Any]) -> str | None:
 
 
 def proven_origin(dataset: DatasetDefinition) -> bool:
-    """Its origin beside its scorer's form, as Start takes it (`refuse_scorers_field`), read off the
+    """Its origin beside its evaluator's form, as Start takes it (`refuse_scorers_field`), read off the
     definition alone, where no campaign resolved it (`pipeline_resolve.py::refuse_origin_as_resolved`
     reads one that did); ``False`` where only its backend's graph names the node the form is laid on."""
     if (held := held_form(dataset)) is None:

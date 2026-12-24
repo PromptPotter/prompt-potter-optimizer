@@ -15,6 +15,7 @@ from promptpotter.application.bench.line import (
     bench_selection,
     declare_line_bench,
     line_round_budget,
+    line_rounds,
     line_spans,
     own_level,
     read_curve,
@@ -76,21 +77,21 @@ def close_cycle(
     store = session.store.campaigns
     # Drained on every exit, a raise while banking included: the artifacts name what landed.
     try:
-        scorer = session.scoring.scorer
+        evaluator = session.evaluator_setup.evaluator
         bench = declare_line_bench(session.store, session.at, launch=LaunchWord(ending=end.reason))
         picked = None if cycle is None else cycle.selection
         picked_sp = None if cycle is None else cycle.adopted_point
         spent = round_budget = 0
         curve: BenchCurve | None = None
         if cycle is not None:
-            spans = line_spans(session.store, scorer, session.hop)
-            spent = sum(len(span.own) for span in spans)
+            spans = line_spans(session.store, evaluator, session.hop)
+            spent = len(line_rounds(spans))
             round_budget = line_round_budget(spans, session.run_budget().rounds)
-            curve = read_curve(session.store, cycle.bench_passes, scorer, spans, budget=round_budget)
+            curve = read_curve(session.store, cycle.bench_passes, evaluator, spans, budget=round_budget)
         clock = held(run_scope().launch_clock, LaunchClock)
         final = CycleFinal(
-            result_fitness=None if picked is None or picked.fold is None else picked.fold.fitness,
-            fitness_unit=scorer.fitness_unit,
+            result_fitness=None if picked is None or picked.fold is None else picked.fold.value("fitness"),
+            result_unit=evaluator.role("fitness").unit,
             result_round=0 if picked is None else picked.round,
             origin=None if cycle is None else own_level(cycle.rounds[0].results),
             round_budget=round_budget,
@@ -103,7 +104,7 @@ def close_cycle(
                 optimizer_phases=selected.phases,
             ),
             prompt_hashes=selected.prompt_hashes(),
-            scorer_id=scorer.id,
+            evaluator_id=evaluator.id,
             cycle_id=session.cycle_id,
             resumed_from_round=store.read(session.hop, RESUMED_FROM_ROUND),
             curve=curve,
@@ -223,7 +224,7 @@ async def _run_line(
             except RUN_ENDS as exc:
                 end = run_end(exc)
             if cycle is not None:
-                # The scoring lock replaced the session its cycle carries: the close reads that one.
+                # A `rows=origin` binding replaced the session its cycle carries: the close reads that one.
                 session = cycle.session
 
             onto: CycleHop | None = None

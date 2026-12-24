@@ -38,10 +38,10 @@ from promptpotter.application.optimizer_contract import llm_nodes
 from promptpotter.application.optimizer_manifest import bench_choice, optimizer_names, running_prompt, select_optimizer
 from promptpotter.application.optimizers.rewrite import ReplyForm, Rewrite
 from promptpotter.application.pipeline_resolve import cycle_config
+from promptpotter.config.paths import home_from_env
 from promptpotter.config.settings import settings
 from promptpotter.connectors import termnorm
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.judges import Judge
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
 from promptpotter.domain.pipeline_overlay import normalize_model_id
 from promptpotter.domain.pipeline_params import NodeCall
@@ -57,6 +57,7 @@ from promptpotter.infrastructure.llm.spend_book import SpendBook, bound_book
 from promptpotter.infrastructure.llm.telemetry import current_round
 from promptpotter.infrastructure.llm.wallet import account_stores
 from promptpotter.infrastructure.run_scope import run_scope
+from promptpotter.infrastructure.store.io import Listening
 from promptpotter.infrastructure.store.root import Root
 
 if TYPE_CHECKING:
@@ -67,17 +68,25 @@ if TYPE_CHECKING:
     from promptpotter.infrastructure.store.stores import Stores
 
 # What the world answers, by version: an edit to an edge's answer that moves a straight run's or the nested
-# L4 leg's decisions or requests bumps it, so a trace names its world. Its one reader in the engine is
-# `optimizer_contract.py::BehaviourKeys.cell_estimator` (the estimator hashed with it), so a bump voids every
-# banked L4 cell; the held fingerprints hash no world, and a bump only drops them for recomputing
-# (`offline_run.py::behaviour_keys`).
-WORLD = "5"
+# L4 leg's decisions or requests bumps it, so a trace names its world. No key reads it: a bump only drops
+# the held fingerprints for recomputing (`offline_run.py::behaviour_keys`).
+WORLD = "6"
 NOT_A_KEY = "offline-run-not-a-key"
 PROVIDER_KEYS = ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY")
 LABELS = ("TRUE", "FALSE", "Uncertain")
-# Past the origin's panel, inside the first round's walk.
+# Past the origin's panel, inside the first round's walk; no cell lands from it until the run reads the pause
+# its SIGINT asked (`FakeBackend.matches`).
 INTERRUPT_AT_CELL = 25
+# One row in this many, by its query's draw, answers each form a judge reads apart (`FakeBackend.read_apart`).
+READ_APART_EVERY = 12
 MARKER = re.compile(r"Variant ([\w.]+):")
+# A text this world wrote, whole (`_variant`), wherever a prompt shows it.
+WRITTEN = re.compile(r"Variant [\w.]+: [^.]*\.")
+# The round a structured call's prompt names (potter's `budget_state` panel), at a line's head: a row's text is
+# fenced or indented, so an L4 outer quoting an inner run's prompt names no second one.
+ROUND_NAMED = re.compile(r"^ROUND (\d+)\b", re.MULTILINE)
+# The layers whose reply the world scripts by round (`ByCallIdentity._shape`), each prompt naming its own.
+SCRIPTED = ("l1_generate", "l1_critique", "l2_context", "l3_plan")
 
 
 def draw(*parts: object) -> int:
@@ -287,7 +296,7 @@ def _priced(
     if provider == "openrouter":
         listing = hosts.get(model) or openrouter_endpoints(model)
         return _openrouter_bill(body, listing) if reports else None
-    return compute_usd(model, USAGE["prompt_tokens"], USAGE["completion_tokens"], provider=provider)
+    return compute_usd(home_from_env(), model, USAGE["prompt_tokens"], USAGE["completion_tokens"], provider=provider)
 
 
 def _openrouter_bill(body: dict[str, Any], listing: dict[str, Any]) -> float | None:
@@ -339,6 +348,14 @@ LLM_ONLY_NODE: dict[str, Any] = {
         "observation_mappings": [{"pipeline_key": "final_ranking", "output_field": "final_ranking", "is_llm": True}],
     },
     "spend_bound": {"kind": "llm", "attempts": 3, "input_bytes": 31000, "max_tokens": 8192},
+}
+# The web search a world whose cells bill one declares (`FakeBackend.searches`), first on the chain: a promptless
+# tool no draw reads, so `llm_only` stays the last node a cell runs, the one scoring reads.
+WEB_SEARCH_NODE: dict[str, Any] = {
+    "type": "tool",
+    "runtime": "backend",
+    "description": "Web search (offline TermNorm).",
+    "spend_bound": {"kind": "web", "queries": 1, "usd_per_query": 0.01},
 }
 
 
@@ -511,8 +528,9 @@ def _asker() -> str:
 
 
 class ByCallIdentity:
-    """The offline run's `FakeLLM` policy: an answer follows the CALL's identity, never the
-    prompt's wording nor the arrival order. Each request is kept in *capture* (none: kept
+    """The offline run's `FakeLLM` policy: an answer follows what the REQUEST asks (its node, and the round
+    its prompt names or the seed it sends), never who asked, how often, in what order or in what words, so
+    two askers of one request read one reply, as off a bank. Each request is kept in *capture* (none: kept
     nowhere). *rebasing*, every L2 fire steers L1 and proposes a fork. *crossing*, every variant
     rewrites a second field, so any two arms differ on two loci a crossover swaps."""
 
@@ -524,20 +542,21 @@ class ByCallIdentity:
         self.rebasing = rebasing
         self.crossing = crossing
         self.prefixes = {node: asked.template.split("{{")[0] for node, asked in templates.items()}
-        # A judge's grader laid as a row (`grading`), and the verdict it answers.
-        self.graders: dict[str, str] = {}
+        # Each grader laid as a row (`grading`), its rubric read with a group a slot.
+        self.graders: dict[str, re.Pattern[str]] = {}
+        # What a grader answers, drawn by its call: a rubric's letter (`graders.yaml`), "A" being
+        # CORRECT, or a reply naming two letters, which first-match and last-match read apart.
+        self.grader_replies: tuple[str, ...] = ("A",)
         # A structured call's node, by the reply model its member declares: its wire names that model alone,
         # and an L4 cell's inner campaign sends under a manifest this run's templates do not hold.
         self.layers = {m.response_model.__name__: n for n, m in llm_nodes().items() if m.response_model}
         self.calls: dict[str, int] = {}
-        self.turns: dict[tuple[str, str, int | None], int] = {}
         # Scripted invalid answers by call (`node_call`), one per send before the call heals.
         self.heals: dict[str, tuple[Heal, ...]] = {}
         # Scripted invalid answers by call on its every send: a structured call fails each rung.
         self.unhealed: dict[str, tuple[Heal, ...]] = {}
+        # Each call's sends by asker: which scripted invalid answer a send takes, and its capture's name.
         self.sends: Counter[str] = Counter()
-        # A structured node's call a heal left open, by asker: its next send retries it.
-        self.healing: dict[tuple[str, str], tuple[str, int]] = {}
         # The captured requests an L4 cell's inner campaign sent, by file name.
         self.inner: set[str] = set()
 
@@ -547,13 +566,12 @@ class ByCallIdentity:
             raise KeyError(f"offline run: no llm node's template opens {prompt[:80]!r}")
         return max(opened, key=lambda node: len(self.prefixes[node]))
 
-    def grading(self, judge: Judge) -> None:
-        """*judge*'s grader laid as a row: its call told by its rubric's head, as a node's by its template's
-        (`simpleqa.py::_rater`'s `rubric.format`), and named by what it grades (question, gold and answer: a
-        row an arm and its sibling both answer is graded twice), since a judge sends no seed and its turn
-        counts arrivals. Answered the rubric's letter for CORRECT (`simpleqa.py::_LETTER_TO_LABEL`)."""
-        self.prefixes[judge.name] = judge.rubric.split("{question}")[0]
-        self.graders[judge.name] = "A"
+    def grading(self, grader: str, rubric: str) -> None:
+        """*grader* laid as a row: its call told by its *rubric*'s head, as a node's by its template's, and named by
+        what fills its *rubric*'s slots (question, gold and answer), never the rubric's words, since a grader sends no
+        seed. Answered a reply of `grader_replies`, drawn by its call."""
+        self.prefixes[grader] = rubric.split("{question}")[0]
+        self.graders[grader] = re.compile(re.sub(r"\\{\w+\\}", "(.*?)", re.escape(rubric)), re.DOTALL)
 
     def __call__(self, body: dict[str, Any]) -> Said:
         # A retry re-sends the call's own turns, then the failed answer and the ask to mend it.
@@ -562,27 +580,21 @@ class ByCallIdentity:
         schema = body.get("response_format", {}).get("json_schema")
         node = schema["name"] if schema else self._text_node(prompt)
         self.calls[node] = self.calls.get(node, 0) + 1
-        asker = _asker()
-        if (asker, node) in self.healing:
-            call, turn = self.healing.pop((asker, node))
-        elif node in self.graders:
-            graded = hashlib.sha256(prompt[len(self.prefixes[node]) :].encode()).hexdigest()[:12]
-            call, turn = ".".join(p for p in (asker, graded) if p), 0
-        else:
-            # Concurrent text sends of one node land in any order; their seeds tell them apart. A
-            # structured node sends one at a time per asker, so its turn is the asker's count of it.
-            seed: int | None = None if schema else body.get("seed")
-            turn = self.turns.get((asker, node, seed), 0)
-            self.turns[asker, node, seed] = turn + 1
-            call = ".".join(str(p) for p in (asker, seed, turn) if p not in ("", None))
+        layer = self.layers.get(node)
+        call = self._asked(node, layer, body, prompt)
         if schema:
             filler = SchemaFiller(schema["schema"], node=node, call=call)
             obj = filler.fill(schema["schema"], ())
-            layer = self.layers.get(node)
-            content = json.dumps(self._shape(layer, call, turn, obj, filler, schema["schema"], prompt))
+            content = json.dumps(self._shape(layer, call, obj, filler, schema["schema"], prompt))
         else:
-            content = self.graders.get(node) or self._text(node, call, prompt)
-        key = f"{node}_{call}"
+            content = (
+                self.grader_replies[draw("grade", node, call) % len(self.grader_replies)]
+                if node in self.graders
+                else self._text(node, call, prompt)
+            )
+        # Who asked names the capture and the scripted fault, never the answer.
+        asker = _asker()
+        key = f"{node}_{asker and f'{asker}.'}{call}"
         attempt = self.sends[key]
         self.sends[key] += 1
         script = self.heals.get(key) or self.unhealed.get(key, ())
@@ -592,10 +604,6 @@ class ByCallIdentity:
             said = invalid(script[attempt], content, model=body["model"])
             # Its bytes hash into the key, so a price (the rate table's, not the run's) stays off it.
             shown = said.json() if isinstance(said, httpx.Response) else {k: v for k, v in said.items() if k != "usage"}
-            # An unhealed call's last send leaves the client no rung to retry it on.
-            retried = key in self.heals or attempt + 1 < len(script)
-            if schema and script[attempt] is not Heal.REFUSED and retried:
-                self.healing[asker, node] = (call, turn)
         sent = f"{key}{f'~{attempt}' if attempt else ''}.json"
         if asker:
             self.inner.add(sent)
@@ -609,15 +617,30 @@ class ByCallIdentity:
         )
         return said
 
+    def _asked(self, node: str, layer: str | None, body: dict[str, Any], prompt: str) -> str:
+        """The call as its request names it: a grader's by what it grades, a scripted layer's by its round, from
+        0, any other's by its seed, which its round and slot draw (a call outside a round sends none)."""
+        if node in self.graders:
+            filled = self.graders[node].fullmatch(prompt)
+            assert filled is not None, f"offline run: {node}'s prompt is not its rubric filled"
+            return f"{draw('graded', *filled.groups()):016x}"[:12]
+        if layer not in SCRIPTED:
+            return str(body.get("seed", 0))
+        named = ROUND_NAMED.findall(prompt)
+        if len(named) != 1:
+            raise KeyError(f"offline run: {node}'s prompt names the rounds {named}")
+        return str(int(named[0]) - 1)
+
     def off_script(self) -> list[str]:
         """Each scripted call not sent once per invalid answer, plus the send that healed it where
-        it heals; a refusal heals on its own send."""
+        it heals (a refusal heals on its own send), and each grader laid that the world never asked."""
         healed = [
             key
             for key, script in self.heals.items()
             if self.sends[key] != len(script) + (script[-1] is not Heal.REFUSED)
         ]
-        return healed + [k for k, script in self.unhealed.items() if self.sends[k] != len(script)]
+        unhealed = [k for k, script in self.unhealed.items() if self.sends[k] != len(script)]
+        return healed + unhealed + sorted(self.graders.keys() - self.calls.keys())
 
     def _text(self, node: str, call: str, prompt: str) -> str:
         rng = random.Random(f"{node}:{call}")
@@ -637,7 +660,6 @@ class ByCallIdentity:
         self,
         layer: str | None,
         call: str,
-        turn: int,
         obj: dict[str, Any],
         filler: SchemaFiller,
         schema: dict[str, Any],
@@ -648,14 +670,14 @@ class ByCallIdentity:
             props = filler.resolve(schema)["properties"]
             item = filler.resolve(props["variants"])
             obj["variants"] = [
-                self._variant_edit(turn, i, filler, filler.resolve(item["items"]), prompt)
+                self._variant_edit(int(call), i, filler, filler.resolve(item["items"]), prompt)
                 for i in range(item.get("minItems") or item["maxItems"])
             ]
             _recombine(obj, props, filler, call)
         elif layer == "l1_critique":
             # Read off the prompt as a model would: the rows a cluster may span are the `[#id]` marks.
-            # Pairs of them, then one row alone: the parse drops the lone row, and every pair where
-            # the detectable move is wider (`critique_response_model`), keeping the rest.
+            # Pairs of them, then one row alone: the parse drops the lone row
+            # (`critique_response_model`), keeping the rest.
             ids = _marks(prompt)
             clusters = [*(ids[k : k + 2] for k in range(0, min(len(ids), 4) - 1, 2)), ids[4:5]]
             obj["failure_highlights"] = [
@@ -695,14 +717,14 @@ class ByCallIdentity:
     def _variant_edit(
         self, generation: int, i: int, filler: SchemaFiller, item: dict[str, Any], prompt: str
     ) -> dict[str, Any]:
-        """*generation* is the call's turn whatever its seed: the `SKILL` trajectory is keyed on it."""
+        """*generation* is the round the call names, from 0: the `SKILL` trajectory is keyed on it."""
         v: dict[str, Any] = filler.fill(item, ("variants", str(i)))
         # A citation quotes one panel's whole words, at an offset that is the call's, not the text's.
         cites = FRAMING if FRAMING in prompt else TALLY
         assert cites in prompt, f"offline run: no {cites!r} panel to cite"
         start = prompt.index(cites) + len(cites) + draw("cite", generation, i) % 20
         cited = prompt[start : start + 40].split()[1:-1]
-        # A model re-types a word now and then: the second turn's last variant does, so its arm is refused.
+        # A model re-types a word now and then: round 2's last variant does, so its grounding scores `in_no_panel`.
         if generation == 1 and i == 2 and cited:
             cited[-1] = "retyped"
         v["evidence_grounding"] = {"citation": " ".join(cited)}
@@ -713,16 +735,17 @@ class ByCallIdentity:
             rng = random.Random(f"l1:{generation}:{i}:{node}{tag and f':{tag}'}")
             return _variant(f"g{generation}v{i}{node}{tag}", rng)
 
+        def anchor(locus: str) -> str:
+            shown = shown_text(prompt, locus)
+            # A model also quotes too little: round 3's second variant anchors on a letter its field holds more than
+            # once, so its arm is refused before its walk (`edit_anchor_not_one_span`).
+            return max("aeiou", key=shown.count) if (generation, i) == (2, 1) else shown
+
         edits = filler.said(item["properties"]["edits"])
         at = filler.resolve(edits["items"])["properties"]["at"]["enum"]
         nodes = [locus.split(".")[0] for locus in at if locus.endswith(".instruction")]
         v["edits"] = [
-            {
-                "at": f"{node}.{field}",
-                "op": "replace",
-                "anchor": shown_text(prompt, f"{node}.{field}"),
-                "text": text(node, tag),
-            }
+            {"at": f"{node}.{field}", "op": "replace", "anchor": anchor(f"{node}.{field}"), "text": text(node, tag)}
             for node in nodes
             for field, tag in (("instruction", ""), *((f, f) for f in second))
             if f"{node}.{field}" in at
@@ -842,18 +865,21 @@ class FakeBackend:
         self.origin_errors = 0
         # Awaited before each cell is answered, inside the run's own task: an operator acting mid-walk.
         self.before_answer: Callable[[], Awaitable[None]] | None = None
-        # Where an act lets one cell land (`_acted`); the rest of the act that did, which every other cell
-        # waits on, so that cell lands alone; and the cells that landed inside each act, in order.
+        # Where an act lets one cell land (`_acted`); the rest of the act that did, or an interrupt's wait for
+        # its pause (`_until_paused`), which every other cell waits on; and the cells that landed inside each
+        # act, in order.
         self.between: Between | None = None
         self.acting: asyncio.Future[None] | None = None
         # Every cell out, in the order sent: a walk takes its rows in that order, so the first one out is
-        # the one cell whose answer lands on its own.
-        self.out: list[object] = []
+        # the one cell whose answer lands on its own. Each holds the loop turns left of its lag.
+        self.out: list[list[int]] = []
+        # Whether the cell *before_answer* is awaited before is that first one: the next row its walk reads.
+        self.at_head = False
         # How far apart, in loop turns, cells out at once land: each its own draw of 0 to 3 times this.
         self.lag = 1
         # Each cell reports, by its draw of six, a cost that is no measurement on one of five doors (the sixth as
         # any cell): a step's negative cost, its negative rate price alone, a zero-token step's negative cost, a
-        # web search's negative cost or its NaN.
+        # web search's negative cost or its NaN (those two where it `searches`).
         self.unmeasured_cost = False
         # Whether a cell reporting a cost that is no measurement names a host OpenRouter's listing does not: no
         # rate prices its bill, while its hold, priced at the dearest listed host, stays in dollars.
@@ -863,12 +889,19 @@ class FakeBackend:
         # A cell asked this many times already is refused as a client error (None: none is).
         self.refuse_from_ask: int | None = None
         self.asks: Counter[tuple[str, str]] = Counter()
-        # A web search's cost each cell bills beside its step, a second part of its send (0.0: none).
+        # Whether the graph declares `WEB_SEARCH_NODE` and each cell states the search's cost beside its step.
+        self.searches = False
+        # A web search's cost each cell bills beside its step, a second part of its send (0.0: a search that cost
+        # nothing).
         self.web_usd = 0.0
         # A test's own answers: whether the cell of (prompt, query) is right, in place of the skill.
         self.answers: Callable[[str, str], bool] | None = None
         # The graph `/pipeline` serves, one pipeline walking every node in order.
         self.nodes: dict[str, dict[str, Any]] = {"llm_only": LLM_ONLY_NODE}
+        # Whether a row read apart (`read_apart`) answers padded, blank or empty, and with turns, a long trace or
+        # none.
+        self.varied_answers = False
+        self.varied_traces = False
 
     def _said(self, label: str, node: str, sent: dict[str, Any]) -> str:
         """A label as TermNorm hands it back: a call asked in one JSON slot gets the slot's value bare,
@@ -880,11 +913,12 @@ class FakeBackend:
 
     def declared(self, *_: Any) -> dict[str, Any]:
         """The graph `/pipeline` serves: an in-process connector's `pipeline_declaration`."""
+        nodes = ({"web_search": WEB_SEARCH_NODE} if self.searches else {}) | self.nodes
         return {
             "name": "TermNorm",
             "version": "offline",
-            "nodes": self.nodes,
-            "pipelines": {next(iter(self.nodes)): list(self.nodes)},
+            "nodes": nodes,
+            "pipelines": {next(iter(self.nodes)): list(nodes)},
         }
 
     def respond(self, request: httpx.Request, body: bytes) -> httpx.Response | Awaitable[httpx.Response] | None:
@@ -918,24 +952,26 @@ class FakeBackend:
                 answer = self.matches(payload)
                 hook = self.before_answer
                 # A cell's own lag, in loop turns keyed on what it asks: calls out at once return
-                # in another order than sent, the same order in every process.
-                lag = draw("lag", prompt, payload["query"]) % 4 * self.lag
-                if not lag and hook is None:
+                # in another order than sent, the same order in every process; while an act holds, it waits.
+                lag = draw("lag", self.decided(prompt), payload["query"]) % 4 * self.lag
+                if not lag and hook is None and self.acting is None:
                     return _json(200, answer, request)
 
                 async def answered() -> httpx.Response:
-                    self.out.append(cell := object())
+                    self.out.append(cell := [lag])
                     try:
-                        for _ in range(lag):
+                        while cell[0]:
                             await asyncio.sleep(0)
+                            cell[0] -= 1
                         if self.acting is not None:
                             await asyncio.shield(self.acting)
-                        between = self.between if self.out[0] is cell else None
+                        self.at_head = self.out[0] is cell
+                        between = self.between if self.at_head else None
                         if hook is not None and (rest := _acted(hook, between)) is not None:
                             self.acting = asyncio.ensure_future(rest)
                         return _json(200, answer, request)
                     finally:
-                        self.out.remove(cell)
+                        self.out = [other for other in self.out if other is not cell]
 
                 return answered()
             case _:
@@ -946,16 +982,27 @@ class FakeBackend:
         """Every node's prompt the cell sent, in walk order."""
         return "\n".join(str(payload["node_config"][n]["prompt"]) for n in self.nodes)
 
+    def decided(self, prompt: str) -> str:
+        """What *prompt* decides, as the world can know it: it recognizes what came from itself, each text it
+        wrote (`WRITTEN`) and each row it holds, shown as a shot, in the order shown. The rest (the
+        definition's framing, the reply form the engine asks) is wording, and draws nothing."""
+        shown = sorted((at, query) for query in self.truth if (at := prompt.find(query)) >= 0)
+        return "\n".join([*WRITTEN.findall(prompt), *(query for _, query in shown)])
+
     def matches(self, payload: dict[str, Any]) -> dict[str, Any]:
         self.cells += 1
-        if self.cells == INTERRUPT_AT_CELL:
+        if self.cells == INTERRUPT_AT_CELL and self.interrupts:
             for _ in range(self.interrupts):
                 signal.raise_signal(signal.SIGINT)
+            # One SIGINT files its pause through thread hops a loaded machine stretches (a second quits above): the
+            # act holds every answer until the run reads it, so no cell lands between the press and the pause.
+            self.acting = asyncio.ensure_future(_until_paused())
         query = payload["query"]
         terminal = list(self.nodes)[-1]
         node_cfg = payload["node_config"][terminal]
-        # The prompt the skill is read off keys every draw: a wire key's spelling moves none.
+        # What the prompt decides keys every draw: neither its wording nor a wire key's spelling moves one.
         prompt = self.prompt(payload)
+        decided = self.decided(prompt)
         marks = MARKER.findall(prompt)
         tag = marks[-1] if marks else None
         k = self.SKILL.get(tag, 1 + draw("skill", tag) % 9)
@@ -972,16 +1019,17 @@ class FakeBackend:
         elif tag is None and self.origin_errors and draw("errs", query) % self.origin_errors == 0:
             # The pipeline's own failure on the row, which the walk charges as a miss.
             label = "ERROR"
-        elif draw("cell", prompt, query) % 10 < k:
+        elif draw("cell", decided, query) % 10 < k:
             label = gt
         else:
             wrong = [lab for lab in labels if lab != gt] or [gt]
-            label = wrong[draw("wrong", prompt, query) % len(wrong)]
-        row = draw("cost", prompt, query) % 6 if self.unmeasured_cost else 5
+            label = wrong[draw("wrong", decided, query) % len(wrong)]
+        row = draw("cost", decided, query) % 6 if self.unmeasured_cost else 5
         self.measured_usd += (0.0 if row in (0, 1, 2) else self.cell_usd) + (0.0 if row in (3, 4) else self.web_usd)
         step: dict[str, Any] = {
-            "input": 0 if row == 2 else 400 + len(prompt) // 4,
-            "output": 0 if row == 2 else 200 + draw("out", prompt) % 400,
+            # A fitness reads its tokens, so the wording's share is one flat count.
+            "input": 0 if row == 2 else 700 + len(decided) // 4,
+            "output": 0 if row == 2 else 200 + draw("out", decided) % 400,
             **({"rate_priced_usd": -0.5} if row == 1 else {"cost_usd": -0.5 if row in (0, 2) else self.cell_usd}),
             "model": str(node_cfg["model"]),
             "served_by": UNLISTED_HOST if self.unlisted_host and row != 5 else "OfflineHost",
@@ -989,8 +1037,12 @@ class FakeBackend:
             "reasoning": 0,
             "cache_write": 0,
         }
-        web = {3: {"web_cost": {"usd": -0.5}}, 4: {"web_cost": {"usd": float("nan")}}}.get(
-            row, {"web_cost": {"usd": self.web_usd}} if self.web_usd else {}
+        web = (
+            {3: {"web_cost": {"usd": -0.5}}, 4: {"web_cost": {"usd": float("nan")}}}.get(
+                row, {"web_cost": {"usd": self.web_usd}}
+            )
+            if self.searches
+            else {}
         )
         return {
             "status": "success",
@@ -1004,8 +1056,42 @@ class FakeBackend:
                 "step_tokens": {terminal: step},
                 "total_time": 1.0,
                 "terminal_node": terminal,
+                **self.read_apart(query, self._said(label, terminal, node_cfg), k),
             },
         }
+
+    def read_apart(self, query: str, said: str, k: int) -> dict[str, Any]:
+        """The keys a row read apart lays over its cell's `data`, by its query's draw, so every arm answers it
+        alike: under `varied_answers` *said* padded with whitespace, blank or empty; under `varied_traces` three
+        turns, three whose rendering passes the grounding pair's tail (`graders.yaml`'s `tail`), or no trace.
+        A turn is a pure function of the draw and the cell's skill *k*, and quotes no query. `{}` on any other
+        row."""
+        apart: dict[str, Any] = {}
+        answered = draw("varied-answer", query) % READ_APART_EVERY
+        if self.varied_answers and answered < 3:
+            said = (f" {said} \n", "   ", "")[answered]
+            apart["final_ranking"] = [{"candidate": said, "relevance_score": 1.0}]
+        traced = draw("varied-trace", query) % READ_APART_EVERY
+        if self.varied_traces and traced == 4:
+            apart["reasoning_trace"] = ""
+        elif self.varied_traces and traced < 4:
+            turns = [
+                {
+                    "index": i,
+                    "source": "agent",
+                    "step": "search",
+                    "tools": ["web_search"],
+                    "reasoning": f"offline thought {i} for k={k}",
+                    # An empty field the render skips.
+                    "message": "" if i == 1 else f"offline step {i}",
+                    "observation": f"offline evidence {i} for k={k}",
+                }
+                for i in range(3)
+            ]
+            if traced == 3:
+                turns[2]["observation"] = "offline evidence " * 400
+            apart["turns"] = turns
+        return apart
 
 
 @dataclass(frozen=True)
@@ -1073,6 +1159,13 @@ def _acted(act: Callable[[], Awaitable[None]], between: Between | None) -> Await
     return rest()
 
 
+async def _until_paused() -> None:
+    """Until the run whose task asks reads its pause, woken by its command log's ring: no clock."""
+    pause = run_scope().pause
+    assert pause is not None, "an interrupt lands inside a run"
+    await Listening().until(lambda: pause.pause_requested() or None, *pause.rung_by)
+
+
 async def _never() -> httpx.Response:
     await asyncio.Event().wait()
     raise AssertionError("unreachable")
@@ -1081,7 +1174,7 @@ async def _never() -> httpx.Response:
 def openrouter_endpoints(model: str) -> dict[str, Any]:
     """The hosts OpenRouter lists *model* on: the world's own, and every host production pins it to,
     each named as a reply served by it names it (`completion`'s ``provider``)."""
-    pinned = default_routes().get("openrouter", {}).get(normalize_model_id(model), [])
+    pinned = default_routes(home_from_env()).get("openrouter", {}).get(normalize_model_id(model), [])
     return {
         "data": {
             "endpoints": [
@@ -1422,7 +1515,7 @@ def served_reads(root: Path) -> dict[str, list[Any]]:
 
             campaign = read("hierarchy")["entries"][0]
             line = campaign["facts"]["live_cycle"]
-            cycle = {"campaign_id": campaign["address"], "cycle_id": line.rpartition("::")[2]}
+            cycle = {"address": line}
             for address in (campaign["address"], line):
                 read("hierarchy-subtree", address=address)
             read("hierarchy-steps", address=line)

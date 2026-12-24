@@ -30,6 +30,7 @@
 @import "./domains/login-auth.css";
 @import "./domains/onboarding-consent.css";
 @import "./domains/scoring.css";
+@import "./domains/boxes.css";
 
 @import "./foundation/reduced-motion.css";
 @import "./foundation/responsive.css";

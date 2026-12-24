@@ -9,7 +9,7 @@ from world import Shared
 
 from promptpotter.domain.arm_reading import ArmSamples
 from promptpotter.domain.arms import ArmState
-from promptpotter.domain.cell_fold import ScoreSummary
+from promptpotter.domain.fitness_fold import ArmFold
 
 
 # A leg whose stores serve a number its records do not file fails its journey fact.
@@ -21,7 +21,7 @@ def test_a_leg_serving_otherwise_than_filed_fails(ran_24: Shared, monkeypatch: p
     assert said() == []
     own = ArmSamples.of
 
-    def of_another(arm: ArmState, fold: ScoreSummary | None, caught: int) -> ArmSamples:
+    def of_another(arm: ArmState, fold: ArmFold | None, caught: int) -> ArmSamples:
         return own(arm, fold, caught).model_copy(update={"own": 99})
 
     monkeypatch.setattr(ArmSamples, "of", of_another)

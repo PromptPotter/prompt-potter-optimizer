@@ -1,84 +1,33 @@
-import { CELL_TERM_META, type CellTerm } from "@/lib/api/types";
-import { wordRows } from "@/lib/api/words";
+// A mask is a lens's text: `evaluator:<name>=<expression>` lays one part over the run's map
+// (`cycle_paths.py::Lens`); any other lens (`abort:`) is passed as typed.
+export const EVALUATOR_LENS = "evaluator:";
 
-// A dial at weight 0 is off, so the weights ARE the selection.
-export type ScoringMask =
-  | { kind: "dials"; weights: Readonly<Record<string, number>> }
-  | { kind: "expression"; lens: string };
-
-export const NO_DIALS: ScoringMask = { kind: "dials", weights: {} };
-
-const CORE_TERMS: readonly CellTerm[] = wordRows(CELL_TERM_META).map(([, m]) => m);
-
-// The core's dials, then the campaign connector's own (`useConnector.ts::useCellTerms`).
-export function dialTerms(own: readonly CellTerm[]): readonly CellTerm[] {
-  return [...CORE_TERMS, ...own].filter((m) => m.dial !== null);
-}
-
-// The spelling `compiler.py::parse_dials` reads; served vocabulary order, so one set is one string.
-export function dialsText(
-  weights: Readonly<Record<string, number>>,
-  own: readonly CellTerm[],
-): string {
-  return dialTerms(own).flatMap((m) => {
-    const w = weights[m.name];
-    return w !== undefined && w > 0 ? [`${m.name}=${w}`] : [];
-  }).join(",");
-}
-
-export function dialsOf(text: string): Record<string, number> {
-  const weights: Record<string, number> = {};
-  for (const pair of text.split(",")) {
-    const [name, raw] = pair.split("=").map((part) => part.trim());
-    const weight = Number(raw);
-    if (name && raw && Number.isFinite(weight)) weights[name] = weight;
-  }
-  return weights;
-}
-
-export function servedMask(
-  formula: string | null | undefined,
-  weights: Readonly<Record<string, number>> | null | undefined,
-): ScoringMask {
-  if (weights) return { kind: "dials", weights };
-  return formula ? { kind: "expression", lens: SCORE + formula } : NO_DIALS;
-}
-
-const SCORE = "score:";
-const DIALS = "dials:";
-
-function spelled(mask: ScoringMask, own: readonly CellTerm[]): string | null {
-  if (mask.kind === "expression") return mask.lens.trim() || null;
-  const text = dialsText(mask.weights, own);
-  return text ? DIALS + text : null;
-}
-
-// The run's own criterion: its formula, and the mask `servedMask` reads off it.
+// The run's own criterion, off the served knob: the part each role reads, and the composite's text.
 export interface ServedScoring {
+  fitness: string | null;
+  composite: string | null;
   formula: string | null;
-  mask: ScoringMask;
 }
 
-// Whether *lens* IS the served criterion, in either spelling: its formula, or its dials weight by
-// weight (an off dial is an absent one). Read off the lens's own text, so a connector's term is
-// compared, never dropped for being outside the vocabulary at hand.
+export function partLens(part: string, expression: string): string {
+  return `${EVALUATOR_LENS}${part}=${expression}`;
+}
+
+// Whether *lens* IS the served criterion: it lays the composite part's own text.
 export function spellsServed(lens: string, served: ServedScoring): boolean {
-  if (served.formula !== null && lens === SCORE + served.formula) return true;
-  if (served.mask.kind === "expression") return lens === served.mask.lens;
-  if (!lens.startsWith(DIALS)) return false;
-  const [a, b] = [dialsOf(lens.slice(DIALS.length)), served.mask.weights];
-  const on = (w: number | undefined) => (w !== undefined && w > 0 ? w : 0);
-  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((name) => on(a[name]) === on(b[name]));
+  return served.composite !== null && served.formula !== null && lens === partLens(served.composite, served.formula);
+}
+
+// The preset the toolbar offers: the composite read as the `fitness` part alone; null where the
+// knob names one part for both.
+export function fitnessLens(served: ServedScoring): string | null {
+  const { fitness, composite } = served;
+  return fitness === null || composite === null || fitness === composite ? null : partLens(composite, fitness);
 }
 
 // The one minter of a lens; null asks nothing. The *served* criterion never goes out as a lens:
 // sent as one, it re-scores the whole tree.
-export function lensOf(mask: ScoringMask, own: readonly CellTerm[], served: ServedScoring | null): string | null {
-  const lens = spelled(mask, own);
+export function lensOf(text: string, served: ServedScoring | null): string | null {
+  const lens = text.trim() || null;
   return lens === null || served === null || !spellsServed(lens, served) ? lens : null;
-}
-
-// A lens as its editor re-opens it: `dials:` as its dials, any other as an expression.
-export function maskOf(lens: string): ScoringMask {
-  return lens.startsWith(DIALS) ? { kind: "dials", weights: dialsOf(lens.slice(DIALS.length)) } : { kind: "expression", lens };
 }

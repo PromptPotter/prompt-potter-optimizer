@@ -2,23 +2,21 @@ import contextlib
 import gzip
 import json
 import re
-import threading
 import uuid
-from collections import OrderedDict
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import replace
 from enum import Enum
 from pathlib import Path
-from typing import Any, ClassVar, NamedTuple, Required
+from typing import Any, NamedTuple, Required
 
 from promptpotter.config.paths import MEASUREMENTS_DIR
-from promptpotter.domain.archive_row import ArchiveConfig, ArchiveEntry, FiledAnswer, Grading
+from promptpotter.domain.archive_row import ArchiveConfig, ArchiveEntry, FiledAnswer
 from promptpotter.domain.l4.proxies import read_inner_report
 from promptpotter.domain.measurement_provenance import REUSABLE_MIN_GRADE, meets_grade
 from promptpotter.domain.pipeline_params import NodeCall, NodeChain, laid_chain
 from promptpotter.domain.pipeline_schema import config_key
 from promptpotter.domain.results_health import is_deprecated
-from promptpotter.domain.scoring import PIPELINE_ROW, UNREAD_PIPELINE_KEYS, MeasuredCell, PipelineData
+from promptpotter.domain.scoring import COLD_PIPELINE_KEYS, PIPELINE_ROW, MeasuredCell, PipelineData
 from promptpotter.domain.strict_model import filed_dump
 from promptpotter.domain.wire_record import typed_record
 from promptpotter.infrastructure.store.io import (
@@ -36,12 +34,11 @@ from promptpotter.infrastructure.store.io import (
     rewrite_pair,
     write_json,
 )
-from promptpotter.infrastructure.store.read_model import Log, RowTail, Signature, file_sig, read_file
+from promptpotter.infrastructure.store.read_model import KeptRows, Log, RowTail, Signature, file_sig, read_file
 from promptpotter.shared.hashing import ADDRESS_HEX, CANONICAL_PIN, stable_hash
 from promptpotter.shared.measurement_context import MeasurementRole
 
 _INDEX_FOLD_KEY = "k"
-_FILES_MAX_BYTES = 32 << 20
 
 
 _ADDRESS = re.compile(f"[0-9a-f]{{{ADDRESS_HEX}}}")
@@ -141,6 +138,15 @@ def _matches_subset(node_configs: NodeChain, predicate: dict[str, dict[str, Any]
     return True
 
 
+def _cell_row(line: bytes) -> tuple[str, FiledAnswer]:
+    answer = answer_of(line)
+    return answer.answer, answer
+
+
+def _cell_line(answer: FiledAnswer) -> bytes:
+    return json.dumps(answer.wire(), ensure_ascii=False).encode("utf-8")
+
+
 def index_row(line: str | bytes) -> tuple[str, ArchiveEntry]:
     row: dict[str, Any] = json.loads(line)
     entry = ArchiveEntry.model_validate({k: v for k, v in row.items() if k != _INDEX_FOLD_KEY})
@@ -161,15 +167,20 @@ def answer_line(answer: FiledAnswer) -> str:
     return json.dumps(answer.wire(), separators=(",", ":"), ensure_ascii=False) + "\n"
 
 
+def standing_rank(answer: FiledAnswer) -> tuple[bool, str, str]:
+    """A cell's filed answers rank by one key: a live answer (neither errored nor deprecated) first, then the
+    higher provenance grade, then the oldest; so a later answer never displaces what a closed round read."""
+    cell = answer.cell
+    return (cell.errored or is_deprecated(cell), answer.provenance, answer.created_at)
+
+
 def standing(answers: Iterable[FiledAnswer]) -> dict[str, FiledAnswer]:
-    taken: dict[str, tuple[bool, FiledAnswer]] = {}
+    taken: dict[str, FiledAnswer] = {}
     for answer in answers:
         key = answer.cell.sample_key
-        live = not (answer.cell.errored or is_deprecated(answer.cell))
-        held = taken.get(key)
-        if held is None or live or not held[0]:
-            taken[key] = (live, answer)
-    return {key: answer for key, (_, answer) in taken.items()}
+        if (held := taken.get(key)) is None or standing_rank(answer) < standing_rank(held):
+            taken[key] = answer
+    return taken
 
 
 class MovedFields(NamedTuple):
@@ -182,7 +193,7 @@ class MovedFields(NamedTuple):
 def rejoined(answer: FiledAnswer, moved: PipelineData) -> FiledAnswer:
     """Only FILLS: the answer on disk is the truth for what it still holds."""
     hot = answer.cell.pipeline
-    back = {f: getattr(moved, f) for f in UNREAD_PIPELINE_KEYS if getattr(hot, f) is None}
+    back = {f: getattr(moved, f) for f in COLD_PIPELINE_KEYS if getattr(hot, f) is None}
     return replace(answer, cell=replace(answer.cell, pipeline=replace(hot, **back)))
 
 
@@ -197,11 +208,13 @@ def _by_answer(moved: Iterable[MovedFields]) -> list[MovedFields]:
     return list({m.answer: m for m in moved}.values())
 
 
-# A cold line, by wire key: the answer's address, and the pipeline fields a compaction moved.
+# A cold line, by wire key: the answer's address, and the pipeline fields a compaction moved (`PIPELINE_ROW`'s hints).
+_MOVED_HINTS = {key: PIPELINE_ROW.__annotations__[key] for key in sorted(COLD_PIPELINE_KEYS)}
+_MOVED = typed_record("ColdPipeline", "The fields a compaction moved.", _MOVED_HINTS, module=__name__, open=False)
 COLD_ROW = typed_record(
     "ColdRecord",
     "One line of a gzipped cold file, as `_encode_cold` writes it.",
-    {"k": Required[str], "pd": Required[PIPELINE_ROW]},
+    {"k": Required[str], "pd": Required[_MOVED]},
     module=__name__,
     open=False,
 )
@@ -217,58 +230,19 @@ def _encode_cold(moved: list[MovedFields]) -> bytes | None:
 def decode_cold(raw: bytes) -> list[MovedFields]:
     text = gzip.decompress(raw).decode("utf-8")
     held = [json.loads(line) for line in text.splitlines() if line.strip()]
-    return [MovedFields(e["k"], PipelineData.from_wire(e["pd"])) for e in held]
+    moved = [(e["k"], {k: v for k, v in e["pd"].items() if k in COLD_PIPELINE_KEYS}) for e in held]
+    return [MovedFields(key, PipelineData.from_wire(pd)) for key, pd in moved]
 
 
 def cold_size(moved: Iterable[MovedFields]) -> int:
     return len(_encode_cold(_by_answer(moved)) or b"")
 
 
-class _CellFile:
-    def __init__(self, path: Path) -> None:
-        # Its tail takes this process's appends unread: on Windows, opening a just-appended file waits out a scan.
-        self.log: Log[FiledAnswer] = Log(
-            path, lambda answer: json.dumps(answer.wire(), ensure_ascii=False).encode("utf-8")
-        )
-        self._tail = RowTail(path, answer_of)
-        self.rows: list[FiledAnswer] = []
-        self.by_id: dict[str, FiledAnswer] = {}
-
-    @property
-    def size(self) -> int:
-        return self._tail.size
-
-    def refresh(self) -> None:
-        if (read := self._tail.past()) is None:
-            return
-        if read.whole:
-            # NEW containers: a reader still iterating the ones it was handed must not see them emptied.
-            self.rows, self.by_id = [], {}
-        fresh = {answer.answer: answer for answer in read.rows}
-        self.rows.extend(fresh.values())
-        self.by_id.update(fresh)
-
-
 class MeasurementArchive:
     """Keyed by content, never by the connector: a dataset repointed elsewhere is served its old rows."""
 
-    _open: ClassVar[dict[Path, MeasurementArchive]] = {}
-    _open_lock: ClassVar[threading.Lock] = threading.Lock()
-
-    @classmethod
-    def at(cls, base_dir: Path) -> MeasurementArchive:
-        with cls._open_lock:
-            archive = cls._open.get(base_dir)
-            if archive is None:
-                archive = cls._open[base_dir] = cls(base_dir)
-            return archive
-
     def __init__(self, base_dir: Path):
         self._base_dir = base_dir
-        self._lock = threading.RLock()
-        self._rows: dict[str, ArchiveEntry] = {}
-        self._index = RowTail(self._index_path(), index_row)
-        self._files: OrderedDict[str, _CellFile] = OrderedDict()
 
     @property
     def base_dir(self) -> Path:
@@ -304,32 +278,21 @@ class MeasurementArchive:
     def config(self, key: str) -> ArchiveConfig | None:
         return read_file(self.path(ArchiveFile.CONFIG, key), ArchiveConfig.model_validate_json)
 
+    def cell_paths(self, refs: Iterable[str]) -> list[Path]:
+        """The cell files *refs*, answers' addresses, are filed in."""
+        return [self.cell_path(key) for key in sorted({ref.partition(".")[0] for ref in refs})]
+
     def _live_rows(self) -> dict[str, ArchiveEntry]:
         """Every read stats the file: an in-process L4 inner cycle appends to the same dir."""
-        with self._lock:
-            if (read := self._index.past()) is not None:
-                # A NEW dict per change: a reader still iterating the shared one must not see it grow.
-                self._rows = dict(read.rows) if read.whole else {**self._rows, **dict(read.rows)}
-            return self._rows
+        return KeptRows.of(self._index_path(), index_row).held()
 
-    def _file(self, file_key: str) -> _CellFile:
-        with self._lock:
-            held = self._files.get(file_key)
-            fresh = held is None
-            if held is None:
-                held = self._files[file_key] = _CellFile(self.cell_path(file_key))
-            else:
-                self._files.move_to_end(file_key)
-            held.refresh()
-            if fresh:
-                weight = sum(f.size for f in self._files.values())
-                while weight > _FILES_MAX_BYTES and len(self._files) > 1:
-                    weight -= self._files.popitem(last=False)[1].size
-            return held
+    def _cells(self, file_key: str) -> dict[str, FiledAnswer]:
+        """A cell file's answers by address. Its tail takes this process's appends unread: on Windows, opening a
+        just-appended file waits out a scan."""
+        return KeptRows.of(self.cell_path(file_key), _cell_row).held()
 
     def answers(self, file_key: str) -> list[FiledAnswer]:
-        with self._lock:
-            return list(self._file(file_key).rows)
+        return list(self._cells(file_key).values())
 
     def file_answers(
         self,
@@ -339,10 +302,9 @@ class MeasurementArchive:
         role: MeasurementRole,
         created_at: str,
         output_keys: Mapping[str, tuple[str, ...]],
-        grading: Grading,
     ) -> list[str]:
-        """Each cell beside its provenance grade, filed with the outputs each node declared and the
-        grading it met; the addresses come back in that order."""
+        """Each cell beside its provenance grade, filed with the outputs each node declared; the
+        addresses come back in that order."""
         by_file: dict[str, list[FiledAnswer]] = {}
         refs: list[str] = []
         for cell, provenance in graded:
@@ -358,16 +320,14 @@ class MeasurementArchive:
                     provenance=provenance,
                     created_at=created_at,
                     output_keys=output_keys,
-                    grading=grading,
                 )
             )
         if not refs:
             return refs
-        with self._lock:
-            # First: no answer is ever on disk under a configuration nothing describes.
-            self._register(entry.model_copy(update={"name": role.value, "created_at": created_at}))
-            for file_key, filed in by_file.items():
-                self._file(file_key).log.append(*filed)
+        # First: no answer is ever on disk under a configuration nothing describes.
+        self._register(entry.model_copy(update={"name": role.value, "created_at": created_at}))
+        for file_key, filed in by_file.items():
+            Log(self.cell_path(file_key), _cell_line).append(*filed)
         return refs
 
     def _register(self, entry: ArchiveEntry) -> None:
@@ -385,7 +345,7 @@ class MeasurementArchive:
         file_key, _, _ = ref.partition(".")
         if not is_address(file_key):
             return None
-        return self._file(file_key).by_id.get(ref)
+        return self._cells(file_key).get(ref)
 
     def whole(self, answer: FiledAnswer) -> FiledAnswer:
         """*answer* with what a compaction moved off it; a purged answer comes back as it stands."""
@@ -394,25 +354,23 @@ class MeasurementArchive:
         return answer if moved is None else rejoined(answer, moved)
 
     def population(self, entry: ArchiveEntry) -> list[FiledAnswer]:
-        with self._lock:
-            found = [
-                answer
-                for file_key in file_keys(entry)
-                for answer in self._file(file_key).rows
-                if answer.dataset_hash == entry.dataset_hash
-            ]
+        found = [
+            answer
+            for file_key in file_keys(entry)
+            for answer in self._cells(file_key).values()
+            if answer.dataset_hash == entry.dataset_hash
+        ]
         found.sort(key=lambda answer: answer.created_at)
         return found
 
     def measured(self, entry: ArchiveEntry, sample_keys: frozenset[str]) -> list[FiledAnswer]:
         """The configuration's answers on *sample_keys*, under every bank that measured them."""
-        with self._lock:
-            found = [
-                answer
-                for file_key in file_keys(entry)
-                for answer in self._file(file_key).rows
-                if answer.cell.sample_key in sample_keys
-            ]
+        found = [
+            answer
+            for file_key in file_keys(entry)
+            for answer in self._cells(file_key).values()
+            if answer.cell.sample_key in sample_keys
+        ]
         found.sort(key=lambda answer: answer.created_at)
         return found
 
@@ -481,15 +439,13 @@ class MeasurementArchive:
     def reindex(self, *, apply: bool) -> dict[str, int]:
         if not apply:
             return self._built_index()[1]
-        counts = replace_lines(self._index_path(), self._built_index)
-        self._rows, self._index = {}, RowTail(self._index_path(), index_row)
-        return counts
+        return replace_lines(self._index_path(), self._built_index)
 
     def _built_index(self) -> tuple[list[str], dict[str, int]]:
         first: dict[str, ArchiveEntry] = {}
         undescribed = 0
         for file_key in self.keys(ArchiveFile.CELLS):
-            for answer in self._file(file_key).rows:
+            for answer in self._cells(file_key).values():
                 fold_key = _fold_key(answer.config_key, answer.dataset_hash)
                 held = first.get(fold_key)
                 if held is not None and held.created_at <= answer.created_at:
@@ -535,8 +491,7 @@ class ReplayFeed:
         self._served: dict[str, tuple[bool, str, str]] = {}
 
     def advance(self) -> dict[str, FiledAnswer]:
-        """Each cell's answer where it changed: a live row before a deprecated one, then A before
-        B, then the oldest, so a later diagnostic rescore never displaces what a run measured."""
+        """Each cell's answer where it changed, by `standing_rank`, among the reusable ones."""
         banked: list[FiledAnswer] = []
         for tail in self._tails:
             if (read := tail.past()) is not None:
@@ -547,7 +502,7 @@ class ReplayFeed:
             key = cell.sample_key
             if not key or cell.hole or not meets_grade(answer.provenance, REUSABLE_MIN_GRADE):
                 continue
-            rank = (is_deprecated(cell), answer.provenance, answer.created_at)
+            rank = standing_rank(answer)
             if (served := self._served.get(key)) is None or rank < served:
                 self._served[key] = rank
                 fresh[key] = answer
@@ -556,12 +511,12 @@ class ReplayFeed:
     def claim(self, sample_key: str) -> KeyHold | None:
         """An OS lock the kernel drops with its holder, so none can time a live holder out; its
         holder files the cell's answer before it releases the lock, which a waiter then replays,
-        woken by `claim_rung`."""
+        handed the claim by `claim_once_free`."""
         return self._claims().take(self.cell_key(sample_key))
 
-    def claim_rung(self, sample_key: str) -> Path:
-        """The bell its claim's release or its holder's death rings (`KeyedLocks.watched`), and no other write."""
-        return self._claims().watched(self.cell_key(sample_key))
+    async def claim_once_free(self, sample_key: str) -> KeyHold:
+        """The claim, handed over as its holder lets go or dies (`KeyedLocks.once_free`)."""
+        return await self._claims().once_free(self.cell_key(sample_key))
 
     def _claims(self) -> KeyedLocks:
         return archive_locks(self._archive.path(ArchiveFile.LOCKS).parent)

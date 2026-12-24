@@ -11,7 +11,7 @@ import { useViewed } from "@/lib/state/workspace";
 export function Roster({ children }: { children: (roster: CellsResponse) => ReactNode }) {
   const { datasetName, read } = useCells({});
   // An L4 outer campaign reads no roster of its own: that, not the idle read, is why none shows.
-  if (hasTag(useEntry(useViewed()?.leaf.campaignId ?? null), "self_optimization")) {
+  if (hasTag(useEntry(useViewed()?.campaign ?? null), "self_optimization")) {
     return <Empty>This campaign optimizes the optimizer: its samples are its inner runs’, each read from its own row.</Empty>;
   }
   const none = <Empty>No samples on this campaign’s dataset yet.</Empty>;

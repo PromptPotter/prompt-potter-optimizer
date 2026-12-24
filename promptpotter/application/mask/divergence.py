@@ -49,7 +49,7 @@ class ScenarioStep(NamedTuple):
 
 
 def _key(reading: MaskReading) -> ScoreboardRankKey:
-    return scoreboard_rank_key(reading.composite_fitness, reading.fitness)
+    return scoreboard_rank_key(reading.composite, reading.fitness)
 
 
 def masked_election(rnd: MaskRound, parent: MaskReading | None) -> MaskedElection:
@@ -68,7 +68,7 @@ def masked_election(rnd: MaskRound, parent: MaskReading | None) -> MaskedElectio
 
 
 def make_scoring_verdict() -> Verdict:
-    """Re-ranks the RECORD, never re-runs the election: whether the RUN moves under the formula is ``ab``'s."""
+    """Re-ranks the RECORD, never re-runs the election: whether the RUN moves under the lensed evaluator is ``ab``'s."""
 
     # A round read against no parent (round 0's origin) is undecidable, so it never parts.
     def verdict(rnd: MaskRound) -> VerdictOutcome:

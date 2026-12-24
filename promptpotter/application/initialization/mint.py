@@ -1,18 +1,17 @@
 import asyncio
 import functools
-from collections import Counter
 from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, Literal
 
-from promptpotter.application.config_map import bench_defaults_pin, measured_address
+from promptpotter.application.bench.fork import fork_config, fork_edge
+from promptpotter.application.config_map import measured_address
 from promptpotter.application.datasets.authored import (
     ConfigLayers,
     RunnableDefinition,
     campaign_framing,
     declare_run,
-    default_laid,
     draft_definition,
     effective_config,
 )
@@ -20,6 +19,7 @@ from promptpotter.application.datasets.draft_build import draft_task_context
 from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.application.datasets.origin_readiness import FieldGap, origin_readiness
 from promptpotter.application.datasets.startability import upload_source
+from promptpotter.application.initialization.roots import elected, stands_in, start_of
 from promptpotter.application.initialization.wiring import (
     bind_resolution,
     declare_run_wiring,
@@ -39,13 +39,14 @@ from promptpotter.application.pipeline_resolve import (
     draft_pipeline,
     draft_source,
     drawn_partition,
+    resolved,
 )
 from promptpotter.application.preflight import (
     check_search_split_holds_round,
-    refuse_arm_below_round,
     refuse_below_reasoning_floor,
     refuse_off_contract,
     refuse_pass_too_large,
+    refuse_root_below_round,
     refuse_unfit_pipeline,
     route_refusal,
 )
@@ -55,38 +56,40 @@ from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import BankPartition, partition_bank
 from promptpotter.domain.campaign import (
-    Arm,
-    ArmSeat,
+    BenchSet,
     Campaign,
     CampaignCycle,
     Compare,
-    Group,
     Optimize,
     Purpose,
     RunDeclaration,
     RunSpec,
+    bench_set_of,
+    graded_apart,
 )
-from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig, LaidSpan
+from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig, CycleConfig, LaidSpan
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
-from promptpotter.domain.command_events import CommandLanded, draft_subject
+from promptpotter.domain.command_events import CampaignRootRecord, CommandLanded, draft_subject
 from promptpotter.domain.command_kinds import CommandKind, NextAct
-from promptpotter.domain.command_payloads import ArmRequest, HeadToHeadRequest
-from promptpotter.domain.cycle_paths import CycleHop, validate_path_component
+from promptpotter.domain.command_payloads import RootStart, sent
+from promptpotter.domain.cycle_paths import CycleHop, Subject, validate_path_component
 from promptpotter.domain.cycle_state import LAUNCH_WIRING, RESOLVED_RUN
+from promptpotter.domain.layer_fold import Layer, fold_layers
 from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
-from promptpotter.domain.pipeline_params import PipelineParams, laid_calls, moved_leaves
+from promptpotter.domain.paired_reading import ArmKey, RoundArm
+from promptpotter.domain.pipeline_params import CellIdentity, PipelineParams, laid_calls, moved_leaves
 from promptpotter.domain.pipeline_schema import NodeSearchNarrowing, PipelineSchema
 from promptpotter.domain.prompt_block import Presumption
-from promptpotter.domain.records.lineage import CycleMintedRecord, CycleStart
+from promptpotter.domain.records.lineage import CutRead, CycleMintedRecord, CycleStart
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.run_wiring import BackendRevision, DefaultsDrift
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.store.dataset_access import DefinitionDocuments, own_definition, write_own_definition
-from promptpotter.infrastructure.store.draft_store import DraftClaim
 from promptpotter.infrastructure.store.stores import Stores
+from promptpotter.shared.answer_text import truncate
 from promptpotter.shared.clock import utcnow_iso
-from promptpotter.shared.errors import ConflictError, OperatorInputError
+from promptpotter.shared.errors import CellUnscoreableError, ConflictError, OperatorInputError
 from promptpotter.shared.hashing import stable_hash
 
 if TYPE_CHECKING:
@@ -111,7 +114,7 @@ def runnable_partition(res: Resolution, dataset: Sequence[Sample], *, stores: St
     mint = MintFacts(partition.demo, campaign_admits(campaign_config, schema), stores.block_packs)
     if pools := selected.pool_refusals(mint=mint):
         raise OperatorInputError("; ".join(pools), code="optimizer_overlay")
-    refuse_below_reasoning_floor([*res.params.nodes.items(), *selected.declared_node_configs()])
+    refuse_below_reasoning_floor(res.root.home, [*res.params.nodes.items(), *selected.declared_node_configs()])
     if (refused := route_refusal(res, stores=stores)) is not None:
         raise refused
     return partition
@@ -122,20 +125,27 @@ class CyclePlan:
     """What a mint writes and a resume checks, every refusal already asked of what the cycle runs."""
 
     spec: RunSpec
-    # An arm is planned on its seat; the mint numbers its replicate (`_numbered`).
-    purpose: Purpose | ArmSeat
+    # A comparison's names no ruler version until its mint fences it (`_drawn`).
+    purpose: Purpose
     schema: PipelineSchema
     pipeline_params: PipelineParams
     origin: OptSearchPoint
     # What the origin's render splices in: its dataset's framing as filed, which a mint reads again.
     framing: TaskDecomposition
-    # What the cycle's chain and scorer admit, which its pools draw and `treatment` hashes.
+    # What the cycle's chain and evaluator admit, which its pools draw and `treatment` hashes.
     admits: frozenset[Presumption]
     partition: BankPartition
     # The draw every later read of the cycle restores, written by the seam that mints it.
     drawn: PartitionRecord
     # Configured as the declaration runs; a mint binds it to the cycle, a resume plans it bound.
     session: Launch
+    # The campaign it joins and its name there; no name is its own `campaign_id`, which its mint claims.
+    campaign: str | None = None
+    label: str | None = None
+    # The root it copies.
+    copied: Campaign | None = None
+    # Each root of its campaign whose place its act's roots take, by campaign id.
+    places: frozenset[str] = frozenset()
 
     @property
     def cycle(self) -> CycleConfig:
@@ -151,7 +161,6 @@ class CyclePlan:
 
     @property
     def declaration(self) -> RunDeclaration:
-        assert not isinstance(self.purpose, ArmSeat), "an arm is declared as its mint numbers it"
         return RunDeclaration(spec=self.spec, purpose=self.purpose)
 
     @property
@@ -161,7 +170,10 @@ class CyclePlan:
     @property
     def treatment(self) -> Treatment:
         """The selection every refusal was asked of, hashed into `Campaign.treatment`."""
-        return self.session.optimizer.treatment(self.admits, self.session.store.block_packs)
+        session = self.session
+        return session.optimizer.treatment(
+            self.admits, session.store.block_packs, session.bound_resolution.cycle.config
+        )
 
 
 def resumed_session(plan: CyclePlan) -> Session:
@@ -170,7 +182,7 @@ def resumed_session(plan: CyclePlan) -> Session:
     return plan.session
 
 
-def run_spec(session: Launch, campaign_config: CampaignConfig, purpose: Purpose | ArmSeat) -> RunSpec:
+def run_spec(session: Launch, campaign_config: CampaignConfig, purpose: Purpose) -> RunSpec:
     """Every door's ONE spec; a compare run searches prompts alone and is benched."""
     if not isinstance(purpose, Optimize):
         campaign_config = campaign_config.model_copy(
@@ -187,40 +199,51 @@ def run_spec(session: Launch, campaign_config: CampaignConfig, purpose: Purpose 
         root=session.store.root,
         dataset_hash=session.bank.dataset_hash,
         connector=session.dataset.connector,
-        bench_defaults_pin=bench_defaults_pin(session.store.root),
     )
 
 
 def resolve_cycle_plan(
     session: Launch,
     config: CampaignConfig,
-    purpose: Purpose | ArmSeat,
+    purpose: Purpose,
     dataset: Sequence[Sample],
     *,
-    origin_override: dict[str, NodePrompt] | None = None,
+    start: CycleStart | None = None,
 ) -> CyclePlan:
     spec = run_spec(session, config, purpose)
     # The one span the mint writes, so the cycle is what it reads back as.
-    start = CycleStart(origin_prompts=origin_override) if origin_override else None
-    cycle = CycleConfig.laid(effective_config(spec, session.store.root), [LaidSpan(start=start, scoring_lock=None)])
+    cycle = CycleConfig.laid(effective_config(spec, session.store.root), [LaidSpan(start=start)])
     return _planned(session, spec, purpose, dataset, cycle)
 
 
 def _planned(
-    session: Launch, spec: RunSpec, purpose: Purpose | ArmSeat, dataset: Sequence[Sample], cycle: CycleConfig
+    session: Launch, spec: RunSpec, purpose: Purpose, dataset: Sequence[Sample], cycle: CycleConfig
 ) -> CyclePlan:
     configured = bind_resolution(session, cycle)
     res = configured.bound_resolution
     schema, pipeline_params = res.declared, configured.pipeline_params
     partition = runnable_partition(res, dataset, stores=session.store)
+    origin = resolve_origin_opt_search_point(
+        session.store.root.home,
+        dataset=session.dataset,
+        start=cycle.origin,
+        pipeline_params=pipeline_params,
+        schema=schema,
+    )
+    # `partition_bank` ranks its bench rows ahead of its demo rows, so a split that moved may hold a shot out.
+    shots = {key for prompt in origin.prompts.values() for key in prompt.shots}
+    if strays := shots - {row.key for row in partition.demo}:
+        raise OperatorInputError(
+            f"the prompt this starts from quotes {len(strays)} example row(s) this split keeps outside its demo pool, "
+            "where they may be graded: start it on the split it was found on",
+            code="pipeline_config_invalid",
+        )
     return CyclePlan(
         spec=spec,
         purpose=purpose,
         schema=schema,
         pipeline_params=pipeline_params,
-        origin=resolve_origin_opt_search_point(
-            dataset=session.dataset, start=cycle.origin, pipeline_params=pipeline_params, schema=schema
-        ),
+        origin=origin,
         framing=campaign_framing(session.store, cycle.config, session.dataset),
         admits=campaign_admits(cycle.config, res.chain),
         partition=partition,
@@ -249,13 +272,17 @@ class ConfigDriftError(ConflictError):
         floors_moved: list[str],
         revision_moved: str | None,
         identity_moved: list[str],
+        rows_moved: list[str],
     ) -> None:
         # What moved under an unmoved origin: each alone refuses, as a moved origin does.
-        self.moved = bool(floors_moved or revision_moved or identity_moved)
+        self.moved = bool(floors_moved or revision_moved or identity_moved or rows_moved)
         stored = campaign.root_content_hash
+        named = ", ".join(truncate(" ".join(row.split()), 80) for row in rows_moved[:5])
+        named += f" and {more} more" if (more := len(rows_moved) - 5) > 0 else ""
         super().__init__(
             f"campaign {campaign.campaign_id} no longer runs as minted"
-            f"{'' if stored == current_hash else f' (origin {stored}, now {current_hash})'}: revert the edit, "
+            f"{'' if stored == current_hash else f' (origin {stored}, now {current_hash})'}"
+            f"{f' (its panel no longer holds {named} as drawn)' if rows_moved else ''}: revert the edit, "
             f"or start a fresh campaign on {campaign.dataset_name}; this launch changed nothing of it",
             details={
                 "campaign_id": campaign.campaign_id,
@@ -265,6 +292,7 @@ class ConfigDriftError(ConflictError):
                 "floors_moved": floors_moved,
                 "backend_revision_moved": revision_moved,
                 "identity_moved": identity_moved,
+                "rows_moved": rows_moved,
             },
             # A fresh campaign on the same dataset, which every door words.
             next_acts=(NextAct(kind=CommandKind.MINT_CAMPAIGN, field="dataset_name", value=campaign.dataset_name),),
@@ -278,7 +306,27 @@ def _revision_moved(recorded: BackendRevision | None, running: BackendRevision |
     return None if ran is None or ran == now else f"{ran} -> {now}"
 
 
+def _rows_moved(session: Session) -> list[str]:
+    """Each row its cycle drew that the panel this launch opened with cannot measure, by its query."""
+    client, moved = session.backend_client, list[str]()
+    if (entry := client.connector.panel_entry) is not None:
+        for row in session.drawn.bank:
+            try:
+                entry(client.workload, row)
+            except CellUnscoreableError:
+                moved.append(row.query)
+    return moved
+
+
 def resolve_resume(session: Session, campaign: Campaign, dataset: Sequence[Sample]) -> CyclePlan:
+    plan, drift = _resumed(session, campaign, dataset)
+    if drift.details["stored_hash"] == drift.details["current_hash"] and not drift.moved:
+        return plan
+    raise drift
+
+
+def _resumed(session: Session, campaign: Campaign, dataset: Sequence[Sample]) -> tuple[CyclePlan, ConfigDriftError]:
+    """*session*'s cycle planned as it runs now, beside what moved under it: each asker refuses on its own share."""
     declared = campaign.declaration
 
     def resumed(bound: Session) -> CyclePlan:
@@ -302,127 +350,259 @@ def resolve_resume(session: Session, campaign: Campaign, dataset: Sequence[Sampl
     drift = ConfigDriftError(
         campaign,
         current_hash=checked.origin_hash,
-        drift=defaults_drift(
-            wired,
-            ran.treatment,
-            default_laid(declared.spec, session.store.root),
-            ran.session.bound_resolution.optimizer.manifest_laid(),
-        ),
+        drift=defaults_drift(wired, ran.treatment, ran.session.bound_resolution.optimizer.manifest_laid()),
         floors_moved=[]
         if recorded is None
         else moved_leaves(laid_calls(recorded.model_floors), laid_calls(ran.session.bound_resolution.model_floors)),
         revision_moved=_revision_moved(None if wired is None else wired.backend_revision, ran.session.backend_revision),
         identity_moved=moved_leaves(drawn.cell_identity, checked.session.cell_identity),
+        rows_moved=_rows_moved(session),
     )
-    if campaign.root_content_hash == checked.origin_hash and not drift.moved:
-        return plan
-    raise drift
+    return plan, drift
 
 
-def _arm_of(plan: CyclePlan) -> ArmSeat:
-    assert isinstance(plan.purpose, ArmSeat), "an arm is planned on its seat"
-    return plan.purpose
+def root_source(stores: Stores, address: str) -> tuple[Subject, Campaign]:
+    """What a root's `from_` names and the campaign it is of: that campaign's own root, spelled by its id alone, or a
+    candidate of its line."""
+    subject = Subject.parse_address(address)
+    if subject.inside:
+        raise OperatorInputError(f"{address} is an inner run's: it belongs to the run that spawned it")
+    campaign = stores.campaigns.campaign(subject.campaign_id)
+    if subject.candidate_id:
+        return subject, campaign
+    if subject.cycle_id not in ("", campaign.root_cycle_id):
+        raise OperatorInputError(f"{address} is a fork, never a root: name its campaign, or a candidate of its line")
+    return subject._replace(cycle_id=""), campaign
 
 
-def standing_arms(stores: Stores, h2h_id: str) -> dict[str, Campaign]:
-    """Arm key → campaign, for every campaign minted as an arm of *h2h_id*."""
-    return {
-        purpose.arm.arm_key: other
-        for other in stores.campaigns.list_campaigns(lifecycle="all")
-        if isinstance(purpose := other.declaration.purpose, Compare) and purpose.arm.head_to_head_id == h2h_id
-    }
+def _candidate_laid(stores: Stores, at: CampaignCycle, named: RoundArm) -> tuple[CycleConfig, CycleStart]:
+    """A candidate of *at* as an origin, laid as a fork that names it and edits nothing (`bench/fork.py::fork_config`),
+    and the start that states it whole, so the new root reads nothing of its source's."""
+    arm = fork_edge(stores.campaigns.standing_rounds(at.hop, moment=None), named.round, named)
+    laid = fork_config(stores, at, CycleStart(), CutRead(candidate=arm, rows={}, rounds=None))
+    prompts = {} if laid.origin is None else laid.origin.origin_prompts
+    texts = [text for prompt in prompts.values() for text in prompt.fields.values()]
+    versions = [
+        version
+        for span in laid.spans
+        if span.start is not None
+        for version in span.start.snippet_versions or ()
+        if any(version.text in text for text in texts)
+    ]
+    return laid, CycleStart(origin_prompts=prompts, snippet_versions=versions or None)
 
 
-def _record_of(plan: CyclePlan) -> Group:
-    return Group(
-        group_id=_arm_of(plan).head_to_head_id,
-        purpose="compare",
-        created_at=utcnow_iso(),
-        origin=plan.origin_hash,
-        cell_identity=plan.drawn.cell_identity,
-        shared=plan.spec.shared_part(),
-        # Every arm reads this one version, so no arm's election moves another's scale.
-        ruler_version=plan.session.store.ruler.version(),
+def laid_over(layers: ConfigLayers, edit: Mapping[str, Any]) -> ConfigLayers:
+    """*edit*, by a campaign block's own keys, laid into the act's edit, last."""
+    held = [Layer("campaign", layers.campaign), Layer("campaign", dict(edit))]
+    return layers._replace(campaign=fold_layers(CAMPAIGN_RULE, held).document)
+
+
+def root_lay(
+    stores: Stores, layers: ConfigLayers, root: RootStart, *, alone: bool, start: CycleStart | None = None
+) -> tuple[ConfigLayers, CycleStart | None]:
+    """*root* over its act's *layers* and the origin its act starts from (*start*): what it is started from, then its
+    patch. Alone, its source's whole declaration stands under the act's edit; beside others its source brings its
+    origin and its treatment, and everything else is the act's."""
+    came_from = None
+    if root.from_ is not None:
+        subject, source = root_source(stores, root.from_)
+        spec = source.declaration.spec
+        env, config = spec.environment.target, effective_config(spec, stores.root)
+        origin: Mapping[str, Any]
+        origin = {key: env[key] for key in ("pipeline_overlay", "exclude_nodes") if key in env}
+        if subject.candidate_id:
+            at = CampaignCycle(source, subject.cycle_id)
+            own: CycleStart | None
+            laid, own = _candidate_laid(
+                stores, at, RoundArm(round=subject.round or 0, arm=ArmKey(subject.candidate_id))
+            )
+            narrowing = laid.config.model_dump(mode="json", exclude_unset=True, include={"optimizer_narrowing"})
+            origin = laid_over(ConfigLayers((), origin), {"pipeline_overlay": laid.start_overlay, **narrowing}).campaign
+        else:
+            own = start_of(stores, source)
+        start, came_from = own, subject.address
+        if alone:
+            seed = {} if spec.run_seed is None else {"run_seed": spec.run_seed}
+            declared = laid_over(
+                ConfigLayers((), {**spec.loop, **env, **seed}),
+                {**origin, "optimization": {"budget": spec.budget.model_dump(mode="json")}},
+            )
+            basis = ConfigLayers.over_defaults(stores.root, {}).basis
+            layers = ConfigLayers((*basis, Layer("campaign", declared.campaign)), layers.campaign)
+        else:
+            treatment = config.optimization.model_dump(
+                mode="json", exclude_unset=True, include={"optimizer", "nodes", "arm_gate"}
+            )
+            layers = laid_over(layers, {**origin, "optimization": treatment})
+    if edit := sent(root.patch.config_overrides):
+        layers = layers.over(edit)
+    if came_from is not None or root.patch.origin_prompts:
+        start = _started(start or CycleStart(), came_from, root.patch.origin_prompts)
+    return layers, start
+
+
+def _started(start: CycleStart, came_from: str | None, edited: Mapping[str, NodePrompt]) -> CycleStart:
+    """*start* as a root's own: what it came from, and each prompt node *edited* names laid whole, less the snippet
+    versions no prompt holds any more."""
+    prompts, versions = {**start.origin_prompts, **edited}, start.snippet_versions
+    if edited:
+        texts = [text for prompt in prompts.values() for text in prompt.fields.values()]
+        versions = [v for v in versions or () if any(v.text in text for text in texts)] or None
+    return start.model_copy(update={"origin_prompts": prompts, "snippet_versions": versions, "came_from": came_from})
+
+
+def root_purpose(stores: Stores, campaign: str | None, held: Purpose, *, compared: bool) -> Purpose:
+    """The fence of a root that *held* its source's purpose: *compared* (its act's roots are one comparison, or the
+    campaign it is started into holds a fenced one), a comparison whose version its mint names."""
+    fenced = campaign is not None and any(
+        isinstance(root.declaration.purpose, Compare) for root in stores.campaigns.roots(campaign).values()
     )
+    return Compare(ruler_version=None) if compared or fenced or isinstance(held, Compare) else held
 
 
-def _refuse_off_record(record: Group, plan: CyclePlan, arms: Mapping[str, str], *, stood_by: str) -> None:
-    arm = _arm_of(plan)
-    shared = plan.spec.shared_part()
-    differs = [name for name in RunSpec.model_fields if getattr(record.shared, name) != getattr(shared, name)]
-    if record.origin != plan.origin_hash:
-        differs.append("origin")
-    identity = moved_leaves(record.cell_identity, plan.drawn.cell_identity)
-    if differs := differs + identity:
-        raise ConflictError(
-            f"arm {arm.arm_key} of {arm.head_to_head_id} differs from {stood_by} on {', '.join(differs)}; "
-            "nothing was minted: declare the arms alike, or name a new head-to-head id",
-            code="arm_off_bench_set",
-            details={"differs_on": differs, "declared_origin": record.origin, "arms": dict(arms)},
-            next_acts=(NextAct(field="head_to_head.head_to_head_id", value="one no head-to-head holds"),),
-        )
-    if (taken := arms.get(arm.arm_key)) is not None:
-        raise ConflictError(
-            f"arm {arm.arm_key} of {arm.head_to_head_id} is campaign {taken} already; nothing was minted",
-            code="arm_taken",
-        )
+def _graded_on(res: Resolution, spec: RunSpec, drawn: PartitionRecord, origin: str) -> tuple[BenchSet, CellIdentity]:
+    """What grades a root's headline, off its declaration and its draw: a value its origin's rows bind compiles
+    unbound, so a root that ran and one not yet minted answer alike."""
+    declared = replace(res, cycle=CycleConfig.laid(effective_config(spec, res.root), [LaidSpan(start=None)]))
+    bench = bench_set_of(
+        dataset_hash=drawn.dataset_hash,
+        split=drawn.split,
+        bench_rows=drawn.bench_rows,
+        evaluator_id=declared.evaluator.id,
+        instrument_id=drawn.instrument_id,
+        origin_params=res.params,
+        origin=origin,
+    )
+    return bench, drawn.cell_identity
 
 
-def _held_to_record(plans: Sequence[CyclePlan], stored: Group | None, standing: Mapping[str, Campaign]) -> Group:
-    first = _arm_of(plans[0])
-    arms = {key: campaign.campaign_id for key, campaign in standing.items()}
-    record = _record_of(plans[0]) if stored is None else stored
-    stood_by = f"arm {first.arm_key}" if stored is None else f"its record of {stored.created_at}"
-    for plan in plans:
-        _refuse_off_record(record, plan, arms, stood_by=stood_by)
-    return record
+def _refuse_unalike(plans: Sequence[CyclePlan]) -> None:
+    """Each plan's headline one quantity with its campaign's oldest standing root's, or the first plan's where none
+    stands (`campaign.py::graded_apart`), under a name no standing root holds. A root whose place another takes is not
+    read against, and a copy stands where its source does. What only searched apart mints: the read serves it as not
+    controlled (`head_to_head.py::pair_guard`)."""
+    first, stores, name = plans[0], plans[0].session.store, plans[0].campaign
+    assert name is not None, "a root is asked alike of the campaign it joins"
+    refuse_root_named(stores, name)
+    standing, replaced = stores.campaigns.roots(name), first.places | set(stands_in(stores, name).values())
+    graded = [_graded_on(plan.session.bound_resolution, plan.spec, plan.drawn, plan.origin_hash) for plan in plans]
+    if read := {label: root for label, root in standing.items() if root.campaign_id not in replaced}:
+        called, oldest = next(iter(read.items()))
+        drawn = drawn_partition(stores.campaigns, oldest.root_hop)
+        root = _graded_on(resolved(stores, oldest.root_cycle), oldest.declaration.spec, drawn, oldest.root_content_hash)
+        stood_by = f"{called}, started {oldest.created_at},"
+    else:
+        root, stood_by = graded[0], f"{first.label}"
+    taken = {label: held.campaign_id for label, held in standing.items()}
+    for plan, own in zip(plans, graded, strict=True):
+        beside = plan.copied is not None and plan.copied.campaign_id in taken.values()
+        if not beside and (differs := graded_apart([root, own])):
+            raise ConflictError(
+                f"{plan.label or 'this root'} is graded apart from {stood_by} of {name} on {', '.join(differs)}; "
+                "nothing was minted: declare them alike, or name a campaign that holds no root yet",
+                code="root_off_bench_set",
+                details={"differs_on": differs, "roots": taken},
+            )
+        if plan.label in taken:
+            raise ConflictError(
+                f"{plan.label} of {name} is root {taken[plan.label]} already; nothing was minted",
+                code="root_label_taken",
+            )
 
 
-def _numbered(plans: Sequence[CyclePlan], standing: Mapping[str, Campaign]) -> list[CyclePlan]:
-    """Each arm's replicate: 1 + the arms on its treatment before it; a replicate's arms share a seed."""
-    taken = Counter(campaign.treatment.digest for campaign in standing.values())
-    numbered: list[CyclePlan] = []
-    for plan in plans:
-        taken[plan.treatment.digest] += 1
-        arm = Arm(**dict(_arm_of(plan)), replicate=taken[plan.treatment.digest])
-        numbered.append(replace(plan, purpose=Compare(arm=arm)))
-    return numbered
+def refuse_root_named(stores: Stores, name: str) -> None:
+    """A campaign's name is no root's id: one word would address both."""
+    if name in stores.campaigns.list_campaign_ids():
+        raise ConflictError(f"{name} is a root's own id: name the campaign another word", code="campaign_name_taken")
 
 
-def arm_config(
-    session: Launch, layers: ConfigLayers, request: HeadToHeadRequest, arm: ArmRequest
-) -> tuple[Launch, CampaignConfig]:
-    """An arm is a launch of its own, laid under its own declared optimization."""
-    return laid_session(session, layers.over(request.declared_optimization(arm)))
+def _drawn(plan: CyclePlan, campaign: str) -> tuple[CyclePlan, int]:
+    """*plan* as a root of *campaign*, read under its hold: a comparison fenced at the ruler version its oldest standing
+    fenced root holds, whose rounds have moved the tenant's since, and the draw after the last one filed there."""
+    stores = plan.session.store
+    if isinstance(plan.purpose, Compare):
+        fences = (root.declaration.purpose for root in stores.campaigns.roots(campaign).values())
+        held = next((fence for fence in fences if isinstance(fence, Compare)), None)
+        plan = replace(plan, purpose=Compare(ruler_version=stores.ruler.version()) if held is None else held)
+    last = stores.commands.book().last_draw(campaign, plan.origin_hash, plan.treatment.digest)
+    return plan, last + 1
 
 
-async def arm_plans(
+def _copied(session: Launch, source: Campaign, dataset: Sequence[Sample]) -> CyclePlan:
+    """*source* planned again whole, its filed declaration, own start and purpose, through a resume's checks: refused
+    as well on a default that moved, which a resume goes on over."""
+    plan, drift = _resumed(session.bound(source.root_cycle), source, dataset)
+    if drift.details["stored_hash"] != drift.details["current_hash"] or drift.moved or drift.details["defaults_moved"]:
+        raise drift
+    start = _started(plan.cycle.own_start or CycleStart(), source.campaign_id, {})
+    spec = source.declaration.spec
+    cycle = CycleConfig.laid(effective_config(spec, session.store.root), [LaidSpan(start=start)])
+    return replace(_planned(plan.session, spec, source.declaration.purpose, dataset, cycle), copied=source)
+
+
+async def root_plans(
     session: Launch,
     layers: ConfigLayers,
-    request: HeadToHeadRequest,
+    roots: Sequence[RootStart],
     dataset: Sequence[Sample],
     *,
-    origin_override: dict[str, NodePrompt] | None = None,
+    campaign: str,
+    compared: bool,
+    copies: bool = False,
+    only: str | None = None,
+    start: CycleStart | None = None,
 ) -> list[CyclePlan]:
-    """THE one place an arm is planned: every refusal it owes, before any arm's key is taken or anything paid."""
+    """THE one place a named root is planned, over the act's *layers* and the origin it starts from (*start*): every
+    refusal it owes, before any label is taken or anything paid. *only* plans that label's root, for its own job."""
+    stores = session.store
+    sources = {root.label: root_source(stores, root.from_) for root in roots if root.from_ is not None}
     plans: list[CyclePlan] = []
-    for arm in request.arms:
-        armed, config = arm_config(session, layers, request, arm)
-        if config.optimization.halt_at_fitness is not None:
-            raise ConflictError(
-                "an arm stops on its budget, never on a fitness: drop the halt fitness", code="arm_halt_refused"
-            )
-        plans.append(resolve_cycle_plan(armed, config, request.seat(arm), dataset, origin_override=origin_override))
-    _held_to_record(
-        plans,
-        session.store.campaigns.load_group(request.head_to_head_id),
-        standing_arms(session.store, request.head_to_head_id),
+    for root in roots:
+        if only not in (None, root.label):
+            continue
+        source = sources[root.label][1] if root.label in sources else None
+        if copies:
+            assert source is not None, "a copy names the root it copies"
+            plan = _copied(session, source, dataset)
+        else:
+            own, laid = root_lay(stores, layers, root, alone=len(roots) == 1 and not compared, start=start)
+            armed, config = laid_session(session, own)
+            held = Optimize() if source is None else source.declaration.purpose
+            purpose = root_purpose(stores, campaign, held, compared=compared)
+            if isinstance(purpose, Compare) and config.optimization.halt_at_fitness is not None:
+                raise ConflictError(
+                    "a compared root stops on its budget, never on a fitness: drop the halt fitness",
+                    code="arm_halt_refused",
+                )
+            plan = resolve_cycle_plan(armed, config, purpose, dataset, start=laid)
+        plans.append(replace(plan, campaign=campaign, label=root.label))
+    # What `stands_in` will read of them once minted: the act's roots share its budget.
+    grades_origins = not copies and plans[0].spec.budget.rounds == 0
+    places = frozenset(
+        source.campaign_id
+        for root in roots
+        if (named := sources.get(root.label)) is not None
+        for subject, source in (named,)
+        if subject.candidate_id or (grades_origins and not root.patch.model_fields_set and not elected(stores, source))
     )
+    plans = [replace(plan, places=places) for plan in plans]
+    await refuse_unjoinable(plans)
+    return plans
+
+
+async def refuse_unjoinable(plans: Sequence[CyclePlan]) -> None:
+    """What the campaign *plans* join refuses of them, and of each comparison's: a budget that closes no round, and no
+    row held out to grade it on."""
+    _refuse_unalike(plans)
     for plan in plans:
+        if not isinstance(plan.purpose, Compare):
+            continue
+        assert plan.campaign is not None
         bound = await cell_bound(plan.session, plan.pipeline_params)
         measured = measured_cell_price(plan.session.store, plan.session.bank.dataset_hash, plan.pipeline_params)
-        refuse_arm_below_round(
-            _arm_of(plan),
+        refuse_root_below_round(
+            f"{plan.label or 'this root'} of {plan.campaign}",
             plan.session.bound_resolution,
             search=len(plan.partition.search),
             cell_usd=None if bound is None else bound.usd,
@@ -431,10 +611,10 @@ async def arm_plans(
         )
         if not plan.partition.bench:
             raise OperatorInputError(
-                f"arm {_arm_of(plan).arm_key} holds no bench rows: declare a dataset_split with bench rows",
-                code="arm_bench_unsplit",
+                "A comparison grades on held-out rows and this start holds none out: add "
+                "--set config.dataset_split.bench=N. Those rows leave every root's search.",
+                code="roots_hold_out_none",
             )
-    return plans
 
 
 def _prompt_axes_only(session: Launch, campaign_config: CampaignConfig) -> dict[str, NodeSearchNarrowing]:
@@ -453,6 +633,16 @@ def fresh_campaign_id(session: Launch) -> str:
 def _minted(plan: CyclePlan, *, campaign_id: str, adopting: str | None, opening: Opening | None) -> Session:
     """*adopting* is a draft whose ledger paid toward this cycle before it existed; *opening*'s job
     lands on it once its ledger exists."""
+    draw, command_id = None, None
+    if plan.campaign is not None:
+        assert opening is not None, "a root joins a campaign on its job"
+        command = opening.job_registry.known(opening.job_id).command
+        command_id = None if command is None else command.command_id
+        # A campaign this copy opens holds its source too, which so far stood in none.
+        held = plan.session.store.campaigns
+        if (source := plan.copied) is not None and held.standing(source) is None and not held.roots(plan.campaign):
+            file_root(plan.session.store, source, plan.campaign, None, command_id=command_id)
+        plan, draw = _drawn(plan, plan.campaign)
     # Never sweep the inner tree here: its name carries the campaign id, so only ANOTHER's dies.
     hop = CycleHop(campaign_id=campaign_id, cycle_id=plan.cycle_id)
     validate_path_component(hop.cycle_id)
@@ -480,6 +670,7 @@ def _minted(plan: CyclePlan, *, campaign_id: str, adopting: str | None, opening:
         root_content_hash=plan.origin_hash,
         treatment=plan.treatment,
         declaration=declaration,
+        draw=draw,
         lifecycle_status="active",
     )
     at = CampaignCycle(campaign, hop.cycle_id)
@@ -490,6 +681,9 @@ def _minted(plan: CyclePlan, *, campaign_id: str, adopting: str | None, opening:
     session = bind_resolution(session.bound(at), plan.cycle)
     session.record_resolved_run()
     declare_run_wiring(session, plan.cycle.config.optimization.budget)
+    # Before its manifest, so a draw taken is counted whatever cuts the mint short.
+    if plan.campaign is not None:
+        file_root(session.store, campaign, plan.campaign, plan.label, command_id=command_id)
     # The mint's commit, last: a mint that dies before it leaves no campaign to list.
     campaigns.create_campaign(campaign)
     # The name labels the bank its newest campaign declares; an inner tree's datasets are the account's.
@@ -498,44 +692,56 @@ def _minted(plan: CyclePlan, *, campaign_id: str, adopting: str | None, opening:
     return session
 
 
+def file_root(
+    stores: Stores,
+    root: Campaign,
+    campaign: str,
+    label: str | None,
+    *,
+    command_id: str | None,
+    state: Literal["joined", "left"] = "joined",
+) -> None:
+    """Files that *root* stands in *campaign*, called *label*, its own id where none is given, or that it left it: its
+    draw is its manifest's, so one that leaves and joins again is the same measurement."""
+    line = CampaignRootRecord(
+        subject=stores.campaigns.root_subject(root.campaign_id).key,
+        campaign=campaign,
+        name=label or root.campaign_id,
+        state=state,
+        origin=root.root_content_hash,
+        treatment=root.treatment.digest,
+        draw=root.draw,
+        command_id=command_id,
+    )
+    stores.commands.append(line)
+
+
 @asynccontextmanager
-async def _record_held(plans: Sequence[CyclePlan], openings: Sequence[Opening]) -> AsyncIterator[Group | None]:
-    """A head-to-head's standing group, held for the act by its first arm's job on the account's book
-    (`CampaignStore.hold_group`) and let go at its end, or with that job."""
-    first = plans[0]
-    if not isinstance(first.purpose, ArmSeat):
-        yield None
+async def _campaign_held(plans: Sequence[CyclePlan], openings: Sequence[Opening]) -> AsyncIterator[None]:
+    """The name of the campaign its roots join, held for the act by its first job on the account's book
+    (`CampaignStore.hold_campaign`) and let go at its end, or with that job."""
+    stores, name = plans[0].session.store, plans[0].campaign
+    if name is None:
+        yield
         return
-    stores, group_id = first.session.store, _arm_of(first).head_to_head_id
 
     def held() -> str:
         with JobRegistry.attach(stores.jobs_dir).admission_gate():
-            return stores.campaigns.hold_group(group_id, openings[0].job_id)
+            return stores.campaigns.hold_campaign(name, openings[0].job_id)
 
     hold_id = await asyncio.to_thread(held)
     try:
-        yield await asyncio.to_thread(stores.campaigns.load_group, group_id)
+        yield
     finally:
         await asyncio.to_thread(stores.charges.release, hold_id)
 
 
 def _mint_all(
-    plans: Sequence[CyclePlan],
-    *,
-    adopting: str | None,
-    campaign_id: str | None,
-    stored: Group | None,
-    openings: Sequence[Opening],
+    plans: Sequence[CyclePlan], *, adopting: str | None, campaign_id: str | None, openings: Sequence[Opening]
 ) -> Iterator[Session]:
-    """Each answered as it lands, so a raise at a later arm leaves the earlier ones owned."""
-    first = plans[0]
-    if isinstance(first.purpose, ArmSeat):
-        stores = first.session.store
-        standing = standing_arms(stores, _arm_of(first).head_to_head_id)
-        record = _held_to_record(plans, stored, standing)
-        if stored is None:
-            stores.campaigns.declare_group(record)
-        plans = _numbered(plans, standing)
+    """Each answered as it lands, so a raise at a later root leaves the earlier ones owned."""
+    if plans[0].campaign is not None:
+        _refuse_unalike(plans)
     for i, plan in enumerate(plans):
         yield _minted(
             plan,
@@ -560,8 +766,8 @@ async def mint(
         replace(plan, framing=campaign_framing(plan.session.store, plan.cycle.config, plan.session.dataset))
         for plan in plans
     ]
-    async with _record_held(plans, openings) as stored:
-        minting = _mint_all(plans, adopting=adopting, campaign_id=campaign_id, stored=stored, openings=openings)
+    async with _campaign_held(plans, openings):
+        minting = _mint_all(plans, adopting=adopting, campaign_id=campaign_id, openings=openings)
         # Each off the loop: one naming its job waits on the admission gate.
         while (cycle := await asyncio.to_thread(next, minting, None)) is not None:
             yield cycle
@@ -605,11 +811,11 @@ def upload_documents(stores: Stores, draft: DraftFile, pipeline: Resolution) -> 
 
 @dataclass(frozen=True, slots=True)
 class OpenedSource:
-    """THE opened source of a launch's plans; a check-in's carries its origin override and its landing."""
+    """THE opened source of a launch's plans; a check-in's carries the start its origin rides and its landing."""
 
     session: Launch
     layers: ConfigLayers
-    origin_override: dict[str, NodePrompt] | None = None
+    start: CycleStart | None = None
     draft: DraftFile | None = None
     documents: DefinitionDocuments | None = None
 
@@ -631,16 +837,16 @@ async def open_source(
     dataset: RunnableDefinition | None,
     layers: ConfigLayers | None,
     *,
-    claim: DraftClaim | None = None,
+    draft_id: str | None = None,
     served: ServedPipeline | None = None,
     program: object | None = None,
     rows: Sequence[Sample] | None = None,
 ) -> AsyncIterator[OpenedSource]:
     """A definition's, on a host's own *program* and *rows* where its run is one (`embedded_run.py`), or a check-in's
-    draft under its *claim*."""
-    if claim is None:
+    draft: a read of it, which only a caller holding its claim lands."""
+    if draft_id is None:
         assert dataset is not None and layers is not None, "a source opens a definition or a draft"
-        async with init_services(dataset, stores=stores, program=program) as session:
+        async with init_services(dataset, stores=stores, program=program, served=served) as session:
             if rows is not None:
                 bank = Bank.of(rows)
                 stores.tenant_datasets.put_bank(bank)
@@ -648,13 +854,13 @@ async def open_source(
             yield OpenedSource(session, layers)
         return
     assert served is not None, "a check-in opens on the Start's one backend read"
-    draft = owned_draft(stores, claim.draft_id)
+    draft = owned_draft(stores, draft_id)
     pipeline = draft_pipeline(stores, draft, served)
     documents = upload_documents(stores, draft, pipeline)
     # Off the loop: the slug's claim reads every tier.
     definition = await asyncio.to_thread(draft_definition, stores, draft, documents)
     # An origin authored over an existing slug writes no dataset: only the start its draft lays carries it.
-    override = None if (start := pipeline.cycle.own_start) is None else start.origin_prompts
+    start = pipeline.cycle.own_start
     async with init_services(definition, stores=stores, served=served) as session:
         layers = draft_source(stores, draft).layers
-        yield OpenedSource(session, layers, override, draft, documents)
+        yield OpenedSource(session, layers, start, draft, documents)

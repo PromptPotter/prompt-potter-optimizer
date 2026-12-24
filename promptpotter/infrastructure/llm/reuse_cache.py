@@ -11,20 +11,13 @@ from pydantic import BaseModel, ValidationError
 
 from promptpotter.domain.failures import OptimizerPromptParseError
 from promptpotter.domain.records.llm_calls import REPLY_KINDS, FiledReply, offered_paths
-from promptpotter.domain.spend import TokenUsageKind
+from promptpotter.domain.records.money import CallPrice
+from promptpotter.domain.spend import TokenAccount, TokenUsageKind
 from promptpotter.domain.strict_model import filed_dump, filed_json
 from promptpotter.infrastructure.llm.base import ChatRequest, LLMResponse
 from promptpotter.infrastructure.llm.json_parse import try_parse_json
-from promptpotter.infrastructure.llm.openai_compat import request_bound
-from promptpotter.infrastructure.llm.registry import openai_compat_spec
-from promptpotter.infrastructure.llm.spend_book import bound_book, refuse_unbounded_replay
-from promptpotter.infrastructure.llm.telemetry import (
-    call_priced,
-    claim_call_price,
-    emit_replay_usage,
-    replay_bound,
-    replay_price,
-)
+from promptpotter.infrastructure.llm.spend_book import Booked, refuse_unbounded_replay
+from promptpotter.infrastructure.llm.telemetry import call_priced, claim_call_price, emit_replay_usage, replay_price
 from promptpotter.infrastructure.store.io import read_bytes_optional, write_text
 from promptpotter.shared.hashing import ADDRESS_HEX, stable_hash
 
@@ -133,8 +126,9 @@ class LLMReuseCache:
         once per campaign, so incurred cost stays invariant to cache history; a fresh reply is kept once
         its kind accepts it, unless empty, or a transient failure replays tenant-wide. A send that raises,
         or a reply its kind refuses (`OptimizerPromptParseError`), keeps nothing; the send metered itself.
-        A replay whose price is unread meters at *request*'s send bound, read keyless, and is refused
-        before its claim where a dollar ceiling cannot count it."""
+        Its read sends replay at the price they were read at, its unread ones on one line more at the bounds they
+        were sent under; where no read price stands, the reply is one unread line at every send's. A bound a
+        dollar ceiling cannot count is refused before the claim."""
         key = hash_call(request, provider=provider)
         started = time.monotonic()
         async with _claim(self._path(key)):
@@ -153,36 +147,67 @@ class LLMReuseCache:
                         finish_reason=response.finish_reason,
                         usage=response.usage,
                     ) from refused
-                if response.content.strip() or response.parsed is not None:
+                # A grader's blank reply was paid and is its answer: kept, so the grade reads no verdict.
+                if response.content.strip() or response.parsed is not None or kind == "judge":
                     self._save(key, response)
                 return Answered(response, reply, filed, replayed=False, duration_s=round(time.monotonic() - started, 2))
         banked, reply, filed = replayed
         duration_s = round(time.monotonic() - started, 2)
         # A reply that reported no count replays none, as its send filed none.
         if (usage := banked.usage) is not None and not call_priced(key):
-            price = replay_price(
-                kind,
-                usage,
-                unread=banked.unread_sends > 0,
-                model=banked.model or request.model,
-                provider=provider,
-                served_by=banked.served_by,
-                cost_usd=banked.cost_usd,
-                recorded=None,
-            )
-            bound = None
-            if price.read == "unread" and bound_book() is not None:
-                spec = openai_compat_spec(provider)
-                each = None if spec is None else (await request_bound(spec, provider, request)).budget
-                bound = replay_bound(each, banked.unread_sends)
-                refuse_unbounded_replay(price.kind, bound, f"the replay of {node}'s call {key}, its bill never read")
-            if claim_call_price(key):
-                emit_replay_usage(
-                    node=node, usage=usage, duration_s=duration_s, price=price, served_by=banked.served_by, bound=bound
+            model = banked.model or request.model
+            read = Booked(tuple(send for send in banked.sends if not send.closed_unread))
+            unread = Booked(tuple(send for send in banked.sends if send.closed_unread))
+
+            def priced(usage: TokenAccount, sends: Booked, *, unread: bool) -> CallPrice:
+                return replay_price(
+                    kind,
+                    usage,
+                    unread=unread,
+                    model=model,
+                    provider=provider,
+                    served_by=banked.served_by,
+                    cost_usd=sends.usd,
+                    recorded=None,
                 )
+
+            lines = [(usage, priced(usage, read, unread=not read.sends), Booked(banked.sends))]
+            if unread.sends and lines[0][1].read != "unread":
+                lines.append((TokenAccount(), priced(TokenAccount(), unread, unread=True), unread))
+            metered = [(spent, price, sends.bound if price.read == "unread" else None) for spent, price, sends in lines]
+            for _, price, bound in metered:
+                if price.read == "unread":
+                    refuse_unbounded_replay(
+                        price.kind, bound, f"the replay of {node}'s call {key}, its bill never read"
+                    )
+            if claim_call_price(key):
+                for spent, price, bound in metered:
+                    emit_replay_usage(
+                        node=node,
+                        usage=spent,
+                        duration_s=duration_s,
+                        price=price,
+                        served_by=banked.served_by,
+                        bound=bound,
+                    )
         else:
             claim_call_price(key)
         return Answered(banked, reply, filed, replayed=True, duration_s=duration_s)
+
+    def held(self, key: str) -> str | None:
+        """The banked reply's text under *key*, read unmetered, or none: what a grade reads, never sends."""
+        try:
+            raw = read_bytes_optional(self._path(key))
+            return None if raw is None else LLMResponse.model_validate_json(raw).content
+        except OSError, ValueError:
+            return None
+
+    def signature(self) -> tuple[int, int]:
+        """The store as it stands: its entry count and its directory's ``st_mtime_ns``, which a landed reply moves."""
+        try:
+            return sum(1 for _ in self._dir.iterdir()), self._dir.stat().st_mtime_ns
+        except FileNotFoundError:
+            return 0, 0
 
     def _save(self, key: str, response: LLMResponse) -> None:
         write_text(self._path(key), filed_json(response, indent=2))

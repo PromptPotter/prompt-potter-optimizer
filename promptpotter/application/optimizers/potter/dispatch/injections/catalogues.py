@@ -17,7 +17,7 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
 from promptpotter.application.optimizers.potter.dispatch.facade import PotterView
 from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import param_offers
 from promptpotter.application.optimizers.potter.dispatch.layout import L1_GENERATE_LAYOUT
-from promptpotter.application.scoring.formula.matchers import MATCHERS
+from promptpotter.application.scoring.formula.matchers import reads_said
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.pipeline_schema import (
     ANSWER_AS_JSON,
@@ -26,6 +26,7 @@ from promptpotter.domain.pipeline_schema import (
     SCHEMA_DESCRIPTION_PREFIX,
     SCHEMA_TOGGLE_PARAM,
     PipelineNode,
+    ReplyForm,
     described_field,
 )
 from promptpotter.domain.pool import Access, BlockPool, DemoPool
@@ -47,16 +48,18 @@ def _schema_description_block(node: PipelineNode, keys: list[str], current: dict
     ]
 
 
-def _schema_toggle_block(matcher: str | None) -> list[Item]:
-    """The only channel a precondition on an axis WITH a menu reaches L1."""
-    note = "" if matcher is None else MATCHERS.get(matcher).note
+def _schema_toggle_block(rows: tuple[str, ...], form: ReplyForm | None) -> list[Item]:
+    """The only channel a precondition on an axis WITH a menu reaches L1: what scoring reads, and the *form* the
+    scored node's text reply is asked, its labels the bank's own words."""
+    note = " ".join(said for said in (reads_said(rows, form), form.text if form else "") if said)
     lines = [
         f"    {SCHEMA_TOGGLE_PARAM}={ANSWER_AS_TEXT} REMOVES the output schema from the call: "
         f"{SCHEMA_DESCRIPTION_PREFIX}* then reach nothing, and answer_format alone places the answer."
     ]
     if note:
         lines.append(f"      the scorer reads: {note}")
-    return trusted("\n".join(lines))
+    labels = [Item(UntrustedText(f"     {form.one_of}"))] if form and form.one_of else []
+    return [*trusted("\n".join(lines)), *labels]
 
 
 # Uncitable: a value-space menu is what a mutation may SAY, never why it should be made.
@@ -99,7 +102,8 @@ def _r_pipeline_param_catalogue(b: PotterView) -> list[Item]:
             items += _schema_description_block(node, described, current)
         # Only where the other arm is reachable: the cost of a move nobody can make is prompt mass.
         if ANSWER_AS_JSON in (schema.param_options(node, SCHEMA_TOGGLE_PARAM) or ()):
-            items += _schema_toggle_block(b.target.matcher)
+            scored = schema.scored_node
+            items += _schema_toggle_block(b.target.contract_rows, scored.reply_form if scored else None)
     return [*trusted("PIPELINE PARAM CATALOGUE:"), *items] if items else []
 
 

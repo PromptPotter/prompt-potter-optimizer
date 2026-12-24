@@ -12,7 +12,8 @@ Rows are a recipe (`loaders.py::BANK_RECIPES`, or a panel recipe: core's `loader
 
 ## Declarations, not defaults
 
-- `dataset_split: {bench: N, demo: M}` holds out the only rows a node's `shots` may name.
+- `dataset_split: {bench: N, demo: M, validation: V}` holds out the only rows a node's `shots` may name (`demo`), and
+  `validation` rows no optimizer ever draws, cut after the bench and the demo pool so neither moves.
 - **Unframed is a declaration, never an absence**: `task_framing: off` is the ablation arm. Absent front matter, the first framed mint decomposes `task.md`'s body into the tenant's task-context tree (keyed by `dataset_id_prefix`), never back here.
 
 ## Sole route for backend tunable changes

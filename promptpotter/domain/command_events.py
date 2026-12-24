@@ -1,6 +1,6 @@
 """What was ASKED: the events of the account's command log (`store/command_log.py`), never a cycle
-ledger's, which keeps what happened. A command is its filing and the status events after it; its
-status is their fold by `COMMAND_TRANSITIONS`."""
+ledger's, which keeps what happened, and which roots each campaign holds. A command is its filing and the
+status events after it; its status is their fold by `COMMAND_TRANSITIONS`."""
 
 from functools import cache
 from typing import Annotated, Any, Literal, Self, get_args
@@ -16,6 +16,7 @@ from pydantic import (
     model_validator,
 )
 
+from promptpotter.domain.campaign import RootName
 from promptpotter.domain.command_effects import DraftOpenedEffect, LaunchedEffect, NoEffect, StandingEffect
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CommandPayload
@@ -53,7 +54,7 @@ def subject_of(spelled: str) -> Subject | None:
 
 
 def _reads_back(spelled: str) -> str:
-    """A retired spelling refuses on load, so the landing refuses a log every reader would, until a step translates it."""
+    """A retired spelling refuses on load, so the landing refuses a log every reader would."""
     try:
         subject_of(spelled)
     except PotterError as refused:
@@ -141,7 +142,28 @@ class CommandLanded(FrozenModel):
     timestamp: str = Field(default_factory=utcnow_iso)
 
 
-CommandLogRow = Annotated[CommandRecord | CommandAckRecord | CommandLanded, Field(discriminator="record_type")]
+class CampaignRootRecord(FrozenModel):
+    """A root joins or leaves a campaign: a campaign IS its roots' last lines (`CampaignStore.roots`), so neither act
+    moves a file. Origin, treatment and draw are the manifest's, so a deleted root's draw still counts."""
+
+    record_type: Literal["campaign_root"] = "campaign_root"
+    # The root's own (`Subject.key`).
+    subject: SpelledSubject
+    campaign: RootName
+    # What *campaign* calls it, always filed: no other root standing there is called so.
+    name: str = Field(min_length=1)
+    state: Literal["joined", "left"]
+    origin: str
+    treatment: str
+    draw: int | None = Field(ge=1)
+    # The command that asked it; ``None`` only where a landing found none on the log.
+    command_id: str | None
+    timestamp: str = Field(default_factory=utcnow_iso)
+
+
+CommandLogRow = Annotated[
+    CommandRecord | CommandAckRecord | CommandLanded | CampaignRootRecord, Field(discriminator="record_type")
+]
 COMMAND_LOG_ADAPTER: TypeAdapter[CommandLogRow] = TypeAdapter(CommandLogRow)
 
 

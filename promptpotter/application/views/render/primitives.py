@@ -1,5 +1,5 @@
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 from promptpotter.domain.arm_reading import ArmReading
@@ -51,8 +51,9 @@ def overlap_series(overlap: OverlapReading) -> str:
     return f"origin panel of {len(overlap.positions)}{paid}: {arms}{side}"
 
 
-def fmt_field_accuracy(shares: dict[str, float]) -> str:
-    return "fields: " + " · ".join(f"{name} {share:.0%}" for name, share in shares.items())
+def fmt_keyed_level(part: str, shares: Mapping[str, float]) -> str:
+    """A map-valued part's level per key, each a share."""
+    return f"{part}: " + " · ".join(f"{name} {share:.0%}" for name, share in shares.items())
 
 
 def _visible_len(text: str) -> int:

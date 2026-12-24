@@ -22,13 +22,11 @@ import {
   type ConfigRow,
 } from "@/lib/derivations";
 import { useStableContent } from "@/lib/stable";
-import { useNodeSchema, type PipelineAt } from "@/lib/hooks/useConnector";
+import { useNodeSchema } from "@/lib/hooks/useConnector";
 import type { NodeScope } from "@/lib/address";
 
 export function NodeConfigEditor(props: {
   mode: ConfigMode;
-  // Which pipeline's rows it edits (`useNodeSchema`): identity, never the rows.
-  pipelineAt: PipelineAt | null;
   scope: NodeScope;
   overlay: Record<string, unknown>;
   node: string | undefined;
@@ -43,7 +41,6 @@ export function NodeConfigEditor(props: {
 }) {
   const {
     mode,
-    pipelineAt,
     scope,
     overlay,
     node,
@@ -55,7 +52,7 @@ export function NodeConfigEditor(props: {
     onChange,
     keysAskedElsewhere,
   } = props;
-  const { read, config: declared, reach, isSingleNode } = useNodeSchema(pipelineAt, scope);
+  const { read, config: declared, reach, isSingleNode } = useNodeSchema(scope);
   const nodeId = node ?? "";
   // Keyed on its content: an answer whose base holds the same values keeps an edit in flight.
   const base = useStableContent(useMemo(() => configRows(declared, overlay, mode, node), [declared, overlay, mode, node]));

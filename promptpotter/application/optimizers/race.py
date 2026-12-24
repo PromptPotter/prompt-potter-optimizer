@@ -2,20 +2,17 @@
 round of it raced the same way (`Test.decide`); a test differs only in its statistic, where it
 files its replayable record, its priors (`p_best`) and its lock-in (`paired_t`)."""
 
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Container, Mapping, Sequence
 from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import Annotated, Any, ClassVar, Literal, TypedDict
 
 import numpy as np
-from numpy.typing import NDArray
 from pydantic import Field
 
 from promptpotter.application.intelligence.rasch import (
-    Observation,
-    RaschPosterior,
-    fit_rasch,
     fit_theta,
+    p_best_shares,
     responses_binary,
     responses_of,
     theta_on_ruler,
@@ -27,6 +24,7 @@ from promptpotter.application.optimizer_contract import (
     Eliminator,
     Lineage,
     NodeContext,
+    Parts,
     Progress,
     RaceSnapshot,
     Replay,
@@ -36,32 +34,27 @@ from promptpotter.application.optimizer_contract import (
     Target,
     eliminated_arms,
 )
-from promptpotter.application.optimizers.descriptors import (
-    cell_objectives,
-    mean_on,
-    prompt_chars,
-    shared_cells,
-    stat_fact,
-)
+from promptpotter.application.optimizers.descriptors import stat_fact
 from promptpotter.application.optimizers.row_policy import FieldRead, RowGround, RowKnobs, send_rows
 from promptpotter.application.optimizers.variation.members import Survival, SurvivalKnobs
+from promptpotter.application.scoring.formula.compiler import compile_expression
 from promptpotter.application.scoring.race_protocol import Decision, Trigger, View
 from promptpotter.domain.arms import Elimination
 from promptpotter.domain.campaign_config import Estimand, Knob
-from promptpotter.domain.crowning_bar import BarSubject, CrowningBar
 from promptpotter.domain.cycle_paths import Lens
 from promptpotter.domain.dashboard_rows import OptimizerLimit
-from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
+from promptpotter.domain.evaluator import ROW_SELECTIONS, PartReading, PartText
+from promptpotter.domain.optimizer_state import StatePart
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.phase_acts import Coupling, RowsRan
 from promptpotter.domain.pipeline_schema import NodeKind
 from promptpotter.domain.records.decision import ReplayContext, Replayed
-from promptpotter.domain.round import OptimizerFact, Round
+from promptpotter.domain.round import OptimizerFact, initial_rows
 from promptpotter.domain.ruler import DeltaRuler
-from promptpotter.domain.scoring import NO_CELLS, ROW_GRADES, CellSheet, GradedCell
-from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell, ScoringFormulaError
+from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.validators import StopSignal, WalkStop
-from promptpotter.shared.statistics import discordant_counts, paired_mean_t
+from promptpotter.shared.statistics import discordant_counts
 from promptpotter.shared.worded import Worded
 
 # The row policy of a race on its sampler's order: each survivor its next block, every rows' order kept.
@@ -110,8 +103,8 @@ class Race(Eliminator):
     def limits(self, selected: SelectedOptimizer) -> tuple[OptimizerLimit, ...]:
         return self.test.limits(self.name, selected)
 
-    def round_facts(self, _selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
-        return self.test.round_facts(closing.round)
+    def round_facts(self, selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
+        return self.test.round_facts(selected, closing)
 
     def race(self, ctx: NodeContext, panel: RoundSamples) -> Test:
         return self.test(ctx, panel)
@@ -131,6 +124,7 @@ class Test:
     consults: ClassVar[frozenset[type]] = frozenset()
     abort_lenses: ClassVar[Mapping[str, frozenset[str]]] = MappingProxyType({})
     stop_disqualifies: ClassVar[bool] = True
+    races_adopted: ClassVar[bool] = False
     rows: RowKnobs = _SAMPLER_ORDER
     ruler: DeltaRuler | None = None
 
@@ -144,7 +138,7 @@ class Test:
         return ()
 
     @classmethod
-    def round_facts(cls, _round_result: Round) -> list[OptimizerFact]:
+    def round_facts(cls, _selected: SelectedOptimizer, _closing: ClosingRound) -> list[OptimizerFact]:
         return []
 
     @property
@@ -205,24 +199,13 @@ class Test:
 # --- paired_t: CAPO's survival race (arXiv 2504.16005 §4) ---
 
 
-# The population CAPO's selector keeps is the bench's (`OptimizerState.population`), banked beside this.
-class CapoObjective(StateSlice, kind="capo_objective"):
-    """What the race and the population rank on (§4), set by the initial population, which writes it first."""
-
-    length_penalty: float
-    # The longest initial prompt's scored length, the length term's divisor.
-    length_norm: int
-
-    def of(self, cell: GradedCell, chars: int) -> float:
-        """Unclamped, so a long prompt can take a cell below zero."""
-        fitness = float(ROW_GRADES["fitness"].read(cell))
-        return fitness - self.length_penalty * chars / self.length_norm
-
-
 class PairedTCut(Replayed, kind="paired_t_cut"):
-    """The rivals are named, not their rows: a replay reads every arm off the rescored round."""
+    """The rivals are named, not their rows: a replay reads every arm off the rescored round, and `initial` off the
+    line. Its `reading` holds no one value (one cut against many rivals has none, each rival's p stays in the cut's
+    `paired_breakdown`), only the terms every rival's read shares: the divisor it read."""
 
-    objective: CapoObjective
+    text: str
+    reading: PartReading
     arm: ArmKey
     queries_scored: int
     alpha: float
@@ -232,103 +215,120 @@ class PairedTCut(Replayed, kind="paired_t_cut"):
 
     def replay(self, ctx: ReplayContext) -> bool:
         rows = ctx.round_data.rows
-        arm = _cell_objectives(rows(self.arm).cells[: self.queries_scored], self.objective)
-        rivals = {pid: _cell_objectives(rows(pid).cells, self.objective) for pid in self.raced_against}
-        beaten = sum(1 for p, _ in _readings(arm, rivals).values() if p < self.alpha)
-        return beaten >= self.survivors
+        sheet = rows(self.arm)
+        try:
+            text = compile_expression(self.text, source="paired_t.beaten_on")
+            arm = CellSheet(sheet.evaluator, sheet.cells[: self.queries_scored])
+            initial = initial_rows(ctx.line, ctx.round_data, ctx.made_initial)
+            read = (text.read(arm, rival=rows(pid), initial=initial) for pid in self.raced_against)
+            return sum(outscored(reading, self.alpha) for reading in read) >= self.survivors
+        except ScoringFormulaError:
+            return False
+
+
+def outscored(reading: PartReading, alpha: float) -> bool:
+    """A rival outscores the arm where `beaten_on` reads under *alpha*: absent (too few shared cells) never does."""
+    return reading.value is not None and reading.value < alpha
 
 
 class PairedTKnobs(StrictModel):
     alpha: Annotated[float, Knob(Estimand.STOPPING)] = Field(
         gt=0.0,
         lt=1.0,
-        description="Significance level of the one-sided paired t-test asking whether another arm "
-        "scores above this one on the cells both measured. Larger → more arms read as beaten → "
-        "earlier cuts.",
+        description="Significance level `beaten_on` is read against: a rival whose p reads under it has beaten "
+        "the arm. Larger → more arms read as beaten → earlier cuts.",
+    )
+    beaten_on: Annotated[
+        str,
+        Knob(Estimand.STOPPING),
+        PartText(scopes=frozenset({"pair"}), answers="probability", references=frozenset({"rival", "initial"})),
+    ] = Field(
+        description="The probability, per rival, that the rival scores above the arm on the cells both walked "
+        "(`outscored_p(x, over=rival)`, a one-sided paired t-test of a cell score x). CAPO's x charges each "
+        "cell for its prompt's length over the longest initial prompt's: "
+        "`fitness - 0.05 * target_prompt_chars / max(target_prompt_chars, rows=initial)`."
     )
 
 
-def _cell_objectives(cells: Sequence[GradedCell], objective: CapoObjective) -> dict[str, float]:
-    graded = [cell for cell in cells if cell.scored]
-    if not graded:
-        return {}
-    chars = prompt_chars(cells)
-    if chars is None:
-        raise ValueError("every graded cell of this arm is a charged error, so none says how long its prompt is")
-    return {cell.key: objective.of(cell, chars) for cell in graded}
-
-
-def _readings(
-    arm: Mapping[str, float], rivals: Mapping[ArmKey, Mapping[str, float]]
-) -> dict[ArmKey, tuple[float, int]]:
-    """A rival sharing under two cells with *arm* was not tested, and is absent from the result."""
-    out: dict[ArmKey, tuple[float, int]] = {}
-    for pid, rival in rivals.items():
-        shared = shared_cells(arm, rival)
-        p = paired_mean_t([rival[s] for s in shared], [arm[s] for s in shared], tail="greater")[3]
-        if p is not None:
-            out[pid] = (p, len(shared))
-    return out
+def _unread_initial(selected: SelectedOptimizer, closing: ClosingRound) -> list[str]:
+    """What each `rows=initial` term of `beaten_on` reads, where it reads absent off the closing line: no initial arm
+    stands, or none of its cells states it; so the race cut nothing on it."""
+    text = compile_expression(selected.knobs_of(OutscoredRace.name, PairedTKnobs).beaten_on, source="beaten_on")
+    initial = initial_rows(closing.line, closing.round, selected.initial_sources)
+    terms = (compile_expression(t, source="beaten_on") for t in text.aggregates.get("initial", {}))
+    return sorted({name for term in terms if term.read(NO_CELLS, initial=initial).value is None for name in term.names})
 
 
 def _labels(labels: list[str], cap: int = 2) -> str:
     return ", ".join(labels[:cap]) + (f" (+{len(labels) - cap})" if len(labels) > cap else "")
 
 
-class PairedTTest(Test):
+class OutscoredRace(Test):
     name: ClassVar[str] = "paired_t"
     knobs: ClassVar[type[StrictModel]] = PairedTKnobs
-    reads: ClassVar[frozenset[type[StatePart]]] = frozenset({CapoObjective})
-    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Progress, Replay})
-    # Cut once μ others are significantly better: it can no longer be among the μ kept.
+    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Parts, Progress, Replay})
+    # Cut once μ others have outscored it: it can no longer be among the μ kept.
     consults: ClassVar[frozenset[type]] = frozenset({Survival})
 
     def __init__(self, ctx: NodeContext, panel: RoundSamples) -> None:
         super().__init__(ctx, panel)
-        self._progress, self._replay = ctx.read(Progress), ctx.read(Replay)
-        self._alpha = ctx.knobs(PairedTKnobs).alpha
+        self._progress, self._replay, self._parts = ctx.read(Progress), ctx.read(Replay), ctx.read(Parts)
+        knobs = ctx.knobs(PairedTKnobs)
+        self._alpha, self._beaten_on = knobs.alpha, knobs.beaten_on
         self._survivors = ctx.knobs(SurvivalKnobs).size
-        self._objective = ctx.slice(CapoObjective)
+        # Every arm's cells as this round walked them, a decided one's to its stop: what `rows=initial` reads live.
+        self._walked: dict[ArmKey, Sequence[GradedCell]] = {}
 
     @classmethod
-    def round_facts(cls, round_result: Round) -> list[OptimizerFact]:
-        arms = round_result.proposed
+    def round_facts(cls, selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
+        arms = closing.round.proposed
         if not arms:
             return []
-        cut = eliminated_arms(round_result)
-        return [stat_fact("cut", "Cut", f"{cut} of {len(arms)} arms", cut)]
+        cut = eliminated_arms(closing.round)
+        said = f"{cut} of {len(arms)} arms"
+        if len(arms) > 1 and (unread := _unread_initial(selected, closing)):
+            said = f"{said} · beaten_on unread: {', '.join(unread)} absent"
+        return [stat_fact("cut", "Cut", said, cut)]
 
     @property
     def n_priors(self) -> int:
         return self.racing - 1
 
+    def admit(self, key: ArmKey, results: Sequence[GradedCell]) -> None:
+        self._walked[key] = results
+
     def cut(self, view: View[ArmKey]) -> dict[ArmKey, StopSignal]:
         rows = {key: walk.taken for key, walk in view.walks.items()}
-        readings: dict[ArmKey, dict[str, float]] = {
-            cid: _cell_objectives(r, self._objective) for cid, r in rows.items()
-        }
+        self._walked.update(rows)
         stops: dict[ArmKey, StopSignal] = {}
         for cid, arm_rows in rows.items():
-            rivals = {pid: reading for pid, reading in readings.items() if pid != cid}
-            tested = _readings(readings[cid], rivals)
+            rivals = sorted(pid for pid in rows if pid != cid)
+            read = {
+                pid: self._parts.read(self._beaten_on, cid, arm_rows, rival=rows[pid], walked=self._walked)
+                for pid in rivals
+            }
+            # A rival sharing too few cells with it is no test of it (`outscored_p`: absent, never 0).
+            tested = {pid: reading.value for pid, reading in read.items() if reading.value is not None}
             if not tested:
                 continue
             # A rival's one-sided p is also P(arm beats it) as a t fiducial, which `p_better` reads.
-            breakdown = {pid: p for pid, (p, _) in tested.items()}
-            p_best = min(p for p, _ in tested.values())
-            snapshot = RaceSnapshot(p_best, cid, len(arm_rows), breakdown)
-            self._progress.race_standing(snapshot)
+            p_best = min(tested.values())
+            self._progress.race_standing(RaceSnapshot(p_best, cid, len(arm_rows), tested))
             # Uncorrected for the multiple tests, as CAPO races: a correction makes cuts rarer.
-            beaten_by = sorted(pid for pid, (p, _) in tested.items() if p < self._alpha)
+            beaten_by = sorted(pid for pid in rivals if outscored(read[pid], self._alpha))
             if len(beaten_by) >= self._survivors:
+                # The terms every rival's read shares (its divisor), never a rival's own p.
+                own = compile_expression(self._beaten_on, source="paired_t.beaten_on").aggregates.get("rival", {})
+                shared = {k: v for k, v in read[beaten_by[0]].terms.items() if k not in own}
                 stops[cid] = self.stop(
                     "eliminated",
                     "outscored",
                     len(arm_rows),
-                    raced_against=sorted(rivals),
+                    raced_against=rivals,
                     outscored_by=beaten_by,
                     p_best=p_best,
-                    paired_breakdown=breakdown,
+                    paired_breakdown=tested,
+                    reading=PartReading(value=None, terms=shared),
                 )
         left = [cid for cid in rows if cid not in stops]
         if len(left) <= self._survivors:
@@ -356,7 +356,8 @@ class PairedTTest(Test):
             return Elimination(reason=reason, context=context)
         self._replay.decide(
             PairedTCut(
-                objective=self._objective,
+                text=self._beaten_on,
+                reading=cr["reading"],
                 arm=key,
                 queries_scored=cr["queries_scored"],
                 alpha=self._alpha,
@@ -373,199 +374,119 @@ class PairedTTest(Test):
         return Elimination(reason=reason, context=context)
 
 
-# --- beats_bar: GEPA's minibatch gate (arXiv 2507.19457, Alg. 1 lines 13-14) ---
+# --- stage_gate: GEPA's minibatch gate (arXiv 2507.19457, Alg. 1 lines 13-14), a cascade of stage texts ---
 
 
-class MinibatchBar(FrozenModel):
-    parent_id: str
-    # By sample key, the parent's objective on each minibatch cell.
-    objectives: dict[str, float]
+class StageRead(Replayed, kind="stage_gate"):
+    """One stage of the gate read on an arm's first *queries_scored* cells, against the arm it names *over* where its
+    text reads a reference."""
 
-
-class MinibatchBars(RoundOutput, kind="minibatch_bars"):
-    """By arm id, the bar that arm alone is tested against, as the reference's proposals each carry their parent's minibatch scores; required, so written first."""
-
-    bars: dict[str, MinibatchBar]
-
-
-def minibatch_improves(bar: Mapping[str, float], child: Mapping[str, float]) -> tuple[bool, float | None, float | None]:
-    """Over the cells BOTH graded: accepted only on a strict gain, and no shared cell shows none."""
-    if not (shared := shared_cells(bar, child)):
-        return False, None, None
-    sigma, sigma_prime = mean_on(bar, shared), mean_on(child, shared)
-    return sigma_prime > sigma, sigma, sigma_prime
-
-
-class MinibatchTested(Replayed, kind="minibatch_gate"):
     arm: ArmKey
-    parent_id: str
-    parent_scores: dict[str, float]
-    sigma: float | None
-    sigma_prime: float | None
-
-    def replay(self, ctx: ReplayContext) -> bool:
-        rows = ctx.round_data.rows(self.arm)
-        return minibatch_improves(self.parent_scores, cell_objectives(rows))[0]
-
-
-def clears_threshold(child: Mapping[str, float], cells: Collection[str], threshold: float) -> tuple[bool, float | None]:
-    """Over the *cells* it graded: passed at or above the threshold, and no graded cell passes none."""
-    if not (graded := [key for key in cells if key in child]):
-        return False, None
-    mean = mean_on(child, graded)
-    return mean >= threshold, mean
-
-
-class ThresholdTested(Replayed, kind="threshold_gate"):
-    arm: ArmKey
-    # 1-based: the blocks the arm had walked, and the threshold of that stage.
+    # 1-based: the blocks the arm had walked.
     stage: int
-    threshold: float
-    cells: list[str]
-    mean: float | None
+    text: str
+    over: ArmKey | None
+    queries_scored: int
+    reading: PartReading
 
     def replay(self, ctx: ReplayContext) -> bool:
-        rows = ctx.round_data.rows(self.arm)
-        return clears_threshold(cell_objectives(rows), self.cells, self.threshold)[0]
+        """The same prefix of the arm's rows, and the reference's rows, off the round, both regraded; an arm or a
+        reference the round does not hold, and a text that no longer reads, read absent."""
+        rows = ctx.round_data.rows
+        arm = rows(self.arm)
+        try:
+            text = compile_expression(self.text, source=f"stage {self.stage}")
+            held = {} if self.over is None else {name: rows(self.over) for name in text.aggregates}
+            if not arm or any(not sheet for sheet in held.values()):
+                return False
+            return stage_passed(text.read(CellSheet(arm.evaluator, arm.cells[: self.queries_scored]), **held))
+        except ScoringFormulaError:
+            return False
 
 
-class BeatsBarKnobs(StrictModel):
-    couplings: ClassVar[tuple[Coupling, ...]] = (
-        Coupling(
-            name="thresholds_under_the_parents_bar",
-            knobs=("thresholds", "bar"),
-            relation="thresholds are the bars bar=fixed tests each stage against.",
-            consequence=(
-                "thresholds is set off the manifest's value, but bar=parent tests an arm against its "
-                "parent's scores, so the setting is inert."
-            ),
-            severity="inert",
-            predicate=lambda k, f: k.bar == "parent" and k.thresholds != f.declared.thresholds,
-        ),
-        Coupling(
-            name="fixed_bar_without_a_threshold",
-            knobs=("bar", "thresholds"),
-            relation="bar=fixed tests an arm's stage i against thresholds[i-1].",
-            consequence="thresholds is empty, so the gate would test nothing and pass every arm.",
-            severity="refused",
-            predicate=lambda k, _: k.bar == "fixed" and not k.thresholds,
-        ),
+def stage_of(stages: Sequence[str], walked: int, block_size: int) -> tuple[int, str] | None:
+    """The stage an arm that has walked *walked* cells is read at, and its text; none past the last stage."""
+    stage = max(1, -(-walked // block_size))
+    return None if stage > len(stages) else (stage, stages[stage - 1])
+
+
+def stage_passed(reading: PartReading) -> bool:
+    """A stage is a flag: absent reads failed, never passed."""
+    return reading.value is not None and bool(reading.value)
+
+
+class StageGateKnobs(StrictModel):
+    stages: Annotated[
+        list[str],
+        Knob(Estimand.STOPPING),
+        PartText(scopes=frozenset({"rows", "pair"}), answers="flag", references=frozenset({"parent"})),
+    ] = Field(
+        min_length=1,
+        description="One flag of the campaign's evaluator per stage: after its i-th block an arm walks on where "
+        "stages[i-1] reads true over the cells it has walked, and is cut where it reads false or absent; a walk "
+        "past the last stage passed. `lift(objective, over=parent) > 0` tests it against its own parent's mean "
+        "on the cells both hold; `average(objective) >= 0.6` a fixed bar. A looser stage sends more arms onto the "
+        "rest of the panel, each paying its remaining cells.",
     )
 
-    bar: Annotated[Literal["parent", "fixed"], Knob(Estimand.STOPPING)] = Field(
-        description="What an arm must beat to walk on. parent: strictly above its own parent's mean "
-        "objective on the cells both graded, tested once, on its first block. fixed: `thresholds`, "
-        "whatever its parent scored. A looser bar sends more arms onto the rest of the panel, each "
-        "paying its remaining cells."
-    )
-    thresholds: Annotated[list[float], Knob(Estimand.STOPPING)] = Field(
-        description="Under bar=fixed, one bar per stage: after its i-th block an arm's mean objective "
-        "over every cell it has graded must be at or above thresholds[i-1] (OpenEvolve's cascade "
-        "passes a stage at >= its threshold), and a walk past the last stage passed. One value is a "
-        "fixed gate, several a cascade. Stated on this campaign's formula (the row's `objective` "
-        "grade): a threshold never carries across two formulas."
-    )
 
-
-def bar_test(
-    knobs: BeatsBarKnobs, bars: Mapping[str, MinibatchBar], arm: ArmKey, rows: Sequence[GradedCell], block_size: int
-) -> tuple[MinibatchTested | ThresholdTested, bool] | None:
-    """The test *knobs* declare of an arm on the *rows* it has taken, and whether it passed;
-    ``None`` past the bar's last stage: a walk past it passed."""
-    stage = max(1, -(-len(rows) // block_size))
-    child = cell_objectives(rows)
-    if knobs.bar == "fixed":
-        if stage > len(knobs.thresholds):
-            return None
-        threshold = knobs.thresholds[stage - 1]
-        passed, mean = clears_threshold(child, child, threshold)
-        return ThresholdTested(arm=arm, stage=stage, threshold=threshold, cells=list(child), mean=mean), passed
-    # Tested once, on its minibatch.
-    if stage > 1:
-        return None
-    if (held := bars.get(arm)) is None:
-        raise KeyError(
-            f"the gate tests arm {arm[:8]}, for which no proposer this round banked a "
-            "bar: the gate reads each arm against its own parent"
-        )
-    accepted, sigma, sigma_prime = minibatch_improves(held.objectives, child)
-    tested = MinibatchTested(
-        arm=arm, parent_id=held.parent_id, parent_scores=held.objectives, sigma=sigma, sigma_prime=sigma_prime
-    )
-    return tested, accepted
-
-
-def gate_tests(
-    knobs: BeatsBarKnobs,
-    bars: Mapping[str, MinibatchBar],
-    walks: Mapping[ArmKey, Sequence[GradedCell]],
-    block_size: int,
-) -> dict[ArmKey, tuple[MinibatchTested | ThresholdTested, bool]]:
-    """`bar_test` of every arm of *walks* against its own bar, an arm a walk past its last stage passed left out."""
-    tests = ((arm, bar_test(knobs, bars, arm, taken, block_size)) for arm, taken in walks.items())
-    return {arm: test for arm, test in tests if test is not None}
-
-
-class BeatsBarTest(Test):
+class StageGate(Test):
     name: ClassVar[str] = "minibatch_gate"
-    knobs: ClassVar[type[StrictModel]] = BeatsBarKnobs
-    reads: ClassVar[frozenset[type[StatePart]]] = frozenset({MinibatchBars})
-    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Replay})
+    knobs: ClassVar[type[StrictModel]] = StageGateKnobs
+    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Parts, Replay})
 
     def __init__(self, ctx: NodeContext, panel: RoundSamples) -> None:
         super().__init__(ctx, panel)
-        self._replay = ctx.read(Replay)
-        self._knobs = ctx.knobs(BeatsBarKnobs)
-        self._bars = ctx.recall(MinibatchBars, ctx.round_num).bars if self._knobs.bar == "parent" else {}
+        self._replay, self._parts = ctx.read(Replay), ctx.read(Parts)
+        self._stages = ctx.knobs(StageGateKnobs).stages
 
     @property
     def n_priors(self) -> int:
-        return 1 if self._knobs.bar == "parent" else 0
+        """One where a stage reads its arm against a reference."""
+        texts = (compile_expression(text, source="a stage") for text in self._stages)
+        return int(any(ROW_SELECTIONS[name].scope != "rows" for text in texts for name in text.aggregates))
 
     def cut(self, view: View[ArmKey]) -> dict[ArmKey, StopSignal]:
         stops: dict[ArmKey, StopSignal] = {}
-        walks = {cid: walk.taken for cid, walk in view.walks.items()}
-        for cid, (tested, accepted) in gate_tests(self._knobs, self._bars, walks, self.block_size).items():
-            self._replay.decide(tested, accepted)
-            if accepted:
+        for cid, walk in view.walks.items():
+            if (at := stage_of(self._stages, len(walk.taken), self.block_size)) is None:
                 continue
-            if isinstance(tested, ThresholdTested):
-                gate, read = "below_threshold", tested.model_dump(include={"stage", "threshold", "mean"})
-            else:
-                gate, read = "not_improved", tested.model_dump(include={"parent_id", "sigma", "sigma_prime"})
-            stops[cid] = self.stop("eliminated", gate, len(walks[cid]), **read)
+            stage, text = at
+            over = self._parts.references(text, cid)
+            reading = self._parts.read(text, cid, walk.taken)
+            read = StageRead(
+                arm=cid,
+                stage=stage,
+                text=text,
+                over=next(iter(over.values()), None),
+                queries_scored=len(walk.taken),
+                reading=reading,
+            )
+            if self._replay.decide(read, stage_passed(reading)):
+                continue
+            context = read.model_dump(mode="json", include={"stage", "text", "over", "reading"})
+            stops[cid] = self.stop("eliminated", "stage_failed", len(walk.taken), **context)
         return stops
 
     def judge(self, signal: StopSignal | None, _key: ArmKey, _labels: Mapping[ArmKey, str]) -> Elimination | None:
         if signal is None or (context := self.block_context(signal)) is None:
             return None
         cr = signal.check_result
-        where = f"q{cr['queries_scored']}/{cr['total_samples']}"
-        if cr["gate"] == "below_threshold":
-            mean, threshold = cr["mean"], cr["threshold"]
-            reading = f"{mean:.3f} < {threshold:.3f}" if mean is not None else "no graded cell"
-            return Elimination(
-                reason=f"below the stage {cr['stage']} threshold {where}  {reading}",
-                context={**context, "n_priors": 0, "stage": cr["stage"], "threshold": threshold, "mean": mean},
-            )
-        mean, bar = cr["sigma_prime"], cr["sigma"]
-        reading = f"{mean:.3f} ≤ parent's {bar:.3f}" if mean is not None else "no shared cell"
+        terms = cr["reading"]["terms"]
+        said = "; ".join(f"{t} = {held['value']:.3f} over {held['n']} cells" for t, held in terms.items())
+        if not terms:
+            said = "no shared cell" if cr["over"] is not None else "no graded cell"
         return Elimination(
-            reason=(f"no gain on the minibatch {where}  {reading}"),
+            reason=f"failed stage {cr['stage']} q{cr['queries_scored']}/{cr['total_samples']}: {said}",
             context={
                 **context,
-                "n_priors": 1,
-                "parent": cr["parent_id"],
-                "sigma": cr["sigma"],
-                "sigma_prime": cr["sigma_prime"],
+                "n_priors": int(cr["over"] is not None),
+                **{k: cr[k] for k in ("stage", "text", "over", "reading")},
             },
         )
 
 
 # --- p_best: PoBB, the family-wise P(best) (`docs/methods/candidate-elimination.md`) ---
-
-# θ draws per field member, enough that a p_best near ε reads the same across seeds.
-_DRAWS = 4000
 
 # The statistic an arm stops measuring on: ε on the field's P(best), a bound on each look, or the crown's
 # e-process on its flips against the adopted, a bound on the walk.
@@ -606,8 +527,8 @@ class PoBBKnobs(RowKnobs):
             name="epsilon_at_a_tied_share",
             knobs=("epsilon",),
             relation=(
-                "p_best is each member's share of one P(best) over the parent and every arm standing; "
-                "the shares sum to 1, so a round the parent and k arms open is tied at 1/(k+1)."
+                "p_best is each member's share of one P(best) over the adopted pick and every arm standing; "
+                "the shares sum to 1, so a round the adopted and k arms open is tied at 1/(k+1)."
             ),
             consequence=(
                 "epsilon sits at or above the share a tied opening field holds, so an arm level with "
@@ -637,6 +558,17 @@ class PoBBKnobs(RowKnobs):
             consequence="this optimizer's selector declares no admission, so the bound has no alpha to stand at.",
             severity="refused",
             predicate=lambda k, f: k.stops_on == "e_process" and f.selection.admission is None,
+        ),
+        Coupling(
+            name="stop_text_unread",
+            knobs=("cuts_on", "bound_on", "stops_on"),
+            relation="stops_on=p_best cuts on cuts_on and stops_on=e_process stops on bound_on, each on its own text alone.",
+            consequence="a text is set off the manifest's value, but stops_on reads the other or none, so the setting is inert.",
+            severity="inert",
+            predicate=lambda k, f: (
+                (k.stops_on != "p_best" and k.cuts_on != f.declared.cuts_on)
+                or (k.stops_on != "e_process" and k.bound_on != f.declared.bound_on)
+            ),
         ),
         Coupling(
             name="refit_without_informative_rows",
@@ -684,6 +616,24 @@ class PoBBKnobs(RowKnobs):
             "whole walk, which stops later and reads neither ε. ``off``: no candidate stops early."
         )
     )
+    cuts_on: Annotated[
+        str,
+        Knob(Estimand.STOPPING),
+        PartText(scopes=frozenset({"field"}), answers="probability", references=frozenset({"entrants", "adopted"})),
+    ] = Field(
+        description="The probability, per arm, that ``stops_on: p_best`` cuts below ε(n), over the race's field: "
+        "every arm standing and the adopted pick, which walks beside them and is never cut "
+        "(`p_best(x, over=entrants)`, P(best of the field) on a cell score x)."
+    )
+    bound_on: Annotated[
+        str,
+        Knob(Estimand.STOPPING),
+        PartText(scopes=frozenset({"field"}), answers="flag", references=frozenset({"racing", "adopted"})),
+    ] = Field(
+        description="The flag, per racing arm, that ``stops_on: e_process`` locks an arm in on where it reads true of "
+        "the arm over the adopted pick, and cuts it on where it reads true of the adopted pick over the arm "
+        "(`e_process(x, over=racing)`), at the selector's admission."
+    )
 
 
 class EliminationContext(TypedDict, total=False):
@@ -706,55 +656,43 @@ class PoBBStop(StopSignal):
     check_result: EliminationContext
     cells: dict[ArmKey, list[str]]
     paired_breakdown: dict[ArmKey, float]
+    text: str
 
 
 @dataclass(frozen=True)
 class BoundStop(StopSignal):
-    """What a stop on the crown's bound read: the arm's ``flips`` over the adopted on ``cells``, among ``racing`` arms."""
+    """What a stop on `bound_on` read, its ``text`` at ``admission`` among ``racing`` arms: the cells the arm and the
+    adopted both scored, and those the arm won and lost over it."""
 
-    flips: BarSubject
+    text: str
+    admission: float
     racing: int
     cells: list[str]
+    wins: int
+    losses: int
 
 
-def flips_over(arm: CellSheet, adopted: CellSheet, cells: Collection[str]) -> tuple[BarSubject, list[str]]:
-    """*arm*'s fitness against *adopted*'s cell by cell, on those of *cells* both scored, which ride beside it."""
-    fitness = ROW_GRADES["fitness"]
-    own, against = arm.column(fitness), adopted.column(fitness)
+def _on(sheet: CellSheet, cells: Container[str]) -> CellSheet:
+    return replace(sheet, cells=tuple(cell for cell in sheet.scoreable if cell.key in cells))
+
+
+def _shared_flips(arm: CellSheet, adopted: CellSheet, cells: Sequence[str]) -> tuple[list[str], tuple[int, int]]:
+    """Those of *cells* both sides scored, and the count of them *arm*'s fitness won and lost over *adopted*'s."""
+    own, against = arm.column("fitness"), adopted.column("fitness")
     shared = [cell for cell in cells if cell in own and cell in against]
-    a, b = [own[cell] for cell in shared], [against[cell] for cell in shared]
-    lift = (sum(a) - sum(b)) / len(shared) if shared else 0.0
-    return BarSubject(lift, *discordant_counts(a, b), len(shared)), shared
+    return shared, discordant_counts([own[cell] for cell in shared], [against[cell] for cell in shared])
 
 
-def bound_stop(bar: CrowningBar, flips: BarSubject, racing: int) -> Literal["eliminated", "locked_in"] | None:
-    """Locked in where the arm's flips over the adopted clear *bar*, cut where the adopted's over it do, each
-    among the *racing* arms; at most one does, as a side clearing won more cells than it lost."""
-    read = bar.clears({"locked_in": flips, "eliminated": flips.turned()}, among=racing)
-    return "locked_in" if read["locked_in"] else "eliminated" if read["eliminated"] else None
-
-
-def field_p_best(
-    field: Mapping[ArmKey, CellSheet], cells: Collection[str]
-) -> tuple[dict[ArmKey, float], dict[ArmKey, NDArray[np.float64]], RaschPosterior]:
-    """Each member's posterior probability of being the field's best on *cells*, each member read
-    on those it answered: one hierarchical Rasch fit of the field, θ and δ together, so a cell a
-    member never answered is no hole, and a Monte Carlo over its θ draws, seeded by the read so a
-    replay draws the same. The shares sum to 1; the fit rides beside them."""
-    fit = fit_rasch(
-        [Observation(key, cell, y) for key in field for cell, y in responses_of(field[key]).items() if cell in cells]
-    )
-    if not fit.theta:
-        return {}, {}, fit
-    rng = np.random.default_rng(len(cells))
-    draws = {ArmKey(key): rng.normal(fit.theta[key], fit.theta_se[key], _DRAWS) for key in fit.theta}
-    best = np.argmax(np.vstack(list(draws.values())), axis=0)
-    shares = np.bincount(best, minlength=len(draws)) / _DRAWS
-    return dict(zip(draws, map(float, shares), strict=True)), draws, fit
+def _read(text: str, field: Mapping[ArmKey, CellSheet], adopted: CellSheet | None, **asked: Any) -> dict[ArmKey, float]:
+    """What *text* reads of each member over *adopted* (`CompiledExpression.read_field`); one it reads absent is left out."""
+    held = {} if adopted is None else {"adopted": adopted}
+    read = compile_expression(text, source="pobb's text").read_field(field, held, **asked)
+    return {key: reading.value for key, reading in read.items() if reading.value is not None}
 
 
 class PoBBCheck:
-    """A family-wise p_best on PoBB's joint posterior; ``docs/methods/candidate-elimination.md``."""
+    """The field's stop on the text `stops_on` picks, beside one fit of PoBB's joint posterior on the ruler's
+    column, which serves θ and the standing; ``docs/methods/candidate-elimination.md``."""
 
     name = "elimination"
 
@@ -777,8 +715,9 @@ class PoBBCheck:
         self.epsilon = knobs.epsilon
         self.epsilon_floor = knobs.epsilon_floor
         self.stops_on = knobs.stops_on
-        # The crown's anytime-valid bound, at the selector's α; one declaring none is refused `e_process` at the door.
-        self.bar = None if admission is None else CrowningBar(statistic="e_process", admission=admission)
+        self.cuts_on, self.bound_on = knobs.cuts_on, knobs.bound_on
+        # `bound_on` reads at the selector's; one declaring none is refused `e_process` at the door.
+        self.admission = admission
         # The GRADED rows, never a binarized hit, degenerate on a graded backend.
         self.priors: dict[ArmKey, CellSheet] = {}
         self.read: FieldRead[ArmKey] | None = None
@@ -797,11 +736,10 @@ class PoBBCheck:
         return self.epsilon_floor + (self.epsilon - self.epsilon_floor) * scale
 
     def check(self, field: Mapping[ArmKey, CellSheet], standing: Mapping[ArmKey, int]) -> Mapping[ArmKey, StopSignal]:
-        """Under ``p_best`` an arm is cut when its posterior P(best of parent and every arm standing)
-        falls below ε(n), n its own depth on the cells the field is read on: under `per_round` the union
-        of the rows the racers answered, else those every racer shares. Under ``e_process`` the same fit
-        orders the rows and the stop is `bound_stop`'s. *standing* holds each arm's budget: its rows, a
-        caught-up prior's the rows it extends."""
+        """Under ``p_best`` an arm is cut when what `cuts_on` reads of it over *field* falls below ε(n), n its
+        own depth on the cells the field is read on: under `per_round` the union of the rows the racers
+        answered, else those every racer shares. Under ``e_process`` the stop is `bound_on`'s. *standing*
+        holds each arm's budget: its rows, a caught-up prior's the rows it extends."""
         racing = [key for key in standing if key != self.parent]
         if not racing:
             return {}
@@ -816,7 +754,9 @@ class PoBBCheck:
         depth = {key: len(read.keys() & answered[key]) for key in racing}
         if max(depth.values()) < self.n_min:
             return {}
-        p_best, draws, fit = field_p_best(field, cells)
+        held = {key: _on(sheet, read) for key, sheet in field.items()}
+        shares, draws, fit = p_best_shares({key: responses_of(sheet) for key, sheet in held.items()}, len(cells))
+        p_best = _read(self.cuts_on, held, held.get(self.parent)) if self.stops_on == "p_best" else shares
         bar = {key: self.epsilon_at(n) for key, n in depth.items()}
         self.read = FieldRead(
             theta={ArmKey(key): theta for key, theta in theta_on_ruler(fit, self.ruler).items()},
@@ -826,20 +766,22 @@ class PoBBCheck:
         )
         stops: dict[ArmKey, StopSignal] = {}
         for key in (key for key in racing if key in draws):
-            rivals = {pid: field[pid] for pid in draws if pid != key}
+            rivals = {ArmKey(pid): held[pid] for pid in draws if pid != key}
             paired_breakdown = {pid: float(np.mean(draws[key] > draws[pid])) for pid in rivals}
 
             n = len(field[key].cells)
             if self._on_snapshot is not None:
-                self._on_snapshot(RaceSnapshot(p_best[key], key, n, paired_breakdown))
-            if self.stops_on != "p_best" or depth[key] < self.n_min or p_best[key] >= bar[key]:
+                self._on_snapshot(RaceSnapshot(shares[key], key, n, paired_breakdown))
+            if self.stops_on != "p_best" or depth[key] < self.n_min or not rivals:
+                continue
+            if p_best.get(key, 1.0) >= bar[key]:
                 continue
             stops[key] = PoBBStop(
                 self.name,
                 "eliminated",
                 {
                     "p_best": p_best[key],
-                    "leader": max(rivals, key=p_best.__getitem__),
+                    "leader": max(rivals, key=lambda pid: p_best.get(pid, 0.0)),
                     "queries_scored": n,
                     "total_queries": standing[key],
                     "n_priors": len(rivals),
@@ -848,10 +790,11 @@ class PoBBCheck:
                 },
                 # The arm last, as its field was fit: the draws are seeded in that order.
                 cells={
-                    **{pid: [c.key for c in rival.scoreable if c.key in read] for pid, rival in rivals.items()},
+                    **{pid: [c.key for c in rival] for pid, rival in rivals.items()},
                     key: [cell for cell in cells if cell in set(answered[key])],
                 },
                 paired_breakdown=paired_breakdown,
+                text=self.cuts_on,
             )
         return self._bound_stops(field, racing, cells, standing) if self.stops_on == "e_process" else stops
 
@@ -859,24 +802,41 @@ class PoBBCheck:
         self,
         field: Mapping[ArmKey, CellSheet],
         racing: Sequence[ArmKey],
-        cells: Collection[str],
+        cells: Sequence[str],
         standing: Mapping[ArmKey, int],
     ) -> dict[ArmKey, StopSignal]:
-        assert self.bar is not None, "`e_process_without_admission` refuses a selector declaring no bar"
+        """Locked in where `bound_on` reads true of the arm over the adopted, cut where it reads true turned, each
+        among the *racing* arms."""
+        assert self.admission is not None, "`e_process_without_admission` refuses a selector declaring none"
+        adopted, on = field.get(self.parent), set(cells)
+        against = None if adopted is None else _on(adopted, on)
+        members = {key: _on(field[key], on) for key in racing}
+        won = _read(self.bound_on, members, against, admission=self.admission)
+        lost = _read(self.bound_on, members, against, admission=self.admission, turned=True)
         stops: dict[ArmKey, StopSignal] = {}
         for key in racing:
-            flips, read = flips_over(field[key], field.get(self.parent, NO_CELLS), cells)
-            if (outcome := bound_stop(self.bar, flips, len(racing))) is None:
+            if not (won.get(key) or lost.get(key)):
                 continue
+            shared, (wins, losses) = _shared_flips(members[key], against or NO_CELLS, cells)
             context = {
                 "gate": _GATES["e_process"],
-                "wins": flips.wins,
-                "losses": flips.losses,
+                "wins": wins,
+                "losses": losses,
                 "racing": len(racing),
                 "queries_scored": len(field[key].cells),
                 "total_queries": standing[key],
             }
-            stops[key] = BoundStop(self.name, outcome, context, flips=flips, racing=len(racing), cells=read)
+            stops[key] = BoundStop(
+                self.name,
+                "locked_in" if won.get(key) else "eliminated",
+                context,
+                text=self.bound_on,
+                admission=self.admission,
+                racing=len(racing),
+                cells=shared,
+                wins=wins,
+                losses=losses,
+            )
         return stops
 
 
@@ -887,9 +847,10 @@ class EliminationCut(Replayed, kind="elimination_cut"):
     p_best: float
     leader: ArmKey
     paired_breakdown: dict[ArmKey, float]
+    text: str
     epsilon: float
     # Each side's cells the field was read on by `Sample.key`, the arm's and every rival's: the
-    # round banks every side (the parent re-read on its cells), so a replay re-reads them all.
+    # round banks every side, the adopted's walk among them, so a replay re-reads them all.
     cells: dict[ArmKey, list[str]]
 
     @classmethod
@@ -903,6 +864,7 @@ class EliminationCut(Replayed, kind="elimination_cut"):
             p_best=context["p_best"],
             leader=context["leader"],
             paired_breakdown=signal.paired_breakdown,
+            text=signal.text,
             epsilon=context["epsilon"],
             cells=signal.cells,
         )
@@ -916,42 +878,53 @@ class EliminationCut(Replayed, kind="elimination_cut"):
             if any(cell not in rows for cell in cells):
                 return False
             field[side] = replace(raced, cells=tuple(rows[cell] for cell in cells))
-        read = dict.fromkeys(cell for cells in self.cells.values() for cell in cells)
-        p_best, _, _ = field_p_best(field, read)
-        return self.arm in p_best and p_best[self.arm] < self.epsilon
+        try:
+            return _read(self.text, field, field.get(self.parent)).get(self.arm, 1.0) < self.epsilon
+        except ScoringFormulaError:
+            return False
 
 
 class BoundStopped(Replayed, kind="race_bound_stop"):
-    """The flips a stop on the crown's bound read: *arm*'s over the adopted on the cells both scored."""
+    """What a stop on `bound_on` read of *arm* over the adopted, on the cells both scored."""
 
     arm: ArmKey
     parent: ArmKey
     outcome: Literal["eliminated", "locked_in"]
-    bar: CrowningBar
+    text: str
+    admission: float
     racing: int
     wins: int
     losses: int
     cells: list[str]
 
     @classmethod
-    def of(cls, signal: BoundStop, arm: ArmKey, parent: ArmKey, bar: CrowningBar) -> BoundStopped:
+    def of(cls, signal: BoundStop, arm: ArmKey, parent: ArmKey) -> BoundStopped:
         assert signal.outcome != "broken", "a bound stop cuts or locks in"
-        flips = signal.flips
         return cls(
             arm=arm,
             parent=parent,
             outcome=signal.outcome,
-            bar=bar,
+            text=signal.text,
+            admission=signal.admission,
             racing=signal.racing,
-            wins=flips.wins,
-            losses=flips.losses,
+            wins=signal.wins,
+            losses=signal.losses,
             cells=signal.cells,
         )
 
     def replay(self, ctx: ReplayContext) -> bool:
         """No stop where a cell the live check read is no longer among either side's rescored rows."""
-        flips, read = flips_over(ctx.round_data.rows(self.arm), ctx.round_data.rows(self.parent), self.cells)
-        return read == self.cells and bound_stop(self.bar, flips, self.racing) == self.outcome
+        arm, adopted = (_on(ctx.round_data.rows(side), self.cells) for side in (self.arm, self.parent))
+        if any(len(side) != len(self.cells) for side in (arm, adopted)):
+            return False
+        turned = self.outcome == "eliminated"
+        try:
+            read = _read(
+                self.text, {self.arm: arm}, adopted, admission=self.admission, turned=turned, counted=self.racing
+            )
+        except ScoringFormulaError:
+            return False
+        return bool(read.get(self.arm))
 
 
 def _reason(ctx: EliminationContext, labels: Mapping[ArmKey, str]) -> str:
@@ -970,10 +943,10 @@ class PBestTest(Test):
     abort_lenses: ClassVar[Mapping[str, frozenset[str]]] = ABORT_LENS_SUPPRESS
     # A PoBB stop ends the buying of an arm: its election reads it on its draw.
     stop_disqualifies: ClassVar[bool] = False
+    races_adopted: ClassVar[bool] = True
 
     def __init__(self, ctx: NodeContext, panel: RoundSamples) -> None:
         super().__init__(ctx, panel)
-        # The one prior no arm of this round labels; a cell it never answered is caught up, never borrowed.
         lineage = ctx.read(Lineage)
         parent = ArmKey(lineage.adopted.id)
         self._replay = ctx.read(Replay)
@@ -996,8 +969,8 @@ class PBestTest(Test):
             else fit_theta(responses_of(own_rows), ruler.entries(), binary=responses_binary(own_rows))
         )
         self._round_theta = None if seated is None else seated[0]
-        # The field borrows none of the adopted's rows: it is caught up on each cell an arm walks, the
-        # rows the round banks as its reading, so a replay re-reads the field the live check read.
+        # The field borrows none of those rows: the adopted walks the round's own beside the arms, which the round
+        # banks as its reading, so a replay re-reads the field the live check read.
 
     @classmethod
     def limits(cls, node: str, selected: SelectedOptimizer) -> tuple[OptimizerLimit, ...]:
@@ -1052,12 +1025,11 @@ class PBestTest(Test):
     def judge(self, signal: StopSignal | None, key: ArmKey, labels: Mapping[ArmKey, str]) -> Elimination | None:
         """Read off the priors BEFORE the arm joins them: the pool the stop rule tested against."""
         if isinstance(signal, BoundStop):
-            assert self._check.bar is not None, "a bound stop is its bar's"
-            self._replay.decide(BoundStopped.of(signal, key, self._check.parent, self._check.bar), True)
-            cr, flips = signal.check_result, signal.flips
+            self._replay.decide(BoundStopped.of(signal, key, self._check.parent), True)
+            cr = signal.check_result
             said = "locked in" if signal.outcome == "locked_in" else "eliminated"
             reason = (
-                f"{said} q{cr['queries_scored']}/{cr['total_queries']}  {flips.wins} won, {flips.losses} lost "
+                f"{said} q{cr['queries_scored']}/{cr['total_queries']}  {signal.wins} won, {signal.losses} lost "
                 f"vs parent: e-process past {signal.racing}/alpha"
             )
             return Elimination(reason=reason, context=dict(cr))

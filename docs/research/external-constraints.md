@@ -165,7 +165,7 @@ Checked 2026-10-31 through a summarizing fetch; re-read a source before quoting 
   an upsampler that calls any OpenAI-compatible LLM; [Reason1's video critic](https://docs.nvidia.com/cosmos/2.0.0/reason1/video_critic.html)
   keeps the best of N verdicts with no published agreement with people. **Removes:** the first video
   target is the upsampler's instructions, and Cosmos Reason judges only after the screen every
-  invented rubric takes ([`../../promptpotter/application/scoring/judges/CLAUDE.md`](../../promptpotter/application/scoring/judges/CLAUDE.md)).
+  invented rubric takes ([`../operations/datasets.md`](../operations/datasets.md) § The step schema).
 
 ## Cost reporting
 

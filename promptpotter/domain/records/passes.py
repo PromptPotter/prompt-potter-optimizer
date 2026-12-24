@@ -111,17 +111,18 @@ class BenchScoredRecord(CycleRecord):
 
 class OriginBenchPairedRecord(CycleRecord):
     """A line's origin bench pass read over another campaign's (`other`) on the one bench set, under this line's
-    scorer: filed as the later of the two banks, so no read pairs the two passes again. Two lines that
+    evaluator: filed as the later of the two banks, so no read pairs the two passes again. Two lines that
     never filed one never had their origins paired: unread, never alike."""
 
     record_type: Literal["origin_bench_paired"] = "origin_bench_paired"
     other: str
-    scorer_id: str
+    part: str = Field(description="The part the reading's headline reads: this line's `fitness` role's.")
+    part_id: str = Field(description="That part's closure id: another id re-reads.")
     reading: PairedReading
 
 
 class FoldBasisRecord(CycleRecord):
-    """Filed as a scorer is seated: every reader folds a walk's recorded rows under the last one."""
+    """Filed as an evaluator is seated: every reader folds a walk's recorded rows under the last one."""
 
     record_type: Literal["fold_basis"] = "fold_basis"
     basis: FoldBasis
@@ -147,5 +148,5 @@ class CellBeatRecord(CycleRecord):
     position: int
     elapsed_s: float
     detail: str | None = None
-    # The cycle the cell runs (`Connector.cell_hop`), in the asking cycle's inner tree.
+    # The cycle the cell runs (`RunScope.cell_line`), in the asking cycle's inner tree.
     inner: CycleHop | None = None

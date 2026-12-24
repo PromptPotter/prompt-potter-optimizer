@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from itertools import combinations, pairwise
 
 from promptpotter.application.intelligence.indexes.sample import FailureModeCount, SampleIndex, SampleRecord
-from promptpotter.domain.arms import is_leader_eligible
+from promptpotter.domain.arms import leaves_reading
 from promptpotter.domain.paired_reading import MeasurandUnit, level_text
 from promptpotter.domain.pipeline_params import PARAM_FORBIDDEN_KEYS
 from promptpotter.domain.pipeline_schema import LocusKind, PipelineSchema
@@ -57,10 +57,11 @@ class AxisImpact:
 class AxisIndex:
     """Ranks the loci of the cycle's own measured arms; its failure readings remember as its sample index does."""
 
-    def __init__(self, sample_index: SampleIndex, schema: PipelineSchema, fitness_unit: MeasurandUnit) -> None:
+    def __init__(self, sample_index: SampleIndex, schema: PipelineSchema, unit: MeasurandUnit) -> None:
+        """*unit* is the `fitness` role part's, which an arm's mean reads in."""
         self.sample_index = sample_index
         self._schema = schema
-        self._fitness_unit = fitness_unit
+        self._unit = unit
         self._axis_values: dict[str, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
         self._axis_kinds: dict[str, LocusKind] = {}
 
@@ -117,7 +118,7 @@ class AxisIndex:
         out = {
             "axis_rankings": _fmt_axis_rankings(rankings5, self.peaked_axes()),
             "top_values": "; ".join(
-                f"{r.value_preview} (fit={level_text(r.arm_mean, self._fitness_unit)})"
+                f"{r.value_preview} (fit={level_text(r.arm_mean, self._unit)})"
                 for r in (rankings5[0].top_values[:2] if rankings5 else [])
             ),
             "exhausted_axes": "; ".join(
@@ -137,12 +138,13 @@ class AxisIndex:
         for rr in rounds:
             for key, arm in rr.arms.items():
                 fold = rr.folds.get(key)
-                if not is_leader_eligible(arm) or fold is None or fold.fitness is None:
+                fitness = None if fold is None else fold.value("fitness")
+                if not leaves_reading(arm) or fitness is None:
                     continue
                 for locus, value in arm.individual.loci().items():
                     self._axis_kinds[locus.name] = self._schema.locus_kind(*locus)
                     # Keyed whole: two prompts sharing a preview are two values.
-                    self._axis_values[locus.name][str(value)].append(fold.fitness)
+                    self._axis_values[locus.name][str(value)].append(fitness)
 
     def _compute_axis_impact(self, axis: str, values: dict[str, list[float]]) -> AxisImpact:
         records = [ValueRecord(str(v)[:80], sum(a) / len(a)) for v, a in values.items() if a]

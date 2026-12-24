@@ -1,14 +1,15 @@
+from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import ClassVar, Literal, NamedTuple, assert_never, get_args
 
 from promptpotter.domain.arms import ArmState, Cut, Measured, Measuring, Proposed, arm_name
 from promptpotter.domain.backend import BackpressureReading
-from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.command_payloads import LookaheadAbreast
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.fitness_fold import FoldBasis, level_of
+from promptpotter.domain.fitness_fold import ArmFold, FoldBasis, level_of
 from promptpotter.domain.l4.proxies import outer_cells
+from promptpotter.domain.money_text import budget_text
 from promptpotter.domain.paired_reading import ArmKey, MeasurandUnit, level_text
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phase_acts import InitOpened, PassOpened
@@ -22,6 +23,7 @@ from promptpotter.domain.phases import (
 )
 from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.records.llm_calls import LLMCallProgressRecord, LLMCallRecord, LLMCallStartRecord
+from promptpotter.domain.records.money import SendAdmitted, SendWaiting
 from promptpotter.domain.records.passes import CellBeatRecord, FoldBasisRecord, SampleScoredRecord, SampleStartedRecord
 from promptpotter.domain.records.provider import ProviderEasedRecord, ProviderHoldRecord
 from promptpotter.domain.records.rounds import (
@@ -33,7 +35,7 @@ from promptpotter.domain.records.rounds import (
 )
 from promptpotter.domain.records.run_phase import ArmsGate, ErrorRecord, PhaseRecord, Running, RunPhaseRecord
 from promptpotter.domain.said import Said, Tone
-from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell
+from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell, GradedParts
 from promptpotter.domain.spend import prefix_reading
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.clock import duration_words
@@ -57,6 +59,8 @@ NarratedRecord = (
     | ErrorRecord
     | ProviderHoldRecord
     | ProviderEasedRecord
+    | SendWaiting
+    | SendAdmitted
 )
 
 # The look-ahead worded, the panel's and the readout's; `{name}` is `SampleLookahead`'s field.
@@ -108,7 +112,7 @@ def lookahead_axes(held: int | str, abreast: LookaheadAbreast) -> str:
 # Each round's last close, as the line's standing holds them (`StandingRounds.rounds`).
 type Closes = Mapping[int, RoundClosedRecord]
 
-# `status` lasts to the next status or run-phase declaration, `hold` while its sender is held,
+# `status` lasts to the next status or run-phase declaration, `hold` while its sender is held or its send waits for room,
 # `round` to the next round, `run` to the next launch.
 Lifetime = Literal["status", "hold", "round", "run"]
 # What waits: an LLM call by its id, a scoring cell by its round, arm and bank row.
@@ -143,7 +147,7 @@ class _Stated(NamedTuple):
     re-close finds no rows: a re-elected close after an entry)."""
 
     state: ArmState
-    fold: ScoreSummary | None
+    fold: ArmFold | None
     caught: tuple[str, ...]
     outer: tuple[GradedCell, ...]
 
@@ -155,7 +159,7 @@ class _Announced(NamedTuple):
     own: CellSheet
     catch_ups: CellSheet
     basis: FoldBasis | None
-    fold: ScoreSummary | None
+    fold: ArmFold | None
     # Its cells whose first line its race's catch-up drew.
     caught: tuple[str, ...]
     # The sample ids its walks' openers asked, in the order asked: none a catch-up drew.
@@ -164,6 +168,9 @@ class _Announced(NamedTuple):
     slots: dict[str, int]
     # The close's statement; ``None`` while the arm walks.
     stated: _Stated | None
+    # The fold its last arm line stated (the read that closed a selection), which no cell line resets and the
+    # close's statement replaces; ``None`` where its fold is what its lines fold to.
+    told: ArmFold | None
 
     @property
     def rows(self) -> CellSheet:
@@ -257,6 +264,8 @@ class Narration:
         self._labels: dict[ArmKey, str] = {}
         # Each held sender's hold and the row that said it: the one hold tracker every reader shares.
         self._held: dict[str, tuple[ProviderHoldRecord, str]] = {}
+        # By the hold it waits to take, the row that said each send waiting for room other holds fill.
+        self._unadmitted: dict[str, str] = {}
         # Each open wait's last said reading (its detail, its inner campaign), until its answer lands.
         self._waits: dict[_Wait, tuple[str | None, CycleHop | None]] = {}
         self._bench: _BenchPass | None = None
@@ -310,6 +319,7 @@ class Narration:
             case RunPhaseRecord():
                 return self._run_phase(record, live)
             case RoundClosedRecord():
+                self._unadmitted.clear()
                 if self.restates(record, closes, live):
                     return _restated(record)
                 lead = _lead({**closes, record.round: record})
@@ -333,6 +343,14 @@ class Narration:
                     return None
                 after = f"after {duration_words(record.held_s)}"
                 return _Line("success", f"{record.sender} answers again", after)
+            case SendWaiting():
+                self._unadmitted[record.hold_id] = key
+                out = Counter((held.node or "a run", budget_text(held.holds)) for held in record.waits_on)
+                holds = "; ".join(f"{n} out for {node}, each up to {most}" for (node, most), n in out.items())
+                return _Line("quiet", f"{record.node} waits for spend room", holds, "hold")
+            case SendAdmitted():
+                self._unadmitted.pop(record.hold_id, None)
+                return None
             case _:
                 assert_never(record)
 
@@ -341,7 +359,7 @@ class Narration:
             case "status":
                 return row.declared == self._declared
             case "hold":
-                return any(said == row.said.key for _, said in self._held.values())
+                return row.said.key in (*(said for _, said in self._held.values()), *self._unadmitted.values())
             case "round":
                 return row.entered == self._entered
             case "run":
@@ -356,10 +374,10 @@ class Narration:
 
     def announce(self, record: ArmRecord) -> None:
         held = self._arms.get((record.round, record.arm))
-        held = held or _Announced(record.state, NO_CELLS, NO_CELLS, None, None, (), (), {}, None)
+        held = held or _Announced(record.state, NO_CELLS, NO_CELLS, None, None, (), (), {}, None, None)
         if isinstance(state := record.state, Measuring):
             held = held._replace(asked=tuple(dict.fromkeys([*held.asked, *state.sample_order])))
-        self._arms[record.round, record.arm] = held._replace(state=state)
+        self._arms[record.round, record.arm] = held._replace(state=state, told=record.fold)
         self._labels[record.arm] = record.state.label
 
     def take(self, record: SampleScoredRecord, basis: FoldBasis) -> ArmKey | None:
@@ -388,11 +406,13 @@ class Narration:
         to the next entry, its live caches go."""
         for key in keys:
             held = self._arms.get((record.round, key))
-            held = held or _Announced(record.arms[key], NO_CELLS, NO_CELLS, None, None, (), (), {}, None)
+            held = held or _Announced(record.arms[key], NO_CELLS, NO_CELLS, None, None, (), (), {}, None, None)
             rows = held.rows
             outer = outer_cells(rows.cells) if rows else () if held.stated is None else held.stated.outer
             stated = _Stated(record.arms[key], record.folds.get(key), tuple(record.caught.get(key, ())), outer)
-            self._arms[record.round, key] = held._replace(basis=None, fold=None, caught=(), asked=(), stated=stated)
+            self._arms[record.round, key] = held._replace(
+                basis=None, fold=None, caught=(), asked=(), stated=stated, told=None
+            )
 
     def enter(self, round_num: int, live: int | None) -> None:
         """Every launch re-enters ``origin`` at round 0 to replay it; an entry reopens its round and
@@ -409,12 +429,14 @@ class Narration:
         held = self._arms[round_num, key]
         return held.state if held.stated is None else held.stated.state
 
-    def fold(self, round_num: int, key: ArmKey) -> ScoreSummary | None:
+    def fold(self, round_num: int, key: ArmKey) -> ArmFold | None:
         held = self._arms[round_num, key]
         if held.stated is not None:
             return None if isinstance(held.stated.state, Proposed) else held.stated.fold
         if isinstance(held.state, Proposed):
             return None
+        if held.told is not None:
+            return held.told
         if held.fold is None and held.basis is not None and (rows := held.rows):
             held = self._arms[round_num, key] = held._replace(fold=held.basis.fold(rows.cells))
         return held.fold
@@ -428,10 +450,12 @@ class Narration:
         held = self._arms[round_num, key]
         return (held.rows, held.asked) if held.stated is None else (NO_CELLS, ())
 
-    def tape(self, round_num: int, key: ArmKey) -> list[tuple[int, GradedCell]]:
-        """The arm's rows by the walk fill, each with its bank slot: its walk's whole record to the next entry."""
+    def tape(self, round_num: int, key: ArmKey) -> tuple[GradedParts, list[tuple[int, GradedCell]]]:
+        """The arm's rows by the walk fill, each with its bank slot: its walk's whole record to the next entry, and
+        the parts its evaluator's roles read."""
         held = self._arms[round_num, key]
-        return [(held.slots[cell.key], cell) for cell in held.rows]
+        rows = held.rows
+        return rows.evaluator.graded_parts, [(held.slots[cell.key], cell) for cell in rows]
 
     def outer(self, round_num: int, key: ArmKey) -> tuple[GradedCell, ...]:
         """The closed arm's cells an inner run wrote; ``()`` where none stands."""
@@ -460,6 +484,7 @@ class Narration:
         if isinstance(record.state, Running):
             self._launched += 1
         self._held.clear()
+        self._unadmitted.clear()
         if (stop := record.stop_reading(None)) is not None:  # worded alone: a failed stop's line is its error's
             assert stop.stop_reason is not None, "a declared stop names its reason"
             if STOP_REASON_INFO[stop.stop_reason].outcome is StopOutcome.FAILED:  # its error's
@@ -523,14 +548,16 @@ class Narration:
     def _progress(self, wait: _Wait, record: LLMCallProgressRecord | CellBeatRecord, who: str) -> _Line | None:
         """A wait is a state with a start: said at its first beat, and again only where what it
         says moves (``detail`` VERBATIM, its inner campaign); its reader ages it off the start."""
-        inner, says = record.inner, (record.detail, record.inner)
+        cell = record if isinstance(record, CellBeatRecord) else None
+        inner = None if cell is None else cell.inner
+        says = (record.detail, inner)
         if self._waits.get(wait) == says:
             return None
         self._waits[wait] = says
         inner_at = None if inner is None else f"inner {inner.campaign_id}/{inner.cycle_id}"
         start = datetime.fromisoformat(record.timestamp) - timedelta(seconds=record.elapsed_s)
         since = f"since {start.astimezone(UTC):%H:%M:%S}Z"
-        arm = record.arm if isinstance(record, CellBeatRecord) else None
+        arm = None if cell is None else cell.arm
         return _Line("quiet", f"{who} waiting", _joined([since, record.detail, inner_at]), round=record.round, arm=arm)
 
     def _hold(self, key: str, record: ProviderHoldRecord) -> _Line | None:
@@ -560,7 +587,8 @@ class Narration:
                 )
             case Cut() | Measured():
                 fold = self.fold(record.round, record.arm)
-                detail = None if fold is None else _level(fold.composite_fitness, "score")
+                composite = None if fold is None else fold.role("composite")
+                detail = None if composite is None else level_text(composite.value, composite.unit)
         tone: Tone = "success" if isinstance(arm, Cut | Measured) else "quiet"
         return _Line(tone, arm.label, detail or None, round=record.round, arm=record.arm)
 
@@ -572,8 +600,8 @@ class Narration:
         # A pass no arm walks (a bench pass, a verify) is no candidate of the round.
         if (arm := self.take(record, basis)) is not None:
             label = f"{self._labels[arm]} · scoring"
-            composite = level_of(self._arms[at, arm].rows, "objective")
-            level = None if composite is None else _level(composite, "score")
+            composite = level_of(self._arms[at, arm].rows, "composite")
+            level = None if composite is None else _level(composite, basis.evaluator.role("composite").unit)
             return _Line("quiet", f"{label} {count}" if count else label, level, round=at, arm=arm)
         if self._bench is None:
             return _Line("quiet", f"scoring {count}" if count else "scoring", round=at)
@@ -582,7 +610,7 @@ class Narration:
         tally = f"bench {scored}/{total or ('?' if rows is None else rows)}"
         taken.append(record.result)
         fitness = level_of(basis.sheet(taken), "fitness")
-        so_far = None if fitness is None else _level(fitness, basis.fitness_unit)
+        so_far = None if fitness is None else _level(fitness, basis.evaluator.role("fitness").unit)
         label = f"{candidate} · {tally}" if candidate else tally
         return _Line("quiet", label, f"{who} · {so_far} so far" if so_far else who, arm=arm)
 

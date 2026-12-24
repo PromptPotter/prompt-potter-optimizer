@@ -5,7 +5,7 @@ from collections.abc import Collection, Iterable
 from enum import StrEnum
 from typing import Any, Literal, NamedTuple, Self
 
-from pydantic import model_validator
+from pydantic import Field, JsonValue, model_validator
 
 from promptpotter.domain.said import Said
 from promptpotter.domain.strict_model import FrozenModel
@@ -72,7 +72,6 @@ class Door(StrEnum):
     HOST = "host"
 
 
-_MINTS_THROUGH_CHECKIN = "the browser mints through a check-in"
 _DRAFT_OPENED = "Check-in {draft_id} is open: finish it in the browser, or drop it with `discard-draft`."
 
 # What an inner run says of a kind it refuses (`Row.on_inner`), read by its run state and its served offer alike.
@@ -234,16 +233,7 @@ class CommandKind(StrEnum):
         "mint-campaign",
         "launching:mint_campaign",
         CAMPAIGN_CREATE_CAP,
-        anyone("new", no_browser=_MINTS_THROUGH_CHECKIN),
-        False,
-        "task",
-        replay="launching:relaunched",
-    )
-    HEAD_TO_HEAD = Row(
-        "head-to-head",
-        "launching:mint_head_to_head",
-        CAMPAIGN_CREATE_CAP,
-        anyone("head-to-head", no_browser=_MINTS_THROUGH_CHECKIN),
+        anyone("new"),
         False,
         "task",
         replay="launching:relaunched",
@@ -284,7 +274,7 @@ class CommandKind(StrEnum):
         anyone("set-limits"),
         True,
         replay="cycle_acts:limits_armed",
-        follow_up="`resume` picks it up; an arm of a head-to-head leaves its comparison only when "
+        follow_up="`resume` picks it up; a compared root leaves its comparison only when "
         "a ceiling moved. Armed now:\n{said}",
         on_inner=INNER_LIMITS_REFUSAL,
     )
@@ -324,8 +314,14 @@ class CommandKind(StrEnum):
         "delete-campaign", "campaign_acts:campaign_lifecycle", CAMPAIGN_LIFECYCLE_CAP, anyone("delete-campaign"), True
     )
     # The label is how every other surface addresses the campaign to a human.
-    RENAME_CAMPAIGN = Row(
-        "rename-campaign", "campaign_acts:set_campaign_label", CAMPAIGN_LIFECYCLE_CAP, anyone("rename-campaign"), True
+    EDIT_CAMPAIGN = Row(
+        "edit-campaign",
+        "campaign_acts:edit_campaign",
+        CAMPAIGN_LIFECYCLE_CAP,
+        anyone("edit-campaign"),
+        True,
+        replay="campaign_acts:answered",
+        follow_up="{said}",
     )
     # Its purge step destroys paid spend.
     COMPACT_ARCHIVE = Row(
@@ -451,9 +447,13 @@ class CommandKind(StrEnum):
 
 
 class NextAct(PlainAct):
-    """A remedy past a stop or refusal: a kind and its one payload field, a field, or a file it reads."""
+    """A remedy past a stop or refusal: a kind and its one payload field, a field, or a file it reads; or an answer's
+    command, its payload whole."""
 
     kind: CommandKind | None = None
+    press: dict[str, JsonValue] | None = Field(
+        default=None, description="The whole payload of its `kind`, posted as served; null where the act names a field."
+    )
 
     @model_validator(mode="after")
     def _one_remedy(self) -> Self:
@@ -461,6 +461,8 @@ class NextAct(PlainAct):
             raise ValueError("an act reads a file or names a field, never both")
         if self.kind is None and not (self.field or self.reads):
             raise ValueError("an act with no kind sets a field or reads a file")
+        if self.press is not None and (self.kind is None or self.field):
+            raise ValueError("a whole payload is its kind's, beside no field")
         return self
 
     @property
@@ -530,6 +532,7 @@ class ReadKind(StrEnum):
     QUOTA_STATUS = "quota-status"
     COUPON = "coupon"
     ACTIVITY = "activity"
+    TRAIL = "trail"
     ACTIVE_SESSION = "active-session"
     MACHINE_STATUS = "machine-status"
     COMMAND = "command"
@@ -548,11 +551,10 @@ class ReadKind(StrEnum):
     CYCLE_FILES = "cycle-files"
     CYCLE_FILE = "cycle-file"
     EVIDENCE = "evidence"
-    # A read on a POST: no LLM call is made and nothing is minted.
-    HEAD_TO_HEAD_PRICE = "head-to-head-price"
     DRAFT = "draft"
     # A read on a POST: no LLM call is made and nothing is started.
     DRAFT_START_PREVIEW = "draft-start-preview"
+    START_PREVIEW = "start-preview"
     CAMPAIGN_PIPELINE = "campaign-pipeline"
     # A read on a POST: nothing is written.
     CYCLE_FORK_PREVIEW = "cycle-fork-preview"
@@ -560,6 +562,7 @@ class ReadKind(StrEnum):
     CAMPAIGN_STORAGE = "campaign-storage"
     WORKSPACE_STORAGE = "workspace-storage"
     ARCHIVE_DATASETS = "archive-datasets"
+    ARCHIVE_INVENTORY = "archive-inventory"
     DATASETS = "datasets"
     DATASET_PIPELINE = "dataset-pipeline"
     DATASET_CELLS = "dataset-cells"

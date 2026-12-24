@@ -1,11 +1,8 @@
 import type {
-  HierarchyCampaign,
-  RunEntry,
   HierarchyTag,
   ListedCampaign,
   Figure,
 } from "@/lib/api/types";
-import { decodeCyclePath } from "@/lib/ids";
 
 export type FigureKey = Figure["key"];
 
@@ -25,22 +22,12 @@ export function groupByRoot(entries: readonly ListedCampaign[]): RootGroup[] {
       groups.push({ rootCycleId: campaign.address, label: campaign.label, campaigns: [campaign] });
       continue;
     }
-    const { root, root_label: label } = campaign.facts;
-    const rootCycleId = decodeCyclePath(root)?.at(-1)?.cycleId;
-    if (rootCycleId === undefined) throw new Error(`undecodable root ${root}`);
+    const { root_cycle_id: rootCycleId, root_label: label } = campaign.facts;
     const last = groups.at(-1);
     if (last?.rootCycleId === rootCycleId) last.campaigns.push(campaign);
     else groups.push({ rootCycleId, label, campaigns: [campaign] });
   }
   return groups;
-}
-
-export function campaignAt(
-  byAddress: ReadonlyMap<string, RunEntry>,
-  address: string,
-): HierarchyCampaign | null {
-  const entry = byAddress.get(address);
-  return entry?.entry_kind === "campaign" ? entry : null;
 }
 
 // An entry without the entries under it: what a frozen item or a copy holds of one row.

@@ -291,7 +291,7 @@ class World:
 
     async def fork(self, hop: CycleHop, round_num: int, **asked: Any) -> Ran:
         """A fork of *hop* at *round_num* through the `fork_cycle` command door, run inline."""
-        payload = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=round_num, **asked)
+        payload = ForkCyclePayload(address=hop.address, round=round_num, **asked)
         dispatched = await CommandDispatcher(self.stores).answer(
             fork_cycle, CommandCall(payload, door=Door.TERMINAL, here=True)
         )

@@ -10,6 +10,7 @@ its provider or database (``_failure``), never the prompt; the database rides ``
 import contextlib
 import json
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
@@ -153,7 +154,9 @@ def dbllmbench_wire_adapter(sample: Sample, pipeline_params: PipelineParams) -> 
     return payload
 
 
-def _sent_spend_bound(node: str, cfg: NodeCall, pair: PricedPair, _experiment: object) -> LLMSpendBound | None:
+def _sent_spend_bound(
+    node: str, cfg: NodeCall, pair: PricedPair, home: Path, _experiment: object
+) -> LLMSpendBound | None:
     if node != WRITER_NODE:
         return None
     where = f"dbllmbench connector: `nodes.{WRITER_NODE}.config`"
@@ -162,6 +165,7 @@ def _sent_spend_bound(node: str, cfg: NodeCall, pair: PricedPair, _experiment: o
     ]:
         raise ValueError(f"{where} declares no {absent}: its dataset's file names each value.")
     return sent_llm_bound(
+        home,
         where,
         pair,
         cfg.max_tokens,
@@ -466,6 +470,7 @@ CONNECTOR = Connector(
     cells_priced=True,
     extract_experiment=_extract_experiment,
     experiment_model=DbllmbenchPanel,
+    panel_entry=_upstream_question,
     in_process_run=_in_process_run,
     preflight=_preflight,
     # Every cell queries the same database, so the ceiling is this machine's.

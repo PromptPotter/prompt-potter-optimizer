@@ -96,19 +96,18 @@ history stays rewritable until the box has passed.
 
 - [ ] Back up the data root: `tar -C /var/lib -czf ~/backups/promptpotter-data-pre-vX.Y.Z-<stamp>.tar.gz promptpotter`.
 - [ ] `git diff <last tag> -- docs/specs/data-root.generated.json` names every survivor whose shape moved.
-      One that stops loading refuses the landing, so each is the operator's step before the cut (decisions
-      § 0011: the user list, API keys and grants go only in one confirmed step). Run data a BREAKING shape
-      leaves unloadable is the landing's own to drop; its line names each.
+      No data is migrated (decisions § 0011): one that stops loading refuses the landing, so its CHANGELOG
+      line gives the operator the hand edit.
 - [ ] Land a copy of that backup on this desk first: unpack it into the scratchpad, then in the release
       worktree `PROMPTPOTTER_HOME=<copy>/promptpotter PROMPTPOTTER_ENV_FILE=<an empty file> python -m
-      promptpotter land-data --dry-run`. Each refusal is a fix on the branch, or a step the operator runs
+      promptpotter land-data --dry-run`, with `--reset` where it names run data. Each other refusal is a fix on the branch, or a step the operator runs
       before `update.sh` (a store that left the data root moves out). The copy is account data: delete it
       once it proves.
 - [ ] The release's `update.sh` asks the RUNNING code before the switch, and live runs the last tag while the
       preview runs `release/next`: each verb the handed `update.sh` asks without `RELEASE=` (`grep -n as_unit
       deploy-linux/update.sh`) is in the last tag's verb table (`git show <last tag>:promptpotter/presentation/cli/main.py`)
       or the script asks that tag in its own words. v0.9.2 found it on the box (`deploy-wait`, which 0.9.1 lacks).
-- [ ] A release that wipes run data (only on the operator's word; a landing migrates it otherwise) warns every account FIRST, before
+- [ ] A release that desk landing refuses on run data wipes it (`--reset`, on the operator's word) and warns every account FIRST, before
       `update.sh`, with a bulletin that pops up until each one dismisses it. Its board is a survivor, so
       the warning outlives the wipe. Send `/post-bulletin --pops-up "<text>"` to the admin bot, or on the box
       `deploy-linux/verb.sh post-bulletin "The next deploy, at <HH:MM> UTC, wipes run data: export what

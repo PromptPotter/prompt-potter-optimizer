@@ -16,7 +16,6 @@ _L1 = Variation(node="potter:l1_generate", mode="llm")
 # A panel's `inner_campaign` that reads a held-out area: two rounds, a bench, every adoption graded,
 # its potter seat drawing 4 + 2 x 3 rows, inside the smallest search split here (`overrun_split`).
 _GEOMETRY: dict[str, Any] = {
-    "scoring": "label_match(predicted, ground_truth)",
     "sp_budget_origin": 4,
     "dataset_split": {"bench": 20, "demo": 0, "tolerance": 2},
     "bench_trigger": "every_adoption",
@@ -33,5 +32,5 @@ def _connector_config(**fields: Any) -> CampaignConfig:
 
 def _split_bank() -> tuple[list[Sample], DatasetSplit, BankPartition]:
     bank = samples(60, "TRUE", query="claim ")
-    split = DatasetSplit(bench=12, demo=6, tolerance=0)
+    split = DatasetSplit(bench=12, demo=6, validation=6, tolerance=0)
     return bank, split, partition_bank(bank, split, seed=0)

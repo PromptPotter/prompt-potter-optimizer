@@ -16,7 +16,7 @@
   --color-ci:#b5afa5;
   --color-cache:#a78bfa;
   --color-overlap:#2dd4bf;
-  /* Resolved by `components/candidates/series.ts` off the served `display_metric`; a fourth alpha is lost on ~6px bars. */
+  /* Resolved by `components/candidates/series.ts` off the column holding the served `elects_on` (`headline-stats.ts::electedColumns`); a fourth alpha is lost on ~6px bars. */
   --series-elected:var(--color-accent);
   --series-reading:rgba(var(--color-accent-rgb),0.45);
   --series-counterfactual:rgba(var(--color-accent-rgb),0.70);

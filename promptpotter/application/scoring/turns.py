@@ -24,11 +24,10 @@ from promptpotter.application.scoring.walk import (
 from promptpotter.application.session import Session
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.command_payloads import MAX_SPEED
-from promptpotter.domain.paired_reading import ArmKey
+from promptpotter.domain.paired_reading import ArmKey, PassArm
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phases import WalkEnd
 from promptpotter.domain.records.lineage import ArmAct
-from promptpotter.domain.records.money import Hold
 from promptpotter.domain.records.provider import FlightWaiting
 from promptpotter.domain.records.rounds import RoundWarningRecord
 from promptpotter.domain.scoring import MAX_PASS_ROWS, GradedCell
@@ -36,11 +35,11 @@ from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.backend import CELL
 from promptpotter.infrastructure.ledger import append_record
-from promptpotter.infrastructure.llm.spend_book import SendBound, bound_book, file_wait, filed, until_moved
+from promptpotter.infrastructure.llm.spend_book import SendBound, bound_book, filed
 from promptpotter.infrastructure.llm.telemetry import bound_round
 from promptpotter.infrastructure.run_scope import held, run_scope
 from promptpotter.infrastructure.store.command_log import LookaheadWindow, effective_lookahead
-from promptpotter.infrastructure.store.io import rung_until
+from promptpotter.infrastructure.store.io import Listening
 from promptpotter.shared.errors import SendRefusedError
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -100,6 +99,15 @@ class Turn:
         return ids != was
 
 
+class PriorPass(NamedTuple):
+    """A prior's own pass: its point, the arm it measures, why it ran and its walk."""
+
+    point: JobSearchPoint
+    arm: PassArm
+    role: MeasurementRole
+    walk: int
+
+
 @dataclass(frozen=True)
 class CatchUps:
     """A race's priors, each caught up on a cell a later arm takes that it lacks: every comparison
@@ -107,20 +115,13 @@ class CatchUps:
     prior's own pass and walk (*passes*, by every key the race may admit)."""
 
     race: RoundRace
-    passes: Mapping[ArmKey, tuple[JobSearchPoint, MeasurementRole, int]]
+    passes: Mapping[ArmKey, PriorPass]
 
 
-class PhaseEnd(NamedTuple):
-    """A phase's end: its budget stop where ``keep_cut`` kept one, and each prior's caught-up cells."""
-
-    stop: StopLoop | None
-    caught: Mapping[ArmKey, Sequence[GradedCell]]
-
-
-# A started catch-up: its call, the commit writing its row once a walk takes the cell, the discard, and
-# its send again on its own walk once the door handed its call back (`held_out`).
+# A started catch-up: its call, the commit writing its row once a walk takes the cell, the discard, its
+# send again on its own walk once the door handed its call back (`held_out`), and that walk, which asks.
 type _CatchUp = tuple[
-    asyncio.Future[Any], Callable[[], Sequence[GradedCell]], Callable[[], None], Callable[[], asyncio.Future[Any]]
+    asyncio.Future[Any], Callable[[], Sequence[GradedCell]], Callable[[], None], Callable[[], asyncio.Future[Any]], Walk
 ]
 
 
@@ -128,8 +129,8 @@ def _catch_up(
     session: Session, catch: CatchUps, sample: Sample, prior: ArmKey, figures: NodeFigures | None
 ) -> _CatchUp:
     # The PRIOR's own pass, never the triggering arm's, at its own figures. No stop rule: it recurses into the eliminator.
-    sp, role, ordinal = catch.passes[prior]
-    opening = WalkOpening(sp, [sample], prior, walk=ordinal, draw="catch_up")
+    sp, arm, role, ordinal = catch.passes[prior]
+    opening = WalkOpening(sp, [sample], arm, walk=ordinal, draw="catch_up")
     walk = open_walk(opening, session, kind=role)
     walk.release()
 
@@ -142,14 +143,14 @@ def _catch_up(
         walk.collect()
         # Its one row taken, it is done.
         walk.end(walk.take(walk.finished[sample.id], figures) or walk.judge() or WalkOutcome(), cancel=True)
-        return walk.ctx.scorer.graded(walk.results).cells
+        return walk.ctx.evaluator.graded(walk.results).cells
 
     def discard() -> None:
         # Collected first, so a cell already back releases its claim now rather than on a callback.
         walk.collect()
         walk.end(None, cancel=True)
 
-    return send(), commit, discard, send
+    return send(), commit, discard, send, walk
 
 
 async def run_walks[K: Hashable](
@@ -161,7 +162,7 @@ async def run_walks[K: Hashable](
     race: Decider[K] | None = None,
     on_turn: Callable[[K, Turn], None] | None = None,
     on_decided: Callable[[K, Walk | None], None] | None = None,
-) -> PhaseEnd:
+) -> StopLoop | None:
     """Rows, cuts and events land where a SERIAL phase lands them: one walk's turn at a time, the
     calls its race's decisions sent read in the order its trigger names, a prior's catch-up on a
     cell beside the walk that took it; ``keep_cut`` returns a budget stop, its words whole."""
@@ -170,7 +171,7 @@ async def run_walks[K: Hashable](
     assert all(w is None or w.budget <= MAX_PASS_ROWS for w in walks.values()), "pass_too_large"
     # Each point's figures read once: its walk's replays are metered at them, and the phase's unit is their dearest.
     turns = {i: walk.ctx.search_point for i, walk in enumerate(walks.values()) if walk is not None}
-    priors = {} if catch_ups is None else {key: sp for key, (sp, _, _) in catch_ups.passes.items()}
+    priors = {} if catch_ups is None else {key: prior.point for key, prior in catch_ups.passes.items()}
     figures = PhaseFigures(
         turns={i: await node_figures(session, sp.pipeline_params) for i, sp in turns.items()},
         priors={key: await node_figures(session, sp.pipeline_params) for key, sp in priors.items()},
@@ -195,7 +196,6 @@ class Exiting(Protocol):
     """What a phase's one exit reads of it: `_ScoringPhase` is the one that runs."""
 
     cancels: bool
-    caught: dict[ArmKey, list[GradedCell]]
 
     def cancel_out(self) -> None: ...
     async def land(self) -> None: ...
@@ -204,7 +204,7 @@ class Exiting(Protocol):
     def discard(self) -> None: ...
 
 
-async def phase_exit(phase: Exiting, stop: BaseException | None, *, keep_cut: bool) -> PhaseEnd:
+async def phase_exit(phase: Exiting, stop: BaseException | None, *, keep_cut: bool) -> StopLoop | None:
     """Every exit of a phase, one way: no call outlives it, so each files before the round's close reads
     it. A raise past *stop* (from `land` or `bank`, a second cancel among them) keeps *stop* as its
     context; a closed coroutine (`GeneratorExit`) awaits nothing, so its calls are only cancelled."""
@@ -215,12 +215,12 @@ async def phase_exit(phase: Exiting, stop: BaseException | None, *, keep_cut: bo
             phase.cancel_out()
         await phase.land()
         if stop is None:
-            return PhaseEnd(None, phase.caught)
+            return None
         phase.bank()
         if (budget := budget_cut(stop)) is None or not keep_cut:
             raise stop
         phase.keep_cut()
-        return PhaseEnd(budget, phase.caught)
+        return budget
     except BaseException as fault:
         if fault is not stop and fault.__context__ is None:
             fault.__context__ = stop
@@ -278,12 +278,11 @@ class _ScoringPhase[K: Hashable]:
     # The walks with no row whose turn has not passed, in walk order.
     unwalked: list[int] = field(default_factory=list)
     # By (prior, sample id), each catch-up started and not yet taken; by prior, the cells it SCORED,
-    # kept as the race admits them so a turn costs priors, not rows; each one's committed catch-ups.
+    # kept as the race admits them so a turn costs priors, not rows.
     catching: dict[tuple[ArmKey, int], _CatchUp] = field(default_factory=dict)
     prior_scored: dict[ArmKey, set[str]] = field(default_factory=dict)
-    caught: dict[ArmKey, list[GradedCell]] = field(default_factory=dict)
-    # The holds its stall last filed a `SendWaiting` on.
-    waited: tuple[Hold, ...] = ()
+    # The book is asked for each grader's hold under it, one row's asks at a time, in the turns' read order (J16).
+    entry: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     def __post_init__(self) -> None:
         self.trigger = BATCH if self.race is None else self.race.trigger
@@ -314,7 +313,7 @@ class _ScoringPhase[K: Hashable]:
         """The rows, by walk and sample id, its arms' walks read this round before a pause, as
         the ledger stands them (`StandingRounds.reads`): an ``arrival`` resume reads them so."""
         arms = {
-            walk.ctx.recorded.individual_id: i
+            walk.ctx.recorded.arm.key: i
             for i, walk in enumerate(self.walks)
             if walk is not None and walk.ctx.recorded is not None and PASSES[walk.ctx.kind].arm
         }
@@ -331,8 +330,42 @@ class _ScoringPhase[K: Hashable]:
         return cells + len(self.draining) + len(self.catching_out())
 
     def outstanding(self) -> set[asyncio.Future[Any]]:
-        racing = (call for walk in self.racing().values() for call in walk.running.values())
-        return {*(call for call in self.draining if not call.done()), *racing, *self.catching_out()}
+        """Every call `wait` and `land` await: cells, catch-ups and asks, which `out` never counts (no backend)."""
+        racing = (call for walk in self.racing().values() for call in (*walk.running.values(), *walk.asks_out()))
+        asking = (a for *_, walk in self.catching.values() for a in walk.asks_out())
+        return {*(call for call in self.draining if not call.done()), *racing, *self.catching_out(), *asking}
+
+    def reads(self) -> list[tuple[int, int]]:
+        """The rows its turns will read, by walk and sample id, in the order they read them (J16)."""
+        if self.trigger.reads != "arrival":
+            return list(self.sent)
+        return [*self.replaying, *(c for c in self.returned if c not in self.replaying and c in self.sent)]
+
+    def ask_ready(self) -> None:
+        """Each row's asks entered once its cell and every earlier read's cell, its owed catch-ups included, are
+        back; after each row, its catch-ups' in prior order. Where nothing sends, nothing starts."""
+        if not any(walk.sends for walk in self.racing().values()):
+            return
+        for i, sid in self.reads():
+            walk = self.walks[i]
+            assert walk is not None
+            if sid not in walk.asking:
+                if sid not in walk.finished:
+                    return
+                walk.ask(sid, self.entry)
+            sample = next(s for s in walk.order if s.id == sid)
+            if self.owed_catch_ups(sample):
+                return
+            assert self.catch_ups is not None or not self.catching
+            for key in [] if self.catch_ups is None else list(self.catch_ups.race.priors):
+                if (started := self.catching.get((key, sid))) is None:
+                    continue
+                *_, prior = started
+                if sid not in prior.asking:
+                    prior.collect()
+                    if sid not in prior.finished:
+                        return
+                    prior.ask(sid, self.entry)
 
     def decide(self) -> None:
         """The race's one call: the walks it cuts and those done are decided, and the calls it
@@ -434,6 +467,8 @@ class _ScoringPhase[K: Hashable]:
             self.decide()
         self.pass_unwalked(self.sent[0][0])
         self.seat(self.sent[0][0])
+        # An ended walk's reads left the calls out: the rows back behind them are asked now, no call left to land.
+        self.ask_ready()
         return True
 
     def seat(self, i: int) -> None:
@@ -502,9 +537,12 @@ class _ScoringPhase[K: Hashable]:
         head = walk.head()
         settle = walk.settling
         started = [] if settle is None else self.catching_on(settle)
+        asks = [] if settle is None else self.caught_asks(settle)
         unstarted = 0 if settle is None else len(self.owed_catch_ups(settle))
-        cut = (head is not None and head.cancelled()) or any(c.cancelled() for c in started)
-        # A cancelled call is the pause's own doing: the throttle wait polls the same flag.
+        # A cancelled call or ask is the pause's own doing: its row is cut, never taken.
+        cut = (head is not None and (head.cancelled() or walk.head_cut())) or any(
+            c.cancelled() for c in (*started, *(a for a in asks if a is not None))
+        )
         skip = run_control().skip_requested()
         pause = cut or run_control().pause_requested()
         book = None if self.unbounded or walk.rereads_ahead(len(walk.results)) else self.book
@@ -512,7 +550,10 @@ class _ScoringPhase[K: Hashable]:
         return _TurnState(
             head=head,
             settle=settle,
-            settled=settle is not None and unstarted == 0 and all(c.done() for c in started),
+            settled=settle is not None
+            and unstarted == 0
+            and all(c.done() for c in started)
+            and all(a is not None and a.done() for a in asks),
             cut=cut,
             skip=skip,
             pause=pause,
@@ -618,33 +659,20 @@ class _ScoringPhase[K: Hashable]:
     async def wait(self, walk: Walk, armed: LookaheadWindow) -> None:
         calls = self.outstanding()
         full = self.client.room(self) <= 0
-        polls: list[asyncio.Future[object]] = []
         if not calls and not full:
-            # The door's own read: it raises the refusal `hold` would, naming the ceiling that binds (a full
-            # enclosing level included: no wait on a sibling run); where only other holds fill this book's room,
-            # the phase waits for the book's next write to change what it reads: a cell's first send held out
-            # waits here, in its phase's order, never at its door.
-            book, cell, payer = self.book, self.cell, self.payer
-            if (
-                book is None
-                or cell is None
-                or self.affordable() != 0
-                or not (waits_on := book.reading(cell, self.label, what=NEXT_CELL, paid_by=payer))
-            ):
-                at = f"{len(walk.results)}/{walk.budget}"
-                raise RuntimeError(f"scoring phase stalled: nothing out or to take at query {at}")
-            if waits_on != self.waited:
-                # One per stall: re-entered by a press or another phase's freed room, it files nothing new.
-                file_wait(self.label, waits_on)
-                self.waited = waits_on
-            stall = until_moved(book, cell, self.label, what=NEXT_CELL, paid_by=payer, waits_on=waits_on)
-            polls.append(asyncio.ensure_future(stall))
+            # The door's own read: it raises the refusal `hold` would, naming the ceiling that binds. Every hold
+            # its book counts out is a call of this phase, so with none out nothing else fills the room.
+            if self.book is not None and self.cell is not None:
+                self.book.reading(self.cell, self.label, what=NEXT_CELL, paid_by=self.payer)
+            at = f"{len(walk.results)}/{walk.budget}"
+            raise RuntimeError(f"scoring phase stalled: nothing out or to take at query {at}")
+        polls: list[asyncio.Future[object]] = []
         watched = set[asyncio.Future[Any]](calls)
         rung_by = run_control().rung_by
         if rung_by and armed[:2] != effective_lookahead(MAX_SPEED, self.ceiling)[:2]:
             # A press is a command on its control's log, whose append rings this wait.
             pressed = partial(_armed, self.session, walk.ctx.kind)
-            moved = rung_until(lambda: pressed() != armed or None, *rung_by)
+            moved = Listening().until(lambda: pressed() != armed or None, *rung_by)
             polls.append(asyncio.ensure_future(moved))
         if full and self.others():
             polls.append(asyncio.ensure_future(self.freed()))
@@ -664,6 +692,7 @@ class _ScoringPhase[K: Hashable]:
         self.draining.difference_update([call for call in self.draining if call.done()])
         if self.out() < out:
             self.client.freed.ring()
+        self.ask_ready()
 
     def cancel_out(self) -> None:
         """Every call out: racing walks' cells, those decided walks left draining, catch-ups."""
@@ -701,6 +730,14 @@ class _ScoringPhase[K: Hashable]:
     def catching_on(self, sample: Sample) -> list[asyncio.Future[Any]]:
         return [call for (_, sid), (call, *_) in self.catching.items() if sid == sample.id and not held_out(call)]
 
+    def caught_asks(self, sample: Sample) -> list[asyncio.Future[Any] | None]:
+        """The asks of each catch-up started on *sample* whose map sends, ``None`` where not yet entered."""
+        return [
+            walk.asking.get(sid)
+            for (_, sid), (call, *_, walk) in self.catching.items()
+            if sid == sample.id and not held_out(call) and walk.sends
+        ]
+
     def catching_out(self) -> list[asyncio.Future[Any]]:
         return [call for call, *_ in self.catching.values() if not call.done()]
 
@@ -712,8 +749,8 @@ class _ScoringPhase[K: Hashable]:
         for key in owed:
             if (handed := self.catching.get((key, sample.id))) is not None:
                 # Sent again on its own walk, which filed its start once.
-                _, commit, discard, send = handed
-                self.catching[(key, sample.id)] = (send(), commit, discard, send)
+                _, commit, discard, send, walk = handed
+                self.catching[(key, sample.id)] = (send(), commit, discard, send, walk)
             else:
                 self.catching[(key, sample.id)] = _catch_up(self.session, catch, sample, key, self.figures.priors[key])
         return len(owed)
@@ -723,12 +760,12 @@ class _ScoringPhase[K: Hashable]:
         the serial round's: each a scored cell of its prior's own pass."""
         catch = self.catch_ups
         assert catch is not None
+        fitness = self.session.evaluator_setup.evaluator.part("fitness")
         for key in list(catch.race.priors):
             if (started := self.catching.pop((key, sample.id), None)) is not None:
                 cells = started[1]()
                 catch.race.catch_up(key, cells)
-                self.prior_cells(key).update(c.key for c in cells if c.scored)
-                self.caught.setdefault(key, []).extend(cells)
+                self.prior_cells(key).update(c.key for c in cells if c.scored(fitness))
 
     def bank(self) -> None:
         for i, walk in self.racing().items():
@@ -745,8 +782,10 @@ class _ScoringPhase[K: Hashable]:
         """Written UNGRADED and never admitted: cells a stopped round's walks were sure to take, so
         the resume replays them unpaid."""
         wanted = {s.id for s in samples}
-        for (key, sid), (call, commit, *_) in list(self.catching.items()):
+        for (key, sid), (call, commit, *_, walk) in list(self.catching.items()):
             landed = call.done() and not call.cancelled() and call.exception() is None
+            # Never written ungraded: a catch-up whose asks are out stays, paid, for the resume.
+            landed = landed and (not walk.sends or walk.asked(sid))
             if sid in wanted and landed:
                 del self.catching[(key, sid)]
                 commit()
@@ -764,7 +803,7 @@ class _ScoringPhase[K: Hashable]:
         for walk in self.racing().values():
             walk.end(None, cancel=True)
         # Paid and never written: a serial round would never have made these.
-        for _call, _commit, discard, _send in self.catching.values():
+        for _call, _commit, discard, _send, _walk in self.catching.values():
             discard()
         self.catching.clear()
         # Every exit's; a kept cut's cells were banked for the resume, so they stay its own.
@@ -793,12 +832,14 @@ class _ScoringPhase[K: Hashable]:
         waiting = None
         if 0 <= self.turn < len(self.walks) and (holder := self.walks[self.turn]) is not None:
             rows, head = holder.order, len(holder.results)
-            reading = rows[head] if head < len(rows) and rows[head].id in holder.running else None
+            # Its head row is waited on while its cell or its asks are out.
+            out = {*holder.running, *(sid for sid, a in holder.asking.items() if not a.done())}
+            reading = rows[head] if head < len(rows) and rows[head].id in out else None
             held = holder.settling or reading
             # A walk writing no sample record holds no cell a reader can name.
             if held is not None and (recorded := holder.ctx.recorded) is not None:
                 since = holder.launched_at[held.id]
-                waiting = FlightWaiting(individual_id=recorded.individual_id, position=held.id, since=since)
+                waiting = FlightWaiting(individual_id=recorded.arm.key, position=held.id, since=since)
         # The machine's calls out, every run's on it: what its ceiling bounds.
         others = self.others()
         return Flight(

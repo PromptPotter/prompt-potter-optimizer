@@ -35,6 +35,7 @@ class ForkDecline(enum.Enum):
 
     NO_PICK = "the round it was proposed in holds no pick on the line's spine"
     NO_LEVEL = "no pick on the line's spine has a paired reading to rank it by"
+    ONLY_CUT = "every pick with a paired reading on the line's spine was cut before its draw's end"
     NOTHING_NEW = (
         "every pick with a paired reading is the origin or the one the line stands on, and the fork "
         "changes nothing, so it would replay what it left"
@@ -84,15 +85,15 @@ class ConfigOverrides(FrozenModel):
     budget: Budget = Budget()
     # Laid key by key onto the parent's `optimization.nodes`; nothing here switches the manifest.
     nodes: dict[str, ManifestNodeOverlay] = Field(default_factory=dict)
-    # Laid key by key over the parent's `CampaignConfig.scoring`; `{"per_cell": F}` is the `score:F` lens.
-    scoring: str | dict[str, str] | None = None
+    # Laid part by part over the parent's `CampaignConfig.evaluator`; `{name: E}` is the `evaluator:name=E` lens.
+    evaluator: dict[str, str] = Field(default_factory=dict)
 
     _cycle_axes = field_validator("budget")(cycle_axes_only)
 
 
-def lens_overrides(formula: str | None) -> ConfigOverrides:
-    """The `score:F` lens as a fork's delta: *formula* as its `per_cell` criterion, or no delta without one."""
-    return ConfigOverrides(scoring={"per_cell": formula}) if formula else ConfigOverrides()
+def lens_overrides(part: tuple[str, str] | None) -> ConfigOverrides:
+    """The `evaluator:<name>=<expression>` lens as a fork's delta, or no delta without one."""
+    return ConfigOverrides(evaluator=dict([part])) if part else ConfigOverrides()
 
 
 class ForkRemainder(FrozenModel):

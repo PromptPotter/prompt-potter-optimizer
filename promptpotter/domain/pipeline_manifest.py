@@ -8,7 +8,6 @@ from promptpotter.domain.optimizer_template import PROMPT_FIELDS, OptimizerPromp
 from promptpotter.domain.pipeline_params import CALL_CONFIG_KEYS, NodeCall, lay_nodes, node_config_path, resolved_key
 from promptpotter.domain.pipeline_schema import MEMBER_KINDS, NodeKind, ObservationMapping
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.shared.errors import OperatorInputError
 
 
 def prompt_key(config: NodeCall) -> str | None:
@@ -37,15 +36,16 @@ def checked_call(owner: str, node: str, cfg: NodeCall, *, knobs: Collection[str]
     try:
         OptimizerPromptEdits.model_validate({f: laid[f] for f in prompt})
     except ValidationError as exc:
-        raise OperatorInputError.refusing(
-            exc.errors(include_input=False, include_url=False), under=node_config_path(node)
-        ) from exc
+        words = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors(include_url=False))
+        raise ValueError(f"{owner} node {node!r} at {'.'.join(node_config_path(node))} sets {words}") from exc
     return NodeCall.model_validate({k: v for k, v in laid.items() if k in CALL_CONFIG_KEYS | prompt})
 
 
 class NodeOptimizerBlock(FrozenModel):
     """A node's `optimizer` block, the backend-shaped menu of its searchable params, typed as
-    `pipeline_parsing.py::_parsed` reads it; a key it never reads is ignored."""
+    `pipeline_parsing.py::_parsed` reads it; a key it never reads is ignored. On an optimizer manifest's row,
+    `param_keys` are its levers, what an outer run may write there: a knob of its member or a key it renders
+    (`NodeMember.lever_schemas`), and `param_allowed_values` on a lever its menu, each value as text. A permission, so no measurement identity reads the block."""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -53,7 +53,7 @@ class NodeOptimizerBlock(FrozenModel):
     param_types: dict[str, str] | None = None
     param_descriptions: dict[str, str] | None = None
     param_allowed_values: dict[str, list[str]] | None = None
-    # An object- or array-valued key's JSON Schema, its `type` the key's: the shape a proposer is offered.
+    # A key's JSON Schema, its `type` the key's: the shape a proposer is offered.
     param_schemas: dict[str, dict[str, Any]] | None = None
     observation_name: str | None = None
     observation_mappings: list[ObservationMapping] | None = None

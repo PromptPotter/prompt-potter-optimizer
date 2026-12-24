@@ -1,0 +1,19 @@
+llm_only:
+  persona: ''
+  task_intent: 'Classify the question by the type of answer it asks for.'
+  problem_description: ''
+  instruction: 'Answer with one code: ABBR:abb (abbreviation), ABBR:exp (expression abbreviated), DESC:def (definition
+    of something), DESC:desc (description of something), DESC:manner (manner of an action), DESC:reason (reasons),
+    ENTY:animal (animals), ENTY:body (organs of body), ENTY:color (colors), ENTY:cremat (inventions, books and other
+    creative pieces), ENTY:currency (currency names), ENTY:dismed (diseases and medicine), ENTY:event (events),
+    ENTY:food (food), ENTY:instru (musical instrument), ENTY:lang (languages), ENTY:letter (letters like a-z),
+    ENTY:other (other entities), ENTY:plant (plants), ENTY:product (products), ENTY:religion (religions), ENTY:sport
+    (sports), ENTY:substance (elements and substances), ENTY:symbol (symbols and signs), ENTY:techmeth (techniques and
+    methods), ENTY:termeq (equivalent terms), ENTY:veh (vehicles), ENTY:word (words with a special property), HUM:desc
+    (description of a person), HUM:gr (a group or organization of persons), HUM:ind (an individual), HUM:title (title
+    of a person), LOC:city (cities), LOC:country (countries), LOC:mount (mountains), LOC:other (other locations),
+    LOC:state (states), NUM:code (postcodes or other codes), NUM:count (number of something), NUM:date (dates),
+    NUM:dist (linear measures), NUM:money (prices), NUM:ord (ranks), NUM:other (other numbers), NUM:perc (fractions),
+    NUM:period (the lasting time of something), NUM:speed (speed), NUM:temp (temperature), NUM:volsize (size, area and
+    volume) or NUM:weight (weight).'
+  thinking_style: ''

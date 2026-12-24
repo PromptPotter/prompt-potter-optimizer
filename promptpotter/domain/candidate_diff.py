@@ -72,8 +72,7 @@ IDEA_MIN_TOKEN_CHARS: int = 4
 # Fewer content words cannot support a ratio: at 3 tokens one shared word is already 33%.
 IDEA_MIN_TOKENS: int = 6
 # Overlap coefficient, NOT Jaccard: the union scores a short restatement of a long idea low.
-IDEA_MATCH_MARK: float = 0.6
-# Stricter than MARK: marking is free and reversible, a wrong rejection costs a slot invisibly.
+# Strict: a wrong rejection costs a slot invisibly.
 # Never tighten it to catch missed restatements: on `changes_description` the fingerprint sits at chance.
 IDEA_MATCH_REJECT = 0.70
 

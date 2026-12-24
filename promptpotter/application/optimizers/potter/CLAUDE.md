@@ -18,9 +18,10 @@
 - **Mutate only with cause** (stall, critique / axis-memory evidence, the frozen `task_context`); a panel speaking against a mutation vetoes it.
 - **L1 never writes `answer_format`** (an operator's authored arm may: an L4 outer's, on the inner node): every node reads the target through `dispatch/bundle.py::l1_target_schema`, rejected at parse (`forbidden_axis`); there a node the run's cells observed never running (`Target.nodes_ran`, an L4 cell's `InnerCellFacts.nodes_called`) is held whole, and an unobserved roster (`None`) keeps the menu. <!-- probe: git grep -cE "[^(]target\.schema|Target\)\.schema" -- promptpotter/application/optimizers/potter/*.py == 0 -->
 - **Never reorder `L1Variant` alone**: `evidence_grounding`, `mechanism`, `targets_rows`, then `edits` and the overrides; `mechanism` becomes the child's `changes_description`.
+- **A citation is scored, never a refusal**: `validators.py::l1_evidence_grounding` files where the quote was found, and a variant is measured whatever it quoted.
 - **L1 edits, never restates**: an `edits` entry names one field's verbatim `anchor`, applied to the parent in `l1.py::applied_edits` alone; an empty anchor is the whole field; one absent or held twice is the arm's `edit_anchor_not_one_span`.
-- **A cluster spans the detectable move, two rows at least**; a variant's edit holds for every row it `targets_rows`, no per-row patch.
-- **`repeat_variant` rejects an idea this cycle measured and lost** inside `validators.py::detect_invariants`, never at parse; a round is never emptied.
+- **A cluster spans two marked rows at least**, whatever the detectable move; a variant's edit holds for every row it `targets_rows`, no per-row patch.
+- **`repeat_variant` rejects an idea measured and lost on replies in form**, what an arm changed in its own parent, inside `validators.py::detect_invariants`, never at parse; a round is never emptied.
 
 ## L2 — what `l2_context` (and L3's `l3_plan`) may write
 
@@ -40,7 +41,7 @@
 
 ## Editing a renderer's PROSE is a measurement change
 
-`optimizer_manifest.py::behaviour_key` hashes potter's fingerprint on the offline world, so a rewording that moves a request or a decision re-keys potter and voids banked origins, as does any edit to a line its straight run never ran, a rename among them (an unrun line keys by its AST, the names it calls included: `offline_run.py::_unvouched`), while a rename only run lines spell, or of a module an import names, re-keys nothing; the offline run regenerates the fingerprint, and the gate is red until it is committed. A prompt-shaping constant lives in `bundle.py`. A validator either REJECTS (`validators.py`: a `ValidationFailure` the layer heals) or SCORES (`behavior_checks.py`, onto the round's facts at its close: `members.py::review_facts`), never both.
+`optimizer_manifest.py::behaviour_key` hashes potter's fingerprint on the offline world, so a rewording that moves a request or a decision re-keys potter and voids banked origins, as does any edit to a line its straight run never ran or to a definition such a line reads (`offline_run.py::_unvouched`), while renaming a top-level binding, a local or a module re-keys nothing (a class, method, field or keyword an un-run line spells does); the offline run regenerates the fingerprint, and the gate is red until it is committed. A prompt-shaping constant lives in `bundle.py`. A validator either REJECTS (`validators.py`: a `ValidationFailure` the layer heals) or SCORES (`behavior_checks.py`, onto the round's facts at its close: `members.py::review_facts`), never both.
 
 ## Text is typed by who wrote it
 

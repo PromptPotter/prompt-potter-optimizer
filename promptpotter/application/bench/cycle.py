@@ -15,7 +15,6 @@ from promptpotter.application.optimizer_manifest import ManifestSelection, Round
 from promptpotter.application.scoring.paired import RoundPairs, grade_measurands
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.domain.arms import Broken, Concluded, Cut, PointContext, arm_end
-from promptpotter.domain.campaign import Compare
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cycle_state import CYCLE_FACTS, StandingRounds
 from promptpotter.domain.failures import RuntimeFailure, rf_dedup_key
@@ -27,7 +26,7 @@ from promptpotter.domain.phases import StopOutcome, stop_reason_outcome
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.records.decision import DecisionRecord
 from promptpotter.domain.records.rounds import RoundProposedRecord
-from promptpotter.domain.round import Election, InRunCells, Round, RoundRows
+from promptpotter.domain.round import Election, InRunCells, Round, RoundRows, sealed
 from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.run_standing import declared_selection, line_reference, measured_arm
 from promptpotter.domain.scoring import NO_CELLS, CellSheet
@@ -114,21 +113,21 @@ class Cycle:
         sp = session.points(framing).job(arm.individual)
         _assert_overlay_preserved(sp, session.pipeline_params)
         selected = session.optimizer
-        key, rows = ArmKey(arm.individual.id), NO_CELLS
-        scorer, schema = session.scoring.scorer, session.bound_resolution.chain
+        schema = session.bound_resolution.chain
+        key, rows = ArmKey(arm.individual.id), session.evaluator_setup.evaluator.graded(())
         seated = ended_on(
             Election.closed(
                 leading=key,
                 ending=RoundEnding.ADOPTED,
                 adopted=None,
                 electable=[],
-                elects_on=selected.elects_on,
-                crowned_on=None,
+                elects_on=selected.elects_on(session.evaluator_setup.evaluator.graded_parts),
+                crowned_at=None,
                 not_separated=None,
             ),
             round=0,
             arms={key: arm},
-            folds=arm_folds({key: arm}, {key: rows}, scorer, schema),
+            folds=arm_folds({key: arm}, {key: rows}, schema),
             caught={},
             rows=RoundRows(cells={key: rows}),
             priors=(),
@@ -159,7 +158,7 @@ class Cycle:
             path=(session.hop,),
             instrument_id=session.instrument_id,
             dataset_hash=session.bank.dataset_hash,
-            measurands=tuple(grade_measurands(session.scoring.scorer)),
+            measurands=tuple(grade_measurands(session.evaluator_setup.evaluator)),
         )
 
     @property
@@ -168,15 +167,15 @@ class Cycle:
         return self._rounds[0].head.individual
 
     def reopen_difficulty(self) -> None:
-        """Round 0's view again, on the scorer its walk locked."""
+        """Round 0's view again, on the evaluator its walk bound."""
         self.difficulty = DifficultyView.open(self.session, origin=self._rounds[0].head.config_key)
 
     def rng(self, round_num: int, tag: str) -> random.Random:
-        """A function of ``run_seed``, the arm's replicate, *round_num* and *tag* alone, so a resume
-        redraws the same and two replicates of one head-to-head treatment draw apart."""
-        purpose, seed = self.session.purpose, f"{self.config.run_seed}"
-        if isinstance(purpose, Compare):
-            seed = f"{seed}:{purpose.arm.replicate}"
+        """A function of ``run_seed``, the root's draw, *round_num* and *tag* alone, so a resume
+        redraws the same and two roots of one treatment draw apart."""
+        draw, seed = self.session.campaign.draw, f"{self.config.run_seed}"
+        if draw is not None:
+            seed = f"{seed}:{draw}"
         return random.Random(f"{seed}:{round_num}:{tag}")
 
     @property
@@ -228,9 +227,6 @@ class Cycle:
         last = self.rounds[-1]
         self.population = list(last.closed_state.population)
         self.slices.seat(last.closed_state)
-        # The scale the last round opened on, as the live run holds it into the next opening.
-        if (walked := self.banked_walk(last.round)) is not None:
-            self.difficulty.open_round(self.rounds[:-1], walked.opened_on)
 
     @property
     def rounds(self) -> Sequence[Round]:
@@ -258,8 +254,7 @@ class Cycle:
     def sealed_rounds(self) -> tuple[Round, ...]:
         """Every round less its optimizer state, copied once per version of the rounds."""
         if self._sealed is None or self._sealed[0] != self._rounds_version:
-            sealed = tuple(rr.model_copy(update={"optimizer_state": None}) for rr in self._rounds)
-            self._sealed = (self._rounds_version, sealed)
+            self._sealed = (self._rounds_version, sealed(self._rounds))
         return self._sealed[1]
 
     @property
@@ -296,8 +291,7 @@ class Cycle:
 
     def banked_walk(self, round_num: int) -> RoundProposedRecord | None:
         session = self.session
-        held = session.store.campaigns.standing_rounds(session.hop, moment=None).proposals
-        return None if (proposed := held.get(round_num)) is None else proposed.record
+        return session.store.campaigns.standing_rounds(session.hop, moment=None).proposals.get(round_num)
 
     def seat_walk(self, round_num: int, walked: OptimizerState) -> None:
         """A replayed walk runs no proposer: the cycle takes up the state its first walk left."""
@@ -354,7 +348,7 @@ class Cycle:
         if self.sample_index is None:
             return None
         if self._axes is None:
-            unit = self.session.scoring.scorer.fitness_unit
+            unit = self.session.evaluator_setup.evaluator.role("fitness").unit
             self._axes = AxisIndex(self.sample_index, self.session.bound_resolution.chain, unit)
         self._axes.refresh(self.closed_rounds)
         return self._axes
@@ -396,7 +390,7 @@ class SliceMap:
         return dict(self._held)
 
     def seat(self, banked: OptimizerState) -> None:
-        """Take up what *banked* holds: a resume, a fork or a repair re-seats the cycle there."""
+        """Take up what *banked* holds: a resume or a fork re-seats the cycle there."""
         unwritten = {k for k, kind in self._carried.items() if kind.written_first()}
         if not set(self._carried) - unwritten <= set(banked.slices) <= set(self._carried):
             raise ValueError(

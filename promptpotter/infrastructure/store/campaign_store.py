@@ -2,12 +2,12 @@ import logging
 import os
 import secrets
 from collections.abc import Sequence
-from itertools import groupby
 from pathlib import Path, PurePosixPath
 from typing import Any, NamedTuple, Unpack
 
-from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignEdit, Group, LifecycleFilter
+from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignEdit, LifecycleFilter
 from promptpotter.domain.campaign_config import LaidSpan
+from promptpotter.domain.command_events import CampaignRootRecord
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_line import CHAIN, CYCLE, Line, each_last, last
@@ -35,13 +35,14 @@ from promptpotter.domain.phases import ProducerState, RunState, StopReason
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, CutRead, CycleMintedRecord, CycleStart
-from promptpotter.domain.records.money import Hold, StandingBudgetRecord, claim_id
+from promptpotter.domain.records.money import Hold, StandingBudgetRecord
 from promptpotter.domain.records.rounds import RoundEnteredRecord
 from promptpotter.domain.records.run_phase import ErrorRecord, RunPhaseRecord
-from promptpotter.domain.records.run_wiring import PipelineRead, ResolvedRunRecord, ScoringLockedRecord
+from promptpotter.domain.records.run_wiring import EvaluatorBoundRecord, PipelineRead, ResolvedRunRecord
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_standing import LiftLevels, lift_levels
-from promptpotter.domain.spend import Budget, CeilingMeter
+from promptpotter.domain.spend import Amount, Budget, CeilingMeter
+from promptpotter.domain.spend_rollup import FiledMeter
 from promptpotter.domain.strict_model import filed_dump
 from promptpotter.domain.value_tree import ValueLeaf
 from promptpotter.infrastructure.holders import CycleHolder, holder_of, read_box
@@ -68,7 +69,6 @@ from promptpotter.infrastructure.store.layout import (
     campaigns_root_dir_for,
     cycle_dir_for,
     dataset_id_prefix,
-    group_path,
     inner_tree_dir,
     inner_trees,
 )
@@ -172,6 +172,10 @@ class CampaignStore:
     def subject(self, hop: CycleHop) -> Subject:
         return Subject.of((*self.inside, hop))
 
+    def campaign_address(self, campaign_id: str) -> str:
+        """Its path: the cycle whose inner tree holds it, then its id, which sibling inner trees repeat."""
+        return Subject(campaign_id, inside=self.inside).address
+
     def run_state(self, hop: CycleHop, *, own_job: str | None = None) -> RunState:
         cycle_dir, inbox = self.cycle_dir(hop), self._commands.book().controls(self.subject(hop))
         state = derive_run_state(cycle_dir, hop, inbox, self._jobs_dir, self.claimer(hop), own_job=own_job)
@@ -261,14 +265,11 @@ class CampaignStore:
             projecting=(CycleIndexProjection(self, hop), *((DashboardCheckout(cycle_dir),) if phase else ())),
         )
 
-    def _read_declared[M: (Campaign, Group)](self, path: Path, model: type[M]) -> M | None:
-        return read_file(path, model.model_validate_json, FileKind.MANIFEST)
-
     def load_campaign(self, campaign_id: str) -> Campaign | None:
         """Its tombstone IS the delete: a delete torn after it reads deleted, whatever the manifest says."""
         if not self._reached(campaign_id):
             return None
-        campaign = self._read_declared(self._manifest_path(campaign_id), Campaign)
+        campaign = read_file(self._manifest_path(campaign_id), Campaign.model_validate_json, FileKind.MANIFEST)
         if campaign is None or not workspace_bank(self._base_dir).deleted(campaign_id):
             return campaign
         return campaign.model_copy(update={"lifecycle_status": "deleted"})
@@ -280,11 +281,14 @@ class CampaignStore:
             raise NotFoundError(f"campaign not found: {campaign_id}")
         return campaign
 
-    def cycle_hops(self) -> list[CycleHop]:
+    def _campaign_dir_ids(self) -> list[str]:
+        """Each campaign directory it reaches, by id, a manifest's or not (`list_campaign_ids` reads manifested ones)."""
         root = campaigns_root_dir_for(self._base_dir)
         dirs = root.iterdir() if root.is_dir() else ()
-        ids = sorted(p.name for p in dirs if p.is_dir() and self._reached(p.name))
-        return [hop for campaign_id in ids for hop in self.campaign_cycle_hops(campaign_id)]
+        return sorted(p.name for p in dirs if p.is_dir() and self._reached(p.name))
+
+    def cycle_hops(self) -> list[CycleHop]:
+        return [hop for campaign_id in self._campaign_dir_ids() for hop in self.campaign_cycle_hops(campaign_id)]
 
     def iter_campaign_dirs(self) -> list[Path]:
         """Archived included: archiving must not free daily spend-cap budget."""
@@ -299,14 +303,18 @@ class CampaignStore:
     def campaign_cycle_hops(self, campaign_id: str) -> list[CycleHop]:
         return [CycleHop(campaign_id=campaign_id, cycle_id=d.name) for d in self.campaign_cycle_dirs(campaign_id)]
 
-    def metered_spend(self, campaign_id: str, meter: CeilingMeter) -> Budget:
-        """What each send and replay filed under the campaign meters, a deleted cycle's too (`Money.filed`)."""
-        return self._metered(self.campaign_root_dir(campaign_id), meter)
+    def metered_spend(self, campaign_id: str, meter: CeilingMeter) -> Amount:
+        """What each priced send and replay filed under the campaign meters, a deleted cycle's too (`Money.filed`)."""
+        return self._metered(self.campaign_root_dir(campaign_id), meter).billed
 
-    def cycle_metered(self, hop: CycleHop, meter: CeilingMeter) -> Budget:
-        return self._metered(self.ledger(hop), meter)
+    def unreported_usd(self, campaign_id: str, meter: CeilingMeter) -> float | None:
+        """Beside `metered_spend`, its unread replays and unpriced calls at their bounds; ``None`` where one has none."""
+        return self._metered(self.campaign_root_dir(campaign_id), meter).unreported_usd
 
-    def _metered(self, root: Path, meter: CeilingMeter) -> Budget:
+    def cycle_metered(self, hop: CycleHop, meter: CeilingMeter) -> Amount:
+        return self._metered(self.ledger(hop), meter).admitted
+
+    def _metered(self, root: Path, meter: CeilingMeter) -> FiledMeter:
         """What the sends and replays filed under *root* meter, its L4 inner runs' by their spawner."""
         held = self._charges.held_on(root)
         return money_on(self._charges.path).filings_under(held).metered[meter]
@@ -326,7 +334,10 @@ class CampaignStore:
         # views price alike; the entry keeps them, so no id names another.
         views = (book, *(span.money for span in spans))
         sig = (moment, *map(id, views))
-        return derived((self._charges.path, hop, line), sig=sig, compute=lambda: (views, spans_spend(spans, book)))[1]
+        of = [self._charges.path, *(span.path for span, _ in read)]
+        return derived(
+            (self._charges.path, hop, line), of=of, sig=sig, compute=lambda: (views, spans_spend(spans, book))
+        )[1]
 
     def create_campaign(self, campaign: Campaign) -> Path:
         """Never over one it holds: a second root would orphan every line banked under the first."""
@@ -339,30 +350,37 @@ class CampaignStore:
         write_json(path, filed_dump(campaign))
         return path
 
-    def load_group(self, group_id: str) -> Group | None:
-        return self._read_declared(group_path(self._base_dir, group_id), Group)
+    def root_subject(self, campaign_id: str) -> Subject:
+        return Subject(campaign_id, inside=self.inside)
 
-    def hold_group(self, group_id: str, job_id: str) -> str:
-        """*job_id*'s hold of *group_id* on the account's book, under the admission gate its caller holds: what one act
-        pays toward, declares and mints under it, no other plans past. Never waited on, since the act pays: a second
-        act is refused while another job's claim of it holds on the account's money (`ChargeBook.money`), before its
-        first paid call. The hold's id."""
-        group = self._charges.held_on(group_path(self._base_dir, group_id))
-        holder = self._charges.claimer_of(group)
-        if holder is not None and holder != job_id and claim_id(holder, group) in self._charges.money().open:
+    def standing(self, root: Campaign) -> CampaignRootRecord | None:
+        """The line *root* stands in a campaign by, off the account's log; ``None`` where it stands in none."""
+        return self._commands.book().standing_root(self.root_subject(root.campaign_id))
+
+    def roots(self, campaign: str) -> dict[str, Campaign]:
+        """The roots standing in *campaign* by their names there, oldest first: one its log names and no manifest does
+        (its mint cut short, or its delete done) stands in none, nor does a deleted one whose kept manifest names it."""
+        kept = (root for root in self.list_campaigns(lifecycle="all") if root.lifecycle_status != "deleted")
+        listed = sorted(kept, key=lambda root: root.created_at)
+        lines = [(line, root) for root in listed if (line := self.standing(root)) is not None]
+        return {line.name: root for line, root in lines if line.campaign == campaign}
+
+    def hold_campaign(self, campaign: str, job_id: str) -> str:
+        """*job_id*'s hold of the name *campaign* on the account's book, under the admission gate its caller holds:
+        what one act pays toward, declares and mints under it, no other plans past. Never waited on, since the act
+        pays: a second act is refused while another job's claim of it holds on the account's money
+        (`ChargeBook.money`), before its first paid call. The hold's id."""
+        holder, money = self._charges.claimer_of(campaign), self._charges.money()
+        theirs = None if holder in (None, job_id) else money.of_subject("campaign_name", campaign, holder)
+        if theirs is not None and theirs.hold_id in money.open:
             raise ConflictError(
-                f"another act is minting arms of head-to-head {group_id}; nothing was minted, so retry once it ends",
-                code="head_to_head_busy",
+                f"another act is minting roots of {campaign}; nothing was minted, so retry once it ends",
+                code="campaign_busy",
                 details={"job_id": holder},
             )
-        held = Hold.group(job_id, group)
+        held = money.refiling(Hold.campaign(job_id, campaign))
         self._charges.file(held)
         return held.hold_id
-
-    def declare_group(self, group: Group) -> None:
-        """The head-to-head's group as its act declares it, under its hold (`hold_group`)."""
-        path = group_path(self._base_dir, group.group_id)
-        write_json(path, filed_dump(group))
 
     def update_campaign(self, campaign_id: str, **changes: Unpack[CampaignEdit]) -> None:
         """Read and replaced under the manifest's write lock: a label rename racing an archive loses neither."""
@@ -415,9 +433,15 @@ class CampaignStore:
     def _bank(self, store: CampaignStore, hops: list[CycleHop], *, subject: Subject) -> None:
         bank_before_removal(workspace=self._base_dir, ledgers={hop: store.ledger(hop) for hop in hops}, subject=subject)
 
+    def _release_ceiling(self, store: CampaignStore, campaign_id: str) -> None:
+        """*store*'s campaign's ceiling released on the account's book, after its tombstone (`_bank`), so a torn
+        delete's retry finds it still filed; *store* is passed since inner campaign ids repeat across trees."""
+        if (ceiling := store.read_ceiling(campaign_id)) is not None:
+            self._charges.release(ceiling.hold_id)
+
     def delete_campaign(self, campaign_id: str, *, keep_results: bool) -> bool:
-        """Its spend banked, its inner trees gone, then its tree; a keepsake's tree stays
-        for its owner to strip (`data_root.py::strip_to_keepsake`)."""
+        """Its spend banked and its ceiling released, its inner trees gone, then its tree; a keepsake's tree stays
+        for its owner to strip (`data_root.py::strip_to_keepsake`), its ceiling released all the same."""
         campaign_dir = self.campaign_root_dir(campaign_id)
         if not campaign_dir.is_dir():
             return False
@@ -425,6 +449,7 @@ class CampaignStore:
         # With no manifest nothing lists it deleted, and its rows would count beside the bank.
         keepsake = keep_results and self.load_campaign(campaign_id) is not None
         self._bank(self, self.campaign_cycle_hops(campaign_id), subject=Subject(campaign_id))
+        self._release_ceiling(self, campaign_id)
         # Before the tree goes, each inner tree under it, read off the registry by the owner its name spells: a retry of
         # a delete torn anywhere finds them all. An inner tree's own campaigns are reclaimed with their owner's.
         if not self.inside:
@@ -436,14 +461,17 @@ class CampaignStore:
         return True
 
     def delete_inner_tree(self, owner: CyclePath) -> None:
-        """Each inner campaign of this account's part of *owner*'s inner tree banked (inner ids are content-addressed
-        and repeat across trees), then that part, then the tree once no account's part is left. What it metered of the
-        outer ceiling is on the account's book, filed on the outer's ledger (`Hold.spawned`)."""
+        """Each inner campaign of this account's part of *owner*'s inner tree, by its directory, banked where it holds a
+        cycle and its ceiling released, a cycleless one's too; then that part, then the tree once no account's part is
+        left. What it metered of the outer ceiling is on the account's book, filed on the outer's ledger
+        (`Hold.spawned`)."""
         inner = self.in_inner_tree(owner)
         if not inner.workspace.exists():
             return
-        for campaign_id, hops in groupby(inner.cycle_hops(), key=lambda hop: hop.campaign_id):
-            self._bank(inner, list(hops), subject=Subject(campaign_id, inside=owner))
+        for campaign_id in inner._campaign_dir_ids():
+            if hops := inner.campaign_cycle_hops(campaign_id):
+                self._bank(inner, hops, subject=Subject(campaign_id, inside=owner))
+            self._release_ceiling(inner, campaign_id)
         rmtree_robust(inner.workspace)
         remove_bare_dir(inner.workspace.parent)
 
@@ -592,18 +620,18 @@ class CampaignStore:
         """One per ledger of *hop*'s chain, its root's first: a child's lays over its parent's, a fork's over what
         its cut read of its parent's span (`cut_span`)."""
         minted = self.read(hop, each_last(CycleMintedRecord, CHAIN))
-        locks = self.read(hop, each_last(ScoringLockedRecord, CHAIN))
+        bound = self.read(hop, each_last(EvaluatorBoundRecord, CHAIN))
         spans: list[LaidSpan] = []
-        for record, lock in zip(minted, locks, strict=True):
+        for record, values in zip(minted, bound, strict=True):
             if record is None or record.start is None or record.cut is None:
-                spans.append(LaidSpan(start=None if record is None else record.start, scoring_lock=lock))
+                spans.append(LaidSpan(start=None if record is None else record.start, bound=values))
                 continue
             parent_id = sibling_cycle_id(record.parent)
             assert record.forked_at_offset is not None and parent_id is not None, "a fork's mint names its sibling cut"
             parent = hop.model_copy(update={"cycle_id": parent_id})
             cut = Moment(self.ledger(parent), record.forked_at_offset - 1)
             span = self.cut_span(parent, record.start, record.cut, moment=cut)
-            spans.append(span.model_copy(update={"scoring_lock": lock}))
+            spans.append(span.model_copy(update={"bound": values}))
         return spans
 
     def cut_span(self, parent: CycleHop, start: CycleStart, cut: CutRead, *, moment: Moment | None) -> LaidSpan:
@@ -629,14 +657,14 @@ class CampaignStore:
     def claim(self, hop: CycleHop, job_id: str) -> Hold | None:
         """*job_id*'s claim of *hop*'s cycle at its latest bound on the account's book, held or
         not: what its run's line claimed of its campaign's ceiling."""
-        claimed = claim_id(job_id, self._charges.held_on(self.ledger(hop)))
-        return money_on(self._charges.path).holds.get(claimed)
+        return money_on(self._charges.path).of_subject("cycle", self._charges.held_on(self.ledger(hop)), job_id)
 
     def read_ceiling(self, campaign_id: str) -> Hold | None:
-        """The campaign's ceiling, which every cycle of it reads, off the account's book: keyed by
+        """The campaign's ceiling, which every cycle of it reads, off the account's book: found by
         its directory, since an L4 inner tree's campaign ids repeat on its owner's book."""
-        root = self._charges.held_on(self.campaign_root_dir(campaign_id))
-        return money_on(self._charges.path).holds.get(root)
+        return money_on(self._charges.path).of_subject(
+            "campaign", self._charges.held_on(self.campaign_root_dir(campaign_id))
+        )
 
     def read_campaign_ceiling(self, campaign: Campaign) -> Budget:
         """The money axes its ceiling names; none names none."""

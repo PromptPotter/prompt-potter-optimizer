@@ -47,7 +47,7 @@ def _partial_of(annotation: object) -> Any:
 class OptimizationOverrides(
     _partial(OptimizationConfig, only=("optimizer", "nodes", "arm_gate", "halt_at_fitness"))  # type: ignore[misc]
 ):
-    """An ``optimization`` an operator sends: a check-in edit's, a mint's, a head-to-head arm's,
+    """An ``optimization`` an operator sends: a check-in edit's, a mint's, a root's,
     laid over the one it names. Every other knob is the dataset's declaration."""
 
 
@@ -113,10 +113,8 @@ class EditDraftPatch(CarriesSnippetVersions):
         default=None,
         description="Laid over the draft's config by `CampaignConfig`'s rule per key: an absent "
         "key leaves its value, `null` drops the draft's own so the layer below shows through, and "
-        '`""` is the empty string. A string `scoring` names the criterion whole; a `scoring` '
-        "mapping is folded into the criterion the draft runs, key by key: `matcher` picks "
-        "the per-sample matcher, `dials` the composite's weights (the empty string clears them), "
-        "`per_sample` and `per_cell` set those formulas.",
+        '`""` is the empty string. An `evaluator` mapping lays its parts name by name over the '
+        "map the draft runs; a part it lays is the operator's, never re-drafted by an upload's columns.",
     )
     node_narrowing: dict[str, list[ParamIntent]] | None = None
     node_output: NodeOutputEdit | None = None

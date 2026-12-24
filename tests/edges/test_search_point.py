@@ -50,7 +50,7 @@ def test_a_reply_is_keyed_by_the_schema_sent_and_a_miss_is_bought_once(tmp_path:
     async def send() -> LLMResponse:
         sends.append(1)
         await asyncio.sleep(0)
-        return LLMResponse(content="{}", model="m", unread_sends=0)
+        return LLMResponse(content="{}", model="m", sends=())
 
     async def twice() -> list[bool]:
         cache = LLMReuseCache(tmp_path, "optimizer_reuse")
@@ -74,7 +74,7 @@ def test_a_cell_is_keyed_by_what_its_session_loads_and_no_other_cells(
     family = built_stores.root.install_datasets_root / LAUNCHED_DATASET.split("/")[0]
     other_dataset = f"{LAUNCHED_DATASET}-copy"
     shutil.copytree(built_stores.root.install_datasets_root / LAUNCHED_DATASET, family / "d234-copy")
-    seats = [{"kind": "seat", "id": f"seed-{s}", "run_seed": s} for s in (0, 1)]
+    seats = [{"id": f"seed-{s}", "run_seed": s} for s in (0, 1)]
     panel: dict[str, Any] = {
         "inner_benchmark": LAUNCHED_DATASET,
         "inner_campaign": _GEOMETRY,
@@ -98,11 +98,11 @@ def test_a_cell_is_keyed_by_what_its_session_loads_and_no_other_cells(
     )
     # A cell's answer is its inner run's outcome, graded once by the inner matcher and never re-graded.
     with monkeypatch.context() as patched:
-        revise_matcher(patched, "label_match", revision=2)
+        revise_matcher(patched, "label_match", revision=3)
         assert keyed(panel)[0]["seed-0"] != before["seed-0"], (
             "a cell banked under its inner matcher's old contract kept its key, so it replays as the revised grader's"
         )
-    other = {"kind": "seat", "id": "other", "inner_dataset": other_dataset}
+    other = {"id": "other", "inner_dataset": other_dataset}
     grown = {**panel, "tasks": [*seats, other]}
     after, grown_fingerprint = keyed(grown)
     assert after["seed-0"] == before["seed-0"] and grown_fingerprint == fingerprint, (

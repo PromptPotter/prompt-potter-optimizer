@@ -51,9 +51,9 @@ from promptpotter.application.views.render.repairs import render_cycle_repairs, 
 from promptpotter.application.views.render.sample import fmt_query_result
 from promptpotter.domain.arms import Concluded, Cut, Measured, Measuring, Proposed, arm_elimination
 from promptpotter.domain.bank import sample_tag
-from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.cycle_state import LEDGER_SPEND, RESOLVED_RUN, STANDING_ROSTER, CycleState
 from promptpotter.domain.dashboard_rows import ServedRound
+from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.phase_acts import InitClosed, ProposeClosed, ProposeOpened
 from promptpotter.domain.phases import RUN_PHASE_INFO, CampaignPhase, StopOutcome, stop_reason_outcome
 from promptpotter.domain.records import CycleRecord
@@ -80,7 +80,7 @@ from promptpotter.infrastructure.store.io import append_line
 from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.read_model import LedgerIndex, Projection, round_audits
 from promptpotter.shared.clock import duration_words
-from promptpotter.shared.composite import render_composite_fitness_block
+from promptpotter.shared.composite import render_composite_block
 from promptpotter.shared.errors import NotFoundError
 from promptpotter.shared.terminal_text import strip_terminal
 
@@ -310,7 +310,7 @@ class ReadoutProjection(Projection):
         hop, config = self._bound.hop, cycle_config(self._stores, self._bound.at).config
         for line in render_spend_breakdown(spent):
             self._write(f"{DIM}{line}{RESET}")
-        # A run stopped before its origin closed has no round and may have no scorer either.
+        # A run stopped before its origin closed has no round to review.
         standing = self._cycle.standing
         if not self._seated or not standing.rounds:
             return
@@ -333,9 +333,9 @@ class ReadoutProjection(Projection):
         stood = tuple(self._closes())
         held, rounds = self._folded or ((), None)
         if rounds is None or not (len(held) == len(stood) and all(map(operator.is_, held, stood, strict=True))):
-            # Off the records, where a launch that locks dials laid the locked one.
-            scorer = resolved(self._stores, self._bound.at).scorer
-            rounds = closed_rounds(self._stores, self._bound.hop, scorer, moment=None)
+            # Off the records, where a closed selection filed the values its evaluator binds.
+            evaluator = resolved(self._stores, self._bound.at).evaluator
+            rounds = closed_rounds(self._stores, self._bound.hop, evaluator, moment=None)
             self._folded = (stood, rounds)
         return rounds
 
@@ -358,8 +358,8 @@ class ReadoutProjection(Projection):
     def _handle_run_wiring(self, record: RunWiringRecord) -> None:
         if (drift := record.defaults_drift) is not None:
             self._write(
-                f"  {YELLOW}⚠ what this campaign's declaration is a delta over moved since it was "
-                f"declared ({', '.join(drift.moved())}): this launch runs today's values{RESET}"
+                f"  {YELLOW}⚠ what this campaign's optimizer lays moved since the launch before "
+                f"({', '.join(drift.moved())}): this launch runs today's values{RESET}"
             )
         if record.backend_revision is not None and (said := record.backend_revision.drift()):
             self._write(f"  {YELLOW}⚠ {said}: this launch measures on it as it is{RESET}")
@@ -374,7 +374,8 @@ class ReadoutProjection(Projection):
     def _handle_sample_scored(self, record: SampleScoredRecord) -> None:
         result, at = record.result, "" if record.sample_idx is None else record.sample_idx + 1
         prefix, tags = f"  [{at:>3}] ", self._display_tags
-        self._write(fmt_query_result(record.position, result.facts, result.grade, prefix=prefix, display_tags=tags))
+        graded_parts = self._bound.evaluator_setup.evaluator.graded_parts
+        self._write(fmt_query_result(record.position, result, graded_parts, prefix=prefix, display_tags=tags))
 
     def _handle_arm(self, record: ArmRecord) -> None:
         state = record.state
@@ -455,7 +456,7 @@ class ReadoutProjection(Projection):
             self._headed.add(idx)
         self._write(fmt_individual_header(label, total, arm.changes_description, arm.overlay or None))
 
-    def on_arm_concluded(self, scores: Concluded, fold: ScoreSummary | None, caught: int) -> None:
+    def on_arm_concluded(self, scores: Concluded, fold: ArmFold | None, caught: int) -> None:
         """*caught*: of its cells, those its race caught it up on; it was decided in its own walk."""
         w = 66
         assert scores.position is not None
@@ -490,7 +491,10 @@ class ReadoutProjection(Projection):
         if verdict:
             self._write(
                 render_round_verdict(
-                    round_result, round_verdict_basis(round_result), series.levels[rn], cell_formula=self._cycle.formula
+                    round_result,
+                    round_verdict_basis(round_result),
+                    series.levels[rn],
+                    composite_text=self._cycle.formula,
                 )
             )
         self._write("")
@@ -511,17 +515,18 @@ class ReadoutProjection(Projection):
         formula_short = None if formula is None else formula.short
         formula_full = None if formula is None else formula.formula
         fold, election = round_result.fold, round_result.election
-        composite = None if fold is None else fold.composite_fitness
+        composite = None if fold is None else fold.value("composite")
         if not verdict and fold is not None and composite is not None and (formula_short or formula_full):
             # No round-0 fallback reference: a cross-subset one reads draw difficulty as candidate lift.
-            for line in render_composite_fitness_block(
-                composite,
-                dict(fold.evaluators),
+            for line in render_composite_block(
+                fold.graded_parts.composite,
                 formula_short or formula_full,
+                fold.values(),
                 reference=None
                 if election.selected is None or (pair := round_result.vs_reference(election.selected)) is None
                 else pair.reference_level("objective"),
                 use_short_names=bool(formula_short),
+                unlisted=frozenset({fold.graded_parts.hit}),
             ):
                 self._write(_node_line(line))
         if stats := render_round_stats(round_result, self.measured_unit):

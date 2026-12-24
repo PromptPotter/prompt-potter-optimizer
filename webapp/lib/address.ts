@@ -1,11 +1,22 @@
-// The hash: the viewed subject in `domain/cycle_paths.py::Subject`'s hierarchy grammar
-// (`ids.ts::encodeCyclePath`, then `/r{round}/{arm}`), the open views, then the view keys as `;name=value`.
+// The hash: the viewed subject's hierarchy address as served (`domain/cycle_paths.py::Subject.address`),
+// the open views, then the view keys as `;name=value`. The server validates an address, never this file.
 
-import { CYCLE_PATH_HOP_SEP, CYCLE_PATH_UNIT_SEP, DISPLAY_METRIC_INFO, type DisplayMetric } from "@/lib/api/types";
+import { BENCH_COLUMN_INFO, ID_COMPONENT_RE, type BenchColumn, type CycleHop } from "@/lib/api/types";
 import { wordKeys } from "@/lib/api/words";
-import { decodeCyclePath, encodeCyclePath, ownerOfAddress, pathRoot, validIdComponent, type CyclePath } from "./ids";
 
-// A client-side closed set on purpose: no route names a view. `components/shell/families.tsx` labels each.
+// An id of the browser's own parts of the hash: a draft's, a view's key, an arm's.
+const validIdComponent = (s: string): boolean => ID_COMPONENT_RE.test(s);
+
+// A cycle's address ends on `<campaign>::<cycle>`, a campaign's on its id: what a hash opens before any
+// read has served its entry.
+export const namesCycle = (address: string): boolean => /::[^~]*$/.test(address);
+
+// A cycle still served as a bare hop (a launch's, the open L4 cell's), as its address under *above*.
+export function hopAddress({ campaign_id, cycle_id }: Pick<CycleHop, "campaign_id" | "cycle_id">, above?: string): string {
+  return `${above === undefined ? "" : `${above}~`}${campaign_id}::${cycle_id}`;
+}
+
+// A client-side closed set on purpose: no route names a view, and a host is offered some of them (`HOST_VIEWS`). `components/shell/families.tsx` labels each.
 export const FAMILY_IDS = [
   "chat",
   "leader",
@@ -70,9 +81,9 @@ export function pickedAddressOf(cycle: string, pick: CandidatePick): string {
 
 // null follows the active run; a check-in's null draft is a fresh one no file or pick has minted. A
 // campaign's served `address` is its LINE, at any depth (`[<chain>~]<campaign>`): its leaf is the
-// served `facts.live_cycle` on every render, so a fork moves it; a `path` is a cycle a person chose.
+// served `facts.live_cycle` on every render, so a fork moves it; a `cycle` is the address a person chose.
 export type ViewedSubject =
-  | { path: CyclePath; pick?: CandidatePick | null; at?: number | null }
+  | { cycle: string; pick?: CandidatePick | null; at?: number | null }
   | { campaign: string }
   | { draftId: string | null }
   | null;
@@ -95,7 +106,7 @@ export interface ViewKeys {
   // The lineage tree freed from the bars into its own card (`;tree=freed`).
   treeFreed: boolean;
   // The bars shown, in served order; `null` is fitness and the elected metric.
-  metrics: DisplayMetric[] | null;
+  metrics: BenchColumn[] | null;
   // The overlap reading hidden where a round serves one (`;overlap=off`).
   overlapHidden: boolean;
   // The cost lane's grain: a round's bill across its band, or each candidate's own (`;cost=candidate`).
@@ -121,23 +132,16 @@ export function campaignKeys({ lens, treeFreed, metrics, overlapHidden, costPerC
   return { ...NO_KEYS, lens, treeFreed, metrics, overlapHidden, costPerCandidate, costDocked };
 }
 
-function rootOf(subject: ViewedSubject): string | null {
-  if (subject === null || "draftId" in subject) return null;
-  return "path" in subject ? pathRoot(subject.path).campaignId : ownerOfAddress(subject.campaign);
-}
-
 function pickOf(subject: ViewedSubject): string | null {
-  return subject !== null && "path" in subject && subject.pick ? formatPick(subject.pick) : null;
+  return subject !== null && "cycle" in subject && subject.pick ? formatPick(subject.pick) : null;
 }
 
-// The keys a move from the viewed *here* to *to* keeps: another path keeps the campaign's keys within
-// its root campaign and clears the rest; a pick changed on the same path reads its own round.
-export function keysAfter(from: Address, here: CyclePath | null, to: ViewedSubject): ViewKeys {
-  const toPath = to !== null && "path" in to ? encodeCyclePath(to.path) : null;
-  if (here === null) return NO_KEYS;
-  if (toPath !== encodeCyclePath(here)) {
-    return rootOf(to) === pathRoot(here).campaignId ? campaignKeys(from.keys) : NO_KEYS;
-  }
+// The keys a move from the viewed cycle *here* to *to* keeps: another cycle keeps the campaign's keys,
+// cleared where it turns out another campaign's (`workspace.tsx::commit`), and clears the rest; a pick
+// changed on the same cycle reads its own round.
+export function keysAfter(from: Address, here: string | null, to: ViewedSubject): ViewKeys {
+  if (here === null || to === null || "draftId" in to) return NO_KEYS;
+  if (!("cycle" in to) || to.cycle !== here) return campaignKeys(from.keys);
   if (pickOf(to) === pickOf(from.subject)) return from.keys;
   return { ...from.keys, observe: null, round: pickOf(to) || pickOf(from.subject) ? null : from.keys.round };
 }
@@ -220,8 +224,7 @@ export function formatAddress({ subject, views, keys, pins }: Address): string {
   } else if (subject !== null && "campaign" in subject) {
     segs.push(subject.campaign);
   } else if (subject !== null) {
-    const cycle = encodeCyclePath(subject.path);
-    segs.push(subject.pick ? pickedAddressOf(cycle, subject.pick) : cycle);
+    segs.push(subject.pick ? pickedAddressOf(subject.cycle, subject.pick) : subject.cycle);
     if (subject.at != null) named.push(`at=${subject.at}`);
   }
   // The default view is omitted, so the common address stays short.
@@ -258,9 +261,9 @@ const SAMPLES_RE = /^(\d+(,\d+)*)?$/;
 const samplesOf = (value: string): number[] => (value ? value.split(",").map(Number) : []);
 
 // The served metrics named, in served order; null where one is no metric.
-function metricsOf(value: string): DisplayMetric[] | null {
+function metricsOf(value: string): BenchColumn[] | null {
   const named = value.split(",");
-  const served = wordKeys(DISPLAY_METRIC_INFO);
+  const served = wordKeys(BENCH_COLUMN_INFO);
   if (!named.every((m) => (served as string[]).includes(m))) return null;
   return served.filter((m) => named.includes(m));
 }
@@ -287,22 +290,12 @@ function takeSubject(segs: string[]): ViewedSubject | undefined {
     return draftId !== undefined && validIdComponent(draftId) ? { draftId } : undefined;
   }
   if (head === undefined || head === RETIRED_FAMILY || isFamily(head.split(KEY_SEP)[0] ?? "")) return null;
-  // A campaign's address ends on an id no unit separator follows: a nested one's chain of hops
-  // leads it (`domain/cycle_paths.py::Subject.address`).
-  const hops = head.split(CYCLE_PATH_HOP_SEP);
-  const last = hops.pop()!;
-  if (!last.includes(CYCLE_PATH_UNIT_SEP)) {
-    segs.shift();
-    const chain = hops.length === 0 || decodeCyclePath(hops.join(CYCLE_PATH_HOP_SEP)) !== null;
-    return chain && validIdComponent(last) ? { campaign: head } : undefined;
-  }
-  const path = decodeCyclePath(head);
   segs.shift();
-  if (!path) return undefined;
-  if (!/^r\d+$/.test(segs[0] ?? "")) return { path, pick: null, at: null };
+  if (!namesCycle(head)) return { campaign: head };
+  if (!/^r\d+$/.test(segs[0] ?? "")) return { cycle: head, pick: null, at: null };
   const pick = parsePick(segs.slice(0, 2).join("/"));
   segs.splice(0, 2);
-  return pick ? { path, pick, at: null } : undefined;
+  return pick ? { cycle: head, pick, at: null } : undefined;
 }
 
 export function parseAddress(hash: string): Address | RefusedAddress {
@@ -336,7 +329,7 @@ export function parseAddress(hash: string): Address | RefusedAddress {
       const pin = text === null ? null : parsePin(text);
       if (pin === null) return MALFORMED;
       if (!pins.some((p) => samePin(p, pin))) pins.push(pin);
-    } else if (name === "at" && COUNT_RE.test(value) && subject !== null && "path" in subject) at = Number(value);
+    } else if (name === "at" && COUNT_RE.test(value) && subject !== null && "cycle" in subject) at = Number(value);
     else if (name === "round" && COUNT_RE.test(value)) keys.round = Number(value);
     else if (name === "observe" && (OBSERVE_STATES as readonly string[]).includes(value)) keys.observe = value as ObserveState;
     else if (name === "samples" && SAMPLES_RE.test(value)) keys.samples = samplesOf(value);
@@ -355,7 +348,7 @@ export function parseAddress(hash: string): Address | RefusedAddress {
     } else return MALFORMED;
   }
   return {
-    subject: subject !== null && "path" in subject ? { ...subject, at } : subject,
+    subject: subject !== null && "cycle" in subject ? { ...subject, at } : subject,
     views: withViews(views),
     keys,
     pins,

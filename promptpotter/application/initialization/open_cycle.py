@@ -32,10 +32,9 @@ from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.infrastructure.backend import CELL
-from promptpotter.infrastructure.ledger import CycleEventLog, append_record
+from promptpotter.infrastructure.ledger import CycleEventLog, append_record, bound_ledger
 from promptpotter.infrastructure.llm.pricing import refresh_rates
 from promptpotter.infrastructure.llm.spend_book import SpendBook, bound_book, filed
-from promptpotter.infrastructure.llm.telemetry import billing_ledger
 from promptpotter.infrastructure.projections.live_dashboard import DashboardCheckout
 from promptpotter.infrastructure.run_scope import held, rescope, run_scope
 from promptpotter.infrastructure.store.read_model import LedgerIndex, Projecting, Projection
@@ -46,7 +45,7 @@ async def open_launch(session: Session) -> tuple[Concluded, TaskDecomposition]:
     # Before this launch takes a cell: a re-read of a cell the campaign priced prices nothing.
     campaigns = session.store.campaigns
     rescope(priced=campaigns.campaign_root_dir(session.campaign_id))
-    await asyncio.to_thread(refresh_rates)
+    await asyncio.to_thread(refresh_rates, session.store.root.home)
     # Admission already layered seed and standing: the run reads this, its config what it declared.
     granted = session.run_grant()
     # Declared before origin scoring; the record is the readout, the arming below the enforcement.
@@ -57,7 +56,7 @@ async def open_launch(session: Session) -> tuple[Concluded, TaskDecomposition]:
     arm_run_controls(session)
 
     if (book := bound_book()) is not None and (cell := await cell_bound(session, session.pipeline_params)) is not None:
-        # After the scorer, which the stop this raises is finalized with.
+        # After the evaluator, which the stop this raises is finalized with.
         book.refuse_unpriced(
             cell, filed(CELL).kind, NEXT_CELL, session.backend_client.cells_paid_by(session.pipeline_params)
         )
@@ -77,7 +76,7 @@ def arm_run_controls(session: Session) -> None:
         opened=held(scope.launch_clock, LaunchClock).monotonic,
         live=True,
     )
-    book.ledger = billing_ledger("the run's book")
+    book.ledger = bound_ledger("the run's book")
     # A nested run (an L4 inner cell) arms in its spawner's book, which admits it too.
     if (spawner := scope.spawner) is not None:
         book.enclosing = held(spawner.book, SpendBook)
@@ -190,6 +189,7 @@ def _init_cycle(session: Session) -> None:
     """A present-but-BROKEN cycle propagates: swallowing it re-spends the campaign from scratch."""
     # Restated on every launch: the backend may have moved its axes since.
     session.record_resolved_run()
+    session.file_bound_origin()
     session.store.campaigns.write_optimized_surface(
         session.hop,
         session.bound_resolution.chain.value_tree(
@@ -246,7 +246,7 @@ async def _enter_init(
         PhaseRecord(
             phase=CampaignPhase.INIT,
             step="enter",
-            act=InitOpened(warnings=warnings, formula=CellFormula.of(session.scoring.scorer)),
+            act=InitOpened(warnings=warnings, formula=CellFormula.of(session.evaluator_setup.evaluator)),
         )
     )
 
@@ -271,16 +271,19 @@ def close_init(cycle: Cycle) -> None:
     """On the scope's ledger, which a fork rescoped: INIT exits on the cycle the loop runs."""
     session = cycle.session
     cycle.sample_index = SampleIndex.ensure_for(
-        session.store, scorer=session.scoring.scorer, bank=session.bank, sample_ids=session.drawn.admitted_ids
+        session.store,
+        evaluator=session.evaluator_setup.evaluator,
+        bank=session.bank,
+        sample_ids=session.drawn.admitted_ids,
     )
     partition = session.drawn
-    # A RUNNING cycle's readout reads its formula off this bracket (`scorer_cell_formula`).
+    # A RUNNING cycle's readout reads its formula off this bracket (`composite_formula`).
     append_record(
         PhaseRecord(
             phase=CampaignPhase.INIT,
             step="exit",
             act=InitClosed(
-                origin_fitness=None if (fold := cycle.rounds[0].fold) is None else fold.fitness,
+                origin_fitness=None if (fold := cycle.rounds[0].fold) is None else fold.value("fitness"),
                 cycle_id=session.cycle_id,
                 samples=len(partition.search),
                 bench_samples=len(partition.bench),
@@ -288,7 +291,7 @@ def close_init(cycle: Cycle) -> None:
                 # Round 0 is built fresh by `Cycle.start`, so only later rounds count as cached.
                 cached_rounds=sum(1 for rr in cycle.rounds if rr.round > 0),
                 framing_keys=len(cycle.framing),
-                formula=CellFormula.of(session.scoring.scorer),
+                formula=CellFormula.of(session.evaluator_setup.evaluator),
             ),
         )
     )

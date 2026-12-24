@@ -7,7 +7,7 @@ from pydantic import Field
 from promptpotter.domain.money_fold import bill_paid
 from promptpotter.domain.money_text import LifetimeSpend, rate_priced_text
 from promptpotter.domain.records.money import Bill
-from promptpotter.domain.spend import KEY_SOURCE_LABELS, ZERO_SPEND, usd_sum
+from promptpotter.domain.spend import KEY_SOURCE_LABELS, UserSpend, usd_sum
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.account_spend import account_usage
 from promptpotter.infrastructure.store.stores import Stores
@@ -86,15 +86,14 @@ def account_activity(stores: Stores, *, window: ActivityWindow, group_by: Activi
     tokens: list[dict[str, int]] = [{} for _ in range(_N_BUCKETS)]
     requests: list[dict[str, int]] = [{} for _ in range(_N_BUCKETS)]
     labels: dict[str, None] = {}
-    billed = ZERO_SPEND
-    for bill in account_usage(stores.charges, since=since, until=until):
+    bills = account_usage(stores.charges, since=since, until=until)
+    billed = UserSpend.sum(bill_paid(bill).total for bill in bills)
+    for bill in bills:
         at = datetime.fromisoformat(bill.timestamp).timestamp()
         i = min(_N_BUCKETS - 1, int((at - since) / width))
         label = _series_label(bill, group_by)
         labels[label] = None
-        paid = bill_paid(bill).total
-        billed = billed.plus(paid)
-        spend[i][label] = usd_sum(spend[i].get(label, 0.0), paid.used_usd)
+        spend[i][label] = usd_sum(spend[i].get(label, 0.0), bill.price.cost_usd or 0.0)
         tokens[i][label] = tokens[i].get(label, 0) + bill.tokens
         requests[i][label] = requests[i].get(label, 0) + 1
     spent = [sum(s.values()) for s in spend]

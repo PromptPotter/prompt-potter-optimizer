@@ -18,7 +18,7 @@ from promptpotter.domain.command_payloads import ChangeRunLimitsPayload
 from promptpotter.domain.cycle_paths import CycleDir
 from promptpotter.domain.layer_fold import UNBOUNDED
 from promptpotter.domain.phases import StopReason
-from promptpotter.domain.records.money import Hold, StandingBudgetRecord
+from promptpotter.domain.records.money import StandingBudgetRecord
 from promptpotter.domain.spend import CYCLE_AXES, MONEY_AXES, Budget
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.stores import Stores
@@ -29,7 +29,7 @@ async def test_a_launch_sweeps_no_ceiling_its_cycle_declared(world: World) -> No
     # The declared ceiling lives on the ledger alone, so a relaunch's flag sweep cannot take it.
     paused = await world.campaign(rounds=3, rows=24, step_rounds=1)
     hop = paused.hop
-    capped = ChangeRunLimitsPayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, budget=Budget(rounds=1))
+    capped = ChangeRunLimitsPayload(address=hop.address, budget=Budget(rounds=1))
     await CommandDispatcher(world.stores).dispatch(CommandCall(capped, door=Door.HOST))
     resumed = await world.resume(hop)
     # Round 1 crowns its child over the adopted: the run ends on its round cap.
@@ -55,7 +55,7 @@ def test_a_mid_run_ceiling_reaches_the_running_book_and_the_loop(built_stores: S
     session = _minted(built_stores, offline)
     hop = session.hop
     cycle_dir = campaigns.cycle_dir(hop)
-    jobs = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1)
+    jobs = JobRegistry(fact_root().jobs_dir, capacity=1)
     declared = _held(built_stores, jobs, Budget())
 
     def declare(budget: Budget) -> None:
@@ -78,8 +78,7 @@ def test_a_mid_run_ceiling_reaches_the_running_book_and_the_loop(built_stores: S
     assert (session.run_budget().rounds, pause_at) == (3, None), "a mid-run round cap reached no loop"
     assert budget_stop(book) is None, "a lifted ceiling still governed the run"
     # Another PROCESS's reshare lands on the account's book, behind this process's own write of it.
-    on = built_stores.charges.held_on(campaigns.ledger(hop))
-    ChargeBook(built_stores.charges.account_dir).file(Hold.claim(declared.job_id, on, Budget(usd=0.50)))
+    ChargeBook(built_stores.charges.account_dir).file_claim(declared.job_id, campaigns.ledger(hop), Budget(usd=0.50))
     assert _stopped_on(book) is StopReason.SPEND_BUDGET, (
         "a share another process moved was hidden from the running book"
     )
