@@ -29,7 +29,7 @@ MEMORY_MAX="${MEMORY_MAX:-}"
 ENV_FILE="$INSTALL_DIR/.env"
 # The ONE directory the service may write, REQUIRED: the checkout and every release are read-only to the
 # unit, and the data root (`PROMPTPOTTER_HOME`) and the working directory are it. `PROMPTPOTTER_HOME` IS
-# the data root (`config/paths.py::user_data_root` returns it verbatim), so the tree that lived at
+# the data root (`config/paths.py::home_from_env` returns it), so the tree that lived at
 # `$INSTALL_DIR/.promptpotter/` moves to `$DATA_DIR` ITSELF, its CONTENTS: nesting it one level deeper
 # (`$DATA_DIR/.promptpotter/`) starts an empty workspace that looks exactly like a healthy first boot:
 #     sudo systemctl stop $SERVICE_NAME
@@ -78,9 +78,8 @@ if ! sudo test -f "$BOX_KEY"; then
 fi
 
 # --- the release tree: built beside the live code, switched in whole ------
-# A box without `current` is the migration: its first release is the code the checkout holds TODAY (the
-# first release changes the layout and nothing else; update.sh lands a target under the deploy lock).
-# The old unit keeps serving until the one restart below, and a failed build leaves it untouched.
+# A box without `current` gets its first release from the code the checkout holds (update.sh lands a target
+# under the deploy lock). A unit already there keeps serving until the one restart below, and a failed build leaves it untouched.
 if [[ ! -e "$CURRENT" ]]; then
     first="$(git -C "$INSTALL_DIR" rev-parse HEAD)"
     say "no release yet: building the checkout's $first beside the running code"

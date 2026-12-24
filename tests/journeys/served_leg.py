@@ -1250,7 +1250,7 @@ def bench_counts_as_filed(leg: ServedLeg) -> Iterator[str]:
 def walked_once(leg: ServedLeg) -> Iterator[str]:
     """A walk reads a cell once: past its round's last entry, no arm's lines file a (walk, draw,
     cell) again once one carried a verdict; an errored attempt the configuration is not charged is
-    asked again (`turns.py::_Phase.owed_catch_ups`)."""
+    asked again (`turns.py::_ScoringPhase.owed_catch_ups`)."""
     for cycle in leg.cycles:
         read: set[tuple[int, str, int, str, str]] = set()
         for line in cycle.own:

@@ -570,7 +570,7 @@ class ByCallIdentity:
         # and an L4 cell's inner campaign sends under a manifest this run's templates do not hold.
         self.layers = {m.response_model.__name__: n for n, m in llm_nodes().items() if m.response_model}
         self.calls: dict[str, int] = {}
-        # Scripted invalid answers by call (`node_call`), one per send before the call heals.
+        # Scripted invalid answers by call (`__call__`'s `key`), one per send before the call heals.
         self.heals: dict[str, tuple[Heal, ...]] = {}
         # Scripted invalid answers by call on its every send: a structured call fails each rung.
         self.unhealed: dict[str, tuple[Heal, ...]] = {}

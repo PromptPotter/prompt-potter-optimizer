@@ -32,7 +32,7 @@ export function postBuildAnswerTermsFromColumn(
 export function postDraftFromDataset(name: string): Promise<DraftCampaignWire> {
   return commands["open-dataset-draft"]({ dataset_name: name });
 }
-// Unlike `postDraftFromDataset`, reproduces the origin's prompt verbatim, with `campaign_origin` lineage.
+// Unlike `postDraftFromDataset`, reproduces the origin's prompt verbatim.
 export function postDraftFromOrigin(originId: string): Promise<DraftCampaignWire> {
   return commands["open-origin-draft"]({ origin_id: originId });
 }
