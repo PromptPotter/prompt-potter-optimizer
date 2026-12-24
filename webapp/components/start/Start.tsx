@@ -121,7 +121,7 @@ function Told({ draftId }: { draftId: string | null }) {
   if (items.length === 0) return null;
   return (
     <div className="told" aria-live="polite">
-      {items.map((m) => (m.kind === "message" ? <p key={m.id} className={m.role === "user" ? "is-mine" : m.tone === "warn" ? "said tone-warn" : "quiet"}>{m.text}</p> : m.kind === "file" ? <p key={m.id} className="is-mine">{m.name}{m.detail ? `, ${m.detail}` : ""}</p> : null))}
+      {items.map((m) => (m.kind === "message" ? <p key={m.id} className={m.role === "user" ? "is-mine" : m.tone === "warn" ? "said tone-warn" : "quiet"}>{m.text}</p> : <p key={m.id} className="is-mine">{m.name}{m.detail ? `, ${m.detail}` : ""}</p>))}
     </div>
   );
 }

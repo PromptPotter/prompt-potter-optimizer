@@ -24,7 +24,15 @@ export function LogDoc({ scene }: { scene: Scene }) {
       <TakeAway address={scene.address} />
       {warnings.length > 0 && (
         <Fold title="What the backend warned of" glance={String(warnings.length)}>
-          <Rows items={warnings.map((w, i) => ({ key: String(i), label: typeof w === "string" ? w : JSON.stringify(w) }))} />
+          <Rows
+            items={warnings.toReversed().map((w, i) => ({
+              key: String(i),
+              label: [w.kind.replaceAll("_", " "), w.status_code, w.error_class].filter(Boolean).join(" · "),
+              value: <time dateTime={w.timestamp}>{fmtDateTime(w.timestamp)}</time>,
+              note: `try ${w.attempt} of ${w.max_attempts}, ${w.final ? "the last" : `the next after ${w.wait_s_text}`}`,
+              tone: w.final ? "danger" : undefined,
+            }))}
+          />
         </Fold>
       )}
       <Part title="Steps">

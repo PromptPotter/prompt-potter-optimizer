@@ -77,6 +77,7 @@ export function NodeDoc({ scene, node: selected }: { scene: Scene; node: Selecte
   const arm = column ? servedArm(round.arms, column.arm) : null;
   const [scope, setScope] = useState<NodeScope>("target");
   const shown = selected?.scope ?? scope;
+  const drift = scene.dash?.backend_revision ?? null;
   return (
     <ReadState read={read} subject="this run's pipeline">
       {(p) => {
@@ -98,6 +99,7 @@ export function NodeDoc({ scene, node: selected }: { scene: Scene; node: Selecte
                   <p className="quiet">
                     {shown === "target" ? `The program being improved, run by ${p.connector}${health ? ` (${health.status})` : ""}. Press a step to read its prompt and its settings.` : `${p.optimizer} writes ${p.optimizer_setup.arms_per_round} new candidates a round. Press a step to read what it is told.`}
                   </p>
+                  {drift && drift.reported !== drift.expected && <p>Its backend {drift.unread === null ? `says it is version ${drift.reported ?? "unknown"}` : `did not say its version (${drift.unread})`}; {drift.expected} was expected.</p>}
                   <Segments label="Which pipeline" value={shown} options={[{ value: "target", label: "Being improved" }, { value: "optimizer", label: "Improving it" }]} onChange={setScope} />
                 </>
               }
