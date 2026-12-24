@@ -829,22 +829,23 @@ def _row_text(row: NodeConfigParam | None) -> str:
     return "" if row is None or row.value is None else str(row.value)
 
 
-def _axis(row: NodeConfigParam, caps: ModelCapability | None) -> list[AxisValue]:
+def _axis(row: NodeConfigParam, caps: ModelCapability | None, models: list[str]) -> list[AxisValue]:
+    """*models*: every one declared. A model row's `options` are those a price or a tier left, so they offer fewer."""
     answered = row.role == "effort" and caps is not None and caps.reasoning_efforts is not None
     ladder = list(caps.reasoning_efforts or []) if answered and caps else row.options
     text = _row_text(row)
     listed = [text] if text else []
     listed += [v for v in dict.fromkeys([*ladder, *row.permitted, *row.options]) if v != text]
-    offered = {*row.options, *ladder}
+    offered = {*(models if row.kind == "model" else row.options), *ladder}
     return [AxisValue(value=v, inert=answered and v not in ladder, user_added=v not in offered) for v in listed]
 
 
-def _with_axis(params: list[NodeConfigParam], menu: CapabilityMenu) -> list[NodeConfigParam]:
+def _with_axis(params: list[NodeConfigParam], menu: CapabilityMenu, models: list[str]) -> list[NodeConfigParam]:
     """Each axis row's values, flagged against the model and provider its node's rows carry."""
     model = next((p for p in params if p.kind == "model"), None)
     provider = next((p for p in params if p.role == "provider"), None)
     caps = menu.get(_row_text(provider), {}).get(_row_text(model)) if model else None
-    return [p.model_copy(update={"axis": _axis(p, caps)}) if p.kind in ("model", "enum") else p for p in params]
+    return [p.model_copy(update={"axis": _axis(p, caps, models)}) if p.kind in ("model", "enum") else p for p in params]
 
 
 _RST_LITERAL = re.compile(r"``(.+?)``", re.DOTALL)
@@ -964,10 +965,19 @@ class PipelineGraph(StrictModel):
 
     @classmethod
     def of(
-        cls, schema: PipelineSchema, rows: dict[str, list[NodeConfigParam]], menu: CapabilityMenu, **fields: Any
+        cls,
+        schema: PipelineSchema,
+        rows: dict[str, list[NodeConfigParam]],
+        menu: CapabilityMenu,
+        *,
+        declared: PipelineSchema,
+        **fields: Any,
     ) -> Self:
-        """*schema*'s graph, each axis row flagged against the model its node's rows carry."""
-        return cls(view=schema.view, node_config_schema={n: _with_axis(p, menu) for n, p in rows.items()}, **fields)
+        """*schema*'s graph, each axis row flagged against the model its node's rows carry and what *declared*, the
+        schema before narrowing, offers."""
+        models = declared.selectable_models()
+        axes = {n: _with_axis(p, menu, models) for n, p in rows.items()}
+        return cls(view=schema.view, node_config_schema=axes, **fields)
 
     @computed_field(  # type: ignore[prop-decorator]
         description="Where the search reaches per node, summed off `node_config_schema`"

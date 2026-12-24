@@ -472,9 +472,9 @@ function lockReason(row: ConfigRow, readOnly: boolean): string {
       : `${held} You can still set it on this fork (a babysit edit).`;
   }
   if (row.held) {
-    return "The dataset offers this as a search axis and this campaign closed it at mint. Reopen it on a fork.";
+    return "The dataset offers this as a search axis and this campaign closed it. A fork cannot reopen it; a new campaign can search it.";
   }
-  return "Nothing searches this. It COULD be opened: an axis is a key in the node's `param_keys`. Open it on a fork.";
+  return "Nothing searches this, and no fork can open it: an axis is a key in the dataset's own `param_keys` for this node.";
 }
 
 export function LockButton({
