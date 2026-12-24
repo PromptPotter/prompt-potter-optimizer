@@ -33,7 +33,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A | R03 | every holder is a job; one gate per jobs dir | DONE (r03b, 12-21: the kernel tells a waiter; a death files its END) | `hold_cycle`, `hold_pass` 0 · 0 rows | none | — |
 | A | R02 | an inner run differs in values | DONE (r02c, 12-17) | five retired names 0 · 0 rows | L (moved by r02b) | — |
 | A 5 | R07 | who an account is, is a log | PARTLY (ac1, 12-24) | `_append_audit` 5/1 · 0 rows | L | — |
-| A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 | L | decided 12-11: notices stay; its two rows |
+| A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 · 0 rows | L | decided 12-11: notices stay |
 | B 1 | R13 | a fact is filed once; state is its fold | PARTLY (b2 link 1, 12-23) | `not phase.cancels` 0 · 1 row | L (moved) | - |
 | B | R14 | a fault is a filed fact | DONE (r14b, r14c, 12-17; hz2, 12-24) | 0 rows | L (moved) | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY (bn1, 12-24) | none yet · 2 rows | L, B unv. | decided 12-11: a budget raise binds at once |
@@ -158,17 +158,8 @@ line comes first) · probe: `git grep -c "_append_audit" -- promptpotter` 5 / 1 
 
 Lane A, after R07, then the box landing · **OPEN** · probe:
 `git grep -cE "NOTICES_FILE|bulletin_board" -- promptpotter` 14 / 5 files · keys: L, a fate flip · needs: the
-decision first, notices as box lines ([`roadmap.md`](roadmap.md) § Forks left to the operator); if no, R08 is these
-two rows.
-
-- **The quota reads one thing off the box log** (x26-limits2, 12-04): `jobs/quota.py::campaigns_today` reads
-  `load_campaign` for the mint's date beside the box log's fold. Root: the box log's LAND line says whether it minted
-  (`records/box.py`). **Re-test:** `git grep -c "load_campaign" -- promptpotter/application/jobs/quota.py` == 0.
-- **The stdio MCP door's `me` never learns its release** (x27-notice, 12-04): `application/account.py::me` serves
-  `release_notice.py::held_release`, which only the server's periodic step fills (`maintenance/periodic.py::periodic_sweep`);
-  `python -m promptpotter mcp` offers the `me` tool and runs no sweep, so its host reads unknown for the process's
-  life. Root: the read owns its check where no periodic step runs, never a per-door call. **Re-test:** the stdio
-  door's `me`, asked twice, reads PyPI's answer on the second.
+decision first, notices as box lines ([`roadmap.md`](roadmap.md) § Forks left to the operator); its two rows are
+closed (ac1, 12-24).
 
 ## R13 · A fact is filed once, on the run that made it; state is its fold
 

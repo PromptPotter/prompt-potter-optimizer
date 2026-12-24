@@ -8,7 +8,7 @@ from typing import Annotated, ClassVar, Literal, assert_never
 from pydantic import Field, TypeAdapter, ValidationError
 
 from promptpotter.domain.cycle_paths import CycleHop, WorkspaceDir
-from promptpotter.domain.job import CampaignLaunch, HomeWorkspace, Job, JobHolder, LaunchCommand
+from promptpotter.domain.job import CampaignLaunch, HomeWorkspace, Job, JobHolder, LaunchCommand, mints_campaign
 from promptpotter.domain.phases import LaunchStage, RunPhase
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import HeldBudget
@@ -142,7 +142,7 @@ def told_line(line: Mapping[str, object], asked: Container[str]) -> BoxLine | st
 def asked_job(line: JobAsked) -> Job:
     asked = dict(line)
     del asked["event"]
-    return Job(**asked, started_at=None, released_at=None)
+    return Job(**asked, started_at=None, released_at=None, mints=mints_campaign(line.holder, line.hop))
 
 
 def moved(job: Job, line: LaunchLine | JobAdopted) -> Job:
