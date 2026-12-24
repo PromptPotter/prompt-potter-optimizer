@@ -93,6 +93,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Potter races its candidates in step**: every one answers the same samples before any is cut, the prompt they must beat races beside them, and one is dropped below a 2% chance of being the best (was 5%). On banked rounds the best candidate was wrongly cut about a tenth as often for the same number of samples. The earlier order stays available as `pobb`'s `shape: per_round`, `dispatch: rolling`, and `epsilon`.
 - **Earlier CAPO, GEPA and Potter results in a self-optimization panel are measured again**, because the race's code changed.
 - **Runs scoring many samples at once spend less time on bookkeeping between answers.**
+- **A self-optimization run no longer pauses longer at each inner run as finished ones pile up.** An inner run no longer compares its origin with every other inner run's, so `evidence` over two inner runs shows their origins as `unread`.
 - **Potter now sees which kinds of answer a prompt gets right, not only its mistakes**: where a dataset has a fixed set of labels, it reads one line per label for the current prompt, and which labels each tried candidate won and lost.
 - **Potter remembers how a candidate lost**: on how many samples it was read and how many of its replies were out of form.
 - **Potter no longer refuses a candidate for sharing its words with one that lost.** The rule fired on 3 of 1,224 candidates; potter still reads what lost before it writes the next ones, and a candidate that changes nothing or copies another of its round is still refused.
