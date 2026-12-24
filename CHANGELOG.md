@@ -59,7 +59,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **`skip-searchpoint CANDIDATE_ID` names the candidate it skips**, and is refused once that one has finished.
 - **The lead line of a run states the lift measured against the original**, or why there is none, instead of adding up each round's step.
 - **A comparison that is not controlled says why and still gives its verdict**, without a corrected p-value, and names each root that was refused or waits, with its own button.
-- **A call reserves what its prompt can cost**, not the longest its backend takes, and at most the `max_price` you lay on an OpenRouter node, so a small cap runs more samples side by side.
+- **A call reserves what its prompt can cost**, not the longest its backend takes, and each price at most the `max_price` you lay on an OpenRouter node (a surcharge its host lists, for cache writes or reasoning, stays as listed), so a small cap runs more samples side by side.
 - **A run stopped by its cap names the cap that would measure one more sample** and the one start that goes on with it, `resume --max-usd` or `resume --max-tokens`, and a dollar cap stops a run when something it counted has no known price.
 - **More is refused before anything is bought**: a prompt longer than its backend takes, a run with no task stated, a race's formula that names one sample's value outside its comparison, a host or node nothing knows, a `dataset.yaml` with an unknown or empty section, an `origin.yaml` prompt that is not text.
 - **A campaign keeps what it started with**: the defaults, the task description and the seed (`--set config.run_seed=N`) of its launch.

@@ -318,7 +318,8 @@ def _price_cap(cfg: NodeCall) -> dict[str, float]:
 async def _attempt_bound(
     home: Path, spend: LLMSpendBound, cfg: NodeCall, priced_as: PricedPair, *, price_cap: Mapping[str, float]
 ) -> SendBound:
-    """At the dearest host that may answer, each side no dearer than *price_cap*, which the backend enforces."""
+    """At the dearest host that may answer, each side's price no dearer than *price_cap*, which the backend
+    enforces on that price alone, never on a surcharge listed beside it."""
     reply = cfg.max_tokens or spend.max_tokens
     reads = _input_cap(cfg, spend) + FRAMING_TOKENS
     model, provider = priced_as
@@ -332,8 +333,11 @@ async def _attempt_bound(
         )
     tier = ceiling.at(reads)
     read_usd, written_usd = (
-        min(listed, price_cap.get(side, listed))
-        for side, listed in (("prompt", tier.input), ("completion", tier.output))
+        max(min(listed, price_cap.get(side, listed)), surcharge)
+        for side, listed, surcharge in (
+            ("prompt", tier.input, tier.cache_write),
+            ("completion", tier.output, tier.reasoning),
+        )
     )
     usd = ceiling.per_request + reads * read_usd + reply * written_usd
     return SendBound(input_tokens=reads, output_tokens=reply, usd=usd)
