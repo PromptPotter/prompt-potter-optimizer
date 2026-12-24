@@ -33,7 +33,6 @@ from promptpotter.application.free_tier import tier_ceiling
 from promptpotter.application.head_to_head_price import (
     UNPRICED,
     StartPreview,
-    capped_cost,
     costs_text,
     panel_estimate,
     price_roots,
@@ -268,19 +267,14 @@ async def start_preview(stores: Stores, asked: StartCheckinPayload | MintCampaig
     """The press a start posts as *asked*, the most it may cost and what an L4 one is expected to, for a draft or a named dataset:
     planned as its act plans it, and nothing minted, so every refusal of its ask and of its plans withholds the press,
     and its named roots are priced alike at either door. A draft's is refused where its Start's read refuses
-    (`_checkin_served`); one naming no root is bounded on that read alone."""
+    (`_checkin_served`), and one naming no root where its Start's ask does (`draft_launch_refusal`)."""
     if isinstance(asked, StartCheckinPayload):
         draft, read, pipeline = await _checkin_served(stores, asked.draft_id)
+        if not asked.roots and (
+            unasked := await asyncio.to_thread(draft_launch_refusal, stores, draft, pipeline, asked.budget)
+        ):
+            return StartPreview(press=None, refusal=Refusal.of(unasked))
         committed = draft_source(stores, draft).dataset
-        if not asked.roots:
-            refused = unrunnable_refusal(pipeline, draft.dataset_name, committed)
-            if refused is not None:
-                return StartPreview(press=None, refusal=Refusal.of(refused))
-            purpose = root_purpose(stores, asked.into, Optimize(), compared=False)
-            budget, _ = declare_run_budget(
-                pipeline.cycle.config.optimization.budget, armed=Budget(), requested=asked.budget
-            )
-            return StartPreview(press=asked, costs=costs_text([capped_cost(purpose, budget)]))
         name, on = draft.dataset_name, None if committed is None else draft.dataset_name
         source, served = functools.partial(open_source, stores, None, None, draft_id=asked.draft_id), read
     else:
@@ -293,7 +287,7 @@ async def start_preview(stores: Stores, asked: StartCheckinPayload | MintCampaig
         if isinstance(asked, MintCampaignPayload) and (roots is None or not roots.compared):
             served, _ = await _mint_ask(stores, asked, dataset, layers, roots)
         async with source(served=served) as opened:
-            plans = await _planned(stores, opened, roots)
+            plans = await _planned(stores, opened, roots, into=asked.into)
             costs = []
             for plan in plans:
                 # A draft's turns decomposed its task before its Start.
