@@ -891,11 +891,12 @@ class _CheckpointedTail(_LineTail):
             self._open(self._kept)
 
     def ready(self) -> None:
-        """Every fold an append here holds (`_hold_kept`), read up to now with no lock held: the next append and read
-        take the lines landed since alone."""
+        """For a WRITER about to append: every fold its append holds (`_hold_kept`) read up to now with no lock held, and
+        what that append would file filed, so it takes the lines landed since alone."""
         caught = self._caught_up(self._kept)
         with self._lock:
             self._seat(caught)
+            self._file()
 
     def _fold_from(self, joiner: _Feeder, mark: FileMark, since: int) -> bool:
         """*joiner* fed the file's lines from *mark*, line *since*, up to the line this tail stands at; ``False`` where
