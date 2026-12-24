@@ -99,7 +99,7 @@ from promptpotter.domain.records.run_wiring import (
     PipelineRead,
     RunWiringRecord,
 )
-from promptpotter.domain.scoring import MeasuredCell, ScoringFormulaError
+from promptpotter.domain.scoring import MeasuredCell, PipelineData, ScoringFormulaError
 from promptpotter.domain.search_point import TaskDecomposition, strip_rendered_prompt
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.backend import BackendClient
@@ -438,6 +438,21 @@ def cycle_config(stores: Stores, at: CampaignCycle) -> CycleConfig:
     return CycleConfig.laid(_declared(stores, at.campaign), stores.campaigns.read_laid_spans(at.hop))
 
 
+# Each kind of reply a target may give that holds no number, by what a refusal calls it.
+_PROBE_REPLIES = {"a reply of words": "It is unclear.", "a bold reply": "**unclear**", "an empty reply": ""}
+
+
+def _probe_cell(gold: str, reply: str) -> MeasuredCell:
+    usage = {"_": {"input": 100, "output": 100}}
+    return MeasuredCell(
+        sample_key="_",
+        query="_",
+        ground_truth=gold,
+        predicted=reply,
+        pipeline=PipelineData.from_wire({"step_tokens": usage}),
+    )
+
+
 @dataclass(frozen=True, kw_only=True)
 class Resolution:
     """A run's ONE resolution: bound once for a launch (`wiring.py::bind_resolution`), read off a cycle's records
@@ -505,8 +520,27 @@ class Resolution:
             said = f"the evaluator names {unowned}, which no cell of this campaign carries"
             raise OperatorInputError(said, code="pipeline_config_invalid", details={"unowned_terms": unowned})
         refuse_gold_outside_contract(self.evaluator.contract_rows, self.bank)
+        self._refuse_reply_raises()
         self._refuse_knob_texts()
         return self.evaluator
+
+    def _refuse_reply_raises(self) -> None:
+        """A target may answer anything, and a role's part that raises on a reply ends the run at that cell: each part
+        is read here on *_PROBE_REPLIES*, beside a gold of the bank it grades."""
+        if self.bank is None or not self.bank.samples:
+            return
+        gold = self.bank.samples[0].ground_truth or ""
+        for kind, reply in _PROBE_REPLIES.items():
+            try:
+                self.evaluator.reads_cell(_probe_cell(gold, reply), {})
+            except ScoringFormulaError as exc:
+                raise OperatorInputError(
+                    f"{exc} That is {kind}, which a target may give, and it would end the run: grade a number by "
+                    "`gsm8k_match(predicted, ground_truth)`, which reads one out of a reply and scores a reply with "
+                    "none 0",
+                    code="pipeline_config_invalid",
+                    details=exc.details,
+                ) from exc
 
     def _refuse_knob_texts(self) -> None:
         """E8: each text the selected optimizer's knobs hold (`ManifestSelection.knob_texts`), proven over this
