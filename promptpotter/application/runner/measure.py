@@ -47,20 +47,14 @@ if TYPE_CHECKING:
     from promptpotter.application.scoring.race_protocol import RoundRace
 
 
-def round_origin_panel(ctx: RoundContext, scoring_pool: list[Sample]) -> list[int]:
-    """Fixed before the round's election, so its own pick joins the line's cells from the next."""
-    cycle = ctx.cycle
-    position_of = cycle.session.bank.position_of
-    ordered = sorted(best_line(cycle.rounds), key=lambda s: s.arm.round)
-    held = cycle.in_run_cells
-    # The origin's OWN round, never every cell read since: a later re-score would move the exam.
-    origin_round = next(rr for rr in cycle.rounds if rr.round == ordered[0].arm.round)
-    size = cycle.config.origin_panel_cells
+def line_origin_panel(ctx: RoundContext, scoring_pool: list[Sample]) -> tuple[int, ...]:
+    """The panel the origin's round filed; that round, not yet closed, cuts it from the cells it scored."""
+    origin = ctx.cycle.rounds[0]
+    if origin.at_offset is not None:
+        return origin.origin_panel.positions
+    size, by_key = ctx.cycle.config.origin_panel_cells, {s.key: s for s in scoring_pool}
     return origin_panel(
-        _slots(origin_round.results, position_of),
-        line_cells=set[int]().union(*(set(_slots(_report_rows(s, held), position_of)) for s in ordered[1:])),
-        poolable={s.id for s in scoring_pool},
-        benchmark_of={s.id: s.measured_dataset for s in scoring_pool},
+        [by_key[key] for key in dict.fromkeys(cell.key for cell in origin.results if origin.results.scored(cell))],
         size=ctx.optimizer.round_cells(len(scoring_pool)) if size is None else size,
     )
 
@@ -73,7 +67,7 @@ async def measure_overlap(ctx: RoundContext, scoring_pool: list[Sample]) -> tupl
     nothing and reads where its walks hold the whole panel, else `pass_stopped`."""
     cycle = ctx.cycle
     session = cycle.session
-    panel = round_origin_panel(ctx, scoring_pool)
+    panel = line_origin_panel(ctx, scoring_pool)
     pairs = cycle.pairs
     by_slot = {int(s.id): s for s in scoring_pool}
     # The line INCLUDING this round, which may have made its own result the new best.
@@ -142,7 +136,7 @@ async def measure_overlap(ctx: RoundContext, scoring_pool: list[Sample]) -> tupl
     c0, *picks = ordered
     readings = [read(c0, pick, stopped) for pick in picks]
     reading = OverlapReading(
-        positions=tuple(panel),
+        positions=panel,
         lead=readings[-1] if readings else read(c0, c0, ReadingState.SAME_INDIVIDUAL),
         earlier=tuple(readings[:-1]),
         triggered=tuple(
@@ -179,12 +173,6 @@ def panel_triggers(rounds: Sequence[Round], n_min: int) -> list[tuple[LineStep, 
 
 def _report_rows(step: LineStep, held: InRunCells) -> CellSheet:
     return held.sheet(step.opt_sp.id)
-
-
-def _slots(rows: CellSheet, position_of: Mapping[str, int]) -> list[int]:
-    """By bank slot, in the order the rows were walked: the panel is served as the sample ids the
-    operator selects on."""
-    return list(dict.fromkeys(position_of[cell.key] for cell in rows if rows.scored(cell)))
 
 
 async def measure_population(
