@@ -620,7 +620,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "names the cap that runs another cell, or says that it is not known. A cap raised by itself goes to the "
             "campaign's running cycles: name it as the run starts, or pause them, then raise it and resume.",
             True,
-            (NextAct(kind=CommandKind.START_RUN, field="budget.usd"),),
+            (NextAct(kind=CommandKind.START_RUN, field="budget.usd", value="the cap the stop names, or more"),),
         ),
         StopReason.TOKEN_BUDGET: StopReasonInfo(
             "Token budget reached",
@@ -631,7 +631,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "names the cap that runs another cell, or says that it is not known. A cap raised by itself goes to the "
             "campaign's running cycles: name it as the run starts, or pause them, then raise it and resume.",
             True,
-            (NextAct(kind=CommandKind.START_RUN, field="budget.tokens"),),
+            (NextAct(kind=CommandKind.START_RUN, field="budget.tokens", value="the cap the stop names, or more"),),
         ),
         # Not SPEND_BUDGET: `set-limits` moves the campaign's ceiling, never the host's coupon.
         StopReason.HOST_ALLOWANCE: StopReasonInfo(
@@ -654,7 +654,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             True,
             (
                 NextAct(kind=CommandKind.START_RUN),
-                NextAct(kind=CommandKind.SET_LIMITS, field="budget.wall_clock_s", value=""),
+                NextAct(kind=CommandKind.SET_LIMITS, field="budget.wall_clock_s", value="more"),
             ),
         ),
         StopReason.ORIGIN_GATE: StopReasonInfo(
@@ -812,8 +812,12 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
     covers=StopReason,
 )
 
-# A next step every surface words names its acts, and no act stands without its words.
-_unspelled = sorted(r.value for r, info in STOP_REASON_INFO.items() if bool(info.next_step) != bool(info.next_acts))
+# A next step every surface words names its acts, and no act stands without its words or what goes into its field.
+_unspelled = sorted(
+    r.value
+    for r, info in STOP_REASON_INFO.items()
+    if bool(info.next_step) != bool(info.next_acts) or any(act.field and act.value == "" for act in info.next_acts)
+)
 if _unspelled:
     raise RuntimeError(f"STOP_REASON_INFO rows {_unspelled} word a next step one surface lacks")
 

@@ -13,7 +13,7 @@ from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.job import Job
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.money_fold import Money
-from promptpotter.domain.money_text import CEILING_METER_LABELS, budget_text, usd_text
+from promptpotter.domain.money_text import CEILING_METER_LABELS, budget_text, count_text, usd_text
 from promptpotter.domain.records.money import Hold
 from promptpotter.domain.run_handles import Spawner
 from promptpotter.domain.said import Tone
@@ -31,6 +31,7 @@ from promptpotter.domain.spend import (
     UserSpend,
     draws_coupon,
 )
+from promptpotter.domain.spend_rollup import FiledMeter
 from promptpotter.shared.errors import (
     BudgetUnenforceableError,
     ConflictError,
@@ -429,11 +430,9 @@ class CampaignShare(NamedTuple):
     meter: CeilingMeter
     landed: tuple[Landed, ...]
 
-    def spent(self, money: Money) -> tuple[Amount, bool]:
-        """What every send and replay filed under the campaign meters, a deleted cycle's included; and whether it
-        leaves out one nothing prices or bounds."""
-        metered = money.filings_under(self.directory).metered[self.meter]
-        return metered.admitted, metered.unbounded
+    def spent(self, money: Money) -> FiledMeter:
+        """What every send and replay filed under the campaign meters, a deleted cycle's included."""
+        return money.filings_under(self.directory).metered[self.meter]
 
     def metered(self, money: Money, on: Landed) -> Amount:
         return money.filings_under(on.ledger).metered[self.meter].admitted
@@ -466,17 +465,17 @@ def _held(share: Budget, own: Amount) -> Amount:
     return share.as_amount.less(own).floored(NOTHING)
 
 
-def _share(ceiling: Budget, money: Money, campaign: CampaignShare, job: Job, on: Landed | None) -> Budget:
+def _share(ceiling: Budget, money: Money, campaign: CampaignShare, job: Job | None, on: Landed | None) -> Budget:
     """THE share of the campaign's *ceiling* a claim of *on*'s cycle is admitted at, read off the hold tree: the ceiling
     less the campaign's metered spend and what each other live cycle's claim still holds (a fork's parent holds its
-    share until its line ends), past this cycle's own metered spend. A fork not cut yet (*on* ``None``) is shared beside
-    every live cycle, and an axis binds every live cycle or none."""
+    share until its line ends), past this cycle's own metered spend. A launch on no cycle yet (*on* ``None``) is shared
+    beside every live cycle, one still asked (*job* ``None``) too, and an axis binds every live cycle or none."""
     beside: list[Amount] = []
     hop = None if on is None else on.hop
     for other in campaign.landed:
-        if other.job.job_id == job.job_id or other.hop == hop:
+        if (job is not None and other.job.job_id == job.job_id) or other.hop == hop:
             continue
-        if admitting_before(other.job, job):
+        if job is not None and admitting_before(other.job, job):
             raise launch_contended("this campaign's ceiling")
         if not _live(money, other):
             continue
@@ -493,11 +492,13 @@ def _share(ceiling: Budget, money: Money, campaign: CampaignShare, job: Job, on:
                         f"none), and a campaign's {axis} ceiling binds every live cycle or none. Pause the other one, "
                         "or move the campaign's ceiling."
                     ),
-                    next_acts=(NextAct(kind=CommandKind.SET_LIMITS, field=f"budget.{axis}"),),
+                    next_acts=(
+                        NextAct(kind=CommandKind.SET_LIMITS, field=f"budget.{axis}", value="the cap they share"),
+                    ),
                 )
         beside.append(_held(held, campaign.metered(money, other)))
-    (spent, floor), out = campaign.spent(money), reduce(Amount.plus, beside, NOTHING)
-    left = ceiling.as_amount.less(spent).less(out)
+    spent, out = campaign.spent(money), reduce(Amount.plus, beside, NOTHING)
+    left = ceiling.as_amount.less(spent.admitted).less(out)
     if left.run_out:
         # A raise by itself is divided among the live cycles alone (`reshare`): beside one, only a launch naming it is
         # admitted at it.
@@ -508,15 +509,31 @@ def _share(ceiling: Budget, money: Money, campaign: CampaignShare, job: Job, on:
                 "to. Pause one, or start the run with a higher ceiling named."
             )
             kind = CommandKind.START_RUN
+        meter = CEILING_METER_LABELS[campaign.meter]
+        said = count_text(spent.beside(), meter, on=ceiling) or f"{budget_text(NOTHING, on=ceiling)} {meter}"
         raise ConflictError(
             code="campaign_ceiling_held",
-            message=(
-                f"This campaign's ceiling ({budget_text(ceiling)}) is used up: "
-                f"{'at least ' * floor}{budget_text(spent, on=ceiling)} {CEILING_METER_LABELS[campaign.meter]}{remedy}"
-            ),
-            next_acts=tuple(NextAct(kind=kind, field=f"budget.{axis}") for axis in left.run_out),
+            message=f"This campaign's ceiling ({budget_text(ceiling)}) is used up: {said}{remedy}",
+            next_acts=tuple(NextAct(kind=kind, field=f"budget.{axis}", value="a higher cap") for axis in left.run_out),
         )
     return left.bound_over(NOTHING if on is None else campaign.metered(money, on))
+
+
+def _ceiling(declared: Budget, admitted: Budget) -> Budget:
+    """The campaign's ceiling as composed, never as a delegate's claim clamped it: the account binds through the
+    reservation."""
+    return Budget(usd=admitted.usd if declared.usd is None else declared.usd, tokens=admitted.tokens)
+
+
+def ceiling_refusal(
+    money: Money, campaign: CampaignShare, declared: Budget, sends: tuple[Send, ...], *, tier: float | None
+) -> ConflictError | None:
+    """What `admit` raises of *campaign*'s ceiling, answered at the ask; a sibling still at its gate refuses nothing."""
+    try:
+        _share(_ceiling(declared, capped(declared, sends, tier)), money, campaign, None, None)
+    except ConflictError as refused:
+        return refused
+    return None
 
 
 def _divided(left: float, live: Sequence[tuple[float, float]]) -> list[float]:
@@ -561,7 +578,7 @@ def reshare(
         if part is None or pending:
             part = Amount(*map(max, claim.bound.as_amount.plus(past), spent, strict=True)).budget
         runs.append((claim, part, past, spent))
-    left = moved.as_amount.less(campaign.spent(money)[0])
+    left = moved.as_amount.less(campaign.spent(money).admitted)
     dollars, tokens = (
         _divided(room, [(part.as_amount[axis], spent[axis]) for _, part, _, spent in runs])
         for axis, room in enumerate(left)
@@ -641,9 +658,6 @@ def admit(
             campaign=None if campaign is None else campaign.directory,
         )
         admitted, reserve = launch_admitted(wallet, declared, ask.sends, tier=drawn.tier, refusing=job)
-        # The campaign's ceiling as composed, never as a delegate's claim clamped it: the
-        # account binds through the reservation.
-        ceiling = admitted.over(Budget(usd=admitted.usd if declared.usd is None else declared.usd))
         spawned = None
     else:
         if not money.holding(drawn.parent):
@@ -651,9 +665,9 @@ def admit(
                 code="spawner_ended",
                 message=f"The run spawning job {job.job_id} has ended: its hold draws nothing more.",
             )
-        admitted = ceiling = declared
+        admitted = declared
         reserve, spawned = Budget(), drawn
-    share = Budget(usd=ceiling.usd, tokens=ceiling.tokens)
+    share = _ceiling(declared, admitted)
     if campaign is not None:
         share = _share(share, money, campaign, job, on)
     # One write on the book: its hold, its claim, and the reshare its claim stands in.

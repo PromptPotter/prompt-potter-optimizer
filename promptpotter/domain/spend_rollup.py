@@ -568,6 +568,10 @@ class FiledMeter(NamedTuple):
         """What an admission reads: what nothing bounds adds nothing, and the run it admits refuses its send."""
         return self.billed.plus(Amount(self.bounded_usd, 0))
 
+    def beside(self, set_aside: MeterAmount = NOTHING_METERED, out: MeterAmount = NOTHING_METERED) -> SpendCount:
+        unreported = MeterAmount(usd=self.unreported_usd, tokens=0)
+        return SpendCount(billed=MeterAmount.of(self.billed), unreported=unreported, set_aside=set_aside, out=out)
+
     def plus(self, other: FiledMeter) -> FiledMeter:
         return FiledMeter(
             self.billed.plus(other.billed),

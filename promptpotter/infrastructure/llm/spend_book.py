@@ -801,12 +801,7 @@ def spend_counts(
     money = charges.money()
     counts = {cycle: book.count(money) for cycle, book in books.items()}
     parts = reduce(SpendCount.plus, {books[c].hold_id: n for c, n in counts.items()}.values())
-    return counts[hop], SpendCount(
-        billed=MeterAmount.of(campaigns.metered_spend(hop.campaign_id, meter)),
-        unreported=MeterAmount(usd=campaigns.unreported_usd(hop.campaign_id, meter), tokens=0),
-        set_aside=parts.set_aside,
-        out=parts.out,
-    )
+    return counts[hop], campaigns.metered_spend(hop.campaign_id, meter).beside(parts.set_aside, parts.out)
 
 
 def bound_book() -> SpendBook | None:

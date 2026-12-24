@@ -411,13 +411,9 @@ class CampaignStore:
     def campaign_cycle_hops(self, campaign_id: str) -> list[CycleHop]:
         return [CycleHop(campaign_id=campaign_id, cycle_id=d.name) for d in self.campaign_cycle_dirs(campaign_id)]
 
-    def metered_spend(self, campaign_id: str, meter: CeilingMeter) -> Amount:
-        """What each priced send and replay filed under the campaign meters, a deleted cycle's too (`Money.filed`)."""
-        return self._metered(self.campaign_root_dir(campaign_id), meter).billed
-
-    def unreported_usd(self, campaign_id: str, meter: CeilingMeter) -> float | None:
-        """Beside `metered_spend`, its unread replays and unpriced calls at their bounds; ``None`` where one has none."""
-        return self._metered(self.campaign_root_dir(campaign_id), meter).unreported_usd
+    def metered_spend(self, campaign_id: str, meter: CeilingMeter) -> FiledMeter:
+        """What each send and replay filed under the campaign meters, a deleted cycle's too (`Money.filed`)."""
+        return self._metered(self.campaign_root_dir(campaign_id), meter)
 
     def filed_nothing(self, campaign_id: str) -> bool:
         """No send was held and no replay filed under the campaign, one never minted included."""

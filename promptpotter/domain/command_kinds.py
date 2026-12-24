@@ -486,9 +486,10 @@ class NextAct(PlainAct):
     @property
     def payload(self) -> dict[str, dict[str, ActValue]]:
         """What a press sends beside the cycle's address: a `start-run`'s dotted *field* filled
-        with *value*; any other act's sends none."""
+        with *value*; any other act's sends none, nor a cap in words, which say what number its reader names."""
         head, _, leaf = self.field.partition(".")
-        filled = self.kind is CommandKind.START_RUN and leaf and self.value != ""
+        worded = self.value == "" or (head == "budget" and isinstance(self.value, str))
+        filled = self.kind is CommandKind.START_RUN and leaf and not worded
         return {head: {leaf: self.value}} if filled else {}
 
 

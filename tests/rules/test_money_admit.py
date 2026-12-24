@@ -281,7 +281,7 @@ class _Ceiling:
 
     def spent(self) -> float:
         money, share = self.on()
-        return float(getattr(share.spent(money)[0], self.axis))
+        return float(getattr(share.spent(money).admitted, self.axis))
 
 
 def test_a_share_is_a_function_of_the_ceiling_and_the_parts() -> None:
