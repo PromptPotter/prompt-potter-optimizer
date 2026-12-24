@@ -811,7 +811,7 @@
                 "type": "null"
               }
             ],
-            "description": "Their mean and t-test, SE clustered by row; `family.p_adjusted` is Holm's. Null under two rows."
+            "description": "Their mean and t-test, SE clustered by row; `family.p_adjusted` is Holm's over the `controlled` contrasts, no other carries a family. Null under two rows."
           },
           "q_value": {
             "anyOf": [
