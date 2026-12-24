@@ -60,13 +60,15 @@ An HTTP connector's endpoint, token and header reach the wire only through the c
 ```yaml
 source:
   recipe: rows
+  shuffled: false
   items:
   - query: '{"from": "billing@example.com", "subject": "Your plan renewed", "body": "No action needed."}'
     ground_truth: "false"
 pipeline:
   connector: n8n
 campaign:
-  scoring: label_match(predicted, ground_truth)
+  evaluator: {fitness: "label_match(predicted, ground_truth)"}
+  optimization: {budget: {usd: unbounded}}   # its cells report no cost, so no dollar cap can hold them
 ```
 
 ## Self-healing a node
