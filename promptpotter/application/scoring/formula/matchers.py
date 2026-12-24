@@ -317,15 +317,15 @@ def _as_text(value: object) -> str | None:
 
 
 def _reading_text(match: Callable[..., float]) -> Callable[..., float]:
-    """THE read of a text matcher's two sides: a reply holding no answer is a miss, never a raise, and a gold holding
-    none leaves the cell unscored."""
+    """THE read of a text matcher's two sides, its options handed on: a reply holding no answer is a miss, never a
+    raise, and a gold holding none leaves the cell unscored."""
 
-    def call(predicted: object, ground_truth: object) -> float:
+    def call(predicted: object, ground_truth: object, *options: object, **named: object) -> float:
         if isinstance(ground_truth, list | dict):
             raise TypeError("a text matcher grades one gold, not a list or an object of them: `same` reads those")
         if (gold := _as_text(ground_truth)) is None:
             raise BindingAbsentError("a matcher read a gold the row does not carry")
-        return 0.0 if (said := _as_text(predicted)) is None else match(said, gold)
+        return 0.0 if (said := _as_text(predicted)) is None else match(said, gold, *options, **named)
 
     return call
 
@@ -691,13 +691,12 @@ def closed_calls(labels: tuple[str, ...] | None) -> dict[str, Callable[..., floa
         read = reply_reader((row.name,), labels)
         assert read is not None, "a row reading a closed label set reads a span"
 
-        def call(predicted: str, ground_truth: str) -> float:
-            if ground_truth.strip() not in labels:
-                return row.call(predicted, ground_truth)
-            said = read(predicted)
-            return row.call(f"**{said.text}**" if said.form == "in_form" else "", ground_truth)
+        def committed(predicted: str, ground_truth: str, *options: object, **named: object) -> float:
+            if ground_truth.strip() in labels:
+                predicted = f"**{said.text}**" if (said := read(predicted)).form == "in_form" else ""
+            return row.call(predicted, ground_truth, *options, **named)
 
-        return _reading_text(call)
+        return _reading_text(committed)
 
     return {name: over(row) for name, row in FUNCTIONS.table.items() if row.contract and row.contract.equates}
 
