@@ -5,16 +5,14 @@ import json
 from dataclasses import replace
 
 import pytest
-from factories import fact_root, samples
+from factories import fact_root
 from world import mint_now
 
 from edges.factories import declaration_of
 from edges.identity_world import _DeclaredLaunch, _opened
-from promptpotter.application.datasets import loaders
-from promptpotter.application.datasets.authored import effective_config, read_dataset_definition, runnable_definition
+from promptpotter.application.datasets.authored import effective_config, read_dataset_definition
 from promptpotter.application.initialization.mint import resolve_cycle_plan
 from promptpotter.application.inner.tasks import InnerTasks
-from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign import Optimize
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.infrastructure.store.dataset_access import resolve_dataset
@@ -27,12 +25,9 @@ def test_every_seat_of_a_panel_runs_its_panels_one_ladder() -> None:
     # A seat's own patience reaching its inner run reads its lift on another scale.
     # A checkout resolves every tier the panel's seats sit in.
     stores = build_stores(default_identity(), root=fact_root())
-    member = read_dataset_definition(resolve_dataset(stores, "promptpotter-self/multistep-gen"))
+    member = read_dataset_definition(resolve_dataset(stores, "promptpotter-self/screen"))
     assert member is not None and member.panel is not None, "guard"
-    trec = {"id": "trec-coarse-8b/seed-1", "inner_dataset": "trec-coarse-8b", "run_seed": 1}
-    _held_hub_cut(stores, "trec-coarse-8b", 1083)
-    panel = {**member.panel, "tasks": [member.panel["tasks"][0], trec]}
-    cells, _ = InnerTasks.model_validate(panel).resolve_cells(stores)
+    cells, _ = InnerTasks.model_validate(member.panel).resolve_cells(stores)
     assert len(cells.by_dataset) > 1, "vacuous — the panel spans one benchmark"
     laid = {
         (
@@ -56,13 +51,6 @@ def test_every_seat_of_a_panel_runs_its_panels_one_ladder() -> None:
     )
     with pytest.raises(ValueError):
         _ = replace(cells, by_dataset={**cells.by_dataset, some: split}).owners
-
-
-def _held_hub_cut(stores: Stores, name: str, rows: int) -> None:
-    """*name*'s hub cut held at its published *rows*: resolve reads the bank a seat opens on, and no hub answers."""
-    source = runnable_definition(resolve_dataset(stores, name)).source
-    assert source is not None, "guard"
-    stores.tenant_datasets.record_cut(loaders.cut_identity(source), Bank.of(samples(rows, "x", query="q ")))
 
 
 def test_an_inner_treeed_mint_moves_no_account_label(built_stores: Stores, declared_launch: _DeclaredLaunch) -> None:

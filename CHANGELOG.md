@@ -23,6 +23,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Self-optimization comes in three sizes, picked by the question**: `promptpotter-self/debug` (does the machinery work, at most $0.25), `screen` (is an idea promising, at most $2.50) and `confirm` (is it really better, at most $5). They replace the thirteen members before them, `run`, `dev` and `families` among them, and a second run pays nothing for the inner runs of an optimizer you did not change.
 - **A run stopped at its dollar or token cap names the cap that runs another example**, with the part of it set aside again for the held-out reading. Where that cannot be known, as when the stop fell while candidates were being written or your scoring calls a model, it says so.
 - **The origin panel is set once, by the original's own round**, and every later round reads the same examples. Before, a run over several benchmarks could add examples to it after a winner was picked, so an earlier winner's reading fell short of it. A benchmark the original was not scored on in that round is on no panel.
 - **An arm you submit that cannot run is refused on the spot**, at every door: the answer names the arm, what broke, what is allowed there and, where a setting sat one level too deep, how to write it. None of that submission is taken, the round keeps holding, and you correct the arm and send again, in a host's form too. Before, it was accepted and the arm was never measured.
