@@ -32,7 +32,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 542/79 (cmp2b's `roots.py` and its readers; ln11, 12-23) · `type_cycles` 6 | none | R01; alone, last |
 | A | R03 | every holder is a job; one gate per jobs dir | DONE (r03b, 12-21: the kernel tells a waiter; a death files its END) | `hold_cycle`, `hold_pass` 0 · 0 rows | none | — |
 | A | R02 | an inner run differs in values | DONE (r02c, 12-17) | five retired names 0 · 0 rows | L (moved by r02b) | — |
-| A 5 | R07 | who an account is, is a log | PARTLY | `_append_audit` 5/1 | L | — |
+| A 5 | R07 | who an account is, is a log | PARTLY (ac1, 12-24) | `_append_audit` 5/1 · 0 rows | L | — |
 | A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 | L | decided 12-11: notices stay; its two rows |
 | B 1 | R13 | a fact is filed once; state is its fold | PARTLY (b2 link 1, 12-23) | `not phase.cancels` 0 · 1 row | L (moved) | - |
 | B | R14 | a fault is a filed fact | DONE (r14b, r14c, 12-17; hz2, 12-24) | 0 rows | L (moved) | — |
@@ -58,7 +58,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18) | `test_lines` 16,818 · `test_facts` 229 · 5 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
-| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, r24k, r24i, r24l, ln10, h1d-2, 12-23) | `p_served` 3 · `p_unread_fields` 0 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24m |
+| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, r24k, r24i, r24l, ln10, h1d-2, 12-23) | `p_served` 3 · `p_unread_fields` 1 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24m |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
 order (`piece_edges` 366, a count that only falls) · R12 the browser's command door is generated · R26
@@ -150,14 +150,9 @@ keys: L (moved by r02b).
 
 ## R07 · Who an account is, is a log; `user.json`, grants and tokens are folds
 
-Lane A, after R06 · **PARTLY** (consent is on `Log`, `c36aa08f1`) · probe:
-`git grep -c "_append_audit" -- promptpotter` 5 / 1 file · keys: L · files:
+Lane A, after R06 · **PARTLY** (consent is on `Log`, `c36aa08f1`; ac1, 12-24: `user.json` is a `Doc`, the coupon's book
+line comes first) · probe: `git grep -c "_append_audit" -- promptpotter` 5 / 1 file; 0 rows stand · keys: L · files:
 `store/user_store.py`, `identity/`, `wallet_store.py`.
-
-- **`UserStore` keeps its document by hand** (x25-store, 12-04): `user_store.py::UserStore` reads, locks and
-  rewrites `user.json` beside `doc.py::Doc`, dumping `model_dump()` (not JSON mode). Root: it is a `Doc`, once its
-  bytes are proven unmoved (SURVIVOR). **Re-test:** `git grep -cE "write_lock" --
-  promptpotter/infrastructure/store/user_store.py` 2 → 0.
 
 ## R08 · A box fact is a box line: quota mints, the release notice, notices, bulletins
 
@@ -840,8 +835,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   promptpotter/infrastructure/store/campaign_store.py` names `CampaignStore.append` → names no append;
   `promptpotter/infrastructure/llm/telemetry.py` · `git grep -c "def billing_ledger" -- promptpotter` 1 → 0, its
   callers (`inner/tasks.py`, `spend_book.py`) call `bound_ledger`
-- `promptpotter/infrastructure/store/user_store.py` · `git grep -c "_base_dir / CONSENT_FILE" --
-  promptpotter/infrastructure/store/user_store.py` 1 → 0: `consent_trail` reads `self._consent.path` (R07)
 - `promptpotter/infrastructure/store/ruler_store.py` · `fold` files its delta outside the lock → the delta is computed
   under the write, `Log.append` taking rows made under its lock; two concurrent folds on one tenant file
   consecutive versions

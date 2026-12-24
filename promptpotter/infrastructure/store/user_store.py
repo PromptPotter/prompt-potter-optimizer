@@ -5,10 +5,10 @@ from typing import Literal, NamedTuple
 from pydantic import Field
 
 from promptpotter.domain.cycle_paths import WorkspaceDir
-from promptpotter.domain.strict_model import FrozenModel, filed_dump
+from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.visit_device import Device
-from promptpotter.infrastructure.store.io import write_json, write_lock
-from promptpotter.infrastructure.store.read_model import Log, model_line, read_file, read_rows
+from promptpotter.infrastructure.store.doc import Doc
+from promptpotter.infrastructure.store.read_model import Log, model_line, read_rows
 from promptpotter.shared.errors import FileUnreadableError, NotFoundError
 
 USER_FILE = "user.json"
@@ -47,39 +47,24 @@ class User(FrozenModel):
     created_at: str
 
 
-class UserStore:
+class UserStore(Doc[User]):
+    """An opening's `save` is made under the accounts lock (`account.py::arrive`); every later edit is `update`'s."""
+
     def __init__(self, base_dir: Path) -> None:
-        self._base_dir = base_dir
+        super().__init__(base_dir / USER_FILE, User)
         self._consent = Log[ConsentLine](base_dir / CONSENT_FILE, model_line)
 
-    def _path(self) -> Path:
-        return self._base_dir / USER_FILE
-
-    def load(self) -> User | None:
-        return read_file(self._path(), User.model_validate_json)
-
-    def save(self, user: User) -> None:
-        """An opening or a re-keying: the whole record, under the write lock `update` holds."""
-        with write_lock(self._path()):
-            self._write(user)
-
-    def update(self, change: Callable[[User], User]) -> User:
-        """THE edit of a standing account, read and replaced under its write lock, so two edits
-        (a preference, a host-set limit) never lose one."""
-        with write_lock(self._path()):
-            if (user := self.load()) is None:
-                raise NotFoundError(f"no account in {self._base_dir}")
-            self._write(changed := change(user))
-        return changed
-
-    def _write(self, user: User) -> None:
-        write_json(self._path(), filed_dump(user, mode="python"))
+    def update(self, change: Callable[[User], User]) -> None:
+        with self.editing() as user:
+            if user is None:
+                raise NotFoundError(f"no account in {self.path.parent}")
+            self.save(change(user))
 
     def record(self, line: ConsentLine) -> None:
         self._consent.append(line)
 
     def consent_trail(self) -> list[ConsentLine]:
-        return read_rows(self._base_dir / CONSENT_FILE, ConsentLine.model_validate_json)
+        return read_rows(self._consent.path, ConsentLine.model_validate_json)
 
     def accepted_terms(self, principal_id: str) -> str | None:
         """The terms version *principal_id* last accepted, a fold of the trail: appended, so no
