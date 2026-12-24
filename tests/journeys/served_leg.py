@@ -61,6 +61,7 @@ from offline_run import (
     ROOT_REFUSED_ALIKE,
     ROW_RENAMES,
     ROWS_LAID_LAYOUT,
+    SEAT_HOLED,
     SEAT_PACK,
     SERVED,
     SERVED_PRESSES,
@@ -72,7 +73,6 @@ from offline_run import (
     WARM,
     WEB_PRICED,
     _jsonl,
-    failed_cells,
     inner_ledger_lines,
     leg_ledger,
     leg_ledger_path,
@@ -1718,7 +1718,7 @@ def a_seat_with_no_backend_is_a_hole(leg: ServedLeg) -> Iterator[str]:
         return
     read, own = leg_read(leg.workspace), leg_ledger(leg.workspace)
     before, after = own[: read["lines"]], own[read["lines"] :]
-    failed = failed_cells(own)
+    failed = [line for line in own if line["record_type"] == "sample_scored" and line["result"]["error"] is not None]
     if len(failed) != 1:
         yield f"the leg files {len(failed)} failed cells, not the one seat its world broke"
         return
@@ -1726,7 +1726,7 @@ def a_seat_with_no_backend_is_a_hole(leg: ServedLeg) -> Iterator[str]:
     row = seat["result"]
     if ERROR_CATEGORY_INFO[ErrorCategory(row["error_category"])].charged:
         yield f"{row['query']} failed on {row['error']!r}, filed {row['error_category']}: its arm is charged for it"
-    if read["end"] not in (StopReason.BACKEND_UNREACHABLE, StopReason.PANEL_HOLE) or row["error"] not in read["detail"]:
+    if read["end"] not in SEAT_HOLED or row["error"] not in read["detail"]:
         yield f"the run ended {read['end']} ({read['detail']}), naming no failed seat"
     if any(line["record_type"] == "round_closed" and line["round"] == seat["round"] for line in before):
         yield f"round {seat['round']} closed on the seat nobody measured"
@@ -1743,8 +1743,8 @@ def a_seat_with_no_backend_is_a_hole(leg: ServedLeg) -> Iterator[str]:
 
     if (again := bought(after)).count(row["query"]) != 1:
         yield f"the resume bought {again} for the arm, never {row['query']} once"
-    if twice := set(bought(before)) & set(again):
-        yield f"the resume bought {sorted(twice)} again, which the arm had answered"
+    if not (answered := set(bought(before))) or answered & set(again):
+        yield f"the arm had answered {sorted(answered)}, and the resume bought {again}"
 
 
 def an_unread_replay_meters_at_its_bound(leg: ServedLeg) -> Iterator[str]:

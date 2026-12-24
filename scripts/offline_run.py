@@ -416,8 +416,10 @@ L4_FORKED_ROUNDS = 3
 # An L4 outer whose panel's inner pool draws `SEAT_PACK`, an account pack the operator removes at round 1's open arms
 # gate: each seat's plan after the press refuses `optimizer_overlay`, an input the operator owes, which stops the outer.
 L4_SEAT_REFUSED = f"{L4}-seat-refused"
-# That outer, its panel as shipped, its seats' backend gone from round 1's open arms gate until one of them failed.
+# That outer, its panel as shipped, its seats' backend gone once round 1's arm answered one, until the next failed.
 L4_SEAT_UNREACHED = f"{L4}-seat-unreached"
+# The stops a run may end on where a seat measured nothing: the backend's own, else the panel gate's.
+SEAT_HOLED = frozenset({StopReason.BACKEND_UNREACHABLE, StopReason.PANEL_HOLE})
 SEAT_PACK = "quillfeather"
 SEAT_PACK_TEXT = {
     "works": {},
@@ -1875,15 +1877,20 @@ async def run_banked_arms(workspace: Path, *, rows: int) -> None:
 
 
 async def answer_gate(
-    stores: Stores, workspace: Path, origin: CycleHop, *presses: list[SubmittedArm]
+    stores: Stores,
+    workspace: Path,
+    origin: CycleHop,
+    *presses: list[SubmittedArm],
+    heard: Callable[[str], None] = print,
 ) -> tuple[Any, Any]:
     """*origin*, paused after its origin, resumed to its end: at each arms gate from round 1's the operator files the
-    next of *presses*, and keeps the first draft at each gate after; the resume's session and result."""
+    next of *presses*, and keeps the first draft at each gate after; the resume's session and result. *heard* takes
+    each line the readout says."""
     gates: asyncio.Queue[int] = asyncio.Queue()
     seen: set[int] = set()
 
     def gate_seen(line: str) -> None:
-        print(line)
+        heard(line)
         ledger = leg_ledger_path(workspace).read_bytes().splitlines()
         if at_gate(json.loads(ledger[-1])) and len(ledger) not in seen:
             seen.add(len(ledger))
@@ -2270,21 +2277,11 @@ async def run_l4_renamed_rows(workspace: Path, *, rows: int) -> None:
     await banked(stores, session, result, harness, workspace, name=workspace.name, bench_trigger=config.bench_trigger)
 
 
-def failed_cells(ledger: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The cells *ledger* filed with an error, in order."""
-    return [line for line in ledger if line["record_type"] == "sample_scored" and line["result"]["error"] is not None]
-
-
 async def broken_at_gate(
-    stores: Stores,
-    workspace: Path,
-    origin: CycleHop,
-    breaking: Callable[[], None],
-    mending: Callable[[], None] = lambda: None,
+    stores: Stores, workspace: Path, origin: CycleHop, breaking: Callable[[], None]
 ) -> tuple[Any, Any]:
     """*origin*, paused after its origin, resumed to its end: at round 1's open arms gate, its init done, *breaking*
-    breaks what a seat reads live, then the operator keeps the first draft at that gate and each after. *mending* runs
-    at each line the readout prints once the ledger holds a failed cell."""
+    breaks what a seat reads live, then the operator keeps the first draft at that gate and each after."""
     gates: asyncio.Queue[int] = asyncio.Queue()
     seen: set[int] = set()
 
@@ -2294,8 +2291,6 @@ async def broken_at_gate(
         if at_gate(json.loads(ledger[-1])) and len(ledger) not in seen:
             seen.add(len(ledger))
             gates.put_nowait(len(ledger))
-        if failed_cells(leg_ledger(workspace)):
-            mending()
 
     resume = asyncio.ensure_future(
         run_campaign(origin, stores=stores, readout_sink=gate_seen, budget=Budget(), mode=RunMode())
@@ -2344,22 +2339,21 @@ async def run_l4_seat_refused(workspace: Path, member: str, *, rows: int) -> Non
 
 async def run_l4_seat_unreached(workspace: Path, member: str, *, rows: int) -> None:
     """`L4_SEAT_UNREACHED`: *member*'s outer under `arm_gate: review`, paused after its origin; resumed, its seats'
-    backend has no address from round 1's open arms gate until a seat starting there failed. Where that ends the run
-    short of its rounds it is resumed once, the backend answering. Its `READ` names the first end and the ledger's
+    backend has no address while round 1 holds one cell, so its arm's second seat finds none. Where that ends the run
+    on a hole (`SEAT_HOLED`) it is resumed once, the backend answering. Its `READ` names the first end and the ledger's
     length there."""
     dataset, config, harness, stores = l4_world(workspace, member, rows=rows, gated=True, origin_only=False)
     origin = await paused_origin(dataset, config, stores)
     held = termnorm.env_block.ENDPOINTS
 
-    def unreached() -> None:
-        termnorm.env_block.ENDPOINTS = {}
+    def heard(line: str) -> None:
+        print(line)
+        cells = sum(r["record_type"] == "sample_scored" and r["round"] == 1 for r in leg_ledger(workspace))
+        termnorm.env_block.ENDPOINTS = {} if cells == 1 else held
 
-    def answering() -> None:
-        termnorm.env_block.ENDPOINTS = held
-
-    session, result = await broken_at_gate(stores, workspace, origin, unreached, answering)
+    session, result = await answer_gate(stores, workspace, origin, heard=heard)
     file_read(workspace, end=result.end.reason, detail=result.end.detail, lines=len(leg_ledger(workspace)))
-    if stop_reason_outcome(result.end.reason).exit_code:
+    if result.end.reason in SEAT_HOLED:
         session, result = await answer_gate(stores, workspace, origin)
     await banked(stores, session, result, harness, workspace, name=workspace.name, bench_trigger=config.bench_trigger)
 
