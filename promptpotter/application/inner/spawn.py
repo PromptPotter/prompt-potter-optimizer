@@ -192,7 +192,6 @@ def _resolve_inner_cell(workload: InProcessWorkload, sample: Sample, payload: di
     if not (around := control.around_spawn):
         raise RuntimeError("promptpotter connector: no armed run's cycle asks this cell")
     tree = inner_tree(ctx.stores, around[-1].path[-1:])
-    make_workspace(tree.base_dir)
     try:
         campaign_id = _seat_campaign(cells, seat, arm, ctx.stores.root, ctx.search_rows[seat.id])
     except OptimizerOutputError as refused:
@@ -207,7 +206,9 @@ def _resolve_inner_cell(workload: InProcessWorkload, sample: Sample, payload: di
             refused_parameter=", ".join(laid),
         )
         raise FailedSendError(outcome) from refused
+    # Laid before the first write, so a seat its disk refuses is known to have sent nothing.
     held(line, CellLine).lay(tree.campaigns, campaign_id)
+    make_workspace(tree.base_dir)
     return _InnerCell(ctx, tree, around, control.acting, seat, dataset, arm, campaign_id, host)
 
 

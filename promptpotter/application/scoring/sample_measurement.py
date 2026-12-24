@@ -547,11 +547,13 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
     pipeline_schema = session.bound_resolution.chain
     chars = _prompt_chars(pipeline_schema, pipeline_params)
     pairs: dict[str, PricedPair] = {}
+    # Only a seat's door lays it, so any other connector's cell beats naming no inner run.
+    line = CellLine()
     try:
         wire_params = interpolate_pipeline_params(pipeline_params, sample.model_dump())
         connector = session.backend_client.connector
         pairs = {name: connector.priced_as(cfg, session.store.root.home) for name, cfg in wire_params.nodes.items()}
-        data, spent, unread_sends, envelope = await _send_cell(sample, session, wire_params, pairs)
+        data, spent, unread_sends, envelope = await _send_cell(sample, session, wire_params, pairs, line)
 
         ranked = terminal_ranking(data, pipeline_schema)
         predicted = _predicted(data, ranked, connector.answer_key)
@@ -586,7 +588,7 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
         # answers for what the operator laid, nor for a graph its backend's answers break: a stop.
         raise
     except Exception as exc:  # noqa: BLE001 -- any fault of the cell is its row
-        return _failed_row(sample, exc, chars, cell_billing(pipeline_schema, pairs))
+        return _failed_row(sample, exc, chars, cell_billing(pipeline_schema, pairs), line)
 
 
 def cell_budget_s(own_s: float | None, sample: Sample) -> float | None:
@@ -623,9 +625,14 @@ class CellLine:
         campaign = store.load_campaign(campaign_id)
         return None if campaign is None else store.live_cycle(campaign.root_hop)
 
+    @property
+    def unsent(self) -> bool:
+        """The campaign it was laid is known to have sent nothing; never so of a cell no seat's door laid."""
+        return self._laid is not None and self._laid[0].filed_nothing(self._laid[1])
+
 
 async def _send_cell(
-    sample: Sample, session: Session, wire_params: PipelineParams, pairs: Mapping[str, PricedPair]
+    sample: Sample, session: Session, wire_params: PipelineParams, pairs: Mapping[str, PricedPair], line: CellLine
 ) -> tuple[dict[str, Any], PipelineData, int | None, CellEnvelope]:
     """The answer, its bill as its row files it, the count of the cell's sends that closed unread before it, and
     the envelope that timed it. A search billed on a graph that declares none would bill every cell past its hold,
@@ -639,8 +646,6 @@ async def _send_cell(
         attempts=client.connector.cell_attempts,
         label=f"{sample.id}:{sample.query[:40]}",
     )
-    # Only a seat's door lays it, so any other connector's cell beats naming no inner run.
-    line = CellLine()
     # Unconditional and OUTSIDE the envelope scope: the envelope's only sighting of a machine sleep rides it.
     async with (
         heartbeat(CellBeat(sample.id), round_num=current_round(), inner_fn=line.hop, on_suspend=envelope.on_suspend),
@@ -732,11 +737,15 @@ def _candidate_and_sample_facts(
     return facts
 
 
-def _failed_row(sample: Sample, exc: Exception, chars: int | None, billed: CellBilling[CellBill]) -> MeasuredCell:
+def _failed_row(
+    sample: Sample, exc: Exception, chars: int | None, billed: CellBilling[CellBill], line: CellLine
+) -> MeasuredCell:
     if not isinstance(exc, CellUnscoreableError | FailedSendError):
-        # A send fails typed at its adapter's door; this is the cell's own, named by TYPE.
+        # A send fails typed at its adapter's door; this is the cell's own, named by TYPE. A seat that failed before
+        # its inner run sent anything is a measured zero; what any other had sent is unknown.
         named = exc.category if isinstance(exc, PotterError) else ErrorCategory.UNKNOWN
-        return _error_result(sample, f"{type(exc).__name__}: {exc}", chars, category=named)
+        unread = 0 if line.unsent else None
+        return _error_result(sample, f"{type(exc).__name__}: {exc}", chars, category=named, unread_sends=unread)
     spent = billed(dict(exc.paid or {}))[1].row
     if isinstance(exc, CellUnscoreableError):
         return _error_result(sample, str(exc), chars, category=exc.category, unread_sends=exc.unread_sends, spent=spent)
