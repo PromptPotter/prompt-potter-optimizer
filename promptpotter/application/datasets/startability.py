@@ -27,6 +27,7 @@ from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, UploadBasis
 from promptpotter.domain.connector import BackendUnreachableError
 from promptpotter.domain.dataset_start import StartBlock, unstartable
+from promptpotter.domain.scoring import ScoringFormulaError
 from promptpotter.infrastructure.dataset_hub import source_extra
 from promptpotter.infrastructure.store.dataset_access import (
     DEFINITION_READ_ERRORS,
@@ -115,7 +116,7 @@ def dataset_reading(stores: Stores, name: str) -> DatasetReading:
         block = _held_block(dataset, held)
     except BackendUnreachableError:
         return DatasetReading(None, StartBlock.BACKEND_UNREACHABLE)
-    except (*DEFINITION_READ_ERRORS, ConflictError) as refused:
+    except (*DEFINITION_READ_ERRORS, ConflictError, ScoringFormulaError) as refused:
         return DatasetReading(None, StartBlock.UNREADABLE, refused)
     except (ValueError, OSError) as fault:
         unread = FileUnreadableError(FileKind.BANK, path=name, reason=fault_said(fault)[0])
