@@ -239,7 +239,7 @@ Surface whose work is invisible to a sweep that counts readers. A PR touching on
 - **The core/extra split** — moving a package into core charges every embedder.
 - **Resume and fork-on-divergence** (`DecisionRecord`, `DecisionInputs`).
 - **No campaign fact on a side file** — a campaign's result is a fold of its line's ledgers. <!-- probe: git grep -cE "result\.json" -- promptpotter/infrastructure/store/layout.py == 0 -->
-- **The hard-sample sorter** and the round order it feeds
+- **The round order** (`row_policy.py::send_rows`): which rows an arm answers next, by information
   ([`methods/verdict-resolution.md`](methods/verdict-resolution.md) § The round order).
 - **`Round.proposed` means "proposed in THIS round"** — a retained individual read off every
   cell would be counted k+1 times.

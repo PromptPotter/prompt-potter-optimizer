@@ -92,7 +92,7 @@ and next step come from `STOP_REASON_INFO`; compose no other).
 ([`candidate-elimination.md`](../../../docs/methods/candidate-elimination.md)): a tail of 1s is the difficulty
 ORDER, never a surge; the race (buy more?) and `improved` (adopt?) can disagree, neither broken — on
 `improved: false` read the final `paired_breakdown` in the ledger's `race_standing` records, report both,
-never retune `epsilon`; a `vs_reference` rate where `panel.scored < panel.expected` is not a standing.
+never retune `epsilon`; a `vs_reference` rate on an arm whose `partial_panel` is true is not a standing.
 
 ## Style
 
@@ -103,7 +103,7 @@ never retune `epsilon`; a `vs_reference` rate where `panel.scored < panel.expect
 - **Warn only from this allowlist**: backend `/status` non-200 or refused (`TERMNORM_ENDPOINTS` in `.env`,
   locally `:8000`); the active pointer naming another dataset than requested; recent
   `measurements/cells/{config_key}.jsonl` with empty `predicted` strings.
-- A propagated backend 5xx means halt. **A `⚠ RATE-LIMITED` readout line is told to the operator at
+- A propagated backend 5xx means halt. **A `⚠ rate-limited · <provider>` readout line is told to the operator at
   once**; `✓ … answers again` ends the hold.
 - **Relay a security notice to the operator at once**: the `… has a security flaw …` line `new` and `resume` print
   on entry, with its upgrade line.
