@@ -1,5 +1,6 @@
 export * from "./candidate-search-point";
 export * from "./connector-state";
+export * from "./diff";
 export * from "./hierarchy";
 export * from "./lineage-candidates";
 export * from "./node-config";

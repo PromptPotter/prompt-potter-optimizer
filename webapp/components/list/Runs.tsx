@@ -13,7 +13,7 @@ import { useMachineStatus } from "@/lib/hooks/useMachineStatus";
 import { useRegistry } from "@/lib/hooks/useRegistry";
 import { UNFILTERED, setDevice, useDevice } from "@/lib/state/view-state";
 import { navigate, openDoc, pin, usePins, useViewed } from "@/lib/state/workspace";
-import { Button, IconPlus, ReadState, Segments, Select } from "@/components/ui";
+import { Button, ReadState, Segments, Select } from "@/components/ui";
 import { columnsOf, layoutOf } from "@/components/picture/columns";
 import { ScoreBand } from "@/components/picture/ScoreBand";
 import { RunActs } from "./RunActs";
@@ -83,7 +83,7 @@ function Run({ campaign, here }: { campaign: ListedCampaign; here: boolean }) {
         </small>
       </button>
       <div className="run-foot">
-        <Button variant="plain" aria-pressed={pinned} onClick={() => pin({ address: campaign.address, lens: null, samples: null })}>{pinned ? "Picked to compare" : "Compare"}</Button>
+        <Button variant="plain" aria-pressed={pinned} onClick={() => pin({ address: campaign.address, lens: null, samples: null })}>{pinned ? "Picked" : "Compare"}</Button>
         <RunActs campaign={campaign} />
       </div>
     </li>
@@ -104,10 +104,7 @@ export function Runs() {
   const groups = groupByRoot(listed);
   return (
     <div className="runs">
-      <div className="acts">
-        <Button variant="primary" onClick={() => navigate({ draftId: null })}><IconPlus /> New run</Button>
-        {pins.length > 0 && <Button onClick={() => openDoc("compare")}>Compare {pins.length + (viewed ? 1 : 0)}</Button>}
-      </div>
+      {pins.length > 0 && <div className="acts"><Button variant="primary" onClick={() => openDoc("compare")}>Compare {pins.length + (viewed ? 1 : 0)}</Button></div>}
       {entries.length > 6 && (
         <div className="field-row">
           <Segments label="Which runs" value={filter.lifecycle} options={wordKeys(LIFECYCLE_STATUS_LABELS).map((value) => ({ value, label: LIFECYCLE_STATUS_LABELS[value] }))} onChange={(lifecycle) => setDevice({ listedFilter: { ...filter, lifecycle } })} />

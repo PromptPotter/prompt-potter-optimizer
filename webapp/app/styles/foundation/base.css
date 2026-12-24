@@ -18,7 +18,8 @@ input:is([type=checkbox],[type=radio]){accent-color:var(--color-accent);width:20
 }
 @layer ui.reset{
   @media (pointer:coarse){
-    button,summary,.row-in{min-block-size:var(--touch-target-min)!important;min-inline-size:var(--touch-target-min)!important}
+    /* The picture's own marks are as wide as what they stand for: its cursor takes the thumb, and each has a wider press of its own. */
+    button:not(.pic-round,.pic-bill),summary,.row-in{min-block-size:var(--touch-target-min)!important;min-inline-size:var(--touch-target-min)!important}
   }
 }
 @media (pointer:coarse){

@@ -7,15 +7,17 @@ import { SAMPLE_STATUS_LABELS } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
 import { fmtSampleTag } from "@/lib/format";
 import { useBox } from "@/lib/hooks/useBox";
-import { openDoc, pickCandidate, setAt, setViewKeys, useAt } from "@/lib/state/workspace";
+import { openDoc, pickCandidate, setAt, setViewKeys, useAt, useOpenDoc } from "@/lib/state/workspace";
 import { columnAt, groupsOf, layoutOf, moveOf, cellPath, type Column, type Field, type Ink, type Layout } from "./columns";
 import { stepOut } from "./steps";
+import { Gap } from "./Gap";
 import { ScoreBand } from "./ScoreBand";
 import { useMoments } from "./useMoments";
 import type { Scene } from "./useScene";
 
 // A row tall enough to read its answer in.
 const READABLE = 30;
+const AXIS = 28;
 
 const EMPTY: Ink = { hit: "", miss: "", err: "" };
 const segments = (d: string): string[] => d.split("M").filter(Boolean).map((s) => `M${s}`);
@@ -113,11 +115,12 @@ export function Picture({ scene, still = false }: { scene: Scene; still?: boolea
   const { width } = useBox(box);
   const { height: fieldHeight } = useBox(scroller);
   const at = useAt();
-  const moments = useMoments(scene.address, columns);
+  const open = useOpenDoc();
+  const moments = useMoments(scene.address, columns, dash?.live === true);
   const [cursor, setCursor] = useState<{ col: number; row: number | null } | null>(null);
   const [top, setTop] = useState(0);
 
-  const layout = useMemo(() => layoutOf(columns, width, focus), [columns, width, focus]);
+  const layout = useMemo(() => layoutOf(columns, width, focus, AXIS), [columns, width, focus]);
   const groups = useMemo(() => groupsOf(columns), [columns]);
   const rows = field?.rows.length ?? null;
   const reading = picked !== null && !focus?.gap;
@@ -133,12 +136,13 @@ export function Picture({ scene, still = false }: { scene: Scene; still?: boolea
 
   const spot = (e: { clientX: number; clientY: number }): { col: number; row: number | null } | null => {
     const frame = box.current?.getBoundingClientRect();
-    const inner = scroller.current?.getBoundingClientRect();
-    if (!frame || !inner || columns.length === 0) return null;
+    const lines = scroller.current;
+    if (!frame || !lines || columns.length === 0) return null;
+    const inner = lines.getBoundingClientRect();
     const col = columnAt(layout, e.clientX - frame.left);
     const y = e.clientY - inner.top;
-    const row = field && y >= 0 && y < inner.height ? Math.floor((y + (scroller.current?.scrollTop ?? 0)) / rowH) : null;
-    return { col, row: row !== null && row < (field?.rows.length ?? 0) ? row : null };
+    const row = field && y >= 0 && y < inner.height ? Math.floor((y + lines.scrollTop) / rowH) : null;
+    return { col, row: row !== null && rows !== null && row < rows ? row : null };
   };
 
   const closer = useCallback(
@@ -186,15 +190,16 @@ export function Picture({ scene, still = false }: { scene: Scene; still?: boolea
     if (drag.current && Math.abs(e.clientX - drag.current.x) > 8) drag.current.far = true;
     setCursor(spot(e));
   };
-  const onUp = (e: PointerEvent) => {
+  const onLeave = (e: PointerEvent) => {
     fingers.current.delete(e.pointerId);
     if (fingers.current.size < 2) spread.current = null;
   };
-  const onPress = (e: React.MouseEvent) => {
-    if ((e.target as HTMLElement).closest("button,.pic-when,.pic-gap")) return;
-    const far = drag.current?.far === true;
+  // A press is a finger let go where it came down; one that scrolled was cancelled before this.
+  const onUp = (e: PointerEvent) => {
+    onLeave(e);
+    const pressed = drag.current !== null && !drag.current.far && e.button === 0;
     drag.current = null;
-    if (!far) closer(spot(e));
+    if (pressed && !(e.target as HTMLElement).closest("button,.pic-when,.pic-gap")) closer(spot(e));
   };
   useEffect(() => {
     const el = box.current;
@@ -226,7 +231,6 @@ export function Picture({ scene, still = false }: { scene: Scene; still?: boolea
         else if (y + rowH > el.scrollTop + el.clientHeight) el.scrollTop = y + rowH - el.clientHeight;
       }
     };
-    if (e.target !== e.currentTarget) return;
     if (e.key === "ArrowRight") go(col + 1, row);
     else if (e.key === "ArrowLeft") go(col - 1, row);
     else if (e.key === "ArrowDown") go(col, row === null ? 0 : row + 1);
@@ -239,37 +243,44 @@ export function Picture({ scene, still = false }: { scene: Scene; still?: boolea
 
   const under = cursor === null ? null : (columns[cursor.col] ?? null);
   const position = cursor?.row == null ? undefined : field?.rows[cursor.row];
-  const shown = reading && picked ? layout.slots[columns.indexOf(picked)] : undefined;
+  const shown = reading ? layout.slots[columns.indexOf(picked)] : undefined;
+  const at_ = cursor === null ? undefined : layout.slots[cursor.col];
+  const gap = focus?.gap ? layout.gaps.get(focus.round) : undefined;
   const first = Math.max(0, Math.floor(top / rowH) - 2);
   const seen = reading && field ? field.rows.slice(first, first + Math.ceil(fieldHeight / rowH) + 5) : [];
   const playhead = at === null ? -1 : moments.columnOf(at);
-  const thin = (layout.slots[0]?.w ?? 0) < 3;
+  // The example a document is open on stays marked across every candidate.
+  const openAt = open?.kind === "row" ? Number(open.key) : open?.kind === "cell" ? cells?.cells.find((c) => c.answer === open.key)?.position : undefined;
+  const openRow = openAt === undefined ? undefined : field?.rowOf.get(openAt);
+  const head = layout.slots[playhead];
+  const thin = layout.slots.some((s) => s.w < 3);
 
   return (
     <div className={cx("pic", still && "is-still", picked && "is-picked")}>
       <div
         ref={box}
         className="pic-bands"
-        tabIndex={0}
-        role="group"
-        aria-label="The run as one picture: arrow keys move, Enter goes closer, Escape goes back out"
-        onKeyDown={onKey}
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
-        onPointerCancel={onUp}
+        onPointerCancel={onLeave}
         onPointerLeave={(e) => {
-          onUp(e);
+          onLeave(e);
           if (e.pointerType === "mouse") setCursor(null);
         }}
-        onClick={onPress}
       >
-        {under && layout.slots[cursor!.col] && (
-          <div className="pic-under" style={place(layout.slots[cursor!.col]!.x, layout.slots[cursor!.col]!.w)} />
-        )}
-        {picked && !focus?.gap && layout.slots[columns.indexOf(picked)] && (
-          <div className="pic-chosen" style={place(layout.slots[columns.indexOf(picked)]!.x, layout.slots[columns.indexOf(picked)]!.w)} />
-        )}
+        <div
+          className="pic-cursor"
+          tabIndex={0}
+          role="listbox"
+          aria-label="The candidates, in the order they were made. Arrow keys move, Enter goes closer, Escape goes back out"
+          aria-activedescendant={under ? `col-${under.address}` : undefined}
+          onKeyDown={onKey}
+        >
+          {columns.map((c) => <span key={c.address} id={`col-${c.address}`} role="option" className="sr-only" aria-selected={c === picked}>{c.label}, {c.level?.text ?? "no score yet"}</span>)}
+        </div>
+        {at_ && <div className="pic-under" style={place(at_.x, at_.w)} />}
+        {shown && <div className="pic-chosen" style={place(shown.x, shown.w)} />}
         <div className="pic-rounds">
           {groups.map((g) => {
             const from = layout.slots[g.from]!;
@@ -319,6 +330,7 @@ export function Picture({ scene, still = false }: { scene: Scene; still?: boolea
               {field.breaks.map((b) => (
                 <line key={b.label} className="pic-break" x1={0} x2={width} y1={b.row * rowH} y2={b.row * rowH} />
               ))}
+              {openRow !== undefined && <rect className="pic-row is-open" x={1} width={width - 2} y={openRow * rowH - 1} height={Math.max(rowH + 2, 4)} />}
               {cursor?.row != null && <rect className="pic-row" x={0} width={width} y={cursor.row * rowH} height={Math.max(rowH, 2)} />}
             </svg>
           )}
@@ -340,8 +352,9 @@ export function Picture({ scene, still = false }: { scene: Scene; still?: boolea
               })}
             </div>
           )}
-          {focus?.gap && <div className="pic-gap" style={place(layout.gaps.get(focus.round)?.x ?? 0, layout.gaps.get(focus.round)?.w ?? 0)} id="pic-gap" />}
-          {field === null && <p className="pic-wait">{scene.cellsRead.status === "failed" ? scene.cellsRead.failure.message : "Every answer lands here as a small square, right or wrong."}</p>}
+          {focus && gap && <div className="pic-gap" style={place(gap.x, gap.w)}><Gap scene={scene} round={focus.round} /></div>}
+          {field === null && <p className="pic-wait">{scene.cellsRead.status === "failed" ? scene.cellsRead.failure.message : "Reading every answer…"}</p>}
+          {rows === 0 && <p className="pic-wait">Every answer lands here as a small square, right or wrong.</p>}
         </div>
         <div className="pic-cost">{dash && <Costs dash={dash} layout={layout} columns={columns} />}</div>
         <div
@@ -372,9 +385,7 @@ export function Picture({ scene, still = false }: { scene: Scene; still?: boolea
             const text = moments.clockOf(columns[g.from]!);
             return to.x + to.w - from.x > 46 && text ? <span key={g.round} style={{ transform: `translateX(${from.x}px)` }}>{text}</span> : null;
           })}
-          {playhead >= 0 && layout.slots[playhead] && (
-            <i className="pic-head" style={{ transform: `translateX(${layout.slots[playhead]!.x + layout.slots[playhead]!.w}px)` }} />
-          )}
+          {head && <i className="pic-head" style={{ transform: `translateX(${head.x + head.w}px)` }} />}
         </div>
       </div>
       <p className="pic-says" role="status">
@@ -386,7 +397,7 @@ export function Picture({ scene, still = false }: { scene: Scene; still?: boolea
         ) : (
           <span className="pic-key">
             <i className="k-hit" /> right <i className="k-miss" /> wrong <i className="k-none" /> not asked
-            <span className="quiet"> · a column is one candidate, a line one example</span>
+            <span className="quiet"> · a column is a candidate, a line an example</span>
           </span>
         )}
       </p>

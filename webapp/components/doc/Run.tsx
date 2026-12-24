@@ -17,8 +17,8 @@ const columnItem = (scene: Scene, c: Column): RowItem => {
   const moves = parent ? movesOf(scene, c, parent) : null;
   return {
     key: c.address,
-    mark: c.lead ? "★" : c.reading.state === "cut" ? "–" : "·",
-    label: c.reading.changes_description || (c.round === 0 ? "The prompt the run started from" : "Being written…"),
+    mark: c.lead ? "★" : c.reading.state === "cut" ? "–" : "",
+    label: c.round === 0 ? "Where the run started" : c.reading.changes_description || "Being written…",
     value: c.level?.point ?? (c.live ? "measuring" : "–"),
     note: `${c.label}${parent ? ` from ${parent.label}` : ""}${moves && moves.gained.length + moves.lost.length > 0 ? ` · ${moves.gained.length} fixed, ${moves.lost.length} broken` : ""}${c.reading.state === "cut" ? " · stopped early" : ""}`,
     on: c === scene.picked,
@@ -95,7 +95,7 @@ type Round = ServedDashboard["rounds"][number];
 function Health({ round }: { round: Round }) {
   const { reading, origin } = round.health;
   if (!reading && !origin) return null;
-  const cause = reading && "cause" in reading && reading.cause ? HEALTH_CAUSE_INFO[reading.cause as keyof typeof HEALTH_CAUSE_INFO] : null;
+  const cause = reading ? HEALTH_CAUSE_INFO[reading.cause] : null;
   return (
     <Part title="Something went wrong here">
       {origin && <p><Said said={origin} full /></p>}
@@ -111,9 +111,10 @@ export function RoundDoc({ scene, round }: { scene: Scene; round: number }) {
   const notes = served?.optimizer_facts ?? [];
   return (
     <Doc
-      title={round === 0 ? "The start was measured first" : served ? ROUND_ADVANCE_INFO[served.advance ?? "unread"].sentence : `Round ${round} is under way`}
+      title={round === 0 ? "The start was measured first" : !served ? `Round ${round} is under way` : `Round ${round}: ${ROUND_ADVANCE_INFO[served.advance ?? "unread"].label}`}
       lead={
         <>
+          {round > 0 && served && <p>{ROUND_ADVANCE_INFO[served.advance ?? "unread"].sentence}</p>}
           {served?.decided_on && <p>{served.decided_on}</p>}
           <div className="acts">
             {round > 0 && <Button onClick={() => openDoc("steps", String(round))}>What the optimizer did before it</Button>}

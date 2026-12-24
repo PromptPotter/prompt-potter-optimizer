@@ -16,7 +16,7 @@
 .acts{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-8) var(--space-16)}
 
 .segments{display:flex;overflow-x:auto;scrollbar-width:none;gap:var(--space-16)}
-.segments button{flex:none;min-height:32px;color:var(--color-ink-quiet);border-bottom:2px solid transparent;white-space:nowrap}
+.segments button{flex:none;min-inline-size:0;min-height:32px;color:var(--color-ink-quiet);border-bottom:2px solid transparent;white-space:nowrap}
 .segments button[aria-pressed=true]{color:var(--color-ink);border-color:var(--color-accent);font-weight:600}
 .segments button:disabled{opacity:.45}
 .check{display:flex;align-items:center;gap:var(--space-12);min-height:var(--touch-target-min);cursor:pointer}

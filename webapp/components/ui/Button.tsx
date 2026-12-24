@@ -14,7 +14,7 @@ export function Button({ variant = "default", className, type = "button", ...res
 export function Act({ why, note, ...rest }: Props & { why?: string | null | undefined; note?: string | null | undefined }) {
   return (
     <span className="act">
-      <Button {...rest} disabled={rest.disabled || !!why} />
+      <Button {...rest} disabled={rest.disabled === true || !!why} />
       {(why ?? note) && <small>{why ?? note}</small>}
     </span>
   );
