@@ -10,6 +10,7 @@ from promptpotter.application.caller import Caller
 from promptpotter.application.command_reading import CommandReading
 from promptpotter.application.cycle_addressing import latest_launch
 from promptpotter.application.cycle_reads import write_export
+from promptpotter.application.evidence.head_to_head import campaign_answer
 from promptpotter.application.evidence.read import Evidence
 from promptpotter.application.head_to_head_price import RootsPrice, StartPreview
 from promptpotter.application.jobs.machine_status import MachineStatusResponse
@@ -105,7 +106,9 @@ def cycles(params: HierarchyParams, listing: HierarchyResponse, caller: Caller) 
     return CommandResult(data=listing.model_dump(mode="json"), human="\n".join(lines) or "No cycles match.")
 
 
-def evidence(_params: ReadParams, ev: Evidence, _caller: Caller) -> CommandResult:
+async def evidence(_params: ReadParams, ev: Evidence, caller: Caller) -> CommandResult:
+    if ev.head_to_head is not None and (read := ev.head_to_head.answer) is not None and not read.priced:
+        ev.head_to_head.answer = await campaign_answer(caller.stores, read.campaign_name)
     return CommandResult(data=ev.model_dump(), human="\n".join(served_lines(ev)))
 
 

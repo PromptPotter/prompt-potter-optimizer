@@ -10,6 +10,7 @@ from uuid import uuid4
 from promptpotter.application import library
 from promptpotter.application.bench.fork import cut_operator_fork, fork_config, fork_remainder, named_candidate
 from promptpotter.application.bench.task_context import checkin_output, run_checkin
+from promptpotter.application.command_reading import refused_roots
 from promptpotter.application.commands.dispatcher import (
     CommandCall,
     CommandDispatcher,
@@ -848,12 +849,17 @@ async def _checkin_act(acting: _Acting[StartCheckinPayload]) -> CycleHop:
     """Admits, plans, mints, adopting its draft under the claim it takes here, which ends with its act however it
     ends: the draft is untouched until its job holds a slot. Named roots each take it in their turn, their money
     their ask's, and the draft is paid toward the cycle that adopts it: its one cycle, or its last root's, every root
-    before it having planned on the draft."""
+    before it having planned on the draft; one refused may be asked on it again, so it then stands."""
     stores, start = acting.stores, acting.payload
     named = _roots_asked(stores, owned_draft(stores, start.draft_id).dataset_name, start, acting.command.command_id)
+    adopting: str | None = start.draft_id
     if named is not None:
         await _root_turn(acting, named)
         owned_draft(stores, start.draft_id)
+        book, refused = stores.commands.book(), refused_roots(stores, [named.campaign_name])
+        asks = [filed.payload for root in refused if (filed := book.filing(root.command_id)) is not None]
+        owed = any(isinstance(ask, StartCheckinPayload) and ask.draft_id == start.draft_id for ask in asks)
+        adopting = None if owed or acting.label != named.roots[-1].label else start.draft_id
     claim = stores.drafts.claim(start.draft_id)
     try:
         draft, served, pipeline = await _checkin_served(stores, start.draft_id)
@@ -862,7 +868,6 @@ async def _checkin_act(acting: _Acting[StartCheckinPayload]) -> CycleHop:
             declared = pipeline.cycle.config.optimization.budget
             ask = LaunchAsk(None, None, declared, draft_sends(stores, draft), Budget(), start.budget)
             await admit_alone(ask, acting.opening)
-        adopting = start.draft_id if named is None or acting.label == named.roots[-1].label else None
         source = open_source(stores, None, None, draft_id=start.draft_id, served=served)
         return await acting.minted(source, asked=named, adopting=adopting)
     finally:

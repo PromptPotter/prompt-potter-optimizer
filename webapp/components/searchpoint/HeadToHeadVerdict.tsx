@@ -18,14 +18,15 @@ import {
   sideTone,
 } from "@/lib/format";
 
-import { commands } from "@/lib/api";
+import { commands, namedStartRead, startPreviewRead } from "@/lib/api";
 import { readPaired, refusalText } from "@/lib/derivations";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useLaunch } from "@/lib/hooks/useLaunch";
+import { useRead } from "@/lib/hooks/useRead";
 import { navigate } from "@/lib/state/workspace";
-import { Badge, Button, DataTable, EstimateText, FailureLine, Said, type Column } from "@/components/ui";
+import { Badge, Button, DataTable, EstimateText, FailureLine, ReadState, Said, type Column } from "@/components/ui";
 
-// Each command as served, its price in the words above it: a press posts its whole payload.
+// Each command as served: a press posts its whole payload.
 export function CampaignAnswerSaid({ answer }: { answer: CampaignAnswer }) {
   return (
     <>
@@ -38,7 +39,13 @@ export function CampaignAnswerSaid({ answer }: { answer: CampaignAnswer }) {
         return kind === "held-out" ? (
           <GradeAct key={key} campaignName={answer.campaign_name} press={press as CommandPayloads["held-out"]} />
         ) : (
-          <StartAct key={key} campaignName={answer.campaign_name} kind={kind as BrowserKind} press={press} />
+          <StartAct
+            key={key}
+            campaignName={answer.campaign_name}
+            kind={kind as BrowserKind}
+            press={press}
+            preview={answer.priced ? null : startPreview(kind as BrowserKind, press)}
+          />
         );
       })}
     </>
@@ -53,22 +60,34 @@ const startLabel = (kind: BrowserKind, press: AnswerAct["press"]) =>
     ? `Resume ${(press as CommandPayloads[typeof kind]).address}`
     : `Start ${(press as CommandPayloads["mint-campaign"]).roots?.map((root) => root?.label).join(", ")}`;
 
+// The start's own preview; a resume's price rides the answer's words.
+function startPreview(kind: BrowserKind, press: AnswerAct["press"]) {
+  if (kind === "mint-campaign") return namedStartRead(press as CommandPayloads[typeof kind]);
+  if (kind !== "start-checkin") return null;
+  const { draft_id, ...ask } = press as CommandPayloads[typeof kind];
+  return startPreviewRead(draft_id, ask);
+}
+
 // Every command an answer offers but a held-out pass is a launch, its press the whole body of its kind. Asked, it says
-// how each root stands as its command reads, a refused one beside those that started.
+// how each root stands as its command reads, a refused one beside those that started; one its preview refuses is not
+// offered, the refusal in its place.
 function StartAct({
   campaignName,
   kind,
   press,
+  preview,
 }: {
   campaignName: string | null;
   kind: BrowserKind;
   press: AnswerAct["press"];
+  preview: ReturnType<typeof startPreview>;
 }) {
+  const previewed = useRead(preview);
   const launch = useLaunch<BrowserKind>("campaign-answer", campaignName, (cycle) => navigate({ cycle }, { resume: true }));
   const post = commands[kind] as (body: unknown) => Promise<LaunchAnswer>;
   const label = startLabel(kind, press);
   const asked = launch.following !== null && launch.launch.stage !== "ended";
-  return (
+  const start = (
     <p className="ev-badges">
       {asked ? (
         <span role="status">{launch.said ?? `Asked: ${label}`}</span>
@@ -79,6 +98,21 @@ function StartAct({
       )}
       <FailureLine failure={launch.failure} />
     </p>
+  );
+  if (preview === null || asked) return start;
+  return (
+    <ReadState read={previewed} subject="what it may cost">
+      {({ costs, refusal }) =>
+        refusal ? (
+          <Said tone="warn" label={`${label} is refused`} sub={refusalText(refusal)} />
+        ) : (
+          <>
+            <p>{costs}</p>
+            {start}
+          </>
+        )
+      }
+    </ReadState>
   );
 }
 
