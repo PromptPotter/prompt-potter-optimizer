@@ -224,7 +224,7 @@ the old area sections and is superseded by the root it names, or by none.
 - **The first verify after a pause started 38 s late (2026-11-06, live)**: the click shows from admission now (the
   pass's slot serves `starting` then `running`, and an unended command reads `working`), so no `accepted` ack is
   owed: that status is a loop's standing command. Between the slot's START and the phase's `enter`,
-  `bench/held_out.py::verify_candidate` opens the session (`open_diagnostic`), scans the archive
+  `commands/measuring.py::verify_candidate` opens the session (`open_diagnostic`), and its pass scans the archive
   (`measurements_for_config`) and fits the ruler (`judging_ruler`); a warm verify entered in 1 s · owed: time those
   three on a cold verify, then cut the one that holds it. **Held:** a live verify on a paused cycle. **Re-test:**
   time `command` → the `verify` phase's `enter` in the ledger.

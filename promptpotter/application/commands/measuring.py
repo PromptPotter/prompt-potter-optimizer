@@ -41,23 +41,28 @@ async def verify_candidate(dispatched: DispatchedToCycle[VerifyCandidatePayload]
     keeps that answer, so a retry and its task's result read this pass, never a later one."""
     stores, at, payload = dispatched.dispatcher.stores, dispatched.at, dispatched.payload
     held_out_pass.refuse_unverifiable(stores, at)
-    # Taken HERE, not inside `verify_candidate`: the loop's saturation check calls that under its book.
-    async with paid_pass(
-        stores=stores,
-        pass_kind=MeasurementRole.VERIFY,
-        at=at,
-        declared=Budget(),
-        sends=campaign_sends(stores, at),
-        acting=dispatched.command_id,
-    ):
-        answered = await held_out_pass.verify_candidate(
+    # Taken and opened HERE, not inside `verify_candidate`: the loop's saturation check calls that under its book, on
+    # its own session.
+    async with (
+        paid_pass(
             stores=stores,
+            pass_kind=MeasurementRole.VERIFY,
             at=at,
-            candidate_id=payload.candidate_id,
-            samples=payload.samples,
-            strategy=payload.strategy,
-            seed=payload.seed,
-        )
+            declared=Budget(),
+            sends=campaign_sends(stores, at),
+            acting=dispatched.command_id,
+        ),
+        open_diagnostic(stores, at) as opened,
+    ):
+        with verb_ledger(stores, at.hop):
+            answered = await held_out_pass.verify_candidate(
+                opened.session,
+                opened.points,
+                candidate_id=payload.candidate_id,
+                samples=payload.samples,
+                strategy=payload.strategy,
+                seed=payload.seed,
+            )
     if isinstance(answered, VerifySaturated):
         return answered
     # Its pass is filed however its walk ended; the verb answers a stop no pause asked, or nothing read, as refused.

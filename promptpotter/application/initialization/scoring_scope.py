@@ -77,8 +77,8 @@ class OpenedDiagnostic:
 
 @asynccontextmanager
 async def open_diagnostic(stores: Stores, at: CampaignCycle) -> AsyncIterator[OpenedDiagnostic]:
-    """The one opener of every verb that scores a cycle's points outside its loop, and of the loop's saturation
-    verify. It arms no control: the pass runs under its holder's (`paid_pass`'s `RunBoundary`, or the run's own)."""
+    """The one opener of every verb that scores a cycle's points outside its loop, whose own passes score on the run's
+    session. It arms no control: the pass runs under its holder's (`paid_pass`'s `RunBoundary`)."""
     cycle = cycle_config(stores, at)
     async with bind_cycle_session(stores, at, campaign_dataset(stores, at.campaign)) as bound:
         session = bind_resolution(bound, cycle)
