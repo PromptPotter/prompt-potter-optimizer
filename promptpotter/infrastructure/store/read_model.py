@@ -83,7 +83,7 @@ from promptpotter.infrastructure.store.layout import (
     cycle_ledgers,
     inner_cycle_ledgers,
 )
-from promptpotter.shared.errors import FileKind, FileUnreadableError, NotFoundError, validation_reason
+from promptpotter.shared.errors import FileKind, FileUnreadableError, NotFoundError, fault_said, validation_reason
 from promptpotter.shared.measurement_context import MeasurementRole
 
 
@@ -1234,7 +1234,7 @@ class LedgerIndex(_CheckpointedTail):
                     return
                 self._stale.add(type(projection))
                 at = self._lines - 1 if at is None else at
-            warning = stale_file_warning(projection.derives, at, _reason(fault))
+            warning = stale_file_warning(projection.derives, at, fault_said(fault)[0])
             try:
                 appended = ledger_log(self._path).append(warning)
             except NotFoundError:
