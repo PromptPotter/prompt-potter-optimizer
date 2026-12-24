@@ -186,6 +186,10 @@ class Connector:
     read_reply: ReplyReader = data_envelope
     """A cell reply's JSON object, read into the ``/matches`` ``data`` shape."""
 
+    credential_refusals: Mapping[int, str] = field(default_factory=dict)
+    """A status, beside 401, the backend refuses its credential with -> what was refused, in words: a hole that stops
+    the run (``ErrorCategory.KEY_REJECTED``), never the arm's fault."""
+
     round_trip_is_latency: bool = False
     """The backend reports no timings: an answered POST is clocked here as its ``terminal_node``'s."""
 

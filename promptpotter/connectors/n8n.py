@@ -111,6 +111,7 @@ CONNECTOR = Connector(
     cells_priced=False,
     cell_path="",
     read_reply=_harness_reply,
+    credential_refusals={403: "n8n refused the webhook secret this install sends, `N8N_WEBHOOK_SECRET`"},
     round_trip_is_latency=True,
     answer_key=ANSWER_KEY,
     pipeline_declaration=_pipeline_declaration,

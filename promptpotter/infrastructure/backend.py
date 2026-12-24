@@ -485,6 +485,8 @@ class BackendClient[C: CellConnector]:
                 outcome = replied(
                     resp.status_code, headers=resp.headers, said=resp.text, answered_on=_ANSWERED_STATUSES
                 )
+                if (refused := self._connector.credential_refusals.get(resp.status_code)) is not None:
+                    outcome = outcome._replace(failure=ErrorCategory.KEY_REJECTED, detail=refused)
                 data = _reply_data(resp, self._connector.read_reply)
                 if self._connector.round_trip_is_latency and data and resp.is_success:
                     _clock(data, lap())
