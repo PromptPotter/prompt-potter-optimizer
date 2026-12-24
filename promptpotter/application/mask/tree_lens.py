@@ -75,16 +75,19 @@ def _ranks(values: dict[str, float]) -> dict[str, int]:
     return {address: descending.index(v) + 1 for address, v in values.items()}
 
 
-def _rank_moves(kids: list[HierarchyCandidate]) -> tuple[dict[str, RankMove | None], LensShift | None]:
+def _rank_moves(
+    kids: list[HierarchyCandidate], electable: set[str]
+) -> tuple[dict[str, RankMove | None], LensShift | None]:
+    """Each candidate's own move, and the shift's two firsts, each among the *electable* a fork may name."""
     by_composite = _ranks({k.address: v for k in kids if (v := _composite(k)) is not None})
     by_lens = _ranks({k.address: v for k in kids if (v := k.facts.lens_value) is not None})
     moves = {k.address: _move(by_composite.get(k.address), by_lens.get(k.address)) for k in kids}
     if not by_lens:
         return moves, None
     live = {k.address: k.label for k in kids if k.tag("superseded") is None}
-    top_composite = min(by_composite, key=by_composite.__getitem__, default=None)
+    top_composite = min((a for a in by_composite if a in electable), key=by_composite.__getitem__, default=None)
     # The top by its own composite keeps its place while the lens ranks nobody above it.
-    top_lens = min(by_lens, key=lambda a: (by_lens[a], a != top_composite))
+    top_lens = min((a for a in by_lens if a in electable), key=lambda a: (by_lens[a], a != top_composite), default=None)
     changed = None not in (top_composite, top_lens) and top_composite != top_lens
     tally = Counter(moves[a] for a in live)
     return moves, LensShift(
@@ -104,6 +107,7 @@ class _Overlay:
         self.sampled = sampled
         self.diverged: dict[tuple[CyclePath, int], LineageDivergence] = {}
         self.readings: dict[tuple[CyclePath, int, str], MaskReading | None] = {}
+        self.electable: set[tuple[CyclePath, int, str]] = set()
         # Presence is what serves a `lens_value`: an `abort:` lens and a bare sample mask name none.
         self.criteria = {path: record.criterion for path, record in records.items()}
         dimmed: set[tuple[CyclePath, int]] = set()
@@ -128,6 +132,8 @@ class _Overlay:
                 for rnd_rec in cyc.rounds:
                     for cand in rnd_rec.candidates:
                         self.readings[(cycle, rnd_rec.round, cand.key)] = cand.reading
+                        if cand.is_eligible:
+                            self.electable.add((cycle, rnd_rec.round, cand.key))
         self.dimmed: frozenset[tuple[CyclePath, int]] = frozenset(dimmed)
         # A line forked after an ancestor's parting parts on no round of its own: its fork is that ancestor's.
         self.forked_after: frozenset[CyclePath] = frozenset(forked_after)
@@ -150,7 +156,9 @@ class _Overlay:
             for c in rnd.children
         }
         # Ranked here, not in the build: the lens values exist only once this fold stamps them.
-        moves, shift = _rank_moves(list(read.values()))
+        arms = {a: c.facts.reading.arm for a, c in read.items()}
+        electable = {a for a, arm in arms.items() if (path, arm.round, arm.key) in self.electable}
+        moves, shift = _rank_moves(list(read.values()), electable)
         parted = [r for p, r in (*self.diverged, *self.dimmed) if p == path]
         cut = min(parted) if parted else entry.facts.rounds_closed + 1
         criterion = self.criteria.get(path)
