@@ -156,7 +156,7 @@ type Served413 = Literal["too_large"]
 type Served415 = Literal["unsupported_media_type"]
 type Served422 = Literal["administered_by_host", "api_key_malformed", "archive_home_owned_by_install",
     "budget_unbounded", "budget_unenforceable", "budget_unpriced",
-    "bulletin_posted_by_host", "campaign_config_invalid", "cell_unpriced", "coupling_refused", "dataset_not_found", "dataset_panel_invalid", "dataset_unstartable",
+    "bulletin_posted_by_host", "campaign_config_invalid", "cell_unpriced","dataset_not_found", "dataset_panel_invalid", "dataset_unstartable",
     "extra_missing", "fold_unexpressible", "gold_outside_contract", "host_allowance_exhausted", "host_unsigned", "ingest_failed",
     "inner_cycle_unaddressed", "model_below_reasoning_floor", "model_unlisted", "model_unpriced", "no_api_key",
     "not_on_free_tier", "optimizer_overlay", "optimizer_roster_open", "optimizer_unfit_pipeline", "origin_incomplete",

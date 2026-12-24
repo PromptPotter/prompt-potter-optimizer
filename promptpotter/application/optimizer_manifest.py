@@ -879,7 +879,7 @@ def _refuse_couplings(selected: ManifestSelection) -> None:
     every selection, so a resume's or a steer's overlay meets it as the mint's does."""
     refused = [f"{', '.join(c.knobs)}: {c.consequence}" for c in refused_couplings(selected)]
     if refused:
-        raise OperatorInputError("; ".join(refused), code="coupling_refused")
+        raise ValueError("; ".join(refused))
 
 
 def _refuse_unheld_steers(selected: ManifestSelection) -> None:
