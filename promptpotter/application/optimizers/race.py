@@ -372,7 +372,7 @@ class OutscoredRace(Test):
             tested = {pid: reading.value for pid, reading in read.items() if reading.value is not None}
             if not tested:
                 continue
-            # A rival's one-sided p is also P(arm beats it) as a t fiducial, which `p_better` reads.
+            # A rival's one-sided p is also P(arm beats it) as a t fiducial.
             p_best = min(tested.values())
             self._progress.race_standing(RaceSnapshot(p_best, cid, len(arm_rows), tested))
             # Uncorrected for the multiple tests, as CAPO races: a correction makes cuts rarer.
