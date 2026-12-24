@@ -36,6 +36,8 @@ class ErrorCategory(enum.StrEnum):
     # Not SPEND_CEILING: no amount of room admits a send no rate bounds.
     NO_RATE = "NO_RATE"
     PIPELINE = "PIPELINE"
+    # The program under test could not read the model's reply: the configuration's miss, on this cell alone.
+    REPLY_UNPARSED = "REPLY_UNPARSED"
     # A bound WE declared: re-measuring ends at the same place, so a repair leaves it alone.
     HALTED = "HALTED"
     UNSCOREABLE = "UNSCOREABLE"
