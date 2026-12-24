@@ -2207,10 +2207,10 @@ export interface L1CritiqueOutput {
   /** One per DISTINCT failure cluster, ≤3, largest first. */
   failure_highlights: FailureCluster[];
   /** The single strongest steer, as `<axis>: <concrete change>`, any reason after
-   * it: at most 320 characters, the rest is cut. The axis leads, before the
-   * colon, named VERBATIM from the axis list this node's prompt states. One
-   * you invent is dropped downstream and takes the steer's axis menu with it,
-   * so the next round reads a fix naming no lever it can pull. */
+   * it: one sentence of at most 35 words. The axis leads, before the colon,
+   * named VERBATIM from the axis list this node's prompt states. One you
+   * invent is dropped downstream and takes the steer's axis menu with it, so
+   * the next round reads a fix naming no lever it can pull. */
   priority_fix: string;
   /** ≤4 axis names from the same list. */
   suggested_axes: string[];
@@ -2220,8 +2220,8 @@ export interface FailureCluster {
   /** The ONE root cause, as a short label naming the cognitive move that fails. */
   mechanism: string;
   /** WHY these rows land wrong, in your own words: the step that breaks and what
-   * was said against the truth. General over the cluster, never one row's
-   * procedure. */
+   * was said against the truth, in at most 35 words. General over the
+   * cluster, never one row's procedure. */
   claim: string;
   /** The rows showing this mechanism, by the `[#id]` marks in the panels — at least
    * two, and every marked row that shows it. Each id appears ONCE in the
@@ -5792,7 +5792,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "366c334b0efa29a4";
+export const SERVED_CONTRACT = "e14c66b247cb4abb";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

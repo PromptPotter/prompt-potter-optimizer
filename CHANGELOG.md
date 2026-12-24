@@ -82,12 +82,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Potter races its candidates in step**: every one answers the same samples before any is cut, the prompt they must beat races beside them, and one is dropped below a 2% chance of being the best (was 5%). On banked rounds the best candidate was wrongly cut about a tenth as often for the same number of samples. The earlier order stays available as `pobb`'s `shape: per_round`, `dispatch: rolling`, and `epsilon`.
 - **Earlier CAPO, GEPA and Potter results in a self-optimization panel are measured again**, because the race's code changed.
 - **Runs scoring many samples at once spend less time on bookkeeping between answers.**
+- **Potter now sees which kinds of answer a prompt gets right, not only its mistakes**: where a dataset has a fixed set of labels, it reads one line per label for the current prompt, and which labels each tried candidate won and lost.
+- **Potter remembers how a candidate lost**: on how many samples it was read and how many of its replies were out of form. An idea is refused as a repeat only if it lost on replies that could be read.
+- **Potter reads each failing sample whole**, as many as fit, instead of up to 20 cut near 100 characters.
 
 ### Fixed
 
 - **A candidate CAPO's Potter-race variant (`capo-pobb`) stopped early no longer leads a round**: it was ranked on its few samples beside candidates that answered them all.
 - **A candidate stopped early no longer leads a round**: potter neither crowns it nor moves on to it, so a lift read on a few samples never beats a sibling's on the whole draw. A fork is refused where only such candidates remain, and says so.
 - **The optimizer's prompt now shows every field it may edit**, an empty one included.
+- **Potter and GEPA are now told the reply form your model is asked for**, marked as fixed. They could not see it, so many of their candidates asked for a form of their own and lost on it.
+- **After a fork or a rewind, Potter still knows the candidates it already paid for** on the branch it left, and no longer proposes them as new.
+- **Potter's critique is no longer cut mid-sentence**: it is asked for a length in words that fits.
 - **A rewound or forked potter campaign tests on samples its line has not read yet**, the replaced rounds' included, while the dataset has any.
 - **Resuming, or replaying with `ab`, after an upgrade that revised a scoring function no longer reads a crowned round as held.**
 - **`new --config FILE` refuses a file with no `campaign` section**, naming it; it ran on the defaults and said nothing.

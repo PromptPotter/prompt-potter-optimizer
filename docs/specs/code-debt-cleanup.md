@@ -49,12 +49,12 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 4 | R35 | a root is a tree; a campaign is the roots filed under one name | PARTLY (cmp2a2, cmp2b, cmp2c, 12-23) | `git grep -lw campaign_id -- "promptpotter/*.py"` 72 files · 4 rows | L (moved) | next the `campaign_id` rename |
 | C 4 | R36 | an outer cell's transcript is its optimizer's run | DONE (op1, 12-23) | `CLAIM_CAP`, `_steer` 0 · 0 rows | none | — |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY (overlap top-up, 12-17) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 1 row | L (moved once) | decided 12-11: the defaults stand |
-| C 6 | R27 | potter's wire is declared | OPEN | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 2 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
+| C 6 | R27 | potter's wire is declared | OPEN | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 3 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
 | C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, lb1, 12-23) | P-scorer 0 · P-grade 38 (`two_valued`) · P-kinds 3 · P-readers 17 · 16 rows | L, T, P, B | next C1 and C2 |
 | C 7 | R38 | a cut compares arms on the same rows, and the prompt they must beat is one of them | DONE (rc1, 12-23) | `PhaseEnd` 0 · 0 rows | P, T (moved) | `rolling` as the default waits on the ablation (`roadmap.md`) |
-| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 4 rows | B | first: every chain pays it; next r29c |
-| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18) | `test_lines` 16,691 · `test_facts` 227 · 4 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
+| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 6 rows | B | first: every chain pays it; next r29c |
+| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18) | `test_lines` 16,779 · `test_facts` 228 · 5 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, r24k, r24i, r24l, ln10, h1d-2, 12-23) | `p_served` 3 · `p_unread_fields` 0 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24m |
@@ -478,10 +478,12 @@ bought the panel cells it lacks, billed to the run, so winners read 1-to-1 (`run
 
 Lane C, after R22 · **OPEN** · probes: the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`gate.py --only schema-builds`; 0 unbounded lists sent), `tests/rules/test_fence.py::test_a_row_holding_the_fence_tags_stays_inside_its_one_fence`
 (0 bare), `tests/rules/test_potter_schemas.py::test_a_reply_whose_prose_holds_a_role_or_fence_tag_fails_its_parse_as_injected_markup`,
-`git grep -c "slot" -- promptpotter/assets/optimizers/potter/pipeline.yaml` is 0 (capo's two `member_data.slots` are R10's); 2 rows stand · keys: P, moved once per
+`git grep -c "slot" -- promptpotter/assets/optimizers/potter/pipeline.yaml` is 0 (capo's two `member_data.slots` are R10's); 3 rows stand · keys: P, moved once per
 link 1 to 4, each paid proof the lander's (a bound ends a loop only where the host's decoder enforces the schema) ·
 files: `potter/dispatch/`, `potter/l1.py`, `potter/validators.py`, `assets/optimizers/potter/pipeline.yaml`,
-`bench/cycle.py`. The heading stands while [`roadmap.md`](roadmap.md) cites it.
+`bench/cycle.py`. The heading stands while [`roadmap.md`](roadmap.md) cites it. The root holds what the critique and L1 are
+shown too: the round as measured, whole enough to act on, one name for each arm (cv1, 12-23), the solver's reply form and
+each failing row as the solver met it (cv2, 12-24).
 
 - **A fork is not a whole reply on L2's wire.** `dispatch/schemas.py::_controls` sends an offered `fork_proposal` ahead of
   four required steer keys; on Together the model closes the fork and the strict decoder pads whitespace to `max_tokens`
@@ -493,6 +495,11 @@ files: `potter/dispatch/`, `potter/l1.py`, `potter/validators.py`, `assets/optim
   of `priority_fix`. Root: the critique files its axis as a field (`dispatch/schemas.py::L1CritiqueOutput`), once cv1's
   edit of that schema has landed. Keys: P. **Re-test:** `git grep -n "priority_fix" -- promptpotter` shows no reader
   splitting on a colon.
+- **A repeat is refused by a word match nobody measured** (cv1, 12-23; the wrong-parent half closed by cv2, 12-24):
+  `domain/candidate_diff.py::IDEA_MATCH_REJECT` (0.70) refuses an arm on the words it adds to its parent, and the only
+  reading beside it is of another text, `changes_description`, at chance. Root: a refusal states its error rate. Keys: P.
+  **Re-test:** a count of true and false refusals over banked proposals stands beside the constant, or the refusal is
+  gone.
 
 ## R28 · A matcher declares its contract and refuses a gold outside it
 
@@ -572,7 +579,7 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizer
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
 Lane D, first (every other chain pays its price per link) · **PARTLY** (`32ca7e080`, `16fc042db`, `b3dc65bf3`,
-r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) · next: r29c · probe: none yet; 4 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
+r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) · next: r29c · probe: none yet; 6 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
 `scripts/offline_world.py`, `offline_run.py`, `tests/world.py`, `tests/edges/`. Its readings:
 [`gate-readings.md`](../operations/gate-readings.md).
 
@@ -624,6 +631,14 @@ r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) �
   (`optimizers/capo/members.py::cross_shots`'s `rng`) is seeded through the treatment digest, so a T move of an unread
   knob moves the leg's decisions. Root: a draw is seeded by what it decides over. **Re-test:** a knob the crossed leg
   never reads, moved, leaves its decisions UNMOVED under `--against`.
+- **No leg holds an L2 fork that drops a round** (cv2, 12-24): `potter/rebased/` forks at its line's tip, so
+  `optimizer_contract.py::Dropped` is empty there and only `controlled-bare`'s operator rewind fills it. Root: the
+  scripted L2 never meets a line whose best node lies behind it. Keys: B. **Re-test:** an `L1GenerateOutput` request of
+  `potter/rebased/` holds "(off the line)".
+- **No offline leg shows a solver without a trace** (cv1, 12-23): the world always files the solver's reasoning apart,
+  so the reply shown as the transcript (`dispatch/injections/panels.py::_run_said`, `MODEL REPLY`) stands on no gate.
+  Root: the world's solver declares whether it keeps its reasoning apart, and one leg keeps none. Keys: B, and P if the
+  leg joins potter's straight draws. **Re-test:** a potter leg's critique request holds `MODEL REPLY`.
 
 ## R30 · The gate and the suite cost only what they guard: a check keys on the blobs it reads, and a test exists only where the charter admits one
 
@@ -640,7 +655,7 @@ captured `ByCallIdentity` row, each `run_one` knob lays itself, by r30j links 1-
 12-17; equals-main reads every campaign a root holds, a derived hash is named by its record, a replay's verdicts, a
 manual launch's bench and a live set-aside are rules, by r30k, 12-17; a served stamp ranks by its root, by r29c2,
 12-18) · next: r29c carries its clamped-cap row ·
-probe: `complexity_ledger.py` rows `test_lines` and `test_facts`; 4 rows stand · keys: none ·
+probe: `complexity_ledger.py` rows `test_lines` and `test_facts`; 5 rows stand · keys: none ·
 files: `tests/`,
 `webapp/**/__tests__/`, `scripts/gatehouse/`, `complexity_ledger.py`. Its readings (pytest's wall, the children's
 cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operations/gate-readings.md).
@@ -669,6 +684,15 @@ cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operati
   fact that asks, so once evj's legs grew the logs, one fixture ran past pytest's 5-minute timeout on two loaded desk
   gates (green alone, 282 s and 361 s for the whole check). Root: a leg's files are parsed once per check and every
   fact reads the parse. **Re-test:** the check's wall on the desk falls, and no fixture parses a file twice.
+- **`offline-run` says `ok` for entries it did not build** (ln14, 12-24; reproduced by ln15): asked by name beside
+  `served-values`, or pulled in under `--changed`, it builds the nested entry alone, prints `ok` with 8 of the default
+  plan's 9 entries unbuilt and `behaviour_keys.json` stale, and only the gate's last line names them; asked alone on the
+  same tree it built all nine and went red. Root: a check's verdict covers every product it owns, or names what it left
+  and is not `ok`. Three defs move together: `scripts/gatehouse/graph.py::schedule` narrows a builder to what its
+  siblings read even where it was asked by name, `scripts/gatehouse/graph.py::_said` knows two words, and
+  `scripts/gate.py::main` counts the check among the green. **Re-test:** with a stale fingerprint,
+  `python scripts/gate.py --only offline-run,served-values` is red at `offline-run`, and under `--changed` its line names
+  the entries it left and does not read `ok`.
 
 ## R20 · The environment, the home and the install's public host are read once, at the edge
 
