@@ -48,7 +48,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 4 | R33 | an outer run varies declared levers | PARTLY (lv1, lv1c, lv2, 12-23) | `outer_levers` 0 · 6 rows | L (moved), T, P, B (moved) | next w97c |
 | C 4 | R35 | a root is a tree; a campaign is the roots filed under one name | PARTLY (cmp2a2, cmp2b, cmp2c, 12-23) | `git grep -lw campaign_id -- "promptpotter/*.py"` 72 files · 4 rows | L (moved) | next the `campaign_id` rename |
 | C 4 | R36 | an outer cell's transcript is its optimizer's run | DONE (op1, 12-23) | `CLAIM_CAP`, `_steer` 0 · 0 rows | none | — |
-| C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY (overlap top-up, 12-17) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 1 row | L (moved once) | decided 12-11: the defaults stand |
+| C 5 | R22 | a bench read is one type; the panel is a monitor | DONE (bn1, 12-24) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 0 rows | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | OPEN | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 1 row | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
 | C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, lb1, 12-23) | P-scorer 0 · P-grade 38 (`two_valued`) · P-kinds 3 · P-readers 17 · 16 rows | L, T, P, B | next C1 and C2 |
@@ -484,17 +484,10 @@ write; this says what the outer reads of the run they made.
 
 ## R22 · A bench read is one type; the origin panel is a monitor that prices and keys nothing
 
-Lane C, after R19 · **PARTLY** (a row by the overlap top-up, 12-17) · probe: `git grep -cE "session\.bound_resolution, launch=|COLUMN_GRADE" -- promptpotter` is 0;
-1 row stands · keys: L (`bench_scored`), moved once; the standing holds the pick's ladder level (`RunStanding.lift`)
+Lane C, after R19 · **DONE** (bn1, 12-24: the origin's round files the panel) · probe: `git grep -cE "session\.bound_resolution, launch=|COLUMN_GRADE" -- promptpotter` is 0;
+no row stands · keys: L (`bench_scored`), moved once; the standing holds the pick's ladder level (`RunStanding.lift`)
 and serves the origin panel's pair as a monitor that prices nothing. Operator, 12-17: every best-line member is
 bought the panel cells it lacks, billed to the run, so winners read 1-to-1 (`runner/measure.py::measure_overlap`).
-
-- **The origin panel is recomputed after C0** (overlap top-up, 12-17): `runner/measure.py::round_origin_panel` says
-  it is fixed before the election, but `measure_overlap` calls it after, and `domain/origin_panel.py::origin_panel`
-  adds line cells for each benchmark C0's round did not sit, so on a multi-benchmark set the panel grows and a member
-  topped up once falls short of it. Root: the panel is a fact filed once, at the origin's round, and every later
-  read reads it. **Re-test:** a multi-benchmark run's served panel positions are the same in every round.
-
 
 ## R27 · Potter's wire is declared: every list bounded, every dataset- or reply-derived string fenced, one vocabulary in code and prompt
 

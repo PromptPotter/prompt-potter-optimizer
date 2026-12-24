@@ -23,6 +23,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **The origin panel is set once, by the original's own round**, and every later round reads the same examples. Before, a run over several benchmarks could add examples to it after a winner was picked, so an earlier winner's reading fell short of it. A benchmark the original was not scored on in that round is on no panel.
 - **An arm you submit that cannot run is refused on the spot**, at every door: the answer names the arm, what broke, what is allowed there and, where a setting sat one level too deep, how to write it. None of that submission is taken, the round keeps holding, and you correct the arm and send again, in a host's form too. Before, it was accepted and the arm was never measured.
 - **A candidate that cannot run is named as its round is proposed**, with what broke and what is allowed there, instead of when its turn comes; the round's MEASURE line counts only those it will run.
 - **A self-optimization candidate whose prompt edit its inner runs would refuse is refused as it is proposed**, an unknown slot or a reply layout out of order among them, and sent back to its author. Before, it cost a cell on every seat.
