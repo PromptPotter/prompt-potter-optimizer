@@ -234,26 +234,18 @@ class GuardMember(FrozenModel):
     # The root's `ArmActRecord` acts, on any line: one with any is read as a human's.
     left_comparison: tuple[ArmAct, ...]
     # The campaign its last membership line joined.
-    campaign: str | None = None
+    campaign: str | None
     # What its cells were graded under beside their bench set, as its mint drew them.
-    cell_identity: CellIdentity = Field(default_factory=dict)
-    treatment_digest: str = ""
+    cell_identity: CellIdentity
     # As declared, `None` where no layer named one; with `draw`, which measurement of its origin and treatment it is.
-    run_seed: int | None = None
-    draw: int | None = None
-    bench_trigger: BenchTrigger = "manual"
-    halt_at_fitness: float | None = None
-    # The origin and treatment it reads as, its own or the root's it reads in place of, whose seed and draw it holds.
-    place: tuple[str, str] | None = None
-    seen: tuple[SeenRows, ...] = ()
-
-    @property
-    def side(self) -> tuple[str | None, str]:
-        """The two factors a comparison varies: its origin, and the treatment it ran, or its source's in whose place
-        it reads."""
-        if self.place is not None:
-            return self.place
-        return None if self.bench_set is None else self.bench_set.origin, self.treatment_digest
+    run_seed: int | None
+    draw: int | None
+    bench_trigger: BenchTrigger
+    halt_at_fitness: float | None
+    # The two factors a comparison varies: the origin and treatment it reads as, its own or the root's it reads in
+    # place of, whose seed and draw it holds.
+    side: tuple[str, str]
+    seen: tuple[SeenRows, ...]
 
 
 class ReadCampaign(NamedTuple):
@@ -280,7 +272,7 @@ def _searched_apart(members: Sequence[GuardMember], record: ReadCampaign | None)
         budgets.append(record.declared.whole_budget)
         defaults.append(record.declared.bench_defaults)
     # A draw run twice is one measurement (`_measured`), so a side's draws are a set.
-    draws: dict[tuple[str | None, str], set[tuple[int | None, int | None]]] = {}
+    draws: dict[tuple[str, str], set[tuple[int | None, int | None]]] = {}
     for m in members:
         draws.setdefault(m.side, set()).add((m.run_seed, m.draw))
     apart = {
@@ -727,12 +719,11 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
         left_comparison=tuple(left),
         campaign=None if joined is None else joined.campaign,
         cell_identity=drawn.cell_identity,
-        treatment_digest=campaign.treatment.digest,
         run_seed=place.declaration.spec.run_seed,
         draw=place.draw,
         bench_trigger=config.bench_trigger,
         halt_at_fitness=config.optimization.halt_at_fitness,
-        place=(place.root_content_hash, place.treatment.digest),
+        side=(place.root_content_hash, place.treatment.digest),
         seen=tuple(seen for source in sources if (seen := _seen(stores, drawn, source)) is not None),
     )
     return _Entry(
@@ -746,7 +737,7 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
             purpose=member.purpose,
             bench_set=member.bench_set,
             guard=pair_guard([member], record, origins=None),
-            treatment_digest=member.treatment_digest,
+            treatment_digest=campaign.treatment.digest,
             spend_metered=None
             if cost is None
             else MeteredSpend.of(cost.spend, ceiling_meter(campaign.declaration.purpose)),
@@ -777,7 +768,7 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
 def _contrasts(
     graded: list[_Entry], record: ReadCampaign | None, evaluator: Evaluator, origins: _Origins
 ) -> list[ArmContrast]:
-    arms: dict[tuple[str | None, str], list[_Entry]] = {}
+    arms: dict[tuple[str, str], list[_Entry]] = {}
     for g in graded:
         if g.selected is not None:
             arms.setdefault(g.member.side, []).append(g)
@@ -798,12 +789,11 @@ def _contrasts(
 
 def _contrast(a: list[_Entry], b: list[_Entry], headline: Measurand, guard: PairGuard) -> ArmContrast:
     def arm(group: list[_Entry]) -> ContrastArm:
-        bench = group[0].row.bench_set
-        assert bench is not None, "a graded campaign drew the rows its bench is read on"
+        origin, treatment = group[0].member.side
         return ContrastArm(
             optimizer=group[0].row.optimizer,
-            treatment_digest=group[0].member.side[1],
-            origin=group[0].member.side[0] or bench.origin,
+            treatment_digest=treatment,
+            origin=origin,
             replicates=[g.row.campaign_id for g in group],
         )
 

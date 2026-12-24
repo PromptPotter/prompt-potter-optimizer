@@ -380,8 +380,7 @@ def test_an_individuals_cells_are_one_set_its_later_reading_standing() -> None:
         assert got == want, why
 
 
-def _guarded(**moved: Any) -> GuardMember:
-    """One campaign's guard member, its standing defaults, *moved* laid over them."""
+def test_a_pair_differs_on_exactly_what_its_members_ran_apart_on() -> None:
     bench = BenchSet(
         instrument_id="i",
         dataset_hash="d",
@@ -391,7 +390,7 @@ def _guarded(**moved: Any) -> GuardMember:
         models={},
         origin="o",
     )
-    member = GuardMember(
+    base = GuardMember(
         purpose=Optimize(),
         bench_set=bench,
         budget=defaults_config(fact_root()).optimization.budget,
@@ -401,32 +400,29 @@ def _guarded(**moved: Any) -> GuardMember:
         optimizer_models=("m",),
         human_intervened=False,
         left_comparison=(),
+        campaign=None,
+        cell_identity={},
+        run_seed=None,
+        draw=None,
+        bench_trigger="manual",
+        halt_at_fitness=None,
+        side=("o", ""),
+        seen=(),
     )
-    return member.model_copy(update=moved)
-
-
-def test_a_pair_differs_on_exactly_what_its_members_ran_apart_on() -> None:
     other_rows = CellSet.of(CellSetName.BENCH_SPLIT, CellSetBasis.DECLARED, ["k0", "k2"], dataset_hash="d")
-    base = _guarded()
-    assert base.bench_set is not None
     alike, unread = OriginsRead.ALIKE, OriginsRead.UNREAD
     for moved, origins, differs_on, uncontrolled_on in (
         ({}, alike, [], []),
         # No line filed the pair's origins: unread is served as itself, and differs on nothing read.
         ({}, unread, [], []),
-        (
-            {"bench_set": base.bench_set.model_copy(update={"bench_rows": other_rows})},
-            None,
-            [GuardDifference.BENCH_ROWS],
-            [],
-        ),
+        ({"bench_set": bench.model_copy(update={"bench_rows": other_rows})}, None, [GuardDifference.BENCH_ROWS], []),
         ({"budget": Budget(usd=1.0)}, alike, [], [GuardDifference.BUDGET]),
         ({"bench_defaults": {"run_seed": 1}}, alike, [], [GuardDifference.DEFAULTS]),
         ({"optimizer_models": ("other/model",)}, alike, [], [GuardDifference.OPTIMIZER_MODELS]),
         ({"human_intervened": True}, alike, [], [GuardDifference.HUMAN_INTERVENED]),
         ({}, OriginsRead.APART, [GuardDifference.ORIGIN_READING], []),
     ):
-        guard = pair_guard([base, _guarded(**moved)], None, origins=origins)
+        guard = pair_guard([base, base.model_copy(update=moved)], None, origins=origins)
         assert (guard.differs_on, guard.uncontrolled_on, guard.origins) == (differs_on, uncontrolled_on, origins), moved
         assert guard.state is (GuardState.DIFFERS if differs_on else GuardState.UNCONTROLLED)
 

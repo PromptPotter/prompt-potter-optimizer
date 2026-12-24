@@ -46,7 +46,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 3 | R10 | an optimizer is a manifest of library members | DONE (r10f, 12-17) | `Proposer` subclasses 7/4 · 0 rows (1 nit: `is NodeKind.LLM` 3 → 1) | L, T, P, B | — |
 | C 4 | R19 | an identity names what was measured | DONE (r19d, l4w1b, r19f, 12-23; wd1, 12-24) | shuffle, mtime, module digest 0 · 0 rows | T (moved by r19, r19b, r19c), L (r19c, r19e, l4w1b), P and B (every built-in re-keyed once by r19d, once by r19f, once by wd1) | — |
 | C 4 | R33 | an outer run varies declared levers | PARTLY (lv1, lv1c, lv2, 12-23) | `outer_levers` 0 · 6 rows | L (moved), T, P, B (moved) | next w97c |
-| C 4 | R35 | a root is a tree; a campaign is the roots filed under one name | PARTLY (cmp2a2, cmp2b, cmp2c, 12-23) | `git grep -lw campaign_id -- "promptpotter/*.py"` 72 files · 4 rows | L (moved) | next the `campaign_id` rename |
+| C 4 | R35 | a root is a tree; a campaign is the roots filed under one name | PARTLY (cmp2a2, cmp2b, cmp2c, 12-23) | `git grep -lw campaign_id -- "promptpotter/*.py"` 72 files · 3 rows | L (moved) | next the `campaign_id` rename |
 | C 4 | R36 | an outer cell's transcript is its optimizer's run | DONE (op1, 12-23) | `CLAIM_CAP`, `_steer` 0 · 0 rows | none | — |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | DONE (bn1, 12-24) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 0 rows | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE (pw1, ln17, 12-24) | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
@@ -449,9 +449,6 @@ keys: L. Roots never share a directory, so joining, leaving and copying move no 
 - **`campaign_id` names a root's tree, and "campaign" names the set of roots** (cmp2a2, 12-23). Root: one rename over
   `campaign_id`, `CampaignStore`, the `campaigns/` directory and `head_to_head.py`. **Re-test:** the probe prints
   only what names a set of roots.
-- **`GuardMember` holds nine defaulted fields** (cmp2a2, 12-23): `evidence/head_to_head.py::GuardMember`, so a caller
-  that leaves one out compares on a default. Root: each caller states them, its rules builder first (a holdout edit).
-  **Re-test:** the class has no defaulted field.
 - **A larger bench turns a source's demo rows into held-out ones** (cmp2b, 12-23): `domain/bench.py::partition_bank`
   ranks bench rows before demo rows, so an elected candidate quoting them cannot be regraded on the larger split.
   Root: demo ranks ahead of bench, which moves every bank's rows (T). **Re-test:** on a bank with demo rows, bench
