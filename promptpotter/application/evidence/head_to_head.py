@@ -427,7 +427,6 @@ class HeadToHead(StrictModel):
     rows: list[HeadToHeadRow]
     guard: PairGuard
     headline: BenchColumn
-    verdict: bool | None = Field(description="Null where it gives none: `verdict_line` says why.")
     refused_roots: list[RefusedRoot] = Field(
         description="Roots asked and never minted, by label, each with the refusal its job ended on."
     )
@@ -562,7 +561,6 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead |
         ],
         guard=guard,
         headline=BENCH_HEADLINE,
-        verdict=verdict,
         refused_roots=refused,
         contrasts=contrasts,
         # An unknown verdict warns like a refused one.

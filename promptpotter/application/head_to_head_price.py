@@ -6,7 +6,7 @@ import math
 from collections.abc import Iterable, Sequence
 from contextlib import aclosing
 from statistics import fmean
-from typing import Literal, NamedTuple
+from typing import NamedTuple
 
 from pydantic import Field, computed_field
 
@@ -50,7 +50,6 @@ class RootPrice(StrictModel):
     treatment: str = Field(description="Its selection's `Treatment.digest`, as its mint hashes it.")
     cell: CellPrice = Field(description="A cell of this bank on the models it runs, as the archive billed it.")
     rounds: int | None = Field(description="Rounds closed after the origin; null where `usd` binds an unmeasured root.")
-    rounds_basis: Literal["measured", "unmeasured"] = Field(description="`unmeasured`: no round of it closed here.")
     search_cells: int | None = Field(
         description="Cells the budget buys this root's search, the origin's in; null where unmeasured."
     )
@@ -63,7 +62,6 @@ class RootPrice(StrictModel):
     wall_clock_s: float | None = Field(
         description="At `cells_in_flight`; null where unmeasured or no priced cell carried a timing."
     )
-    serial_s: float | None = Field(description="One cell at a time; null as `wall_clock_s` is.")
     ended_refused: RefusedRoot | None = Field(
         description="Asked before under this label and minted nothing: the refusal its job ended on."
     )
@@ -80,7 +78,6 @@ class RootsPrice(StrictModel):
     roots: list[RootPrice]
     usd: float | None = Field(description="Null where any root's is.")
     wall_clock_s: float | None = Field(description="Every root run after the last, in turn.")
-    serial_s: float | None
 
     @computed_field(description="SERVED: `usd` in dollars, `≥` and what it leaves out; null beside it.")  # type: ignore[prop-decorator]
     @property
@@ -378,7 +375,7 @@ def price_roots(plans: Sequence[CyclePlan], requested: Budget, *, on: str | None
         )
         # Unmeasured: the rounds a dollar cap closes hang on the cells a round buys, which nothing measured.
         rounds, search_cells = (budget.rounds if budget.usd is None else None), None
-        usd = wall_clock_s = serial_s = None
+        usd = wall_clock_s = None
         if bought is not None:
             rounds, opened, search_cells = bought
             cells = search_cells + pass_cells
@@ -386,7 +383,6 @@ def price_roots(plans: Sequence[CyclePlan], requested: Budget, *, on: str | None
             usd = cells * cell.usd + calls_usd
             if cell.seconds is not None:
                 wall_clock_s = cells * cell.seconds / in_flight + calls_s
-                serial_s = cells * cell.seconds + calls_s
         roots.append(
             RootPrice(
                 label=plan.label,
@@ -394,13 +390,11 @@ def price_roots(plans: Sequence[CyclePlan], requested: Budget, *, on: str | None
                 treatment=plan.treatment.digest,
                 cell=cell,
                 rounds=rounds,
-                rounds_basis="unmeasured" if usd is None else "measured",
                 search_cells=search_cells,
                 pass_cells=pass_cells,
                 usd=usd,
                 left_out=_left_out(plan, sent, held),
                 wall_clock_s=wall_clock_s,
-                serial_s=serial_s,
                 ended_refused=ended.get(plan.label),
             )
         )
@@ -413,7 +407,6 @@ def price_roots(plans: Sequence[CyclePlan], requested: Budget, *, on: str | None
         roots=roots,
         usd=_in_turn(root.usd for root in roots),
         wall_clock_s=_in_turn(root.wall_clock_s for root in roots),
-        serial_s=_in_turn(root.serial_s for root in roots),
     )
 
 

@@ -424,10 +424,9 @@ keys: L. Roots never share a directory, so joining, leaving and copying move no 
 - **`campaign_id` names a root's tree, and "campaign" names the set of roots** (cmp2a2, 12-23). Root: one rename over
   `campaign_id`, `CampaignStore`, the `campaigns/` directory and `head_to_head.py`. **Re-test:** the probe prints
   only what names a set of roots.
-- **A comparison serves four fields no screen reads** (hp1, 12-24): `HeadToHead.verdict` (an invariant of
-  `served_leg.py` alone reads it), `RootPrice.rounds_basis` and `serial_s` (the terminal alone), and
-  `HeadToHeadRow.purpose`. Root: a served fact has the reader who acts on it. **Re-test:** each is read under `webapp/`,
-  or is gone.
+- **A comparison serves a field no screen reads** (hp1, 12-24): `HeadToHeadRow.purpose`, which `decisions.md` § 0009
+  asks of every reading. Root: a served fact has the reader who acts on it. **Re-test:** it is read under `webapp/`, or
+  is gone.
 - **A draft's Start into a campaign that names no root files no label** (jh1, 12-24), so the campaign's answer names it
   neither while it waits nor once refused. Root: a start files the label its root will stand under. **Re-test:** such a
   Start, refused, is named by `evidence` on that campaign.

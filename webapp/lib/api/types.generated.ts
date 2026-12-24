@@ -3031,8 +3031,6 @@ export interface HeadToHead {
   rows: HeadToHeadRow[];
   guard: PairGuard;
   headline: 'fitness' | 'composite';
-  /** Null where it gives none: `verdict_line` says why. */
-  verdict: boolean | null;
   /** Roots asked and never minted, by label, each with the refusal its job ended
    * on. */
   refused_roots: RefusedRoot[];
@@ -4643,7 +4641,6 @@ export interface RootsPrice {
   usd: number | null;
   /** Every root run after the last, in turn. */
   wall_clock_s: number | null;
-  serial_s: number | null;
   /** SERVED: `usd` in dollars, `≥` and what it leaves out; null beside it. */
   usd_text: string | null;
 }
@@ -4675,8 +4672,6 @@ export interface RootPrice {
   cell: CellPrice;
   /** Rounds closed after the origin; null where `usd` binds an unmeasured root. */
   rounds: number | null;
-  /** `unmeasured`: no round of it closed here. */
-  rounds_basis: 'measured' | 'unmeasured';
   /** Cells the budget buys this root's search, the origin's in; null where
    * unmeasured. */
   search_cells: number | null;
@@ -4690,8 +4685,6 @@ export interface RootPrice {
   /** At `cells_in_flight`; null where unmeasured or no priced cell carried a
    * timing. */
   wall_clock_s: number | null;
-  /** One cell at a time; null as `wall_clock_s` is. */
-  serial_s: number | null;
   /** Asked before under this label and minted nothing: the refusal its job ended
    * on. */
   ended_refused: RefusedRoot | null;
@@ -5825,7 +5818,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "2bd615dbde87cd56";
+export const SERVED_CONTRACT = "b5d81322040ed0a1";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
