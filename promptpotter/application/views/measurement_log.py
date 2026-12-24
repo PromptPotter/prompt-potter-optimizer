@@ -387,6 +387,8 @@ class _LeaderboardPage:
     candidates: list[CellCandidate]
     cells: list[ScopeCell]
     headline: str | None
+    # The ``(column, sample key)`` each round walked: a column's arm walks in every round that carries it.
+    walked: Mapping[int, set[tuple[str, str]]]
     order: HardSampleOrder
     ranked: list[int]
     """Page positions in served order; index + 1 IS each row's ``hard_sample_rank``."""
@@ -409,6 +411,7 @@ def _leaderboard_page(
     records, graded as its root is; a dataset, which no campaign scopes, under its measurements' makers."""
     art_store, hop = cells.art_store, cells.hop
     evaluator: Evaluator | None
+    walked: dict[int, set[tuple[str, str]]] = {}
     if hop is None:
         bank = _dataset_bank(cells.stores, runnable_definition(resolve_dataset(cells.stores.dataset_roots, cells.name)))
         with scoped(memory=OpenAt()):
@@ -435,7 +438,7 @@ def _leaderboard_page(
         selected = _selected(view, drawn.bank_ids, max_unmeasured, limit)
         shown = _drawn_rows(cells, drawn, selected)
         wanted = {shown[sid].key: sid for sid in selected}
-        candidates, rows, headline = _cycle_cells(art_store, hop, evaluator, wanted, cells.at)
+        candidates, rows, headline, walked = _cycle_cells(art_store, hop, evaluator, wanted, cells.at)
         ungraded, thresholds, unreadable = 0, (config.optimization.elimination_n_min,), {}
         order = order or config.hard_sample_order
 
@@ -448,6 +451,7 @@ def _leaderboard_page(
         candidates=candidates,
         cells=rows,
         headline=headline,
+        walked=walked,
         order=sorted_by,
         ranked=[wanted[key] for key in ranked],
         evaluator=evaluator,
@@ -459,9 +463,10 @@ def _leaderboard_page(
 
 def _cycle_cells(
     stores: Stores, hop: CycleHop, evaluator: Evaluator, wanted: Mapping[str, int], at: int | None
-) -> tuple[list[CellCandidate], list[ScopeCell], str | None]:
+) -> tuple[list[CellCandidate], list[ScopeCell], str | None, dict[int, set[tuple[str, str]]]]:
     """A column is an INDIVIDUAL, named by the arm it first was, so one a later round carried is
-    served once. The headline is the latest election's `ended_on`, a dataset scope's every column."""
+    served once. The headline is the latest election's `ended_on`, a dataset scope's every column; beside it,
+    what each round walked (`_LeaderboardPage.walked`)."""
     cycle_dir = cycle_dir_for(stores.base_dir, hop)
     moment = None if at is None else Moment(CycleLayout(cycle_dir).ledger, at)
     line = LineCells(stores, line_walks(cycle_dir, moment=moment), evaluator)
@@ -470,6 +475,7 @@ def _cycle_cells(
     ended_on = None if elected is None else standing.elections[elected].ended_on
     candidates: dict[str, CellCandidate] = {}
     cells: list[ScopeCell] = []
+    walked: dict[int, set[tuple[str, str]]] = {}
     headline = None
     for (round_no, arm_key), arm in standing.arms.items():
         state = arm.state
@@ -479,6 +485,9 @@ def _cycle_cells(
         key = f"{hop.cycle_id}/{individual_id}"
         if arm_key == ended_on:
             headline = key
+        closed = standing.rounds.get(round_no)
+        rows = arm.rows.addresses() if closed is None else closed.cells.get(arm_key, [])
+        walked.setdefault(round_no, set()).update((key, sample_key) for sample_key, _, _ in rows)
         live = isinstance(state, Proposed | Measuring)
         if (column := candidates.get(individual_id)) is not None:
             candidates[individual_id] = column.model_copy(update={"live": column.live or live})
@@ -492,7 +501,7 @@ def _cycle_cells(
             for cell in sheet
             if cell.key in wanted
         )
-    return list(candidates.values()), cells, headline
+    return list(candidates.values()), cells, headline, walked
 
 
 def _dataset_cells(
@@ -561,13 +570,13 @@ def measurement_log(
     page = _leaderboard_page(cells, limit=limit, max_unmeasured=max_unmeasured, order=order)
     shown = page.shown
 
-    round_of = {c.key: c.round for c in page.candidates}
+    in_round = None if round is None else page.walked.get(round, set())
     individual_of = {c.key: c.candidate_id for c in page.candidates}
     kept = [
         (c, cell)
         for c, cell in page.cells
         if (candidate_id is None or individual_of.get(c.candidate) == candidate_id)
-        and (round is None or round_of.get(c.candidate) == round)
+        and (in_round is None or (c.candidate, cell.key) in in_round)
         and (status is None or c.status == status)
     ]
     rank_of = {sid: i for i, sid in enumerate(page.ranked)}
