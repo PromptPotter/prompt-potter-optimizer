@@ -152,6 +152,9 @@ _SEAT_DOES: Mapping[type[NodeMember], str] = {
 }
 
 
+_MEASUREMENT_DOES = "Asks each new version the chosen examples and marks every answer."
+
+
 def _does(member: NodeMember) -> str | None:
     return next((said for seat, said in _SEAT_DOES.items() if seat in type(member).__mro__), None)
 
@@ -164,7 +167,7 @@ class OptimizerSetup(PipelineGraph):
     model_capabilities: CapabilityMenu = Field(description="The locked models' rungs and prices")
     main: list[KnobAt] = Field(description="The knobs a setup surface leads with, in order")
     knobs: dict[str, list[str]] = Field(description="Each member taking a knob to its knobs' keys")
-    does: dict[str, str] = Field(description="By member, what its seat does in a round, in a reader's words")
+    does: dict[str, str] = Field(description="By node, what it does in a round, in a reader's words")
     prompts: dict[str, OptimizerNodePrompt] = Field(description="By node, each running a prompt")
     arms_per_round: int = Field(description="Arms each round tests")
     proposers: list[ProposerRow] = Field(description="The nodes making each round's arms, walk order")
@@ -363,7 +366,8 @@ def optimizer_setup(
             for node in selected.member_nodes
             if node not in initializers and (keys := list(selected.member(node).knobs.model_fields))
         },
-        does={node: said for node in selected.member_nodes if (said := _does(selected.member(node))) is not None},
+        does={selected.plan.measurement: _MEASUREMENT_DOES}
+        | {node: said for node in selected.member_nodes if (said := _does(selected.member(node))) is not None},
         prompts=_node_prompts(selected),
         arms_per_round=selected.arms_per_round,
         proposers=[ProposerRow(node=p.name, makes=selected.makes(p)) for p in selected.proposing],

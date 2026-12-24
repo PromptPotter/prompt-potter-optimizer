@@ -196,8 +196,18 @@ type TokenUsageKind = Literal["optimizer", "backend", "judge", "diagnostic", "be
 SPEND_KIND_LABELS: Worded[TokenUsageKind, str] = Worded(
     {"backend": "Connector", "optimizer": "Optimizer", "judge": "Judge", "diagnostic": "Diagnostic", "bench": "Bench"}
 )
-if set(SPEND_KIND_LABELS) != set(get_args(TokenUsageKind.__value__)):
-    raise RuntimeError("SPEND_KIND_LABELS is out of step with TokenUsageKind (domain/spend.py)")
+#: The same kinds by what the money bought, for a reader who knows no kind.
+SPEND_KIND_BOUGHT_WORDS: Worded[TokenUsageKind, str] = Worded(
+    {
+        "backend": "Answers from your prompt",
+        "optimizer": "Writing new versions",
+        "judge": "A model judging the answers",
+        "diagnostic": "Extra checks",
+        "bench": "The final check on unseen examples",
+    }
+)
+if not set(SPEND_KIND_LABELS) == set(SPEND_KIND_BOUGHT_WORDS) == set(get_args(TokenUsageKind.__value__)):
+    raise RuntimeError("SPEND_KIND_LABELS or SPEND_KIND_BOUGHT_WORDS is out of step with TokenUsageKind (domain/spend.py)")
 
 # Whose wallet a send drew: the box's key under the account's coupon, or the account's own key.
 KeySource = Literal["host", "user"]

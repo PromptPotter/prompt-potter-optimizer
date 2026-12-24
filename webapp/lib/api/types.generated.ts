@@ -2520,6 +2520,10 @@ export interface SpendByRound {
   rounds: number[];
   /** Every kind, in `SPEND_KIND_LABELS` order. */
   series: KindSeries[];
+  /** Each round's whole bill, as `rounds`. */
+  billed_usd: number[];
+  /** That bill as a reader is shown it. */
+  billed_text: string[];
   /** Each round's bill by kind in one line, as `rounds`. */
   readings: string[];
   /** Said in place of the series where no round billed anything; null otherwise. */
@@ -3807,7 +3811,7 @@ export interface OptimizerSetup {
   main: [string, string][];
   /** Each member taking a knob to its knobs' keys */
   knobs: Record<string, string[]>;
-  /** By member, what its seat does in a round, in a reader's words */
+  /** By node, what it does in a round, in a reader's words */
   does: Record<string, string>;
   /** By node, each running a prompt */
   prompts: Record<string, OptimizerNodePrompt>;
@@ -5827,7 +5831,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "601811641f6f6897";
+export const SERVED_CONTRACT = "8f3a6c845833a039";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -7121,6 +7125,15 @@ export const PREFIX_STATE_TITLES: Record<'discounted' | 'cold' | 'unreported' | 
   "replayed": "Replayed from our own archive — no provider was reached, so the cell cost nothing and there is no discount to report.",
 };
 
+// Mirror of domain/spend.py::SPEND_KIND_BOUGHT_WORDS, in display order.
+export const SPEND_KIND_BOUGHT_WORDS: Record<TokenUsageKind, string> = {
+  "backend": "Answers from your prompt",
+  "optimizer": "Writing new versions",
+  "judge": "A model judging the answers",
+  "diagnostic": "Extra checks",
+  "bench": "The final check on unseen examples",
+};
+
 // Mirror of domain/spend.py::SPEND_KIND_LABELS, in display order.
 export const SPEND_KIND_LABELS: Record<TokenUsageKind, string> = {
   "backend": "Connector",
@@ -7223,6 +7236,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [CAP_CLAMP_WORDS, ["allowance"]],
   [KEY_SOURCE_LABELS, ["host", "user"]],
   [PREFIX_STATE_TITLES, ["discounted", "cold", "unreported", "replayed"]],
+  [SPEND_KIND_BOUGHT_WORDS, ["backend", "optimizer", "judge", "diagnostic", "bench"]],
   [SPEND_KIND_LABELS, ["backend", "optimizer", "judge", "diagnostic", "bench"]],
   [VERIFY_STRATEGY_LABELS, ["random", "hard"]],
   [LEAF_INFO, ["connector", "state", "trace", "history", "reports", "unclassified"]],
