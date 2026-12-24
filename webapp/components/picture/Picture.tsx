@@ -58,7 +58,7 @@ const moved = (field: Field, own: ReadonlyMap<number, CellRow>, before: Readonly
   return d;
 };
 
-function Costs({ dash, layout, columns }: { dash: ServedDashboard; layout: Layout; columns: readonly Column[] }) {
+const Costs = memo(function Costs({ dash, layout, columns }: { dash: ServedDashboard; layout: Layout; columns: readonly Column[] }) {
   const { rounds, series } = dash.spend_by_round;
   // Stacked from the served amounts of one round; the tallest fills the band.
   const bars = useMemo(() => {
@@ -94,7 +94,7 @@ function Costs({ dash, layout, columns }: { dash: ServedDashboard; layout: Layou
       })}
     </>
   );
-}
+});
 
 const statusGlyph = { HIT: "✓", MISS: "✕", ERR: "!", UNSC: "?" } as const;
 
@@ -254,6 +254,28 @@ export function Picture({ scene, still = false }: { scene: Scene; still?: boolea
   const openRow = openAt === undefined ? undefined : field?.rowOf.get(openAt);
   const head = layout.slots[playhead];
   const thin = layout.slots.some((s) => s.w < 3);
+  // Held apart from the cursor: moving it over two hundred columns draws none of them again.
+  const options = useMemo(
+    () => columns.map((c) => <span key={c.address} id={`col-${c.address}`} role="option" className="sr-only" aria-selected={c === picked}>{c.label}, {c.level?.text ?? "no score yet"}</span>),
+    [columns, picked],
+  );
+  const drawn = useMemo(
+    () =>
+      field &&
+      columns.map((c, i) => {
+        const s = layout.slots[i]!;
+        const out = asking.get(c.arm);
+        return (
+          <g key={c.address} className={cx("col", c.reading.state === "cut" && "is-cut", reading && c === picked && "is-open")} style={{ transform: `translate(${s.x}px,0) scale(${s.w},${rowH})` }}>
+            <Cells ink={field.ink.get(c.arm) ?? EMPTY} live={c.live} />
+            {c === picked && diff?.gained && <path className="c-gained" d={diff.gained} />}
+            {c === picked && diff?.lost && <path className="c-lost" d={diff.lost} />}
+            {out && <path className="c-asking" d={out.map((p) => field.rowOf.get(p)).filter((r) => r !== undefined).map(cellPath).join("")} />}
+          </g>
+        );
+      }),
+    [field, columns, layout, asking, reading, picked, rowH, diff],
+  );
 
   return (
     <div className={cx("pic", still && "is-still", picked && "is-picked")}>
@@ -277,7 +299,7 @@ export function Picture({ scene, still = false }: { scene: Scene; still?: boolea
           aria-activedescendant={under ? `col-${under.address}` : undefined}
           onKeyDown={onKey}
         >
-          {columns.map((c) => <span key={c.address} id={`col-${c.address}`} role="option" className="sr-only" aria-selected={c === picked}>{c.label}, {c.level?.text ?? "no score yet"}</span>)}
+          {options}
         </div>
         {at_ && <div className="pic-under" style={place(at_.x, at_.w)} />}
         {shown && <div className="pic-chosen" style={place(shown.x, shown.w)} />}
@@ -310,30 +332,15 @@ export function Picture({ scene, still = false }: { scene: Scene; still?: boolea
         >
           {field && rows !== null && width > 0 && (
             <svg width={width} height={rows * rowH} aria-hidden="true" shapeRendering={thin || rowH < 3 ? "crispEdges" : undefined}>
-              {columns.map((c, i) => {
-                const s = layout.slots[i]!;
-                const out = asking.get(c.arm);
-                return (
-                  <g key={c.address} className={cx("col", c.reading.state === "cut" && "is-cut", reading && c === picked && "is-open")} style={{ transform: `translate(${s.x}px,0) scale(${s.w},${rowH})` }}>
-                    <Cells ink={field.ink.get(c.arm) ?? EMPTY} live={c.live} />
-                    {c === picked && diff?.gained && <path className="c-gained" d={diff.gained} />}
-                    {c === picked && diff?.lost && <path className="c-lost" d={diff.lost} />}
-                    {out && (
-                      <path
-                        className="c-asking"
-                        d={out.map((p) => field.rowOf.get(p)).filter((r) => r !== undefined).map(cellPath).join("")}
-                      />
-                    )}
-                  </g>
-                );
-              })}
+              {drawn}
               {field.breaks.map((b) => (
                 <line key={b.label} className="pic-break" x1={0} x2={width} y1={b.row * rowH} y2={b.row * rowH} />
               ))}
-              {openRow !== undefined && <rect className="pic-row is-open" x={1} width={width - 2} y={openRow * rowH - 1} height={Math.max(rowH + 2, 4)} />}
-              {cursor?.row != null && <rect className="pic-row" x={0} width={width} y={cursor.row * rowH} height={Math.max(rowH, 2)} />}
             </svg>
           )}
+          {/* Over the drawing, never in it: a line that moves must not repaint sixty thousand cells. */}
+          {openRow !== undefined && <i className="pic-row is-open" style={{ transform: `translateY(${openRow * rowH - 1}px)`, height: Math.max(rowH + 2, 4) }} />}
+          {cursor?.row != null && <i className="pic-row" style={{ transform: `translateY(${cursor.row * rowH}px)`, height: Math.max(rowH, 2) }} />}
           {field && !reading && field.breaks.map((b) => (
             <span key={b.label} className="pic-breakname" style={{ transform: `translateY(${b.row * rowH}px)` }}>{b.label}</span>
           ))}

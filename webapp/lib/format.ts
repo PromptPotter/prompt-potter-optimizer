@@ -1,16 +1,10 @@
 import {
   type Estimate,
-  type MeasuredLift,
   type MeasuredUnit,
-  LIFT_SIDE_INFO,
-  RECENT_STEP_S,
   SAMPLE_TAG_DIGITS,
   UNIT_FORMATS,
   type MeasurandUnit,
 } from "@/lib/api/types";
-import { cx } from "@/lib/cx";
-
-type LiftSide = MeasuredLift["side"];
 
 export const PLACEHOLDER = "—";
 
@@ -53,14 +47,6 @@ export function fmtDuration(sec: number | null): string {
   const h = Math.floor(m / 60);
   const rm = m % 60;
   return rm === 0 ? `${h}h` : `${h}h ${rm}m`;
-}
-
-// `RECENT_STEP_S` is counted in `llm_call_progress` heartbeats: the ray must carry them or every backend query shows a gap.
-export function fmtGap(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds < RECENT_STEP_S) return "";
-  if (seconds < 90 * 60) return `${Math.round(seconds / 60)}m`;
-  if (seconds < 36 * 3600) return `${Math.round(seconds / 3600)}h`;
-  return `${Math.round(seconds / 86_400)}d`;
 }
 
 export function fmtCompact(v: number): string {
@@ -116,29 +102,6 @@ export function fmtPlotted(unit: MeasurandUnit, v: number | null | undefined, fo
         : size.toFixed(2);
   const sign = scaled < 0 ? "-" : lift ? "+" : "";
   return lift ? `${sign}${text}${NBSP}${f.lift_word}` : `${f.prefix}${sign}${text}${f.suffix}`;
-}
-
-// The cells a pool read; `null` is unknown, never 0.
-export function fmtCells(n: number | null): string {
-  return `${n ?? "?"} cell${n === 1 ? "" : "s"}`;
-}
-
-export function fmtLogits(v: number): string {
-  return `${v.toFixed(2)} logits`;
-}
-
-// A side's served ink (`LIFT_SIDE_INFO`); no side reads as a band spanning zero.
-export function sideTone(side: LiftSide | null | undefined): string {
-  return cx("l4-eff", `tone-${LIFT_SIDE_INFO[side ?? "spans"].tone}`);
-}
-
-export function fmtClock(s: unknown): string {
-  if (!s) return PLACEHOLDER;
-  try {
-    return new Date(String(s)).toLocaleTimeString();
-  } catch {
-    return String(s);
-  }
 }
 
 export function fmtDateTime(s: unknown): string {

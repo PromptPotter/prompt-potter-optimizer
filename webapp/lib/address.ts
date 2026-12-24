@@ -1,7 +1,7 @@
 // The hash: the viewed subject's hierarchy address as served (`domain/cycle_paths.py::Subject.address`),
 // the open document, then the view keys as `;name=value`. The server validates an address, never this file.
 
-import { ID_COMPONENT_RE, type CycleHop } from "@/lib/api/types";
+import { ID_COMPONENT_RE } from "@/lib/api/types";
 
 // An id of the browser's own parts of the hash: a draft's, a document's key, an arm's.
 const validIdComponent = (s: string): boolean => ID_COMPONENT_RE.test(s);
@@ -9,11 +9,6 @@ const validIdComponent = (s: string): boolean => ID_COMPONENT_RE.test(s);
 // A cycle's address ends on `<campaign>::<cycle>`, a campaign's on its id: what a hash opens before any
 // read has served its entry.
 export const namesCycle = (address: string): boolean => /::[^~]*$/.test(address);
-
-// A cycle still served as a bare hop (a launch's, the open L4 cell's), as its address under *above*.
-export function hopAddress({ campaign_id, cycle_id }: Pick<CycleHop, "campaign_id" | "cycle_id">, above?: string): string {
-  return `${above === undefined ? "" : `${above}~`}${campaign_id}::${cycle_id}`;
-}
 
 // What the one document says beside the picture, where the address below it (round, candidate) does not already
 // name it. `all` is the farthest place: every run as a strip.
