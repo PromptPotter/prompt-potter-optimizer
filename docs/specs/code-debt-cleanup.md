@@ -146,14 +146,9 @@ nothing; 0 rows stand (hz2, 12-24: only an error its arm answers for breaks an a
 
 ## R15 · A stop is declared at one door and owns its cut
 
-Lane B, after R13 · **PARTLY** (r15a; bn1, lg1, 12-24) · probe: none yet; 1 row stands · keys: L; B unv. (a stop is a traced decision) ·
+Lane B, after R13 · **DONE** (r15a; bn1, lg1, pe1, 12-24) · probe: none yet; no row stands · keys: L; B unv. (a stop is a traced decision) ·
 files: `scoring/turns.py`, `run_stop.py`, `bench/held_out.py`, `phases.py` · decided 12-11: a budget raised
 mid-round binds at once, read live ([`roadmap.md`](roadmap.md) § Forks left to the operator).
-
-- **A Ctrl+C can be lost** (jd1, 12-24): `infrastructure/heartbeat.py::_ended` swallows a cancel aimed at its caller
-  beside the awaited task's own, so a stop landing in that instant is dropped. The same shape by reading, not reproduced:
-  `jobs/reaper.py`, `commands/dispatcher.py` (`filer_outlived`), `jobs/launcher/admission.py`. Root: one def ends an awaited
-  task and tells its cancel from the caller's. **Re-test:** a cancel sent as the beat ends is raised.
 
 ## R16 · One book; a hold is what the node's declared caps can spend; a door reads money once
 

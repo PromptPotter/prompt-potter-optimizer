@@ -40,6 +40,7 @@ from promptpotter.domain.command_payloads import (
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.strict_model import filed_dump
+from promptpotter.infrastructure.heartbeat import cancelled_out
 from promptpotter.infrastructure.producer_lock import minted_producer, producer_path, this_producer
 from promptpotter.infrastructure.store.command_log import FILER_DIED
 from promptpotter.infrastructure.store.draft_store import DraftClaim
@@ -318,9 +319,7 @@ async def filer_outlived(stores: Stores, command_id: str) -> AsyncIterator[None]
     try:
         yield
     finally:
-        outliving.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await outliving
+        await cancelled_out(outliving)
 
 
 class CommandDispatcher:
