@@ -158,9 +158,6 @@ Lane A, after R06 · **PARTLY** (consent is on `Log`, `c36aa08f1`) · probe:
   rewrites `user.json` beside `doc.py::Doc`, dumping `model_dump()` (not JSON mode). Root: it is a `Doc`, once its
   bytes are proven unmoved (SURVIVOR). **Re-test:** `git grep -cE "write_lock" --
   promptpotter/infrastructure/store/user_store.py` 2 → 0.
-- **A coupon's face is saved before its book line** (x26-money3, 12-04): `wallet_store.py::ChargeBook.grant` saves
-  `grant.json` before it files `Granted`, so a crash between the two leaves the book's face stale. Root: the book line first; `grant.json`
-  restates it. **Re-test:** a grant whose `grant.json` write fails still reads its new face off the book.
 - **An append into a deleted account re-makes its tree** (s2-notices, 11-28): `store/io.py::_created`
   makes missing parents up to a campaign, cycle or draft anchor, and an account workspace is no anchor,
   so a straggler write after `delete_account` re-opens a tree with no user in it. The self-delete's ack
