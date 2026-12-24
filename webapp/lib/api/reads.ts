@@ -1,7 +1,7 @@
 import { InvalidInputError, door, failureKind, failurePasses } from "./client";
 import { operatorMessage } from "./errors";
 import { reportIncident } from "../diagnostics";
-import { namesCycle, type Pin } from "../address";
+import { namesCycle, sampleSet, type Pin } from "../address";
 import {
   answerThrough,
   heldRead,
@@ -469,7 +469,7 @@ export function servedSubject(entry: HierarchyEntry | undefined): string | null 
 // A pin's evidence subject, byte-exact with the served `SubjectReading.key`: its address, then its mask,
 // `;lens=` before `;samples=`.
 export function pinSubject(subject: string, { lens, samples }: Pin): string {
-  const mask = [lens ? `${LENS}=${lens}` : "", samples?.length ? `samples=${[...samples].sort((a, b) => a - b).join(",")}` : ""];
+  const mask = [lens ? `${LENS}=${lens}` : "", samples?.length ? `samples=${sampleSet(samples).join(",")}` : ""];
   return [subject, ...mask.filter(Boolean)].join(";");
 }
 
