@@ -538,12 +538,7 @@ class TrailParams(
     relayed=True,
 ):
     def answer(self, caller: Caller) -> account.AccountTrail:
-        stores, email = caller.stores, self.email.strip()
-        if not email:
-            return account.tenant_trail(stores)
-        if not stores.identity.host:
-            raise OperatorInputError("Only whoever runs this box reads a trail by email.", code="administered_by_host")
-        return account.trail_by_email(stores.root, email)
+        return account.tenant_trail(caller.stores)
 
 
 class ActiveSessionParams(

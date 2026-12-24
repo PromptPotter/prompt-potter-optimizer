@@ -12,11 +12,13 @@ from pydantic import ConfigDict
 from pydantic_core import to_jsonable_python
 
 from promptpotter.application import health, notices
+from promptpotter.application.account import trail_by_email
 from promptpotter.application.caller import Caller
 from promptpotter.application.cycle_addressing import cycle_target
 from promptpotter.application.jobs.interlock import deploy_lock, stamp_deploy_hold
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.read_params import PARAMS_FOR_READ, ReadParams, read_at
+from promptpotter.application.read_params import PARAMS_FOR_READ, ReadParams, TrailParams, read_at
+from promptpotter.application.views.render import answers
 from promptpotter.config.logging import setup_logging
 from promptpotter.domain.command_payloads import CycleAddressed
 from promptpotter.domain.strict_model import FrozenModel
@@ -69,6 +71,14 @@ async def cmd_read(args: argparse.Namespace) -> CommandResult:
     if CycleAddressed in model.__mro__:
         fields["address"] = cycle_target(stores, args.campaign, args.cycle).address
     return await _said(OperatorInputError.validating(model, fields), args)
+
+
+async def cmd_trail(args: argparse.Namespace) -> CommandResult:
+    """The `trail` read, or with an email what it did across the box: the terminal's and its bot's own ask, on no wire."""
+    if not (email := args.email.strip()):
+        return await cmd_read(args)
+    read = await asyncio.to_thread(trail_by_email, args.stores.root, email)
+    return answers.trail(TrailParams(), read, Caller(args.stores), email=email)
 
 
 async def cmd_read_at(args: argparse.Namespace) -> CommandResult:

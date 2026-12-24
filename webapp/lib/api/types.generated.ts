@@ -6,7 +6,7 @@
  * `Refusal`, named by its log line. */
 export interface ErrorEnvelope {
   /** The code a client branches on: the refusal's kind. */
-  code: 'ambiguous_id' | 'bad_request' | 'command_door_refused' | 'command_id_invalid' | 'idempotency_key_missing' | 'idempotency_key_too_long' | 'account_gone' | 'credentials_doubled' | 'host_bearer_refused' | 'sign_in_required' | 'token_malformed' | 'token_revoked' | 'token_unknown' | 'unauthenticated' | 'accounts_full' | 'read_only' | 'api_key_not_held' | 'block_pack_not_found' | 'bulletin_unknown' | 'command_kind_unknown' | 'command_target_not_found' | 'draft_not_found' | 'not_found' | 'optimizer_unknown' | 'provider_not_configured' | 'provider_unknown' | 'snippet_not_found' | 'token_not_found' | 'method_not_allowed' | 'not_acceptable' | 'account_running' | 'archive_writers' | 'arm_halt_refused' | 'bank_unreadable' | 'banked_searchpoint_moved' | 'block_pack_collision' | 'block_pack_invalid' | 'block_pack_repeats' | 'block_snippet_held' | 'box_log_unreadable' | 'campaign_busy' | 'campaign_ceiling_held' | 'campaign_ceiling_unshared' | 'campaign_exists' | 'campaign_name_taken' | 'campaign_not_active' | 'campaign_roster_unreadable' | 'command_cancelled' | 'command_id_reused' | 'command_log_unreadable' | 'command_rejected' | 'command_voided' | 'config_drift' | 'connector_moved' | 'cycle_busy' | 'cycle_minted_otherwise' | 'definition_unread' | 'diagnostic_refused' | 'draft_held' | 'export_unreadable' | 'file_unreadable' | 'graded' | 'held_elsewhere' | 'host_undeletable' | 'idempotency_key_acting' | 'idempotency_key_reused' | 'in_flight' | 'inner' | 'ledger_unreadable' | 'log_criteria_differ' | 'machine_busy' | 'manifest_unreadable' | 'no_holdout' | 'no_manifest' | 'no_selection' | 'origin_unscored' | 'pass_stopped' | 'quota_exceeded' | 'resolver_not_owed' | 'resume_diverged' | 'root_label_taken' | 'root_off_bench_set' | 'roster_unpinned' | 'ruler_unreadable' | 'run_declined' | 'run_detached' | 'run_ending' | 'run_held' | 'run_queued' | 'run_starting' | 'run_stopping' | 'selecting' | 'slug_collision' | 'spawner_ended' | 'task_uncancellable' | 'terms_version_stale' | 'tokens_full' | 'version_conflict' | 'too_large' | 'unsupported_media_type' | 'administered_by_host' | 'api_key_malformed' | 'archive_home_owned_by_install' | 'budget_unbounded' | 'budget_unenforceable' | 'budget_unpriced' | 'bulletin_posted_by_host' | 'campaign_config_invalid' | 'cell_unpriced' | 'dataset_not_found' | 'dataset_panel_invalid' | 'dataset_unstartable' | 'extra_missing' | 'fold_unexpressible' | 'framing_over_budget' | 'gold_outside_contract' | 'host_allowance_exhausted' | 'host_unsigned' | 'ingest_failed' | 'inner_cycle_unaddressed' | 'model_below_reasoning_floor' | 'model_unlisted' | 'model_unpriced' | 'no_api_key' | 'not_on_free_tier' | 'optimizer_overlay' | 'optimizer_roster_open' | 'optimizer_unfit_pipeline' | 'origin_incomplete' | 'pass_too_large' | 'payload_invalid' | 'pipeline_config_invalid' | 'reasoning_effort_refused' | 'reclaim_names_no_dataset' | 'resume_declared' | 'root_unpriced' | 'roots_hold_out_none' | 'search_split_below_round' | 'snippet_unchanged' | 'source_incomplete' | 'spend_cap_below_round' | 'token_scope_unheld' | 'token_scope_unknown' | 'unknown_provider' | 'wire_key_unknown' | 'launch_contended' | 'rate_limited' | 'context_overflow' | 'data_root_exposed' | 'internal_error' | 'optimizer_prompt_invalid' | 'request_too_large' | 'sealed_keys_unopened' | 'stored_config_invalid' | 'admission_gate_stuck' | 'backend_unreachable' | 'data_root_unlanded' | 'identity_not_initialised' | 'landing' | 'resolver_failed' | 'send_refused' | 'service_unavailable' | 'job_unreadable' | 'producer_live' | 'queue_expired' | 'queue_withdrawn' | 'repair_refused' | 'arms_unbound' | 'concurrency_above_machine' | 'concurrency_set_by_host' | 'mint_undeclared' | 'search_split_holds_no_round';
+  code: 'ambiguous_id' | 'bad_request' | 'command_door_refused' | 'command_id_invalid' | 'idempotency_key_missing' | 'idempotency_key_too_long' | 'account_gone' | 'credentials_doubled' | 'host_bearer_refused' | 'sign_in_required' | 'token_malformed' | 'token_revoked' | 'token_unknown' | 'unauthenticated' | 'accounts_full' | 'read_only' | 'api_key_not_held' | 'block_pack_not_found' | 'bulletin_unknown' | 'command_kind_unknown' | 'command_target_not_found' | 'draft_not_found' | 'not_found' | 'optimizer_unknown' | 'provider_not_configured' | 'provider_unknown' | 'snippet_not_found' | 'token_not_found' | 'method_not_allowed' | 'not_acceptable' | 'account_running' | 'archive_writers' | 'arm_halt_refused' | 'bank_unreadable' | 'banked_searchpoint_moved' | 'block_pack_collision' | 'block_pack_invalid' | 'block_pack_repeats' | 'block_snippet_held' | 'box_log_unreadable' | 'campaign_busy' | 'campaign_ceiling_held' | 'campaign_ceiling_unshared' | 'campaign_exists' | 'campaign_name_taken' | 'campaign_not_active' | 'campaign_roster_unreadable' | 'command_cancelled' | 'command_id_reused' | 'command_log_unreadable' | 'command_rejected' | 'command_voided' | 'config_drift' | 'connector_moved' | 'cycle_busy' | 'cycle_minted_otherwise' | 'definition_unread' | 'diagnostic_refused' | 'draft_held' | 'export_unreadable' | 'file_unreadable' | 'graded' | 'held_elsewhere' | 'host_undeletable' | 'idempotency_key_acting' | 'idempotency_key_reused' | 'in_flight' | 'inner' | 'ledger_unreadable' | 'log_criteria_differ' | 'machine_busy' | 'manifest_unreadable' | 'no_holdout' | 'no_manifest' | 'no_selection' | 'origin_unscored' | 'pass_stopped' | 'quota_exceeded' | 'resolver_not_owed' | 'resume_diverged' | 'root_label_taken' | 'root_off_bench_set' | 'roster_unpinned' | 'ruler_unreadable' | 'run_declined' | 'run_detached' | 'run_ending' | 'run_held' | 'run_queued' | 'run_starting' | 'run_stopping' | 'selecting' | 'slug_collision' | 'spawner_ended' | 'task_uncancellable' | 'terms_version_stale' | 'tokens_full' | 'version_conflict' | 'too_large' | 'unsupported_media_type' | 'administered_by_host' | 'api_key_malformed' | 'archive_home_owned_by_install' | 'budget_unbounded' | 'budget_unenforceable' | 'budget_unpriced' | 'bulletin_posted_by_host' | 'campaign_config_invalid' | 'cell_unpriced' | 'dataset_not_found' | 'dataset_panel_invalid' | 'dataset_unstartable' | 'extra_missing' | 'fold_unexpressible' | 'framing_over_budget' | 'gold_outside_contract' | 'host_allowance_exhausted' | 'host_unlisted' | 'host_unsigned' | 'ingest_failed' | 'inner_cycle_unaddressed' | 'model_below_reasoning_floor' | 'model_unlisted' | 'model_unpriced' | 'no_api_key' | 'not_on_free_tier' | 'optimizer_overlay' | 'optimizer_roster_open' | 'optimizer_unfit_pipeline' | 'origin_incomplete' | 'pass_too_large' | 'payload_invalid' | 'pipeline_config_invalid' | 'reasoning_effort_refused' | 'reclaim_names_no_dataset' | 'resume_declared' | 'root_unpriced' | 'roots_hold_out_none' | 'search_split_below_round' | 'snippet_unchanged' | 'source_incomplete' | 'spend_cap_below_round' | 'token_scope_unheld' | 'token_scope_unknown' | 'unknown_provider' | 'wire_key_unknown' | 'launch_contended' | 'rate_limited' | 'context_overflow' | 'data_root_exposed' | 'internal_error' | 'optimizer_prompt_invalid' | 'request_too_large' | 'sealed_keys_unopened' | 'stored_config_invalid' | 'admission_gate_stuck' | 'backend_unreachable' | 'data_root_unlanded' | 'identity_not_initialised' | 'landing' | 'resolver_failed' | 'send_refused' | 'service_unavailable' | 'job_unreadable' | 'producer_live' | 'queue_expired' | 'queue_withdrawn' | 'repair_refused' | 'arms_unbound' | 'concurrency_above_machine' | 'concurrency_set_by_host' | 'mint_undeclared' | 'search_split_holds_no_round';
   /** The sentence an operator reads, naming its remedy; never a verb or flag. */
   message: string;
   /** The refusal's facts, by name. */
@@ -270,12 +270,11 @@ export interface MachineStatusResponse {
   /** Launches waiting, in drain order: the caller's; all to the host or scope
    * `all`. */
   queue: MachineQueueEntry[];
-  /** Caller's refusals today, newest first. */
-  refused: MachineRefusal[];
-  /** Each box log line no fold takes and why: an `occupied` slot while it lives. */
-  unloadable: string[];
-  /** Each periodic step whose last pass left a fault. */
-  unswept: string[];
+  /** Caller's refusals today, newest first: what, its job and why. */
+  refused: Said[];
+  /** Each periodic step whose last pass left a fault (`unswept`), then each box log
+   * line no fold takes (`unloadable`: an `occupied` slot while it lives). */
+  faults: Said[];
   /** The NEXT launch's fact: a landing, `busy` or the caller's queue place. */
   notice: Said | null;
 }
@@ -349,18 +348,6 @@ export interface MachineQueueEntry {
   position: number;
 }
 
-export interface MachineRefusal {
-  job_id: string;
-  /** The job in words (`Job.what`): a run's `campaign/cycle`, a mint's dataset, a
-   * fork's campaign, or a pass's verb and target. */
-  what: string;
-  /** When the launch was refused; null where no release was stamped */
-  released_at: string | null;
-  /** The refusal, in the words the launch's own error carried, then what its exit
-   * could not do */
-  reason: string;
-}
-
 /** A command read afresh off the account's log: where it stands, in the words of
  * its task status, at the address the dispatcher resolved and filed it on; a
  * launch's jobs, each at the cycle it holds now (``None`` for a command
@@ -410,7 +397,7 @@ export interface LaunchStanding {
 /** A refusal as served: the rest of the answer it rides in serves on beside it. */
 export interface Refusal {
   /** The code a client branches on: the refusal's kind. */
-  code: 'ambiguous_id' | 'bad_request' | 'command_door_refused' | 'command_id_invalid' | 'idempotency_key_missing' | 'idempotency_key_too_long' | 'account_gone' | 'credentials_doubled' | 'host_bearer_refused' | 'sign_in_required' | 'token_malformed' | 'token_revoked' | 'token_unknown' | 'unauthenticated' | 'accounts_full' | 'read_only' | 'api_key_not_held' | 'block_pack_not_found' | 'bulletin_unknown' | 'command_kind_unknown' | 'command_target_not_found' | 'draft_not_found' | 'not_found' | 'optimizer_unknown' | 'provider_not_configured' | 'provider_unknown' | 'snippet_not_found' | 'token_not_found' | 'method_not_allowed' | 'not_acceptable' | 'account_running' | 'archive_writers' | 'arm_halt_refused' | 'bank_unreadable' | 'banked_searchpoint_moved' | 'block_pack_collision' | 'block_pack_invalid' | 'block_pack_repeats' | 'block_snippet_held' | 'box_log_unreadable' | 'campaign_busy' | 'campaign_ceiling_held' | 'campaign_ceiling_unshared' | 'campaign_exists' | 'campaign_name_taken' | 'campaign_not_active' | 'campaign_roster_unreadable' | 'command_cancelled' | 'command_id_reused' | 'command_log_unreadable' | 'command_rejected' | 'command_voided' | 'config_drift' | 'connector_moved' | 'cycle_busy' | 'cycle_minted_otherwise' | 'definition_unread' | 'diagnostic_refused' | 'draft_held' | 'export_unreadable' | 'file_unreadable' | 'graded' | 'held_elsewhere' | 'host_undeletable' | 'idempotency_key_acting' | 'idempotency_key_reused' | 'in_flight' | 'inner' | 'ledger_unreadable' | 'log_criteria_differ' | 'machine_busy' | 'manifest_unreadable' | 'no_holdout' | 'no_manifest' | 'no_selection' | 'origin_unscored' | 'pass_stopped' | 'quota_exceeded' | 'resolver_not_owed' | 'resume_diverged' | 'root_label_taken' | 'root_off_bench_set' | 'roster_unpinned' | 'ruler_unreadable' | 'run_declined' | 'run_detached' | 'run_ending' | 'run_held' | 'run_queued' | 'run_starting' | 'run_stopping' | 'selecting' | 'slug_collision' | 'spawner_ended' | 'task_uncancellable' | 'terms_version_stale' | 'tokens_full' | 'version_conflict' | 'too_large' | 'unsupported_media_type' | 'administered_by_host' | 'api_key_malformed' | 'archive_home_owned_by_install' | 'budget_unbounded' | 'budget_unenforceable' | 'budget_unpriced' | 'bulletin_posted_by_host' | 'campaign_config_invalid' | 'cell_unpriced' | 'dataset_not_found' | 'dataset_panel_invalid' | 'dataset_unstartable' | 'extra_missing' | 'fold_unexpressible' | 'framing_over_budget' | 'gold_outside_contract' | 'host_allowance_exhausted' | 'host_unsigned' | 'ingest_failed' | 'inner_cycle_unaddressed' | 'model_below_reasoning_floor' | 'model_unlisted' | 'model_unpriced' | 'no_api_key' | 'not_on_free_tier' | 'optimizer_overlay' | 'optimizer_roster_open' | 'optimizer_unfit_pipeline' | 'origin_incomplete' | 'pass_too_large' | 'payload_invalid' | 'pipeline_config_invalid' | 'reasoning_effort_refused' | 'reclaim_names_no_dataset' | 'resume_declared' | 'root_unpriced' | 'roots_hold_out_none' | 'search_split_below_round' | 'snippet_unchanged' | 'source_incomplete' | 'spend_cap_below_round' | 'token_scope_unheld' | 'token_scope_unknown' | 'unknown_provider' | 'wire_key_unknown' | 'launch_contended' | 'rate_limited' | 'context_overflow' | 'data_root_exposed' | 'internal_error' | 'optimizer_prompt_invalid' | 'request_too_large' | 'sealed_keys_unopened' | 'stored_config_invalid' | 'admission_gate_stuck' | 'backend_unreachable' | 'data_root_unlanded' | 'identity_not_initialised' | 'landing' | 'resolver_failed' | 'send_refused' | 'service_unavailable' | 'job_unreadable' | 'producer_live' | 'queue_expired' | 'queue_withdrawn' | 'repair_refused' | 'arms_unbound' | 'concurrency_above_machine' | 'concurrency_set_by_host' | 'mint_undeclared' | 'search_split_holds_no_round';
+  code: 'ambiguous_id' | 'bad_request' | 'command_door_refused' | 'command_id_invalid' | 'idempotency_key_missing' | 'idempotency_key_too_long' | 'account_gone' | 'credentials_doubled' | 'host_bearer_refused' | 'sign_in_required' | 'token_malformed' | 'token_revoked' | 'token_unknown' | 'unauthenticated' | 'accounts_full' | 'read_only' | 'api_key_not_held' | 'block_pack_not_found' | 'bulletin_unknown' | 'command_kind_unknown' | 'command_target_not_found' | 'draft_not_found' | 'not_found' | 'optimizer_unknown' | 'provider_not_configured' | 'provider_unknown' | 'snippet_not_found' | 'token_not_found' | 'method_not_allowed' | 'not_acceptable' | 'account_running' | 'archive_writers' | 'arm_halt_refused' | 'bank_unreadable' | 'banked_searchpoint_moved' | 'block_pack_collision' | 'block_pack_invalid' | 'block_pack_repeats' | 'block_snippet_held' | 'box_log_unreadable' | 'campaign_busy' | 'campaign_ceiling_held' | 'campaign_ceiling_unshared' | 'campaign_exists' | 'campaign_name_taken' | 'campaign_not_active' | 'campaign_roster_unreadable' | 'command_cancelled' | 'command_id_reused' | 'command_log_unreadable' | 'command_rejected' | 'command_voided' | 'config_drift' | 'connector_moved' | 'cycle_busy' | 'cycle_minted_otherwise' | 'definition_unread' | 'diagnostic_refused' | 'draft_held' | 'export_unreadable' | 'file_unreadable' | 'graded' | 'held_elsewhere' | 'host_undeletable' | 'idempotency_key_acting' | 'idempotency_key_reused' | 'in_flight' | 'inner' | 'ledger_unreadable' | 'log_criteria_differ' | 'machine_busy' | 'manifest_unreadable' | 'no_holdout' | 'no_manifest' | 'no_selection' | 'origin_unscored' | 'pass_stopped' | 'quota_exceeded' | 'resolver_not_owed' | 'resume_diverged' | 'root_label_taken' | 'root_off_bench_set' | 'roster_unpinned' | 'ruler_unreadable' | 'run_declined' | 'run_detached' | 'run_ending' | 'run_held' | 'run_queued' | 'run_starting' | 'run_stopping' | 'selecting' | 'slug_collision' | 'spawner_ended' | 'task_uncancellable' | 'terms_version_stale' | 'tokens_full' | 'version_conflict' | 'too_large' | 'unsupported_media_type' | 'administered_by_host' | 'api_key_malformed' | 'archive_home_owned_by_install' | 'budget_unbounded' | 'budget_unenforceable' | 'budget_unpriced' | 'bulletin_posted_by_host' | 'campaign_config_invalid' | 'cell_unpriced' | 'dataset_not_found' | 'dataset_panel_invalid' | 'dataset_unstartable' | 'extra_missing' | 'fold_unexpressible' | 'framing_over_budget' | 'gold_outside_contract' | 'host_allowance_exhausted' | 'host_unlisted' | 'host_unsigned' | 'ingest_failed' | 'inner_cycle_unaddressed' | 'model_below_reasoning_floor' | 'model_unlisted' | 'model_unpriced' | 'no_api_key' | 'not_on_free_tier' | 'optimizer_overlay' | 'optimizer_roster_open' | 'optimizer_unfit_pipeline' | 'origin_incomplete' | 'pass_too_large' | 'payload_invalid' | 'pipeline_config_invalid' | 'reasoning_effort_refused' | 'reclaim_names_no_dataset' | 'resume_declared' | 'root_unpriced' | 'roots_hold_out_none' | 'search_split_below_round' | 'snippet_unchanged' | 'source_incomplete' | 'spend_cap_below_round' | 'token_scope_unheld' | 'token_scope_unknown' | 'unknown_provider' | 'wire_key_unknown' | 'launch_contended' | 'rate_limited' | 'context_overflow' | 'data_root_exposed' | 'internal_error' | 'optimizer_prompt_invalid' | 'request_too_large' | 'sealed_keys_unopened' | 'stored_config_invalid' | 'admission_gate_stuck' | 'backend_unreachable' | 'data_root_unlanded' | 'identity_not_initialised' | 'landing' | 'resolver_failed' | 'send_refused' | 'service_unavailable' | 'job_unreadable' | 'producer_live' | 'queue_expired' | 'queue_withdrawn' | 'repair_refused' | 'arms_unbound' | 'concurrency_above_machine' | 'concurrency_set_by_host' | 'mint_undeclared' | 'search_split_holds_no_round';
   /** The sentence an operator reads, naming its remedy; never a verb or flag. */
   message: string;
   /** The refusal's facts, by name. */
@@ -1405,7 +1392,7 @@ export interface ArmReading {
   /** Where the arm's walk stands: proposed, being measured, or ended. */
   state: 'proposed' | 'measuring' | 'cut' | 'measured';
   /** How its walk ended short of its panel; null while running or run whole. */
-  end: 'invalid' | 'skipped' | 'broken' | 'refused' | 'eliminated' | 'locked_in' | null;
+  end: 'invalid' | 'skipped' | 'broken' | 'refused' | 'eliminated' | 'locked_in' | 'halted' | null;
   /** `end` names a stop of its walk; false on `invalid`, which never started. */
   walked_short: boolean;
   /** What it sent that its endpoint or L4 seat refused, where `end` is `refused`. */
@@ -1690,6 +1677,9 @@ export interface StepFacts {
   /** The candidate its round and arm name on its own cycle, by address; null where
    * either is. */
   candidate: string | null;
+  /** The outer candidate whose pass asked the inner launch it is a step of, by
+   * address; null elsewhere. */
+  host: string | null;
 }
 
 /** A campaign listed, or read at its own address at any depth: its state and line
@@ -1986,7 +1976,8 @@ export interface LiveCandidate {
   rank: number | null;
   /** `OptSearchPoint.prompts`; null until the candidate is announced. */
   prompts: Record<string, NodePrompt> | null;
-  resolved_params: Record<string, unknown> | null;
+  /** Each node's resolved config; null until the candidate is resolved. */
+  resolved_params: Record<string, Record<string, unknown>> | null;
   validation_failures: ValidationFailure[];
   evidence_grounding: EvidenceGrounding | null;
   /** The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did. */
@@ -2488,8 +2479,9 @@ export interface MeteredSpend {
   kinds: Record<string, KindSpend>;
   /** THE spend sentence, as `SpendRollup` words it. */
   billed_beside_incurred: string;
-  /** What share of the search a replay served free. */
-  replay_line: string;
+  /** What share of the search a replay served free, as `billed_beside_incurred`
+   * says it; null where the search incurred nothing. */
+  replay_line: string | null;
   /** Each kind in the meter's units: those inside the caps, then those beside. */
   buckets_line: string;
   /** `billed_usd` in dollars, `≥` where a part nothing priced is left out. */
@@ -2745,7 +2737,8 @@ export interface ServedArm {
   rank: number | null;
   /** `OptSearchPoint.prompts`; null until the candidate is announced. */
   prompts: Record<string, NodePrompt> | null;
-  resolved_params: Record<string, unknown> | null;
+  /** Each node's resolved config; null until the candidate is resolved. */
+  resolved_params: Record<string, Record<string, unknown>> | null;
   validation_failures: ValidationFailure[];
   evidence_grounding: EvidenceGrounding | null;
   /** The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did. */
@@ -3167,8 +3160,9 @@ export interface ArmContrast {
   guard: PairGuard;
   /** Per-row differences by `Sample.key`; every figure reads them. */
   differences: Record<string, number>;
-  /** Their mean and t-test, SE clustered by row; `family.p_adjusted` is Holm's.
-   * Null under two rows. */
+  /** Their mean and t-test, SE clustered by row; `family.p_adjusted` is Holm's over
+   * the `controlled` contrasts, no other carries a family. Null under two
+   * rows. */
   lift: MeasuredLift | null;
   /** Benjamini-Hochberg's q over `lift.family`, never gating; null if none. */
   q_value: number | null;
@@ -3374,28 +3368,15 @@ export interface DraftReopenResponse {
  * campaign. */
 export interface DraftCampaignWire {
   draft_id: string;
-  slug: string;
-  /** The upload's head, keyed by the RAW headers (`headers`). */
-  sample_preview: Record<string, string>[];
-  n_samples: number;
+  held: HeldDraft;
   /** What Start declares: the draft's partial config laid over its basis. */
   config: CampaignConfig;
   /** `GET /campaigns/{id}/pipeline`'s answer, off the draft. */
   pipeline: CampaignPipelineResponse;
-  /** The task; null until one is set. */
-  raw_task_description: string | null;
-  headers: string[];
-  /** The input header; null until one is set. */
-  column_query: string | null;
-  /** The target header; null until one is set. */
-  column_ground_truth: string | null;
-  /** By checklist field id; none mints until `confirmed`. */
-  field_provenance: Record<string, 'unset' | 'proposed' | 'confirmed'>;
-  /** Per active step, its origin prompt's fields. */
-  origin_prompts: Record<string, Record<string, string>>;
+  /** What the upload's own rows propose, recomputed per read. */
+  proposals: RaisedCommand[];
   /** A count: a library runs to tens of thousands. */
   answer_terms_size: number;
-  created_at: string;
   /** The chain this draft runs, in order. */
   active_steps: string[];
   /** The pipelines its connector declares; empty where it declares none. */
@@ -3411,6 +3392,29 @@ export interface DraftCampaignWire {
   recap: string;
   /** JSON Schema of the settings; a `writeOnly` subtree rides Start. */
   setup_schema: Record<string, unknown>;
+}
+
+/** What a draft holds that its wire serves as held; every other served field is a
+ * read of the draft. */
+export interface HeldDraft {
+  slug: string;
+  n_samples: number;
+  /** The upload's head, keyed by the RAW `headers`. */
+  sample_preview: Record<string, string>[];
+  /** The task; null until one is set. */
+  raw_task_description: string | null;
+  created_at: string;
+  headers: string[];
+  /** The input header; null until one is set. */
+  column_query: string | null;
+  /** The target header; null until one is set. */
+  column_ground_truth: string | null;
+  /** Whether an upload's answers are a fixed set; null until said. */
+  fixed_answers: boolean | null;
+  /** By checklist field id; none mints until `confirmed`. */
+  field_provenance: Record<string, 'unset' | 'proposed' | 'confirmed'>;
+  /** Per active step, its origin prompt's fields. */
+  origin_prompts: Record<string, Record<string, string>>;
 }
 
 export interface CampaignConfig {
@@ -3656,12 +3660,12 @@ export interface DeterminismClamp {
    * run seed. */
   seed: number | null;
   /** Per model, the upstream HOSTS behind the gateway, in order, every optimizer
-   * call to that model is routed to (the gateway's own `provider_name`s —
-   * read them off `served_by` in the ledger, never from a catalogue). A route
-   * names one model's hosts, so a call to a model it does not key keeps its
-   * own. Hosts of one model disagree systematically, so an unpinned route
-   * makes a measurement whose producer nothing can name. `None` (default)
-   * lets the gateway re-rank per call. */
+   * call to that model is routed to (each a host's `tag` on the gateway's
+   * price list, or the part before its `/`; any other spelling is refused by
+   * name). A route names one model's hosts, so a call to a model it does not
+   * key keeps its own. Hosts of one model disagree systematically, so an
+   * unpinned route makes a measurement whose producer nothing can name.
+   * `None` (default) lets the gateway re-rank per call. */
   route_order: Record<string, string[]> | null;
 }
 
@@ -3687,6 +3691,8 @@ export interface CampaignPipelineResponse {
   optimizer_setup: OptimizerSetup;
   /** Resolved config: each arm's `resolved_params` bytes */
   params: Record<string, unknown>;
+  /** By node and key, what each leaf a point may differ on is */
+  leaves: Record<string, Record<string, 'prompt' | 'shots' | 'config'>>;
   node_output_schema: Record<string, NodeOutputSchema | null>;
   /** By each node's provider and model here */
   model_capabilities: Record<string, Record<string, ModelCapability>>;
@@ -3742,6 +3748,7 @@ export interface NodeConfigParam {
   maximum: number | null;
   /** A bound every legal value lies below */
   exclusive_maximum: number | null;
+  /** The declaration's menu; `permitted` is what is laid */
   options: string[];
   description: string;
   /** The description's first sentence, cut at a clause where long */
@@ -3978,74 +3985,6 @@ export interface CellBinding {
   cold: boolean;
 }
 
-/** One pipeline the connector declares, as a check-in's Mode offers it. */
-export interface PipelineMode {
-  name: string;
-  steps: string[];
-  /** `EditDraftPatch.mode` takes it: on any upload, or where its chain holds them. */
-  pickable: boolean;
-}
-
-/** One input the draft's active pipeline needs. Soft: unfulfilled, it does not
- * block mint. */
-export interface DraftDependency {
-  kind: string;
-  node: string;
-  title: string;
-  hint: string;
-  fulfilled: boolean;
-}
-
-/** The mint gate's verdict; a surface gates Start on it and never re-derives it. */
-export interface OriginReadiness {
-  gaps: FieldGap[];
-  /** True iff no field still blocks mint. */
-  complete: boolean;
-}
-
-/** One origin field that still blocks mint — also the ``422 origin_incomplete``
- * body's ``details.gaps``. */
-export interface FieldGap {
-  /** Checklist field id, e.g. `column.query`. */
-  field: string;
-  reason: 'unset' | 'proposed_unconfirmed' | 'conflict';
-  /** One operator-facing line on how to close it. */
-  hint: string;
-  /** The step whose fold closes it; null where the chat answers it. */
-  step: 'optimizer' | 'data' | 'scoring' | 'pipeline' | 'run' | null;
-}
-
-/** The last resolver turn, kept on its draft; the mint gate is recomputed on
- * every read. */
-export interface OriginResolution {
-  /** Null until a resolver turn, and after an edit. */
-  last_resolution: OriginLastResolution | null;
-  /** Proposals the last turn left unclicked. */
-  raised: RaisedCommand[];
-  /** Why the last turn came back thin or empty, or null. */
-  degraded_cause: string | null;
-}
-
-/** One resolver turn's own output. Its findings ride ``OriginResolution.raised``
- * as commands. */
-export interface OriginLastResolution {
-  assessment: string;
-  questions: CheckinQuestion[];
-  /** Set only on a `ready` turn. */
-  recap: string;
-}
-
-/** A resolver question one answer closes, projected through `CHECKLIST_FIELDS`. */
-export interface CheckinQuestion {
-  field: string;
-  /** The `EditDraftPatch` path the answer is written at. */
-  path: string[];
-  step: 'optimizer' | 'data' | 'scoring' | 'pipeline' | 'run' | null;
-  prompt: string;
-  /** The answers it takes; empty is free text. */
-  options: string[];
-}
-
 /** One proposal, already the command a click fires. The assistant offers it and
  * never fires it. */
 export interface RaisedCommand {
@@ -4088,6 +4027,9 @@ export interface EditDraftPatch {
   node_output: NodeOutputEdit | null;
   column_query: string | null;
   column_ground_truth: string | null;
+  /** Whether every answer of an upload is one of a fixed set, whose labels the
+   * solver is then shown. Another target column asks it again. */
+  fixed_answers: boolean | null;
   origin_prompts: Record<string, Record<string, string>> | null;
   answer_terms: string[] | null;
   /** Build the answer terms from the distinct values of this draft column. */
@@ -4271,6 +4213,74 @@ export interface AnswerTermsFile {
   filename: string;
   /** The file's bytes, base64. */
   blob: unknown;
+}
+
+/** One pipeline the connector declares, as a check-in's Mode offers it. */
+export interface PipelineMode {
+  name: string;
+  steps: string[];
+  /** `EditDraftPatch.mode` takes it: on any upload, or where its chain holds them. */
+  pickable: boolean;
+}
+
+/** One input the draft's active pipeline needs. Soft: unfulfilled, it does not
+ * block mint. */
+export interface DraftDependency {
+  kind: string;
+  node: string;
+  title: string;
+  hint: string;
+  fulfilled: boolean;
+}
+
+/** The mint gate's verdict; a surface gates Start on it and never re-derives it. */
+export interface OriginReadiness {
+  gaps: FieldGap[];
+  /** True iff no field still blocks mint. */
+  complete: boolean;
+}
+
+/** One origin field that still blocks mint — also the ``422 origin_incomplete``
+ * body's ``details.gaps``. */
+export interface FieldGap {
+  /** Checklist field id, e.g. `column.query`. */
+  field: string;
+  reason: 'unset' | 'proposed_unconfirmed' | 'conflict';
+  /** One operator-facing line on how to close it. */
+  hint: string;
+  /** The step whose fold closes it; null where the chat answers it. */
+  step: 'optimizer' | 'data' | 'scoring' | 'pipeline' | 'run' | null;
+}
+
+/** The last resolver turn, kept on its draft; the mint gate is recomputed on
+ * every read. */
+export interface OriginResolution {
+  /** Null until a resolver turn, and after an edit. */
+  last_resolution: OriginLastResolution | null;
+  /** Proposals the last turn left unclicked. */
+  raised: RaisedCommand[];
+  /** Why the last turn came back thin or empty, or null. */
+  degraded_cause: string | null;
+}
+
+/** One resolver turn's own output. Its findings ride ``OriginResolution.raised``
+ * as commands. */
+export interface OriginLastResolution {
+  assessment: string;
+  questions: CheckinQuestion[];
+  /** Set only on a `ready` turn. */
+  recap: string;
+}
+
+/** A resolver question one answer closes, projected through `CHECKLIST_FIELDS`. */
+export interface CheckinQuestion {
+  field: string;
+  /** The `EditDraftPatch` path the answer is written at. */
+  path: string[];
+  step: 'optimizer' | 'data' | 'scoring' | 'pipeline' | 'run' | null;
+  prompt: string;
+  /** The answers it takes; empty is free text. */
+  options: string[];
 }
 
 /** The Start holding a check-in: its stage, and the command a reopen follows to
@@ -5789,7 +5799,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "6f33afda3e037e9b";
+export const SERVED_CONTRACT = "6fc8d252ada20cda";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5965,10 +5975,6 @@ export interface ReadQueries {
     /** A whole cycle path, root hop included; absent, the root's */
     at_cycle?: string | null;
   };
-  "trail": {
-    /** An account's email address. */
-    email?: string;
-  };
 }
 
 // Each JSON read's answer (application/read_params.py::ReadParams.answer), by its kind.
@@ -6059,6 +6065,9 @@ export type LifecycleStatus = 'active' | 'archived' | 'deleted';
 // promptpotter.domain.cell_rows::HitSpread
 export type HitSpread = 'unmeasured' | 'never' | 'partly' | 'always';
 
+// promptpotter.domain.cell_rows::SpanFact
+export type SpanFact = 'model' | 'provider' | 'seconds' | 'config' | 'input_tokens' | 'output_tokens' | 'cache_read_tokens' | 'estimated';
+
 // promptpotter.domain.command_payloads::ArchiveMode
 export type ArchiveMode = 'compact' | 'restore' | 'purge-cold' | 'reclaim';
 
@@ -6085,6 +6094,9 @@ export type RankMove = 'up' | 'down' | 'unchanged';
 
 // promptpotter.domain.money_text::MeteredFigure
 export type MeteredFigure = 'billed' | 'rate_priced' | 'incurred';
+
+// promptpotter.domain.money_text::SpendHeading
+export type SpendHeading = 'bucket' | 'total';
 
 // promptpotter.domain.origin_panel::PanelTrigger
 export type PanelTrigger = 'n_min';
@@ -6477,13 +6489,14 @@ export const ARM_VERDICT_LABELS: Record<'retired' | 'invalid' | 'origin' | 'elec
 };
 
 // Mirror of domain/arms.py::ARM_END_INFO, in display order.
-export const ARM_END_INFO: Record<'invalid' | 'skipped' | 'broken' | 'refused' | 'eliminated' | 'locked_in', ArmEndInfo> = {
+export const ARM_END_INFO: Record<'invalid' | 'skipped' | 'broken' | 'refused' | 'eliminated' | 'locked_in' | 'halted', ArmEndInfo> = {
   "invalid": { label: "invalid", tone: "danger", sentence: "Refused before its first cell: its own validation failed fatally, so nothing was measured." },
   "skipped": { label: "skipped", tone: "quiet", sentence: "An operator cut it short." },
   "broken": { label: "broken", tone: "danger", sentence: "Its measurements kept failing, so the bench stopped it. That is the candidate's own fault, and it is charged to it." },
   "refused": { label: "refused", tone: "warn", sentence: "What it calls refused a value it sent: one this model does not serve, or an edit the inner optimizer does not take, so its cells measure nothing about the prompt." },
   "eliminated": { label: "eliminated", tone: "quiet", sentence: "The optimizer's eliminator stopped buying it: a budget call, not a verdict on the idea." },
   "locked_in": { label: "locked in", tone: "quiet", sentence: "The optimizer's eliminator stopped it far enough ahead to call." },
+  "halted": { label: "halted", tone: "attention", sentence: "Its run stopped buying its cells, at a cap or a backend that left them unanswered: the run's stop says which, and it is no verdict on the idea." },
 };
 
 // Mirror of domain/bench.py::BENCH_COLUMN_INFO, in display order.
@@ -6584,6 +6597,18 @@ export const HIT_SPREAD_LABELS: Record<HitSpread, string> = {
   "never": "never hit",
   "partly": "partly hit",
   "always": "always hit",
+};
+
+// Mirror of domain/cell_rows.py::SPAN_FACT_WORDS, in display order.
+export const SPAN_FACT_WORDS: Record<SpanFact, string> = {
+  "model": "Model",
+  "provider": "Provider",
+  "seconds": "Seconds",
+  "config": "Config",
+  "input_tokens": "Input tokens",
+  "output_tokens": "Output tokens",
+  "cache_read_tokens": "Provider cache",
+  "estimated": "Counted",
 };
 
 // Mirror of domain/command_effects.py::VERIFY_WORDS, in display order.
@@ -6714,6 +6739,12 @@ export const METERED_FIGURE_WORDS: Record<MeteredFigure, string> = {
   "billed": "billed",
   "rate_priced": "priced at our rate",
   "incurred": "incurred",
+};
+
+// Mirror of domain/money_text.py::SPEND_HEADING_WORDS, in display order.
+export const SPEND_HEADING_WORDS: Record<SpendHeading, string> = {
+  "bucket": "By bucket",
+  "total": "Line total",
 };
 
 // Mirror of domain/narration.py::LOOKAHEAD_WORDS, in display order.
@@ -7061,7 +7092,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [WALK_PLACE_LABELS, ["measured", "just_measured", "now", "next", "queued"]],
   [ACCOUNT_TAB_INFO, ["profile", "usage", "keys", "activity", "preferences", "storage", "about"]],
   [ARM_VERDICT_LABELS, ["retired", "invalid", "origin", "elected", "uncontested", "selected", "not_elected", "unmeasured", "awaiting"]],
-  [ARM_END_INFO, ["invalid", "skipped", "broken", "refused", "eliminated", "locked_in"]],
+  [ARM_END_INFO, ["invalid", "skipped", "broken", "refused", "eliminated", "locked_in", "halted"]],
   [BENCH_COLUMN_INFO, ["fitness", "composite"]],
   [COST_ABSENCE_WORDS, ["no_lift", "search_parts_unpriced", "zero_spend"]],
   [PASS_REFUSAL_INFO, ["inner", "no_manifest", "held_elsewhere", "campaign_not_active", "definition_unread", "connector_moved", "no_holdout", "in_flight", "selecting", "origin_unscored", "graded", "no_selection", "read_only"]],
@@ -7070,6 +7101,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [HARD_SAMPLE_ORDER_LABELS, ["info_gain", "difficulty"]],
   [HEATMAP_SCOPE_LABELS, ["cycle", "campaign", "dataset"]],
   [HIT_SPREAD_LABELS, ["unmeasured", "never", "partly", "always"]],
+  [SPAN_FACT_WORDS, ["model", "provider", "seconds", "config", "input_tokens", "output_tokens", "cache_read_tokens", "estimated"]],
   [VERIFY_WORDS, ["saturated"]],
   [ARCHIVE_MODE_INFO, ["compact", "restore", "purge-cold", "reclaim"]],
   [BACKEND_REACHABILITY_INFO, ["live", "unreachable", "missing_extra"]],
@@ -7088,6 +7120,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [RUN_ACTION_WORDS, ["pause", "resume", "start"]],
   [CEILING_METER_LABELS, ["bill", "search_incurred"]],
   [METERED_FIGURE_WORDS, ["billed", "rate_priced", "incurred"]],
+  [SPEND_HEADING_WORDS, ["bucket", "total"]],
   [LOOKAHEAD_WORDS, ["one_at_a_time", "settled", "followed", "no_run", "past_money", "past_most", "flight", "scope_every_round", "scope_this_round", "no_further_cell", "more_affordable", "holds_every_round", "holds_this_round", "depth_one", "depth_many", "depth_max", "depth_max_hint", "abreast_one", "abreast_one_hint", "abreast_many", "abreast_all", "abreast_all_hint", "axes", "axes_one", "axes_all", "max_speed", "max_speed_hint"]],
   [PANEL_TRIGGER_INFO, ["n_min"]],
   [CELL_SET_NAME_WORDS, ["origin_panel", "reference_cells", "bench_split", "measured_by_both"]],
@@ -7203,6 +7236,7 @@ export const FAILURE_KINDS: Readonly<Record<string, FailureKind>> = {
   "host_allowance_exhausted": "invalid",
   "host_bearer_refused": "auth",
   "host_undeletable": "refused",
+  "host_unlisted": "invalid",
   "host_unsigned": "invalid",
   "idempotency_key_acting": "refused",
   "idempotency_key_missing": "invalid",
