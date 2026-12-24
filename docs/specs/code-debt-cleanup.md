@@ -513,11 +513,8 @@ r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) Â
 
 - **A fact the world has no door for is hand-seated** (tw-x, tw-j2, w11-tests2, b8-doors-2; merged by critique 6,
   11-30; its closed half went at r29c; six sites went with their facts in the suite cut, 12-12). Root: the world
-  cuts and commands at a named cell, parks an L4 outer, and builds the legs an admitted fact needs. The site left,
-  with the door it waits on:
-  - `tests/edges/test_campaign_ceiling.py::test_a_mid_run_ceiling_reaches_the_running_book_and_the_loop`: a
-    `StandingBudgetRecord` by hand (set-limits clamps to the account allowance). Door: a limits command at a named
-    cell (`domain/records/` and `application/commands/` are another root's chain).
+  cuts and commands at a named cell, parks an L4 outer, and builds the legs an admitted fact needs. No edge fact
+  seats one by hand; what no leg reaches, with the door it waits on:
   - **A cut at one named cell:** `World.campaign(cell_usd=, budget=)` cuts somewhere in a round, never at its nth
     cell; the election is `panel_gate_on`'s table. Door: `FakeBackend.before_answer` run as `World.campaign`'s act.
   - **An L4 outer:** an inner run that rebases while its provider refuses credit; an L4 leg mixing potter and capo;
@@ -537,7 +534,7 @@ r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) Â
   A pause during a scoring pass's bench pass and a refusal after it are legs already (`potter/bench-paused`,
   `potter/bench-refused`). **Re-test:**
   `git grep -cE 'append\([^)]*RunPhaseRecord\(state=Running\(\)\)|append\([^)]*StandingBudgetRecord\(|setattr\(loop, "execute_round"' -- tests/edges`
-  is empty (8 lines in 7 files at r29c; 1 in 1 after the suite cut).
+  is empty (it is, 12-24), and each leg named above stands.
 - **An L4 outer cell cut in flight names nothing it bought, and no L4 leg presses past one** (tw-j link 1;
   7730e2dab; moved from R13 by r13c, the existing row at its root, not a new defect). A cut cell files no answer, so
   `UntakenBoughtRecord` has none to name; what stands of it is its launch line, a `sample_started` with no

@@ -232,7 +232,7 @@ from promptpotter.domain.cycle_state import (
 )
 from promptpotter.domain.draft_edit import CampaignLayer, OptimizationOverrides
 from promptpotter.domain.l4.cells import cell_key
-from promptpotter.domain.layer_fold import Layer
+from promptpotter.domain.layer_fold import UNBOUNDED, Layer
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
 from promptpotter.domain.optimizer_template import OptimizerResponseModel
@@ -505,6 +505,9 @@ TERMINAL_WAIT_S = 300.0
 # How long a pool worker may take to answer one leg, or to exit after its last: the same rail, past a
 # loaded pool's longest leg (`potter/l4-pin`, 291 s).
 LEG_WAIT_S = 1800.0
+# Potter's campaign whose token and round caps are moved inside its rounds, and the round its last cap ends it at.
+LIMITS_MOVED = "limits-moved"
+MOVED_ROUNDS = 3
 # Potter's warm run paused, its dataset's definition then edited to more rounds: the resume runs what it froze.
 RESUMED_EDITED = "resumed-edited"
 # Potter's two rounds forked off round 1's crown, its origin unmodified and edited (`run_forked_origins`).
@@ -1353,6 +1356,45 @@ def capping(
         await _pressed(stores, ChangeRunLimitsPayload(address=_run_hop(stores).address, budget=Budget(usd=usd)))
 
     return cap
+
+
+async def run_limits_moved(workspace: Path, *, rows: int) -> None:
+    """`LIMITS_MOVED`: potter's two declared rounds, its limits moved off the stores of another process as a named
+    round's first cell is answered: in round 1 the token cap, to what its book counts, which ends the launch; lifted,
+    the resume has its round cap lifted in round 1 and set to `MOVED_ROUNDS` in that round, past the declared."""
+    config = campaign_config("potter", 2, bench_trigger="at_end")
+    samples = synthetic_rows(rows)
+    harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
+    stores, elsewhere = (build_stores(default_identity(), root=Root.from_env()) for _ in range(2))
+    stand_in_fetch(stores, samples)
+
+    async def move(budget: Budget) -> None:
+        await _pressed(elsewhere, ChangeRunLimitsPayload(address=_run_hop(stores).address, budget=budget))
+
+    def moving(moves: dict[int, Callable[[], Budget]]) -> Callable[[], Awaitable[None]]:
+        async def moved() -> None:
+            if (due := moves.pop(current_round() or 0, None)) is not None:
+                await move(due())
+
+        return moved
+
+    def counted() -> Budget:
+        return Budget(tokens=require_spend_book("a moved limit").count().counted.token_amount)
+
+    harness.backend.before_answer = moving({1: counted})
+    session, result = await run_campaign(
+        DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
+    )
+    if result.end.reason is not StopReason.TOKEN_BUDGET:
+        raise SystemExit(f"offline run: the token cap moved in round 1 ended the launch {result.end.reason}")
+    await move(Budget(tokens=UNBOUNDED))
+    harness.backend.before_answer = moving(
+        {1: lambda: Budget(rounds=UNBOUNDED), MOVED_ROUNDS: lambda: Budget(rounds=MOVED_ROUNDS)}
+    )
+    session, result = await run_campaign(
+        session.hop, stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
+    )
+    await banked(stores, session, result, harness, workspace, name=LIMITS_MOVED, bench_trigger="at_end")
 
 
 async def banked(
@@ -4851,6 +4893,7 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         Leg("potter", FORKED_ORIGINS, ("--forked-origins",), "forks off a crown, origin unmodified and edited"),
         Leg("potter", FORKED_DRIFTED, ("--forked-drifted",), "a steered fork resumed past a drift"),
         Leg("potter", COUPON_CLAMPED, ("--coupon-clamped",), "a cap raised past the account's coupon"),
+        Leg("potter", LIMITS_MOVED, ("--limits-moved",), "token and round caps moved inside a round"),
         Leg("potter", RENAMED_ROWS, ("--renamed-rows",), "rows named apart from their members"),
         Leg("potter", CAPPED_GRADED, (*capped, "--graded"), "a graded run under a lowered cap"),
         Leg(
@@ -5054,11 +5097,12 @@ def leg_flags() -> list[tuple[str, dict[str, Any]]]:
     ]
 
 
-# Potter's line steered through the fork door, each leg by its flag.
+# Potter's line steered through a door while it runs or stands, each leg by its flag.
 STEERED_LEGS = {
     "forked_origins": run_forked_origins,
     "forked_drifted": run_forked_drifted,
     "coupon_clamped": run_coupon_clamped,
+    "limits_moved": run_limits_moved,
 }
 # What joins a campaign or is refused it, each leg by its flag.
 MEMBERSHIP_LEGS = {
