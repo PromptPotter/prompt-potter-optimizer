@@ -54,7 +54,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, lb1, 12-23; ev2, ev3, gt2, 12-24) | P-scorer 0 · P-grade 41 (`two_valued`) · P-kinds 3 · P-readers 0 · 6 rows | L, T, P, B | next C2's `two_valued`, and C1's label in potter's prompt |
 | C 7 | R38 | a cut compares arms on the same rows, and the prompt they must beat is one of them | DONE (rc1, 12-23) | `PhaseEnd` 0 · 0 rows | P, T (moved) | `rolling` as the default waits on the ablation (`roadmap.md`) |
 | B 5 | R39 | what leaves the machine is switched on by name | PARTLY (tv1, 12-24) | `def configured` 0 · 1 row | none | which datasets' rows may be passed on |
-| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 1 row | B | first: every chain pays it; next r29c |
+| D 1 | R29 | the offline world owns its clock and doors | PARTLY (lg1, 12-24) | hand-seated records 0 · 1 row | B | — |
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18; gt1, gt2, 12-24) | `test_lines` 16,841 · `test_facts` 230 · 1 row | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
@@ -471,37 +471,16 @@ every option and end on the right one) and stands by design: a rule for either w
 
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
-Lane D, first (every other chain pays its price per link) · **PARTLY** (`32ca7e080`, `16fc042db`, `b3dc65bf3`,
-r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) · next: r29c · probe: none yet; 1 row stands · keys: B (`WORLD` bumps once per landing that needs it) · files:
-`scripts/offline_world.py`, `offline_run.py`, `tests/world.py`, `tests/edges/`. Its readings:
-[`gate-readings.md`](../operations/gate-readings.md).
+Lane D · **PARTLY** (a cut lands at a named cell, `scripts/offline_run.py::CellAt`; an operator's worse arm and a home the
+released engine wrote are legs, by lg1, 12-24) · probe:
+`git grep -cE 'append\([^)]*RunPhaseRecord\(state=Running\(\)\)|append\([^)]*StandingBudgetRecord\(|setattr\(loop, "execute_round"' -- tests/edges`
+0; 1 row stands · keys: B (`WORLD` bumps once per landing that needs it) · files: `scripts/offline_world.py`,
+`offline_run.py`, `tests/world.py`. Its readings: [`gate-readings.md`](../operations/gate-readings.md). A state no leg
+reaches is written only where its break would lose something in silence.
 
-- **A fact the world has no door for is hand-seated** (tw-x, tw-j2, w11-tests2, b8-doors-2; merged by critique 6,
-  11-30; its closed half went at r29c; six sites went with their facts in the suite cut, 12-12). Root: the world
-  cuts and commands at a named cell, parks an L4 outer, and builds the legs an admitted fact needs. No edge fact
-  seats one by hand; what no leg reaches, with the door it waits on:
-  - **A cut at one named cell:** `World.campaign(cell_usd=, budget=)` cuts somewhere in a round, never at its nth
-    cell; the election is `panel_gate_on`'s table. Door: `FakeBackend.before_answer` run as `World.campaign`'s act.
-  - **An L4 outer:** an inner run that rebases while its provider refuses credit; an L4 origin past 16k chars. Door: the parked outer above.
-  - **The legs nobody wrote**, each a `run_one` knob on a standing leg first: a dataset with two prompt nodes; a
-    parent on fewer rows than its frontier; the `replicated` leg with a row gone and a replicate that stops or
-    raises; the `every-adoption` leg with a moved member and its set-aside; an `arm_gate=author` leg; a GEPA
-    round proposing two arms; a CAPO and a GEPA leg with an operator's arm worse than the incumbent, GEPA's under
-    `review` with that arm's parent not the round's; a GEPA origin with one ungraded Pareto cell; an upgrade from a v0.9.2
-    home (the entry's refusal, `--reset`, the way back). Not an arm of a standing leg (pl1, 12-23; read by ln13),
-    each with a fact of its own: a close whose first-ranked arm is eliminated, which needs a scripted trajectory
-    (**re-test:** a leg's close where the cut arm ranks first and its uncut sibling leads); a rewind fork that
-    discards a round on a bank with unread rows, which needs more rows than the legs' bank (**re-test:** the fork's
-    first draw shares no row with the round it replaces). And, verbatim: the authored-arms hold (it reads the live `Cycle`'s `PotterView`, `replay_priors` and
-    `L3Memory`); a Compare leg
-    paused mid-walk and resumed (`search_incurred`; mutating `claim_price` leaves every leg green); a pause while a
-    prior's catch-up is out past the sure rows (deleted at `af224d3bd`). And of graders (rg1, 12-24): two near a cap; a race
-    whose grader lags; a failed ask whose reply lands after the close; a yes/no grader under GEPA and under potter.
-
-  A pause during a scoring pass's bench pass and a refusal after it are legs already (`potter/bench-paused`,
-  `potter/bench-refused`). **Re-test:**
-  `git grep -cE 'append\([^)]*RunPhaseRecord\(state=Running\(\)\)|append\([^)]*StandingBudgetRecord\(|setattr\(loop, "execute_round"' -- tests/edges`
-  is empty (it is, 12-24), and each leg named above stands.
+- **No leg runs a grader that lags, fails late or nears a cap** (rg1, 12-24): two graders near a cap; a race whose grader
+  lags; a failed ask whose reply lands after the close; a yes/no grader under GEPA and under potter. Root: the world's
+  grader answers when a leg says, as its cells do. **Re-test:** each is a leg, or is dropped by name with its reason.
 
 ## R30 · The gate and the suite cost only what they guard: a check keys on the blobs it reads, and a test exists only where the charter admits one
 
@@ -525,8 +504,9 @@ files: `tests/`,
 cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operations/gate-readings.md).
 
 - **A leg's kill at its bound is unread on Windows** (p1 landing, 12-23; every wait bounded by p2, 12-23): a leg is
-  one process, and `potter/gate-lost` alone starts another, the launch it means to lose, which ends at its stdin's end
-  (`scripts/offline_run.py::lost_launch`); read on Linux alone (12-24). Root: a leg's state dies with its leg.
+  one process; `potter/gate-lost` starts another, the launch it means to lose, which ends at its stdin's end
+  (`scripts/offline_run.py::lost_launch`), and `potter/upgraded` the released engine's, ended at a bound of its own
+  short of the leg's (`scripts/offline_run.py::released_home`); read on Linux alone (12-24). Root: a leg's state dies with its leg.
   **Re-test:** on Windows, a leg hung past its bound fails by name and leaves no process of its own alive.
 
 ## R20 · The environment, the home and the install's public host are read once, at the edge

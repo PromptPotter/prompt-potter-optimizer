@@ -108,6 +108,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # `potter/upgraded/` runs the last release out of history.
+        with:
+          fetch-depth: 0
 
       # It syncs the same lock as `check`, under its own OS's cache key.
       - name: Install uv

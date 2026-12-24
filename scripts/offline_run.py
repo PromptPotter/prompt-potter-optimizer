@@ -18,6 +18,7 @@ import functools
 import gzip
 import hashlib
 import inspect
+import io
 import itertools
 import json
 import os
@@ -27,6 +28,8 @@ import shutil
 import signal
 import subprocess
 import sys
+import tarfile
+import tempfile
 import threading
 import time
 import types
@@ -157,7 +160,7 @@ from promptpotter.application.initialization.mint import ConfigDriftError
 from promptpotter.application.initialization.roots import stands_in
 from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.maintenance.landing import check_every_treatment, entry_root
+from promptpotter.application.maintenance.landing import check_every_treatment, entry_root, land, land_at_entry
 from promptpotter.application.optimizer_contract import (
     BEHAVIOUR_KEYS_FILE,
     ESTIMATOR_CORPUS_MAX_BYTES,
@@ -269,6 +272,7 @@ from promptpotter.infrastructure.store.dataset_access import (
 from promptpotter.infrastructure.store.io import (
     Listening,
     await_lock,
+    iter_files,
     make_workspace,
     read_yaml,
     rmtree_robust,
@@ -382,7 +386,7 @@ PRESSED_RESUMED = f"{PRESSED}-{RESUMED}"
 # It sits inside every optimizer's first walk: gepa's eliminator stops its first child on its third cell.
 SKIPPED = "skipped"
 SKIP_AT = 2
-# Each optimizer's warm run graded under `every_adoption`: a pass per selection its line adopted.
+# Potter's warm run graded under `every_adoption`: a pass per selection its line adopted.
 EVERY = "every-adoption"
 # The first optimizer's one-round campaign whose origin is re-scored into a noise band at round 0.
 REPLICATED = "replicated"
@@ -479,6 +483,19 @@ AUTHORED_ARM = "authored-arm"
 AUTHORED_TEMPERATURE = 0.2
 # Marked as the world marks its own, so its backend reads the arm as another prompt (`FakeBackend.decided`).
 AUTHORED_TEXT = "Variant quillfeather: close every answer with the single word zephyr."
+# An optimizer whose own arms never race an operator's, under the gate that leaves the operator's alone or beside its
+# drafts (`run_worse_arm`), and the arms pressed a round each, by the skill the world gives each tag
+# (`FakeBackend.SKILL`; the origin's is 3): one better than the origin, then one, then two, worse than it.
+WORSE_ARM = "worse-arm"
+# CAPO's race settles a field no larger than its population after one of the bench's five-cell blocks, so its floor of
+# reads is that block.
+WORSE_ARM_GATES: dict[str, tuple[str, dict[str, Any]]] = {
+    "capo": ("author", {"elimination_n_min": 5}),
+    "gepa": ("review", {}),
+}
+WORSE_PRESSES = (("g0v1",), ("g0v0",), ("g0v0", "g0v2"))
+# A home the last released engine wrote, landed by this tree (`run_upgraded`): the commit v0.9.2 tags.
+UPGRADED, RELEASED = "upgraded", "906c28cbb09af9a2dafdd52112efaa02bf6130d6"
 # The declared knobs an L4 authored leg presses, an arm each: an election knob, a union knob, and that union knob beside
 # L3's layout, so the last two arms' seats send the same requests and whichever asks second replays them. Whatever a
 # race cuts, at any epsilon: only L3's own prompt renders its layout, and L3 fires on `l2_patience` (2) stalled asks of
@@ -2080,6 +2097,147 @@ async def run_authored_arm(workspace: Path, *, rows: int) -> None:
     )
     session, result = await answer_gate(stores, workspace, origin, [arm])
     await banked(stores, session, result, harness, workspace, name=AUTHORED_ARM, bench_trigger="at_end")
+
+
+async def run_worse_arm(optimizer: str, workspace: Path, *, rows: int) -> None:
+    """`WORSE_ARM`: *optimizer*'s origin closed and paused here, then one resume whose arms gate the operator answers
+    with `WORSE_PRESSES`, a round each: an arm better than the origin, crowned, then arms worse than it, on which the
+    line holds. Where its proposer drafts too, some round draws its parent apart from the one the operator's arms are
+    made from, whose cells the round then buys for them."""
+    gate, laid = WORSE_ARM_GATES[optimizer]
+    config = campaign_config(optimizer, len(WORSE_PRESSES), bench_trigger="at_end")
+    config = config.model_copy(
+        update={"optimization": config.optimization.model_copy(update={"arm_gate": gate, **laid})}
+    )
+    samples = synthetic_rows(rows)
+    harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
+    stores = build_stores(default_identity(), root=Root.from_env())
+    stand_in_fetch(stores, samples)
+    origin = await paused_origin(DATASET, config, stores)
+    presses = [
+        [
+            SubmittedArm(
+                prompt_fields={"llm_only": {"instruction": f"Variant {tag}: close with word {at}{n}."}},
+                changes_description="the operator's arm",
+            )
+            for n, tag in enumerate(tags)
+        ]
+        for at, tags in enumerate(WORSE_PRESSES)
+    ]
+    session, result = await answer_gate(stores, workspace, origin, *presses)
+    ledger = leg_ledger(workspace)
+    endings = [line["election"]["ending"] for line in ledger if line["record_type"] == "round_closed"]
+    if endings != ["adopted", "crowned", *["held"] * (len(WORSE_PRESSES) - 1)]:
+        raise SystemExit(f"offline run: {optimizer}'s rounds ended {endings}: a worse arm was crowned, or none stood")
+    parents: defaultdict[tuple[int, bool], set[str]] = defaultdict(set)
+    for line in ledger:
+        if line["record_type"] == "round_proposed":
+            made_from = (p for arm in line["proposals"] for p in arm["individual"]["lineage"]["parent_ids"])
+            parents[line["round"], line["submitted"]].update(made_from)
+    pressed = range(1, len(WORSE_PRESSES) + 1)
+    if gate == "review" and not any(parents[at, True].isdisjoint(parents[at, False]) for at in pressed):
+        raise SystemExit(f"offline run: {optimizer} drew every round's parent from the line's, {dict(parents)}")
+    await banked(stores, session, result, harness, workspace, name=WORSE_ARM, bench_trigger="at_end")
+
+
+# What the released engine's process runs, in its own offline world: a billed run, then what its account keeps.
+_RELEASED_RUN = """
+import asyncio, sys
+from pathlib import Path
+import offline_run
+from promptpotter.domain.search_point import TaskDecomposition
+from promptpotter.domain.spend import Budget
+from promptpotter.infrastructure.store.dataset_access import DefinitionDocuments, write_own_definition
+from promptpotter.infrastructure.store.user_store import User, UserStore
+
+here, (optimizer, rows, usd) = Path.cwd(), sys.argv[1:]
+billed = offline_run.Knobs(cell_usd=float(usd))
+asyncio.run(offline_run.run_one(optimizer, here, rounds=1, rows=int(rows), knobs=billed))
+stores, _ = billed.stores(here)
+account = stores.campaigns.workspace
+UserStore(account).save(User(user_id=account.name, tenant_id=account.name, created_at="2026-12-01T00:00:00Z"))
+stores.charges.grant(Budget(usd=5.0), afresh=True, opened_at="2026-12-01T00:00:00Z")
+upload = stores.tenant_datasets.keep_upload(b"query,truth\\nq,t\\n", "csv")
+source = {"recipe": "table", "upload": upload.name, "query": "query", "truth": "truth"}
+own = DefinitionDocuments("kept", source, {"connector": "termnorm"}, {}, "Sort the row.", TaskDecomposition(), {})
+write_own_definition(stores, own)
+"""
+
+
+def released_home(optimizer: str, workspace: Path, *, rows: int) -> None:
+    """The leg's data root as the engine of `RELEASED` wrote it, that engine run from its own tree out of this
+    clone's history."""
+    tar = subprocess.run(
+        ["git", "archive", RELEASED, "promptpotter", "scripts", "pyproject.toml"], cwd=REPO, capture_output=True
+    )
+    if tar.returncode:
+        raise SystemExit(f"offline run: this clone lacks the release {RELEASED}: `git fetch --unshallow --tags`")
+    released = workspace / "released"
+    root = data_root(released)
+    with tempfile.TemporaryDirectory() as tree, (workspace / "released.log").open("w", encoding="utf-8") as log:
+        with tarfile.open(fileobj=io.BytesIO(tar.stdout)) as packed:
+            packed.extractall(tree, filter="data")
+        released.mkdir()
+        world = Path(tree) / "scripts" / "offline_world.py"
+        line = [sys.executable, "-X", "utf8", str(world), _RELEASED_RUN, optimizer, str(rows), str(CELL_USD)]
+        env = child_env() | leg_env(root) | {"BOX_KEY_FILE": os.environ["BOX_KEY_FILE"], "PYTHONPATH": tree}
+        done = subprocess.run(
+            line, cwd=released, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=TERMINAL_WAIT_S
+        )
+        if done.returncode:
+            raise SystemExit(f"offline run: the released engine wrote no home: {log.name}")
+    rmtree_robust(data_root(workspace))
+    root.rename(data_root(workspace))
+    rmtree_robust(released)
+
+
+def reset_released(root: Root, account: str) -> None:
+    """This tree's entry over a released home, a dry reset, then the reset. Refuses a reset unasked, a refusal or a dry
+    run that wrote (the way back from a refused upgrade is the root as it stands), and a survivor moved by a byte."""
+
+    def held() -> dict[str, str]:
+        files = (path for path, _ in iter_files(root.home) if path.suffix != ".lock")
+        return {path.relative_to(root.home).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest() for path in files}
+
+    before = held()
+    runs = {name for name in before if f"/{account}/campaigns/" in name and name.endswith("cycle_events.jsonl")}
+    own = [f"projects/{account}/{kept}" for kept in ("money_book.jsonl", "grant.json", "user.json")]
+    laid = tuple(f"projects/{account}/{kept}/" for kept in ("uploads", "datasets"))
+    own += [name for name in before if name.startswith(laid) and "/." not in name]
+    if not runs or len(own) < 6 or not set(own) <= set(before):
+        raise SystemExit(f"offline run: the released home holds {len(runs)} runs and of its account {own}")
+    try:
+        land_at_entry(root, every_treatment=False)
+    except PotterError as refused:
+        if "land-data --reset" not in str(refused):
+            raise
+        print(f"the entry refused: {refused}")
+    else:
+        raise SystemExit("offline run: an entry landed run data of the released engine's unasked")
+    if (planned := land(root, reset=True, writes=False)).refused is not None or held() != before:
+        raise SystemExit(
+            f"offline run: a refused entry or a dry reset wrote the root, or it refuses: {planned.refusal}"
+        )
+    landed = land(root, reset=True, writes=True)
+    after = held()
+    if landed.refused is not None or runs & set(after):
+        raise SystemExit(f"offline run: the reset kept the released runs: {landed.refusal}")
+    if moved := [name for name in own if after.get(name) != before[name]]:
+        raise SystemExit(f"offline run: the reset moved {moved}")
+    land_at_entry(root, every_treatment=False)
+
+
+async def run_upgraded(optimizer: str, workspace: Path, *, rows: int) -> None:
+    """`UPGRADED`: *optimizer*'s billed round and an account's user, coupon, upload and own dataset, all written by the
+    released engine (`released_home`), landed and reset by this one (`reset_released`), then a campaign of its own."""
+    root, account = Root.from_env(), default_identity().tenant_id
+    await asyncio.to_thread(released_home, optimizer, workspace, rows=rows)
+    await asyncio.to_thread(reset_released, root, account)
+    book = root.projects_root / account / "money_book.jsonl"
+    released_bills = book.read_bytes()
+    await run_one(optimizer, workspace, rounds=1, rows=rows, knobs=Knobs(cell_usd=CELL_USD))
+    if not book.read_bytes().startswith(released_bills):
+        raise SystemExit("offline run: a campaign past the reset rewrote the released engine's bills")
 
 
 async def run_authored_outer(
@@ -4924,8 +5082,9 @@ def leg_table(
             Leg(name, PRESSED_RESUMED, (*warmly, "--press", walked), "its warm run pressed and resumed"),
             Leg(name, SKIPPED, skip, "a skip"),
             Leg(name, f"{SKIPPED}-{RESUMED}", (*skip, "--skip-resumed"), "a skip's resumed twin"),
-            Leg(name, EVERY, (*warmly, "--bench-trigger=every_adoption"), "every adoption graded"),
         ]
+        if potter and name in WORSE_ARM_GATES:
+            table.append(Leg(name, WORSE_ARM, ("--worse-arm",), "an operator's arms worse than the line's"))
         if potter and name in STRICT_ELECTORS:
             after = (f"--cell-usd={CELL_USD}", f"--cap-at={AFTER_ARMS}")
             table.append(Leg(name, CAPPED_AFTER_ARMS, after, "a cap spent between a round's arms and its election"))
@@ -4970,6 +5129,9 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         Leg("potter", BANKED_ARMS, ("--banked-arms",), "a producer lost between an answer's bank and its ack"),
         Leg("potter", AUTHORED_ARM, ("--authored-arm",), "an arm the operator wrote"),
         Leg("potter", CRITERIA, ("--criteria",), "one dataset, two criteria"),
+        Leg("potter", UPGRADED, ("--upgraded",), "a home the released engine wrote, landed and reset"),
+        # A pass per crowned selection is the bench's, whichever optimizer crowned it, so potter's leg stands for all.
+        Leg("potter", EVERY, (*warmly, "--bench-trigger=every_adoption"), "every adoption graded"),
     ]
     if not potter:
         return table
@@ -5146,7 +5308,7 @@ def leg_flags() -> list[tuple[str, dict[str, Any]]]:
         *((f"--{flag.replace('_', '-')}", {"choices": (L4_PIN,)}) for flag in SEAT_LEGS),
         ("--arms-unread", {"action": "store_true"}),
         *((f"--{flag.replace('_', '-')}", {"action": "store_true"}) for flag in MEMBERSHIP_LEGS),
-        *((f"--{flag.replace('_', '-')}", {"action": "store_true"}) for flag in FAILED_SEND_LEGS),
+        *((f"--{flag.replace('_', '-')}", {"action": "store_true"}) for flag in OPTIMIZER_LEGS),
     ]
 
 
@@ -5165,11 +5327,13 @@ MEMBERSHIP_LEGS = {
     "joined_needs_rows": run_joined_needs_rows,
     "root_refused_alike": run_root_refused_alike,
 }
-# What an optimizer's sends meet when they fail, each leg by its flag.
-FAILED_SEND_LEGS = {
+# What a leg runs on the optimizer it names, each by its flag.
+OPTIMIZER_LEGS = {
     "dropped_replayed": run_dropped_replayed,
     "arm_unanswered": run_arm_unanswered,
     "graded_unanswered": run_graded_unanswered,
+    "worse_arm": run_worse_arm,
+    "upgraded": run_upgraded,
 }
 
 
@@ -5231,8 +5395,8 @@ def run_child_leg(args: argparse.Namespace) -> None:
             asyncio.run(run_roots(workspace, list(ARMS), rounds=1, rows=args.rows, unread=True))
         elif membership := next((run for flag, run in MEMBERSHIP_LEGS.items() if getattr(args, flag)), None):
             asyncio.run(membership(workspace, rows=args.rows))
-        elif failing := next((run for flag, run in FAILED_SEND_LEGS.items() if getattr(args, flag)), None):
-            asyncio.run(failing(args.child, workspace, rows=args.rows))
+        elif named := next((run for flag, run in OPTIMIZER_LEGS.items() if getattr(args, flag)), None):
+            asyncio.run(named(args.child, workspace, rows=args.rows))
         else:
             knobs = Knobs(**{knob: getattr(args, knob) for knob in RUN_KNOBS})
             print(asyncio.run(run_one(args.child, workspace, rounds=args.rounds, rows=args.rows, knobs=knobs))[0])
