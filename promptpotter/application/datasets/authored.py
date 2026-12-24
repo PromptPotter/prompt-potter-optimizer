@@ -163,9 +163,10 @@ class ConfigLayers(NamedTuple):
         return cls((Layer("default", campaign_defaults(root)),), edit)
 
     def over(self, optimization: Mapping[str, Any]) -> ConfigLayers:
-        """*optimization*, as a door sent it, laid into the edit, last."""
+        """*optimization*, sent beside the edit in one act: one patch, laid as one."""
         layers = [Layer("campaign", self.campaign), Layer("campaign", {"optimization": dict(optimization)})]
-        return self._replace(campaign=fold_layers(CAMPAIGN_RULE, layers).document)
+        typed = fold_layers(CAMPAIGN_RULE, layers, as_patch=True).document
+        return self._replace(campaign=fold_layers(CAMPAIGN_RULE, [Layer("campaign", typed)]).document)
 
     def folded(self) -> Folded[ParamLayer]:
         return fold_layers(CAMPAIGN_RULE, [*self.basis, Layer("campaign", self.campaign)])

@@ -95,7 +95,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **A candidate stopped early no longer leads a round** on the few samples it ran, and in CAPO and GEPA the current prompt is no longer displaced without being compared.
 - **A race on partial scores stops a losing candidate sooner**, at the scores' real spread.
 - **`gsm8k_match` reads an amount with its currency sign**, and an answer spelled `ERROR` is graded as that answer.
-- **A changed campaign ceiling is shared out once** among its running cycles, in the proportion they started with, or evenly where none started under one. A run keeps its proportion on the fork it makes, and lowering a ceiling and raising it back changes nothing.
+- **A changed campaign ceiling is shared out once** among its running cycles, in the proportion they started with, or evenly where none started under one. A run keeps its proportion on the fork it makes, and lowering a ceiling and raising it back changes nothing. A run its ceiling would refuse is not offered a resume; the page says what was spent.
 - **Limits, pause and Max speed follow a run onto the fork it makes**, and one set on the cycle it left is refused, naming the fork.
 - **Stopping a start of several roots stops every one of them.**
 - **Costs are counted whole**: a failed answer files what it cost, and a replayed web search counts.
@@ -106,7 +106,8 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **The DSPy optimizer runs as the README prints it.** `PromptPotterOpt` failed on every compile; name models with their provider (`openrouter/openai/gpt-oss-120b`). A compile that ends early says why, and neither a metric that raises nor a tool of your program that is down is charged to the prompt.
 - **Harbor and n8n**: a Harbor task runs to its context limit, where it stopped at about a quarter of it, and a refused setting is named; an n8n workflow that answers with a number, a list or a blank text is graded on it.
 - **A task description given at launch stays with that campaign** and no longer makes the dataset's other campaigns refuse to resume.
-- **`new FILE` and `new --draft` take `--config`, `--task-text` and `--task-file`**, all of them or none: where one is refused, the line printed to go on with states them again. Ctrl+C before a campaign exists says that nothing started, and a bare `promptpotter` continues your last run again.
+- **`new FILE` and `new --draft` take `--config`, `--task-text` and `--task-file`**, all of them or none: where one is refused, the line printed to go on with states them again. Settings the file holds stay when `--set` names the optimizer they are for, and are refused where the file names another. Ctrl+C before a campaign exists says that nothing started, and a bare `promptpotter` continues your last run again.
+- **`resume --rewind` refuses a `--steer` beside it**, which never ran: the rounds it keeps hold their own settings.
 - **One unreadable campaign or dataset no longer hides the others**: its row names the fault.
 - **A run or launch waiting on another starts as soon as that one ends or dies**, and two runs on one dataset no longer stall each other on Linux.
 - **A server that stays up holds less memory**, and an account with many old campaigns no longer reads them all again at each start.

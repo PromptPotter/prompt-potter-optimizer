@@ -32,6 +32,7 @@ from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.search_point import TaskDecomposition
+from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.backend import first_answer
 from promptpotter.infrastructure.llm.capabilities import unlisted_model
 from promptpotter.infrastructure.llm.model_catalogue import CATALOGUE_FILE, model_row
@@ -66,12 +67,12 @@ def _check_task_context_present(config: CampaignConfig, framing: TaskDecompositi
 
 
 def check_cap_funds_round(
-    res: Resolution, cap: float | None, search: int, cell_usd: float | None, measured_cell_usd: float | None
+    res: Resolution, budget: Budget, search: int, cell_usd: float | None, measured_cell_usd: float | None
 ) -> CapUnderRound | None:
-    """Whether *cap*, a run's own (`Session.run_budget`) else *res*'s, funds not even the
-    round's arm walks, at what a cell BILLED where the archive says; ``cell_usd`` alone warns."""
+    """Whether *budget*'s cap, a run's own (`Session.run_budget`) else *res*'s, funds not even the round's arm walks, at
+    what a cell BILLED where the archive says; ``cell_usd`` alone warns. Capped at no round, it opens none."""
     price = cell_usd if measured_cell_usd is None else measured_cell_usd
-    if cap is None or price is None:
+    if (cap := budget.usd) is None or budget.rounds == 0 or price is None:
         return None
     selected = res.optimizer
     cells = selected.round_walk_cells_ceiling(search)
@@ -141,7 +142,7 @@ def run_preflight_checks(
     bank, asked = len(dataset), selected.round_cells_asked(len(dataset))
     found = [
         RoundOverBank(asked=asked, bank=bank) if 0 < bank < asked else None,
-        check_cap_funds_round(res, budget.usd, len(dataset), cell_usd, measured_cell_usd),
+        check_cap_funds_round(res, budget, len(dataset), cell_usd, measured_cell_usd),
         _check_optimizer_below_target(selected.model(), target_models),
         _check_task_context_present(config, session.framing),
         # The roots of a comparison share their origin by design.
@@ -173,7 +174,6 @@ def refuse_root_below_round(
     that searched. A first run has no billed price, so the bound prices it, and a root neither prices is refused rather
     than let through. *unpriced* names the routes no rate prices, where the backend bounds the cell."""
     budget = res.cycle.config.optimization.budget
-    # Capped at no round, it opens none: its origin alone is graded.
     if (cap := budget.usd) is None or budget.rounds == 0:
         return
     if cell_usd is None and measured_cell_usd is None:
@@ -185,7 +185,7 @@ def refuse_root_below_round(
             code="root_unpriced",
             next_acts=(MINT_FRESH,),
         )
-    short = check_cap_funds_round(res, cap, search, cell_usd, measured_cell_usd)
+    short = check_cap_funds_round(res, budget, search, cell_usd, measured_cell_usd)
     if short is None:
         return
     raise OperatorInputError(
