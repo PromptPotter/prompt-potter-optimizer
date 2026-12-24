@@ -8,6 +8,7 @@ import { go, patch, useAddress } from "@/lib/nav";
 import { ago, clock, count, secs, versionName } from "@/lib/format";
 import { fieldsOf, movedOf, promptText, useAlong } from "@/lib/prompt";
 import { below, leaderOf, resultOf, useRun } from "@/lib/state/run";
+import { Notices } from "./Runs";
 import { Verdict, sideTone } from "./Verdict";
 import { Race } from "./Versions";
 
@@ -234,6 +235,7 @@ export function RunPage() {
       }
       foot={<Bar />}
     >
+      <Notices urgent />
       <Seen />
       <State />
       {live && warned && (

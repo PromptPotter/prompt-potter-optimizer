@@ -210,9 +210,19 @@ del{color:var(--color-text-secondary);text-decoration:line-through;text-decorati
 .path .line:has(.at) .line-value{color:var(--color-accent)}
 .knob{flex:1;min-width:0;display:flex;justify-content:space-between;align-items:center;gap:var(--space-12);color:var(--color-text-primary);font-size:var(--text-md)}
 .knob>span{min-width:0;display:flex;flex-direction:column}
-.knob>strong{max-width:50%;overflow-wrap:anywhere;text-align:right}
+.knob>strong{flex:none;max-width:50%;overflow-wrap:anywhere;text-align:right}
 .knobs>.fold,.shape>.fold{border-bottom:1px solid var(--color-rule);padding-block:var(--space-4)}
 .knobs>.fold:last-child{border-bottom:0}
 .shape .shape{padding-left:var(--space-16)}
 .pair{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:0 var(--space-24)}
 .pair>.fold[open]{flex:1 0 100%}
+
+/* —— a search being set up —— */
+.hello>*+*{margin-top:var(--space-12)}
+.hello h1{font-size:var(--text-xl);line-height:1.15;letter-spacing:-.02em;font-weight:650;max-width:18ch}
+.hello p{font-size:var(--text-lg);color:var(--color-text-secondary);text-wrap:pretty}
+.ask>*+*{margin-top:var(--space-8)}
+.ask+.ask{margin-top:var(--space-16)}
+.parts>.fold>summary{min-height:52px}
+.parts .knob>strong{font-weight:400;color:var(--color-text-secondary);font-size:var(--text-sm)}
+.sheet-foot>.price{font-size:var(--text-md)}
