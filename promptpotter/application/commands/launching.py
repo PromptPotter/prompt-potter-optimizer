@@ -763,8 +763,11 @@ async def mint_campaign(dispatched: Dispatched[MintCampaignPayload]) -> LaunchAn
     if asked is not None and asked.compared:
         await refuse_unreachable(stores, dataset, dataset.owner, dataset.endpoint)
         return _answered(dispatched, await _together(dispatched, holder, asked, open_source(stores, dataset, layers)))
-    await _mint_ask(stores, payload, dataset, layers, asked)
+    served, _ = await _mint_ask(stores, payload, dataset, layers, asked)
     if asked is not None:
+        # Planned as several are, so one that cannot join its campaign is refused here and leaves no job.
+        async with open_source(stores, dataset, layers, served=served) as opened:
+            await _planned(stores, opened, asked)
         holder = replace(holder, label=asked.roots[0].label)
     return _answered(dispatched, await _asked(dispatched, holder))
 
