@@ -257,6 +257,11 @@ class Lineage(CycleRead, Protocol):
         """Sealed: a round's optimizer state opens only through ``recall`` / ``slice``, which check what the node declares."""
 
     @property
+    def dropped(self) -> Sequence[Round]:
+        """The rounds a rebase cut off the line, sealed and oldest first (`bench/line.py::dropped_rounds`): paid for,
+        so an arm of theirs is tried, and none is stood on."""
+
+    @property
     def line_reads(self) -> Mapping[str, int]:
         """Each search row the line read, in the order last read (`bench/line.py::line_reads`)."""
 

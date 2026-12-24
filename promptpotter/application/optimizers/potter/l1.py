@@ -337,7 +337,7 @@ async def propose_l1_population(ctx: NodeContext, layout_spec: NodeLayoutSpec) -
     view = PotterView(ctx, ctx.slice(Ladder), ctx.node, layout_spec)
     lineage, target = view.lineage, view.target
     generation = await l1_generate(view)
-    checked = detect_invariants(generation.proposals, lineage.parent, lineage.rounds)
+    checked = detect_invariants(generation.proposals, lineage.parent, [*lineage.dropped, *lineage.rounds])
     parsed = parse_population(checked, lineage.parent, view.pipeline_schema, runtime_failures=target.runtime_failures())
     generation = replace(generation, proposals=parsed)
     ctx.emit(l1_readout(ctx, generation))
