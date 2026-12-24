@@ -933,11 +933,10 @@ def _answered(
     stores: Stores, campaign_name: str | None, state: AnswerState | None, lines: Sequence[str | _Ask]
 ) -> CampaignAnswer:
     asks = [line for line in lines if isinstance(line, _Ask)]
-    acts = [
-        NextAct(kind=ask.press.kind, press=ask.press.model_dump(mode="json", exclude_unset=True))
-        for ask in asks
-        if not ask.unfilled
+    whole = [
+        (ask.press.kind, ask.press.model_dump(mode="json", exclude_unset=True)) for ask in asks if not ask.unfilled
     ]
+    acts = [NextAct(kind=kind, press=press) for kind, press in whole]
     return CampaignAnswer(
         campaign_name=campaign_name,
         state=state,

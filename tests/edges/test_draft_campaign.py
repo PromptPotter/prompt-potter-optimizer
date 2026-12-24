@@ -37,11 +37,12 @@ def test_the_check_in_model_reads_no_held_out_row_and_inits_on_the_pipeline_chec
     bench_rows = partition_bank(checkin_bank, DatasetSplit(bench=30, demo=0, validation=0, tolerance=0), seed=0).bench
     assert not [s.id for s in bench_rows if f'"{s.query}"' in content], "a bench row reached the resolver"
 
+    pipeline = draft_pipeline(built_stores, draft, served)
+
     async def opened_schema() -> object:
-        async with init_mint.open_source(built_stores, None, None, draft_id=draft.draft_id, served=served) as opened:
+        async with init_mint.open_draft(built_stores, draft, pipeline, served) as opened:
             return opened.session.pipeline_read.declared_schema()
 
-    checked = draft_pipeline(built_stores, draft, served).read.declared_schema()
-    assert asyncio.run(opened_schema()) == checked, (
+    assert asyncio.run(opened_schema()) == pipeline.read.declared_schema(), (
         "the run inits on another pipeline than the one its Start was checked against"
     )
