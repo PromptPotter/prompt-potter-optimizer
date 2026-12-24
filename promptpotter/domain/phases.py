@@ -594,12 +594,11 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.HALTED,
             StopCategory.BUDGET,
             False,
-            "The spend cap counts every launch so far, the bench's set-aside included, and a "
-            "resume holds the set-aside again: a cap at or under what the stop counted sends "
-            "nothing, and how far above it a resume's first send needs is not known.",
+            "The spend cap counts every launch so far, and a resume holds the bench's set-aside again: the stop "
+            "names the cap that runs another cell, or says that it is not known.",
             True,
             (
-                NextAct(kind=CommandKind.SET_LIMITS, field="budget.usd", value="above what the stop counted"),
+                NextAct(kind=CommandKind.SET_LIMITS, field="budget.usd", value="the cap the stop names, or more"),
                 NextAct(kind=CommandKind.START_RUN),
             ),
         ),
@@ -608,12 +607,11 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.HALTED,
             StopCategory.BUDGET,
             False,
-            "The token cap counts every launch so far, the bench's set-aside included, and a "
-            "resume holds the set-aside again: a cap at or under what the stop counted sends "
-            "nothing, and how far above it a resume's first send needs is not known.",
+            "The token cap counts every launch so far, and a resume holds the bench's set-aside again: the stop "
+            "names the cap that runs another cell, or says that it is not known.",
             True,
             (
-                NextAct(kind=CommandKind.SET_LIMITS, field="budget.tokens", value="above what the stop counted"),
+                NextAct(kind=CommandKind.SET_LIMITS, field="budget.tokens", value="the cap the stop names, or more"),
                 NextAct(kind=CommandKind.START_RUN),
             ),
         ),

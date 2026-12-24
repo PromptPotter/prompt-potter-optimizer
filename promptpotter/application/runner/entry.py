@@ -55,6 +55,7 @@ from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.run_standing import round_clocks
 from promptpotter.domain.search_point import TaskDecomposition
+from promptpotter.domain.spend import MeterAmount
 from promptpotter.domain.stop import CycleResult, RunEnd
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import SpendBook, require_spend_book
@@ -130,17 +131,19 @@ def close_cycle(
         if not rebasing:
             # A rebase's cut filed its stop in the step that moved its job off it (`bench/fork.py::cut_run_fork`).
             # Its hold closes at its job's exit, past the drain (`opening.py::Opening`).
-            declare_run_stop(session, end, job_id=session.run_grant().job_id)
+            holds = None if cycle is None else cycle.resume_holds()
+            declare_run_stop(session, end, job_id=session.run_grant().job_id, resume_holds=holds)
         return result
     finally:
         drain_cycle(session, entered)
 
 
-def declare_run_stop(session: Session, end: RunEnd, *, job_id: str) -> None:
+def declare_run_stop(session: Session, end: RunEnd, *, job_id: str, resume_holds: MeterAmount | None = None) -> None:
     """THE door of a run's stop, declared where the run ENDS, never at the checkpoint that raised
     it: its end as `run_stop.py::run_end` read it. A rebase's is filed by its cut, in the step that
     lands its job on the fork (`bench/fork.py::cut_run_fork`)."""
-    session.store.campaigns.declare_stop(session.hop, run_stop_record(session, end, job_id=job_id), error=end.error)
+    record = run_stop_record(session, end, job_id=job_id, resume_holds=resume_holds)
+    session.store.campaigns.declare_stop(session.hop, record, error=end.error)
 
 
 @contextmanager

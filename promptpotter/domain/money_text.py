@@ -1,9 +1,11 @@
+import math
 from typing import Literal
 
 from pydantic import Field, computed_field
 
-from promptpotter.domain.paired_reading import level_text
+from promptpotter.domain.paired_reading import level_text, money_places
 from promptpotter.domain.spend import (
+    USD_RESOLUTION,
     Amount,
     Budget,
     CeilingMeter,
@@ -32,6 +34,12 @@ CEILING_METER_LABELS: Worded[CeilingMeter, str] = Worded(
 def usd_text(usd: float) -> str:
     """A sum of money as a person reads it: the ``usd`` measurand's level (`money_places`)."""
     return level_text(usd, "usd")
+
+
+def usd_above(usd: float) -> float:
+    """The least figure `usd_text` prints that leaves room past *usd*, so the cap a person types off it does."""
+    places = money_places(usd)
+    return round((math.floor((usd + USD_RESOLUTION) * 10**places) + 1) / 10**places, places)
 
 
 def counted_usd_text(usd: float | None) -> str:
