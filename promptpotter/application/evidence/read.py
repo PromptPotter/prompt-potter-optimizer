@@ -328,7 +328,7 @@ class _Cycle(NamedTuple):
 def _graded_cycle(stores: Stores, campaign_id: str, cycle_dir: Path) -> _Cycle | None:
     if (campaign := stores.campaigns.load_campaign(campaign_id)) is None:
         return None
-    graded_under = resolved(stores, campaign.root_cycle).evaluator
+    graded_under = resolved(stores, CampaignCycle(campaign, cycle_dir.name)).evaluator
     hop = CycleHop(campaign_id=campaign_id, cycle_id=cycle_dir.name)
     cells = LineCells(stores, line_walks(cycle_dir, moment=None), graded_under)
     return _Cycle(stores, hop, stores.campaigns.read(hop, STANDING_ROUNDS), cells)
@@ -391,13 +391,13 @@ def subject_evidence(
     }
     campaign_of = {key: spec.campaign_id for key, spec in wanted.items()}
     campaign_at = {key: Subject(spec.campaign_id, inside=spec.inside).address for key, spec in wanted.items()}
-    owners = {campaign_at[key]: (at.stores, at.campaign) for key, at in answering.items()}
+    owners = {at.cycle_dir: (at.stores, at.cycle) for at in answering.values()}
     named = None if graded_by is None else held[graded_by.key]
     if graded_by is not None and named is None:
         raise BadRequestError(f"`graded_by` {graded_by.key!r} names no campaign to read an evaluator off.")
-    grader = comparison_grader(owners, named and (named.stores, named.campaign)) if owners else None
+    grader = comparison_grader(owners, named and (named.stores, named.cycle)) if owners else None
     # Another evaluator's subject is unread beside the rest, never a refusal of the read.
-    ungraded = [] if grader is None else [key for key in answering if campaign_at[key] not in grader.grades]
+    ungraded = [] if grader is None else [k for k, at in answering.items() if at.cycle_dir not in grader.grades]
     reads: dict[str, _SubjectRead] = {}
     leaves: dict[str, Stores] = {}
     for key, at in answering.items():
@@ -533,6 +533,10 @@ class _Located(NamedTuple):
     campaign: Campaign
     campaign_dir: Path
     cycle_dir: Path
+
+    @property
+    def cycle(self) -> CampaignCycle:
+        return CampaignCycle(self.campaign, self.cycle_dir.name)
 
     @property
     def root_ledger(self) -> Path:
