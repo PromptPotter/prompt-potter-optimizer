@@ -79,7 +79,7 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
     void cmd.run(
       "delete",
       () => commands["delete-campaign"]({ campaign_id: campaign.address, keep_results: keepResults }),
-      // Lets go of the view BEFORE the re-poll rather than discovering it by 404.
+      // Lets go of the view BEFORE its reads are asked again, rather than discovering it by 404.
       () => {
         if (viewedCampaign === campaign.address) navigate(null);
       },
