@@ -3,7 +3,9 @@
 import json
 import re
 import string
+import sys
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 
 from promptpotter.application.scoring.formula.functions import (
     ABSENT,
@@ -20,7 +22,13 @@ from promptpotter.application.scoring.formula.functions import (
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.pipeline_schema import NodeRole, PipelineNode, PipelineSchema, ReplyForm
 from promptpotter.domain.prompt_block import Presumption
-from promptpotter.domain.scoring import MeasuredCell, ScoringFormulaError, extract_item_label, find_rank
+from promptpotter.domain.scoring import (
+    BindingAbsentError,
+    MeasuredCell,
+    ScoringFormulaError,
+    extract_item_label,
+    find_rank,
+)
 from promptpotter.shared.answer_text import (
     NO_SPAN,
     AnswerSpan,
@@ -279,12 +287,47 @@ def _field_value(value: object) -> str | None:
     return _field_value(float(text)) if _NUMBER_RE.fullmatch(text) else text
 
 
+class _Decimal(float):
+    """A JSON number beside its text as written: ``1.50`` is read ``1.50``."""
+
+    def __init__(self, written: str) -> None:
+        self.written = written
+
+
+def _whole(written: str) -> int | _Decimal:
+    """A JSON integer; past the digits a float spans, its text alone, which `int` or `float` would refuse."""
+    return int(written) if len(written) <= sys.float_info.max_10_exp else _Decimal(written)
+
+
 def _json(text: str) -> object:
     """The JSON value *text* spells; ``None`` where it spells none."""
     try:
-        return json.loads(text)
+        return json.loads(text, parse_float=_Decimal, parse_int=_whole)
     except json.JSONDecodeError:
         return None
+
+
+def _as_text(value: object) -> str | None:
+    """The text a matcher reads of *value*, a field's (`_field`) or a whole reply; ``None`` where it holds none."""
+    if value is None or value is ABSENT:
+        return None
+    if isinstance(value, _Decimal):
+        return value.written
+    return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+
+
+def _reading_text(match: Callable[..., float]) -> Callable[..., float]:
+    """THE read of a text matcher's two sides: a reply holding no answer is a miss, never a raise, and a gold holding
+    none leaves the cell unscored."""
+
+    def call(predicted: object, ground_truth: object) -> float:
+        if isinstance(ground_truth, list | dict):
+            raise TypeError("a text matcher grades one gold, not a list or an object of them: `same` reads those")
+        if (gold := _as_text(ground_truth)) is None:
+            raise BindingAbsentError("a matcher read a gold the row does not carry")
+        return 0.0 if (said := _as_text(predicted)) is None else match(said, gold)
+
+    return call
 
 
 def _graded_fields(gold: object) -> dict[str, set[str]] | None:
@@ -303,7 +346,10 @@ def _graded_fields(gold: object) -> dict[str, set[str]] | None:
 
 def _field(value: object, name: str) -> object:
     """The named value of a JSON object's text or of a mapping a report bound; `ABSENT` where there is none."""
-    held = _json(value) if isinstance(value, str) else value
+    try:
+        held = _json(value) if isinstance(value, str) else value
+    except RecursionError:  # A reply that looped on an opening bracket.
+        return ABSENT
     return held[name] if isinstance(held, Mapping) and name in held else ABSENT
 
 
@@ -560,7 +606,8 @@ def _validate(f: object, origin: str) -> Function:
     where = f"function {f.name!r} [{origin}]"
     if not f.name.isidentifier():
         raise ValueError(f"{where}: its name is no Python identifier, so no formula can call it.")
-    return f
+    grades_text = f.contract is not None and f.contract.grades is not None
+    return replace(f, call=_reading_text(f.call)) if grades_text else f
 
 
 FUNCTIONS = Registry(
@@ -640,7 +687,7 @@ def closed_calls(labels: tuple[str, ...] | None) -> dict[str, Callable[..., floa
             said = read(predicted)
             return row.call(f"**{said.text}**" if said.form == "in_form" else "", ground_truth)
 
-        return call
+        return _reading_text(call)
 
     return {name: over(row) for name, row in FUNCTIONS.table.items() if row.contract and row.contract.equates}
 
