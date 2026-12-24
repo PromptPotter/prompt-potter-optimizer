@@ -192,7 +192,7 @@ INSTALL_KINDS: tuple[Kind, ...] = (
 _DATASETS = "datasets"
 _WS = Scope.WORKSPACE
 # The account's charge book, a survivor (a billed number is never erased unasked), its coupon's fate (a `Granted` line
-# is the face `grant.json` keeps): a landing refunds on it what a torn mint it deletes billed (`landing.py::_refunds`).
+# is the face `grant.json` keeps).
 CHARGES = Kind("charges", Scope.ACCOUNT, CHARGES_FILE, _SURVIVOR, FoldedLines(charge_book_fold, ChargeLine))
 _DEFINITION = Parsed(definition_layer, DefinitionLayer | None)
 _FRAMING = Parsed(dataset_framing, DatasetFraming)

@@ -19,7 +19,7 @@ from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.command_payloads import CancelQueuedRunPayload
 from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.phases import StopReason
-from promptpotter.domain.records.money import BankedSpend, CallPrice, Hold
+from promptpotter.domain.records.money import CallPrice, Hold
 from promptpotter.domain.spend import Budget, KeySource, TokenAccount
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import Billed, CallLabel, SendBound, admitted
@@ -80,15 +80,13 @@ def test_a_settle_lands_its_bills_and_its_close_in_one_locked_write(
         assert landed[before:] == ["bill", "bill"], f"a settle left a bill off (its ledger refusing: {ledger_refuses})"
         assert locked.count(built_stores.charges.path) == 1, "a settle took the book's lock twice"
         assert _room(book).usd == pytest.approx(1.0 - 0.05), "a settle left its book holding another sum than it billed"
-    # A hold or a refund lost to a crash bills less than was spent; a settle lost leaves its hold out.
+    # A hold lost to a crash bills less than was spent; a settle lost leaves its hold out.
     charges, bound = ChargeBook(tmp_path), Budget(usd=0.2, tokens=0)
-    spent = BankedSpend(used_usd=0.1, rate_priced_usd=0.0, used_tokens=5, unpriced_tokens=0, unpriced_parts=0)
     price = CallPrice(kind="backend", model=None, provider=None, read="reported", usd=0.1)
     acts: list[tuple[str, Callable[[], object], int]] = [
         ("hold", lambda: charges.file(Hold.account("h1", bound, parent=None)), 1),
         ("settle", lambda: charges.settle("h1", "host", [(price, 5)]), 0),
         ("release", lambda: charges.release("h1"), 0),
-        ("refund", lambda: charges.refund(tmp_path / "unit", spent), 1),
     ]
     for verb, act, synced in acts:
         fsyncs.clear()

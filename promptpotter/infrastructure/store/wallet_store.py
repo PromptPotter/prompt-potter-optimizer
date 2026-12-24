@@ -13,17 +13,7 @@ from pydantic import Field, SecretStr
 
 from promptpotter.config.paths import jobs_dir, short_form
 from promptpotter.domain.money_fold import Claimants, Money
-from promptpotter.domain.records.money import (
-    BankedSpend,
-    Bill,
-    CallPrice,
-    ChargeLine,
-    Granted,
-    Hold,
-    Refund,
-    Release,
-    ReplayMetered,
-)
+from promptpotter.domain.records.money import Bill, CallPrice, ChargeLine, Granted, Hold, Release, ReplayMetered
 from promptpotter.domain.spend import Budget, KeySource
 from promptpotter.domain.strict_model import FrozenModel, filed_dump, filed_json
 from promptpotter.infrastructure.holders import hold_released
@@ -166,16 +156,15 @@ class TenantApiKeyStore:
 class ChargeBook:
     """Written at the send by `spend_book.py::Admission`, so no delete and no reshape of run data reads a ledger to keep
     it; its verbs build every line it holds. A verb's lines land in one locked write, so no crash or other writer lands
-    between them. A hold is fsynced before its send and a refund before its landing goes on, since either lost
-    under-charges or re-bills; a bill or release is flushed: lost to a crash, its hold is out while its job holds and
-    costs nothing after, as a send with no bill does."""
+    between them. A hold is fsynced before its send, since one lost under-charges; a bill or release is flushed: lost
+    to a crash, its hold is out while its job holds and costs nothing after, as a send with no bill does."""
 
     def __init__(self, account_dir: Path) -> None:
         self.account_dir = account_dir
         self._log = Log[ChargeLine](
             account_dir / CHARGES_FILE,
             lambda line: filed_json(line).encode(),
-            durable=lambda line: isinstance(line, Hold | Refund | Granted),
+            durable=lambda line: isinstance(line, Hold | Granted),
         )
 
     @property
@@ -233,9 +222,6 @@ class ChargeBook:
 
     def release(self, hold_id: str) -> None:
         self._log.append(Release(hold_id=hold_id))
-
-    def refund(self, unit: Path, refunded: BankedSpend) -> None:
-        self._log.append(Refund(unit=self.held_on(unit), refunded=refunded))
 
     def claimer(self, ledger: Path) -> str | None:
         """The job whose claim of the cycle *ledger* is this book filed last (`money_fold.py::Claimants`): the
