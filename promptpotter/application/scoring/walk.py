@@ -6,6 +6,7 @@ import time
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from itertools import takewhile
 from typing import Any, NamedTuple
 
 from promptpotter.application.datasets.loaders import archive_entry
@@ -53,14 +54,13 @@ MAX_CONSECUTIVE_ERRORS: int = 3
 
 SCORING_ERROR_ABORT = "scoring_error_abort"
 
-_UNSIGNALLED_ENDS = frozenset({WalkEnd.SKIP, WalkEnd.BUDGET})
-
-
 _ABORTS_AT_ONCE: dict[ErrorCategory, WalkEnd] = {
     ErrorCategory.CLIENT: WalkEnd.CLIENT_ERROR,
     ErrorCategory.PARAMETER_REFUSED: WalkEnd.PARAMETER_REFUSED,
     ErrorCategory.PIPELINE: WalkEnd.PIPELINE_ERROR,
 }
+# The ends on errors the arm is charged for: each breaks it.
+_BREAKS = frozenset({*_ABORTS_AT_ONCE.values(), WalkEnd.CONSECUTIVE_ERRORS})
 
 
 @dataclass
@@ -265,7 +265,6 @@ class Walk:
     # Rows an operator's skip let this walk take, replayed on resumption.
     skip_at: int | None = None
     results: list[GradedCell] = field(default_factory=list)
-    consecutive_errors: int = 0
     # Each cell out, then back, by its row's sample id: a decision that moves a row moves no cell.
     running: dict[int, asyncio.Task[Acquired]] = field(default_factory=dict)
     # Sample ids of running cells still on another process's claim: every stop cancels them.
@@ -302,16 +301,20 @@ class Walk:
         return None if outcome is None or len(self.results) == self.budget else outcome.ended_on
 
     @property
+    def failed_on(self) -> str | None:
+        """The error it stopped on, charged or not: its last row's."""
+        return self.results[-1].facts.error if self.stopped in {*_BREAKS, WalkEnd.UNMEASURED} else None
+
+    @property
     def signal(self) -> StopSignal | None:
-        """An unsignalled stop outside ``_UNSIGNALLED_ENDS`` is a CANDIDATE-scoped signal, never the round's."""
+        """An end in ``_BREAKS`` is a CANDIDATE-scoped signal, never the round's."""
         outcome = self.outcome
         if outcome is None:
             return None
-        ended_on = outcome.ended_on
-        if ended_on is None or outcome.stop_signal is not None or ended_on in _UNSIGNALLED_ENDS:
+        if outcome.stop_signal is not None or outcome.ended_on not in _BREAKS:
             return outcome.stop_signal
         # An abort pads no synthetic tail, so the row that aborted the walk is the last error.
-        real_errors = [cell.facts for cell in self.results if cell.facts.errored]
+        real_errors = [cell.facts for cell in self.results if cell.facts.charged]
         return BrokenSignal(
             check_name=SCORING_ERROR_ABORT,
             outcome="broken",
@@ -469,19 +472,20 @@ class Walk:
             raise StopLoop(stop, unmeasured=n - idx, detail=taken.facts.error or "")
 
         # Bought or replayed alike: a replayed charged error ends the walk where its purchase did.
-        if not taken.facts.errored:
-            self.consecutive_errors = 0
-        elif reason := self._abort_reason(taken):
+        if category is not None and (reason := self._abort_reason(category)):
             # The untouched tail is counted, never written as rows, which would keep the denominator full.
             return WalkOutcome(ended_on=reason)
         return None
 
-    def _abort_reason(self, result: GradedCell) -> WalkEnd | None:
-        cat = result.facts.error_category
-        if cat is not None and (at_once := _ABORTS_AT_ONCE.get(cat)) is not None:
+    def _abort_reason(self, category: ErrorCategory) -> WalkEnd | None:
+        """What the errors in a row its last row, of *category*, ends make of the walk: charged ones break the arm,
+        holes end the walk alone, each kind counted apart."""
+        if (at_once := _ABORTS_AT_ONCE.get(category)) is not None:
             return at_once
-        self.consecutive_errors += 1
-        return WalkEnd.CONSECUTIVE_ERRORS if self.consecutive_errors >= MAX_CONSECUTIVE_ERRORS else None
+        run = [cell.facts for cell in takewhile(lambda cell: cell.facts.errored, reversed(self.results))]
+        if sum(facts.charged for facts in run) >= MAX_CONSECUTIVE_ERRORS:
+            return WalkEnd.CONSECUTIVE_ERRORS
+        return WalkEnd.UNMEASURED if sum(facts.hole for facts in run) >= MAX_CONSECUTIVE_ERRORS else None
 
     def judge(self) -> WalkOutcome | None:
         """Cached rows are judged too, or a candidate its priors already dominate runs one extra real query."""
