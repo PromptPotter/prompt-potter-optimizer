@@ -5,7 +5,7 @@ import hmac
 import ipaddress
 import re
 import secrets
-from typing import Annotated, NamedTuple
+from typing import Annotated
 from urllib.parse import quote, unquote
 
 from fastapi import APIRouter, BackgroundTasks, Path, Query, Request, Response
@@ -20,8 +20,7 @@ from promptpotter.presentation.api.middleware.oidc import OWNER_DEVICE_COOKIE_NA
 
 auth_flow_router = APIRouter(prefix="/auth", tags=["Auth"])
 
-# The app's page at an address of its own, which rides the fragment alone: nothing else is gone back to,
-# nor one whose quoted form would outgrow a cookie.
+# The app's page at an address of its own, which rides the fragment; a longer one, quoted, outgrows a cookie.
 _IN_APP = re.compile(r"/(#[!-\[\]-~]{0,1000})?")
 # `provider.state.nonce.back` of the sign-in this browser started; the callback honours no other.
 OAUTH_FLOW_COOKIE_NAME = "promptpotter_oauth_flow"
@@ -67,26 +66,20 @@ def _mark_owner_device(response: Response, request: Request) -> None:
     )
 
 
-class _Flow(NamedTuple):
-    nonce: str
-    back: str
-
-
 def _in_app(back: str) -> str:
     """*back* where it is an address of this app's page, else its front page."""
     return back if _IN_APP.fullmatch(back) else "/"
 
 
-def _flow_of(request: Request, provider: str, state: str) -> _Flow | None:
-    """This browser's flow for `provider`, iff `state` is that flow's: no other browser's login lands here."""
+def _flow_of(request: Request, provider: str, state: str) -> tuple[str, str] | None:
+    """This browser's flow (its nonce, where it goes back to) for `provider`, iff `state` is that flow's: no other browser's login lands here."""
     started = request.cookies.get(OAUTH_FLOW_COOKIE_NAME, "")
     flow_provider, _, rest = started.partition(".")
     flow_state, _, rest = rest.partition(".")
     nonce, _, back = rest.partition(".")
     if flow_provider != provider or not nonce:
         return None
-    # The cookie is the browser's to write, so where it goes back to is read as strictly as it was sent.
-    return _Flow(nonce, _in_app(unquote(back))) if hmac.compare_digest(flow_state.encode(), state.encode()) else None
+    return (nonce, _in_app(unquote(back))) if hmac.compare_digest(flow_state.encode(), state.encode()) else None
 
 
 def _redirect_with_error(code: account.SignInRefusal, back: str = "/") -> RedirectResponse:
@@ -134,23 +127,24 @@ async def callback(
     flow = _flow_of(request, provider, state)
     if flow is None:
         return _redirect_with_error("state_invalid_or_expired")
+    nonce, back = flow
 
     error = request.query_params.get("error")
     if error:
         return _redirect_with_error(
-            await asyncio.to_thread(browser_sign_in.provider_refused, served_root(request), provider, error), flow.back
+            await asyncio.to_thread(browser_sign_in.provider_refused, served_root(request), provider, error), back
         )
     code = request.query_params.get("code")
     if not code:
-        return _redirect_with_error("callback_missing_params", flow.back)
+        return _redirect_with_error("callback_missing_params", back)
 
     try:
-        identity = await client.exchange_code(code=code, nonce=flow.nonce)
+        identity = await client.exchange_code(code=code, nonce=nonce)
     except (CodeExchangeError, IDTokenInvalidError) as exc:
         refused = await asyncio.to_thread(
             browser_sign_in.sign_in_refused, served_root(request), provider, str(exc), "code_exchange_failed"
         )
-        return _redirect_with_error(refused, flow.back)
+        return _redirect_with_error(refused, back)
 
     device = device_of(request.headers.get("sec-ch-ua-mobile"), request.headers.get("user-agent"))
     # Off the loop: an arrival and the default's claim wait on the accounts lock.
@@ -158,9 +152,9 @@ async def callback(
     signed = await asyncio.to_thread(browser_sign_in.sign_in_oidc, bundle, identity, root, device=device)
     background.add_task(browser_sign_in.ring, signed, bundle, root)
     if isinstance(signed, browser_sign_in.SignInRefused):
-        return _redirect_with_error(signed.refusal, flow.back)
+        return _redirect_with_error(signed.refusal, back)
 
-    response = RedirectResponse(url=flow.back, status_code=303)
+    response = RedirectResponse(url=back, status_code=303)
     _set_auth_cookie(response, request, key=SESSION_COOKIE_NAME, value=signed.session_id, max_age=60 * 60 * 24 * 7)
     response.delete_cookie(OAUTH_FLOW_COOKIE_NAME, path="/")
     if signed.host_admin:
