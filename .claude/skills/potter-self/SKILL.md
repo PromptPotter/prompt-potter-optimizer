@@ -32,11 +32,11 @@ optimizer prompt survives** (`llm_call` records' `template_fields`, as sent; `ll
 ## Live-run supervision
 
 **Pick the member by the question**: `promptpotter-self/debug` (does the machinery work; its numbers are never a
-result), `screen` (is an idea promising), `confirm` (is it really better: only what `screen` kept). **Run
-`new promptpotter-self/<member>` ONCE, in the FOREGROUND, to completion**, from a checkout. A kill
-orphans the open inner run (`producer_vanished`); a relaunch continues the same inner campaign, so it costs
-the interrupted round, not the cell. The outer `cycle_id` hashes optimizer prompts + benchmark: **iterate
-with `resume`**, `new` only after a prompt/config change.
+result, and its solver rows are the only ones to read), `screen` (is an idea promising), `confirm` (is it really
+better: only what `screen` kept). **Run `new promptpotter-self/<member>` ONCE, in the FOREGROUND, to completion**,
+from a checkout. A kill orphans the open inner run (`producer_vanished`); a relaunch continues the same inner
+campaign, so it costs the interrupted round, not the cell. The outer `cycle_id` hashes optimizer prompts +
+benchmark: **iterate with `resume`**, `new` only after a prompt/config change.
 
 Each self-firing wake reads the newest outer round's audit plus the ledger's rendered input (a log tail is
 not supervision):
@@ -48,7 +48,10 @@ not supervision):
    generator may make, never the benchmark's vocabulary or labels.
 3. **Scoring**: per-arm `folds`, `election.vs_reference` (each arm over the adopted on shared cells, never the
    cross-subset round-0 origin), PoBB `p_best` off 0.5, `decisions` cutting the right arm.
-4. **`l2_context` / `l3_plan` when fired**; **≥1 inner campaign per outer sample batch**, same reads.
+4. **`l2_context` / `l3_plan` when fired**; **≥1 inner campaign per outer sample batch**, same reads, its
+   rows apart: an inner run's rows and transcripts are read on `debug` alone, whose seats draw on the six `house-*` sets
+   ([`unwritten-rules`](../../../research/datasets/unwritten-rules/README.md)). On `screen` and `confirm` read levels, folds
+   and elections, and of `sample_transcripts` only that each seat's is there.
 
 **Stop-and-diagnose:** `raw_chars: 0` / no candidates · an outer sample back in ~0.0s (stale cache) ·
 off-enum grounding · an optimizer call > 2 min · a headline Δ disagreeing with `vs_reference` / `improved`.

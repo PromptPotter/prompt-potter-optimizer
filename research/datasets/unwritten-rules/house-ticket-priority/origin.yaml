@@ -1,0 +1,8 @@
+# Written by ../generate.py from rows.py: edit that and rerun it, never this file.
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: Set the priority of the support ticket.
+  problem_description: ''
+  instruction: 'Answer with one word: urgent, high, normal or low.'
+  thinking_style: ''

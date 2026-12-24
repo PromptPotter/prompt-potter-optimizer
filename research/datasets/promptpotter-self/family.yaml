@@ -58,15 +58,15 @@ campaign:
     # It must also be falsifiable: on a small panel ONE optimizing round is a coin toss rather than a
     # test of a challenger, whatever the outer SE reads under the held-out measurand.
     budget: {usd: 2.5, rounds: 2}
-    # A member's families, so an arm is first judged once it has met each: `confirm` has four.
+    # The seats an arm is first judged on, each on another dataset (`strata` below).
     elimination_n_min: 4
     # Potter's knobs — the overlay on its manifest's nodes (assets/optimizers/potter/).
     nodes:
       # A member names its `sp_budget_round`, all its search seats: every round reads each against
-      # the adopted. The draw interleaves the families (`members.py::AdaptiveQueue.draw`), so every
+      # the adopted. The draw interleaves the datasets (`members.py::AdaptiveQueue.draw`), so every
       # one is read once before any is read twice, whatever order a member lists its seats in. A
-      # member of several families also lays `pobb.row_choice: random`, the draw's own order:
-      # `informative`, the manifest's, picks seats by the ruler and may read one family twice first.
+      # member of several datasets also lays `pobb.row_choice: random`, the draw's own order:
+      # `informative`, the manifest's, picks seats by the ruler and may read one dataset twice first.
       adaptive_queue:
         config:
           strata: dataset
@@ -156,29 +156,17 @@ panel:
       escalation:
         config: {l1_patience: 3, l2_patience: 2, l3_patience: 1, escalation_ladder: full}
   #
-  # `screen` and `confirm` span several task families, so an edit that helps one and hurts another
-  # reads as the mixture it is. Theirs carry the most signal per dollar over 135 inner runs
-  # (2026-12-24): SQL complexity, MedMCQA and Banking77, then BIG-bench multistep d22x4; TREC fine
-  # carried little, ShARC and WANLI none. Each inner campaign reads its own benchmark's δ
+  # `screen` and `confirm` span twelve small tasks each (`../unwritten-rules/`), so an edit that helps
+  # one and hurts another reads as the mixture it is. Each inner campaign reads its own benchmark's δ
   # scale; an outer cell is filed under the outer run's ruler scope
   # (`bench/difficulty.py::session_ruler_scope`) and tagged with the dataset its inner campaign
   # measured (`Sample.measured_dataset`).
   #
-  # RETIRED on `justlogic/d234`, each on the strongest evidence available for it:
-  #   seed-1 — REWARDS COLLAPSE. Constant-answer floor 0.550 (exact) against origin reads of 0.525
-  #     and 0.500: below on both, so a candidate that stops reasoning and answers a single label
-  #     outscores the parent, every round.
-  #   seed-5 — 11 of its 40 rows carried NO information (7 that nothing solved, 4 that everything
-  #     solved): a 16-row instrument at a 40-row price. Its collapse reading did NOT hold on a second
-  #     read; do not cite it.
-  #   seed-4 — margin +0.021 over 6 settled passes: about ONE row in 40 of credit for reasoning.
-  #   seed-7 — EXCLUDED from the pool (operator, 2026-08-02): lowest measured origin is how seed-5
-  #     got a seat, and a fresh screen cannot tell hard from impossible. Do not re-propose it.
-  #
-  # THE LESSON THAT COST THE MOST: the floor is EXACT, the origin is MEASURED at ~0.08 SE per
-  # 40-row pass, and only the measured side decides. Compare banks on the GAP (`reasoning_margin`),
-  # never on floor or accuracy alone, and treat a thin positive margin as disqualifying. The
-  # thin-margin rule is written here and nowhere in code: an origin round's collapse verdict reads
-  # only floor > origin.
+  # THE LESSON THAT COST THE MOST: on a seat whose origin does not clear its constant-answer floor, a
+  # candidate that answers one label every time outscores the parent, every round. The floor is EXACT,
+  # the origin is MEASURED at ~0.08 SE per 40-row pass, and only the measured side decides. Compare
+  # seats on origin minus floor, never on either alone, and treat a thin positive margin as
+  # disqualifying. The thin-margin rule is written here and nowhere in code: an origin round's
+  # collapse verdict reads only floor > origin.
   #
   # A swapped seat voids only its own banked cells; an `inner_campaign` edit voids every seat's.

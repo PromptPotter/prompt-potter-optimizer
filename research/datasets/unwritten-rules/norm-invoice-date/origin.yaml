@@ -1,0 +1,9 @@
+# Written by ../generate.py from rows.py: edit that and rerun it, never this file.
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: Give the invoice date.
+  problem_description: ''
+  instruction: Answer with one date, as year, month and day in digits, such as 2031-04-09
+  thinking_style: ''
+  answer_format: Reply with the date alone, without any explanation.
