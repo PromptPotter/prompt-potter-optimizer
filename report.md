@@ -23,7 +23,7 @@ Base `c3f0ac11` (origin/main at Fri Dec 18 12:00:05 2026 +0100). `arc/fx3` is fo
 
 **Changed by it**: a start naming no root is planned at its ask, so its refusal comes there with no job. A check-in's lone named root may queue, as any lone root does.
 
-**Lines** (+/-): `promptpotter/` 478/487, tests 3/3, webapp 51/17. `package_lines` 112773 → 112766 (commit 2 alone stands at 112805, paid back in 3), `test_lines` 16784 → 16784, `test_facts` 229 → 229. No fact added or deleted.
+**Lines** (+/-): `promptpotter/` 478/487, tests 4/4, webapp 51/17. `package_lines` 112773 → 112766 (commit 2 alone stands at 112805, paid back in 3), `test_lines` 16784 → 16784, `test_facts` 229 → 229. No fact added or deleted.
 
 **Proof**: `gate.py --py --web --against c3f0ac11`: every check green, `equals-main` UNMOVED for all five optimizers, but `surface-ledger` (one test line over). That line is gone; on the final tip pytest, mypy, ruff, doc-claims and surface-ledger ran again, green. The full gate was not repeated for that one test file.
 Digests: all six equal the base's. Scratch probes (offline world, no paid call) wrong at base and right at the tip: 34 to 37, 39 to 48. 43's refusal was injected at `run_job`. 20 was checked by types and lint, not drawn.
