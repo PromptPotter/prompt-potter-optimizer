@@ -11,7 +11,7 @@ from pydantic import SecretStr
 
 from edges.factories import jumping_clock, spend_book
 from promptpotter.application.account import put_account_key
-from promptpotter.application.scoring.sample_measurement import cell_billing
+from promptpotter.application.scoring.sample_measurement import CellBill
 from promptpotter.connectors import dbllmbench, n8n
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.connector import InProcessWorkload
@@ -125,7 +125,7 @@ def _dbllmbench_cell(provider: str, ledger: Path, monkeypatch: pytest.MonkeyPatc
             PipelineParams().with_nodes({dbllmbench.WRITER_NODE: config}),
             bound=SendBound(input_tokens=100, output_tokens=100, usd=0.5),
             pairs=pairs,
-            billed=cell_billing(pipeline_schema([]), pairs),
+            billed=CellBill(pipeline_schema([]), pairs),
         )
     )
 
