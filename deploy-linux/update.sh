@@ -77,55 +77,24 @@ has_bot() { systemctl cat "$BOT_SERVICE_NAME.service" >/dev/null 2>&1; }
 # was never installed.
 start_services() {
   # The deploy lock drops first: the API it starts admits launches at once.
-  if [[ -n "${DEPLOY_LOCK_FD:-}" ]]; then exec {DEPLOY_LOCK_FD}>&-; unset DEPLOY_LOCK_FD; fi
+  exec 9>&-
   sudo systemctl restart "$SERVICE_NAME" || return 1
   if has_bot; then sudo systemctl restart "$BOT_SERVICE_NAME" || return 1; fi
 }
-# The running code's word before the landing, on the target key file $1: on a yes sets deploy_lock (empty
-# where the running code holds none), else not landed. Which question it answers is its own verb table's.
+# The running code's word before the landing, on the target key file $1: on a yes sets deploy_lock, else not landed.
 deploy_wait() {
   local out
-  if [[ -z "${ASKED_VERB:-}" ]]; then
-    out="$(as_unit --help)" || { printf '%s\n' "$out"; bad "the running release did not list its verbs — nothing changed"; exit 1; }
-    if grep -qE '[{,]deploy-wait[,}]' <<< "$out"; then ASKED_VERB=deploy-wait
-    elif grep -qE '[{,]close-admission[,}]' <<< "$out"; then ASKED_VERB=close-admission
-    else bad "not landed: the running release answers neither deploy-wait nor close-admission — nothing changed"; exit 1
-    fi
-  fi
-  if [[ "$ASKED_VERB" == close-admission ]]; then close_admission; return; fi
   if ! out="$(printf '%s' "$1" | as_unit deploy-wait)"; then
     printf '%s\n' "$out"
-    bad "landing check crashed — nothing changed"
+    bad "not landed: the landing check crashed — nothing changed"
     exit 1
   fi
   if [[ "$out" != "clear "* ]]; then
     printf '%s\n' "$out"
-    bad "not landed: a live run holds spend and this landing moves the data's shapes — nothing changed; re-run once it pauses or ends"
+    bad "not landed: a live run holds spend and this landing moves the data's shapes (re-run once it pauses or ends) — nothing changed"
     exit 1
   fi
   deploy_lock="${out#clear }"
-}
-# A running 0.9.1 predates the deploy lock and asks in its own words: `close-admission` on $target admits only
-# processes running it (its `jobs/.landing`) and answers `closed`, or `held` per live run on other code. The
-# word `.landing` held before is put back on any exit that lands nothing (`reopen_admission`, the EXIT trap).
-close_admission() {
-  local out
-  [[ -n "${ADMITTED+set}" ]] || ADMITTED="$(cat "$DATA_DIR/jobs/.landing" 2>/dev/null || true)"
-  if ! out="$(as_unit close-admission "$target")"; then
-    printf '%s\n' "$out"
-    bad "landing check crashed — nothing changed"
-    exit 1
-  fi
-  if [[ "$out" != closed* ]]; then
-    printf '%s\n' "$out"
-    bad "not landed: a live run is on other code — nothing changed; re-run once it pauses or ends"
-    exit 1
-  fi
-  deploy_lock=""
-}
-reopen_admission() {
-  [[ -n "${ADMITTED+set}" ]] || return 0
-  as_unit close-admission "$ADMITTED" >/dev/null || bad "admission stays closed: run verb.sh close-admission '$ADMITTED'"
 }
 # No landing rolls back, so the data root's copy from before it is the way back: beside the root, on its volume.
 # It stands as `.landing` until `current` has switched, then replaces the one the update before left.
@@ -216,7 +185,7 @@ target="$TARGET"
 release="$NEW_RELEASE"
 previous="$(readlink -f "$CURRENT")"
 # Until the switch the release is a build that never ran: any exit but a stuck landing removes it.
-trap 'reopen_admission; rm -rf "$release"' EXIT
+trap 'rm -rf "$release"' EXIT
 # A run is its own process and outlives the restart (`KillMode=process`), so the landed code would
 # read the ledger shapes an older producer still writes: the RUNNING code says, off the target's key.
 target_key="$(git -C "$INSTALL_DIR" show "$target:promptpotter/infrastructure/landing_key.json" 2>/dev/null)" \
@@ -235,12 +204,9 @@ prune_releases
 say "build: $(basename "$release")"
 build_release "$target" "$release" || { bad "not landed: the release did not build — nothing changed"; exit 1; }
 # 3. The deploy lock for the landing alone, held to the start: the kernel drops it with its last holder.
-if [[ -n "$deploy_lock" ]]; then
-  command -v flock >/dev/null || { bad "not landed: no flock(1) on this box (util-linux) — nothing changed"; exit 1; }
-  exec 9>>"$deploy_lock"
-  flock -w 5 9 || { bad "not landed: another deploy holds $deploy_lock — nothing changed"; exit 1; }
-  DEPLOY_LOCK_FD=9
-fi
+command -v flock >/dev/null || { bad "not landed: no flock(1) on this box (util-linux) — nothing changed"; exit 1; }
+exec 9>>"$deploy_lock"
+flock -w 5 9 || { bad "not landed: another deploy holds $deploy_lock — nothing changed"; exit 1; }
 # Asked again under the lock, the answer binds: no machine launch is admitted while it is held.
 deploy_wait "$target_key"
 # 4. The new code says, writing nothing, whether it can land the data root: every file proven to load.
