@@ -590,8 +590,8 @@ class PoBBKnobs(RowKnobs):
         description="Stop a candidate when its posterior probability of being the "
         "round's best drops below this threshold. Smaller → fewer stops. It bounds each look, "
         "not the walk: over a walk's many looks an arm level with the best is cut more often "
-        "than this. A stop ends "
-        "measurement, never the arm's election: it is read on the draw it walked. "
+        "than this. A stopped arm is read on the draw it walked and stays in the crown's family, "
+        "but it can neither be crowned nor lead the round. "
         "What is crowned is ``paired_election.crown``'s. Read under ``stops_on: p_best`` alone.",
     )
     epsilon_floor: Annotated[float, Knob(Estimand.STOPPING)] = Field(
@@ -953,7 +953,7 @@ class PBestTest(Test):
     knobs: ClassVar[type[StrictModel]] = PoBBKnobs
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Ruler, Bounds, Progress, Replay, Target})
     abort_lenses: ClassVar[Mapping[str, frozenset[str]]] = ABORT_LENS_SUPPRESS
-    # A PoBB stop ends the buying of an arm: its election reads it on its draw.
+    # A cut arm stays in the crown's family, read on the draw it walked, and is neither crowned nor leads.
     stop_disqualifies: ClassVar[bool] = False
     races_adopted: ClassVar[bool] = True
 
