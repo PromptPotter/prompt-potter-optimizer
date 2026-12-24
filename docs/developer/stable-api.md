@@ -128,7 +128,7 @@ H='Authorization: Bearer pp_…'                       # one credential: never b
 curl -sH "$H" -H 'Idempotency-Key: k1' -H 'Content-Type: application/json' \
   -d '{"dataset_name":"email-tagging"}' $BOX/api/v1/commands/mint-campaign   # submit: 202 + command_id
 curl -sH "$H" $BOX/api/v1/commands/$COMMAND_ID       # poll: the command's status, then its answer
-curl -sH "$H" $BOX/api/v1/cycles/$CAMPAIGN::$CYCLE/export   # fetch, once a round closed
+curl -sH "$H" "$BOX/api/v1/cycles/$CAMPAIGN::$CYCLE/export?tier=deploy"   # fetch export.json, once a round closed
 ```
 
 The same token opens an MCP session at `$BOX/mcp/` (Streamable HTTP), serving the host registry the `mcp` verb serves over stdio ([`../operations/access-model.md`](../operations/access-model.md) § The perimeter). A client that declares the `io.modelcontextprotocol/ui` extension is offered, once the page is built, `ui://promptpotter/run` with `show-run`, which draws a run's views in it, and `read`, the page's own: a read's address, and the validator held, answered by its body and validator (a null body is "unchanged"). Neither is offered to any other client.
