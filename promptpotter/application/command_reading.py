@@ -282,8 +282,8 @@ def refused_roots(stores: Stores, campaigns: Collection[str]) -> list[RefusedRoo
 def unminted_roots(stores: Stores, campaigns: Collection[str]) -> dict[tuple[str, str], LaunchStage | RefusedRoot]:
     """Each root of *campaigns* asked and standing nowhere, by campaign and label in the order asked, as its newest ask
     reads off the account's filings and their jobs' lines: its stage while its job is in flight, else the refusal it
-    ended on before it minted. One whose label a job minted a root under that stands there still is none, whatever its
-    campaign calls that root now."""
+    ended on before it minted. One withdrawn on request is none, nor is one whose label a job minted a root under that
+    stands there still, whatever its campaign calls that root now."""
     jobs, book = JobRegistry.attach(stores.jobs_dir), stores.commands.book()
     asked: dict[tuple[str, str], LaunchStage | RefusedRoot | None] = {}
     minted: dict[tuple[str, str], set[str]] = {}
@@ -302,7 +302,7 @@ def unminted_roots(stores: Stores, campaigns: Collection[str]) -> dict[tuple[str
             asked[seat] = None
             if jobs.in_flight(job):
                 asked[seat] = RunPhase.QUEUED if job.queued else RunPhase.STARTING
-            elif job.hop is None and (refusal := jobs.refusal(job)) is not None:
+            elif job.hop is None and (refusal := jobs.refusal(job)) is not None and refusal.code != "command_cancelled":
                 asked[seat] = RefusedRoot(
                     campaign=campaign,
                     label=launch.label,
