@@ -32,21 +32,21 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 542/79 (cmp2b's `roots.py` and its readers; ln11, 12-23) · `type_cycles` 6 | none | R01; alone, last |
 | A | R03 | every holder is a job; one gate per jobs dir | DONE (r03b, 12-21: the kernel tells a waiter; a death files its END) | `hold_cycle`, `hold_pass` 0 · 0 rows | none | — |
 | A | R02 | an inner run differs in values | DONE (r02c, 12-17) | five retired names 0 · 0 rows | L (moved by r02b) | — |
-| A 5 | R07 | who an account is, is a log | PARTLY (ac1, 12-24) | `_append_audit` 5/1 · 0 rows | L | — |
+| A 5 | R07 | who an account is, is a log | PARTLY (ac1, 12-24) | `_append_audit` 5/1 · 1 row | L | — |
 | A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 · 0 rows | L | decided 12-11: notices stay |
-| B 1 | R13 | a fact is filed once; state is its fold | PARTLY (b2 link 1, 12-23) | `not phase.cancels` 0 · 1 row | L (moved) | - |
+| B 1 | R13 | a fact is filed once; state is its fold | DONE (b2 link 1, 12-23; mc1, 12-24) | `not phase.cancels` 0 · 0 rows | L (moved) | - |
 | B | R14 | a fault is a filed fact | DONE (r14b, r14c, 12-17; hz2, 12-24) | 0 rows | L (moved) | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY (bn1, 12-24) | none yet · 2 rows | L, B unv. | decided 12-11: a budget raise binds at once |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, sr1, 12-23) | none yet · 4 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
-| B 5 | R18 | every file one `KINDS` row; no data is migrated | DONE (nm1, ln10, ln11, 12-23) | fates decided 5 · 0 rows | L (moved) | — |
+| B 5 | R18 | every file one `KINDS` row; no data is migrated | PARTLY (nm1, ln10, ln11, 12-23) | fates decided 5 · 1 row | L (moved) | — |
 | B 5 | R37 | a scored cell costs the loop its own work | DONE (sp2, 12-23) | 0 rows | P, T (moved) | what one process a seat needs, under its heading |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 1 row | none (moved none) | its last row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | DONE (r21e, 12-21; r21b, 12-17; r21c links 1–3, r21d, 12-18) | `dict[str, Any]` 606/125 · 0 rows | L, P | — |
 | C 3 | R10 | an optimizer is a manifest of library members | DONE (r10f, 12-17) | `Proposer` subclasses 7/4 · 0 rows (1 nit: `is NodeKind.LLM` 3 → 1) | L, T, P, B | — |
 | C 4 | R19 | an identity names what was measured | DONE (r19d, l4w1b, r19f, 12-23; wd1, 12-24) | shuffle, mtime, module digest 0 · 0 rows | T (moved by r19, r19b, r19c), L (r19c, r19e, l4w1b), P and B (every built-in re-keyed once by r19d, once by r19f, once by wd1) | — |
 | C 4 | R33 | an outer run varies declared levers | PARTLY (lv1, lv1c, lv2, 12-23) | `outer_levers` 0 · 6 rows | L (moved), T, P, B (moved) | next w97c |
-| C 4 | R35 | a root is a tree; a campaign is the roots filed under one name | PARTLY (cmp2a2, cmp2b, cmp2c, 12-23; cm1, 12-24) | `git grep -lw campaign_id -- "promptpotter/*.py"` 72 files · 1 row | L (moved) | next the `campaign_id` rename |
+| C 4 | R35 | a root is a tree; a campaign is the roots filed under one name | PARTLY (cmp2a2, cmp2b, cmp2c, 12-23; cm1, 12-24) | `git grep -lw campaign_id -- "promptpotter/*.py"` 72 files · 2 rows | L (moved) | next the `campaign_id` rename |
 | C 4 | R36 | an outer cell's transcript is its optimizer's run | DONE (op1, 12-23) | `CLAIM_CAP`, `_steer` 0 · 0 rows | none | — |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | DONE (bn1, 12-24) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 0 rows | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE (pw1, ln17, 12-24) | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
@@ -55,13 +55,13 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 7 | R38 | a cut compares arms on the same rows, and the prompt they must beat is one of them | DONE (rc1, 12-23) | `PhaseEnd` 0 · 0 rows | P, T (moved) | `rolling` as the default waits on the ablation (`roadmap.md`) |
 | B 5 | R39 | what leaves the machine is switched on by name | PARTLY (tv1, 12-24) | `def configured` 0 · 1 row | none | which datasets' rows may be passed on |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 3 rows | B | first: every chain pays it; next r29c |
-| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18) | `test_lines` 16,818 · `test_facts` 229 · 5 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
+| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18) | `test_lines` 16,908 · `test_facts` 231 · 5 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, r24k, r24i, r24l, ln10, h1d-2, 12-23; wm1, 12-24) | `p_served` 3 · `p_unread_fields` 1 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
-order (`piece_edges` 366, a count that only falls) · R12 the browser's command door is generated · R26
+order (`piece_edges` 364, a count that only falls) · R12 the browser's command door is generated · R26
 every pane through `Pane` and `ReadState` (Compare dissolved into Leader; one searchpoint Document).
 
 ## R04 · A launch is its job's lines: the mint runs in the job's process; no carrier
@@ -151,8 +151,14 @@ keys: L (moved by r02b).
 ## R07 · Who an account is, is a log; `user.json`, grants and tokens are folds
 
 Lane A, after R06 · **PARTLY** (consent is on `Log`, `c36aa08f1`; ac1, 12-24: `user.json` is a `Doc`, the coupon's book
-line comes first) · probe: `git grep -c "_append_audit" -- promptpotter` 5 / 1 file; 0 rows stand · keys: L · files:
+line comes first) · probe: `git grep -c "_append_audit" -- promptpotter` 5 / 1 file; 1 row stands · keys: L · files:
 `store/user_store.py`, `identity/`, `wallet_store.py`.
+
+- **`grant.json` is a second holder of the coupon** (ac1, 12-24): `free_tier.py::on_free_tier` asks whether the file
+  exists, while admission reads the face off the book, so a first grant cut between the two raises the face and leaves
+  the account fenced to the free tier. Root: the tier reads `Money.granted`, and the file goes, once every standing
+  `grant.json` is known to have its `Granted` line. **Re-test:** `git grep -c "stores.grant" --
+  promptpotter/application/free_tier.py` 1 → 0.
 
 ## R08 · A box fact is a box line: quota mints, the release notice, notices, bulletins
 
@@ -226,7 +232,7 @@ enclosing book; r16h, 12-23: a cell's parts are read once; r16k, 12-23: a figure
 step is what its run read and wrote, replays included; r16n, 12-23: a step's cost is read once, or reads unread; r16p, 12-23:
 what a bound has left is unknown where its count is; sr1, 12-23: a seat reads its own run, a wait names its hold, and an
 unpriced call counts at its hold's bound; ln12, 12-23: a replay keeps its reasoning count; mc1, 12-24: the bench's reserve is what its rows recorded, bought or
-replayed) · probe: none yet; 3 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
+replayed) · probe: none yet; 4 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
 `scoring/turns.py::affordable`, `backend.py`, `wallet_store.py`.
 
 **R16α · a money sum is never rounded: DONE** (r16, 12-16: one `spend.py::usd_sum`, rounded only where shown; the
@@ -255,6 +261,10 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
 - **No leg ends a graded walk with rows back behind it** (sr1, 12-23; a holdout change): two graded walks ended on errors
   while a later walk's cells are all back crashed the phase until sr1. Root: the world scripts it. **Re-test:** such a
   leg crashes with `scoring/walk.py`'s end asking no grader, and ends on its rounds with it.
+- **A reserve sized off a stopped origin pass covers only the rows it sent** (mc1, 12-24): `bench/line.py::_to_send_again`
+  prices the walk's rows, so an origin bench its errors cut reserves less than the selection's full pass. Root: price
+  the drawn bench, an unsent row at its point's figure. **Re-test:** `potter/crossed`'s `reserve_usd` covers every
+  drawn bench row.
 
 ## R17 · A served code is a type; a filed code outlives its row
 
@@ -263,12 +273,18 @@ stands · keys: L moved once (a kept refusal is its refusal alone).
 
 ## R18 · Every file is one `KINDS` row with a decided fate; no data is migrated; a deploy waits on nothing it does not read
 
-Lane B, last · **DONE** (nm1, 12-23: the steps, their homes and their proof are gone; ln10, 12-23: a landing
+Lane B, last · **PARTLY** (nm1, 12-23: the steps, their homes and their proof are gone; ln10, 12-23: a landing
 reads the files, not the key, and refuses run data that does not load until `land-data --reset`, the one verb that
 drops run data; ln11, 12-23: a root on another landing key is refused, by the run's name, while a job holds spend on it)
 · probe: fates decided, `git grep -cE '^    "(charges|grant|dataset definition|dataset
-framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; no row stands · files: `data_root.py`,
+framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 1 row stands · files: `data_root.py`,
 `maintenance/`, `deploy-linux/`.
+
+- **A stored field whose grammar only a validator holds moves no landing key when it changes** (wm1, 12-24): the key
+  hashes a record's schema, which an `AfterValidator` does not reach, so a root skips the landing and fails at its first
+  read. The command log's subject had it, and is a schema pattern now; the other filed records' fields are not audited.
+  Root: a filed field's grammar is in its schema. **Re-test:** each `AfterValidator` on a filed record's field only
+  shortens what it is given, or its schema states the pattern it holds.
 
 ## R37 · What a scored cell costs the one event loop is its own work, never a recomputation of what already stood
 
@@ -397,6 +413,10 @@ keys: L. Roots never share a directory, so joining, leaving and copying move no 
 - **`campaign_id` names a root's tree, and "campaign" names the set of roots** (cmp2a2, 12-23). Root: one rename over
   `campaign_id`, `CampaignStore`, the `campaigns/` directory and `head_to_head.py`. **Re-test:** the probe prints
   only what names a set of roots.
+- **A held-out start cannot state the seed its searches drew on** (cm1, 12-24): `evidence/head_to_head.py::_rows_asks`
+  runs on the dataset's `run_seed`, so searches on another seed that quote an example are refused, in words; "start
+  again" stands. Root: `MintCampaignPayload` lays a seed as it lays a split. **Re-test:** potter and capo on
+  `run_seed: 2`, no rows held out, joined: the first command is carried.
 
 ## R36 · An outer cell's transcript is its solver's trace, and that solver is an optimizer
 
@@ -618,7 +638,7 @@ is served; r24g, 12-23: a cycle is named by its served address on every read and
 read is a row that names what it folds, asked at its address, and its answer says so; ln10, 12-23: a stream's cursor is
 `since` alone; wm1, 12-24: evidence, `verify` and the command log take that address too) · probe: `complexity_ledger.py`'s `p_served` 3 (survivors
 `BenchPass`/`NoiseFloorPass`/`VerifyPass.measured_datasets`: no owner; a decision reads them) and
-`p_unread_fields` 0; `git ls-files webapp/lib/derivations` 25 files ·
+`p_unread_fields` 1 (`CouponGrant.granted_at`: a survivor keeps its shape); `git ls-files webapp/lib/derivations` 25 files ·
 keys: none · files: `views/`, `read_params.py`, `evidence/subjects.py`, `webapp/components/{candidates,ingest}` ·
 needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left to the operator).
 - **An inner row names its outer arm by its id** (r02b, 12-16): `domain/narration.py::on_enclosing_ray` words

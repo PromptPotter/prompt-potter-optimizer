@@ -105,6 +105,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - **A task description given at launch (`--task-text`, `--task-file`) frames that campaign only.** It used to become the dataset's own, so every other campaign on the dataset refused its next resume with `config_drift`. A campaign keeps the framing it started with, and one started from another campaign starts on that one's.
+- **A task description whose framing runs too long is refused by name** (`framing_over_budget`), with each field's length and the limit, at launch and as the server starts. Before, it read as an internal error.
 - **A resume grades under the yes/no reading its campaign drew its rows with**, even where the connector declares another since.
 - **A race on partial scores stops a losing candidate at the scores' real spread.** Partial scores, as a ranking's or a self-optimization's are, were read as if each were a coin toss, so a candidate 0.20 behind ran on for about 24 examples; it now stops within about twelve. Right-or-wrong scores read as before.
 - **An evaluator part over a round may combine several folds**, such as `1 - average(errored)` or `average(tokens) / average(latency)`. Before, only one `average` or `median` of one name was taken.
