@@ -32,7 +32,7 @@ from promptpotter.domain.cycle_state import (
 from promptpotter.domain.dashboard_rows import RunLimits
 from promptpotter.domain.export import PromptExport, parse_prompt_export
 from promptpotter.domain.hierarchy import UnreadableEntry
-from promptpotter.domain.money_fold import NOTHING_FILED, Money
+from promptpotter.domain.money_fold import Money
 from promptpotter.domain.opt_search_point import Locus
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
 from promptpotter.domain.paired_reading import MemberAddress, ReadingState, ReadPair
@@ -420,9 +420,9 @@ class CampaignStore:
         return self._metered(self.campaign_root_dir(campaign_id), meter).unreported_usd
 
     def filed_nothing(self, campaign_id: str) -> bool:
-        """No send and no replay is filed under the campaign, one never minted included."""
+        """No send was held and no replay filed under the campaign, one never minted included."""
         held = self._charges.held_on(self.campaign_root_dir(campaign_id))
-        return money_on(self._charges.path).filings_under(held) == NOTHING_FILED
+        return not any(ledger.startswith(f"{held}/") for ledger in money_on(self._charges.path).filed)
 
     def cycle_metered(self, hop: CycleHop, meter: CeilingMeter) -> Amount:
         return self._metered(self.ledger(hop), meter).admitted

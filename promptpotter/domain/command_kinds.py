@@ -284,8 +284,8 @@ class CommandKind(StrEnum):
         anyone("set-limits"),
         True,
         replay="cycle_acts:limits_armed",
-        follow_up="`resume` picks it up; a compared root leaves its comparison only when "
-        "a ceiling moved. Armed now:\n{said}",
+        follow_up="A raised ceiling goes to the campaign's live cycles, else to its next resume; a compared root "
+        "leaves its comparison only when a ceiling moved. Armed now:\n{said}",
         on_inner=INNER_LIMITS_REFUSAL,
         act="change the run's limits",
     )
