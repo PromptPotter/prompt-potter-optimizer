@@ -66,6 +66,7 @@ p.wrong{color:var(--color-danger);font-size:var(--text-sm)}
 .btn.main:hover:not(:disabled){background:var(--color-accent);filter:brightness(1.1)}
 .btn.danger{border-color:var(--color-danger);color:var(--color-danger)}
 .acts{display:flex;flex-wrap:wrap;gap:var(--space-8);margin-top:var(--space-12)}
+.acts>a:not(.btn){display:inline-flex;align-items:center;min-height:44px;padding-right:var(--space-8)}
 .sheet-foot>.btn{padding:0 var(--space-12)}
 .sheet-foot>.btn.main{flex:1 1 0;max-width:360px;white-space:nowrap}
 .sheet-foot>:is(p,.said){flex:1 0 100%}
