@@ -35,6 +35,7 @@ from promptpotter.application.head_to_head_price import (
     StartPreview,
     capped_cost,
     costs_text,
+    panel_estimate,
     price_roots,
     start_cost,
 )
@@ -263,7 +264,7 @@ def fork_preview(stores: Stores, hop: CycleHop, payload: ForkCyclePayload) -> Fo
 
 
 async def start_preview(stores: Stores, asked: StartCheckinPayload | MintCampaignPayload) -> StartPreview:
-    """The press a start posts as *asked*, and the most it may cost, whether it starts a draft or a named dataset:
+    """The press a start posts as *asked*, the most it may cost and what an L4 one is expected to, for a draft or a named dataset:
     planned as its act plans it, and nothing minted, so every refusal of its ask and of its plans withholds the press,
     and its named roots are priced alike at either door. A draft's is refused where its Start's read refuses
     (`_checkin_served`); one naming no root is bounded on that read alone."""
@@ -304,7 +305,8 @@ async def start_preview(stores: Stores, asked: StartCheckinPayload | MintCampaig
                 if unread.code not in UNPRICED:
                     raise
                 unpriced = Refusal.of(unread)
-            return StartPreview(press=asked, costs=costs_text(costs), price=price, unpriced=unpriced)
+            said = costs_text(costs, await panel_estimate(plans, asked.budget))
+            return StartPreview(press=asked, costs=said, price=price, unpriced=unpriced)
     except (OperatorInputError, ConflictError) as refused:
         return StartPreview(press=None, refusal=Refusal.of(refused))
 

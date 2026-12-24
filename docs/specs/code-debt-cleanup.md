@@ -217,7 +217,7 @@ step is what its run read and wrote, replays included; r16n, 12-23: a step's cos
 what a bound has left is unknown where its count is; sr1, 12-23: a seat reads its own run, a wait names its hold, and an
 unpriced call counts at its hold's bound; ln12, 12-23: a replay keeps its reasoning count; mc1, 12-24: the bench's reserve is what its rows recorded, bought or
 replayed; hb1, 12-24: a hold is the
-send's own size where we write its text whole, and a nested send waits for a sibling run's sends) · probe: none yet; 4 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
+send's own size where we write its text whole, a nested send waits for a sibling run's sends, and an L4 start's preview prices its panel) · probe: none yet; 4 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
 `scoring/turns.py::affordable`, `backend.py`, `wallet_store.py`.
 
 **R16α · a money sum is never rounded: DONE** (r16, 12-16: one `spend.py::usd_sum`, rounded only where shown; the
