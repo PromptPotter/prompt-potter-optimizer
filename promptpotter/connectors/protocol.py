@@ -289,7 +289,8 @@ class Connector:
     it refuses nothing before a cell."""
 
     required_observation_keys: tuple[str, ...] = ()
-    """Keys the backend ALWAYS emits: run init raises unless the schema maps each."""
+    """Keys the backend ALWAYS emits: run init raises unless the schema maps each. One that names any grades a cell
+    with no label by them, its verifier's verdict; one that names none leaves such a cell to the evaluator."""
 
     cell_bindings: tuple[CellBinding, ...] = ()
     """The names its cells bind beside the core's, each the answer key of its name, which lands on

@@ -487,15 +487,9 @@ finished run, read once with its error (`bench/line.py::read_curve`) and handed 
 The closed-set reading takes 6 of 8,051 hits wrongly (rt1, 12-24: four replies cut at their ceiling, two that list
 every option and end on the right one) and stands by design: a rule for either would read prose.
 
-- **A connector's terms have no `on_error` statement of their own** (E1 landing, 12-23): an errored cell's measured
-  report is read where the optimizer grades it. Root: it is read where the connector measures it. **Re-test:** a
-  connector term on an errored cell states its own error value.
 - **A check-in offers `fitness` alone for a gold that is an object** (je1, 12-24): `datasets/draft_build.py::row_proposals`
   leaves out the `fields` part, so potter is not told which field a reply missed. Root: a gold's shape proposes every part
   it can grade. **Re-test:** a check-in over an object gold proposes `fields` beside `fitness`.
-- **A formula's proof on a reply is skipped in two cases** (jf1, 12-24): where no bank is held, and for a part that waits on a
-  `rows=origin` value, so either can first fail at a paid cell. Root: a text is proven on the shape its rows will have.
-  **Re-test:** such a part reading a field no reply holds is refused before a cell is bought.
 - **Potter's prompt names a role, not its part** (C1; the terminal's and the export's columns closed by ev3, the
   webapp's labels by ev4, 12-24): `panels.py` (`, composite {…} vs`) prints the role's word. Root: it prints the part
   `graded_parts` gives the role. It is text a model is sent, so it waits for a tested prompt. **Re-test:**
@@ -510,9 +504,6 @@ every option and end on the right one) and stands by design: a rule for either w
 - **A grader's reply landing inside a round can move a live race's decision** (rg1, 12-24; by reading, not reproduced).
   Root: a race reads a reply at its cell's turn, never as it lands. **Re-test:** a lagging grader's leg decides as one
   whose replies come at once.
-- **A cell with no label and an empty reply stays ungraded** (rg1, 12-24): `domain/fitness_fold.py` cannot tell it from a
-  cell its verifier grades. Root: a connector states which of its cells a verifier grades. **Re-test:** a judge over
-  unlabelled rows grades an empty reply.
 - **A comparison reads a fork through its root's evaluator** (jp1, 12-24): `evidence/head_to_head.py` and
   `evidence/read.py::_graded_cycle` resolve `campaign.root_cycle`, so a campaign whose live line is a fork under another
   evaluator is compared on its root's. Root: it is decided which cycle speaks for a campaign (today the origin is read on

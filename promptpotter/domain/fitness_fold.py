@@ -5,7 +5,7 @@ import math
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 
 from promptpotter.domain.arms import ArmState
-from promptpotter.domain.cell_bindings import CELL_BINDINGS
+from promptpotter.domain.cell_bindings import CELL_BINDINGS, CellBinding
 from promptpotter.domain.paired_reading import ArmKey, Estimate, MeasurandUnit
 from promptpotter.domain.pipeline_schema import NodeRole, PipelineNode, PipelineSchema
 from promptpotter.domain.results_health import is_degraded, is_deprecated
@@ -97,7 +97,6 @@ def cell_channels_of(facts: MeasuredCell, grade: Grade | None = None) -> dict[st
     return out
 
 
-_ON_ERROR = frozenset(name for name, row in CELL_BINDINGS.items() if row.on_error)
 _RANKING_ROLES = frozenset({NodeRole.CANDIDATE_SOURCE, NodeRole.RANKER})
 
 
@@ -122,18 +121,22 @@ def _trace(pipeline: PipelineData) -> str:
 
 
 def cell_record(
-    facts: MeasuredCell, rank: tuple[int | None, int] | None, nodes: Sequence[PipelineNode]
+    facts: MeasuredCell,
+    rank: tuple[int | None, int] | None,
+    nodes: Sequence[PipelineNode],
+    table: Mapping[str, CellBinding] | None = None,
 ) -> dict[str, object]:
     """THE record a cell's parts read: every binding the cell carries, the ranking's two where *rank* places the
     truth (a rank inside a ranking is bound even at ``None``, which ``rr`` scores as a miss), and what each of the
     chain's running *nodes* did on it: `cache_hit` per cache node, and `node_rankings` per ranking node that ran
-    where the cell has a label. An errored cell binds only what was measured on it; an absent binding stays unbound,
-    never a 0."""
+    where the cell has a label. *table* is its campaign's, ``None`` for a filed cell read beside its grade, which holds
+    the core's: an errored cell binds only what its row there says is measured on one, and a cell with neither answer
+    nor label binds an empty answer where no verifier grades it. An absent binding stays unbound, never a 0."""
     record: dict[str, object] = {"error": facts.error, "predicted": facts.predicted, "ground_truth": facts.ground_truth}
     record["question"] = facts.pipeline.question or facts.query
     said = (answer := facts.predicted.strip()) not in ("", NO_RESULT)
-    # A reply that says nothing is the configuration's answer; a cell without a label may carry none by its shape.
-    if said or not facts.verifier_graded:
+    # A reply that says nothing is the configuration's answer; a cell its verifier grades may carry none by its shape.
+    if said or not facts.verifier_graded or (table and all(row.tells != "verdict" for row in table.values())):
         record["answer"] = answer if said else ""
     if trace := _trace(facts.pipeline):
         record["trace"] = trace
@@ -157,7 +160,9 @@ def cell_record(
             record[key] = val
     health = {name: read(facts) for name, read in ROW_HEALTH.items()}
     record = {**cell_channels_of(facts), **health, **record}
-    return {k: v for k, v in record.items() if k in _ON_ERROR} if facts.errored else record
+    if not facts.errored:
+        return record
+    return {k: v for k, v in record.items() if (row := (table or CELL_BINDINGS).get(k)) and row.on_error}
 
 
 _LIMIT_KEY_SUFFIXES = ("max_sites", "num_results", "max_token_candidates", "max_tokens")
