@@ -3,7 +3,7 @@
 import asyncio
 import contextlib
 import contextvars
-from collections.abc import Awaitable, Callable, Coroutine, Mapping
+from collections.abc import Callable, Coroutine, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NoReturn
@@ -96,7 +96,7 @@ _CELL_ENVELOPE_S = 600.0
 
 
 class _ProgramCalls:
-    """A forward-only student calls from a worker thread; the spend book is the event loop's."""
+    """The program calls from threads of its own; the spend book is the event loop's."""
 
     def __init__(self, sample_id: int, max_calls: int | None, priced_as: PricedPair) -> None:
         self.what = f"dspy example {sample_id}"
@@ -145,26 +145,22 @@ class _ProgramCalls:
         self.calls_left -= 1
 
     async def _admit(
-        self, lm: _Metered, args: tuple[Any, ...], kwargs: dict[str, Any]
-    ) -> tuple[contextlib.ExitStack, Admission]:
+        self, hold: contextlib.ExitStack, lm: _Metered, args: tuple[Any, ...], kwargs: dict[str, Any]
+    ) -> Admission:
         model, provider = self.model, self.provider
         if self.ended is not None:
             raise self.ended
         sent = kwargs.get("messages") or (args[0] if args else kwargs.get("prompt"))
         max_tokens = kwargs.get("max_tokens", lm.kwargs.get("max_tokens"))
-        hold = contextlib.ExitStack()
         try:
             bound = send_bound(
                 await hold_ceiling(self.home, model, provider) if model and provider else None,
                 sent=sent,
                 max_tokens=max_tokens,
             )
-            admission = hold.enter_context(
-                admitted(_SEND, bound, model=model, provider=provider, paid_by=self.key.paid_by)
-            )
+            return hold.enter_context(admitted(_SEND, bound, model=model, provider=provider, paid_by=self.key.paid_by))
         except (SendRefusedError, HeldOut) as unsent:
             raise self.end(unsent) from None
-        return hold, admission
 
     async def _settle(
         self,
@@ -222,56 +218,39 @@ class _ProgramCalls:
         said = f"{self.what}: its metric raised {type(exc).__name__}: {exc}"
         raise CellUnscoreableError(said, spent=self.step_tokens()) from exc
 
-    def _on_loop(self, step: Coroutine[Any, Any, Any]) -> Any:
+    async def _on_loop(self, step: Coroutine[Any, Any, Any], *, blocks: bool, kept: bool = False) -> Any:
         # In the cell's own scope: a thread the program opened (`dspy.Parallel`) carries none, and the step takes the
         # caller's. A copy, since one context runs in one thread at a time.
-        return self.scope.copy().run(asyncio.run_coroutine_threadsafe, step, self.loop).result()
+        taken = self.scope.copy().run(asyncio.run_coroutine_threadsafe, step, self.loop)
+        if blocks:
+            return taken.result()
+        # *kept*: it runs to its end though the program stops waiting for it.
+        waited = asyncio.wrap_future(taken)
+        return await (asyncio.shield(waited) if kept else waited)
 
-    async def asend(
-        self, lm: _Metered, call: Callable[[], Awaitable[Any]], args: tuple[Any, ...], kwargs: dict[str, Any]
+    async def send(
+        self, lm: _Metered, call: Callable[[], Any], args: tuple[Any, ...], kwargs: dict[str, Any], *, blocks: bool
     ) -> Any:
+        """On the program's thread; *blocks*: it waits there, so nothing in here suspends (`_Metered.__call__`)."""
         from dspy.utils.usage_tracker import track_usage
 
-        await self._count_call()
+        await self._on_loop(self._count_call(), blocks=blocks)
         while True:
-            hold, admission = await self._admit(lm, args, kwargs)
+            hold, failure = contextlib.ExitStack(), None
             try:
+                admission = await self._on_loop(self._admit(hold, lm, args, kwargs), blocks=blocks)
                 with track_usage() as used:
-                    reply = await call()
-            except Exception as failure:  # noqa: BLE001 -- it raises typed, or goes again
-                await self._settle(hold, admission, used.get_total_tokens(), failure)
+                    try:
+                        reply = call() if blocks else await call()
+                    except Exception as exc:  # noqa: BLE001 -- its settling raises it typed, or sends again
+                        failure = exc
             except BaseException:
-                # Cancelled with the send out: nothing reported what it cost.
-                hold.close()
-                raise
-            else:
-                await self._settle(hold, admission, used.get_total_tokens(), None)
-                return reply
-
-    def send(self, lm: _Metered, call: Callable[[], Any], args: tuple[Any, ...], kwargs: dict[str, Any]) -> Any:
-        from dspy.utils.usage_tracker import track_usage
-
-        with contextlib.suppress(RuntimeError):
-            asyncio.get_running_loop()
-            raise self.end(
-                TypeError(
-                    f"{self.what}: the student called its LM synchronously on the event loop, which blocks every other "
-                    "task of the run — await `lm.acall(...)` in `aforward`."
-                )
-            )
-        self._on_loop(self._count_call())
-        while True:
-            hold, admission = self._on_loop(self._admit(lm, args, kwargs))
-            try:
-                with track_usage() as used:
-                    reply = call()
-            except Exception as failure:  # noqa: BLE001 -- it raises typed, or goes again
-                self._on_loop(self._settle(hold, admission, used.get_total_tokens(), failure))
-            except BaseException:
+                # Cancelled, by the program too, with the send out: nothing reported what it cost.
                 self.loop.call_soon_threadsafe(hold.close)
                 raise
-            else:
-                self._on_loop(self._settle(hold, admission, used.get_total_tokens(), None))
+            closing = self._settle(hold, admission, used.get_total_tokens(), failure)
+            await self._on_loop(closing, blocks=blocks, kept=True)
+            if failure is None:
                 return reply
 
 
@@ -298,11 +277,16 @@ class _Metered:
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         call = super().__call__  # type: ignore[misc]  # the LM class this is mixed ahead of
-        return self.cell_sends.send(self, lambda: call(*args, **kwargs), args, kwargs)
+        try:
+            # Driven by hand: a program's own loop may be running in this thread, and nothing here suspends.
+            self.cell_sends.send(self, lambda: call(*args, **kwargs), args, kwargs, blocks=True).send(None)
+        except StopIteration as answered_by:
+            return answered_by.value
+        raise RuntimeError(f"{self.cell_sends.what}: a blocking send suspended")
 
     async def acall(self, *args: Any, **kwargs: Any) -> Any:
         acall = super().acall  # type: ignore[misc]
-        return await self.cell_sends.asend(self, lambda: acall(*args, **kwargs), args, kwargs)
+        return await self.cell_sends.send(self, lambda: acall(*args, **kwargs), args, kwargs, blocks=False)
 
 
 _METERED: dict[type[Any], type[Any]] = {}
@@ -340,14 +324,10 @@ def _sent_spend_bound(
     )
 
 
-async def _acall(student: Any, example: Any) -> Any:
-    import dspy
-
-    inputs = example.inputs().toDict()
-    if hasattr(type(student), "aforward"):
-        return await student.acall(**inputs)
-    # Never `asyncio.to_thread`: `dspy.settings` is thread-local, so it would run a default LM.
-    return await dspy.asyncify(student)(**inputs)
+def _called(act: Callable[..., Any], /, *args: Any, **kwargs: Any) -> Any:
+    """The host's code, in a thread of its own; async, on a loop of its own there, which its threads may wait on."""
+    said = act(*args, **kwargs)
+    return asyncio.run(said) if asyncio.iscoroutine(said) else said
 
 
 async def _in_process_run(
@@ -372,15 +352,18 @@ async def _in_process_run(
     student = _configured(program.student, payload.get("prompt"), lm_kwargs, sends)
     # Metered too, so a call naming no LM runs the model the cell is priced as.
     default = dspy.settings.lm
+    act = student.acall if hasattr(type(student), "aforward") else student
+    # It carries `dspy.settings` into the thread.
+    in_thread = dspy.asyncify(_called)
     try:
         with dspy.context(lm=None if default is None else _metered(default, sends, lm_kwargs)):
             try:
-                prediction = await _acall(student, example)
+                prediction = await in_thread(act, **example.inputs().toDict())
             except Exception as exc:  # noqa: BLE001 -- raised again as whose fault it is
                 sends.program_raised(exc)
             try:
-                # Off the loop, and metered: an LLM-judge metric's sends are the cell's.
-                score = float(await dspy.asyncify(program.metric)(example, prediction))
+                # Metered: an LLM-judge metric's sends are the cell's.
+                score = float(await in_thread(program.metric, example, prediction))
             except Exception as exc:  # noqa: BLE001 -- raised again as the metric's
                 sends.metric_raised(exc)
     finally:
