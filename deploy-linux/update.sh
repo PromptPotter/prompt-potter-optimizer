@@ -250,6 +250,9 @@ deploy_wait "$target_key"
 # 4. The new code says, writing nothing, whether it can land the data root: every file proven to load.
 if ! dry_out="$(RELEASE="$release" as_unit land-data --dry-run ${RESET:+--reset})"; then
   printf '%s\n' "$dry_out"
+  # A box holds no CHANGELOG.md; origin serves this commit's.
+  page="$(git -C "$INSTALL_DIR" remote get-url origin | sed -E 's#^([a-z]+://)?([^@/]*@)?([^:/]+)[:/]#https://\3/#; s#\.git$##')"
+  bad "each hand edit a release asks for: $page/blob/$target/CHANGELOG.md, under Upgrading"
   refuse "the data root does not land under this code"
 fi
 printf '%s\n' "$dry_out"
