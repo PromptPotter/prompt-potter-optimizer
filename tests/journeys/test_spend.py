@@ -51,9 +51,10 @@ class _Capped(NamedTuple):
 
 def _capped(workspace: Path) -> _Capped:
     """A send counts its bill, or the bound it holds where nothing priced it; one its job closed unbilled, nothing."""
-    ended = [r for r in leg_ledger(workspace) if r.get("record_type") == "run_phase"][-1]
+    ledger = leg_ledger(workspace)
+    ended = [r for r in ledger if r.get("record_type") == "run_phase"][-1]
     reason = ended["state"].get("stop_reason")
-    at, inside = stopped_at(workspace, StopReason.SPEND_BUDGET) if reason == StopReason.SPEND_BUDGET else (0, False)
+    at, inside = stopped_at(ledger, StopReason.SPEND_BUDGET) if reason == StopReason.SPEND_BUDGET else (0, False)
     jobs: set[str] = set()
     sends: dict[str, dict[str, Any]] = {}
     counts: dict[str, float] = {}
