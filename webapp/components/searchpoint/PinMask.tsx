@@ -3,7 +3,7 @@ import type { Pin } from "@/lib/address";
 import { Criterion } from "@/components/criterion/Criterion";
 import { Button } from "@/components/ui";
 import type { ReadFailure } from "@/lib/read-cache";
-import { lensOf } from "@/lib/state/scoring-mask";
+import { lensOf, sampleList } from "@/lib/state/scoring-mask";
 
 // Opens on the pin's own mask: its lens and its samples.
 export function PinMask({
@@ -23,9 +23,8 @@ export function PinMask({
   const [samples, setSamples] = useState((pin.samples ?? []).join(","));
 
   const commit = (nextLens: string, nextSamples: string) => {
-    const listed = nextSamples.trim();
-    const samples = /^\d+(,\d+)*$/.test(listed) ? listed.split(",").map(Number) : null;
-    onApply({ lens: lensOf(nextLens, null), samples });
+    // The field commits only a text that reads as a list (`Criterion`).
+    onApply({ lens: lensOf(nextLens, null), samples: sampleList(nextSamples) ?? null });
   };
 
   return (
