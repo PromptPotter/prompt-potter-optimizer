@@ -301,16 +301,11 @@ _UNSETTLED = itertools.count()
 _gone_with_root = partial(contextlib.suppress, FileNotFoundError, NotADirectoryError)
 
 
-def _appended(path: str) -> IO[bytes]:
-    return open(long_form(path), "ab", buffering=0, opener=lambda p, f: os.open(p, f, 0o600))
-
-
 def _compact_stamp(root: str) -> None:
     """By the writer that grew it past the length, if it takes the epoch's lock (a taker crashed
     in an odd epoch is completed); no write waits on it."""
-    stamp_path = long_form(os.path.join(root, STAMP_FILE))
-    with _gone_with_root(), _appended(os.path.join(root, STAMP_EPOCH_FILE)) as epoch:
-        epoch.seek(0)  # Every taker locks byte 0; an append-mode open sits at the end.
+    stamp_path, epoch_path = (long_form(os.path.join(root, name)) for name in (STAMP_FILE, STAMP_EPOCH_FILE))
+    with _gone_with_root(), open(epoch_path, "ab", buffering=0, opener=partial(os.open, mode=0o600)) as epoch:
         if not _lock(epoch.fileno()):
             return
         try:
@@ -320,7 +315,6 @@ def _compact_stamp(root: str) -> None:
                 os.truncate(stamp_path, 0)
                 epoch.write(b".")
         finally:
-            epoch.seek(0)  # Windows unlocks the byte at the position.
             _unlock(epoch.fileno())
 
 
@@ -1069,6 +1063,20 @@ def _wake(at: Hashable | None, name: str = "") -> None:
         wake()
 
 
+def _wake_moved(at: str, directory: str, seen: dict[str, Signature | None]) -> dict[str, Signature | None]:
+    """`_wake` for a kernel that names no file (Windows'): each name waited at *directory* whose file moved off *seen*,
+    so another file's write costs a name one stat. Answers what it read; a file it cannot ask has moved."""
+    with _WAITS_LOCK:
+        names = {name for name, _ in _WAITS.get(at, ())}
+    now: dict[str, Signature | None] = {}
+    for name in names:
+        with contextlib.suppress(OSError):
+            now[name] = file_sig(Path(directory, name))
+        if name not in now or name not in seen or now[name] != seen[name]:
+            _wake(at, name)
+    return now
+
+
 if sys.platform == "win32":
     _kernel32.FindFirstChangeNotificationW.restype = _kernel32.CreateEventW.restype = ctypes.c_void_p
     _kernel32.FindFirstChangeNotificationW.argtypes = (ctypes.c_wchar_p, ctypes.c_int, ctypes.c_uint32)
@@ -1095,8 +1103,9 @@ if sys.platform == "win32":
         def hear() -> None:
             both = (ctypes.c_void_p * 2)(ended, told)
             waited = partial(_kernel32.WaitForMultipleObjects, 2, both, False, forever)
+            seen: dict[str, Signature | None] = {}
             while waited() == 1 and _kernel32.FindNextChangeNotification(told):
-                _wake(at)
+                seen = _wake_moved(at, directory, seen)
             # Ended, or refused by the kernel: each wait still here listens anew or raises.
             with _WAITS_LOCK:
                 if _LISTENING.get(at) == ended:
@@ -1267,7 +1276,7 @@ class Listening:
     async def until[T](self, take: Callable[[], T | None], *subjects: Path) -> T:
         """What *take* first answers, read once it listens to each of *subjects* and again at each write to one, its
         whole span: no clock, so a loaded desk reads as an idle one. What a gone subject means is *take*'s. *take*
-        writes nothing in a subject's directory, or it wakes itself (Windows hears every write there)."""
+        writes nothing in a subject's directory, or it may wake itself (Windows is told of every write there)."""
         assert subjects, "a wait no write wakes never ends"
         with self:
             while True:
@@ -1459,9 +1468,8 @@ def _archive_hold(path: Path) -> KeyHold | None:
 
 @contextlib.contextmanager
 def write_lock(path: Path) -> Iterator[None]:
-    """The write lock of a file that is replaced whole: a read-and-rewrite holds it, so two edits never both read the
-    file the other is about to replace; one only appended to is its own lock (`append_lines`). Held for that one write,
-    so its wait is that write's, never a gate's: the loop may take it."""
+    """The write lock of a file replaced whole: a read-and-rewrite holds it, so no edit reads what another is about to
+    replace (a file only appended to is its own lock, `append_lines`). Its wait is one write's: the loop may take it."""
     with _archive_hold(path) or _locked(path.with_name(write_lock_name(path.name))):
         yield
 
@@ -1524,8 +1532,7 @@ def _whole_end(name: str, fd: int) -> int:
 
 
 def open_append(path: Path) -> IO[bytes]:
-    opened = partial(os.open, long_form(path), _APPENDED_FILE.flags, _APPENDED_FILE.mode)
-    return os.fdopen(_created(path, opened), "ab")
+    return os.fdopen(_created(path, partial(os.open, long_form(path), *_APPENDED_FILE[:2])), "ab")
 
 
 class Appended(NamedTuple):
