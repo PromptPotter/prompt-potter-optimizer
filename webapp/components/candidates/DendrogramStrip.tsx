@@ -6,7 +6,7 @@ import { cssPct, PLACEHOLDER } from "@/lib/format";
 import { useStableContent } from "@/lib/stable";
 import { PlotLinks, pressable } from "@/components/ui";
 import type { CandidateBar } from "@/lib/types";
-import { layout, pairedRow, type PairedRow } from "./lineage-tree";
+import { layout, NODE_ROW_Y, pairedRow, type PairedRow } from "./lineage-tree";
 
 // The paired tree, laid on the bars' own axis.
 export function usePairedTree(views: readonly CandidateBar[], axis: PlotAxis) {
@@ -60,7 +60,7 @@ export const DendrogramStrip = memo(function DendrogramStrip({
               {n.verdict && ` · ${n.verdict}`}
             </title>
             {/* Centred on the dot: a full-height stub would take the hit test off every node it crosses. */}
-            <circle cx={cssPct(n.xf)} cy={n.y} r={8} className="cand-dendro-hitarea" />
+            <circle cx={cssPct(n.xf)} cy={n.y} r={NODE_ROW_Y} className="cand-dendro-hitarea" />
             <circle className={cx("cand-dendro-dot", n.is_selected ? "winner" : "unselected")} cx={cssPct(n.xf)} cy={n.y} r={3} />
             </g>
             {forkCycle && (
