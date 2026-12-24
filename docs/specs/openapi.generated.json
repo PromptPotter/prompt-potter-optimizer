@@ -3418,6 +3418,11 @@
             "description": "Null in dataset scope.",
             "title": "Cycle Id"
           },
+          "graded_at": {
+            "description": "The address of a cycle whose evaluator grades its cells: what the answer read takes to open one as its row reads. An individual two evaluators of a line graded is a column under each.",
+            "title": "Graded At",
+            "type": "string"
+          },
           "key": {
             "description": "What `CellRow.candidate` joins on; opaque, never parsed.",
             "title": "Key",
@@ -3449,7 +3454,8 @@
         },
         "required": [
           "key",
-          "label"
+          "label",
+          "graded_at"
         ],
         "title": "CellCandidate",
         "type": "object"
@@ -3861,18 +3867,6 @@
             "title": "Cells",
             "type": "array"
           },
-          "graded_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The address of a cycle whose evaluator grades every cell here: what the answer read takes to open one as its row reads. Null where no criterion grades a cell.",
-            "title": "Graded At"
-          },
           "mean_fitness": {
             "anyOf": [
               {
@@ -3921,6 +3915,11 @@
             "title": "Order",
             "type": "string"
           },
+          "parted_measurements": {
+            "description": "Of those, the cells an earlier evaluator of the line graded: `mean_fitness`, over the rest, holds none, and a sample's level pools the newest evaluator's alone.",
+            "title": "Parted Measurements",
+            "type": "integer"
+          },
           "partly_hit": {
             "description": "`samples` whose `hit_spread` is `partly`.",
             "title": "Partly Hit",
@@ -3955,7 +3954,7 @@
             "type": "string"
           },
           "total_measurements": {
-            "description": "Graded cells across `samples`: the denominator of `mean_fitness`.",
+            "description": "Graded cells across `samples`.",
             "title": "Total Measurements",
             "type": "integer"
           },
@@ -3997,8 +3996,8 @@
           "samples",
           "candidates",
           "cells",
-          "graded_at",
           "total_measurements",
+          "parted_measurements",
           "ungraded_measurements",
           "unreadable_campaigns",
           "scale_thresholds",
@@ -22509,7 +22508,7 @@
                   "type": "null"
                 }
               ],
-              "description": "The cycle whose evaluator grades it, as its log names it (`CellsResponse.graded_at`); unset, the one of the account's own campaigns that bought it.",
+              "description": "The cycle whose evaluator grades it, as its log names it (`CellCandidate.graded_at`); unset, the one of the account's own campaigns that bought it.",
               "title": "Graded At"
             }
           }

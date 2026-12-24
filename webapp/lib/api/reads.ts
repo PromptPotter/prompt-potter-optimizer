@@ -351,7 +351,7 @@ export function cellsRead(
   };
 }
 
-// *gradedAt*: the cycle its log says grades it (`CellsResponse.graded_at`), so it opens as its row reads.
+// *gradedAt*: the cycle its log says grades it (`CellCandidate.graded_at`), so it opens as its row reads.
 export function cellRead(answer: string, gradedAt: string | null): ReadDescriptor<ReadAnswers["answer"]> {
   return { ...read("answer", readUrl("answer", { answer }, gradedAt === null ? {} : { graded_at: gradedAt })), ...once };
 }

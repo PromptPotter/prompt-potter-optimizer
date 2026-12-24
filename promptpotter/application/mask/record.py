@@ -72,7 +72,7 @@ class SpineCycle(FrozenModel):
     parent_cycle_id: str | None = None
     cut_round: int | None = None
     # Each node's pick in fitness over the origin: its paired lifts over each adopted, summed up the line.
-    # Every round the cycle closed is a node; ``None`` where a rung of its ladder was never read.
+    # Every round the cycle closed is a node; ``None`` where a rung of its ladder was never read (`LiftLevels`).
     level_by_round: dict[int, float | None]
     # The arm each node's line stands on once it closed: a held round's is its parent.
     pick_by_round: dict[int, Concluded]

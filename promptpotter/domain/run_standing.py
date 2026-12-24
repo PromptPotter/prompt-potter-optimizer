@@ -1,4 +1,4 @@
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from typing import Literal, NamedTuple
 
 from pydantic import Field, computed_field
@@ -158,30 +158,39 @@ def declared_selection[R: Round](rounds: Sequence[R]) -> R:
 
 
 class LiftLevels(NamedTuple):
-    """Every individual a line's elections read, at its fitness lift over the origin: ``fitness_lift`` by
-    individual id (its latest reading), ``picks`` each electing round's ended-on arm's as that round left it.
-    An individual absent, or a ``None`` pick, sits on a rung that was never read: stated, never zero."""
+    """Every individual a line's elections read, at its fitness lift over the origin, or over the adopted of the round
+    the ladder started anew at: ``fitness_lift`` by individual id (its latest reading), ``picks`` each electing round's
+    ended-on arm's as that round left it. An individual absent, or a ``None`` pick, sits on a rung never read under
+    ``parts``, the fitness part's closure id every rung summed here was read under (empty before one): stated, never
+    zero."""
 
     fitness_lift: dict[str, float]
     picks: dict[int, float | None]
+    parts: dict[str, str]
 
 
-def lift_levels(rounds: Iterable[Round], *, on: Mapping[str, float] | None = None) -> LiftLevels:
-    """The paired-lift ladder: each of a round's `Election.rungs` sits at its adopted's level plus its lift, on *on*
-    (a fork's parent's ladder), where an adopted origin absent is the line's 0. Lifts on fresh draws from one row
-    population telescope, so a level estimates a lift over the origin; only single readings' order is noisy."""
-    fitness_lift = {} if on is None else dict(on)
+def lift_levels(rounds: Iterable[Round]) -> LiftLevels:
+    """The paired-lift ladder: each of a round's `Election.rungs` sits at its adopted's level plus its lift, an adopted
+    origin at 0. Lifts on fresh draws from one row population telescope, so a level estimates a lift over the origin;
+    only single readings' order is noisy. A rung read under another fitness part sums onto no level: the ladder starts
+    anew there, its adopted at 0 and every pick below unread."""
+    fitness_lift: dict[str, float] = {}
     picks: dict[int, float | None] = {}
+    parts: dict[str, str] = {}
     for rr in rounds:
         election = rr.election
         if election.ending is RoundEnding.ADOPTED:
             fitness_lift.setdefault(election.ended_on, 0.0)
         for key, pair in election.rungs.items():
-            if (bar := fitness_lift.get(pair.a.address.individual_id)) is not None:
+            adopted, read = pair.a.address.individual_id, pair.headline.measurand.parts
+            if parts and read != parts:
+                fitness_lift, picks = {adopted: 0.0}, dict.fromkeys(picks)
+            parts = read
+            if (bar := fitness_lift.get(adopted)) is not None:
                 # Equal levels tie whatever order their floats summed in; a reader's stable order breaks the tie.
                 fitness_lift[key] = round(bar + pair.headline.estimate.value, 12)
         picks[rr.round] = fitness_lift.get(election.ended_on)
-    return LiftLevels(fitness_lift, picks)
+    return LiftLevels(fitness_lift, picks, parts)
 
 
 class LineOutlay(FrozenModel):

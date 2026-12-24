@@ -190,6 +190,7 @@ export function MeasurementsPane({
     ranked ? `ranked by ${HARD_SAMPLE_ORDER_LABELS[ranked].toLowerCase()}` : null,
     `${samples.length} samples`,
     body ? `${body.total_measurements} graded cells` : null,
+    body?.parted_measurements ? `${body.parted_measurements} graded by an earlier evaluator, in no mean` : null,
     // Cells no campaign's criterion grades: served counted, never graded here.
     body?.ungraded_measurements ? `${body.ungraded_measurements} ungraded cells` : null,
     // A campaign whose records could not be read: its cells are among the ungraded.
@@ -215,7 +216,7 @@ export function MeasurementsPane({
       },
     },
     onClose: () => openView("samples", null),
-    children: <OpenedCell answer={cell} gradedAt={body.graded_at} />,
+    children: <OpenedCell answer={cell} gradedAt={(opened && candidateOf.get(opened.candidate)?.graded_at) ?? null} />,
   };
 
   // The choices this mount offers: a preset's own are fixed, so they are not among them.

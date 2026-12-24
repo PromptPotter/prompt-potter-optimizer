@@ -7,6 +7,7 @@ from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
 from functools import partial
+from itertools import pairwise
 from operator import attrgetter, methodcaller
 from typing import Any, ClassVar, NamedTuple, assert_never, cast, get_args
 
@@ -36,6 +37,7 @@ from promptpotter.domain.cycle_line import (
 from promptpotter.domain.cycle_result import WallClock
 from promptpotter.domain.dashboard_fold import DashboardFold, LiveDashboard
 from promptpotter.domain.dashboard_rows import RoundHealth, RunLimits
+from promptpotter.domain.evaluator import role_ids
 from promptpotter.domain.fitness_fold import ArmFold, FoldBasis
 from promptpotter.domain.money_fold import Money, MoneyFold, filed, priced_by_round
 from promptpotter.domain.narration import Narrated, NarratedRecord, Narration, on_enclosing_ray, row_basis
@@ -88,7 +90,7 @@ from promptpotter.domain.round import Election
 from promptpotter.domain.round_audit import NodeBlock, RoundAudit, build_node_block
 from promptpotter.domain.ruler import LevelSeries
 from promptpotter.domain.run_standing import LivesReading, RunStanding, stalls_left
-from promptpotter.domain.scoring import CellSheet, WalkedCell
+from promptpotter.domain.scoring import CellSheet, RoleWord, WalkedCell
 from promptpotter.domain.spend import spend_slot
 from promptpotter.domain.spend_rollup import SpendRollup
 from promptpotter.domain.treatment import Treatment
@@ -261,6 +263,8 @@ class StandingRounds(NamedTuple):
     gene_sources: dict[tuple[int, ArmKey], list[GeneMatch]]
     # The treatment each round closed under: its launch's, kept as its first close filed it.
     treatments: dict[int, Treatment]
+    # The closure id of the part each role read as the round closed, an earlier close's kept past a fork's cut.
+    graded_under: dict[int, dict[RoleWord, str]]
     # The first round the chain entered: its root's, or on an own read, the ledger's own first.
     entered: int | None = None
 
@@ -336,6 +340,14 @@ class StandingRounds(NamedTuple):
     def crowns(self) -> dict[int, ArmKey]:
         held = self.elections.items()
         return {n: key for n, election in held if (key := election.selected) is not None}
+
+    @property
+    def regraded(self) -> dict[int, list[RoleWord]]:
+        """Each round from which a role reads another part than the round closed before it did, with those roles: the
+        line's one break between two evaluators, never read off a part's text."""
+        line = sorted(self.graded_under.items())
+        parted = {n: [role for role in ids if ids[role] != was[role]] for (_, was), (n, ids) in pairwise(line)}
+        return {n: roles for n, roles in parted.items() if roles}
 
     @property
     def treatment(self) -> Treatment | None:
@@ -497,10 +509,6 @@ class CycleState:
         self._dashboard = DashboardFold()
         # Each round's held-out reading, the chain's, kept until its round is entered again.
         self._benched: dict[int, BenchReading] = {}
-        # Each cut from which the chain grades under other evaluator parts, those it lays there.
-        self._regraded: dict[int, dict[str, str]] = {}
-        # The evaluator each of the chain's rounds closed under, by its id.
-        self._graded_under: dict[int, str] = {}
         # The round last entered (a fork's cut, a re-entry's round), the one cursor every part reads.
         self.live: int | None = None
         # Each round's labels the chain's rewound entries displaced (a fork's cut, a `--from` re-entry): a round run
@@ -652,7 +660,6 @@ class CycleState:
             # and a parent's act in the cut's round or past it lands in a round the fork re-runs.
             if (cut := record.cut_round) is not None:
                 self._enter(cut, rewound=True, at=record.timestamp)
-                self._regrade(cut, {} if record.start is None else record.start.config_overrides.evaluator)
                 if self.intervened_at is not None and self.intervened_at >= cut:
                     self.intervened_at = None
             if record.babysat:
@@ -672,8 +679,6 @@ class CycleState:
         match record:
             case RoundEnteredRecord():
                 self._enter(rnd, rewound=record.rewound, at=record.timestamp)
-                if record.rewound:
-                    self._regrade(rnd, {})
             case LevelSeriesRecord():
                 held.series[rnd] = record.series
             case DecisionRecord():
@@ -685,10 +690,7 @@ class CycleState:
                 if self._ran_under is not None:
                     held.treatments.setdefault(rnd, self._ran_under)
                 if self.filed_basis is not None and not self.told.restated:
-                    self._graded_under[rnd] = self.filed_basis.evaluator.id
-                    # A fork that restates the evaluator the round before it closed under parts nothing.
-                    if self._graded_under.get(rnd - 1) == self._graded_under[rnd]:
-                        self._regraded.pop(rnd, None)
+                    held.graded_under[rnd] = role_ids(self.filed_basis.evaluator)
             case RoundProposedRecord():
                 (held.submitted if record.submitted else held.proposals)[rnd] = record
             case ArmRecord():
@@ -741,15 +743,6 @@ class CycleState:
             self._launch_entered = rnd
         self.live = rnd
         self._reread = 0
-
-    def _regrade(self, cut: int, own: Mapping[str, str]) -> None:
-        """A fork grades under its parent's parts with its *own* over them: from its cut, or the round below it a rewind
-        enters, each the rounds it keeps did not close under."""
-        kept = _before(self._regraded, cut)
-        under = {name: text for _, laid in sorted(kept.items()) for name, text in laid.items()}
-        past = {name: text for _, laid in sorted(self._regraded.items()) for name, text in laid.items()}
-        moved = {name: text for name, text in (past | dict(own)).items() if under.get(name) != text}
-        self._regraded = kept | ({cut: moved} if moved else {})
 
     def _intervene(self) -> None:
         """A human act stands at the live round, a babysat mint's at its cut."""
@@ -816,7 +809,7 @@ class CycleState:
             error=self.facts.error,
             nodes={node: list(calls) for node, calls in self._calls.get(live, {}).items()},
             bench=self._benched,
-            regraded=self._regraded,
+            regraded=held.regraded,
         )
 
     def lines_past(self, line: int) -> tuple[ActivityAt, list[tuple[int, str]]]:
