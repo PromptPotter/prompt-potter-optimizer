@@ -29,7 +29,7 @@ as_unit() {
   while IFS= read -r line; do
     [[ -z "$line" || "$line" == \#* ]] || props+=(-p "$line")
   done < <(unit_hardening "$DATA_DIR")
-  # A reset moves a file no data-root row names beside the root (`maintenance/landing.py::_move_aside`).
+  # A reset moves a file no data-root row names and no account holds beside the root (`maintenance/landing.py::_aside`).
   local aside=""
   if [[ "${1:-}" == land-data ]]; then
     aside="$DATA_ROOT.unnamed"

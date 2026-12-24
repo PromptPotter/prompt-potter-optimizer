@@ -8,8 +8,8 @@
 #   update.sh                    # the tracked branch's tip
 #   update.sh v0.8.17            # a tag, branch or commit on origin — a release deploy names its tag
 #   update.sh v0.8.17 --reset    # and drop ALL run data: every campaign, cycle and draft of every
-#                                # account, the queue and today's launch counts, and move each file no
-#                                # data-root row names into `<data root>.unnamed/`
+#                                # account, the queue and today's launch counts, and set aside each file
+#                                # no data-root row names (`maintenance/landing.py::_aside`)
 #
 # With or without --reset, a landing drops each cached reply and banked answer the new code cannot read (paid
 # for, and bought again when next needed): `land-data --dry-run` counts them, with their dollars, first.

@@ -624,8 +624,8 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
             Arg(
                 "--reset",
                 action="store_true",
-                help="Also drop every account's run data, whether it loads or not, and move each file no row names into "
-                "`<data root>.unnamed/` beside the root; every survivor and each cache that loads stays. One beside an "
+                help="Also drop every account's run data, whether it loads or not, and set each file no row names "
+                "aside, in its account's `.unnamed/` or in `<data root>.unnamed/` where it has none; every survivor and each cache that loads stays. One beside an "
                 "account's own files or the box's grants still refuses; so does a live run or a held draft.",
             ),
             Arg(
