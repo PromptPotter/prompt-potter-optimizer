@@ -455,15 +455,10 @@ each failing row as the solver met it (cv2, 12-24).
 
 ## R28 · A matcher declares its contract and refuses a gold outside it
 
-Lane C, beside R27 · **PARTLY** · probe: `tests/rules/test_matchers.py`,
-0 matchers failing; 1 row stands · keys: a matcher's verdicts move only with its `Function.revision`, which is in the
+Lane C, beside R27 · **DONE** · probe: `tests/rules/test_matchers.py`,
+0 matchers failing; no row stands · keys: a matcher's verdicts move only with its `Function.revision`, which is in the
 grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `aime_match`) · files:
 `scoring/formula/matchers.py`. The heading stands while `induced-judge.md` cites it.
-
-- **An origin whose one miss is out of form halts under a strict gate** (ln24, 12-24; by reading):
-  `round_health.py::OriginReading.out_of_form` reads a share of the misses with no least count, so 1 of 1 is most of them,
-  a blank reply included. Root: the share is read with its error. **Re-test:** 99 right and one blank goes on under
-  `em_match` and a strict gate.
 
 ## R32 · A campaign's evaluator is one map of named expressions over the run's record; a reader keeps only its choice; every key reads its parts' closure ids
 
