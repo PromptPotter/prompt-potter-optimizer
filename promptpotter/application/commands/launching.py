@@ -633,9 +633,9 @@ async def _fork_act(acting: _Acting[ForkCyclePayload]) -> CycleHop:
                 cut = cut_operator_fork(stores, payload, read)
                 land_admitted(opening, parent._replace(cycle_id=cut.cycle_id))
                 return cut
-        except BaseException as exc:
+        except BaseException:
             if cut is not None:
-                opening.withdrawn(cut, exc)
+                opening.withdrawn(cut)
             raise
 
     # To its end whatever cancels its asker: a cancel surfacing mid-stand would leave a fork no scope knows it cut.
@@ -650,8 +650,8 @@ async def _fork_act(acting: _Acting[ForkCyclePayload]) -> CycleHop:
         await _leave_parent(acting.dispatcher, parent.hop, fork, acting.door)
         # The fork's act on its parent: from here the fork stands.
         await asyncio.to_thread(supersede_parent, stores, fork)
-    except BaseException as exc:
-        await asyncio.to_thread(opening.withdrawn, fork, exc)
+    except BaseException:
+        await asyncio.to_thread(opening.withdrawn, fork)
         raise
     return fork
 
