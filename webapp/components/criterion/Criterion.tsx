@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Button, CommitInput, FailureLine, IconTarget } from "@/components/ui";
 import { cx } from "@/lib/cx";
 import type { ReadFailure } from "@/lib/read-cache";
+import { sampleList } from "@/lib/state/scoring-mask";
 
 type CriterionRung = 0 | 1 | 2;
 
@@ -103,6 +104,7 @@ export function Criterion({
                     className="criterion-input"
                     value={samples ?? ""}
                     placeholder="3,7,11 — blank for every sample it measured"
+                    validate={(text) => sampleList(text) !== undefined}
                     onCommit={onSamples}
                   />
                 </label>

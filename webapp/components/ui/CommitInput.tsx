@@ -8,7 +8,7 @@ import {
 type Own = {
   value: string;
   onCommit: (value: string) => void;
-  // False keeps the draft on screen uncommitted. Not `accept`: a DOM attribute would merge silently.
+  // False keeps the draft on screen uncommitted, marked invalid until it is typed on. Not `accept`: a DOM attribute would merge silently.
   validate?: (draft: string) => boolean;
 };
 
@@ -30,6 +30,7 @@ function useCommitted(
   const [draft, setDraft] = useState(value);
   const [seen, setSeen] = useState(value);
   const [sent, setSent] = useState(value);
+  const [refused, setRefused] = useState<string | null>(null);
   if (value !== seen) {
     setSeen(value);
     setSent(value);
@@ -37,7 +38,7 @@ function useCommitted(
   }
   const commit = (asked: boolean) => {
     if (draft === (asked ? value : sent)) return;
-    if (validate && !validate(draft)) return;
+    if (validate && !validate(draft)) return setRefused(draft);
     setSent(draft);
     onCommit(draft);
   };
@@ -45,6 +46,7 @@ function useCommitted(
     commit,
     field: {
       value: draft,
+      ...(refused === draft ? { "aria-invalid": true } : {}),
       onBlur: () => commit(false),
       onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setDraft(e.target.value),
     },
