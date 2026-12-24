@@ -137,8 +137,8 @@ type Served401 = Literal["account_gone", "credentials_doubled", "host_bearer_ref
     "token_malformed", "token_revoked", "token_unknown", "unauthenticated"]
 type Served403 = Literal["accounts_full", "read_only"]
 type Served404 = Literal["api_key_not_held", "block_pack_not_found", "bulletin_unknown", "command_kind_unknown",
-    "command_target_not_found", "draft_not_found", "not_found", "optimizer_unknown", "provider_not_configured",
-    "provider_unknown", "snippet_not_found", "token_not_found"]
+    "command_target_not_found", "draft_not_found", "not_found", "optimizer_unknown",
+    "snippet_not_found", "token_not_found"]
 type Served405 = Literal["method_not_allowed"]
 type Served406 = Literal["not_acceptable"]
 type Served409 = Literal["account_running", "archive_writers", "arm_halt_refused",
