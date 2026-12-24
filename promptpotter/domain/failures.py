@@ -54,7 +54,6 @@ class ValidationReason(enum.StrEnum):
     # Invariant-detect: a collapse, counted by `collapse_counts`.
     NO_OP_VARIANT = "no_op_variant"
     DUPLICATE_VARIANT = "duplicate_variant"
-    REPEAT_VARIANT = "repeat_variant"
 
 
 # The collapses and the word for each, on every surface. In `domain/`: `Round` counts them
@@ -62,7 +61,6 @@ class ValidationReason(enum.StrEnum):
 COLLAPSE_WORDS: dict[ValidationReason, str] = {
     ValidationReason.NO_OP_VARIANT: "no-op",
     ValidationReason.DUPLICATE_VARIANT: "duplicate",
-    ValidationReason.REPEAT_VARIANT: "repeat",
 }
 
 

@@ -49,7 +49,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 4 | R35 | a root is a tree; a campaign is the roots filed under one name | PARTLY (cmp2a2, cmp2b, cmp2c, 12-23) | `git grep -lw campaign_id -- "promptpotter/*.py"` 72 files · 4 rows | L (moved) | next the `campaign_id` rename |
 | C 4 | R36 | an outer cell's transcript is its optimizer's run | DONE (op1, 12-23) | `CLAIM_CAP`, `_steer` 0 · 0 rows | none | — |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | DONE (bn1, 12-24) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 0 rows | L (moved once) | decided 12-11: the defaults stand |
-| C 6 | R27 | potter's wire is declared | OPEN | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 1 row | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
+| C 6 | R27 | potter's wire is declared | DONE (pw1, ln17, 12-24) | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
 | C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, lb1, 12-23) | P-scorer 0 · P-grade 38 (`two_valued`) · P-kinds 3 · P-readers 17 · 16 rows | L, T, P, B | next C1 and C2 |
 | C 7 | R38 | a cut compares arms on the same rows, and the prompt they must beat is one of them | DONE (rc1, 12-23) | `PhaseEnd` 0 · 0 rows | P, T (moved) | `rolling` as the default waits on the ablation (`roadmap.md`) |
@@ -479,20 +479,14 @@ bought the panel cells it lacks, billed to the run, so winners read 1-to-1 (`run
 
 ## R27 · Potter's wire is declared: every list bounded, every dataset- or reply-derived string fenced, one vocabulary in code and prompt
 
-Lane C, after R22 · **OPEN** · probes: the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`gate.py --only schema-builds`; 0 unbounded lists sent), `tests/rules/test_fence.py::test_a_row_holding_the_fence_tags_stays_inside_its_one_fence`
+Lane C, after R22 · **DONE** (pw1 and ln17, 12-24) · probes: the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`gate.py --only schema-builds`; 0 unbounded lists sent), `tests/rules/test_fence.py::test_a_row_holding_the_fence_tags_stays_inside_its_one_fence`
 (0 bare), `tests/rules/test_potter_schemas.py::test_a_reply_whose_prose_holds_a_role_or_fence_tag_fails_its_parse_as_injected_markup`,
-`git grep -c "slot" -- promptpotter/assets/optimizers/potter/pipeline.yaml` is 0 (capo's two `member_data.slots` are R10's); 1 row stands · keys: P, moved once per
+`git grep -c "slot" -- promptpotter/assets/optimizers/potter/pipeline.yaml` is 0 (capo's two `member_data.slots` are R10's); no row stands · keys: P, moved once per
 link 1 to 4, each paid proof the lander's (a bound ends a loop only where the host's decoder enforces the schema) ·
 files: `potter/dispatch/`, `potter/l1.py`, `potter/validators.py`, `assets/optimizers/potter/pipeline.yaml`,
 `bench/cycle.py`. The heading stands while [`roadmap.md`](roadmap.md) cites it. The root holds what the critique and L1 are
 shown too: the round as measured, whole enough to act on, one name for each arm (cv1, 12-23), the solver's reply form and
 each failing row as the solver met it (cv2, 12-24).
-
-- **A repeat is refused by a word match nobody measured** (cv1, 12-23; the wrong-parent half closed by cv2, 12-24):
-  `domain/candidate_diff.py::IDEA_MATCH_REJECT` (0.70) refuses an arm on the words it adds to its parent, and the only
-  reading beside it is of another text, `changes_description`, at chance. Root: a refusal states its error rate. Keys: P.
-  **Re-test:** a count of true and false refusals over banked proposals stands beside the constant, or the refusal is
-  gone.
 
 ## R28 · A matcher declares its contract and refuses a gold outside it
 

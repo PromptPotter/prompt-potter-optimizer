@@ -94,7 +94,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Earlier CAPO, GEPA and Potter results in a self-optimization panel are measured again**, because the race's code changed.
 - **Runs scoring many samples at once spend less time on bookkeeping between answers.**
 - **Potter now sees which kinds of answer a prompt gets right, not only its mistakes**: where a dataset has a fixed set of labels, it reads one line per label for the current prompt, and which labels each tried candidate won and lost.
-- **Potter remembers how a candidate lost**: on how many samples it was read and how many of its replies were out of form. An idea is refused as a repeat only if it lost on replies that could be read.
+- **Potter remembers how a candidate lost**: on how many samples it was read and how many of its replies were out of form.
+- **Potter no longer refuses a candidate for sharing its words with one that lost.** The rule fired on 3 of 1,224 candidates; potter still reads what lost before it writes the next ones, and a candidate that changes nothing or copies another of its round is still refused.
 - **Potter reads each failing sample whole**, as many as fit, instead of up to 20 cut near 100 characters.
 
 ### Fixed
