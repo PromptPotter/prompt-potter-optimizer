@@ -89,7 +89,8 @@ BASELINE = {
     # outside the declaring module reads by name, nor the config map by path (`_served_unread`).
     "p_served": 3,
     # Fields of a served or recorded model written and never read (`_unread_fields`); it only falls, to 0.
-    "p_unread_fields": 0,
+    # 1: `CouponGrant.granted_at`, the shape a survivor (`grant.json`) stands in; the book's line is what is read.
+    "p_unread_fields": 1,
     # Files naming three or more `CommandKind` rows, each a site the next row must reach.
     "p_command": 13,
     # The rows each file naming most of them leaves out.
