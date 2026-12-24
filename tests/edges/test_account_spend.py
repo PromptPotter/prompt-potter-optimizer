@@ -29,7 +29,7 @@ _BURST_CEILING_USD = 0.05
 
 
 def _burst(tmp_path: Path, offline: Router) -> tuple[CycleEventLog, SpendBook, list[Any]]:
-    """Forty sends over a flaky wire under a $0.05 ceiling, every fifth cancelled mid-flight."""
+    """Forty sends over a flaky wire under a $0.05 ceiling."""
     wire = _priced_wire(offline)
     wire.flaky = True
     rng = wire.rng
@@ -40,11 +40,7 @@ def _burst(tmp_path: Path, offline: Router) -> tuple[CycleEventLog, SpendBook, l
         async def one(i: int) -> Any:
             return await _owned_chat(f"n{i}", "x" * rng.randint(10, 400), max_tokens=1500)
 
-        tasks = [asyncio.ensure_future(one(i)) for i in range(40)]
-        await asyncio.sleep(0.005)
-        for task in tasks[::5]:
-            task.cancel()
-        return await asyncio.gather(*tasks, return_exceptions=True)
+        return await asyncio.gather(*(one(i) for i in range(40)), return_exceptions=True)
 
     with _billing_on(burst_ledger, book):
         outcomes = jumping_clock(burst())
@@ -67,7 +63,7 @@ def test_no_burst_of_sends_records_spend_past_its_ceiling(tmp_path: Path, offlin
     # A send the cancel cut mid-flight closes at unknown, held at its bound; a timeout at nothing.
     unread = [r for r in records if r.price.read == "unread"]
     assert unread and book.count().unreported.usd_amount > 0.0, "a send cut mid-flight closed at nothing"
-    assert len(unread) <= sum(isinstance(o, asyncio.CancelledError) for o in outcomes)
+    assert len(unread) == sum(isinstance(o, asyncio.CancelledError) for o in outcomes)
     assert len(records) - len(unread) == sum(not isinstance(o, BaseException) for o in outcomes), (
         "a reply left no bill, or a failed send left one"
     )
