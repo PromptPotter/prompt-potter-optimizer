@@ -51,14 +51,14 @@ def test_a_refused_origin_halts_at_the_gate_and_its_resume_sends_each_cell_once(
 
 def test_a_line_forking_at_every_l2_spends_one_budget_and_steers_l1(legs: Legs) -> None:
     """Potter's rebase: each fork ends on no failure, the line's forks spend one round budget
-    between them, the line ends past its rebase, L2's steer and an arm a fork dropped each reach an
-    L1 send and none offers the lever the node's wire withholds."""
+    between them, the line ends past its rebase, L2's steer and an arm a fork dropped reach an L1 send,
+    none offers the lever the wire withholds, and a critique reads a traceless solver's reply."""
     read = leg_read(legs("potter", REBASED))
     assert read["fork_ends"] and None not in read["fork_ends"], read["fork_ends"]
     assert not any(stop_reason_outcome(StopReason(end)).exit_code for end in read["fork_ends"]), read["fork_ends"]
     assert read["rounds_spent"] <= read["rounds"], (read["rounds_spent"], read["rounds"])
     assert read["line_end"] not in (None, StopReason.REBASED)
-    assert read["steered"] and read["shown_dropped"] and not read["offered_rename"], read
+    assert read["steered"] and read["shown_dropped"] and read["shown_reply"] and not read["offered_rename"], read
 
 
 def test_a_root_remembers_only_what_it_walked_reads_its_freeze_and_leaves_once_acted_on(legs: Legs) -> None:
