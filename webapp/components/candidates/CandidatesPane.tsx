@@ -19,7 +19,8 @@ import { useDevice, useViewState } from "@/lib/state/view-state";
 import { useCampaignForest } from "@/lib/hooks/useCampaignForest";
 import { useServedCriterion } from "@/lib/hooks/useServedCriterion";
 import type { CandidateBar } from "@/lib/types";
-import type { LensShift } from "@/lib/api/types";
+import type { LensFork, LensShift } from "@/lib/api/types";
+import { failureOf } from "@/lib/hooks/useRead";
 import { FitnessRankSummary } from "./FitnessRankSummary";
 import { OverlapTriggers } from "./OverlapTriggers";
 import { SampleSetControl } from "./SampleSetControl";
@@ -150,7 +151,9 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
   );
   const pickedAddress = usePick()?.address ?? null;
   const selectedKey = views.some((v) => v.key === pickedAddress) ? pickedAddress : null;
-  const lensed = cycleAt(overlay.index, address)?.facts.deep;
+  // Under a mask just asked, or refused, the read keeps the last one's tree: its lens facts are that one's.
+  const answered = overlay.treeRead.status === "ready";
+  const lensed = answered ? cycleAt(overlay.index, address)?.facts.deep : null;
   // served: where a fork carrying the lens cuts; a drilled card's bars are runs, cut nowhere.
   const lensFork = drilled ? null : (lensed?.lens_fork ?? null);
   const divergenceBoundary = useMemo(() => {
@@ -169,7 +172,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
     () => ({
       metrics,
       // `lens_value` is served under a lens alone.
-      showMask: maskOpen && keys.lens !== null,
+      showMask: maskOpen && keys.lens !== null && answered,
       showCache,
       showOverlap: rung > 0,
       views,
@@ -177,7 +180,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
       benchBasis: dash.bench_line_n,
       elected,
     }),
-    [metrics, maskOpen, keys.lens, showCache, rung, views, overlapBasis, dash.bench_line_n, elected],
+    [metrics, maskOpen, keys.lens, answered, showCache, rung, views, overlapBasis, dash.bench_line_n, elected],
   );
   // The one x-axis, the whole run's: the cycle's line, then a slot per candidate the viewed moment is
   // behind (`dash.ahead`, which holds no value), then the inner runs it holds, which hold no round, so
@@ -350,10 +353,10 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
             lensCriterion={lensed?.lens_criterion ?? null}
             views={views}
             lensShift={viewedNode?.entry_kind === "cycle" ? (viewedNode.facts.deep?.lens_shift ?? null) : null}
+            read={overlay.treeRead}
+            isLive={isLive}
+            fork={lensFork}
           />
-        )}
-        {maskOpen && !drilled && (
-          <ApplyScenarioPanel address={address} isLive={isLive} fork={lensFork} />
         )}
       </div>
       </Health>
@@ -364,18 +367,25 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
 
 // The panel's edit is a draft, committed to the address's lens once it rests. It re-seeds from the
 // lens, else the served criterion; a pending edit rides a move within its campaign, as the key does.
+// What the lens moved and the fork it offers are the answer to the text on screen, or not drawn.
 function LensCriterion({
   address,
   campaign,
   lensCriterion,
   views,
   lensShift,
+  read,
+  isLive,
+  fork,
 }: {
   address: string | null;
   campaign: string | null;
   lensCriterion: string | null;
   views: CandidateBar[];
   lensShift: LensShift | null;
+  read: ReturnType<typeof useViewedLineage>["treeRead"];
+  isLive: boolean;
+  fork: LensFork | null;
 }) {
   const served = useServedCriterion();
   const { lens } = useKeys();
@@ -401,17 +411,29 @@ function LensCriterion({
     return () => clearTimeout(t);
   }, [draft, own]);
 
+  const failure = lens === null || draft.edited ? null : failureOf(read);
+  const answers = !draft.edited && (lens === null || read.status === "ready");
   return (
-    <Criterion
-      className="fitness-mask"
-      startRung={1}
-      lens={draft.text}
-      onLens={(text) => setDraft((d) => ({ ...d, text, edited: true }))}
-      served={served.formula}
-      parts={served}
-      formula={lensCriterion}
-      note="Read this branch under a criterion it was not scored on. Every cell the run recorded is re-graded and folded, as a run under it would — the elections are re-decided, never re-run."
-      summary={<FitnessRankSummary views={views} shift={lensShift} criterion={lens !== null} />}
-    />
+    <>
+      <Criterion
+        className="fitness-mask"
+        startRung={1}
+        lens={draft.text}
+        onLens={(text) => setDraft((d) => ({ ...d, text, edited: true }))}
+        served={served.formula}
+        parts={served}
+        formula={lensCriterion}
+        failure={failure}
+        note="Read this branch under a criterion it was not scored on. Every cell the run recorded is re-graded and folded, as a run under it would — the elections are re-decided, never re-run."
+        summary={
+          answers ? (
+            <FitnessRankSummary views={views} shift={lensShift} criterion={lens !== null} />
+          ) : failure === null ? (
+            <Loading>Reading this criterion…</Loading>
+          ) : null
+        }
+      />
+      <ApplyScenarioPanel address={address} isLive={isLive} fork={answers ? fork : null} />
+    </>
   );
 }

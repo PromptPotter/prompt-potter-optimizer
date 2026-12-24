@@ -26,7 +26,7 @@ export function Criterion({
   formula,
   samples,
   onSamples,
-  invalid = null,
+  failure = null,
   summary,
   note,
   startRung = 0,
@@ -41,7 +41,8 @@ export function Criterion({
   formula?: string | null;
   samples?: string;
   onSamples?: (raw: string) => void;
-  invalid?: ReadFailure | null;
+  // Why the read under this lens did not answer; the lens itself is at fault only where it was refused.
+  failure?: ReadFailure | null;
   summary?: ReactNode;
   note?: ReactNode;
   startRung?: CriterionRung;
@@ -78,13 +79,13 @@ export function Criterion({
                 className="criterion-input"
                 value={lens}
                 placeholder={example}
-                aria-invalid={invalid ? true : undefined}
+                aria-invalid={failure?.kind === "invalid" || undefined}
                 onCommit={onLens}
               />
             </label>
           )}
 
-          <FailureLine failure={invalid} />
+          <FailureLine failure={failure} />
           {summary ? <div className="criterion-summary">{summary}</div> : null}
 
           {rung === 2 && (
