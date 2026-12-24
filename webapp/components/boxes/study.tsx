@@ -343,7 +343,7 @@ function Pair({ pair, nameOf }: { pair: PairwiseComparison; nameOf: (key: string
   const differs = pair.config_keys?.differs ?? [];
   return (
     <p>
-      {nameOf(pair.subject_b)} against {nameOf(pair.subject_a).replace("Your own", "your own")}:<Lift pair={pair.reading} />. {pair.gained.length} answers fixed, {pair.lost.length} broken.
+      {nameOf(pair.subject_b)} against {nameOf(pair.subject_a).replace("Your own", "your own")}: <Lift pair={pair.reading} />. {pair.gained.length} answers fixed, {pair.lost.length} broken.
       {differs.length > 0 ? <small className="quiet"> They differ in {differs.join(", ")}.</small> : null}
     </p>
   );
