@@ -485,9 +485,6 @@ finished run, read once with its error (`bench/line.py::read_curve`) and handed 
 The closed-set reading takes 6 of 8,051 hits wrongly (rt1, 12-24: four replies cut at their ceiling, two that list
 every option and end on the right one) and stands by design: a rule for either would read prose.
 
-- **A connector's terms have no `on_error` statement of their own** (E1 landing, 12-23): an errored cell's measured
-  report is read where the optimizer grades it. Root: it is read where the connector measures it. **Re-test:** a
-  connector term on an errored cell states its own error value.
 - **A check-in offers `fitness` alone for a gold that is an object** (je1, 12-24): `datasets/draft_build.py::row_proposals`
   leaves out the `fields` part, so potter is not told which field a reply missed. Root: a gold's shape proposes every part
   it can grade. **Re-test:** a check-in over an object gold proposes `fields` beside `fitness`.
@@ -495,9 +492,6 @@ every option and end on the right one) and stands by design: a rule for either w
   webapp's labels by ev4, 12-24): `panels.py` (`, composite {…} vs`) prints the role's word. Root: it prints the part
   `graded_parts` gives the role. It is text a model is sent, so it waits for a tested prompt. **Re-test:**
   `git grep -nE ", composite \{" -- promptpotter/application/optimizers/potter` is empty.
-- **A cell with no label and an empty reply stays ungraded** (rg1, 12-24): `domain/fitness_fold.py` cannot tell it from a
-  cell its verifier grades. Root: a connector states which of its cells a verifier grades. **Re-test:** a judge over
-  unlabelled rows grades an empty reply.
 - **A comparison reads a fork through its root's evaluator** (jp1, 12-24): `evidence/head_to_head.py` and
   `evidence/read.py::_Located.graded` resolve `campaign.root_cycle`, so a campaign whose live line is a fork under another
   evaluator is compared on its root's. Root: it is decided which cycle speaks for a campaign (today the origin is read on

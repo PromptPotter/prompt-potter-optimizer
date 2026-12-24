@@ -717,6 +717,7 @@ def campaign_bindings(
             source="observation",
             description="An observation the pipeline's schema maps.",
             value_set=TWO_VALUES if key in two_valued_observations else None,
+            tells="verdict" if key in connector.required_observation_keys else None,
         )
         for key in observation_keys
         if key not in _PIPELINE_NAMES
@@ -1117,6 +1118,7 @@ def compile_evaluator(
         frozenset(knob),
         tuple(nodes),
         labels,
+        bindings,
     )
     return Evaluator(
         facts=EvaluatorFacts(
@@ -1476,6 +1478,7 @@ def _cell_reader(
     knob: frozenset[str],
     nodes: tuple[PipelineNode, ...],
     labels: tuple[str, ...] | None,
+    bindings: Mapping[str, CellBinding],
 ) -> Callable[[MeasuredCell, Mapping[str, str]], _CellRead]:
     """Each cell-scope part on one cell, the record its parts were read off, and the calls its graders made. *awaited*
     are the parts over a selection not yet closed, *filed* every part a decision's part reads, every grader and every part
@@ -1486,7 +1489,7 @@ def _cell_reader(
 
     def read_cell(cell: MeasuredCell, failed: Mapping[str, str]) -> _CellRead:
         rank = None if cell.errored or rank_of is None else rank_of(cell)
-        record = {**cell_record(cell, rank, nodes), **texts}
+        record = {**cell_record(cell, rank, nodes, bindings), **texts}
         values: dict[str, PartValue] = {}
         unscored: dict[str, str] = {}
         readings: dict[str, dict[str, object]] = {}
@@ -1574,7 +1577,7 @@ def _row_binder(
 def _role_closure(config: CampaignConfig, *roles: RoleWord) -> list[CompiledExpression]:
     """Each written part of *roles* and every part it reads, asked before the chain a full compile reads is known."""
     parts = _compiled(config.evaluator)
-    named ={config.graded_parts.part(role) for role in roles} & parts.keys()
+    named = {config.graded_parts.part(role) for role in roles} & parts.keys()
     return [parts[p] for p in dict.fromkeys(p for name in sorted(named) for p in _closure(name, parts))]
 
 
