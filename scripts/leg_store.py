@@ -16,7 +16,6 @@ from last_green import (
     FULL,
     LEG_OUTPUTS,
     NESTED,
-    OFFLINE_RUN,
     OFFLINE_RUN_READS,
     STRAIGHT,
     WALLS,
@@ -277,25 +276,23 @@ def stands(asked: EntriesAsked) -> bool:
     if (tree := LastGreen.of_tree()) is None or (reach := read_reach(tree)) is None:
         return False
     plan = planned(tree, asked, reach)
-    if unbuilt(needed(plan)):
-        return False
-    if not asked.default:
-        return True
+    return not unbuilt(needed(plan)) and not (asked.default and _stale_keys(plan))
+
+
+def _stale_keys(plan: Plan) -> list[str]:
+    """The tracked keys files that are not those the default build filed for *plan*'s entries."""
     try:
         filed = json.loads(_keys_path(plan).read_text(encoding="utf-8"))
     except OSError, ValueError:
-        return False
-    return all(filed.get(p) == (REPO / p).read_text(encoding="utf-8") for p in LEG_OUTPUTS)
+        filed = {}
+    return [p for p in LEG_OUTPUTS if filed.get(p) != (REPO / p).read_text(encoding="utf-8")]
 
 
-def unvouched(tree: LastGreen) -> str:
-    """One line naming each entry of the default plan that *tree*'s store lacks, whose behaviour no
-    build of this tree vouches for; empty where every one stands. A report, never a read: it files
-    no entry as used and starts no engine, and a tree whose reach fact the store lacks is said so."""
-    until = f"unvouched until `python scripts/gate.py --only {OFFLINE_RUN}`"
+def unvouched(tree: LastGreen) -> list[str] | None:
+    """Each entry of the default plan that *tree*'s store lacks, whose behaviour no build of this tree
+    vouches for, or where it holds them all each keys file they did not write; `None` where the store lacks
+    the reach fact that names them. A report, never a read: it files no entry as used and starts no engine."""
     if (reach := read_reach(tree)) is None:
-        return f"leg store: reach unknown for this tree, so its default entries are unnamed, and {until}"
-    entries = planned(tree, EntriesAsked(), reach).entries()
-    moved = [name for name, entry in entries.items() if not entry.built()]
-    held = f"leg store: holds {len(entries) - len(moved)} of the default plan's {len(entries)} entries"
-    return f"{held}; moved and unbuilt: {', '.join(moved)}: {until}" if moved else ""
+        return None
+    plan = planned(tree, EntriesAsked(), reach)
+    return [name for name, entry in plan.entries().items() if not entry.built()] or _stale_keys(plan)
