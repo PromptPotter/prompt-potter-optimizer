@@ -867,16 +867,14 @@ def main() -> None:
             "type[PotterError]", imported("promptpotter.application.jobs.launcher", "admission:PassStoppedError")
         )
         sys.exit(StopOutcome.PAUSED.exit_code if isinstance(exc, stopped) else 1)
-    except (KeyboardInterrupt, asyncio.CancelledError) as exc:
-        # The cycle already finalized itself as PAUSED; closing a loop a second SIGINT stopped mid-unwind raises.
+    except KeyboardInterrupt, asyncio.CancelledError:
+        # A cycle it held already finalized itself as PAUSED; closing a loop a second SIGINT stopped mid-unwind raises.
         with contextlib.suppress(RuntimeError, KeyboardInterrupt):
             runner.close()
-        reason = f" — {exc}" if str(exc) else ""
-        print(f"\nPaused{reason}. Completed work is saved.", file=sys.stderr)
         lines = cast(
-            "Callable[[str], list[str]]", imported("promptpotter.application.commands", "dispatcher:interrupted_lines")
+            "Callable[[argparse.Namespace], list[str]]", imported(VERB_PACKAGE, "cli.commands.launch:interrupted_lines")
         )
-        print("\n".join(lines(args.command)), file=sys.stderr)
+        print("", *lines(args), sep="\n", file=sys.stderr)
         sys.exit(StopOutcome.PAUSED.exit_code)
     runner.close()
     if args.json_output or result.human is None:

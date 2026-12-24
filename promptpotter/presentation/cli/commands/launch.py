@@ -18,7 +18,7 @@ from pydantic_core import to_jsonable_python
 from promptpotter.application.caller import Caller
 from promptpotter.application.command_reading import read_command
 from promptpotter.application.commands import campaign_acts
-from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
+from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher, launches
 from promptpotter.application.commands.launching import fork_preview, job_act, start_preview
 from promptpotter.application.cycle_addressing import cycle_target
 from promptpotter.application.datasets.authored import campaign_file_block
@@ -35,12 +35,12 @@ from promptpotter.application.read_params import CommandParams
 from promptpotter.application.runner.entry import run_job
 from promptpotter.application.views.readout import checkin_readout
 from promptpotter.application.views.render import answers
-from promptpotter.application.views.render.phase import refusal_text, render_completion
+from promptpotter.application.views.render.phase import refusal_text, render_completion, stop_next_lines
 from promptpotter.config.logging import setup_logging
 from promptpotter.domain.campaign import ceiling_meter
 from promptpotter.domain.checkin_draft import OriginResolution
 from promptpotter.domain.command_effects import LaunchAnswer, LaunchedJob
-from promptpotter.domain.command_kinds import Door
+from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import (
     CancelPayload,
     CommandPayload,
@@ -55,7 +55,7 @@ from promptpotter.domain.command_payloads import (
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.draft_edit import CampaignLayer, EditDraftPatch, OptimizationOverrides
 from promptpotter.domain.job import Job
-from promptpotter.domain.phases import StopOutcome, stop_reason_outcome, worst_exit
+from promptpotter.domain.phases import StopOutcome, StopReason, stop_reason_outcome, worst_exit
 from promptpotter.domain.records.box import Box
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.refusal import Refusal, RefusalError
@@ -125,6 +125,7 @@ async def _launch(
     """Dispatched as any door's, answering the jobs it asked, its job this terminal's to run (*here*) and a full
     machine refused under `--no-wait`; a dataset refusal keeps its own words, then says what this account can start."""
     call = CommandCall(payload, door=Door.TERMINAL, here=here, no_wait=getattr(args, "no_wait", False))
+    args.launched = call.command_id
     try:
         answer = (await dispatcher.dispatch(call)).answer
     except DatasetAccessError as refused:
@@ -231,6 +232,23 @@ def _draft_kept(
     ]
 
 
+def interrupted_lines(args: argparse.Namespace) -> list[str]:
+    """What a Ctrl+C left, past an act that said no stop of its own. A launch's is read off its jobs: a cycle one holds
+    is paused, and a start none of them holds a cycle of started nothing, its check-in kept."""
+    if not any(launches(kind) for kind in CommandKind if kind.cli_verb == args.command):
+        replayed = "next: every cell it measured is banked, and a rerun replays them"
+        return ["Paused. Completed work is saved.", replayed, f"cli:  `{args.command}`"]
+    # Unset where it was stopped before its launch was asked, or before its file was a check-in.
+    launched, checkin = getattr(args, "launched", None), getattr(args, "checkin", None)
+    every = [] if launched is None else CommandDispatcher(args.stores).job_registry.list_all()
+    jobs = [job for job in every if job.command is not None and job.command.command_id == launched]
+    if len(jobs) > 1 and not all(job.released for job in jobs):
+        return [f"Each root runs in its own process and was asked to stop. How each ended: `command {launched}`"]
+    if any(job.hop is not None for job in jobs):
+        return ["Paused. Completed work is saved.", *stop_next_lines(StopReason.PAUSED)]
+    return ["Nothing was started.", *([] if checkin is None else _draft_kept(args, checkin, preview=args.preview))]
+
+
 def _still_open(gaps: Sequence[FieldGap], turn: OriginResolution | None) -> str:
     lines = ["Open fields:", *(f"  - {g.field}: {g.hint}" for g in gaps)]
     if turn is not None and turn.degraded_cause:
@@ -267,6 +285,7 @@ async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> L
     OperatorInputError.validating(StartCheckinPayload, {"draft_id": args.draft or "to-ingest", **start})
     draft_id = args.draft or await _ingested(args, dispatcher)
     payload, turn = StartCheckinPayload.model_validate({"draft_id": draft_id, **start}), None
+    args.checkin = payload
     try:
         # Dispatched, as the browser's: a direct draft write records nothing and re-bills every retry.
         for patch in edits:
