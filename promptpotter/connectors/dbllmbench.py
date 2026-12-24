@@ -3,12 +3,13 @@
 The image (a pinned upstream commit, ``resources/dbllmbench.Dockerfile``) carries the dataset's
 assets, so its tag is measurement identity; ``_check_image`` refuses a mismatched build. A cell is
 admitted here on the wallet's paying key and billed off the harness's reported tokens (``_spent``);
-one execution is read at every retry budget (``retry_levels``), never summed across them. A harness without a full verdict set measured
-its provider or database (``_failure``), never the prompt; the database rides ``DBLLMBENCH_DB_*``.
+one execution is read at every retry budget (``retry_levels``), never summed across them. A harness without a full verdict set is judged by
+the provider status it exits on (``_failure``), else a hole; the database rides ``DBLLMBENCH_DB_*``.
 """
 
 import contextlib
 import json
+import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -37,7 +38,8 @@ from promptpotter.infrastructure.docker_host import (
 from promptpotter.infrastructure.llm.capabilities import sent_llm_bound
 from promptpotter.infrastructure.llm.openai_compat import gateway_body
 from promptpotter.infrastructure.llm.registry import openai_compat_spec
-from promptpotter.infrastructure.llm.spend_book import CallLabel
+from promptpotter.infrastructure.llm.send_failure import NOT_THE_PROMPT, FailedSendError
+from promptpotter.infrastructure.llm.spend_book import CallLabel, replied
 from promptpotter.infrastructure.llm.wallet import sending_key
 from promptpotter.infrastructure.store.io import rmtree_robust
 from promptpotter.shared.errors import (
@@ -46,8 +48,10 @@ from promptpotter.shared.errors import (
     CellUnscoreableError,
     ErrorCategory,
     cell_failure,
-    is_provider_credit_refusal,
 )
+
+# What the harness reported the cell spent, by step; ``None`` where it reported nothing.
+type _CellBill = dict[str, dict[str, object]] | None
 
 WRITER_NODE = "query_writer"
 _CELL_SEND = CallLabel(WRITER_NODE, "backend")
@@ -361,14 +365,43 @@ async def _check_image(image: str) -> None:
         )
 
 
-def _failure(query: str, log: str) -> CellUnscoreableError:
-    tail = log[-600:]
-    message = f"dbllmbench question {query[:80]!r} ended without a verdict: {tail}"
-    if "transient provider error" in log or "provider timeout" in log:
-        return cell_failure(message, ErrorCategory.PROVIDER_THROTTLED)
-    if "fatal provider error" in log and is_provider_credit_refusal(log):
-        return cell_failure(message, ErrorCategory.PROVIDER_CREDIT)
-    return cell_failure(message, ErrorCategory.CONNECTION)
+# The line the harness exits on (`src/cli/src/main.rs`), whose provider error is typed and carries the reply's status
+# (`src/core/src/model.rs::ProviderError`); a database's fault is an `infrastructure error` there.
+_ABORT = re.compile(
+    r"^Error: aborted on DB \S+: question \d+ repetition \d+: "
+    r"(?P<kind>transient|fatal) provider error: (?:HTTP (?P<status>\d{3}): )?(?P<said>.*)",
+    re.MULTILINE | re.DOTALL,
+)
+
+
+def _failure(said: str, log: str, spent: _CellBill) -> CellUnscoreableError | FailedSendError:
+    message, abort = f"{said} ended without a verdict: {log[-600:]}", _ABORT.search(log)
+    if abort is None or abort["status"] is None:
+        # `transient` with no status: no reply, or a gateway's error inside a 200.
+        busy = abort is not None and abort["kind"] == "transient"
+        category = ErrorCategory.PROVIDER_THROTTLED if busy else ErrorCategory.CONNECTION
+        return cell_failure(message, category, spent=spent)
+    outcome = replied(int(abort["status"]), headers=None, said=abort["said"])
+    if outcome.failure in NOT_THE_PROMPT:
+        return cell_failure(message, outcome.failure, spent=spent)
+    refused = FailedSendError(outcome)
+    refused.spent = spent
+    return refused
+
+
+def _judged(
+    query: str, code: int, log: str, records: list[dict[str, Any]], cfg: NodeCall, spent: _CellBill
+) -> dict[str, float]:
+    """The cell's observations; every raise carries *spent*, the bill of what ran before it."""
+    said, levels = f"dbllmbench question {query[:80]!r}", retry_levels(cfg)
+    if code != 0:
+        raise _failure(said, log, spent)
+    if stall := next((s for r in _at(records, levels[-1]) if (s := _stalled(r)) is not None), None):
+        raise CellThrottledError(f"{said}: {stall}", spent=spent)
+    try:
+        return project_records(records, levels, repetitions(cfg))
+    except ValueError as exc:
+        raise CellUnscoreableError(f"{said}: {exc}.", spent=spent) from exc
 
 
 async def _in_process_run(
@@ -428,24 +461,16 @@ async def _in_process_run(
         with contextlib.suppress(OSError):
             rmtree_robust(work)
 
-    top = _at(records, levels[-1])
-    if code != 0:
-        raise _failure(query, log)
-    if stall := next((s for r in top if (s := _stalled(r)) is not None), None):
-        raise CellThrottledError(f"dbllmbench question {query[:80]!r}: {stall}")
-    try:
-        observed = project_records(records, levels, repetitions(cfg))
-    except ValueError as exc:
-        raise CellUnscoreableError(f"dbllmbench question {query[:80]!r}: {exc}.") from exc
-
-    first = _at(records, levels[0])
+    step_tokens = None if usage is None else {WRITER_NODE: StepUsage(usage, model=model).wire()}
+    observed = _judged(query, code, log, records, cfg, step_tokens)
+    first, top = _at(records, levels[0]), _at(records, levels[-1])
     missed = next((n for n, r in enumerate(first) if not r.get("accurate")), 0)
     shown = top[missed]
     data: dict[str, Any] = {
         **observed,
         ANSWER_KEY: str(shown.get("generated") or ""),
         "terminal_node": WRITER_NODE,
-        "step_tokens": {} if usage is None else {WRITER_NODE: StepUsage(usage, model=model).wire()},
+        "step_tokens": step_tokens or {},
         "reasoning_trace": _digest(top),
         "turns": _turns(query, shown),
     }

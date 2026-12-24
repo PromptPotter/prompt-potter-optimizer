@@ -201,8 +201,8 @@ class _ProgramCalls:
         raise refused from failure
 
     def program_raised(self, exc: Exception) -> NoReturn:
-        """The arm's miss where a reply came and the program could not use it; what failed a send, or the program's
-        own tool, is no reply's fault, and a raise before any reply is nobody's yet."""
+        """The arm's miss where a reply came and the program could not use it; any other raise, its own tool's
+        among them, is a hole: no list names every fault of the world's."""
         from dspy import AdapterParseError
 
         said, spent = f"{self.what}: its program raised {type(exc).__name__}: {exc}", self.step_tokens()
@@ -211,8 +211,7 @@ class _ProgramCalls:
         if self.refused is not None:
             self.refused.spent = spent
             raise self.refused
-        world = isinstance(exc, TimeoutError) or failed_send(exc).failure in NOT_THE_PROMPT
-        if isinstance(exc, AdapterParseError) or (self.replied and not world):
+        if isinstance(exc, AdapterParseError) or (self.replied and _of_a_value(exc, AdapterParseError)):
             raise cell_failure(said, ErrorCategory.REPLY_UNPARSED, spent=spent) from exc
         raise CellUnscoreableError(said, spent=spent) from exc
 
@@ -274,6 +273,22 @@ class _ProgramCalls:
             else:
                 self._on_loop(self._settle(hold, admission, used.get_total_tokens(), None))
                 return reply
+
+
+# What Python raises on a value it cannot use: a parser's own errors are among them.
+_VALUE_ERRORS = (ValueError, TypeError, LookupError, AttributeError, ArithmeticError, AssertionError, SyntaxError)
+
+
+def _of_a_value(exc: BaseException, unparsed: type[Exception]) -> bool:
+    """Every link of the raise: a tool's outage worded as a `ValueError` stays the outage."""
+    seen: BaseException | None = exc
+    while seen is not None and not isinstance(seen, unparsed):
+        # `requests` raises its JSON and URL errors as both.
+        if not isinstance(seen, _VALUE_ERRORS) or isinstance(seen, OSError):
+            return False
+        # As a traceback reads it: `json` raises its own `from None`.
+        seen = seen.__cause__ or (None if seen.__suppress_context__ else seen.__context__)
+    return True
 
 
 class _Metered:
