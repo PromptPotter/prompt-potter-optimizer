@@ -706,8 +706,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.HALTED,
             StopCategory.EXTERNAL,
             False,
-            "The service that answers the examples failed on one and did not recover; these are its words. "
-            "Going on asks again only what went unanswered.",
+            "It did not recover while the run waited. Going on asks again only what went unanswered.",
             True,
             (NextAct(kind=CommandKind.START_RUN),),
         ),

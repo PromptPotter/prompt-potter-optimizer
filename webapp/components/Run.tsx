@@ -48,8 +48,7 @@ function Result() {
         </div>
       </div>
       <p>
-        Right answers on {count(pair.coverage.shared, "example")}{" "}
-        {unseen ? "kept aside: the search never saw them." : "it was tried on."}
+        Right on {count(pair.coverage.shared, "example")} {unseen ? "the search never saw." : "it was tried on."}
       </p>
       <Verdict pair={pair} />
     </section>
@@ -138,16 +137,20 @@ function Prompt() {
   const { along, read } = useAlong(run, leader);
   if (!leader) return null;
   if (along === null) return <Reading read={read} what="the prompt">{() => null}</Reading>;
-  const fields = fieldsOf(along);
+  const whole = fieldsOf(along);
+  const grew = (f: (typeof whole)[number]) => f.steps.some((s) => s.text !== f.steps[0]?.text);
+  // What the search changed comes first: it is what the reader paid for. The copy keeps the prompt's own order.
+  const fields = [...whole.filter(grew), ...whole.filter((f) => !grew(f))];
   const moved = movedOf(along);
   const nodes = new Set(fields.map((f) => f.node));
   const added = along.length > 1;
   return (
     <Section title={added ? "The prompt" : "Your prompt"}>
-      {added && <p className="quiet">Underlined: what the search added. Press a sentence to see why.</p>}
+      {added && <p className="quiet">Underlined: added by the search. Press it to see why.</p>}
       <div className="stack doc">
         {fields.map((f, i) => (
-          <div key={f.id} className={added && f.steps.every((s) => s.text === f.steps[0]?.text) ? "kept" : undefined}>
+          <div key={f.id} className={added && !grew(f) ? "kept" : undefined}>
+            {added && !grew(f) && (i === 0 || grew(fields[i - 1]!)) && <h3>As you gave it</h3>}
             {nodes.size > 1 && fields[i - 1]?.node !== f.node && <h4>{f.node}</h4>}
             <h4 className="quiet">{f.label}</h4>
             {f.field === "shots" ? <Plain text={f.steps.at(-1)?.text ?? ""} /> : <Text steps={f.steps} />}
