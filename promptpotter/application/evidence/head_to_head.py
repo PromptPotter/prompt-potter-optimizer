@@ -566,12 +566,10 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead |
             verdict,
             guard,
             sum(not isinstance(g.row.bench, ReadBench) for g in read) - len(ungraded_arms),
-            [g.row.campaign_id for g in read if any(_overlapped(g, o) for o in read if o is not g)],
-            uncontrolled=[g.row.campaign_id for g in read if g.row.guard.state is GuardState.UNCONTROLLED],
+            [_called(g) for g in read if any(_overlapped(g, o) for o in read if o is not g)],
+            uncontrolled=[_called(g) for g in read if g.row.guard.state is GuardState.UNCONTROLLED],
             doubled=[(_called(g), _called(older)) for g, older in doubled],
-            elected_apart=[
-                g.row.campaign_id for g in graded if g.row.elects_on is not None and g.row.elects_on != g.fitness_part
-            ],
+            elected_apart=[_called(g) for g in graded if g.row.elects_on not in (None, g.fitness_part)],
         ),
     )
 
@@ -858,7 +856,7 @@ def _notes(
     if elected_apart:
         notes.append(
             f"{', '.join(elected_apart)} elected its pick on another column than the bench's {BENCH_HEADLINE}: quote "
-            f"each election on its `election.reads_on`, every contrast on {BENCH_HEADLINE}."
+            f"each election on its own column, every contrast on {BENCH_HEADLINE}."
         )
     notes += [f"`{d.value}`: {GUARD_DIFFERENCE_INFO[d]}" for d in (*guard.differs_on, *guard.uncontrolled_on)]
     if n_outside > 0:

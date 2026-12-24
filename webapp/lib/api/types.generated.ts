@@ -6062,6 +6062,9 @@ export type HitSpread = 'unmeasured' | 'never' | 'partly' | 'always';
 // promptpotter.domain.cell_rows::SpanFact
 export type SpanFact = 'model' | 'provider' | 'seconds' | 'config' | 'input_tokens' | 'output_tokens' | 'cache_read_tokens' | 'estimated';
 
+// promptpotter.domain.command_kinds::CommandKind
+export type CommandKind = 'pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'edit-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'revoke-api-token';
+
 // promptpotter.domain.command_payloads::ArchiveMode
 export type ArchiveMode = 'compact' | 'restore' | 'purge-cold' | 'reclaim';
 
@@ -6109,6 +6112,9 @@ export type StopOutcome = 'success' | 'halted' | 'failed' | 'paused';
 
 // promptpotter.domain.phases::StopCategory
 export type StopCategory = 'search' | 'limit' | 'budget' | 'operator' | 'external' | 'failure';
+
+// promptpotter.domain.phases::WalkEnd
+export type WalkEnd = 'skip' | 'stop_rule' | 'budget' | 'client_error' | 'parameter_refused' | 'pipeline_error' | 'consecutive_errors' | 'cells_unmeasured';
 
 // promptpotter.domain.pipeline_schema::MovableAgent
 export type MovableAgent = 'proposer' | 'optimizer';
@@ -6611,6 +6617,17 @@ export const VERIFY_WORDS: Record<'saturated', string> = {
   "saturated": "Every sample in the {dataset_name} search split is already measured for this config ({already_measured} total). Nothing to add.",
 };
 
+// Mirror of domain/command_kinds.py::ACT_WORDS, in display order.
+export const ACT_WORDS: Partial<Record<CommandKind, string>> = {
+  "submit-arms": "answer with its candidates",
+  "start-run": "start the run again",
+  "fork-cycle": "fork the run",
+  "mint-campaign": "start a fresh campaign",
+  "verify-candidate": "verify the candidate",
+  "set-limits": "change the run's limits",
+  "revoke-api-token": "revoke a token",
+};
+
 // Mirror of domain/command_payloads.py::ARCHIVE_MODE_INFO, in display order.
 export const ARCHIVE_MODE_INFO: Record<ArchiveMode, ArchiveModeInfo> = {
   "compact": { label: "Compact", sentence: "Moves the fields nothing reads out of candidate runs into a compressed store beside them. Origin and round-parent runs are never touched — they serve almost every cache replay.", irreversible: false },
@@ -6904,6 +6921,18 @@ export const STOP_REASON_INFO: Record<StopReason, StopReasonInfo> = {
   "optimizer_timeout": { label: "Optimizer timeout", outcome: "failed", category: "failure", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
 };
 
+// Mirror of domain/phases.py::WALK_END_WORDS, in display order.
+export const WALK_END_WORDS: Record<WalkEnd, string> = {
+  "skip": "it was skipped, its cells so far accepted",
+  "stop_rule": "the stop rule had read enough",
+  "budget": "the run's cap was reached",
+  "client_error": "the model's provider refused the request",
+  "parameter_refused": "the model's provider refused one of its settings",
+  "pipeline_error": "the pipeline failed on it",
+  "consecutive_errors": "it failed on several cells in a row",
+  "cells_unmeasured": "several cells in a row got no answer, by no fault of the prompt",
+};
+
 // Mirror of domain/pipeline_schema.py::MOVABLE_AGENT_LABELS, in display order.
 export const MOVABLE_AGENT_LABELS: Record<MovableAgent, string> = {
   "proposer": "the optimizer's proposer, every round",
@@ -7098,6 +7127,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [HIT_SPREAD_LABELS, ["unmeasured", "never", "partly", "always"]],
   [SPAN_FACT_WORDS, ["model", "provider", "seconds", "config", "input_tokens", "output_tokens", "cache_read_tokens", "estimated"]],
   [VERIFY_WORDS, ["saturated"]],
+  [ACT_WORDS, ["submit-arms", "start-run", "fork-cycle", "mint-campaign", "verify-candidate", "set-limits", "revoke-api-token"]],
   [ARCHIVE_MODE_INFO, ["compact", "restore", "purge-cold", "reclaim"]],
   [BACKEND_REACHABILITY_INFO, ["live", "unreachable", "missing_extra"]],
   [AHEAD_LABELS, ["ahead"]],
@@ -7127,6 +7157,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [PRODUCER_STATE_INFO, ["live", "idle", "wedged", "held", "silent", "claimed", "absent"]],
   [RUN_PHASE_INFO, ["queued", "starting", "running", "scoring", "paused", "gate", "detached", "terminal"]],
   [STOP_REASON_INFO, ["rounds_budget", "target_hit", "lives_exhausted", "hard_cap_reached", "optimizer_exhausted", "nothing_kept", "rebased_to_fork", "paused", "panel_hole", "adapter_output_owed", "optimizer_abort", "spend_budget", "token_budget", "host_allowance", "wall_clock", "origin_gate", "backend_unreachable", "backend_hole", "provider_credit_exhausted", "provider_throttled", "price_list_unreachable", "no_rate", "crashed", "input_refused", "optimizer_output_refused", "backend_answer_refused", "producer_vanished", "render_error", "diverged", "optimizer_timeout"]],
+  [WALK_END_WORDS, ["skip", "stop_rule", "budget", "client_error", "parameter_refused", "pipeline_error", "consecutive_errors", "cells_unmeasured"]],
   [MOVABLE_AGENT_LABELS, ["proposer", "optimizer"]],
   [NODE_KIND_INFO, ["io", "llm", "tool", "retriever", "cache", "measurement", "member"]],
   [POOL_SOURCE_INFO, ["packs", "partition"]],
