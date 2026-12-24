@@ -454,7 +454,7 @@ function CallRun({
       value: !block
         ? ""
         : built.length === 0
-          ? "none"
+          ? "none linked"
           : [...new Set(built.map((b) => b.arm.reading.arm.label))].join(" "),
     },
     { label: "template", value: block?.input.template_name ?? "" },
@@ -479,7 +479,7 @@ function CallRun({
       ) : (
         <>
           {l1 && l1.said.variants.length > 0 && (
-            <L1Variants said={l1.said} offered={l1.offered} arms={arms} callId={block.call_id} />
+            <L1Variants said={l1.said} arms={arms} callId={block.call_id} />
           )}
 
           <div className="opt-detail-cols">

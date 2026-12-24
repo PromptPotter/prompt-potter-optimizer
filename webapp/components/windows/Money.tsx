@@ -1,7 +1,7 @@
 import { SpendPane } from "@/components/dashboard/scoring/SpendPane";
 import { RunLimitsControl } from "@/components/shell/remote/RunLimitsControl";
 import { SpendBuckets } from "@/components/shell/SpendBuckets";
-import { Empty, ReadState } from "@/components/ui";
+import { NoRun, ReadState } from "@/components/ui";
 import { useViewedDashboard } from "@/lib/state/dashboard";
 import { useViewed } from "@/lib/state/workspace";
 
@@ -9,7 +9,7 @@ import { useViewed } from "@/lib/state/workspace";
 export function MoneyWindow() {
   const viewed = useViewed();
   const { dash, read } = useViewedDashboard();
-  if (viewed === null) return <Empty>No run is open.</Empty>;
+  if (viewed === null) return <NoRun />;
   return (
     <ReadState read={read} subject="the bill">
       {() =>

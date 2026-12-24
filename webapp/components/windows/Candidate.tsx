@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { Button, CopyButton, DataTable, Details, Empty, EstimateText, FailureLine, Loading, ReadState, Said, SegmentedControl, type Column } from "@/components/ui";
+import { Button, type Column, CopyButton, DataTable, Details, Empty, EstimateText, FailureLine, Loading, NoRun, ReadState, Said, SegmentedControl } from "@/components/ui";
 import { WinHead } from "@/components/desk/WinHead";
 import { NodeSurface } from "@/components/node-surface/NodeSurface";
 import { SubjectSignals } from "@/components/searchpoint/SubjectSignals";
@@ -48,7 +48,7 @@ export function CandidateWindow() {
   );
   const { dash, read } = useViewedDashboard();
   const evidence = useLeaderEvidence(point, ASK);
-  if (viewed === null) return <Empty>No run is open.</Empty>;
+  if (viewed === null) return <NoRun />;
   if (!dash) return <ReadState read={read} subject="this candidate">{() => null}</ReadState>;
   if (point === null) return pick ? <Loading /> : <Empty>Nothing is measured yet. The first candidate shows here once its examples are in.</Empty>;
   return (
@@ -93,6 +93,9 @@ function Whole({ address, at, evidence, which }: {
       <WinHead><span className="head-result">{at.label} · {reading?.own?.fitness?.point ?? "?"}</span></WinHead>
       {which}
       {reading && <Idea reading={reading} />}
+      {arm?.validation_failures.map((f, i) => (
+        <p key={i} className="quiet">{f.axis}: {f.value}{f.allowed.length > 0 && `, wanted ${f.allowed.join(", ")}`}</p>
+      ))}
       <div className="cand-acts">
         <CopyButton choices={copy.choices} title={`Copy ${at.label}`}>Copy</CopyButton>
         {files && <Button onClick={() => openWindow("steer")}>Change it by hand</Button>}
@@ -178,7 +181,8 @@ interface Flip {
   was: CellRow | undefined;
   now: CellRow | undefined;
 }
-const cellsAt = (p: Point | null) => p && { address: p.address, candidateId: p.arm, round: p.round, scope: "cycle" as const };
+// Every example it answered, whatever round asked: the pair pools them all.
+const cellsAt = (p: Point | null) => p && { address: p.address, candidateId: p.arm, scope: "cycle" as const };
 // An answer read empty is said so; one not read is the placeholder.
 const said = (c: CellRow | undefined) => (c === undefined ? PLACEHOLDER : c.predicted || "(empty)");
 const COLUMNS: readonly Column<Flip>[] = [

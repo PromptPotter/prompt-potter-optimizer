@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useMemo } from "react";
 import { cx } from "@/lib/cx";
 import { useSelectNode } from "@/lib/hooks/useSelectNode";
 import {
@@ -13,7 +13,6 @@ import {
   tagValue,
 } from "@/lib/derivations";
 import type {
-  CampaignAnswer,
   HierarchyCampaign,
   HierarchyCandidate,
   ListedCampaign,
@@ -26,9 +25,8 @@ import { useLineageTree } from "@/lib/state/lineage";
 import { useDevice } from "@/lib/state/view-state";
 import { navigate, useCheckin, usePick, useViewed } from "@/lib/state/workspace";
 import { fmtAgo, PLACEHOLDER } from "@/lib/format";
-import { Button, Dialog, HoverCard, ReadState, Said, Tree, TreeBranch, TreeRow, type TreeNode, type TreeRowAt } from "@/components/ui";
-import { CampaignAnswerSaid } from "@/components/searchpoint/HeadToHeadVerdict";
-import { AnswerContext, CampaignMenu } from "./CampaignMenu";
+import { HoverCard, ReadState, Said, Tree, TreeBranch, TreeRow, type TreeNode, type TreeRowAt } from "@/components/ui";
+import { CampaignMenu } from "./CampaignMenu";
 import { CampaignRowLabel, PhaseMark } from "./CampaignRowLabel";
 
 // Every row starts closed; only the operator's press opens one (`view-state.ts::flipRow`), kept
@@ -161,21 +159,7 @@ function campaignNodes(body: HierarchyCampaign, top: string): SidebarNode[] {
 export function ForestRows({ entries }: { entries: ListedCampaign[] }) {
   const showCandidates = useDevice("treeShowCandidates");
   const nodes = useMemo(() => forestNodes(entries, showCandidates), [entries, showCandidates]);
-  // Held above the rows: an edit moves its root's row, and with it the menu that sent it.
-  const [answer, setAnswer] = useState<CampaignAnswer | null>(null);
-  return (
-    <AnswerContext.Provider value={setAnswer}>
-      <Tree ariaLabel="Campaigns" nodes={nodes} Row={SidebarRow} />
-      <Dialog
-        open={answer !== null}
-        title={answer?.campaign ?? "No campaign"}
-        onClose={() => setAnswer(null)}
-        footer={<Button onClick={() => setAnswer(null)}>Close</Button>}
-      >
-        {answer && <CampaignAnswerSaid answer={answer} />}
-      </Dialog>
-    </AnswerContext.Provider>
-  );
+  return <Tree ariaLabel="Campaigns" nodes={nodes} Row={SidebarRow} />;
 }
 
 function RunSubtree({ address, top }: { address: string; top: string }) {
@@ -228,211 +212,120 @@ function SidebarRow({ node, row }: { node: SidebarNode; row: TreeRowAt }) {
   }
 }
 
-// The row's frame, spelled once: the family, its twist, and the button a press of the row lands on.
-function Family({
-  row,
-  press,
-  current,
-  className,
-  children,
-}: {
+// The row's frame, spelled once: the family, its twist, and the button a press of the row lands on. A row without
+// a press is a heading; `beside` stands outside the button (its menu, a caveat).
+function Family({ row, press, current = false, className, archived = false, beside, children }: {
   row: TreeRowAt;
-  press?: (() => void) | undefined;
+  press?: () => void;
   current?: boolean;
-  className?: string | false | undefined;
+  className?: string | false;
+  archived?: boolean;
+  beside?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <TreeRow row={row} press={press} current={current} className={cx("sidebar-tree-family", className)} twistClassName="sidebar-tree-twist">
-      {children}
+    <TreeRow row={row} press={archived ? undefined : press} current={current} className={cx("sidebar-tree-family", current && "selected", archived && "archived", className)} twistClassName="sidebar-tree-twist">
+      {press ? (
+        <button type="button" tabIndex={-1} className="sidebar-tree-item" onClick={press} aria-current={current || undefined} disabled={archived}>{children}</button>
+      ) : (
+        <span className="sidebar-tree-item">{children}</span>
+      )}
+      {beside}
     </TreeRow>
   );
 }
 
-function CampaignRow({ node, row }: RowProps<"campaign">) {
-  const n = node.roots.length;
-  return (
-    <Family row={row} className="origin-row">
-      <span className="sidebar-tree-item origin-label">
-        <span className="sidebar-tree-name">
-          {node.campaign}
-          <span className="sidebar-tree-kind">{n} side by side</span>
-        </span>
-      </span>
-    </Family>
-  );
-}
+// A name, the word beside it, and what stands at its far end.
+const Line = ({ name, kind, children }: { name?: ReactNode; kind?: ReactNode; children?: ReactNode }) => (
+  <span className="sidebar-tree-row">
+    <span className="sidebar-tree-name">{name}{kind && <span className="sidebar-tree-kind">{kind}</span>}</span>
+    {children && <span className="sidebar-tree-meta sidebar-tree-meta-marked">{children}</span>}
+  </span>
+);
 
-function OriginRow({ node, row }: RowProps<"origin">) {
-  const { rootCycleId, label, campaigns } = node.group;
-  return (
-    <Family row={row} className="origin-row">
-      <span className="sidebar-tree-item origin-label">
-        <HoverCard
-          content={`${campaigns.length} runs start from this same prompt (${rootCycleId}), so their origin scores pool.`}
-          focusable
-        >
-          <span className="sidebar-tree-name">
-            {label}
-            <span className="sidebar-tree-kind">{campaigns.length} runs</span>
-          </span>
-        </HoverCard>
-      </span>
-    </Family>
-  );
-}
+const CampaignRow = ({ node, row }: RowProps<"campaign">) => (
+  <Family row={row} className="origin-row"><Line name={node.campaign} kind={`${node.roots.length} side by side`} /></Family>
+);
+
+const OriginRow = ({ node: { group: { rootCycleId, label, campaigns } }, row }: RowProps<"origin">) => (
+  <Family row={row} className="origin-row">
+    <HoverCard content={`${campaigns.length} runs start from this same prompt (${rootCycleId}), so their origin scores pool.`} focusable>
+      <Line name={label} kind={`${campaigns.length} runs`} />
+    </HoverCard>
+  </Family>
+);
 
 // No cycle, so no subtree to open and no line to compare: a tap reopens its check-in.
-function UnstartedRow({ node, row }: RowProps<"unstarted">) {
-  const { campaign } = node;
+function UnstartedRow({ node: { campaign }, row }: RowProps<"unstarted">) {
   const checkin = useCheckin();
-  const selected = checkin?.draftId === campaign.address;
-  const press = () => navigate({ draftId: campaign.address });
   return (
-      <Family row={row} press={press} current={selected} className={selected && "selected"}>
-        <button
-          type="button"
-          tabIndex={-1}
-          className="sidebar-tree-item"
-          onClick={press}
-          aria-current={selected ? "true" : undefined}
-        >
-          <CampaignRowLabel campaign={campaign} />
-        </button>
-        <CampaignMenu campaign={campaign} />
-      </Family>
+    <Family row={row} press={() => navigate({ draftId: campaign.address })} current={checkin?.draftId === campaign.address} beside={<CampaignMenu campaign={campaign} />}>
+      <CampaignRowLabel campaign={campaign} />
+    </Family>
   );
 }
 
-function RunRow({ node, row }: RowProps<"run">) {
-  const { campaign } = node;
-  const archived = campaign.facts.lifecycle === "archived";
-  // The row is its line: it opens whichever cycle the line stands on, and follows the next fork.
-  const selected = useIsViewed(campaign.facts.live_cycle);
-  const press = archived ? undefined : () => navigate({ campaign: campaign.address }, { resume: true });
+// The row is its line: it opens whichever cycle the line stands on, and follows the next fork.
+function RunRow({ node: { campaign }, row }: RowProps<"run">) {
   return (
-      <Family row={row} press={press} current={selected} className={cx(selected && "selected", archived && "archived")}>
-        <button
-          type="button"
-          tabIndex={-1}
-          className="sidebar-tree-item"
-          onClick={press}
-          aria-current={selected ? "true" : undefined}
-          disabled={archived}
-        >
-          <CampaignRowLabel campaign={campaign} />
-        </button>
-        <CampaignMenu campaign={campaign} />
-      </Family>
+    <Family
+      row={row}
+      press={() => navigate({ campaign: campaign.address }, { resume: true })}
+      current={useIsViewed(campaign.facts.live_cycle)}
+      archived={campaign.facts.lifecycle === "archived"}
+      beside={<CampaignMenu campaign={campaign} />}
+    >
+      <CampaignRowLabel campaign={campaign} />
+    </Family>
   );
 }
 
-function InnerCampaignRow({ node, row }: RowProps<"inner">) {
-  const { campaign } = node;
+// Any of its cycles viewed, no candidate picked.
+function InnerCampaignRow({ node: { campaign }, row }: RowProps<"inner">) {
   const viewed = useViewed();
   const pick = usePick();
-  // The row is its line: any of its cycles viewed, no candidate picked.
-  const selected = viewed != null && pick === null && viewed.campaign === campaign.address;
-  const press = () => navigate({ campaign: campaign.address }, { resume: true });
+  const { caveat } = campaign;
   return (
-    <Family row={row} press={press} current={selected} className={selected && "selected"}>
-      <button
-        type="button"
-        tabIndex={-1}
-        className="sidebar-tree-item"
-        onClick={press}
-        aria-current={selected ? "true" : undefined}
-      >
-        <span className="sidebar-tree-row">
-          <span className="sidebar-tree-name">{campaign.label}</span>
-          <span className="sidebar-tree-meta sidebar-tree-meta-marked">
-            <PhaseMark status={campaign.status} />
-            <span className="sidebar-tree-sub">{fmtAgo(campaign.span.last_at)}</span>
-          </span>
-        </span>
-      </button>
-      {campaign.caveat && (
-        <Said
-          tone={campaign.caveat.tone}
-          label={campaign.caveat.label}
-          detail={campaign.caveat.detail}
-          className="sidebar-tree-sub"
-        />
-      )}
+    <Family
+      row={row}
+      press={() => navigate({ campaign: campaign.address }, { resume: true })}
+      current={viewed != null && pick === null && viewed.campaign === campaign.address}
+      beside={caveat && <Said tone={caveat.tone} label={caveat.label} detail={caveat.detail} className="sidebar-tree-sub" />}
+    >
+      <Line name={campaign.label}>
+        <PhaseMark status={campaign.status} />
+        <span className="sidebar-tree-sub">{fmtAgo(campaign.span.last_at)}</span>
+      </Line>
     </Family>
   );
 }
 
-function CycleRow({ node, row }: RowProps<"cycle">) {
-  const { cycle } = node;
-  const selected = useIsViewed(cycle.address);
-  const lift = figureOf(cycle, "lift")?.value ?? PLACEHOLDER;
-  const press = () => navigate({ cycle: cycle.address }, { resume: true });
+function CycleRow({ node: { cycle }, row }: RowProps<"cycle">) {
   return (
-      <Family row={row} press={press} current={selected} className={selected && "selected"}>
-        <button
-          type="button"
-          tabIndex={-1}
-          className="sidebar-tree-item"
-          onClick={press}
-          aria-current={selected ? "true" : undefined}
-        >
-          <span className="sidebar-tree-row">
-            <span className="sidebar-tree-name">{cycle.label}</span>
-            <span className="sidebar-tree-meta sidebar-tree-meta-marked">
-              <PhaseMark status={cycle.state.status} />
-              <span title={lift}>{lift}</span>
-            </span>
-          </span>
-        </button>
-      </Family>
+    <Family row={row} press={() => navigate({ cycle: cycle.address }, { resume: true })} current={useIsViewed(cycle.address)}>
+      <Line name={cycle.label}>
+        <PhaseMark status={cycle.state.status} />
+        <span>{figureOf(cycle, "lift")?.value ?? PLACEHOLDER}</span>
+      </Line>
+    </Family>
   );
 }
 
-function RetiredGroupRow({ node, row }: RowProps<"retired">) {
-  const n = node.group.candidates.length;
-  const [first] = node.group.candidates;
+function RetiredGroupRow({ node: { group }, row }: RowProps<"retired">) {
+  const n = group.candidates.length;
   return (
     <Family row={row} className="retired">
-      <span className="sidebar-tree-item">
-        <span className="sidebar-tree-row">
-          <span className="sidebar-tree-name">
-            <span className="sidebar-tree-kind">⑂ {tagLabel(first ?? null, "superseded")}</span>
-          </span>
-          <span className="sidebar-tree-meta">
-            <span className="sidebar-tree-status">{`${n} attempt${n === 1 ? "" : "s"}`}</span>
-          </span>
-        </span>
-      </span>
+      <Line kind={`⑂ ${tagLabel(group.candidates[0] ?? null, "superseded")}`}>{`${n} attempt${n === 1 ? "" : "s"}`}</Line>
     </Family>
   );
 }
 
-function CandidateRow({ node, row }: RowProps<"candidate">) {
-  const { cand, cycle } = node;
+function CandidateRow({ node: { cand, cycle }, row }: RowProps<"candidate">) {
   const { isPicked, pick } = useSelectNode({ resume: true });
-  const selected = isPicked(cand);
-  const retired = tagValue(cand, "superseded") !== null;
   const elected = tagValue(cand, "verdict") === "elected";
-  const [headline] = cand.figures;
-  const press = () => pick(cand, cycle);
   return (
-      <Family row={row} press={press} current={selected} className={cx(selected && "selected", retired && "retired")}>
-        <button
-          type="button"
-          tabIndex={-1}
-          className="sidebar-tree-item candidate-label"
-          onClick={press}
-          aria-pressed={selected}
-        >
-          <span className="sidebar-tree-row">
-            <span className="sidebar-tree-name">
-              {cand.label}
-              {elected && <span className="sidebar-tree-kind">{tagLabel(cand, "verdict")}</span>}
-            </span>
-            {headline && <span className="sidebar-tree-meta">{headline.value}</span>}
-          </span>
-        </button>
-      </Family>
+    <Family row={row} press={() => pick(cand, cycle)} current={isPicked(cand)} className={tagValue(cand, "superseded") !== null && "retired"}>
+      <Line name={cand.label} kind={elected && tagLabel(cand, "verdict")}>{cand.figures[0]?.value}</Line>
+    </Family>
   );
 }

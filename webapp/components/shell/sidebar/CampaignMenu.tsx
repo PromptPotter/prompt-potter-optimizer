@@ -1,6 +1,6 @@
-import { createContext, useContext, useId, useState } from "react";
+import { useId, useState } from "react";
 import { commands, namedStartRead } from "@/lib/api";
-import type { CampaignAnswer, ListedCampaign } from "@/lib/api/types";
+import type { ListedCampaign } from "@/lib/api/types";
 import { tagValue } from "@/lib/derivations";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useFiles } from "@/lib/hooks/useFiles";
@@ -11,9 +11,6 @@ import { useViewedLineage } from "@/lib/state/lineage";
 import { samePin } from "@/lib/address";
 import { navigate, openWindow, pin, usePins, useViewed } from "@/lib/state/workspace";
 import { Button, CommitInput, Dialog, FailureLine, Menu, MenuItem, ReadState, Said, Switch } from "@/components/ui";
-
-// Where an edit's answer is drawn.
-export const AnswerContext = createContext<(answer: CampaignAnswer) => void>(() => {});
 
 export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
   const cmd = useCommand<"archive" | "unarchive" | "edit" | "delete" | "clean">("campaign-menu", campaign.address);
@@ -64,18 +61,10 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
       commands["unarchive-campaign"]({ campaign_id: campaign.address }),
     );
 
-  const answered = useContext(AnswerContext);
   const standsIn = tagValue(campaign, "campaign");
   const runEdit = (edit: { label: string } | { campaign: string | null }) => {
     setEditing(null);
-    void cmd.run(
-      "edit",
-      () => commands["edit-campaign"]({ campaign_id: campaign.address, ...edit }),
-      // A rename outside any campaign compares nothing.
-      (answer) => {
-        if ("campaign" in edit || answer.campaign !== null) answered(answer);
-      },
-    );
+    void cmd.run("edit", () => commands["edit-campaign"]({ campaign_id: campaign.address, ...edit }));
   };
 
   // The listing serves what Delete files, on every row it lists: the dialog presses it and decides nothing.

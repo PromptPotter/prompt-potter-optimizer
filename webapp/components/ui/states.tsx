@@ -129,3 +129,8 @@ export function SignInPrompt({ message, className }: { message: ReactNode; class
     </p>
   );
 }
+
+// No run stands at the address: said only once it is known who reads, a wait until then.
+export function NoRun() {
+  return useAuth().status === "loading" ? <Loading /> : <Empty>No run is open.</Empty>;
+}

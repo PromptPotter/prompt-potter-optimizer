@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { cx } from "@/lib/cx";
 import { readGap } from "@/lib/hooks/useRead";
 import type { ReadResult } from "@/lib/read-cache";
-import { Empty, ReadState, Unasked } from "./states";
+import { NoRun, ReadState, Unasked } from "./states";
 import { Toolbar } from "./Toolbar";
 import s from "./Pane.module.css";
 
@@ -18,7 +18,7 @@ export function Pane({ toolbar, className, children, ...stands }: { toolbar?: Re
     <div className={cx(s.pane, className)}>
       {toolbar !== undefined && <Toolbar className={s.head}>{toolbar}</Toolbar>}
       {gap ? (
-        <ReadState read={gap} subject={stands.subject!} idle={<Unasked>{stands.idle ?? <Empty>No run is open.</Empty>}</Unasked>}>
+        <ReadState read={gap} subject={stands.subject!} idle={<Unasked>{stands.idle ?? <NoRun />}</Unasked>}>
           {() => null}
         </ReadState>
       ) : (

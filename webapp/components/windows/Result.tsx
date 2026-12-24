@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Button, CopyButton, Details, Empty, FailureLine, Loading, ReadState } from "@/components/ui";
+import { Button, CopyButton, Details, FailureLine, Loading, NoRun, ReadState } from "@/components/ui";
 import { AuthCore } from "@/components/login/AuthCore";
 import { ChatPane } from "@/components/chat/ChatPane";
 import { BenchGradeAction } from "@/components/searchpoint/BenchGradeAction";
@@ -14,7 +14,7 @@ import { useRunControl } from "@/lib/hooks/useRunControl";
 import { useSearchpointCopy } from "@/lib/hooks/useSearchpointCopy";
 import { useAuth } from "@/lib/state/auth";
 import { useViewedDashboard } from "@/lib/state/dashboard";
-import { useViewedCycle } from "@/lib/state/lineage";
+import { useViewedCycle, useViewedLineage } from "@/lib/state/lineage";
 import { navigate, openWindow, useCheckin, useViewed } from "@/lib/state/workspace";
 import { RunSpeed } from "@/components/shell/remote/RunSpeed";
 import { LiveSegment } from "./Live";
@@ -47,10 +47,11 @@ function Nothing() {
 function Run({ address }: { address: string }) {
   const { dash, read, isLive } = useViewedDashboard();
   const cycle = useViewedCycle();
+  const { treeRead } = useViewedLineage();
   const live = useCycleEvents(address);
   const gap = readGap(read);
   if (!dash) {
-    return gap ? <ReadState read={gap} subject="this run" idle={<Empty>No run is open.</Empty>}>{() => null}</ReadState> : <Loading />;
+    return gap ? <ReadState read={gap} subject="this run" idle={<NoRun />}>{() => null}</ReadState> : <Loading />;
   }
   const standing = cycle?.facts.standing ?? null;
   const { pair, unseen } = resultOf(cycle?.facts);
@@ -65,19 +66,26 @@ function Run({ address }: { address: string }) {
             <RunSpeed />
           </section>
         )}
-        <Outcome pair={pair} unseen={unseen} />
-        {!attached && <Next address={address} graded={unseen} />}
+        {cycle === null ? (
+          failureOf(treeRead) ? <FailureLine failure={failureOf(treeRead)} /> : <Loading>Reading what came out…</Loading>
+        ) : (
+          <>
+            <Outcome pair={pair} unseen={unseen} />
+            {!attached && <Next address={address} graded={unseen} />}
+          </>
+        )}
         <section className="result-race">
           <h3>Every candidate <Button variant="ghost" className="more" onClick={() => openWindow("race")}>Compare them all</Button></h3>
           <RaceBars />
+          <p className="quiet">Each bar is that candidate on the examples its own round asked. {pair?.state === "read" && "The result above asks both the same ones."}</p>
         </section>
         <StillWrong pair={standing?.vs_origin ?? null} />
         <Strip />
       </div>
       {standing?.selection && standing.selection.round > 0 ? (
-        <Better address={address} round={standing.selection.round} arm={standing.selection.key} label={standing.selection.label} says={standing.changes} />
+        <Better address={address} round={standing.selection.round} arm={standing.selection.key} label={standing.selection.label} says={standing.changes} gain={pair?.state === "read" && pair.headline.side === "above"} copies={attached} />
       ) : (
-        <Better address={address} round={0} arm={dash.line.find((a) => a.reading.arm.round === 0)?.reading.arm.key ?? null} label="Your prompt" says="" />
+        <Better address={address} round={0} arm={dash.line.find((a) => a.reading.arm.round === 0)?.reading.arm.key ?? null} label="Your prompt" says="" gain={false} copies />
       )}
     </div>
   );
@@ -131,12 +139,14 @@ function Next({ address, graded }: { address: string; graded: boolean }) {
   const run = useRunControl();
   const standing = cycle?.facts.standing ?? null;
   const best = standing?.selection && standing.selection.round > 0 ? standing.selection : null;
+  const { pair } = resultOf(cycle?.facts);
+  const gain = pair?.state === "read" && pair.headline.side === "above";
   const ended = cycle ? runNextStep(cycle.state) : "";
   return (
     <section className="next" aria-label="What to do next">
       {!graded && best && <p className="next-why">These numbers come from examples the search used to choose. The held-back ones say whether the gain is real.</p>}
       <div className="next-acts">
-        {best && <CopyBest address={address} at={best} />}
+        {best && <CopyBest address={address} at={best} gain={gain} />}
         {!best && run && !run.noneReason && run.action !== "pause" && <Button variant="primary" disabled={run.pending} onClick={run.toggle}>Go on</Button>}
         <BenchGradeAction />
         {run?.step && <Button disabled={run.pending} onClick={() => run.step?.(1)}>One more round</Button>}
@@ -157,24 +167,27 @@ const plain = (prompts: Record<string, NodePrompt>): string =>
     .flatMap((p) => [...Object.entries(p.fields).flatMap(([k, v]) => (v.trim() ? [`${promptFieldLabel(k)}:\n${v.trim()}`] : [])), ...p.shots])
     .join("\n\n");
 
-function CopyBest({ address, at }: { address: string; at: { round: number; key: string } }) {
+function CopyBest({ address, at, gain }: { address: string; at: { round: number; key: string }; gain: boolean }) {
   const prompts = useRound(address, at.round).start(at.key)?.origin_prompts;
-  return prompts ? <CopyButton variant="primary" data={plain(prompts)} title="Copy the better prompt">Copy the better prompt</CopyButton> : null;
+  return prompts ? <CopyButton variant="primary" data={plain(prompts)} title="Copy this prompt">Copy the {gain ? "better" : "best"} prompt</CopyButton> : null;
 }
 
-function Better({ address, round, arm, label, says }: { address: string; round: number; arm: string | null; label: string; says: string }) {
+// `gain`: the served range says it is better; without that it is the best one so far, no more. `copies`: the
+// acts above hold no copy.
+function Better({ address, round, arm, label, says, gain, copies }: { address: string; round: number; arm: string | null; label: string; says: string; gain: boolean; copies: boolean }) {
   const now = useRound(address, round);
   const start = useRound(address, 0);
   const copy = useSearchpointCopy({ address, round, arm, label });
   const prompts = arm === null ? null : (now.start(arm)?.origin_prompts ?? null);
   const origin = start.arms.find((a) => a.reading.arm.round === 0)?.prompts ?? null;
   const best = round > 0;
+  const title = !best ? "Your prompt" : gain ? "The better prompt" : "The best prompt so far";
   return (
-    <section className="better" aria-label={best ? "The better prompt" : "Your prompt"}>
+    <section className="better" aria-label={title}>
       <header className="better-head">
-        <h3>{best ? "The better prompt" : "Your prompt"}</h3>
-        {arm !== null && <Button variant="ghost" className="more" onClick={() => openCandidate({ round, key: arm })}>{best ? `Why ${label} won` : "Look closer"}</Button>}
-        {prompts && <CopyButton data={plain(prompts)} title="Copy the prompt">Copy</CopyButton>}
+        <h3>{title}</h3>
+        {arm !== null && <Button variant="ghost" className="more" onClick={() => openCandidate({ round, key: arm })}>{best ? `Why ${label} leads` : "Look closer"}</Button>}
+        {prompts && copies && <CopyButton data={plain(prompts)} title="Copy the prompt">Copy</CopyButton>}
       </header>
       {best && says && <p className="better-says">{says}</p>}
       <FailureLine failure={failureOf(now.read) ?? copy.cellsFailure} />
@@ -188,7 +201,7 @@ function StillWrong({ pair }: { pair: ReadPair | UnreadPair | null }) {
   const { gained, lost, unchanged } = pair.headline.flips;
   return (
     <button type="button" className="go" onClick={() => openWindow("rows")}>
-      <span><strong>{gained}</strong> fixed, <strong>{lost}</strong> broken, {unchanged} as before</span>
+      <span><strong>{gained}</strong> fixed, <strong>{lost}</strong> broken, {unchanged} as before, on the search’s own examples</span>
       <span className="go-to">See the examples</span>
     </button>
   );

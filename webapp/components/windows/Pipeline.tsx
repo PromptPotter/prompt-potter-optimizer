@@ -1,6 +1,6 @@
 import { OptimizerPane } from "@/components/pipeline/OptimizerPane";
 import { PipelineStack } from "@/components/pipeline/PipelineStack";
-import { Empty } from "@/components/ui";
+import { NoRun } from "@/components/ui";
 import { useViewedDatasetName } from "@/lib/state/lineage";
 import { useViewed } from "@/lib/state/workspace";
 
@@ -8,7 +8,7 @@ import { useViewed } from "@/lib/state/workspace";
 export function PipelineWindow() {
   const viewed = useViewed();
   const dataset = useViewedDatasetName();
-  if (viewed === null) return <Empty>No run is open.</Empty>;
+  if (viewed === null) return <NoRun />;
   return (
     <div className="nodes">
       <section aria-label="Your pipeline">

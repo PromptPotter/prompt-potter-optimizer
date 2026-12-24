@@ -12,7 +12,6 @@
 .subject-signal-now.is-lower{color:var(--color-success)}
 .subject-signal-now.is-higher{color:var(--color-warn)}
 
-
 /* Leader's roster and its Evidence detail (`EvidenceDetail.tsx`, `LeaderRoster.tsx`). */
 .ev-roster{display:flex;flex-direction:column;gap:var(--space-6);min-width:0}
 .ev-swatch{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:baseline}

@@ -40,28 +40,6 @@
 
 .rounds-degraded{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}
 
-.rsv-filters{display:flex;align-items:center;gap:var(--space-12);flex-wrap:wrap;padding:var(--space-4) var(--space-4) var(--space-8)}
-.rsv-cand-strip{min-width:0;max-width:100%;overflow-x:auto;padding-bottom:2px}
-.rsv-spec-row{display:flex;align-items:flex-start;gap:var(--space-6);margin:var(--space-6) var(--space-8) var(--space-8)}
-.rsv-spec-row > :not(.rsv-spec){flex:0 0 auto}
-.rsv-spec{flex:1;min-width:0;border-left:2px solid var(--color-border);padding-left:var(--space-10)}
-.rsv-spec > summary{font-size:var(--text-sm);color:var(--color-text-secondary);cursor:pointer;padding:var(--space-4) 0}
-.rsv-spec[open] > summary{color:var(--color-text-secondary)}
-.rsv-spec > :not(summary){max-height:420px;overflow-y:auto}
-.rsv-groups{max-height:clamp(280px,46vh,640px);overflow-y:auto;font-size:var(--text-sm);line-height:1.5;padding:var(--space-4) 0}
-.rsv-group{margin-bottom:var(--space-8)}
-.rsv-group.selected{outline:1px solid var(--color-selection);border-radius:var(--border-radius-sm)}
-.rsv-group-head{position:sticky;top:0;z-index:1;background:var(--color-background-tertiary);display:flex;align-items:center;justify-content:space-between;padding:var(--space-4) var(--space-8);border:0;border-bottom:0.5px solid var(--color-border);font-size:var(--text-sm);width:100%;cursor:pointer;color:inherit;font-family:inherit}
-.rsv-group-head:hover{background:var(--color-background-hover)}
-.rsv-cand-label{color:var(--color-text-primary);font-weight:600}
-.rsv-tally{display:inline-flex;gap:var(--space-8);font-weight:500}
-.rsv-tally-score{color:var(--color-text-secondary)}
-.rsv-invalid{color:var(--color-danger)}
-.rsv-why{padding:var(--space-4) var(--space-8) 0;display:flex;flex-direction:column;gap:2px}
-.rsv-why > p{margin:0;font-size:var(--text-sm);overflow-wrap:anywhere}
-.rsv-changes{color:var(--color-text-secondary)}
-.rsv-reject-reason{color:var(--color-danger)}
-
 .mech-lead{margin:0 0 var(--space-12);font-size:var(--text-sm);line-height:1.5;color:var(--color-text-secondary)}
 .mech-empty{padding:var(--space-8) var(--space-4)}
 .mech-groups{display:flex;flex-direction:column;gap:var(--space-12)}

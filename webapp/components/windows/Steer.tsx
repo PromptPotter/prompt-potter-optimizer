@@ -1,4 +1,4 @@
-import { Empty, Loading } from "@/components/ui";
+import { Empty, Loading, NoRun } from "@/components/ui";
 import { SteerForkPanel } from "@/components/searchpoint/SteerForkPanel";
 import { useObserveSubject } from "@/lib/hooks/useObserveSubject";
 import { usePickedCandidate } from "@/lib/hooks/usePickedCandidate";
@@ -11,7 +11,7 @@ export function SteerWindow() {
   const picked = usePickedCandidate();
   const { point } = useObserveSubject();
   const at = picked ?? (pick === null && point ? { round: point.round, arm: point.key, label: point.title } : null);
-  if (viewed === null) return <Empty>No run is open.</Empty>;
+  if (viewed === null) return <NoRun />;
   if (at === null) return pick ? <Loading /> : <Empty>There is no candidate to change yet.</Empty>;
   return (
     <SteerForkPanel

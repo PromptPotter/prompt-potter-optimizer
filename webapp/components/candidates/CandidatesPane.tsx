@@ -18,7 +18,6 @@ import type { CandidateBar } from "@/lib/types";
 import type { LensFork, LensShift } from "@/lib/api/types";
 import { failureOf } from "@/lib/hooks/useRead";
 import { FitnessRankSummary } from "./FitnessRankSummary";
-import { OverlapTriggers } from "./OverlapTriggers";
 import { SampleSetControl } from "./SampleSetControl";
 import { cx } from "@/lib/cx";
 import { LINEAGE_WARMING, useViewedCycle, useViewedLineage } from "@/lib/state/lineage";
@@ -286,7 +285,6 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
         {keys.samples != null && !areCycles && (
           <SampleSetControl rounds={bars.history} coverage={bars.coverage} overlap={overlap} unit={dash.measured_unit} />
         )}
-        {overlap != null && !areCycles && <OverlapTriggers overlap={overlap} />}
         <div className="fitness-chart-wrap">
           {/* Lanes with no reading to draw say so, never stand blank (I1). */}
           {views.every((v) => v.reading === null) && (

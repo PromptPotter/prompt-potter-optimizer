@@ -4,7 +4,6 @@ import { cycleFileRead } from "@/lib/api";
 import type { FileContentResponse } from "@/lib/api/types";
 import { useRead } from "@/lib/hooks/useRead";
 import { ReadState } from "@/components/ui";
-import { RoundFileView } from "./RoundFileView";
 
 interface Props {
   // The cycle whose record the file is in.
@@ -15,13 +14,6 @@ interface Props {
 interface ViewerState {
   body: string;
   isMarkdown: boolean;
-}
-
-const ROUND_FILE_RE = /^rounds\/round_(\d+)\.json$/;
-
-function roundOfFile(selected: { scope: string; path: string }): number | null {
-  const n = selected.scope === "cycle" ? ROUND_FILE_RE.exec(selected.path)?.[1] : undefined;
-  return n === undefined ? null : Number(n);
 }
 
 function viewerState(r: FileContentResponse): ViewerState {
@@ -52,7 +44,6 @@ function viewerState(r: FileContentResponse): ViewerState {
 
 export function FileViewer({ address, selected }: Props) {
   const read = useRead(cycleFileRead(address, selected.scope, selected.path));
-  const round = roundOfFile(selected);
 
   // Pane's detail names the file; the read says its size and kind.
   return (
@@ -63,7 +54,7 @@ export function FileViewer({ address, selected }: Props) {
             <p className="viewer-meta">
               {f.size} B • {f.content_type}
             </p>
-            <FileBody file={f} address={address} round={round} />
+            <FileBody file={f} />
           </>
         )}
       </ReadState>
@@ -71,15 +62,8 @@ export function FileViewer({ address, selected }: Props) {
   );
 }
 
-function FileBody({ file, address, round }: { file: FileContentResponse; address: string; round: number | null }) {
+function FileBody({ file }: { file: FileContentResponse }) {
   const shown = useMemo(() => viewerState(file), [file]);
-  if (round !== null) {
-    return (
-      <div className="viewer-body viewer-structured">
-        <RoundFileView address={address} round={round} raw={shown.body} />
-      </div>
-    );
-  }
   return shown.isMarkdown ? (
     <div className="viewer-body markdown" dangerouslySetInnerHTML={{ __html: shown.body }} />
   ) : (

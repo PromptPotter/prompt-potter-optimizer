@@ -1,18 +1,9 @@
-import { useState } from "react";
 import type { MeasuredUnit, OverlapReading, SampleCoverage, ServedRound } from "@/lib/api/types";
 import { fmtSampleTag, unitCount } from "@/lib/format";
 import { cx } from "@/lib/cx";
 import { setViewKeys, useKeys } from "@/lib/state/workspace";
 import { overlapReads, roundLabel, sameSampleSet, toggleInSet } from "@/lib/derivations";
-import { Button, Chip, ChipGroup, HoverCard, SegmentedControl, type Segment } from "@/components/ui";
-import { SampleTrajectorySeries } from "@/components/dashboard/samples/SampleTrajectory";
-
-type LoadMode = "measured" | "planned";
-
-const LOAD_MODES: readonly Segment<LoadMode>[] = [
-  { value: "measured", label: "measured only" },
-  { value: "planned", label: "+ planned" },
-];
+import { Button, Chip, ChipGroup, HoverCard } from "@/components/ui";
 
 export function SampleSetControl({
   rounds,
@@ -26,8 +17,6 @@ export function SampleSetControl({
   unit: MeasuredUnit;
 }) {
   const sampleSet = useKeys().samples;
-  const [detailOpen, setDetailOpen] = useState(false);
-  const [load, setLoad] = useState<LoadMode>("measured");
 
   if (sampleSet == null || coverage == null) return null;
 
@@ -103,33 +92,6 @@ export function SampleSetControl({
         </span>
       </div>
 
-      <button
-        type="button"
-        className="ss-detail-toggle"
-        aria-expanded={detailOpen}
-        onClick={() => setDetailOpen((v) => !v)}
-      >
-        {detailOpen ? "hide detail" : "pick a state in detail…"}
-      </button>
-      {detailOpen && (
-        <div className="ss-detail">
-          <div className="ss-row">
-            <span className="ss-label">a square loads:</span>
-            <SegmentedControl
-              options={LOAD_MODES}
-              value={load}
-              onChange={setLoad}
-              ariaLabel="What a square in the grid below stands for"
-            />
-          </div>
-          <SampleTrajectorySeries
-            rounds={rounds}
-            columns={coverage.first_measured}
-            selectMode={load === "planned" ? "all" : "measured"}
-            maxHeight={200}
-          />
-        </div>
-      )}
     </div>
   );
 }
