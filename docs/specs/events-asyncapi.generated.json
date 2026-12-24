@@ -1671,7 +1671,7 @@
         "additionalProperties": false,
         "properties": {
           "claim": {
-            "description": "WHY these rows land wrong, in your own words: the step that breaks and what was said against the truth. General over the cluster, never one row's procedure.",
+            "description": "WHY these rows land wrong, in your own words: the step that breaks and what was said against the truth, in at most 35 words. General over the cluster, never one row's procedure.",
             "title": "Claim",
             "type": "string"
           },
@@ -1895,7 +1895,7 @@
                     "type": "array"
                   },
                   "priority_fix": {
-                    "description": "The single strongest steer, as `<axis>: <concrete change>`, any reason after it: at most 320 characters, the rest is cut. The axis leads, before the colon, named VERBATIM from the axis list this node's prompt states. One you invent is dropped downstream and takes the steer's axis menu with it, so the next round reads a fix naming no lever it can pull.",
+                    "description": "The single strongest steer, as `<axis>: <concrete change>`, any reason after it: one sentence of at most 35 words. The axis leads, before the colon, named VERBATIM from the axis list this node's prompt states. One you invent is dropped downstream and takes the steer's axis menu with it, so the next round reads a fix naming no lever it can pull.",
                     "title": "Priority Fix",
                     "type": "string"
                   },
