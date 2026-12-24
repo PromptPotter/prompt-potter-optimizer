@@ -890,6 +890,8 @@ export interface MeasuredLift {
   rate_a: number;
   rate_b: number;
   estimate: Estimate;
+  /** The one verdict, off its test's p: its family's corrected one where it has
+   * one. */
   side: 'above' | 'below' | 'spans';
   /** The Student-t p, never below `p_floor`. */
   p_value: number;
@@ -3225,8 +3227,9 @@ export interface MetricSpec {
   axis_label: string;
 }
 
-/** One roster pair, ``a`` older than ``b`` so a lift reads parent-to-descendant;
- * a thin one says so in `state`. */
+/** One roster pair, ``a`` the subject the read is graded by, else the older, so a
+ * lift reads over the origin or parent-to-descendant; a thin one says so in
+ * `state`. */
 export interface PairwiseComparison {
   subject_a: string;
   subject_b: string;
@@ -4677,7 +4680,7 @@ export interface RootPrice {
   /** Cells the budget buys this root's search, the origin's in; null where
    * unmeasured. */
   search_cells: number | null;
-  /** Its held-out passes: the origin's and the selection's, or their one. */
+  /** Its held-out passes: the origin's and each graded pick's, or their one. */
   bench_cells: number;
   /** Its cells at the cell price, plus its round price per round it opens; null
    * where unmeasured. */
@@ -5799,7 +5802,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "38bbc04bbcd79304";
+export const SERVED_CONTRACT = "d996287eafa549be";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5932,7 +5935,8 @@ export interface ReadQueries {
     /** The subject, in `subject`'s grammar, whose campaign's evaluator grades the
      * read; unset, the oldest campaign's. A subject another evaluator grades is
      * not read: it is named in `unread_subjects` and said why, never a refusal
-     * of the read. */
+     * of the read. It is `subject_a` of every pair holding it, so each lift
+     * there is over it. */
     graded_by?: string;
     /** Cross two of the factors in `factors` and serve the POOLED value at each
      * coordinate — `dataset,llm_only.model`. Answers 'which combination', where
@@ -5974,10 +5978,6 @@ export interface ReadQueries {
     at?: number | null;
     /** A whole cycle path, root hop included; absent, the root's */
     at_cycle?: string | null;
-  };
-  "trail": {
-    /** An account's email address. */
-    email?: string;
   };
 }
 
@@ -6331,13 +6331,14 @@ export interface LeafInfo {
 }
 
 // Mirror of application/account.py::SIGN_IN_REFUSAL_INFO, in display order.
-export const SIGN_IN_REFUSAL_INFO: Record<'state_invalid_or_expired' | 'code_exchange_failed' | 'provider_returned_error' | 'callback_missing_params' | 'signin_unavailable' | 'accounts_full', SignInRefusalInfo> = {
+export const SIGN_IN_REFUSAL_INFO: Record<'state_invalid_or_expired' | 'code_exchange_failed' | 'provider_returned_error' | 'callback_missing_params' | 'signin_unavailable' | 'accounts_full' | 'box_held', SignInRefusalInfo> = {
   "state_invalid_or_expired": { label: "That sign-in took too long and expired. Try Continue with Google again.", tone: "warn" },
   "code_exchange_failed": { label: "We couldn't verify your sign-in with Google. Try again.", tone: "warn" },
   "provider_returned_error": { label: "Google sign-in was cancelled. Try again when you're ready.", tone: "attention" },
   "callback_missing_params": { label: "That sign-in link was incomplete. Try again.", tone: "warn" },
   "signin_unavailable": { label: "Sign-in is temporarily unavailable. Open a GitHub issue and we'll fix it.", tone: "danger" },
   "accounts_full": { label: "This server has reached its account limit, so it can't open a new account. If you already have one, sign in with it.", tone: "warn" },
+  "box_held": { label: "Your account can't take over the campaigns of this server's terminal yet: a run holds one, or their folder can't move. Pause the run or let it end, then sign in. The operator's notice names what holds it.", tone: "warn" },
 };
 
 // Mirror of application/account_activity.py::ACTIVITY_WINDOW_INFO, in display order.
@@ -7074,12 +7075,12 @@ export const LEAF_INFO: Record<Leaf, LeafInfo> = {
   "trace": { label: "Trace", description: "Loop telemetry: locks, a detached launch's log.", loop: true },
   "history": { label: "History", description: "The loop's event spine: its ledger.", loop: true },
   "reports": { label: "Reports", description: "Readable output: manifest, reports, hard samples.", loop: true },
-  "unclassified": { label: "Unclassified", description: "A file no data-root row names: no leaf claims it, and land-data refuses it.", loop: false },
+  "unclassified": { label: "Unclassified", description: "A file no data-root row names: no leaf claims it, and a landing refuses it.", loop: false },
 };
 
 // Each table's keys in display order (lib/api/words.ts walks a table by it).
 export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object, readonly string[]>([
-  [SIGN_IN_REFUSAL_INFO, ["state_invalid_or_expired", "code_exchange_failed", "provider_returned_error", "callback_missing_params", "signin_unavailable", "accounts_full"]],
+  [SIGN_IN_REFUSAL_INFO, ["state_invalid_or_expired", "code_exchange_failed", "provider_returned_error", "callback_missing_params", "signin_unavailable", "accounts_full", "box_held"]],
   [ACTIVITY_WINDOW_INFO, ["15m", "30m", "1h", "3h", "1d", "2d", "1w", "1mo", "1y"]],
   [COUPLING_SEVERITY_TONE, ["refused", "collision", "inert"]],
   [SETUP_STEP_TITLES, ["optimizer", "data", "scoring", "pipeline", "run"]],

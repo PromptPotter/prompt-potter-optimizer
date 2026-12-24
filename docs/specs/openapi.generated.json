@@ -11554,6 +11554,7 @@
             "type": "string"
           },
           "side": {
+            "description": "The one verdict, off its test's p: its family's corrected one where it has one.",
             "enum": [
               "above",
               "below",
@@ -14801,7 +14802,7 @@
       },
       "PairwiseComparison": {
         "additionalProperties": false,
-        "description": "One roster pair, ``a`` older than ``b`` so a lift reads parent-to-descendant; a thin one says so in `state`.",
+        "description": "One roster pair, ``a`` the subject the read is graded by, else the older, so a lift reads over the origin or\nparent-to-descendant; a thin one says so in `state`.",
         "properties": {
           "config_keys": {
             "anyOf": [
@@ -16565,7 +16566,7 @@
         "additionalProperties": false,
         "properties": {
           "bench_cells": {
-            "description": "Its held-out passes: the origin's and the selection's, or their one.",
+            "description": "Its held-out passes: the origin's and each graded pick's, or their one.",
             "title": "Bench Cells",
             "type": "integer"
           },
@@ -22735,21 +22736,8 @@
     },
     "/api/v1/auth/trail": {
       "get": {
-        "description": "What an account did, oldest first, in UTC: its sign-ins, its consent, every upload, every attempt the server\nrefused and every command, the terminal's own included. Bare, the caller's own account's; with an ``email``, every\naccount on the box that carries it, which only whoever runs the box may ask.",
+        "description": "What an account did, oldest first, in UTC: its sign-ins, its consent, every upload, every attempt the server\nrefused and every command, the terminal's own included. It is the caller's own account's: another's, by its email,\nis asked at the box's terminal and its admin bot alone.",
         "operationId": "trail_api_v1_auth_trail_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "email",
-            "required": false,
-            "schema": {
-              "default": "",
-              "description": "An account's email address.",
-              "title": "Email",
-              "type": "string"
-            }
-          }
-        ],
         "responses": {
           "200": {
             "content": {
@@ -27094,7 +27082,7 @@
             "required": false,
             "schema": {
               "default": "",
-              "description": "The subject, in `subject`'s grammar, whose campaign's evaluator grades the read; unset, the oldest campaign's. A subject another evaluator grades is not read: it is named in `unread_subjects` and said why, never a refusal of the read.",
+              "description": "The subject, in `subject`'s grammar, whose campaign's evaluator grades the read; unset, the oldest campaign's. A subject another evaluator grades is not read: it is named in `unread_subjects` and said why, never a refusal of the read. It is `subject_a` of every pair holding it, so each lift there is over it.",
               "title": "Graded By",
               "type": "string"
             }
