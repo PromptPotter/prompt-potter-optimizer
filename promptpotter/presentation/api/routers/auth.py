@@ -12,15 +12,9 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from promptpotter.application import account, browser_sign_in
 from promptpotter.domain.visit_device import device_of
 from promptpotter.infrastructure.identity.accounts import IdentityBundle
-from promptpotter.infrastructure.identity.oidc import (
-    SUPPORTED_PROVIDERS,
-    CodeExchangeError,
-    IDTokenInvalidError,
-    SignInClient,
-)
+from promptpotter.infrastructure.identity.oidc import CodeExchangeError, IDTokenInvalidError
 from promptpotter.presentation.api.deps import require_identity_bundle, served_root
 from promptpotter.presentation.api.middleware.oidc import OWNER_DEVICE_COOKIE_NAME, SESSION_COOKIE_NAME
-from promptpotter.shared.errors import NotFoundError
 
 auth_flow_router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -29,18 +23,6 @@ OAUTH_FLOW_COOKIE_NAME = "promptpotter_oauth_flow"
 _OAUTH_FLOW_TTL_S = 600
 # The longest a browser keeps a cookie; each of the admin's sign-ins renews it.
 _OWNER_DEVICE_TTL_S = 400 * 24 * 60 * 60
-
-
-def _require_provider_client(bundle: IdentityBundle, provider: str) -> tuple[str, SignInClient]:
-    """The server's own name for the provider beside its client: no URL text travels on."""
-    for name, client in bundle.clients.items():
-        if name == provider:
-            return name, client
-    if provider in SUPPORTED_PROVIDERS:
-        raise NotFoundError(
-            f"provider {provider!r} not configured", code="provider_not_configured", details={"provider": provider}
-        )
-    raise NotFoundError(f"unknown provider {provider!r}", code="provider_unknown", details={"provider": provider})
 
 
 def _set_auth_cookie(response: Response, request: Request, *, key: str, value: str, max_age: int) -> None:
@@ -91,7 +73,7 @@ def _flow_nonce(request: Request, provider: str, state: str) -> str | None:
 
 
 def _redirect_with_error(code: account.SignInRefusal) -> RedirectResponse:
-    """The callback is browser-navigated: raising would dump raw JSON into the tab.
+    """Login and callback are browser-navigated: raising would dump raw JSON into the tab.
 
     A CODE and nothing else: the access log keeps this URL, so it never carries who tried.
     """
@@ -104,7 +86,11 @@ def _redirect_with_error(code: account.SignInRefusal) -> RedirectResponse:
 async def login(
     request: Request, provider: Annotated[str, Path(pattern=r"^[a-z]+$", max_length=16)]
 ) -> RedirectResponse:
-    name, client = _require_provider_client(require_identity_bundle(request), provider)
+    # The server's own name for the provider: no URL text travels on.
+    offered = next((row for row in require_identity_bundle(request).clients.items() if row[0] == provider), None)
+    if offered is None:
+        return _redirect_with_error("signin_unavailable")
+    name, client = offered
     state = secrets.token_urlsafe(32)
     nonce = secrets.token_urlsafe(32)
     response = RedirectResponse(url=client.authorize_url(state=state, nonce=nonce), status_code=307)

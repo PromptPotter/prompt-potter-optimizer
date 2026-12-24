@@ -18351,8 +18351,6 @@
           "draft_not_found",
           "not_found",
           "optimizer_unknown",
-          "provider_not_configured",
-          "provider_unknown",
           "snippet_not_found",
           "token_not_found"
         ],
