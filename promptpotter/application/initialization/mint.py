@@ -142,7 +142,7 @@ class CyclePlan:
     # Configured as the declaration runs; a mint binds it to the cycle, a resume plans it bound.
     session: Launch
     # The campaign it joins and its name there; no name is its own `campaign_id`, which its mint claims.
-    campaign: str | None = None
+    campaign_name: str | None = None
     label: str | None = None
     # The root it copies.
     copied: Campaign | None = None
@@ -483,10 +483,12 @@ def _started(start: CycleStart, came_from: str | None, edited: Mapping[str, Node
     return start.model_copy(update={"origin_prompts": prompts, "snippet_versions": versions, "came_from": came_from})
 
 
-def root_purpose(stores: Stores, campaign: str, held: Purpose, *, compared: bool) -> Purpose:
+def root_purpose(stores: Stores, campaign_name: str, held: Purpose, *, compared: bool) -> Purpose:
     """The fence of a root that *held* its source's purpose: *compared* (its act's roots are one comparison, or the
     campaign it is started into holds a fenced one), a comparison whose version its mint names."""
-    fenced = any(isinstance(root.declaration.purpose, Compare) for root in stores.campaigns.roots(campaign).values())
+    fenced = any(
+        isinstance(root.declaration.purpose, Compare) for root in stores.campaigns.roots(campaign_name).values()
+    )
     return Compare(ruler_version=None) if compared or fenced or isinstance(held, Compare) else held
 
 
@@ -511,7 +513,7 @@ def _refuse_unalike(plans: Sequence[CyclePlan]) -> None:
     stands (`campaign.py::graded_apart`), under a name no standing root holds. A root whose place another takes is not
     read against, and a copy stands where its source does. What only searched apart mints: the read serves it as not
     controlled (`head_to_head.py::pair_guard`)."""
-    first, stores, name = plans[0], plans[0].session.store, plans[0].campaign
+    first, stores, name = plans[0], plans[0].session.store, plans[0].campaign_name
     assert name is not None, "a root is asked alike of the campaign it joins"
     refuse_root_named(stores, name)
     standing, replaced = stores.campaigns.roots(name), first.places | set(stands_in(stores, name).values())
@@ -546,15 +548,16 @@ def refuse_root_named(stores: Stores, name: str) -> None:
         raise ConflictError(f"{name} is a root's own id: name the campaign another word", code="campaign_name_taken")
 
 
-def _drawn(plan: CyclePlan, campaign: str) -> tuple[CyclePlan, int]:
-    """*plan* as a root of *campaign*, read under its hold: a comparison fenced at the ruler version its oldest standing
-    fenced root holds, whose rounds have moved the tenant's since, and the draw after the last one filed there."""
+def _drawn(plan: CyclePlan, campaign_name: str) -> tuple[CyclePlan, int]:
+    """*plan* as a root of *campaign_name*, read under its hold: a comparison fenced at the ruler version its oldest
+    standing fenced root holds, whose rounds have moved the tenant's since, and the draw after the last one filed
+    there."""
     stores = plan.session.store
     if isinstance(plan.purpose, Compare):
-        fences = (root.declaration.purpose for root in stores.campaigns.roots(campaign).values())
+        fences = (root.declaration.purpose for root in stores.campaigns.roots(campaign_name).values())
         held = next((fence for fence in fences if isinstance(fence, Compare)), None)
         plan = replace(plan, purpose=Compare(ruler_version=stores.ruler.version()) if held is None else held)
-    last = stores.commands.book().last_draw(campaign, plan.origin_hash, plan.treatment.digest)
+    last = stores.commands.book().last_draw(campaign_name, plan.origin_hash, plan.treatment.digest)
     return plan, last + 1
 
 
@@ -576,7 +579,7 @@ async def root_plans(
     roots: Sequence[RootStart],
     dataset: Sequence[Sample],
     *,
-    campaign: str,
+    campaign_name: str,
     compared: bool,
     copies: bool = False,
     only: str | None = None,
@@ -602,14 +605,14 @@ async def root_plans(
             if ran is not None and ran.read.laid.framing and config.task_framing != "off":
                 armed = armed.framed(ran.read.laid.framing)
             held = Optimize() if source is None else source.declaration.purpose
-            purpose = root_purpose(stores, campaign, held, compared=compared)
+            purpose = root_purpose(stores, campaign_name, held, compared=compared)
             if isinstance(purpose, Compare) and config.optimization.halt_at_fitness is not None:
                 raise ConflictError(
                     "a compared root stops on its budget, never on a fitness: drop the halt fitness",
                     code="arm_halt_refused",
                 )
             plan = resolve_cycle_plan(armed, config, purpose, dataset, start=laid)
-        plans.append(replace(plan, campaign=campaign, label=root.label))
+        plans.append(replace(plan, campaign_name=campaign_name, label=root.label))
     # What `stands_in` will read of them once minted: the act's roots share its budget.
     grades_origins = not copies and plans[0].spec.budget.rounds == 0
     places = frozenset(
@@ -631,11 +634,11 @@ async def refuse_unjoinable(plans: Sequence[CyclePlan]) -> None:
     for plan in plans:
         if not isinstance(plan.purpose, Compare):
             continue
-        assert plan.campaign is not None
+        assert plan.campaign_name is not None
         bound = await point_bound(plan.session, plan.origin_point, plan.partition.search)
         measured = measured_cell_price(plan.session.store, plan.session.bank.dataset_hash, plan.pipeline_params)
         refuse_root_below_round(
-            f"{plan.label} of {plan.campaign}",
+            f"{plan.label} of {plan.campaign_name}",
             plan.session.bound_resolution,
             search=len(plan.partition.search),
             cell_usd=None if bound is None else bound.usd,
@@ -667,15 +670,15 @@ def _minted(plan: CyclePlan, *, campaign_id: str, adopting: str | None, opening:
     """*adopting* is a draft whose ledger paid toward this cycle before it existed; *opening*'s job
     lands on it once its ledger exists."""
     draw, command_id = None, None
-    if plan.campaign is not None:
+    if plan.campaign_name is not None:
         assert opening is not None, "a root joins a campaign on its job"
         command = opening.job_registry.known(opening.job_id).command
         command_id = None if command is None else command.command_id
         # A campaign this copy opens holds its source too, which so far stood in none.
         held = plan.session.store.campaigns
-        if (source := plan.copied) is not None and held.standing(source) is None and not held.roots(plan.campaign):
-            file_root(plan.session.store, source, plan.campaign, None, command_id=command_id)
-        plan, draw = _drawn(plan, plan.campaign)
+        if (source := plan.copied) is not None and held.standing(source) is None and not held.roots(plan.campaign_name):
+            file_root(plan.session.store, source, plan.campaign_name, None, command_id=command_id)
+        plan, draw = _drawn(plan, plan.campaign_name)
     # Never sweep the inner tree here: its name carries the campaign id, so only ANOTHER's dies.
     hop = CycleHop(campaign_id=campaign_id, cycle_id=plan.cycle_id)
     validate_path_component(hop.cycle_id)
@@ -720,8 +723,8 @@ def _minted(plan: CyclePlan, *, campaign_id: str, adopting: str | None, opening:
         session.record_resolved_run()
         declare_run_wiring(session, plan.cycle.config.optimization.budget)
         # Before its manifest, so a draw taken is counted whatever cuts the mint short.
-        if plan.campaign is not None:
-            file_root(session.store, campaign, plan.campaign, plan.label, command_id=command_id)
+        if plan.campaign_name is not None:
+            file_root(session.store, campaign, plan.campaign_name, plan.label, command_id=command_id)
         # The mint's commit, last: a mint that dies before it leaves no campaign to list.
         campaigns.create_campaign(campaign)
     # The name labels the bank its newest campaign declares; an inner tree's datasets are the account's.
@@ -733,17 +736,17 @@ def _minted(plan: CyclePlan, *, campaign_id: str, adopting: str | None, opening:
 def file_root(
     stores: Stores,
     root: Campaign,
-    campaign: str,
+    campaign_name: str,
     label: str | None,
     *,
     command_id: str | None,
     state: Literal["joined", "left"] = "joined",
 ) -> None:
-    """Files that *root* stands in *campaign*, called *label*, its own id where none is given, or that it left it: its
-    draw is its manifest's, so one that leaves and joins again is the same measurement."""
+    """Files that *root* stands in *campaign_name*, called *label*, its own id where none is given, or that it left it:
+    its draw is its manifest's, so one that leaves and joins again is the same measurement."""
     line = CampaignRootRecord(
         subject=stores.campaigns.root_subject(root.campaign_id).key,
-        campaign=campaign,
+        campaign_name=campaign_name,
         name=label or root.campaign_id,
         state=state,
         origin=root.root_content_hash,
@@ -758,7 +761,7 @@ def file_root(
 async def _campaign_held(plans: Sequence[CyclePlan], openings: Sequence[Opening]) -> AsyncIterator[None]:
     """The name of the campaign its roots join, held for the act by its first job on the account's book
     (`CampaignStore.hold_campaign`) and let go at its end, or with that job."""
-    stores, name = plans[0].session.store, plans[0].campaign
+    stores, name = plans[0].session.store, plans[0].campaign_name
     if name is None:
         yield
         return
@@ -778,7 +781,7 @@ def _mint_all(
     plans: Sequence[CyclePlan], *, adopting: str | None, campaign_id: str | None, openings: Sequence[Opening]
 ) -> Iterator[Session]:
     """Each answered as it lands, so a raise at a later root leaves the earlier ones owned."""
-    if plans[0].campaign is not None:
+    if plans[0].campaign_name is not None:
         _refuse_unalike(plans)
     for i, plan in enumerate(plans):
         yield _minted(

@@ -34,11 +34,11 @@ export function CampaignAnswerSaid({ answer }: { answer: CampaignAnswer }) {
       ))}
       {answer.next_acts.map(({ kind, press }) => {
         if (kind === null) return null;
-        const key = `${answer.campaign} ${JSON.stringify(press)}`;
+        const key = `${answer.campaign_name} ${JSON.stringify(press)}`;
         return kind === "held-out" ? (
-          <GradeAct key={key} campaign={answer.campaign} press={press as CommandPayloads["held-out"]} />
+          <GradeAct key={key} campaignName={answer.campaign_name} press={press as CommandPayloads["held-out"]} />
         ) : (
-          <StartAct key={key} campaign={answer.campaign} kind={kind as BrowserKind} press={press} />
+          <StartAct key={key} campaignName={answer.campaign_name} kind={kind as BrowserKind} press={press} />
         );
       })}
     </>
@@ -55,8 +55,16 @@ const startLabel = (kind: BrowserKind, press: AnswerAct["press"]) =>
 
 // Every command an answer offers but a held-out pass is a launch, its press the whole body of its kind. Asked, it says
 // how each root stands as its command reads, a refused one beside those that started.
-function StartAct({ campaign, kind, press }: { campaign: string | null; kind: BrowserKind; press: AnswerAct["press"] }) {
-  const launch = useLaunch<BrowserKind>("campaign-answer", campaign, (cycle) => navigate({ cycle }, { resume: true }));
+function StartAct({
+  campaignName,
+  kind,
+  press,
+}: {
+  campaignName: string | null;
+  kind: BrowserKind;
+  press: AnswerAct["press"];
+}) {
+  const launch = useLaunch<BrowserKind>("campaign-answer", campaignName, (cycle) => navigate({ cycle }, { resume: true }));
   const post = commands[kind] as (body: unknown) => Promise<LaunchAnswer>;
   const label = startLabel(kind, press);
   const asked = launch.following !== null && launch.launch.stage !== "ended";
@@ -75,8 +83,8 @@ function StartAct({ campaign, kind, press }: { campaign: string | null; kind: Br
 }
 
 // Its command answers once the whole pass is graded.
-function GradeAct({ campaign, press }: { campaign: string | null; press: CommandPayloads["held-out"] }) {
-  const cmd = useCommand<"held-out">("campaign-answer", campaign);
+function GradeAct({ campaignName, press }: { campaignName: string | null; press: CommandPayloads["held-out"] }) {
+  const cmd = useCommand<"held-out">("campaign-answer", campaignName);
   const [graded, setGraded] = useState(false);
   return (
     <p className="ev-badges">

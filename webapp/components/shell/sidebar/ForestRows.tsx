@@ -37,7 +37,7 @@ import { RowHoverCard } from "./RowHoverCard";
 // under its campaign.
 type SidebarNode = TreeNode<SidebarNode> &
   (
-    | { kind: "campaign"; campaign: string; roots: StartedCampaign[] }
+    | { kind: "campaign_name"; campaignName: string; roots: StartedCampaign[] }
     | { kind: "origin"; group: RootGroup }
     | { kind: "unstarted"; campaign: UnstartedCampaign }
     | { kind: "run"; campaign: StartedCampaign }
@@ -75,14 +75,14 @@ function listedNode(campaign: ListedCampaign, showCandidates: boolean, beside: S
 }
 
 // Its roots by name; one whose stand-in the filter leaves out stands at the top.
-function campaignNode(campaign: string, roots: StartedCampaign[], showCandidates: boolean): SidebarNode {
+function campaignNameNode(campaignName: string, roots: StartedCampaign[], showCandidates: boolean): SidebarNode {
   const listed = new Set(roots.map((root) => root.address));
   const top = roots.filter((root) => !listed.has(tagValue(root, "superseded") ?? ""));
   return {
-    kind: "campaign",
-    campaign,
+    kind: "campaign_name",
+    campaignName,
     roots,
-    key: `campaign:${campaign}`,
+    key: `campaign:${campaignName}`,
     subject: null,
     starts: "header",
     branch: top.map((root) => listedNode(root, showCandidates, roots)),
@@ -94,13 +94,13 @@ function forestNodes(entries: ListedCampaign[], showCandidates: boolean): Sideba
   const standing = new Map<string, StartedCampaign[]>();
   const loose: ListedCampaign[] = [];
   for (const entry of entries) {
-    const campaign = tagValue(entry, "campaign");
-    if (campaign === null || entry.entry_kind === "unstarted") loose.push(entry);
-    else standing.set(campaign, [...(standing.get(campaign) ?? []), entry]);
+    const campaignName = tagValue(entry, "campaign_name");
+    if (campaignName === null || entry.entry_kind === "unstarted") loose.push(entry);
+    else standing.set(campaignName, [...(standing.get(campaignName) ?? []), entry]);
   }
   const nodes = new Map<string, SidebarNode>();
-  for (const [campaign, roots] of standing)
-    if (roots[0]) nodes.set(roots[0].address, campaignNode(campaign, roots, showCandidates));
+  for (const [campaignName, roots] of standing)
+    if (roots[0]) nodes.set(roots[0].address, campaignNameNode(campaignName, roots, showCandidates));
   for (const group of groupByRoot(loose))
     if (group.campaigns[0]) nodes.set(group.campaigns[0].address, originNode(group, showCandidates));
   return entries.flatMap((entry) => nodes.get(entry.address) ?? []);
@@ -170,7 +170,7 @@ export function ForestRows({ entries }: { entries: ListedCampaign[] }) {
       <Tree ariaLabel="Campaigns" nodes={nodes} Row={SidebarRow} />
       <Dialog
         open={answer !== null}
-        title={answer?.campaign ?? "No campaign"}
+        title={answer?.campaign_name ?? "No campaign"}
         onClose={() => setAnswer(null)}
         footer={<Button onClick={() => setAnswer(null)}>Close</Button>}
       >
@@ -205,8 +205,8 @@ type RowProps<K extends SidebarNode["kind"]> = { node: Extract<SidebarNode, { ki
 
 function SidebarRow({ node, row }: { node: SidebarNode; row: TreeRowAt }) {
   switch (node.kind) {
-    case "campaign":
-      return <CampaignRow node={node} row={row} />;
+    case "campaign_name":
+      return <CampaignNameRow node={node} row={row} />;
     case "origin":
       return <OriginRow node={node} row={row} />;
     case "unstarted":
@@ -251,13 +251,13 @@ function Family({
   );
 }
 
-function CampaignRow({ node, row }: RowProps<"campaign">) {
+function CampaignNameRow({ node, row }: RowProps<"campaign_name">) {
   const n = node.roots.length;
   return (
     <Family row={row} className="origin-row">
       <span className="sidebar-tree-item origin-label">
         <span className="sidebar-tree-name">
-          {node.campaign}
+          {node.campaignName}
           <span className="sidebar-tree-kind">{`${n} root${n === 1 ? "" : "s"}`}</span>
         </span>
       </span>

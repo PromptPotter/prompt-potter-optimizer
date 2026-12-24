@@ -364,12 +364,14 @@ def _campaign_tags(stores: Stores, campaign: Campaign, runs_with: CampaignRunsWi
     if CONNECTORS.get(campaign.connector).self_optimization:
         tags.append(HierarchyTag(kind="self_optimization", value="l4", label="L4"))
     if (line := stores.campaigns.standing(campaign)) is not None:
-        tags.append(HierarchyTag(kind="campaign", value=line.campaign, label=f"{line.name} of {line.campaign}"))
+        tags.append(
+            HierarchyTag(kind="campaign_name", value=line.campaign_name, label=f"{line.name} of {line.campaign_name}")
+        )
         # The root reading in its place, whose row it stands under.
         if stand_in := next(
-            (by for by, source in stands_in(stores, line.campaign).items() if source == campaign.campaign_id), None
+            (by for by, source in stands_in(stores, line.campaign_name).items() if source == campaign.campaign_id), None
         ):
-            named = {root.campaign_id: name for name, root in stores.campaigns.roots(line.campaign).items()}
+            named = {root.campaign_id: name for name, root in stores.campaigns.roots(line.campaign_name).items()}
             tags.append(HierarchyTag(kind="superseded", value=stand_in, label=f"read through {named[stand_in]}"))
     return tags
 

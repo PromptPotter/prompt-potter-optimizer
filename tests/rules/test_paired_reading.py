@@ -400,7 +400,7 @@ def test_a_pair_differs_on_exactly_what_its_members_ran_apart_on() -> None:
         optimizer_models=("m",),
         human_intervened=False,
         left_comparison=(),
-        campaign=None,
+        campaign_name=None,
         cell_identity={},
         run_seed=None,
         draw=None,

@@ -95,7 +95,9 @@ def cycles(params: HierarchyParams, listing: HierarchyResponse, caller: Caller) 
             if (said := cycle.said) is not None:
                 lines.append(f"    {said.tone}: {said_text(said)}")
     # Each root of a campaign, by both names: the ones already taken.
-    roots = [f"  {tag.label}  {root.address}" for root in listing.entries if (tag := root.tag("campaign")) is not None]
+    roots = [
+        f"  {tag.label}  {root.address}" for root in listing.entries if (tag := root.tag("campaign_name")) is not None
+    ]
     if roots:
         lines += ["", "campaign roots:", *roots]
     if listing.unreadable:

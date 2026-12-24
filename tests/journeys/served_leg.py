@@ -1551,10 +1551,10 @@ def a_draw_is_numbered_once_per_minted_root(leg: ServedLeg) -> Iterator[str]:
     for line in lines:
         if line["record_type"] != "campaign_root" or line["state"] != "joined" or line["command_id"] not in starts:
             continue
-        side = line["campaign"], line["origin"], line["treatment"]
+        side = line["campaign_name"], line["origin"], line["treatment"]
         first = numbered.setdefault((*side, line["draw"]), line["subject"])
         if line["draw"] is None or first != line["subject"]:
-            yield f"{line['subject']} was minted into {line['campaign']} as draw {line['draw']}, held by {first}"
+            yield f"{line['subject']} was minted into {line['campaign_name']} as draw {line['draw']}, held by {first}"
     if leg.workspace.name == JOINED_VERDICT and len(numbered) == len({at[:3] for at in numbered}):
         yield "held vacuously: no campaign minted one origin and treatment twice"
 

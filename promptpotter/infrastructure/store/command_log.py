@@ -533,11 +533,12 @@ class CommandBook:
         last = None if held is None else held.at(self._line)
         return last if last is not None and last.state == "joined" else None
 
-    def last_draw(self, campaign: str, origin: str, treatment: str) -> int:
-        """The highest draw any line of *campaign* filed on *origin* and *treatment*, a left or deleted root's too."""
+    def last_draw(self, campaign_name: str, origin: str, treatment: str) -> int:
+        """The highest draw any line of *campaign_name* filed on *origin* and *treatment*, a left or deleted
+        root's too."""
         rows = [row for held in list(self._state.roots.values()) for row in held.upto(self._line)]
-        of = (campaign, origin, treatment)
-        return max((row.draw or 0 for row in rows if (row.campaign, row.origin, row.treatment) == of), default=0)
+        of = (campaign_name, origin, treatment)
+        return max((row.draw or 0 for row in rows if (row.campaign_name, row.origin, row.treatment) == of), default=0)
 
     def _spelled(self, subject: Subject | str) -> str:
         spelled = subject if isinstance(subject, str) else subject.key

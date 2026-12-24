@@ -549,7 +549,7 @@ export interface StartedCampaign {
 
 /** One chip an entry wears, worded by the server. */
 export interface HierarchyTag {
-  kind: 'dataset' | 'optimizer' | 'vendor' | 'mint' | 'lifecycle' | 'self_optimization' | 'campaign' | 'superseded' | 'untaken' | 'verdict';
+  kind: 'dataset' | 'optimizer' | 'vendor' | 'mint' | 'lifecycle' | 'self_optimization' | 'campaign_name' | 'superseded' | 'untaken' | 'verdict';
   /** What a surface routes on: a slug, vendor id, mint, address. */
   value: string;
   /** The chip as it reads. */
@@ -3118,8 +3118,9 @@ export interface DatasetSplit {
 export interface PairGuard {
   /** `state` in words, with what differs behind it. */
   sentence: string;
-  /** The campaign read against; `None` where no root here stands in one. */
-  campaign: string | null;
+  /** The campaign read against, by the name its roots are filed under, never the
+   * label of a `campaign_id`; `None` where no root here stands in one. */
+  campaign_name: string | null;
   /** `differs` where `differs_on` names anything, and no verdict is served; else
    * `controlled` where a campaign is read against and `uncontrolled_on` names
    * nothing. */
@@ -3135,10 +3136,11 @@ export interface PairGuard {
   origins: 'alike' | 'apart' | 'unread' | null;
 }
 
-/** A root asked of *campaign* that was never minted, by the label its job filed:
- * the refusal its job's END line filed, whole, and the command that asked it. */
+/** A root asked of *campaign_name* that was never minted, by the label its job
+ * filed: the refusal its job's END line filed, whole, and the command that
+ * asked it. */
 export interface RefusedRoot {
-  campaign: string;
+  campaign_name: string;
   label: string;
   command_id: string;
   refusal: Refusal;
@@ -3178,8 +3180,9 @@ export interface ContrastArm {
  * let them: a fold over the roots it reads, each by its name there, never
  * stored. */
 export interface CampaignAnswer {
-  /** Null where the root asked about stands in none. */
-  campaign: string | null;
+  /** The name its roots are filed under, never the label of a `campaign_id`; null
+   * where the root asked about stands in none. */
+  campaign_name: string | null;
   /** Null beside no campaign, or roots that do not read: `said` says. */
   state: 'single' | 'same_draw' | 'one_side' | 'running' | 'unended' | 'apart' | 'needs_rows' | 'needs_bench' | 'verdict' | null;
   /** SERVED: the answer in words, a line each, its commands as a terminal types
@@ -5818,7 +5821,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "c3ade8129449dbbf";
+export const SERVED_CONTRACT = "39d7e43437a9c840";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

@@ -198,7 +198,10 @@ class PairGuard(FrozenModel):
     """Whether the bench headlines it is taken over are one quantity; it LABELS a comparison and refuses none."""
 
     sentence: str = Field(description="`state` in words, with what differs behind it.")
-    campaign: str | None = Field(description="The campaign read against; `None` where no root here stands in one.")
+    campaign_name: str | None = Field(
+        description="The campaign read against, by the name its roots are filed under, never the label of a "
+        "`campaign_id`; `None` where no root here stands in one."
+    )
     state: GuardState = Field(
         description="`differs` where `differs_on` names anything, and no verdict is served; else `controlled` where a "
         "campaign is read against and `uncontrolled_on` names nothing."
@@ -243,7 +246,7 @@ class GuardMember(FrozenModel):
     # The root's `ArmActRecord` acts, on any line: one with any is read as a human's.
     left_comparison: tuple[ArmAct, ...]
     # The campaign its last membership line joined.
-    campaign: str | None
+    campaign_name: str | None
     # What its cells were graded under beside their bench set, as its mint drew them.
     cell_identity: CellIdentity
     # As declared, `None` where no layer named one; with `draw`, which measurement of its origin and treatment it is.
@@ -264,7 +267,7 @@ class ReadCampaign(NamedTuple):
     declared: RunSpec
 
     def fences(self, member: GuardMember) -> bool:
-        return isinstance(member.purpose, Compare) and member.campaign == self.name
+        return isinstance(member.purpose, Compare) and member.campaign_name == self.name
 
 
 def _apart(values: Sequence[object]) -> bool:
@@ -344,7 +347,7 @@ def pair_guard(
         sentence += _ORIGINS_UNREAD
     return PairGuard(
         sentence=sentence,
-        campaign=None if record is None else record.name,
+        campaign_name=None if record is None else record.name,
         state=state,
         differs_on=differs_on,
         uncontrolled_on=uncontrolled_on,
@@ -413,7 +416,10 @@ class CampaignAnswer(StrictModel):
     """What a campaign's roots say side by side, or the one priced command that would let them: a fold over the roots
     it reads, each by its name there, never stored."""
 
-    campaign: str | None = Field(description="Null where the root asked about stands in none.")
+    campaign_name: str | None = Field(
+        description="The name its roots are filed under, never the label of a `campaign_id`; null where the root asked "
+        "about stands in none."
+    )
     state: AnswerState | None = Field(description="Null beside no campaign, or roots that do not read: `said` says.")
     said: str = Field(description="SERVED: the answer in words, a line each, its commands as a terminal types them.")
     next_acts: list[NextAct] = Field(
@@ -475,11 +481,11 @@ class _Entry(NamedTuple):
     target_models: frozenset[str]
 
 
-def _campaign_read(roots: list[tuple[Stores, Campaign]]) -> ReadCampaign | None:
+def _read_against(roots: list[tuple[Stores, Campaign]]) -> ReadCampaign | None:
     """The campaign most of *roots* stand in; a tie goes to the oldest's, so they are oldest first. Its declaration is
     its oldest root's that no other reads in place of."""
     standing = [
-        (stores, line.campaign) for stores, root in roots if (line := stores.campaigns.standing(root)) is not None
+        (stores, line.campaign_name) for stores, root in roots if (line := stores.campaigns.standing(root)) is not None
     ]
     if not standing:
         return None
@@ -502,7 +508,7 @@ def comparison_grader(
         evaluators[oldest[0]] if graded_by is None else resolved(graded_by[0], graded_by[1].root_cycle).evaluator
     )
     grades = [address for address in oldest if evaluators[address].id == evaluator.id]
-    return Grader(evaluator, _campaign_read([campaigns[address] for address in grades]), frozenset(grades))
+    return Grader(evaluator, _read_against([campaigns[address] for address in grades]), frozenset(grades))
 
 
 def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead | None:
@@ -567,7 +573,7 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead |
         verdict_line=Said(
             key="verdict",
             tone="success" if verdict else "warn",
-            label="Bench head-to-head" + ("" if guard.campaign is None else f" {guard.campaign}"),
+            label="Bench head-to-head" + ("" if guard.campaign_name is None else f" {guard.campaign_name}"),
             sub=(absent or guard.sentence) + beside,
         ),
         notes=_notes(verdict, guard, read, graded, doubled, len(ungraded) - len(pending)),
@@ -631,9 +637,9 @@ def _overlapped(a: _Entry, b: _Entry) -> bool:
     return any(sa < eb and sb < ea for sa, ea in a.windows for sb, eb in b.windows)
 
 
-def _sources(stores: Stores, root: Campaign, campaign: str | None) -> list[Campaign]:
-    """The roots of *campaign* that *root* reads in place of, nearest first."""
-    placed = {} if campaign is None else stands_in(stores, campaign)
+def _sources(stores: Stores, root: Campaign, campaign_name: str | None) -> list[Campaign]:
+    """The roots of *campaign_name* that *root* reads in place of, nearest first."""
+    placed = {} if campaign_name is None else stands_in(stores, campaign_name)
     sources: list[Campaign] = []
     at = root.campaign_id
     while (at := placed.get(at, "")) != "":
@@ -687,7 +693,7 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
     )
     left: list[ArmAct] = stores.campaigns.read(hop, ARM_ACTS)
     joined = stores.campaigns.standing(campaign)
-    sources = _sources(stores, campaign, None if joined is None else joined.campaign)
+    sources = _sources(stores, campaign, None if joined is None else joined.campaign_name)
     place = sources[-1] if sources else campaign
     member = GuardMember(
         purpose=campaign.declaration.purpose,
@@ -707,7 +713,7 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
         optimizer_models=tuple(sorted({selected.model(node) for node in selected.llm_nodes})),
         human_intervened=human_intervened,
         left_comparison=tuple(left),
-        campaign=None if joined is None else joined.campaign,
+        campaign_name=None if joined is None else joined.campaign_name,
         cell_identity=drawn.cell_identity,
         run_seed=place.declaration.spec.run_seed,
         draw=place.draw,
@@ -814,12 +820,12 @@ def _notes(
     elected_apart = [_called(g) for g in graded if g.row.elects_on not in (None, g.fitness_part)]
     concurrent = [_called(g) for g in read if any(_overlapped(g, o) for o in read if o is not g)]
     notes = []
-    if guard.campaign is not None:
-        notes.append(f"Read against campaign {guard.campaign}'s declared bench set and budget.")
-    if guard.campaign is not None and uncontrolled:
+    if guard.campaign_name is not None:
+        notes.append(f"Read against campaign {guard.campaign_name}'s declared bench set and budget.")
+    if guard.campaign_name is not None and uncontrolled:
         notes.append(
             f"NOT CONTROLLED: {', '.join(uncontrolled)}. Each one's guard names what it ran apart from campaign "
-            f"{guard.campaign}'s declaration."
+            f"{guard.campaign_name}'s declaration."
         )
     if verdict is True:
         notes.append("Every contrast below is read on the same rows.")
@@ -862,15 +868,17 @@ class _Ask(NamedTuple):
     unfilled: str = ""
 
 
-async def campaign_answer(stores: Stores, campaign: str | None) -> CampaignAnswer:
-    if campaign is None:
-        return CampaignAnswer(campaign=None, state=None, said="It stands in no campaign.", next_acts=[])
+async def campaign_answer(stores: Stores, campaign_name: str | None) -> CampaignAnswer:
+    if campaign_name is None:
+        return CampaignAnswer(campaign_name=None, state=None, said="It stands in no campaign.", next_acts=[])
     acts: list[NextAct] = []
     said: list[str] = []
     try:
-        state, lines = await asyncio.to_thread(_campaign_fold, stores, campaign)
+        state, lines = await asyncio.to_thread(_campaign_fold, stores, campaign_name)
     except PotterError as exc:
-        return CampaignAnswer(campaign=campaign, state=None, said=f"{campaign}: not read. {exc}", next_acts=[])
+        return CampaignAnswer(
+            campaign_name=campaign_name, state=None, said=f"{campaign_name}: not read. {exc}", next_acts=[]
+        )
     for line in lines:
         if isinstance(line, str):
             said.append(line)
@@ -888,7 +896,10 @@ async def campaign_answer(stores: Stores, campaign: str | None) -> CampaignAnswe
         kind, press = line.press.kind, line.press.model_dump(mode="json", exclude_unset=True)
         acts.append(NextAct(kind=kind, press=press))
     return CampaignAnswer(
-        campaign=campaign, state=state, said="\n".join(said), next_acts=list(acts_filed(acts, filable(stores.identity)))
+        campaign_name=campaign_name,
+        state=state,
+        said="\n".join(said),
+        next_acts=list(acts_filed(acts, filable(stores.identity))),
     )
 
 
@@ -935,7 +946,7 @@ def _asked_again(stores: Stores, root: RefusedRoot) -> _Ask:
     assert filed is not None and isinstance(filed.payload, RootsPayload), "a refused root is read off its filing"
     asked = filed.payload.model_dump(mode="json", exclude_unset=True, exclude={"lookahead"})
     alone = [one for one in asked["roots"] if one["label"] == root.label]
-    press = type(filed.payload).model_validate(asked | {"roots": alone, "into": root.campaign})
+    press = type(filed.payload).model_validate(asked | {"roots": alone, "into": root.campaign_name})
     assert isinstance(press, MintCampaignPayload | StartCheckinPayload), "a start names roots"
     stated = isinstance(press, MintCampaignPayload) and press.campaign_config is not None
     said = " ".join(root.refusal.message.split()).rstrip(".")
@@ -943,19 +954,19 @@ def _asked_again(stores: Stores, root: RefusedRoot) -> _Ask:
     return _Ask(f"{root.said.label}: {root.refusal.code}: {said}.", press, after)
 
 
-def _campaign_fold(stores: Stores, campaign: str) -> tuple[AnswerState, list[str | _Ask]]:
-    roots = campaign_read(stores, campaign)
-    state, lines = _standing_fold(stores, campaign, roots)
+def _campaign_fold(stores: Stores, campaign_name: str) -> tuple[AnswerState, list[str | _Ask]]:
+    roots = campaign_read(stores, campaign_name)
+    state, lines = _standing_fold(stores, campaign_name, roots)
     return state, [*lines, *(_asked_again(stores, root) for root in roots.refused)]
 
 
-def _standing_fold(stores: Stores, campaign: str, roots: CampaignRoots) -> tuple[AnswerState, list[str | _Ask]]:
-    """The first state that holds of *campaign*'s roots, less each another reads in place of. A draw filed twice is one,
-    read off whichever is graded."""
+def _standing_fold(stores: Stores, campaign_name: str, roots: CampaignRoots) -> tuple[AnswerState, list[str | _Ask]]:
+    """The first state that holds of *campaign_name*'s roots, less each another reads in place of. A draw filed twice
+    is one, read off whichever is graded."""
     if roots.opening:
         return "running", [_waits(roots)]
     standing = {name: one.root for name, one in roots.standing.items()}
-    record = _campaign_read([(stores, root) for root in standing.values()])
+    record = _read_against([(stores, root) for root in standing.values()])
     read = []
     for filed in standing.values():
         index = stores.campaigns.load(filed.root_hop, moment=None)
@@ -975,21 +986,21 @@ def _standing_fold(stores: Stores, campaign: str, roots: CampaignRoots) -> tuple
     pairs = [(a, b) for a, b in _pairs(measured) if a.member.side != b.member.side]
     if not pairs:
         if len(reading) == 1:
-            return "single", [f"{campaign}: one root. Add another to compare."]
+            return "single", [f"{campaign_name}: one root. Add another to compare."]
         if len(measured) == 1:
             again, older = doubled[0]
             ask = _Ask(
-                f"{campaign}: {_called(again)} is the same draw as {_called(older)}, so it is no second measurement; a "
-                "copy takes another draw.",
+                f"{campaign_name}: {_called(again)} is the same draw as {_called(older)}, so it is no second "
+                "measurement; a copy takes another draw.",
                 MintCampaignPayload(
                     dataset_name=standing[_called(again)].dataset_name,
-                    into=campaign,
+                    into=campaign_name,
                     roots=[RootStart(label=_free(_called(again), "-2", standing), from_=again.row.campaign_id)],
                 ),
             )
             return "same_draw", [ask]
         return "one_side", [
-            f"{campaign}: {len(measured)} draws of one search. Add a root that differs to compare.",
+            f"{campaign_name}: {len(measured)} draws of one search. Add a root that differs to compare.",
             *notes,
         ]
     unended = [g for g in measured if roots.standing[_called(g)].unended]
@@ -1010,7 +1021,7 @@ def _standing_fold(stores: Stores, campaign: str, roots: CampaignRoots) -> tuple
             # Only a search that ended can lack held-out rows.
             if unended:
                 return "unended", [*resumes, *notes]
-            return "needs_rows", [*_rows_asks(stores, campaign, fact, measured, read, standing), *notes]
+            return "needs_rows", [*_rows_asks(stores, campaign_name, fact, measured, read, standing), *notes]
     if ungraded := [g for g in measured if not isinstance(g.row.bench, ReadBench)]:
         ask = _Ask(
             f"Not comparable yet: {_called(ungraded[0])} has no bench reading.",
@@ -1020,7 +1031,7 @@ def _standing_fold(stores: Stores, campaign: str, roots: CampaignRoots) -> tuple
     evaluator = resolved(stores, standing[_called(measured[0])].root_cycle).evaluator
     contrasts = _contrasts(measured, record, evaluator, origins)
     named = {g.row.campaign_id: g for g in measured}
-    return "verdict", [*(_contrast_line(campaign, c, named, record) for c in contrasts), *notes]
+    return "verdict", [*(_contrast_line(campaign_name, c, named, record) for c in contrasts), *notes]
 
 
 def _waits(roots: CampaignRoots) -> str:
@@ -1064,7 +1075,7 @@ def _free(name: str, suffix: str, taken: Iterable[str]) -> str:
 
 def _rows_asks(
     stores: Stores,
-    campaign: str,
+    campaign_name: str,
     fact: str,
     measured: Sequence[_Entry],
     read: Sequence[_Entry],
@@ -1107,7 +1118,7 @@ def _rows_asks(
             f"Not comparable yet: {fact}.",
             MintCampaignPayload(
                 dataset_name=dataset,
-                into=campaign,
+                into=campaign_name,
                 roots=list(held.values()),
                 budget=Budget(rounds=0),
                 dataset_split=split,
@@ -1139,7 +1150,7 @@ def _listed(names: Sequence[str]) -> str:
 
 
 def _contrast_line(
-    campaign: str, contrast: ArmContrast, named: Mapping[str, _Entry], record: ReadCampaign | None
+    campaign_name: str, contrast: ArmContrast, named: Mapping[str, _Entry], record: ReadCampaign | None
 ) -> str:
     groups = [[named[run] for run in arm.replicates] for arm in (contrast.a, contrast.b)]
     a, b = (_called(group[0]) + (f" ({len(group)} draws)" if len(group) > 1 else "") for group in groups)
@@ -1157,4 +1168,4 @@ def _contrast_line(
         if controlled
         else f"Not controlled: {_uncontrolled(members, record, contrast.guard.uncontrolled_on)}"
     )
-    return f"{campaign}: {read}. {why}."
+    return f"{campaign_name}: {read}. {why}."
