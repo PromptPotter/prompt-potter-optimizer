@@ -12,8 +12,8 @@ export interface BoxProps {
 export interface BoxDef {
   // The question it answers, as its reader would ask it.
   Ask: ComponentType<BoxProps>;
-  // Its one result, in a sentence.
-  Line: ComponentType<BoxProps>;
+  // Its one result, in a sentence; `open` where its body stands under it.
+  Line: ComponentType<BoxProps & { open?: boolean | undefined }>;
   Body: ComponentType<BoxProps>;
 }
 export const asks = (text: ReactNode): ComponentType<BoxProps> =>
@@ -55,7 +55,7 @@ export function Box({ def, box, id, where, folded, standing, wide }: { def: BoxD
               <Ask k={box.key} />
             </span>
             <span className="answer">
-              <Line k={box.key} />
+              <Line k={box.key} open={open} />
             </span>
           </button>
         </h2>

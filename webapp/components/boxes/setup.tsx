@@ -150,12 +150,15 @@ function Question({ prompt, options, onAnswer }: { prompt: string; options: read
 function Task({ gap }: { gap: boolean }) {
   const { draft, served, edit, resolve, thinking } = useSetup();
   const said = draft?.held.raw_task_description ?? "";
-  return (
-    <>
-      <Field name="In your own words, what should it do with each example?" value={said} rows={3} placeholder="Sort each ticket into the queue that answers it" onCommit={(t) => void edit({ raw_task_description: t.trim() === "" ? null : t })} />
-      {gap ? <Act label="Work it out from the examples" busy={thinking && "Reading them"} onPress={() => resolve(false)} off={served?.turn_refusal?.message} /> : null}
-    </>
-  );
+  // Unsaid, it is typed on the line below; said, it is changed here.
+  if (said === "" && gap)
+    return (
+      <div className="question" role="group" aria-label="What it should do">
+        <p>What should it do with each example? Say it in the line below, or let Potter read them.</p>
+        <Act label="Work it out from the examples" busy={thinking && "Reading them"} onPress={() => resolve(false)} off={served?.turn_refusal?.message} />
+      </div>
+    );
+  return <Field name="What it should do with each example" value={said} rows={3} onCommit={(t) => void edit({ raw_task_description: t.trim() === "" ? null : t })} />;
 }
 
 // What a start may cost, and what stands in its way.

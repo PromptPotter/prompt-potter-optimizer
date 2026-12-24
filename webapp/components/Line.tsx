@@ -3,6 +3,7 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { datasetIndexRead } from "@/lib/api";
+import { STOP_REASON_INFO } from "@/lib/api/types";
 import { liftOf } from "@/lib/derivations";
 import { fmtDuration } from "@/lib/format";
 import { shownData, useRead } from "@/lib/hooks/useRead";
@@ -122,8 +123,8 @@ export function HomeLine() {
   const bring = useBring();
   const datasets = shownData(useRead(datasetIndexRead()))?.datasets ?? [];
   const conversations = useConversationsFound();
-  const { running } = useRegistry();
-  const chips: Chip[] = running.map((c) => ({ key: c.address, label: `Running: ${c.label}`, onPress: () => openThread(c.parent ?? c.address) }));
+  const { running, started } = useRegistry();
+  const chips: Chip[] = started.filter((c) => running.some((r) => r.parent === c.address)).map((c) => ({ key: c.address, label: `Running: ${c.label}`, onPress: () => openThread(c.address) }));
   const all: Found[] = [
     ...conversations,
     ...datasets.filter(startable).map((d) => ({ key: `data.${d.name}`, line: `Start from ${d.title ?? d.name}`, sub: d.summary, also: d.name, onPress: () => bring.dataset(d.name) })),
@@ -142,6 +143,7 @@ export function DraftLine() {
   const price = previewed?.price ?? null;
   const roots = form?.compared.roots.length ?? 0;
   const ready = held === null && starting === null;
+  const open = draft?.readiness.gaps.length ?? NaN;
   // Until the task is said, what is typed here is the task.
   const tasks = draft !== null && !draft.held.raw_task_description && draft.readiness.gaps.some((g) => g.field === "task_description");
   const all: Found[] = [boxFound("nodes"), ...(draft?.active_steps ?? []).map((s) => ({ key: s, line: `What does ${words(s)} do?`, onPress: () => openBox("node", `target.${s}`) })), { key: "home", line: "All conversations", onPress: () => openThread(null) }];
@@ -154,7 +156,7 @@ export function DraftLine() {
         starting !== null ? (
           <Quiet>{starting}</Quiet>
         ) : held !== null ? (
-          <Quiet>{thinking ? "Potter is reading your examples." : held}</Quiet>
+          <Quiet>{thinking ? "Potter is reading your examples." : open > 0 ? `It can start once ${open === 1 ? "one question is" : `${open} questions are`} answered.` : held}</Quiet>
         ) : price ? (
           <p>{[price.usd_text === null ? null : `At most ${price.usd_text}`, price.wall_clock_s === null ? null : `at most ${fmtDuration(price.wall_clock_s)}`].filter(Boolean).join(", ")}</p>
         ) : null
@@ -178,16 +180,19 @@ export function RunLine() {
   const better = pick !== null && pick.round > 0;
   const read = facts?.bench ? liftOf(facts.bench.vs_origin) : null;
   const grades = held.offered && !live && held.why === null;
+  const stop = cycle?.state.stop?.stop_reason ?? null;
+  const concluded = stop !== null && STOP_REASON_INFO[stop].outcome === "success";
   const isOpen = (kind: BoxKind) => boxes.some((b) => b.kind === kind);
 
   const chips: Chip[] = [];
   if (held.grading) {
     if (held.stop) chips.push({ key: "stop", label: "Stop the check", onPress: held.stop, busy: held.stopping });
   } else if (grades) chips.push({ key: "grade", label: `Check on ${held.size === null ? "" : `${held.size} `}unseen examples`, onPress: held.grade, main: true });
-  if (run.offers) chips.push({ key: "run", label: run.busy ?? (run.offers === "pause" ? "Pause" : run.offers === "resume" ? "Go on" : "Run more rounds"), onPress: run.press, main: !grades && (live || !better), busy: run.busy !== null });
+  if (better && !live) chips.push({ key: "take", label: "Take this prompt", onPress: () => openBox("take"), main: !grades && !held.grading });
+  if (run.offers) chips.push({ key: "run", label: run.busy ?? (run.offers === "pause" ? "Pause" : run.offers === "resume" || !concluded ? "Go on" : "Run more rounds"), onPress: run.press, main: !grades && (live || !better), busy: run.busy !== null });
   if (run.step && run.busy === null) chips.push({ key: "step", label: "Just one more round", onPress: run.step });
   if (better && pick) chips.push({ key: "why", label: `Why ${pick.label}?`, onPress: () => openBox("candidate", armKey(pick)) });
-  for (const kind of (live ? ["speed", "rows", "nodes", "money"] : ["take", "rows", "compare", "money"]) as BoxKind[]) if (!isOpen(kind)) chips.push(boxChip(kind));
+  for (const kind of (live ? ["speed", "rows", "nodes", "money"] : ["rows", "compare", "money"]) as BoxKind[]) if (!isOpen(kind)) chips.push(boxChip(kind));
 
   const all: Found[] = [
     ...(["answer", "run", "setup", "rows", "nodes", "family", "money", "speed", "compare", "history", "take", "files", "about"] as const).map(boxFound),

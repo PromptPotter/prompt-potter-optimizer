@@ -6514,11 +6514,11 @@ export const ARM_VERDICT_LABELS: Record<'retired' | 'invalid' | 'origin' | 'elec
   "invalid": "invalid — never measured",
   "origin": "origin",
   "elected": "won its round",
-  "uncontested": "advanced uncontested",
-  "selected": "selected",
-  "not_elected": "not elected",
-  "unmeasured": "no cell measured yet",
-  "awaiting": "awaiting election",
+  "uncontested": "went on unopposed",
+  "selected": "picked",
+  "not_elected": "did not win its round",
+  "unmeasured": "not tried yet",
+  "awaiting": "waiting for the rest of its round",
 };
 
 // Mirror of domain/arms.py::ARM_END_INFO, in display order.
@@ -6888,9 +6888,9 @@ export const ROWS_RAN_LABELS: Record<'random' | 'informative' | 'cold', string> 
 // Mirror of domain/phases.py::PHASE_PAUSE_WORDS, in display order.
 export const PHASE_PAUSE_WORDS: Record<CampaignPhase, string> = {
   "init": "starting up",
-  "origin": "scoring origin",
-  "propose": "generating candidates",
-  "measure": "scoring samples",
+  "origin": "trying your own prompt",
+  "propose": "writing new prompts",
+  "measure": "trying them out",
   "select": "the optimizer's step",
   "adapt": "the optimizer's step",
   "bench": "grading on the bench set",
@@ -6922,7 +6922,7 @@ export const RUN_PHASE_INFO: Record<RunPhase, RunPhaseInfo> = {
 
 // Mirror of domain/phases.py::STOP_REASON_INFO, in display order.
 export const STOP_REASON_INFO: Record<StopReason, StopReasonInfo> = {
-  "rounds_budget": { label: "Rounds budget reached", outcome: "success", category: "limit", has_traceback: false, next_step: "Every allowed round ran. If the curve was still moving, raise the rounds cap and resume; else read the review.", grades_selection: true, next_acts: [{ field: "budget.rounds", value: "more", reads: "", kind: "set-limits", press: null }, { field: "", value: "", reads: "", kind: "start-run", press: null }, { field: "", value: "", reads: "readout.log", kind: null, press: null }] },
+  "rounds_budget": { label: "All its rounds are done", outcome: "success", category: "limit", has_traceback: false, next_step: "If it was still getting better, allow it more rounds and let it go on.", grades_selection: true, next_acts: [{ field: "budget.rounds", value: "more", reads: "", kind: "set-limits", press: null }, { field: "", value: "", reads: "", kind: "start-run", press: null }, { field: "", value: "", reads: "readout.log", kind: null, press: null }] },
   "target_hit": { label: "Target reached", outcome: "success", category: "search", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
   "lives_exhausted": { label: "Out of lives", outcome: "success", category: "search", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
   "hard_cap_reached": { label: "Arm cap", outcome: "success", category: "limit", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
@@ -6939,7 +6939,7 @@ export const STOP_REASON_INFO: Record<StopReason, StopReasonInfo> = {
   "wall_clock": { label: "Wall clock reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "Resuming runs another launch under the same clock; the run limits move it.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }, { field: "budget.wall_clock_s", value: "", reads: "", kind: "set-limits", press: null }] },
   "origin_gate": { label: "Origin gate (unhealthy origin)", outcome: "halted", category: "operator", has_traceback: false, next_step: "Fix what the halt names, then resume: resuming re-measures the cells the origin lost, and the gate grades it again; an origin still unhealthy when resumed passes on that resume. The resume that proceeds runs the bench pass the halt skipped. An edited origin is a new campaign or an operator-steered fork at round 0: resuming refuses it.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }, { field: "", value: "", reads: "", kind: "mint-campaign", press: null }, { field: "", value: "", reads: "", kind: "fork-cycle", press: null }] },
   "backend_unreachable": { label: "Backend unreachable", outcome: "halted", category: "external", has_traceback: false, next_step: "The unreached cell is a hole, not a score: restore the backend or the network it needs, then resuming re-measures it.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
-  "backend_hole": { label: "Backend left a cell unanswered", outcome: "halted", category: "external", has_traceback: false, next_step: "The backend answered a cell with a server error it did not recover from, in the words it gave: resuming re-measures the round's holes.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
+  "backend_hole": { label: "The backend left an example unanswered", outcome: "halted", category: "external", has_traceback: false, next_step: "It failed with a server error, in the words it gave. What was measured is kept: once the backend answers again, resuming asks only for what is missing.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
   "provider_credit_exhausted": { label: "Provider out of credit", outcome: "halted", category: "external", has_traceback: false, next_step: "Raise the provider key's limit or top up its credit, then resume; a refused cell is a hole it re-measures.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
   "provider_throttled": { label: "Provider rate-limited", outcome: "halted", category: "external", has_traceback: false, next_step: "Use your own key for that provider (OpenRouter BYOK), route to another host, or wait out its quota, then resume; the refused cell is a hole it re-measures.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
   "key_rejected": { label: "Key rejected", outcome: "halted", category: "external", has_traceback: false, next_step: "Replace the key or token the detail names, then resume; a refused cell is a hole it re-measures.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
@@ -7004,14 +7004,14 @@ export const PROMPT_FIELD_INFO: Record<string, PromptFieldInfo> = {
 
 // Mirror of domain/round_ending.py::ROUND_ADVANCE_INFO, in display order.
 export const ROUND_ADVANCE_INFO: Record<RoundAdvance, RoundAdvanceInfo> = {
-  "origin": { label: "origin", sentence: "Round 0 measured the origin every later pick is read against." },
-  "advanced": { label: "advanced", sentence: "The pick's lift over the adopted clears zero on its round's draw, rows no line member had read." },
-  "advanced_unpaired": { label: "advanced, unpaired", sentence: "An arm was promoted, and its round's draw held nothing to pair it with the adopted on." },
-  "not_separated": { label: "not separated", sentence: "An arm was promoted, and on its round's draw it has not separated from the adopted." },
-  "moved_uncrowned": { label: "moved, uncrowned", sentence: "No arm was promoted; the line moved on to the round's leader, which the next round mutates from, while the pick stays the last one promoted." },
-  "reelected": { label: "re-elected", sentence: "A layer moved the line after the round, on rows it had already read: nothing advanced." },
-  "held": { label: "held", sentence: "No arm was promoted, and the line stands on its parent." },
-  "unread": { label: "unread", sentence: "An arm was promoted, and its reading over the adopted on its round's draw was not taken: the round neither advances the line nor counts as a stall." },
+  "origin": { label: "origin", sentence: "Your own prompt was tried first: every later pick is compared with it." },
+  "advanced": { label: "advanced", sentence: "The winner beats the best one before it by more than luck explains, on examples new to both." },
+  "advanced_unpaired": { label: "advanced, unpaired", sentence: "A new best one was picked, but this round asked nothing that both it and the one before had answered." },
+  "not_separated": { label: "not separated", sentence: "A new best one was picked, but its lead over the one before is small enough to be luck." },
+  "moved_uncrowned": { label: "moved, uncrowned", sentence: "No new best one. The next round builds on this round's leader; the pick stays the last winner." },
+  "reelected": { label: "re-elected", sentence: "The optimizer moved its pick after the round, on examples already read: nothing new won." },
+  "held": { label: "held", sentence: "Nothing beat the best one so far, so it stands." },
+  "unread": { label: "unread", sentence: "A new best one was picked, but it was not compared with the one before: the round counts neither as a step forward nor as a stall." },
 };
 
 // Mirror of domain/round_health.py::HEALTH_CAUSE_INFO, in display order.

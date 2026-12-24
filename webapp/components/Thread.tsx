@@ -2,13 +2,12 @@
 // screen the list of conversations stands left of it and the box drawn large right of it.
 
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { commands, failurePasses, healthRead, meRead } from "@/lib/api";
+import { failurePasses, healthRead, meRead } from "@/lib/api";
 import { TONES, type Said } from "@/lib/api/types";
-import { useCommand } from "@/lib/hooks/useCommand";
 import { failureOf, readyData, useRead } from "@/lib/hooks/useRead";
 import { useRegistry } from "@/lib/hooks/useRegistry";
 import type { ReadFailure } from "@/lib/read-cache";
-import { RunProvider, useDash, useRun, useSubject, useTree } from "@/lib/run";
+import { RunProvider, useDash, useSubject, useTree } from "@/lib/run";
 import { SetupProvider, useSetup } from "@/lib/setup";
 import { useAuth } from "@/lib/state/auth";
 import { ACCOUNT_BOXES, boxId, draftOf, goTo, look, openThread, ref, revealed, STANDING, usePlace, useScreen, useWide, YOU, type BoxRef } from "@/lib/thread";
@@ -73,7 +72,7 @@ function Home() {
   const { unread } = useScreen();
   return (
     <main className="middle">
-      <Alert own={null} />
+      <Alert />
       <div className="thread">
         {unread ? <Say said={{ tone: "attention", label: "That link is from an older version of this page.", sub: "Pick the conversation from the list." }} /> : null}
         <Start />
@@ -127,16 +126,17 @@ function RunThread({ standing, bare }: { standing: readonly BoxRef[]; bare: bool
   const { campaign, cycle, read } = useTree();
   const { dash } = useDash();
   const live = dash?.live === true;
+  // What went wrong is said where it happened: in the run, opened.
+  const wrong = ["warn", "danger"].includes(cycle?.state.status.tone ?? "");
   return (
     <Conversation
       name={campaign?.label ?? "…"}
       state={live ? <LiveLine /> : null}
       line={bare ? null : <RunLine />}
       failure={failureOf(read)}
-      said={dash?.said ?? null}
       largest={bare ? null : "run"}
       bare={bare}
-      folds={{ setup: true, run: !live, answer: live || cycle === null }}
+      folds={{ setup: true, run: !live && !wrong, answer: live || wrong || cycle === null }}
     >
       {standing}
     </Conversation>
@@ -167,7 +167,6 @@ function Conversation({
   state = null,
   line,
   failure = null,
-  said = null,
   largest = null,
   bare = false,
   folds = NO_FOLDS,
@@ -177,7 +176,6 @@ function Conversation({
   state?: ReactNode;
   line: ReactNode;
   failure?: ReadFailure | null;
-  said?: Said | null;
   // The box drawn beside the thread while its reader has picked none.
   largest?: string | null;
   bare?: boolean;
@@ -212,7 +210,7 @@ function Conversation({
             {index ? <Index boxes={boxes} onDone={() => setIndex(false)} /> : null}
           </header>
         )}
-        <Alert own={said} failure={failure} />
+        <Alert failure={failure} />
         <Look />
         <div className="thread" ref={thread}>
           {boxes.map((b) => draw(b, b === big ? "away" : "thread"))}
@@ -281,8 +279,8 @@ function Look() {
   );
 }
 
-// The loudest thing that is wrong, in one line, with the one press that helps.
-function Alert({ own, failure = null }: { own: Said | null; failure?: ReadFailure | null }) {
+// The loudest thing that is wrong with the page itself, in one line.
+function Alert({ failure = null }: { failure?: ReadFailure | null }) {
   const listed = failureOf(useRegistry().read);
   const page = readyData(useRead(healthRead()))?.webapp ?? null;
   const release = readyData(useRead(meRead()))?.release ?? null;
@@ -294,20 +292,13 @@ function Alert({ own, failure = null }: { own: Said | null; failure?: ReadFailur
       : lost.kind === "transient"
         ? row("The connection to the server is lost.", "What you see is the last that arrived. It tries again by itself.")
         : row(lost.message, failurePasses(lost.kind) ? "It tries again by itself." : null);
-  const loud = own && (own.tone === "danger" || own.tone === "warn") ? own : null;
-  const said = connection ?? [loud, page, release?.state === "security" ? release.said : null].filter((r) => r !== null).sort((a, b) => TONES.indexOf(b.tone) - TONES.indexOf(a.tone))[0];
+  const said = connection ?? [page,release?.state === "security" ? release.said : null].filter((r) => r !== null).sort((a, b) => TONES.indexOf(b.tone) - TONES.indexOf(a.tone))[0];
   if (!said) return null;
   return (
     <div className="alert" aria-live="polite">
-      <Say said={said}>{said === loud && said.key === "round_critical" ? <PauseIt /> : null}</Say>
+      <Say said={said} />
     </div>
   );
-}
-function PauseIt() {
-  const { address } = useRun();
-  const { dash } = useDash();
-  const cmd = useCommand<"pause">("alert", address);
-  return dash?.admission.offers === "pause" ? <Act label="Pause it" main busy={cmd.pending !== null && "Pausing"} failure={cmd.failure} onPress={() => void cmd.run("pause", () => commands.pause({ address }))} /> : null;
 }
 
 // Goes to the box just asked for, or to where the thread was left, and holds it there while the boxes above are

@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { PHASE_PAUSE_WORDS, ROUND_ADVANCE_INFO, STOP_REASON_INFO, type LineArm, type ServedDashboard } from "@/lib/api/types";
-import { figureOf, refusalText, stopNote } from "@/lib/derivations";
-import { fmtDuration } from "@/lib/format";
+import { figureOf, refusalText, stopSaid } from "@/lib/derivations";
+import { fmtDuration, unitCount } from "@/lib/format";
 import { useCycleEvents } from "@/lib/hooks/useCycleEvents";
 import { armKey, useDash, useRun, useTree } from "@/lib/run";
 import { asks, useOpen, type BoxDef } from "../box";
@@ -31,7 +31,7 @@ function Line() {
   return (
     <>
       {how}
-      {rounds > 0 ? `, after ${rounds} round${rounds === 1 ? "" : "s"}` : ""}
+      {rounds > 0 ? ` (${unitCount(rounds, "round")})` : ""}
     </>
   );
 }
@@ -91,28 +91,27 @@ function Drawn({ dash }: { dash: ServedDashboard }) {
 
   return (
     <>
-      {!dash.live && stop && stop.stop_reason !== null && cycle ? <Say said={{ tone: cycle.state.status.tone, label: stopNote(stop, cycle.state.admission.stop_acts) }} /> : null}
+      {!dash.live && stop && stop.stop_reason !== null && cycle ? <Say said={stopSaid(stop, cycle.state.status.tone)} /> : dash.said ? <Say said={dash.said} /> : null}
       {refused ? <Say said={{ tone: "warn", label: `The last start was refused: ${refusalText(refused)}` }} /> : null}
-      {dash.said ? <Say said={dash.said} /> : null}
       {dash.successor ? <Say said={dash.successor} /> : null}
       {dash.held_call ? <Say said={dash.held_call} /> : null}
-      {dash.live && events.status ? (
-        <div aria-live="polite">
-          <Say said={events.status} />
-        </div>
-      ) : null}
-      {events.notices.map((n) => (
-        <Say key={n.key} said={n} />
-      ))}
+      <div aria-live="polite" className="notices">
+        {events.notices
+          .filter((n) => n.tone !== "quiet")
+          .map((n) => (
+            <Say key={n.key} said={n} />
+          ))}
+      </div>
       {dash.backpressure ? <Say said={{ tone: "attention", label: dash.backpressure.detail }} /> : null}
 
       <Bars
         name="Every candidate's share of right answers, round by round"
         groups={groups}
-        mark={own ? { value: own.value, label: `yours ${own.point}` } : null}
+        mark={own?.value ?? null}
         picked={picked?.address ?? null}
         onPick={setPressed}
       />
+      {own ? <Quiet>Right answers on the examples each round asked. The dashed line is your own prompt, {own.point}.</Quiet> : null}
 
       {round !== null ? (
         <section aria-label={roundName(round)}>

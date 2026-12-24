@@ -254,8 +254,9 @@ function openHash(): void {
   const place = parsePlace(window.location.hash);
   const kept = window.history.state as { y?: number } | null;
   if (place === null) return store.set({ place: HOME, unread: true, folded: {}, from: {}, reveal: null });
-  // A bare link to a conversation this device has left opens it as it was left.
-  store.set({ place, unread: false, ...keptOf(place.subject), reveal: kept?.y === undefined ? null : { y: kept.y } });
+  // A step back goes to its scroll, a link to the box it ends on.
+  const last = place.boxes.at(-1);
+  store.set({ place, unread: false, ...keptOf(place.subject), reveal: kept?.y !== undefined ? { y: kept.y } : last ? { box: boxId(last) } : null });
 }
 
 // The page's one listener, mounted before anything reads the place.

@@ -101,7 +101,7 @@ export function Start() {
       </div>
       <Clash bring={bring} />
       <Failure failure={bring.failure} />
-      <Held bring={bring} open={fresh} />
+      {read.status === "loading" ? null : <Held bring={bring} open={fresh} />}
       <News />
       {fresh ? <Example /> : null}
     </section>
@@ -206,8 +206,8 @@ function rowOf(c: StartedCampaign, on: boolean): Row {
     key: c.address,
     tone: status.tone,
     line: c.label,
-    sub: [status.label, figureOf(c, "rounds")?.value && `${figureOf(c, "rounds")?.value} rounds`, figureOf(c, "spend_lifetime")?.value ?? figureOf(c, "spend")?.value, fmtAgo(c.span.last_at)].filter(Boolean).join(", "),
-    fig: lift ? `${lift.rate_a_text} → ${lift.rate_b_text}` : undefined,
+    // What came out where something did, else where it stands.
+    sub: [lift ? `${lift.rate_a_text} → ${lift.rate_b_text} right` : status.label, figureOf(c, "spend_lifetime")?.value ?? figureOf(c, "spend")?.value, fmtAgo(c.span.last_at)].filter(Boolean).join(", "),
     on,
     onPress: () => openThread(c.address),
   };

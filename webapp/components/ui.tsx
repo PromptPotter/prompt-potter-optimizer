@@ -292,9 +292,9 @@ export interface BarGroup {
 
 // The one chart: values with their bands on one axis from zero, in groups. One tab stop; arrows or a tap pick a bar,
 // whose words stand under it. `mark` is one level drawn across every group.
-export function Bars({ groups, name, mark, picked, onPick, top }: { groups: readonly BarGroup[]; name: string; mark?: { value: number; label: string } | null; picked: string | null; onPick: (key: string) => void; top?: number }) {
+export function Bars({ groups, name, mark, picked, onPick, top }: { groups: readonly BarGroup[]; name: string; mark?: number | null; picked: string | null; onPick: (key: string) => void; top?: number }) {
   const flat = groups.flatMap((g) => g.bars);
-  const max = top ?? Math.max(...flat.flatMap((b) => [b.value, b.hi]).filter((v): v is number => typeof v === "number"), mark?.value ?? Number.MIN_VALUE, Number.MIN_VALUE);
+  const max = top ?? Math.max(...flat.flatMap((b) => [b.value, b.hi]).filter((v): v is number => typeof v === "number"), mark ?? Number.MIN_VALUE, Number.MIN_VALUE);
   const at = flat.findIndex((b) => b.key === picked);
   const box = useRef<HTMLDivElement>(null);
   const count = flat.length;
@@ -326,11 +326,7 @@ export function Bars({ groups, name, mark, picked, onPick, top }: { groups: read
       onKeyDown={step}
     >
       <div className="bars-plot" style={{ "--n": count + groups.length } as React.CSSProperties}>
-        {mark ? (
-          <div className="bars-mark" style={{ bottom: pct(mark.value) }}>
-            <span>{mark.label}</span>
-          </div>
-        ) : null}
+        {typeof mark === "number" ? <div className="bars-mark" style={{ "--at": Math.min(1, mark / max) } as React.CSSProperties} /> : null}
         {groups.map((g) => (
           <div key={g.key} className="bars-group" style={{ flexGrow: g.bars.length }}>
             <div className="bars-well">
@@ -500,12 +496,23 @@ function diffOf(was: string, now: string): { text: string; is: "kept" | "gone" |
   return out;
 }
 
+// The words that changed, with the piece before and after each; the rest is one press away.
 export function Diff({ was, now }: { was: string; now: string }) {
+  const [all, setAll] = useState(false);
   if (was === now) return <p className="text">{now}</p>;
+  const parts = diffOf(was, now);
+  const near = (i: number) => all || [i - 1, i, i + 1].some((n) => parts[n] !== undefined && parts[n].is !== "kept");
+  const left = parts.filter((_, i) => !near(i)).length;
   return (
     <div className="diff">
-      {diffOf(was, now).map(({ text, is }, i) =>
-        is === "kept" ? (
+      {parts.map(({ text, is }, i) =>
+        !near(i) ? (
+          near(i + 1) || i === parts.length - 1 ? (
+            <p key={i} className="quiet" aria-hidden="true">
+              …
+            </p>
+          ) : null
+        ) : is === "kept" ? (
           <p key={i}>{text}</p>
         ) : is === "new" ? (
           <ins key={i}>
@@ -519,6 +526,11 @@ export function Diff({ was, now }: { was: string; now: string }) {
           </del>
         ),
       )}
+      {left > 0 ? (
+        <button type="button" className="act" onClick={() => setAll(true)}>
+          The whole text
+        </button>
+      ) : null}
     </div>
   );
 }
