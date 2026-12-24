@@ -93,8 +93,7 @@ assert not (EVAL_BUILTIN_NAMES & CELL_BINDINGS.keys()), "a cell binding is named
 _CELL_NAMES = frozenset(name for name, row in CELL_BINDINGS.items() if row.source == "cell")
 _PIPELINE_NAMES = frozenset(name for name, row in CELL_BINDINGS.items() if row.source == "pipeline")
 _STATED = {name: row.contract for name, row in FUNCTIONS.table.items() if row.contract is not None}
-# The contract rows reading a span off a reply, and those reading one label of a closed set, and those placing the truth in a
-# ranking of their own.
+# The contract rows reading a span off a reply, one label of a closed set, and the truth's place in a ranking of their own.
 _SPAN_ROWS = frozenset(name for name, c in _STATED.items() if c.answer is not None)
 _CLOSED_SET_ROWS = frozenset(name for name, c in _STATED.items() if c.equates is not None)
 _RANKING_ROWS = frozenset(name for name, c in _STATED.items() if c.ranking is not None)
@@ -1166,14 +1165,15 @@ def proven_text(
     _refuse_selections(compiled, parts, bindings, closed=False, subject=f"the {subject}")
     if unread := sorted(compiled.aggregates.keys() - marker.references):
         _refused(f"the {subject} reads {unread}; this knob reads only {sorted(marker.references) or 'its own rows'}")
-    folds = [name for name, facts in evaluator.facts.parts.items() if facts.rows_fold is not None]
-    field = bool(compiled.calls & _FIELD_ROWS)
-    pair = any(isinstance(n, ast.Call) and ast.unparse(n.func) in _PAIR_ROWS for n in ast.walk(compiled.tree))
-    scope = (
-        "field" if field else "pair" if pair else "rows" if _rows_scoped(compiled, parts, bindings, folds) else "cell"
-    )
+    folds = {name for name, facts in evaluator.facts.parts.items() if facts.rows_fold is not None}
+    called, rows = compiled.calls, _rows_scoped(compiled, parts, bindings, folds)
+    scope = "field" if called & _FIELD_ROWS else "pair" if called & _PAIR_ROWS else "rows" if rows else "cell"
     if scope not in marker.scopes:
         _refused(f"the {subject} reads at {scope} scope; this knob reads {sorted(marker.scopes)}")
+    around = _Bound(dict.fromkeys(_terms_read(compiled.tree), 0.0)).visit(ast.parse(text, mode="eval"))
+    loose = {n.id for n in ast.walk(around) if isinstance(n, ast.Name)} & compiled.names - folds
+    if loose and scope != "cell":
+        _refused(f"the {subject} names a cell's {sorted(loose)} beside its terms: fold it, as `average({min(loose)})`")
     ranges = _filed_ranges(evaluator.facts)
     for call in (n for n in ast.walk(compiled.tree) if isinstance(n, ast.Call)):
         if FUNCTIONS.get(ast.unparse(call.func)).on_span and _range(call.args[0], ranges).span is None:
