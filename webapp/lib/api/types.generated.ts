@@ -6613,8 +6613,8 @@ export const CELL_BINDINGS: Record<string, CellBinding> = {
 
 // Mirror of domain/cell_rows.py::HARD_SAMPLE_ORDER_LABELS, in display order.
 export const HARD_SAMPLE_ORDER_LABELS: Record<'info_gain' | 'difficulty', string> = {
-  "info_gain": "Tells candidates apart best",
-  "difficulty": "Hardest first",
+  "info_gain": "Most telling",
+  "difficulty": "Hardest",
 };
 
 // Mirror of domain/cell_rows.py::HEATMAP_SCOPE_LABELS, in display order.
@@ -6840,7 +6840,7 @@ export const CELL_SET_NAME_WORDS: Record<CellSetName, string> = {
 export const LIFT_SIDE_INFO: Record<'above' | 'below' | 'spans', LiftSideInfo> = {
   "above": { tone: "success", verdict: "clears 0", sentence: "Better, and by more than luck explains." },
   "below": { tone: "danger", verdict: "clears 0", sentence: "Worse, and by more than luck explains." },
-  "spans": { tone: "quiet", verdict: "could not separate from its reference", sentence: "Not sure yet: a difference this size could be luck." },
+  "spans": { tone: "quiet", verdict: "could not separate from its reference", sentence: "Not sure yet: it could be luck." },
 };
 
 // Mirror of domain/paired_reading.py::READING_STATE_INFO, in display order.
