@@ -4,13 +4,14 @@ The cycle ledger is the trace; a viewer you already use can receive a copy of it
 
 ## Langfuse and MLflow
 
-Off by default, and on by its own settings, in the environment or `.env`, at every entry point alike. Both may be on. The clients are the `observability` extra (`pip install "promptpotter[observability]"`), in no other extra.
+Off by default. **`TRACE_VIEWERS` is the one switch** (`langfuse`, `mlflow` or both, comma-separated), in the environment or `.env`, at every entry point alike: keys and addresses alone send nothing. The clients are the `observability` extra (`pip install "promptpotter[observability]"`), in no other extra.
 
-| Viewer | On when set | Also read |
+| Named | Needs, no address assumed | Also read |
 |---|---|---|
-| Langfuse | `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` | `LANGFUSE_HOST` (unset: `https://cloud.langfuse.com`) |
-| MLflow | `MLFLOW_TRACKING_URI` | the client's own variables (`MLFLOW_TRACKING_TOKEN`, …), from the process environment, never `.env` |
+| `langfuse` | `LANGFUSE_HOST` (the cloud is `https://cloud.langfuse.com`), `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` | |
+| `mlflow` | `MLFLOW_TRACKING_URI` | the client's own variables (`MLFLOW_TRACKING_TOKEN`, …), from the process environment, never `.env` |
 
+- **A named viewer that lacks its package, a key or its address** says so once at the run's start, by name, and the run goes on; `send-traces` says it per viewer.
 - **What arrives.** One trace per round (INIT is its own), a session per cycle. Under a round stand its optimizer calls and its candidates, under a candidate its cells, under a cell its model calls; a cell's and a candidate's grades are scores. An L4 inner run stands under the outer cell that asked for it. The tree is `infrastructure/projections/run_trace.py::trace_of`, folded off the ledger.
 - **Prompts, queries, expected answers and replies leave with it**, to whatever server you name.
 - **Out only.** Nothing is read back, no prompt is registered, and no run starts from there.
@@ -28,7 +29,7 @@ pip install "promptpotter[observability]"
 git clone --depth 1 https://github.com/langfuse/langfuse ../langfuse
 LANGFUSE_INIT_ORG_ID=local LANGFUSE_INIT_PROJECT_ID=local LANGFUSE_INIT_PROJECT_PUBLIC_KEY=pk-lf-local LANGFUSE_INIT_PROJECT_SECRET_KEY=sk-lf-local LANGFUSE_INIT_USER_EMAIL=me@localhost.dev LANGFUSE_INIT_USER_PASSWORD=local-only docker compose -f ../langfuse/docker-compose.yml up -d
 uvx mlflow server --port 5000
-LANGFUSE_HOST=http://localhost:3000 LANGFUSE_PUBLIC_KEY=pk-lf-local LANGFUSE_SECRET_KEY=sk-lf-local MLFLOW_TRACKING_URI=http://localhost:5000 python -m promptpotter send-traces
+TRACE_VIEWERS=langfuse,mlflow LANGFUSE_HOST=http://localhost:3000 LANGFUSE_PUBLIC_KEY=pk-lf-local LANGFUSE_SECRET_KEY=sk-lf-local MLFLOW_TRACKING_URI=http://localhost:5000 python -m promptpotter send-traces
 ```
 
 ## The wall clock, and where the claim stops

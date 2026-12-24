@@ -53,6 +53,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
 | C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, lb1, 12-23) | P-scorer 0 · P-grade 38 (`two_valued`) · P-kinds 3 · P-readers 17 · 16 rows | L, T, P, B | next C1 and C2 |
 | C 7 | R38 | a cut compares arms on the same rows, and the prompt they must beat is one of them | DONE (rc1, 12-23) | `PhaseEnd` 0 · 0 rows | P, T (moved) | `rolling` as the default waits on the ablation (`roadmap.md`) |
+| B 5 | R39 | what leaves the machine is switched on by name | PARTLY (tv1, 12-24) | `def configured` 0 · 1 row | none | which datasets' rows may be passed on |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 4 rows | B | first: every chain pays it; next r29c |
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18) | `test_lines` 16,691 · `test_facts` 227 · 4 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
@@ -321,6 +322,21 @@ not planned, would need:
 - the ceiling counted across processes: `infrastructure/backend.py::_SENDING` counts the calls out, and
   `store/root.py::SendPacings` paces the sends, per process, so four seats would send four ceilings' worth;
 - a seat's pause, spawner and hold handed over by its job's lines: today its task's copied `RunScope` carries them.
+
+## R39 · What leaves the machine is switched on by name, never by a leftover
+
+Lane B, beside R18 · **PARTLY** (tv1, 12-24: `Settings.TRACE_VIEWERS` alone sends a trace, a key or an address nothing)
+· probe: `git grep -c "def configured" -- promptpotter/infrastructure/projections/trace_viewers.py` is nothing; one row
+stands · keys: none · files: `infrastructure/projections/trace_sender.py`, `run_trace.py`, `domain/dataset_source.py`.
+
+- **A trace carries the rows of a dataset that may not be passed on** (tv1, 12-24). `run_trace.py::trace_of` puts a
+  cell's query, expected answer and reply, and every rendered optimizer prompt, on its spans whatever dataset they are
+  of, and no field of a definition states a licence: only prose in some `research/datasets/*/README.md` does, and
+  `trec-coarse-8b`'s says none is given. Root: a definition declares whether its rows may be passed on, unstated
+  meaning no, and `trace_of` leaves row text out by it. Needs: the operator's word on the field and on each shipped
+  dataset; the declaration read per ledger, so an L4 inner run's rows follow the inner dataset's; which prompts embed
+  rows (a cell's query, an optimizer call's `messages` and `template_fields`); and the trace saying what was left out.
+  **Re-test:** `git grep -niE "licen[cs]e" -- promptpotter/domain/dataset_source.py` names a field.
 
 ## R23 · One `Resolution` reads a run: its scorer's proof, its route roster, its served graph, its laid leaves
 
