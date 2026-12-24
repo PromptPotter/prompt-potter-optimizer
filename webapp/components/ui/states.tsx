@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { cx } from "@/lib/cx";
 import { shownData } from "@/lib/hooks/useRead";
 import type { ReadResult } from "@/lib/read-cache";
+import { useAuth } from "@/lib/state/auth";
 
 export function Empty({
   title,
@@ -106,7 +107,14 @@ export function ReadState<T>({
   return <Loading className={className}>Reading {subject}…</Loading>;
 }
 
-// `/login/`, with its slash: the page is `app/login/index.html`, and `StaticFiles` redirects the bare path.
+// Why nothing was asked: signed out, no read is, and *children* would blame the subject.
+export function Unasked({ children }: { children?: ReactNode }) {
+  const { status } = useAuth();
+  if (status === "loading") return <Loading />;
+  return status === "unauthed" ? <SignInPrompt message="This opens to a signed-in account." /> : children;
+}
+
+// `/login/`, with its slash:the page is `app/login/index.html`, and `StaticFiles` redirects the bare path.
 export function SignInPrompt({ message, className }: { message: ReactNode; className?: string }) {
   return (
     <p className={cx("note-empty", className)}>
