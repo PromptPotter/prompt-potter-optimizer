@@ -140,7 +140,7 @@ From v0.9.2, with `promptpotter land-data --reset` or `update.sh <tag> --reset`.
 - **Terminal: `measurement-log` takes `--address`**; `--campaign-id`, `--cycle-id` and `--inside` are gone.
 - **A plugin that adds a scoring matcher registers under `promptpotter.functions`** (was `promptpotter.matchers`), and its object is a `Function` whose `call` scores (was a `Matcher` with `score`).
 - **The `promptpotter.judges` plugin group is gone**: a judge is a model call you write inside an evaluator part.
-- **A plugin still on `promptpotter.matchers` or `promptpotter.judges` is not loaded, and nothing says so.**
+- **PromptPotter does not start while a plugin on a `promptpotter.*` group it does not read is installed**, `promptpotter.matchers` and `promptpotter.judges` among them: it names the package and where its entry goes now. Before, such a plugin was skipped in silence.
 - **More names belong to the formula language**, and a backend that reports a key by one of them is refused until the key is renamed: `answer`, `average`, `cache_hit`, `clamp`, `e_process`, `field`, `in_ranking`, `keep`, `keys`, `lift`, `losses`, `median`, `model`, `node_rankings`, `outscored_p`, `p_best`, `rank_within`, `render`, `same`, `score_of`, `sign_test`, `tail`, `trace` and `wins`.
 - **An outside optimizer's `Selector.elects_on(selected, graded)` returns the name of a part**, a method given the campaign's `graded_parts`, where it was a `"fitness"` or `"composite"` constant.
 

@@ -43,7 +43,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 5 | R37 | a scored cell costs the loop its own work | DONE (sp2, 12-23; sp3, mo1, 12-24) | 0 rows | P, T (moved) | what one process a seat needs, under its heading |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 1 row | none (moved none) | its last row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | DONE (r21e, 12-21; r21b, 12-17; r21c links 1–3, r21d, 12-18) | `dict[str, Any]` 461/122 · 0 rows | L, P | — |
-| C 3 | R10 | an optimizer is a manifest of library members | PARTLY (r10f, 12-17) | `Proposer` subclasses 7/4 · 1 row | L, T, P, B | — |
+| C 3 | R10 | an optimizer is a manifest of library members | DONE (r10f, 12-17; ld1, 12-24) | `Proposer` subclasses 7/4 · 0 rows | L, T, P, B | — |
 | C 4 | R19 | an identity names what was measured | DONE (r19d, l4w1b, r19f, 12-23; wd1, 12-24) | shuffle, mtime, module digest 0 · 0 rows | T (moved by r19, r19b, r19c), L (r19c, r19e, l4w1b), P and B (every built-in re-keyed once by r19d, once by r19f, once by wd1) | — |
 | C 4 | R33 | an outer run varies declared levers | PARTLY (lv1, lv1c, lv2, 12-23) | `outer_levers` 0 · 6 rows | L (moved), T, P, B (moved) | next w97c |
 | C 4 | R35 | a root is a tree; a campaign is the roots filed under one name | PARTLY (cmp2a2, cmp2b, cmp2c, 12-23; cm1, 12-24) | `git grep -lw campaign_id -- "promptpotter/*.py"` 72 files · 2 rows | L (moved) | next the `campaign_id` rename |
@@ -324,7 +324,7 @@ node does not offer and a value off its type are refused once, at the child's do
 
 ## R10 · An optimizer is a manifest of library members; a plugin completes every registry
 
-Lane C, after R21 · **PARTLY** (the `rewrite` kind and workspace folders landed; r10, 12-16: every member runs
+Lane C, after R21 · **DONE** (the `rewrite` kind and workspace folders landed; r10, 12-16: every member runs
 under its row's name, a race is three entries of one `Race`; r10b, 12-16: a node's reply schema is its member's, a
 member row states no `type`, a connector states its recipe's keys; r10d, 12-16: a layout is its member class's
 `layout_spec`, so a renamed row renders and is steered by its own layout, judged by h10c's `potter/renamed-rows`;
@@ -332,15 +332,10 @@ r10c, 12-16: a reply's kind is filed with its line and its member registers the 
 offered; r10e, 12-17: a lever states its wire schema where its member declares it, the outer is offered it off the
 target node, and every proposal is judged by the seat's own selection before a cell, judged by h10d's
 `potter/l4-renamed-rows`; r10f, 12-17: a reply is banked once its kind accepts it, a round's audit holds every call
-by its id, every arm names the reply items it was built from, and a rename's refusal is worded once per lever) · 1 row stands · probe:
+by its id, every arm names the reply items it was built from, and a rename's refusal is worded once per lever) · 0 rows · probe:
 `git grep -cE "optimizer_contract\.Proposer\)" -- promptpotter` 7 / 4 files (`Proposer` subclasses) · keys: L + T +
 P + B (every shipped manifest is rewritten; potter's own node names move) · files: `optimizer_manifest.py`,
 `optimizers/*`, `assets/optimizers/*/pipeline.yaml`, `landing.py::complete_registries`.
-
-- **A plugin on an entry-point group no registry reads is skipped in silence** (rd1, 12-24): one still on
-  `promptpotter.matchers` or `promptpotter.judges` loads nothing and nothing says so (`shared/plugin_registry.py`). Root: an
-  unread `promptpotter.*` group is named at start. **Re-test:** a distribution declaring such a group is named by
-  `machine-status` or the start.
 
 ## R19 · An identity names what was measured or decided, never bytes, mtimes, a control or a monitor
 

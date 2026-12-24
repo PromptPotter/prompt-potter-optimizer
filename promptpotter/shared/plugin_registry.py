@@ -1,8 +1,8 @@
 import functools
 from collections.abc import Callable, Iterable, Iterator, Mapping
-from importlib.metadata import EntryPoints, entry_points
+from importlib.metadata import EntryPoint, EntryPoints, entry_points
 from types import MappingProxyType
-from typing import Protocol
+from typing import ClassVar, Protocol
 
 from promptpotter.shared.errors import OperatorInputError
 
@@ -23,10 +23,32 @@ def _installed_entry_points() -> EntryPoints:
     return entry_points()
 
 
+def _origin(ep: EntryPoint) -> str:
+    return f"{ep.dist.name if ep.dist else 'unknown distribution'}: {ep.value}"
+
+
+# What a plugin on a group an earlier release read moves to.
+_MOVED = {
+    "promptpotter.matchers": "register a `Function` under promptpotter.functions",
+    "promptpotter.judges": "write the judge's model call in an evaluator part, or a function under promptpotter.functions",
+    "promptpotter.optimizer_runtimes": "register each member under promptpotter.optimizer_nodes",
+}
+
+
+def refuse_unread_groups() -> None:
+    """Every registry stands: a plugin on a ``promptpotter.*`` group none reads would be skipped in silence."""
+    for ep in _installed_entry_points():
+        if ep.group.startswith("promptpotter.") and ep.group not in Registry.groups:
+            moved = _MOVED.get(ep.group, f"the groups read are {', '.join(sorted(Registry.groups))}")
+            raise RuntimeError(
+                f"{ep.group} entry point {ep.name!r} [{_origin(ep)}] is on a group PromptPotter does not read: {moved}. "
+                "Uninstall or fix that package."
+            )
+
+
 def load_plugins(group: str) -> Iterator[tuple[str, str, object]]:
     for ep in _installed_entry_points().select(group=group):
-        dist = getattr(getattr(ep, "dist", None), "name", None) or "unknown distribution"
-        origin = f"{dist}: {ep.value}"
+        origin = _origin(ep)
         try:
             obj = ep.load()
         except Exception as exc:
@@ -41,10 +63,14 @@ def load_plugins(group: str) -> Iterator[tuple[str, str, object]]:
 class Registry[M: _Named]:
     """Members by their own ``name``, loaded on first read; rules: ``connectors/CLAUDE.md``."""
 
+    # Every group some registry reads.
+    groups: ClassVar[set[str]] = set()
+
     def __init__(
         self, group: str, builtins: Callable[[], Iterable[tuple[str, object]]], validate: Callable[[object, str], M]
     ) -> None:
         self.group = group
+        self.groups.add(group)
         self._builtins = builtins
         self._validate = validate
         self._above: tuple[tuple[str, object], ...] = ()

@@ -120,6 +120,7 @@ from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import PotterError, UnavailableError
 from promptpotter.shared.identity import default_identity
 from promptpotter.shared.named_rows import walked
+from promptpotter.shared.plugin_registry import refuse_unread_groups
 
 
 def shipped_members() -> tuple[tuple[str, object], ...]:
@@ -144,6 +145,7 @@ def complete_registries() -> None:
         except ValueError as exc:
             raise RuntimeError(f"[{connectors.CONNECTORS.origins[name]}] {exc}") from exc
     NODE_MEMBERS.complete(*shipped_members())
+    refuse_unread_groups()
     for member in NODE_MEMBERS.table.values():
         member.complete()
     STATE_KINDS.complete()
