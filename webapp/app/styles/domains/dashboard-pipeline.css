@@ -1,6 +1,7 @@
 .workflow-status{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-mono)}
 .workflow-status.is-running{color:var(--color-live-text)}
 .workflow-status:empty{display:none}
+.workflow-status button{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:start}
 
 .round-axis{display:flex;align-items:center;gap:var(--space-8);flex:0 1 auto;min-width:0}
 .round-axis-label{font-size:var(--text-xs);letter-spacing:.08em;color:var(--color-text-secondary);text-transform:uppercase;font-weight:600;flex:0 0 auto}
