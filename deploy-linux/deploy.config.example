@@ -73,9 +73,6 @@ PUBLIC_HOSTNAME="app.example.com"
 # cloudflared tunnel name (defaults to APP_NAME if left unset).
 TUNNEL_NAME="$APP_NAME"
 
-# OAuth callback path appended to PUBLIC_HOSTNAME for the OIDC redirect URI.
-OIDC_CALLBACK_PATH="/api/v1/auth/callback/google"
-
 # --- brand (whitelabel) — DRAFT ------------------------------------------
 # Wired and gate-green, but no fork has been built from it yet. If you are the
 # first, read README.md's tier table: it says exactly which
