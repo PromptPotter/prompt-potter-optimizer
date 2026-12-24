@@ -24,8 +24,8 @@ from promptpotter.shared.worded import Worded
 
 
 class Fate(Enum):
-    # Who an account is, what it was charged and granted and authored, what the install is configured with, what
-    # launched today, who the host is, or what it told the accounts: kept, and one that does not load refuses a landing.
+    # Who an account is, what it was charged and granted and authored, what the install is configured with, who the
+    # host is, or what it told the accounts: kept, and one that does not load refuses a landing.
     SURVIVOR = "SURVIVOR"
     # Kept while it loads, and dropped by a landing once it does not, which says so: what is content-keyed and paid for,
     # or a sign-in its person makes again. A line file drops by the row (`Kind.drops_rows`), counted by why.

@@ -56,7 +56,6 @@ from promptpotter.domain.dataset_source import PANEL_RECIPES
 from promptpotter.domain.job import Job
 from promptpotter.domain.optimizer_state import STATE_KINDS
 from promptpotter.domain.prompt_block import Presumption
-from promptpotter.domain.records.box import BOX_LINE
 from promptpotter.domain.records.llm_calls import REPLY_KINDS
 from promptpotter.domain.records.money import BankedSpend
 from promptpotter.domain.spend import ZERO_SPEND, usd_sum
@@ -259,17 +258,9 @@ class Landing(NamedTuple):
     def refused(self) -> LandingRefusal | None:
         if self.unread is not None:
             return self.unread
-        survivors = [one for one in self.unloadable if one.found.kind.fate is Fate.SURVIVOR]
-        if unread := tuple(one.path for one in survivors if one.found.kind.shape is not BOX_LINE):
+        if unread := tuple(one.path for one in self.unloadable if one.found.kind.fate is Fate.SURVIVOR):
             return LandingRefusal(
                 "a survivor does not load", unread, "the release that wrote it, a backup, or your own hand"
-            )
-        if survivors:
-            # The code that wrote a box log line is the code its run ends on.
-            return LandingRefusal(
-                "a box log line does not load",
-                tuple(one.path for one in survivors),
-                "let its runs end on the code that wrote it, then move the box log out of the jobs dir",
             )
         if self.reset is not None and self.reset.refusal is not None:
             return LandingRefusal(self.reset.refusal, ())
@@ -277,7 +268,8 @@ class Landing(NamedTuple):
             return LandingRefusal(
                 "a file no row names is in the way",
                 self.unknown,
-                "move it out of the data root; one this code writes owes a row in `data_root.py::KINDS`",
+                "an older release's may hold an account's money: land each release between in turn; else move it out of "
+                "the data root (one this code writes owes a row in `data_root.py::KINDS`)",
             )
         if self.unloadable:
             return LandingRefusal(
@@ -409,8 +401,7 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
             if not proven_at_start:
                 why = "no campaign resolved it, and only its backend's graph names its scored node"
                 unproven.append(Unloadable(path, found, why))
-    # A job file that does not load refuses the landing as a survivor: no run is asked about then.
-    jobs = () if survivor_refuses else live_jobs(JobRegistry.attach(jobs_dir(projects_root)))
+    jobs = live_jobs(JobRegistry.attach(jobs_dir(projects_root)))
     unloadable: list[Unloadable] = []
     # An inner tree's torn mint goes with its tree, banked by the outer campaign's delete.
     manifestless: dict[Path, Found] = {}
@@ -479,7 +470,7 @@ def _landed_under_a_run(projects_root: Path) -> LandingRefusal | None:
     landed = landed_as_stamped(jobs_dir(projects_root))
     if landed is None or landed.key in (None, landing_key()):
         return None
-    if not (held := JobRegistry.attach(jobs_dir(projects_root)).list_holding_spend()):
+    if not (held := [job for job in live_jobs(JobRegistry.attach(jobs_dir(projects_root))) if job.holds_spend]):
         return None
     return LandingRefusal(
         f"{', '.join(f'{job.what} ({job.job_id})' for job in held)} still runs on the code that landed it",
