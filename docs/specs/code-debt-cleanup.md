@@ -688,9 +688,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   `pipeline/NodeKnobsPanel`, `SubjectDiff`, `SteerForkPanel`, `OpenedCell`'s body. Root: one served `kind` on
   `CampaignPipelineResponse` and one `kind → view` map, so a domain view is one `LeafKind` member and one row.
   **Re-test:** `git grep -c LeafKind -- webapp` > 0, and `SubjectDiff` reads the served kind.
-- **EP 08 wording** (12-02), each [U]: a JSON `--set` refusal's wording (`domain/layer_fold.py::wire_value`); the stop box prints the `repr` of
-  `pipeline_overlay`; a `\\?\` path prefix in a printed path; "identical origin already run" on head-to-head arms;
-  "0 candidates on 40 cells". Root: each is a served row worded once. **Re-test:** none of the five strings prints.
 - **The readout words a run's blocks beside the fold** (x20-onefold, 12-03; its formula, served rounds, `Said` line
   and look-ahead (x21-printer) closed): `readout.py` keeps the block tally (`_block_racing`, `_block_decided`,
   `_blocks_of`, `_block_size`, `_headed`), `_handle_race_standing`, `on_sample_order`, `_standing_printed_for` and

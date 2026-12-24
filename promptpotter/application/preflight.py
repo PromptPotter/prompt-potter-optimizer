@@ -12,6 +12,7 @@ from promptpotter.application.session import Launch, Session
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import BankPartition
+from promptpotter.domain.campaign import Compare
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_kinds import MINT_FRESH
 from promptpotter.domain.connector import BackendUnreachableError
@@ -143,7 +144,10 @@ def run_preflight_checks(
         check_cap_funds_round(res, budget.usd, len(dataset), cell_usd, measured_cell_usd),
         _check_optimizer_below_target(selected.model(), target_models),
         _check_task_context_present(config, session.framing),
-        OriginAlreadyRun(campaigns=tuple(origin_campaigns)) if origin_campaigns else None,
+        # The roots of a comparison share their origin by design.
+        OriginAlreadyRun(campaigns=tuple(origin_campaigns))
+        if origin_campaigns and not isinstance(session.purpose, Compare)
+        else None,
         InstrumentNovel(
             instrument=instrument, campaigns=len(banked_instruments), fingerprints=len(set(banked_instruments))
         )

@@ -50,6 +50,7 @@ from promptpotter.application.views.render.primitives import (
 )
 from promptpotter.application.views.render.repairs import render_cycle_repairs, render_round_repairs
 from promptpotter.application.views.render.sample import fmt_query_result
+from promptpotter.config.paths import short_form
 from promptpotter.domain.arms import Concluded, Cut, Measured, Measuring, Proposed, arm_elimination, draft_rows
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.bench import bench_said
@@ -103,7 +104,7 @@ def launch_header(session: Session) -> list[str]:
         f"  backend   {connector.name} ({connector.execution}) · {wire}",
         f"  dataset   {session.dataset_name or '?'} ({len(session.bank.samples)} queries)",
         f"  pipeline  {nodes}",
-        f"  campaign  {campaign} · {session.store.campaigns.campaign_root_dir(campaign)}",
+        f"  campaign  {campaign} · {short_form(session.store.campaigns.campaign_root_dir(campaign))}",
     ]
 
 
@@ -225,7 +226,7 @@ class ReadoutProjection(CheckinReadout):
         layout = CycleLayout(cycle_dir)
         self._cycle = LedgerIndex.of(layout.ledger).live(CycleState)
         path = layout.readout
-        line = f"Readout: {path} · {time.strftime('%Y-%m-%d %H:%M:%S')}"
+        line = f"Readout: {short_form(path)} · {time.strftime('%Y-%m-%d %H:%M:%S')}"
         self._write(line)
         self._readout = path
         self._session = session

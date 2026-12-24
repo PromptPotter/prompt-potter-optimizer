@@ -220,7 +220,7 @@ export const SERVED: ServedValues = {
      ]
     }
    ],
-   "said": "spend  $1000.00 · $0.00162 spent · campaign book · $0.00162 billed + priced at our rate\ntokens no cap · 293,872 tokens spent · campaign book · 293,872 tokens billed + priced at our rate\nrounds 4 · 4 done · this cycle\nclock  no cap · this launch"
+   "said": "spend  $1000.00 · $0.00162 spent · campaign book · billed + priced at our rate\ntokens no cap · 293,872 tokens spent · campaign book · billed + priced at our rate\nrounds 4 · 4 done · this cycle\nclock  no cap · this launch"
   },
   CampaignDeep: {
    "deletable_stubs": 0,
@@ -5354,9 +5354,9 @@ export const SERVED: ServedValues = {
     ],
     "empty": null
    },
-   "metered_line": "this cycle $0.00162 ($0.00162 billed + priced at our rate)",
+   "metered_line": "this cycle $0.00162 (billed + priced at our rate)",
    "cap_lines": [
-    "spend  $1000.00 · $0.00162 spent · campaign book · $0.00162 billed + priced at our rate"
+    "spend  $1000.00 · $0.00162 spent · campaign book · billed + priced at our rate"
    ],
    "caps": {
     "caps": [
@@ -5397,7 +5397,7 @@ export const SERVED: ServedValues = {
       ]
      }
     ],
-    "said": "spend  $1000.00 · $0.00162 spent · campaign book · $0.00162 billed + priced at our rate\ntokens no cap · 293,872 tokens spent · campaign book · 293,872 tokens billed + priced at our rate\nrounds 4 · 4 done · this cycle\nclock  no cap · this launch"
+    "said": "spend  $1000.00 · $0.00162 spent · campaign book · billed + priced at our rate\ntokens no cap · 293,872 tokens spent · campaign book · billed + priced at our rate\nrounds 4 · 4 done · this cycle\nclock  no cap · this launch"
    },
    "overshot": {
     "calls": 0,

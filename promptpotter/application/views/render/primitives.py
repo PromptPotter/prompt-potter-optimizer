@@ -1,3 +1,4 @@
+import json
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
@@ -246,28 +247,14 @@ def render_pipeline_overlay(
     if not pipeline_params:
         return ""
 
-    node_entries: list[tuple[str, dict[str, Any]]] = []
+    overlay: dict[str, dict[str, Any]] = {}
     for key, val in pipeline_params.laid_nodes.items():
-        tunable: dict[str, Any] = {}
-        if pipeline_schema:
-            node = pipeline_schema.get_node(key)
-            if node:
-                tunable = {k: v for k, v in val.items() if k in node.param_keys}
-        if not tunable:
-            tunable = val
+        node = pipeline_schema.get_node(key) if pipeline_schema else None
+        tunable = {k: v for k, v in val.items() if node and k in node.param_keys} or val
         if tunable:
-            node_entries.append((key, tunable))
-
-    if not node_entries:
+            overlay[key] = tunable
+    if not overlay:
         return ""
-
     rule = "─" * 60
-    parts = ["  Copy-paste pipeline_overlay:", f"  {rule}", '  "pipeline_overlay": {']
-    for node_name, params in node_entries:
-        parts.append(f'      "{node_name}": {{')
-        for param, val in params.items():
-            parts.append(f'          "{param}": {val!r},')
-        parts.append("      },")
-    parts.append("  }")
-    parts.append(f"  {rule}")
-    return "\n".join(parts)
+    _, *body, _ = json.dumps({"pipeline_overlay": overlay}, indent=4, ensure_ascii=False).split("\n")
+    return "\n".join(["  Copy-paste pipeline_overlay:", f"  {rule}", *body, f"  {rule}"])
