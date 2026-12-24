@@ -47,7 +47,6 @@ from promptpotter.application.scoring.row_diagnostics import grader_readings
 from promptpotter.domain.arms import Concluded, Cut, Measured
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.connector import unit_count, unit_plural
-from promptpotter.domain.failures import fatal_validation_failures
 from promptpotter.domain.fitness_fold import level_band
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.money_text import usd_text
@@ -782,8 +781,8 @@ def _made_from(cand: Concluded, labels: Mapping[str, str]) -> str:
 
 @view_fact
 def _edits(b: PotterView) -> list[_Edit]:
-    """Windowed on rounds that EDITED, those a rebase dropped where they were run, before the line's own past its cut: a
-    refused arm counts whatever it changed, its refusal being what the generator is told."""
+    """Windowed on rounds that EDITED, those a rebase dropped where they were run, before the line's own past its cut: an
+    arm refused before a cell tested no idea, and its refusal is `l1_failures`' to tell."""
     rounds, dropped = b.lineage.rounds, b.dropped
     cut = min((rr.round for rr in dropped), default=0)
     ran = [
@@ -797,7 +796,8 @@ def _edits(b: PotterView) -> list[_Edit]:
             _Edit(rr, key, cand, _made_from(cand, named[off]), off)
             for key, cand in rr.proposed.items()
             if isinstance(cand, Cut | Measured)
-            and (cand.invalid or cand.individual.id not in cand.individual.lineage.parent_ids)
+            and not cand.invalid
+            and cand.individual.id not in cand.individual.lineage.parent_ids
         ]
         for rr, off in ran
     ]
@@ -873,12 +873,6 @@ def _r_mutation_memory(b: PotterView) -> list[Item]:
 
 def _edit_outcome(b: PotterView, edit: _Edit) -> str:
     cand, pair = edit.candidate, edit.reading
-    if cand.invalid:
-        refusals = "; ".join(
-            vf.reason.value if vf.axis is None else f"{vf.reason.value} at {vf.axis}"
-            for vf in fatal_validation_failures(cand.validation_failures)
-        )
-        return f"refused before a cell ({refusals}) · {edit.mechanism}"
     if isinstance(cand, Cut) and not edit.led:
         # The cells a stop kept are the ones that stopped it, so no score is said of them.
         read = f"{cand.kind} short of its set, read on {_replies_read(b, edit)}"
