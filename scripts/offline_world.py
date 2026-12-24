@@ -665,7 +665,11 @@ class ByCallIdentity:
         schema: dict[str, Any],
         prompt: str,
     ) -> dict[str, Any]:
-        """*obj* with what *layer* (its member's name; none: a reply no layer makes) scripts over the filler's."""
+        """*obj* with what *layer* (its member's name; none: a reply no layer makes) scripts over the filler's, in
+        the envelope its wire asks where a control is offered."""
+        if obj.keys() == {"reply"}:
+            held = filler.said(filler.resolve(schema)["properties"]["reply"])
+            return {"reply": self._shape(layer, call, obj["reply"], filler, held, prompt)}
         if layer == "l1_generate":
             props = filler.resolve(schema)["properties"]
             item = filler.resolve(props["variants"])

@@ -97,6 +97,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Potter can propose a fork or a stop as its whole answer.** Before, the model had to write its steer too, and on some hosts such a call ran on in blank text to its token limit, billed whole. A strategy layer that only forks or stops keeps the plan that stands.
 - **A sample nobody could measure no longer counts as a 0 against the candidate.** When a backend could not be reached as an inner run started, or a sample failed on an error nothing names, the candidate was graded 0 on it and the round went on. Now the run stops, names the error, and a resume measures that sample alone. If the same error comes back on a resume, fix what it names, or turn the panel gate off to go on without that sample. Samples an earlier version graded 0 this way are measured again when a run next needs them. A DSPy reply your program cannot parse still counts against the prompt.
 - **A candidate is no longer called broken because your backend stopped answering.** Three such failures in a row used to end the candidate as broken, tell the optimizer its edit was at fault, and let the round close without it. Now the run stops and names the error, and a resume measures the samples that are missing. With the panel gate off, the round goes on with the samples it has.
 - **In a self-optimization run, a candidate whose prompt or reply layout the inner optimizer refuses is recorded as refused**, naming the settings it wrote. It used to leave a missing sample that every resume met again.

@@ -9,8 +9,8 @@ from promptpotter.application.optimizer_contract import Lineage, NodeContext
 from promptpotter.application.optimizers.potter.dispatch.bundle import StandOn
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
     ForkProposal,
+    LayerControls,
     StandingForkProposal,
-    TerminateProposal,
 )
 from promptpotter.application.optimizers.potter.knobs import EscalationLadder, L1GenerateKnobs
 from promptpotter.application.optimizers.potter.records import L1Layout, Ladder, LayerCounters, Recombination
@@ -182,7 +182,8 @@ class TransitionResult:
     # The layer's own, whole; empty where it gave none.
     rationale: str
     steer: dict[str, Any] = field(default_factory=dict)
-    plan: str = ""
+    # None where L3 answered a control alone: the standing plan stays.
+    plan: str | None = None
     l3_note: str = ""
     axis_targeted: str = ""
     l1_layout: L1Layout | None = None
@@ -190,8 +191,7 @@ class TransitionResult:
     l1_layout_refused: bool = False
     l2_guard_breaches: list[ValidatorOutcome] = field(default_factory=list)
     l3_guard_breaches: list[ValidatorOutcome] = field(default_factory=list)
-    fork_proposal: ForkProposal | None = None
-    terminate_proposal: TerminateProposal | None = None
+    controls: LayerControls = field(default_factory=LayerControls)
     # L2's as a recombination host: the children the next round's L1 adds, and that round.
     recombinations: list[Recombination] = field(default_factory=list)
     for_round: int | None = None

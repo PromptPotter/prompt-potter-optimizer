@@ -212,11 +212,12 @@ def _r_skill_tiers(b: PotterView) -> list[Item]:
 
 
 _REBASE_CAPABILITY_TEXT = (
-    'FORK PROPOSAL — fork_proposal = {"reason": "<1-2 sentences>"} only when this lineage is '
+    'FORK PROPOSAL — your whole answer is {"reply": {"fork_proposal": {"reason": "<1-2 sentences>"}}}, '
+    'nothing beside it; else it is {"reply": <the JSON asked for above>}, the default. Fork only when this lineage is '
     "exhausted (stalled, refining cannot recover); you judge WHETHER, the engine picks the "
     "individual it stands on and keeps this layer's memory. A fork changing nothing that only "
     "rewinds to where the line stands, or to the origin, is refused; its rounds count against "
-    "the same budget. Default omit."
+    "the same budget."
 )
 
 _SCHEMA_RENAME_UNLOCK_TEXT = (
@@ -320,8 +321,9 @@ def _election_line(row: ElectionRow, later: Sequence[Round]) -> str:
 # Offered only where the round measured a backend fault (`PotterView.terminate_offer`): a layer
 # shown it on a healthy round reads rows a prompt edit did not move as a broken backend, and aborts.
 _TERMINATE_CAPABILITY_TEXT = (
-    'TERMINATE PROPOSAL — terminate_proposal = {{"reason": "<what the operator must fix>"}} halts '
-    "the cycle. THIS ROUND IT APPLIES: '{node}' failed on ~all {unit} (quota or rate limit), so "
+    'TERMINATE PROPOSAL — the whole answer {{"reply": {{"terminate_proposal": {{"reason": "<what the operator must '
+    'fix>"}}}}}} halts the cycle; any other is {{"reply": <the JSON asked for above>}}. '
+    "THIS ROUND IT APPLIES: '{node}' failed on ~all {unit} (quota or rate limit), so "
     "every failure cluster is cascade noise from it — terminate now, naming that node."
 )
 

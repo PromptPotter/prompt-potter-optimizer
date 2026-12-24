@@ -2107,7 +2107,7 @@
                     "type": "string"
                   },
                   "plan": {
-                    "description": "The strategy every later prompt reads until the next replan. Say what L2 and L1 should DO with the levers they hold — L2 moves which panels L1 sees and how wide it explores; L1 rewrites the target prompt's fields. A plan written in the solver's vocabulary instructs neither, and rides every downstream call regardless.",
+                    "default": "",
                     "title": "Plan",
                     "type": "string"
                   },
@@ -2128,9 +2128,6 @@
                     "default": null
                   }
                 },
-                "required": [
-                  "plan"
-                ],
                 "title": "L3PlanReply",
                 "type": "object"
               }
