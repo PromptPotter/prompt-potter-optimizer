@@ -226,7 +226,8 @@ class DatasetCellsInput(ReadInput):
     )
     round: int | None = Field(
         default=None,
-        description="Keep only this round's cells. A dataset-scope column carries no round, so there it keeps nothing.",
+        description="Keep only the cells of the candidates this round read, a leader it carried included. A "
+        "dataset-scope column carries no round, so there it keeps nothing.",
     )
     status: SampleStatus | None = Field(default=None, description="Keep only cells with this mark.")
     at: int | None = Field(

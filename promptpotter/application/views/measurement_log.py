@@ -386,6 +386,8 @@ class _LeaderboardPage:
     view: HardSamples
     candidates: list[CellCandidate]
     cells: list[ScopeCell]
+    rounds: dict[str, set[int]]
+    """Each cycle column's rounds: the one that proposed it and every one that read it again."""
     order: HardSampleOrder
     ranked: list[int]
     """Page positions in served order; index + 1 IS each row's ``hard_sample_rank``."""
@@ -421,6 +423,7 @@ def _leaderboard_page(
         shown = {sid: bank.samples[sid] for sid in selected}
         wanted = {shown[sid].key: sid for sid in selected}
         candidates, rows, ungraded = _dataset_cells(art_store, populations, makers, wanted)
+        rounds_of: dict[str, set[int]] = {}
         # A scope with no stamped ability is ranked by difficulty, whatever any campaign's display config says.
         order = order or "difficulty"
     else:
@@ -433,7 +436,7 @@ def _leaderboard_page(
         selected = _selected(view, drawn.bank_ids, max_unmeasured, limit)
         shown = _drawn_rows(cells, drawn, selected)
         wanted = {shown[sid].key: sid for sid in selected}
-        candidates, rows = _cycle_cells(art_store, hop, evaluator, wanted, cells.at)
+        candidates, rows, rounds_of = _cycle_cells(art_store, hop, evaluator, wanted, cells.at)
         ungraded, thresholds, unreadable = 0, (config.optimization.elimination_n_min,), {}
         order = order or config.hard_sample_order
 
@@ -445,6 +448,7 @@ def _leaderboard_page(
         view=view,
         candidates=candidates,
         cells=rows,
+        rounds=rounds_of,
         order=sorted_by,
         ranked=[wanted[key] for key in ranked],
         evaluator=evaluator,
@@ -456,21 +460,23 @@ def _leaderboard_page(
 
 def _cycle_cells(
     stores: Stores, hop: CycleHop, evaluator: Evaluator, wanted: Mapping[str, int], at: int | None
-) -> tuple[list[CellCandidate], list[ScopeCell]]:
+) -> tuple[list[CellCandidate], list[ScopeCell], dict[str, set[int]]]:
     """A column is an INDIVIDUAL, named by the arm it first was, so one a later round carried is
-    served once."""
+    served once, beside every round that read it."""
     cycle_dir = cycle_dir_for(stores.base_dir, hop)
     moment = None if at is None else Moment(CycleLayout(cycle_dir).ledger, at)
     line = LineCells(stores, line_walks(cycle_dir, moment=moment), evaluator)
     standing = read_line(cycle_dir, STANDING_ROUNDS, moment=moment)
     candidates: dict[str, CellCandidate] = {}
     cells: list[ScopeCell] = []
+    rounds_of: dict[str, set[int]] = {}
     for (round_no, arm_key), arm in standing.arms.items():
         state = arm.state
         if state.invalid:
             continue
         label, individual_id = arm_name(arm_key, state, round_no).label, state.individual.id
         key = f"{hop.cycle_id}/{individual_id}"
+        rounds_of.setdefault(key, set()).add(round_no)
         live = isinstance(state, Proposed | Measuring)
         if (column := candidates.get(individual_id)) is not None:
             candidates[individual_id] = column.model_copy(update={"live": column.live or live})
@@ -484,7 +490,7 @@ def _cycle_cells(
             for cell in sheet
             if cell.key in wanted
         )
-    return list(candidates.values()), cells
+    return list(candidates.values()), cells, rounds_of
 
 
 def _dataset_cells(
@@ -553,13 +559,12 @@ def measurement_log(
     page = _leaderboard_page(cells, limit=limit, max_unmeasured=max_unmeasured, order=order)
     shown = page.shown
 
-    round_of = {c.key: c.round for c in page.candidates}
     individual_of = {c.key: c.candidate_id for c in page.candidates}
     kept = [
         (c, cell)
         for c, cell in page.cells
         if (candidate_id is None or individual_of.get(c.candidate) == candidate_id)
-        and (round is None or round_of.get(c.candidate) == round)
+        and (round is None or round in page.rounds.get(c.candidate, ()))
         and (status is None or c.status == status)
     ]
     rank_of = {sid: i for i, sid in enumerate(page.ranked)}

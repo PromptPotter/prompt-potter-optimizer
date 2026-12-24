@@ -26778,7 +26778,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Keep only this round's cells. A dataset-scope column carries no round, so there it keeps nothing.",
+              "description": "Keep only the cells of the candidates this round read, a leader it carried included. A dataset-scope column carries no round, so there it keeps nothing.",
               "title": "Round"
             }
           },

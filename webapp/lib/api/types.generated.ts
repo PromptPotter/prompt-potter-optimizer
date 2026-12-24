@@ -5802,7 +5802,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "12ab7397df9913b0";
+export const SERVED_CONTRACT = "a6a274cfe3242609";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5875,8 +5875,9 @@ export interface ReadQueries {
      * candidates carry one; a dataset-scope column does not, so there it keeps
      * nothing. */
     candidate_id?: string | null;
-    /** Keep only this round's cells. A dataset-scope column carries no round, so
-     * there it keeps nothing. */
+    /** Keep only the cells of the candidates this round read, a leader it carried
+     * included. A dataset-scope column carries no round, so there it keeps
+     * nothing. */
     round?: number | null;
     /** Keep only cells with this mark. */
     status?: 'HIT' | 'MISS' | 'ERR' | 'UNSC' | null;
