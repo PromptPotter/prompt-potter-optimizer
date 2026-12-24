@@ -11,6 +11,7 @@ from typing import Any, Literal, NamedTuple, NoReturn, cast, get_args
 
 from promptpotter.application.scoring.formula.functions import (
     FIELD_SCOPE_ROWS,
+    AnswerContract,
     FieldArgs,
     FieldPair,
     MemberReads,
@@ -26,6 +27,7 @@ from promptpotter.application.scoring.formula.functions import (
 )
 from promptpotter.application.scoring.formula.matchers import (
     FUNCTIONS,
+    as_text,
     backend_rank,
     closed_calls,
     contracts,
@@ -33,6 +35,7 @@ from promptpotter.application.scoring.formula.matchers import (
 )
 from promptpotter.application.scoring.replies import request_of
 from promptpotter.connectors.protocol import Connector
+from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cell_bindings import CELL_BINDINGS, CellBinding, bound, one_table
 from promptpotter.domain.evaluator import (
@@ -455,12 +458,22 @@ class CompiledExpression(NamedTuple):
     def evaluate(
         self, record: Mapping[str, Any], subject: str, bound: Mapping[str, Callable[..., Any]] | None = None
     ) -> PartValue:
-        """Its value on one *record*, each row of *bound* called in its row's place (a grade's `model`, which reads
-        a reply store): a name the record lacks raises `BindingAbsentError`, any other raise is loud."""
+        """Its value on one *record* (`value`), a number or a number per key."""
+        raw = self.value(record, subject, bound)
+        if self.mapped:
+            return {key: self._number(value, subject) for key, value in cast("dict[str, object]", raw).items()}
+        return self._number(raw, subject)
+
+    def value(
+        self, record: Mapping[str, Any], subject: str, bound: Mapping[str, Callable[..., Any]] | None = None
+    ) -> object:
+        """What it answers on one *record*, a gold's or a reply's text among them, each row of *bound* called in its
+        row's place (a grade's `model`, which reads a reply store): a name the record lacks raises
+        `BindingAbsentError`, any other raise is loud."""
         try:
             # One globals dict, its rows read at each call, so a swapped row is the one called.
             rows = {name: row.call for name, row in FUNCTIONS.table.items()} | dict(bound or {})
-            raw = eval(self.code, {**record, "__builtins__": rows | _HELPERS})
+            return eval(self.code, {**record, "__builtins__": rows | _HELPERS})
         except BindingAbsentError:
             raise
         except NameError as exc:
@@ -469,9 +482,6 @@ class CompiledExpression(NamedTuple):
         except Exception as exc:
             said = f"raised on {subject}: {type(exc).__name__}: {exc}"
             raise ScoringFormulaError(f"The {self.source} {said}.", details=self._said) from exc
-        if self.mapped:
-            return {key: self._number(value, subject) for key, value in cast("dict[str, object]", raw).items()}
-        return self._number(raw, subject)
 
     def number(
         self, record: Mapping[str, Any], subject: str, bound: Mapping[str, Callable[..., Any]] | None = None
@@ -884,15 +894,76 @@ def _reads_right(part: str, parts: Mapping[str, CompiledExpression], ranges: Map
     return True
 
 
-def _target_rows(tree: ast.AST) -> set[str]:
-    """The contract rows *tree* applies to `predicted`, or to the gold alone (`keys`): what a cell must be for it."""
-    return {
-        node.func.id
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-        if (row := FUNCTIONS.table.get(node.func.id)) is not None and row.contract is not None
-        if "answer" in (told := [_tells(a) for a in node.args]) or told == ["label"]
-    }
+class ContractCall(NamedTuple):
+    """One contract row's call as its formula writes it: the text it reads and the gold it grades, each over its
+    generator where it names the loop's item, ``None`` where it is handed none."""
+
+    row: str
+    contract: AnswerContract
+    text: CompiledExpression | None
+    gold: CompiledExpression | None
+
+
+def _contract_calls(parts: Iterable[CompiledExpression]) -> list[ContractCall]:
+    """THE reading of what each contract row *parts* call is handed: the gold a bank is held to, the form asked of a
+    reply and the span a cell files each read it."""
+    out: list[ContractCall] = []
+    for part in parts:
+        # A text holds one generator at most (`validate_ast`), whose item no other name spells.
+        loop = next((n.generators for n in ast.walk(part.tree) if isinstance(n, ast.GeneratorExp)), None)
+        for node in (n for n in ast.walk(part.tree) if isinstance(n, ast.Call)):
+            if (contract := (row := FUNCTIONS.get(ast.unparse(node.func))).contract) is None:
+                continue
+            # A row answering many values reads a gold alone (`keys`).
+            sides = ("ground_truth",) if row.many else ("predicted", "ground_truth")
+            held = {k.arg: k.value for k in node.keywords} | dict(zip(sides, node.args, strict=False))
+            handed: list[CompiledExpression | None] = []
+            for arg in (held.get("predicted"), held.get("ground_truth")):
+                if arg is not None and loop and _terms(arg)[0] & {ast.unparse(loop[0].target)}:
+                    arg = ast.GeneratorExp(elt=arg, generators=loop)
+                said = None if arg is None else compile_expression(ast.unparse(arg), source=part.source, sends=True)
+                handed.append(said)
+            out.append(ContractCall(row.name, contract, *handed))
+    return out
+
+
+def _whole(told: CompiledExpression | None, tells: Literal["answer", "label"]) -> bool:
+    """Whether a call is handed the whole reply, or the whole label."""
+    return told is not None and _tells(told.tree.body) == tells
+
+
+def _reply_rows(parts: Iterable[CompiledExpression]) -> tuple[str, ...]:
+    """The contract rows *parts* call on the whole reply, which alone ask it for a form: what it must be for them."""
+    return tuple(sorted({c.row for c in _contract_calls(parts) if _whole(c.text, "answer")}))
+
+
+def refuse_gold_outside_contract(config: CampaignConfig, bank: Bank | None) -> None:
+    """RAISES where a contract row a role's part of *config* calls is handed a gold of *bank* it does not grade
+    (`AnswerContract.grades`), named by bank row: asked where a run is bound and where a dataset is listed, so no such
+    gold is ever compared. A gold read off more than the truth is its cell's to judge."""
+    truths = [] if bank is None else [(s.id, s.ground_truth) for s in bank.samples if s.ground_truth is not None]
+    for call in _contract_calls(_role_closure(config, *get_args(RoleWord))):
+        gold, grades = call.gold, call.contract.grades
+        if gold is None or grades is None or not gold.names <= {"ground_truth"}:
+            continue
+        if outside := [row for row, truth in truths if not _gold_graded(gold, truth, grades)]:
+            raise OperatorInputError(
+                f"`{call.row}` grades {call.contract.gold}, and {len(outside)} of this bank's rows hold a gold it "
+                f"cannot tell from another answer (row ids {outside[:5]}): score it by a function whose gold fits, or "
+                "correct those rows.",
+                code="gold_outside_contract",
+                details={"matcher": call.row, "rows": outside[:5], "count": len(outside)},
+            )
+
+
+def _gold_graded(gold: CompiledExpression, truth: str, grades: Callable[[str], bool]) -> bool:
+    """Whether *grades* takes each gold *gold* reads off *truth*; a gold the row does not hold is not one to refuse."""
+    try:
+        read = gold.value({"ground_truth": truth}, "a bank row")
+    except ScoringFormulaError as exc:
+        return isinstance(exc, BindingAbsentError)
+    held = cast("dict[str, object]", read).values() if gold.mapped else (read,)
+    return all((s := as_text(v)) is None or (not isinstance(v, list | dict) and grades(s)) for v in held)
 
 
 def _shown(value: float) -> str:
@@ -1055,7 +1126,7 @@ def compile_evaluator(
         ),
         labels=labels,
         texts={name: part.text for name, part in parts.items()},
-        contract_rows=tuple(sorted(frozenset().union(*(_target_rows(parts[p].tree) for p in graded)))),
+        contract_rows=_reply_rows(parts[p] for p in graded),
         pending=pending,
         reads_cell=lambda cell, failed: read_cell(cell, failed).grade,
         binds_rows=_row_binder(parts, {text: written[text] for text in pending}, read_cell, closed_calls(labels)),
@@ -1468,12 +1539,16 @@ def _row_binder(
     return bind_rows
 
 
+def _role_closure(config: CampaignConfig, *roles: RoleWord) -> list[CompiledExpression]:
+    """Each written part of *roles* and every part it reads, asked before the chain a full compile reads is known."""
+    parts = _compiled(config.evaluator)
+    named ={config.graded_parts.part(role) for role in roles} & parts.keys()
+    return [parts[p] for p in dict.fromkeys(p for name in sorted(named) for p in _closure(name, parts))]
+
+
 def fitness_rows(config: CampaignConfig) -> tuple[str, ...]:
-    """The contract rows the `fitness` role's part and every part it reads apply (`_target_rows`): what a cell must be
-    for the campaign's grade to read it, asked before the chain a full compile reads is known."""
-    parts, name = _compiled(config.evaluator), config.graded_parts.fitness
-    closure = _closure(name, parts) if name in parts else []
-    return tuple(sorted(frozenset().union(*(_target_rows(parts[p].tree) for p in closure))))
+    """The contract rows the `fitness` role's part and its closure call on the whole reply (`_reply_rows`)."""
+    return _reply_rows(_role_closure(config, "fitness"))
 
 
 def _unbound(texts: Mapping[str, str], graded_parts: GradedParts, bindings: Iterable[CellBinding] = ()) -> Evaluator:

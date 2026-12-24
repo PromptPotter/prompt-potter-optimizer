@@ -33,13 +33,9 @@ from promptpotter.application.scoring.formula.compiler import (
     fitness_rows,
     grader_calls,
     proven_text,
-)
-from promptpotter.application.scoring.formula.matchers import (
-    admits,
-    contracts,
     refuse_gold_outside_contract,
-    reply_form,
 )
+from promptpotter.application.scoring.formula.matchers import admits, contracts, reply_form
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign import Campaign, CampaignCycle
@@ -509,7 +505,7 @@ class Resolution:
         if unowned := sorted(name for name in read if bound(rows, name) is None):
             said = f"the evaluator names {unowned}, which no cell of this campaign carries"
             raise OperatorInputError(said, code="pipeline_config_invalid", details={"unowned_terms": unowned})
-        refuse_gold_outside_contract(self.evaluator.contract_rows, self.bank)
+        refuse_gold_outside_contract(self.cycle.config, self.bank)
         self._refuse_reply_raises()
         self._refuse_knob_texts()
         return self.evaluator
