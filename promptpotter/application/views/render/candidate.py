@@ -2,8 +2,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from promptpotter.application.views.render.primitives import CYAN, DIM, GREEN, RESET, YELLOW, composite_lines
-from promptpotter.domain.arm_reading import ArmSamples, level_said
-from promptpotter.domain.arms import Broken, Concluded, Cut, Refused, arm_elimination, arm_end
+from promptpotter.domain.arm_reading import ArmSamples, level_said, walk_end
+from promptpotter.domain.arms import ARM_END_INFO, Broken, Concluded, Cut, Refused, arm_elimination
 from promptpotter.domain.connector import MeasuredUnit, unit_count
 from promptpotter.domain.failures import failure_text
 from promptpotter.domain.fitness_fold import ArmFold
@@ -42,9 +42,11 @@ def individual_summary(
         reasons = ", ".join(dict.fromkeys(vf.reason for vf in report.validation_failures))
         out.append(f"  ↳ never measured; refused before a cell ({reasons})")
         return IndividualSummary(tag=f"{YELLOW}INVALID{RESET}", body_line="", detail_lines=tuple(out))
+    samples = ArmSamples.of(report, fold, caught)
+    end = walk_end(report, samples)
     if fold is None:
         return IndividualSummary(
-            tag=f"{YELLOW}{arm_end(report)}{RESET}",
+            tag="" if end is None else f"{YELLOW}{ARM_END_INFO[end].label}{RESET}",
             body_line=f"{mutations_chunk}{unit_count(0, unit)}",
             detail_lines=(),
         )
@@ -52,10 +54,9 @@ def individual_summary(
     tag = f"fitness {'—' if (band := fold.role('fitness')) is None else band.text}"
 
     cut = report.reason if isinstance(report, Cut) else None
-    if cut is not None:
-        count = ArmSamples.of(report, fold, caught).count
-        panel = "" if count is None else f" {count.value}"
-        n_str = f"{unit_count(fold.walked, unit)} {YELLOW}⚠ {cut.kind}{panel}{RESET}"
+    if end is not None and end != "locked_in":
+        panel = "" if samples.count is None else f" {samples.count.value}"
+        n_str = f"{unit_count(fold.walked, unit)} {YELLOW}⚠ {ARM_END_INFO[end].label}{panel}{RESET}"
     else:
         n_str = unit_count(fold.total, unit)
     if fold.cached:
