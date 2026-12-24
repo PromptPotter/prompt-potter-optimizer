@@ -602,14 +602,7 @@ def _field_folded[K: str](
         key: [(valued(own), valued(over)) for own, over in held] for key, held in earlier.items()
     }
     sheet = next((own for own, _ in sides.values() if own is not None), None)
-    facts = {} if sheet is None else sheet.evaluator.parts
-    span = _range(
-        argument.tree.body,
-        {
-            n: Range(f.value_set, -math.inf if f.lo is None else f.lo, math.inf if f.hi is None else f.hi)
-            for n, f in facts.items()
-        },
-    )
+    span = _range(argument.tree.body, {} if sheet is None else _filed_ranges(sheet.evaluator))
     handed = len({cell.key for own, _ in sides.values() if own is not None for cell in own})
     read = cast("MemberReads", row.call(FieldArgs(values, blocks, handed, admission, span)))
     return {key: None if (held := read[key]) is None else BoundValue(value=held[0], n=held[1]) for key in sides}
@@ -911,6 +904,15 @@ def _ranges(
     return out
 
 
+def _filed_ranges(facts: EvaluatorFacts) -> dict[str, Range]:
+    """What each name a knob's text reads off a filed cell answers, for the door that takes the text (`proven_text`)
+    and the race that reads it (`_field_folded`) alike."""
+    return {name: Range.of(values) for name, values in facts.value_sets.items()} | {
+        n: Range(f.value_set, -math.inf if f.lo is None else f.lo, math.inf if f.hi is None else f.hi)
+        for n, f in facts.parts.items()
+    }
+
+
 def _with_own_parts(
     texts: Mapping[str, str], graded_parts: GradedParts, bindings: Mapping[str, CellBinding]
 ) -> dict[str, CompiledExpression]:
@@ -1027,7 +1029,10 @@ def compile_evaluator(
     )
     return Evaluator(
         facts=EvaluatorFacts(
-            id=evaluator_id({n: f.id for n, f in facts.items()}, graded_parts), parts=facts, graded_parts=graded_parts
+            id=evaluator_id({n: f.id for n, f in facts.items()}, graded_parts),
+            parts=facts,
+            graded_parts=graded_parts,
+            value_sets={name: row.value_set for name, row in bindings.items() if row.value_set is not None},
         ),
         labels=labels,
         texts={name: part.text for name, part in parts.items()},
@@ -1169,7 +1174,7 @@ def proven_text(
     )
     if scope not in marker.scopes:
         _refused(f"the {subject} reads at {scope} scope; this knob reads {sorted(marker.scopes)}")
-    ranges = _ranges(_order(parts), parts, bindings)
+    ranges = _filed_ranges(evaluator.facts)
     for call in (n for n in ast.walk(compiled.tree) if isinstance(n, ast.Call)):
         if FUNCTIONS.get(ast.unparse(call.func)).on_span and _range(call.args[0], ranges).span is None:
             _refused(
