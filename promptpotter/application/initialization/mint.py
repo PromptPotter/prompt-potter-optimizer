@@ -271,10 +271,13 @@ def _planned(
 def refuse_untasked(plan: CyclePlan, *, owed: str | None) -> None:
     """Refused where a member the rounds walk states the task in its call (`NodeMember.asks_task`) and *plan* holds no
     word of it: no framing, none *owed* that its launch pays for, no reply form its origin asks."""
-    session = plan.session
+    session, budget = plan.session, plan.spec.budget
     res = session.bound_resolution
+    # A cycle declared at no round walks once its budget is raised.
+    if isinstance(session, Session):
+        budget = budget.over(session.store.campaigns.read_standing_budget(session.hop).budget)
     asking = [m.name for m in res.optimizer.plan.first_walk if m.asks_task]
-    if owed or session.framing or not asking or plan.spec.budget.rounds == 0:
+    if owed or session.framing or not asking or budget.rounds == 0:
         return
     if any(plan.origin.reply_asked(node) for node in res.chain.prompt_nodes()):
         return

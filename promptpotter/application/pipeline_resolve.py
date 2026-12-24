@@ -442,17 +442,6 @@ def cycle_config(stores: Stores, at: CampaignCycle) -> CycleConfig:
 _PROBE_REPLIES = {"a reply of words": "It is unclear.", "a bold reply": "**unclear**", "an empty reply": ""}
 
 
-def _probe_cell(gold: str, reply: str) -> MeasuredCell:
-    usage = {"_": {"input": 100, "output": 100}}
-    return MeasuredCell(
-        sample_key="_",
-        query="_",
-        ground_truth=gold,
-        predicted=reply,
-        pipeline=PipelineData.from_wire({"step_tokens": usage}),
-    )
-
-
 @dataclass(frozen=True, kw_only=True)
 class Resolution:
     """A run's ONE resolution: bound once for a launch (`wiring.py::bind_resolution`), read off a cycle's records
@@ -530,9 +519,11 @@ class Resolution:
         if self.bank is None or not self.bank.samples:
             return
         gold = self.bank.samples[0].ground_truth or ""
+        sent = PipelineData.from_wire({"step_tokens": {"_": {"input": 100, "output": 100}}})
         for kind, reply in _PROBE_REPLIES.items():
             try:
-                self.evaluator.reads_cell(_probe_cell(gold, reply), {})
+                cell = MeasuredCell(sample_key="_", query="_", ground_truth=gold, predicted=reply, pipeline=sent)
+                self.evaluator.reads_cell(cell, {})
             except ScoringFormulaError as exc:
                 raise OperatorInputError(
                     f"{exc} That is {kind}, which a target may give, and it would end the run: grade a number by "
