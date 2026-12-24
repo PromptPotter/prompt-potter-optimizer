@@ -28,7 +28,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 |---|---|---|---|---|---|---|
 | A 1 | R04 | a launch is its job's lines | DONE | `LaunchRequest`, `Launched` 0 · 0 rows | L (moved once) | — |
 | A 2 | R05 | a fork's ask is its start | DONE | `class ForkStart` 0 · 0 rows | L (moved once), P (labels) | — |
-| A 3 | R01 | a command is decided by its handler | PARTLY (ag2, 12-24: the round's own verdict on an authored arm is its door's answer) | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 · 3 rows | L (moved by r01c, r01f, cl1) | a refusal past START is worded once |
+| A 3 | R01 | a command is decided by its handler | PARTLY (ag2, 12-24: the round's own verdict on an authored arm is its door's answer) | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 · 2 rows | L (moved by r01c, r01f, cl1) | a refusal past START is worded once |
 | A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 534/78 (st1, 12-24) · `type_cycles` 0 | none | R01; alone, last |
 | A | R03 | every holder is a job; one gate per jobs dir | DONE (r03b, 12-21: the kernel tells a waiter; a death files its END) | `hold_cycle`, `hold_pass` 0 · 0 rows | none | — |
 | A | R02 | an inner run differs in values | DONE (r02c, 12-17) | five retired names 0 · 0 rows | L (moved by r02b) | — |
@@ -37,7 +37,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 1 | R13 | a fact is filed once; state is its fold | DONE (b2 link 1, 12-23; mc1, 12-24) | `not phase.cancels` 0 · 0 rows | L (moved) | - |
 | B | R14 | a fault is a filed fact | DONE (r14b, r14c, 12-17; hz2, 12-24) | 0 rows | L (moved) | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY (bn1, 12-24) | none yet · 2 rows | L, B unv. | decided 12-11: a budget raise binds at once |
-| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, sr1, 12-23; mc1, hb1, gt1, ln19, mo1, rm1, pa1, hp1, cl1, 12-24) | none yet · 5 rows | B unv. | R15 |
+| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, sr1, 12-23; mc1, hb1, gt1, ln19, mo1, rm1, pa1, hp1, cl1, 12-24) | none yet · 4 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; no data is migrated | DONE (nm1, ln10, ln11, 12-23; bl1, rl1, ld1, 12-24) | fates decided 5 · 0 rows | L (moved) | — |
 | B 5 | R37 | a scored cell costs the loop its own work | PARTLY (sp2, 12-23; sp3, mo1, rs2, 12-24) | 2 rows | P, T (moved) | what one process a seat needs, under its heading |
@@ -79,10 +79,6 @@ files: `commands/`, `command_kinds.py`, `command_payloads.py`, `phases.py` · ne
   writes its own sentence and acts), and before START the END line is the sentence's only holder, so filing the code
   alone would leave those endings unreported. Root: one holder past START; before it the END line stays the only one.
   **Rides with:** R01's next chain. **Re-test:** a run refused past START files its sentence on one line.
-- **A limit set on a cycle its run has left stands there alone** (pa1, 12-24; read, not run): `set-limits` on rounds or a
-  clock (`admission.py::change_budget`) and an `auto` look-ahead (`cycle_acts.py::set_sample_lookahead`), addressed to a
-  parent its fork superseded, are accepted and never reach the fork. Root: the handler asks whether a run still reads the
-  cycle, and refuses naming the fork. **Re-test:** each, sent to a superseded parent, is refused or moves the fork.
 - **A compile whose own `scoring` has no bound is refused after its dataset is filed** (rd1, 12-24):
   `embedded_run.py::run_campaign` files the dataset, then the mint refuses. Root: what the evaluator's text says is asked
   before anything is written. **Re-test:** the refused compile leaves no dataset directory.
@@ -202,7 +198,7 @@ replayed; hb1, 12-24: a hold is the
 send's own size where we write its text whole, a nested send waits for a sibling run's sends, and an L4 start's preview prices its panel; gt1, 12-24: a wait's close is judged, and a leg ends graded walks with
 rows back behind them; ln19, 12-24: an asker's own calls count once at every level; mo1, 12-24: a stated host is
 spelled as its list spells it, a start's bound sizes its cells, and a reserve covers the drawn bench; hp1, 12-24: a root is
-priced by the passes its config runs, and names what only its run prices) · probe: none yet; 5 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
+priced by the passes its config runs, and names what only its run prices) · probe: none yet; 4 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
 `scoring/turns.py::affordable`, `backend.py`, `wallet_store.py`.
 
 **R16α · a money sum is never rounded: DONE** (r16, 12-16: one `spend.py::usd_sum`, rounded only where shown; the
@@ -235,9 +231,6 @@ it asks past its own cell's reservation.
   $Y" from `spend_used_usd`, the cap's own count, which holds the final check's reserve: on `potter/crossed` nearly all of
   X is reserve. Root: the line says what is billed apart from what is set aside. It is prompt text, so it moves with a
   paid read (key P). **Re-test:** the `budget_state` block names the reserve, or counts none.
-- **A ceiling moved over several live cycles moves one run's coupon reserve** (rm1, 12-24; read, not run):
-  `admission.py::change_budget` restates its own job's reserve while its siblings' shares move, so a raised sibling can
-  stop at its old one. **Re-test:** a raise with two live cycles on a coupon; each run's reserve covers its share.
 - **A grader's second ask near a cap depends on timing** (rg1, 12-24; by reading): an ask behind a condition enters the
   book as the first reply lands (`scoring/replies.py`), so near a ceiling which one is refused is the replies' order; and
   the mean bill can rise between a grader's hold and its call's admission. Root: an ask is held whole, once, in the

@@ -180,7 +180,10 @@ def skip_searchpoint(dispatched: DispatchedToLoop[SkipSearchpointPayload]) -> Ha
 
 
 def set_sample_lookahead(dispatched: DispatchedToLoop[SetSampleLookaheadPayload]) -> Handled[None]:
-    payload = dispatched.payload
+    payload, stores = dispatched.payload, dispatched.dispatcher.stores
+    state = stores.campaigns.run_state(dispatched.at.hop)
+    if (left := state.superseded_refusal) is not None:
+        raise RefusalError(left)
     if not payload.armed:
         # A disarm leaves the loop nothing to take: the record removes the arming.
         return Handled(None)
@@ -189,8 +192,6 @@ def set_sample_lookahead(dispatched: DispatchedToLoop[SetSampleLookaheadPayload]
         return accepted_standing(dispatched.hold, None)
     # One press is spent by its round, so it needs a run; turning the mode off never does: applied, it ends a
     # standing `auto` at its own ack and arms nothing.
-    stores = dispatched.dispatcher.stores
-    state = stores.campaigns.run_state(dispatched.at.hop)
     if state.lookahead_refusal is not None or dispatched.hold is None:
         mode = stores.commands.book().controls(stores.campaigns.subject(dispatched.at.hop)).lookahead
         if mode is not None and mode.press.auto:
