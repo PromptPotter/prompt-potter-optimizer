@@ -1,6 +1,5 @@
 import {
   COST_ABSENCE_WORDS,
-  READING_STATE_INFO,
   STOP_REASON_INFO,
   type CampaignAnswer,
   type CommandPayloads,
@@ -112,7 +111,7 @@ export function HeadToHeadVerdict({ h2h, evaluatorId }: { h2h: HeadToHead; evalu
 function BenchLevel({ row }: { row: HeadToHeadRow }) {
   const { bench } = row;
   const s = bench.selected;
-  if (s === null) return <span title={READING_STATE_INFO[bench.state].sentence}>{PLACEHOLDER}</span>;
+  if (s === null) return <span title={row.bench_said.detail ?? undefined}>{PLACEHOLDER}</span>;
   const level = s[s.headline];
   return (
     <span>
@@ -127,6 +126,8 @@ function BenchLevel({ row }: { row: HeadToHeadRow }) {
 }
 
 function BenchLift({ row }: { row: HeadToHeadRow }) {
+  const said = row.bench_said;
+  if (row.bench.state !== "read") return <span title={said.detail ?? undefined}>{said.value}</span>;
   const lift = readPaired(row.bench.vs_origin);
   if (!lift.read) return <span title={lift.sentence}>{lift.label}</span>;
   return <span className={sideTone(lift.lift.side)}>{lift.lift.estimate.point}</span>;

@@ -433,6 +433,11 @@ def unread_bench(state: ReadingState) -> Said:
     return Said(key="bench", tone=tone, label="bench", value=info.label, detail=info.sentence)
 
 
+def held_out_command(campaign_id: str) -> str:
+    """The verb that asks for *campaign_id*'s held-out pass, as a terminal types it."""
+    return f"held-out --campaign {campaign_id}"
+
+
 class _BenchScore(PassAdmission):
     """The headline: the selection and the origin, scored on a bench set no optimizer node read; where the
     campaign's bench stands, and whether asking for its pass would be admitted."""
@@ -489,12 +494,27 @@ class UnreadBench(_BenchScore):
     origin: BenchReading | None = Field(description="The origin's own level; `None` where its pass read nothing.")
     selected: BenchReading | None = Field(description="The selection's level; `None` where its pass read nothing.")
 
-    @property
-    def said(self) -> Said:
-        return unread_bench(self.state)
-
 
 type BenchScore = Annotated[ReadBench | UnreadBench, Field(discriminator="state")]
+
+
+def bench_said(bench: BenchScore, campaign_id: str) -> Said:
+    """*campaign_id*'s bench in words, every surface's. One waited on says who sends its pass: one runs now, the run's
+    end does, or nobody until it is asked for by its command, named wherever its reader may type it."""
+    if isinstance(bench, ReadBench):
+        return bench.said
+    refused = "" if bench.refusal is None else PASS_REFUSAL_INFO[bench.refusal]
+    ask = f"`python -m promptpotter {held_out_command(campaign_id)}`"
+    if bench.refusal is PassRefusal.IN_FLIGHT:
+        value, detail = "running", refused
+    elif bench.state is ReadingState.PENDING:
+        value, detail = "comes at the end", "The run grades it when it ends."
+        detail += f" To have it now: {ask}." if bench.can_run else ""
+    elif bench.state is ReadingState.NOT_ASKED:
+        value, detail = "not asked for", f"{f'Ask for it: {ask}. ' if bench.offered else ''}{refused}".strip()
+    else:
+        return unread_bench(bench.state)
+    return Said(key="bench", tone="quiet", label="bench", value=value, detail=detail)
 
 
 class _Standing(TypedDict):
@@ -556,10 +576,15 @@ def bench_score(
     else:
         state, decided = selected.state, selected
         subject = None if state is ReadingState.READ else "selected"
+    if state is ReadingState.PENDING:
+        # A pass a pause cut is owed by whoever sends the line's next one, as if it was never sent.
+        state = unsent
 
     refusal: PassRefusal | None = None
     inner, files = line["inner"], line["files"]
-    if not files:
+    if run.pass_open and line["on_live_cycle"]:
+        refusal = PassRefusal.IN_FLIGHT
+    elif not files:
         refusal = PassRefusal.READ_ONLY
     elif inner:
         refusal = PassRefusal.INNER
@@ -569,8 +594,6 @@ def bench_score(
         refusal = line["refused"]
     elif not line["bench_size"]:
         refusal = PassRefusal.NO_HOLDOUT
-    elif run.pass_open:
-        refusal = PassRefusal.IN_FLIGHT
     elif run.selecting:
         refusal = PassRefusal.SELECTING
     elif run.selection is None:

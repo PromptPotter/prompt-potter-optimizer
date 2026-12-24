@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Any, assert_never
 
+from promptpotter.domain.bench import bench_said
 from promptpotter.domain.connector import MeasuredUnit, unit_count
 from promptpotter.domain.export import ExportTier, PromptExport
 from promptpotter.domain.hierarchy import HierarchyCandidate, HierarchyCycle, HierarchyRound
@@ -280,7 +281,7 @@ def dataset_card(p: ExportProvenance, data_file: str) -> str:
 def skill_md(export: PromptExport, p: ExportProvenance) -> str:
     """Agent Skills' envelope: ``name`` and ``description`` required, the binding in ``metadata``."""
     models = ", ".join(f"{node}={model}" for node, model in p.models.items()) or "—"
-    bench = said_text(export.bench.said)
+    bench = said_text(bench_said(export.bench, export.campaign_id))
     m = export.measurement
     description = (
         f"Run the prompt PromptPotter selected for {export.dataset_name} on {models}. "

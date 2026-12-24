@@ -8657,6 +8657,10 @@
           "bench": {
             "$ref": "#/components/schemas/BenchScore"
           },
+          "bench_said": {
+            "$ref": "#/components/schemas/Said",
+            "description": "SERVED: `bench` in words, read or why not."
+          },
           "bench_set": {
             "anyOf": [
               {
@@ -8790,6 +8794,7 @@
           "status",
           "elects_on",
           "bench",
+          "bench_said",
           "calls",
           "worked_s",
           "rounds"

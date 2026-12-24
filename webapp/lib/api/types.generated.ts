@@ -3081,6 +3081,8 @@ export interface HeadToHeadRow {
   /** The campaign part its electing round chose on, by name; null before one. */
   elects_on: string | null;
   bench: ReadBench | UnreadBench;
+  /** SERVED: `bench` in words, read or why not. */
+  bench_said: Said;
   calls: number | null;
   worked_s: number | null;
   rounds: number;
@@ -5794,7 +5796,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "67ed540434c37dfd";
+export const SERVED_CONTRACT = "98c614869320ac3f";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

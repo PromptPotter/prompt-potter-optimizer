@@ -9,6 +9,7 @@ from promptpotter.application.cycle_addressing import cycle_target, launched
 from promptpotter.application.evidence.ab_replay import ab_replay_cycle
 from promptpotter.application.initialization.scoring_scope import open_diagnostic
 from promptpotter.config.logging import setup_logging
+from promptpotter.domain.bench import bench_said
 from promptpotter.domain.command_effects import VERIFY_WORDS, VerifySaturated
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import HeldOutPayload, VerifyCandidatePayload
@@ -69,7 +70,8 @@ async def cmd_held_out(args: argparse.Namespace) -> CommandResult:
         sent = await dispatcher.answer(measuring.held_out, call)
     score, graded = sent.result, sent.payload.campaign_id
     logger.info("held-out: %s -> graded", graded)
-    return CommandResult(data=score.model_dump(mode="json"), human=f"{graded} -> held-out: {said_text(score.said)}")
+    said = said_text(bench_said(score, graded))
+    return CommandResult(data=score.model_dump(mode="json"), human=f"{graded} -> held-out: {said}")
 
 
 async def cmd_verify(args: argparse.Namespace) -> CommandResult:
