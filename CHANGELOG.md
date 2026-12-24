@@ -23,7 +23,7 @@ From v0.9.2, in this order. From v0.9.1, upgrade to v0.9.2 first, which carries 
    - Kept: accounts, accepted terms, API keys, tokens, grants, coupons, bills, uploads and your own datasets.
    - Set aside, never deleted: a file this release has no use for, in the account's `.unnamed/` or in `<data root>.unnamed/`.
 8. **Now edit your own datasets, not before.** One that says `scoring:` or `judges:` under `campaign:` is kept, is named in the dataset list and starts nothing until its `dataset.yaml` says `evaluator:` instead:
-   - `scoring: X` or `per_sample: X` becomes `evaluator: {fitness: "X"}`, and `matcher: em_match` becomes `evaluator: {fitness: "em_match(predicted, ground_truth)"}`. Write `clamp(...)` around a formula that can leave 0 to 1.
+   - `scoring: X` or `per_sample: X` becomes `evaluator: {fitness: "X"}`, and `matcher: em_match` becomes `evaluator: {fitness: "em_match(predicted, ground_truth)"}`. A fitness is 0 to 1: write one on another scale as its place on it, a 1 to 5 grade `X` as `(X - 1) / 4`, and `clamp(X)` only where a penalty or a bonus can leave 0 to 1. A formula that can leave it is refused, naming its range.
    - `matcher: fields_match` becomes `evaluator: {fitness: "average(same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))", fields: "(same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))"}`. A reply with one of three fields right scores a third, as before; the optimizer sees which fields were missed only where the second part, `fields`, is there.
    - `dials: tokens=0.08` becomes a second part, `objective: "fitness * keep(tokens, 0.08, median(tokens, rows=origin))"`, which takes the usual length from the original's own answers. `errored=0.1` is the factor `(1 - 0.1 * errored)`, and `per_cell: Y` is `objective: "clamp(Y)"`.
    - A `judges:` block becomes a model call in a part: copy the two parts of a grader from `promptpotter/assets/checkin/graders.yaml`.
@@ -90,7 +90,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 
 ### Fixed
 
-- **A failure that is not the prompt's no longer counts against the prompt**: a rejected key, a grading model or a backend that stops answering, or a sample nobody could measure stops the run with its reason, and a resume measures what is missing.
+- **A failure that is not the prompt's no longer counts against the prompt**: a rejected key, a grading model or a backend that stops answering, or a sample nobody could measure stops the run with its reason, and a resume measures what is missing. A run also stops where its grader's replies hold no grade, and says whether the provider, the replies or the formula is at fault. v0.9.2 already stopped when an account ran out of credit; on a grader's rejected key it read as healthy and ran to its end.
 - **An empty reply counts as a wrong answer**, in the shipped graders too, and a single one no longer stops a campaign at its origin.
 - **A candidate stopped early no longer leads a round** on the few samples it ran, and in CAPO and GEPA the current prompt is no longer displaced without being compared.
 - **A race on partial scores stops a losing candidate sooner**, at the scores' real spread.
