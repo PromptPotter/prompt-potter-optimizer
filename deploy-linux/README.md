@@ -245,7 +245,7 @@ plus the backend when `BACKEND_DIR` is set. Re-runnable. Worth knowing:
   written, the old services start again, exit 1). Nothing rolls a landing back but that copy.
 - **The way back is that copy, then the release before, both or neither.** After a red health line, or a
   `land-data` that crashed (services stopped, exit 3), the script prints the one command: it stops the services,
-  sets the landed root aside, puts the copy in its place, switches `current` back and starts. What was
+  moves what landed aside and what the copy holds into the root (a mount point too), switches `current` back and starts. What was
   written since the landing is lost to it, so no run may be in flight. The copy holds every account's data and stands until
   the next update's replaces it: remove it by hand sooner once you will not go back. The venv a pre-release box ran
   from is never deleted by a script: remove it by hand after a healthy deploy.
