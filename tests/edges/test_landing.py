@@ -23,6 +23,7 @@ from promptpotter.application.maintenance.landing import (
     apply_landing,
     holding_landing,
     land,
+    land_at_entry,
     last_landing,
     plan_landing,
 )
@@ -94,6 +95,11 @@ def test_a_landing_drops_each_archived_answer_its_one_reader_refuses_by_name_and
         assert sum(n for why, n in drops.why.items() if name in why) == 1, (
             f"a dropped answer's why does not name {name!r}: {drops.why}"
         )
+    # Paid for, so no process's start drops one: only the command that counted them does.
+    before = cells.read_bytes()
+    with pytest.raises(PotterError, match="land-data"):
+        land_at_entry(built_stores.root, every_treatment=False)
+    assert cells.read_bytes() == before, "an entry dropped a banked answer unasked"
     applied = apply_landing(built_stores.root, planned)
     assert applied.rows == planned.rows and not applied.caches, "a landing dropped the file whole"
     assert [json.loads(line) for line in cells.read_text().splitlines()] == [now], (
@@ -232,13 +238,18 @@ def unread(built_stores: Stores, offline: Router, tmp_path: Path) -> _Unread:
 
 
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_file_no_row_names_refuses_a_landing_asked_to_reset_or_not_and_it_writes_nothing(unread: _Unread) -> None:
+def test_a_file_no_row_names_refuses_a_landing_and_a_reset_moves_it_whole_but_beside_a_survivor(
+    unread: _Unread,
+) -> None:
     stores, events = unread.stores, unread.events
     stray = stores.projects_root.parent / "stray.json"
+    # An older release's bills: beside the account's own files.
+    beside = events.parent.parent / "charges.jsonl"
     fold = stores.archive.path(ArchiveFile.SAMPLE_FOLD, "0" * ADDRESS_HEX)
     users = UserStore(stores.campaigns.workspace)
     lay = {
         stray: "{}",
+        beside: "{}",
         events: events.read_text(encoding="utf-8"),
         fold: '{"config_key": "c", "sp": "s", "sig": [], "graded": []}\n',
     }
@@ -247,7 +258,8 @@ def test_a_file_no_row_names_refuses_a_landing_asked_to_reset_or_not_and_it_writ
     # read it drops unasked.
     rows: tuple[tuple[str, tuple[Path, ...], bool, list[Path], list[Path], list[Path]], ...] = (
         ("a stray file", (stray, events), False, [stray], [events], []),
-        ("a stray file, reset", (stray, events), True, [stray], [], []),
+        ("a stray file, reset", (stray, events, fold), True, [], [], [fold]),
+        ("a file beside an account's own, reset", (stray, beside), True, [beside], [], []),
         ("run data no reader takes", (events,), False, [], [events], []),
         ("a stray file beside a cache this build cannot read", (stray, fold), False, [stray], [], [fold]),
         ("a cache this build cannot read", (fold,), False, [], [], [fold]),
@@ -267,8 +279,11 @@ def test_a_file_no_row_names_refuses_a_landing_asked_to_reset_or_not_and_it_writ
             assert all(path.is_file() for path in laid), f"{name}: a refused landing dropped a file"
             continue
         apply_landing(stores.root, plan)
+        if reset:
+            [moved] = [path for path in stores.root.home.parent.rglob(stray.name) if path.is_file()]
+            assert not moved.is_relative_to(stores.root.home) and moved.read_text() == lay[stray], f"{name}: {moved}"
         stamp = last_landing(stores.projects_root)
-        assert not fold.exists() and [str(fold) in line for line in plan.said] == [True], f"{name}: {plan.said}"
+        assert not fold.exists() and sum(str(fold) in line for line in plan.said) == 1, f"{name}: {plan.said}"
         assert stamp is not None and stamp.said == plan.said, f"{name}: the stamp lost what the landing dropped"
         assert stamp.key == landing_key() and users.load() == user, f"{name}: no shipped key, or a survivor dropped"
 

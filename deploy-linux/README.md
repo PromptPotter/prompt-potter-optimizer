@@ -217,38 +217,38 @@ plus the backend when `BACKEND_DIR` is set. Re-runnable. Worth knowing:
 - **A killed deploy wedges nothing**: the kernel drops the lock with its last holder, the script or the
   `land-data` it runs. Before the stop the old API still stands on the old release, untouched; a deploy
   killed after the stop leaves the services stopped, and re-running `update.sh` lands and starts.
-- **A refusal changes nothing; what is left is stop → land → switch → start.** The new release's
+- **A refusal changes nothing; what is left is stop → copy → land → switch → start.** The new release's
   `land-data --dry-run` loads every file under the data root (a survivor is pinned in
   `docs/specs/data-root.generated.json`), writing nothing; the API still serving is named, not refused,
-  but a job still running or queued refuses a `--reset`. On an `unloadable` line (a survivor's or a run's), a file no
+  but a job still running or queued refuses a `--reset`. On an `unloadable` line, a file no
   row names, a failed build or a held lock, the script removes the release and exits 1: the old release
-  never stopped serving. Only a cache that will not load is dropped unasked. No data is ever migrated:
-  where run data does not load under the release, it lands with `--reset` (`update.sh v0.8.19 --reset`), which
-  is refused while a run is live. **It drops** every account's campaigns, cycles, drafts and command log, and
-  the box log (`jobs/box.jsonl`: every job, the queue and today's launch counts, so each account's daily
-  quota starts again). **It keeps**, byte for byte, each account's user, terms, API keys, coupon, bills and own
-  datasets, and the box's tokens, grants, blocklist and bulletins. From v0.9.1, update to v0.9.2 first: its
-  bills lie in a file only v0.9.2 carries over, so a later release refuses them as a file no row names. Never
-  move `charges.jsonl` out to pass.
-  Last, with the API and the admin bot stopped, `land-data` plans again and writes (exit 3: nothing
-  written, the old services start again, exit 1); from then on nothing rolls back. A `land-data` that
-  crashed leaves the services stopped, naming the release.
-- **After a red health line** the script prints the one command that puts the previous release back
-  (the newest release it replaced is kept for that), safe only where `land-data` reset nothing. The venv a pre-release box ran from is never deleted by a script:
-  remove it by hand after a healthy deploy.
-- **Before the first update past `/site-records` (CHANGELOG, 2b82aa95a), move `site_records/` out of
-  the data root**: no row names it, so the landing refuses it and the deploy rolls back. Re-runnable:
-  a root without it moves nothing, and a destination already there is never overwritten.
+  never stopped serving. No data is ever migrated: where run data does not load under the release, or a file
+  no row names is in the way, it lands with `--reset` (`update.sh v0.8.19 --reset`), which is refused while a
+  run is live.
+  - **Every landing drops** each cached reply and banked answer the release cannot read. They were paid for,
+    and are bought again when next needed. The dry run's first lines count them with the dollars they state, and
+    the script goes on: the copy below is what still holds them.
+  - **`--reset` also drops** every account's campaigns, cycles, drafts and command log, and the box log
+    (`jobs/box.jsonl`: every job, the queue and today's launch counts, so each account's daily quota starts
+    again), and **moves** each file no row names (`site_records/` among them: hand it to the website's own
+    service, `promptpotter-web`, `records/`) into `$DATA_DIR.unnamed/<time>/`, never deleting one.
+  - **It keeps**, byte for byte, each account's user, terms, API keys, coupon, bills, uploads and own
+    datasets, and the box's tokens, grants, blocklist and bulletins. A dataset the release cannot read is named,
+    and starts nothing until it is edited; any other of these that does not load refuses, `--reset` or not. The
+    hand edits are in [`CHANGELOG.md`](../CHANGELOG.md), under the release's `Upgrading`.
+  - From v0.9.1, update to v0.9.2 first: its bills lie in a file only v0.9.2 carries over, so a later release
+    refuses it, `--reset` or not. Never move `charges.jsonl` out to pass.
 
-  ```bash
-  ROOT="$DATA_DIR"; DEST="$HOME/site_records.moved"
-  if [[ -d "$ROOT/site_records" && -e "$DEST" ]]; then echo "$DEST exists: merge it by hand"
-  elif [[ -d "$ROOT/site_records" ]]; then
-    sudo systemctl stop "$APP_NAME" && mv "$ROOT/site_records" "$DEST"   # update.sh starts it again
-  fi
-  ```
-
-  The records are the website's now: hand `$DEST` to its own service (`promptpotter-web`, `records/`).
+  Last, with the API and the admin bot stopped, the script copies the data root to
+  `$DATA_DIR.before-update` (as large as the root, unless the filesystem shares the blocks; without room it
+  starts the old services again and exits 1), then `land-data` plans again and writes (exit 3: nothing
+  written, the old services start again, exit 1). Nothing rolls a landing back but that copy.
+- **The way back is that copy, then the release before, both or neither.** After a red health line, or a
+  `land-data` that crashed (services stopped, exit 3), the script prints the one command: it stops the services,
+  sets the landed root aside, puts the copy in its place, switches `current` back and starts. What was
+  written since the landing is lost to it, so no run may be in flight. The copy holds every account's data and stands until
+  the next update's replaces it: remove it by hand sooner once you will not go back. The venv a pre-release box ran
+  from is never deleted by a script: remove it by hand after a healthy deploy.
 - **It restarts the admin bot but never rewrites its unit.** A change to that unit — its data root,
   its env file — needs `./install-admin-bot.sh`.
 - **The closing health line polls for up to 30s** (`health.sh::wait_healthy`) rather than probing

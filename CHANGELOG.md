@@ -6,6 +6,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Upgrading
+
+From v0.9.2, with `promptpotter land-data --reset` or `update.sh <tag> --reset`. `land-data --dry-run --reset` prints, writing nothing, all that follows for your data. From v0.9.1, upgrade to v0.9.2 first, which carries your bills over; a later release refuses them, changing nothing.
+
+- **Dropped**: every campaign, cycle, draft and command log, and the log of jobs with the queue and today's launch counts, so each account's daily quota starts again.
+- **Dropped, and paid for**: the banked answers and cached model replies v0.9.2 wrote, which this release cannot read. Each is bought again when next needed. The dry run's first lines count them, with the dollars they state, and no server start or other verb drops one: it refuses and names `land-data`.
+- **Kept**, byte for byte: users, accepted terms, API keys, tokens, grants, coupons, bills, uploads and your own datasets.
+- **Moved, never deleted**: a file this release has no use for, such as an account's `groups/` and `judge_reuse/`, goes into `<data root>.unnamed/` beside the data root. Without `--reset` it refuses the upgrade.
+- **A dataset of yours that still says `scoring:` is kept and starts nothing until you edit its `dataset.yaml`**, after the upgrade, never while v0.9.2 still serves it. The dataset list names it. Under `campaign:`, replace the whole `scoring:` block:
+  - a formula, `scoring: X` or `per_sample: X`, becomes `evaluator: {fitness: "X"}`;
+  - a matcher, `matcher: em_match`, becomes `evaluator: {fitness: "em_match(predicted, ground_truth)"}`, and the same for any other but `fields_match`, which is now `average(same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))`;
+  - weight dials, or a `per_cell`, become a second part, `objective`, with one factor a dial inside one `clamp(...)`: `tokens: 0.08` is `objective: "clamp(fitness * (0.92 + 0.08 * 500 / max(500, tokens)))"`, where 500 stands for the tokens a usual answer takes, and `errored: 0.1` is the factor `(1 - 0.1 * errored)`.
+- **A bill book that does not load refuses the upgrade, naming `projects/<account>/money_book.jsonl`**, and `--reset` never clears it. Two kinds of line need your hand, with the server stopped and a copy of the file kept: delete each line with `"on":"group"` (a hold of an old head-to-head) and the line that releases the same `hold_id`, neither of which states a charge; and in each `refund` line whose `refunded` lacks it, add `"unpriced_parts"`, the number of bills on the refunded campaign before it that came back without a price (`0` where all had one).
+- **`update.sh` copies the data root to `<data root>.before-update` before it lands**, so it needs that much room, and stops with nothing changed where there is none. The way back is that copy in the root's place, then the release before, both together: the script prints the command when an upgrade ends badly. What was written since is lost to it.
+
 ### Added
 
 - **Your runs in Langfuse or MLflow.** Name `langfuse`, `mlflow` or both in `TRACE_VIEWERS`, give each its address and keys (`LANGFUSE_HOST`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`; `MLFLOW_TRACKING_URI`), and install `promptpotter[observability]`: every round arrives as a trace with its candidates, calls, tokens, costs and scores. Off until named, whatever keys are set, out only, the host account's runs alone, and a viewer that is down never fails a run. `promptpotter send-traces` sends finished runs.
@@ -48,9 +63,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A comparison's campaigns keep their own names when you relabel them**, and a deleted one's draw is never handed out again.
 - **A comparison says why it is not controlled, and still gives its verdict**: another budget, defaults, optimizer model or an operator's steer is named beside the result instead of silencing it. Only campaigns graded on different terms get no verdict.
 - **A read verb's `--help` says what the API and a host's tool say of that read.**
-- **A campaign's grading is one map of named parts, `evaluator:`.** Each part is a formula over the run's record, and a model call is a function inside it. `graded_parts` names the part behind `fitness`, `composite` and `hit`. A part's id is what its formula says. A dataset of yours that still says `scoring:` refuses the upgrade, named: write its `per_sample` as `fitness` and its `per_cell` as `objective` under `evaluator:`.
+- **A campaign's grading is one map of named parts, `evaluator:`.** Each part is a formula over the run's record, and a model call is a function inside it. `graded_parts` names the part behind `fitness`, `composite` and `hit`. A part's id is what its formula says. A dataset of yours that still says `scoring:` starts nothing until you edit it (Upgrading, above).
 - **The webapp's matcher picker and weight dials are gone**: you edit the evaluator's text, and a weight is a factor in the composite's formula. A lens names a part as `evaluator:<name>=<expression>`.
-- **Where a dataset's answers are a fixed set of labels, `label_match` and `em_match` read the one label a reply commits**: the label alone, or first and closed by `)`, `.` or `:` (`d) Cedar` commits `d`). Such a reply is in form, bold or not; one committing no label is out of form. Banked answers are graded again, never bought again, except a self-optimization run's inner cells.
+- **Where a dataset's answers are a fixed set of labels, `label_match` and `em_match` read the one label a reply commits**: the label alone, or first and closed by `)`, `.` or `:` (`d) Cedar` commits `d`). Such a reply is in form, bold or not; one committing no label is out of form. A later change of evaluator grades banked answers again and buys none, except a self-optimization run's inner cells.
 - **A part's unit follows the values it can take**: a 0/1 fitness, or a composite equal to one, reads as a rate.
 - **The round's latency, cost and token means are `mean_latency`, `mean_cost` and `mean_tokens`**, and they count an errored cell that was billed.
 - **Per-node recall and cache hits are parts keyed by node**, `node_recall[<node>]` and `cache_hit_rate[<node>]`.
@@ -70,7 +85,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The run-wide temperature setting no longer refuses values above 2 for every model**; a range your catalogue states bounds it.
 - **A dataset's `origin.yaml` must give every starting prompt as text**, on every node it names, including a node the pipeline does not run.
 - **A `dataset.yaml` holds only `pipeline`, `campaign`, `source`, `panel` and `card`**, each a mapping or left out, and a `card` gives both a title and a summary. Leave a section out instead of writing `card: {}` or `pipeline: []`.
-- **No release migrates data any more, and upgrading from v0.9.2 resets run data; accounts are kept** (`promptpotter land-data --reset`, or `update.sh <tag> --reset`). A release starts on what an earlier one wrote where every file of it loads; where run data does not, it refuses to start and names that command. **Dropped**: every campaign, cycle, draft and command log, and the log of jobs with the queue and today's launch counts, so each account's daily quota starts again. **Kept**, byte for byte: users, accepted terms, API keys, tokens, grants, coupons, bills and your own datasets. From v0.9.1, upgrade to v0.9.2 first, which carries your bills over; a later release refuses them, changing nothing.
+- **No release migrates data any more, and upgrading from v0.9.2 resets run data; accounts are kept** (`promptpotter land-data --reset`, or `update.sh <tag> --reset`). A release starts on what an earlier one wrote where every file of it loads; where run data does not, it refuses to start and names that command. What goes and what stays is under Upgrading, above.
 - **`promptpotter reset` is gone**: `promptpotter land-data --reset` drops every account's run data and keeps the accounts, and its `--dry-run` counts each kind of file it would drop.
 - **API clients: a cycle's event stream resumes on `since` alone**; a frame names no `landing`, and the read takes none.
 - **A campaign that narrows a node its pipeline does not have is refused at launch**, naming the node; the narrowing was ignored before.
@@ -148,8 +163,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A dataset with more than 40 fixed labels is now asked for a label too.**
 - **A cell that fails after a dropped request now records how many of its sends went unbilled.**
 - **Replaying a cell that searched the web now counts the search's cost against a dollar cap.** A search that reports an impossible cost counts as unreported. A backend that bills a web search on a pipeline that declares none now stops the run, naming the breach; the cost is still booked.
-- **Replaying a cached answer now counts each attempt at its own price or its own limit**, instead of treating the whole answer as unpriced when one attempt was. Cached optimizer answers that had an unpriced attempt, or that stated no cost, are cleared once and asked again when next needed; cached judge answers are all kept.
-- **In a self-optimization run, an inner campaign no longer sees or inherits** what was left of the outer run's budget when it started. The outer cap still bounds every call.
+- **Replaying a cached answer now counts each attempt at its own price or its own limit**, instead of treating the whole answer as unpriced when one attempt was.- **In a self-optimization run, an inner campaign no longer sees or inherits** what was left of the outer run's budget when it started. The outer cap still bounds every call.
 - **A spend total no longer changes in its last digits** depending on whether the run was read fresh or from a saved checkpoint.
 - **A campaign paused inside a round resumes after an upgrade instead of forking**, and an export names the optimizer that ran the round its prompt was measured in.
 - **A self-optimization seat runs the same whether its outer run optimizes or compares.**

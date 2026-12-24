@@ -49,7 +49,7 @@ from promptpotter.application.scoring.closed_rounds import RoundFileProjection
 from promptpotter.application.scoring.formula.compiler import campaign_bindings
 from promptpotter.application.session import project_every_cycle
 from promptpotter.application.views.readout import ReadoutProjection
-from promptpotter.config.paths import ACCOUNTS_LOCK, LANDED_SCHEMA_FILE, jobs_dir
+from promptpotter.config.paths import ACCOUNTS_LOCK, LANDED_SCHEMA_FILE, jobs_dir, long_form
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.config.settings import APP_VERSION, release_order
 from promptpotter.domain.archive_row import ArchiveConfig
@@ -102,7 +102,6 @@ from promptpotter.infrastructure.store.io import (
     complete_durable,
     held_lock,
     iter_files,
-    long_form,
     make_workspace,
     read_text_optional,
     take_lock,
@@ -331,24 +330,27 @@ class Landing(NamedTuple):
         return None if self.refused is None else self.refused.said
 
     @property
-    def paid(self) -> dict[str, Paid]:
-        """The banked answers it drops, by kind."""
+    def paid(self) -> dict[Path, tuple[str, Paid]]:
+        """Each file it drops banked answers of: its kind, and those."""
+        drops: tuple[Unloadable | RowDrops, ...] = (*self.caches, *self.rows)
+        return {one.path: (one.found.kind.name, one.paid) for one in drops if one.paid is not None}
+
+    @property
+    def paid_said(self) -> tuple[str, ...]:
         by: dict[str, Paid] = {}
-        for one in (*self.caches, *self.rows):
-            if one.paid is not None:
-                was = by.get(one.found.kind.name, Paid(0, 0.0, 0))
-                by[one.found.kind.name] = Paid(*(a + b for a, b in zip(was, one.paid, strict=True)))
-        return by
+        for name, paid in self.paid.values():
+            was = by.get(name, Paid(0, 0.0, 0))
+            by[name] = Paid(was.answers + paid.answers, was.usd + paid.usd, was.unstated + paid.unstated)
+        return tuple(f"drop {paid.answers:,} paid {name}: {paid.said}" for name, paid in sorted(by.items()))
 
     @property
     def unasked(self) -> LandingRefusal | None:
         """Why no entry applies it, though `land-data` does: what somebody paid for goes on that command alone."""
-        if not (paid := self.paid):
+        if not self.paid:
             return None
         return LandingRefusal(
-            f"it would drop {'; '.join(f'{one.answers:,} {name} ({one.said})' for name, one in sorted(paid.items()))}, "
-            "which this code cannot read",
-            tuple(one.path for one in (*self.caches, *self.rows) if one.paid is not None),
+            f"it would {'; '.join(self.paid_said)}, which this code cannot read",
+            tuple(self.paid),
             "`land-data` drops them on your word, and each is bought again when next needed",
         )
 
@@ -356,7 +358,7 @@ class Landing(NamedTuple):
     def said(self) -> tuple[str, ...]:
         """What applying it writes, drops, moves and keeps, a line each, the paid answers first: the stamp keeps them."""
         return (
-            *(f"drop {one.answers:,} paid {name}: {one.said}" for name, one in sorted(self.paid.items())),
+            *self.paid_said,
             *(f"complete the definition swap {swap}" for swap in self.swaps),
             *(f"drop {one.said}" for one in self.caches),
             *(f"drop {one.said}" for one in self.rows),
@@ -661,12 +663,13 @@ def apply_landing(root: Root, landing: Landing) -> Landing:
     with registry.admission_gate() if landing.reset is None else resetting(landing.reset, registry):
         if (live := _landed_under_a_run(projects_root)) is not None:
             raise _refusal(data_root, live)
+        # First: the one write that may find no room.
+        if landing.aside is not None:
+            _move_aside(data_root, landing.moved, landing.aside)
         for swap in landing.swaps:
             complete_definition_swap(swap)
         for cache in landing.caches:
             unlink_robust(cache.path)
-        if landing.aside is not None:
-            _move_aside(data_root, landing.moved, landing.aside)
         rows = [
             RowDrops.of(one.path, one.found, dropped)
             for one in landing.rows
@@ -775,8 +778,9 @@ def land_at_entry(root: Root, *, every_treatment: bool) -> None:
     module imported; *every_treatment* reads each one, for a process serving any campaign): the
     root lands under this code's record schema, once per schema. What it wrote and dropped is
     said here as one tally to the operator, for every entry alike; the stamp keeps its lines. A landing that refuses, or
-    would drop an answer somebody paid for (`Landing.unasked`), raises, having written nothing. The box's own workspace is opened here, read and made in one hold of the accounts lock, so no
-    host's first claim falls between the two and leaves a second, empty one."""
+    would drop an answer somebody paid for (`Landing.unasked`), raises, having written nothing. The box's own workspace
+    is opened here, read and made in one hold of the accounts lock, so no host's first claim falls between the two and
+    leaves a second, empty one."""
     if every_treatment:
         check_every_treatment(root)
     if not _landed(root):
