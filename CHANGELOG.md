@@ -79,6 +79,7 @@ From v0.9.2, with `promptpotter land-data --reset` or `update.sh <tag> --reset`.
 - **Every built-in optimizer's behaviour key changes once with this release**; no stored self-optimization result is voided by that. From here, renaming a function, constant, table, local or module, or rewording a docstring, leaves the key as it was, and so does editing a method of an engine class that no unreached branch names; an edit to code an unreached branch reads now moves it.
 - **A candidate you write at a self-optimization run's arms gate stops the run if an inner optimizer later refuses it** (its settings changed since you wrote it), and says so, as any problem in your own settings does. It was recorded as a failed candidate before.
 - **`f(**x)` in a scoring formula is refused.**
+- **A `fitness` whose formula can leave 0 to 1 is refused**, such as a grader's 1 to 5 read as it stands: write `clamp(...)` around it, or rescale it.
 - **Comparing optimizers or origins is one start with several roots** (`new <dataset> --root a --root b:config_overrides.optimizer=capo --into NAME`), the same from the browser, the API, an MCP host and Python; the separate `head-to-head` and `price-head-to-head` commands are gone, and `new ... --preview` prices the roots.
 - **A page shows a change as it is written**, and an idle page asks for nothing.
 - **Leader says what a point changed from its origin under any metric**, one that cannot score a side included; the pair then reads "unscoreable". Before, the change itself read "not read".
