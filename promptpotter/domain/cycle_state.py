@@ -88,7 +88,7 @@ from promptpotter.domain.round import Election
 from promptpotter.domain.round_audit import NodeBlock, RoundAudit, build_node_block
 from promptpotter.domain.ruler import LevelSeries
 from promptpotter.domain.run_standing import LivesReading, RunStanding, stalls_left
-from promptpotter.domain.scoring import NO_CELLS, CellSheet, WalkedCell
+from promptpotter.domain.scoring import CellSheet, WalkedCell
 from promptpotter.domain.spend import spend_slot
 from promptpotter.domain.spend_rollup import SpendRollup
 from promptpotter.domain.treatment import Treatment
@@ -692,7 +692,11 @@ class CycleState:
                 elif _walked_cell(record) is not None:
                     pass_ = (rnd, record.individual_id, record.role)
                     line = row_basis(self.filed_basis, record).sheet([record.result])
-                    held.passes[pass_] = held.passes.get(pass_, NO_CELLS).filled_from(line)
+                    stood = held.passes.get(pass_)
+                    # A fork grades its parent's pass again under its own evaluator: its sheet starts anew.
+                    if stood is not None and stood.evaluator.id == line.evaluator.id:
+                        line = stood.filled_from(line)
+                    held.passes[pass_] = line
             case _:
                 assert_never(record)
 

@@ -67,7 +67,7 @@ from promptpotter.domain.said import Said
 from promptpotter.domain.spend import UserSpend
 from promptpotter.infrastructure.run_state import producer_stamps
 from promptpotter.infrastructure.store.account_spend import campaign_spend, spent_under
-from promptpotter.infrastructure.store.campaign_store import CampaignWalk
+from promptpotter.infrastructure.store.campaign_store import CampaignWalk, UnreadableCampaign
 from promptpotter.infrastructure.store.dataset_access import definition_names, definition_places, resolve_dataset
 from promptpotter.infrastructure.store.io import stamp_files, stamp_of
 from promptpotter.infrastructure.store.layout import (
@@ -77,7 +77,7 @@ from promptpotter.infrastructure.store.layout import (
 )
 from promptpotter.infrastructure.store.read_model import Moment, file_sig
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
-from promptpotter.shared.errors import BadRequestError, DatasetAccessError
+from promptpotter.shared.errors import BadRequestError, DatasetAccessError, FileUnreadableError
 
 _UNMINTED = "Its live cycle has no mint record, so its rounds and standing are unread."
 _UNSCORED = "Its config did not resolve, so its limits and bench are unread."
@@ -674,14 +674,16 @@ def list_hierarchy(
     # No manifest holds an open check-in, so the store is asked only after a stored lifecycle.
     stored: LifecycleFilter | None = None if lifecycle == "unstarted" else lifecycle
     walk = CampaignWalk([], []) if stored is None else leaf.campaigns.walk_campaigns(dataset, lifecycle=stored)
-    built = [
-        (
-            campaign.root_cycle_id,
-            campaign_entry(leaf, inside, campaign, campaign_cycle_reads(leaf, campaign, moment=None), depth=depth),
-        )
-        for campaign in walk.readable
-        if campaign_id in (None, campaign.campaign_id)
-    ]
+    built: list[tuple[str, HierarchyCampaign]] = []
+    for campaign in walk.readable:
+        if campaign_id not in (None, campaign.campaign_id):
+            continue
+        # One ledger that does not fold hides none of the account's others, as one unreadable manifest hides none.
+        try:
+            held = campaign_cycle_reads(leaf, campaign, moment=None)
+            built.append((campaign.root_cycle_id, campaign_entry(leaf, inside, campaign, held, depth=depth)))
+        except FileUnreadableError as exc:
+            walk.unreadable.append(UnreadableCampaign(campaign.campaign_id, exc))
     rooted: dict[str, list[HierarchyCampaign]] = {}
     for root, entry in sorted(built, key=lambda pair: pair[1].span.last_at, reverse=True):
         if attached_only:

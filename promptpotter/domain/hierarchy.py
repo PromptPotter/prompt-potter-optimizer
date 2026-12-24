@@ -278,15 +278,16 @@ class CycleDeep(FrozenModel):
         "root no candidate produced; null where its record names a producer this read does not hold: unknown."
     )
     unreadable_inner: list[UnreadableEntry] = Field(
-        description="Inner campaigns under it whose manifest is unreadable."
+        description="Inner campaigns under it whose manifest or ledger is unreadable."
     )
 
 
 class UnreadableEntry(FrozenModel):
-    """A campaign whose manifest this build cannot read, listed by its directory: nothing else of it is known."""
+    """A campaign whose manifest or ledger this build cannot read, listed by its directory: nothing else of it is
+    known."""
 
     campaign_id: str
-    fault: str = Field(description="Why its manifest is unreadable, and its remedy.")
+    fault: str = Field(description="Why its manifest or ledger is unreadable, and its remedy.")
 
 
 class LensFork(FrozenModel):
@@ -634,6 +635,6 @@ class HierarchyResponse(StrictModel):
 
     entries: list[ListedCampaign]
     unreadable: list[UnreadableEntry] = Field(
-        description="The campaigns no entry could be built for; under no filter, since theirs is unknown."
+        description="The campaigns no entry could be built for; an unread manifest's under no filter, as its is unknown."
     )
     docked: list[str] = Field(description="The attached cycles' addresses, in dock order.")

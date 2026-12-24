@@ -62,10 +62,11 @@ from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.round import Election
 from promptpotter.domain.said import Said
+from promptpotter.infrastructure.store.campaign_store import UnreadableCampaign
 from promptpotter.infrastructure.store.lineage_queries import MAX_CYCLE_DEPTH, CycleArm, CycleRoundsRead, read_cycle
 from promptpotter.infrastructure.store.read_model import LedgerSpan, Moment, derived, read_fold
 from promptpotter.infrastructure.store.stores import Stores, inner_tree, resolve_cycle_path
-from promptpotter.shared.errors import NotFoundError
+from promptpotter.shared.errors import FileUnreadableError, NotFoundError
 
 
 @dataclass(frozen=True)
@@ -329,7 +330,7 @@ class _ListedCycle:
     candidates: list[_Candidate] = field(default_factory=list)
     # Inner campaigns no arm of one of its rounds asked for.
     unplaced: list[InnerCampaignOutline] = field(default_factory=list)
-    # Inner campaigns of its tree whose manifest is unreadable: no outline is built for one.
+    # Inner campaigns of its tree whose manifest or ledger is unreadable: no outline is built for one.
     unreadable: list[UnreadableEntry] = field(default_factory=list)
     # The candidate it hangs from: a fork's from-candidate, an inner root cycle's host; `None` on a root no
     # candidate produced, `_UNKNOWN` where its record names a producer this read does not hold.
@@ -563,10 +564,13 @@ class _Build:
         for cycle in cycles if depth > 0 else ():
             tree = inner_tree(stores, (cycle.hop,))
             walk = tree.campaigns.walk_campaigns(None, lifecycle="all")
-            cycle.unreadable = [u.entry() for u in walk.unreadable]
             for listed in walk.readable:
-                if (hang := _Hang.of(tree, listed, cycle, self.moment)) is not None:
-                    hang.lists(self._outline(tree, (*inside, cycle.hop), listed, hang, depth=depth - 1))
+                try:
+                    if (hang := _Hang.of(tree, listed, cycle, self.moment)) is not None:
+                        hang.lists(self._outline(tree, (*inside, cycle.hop), listed, hang, depth=depth - 1))
+                except FileUnreadableError as exc:
+                    walk.unreadable.append(UnreadableCampaign(listed.campaign_id, exc))
+            cycle.unreadable = [u.entry() for u in walk.unreadable]
 
     def _outline(
         self, stores: Stores, inside: CyclePath, campaign: Campaign, hang: _Hang, *, depth: int
