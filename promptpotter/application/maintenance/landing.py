@@ -12,7 +12,7 @@ import shutil
 import sys
 from collections import Counter
 from collections.abc import Iterable, Iterator, Sequence
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import NamedTuple
 
 from pydantic import ValidationError
@@ -74,6 +74,7 @@ from promptpotter.infrastructure.data_root import (
     LOAD_ERRORS,
     OPTIMIZER_SHADOW,
     PAID_CACHES,
+    SET_ASIDE_DIR,
     DroppedRow,
     Found,
     archive_glob,
@@ -110,7 +111,7 @@ from promptpotter.infrastructure.store.io import (
     write_text,
 )
 from promptpotter.infrastructure.store.layout import CampaignLayout, in_inner_tree
-from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
+from promptpotter.infrastructure.store.measurement_archive import ArchiveFile, MeasurementArchive
 from promptpotter.infrastructure.store.private_root import hold_private
 from promptpotter.infrastructure.store.read_model import LedgerIndex, read_rows
 from promptpotter.infrastructure.store.root import Root
@@ -279,9 +280,9 @@ class Landing(NamedTuple):
     # What refuses the landing: a file no row names, and a survivor's or a run's file that does not load.
     unknown: tuple[Path, ...] = ()
     unloadable: tuple[Unloadable, ...] = ()
-    # Under a reset, each file no row names that may hold no account's own (`beside_survivors`), moved to *aside*.
-    moved: tuple[Path, ...] = ()
-    aside: Path | None = None
+    # Under a reset, each file no row names that may hold no account's own (`beside_survivors`), and the folder it moves
+    # into (`_aside`).
+    moved: tuple[tuple[Path, Path], ...] = ()
     # An account's dataset file that does not load, kept byte for byte: it blocks its own dataset, never the landing.
     blocked: tuple[Unloadable, ...] = ()
     # What the act found a run or a pass took since the plan, or a mint it planned torn that wrote its manifest since,
@@ -298,6 +299,14 @@ class Landing(NamedTuple):
     held_by: str | None = None
     # An account dataset's origin that loads, which no campaign resolved and no proof reads as Start does (`_start_why`).
     unproven: tuple[Unloadable, ...] = ()
+    # This code's key is the root's already (`_landed`).
+    landed: bool = False
+
+    @property
+    def changes(self) -> bool:
+        """Whether it moves the root's key or a file of it: a deploy copies and lands the root only where it does."""
+        wipes = self.reset is not None and bool(self.reset.drops)
+        return not self.landed or wipes or any((self.swaps, self.caches, self.rows, self.torn, self.moved))
 
     @property
     def refused(self) -> LandingRefusal | None:
@@ -307,7 +316,9 @@ class Landing(NamedTuple):
             return LandingRefusal(
                 "a survivor does not load",
                 unread,
-                "the hand edit CHANGELOG.md names under this release's `Upgrading`, the release that wrote it, or a backup",
+                "the hand edit named under `Upgrading` at https://github.com/PromptPotter/prompt-potter-optimizer/blob/"
+                f"v{APP_VERSION}/CHANGELOG.md (a build between releases: at its own commit), the release that wrote it, "
+                "or a backup",
             )
         if self.reset is not None and self.reset.refusal is not None:
             return LandingRefusal(self.reset.refusal, ())
@@ -315,7 +326,7 @@ class Landing(NamedTuple):
             return LandingRefusal(
                 "a file no row names is in the way",
                 self.unknown,
-                "`land-data --reset` moves it beside the data root, but one beside an account's own files or the box's "
+                "`land-data --reset` sets it aside, never deleted, but one beside an account's own files or the box's "
                 "grants, which may hold its money under an older release's name: land each release between in turn (one "
                 "this code writes owes a row in `data_root.py::KINDS`)",
             )
@@ -368,7 +379,7 @@ class Landing(NamedTuple):
             *(one.said for one in self.refunds),
             *(f"kept {one.said}" for one in self.kept),
             *(f"keep {one.said}: its dataset starts nothing until it is edited" for one in self.blocked),
-            *(f"move {path}, which no row names, into {self.aside}" for path in self.moved),
+            *(f"move {path}, which no row names, into {aside}" for path, aside in self.moved),
             *(f"reset {n:,} {name} file(s)" for name, n in sorted(_wiped(self.reset).items())),
         )
 
@@ -390,7 +401,7 @@ class Landing(NamedTuple):
                 ),
                 *((f"kept {len(self.kept)} taken or minted since the plan",) if self.kept else ()),
                 *(() if self.reset is None else (f"reset {len(self.reset.drops):,} run file(s)",)),
-                *((f"moved {len(self.moved)} unnamed file(s) into {self.aside}",) if self.moved else ()),
+                *((f"set aside {len(self.moved)} unnamed file(s)",) if self.moved else ()),
                 *((f"kept {len(self.blocked)} dataset file(s) that do not load",) if self.blocked else ()),
                 *((f"left {len(self.unproven)} dataset origin(s) unproven",) if self.unproven else ()),
             )
@@ -504,7 +515,7 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
     caches: list[Unloadable] = []
     blocked: list[Unloadable] = []
     unknown: list[Path] = []
-    moved: list[Path] = []
+    moved: list[tuple[Path, Path]] = []
     unread = {one.path for one in unproven}
     proven = 0
     # By ancestry, never by pairing each file with each deleted unit: over a real root that holds every other entry.
@@ -514,7 +525,11 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
         if path in gone or path in dropped or not dropped.isdisjoint(path.parents):
             continue
         if found is None:
-            (moved if reset and not beside_survivors(path.relative_to(data_root)) else unknown).append(path)
+            rel = path.relative_to(data_root)
+            if reset and not beside_survivors(rel):
+                moved.append((path, _aside(root, rel)))
+            else:
+                unknown.append(path)
         elif (fault := why_at[path]) is not None:
             if found.kind.fate is Fate.CACHE:
                 raw = path.read_bytes().decode("utf-8", "replace")
@@ -533,7 +548,6 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
         tuple(unknown),
         tuple(unloadable),
         moved=tuple(moved),
-        aside=data_root.with_name(f"{data_root.name}.unnamed") if moved else None,
         blocked=tuple(blocked),
         # Off books that load: one that does not refuses above, by name.
         refunds=()
@@ -541,6 +555,7 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
         else _refunds([p for p in books if p not in dropped and dropped.isdisjoint(p.parents)], [*dropped]),
         swaps=tuple(sorted({p.parent for p in found_at if p.parent.name == DEFINITION_SWAP_DIR})),
         unproven=tuple(unproven),
+        landed=_landed(root),
     )
 
 
@@ -666,8 +681,7 @@ def apply_landing(root: Root, landing: Landing) -> Landing:
         if (live := _landed_under_a_run(projects_root)) is not None:
             raise _refusal(data_root, live)
         # First: the one write that may find no room.
-        if landing.aside is not None:
-            _move_aside(data_root, landing.moved, landing.aside)
+        _move_aside(data_root, landing.moved)
         for swap in landing.swaps:
             complete_definition_swap(swap)
         for cache in landing.caches:
@@ -678,6 +692,10 @@ def apply_landing(root: Root, landing: Landing) -> Landing:
             if (dropped := drop_unloadable_rows(one.path, one.found.kind))
         ]
         jobs = live_jobs(registry)
+        # What a dropped answer alone stood behind goes with it; a run in flight may have a line it is yet to answer.
+        if not any(job.holds_spend for job in jobs):
+            for home in {Path(*path.parts[: len(data_root.parts) + 2]) for path in landing.paid}:
+                MeasurementArchive(home).drop_unanswered()
         for mint in landing.torn:
             # Every hold is admitted on its campaign read under the gate (a handoff re-claims under
             # its parent's live claim), so only a mint that wrote its manifest since the plan can be
@@ -702,13 +720,23 @@ def apply_landing(root: Root, landing: Landing) -> Landing:
     return applied
 
 
-def _move_aside(data_root: Path, moved: Sequence[Path], aside: Path) -> None:
+def _aside(root: Root, rel: PurePath) -> Path:
+    """Where a file no row names is set aside: inside the account whose folder or inner tree holds it, so a deletion of
+    the account takes it too, else beside the root."""
+    held = rel.parts[2:3] if in_inner_tree(rel) else rel.parts[1:2] if rel.parts[0] == root.projects_root.name else ()
+    account = root.projects_root.joinpath(*held)
+    if held and account.is_dir():
+        return account / SET_ASIDE_DIR
+    return root.home.with_name(f"{root.home.name}{SET_ASIDE_DIR}")
+
+
+def _move_aside(data_root: Path, moved: Sequence[tuple[Path, Path]]) -> None:
     """Each landing's into a folder of its own, so no move meets a file an earlier one laid. Copied, then unlinked: a
     box's unit writes the folder beside its root through another mount, which no rename crosses."""
-    hold_private(aside)
-    into = aside / utcnow_iso().replace(":", "")
-    for path in moved:
-        to = into / path.relative_to(data_root)
+    at = utcnow_iso().replace(":", "")
+    for path, aside in moved:
+        hold_private(aside)
+        to = aside / at / path.relative_to(data_root)
         Path(long_form(to.parent)).mkdir(parents=True, exist_ok=True)
         with open(long_form(path), "rb") as held, open(long_form(to), "xb") as copy:
             shutil.copyfileobj(held, copy)

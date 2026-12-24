@@ -190,7 +190,7 @@ moves under it; keeping daily deploys on the preview still limits live's restart
 
 It resolves origin's tip, or the tag, branch or commit you name, builds that commit's release tree
 (its venv from `uv.lock`'s pins, its webapp branded as this box, its wheel, by `scripts/build_release.py`),
-lands the data root with the services stopped, switches `current` in one rename and restarts the app,
+lands the data root with the services stopped where the landing changes it, switches `current` in one rename and restarts the app,
 plus the backend when `BACKEND_DIR` is set. Re-runnable. Worth knowing:
 
 - **The entry hands off.** It takes the target's own `deploy-linux/` out of the object store into the new
@@ -210,10 +210,7 @@ plus the backend when `BACKEND_DIR` is set. Re-runnable. Worth knowing:
   `flock -w 5`; another deploy holding it refuses with nothing changed), asks `deploy-wait` again under
   it, and holds it from the dry run to the start, never across the build: meanwhile every launch that starts its own process is refused (`landing`, "Deploying new
   code") and the queue waits; a live run's own asks are admitted. `lslocks | grep deploy.lock` names
-  the holder. Which question it asks is the running release's own verb table (`--help`): a running
-  0.9.1, which predates the deploy lock, is asked its `close-admission` on the target commit instead
-  (admission closed to all but the target until a server on it starts, no lock), and an exit that lands
-  nothing puts back the word its `jobs/.landing` held.
+  the holder.
 - **A killed deploy wedges nothing**: the kernel drops the lock with its last holder, the script or the
   `land-data` it runs. Before the stop the old API still stands on the old release, untouched; a deploy
   killed after the stop leaves the services stopped, and re-running `update.sh` lands and starts.
@@ -230,25 +227,34 @@ plus the backend when `BACKEND_DIR` is set. Re-runnable. Worth knowing:
     the script goes on: the copy below is what still holds them.
   - **`--reset` also drops** every account's campaigns, cycles, drafts and command log, and the box log
     (`jobs/box.jsonl`: every job, the queue and today's launch counts, so each account's daily quota starts
-    again), and **moves** each file no row names (`site_records/` among them: hand it to the website's own
-    service, `promptpotter-web`, `records/`) into `$DATA_DIR.unnamed/<time>/`, never deleting one.
+    again), and **moves** each file no row names, never deleting one: an account's into its own
+    `projects/<account>/.unnamed/<time>/`, any other (`site_records/` among them: hand it to the website's own
+    service, `promptpotter-web`, `records/`) into `$DATA_DIR.unnamed/<time>/`. One inside a campaign's folder
+    is that campaign's, and goes with its run.
   - **It keeps**, byte for byte, each account's user, terms, API keys, coupon, bills, uploads and own
     datasets, and the box's tokens, grants, blocklist and bulletins. A dataset the release cannot read is named,
     and starts nothing until it is edited; any other of these that does not load refuses, `--reset` or not. The
-    hand edits are in [`CHANGELOG.md`](../CHANGELOG.md), under the release's `Upgrading`.
+    hand edits are under `Upgrading` in the release's own changelog,
+    `https://github.com/PromptPotter/prompt-potter-optimizer/blob/<tag or commit>/CHANGELOG.md`: a box holds no
+    copy, and the refusal prints the address.
   - From v0.9.1, update to v0.9.2 first: its bills lie in a file only v0.9.2 carries over, so a later release
     refuses it, `--reset` or not. Never move `charges.jsonl` out to pass.
 
-  Last, with the API and the admin bot stopped, the script copies the data root to
-  `$DATA_DIR.before-update` (as large as the root, unless the filesystem shares the blocks; without room it
-  starts the old services again and exits 1), then `land-data` plans again and writes (exit 3: nothing
-  written, the old services start again, exit 1). Nothing rolls a landing back but that copy.
-- **The way back is that copy, then the release before, both or neither.** After a red health line, or a
-  `land-data` that crashed (services stopped, exit 3), the script prints the one command: it stops the services,
-  moves what landed aside and what the copy holds into the root (a mount point too), switches `current` back and starts. What was
-  written since the landing is lost to it, so no run may be in flight. The copy holds every account's data and stands until
-  the next update's replaces it: remove it by hand sooner once you will not go back. The venv a pre-release box ran
-  from is never deleted by a script: remove it by hand after a healthy deploy.
+  Last, with the API and the admin bot stopped, the script copies the data root aside where the landing changes
+  it, then `land-data` plans again and writes (exit 3: nothing written, the old services start again, exit 1).
+  Nothing rolls a landing back but that copy.
+- **A copy is taken when a landing changes the root, belongs to one release, and stands until the next healthy
+  one.** It is `$DATA_DIR.before-update.landing-<release>` until the release that landed is healthy, then
+  `$DATA_DIR.before-update-<release>`, and only then does the copy before it go; `<release>` is the one that
+  wrote it, kept under `releases/` beside it. It is as large as the root unless the filesystem shares the blocks:
+  without that room the deploy refuses before it stops anything, naming the older copy you may remove. Both hold
+  every account's data: remove one by hand sooner once you will not go back.
+- **The way back is that copy and its release, both or neither.** After a red health line, or a `land-data` that
+  crashed (services stopped, exit 3), and at every refusal while the services are stopped, the script prints the one
+  command: it stops the services, moves what landed aside and what the copy holds into the root (a mount point
+  too), switches `current` back and starts. What was written since the landing is lost to it, so no run may be in
+  flight. Where no landing changed the root it is the switch of `current` alone, and loses nothing. The venv a
+  pre-release box ran from is never deleted by a script: remove it by hand after a healthy deploy.
 - **It restarts the admin bot but never rewrites its unit.** A change to that unit — its data root,
   its env file — needs `./install-admin-bot.sh`.
 - **The closing health line polls for up to 30s** (`health.sh::wait_healthy`) rather than probing
@@ -486,8 +492,9 @@ keeps them in its own small service beside it (`promptpotter-web` repo, `records
 
 - `.env` is `chmod 600` and never committed.
 - The app holds the data root closed to group and others whoever launches it
-  (`store/private_root.py::hold_private`), and every verb `update.sh` runs, `offer-extras` included,
-  runs under the units' own environment and hardening block (`hardening.sh::unit_hardening`).
+  (`store/private_root.py::hold_private`), and every verb `update.sh` runs on it runs
+  under the units' own environment and hardening block (`hardening.sh::unit_hardening`); the build's `offer-extras`
+  reads `.env` alone, over an empty root.
 - A leaked `ADMIN_BOT_TELEGRAM_TOKEN`: re-issue via @BotFather, paste it into the app's `.env`,
   restart both units.
 
