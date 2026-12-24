@@ -111,6 +111,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A scoring lens names only a candidate that could have led its round.** A candidate its race had stopped early could be named the round's other winner on the few examples it ran, with a fork offered there and every later round dimmed.
 - **A task description given at launch (`--task-text`, `--task-file`) frames that campaign only.** It used to become the dataset's own, so every other campaign on the dataset refused its next resume with `config_drift`. A campaign keeps the framing it started with, and one started from another campaign starts on that one's.
 - **A task description whose framing runs too long is refused by name** (`framing_over_budget`), with each field's length and the limit, at launch and as the server starts. Before, it read as an internal error.
 - **A resume grades under the yes/no reading its campaign drew its rows with**, even where the connector declares another since.
