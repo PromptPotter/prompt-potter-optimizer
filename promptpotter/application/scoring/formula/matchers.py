@@ -375,8 +375,9 @@ def is_object_gold(text: str) -> bool:
     return _graded_fields(_json(text)) is not None
 
 
-# The share of an object gold's fields a JSON reply spells: what a draft grades such a bank by.
-FIELD_SHARE = "average(same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))"
+# Which of an object gold's fields a JSON reply spells, and their share: what a draft grades such a bank by.
+FIELD_GRADES = "(same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))"
+FIELD_SHARE = f"average{FIELD_GRADES}"
 
 
 def _same(said: object, accepted: object) -> float:
