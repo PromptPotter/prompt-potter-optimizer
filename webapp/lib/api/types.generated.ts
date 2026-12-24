@@ -3741,6 +3741,7 @@ export interface NodeConfigParam {
   maximum: number | null;
   /** A bound every legal value lies below */
   exclusive_maximum: number | null;
+  /** The declaration's menu; `permitted` is what is laid */
   options: string[];
   description: string;
   /** The description's first sentence, cut at a clause where long */
@@ -5788,7 +5789,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "0b9064b637e17f23";
+export const SERVED_CONTRACT = "daf7f1f3e23b7e3a";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

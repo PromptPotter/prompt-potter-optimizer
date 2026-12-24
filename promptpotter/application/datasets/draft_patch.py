@@ -85,10 +85,12 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
         config = _authored_contract(config, was.params, patch.node_output, declared)
     if patch.node_narrowing is not None:
         narrowed = _block(config.get("optimizer_narrowing"))
-        declared_rows = was.declared.node_config_schema(steer_bound=False, laid=Folded())
+        # Stated against what every other layer permits, so a list a layer below narrowed widens back.
+        unnarrowed = draft.patch(config={k: v for k, v in draft.config.items() if k != "optimizer_narrowing"})
+        below = draft_pipeline(stores, unnarrowed, held).schema.node_config_schema(steer_bound=False, laid=Folded())
         for node, intents in patch.node_narrowing.items():
             try:
-                narrowed[node] = narrowing_of(declared_rows.get(node, []), intents).model_dump()
+                narrowed[node] = narrowing_of(below.get(node, []), intents).model_dump()
             except ValueError as exc:
                 raise OperatorInputError(f"patch.node_narrowing.{node}: {exc}") from exc
         config["optimizer_narrowing"] = narrowed

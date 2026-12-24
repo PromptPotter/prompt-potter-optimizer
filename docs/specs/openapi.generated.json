@@ -12871,6 +12871,7 @@
             "type": "boolean"
           },
           "options": {
+            "description": "The declaration's menu; `permitted` is what is laid",
             "items": {
               "type": "string"
             },
