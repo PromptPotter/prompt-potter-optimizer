@@ -112,6 +112,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - **Stopping a start of several roots stops every one of them**, by Ctrl+C or by its `cancel`. Before, a root that had not opened its cycle yet was passed over and ran on; it now ends cancelled, having spent nothing.
+- **A pause pressed as a run forks its own line stops it on the fork**, and Max speed stays on there. Before, the pause was dropped and the run went on spending, and Max speed was lost at the fork.
 - **A task description given at launch (`--task-text`, `--task-file`) frames that campaign only.** It used to become the dataset's own, so every other campaign on the dataset refused its next resume with `config_drift`. A campaign keeps the framing it started with, and one started from another campaign starts on that one's.
 - **A task description whose framing runs too long is refused by name** (`framing_over_budget`), with each field's length and the limit, at launch and as the server starts. Before, it read as an internal error.
 - **A resume grades under the yes/no reading its campaign drew its rows with**, even where the connector declares another since.
