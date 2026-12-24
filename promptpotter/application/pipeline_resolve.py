@@ -538,7 +538,7 @@ class Resolution:
             if "initial" in compiled.aggregates and not selected.initial_sources:
                 raise OperatorInputError(
                     f"the {held.subject} reads `initial`, which no `initial_population` of optimizer "
-                    f"{selected.name!r} makes",
+                    f"{selected.name!r} makes under `arm_gate: {selected.plan.gate}`",
                     code="pipeline_config_invalid",
                 )
 
