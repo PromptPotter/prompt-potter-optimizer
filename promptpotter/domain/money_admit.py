@@ -628,7 +628,8 @@ def admit(
 ) -> tuple[list[Hold], HeldBudget]:
     """THE admission of every run and pass, as *money* stands: its hold on the account, its claim
     of *on*'s cycle (``None`` until its cut or mint names one) at its share of *campaign*'s ceiling
-    and the reshare that claim stands in, in one write. A launch draws on its wallet; a spawn is
+    and the reshare that claim stands in, in one write: with no cycle yet, the ceiling it names moves with its claim, at
+    its LAND (`admission.py::land_admitted`), so one division counts both. A launch draws on its wallet; a spawn is
     admitted at its declared budget, refused where its spawner's hold ended: each send asks every enclosing book."""
     declared, asked = declare_run_budget(ask.declared, armed=ask.armed, requested=ask.requested)
     if isinstance(drawn, Launching):
@@ -657,11 +658,9 @@ def admit(
         share = _share(share, money, campaign, job, on)
     # One write on the book: its hold, its claim, and the reshare its claim stands in.
     lines = [job_hold(job.job_id, reserve, spawned)]
-    pending = None
-    if on is not None:
-        pending = (money.refiling(Hold.claim(job.job_id, on.ledger, share)), on)
-    if campaign is not None:
-        lines += reshare(money, campaign, asked, asked=asked, pending=pending)
+    if campaign is not None and on is not None:
+        claim = money.refiling(Hold.claim(job.job_id, on.ledger, share))
+        lines += reshare(money, campaign, asked, asked=asked, pending=(claim, on))
     return lines, HeldBudget(
         admitted=admitted, standing=asked, job_id=job.job_id, share=share, step_rounds=ask.step_rounds
     )
