@@ -61,7 +61,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **A comparison that is not controlled says why and still gives its verdict**, without a corrected p-value, and names each root that was refused or waits, with its own button.
 - **A call reserves what its prompt can cost**, not the longest its backend takes, so a small cap runs more samples side by side.
 - **A run stopped by its cap names the cap that would measure one more sample**, and a dollar cap stops a run when something it counted has no known price.
-- **More is refused before anything is bought**: a prompt longer than its backend takes, a run with no task stated, a host or node nothing knows, a `dataset.yaml` with an unknown or empty section, an `origin.yaml` prompt that is not text.
+- **More is refused before anything is bought**: a prompt longer than its backend takes, a run with no task stated, a race's formula that names one sample's value outside its comparison, a host or node nothing knows, a `dataset.yaml` with an unknown or empty section, an `origin.yaml` prompt that is not text.
 - **A campaign keeps what it started with**: the defaults, the task description and the seed (`--set config.run_seed=N`) of its launch.
 - **A dataset with a demo pool draws other held-out and demo rows, once**, so a larger bench keeps its examples. The search rows stay the same.
 - **`update.sh`** copies the data root before an upgrade that changes it, and refuses with nothing stopped where there is no room. It installs what `.env` asks for, so run it once after setting `TRACE_VIEWERS`, checks that the backend admits the app, and exits 3 where it leaves the app stopped.
