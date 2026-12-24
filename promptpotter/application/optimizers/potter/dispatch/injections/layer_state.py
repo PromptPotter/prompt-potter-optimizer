@@ -162,15 +162,11 @@ def format_l1_critique_for_prompt(critique: CritiqueReadout | None, axes: Collec
     if not critique:
         return ""
     parts: list[str] = []
-    pf = critique.get("priority_fix") or ""
-    if pf:
-        parts.append(f"Fix: {pf}")
-    sa = list(critique.get("suggested_axes") or [])
+    lead = critique.get("fix_axis") or ""
+    if pf := critique.get("priority_fix"):
+        parts.append(f"Fix: {lead}: {pf}" if lead else f"Fix: {pf}")
     # The steer's own axis leads its menu, so `Fix:` and `Axes:` never name different things.
-    head, colon, _ = pf.partition(":")
-    lead = head.strip()
-    if colon and all(part.isidentifier() for part in lead.split(".")):
-        sa = [lead, *(a for a in sa if a != lead)]
+    sa = [a for a in dict.fromkeys([lead, *critique.get("suggested_axes", ())]) if a]
     if axes is not None:
         sa = [a for a in sa if a in axes]
     if sa:
