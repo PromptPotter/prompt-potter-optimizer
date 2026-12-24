@@ -1036,11 +1036,11 @@ def compile_evaluator(
         texts={name: part.text for name, part in parts.items()},
         contract_rows=tuple(sorted(frozenset().union(*(_target_rows(parts[p].tree) for p in graded)))),
         pending=pending,
-        reads_cell=lambda cell, failed: read_cell(cell, failed)[0],
+        reads_cell=lambda cell, failed: read_cell(cell, failed).grade,
         binds_rows=_row_binder(parts, pending, read_cell, closed_calls(labels)),
         sending=sending,
         reads_cold=any(row.cold for name in frozenset().union(*reads.values()) if (row := bindings.get(name))),
-        asks_cell=_asker({n: parts[n] for n in numbered if n not in folds}, read_cell),
+        asks_cell=lambda cell, failed: read_cell(cell, failed).asks,
     )
 
 
@@ -1266,24 +1266,16 @@ def _part_id(
     )
 
 
-class _AskingError(BindingAbsentError):
-    """A grader's request, built and never sent: what `Evaluator.asks` collects. Its reply is absent while asked, so
-    the part's evaluation lets it through."""
-
-    def __init__(self, ask: GraderAsk) -> None:
-        super().__init__(ask.key)
-        self.ask = ask
-
-
 def _grader_rows(
-    part: str, replies: ReplyRead | None, failed: Mapping[str, str], said: dict[str, object]
+    part: str, replies: ReplyRead | None, failed: Mapping[str, str], said: dict[str, object], asks: list[GraderAsk]
 ) -> dict[str, Callable[..., Any]]:
     """`model` and `score_of` as a grade calls them: `model` reads the reply its request is filed under, never sends
-    (J10), and each files its reading under *part* (J21)."""
+    (J10), and names the request in *asks* (J15); each files its reading under *part* (J21)."""
 
     def model(name: str, prompt: object, *, provider: str, temperature: float, max_tokens: int | None) -> str:
         request = request_of(name, _text_of(prompt), temperature=temperature, max_tokens=max_tokens)
         key = hash_call(request, provider=provider)
+        asks.append(GraderAsk(part, key, request, provider))
         if (words := failed.get(key)) is not None:
             raise BindingAbsentError(words)
         if replies is None or (reply := replies(key)) is None:
@@ -1333,6 +1325,12 @@ def _text_of(value: object) -> str:
     return value
 
 
+class _CellRead(NamedTuple):
+    grade: Grade
+    record: dict[str, Any]
+    asks: tuple[GraderAsk, ...]
+
+
 def _cell_reader(
     parts: Mapping[str, CompiledExpression],
     texts: Mapping[str, str],
@@ -1346,22 +1344,23 @@ def _cell_reader(
     knob: frozenset[str],
     nodes: tuple[PipelineNode, ...],
     labels: tuple[str, ...] | None,
-) -> Callable[[MeasuredCell, Mapping[str, str]], tuple[Grade, dict[str, Any]]]:
-    """Each cell-scope part on one cell, and the record its parts were read off. *awaited* are the parts over a
-    selection not yet closed, *filed* every part a role's part reads, every grader and every part reading one: a
-    binding a cell lacks leaves such a part unscored there, and any other part absent, a cell it does not read. A
-    grader reads its reply off *replies*, or the words its provider failed with (*failed*, by request)."""
+) -> Callable[[MeasuredCell, Mapping[str, str]], _CellRead]:
+    """Each cell-scope part on one cell, the record its parts were read off, and the calls its graders made. *awaited*
+    are the parts over a selection not yet closed, *filed* every part a role's part reads, every grader and every part
+    reading one: a binding a cell lacks leaves such a part unscored there, and any other part absent, a cell it does not
+    read. A grader reads its reply off *replies*, or the words its provider failed with (*failed*, by request)."""
     span_rows = {n: tuple(sorted(part.calls & _SPAN_ROWS)) for n, part in parts.items()}
     spans = {n: reply_reader(rows, labels) for n, rows in span_rows.items() if rows}
     closed = closed_calls(labels)
 
-    def read_cell(cell: MeasuredCell, failed: Mapping[str, str]) -> tuple[Grade, dict[str, Any]]:
+    def read_cell(cell: MeasuredCell, failed: Mapping[str, str]) -> _CellRead:
         rank = None if cell.errored or rank_of is None else rank_of(cell)
         record = {**cell_record(cell, rank, nodes), **texts}
         values: dict[str, PartValue] = {}
         unscored: dict[str, str] = {}
         readings: dict[str, dict[str, object]] = {}
         awaits: set[str] = set()
+        asks: list[GraderAsk] = []
         for name, part in parts.items():
             if name in awaited:
                 continue
@@ -1377,7 +1376,7 @@ def _cell_reader(
                 continue
             # A grader's part names its model, scored or absent: what a printer reads it as (J21).
             said: dict[str, object] = {} if (model := models.get(name)) is None else {"model": model}
-            bound = closed if model is None else closed | _grader_rows(name, replies, failed, said)
+            bound = closed if model is None else closed | _grader_rows(name, replies, failed, said, asks)
             try:
                 values[name] = part.evaluate({**record, **values}, _CELL, bound)
             except BindingAbsentError as exc:
@@ -1402,47 +1401,15 @@ def _cell_reader(
                 readings.setdefault(name, {}).update(span=reading.text, answer_form=carried_form(cell, reading))
             if name == rank_under and rank is not None:
                 readings.setdefault(name, {}).update(zip(_RANK_NAMES, rank, strict=True))
-        return Grade(values, unscored, readings, frozenset(awaits)), {**record, **values}
+        return _CellRead(Grade(values, unscored, readings, frozenset(awaits)), {**record, **values}, tuple(asks))
 
     return read_cell
-
-
-def _asker(
-    parts: Mapping[str, CompiledExpression],
-    read_cell: Callable[[MeasuredCell, Mapping[str, str]], tuple[Grade, dict[str, Any]]],
-) -> Callable[[MeasuredCell], tuple[GraderAsk, ...]]:
-    """What a cell's graders ask (J15): each sending part's request, built off the record its earlier parts read, in
-    the map's order. None for an errored cell, nor where a binding it reads is absent."""
-    sending = {name: part for name, part in parts.items() if part.sends}
-
-    def asks(cell: MeasuredCell) -> tuple[GraderAsk, ...]:
-        if cell.errored or not sending:
-            return ()
-        _, record = read_cell(cell, {})
-        out: list[GraderAsk] = []
-        for name, part in sending.items():
-
-            def model(
-                model: str, prompt: object, *, provider: str, temperature: float, max_tokens: int | None, _n: str = name
-            ) -> str:
-                request = request_of(model, _text_of(prompt), temperature=temperature, max_tokens=max_tokens)
-                raise _AskingError(GraderAsk(_n, hash_call(request, provider=provider), request, provider))
-
-            try:
-                part.evaluate(record, _CELL, {"model": model})
-            except _AskingError as asking:
-                out.append(asking.ask)
-            except BindingAbsentError:
-                continue
-        return tuple(out)
-
-    return asks
 
 
 def _row_binder(
     parts: Mapping[str, CompiledExpression],
     pending: Iterable[str],
-    read_cell: Callable[[MeasuredCell, Mapping[str, str]], tuple[Grade, dict[str, Any]]],
+    read_cell: Callable[[MeasuredCell, Mapping[str, str]], _CellRead],
     closed: Mapping[str, Callable[..., float]],
 ) -> Callable[[Sequence[MeasuredCell]], dict[str, tuple[float, int]]]:
     calls = {text: call for part in parts.values() for text, call in part.closed.items() if text in pending}
@@ -1450,7 +1417,7 @@ def _row_binder(
     def bind_rows(cells: Sequence[MeasuredCell]) -> dict[str, tuple[float, int]]:
         """Each pending aggregate over *cells*, the selection's rows: its row's fold of its argument on every unerrored
         cell that carries it. An aggregate no row carries stays pending."""
-        records = [read_cell(cell, {})[1] for cell in cells if not cell.errored]
+        records = [read_cell(cell, {}).record for cell in cells if not cell.errored]
         out: dict[str, tuple[float, int]] = {}
         for text, call in calls.items():
             folded = compile_expression(ast.unparse(call.args[0]), source=f"argument of {text!r}")
