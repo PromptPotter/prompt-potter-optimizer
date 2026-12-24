@@ -23,6 +23,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **An arm you submit that cannot run is refused on the spot**, at every door: the answer names the arm, what broke, what is allowed there and, where a setting sat one level too deep, how to write it. None of that submission is taken, the round keeps holding, and you correct the arm and send again, in a host's form too. Before, it was accepted and the arm was never measured.
 - **A candidate that cannot run is named as its round is proposed**, with what broke and what is allowed there, instead of when its turn comes; the round's MEASURE line counts only those it will run.
 - **Each draft a round holds for you shows its whole title and what it edits**, and whether it could run, in the readout, the chat and a host's form; `submit-arms` with no arm lists them. A candidate's own heading shows both too.
 - **A read asked again answers "unchanged" at every door's row**, so a page left open re-downloads only what moved.
