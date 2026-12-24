@@ -1,21 +1,6 @@
-import { InvalidInputError, door, failureKind, failurePasses } from "./client";
-import { operatorMessage } from "./errors";
-import { reportIncident } from "../diagnostics";
-import { namesCycle, sampleSet, type Pin } from "../address";
+import { InvalidInputError, door } from "./client";
+import type { ReadDescriptor } from "../read-cache";
 import {
-  answerThrough,
-  heldRead,
-  readThrough,
-  stoodOnAll,
-  type Answer,
-  type ReadDescriptor,
-  type ReadResult,
-} from "../read-cache";
-import {
-  type NestedPipelineRef,
-  type NodeConfigParam,
-  type NodeReach,
-  type PipelineView,
   type CellStatus,
   type ExportTier,
   type HardSampleOrder,
@@ -23,7 +8,6 @@ import {
   type DatasetPipelineResponse,
   type HardSamplesScope,
   type HierarchyCampaign,
-  type HierarchyCandidate,
   type HierarchyEntry,
   type ActivityWindow,
   type ActivityGroupBy,
@@ -174,99 +158,6 @@ export function campaignPipelineRead(
 
 export function datasetPipelineRead(name: string): ReadDescriptor<DatasetPipelineResponse> {
   return read("dataset-pipeline", readUrl("dataset-pipeline", { name }));
-}
-
-// One per dataset a level's cells measure, so a level holds several; `parent` is the enclosing layer's `key`.
-export interface NestedLayer {
-  key: string;
-  parent: string;
-  depth: number;
-  dataset: string;
-  connector: string | null;
-  view: PipelineView | null;
-  schema: Record<string, NodeConfigParam[]> | null;
-  // Null is UNKNOWN, never shut.
-  reach: Record<string, NodeReach> | null;
-  nestsNode: string | null;
-  read: ReadResult<unknown>;
-}
-
-export interface NestedPipelines {
-  // Every layer after the one it nests in.
-  layers: NestedLayer[];
-  // The served reasons a nest was not read, joined; null where every one was.
-  unread: string | null;
-}
-
-// The `parent` of every layer the campaign's own pipeline nests.
-export const CAMPAIGN_LAYER = "campaign";
-
-function collect(
-  dataset: string,
-  resp: DatasetPipelineResponse,
-  parent: string,
-  depth: number,
-  out: { layers: NestedLayer[]; unread: string[] },
-): void {
-  const key = `${parent}>${dataset}`;
-  out.layers.push({
-    key,
-    parent,
-    depth,
-    dataset,
-    connector: resp.connector,
-    view: resp.view,
-    schema: resp.node_config_schema,
-    reach: resp.reach,
-    nestsNode: resp.nests[0]?.node ?? null,
-    read: heldRead(resp),
-  });
-  for (const n of resp.nests) {
-    if (n.pipeline !== null) collect(n.dataset, n.pipeline, key, depth + 1, out);
-    else if (n.unread !== null) out.unread.push(n.unread);
-  }
-}
-
-export function unread(ref: NestedPipelineRef, read: ReadResult<unknown>): NestedLayer {
-  return {
-    key: `${CAMPAIGN_LAYER}>${ref.dataset}`,
-    parent: CAMPAIGN_LAYER,
-    depth: 0,
-    dataset: ref.dataset,
-    connector: null,
-    view: null,
-    schema: null,
-    reach: null,
-    nestsNode: null,
-    read,
-  };
-}
-
-export function nestedPipelinesRead(roots: NestedPipelineRef[]): ReadDescriptor<NestedPipelines> {
-  return {
-    kind: "nested-pipelines",
-    id: `nested-pipelines\x1f${roots.map((r) => `${r.node}>${r.dataset}`).join("\x1e")}`,
-    load: async (signal) => {
-      const out = { layers: [] as NestedLayer[], unread: [] as string[] };
-      for (const ref of roots) {
-        let resp: DatasetPipelineResponse;
-        try {
-          resp = await readThrough(datasetPipelineRead(ref.dataset), signal);
-        } catch (e) {
-          if (signal.aborted) throw e;
-          // The level stays in the stack, carrying its failure; what it nests is unknown.
-          const kind = failureKind(e);
-          reportIncident(e, { surface: "nested-pipelines", address: ref.dataset });
-          const failure = { kind, message: operatorMessage(e, kind) };
-          out.layers.push(unread(ref, { status: "failed", failure, kept: null }));
-          continue;
-        }
-        collect(ref.dataset, resp, CAMPAIGN_LAYER, 0, out);
-      }
-      const data = { layers: out.layers, unread: out.unread.length > 0 ? out.unread.join("; ") : null };
-      return { kind: "ok", data, validator: null, stood: {} };
-    },
-  };
 }
 
 export function backendsRead(): ReadDescriptor<ReadAnswers["backends"]> {
@@ -460,52 +351,6 @@ export function namedStartRead(ask: CommandPayloads["mint-campaign"]): ReadDescr
   return read("start-preview", readUrl("start-preview", {}), ask);
 }
 
-// The address an entry is read as evidence at, a line's its leader's (`facts.live_cycle`): a campaign's own
-// reads its origin. Null where it has none.
-export function servedSubject(entry: HierarchyEntry | undefined): string | null {
-  if (entry?.entry_kind === "campaign") return entry.facts.live_cycle;
-  return entry?.entry_kind === "cycle" || entry?.entry_kind === "candidate" ? entry.address : null;
-}
-
-// A pin's evidence subject, byte-exact with the served `SubjectReading.key`: its address, then its mask,
-// `;lens=` before `;samples=`.
-export function pinSubject(subject: string, { lens, samples }: Pin): string {
-  const mask = [lens ? `${LENS}=${lens}` : "", samples?.length ? `samples=${sampleSet(samples).join(",")}` : ""];
-  return [subject, ...mask.filter(Boolean)].join(";");
-}
-
-// What a pinned address serves as its subject, or the sentence its read refused it with.
-export type PinnedEntry = { subject: string | null; refused: string | null };
-
-// The pinned entries no tree on screen holds, by address: a line's follows its leader, any other never moves.
-export function pinnedRead(addresses: readonly string[]): ReadDescriptor<ReadonlyMap<string, PinnedEntry>> {
-  const sorted = [...addresses].sort();
-  const isPinned = (e: HierarchyEntry): e is RunEntry | HierarchyCandidate => isRun(e) || e.entry_kind === "candidate";
-  return {
-    kind: "pinned",
-    id: `pinned\x1f${sorted.join("\x1e")}`,
-    auth: true,
-    final: () => sorted.every(namesCycle),
-    keep: "pinned",
-    load: async (signal) => {
-      const load = async (address: string): Promise<Answer<[string, PinnedEntry]>> => {
-        try {
-          const { data, stood } = await answerThrough(entryAt(address, new URLSearchParams(), isPinned), signal);
-          return { data: [address, { subject: servedSubject(data), refused: null }], stood };
-        } catch (e) {
-          const kind = failureKind(e);
-          if (signal.aborted || failurePasses(kind)) throw e;
-          reportIncident(e, { surface: "pinned", address });
-          return { data: [address, { subject: null, refused: operatorMessage(e, kind) }], stood: null };
-        }
-      };
-      const parts = await Promise.all(sorted.map(load));
-      const stood = stoodOnAll(parts.map((part) => part.stood));
-      return { kind: "ok", data: new Map(parts.map((part) => part.data)), validator: null, ...(stood && { stood }) };
-    },
-  };
-}
-
 // The lens's one name on the wire: a subject's `;lens=` segment and a tree read's `?lens=`.
 const LENS = "lens";
 
@@ -605,37 +450,4 @@ export function stepsRead(address: string, limit: number, before: string | null)
   const params = new URLSearchParams({ limit: String(limit) });
   if (before) params.set("before", before);
   return { ...read("hierarchy-steps", readUrl("hierarchy-steps", { address }, params)), auth: true };
-}
-
-// The windows before `anchor` (a served `cursor_prev`), as one body oldest-first, each page its own
-// `stepsRead`: `pages` of them, or back to the step (`newerThan`, an address) a page already shows,
-// which it leaves out — so a moved head meets the pages without moving them.
-export function earlierStepsRead(
-  address: string,
-  limit: number,
-  anchor: string,
-  upTo: { pages: number } | { newerThan: string },
-): ReadDescriptor<HierarchySteps> {
-  const newerThan = "newerThan" in upTo ? upTo.newerThan : null;
-  const pages = "pages" in upTo ? upTo.pages : Infinity;
-  return {
-    kind: "earlier-steps",
-    id: `earlier-steps${SEP}${address}${SEP}${anchor}${SEP}${newerThan ?? pages}`,
-    auth: true,
-    // One more page asked keeps the pages shown; a moved head keeps the bridge to the same step.
-    keep: `earlier-steps${SEP}${address}${SEP}${newerThan === null ? anchor : `to${SEP}${newerThan}`}`,
-    load: async (signal) => {
-      let steps: HierarchySteps["steps"] = [];
-      let cursor: string | null = anchor;
-      let unreadable_inner: HierarchySteps["unreadable_inner"] = [];
-      for (let page = 0; page < pages && cursor !== null; page++) {
-        const window: HierarchySteps = await readThrough(stepsRead(address, limit, cursor), signal);
-        const met = window.steps.findIndex((s) => s.address === newerThan);
-        steps = [...window.steps.slice(met + 1), ...steps];
-        cursor = met >= 0 ? null : window.cursor_prev;
-        ({ unreadable_inner } = window);
-      }
-      return { kind: "ok", data: { steps, cursor_prev: cursor, unreadable_inner }, validator: null, stood: {} };
-    },
-  };
 }

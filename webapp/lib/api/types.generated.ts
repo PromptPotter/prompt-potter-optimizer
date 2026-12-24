@@ -5257,7 +5257,7 @@ export interface ShownRun {
   address: string | null;
   /** Why there is none, or whose a followed run is; null where the call named it. */
   said: Said | null;
-  views: ('leader' | 'candidates' | 'spend' | 'heatmap' | 'samples' | 'optimizer')[];
+  views: ('answer' | 'run' | 'money' | 'rows' | 'nodes')[];
 }
 
 /** Record the caller's acceptance of the Terms, server-stamped; a version other
@@ -5627,7 +5627,7 @@ export type Tone = (typeof TONES)[number];
 export const COMMAND_KINDS = ["pause", "submit-arms", "skip-searchpoint", "set-sample-lookahead", "start-run", "fork-cycle", "mint-campaign", "start-checkin", "verify-candidate", "held-out", "cancel", "set-limits", "cancel-queued", "delete-cycle", "cleanup-empty-cycles", "archive-campaign", "unarchive-campaign", "delete-campaign", "edit-campaign", "compact-archive", "edit-draft-campaign", "resolve-origin", "discard-draft", "ingest-upload", "open-dataset-draft", "open-origin-draft", "set-user-settings", "accept-terms", "post-bulletin", "withdraw-bulletin", "dismiss-bulletin", "block-email", "unblock-email", "grant-delegation", "revoke-delegation", "set-coupon", "delete-account", "set-api-key", "remove-api-key", "mint-api-token", "revoke-api-token"] as const;
 
 // The views a host's page may draw (application/host_surface.py::HostView).
-export const HOST_VIEWS = ["leader", "candidates", "spend", "heatmap", "samples", "optimizer"] as const;
+export const HOST_VIEWS = ["answer", "run", "money", "rows", "nodes"] as const;
 
 // How each kind whose `Press` claims the browser door (domain/command_kinds.py::CommandKind.browser) posts its body:
 // read off its mounted route, so the browser folds its senders from this and types no kind.
@@ -6260,6 +6260,7 @@ export interface PanelTriggerInfo {
 export interface LiftSideInfo {
   tone: Tone;
   verdict: string;
+  sentence: string;
 }
 
 export interface ReadingStateInfo {
@@ -6837,9 +6838,9 @@ export const CELL_SET_NAME_WORDS: Record<CellSetName, string> = {
 
 // Mirror of domain/paired_reading.py::LIFT_SIDE_INFO, in display order.
 export const LIFT_SIDE_INFO: Record<'above' | 'below' | 'spans', LiftSideInfo> = {
-  "above": { tone: "success", verdict: "clears 0" },
-  "below": { tone: "danger", verdict: "clears 0" },
-  "spans": { tone: "quiet", verdict: "could not separate from its reference" },
+  "above": { tone: "success", verdict: "clears 0", sentence: "Better, and by more than luck explains." },
+  "below": { tone: "danger", verdict: "clears 0", sentence: "Worse, and by more than luck explains." },
+  "spans": { tone: "quiet", verdict: "could not separate from its reference", sentence: "Not sure yet: a difference this size could be luck." },
 };
 
 // Mirror of domain/paired_reading.py::READING_STATE_INFO, in display order.
