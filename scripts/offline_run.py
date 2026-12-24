@@ -2456,7 +2456,7 @@ async def run_dropped_replayed(optimizer: str, workspace: Path, *, rows: int) ->
 
 async def run_arm_unanswered(optimizer: str, workspace: Path, *, rows: int) -> None:
     """`ARM_UNANSWERED`: from the `ARM_ANSWERED`-th cell round 1's first arm is answered, *optimizer*'s backend answers
-    that arm a 500 until the run ends. An end with an exit code is resumed once, the backend answering. Its `READ`
+    that arm a 500 until the run ends. An end in `ARM_HOLED` is resumed once, the backend answering. Its `READ`
     names the first end, the ledger's length there, and each row the backend failed."""
     config = campaign_config(optimizer, 2, bench_trigger="at_end")
     samples = synthetic_rows(rows)
@@ -2482,7 +2482,7 @@ async def run_arm_unanswered(optimizer: str, workspace: Path, *, rows: int) -> N
     harness.backend.fails, end = None, result.end
     lines = len(leg_ledger(workspace))
     file_read(workspace, end=end.reason, detail=end.detail, lines=lines, failed=asked[ARM_ANSWERED:])
-    if stop_reason_outcome(end.reason).exit_code:
+    if end.reason in ARM_HOLED:
         session, result = await run_campaign(
             session.hop, stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
         )
