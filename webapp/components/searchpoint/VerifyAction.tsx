@@ -55,7 +55,8 @@ export function VerifyAction({
   const { readings, passes, unit } = useVerify(address);
   // The served admission of the cycle it files on, the one the command is refused by, its reader
   // joined (`read_only`: it reads the passes and presses none); null under a moment.
-  const admission = useCycleAt(address)?.facts.verify ?? null;
+  const facts = useCycleAt(address)?.facts;
+  const admission = facts?.verify ?? null;
   const offered = admission !== null && admission.refusal !== "read_only";
 
   if (!address || !candidate.label) return null;
@@ -179,7 +180,7 @@ export function VerifyAction({
           The last verify failed: {READING_STATE_INFO[last.failed_as].sentence}
         </p>
       )}
-      {reading && unit && <VerifyReading reading={reading} unit={unit} />}
+      {reading && unit && <VerifyReading reading={reading} unit={unit} parts={facts?.graded_parts ?? null} />}
     </div>
   );
 }

@@ -63,7 +63,7 @@ export function LeaderRoster({ leader, onRead }: { leader: LeaderEvidence; onRea
       ),
     },
     // `?` under a changed setup: nothing ran at the steer draft's edit.
-    measured("fitness", (r) => ({ estimate: r.withdrawn ? null : (r.reading?.estimate ?? null) })),
+    measured("fitness", (r) => ({ estimate: r.withdrawn ? null : (r.reading?.estimate ?? null) }), evidence?.metric.spec.label ?? PLACEHOLDER),
     measured("lift", (r) => ({ reading: r.withdrawn || r.subject === originKey ? null : vsOrigin(r.subject), reference: null }), "Lift over origin"),
     measured("cells", (r) => (r.withdrawn ? null : (r.reading?.n_cells ?? null))),
     // Its own cycle's facts: what that branch billed up to the round it reads at, how many rounds

@@ -4,12 +4,15 @@ import { cx } from "@/lib/cx";
 import { PLACEHOLDER } from "@/lib/format";
 
 export function FitnessRankSummary({
+  part,
   views,
   shift,
   criterion,
 }: {
+  // The part each level here is read under, by its served name.
+  part: string | null;
   views: CandidateBar[];
-  // served: `CycleEntryFacts.lens_shift` — the top by composite, not the arm its round elected on θ.
+  // served: `CycleEntryFacts.lens_shift` — the top by that part, not the arm its round elected on θ.
   shift: LensShift | null;
   // The address carries a lens.
   criterion: boolean;
@@ -44,7 +47,7 @@ export function FitnessRankSummary({
         </>
       )}
       <div className="rank-candidates">
-        candidates: {views.map((b, i) => {
+        {part ?? PLACEHOLDER} by candidate: {views.map((b, i) => {
           const move = b.reading ? b.node.facts.lens_rank_move : null;
 
           return (
