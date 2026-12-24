@@ -133,8 +133,10 @@ async def ask(owed: Owed, entry: asyncio.Lock) -> Mapping[str, str]:
     asked: set[str] = set()
     asks = owed(None)
     while asks:
+        # Eager, so a row's first hold is taken as its phase enters the row, before a cell the phase sends after it.
+        sent = [asyncio.create_task(_asked(one, entry), eager_start=True) for one in asks]
         # Each paid reply is kept: one refused leaves the others to land, then raises.
-        said = await asyncio.gather(*(_asked(one, entry) for one in asks), return_exceptions=True)
+        said = await asyncio.gather(*sent, return_exceptions=True)
         if fault := next((s for s in said if isinstance(s, BaseException)), None):
             raise fault
         asked |= {one.key for one in asks}
