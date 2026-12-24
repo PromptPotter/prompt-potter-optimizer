@@ -1354,12 +1354,12 @@ async def _in_process_run(
     result, attempt_s, bill = await _run_episode(episode)
     reward = _reward(result, episode, bill)
     if (fault := _layout_fault(result, episode.agent_logs)) is not None:
-        raise cell_failure(
-            f"harbor task {episode.query!r} scored with {fault}: Harbor's trial layout moved "
-            f"under a connector written against series {EXPECTED_HARBOR_SERIES}, and the digest "
-            "and the skill arrival read it.",
-            ErrorCategory.PIPELINE,
-            spent=bill,
+        import harbor
+
+        # The install's fault, on every cell alike: it stops the run, charged to no arm.
+        raise BackendAnswerError(
+            f"harbor task {episode.query!r} scored with {fault}: Harbor {harbor.__version__} is installed, "
+            f"and this connector reads a trial as series {EXPECTED_HARBOR_SERIES} lays it out."
         )
     return {"data": _episode_data(result, episode, reward, attempt_s, bill)}
 
