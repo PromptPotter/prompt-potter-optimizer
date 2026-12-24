@@ -220,7 +220,7 @@ def campaigns_on_dataset(stores: Stores, dataset_name: str) -> list[str]:
         if dataset_name in stores.campaigns.list_campaign_ids():
             refusal = NotFoundError(
                 f"No dataset is named {dataset_name!r}; it names a campaign.",
-                next_acts=(NextAct(field="subject", value=f"campaign:{dataset_name}"),),
+                next_acts=(NextAct(field="subject", value=dataset_name),),
             )
         raise refusal
     measured = [

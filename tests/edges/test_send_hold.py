@@ -119,7 +119,7 @@ def test_a_duplicate_key_refuses_inside_the_write_under_two_writers(tmp_path: Pa
             idempotency_key="k1",
             act_digest="d1",
             issued_by=SYSTEM_PRINCIPAL,
-            subject="campaign:c1",
+            subject="c1",
             filer=filer,
         )
         for command_id in ("c1", "c2")

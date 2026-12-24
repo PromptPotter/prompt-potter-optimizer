@@ -540,8 +540,8 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
             Arg(
                 "subject",
                 help="The searchpoint, as `evidence` addresses one: "
-                "'candidate:<campaign>/<cycle>/r<round>/<candidate_id>', with ';in=<c::y~…>' for an L4 inner "
-                "cycle. The id is the key of its row in the round file's `arms`.",
+                "'<campaign>::<cycle>/r<round>/<candidate_id>', an L4 inner cycle's opening on its owner's "
+                "address and a '~'. The id is the key of its row in the round file's `arms`.",
             ),
             *_model_args(VerifyCandidatePayload, *CycleAddressed.model_fields, "candidate_id"),
         ),
