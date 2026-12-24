@@ -491,9 +491,6 @@ every option and end on the right one) and stands by design: a rule for either w
 - **A check-in offers `fitness` alone for a gold that is an object** (je1, 12-24): `datasets/draft_build.py::row_proposals`
   leaves out the `fields` part, so potter is not told which field a reply missed. Root: a gold's shape proposes every part
   it can grade. **Re-test:** a check-in over an object gold proposes `fields` beside `fitness`.
-- **A formula's proof on a reply is skipped in two cases** (jf1, 12-24): where no bank is held, and for a part that waits on a
-  `rows=origin` value, so either can first fail at a paid cell. Root: a text is proven on the shape its rows will have.
-  **Re-test:** such a part reading a field no reply holds is refused before a cell is bought.
 - **Potter's prompt names a role, not its part** (C1; the terminal's and the export's columns closed by ev3, the
   webapp's labels by ev4, 12-24): `panels.py` (`, composite {…} vs`) prints the role's word. Root: it prints the part
   `graded_parts` gives the role. It is text a model is sent, so it waits for a tested prompt. **Re-test:**
