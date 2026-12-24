@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple, NewType, Protocol, g
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
-from promptpotter.domain.pipeline_schema import NodeSpendBound
+from promptpotter.domain.pipeline_schema import NodeSpendBound, PipelineNode
 from promptpotter.domain.said import Tone
 from promptpotter.domain.scoring import PipelineData
 from promptpotter.shared.errors import ErrorCategory, UnavailableError
@@ -145,6 +145,8 @@ CellTranscript = Callable[[InProcessWorkload, CycleHop | None, PipelineData], st
 # `(node name, node config, its priced pair, the data root pricing it, the run's experiment) -> what one
 # run of that node can bill`; an LLM node's is `capabilities.py::sent_llm_bound`'s.
 SentSpendBound = Callable[[str, NodeCall, PricedPair, Path, Any], NodeSpendBound | None]
+# `(node, its call as sent, sample) -> the most UTF-8 bytes of text one send of it carries`.
+SentInputBytes = Callable[[PipelineNode, NodeCall, Sample], int | None]
 
 
 class CellConnector(Protocol):

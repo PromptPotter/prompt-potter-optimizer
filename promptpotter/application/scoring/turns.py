@@ -11,7 +11,7 @@ from typing import Any, NamedTuple, Protocol
 from promptpotter.application.run_phase_control import Flight, FlightGauge, run_control
 from promptpotter.application.run_stop import budget_cut, budget_stop, clock_stop
 from promptpotter.application.scoring.race_protocol import BATCH, Decider, Decision, RoundRace, View
-from promptpotter.application.scoring.sample_measurement import NodeFigures, node_figures
+from promptpotter.application.scoring.sample_measurement import NodeFigures, node_figures, sized
 from promptpotter.application.scoring.walk import (
     Acquired,
     Walk,
@@ -172,9 +172,14 @@ async def run_walks[K: Hashable](
     # Each point's figures read once: its walk's replays are metered at them, and the phase's unit is their dearest.
     turns = {i: walk.ctx.search_point for i, walk in enumerate(walks.values()) if walk is not None}
     priors = {} if catch_ups is None else {key: prior.point for key, prior in catch_ups.passes.items()}
+    rows = list({s.id: s for walk in walks.values() if walk is not None for s in walk.order}.values())
+
+    async def held_at(point: JobSearchPoint) -> NodeFigures | None:
+        return await node_figures(session, sized(session, point.pipeline_params, rows))
+
     figures = PhaseFigures(
-        turns={i: await node_figures(session, sp.pipeline_params) for i, sp in turns.items()},
-        priors={key: await node_figures(session, sp.pipeline_params) for key, sp in priors.items()},
+        turns={i: await held_at(sp) for i, sp in turns.items()},
+        priors={key: await held_at(sp) for key, sp in priors.items()},
     )
     phase = _ScoringPhase(list(walks), list(walks.values()), session, catch_ups, race, on_turn, on_decided, figures)
     if phase.trigger.reads == "arrival":
