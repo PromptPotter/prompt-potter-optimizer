@@ -711,6 +711,19 @@ class PipelineNode(FrozenModel):
         )
 
 
+def runs_at(node: PipelineNode, key: str, laid: Mapping[str, object]) -> object:
+    """The value *node* runs *key* at under *laid*: UNSET is a value too, since the fold writes nothing."""
+    current = node.current_config.laid_keys()
+    if key in laid or key in current:
+        return laid.get(key, current.get(key))
+    if key == SCHEMA_TOGGLE_PARAM:
+        return ANSWER_AS_JSON if node.output_schema else ANSWER_AS_TEXT
+    if (path := description_path(key)) is None:
+        return None
+    declared = node.output_schema.json_schema if node.output_schema else None
+    return str((described_field(laid.get(OUTPUT_SCHEMA_KEY) or declared, path) or {}).get("description") or "")
+
+
 class NodeParam(NamedTuple):
     """One key a node carries (`PipelineNode.param_row`): its facts from the node's one source."""
 
@@ -1274,16 +1287,8 @@ class PipelineSchema(FrozenModel):
             for key in ordered:
                 options: list[str] = []
                 permitted: list[str] = []
-                # UNSET is a value the node RUNS: the fold writes nothing, so serve what it resolves to.
-                unset = (ANSWER_AS_JSON if n.output_schema else ANSWER_AS_TEXT) if key == SCHEMA_TOGGLE_PARAM else None
                 row = n.param_row(key)
-                if row.kind == "description":
-                    field = described_field(
-                        resolved.get(OUTPUT_SCHEMA_KEY) or (n.output_schema.json_schema if n.output_schema else None),
-                        key.removeprefix(SCHEMA_DESCRIPTION_PREFIX),
-                    )
-                    unset = str((field or {}).get("description") or "")
-                elif row.kind == "model":
+                if row.kind == "model":
                     # The CATALOGUE, never the permitted set: narrowing must not shrink `options`.
                     options = list(self.available_models if model_menu is None else model_menu)
                     permitted = self.model_options(n)
@@ -1313,7 +1318,7 @@ class PipelineSchema(FrozenModel):
                             **row.knob,
                         },
                         key=key,
-                        value=resolved.get(key, current.get(key, unset)),
+                        value=runs_at(n, key, resolved),
                         never_axis=never,
                         movable_by=movable,
                         source=laid.stamps.get((n.name, key), "unset"),

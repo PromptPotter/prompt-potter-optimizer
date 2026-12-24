@@ -164,7 +164,9 @@ class L1Variant(OptimizerResponseModel):
             "Nested {node: {param: value}} — scalar backend tunables and "
             "`output_schema_descriptions.<path>` prose, each a param under ITS NODE, NEVER a "
             "top-level key beside the nodes. Scalar params (temperature, tokens, effort) are a "
-            "last resort: at most one, and only where a panel or a runtime failure points there."
+            "last resort: at most one, and only where a panel or a runtime failure points there. "
+            "Name each param you move in `mechanism`, as `node.param`; one set to the value it "
+            "already runs at is no change."
         ),
     )
     shots: Annotated[dict[str, list[int]], WithJsonSchema(_PER_PIPELINE)] = Field(
@@ -207,15 +209,40 @@ def rows_bound(marked: int) -> int:
     return max(marked, CLUSTER_ROWS_MIN)
 
 
+# An overlay's writes to those that move what the parent runs (`pipeline_overlay.py::moved_writes`).
+type Moved = Callable[[Mapping[str, Mapping[str, object]]], Mapping[str, Mapping[str, object]]]
+
+
+def _stated_moves(moved: Moved, stated_in: str) -> Callable[[list[L1Variant]], list[L1Variant]]:
+    """The reply refused where a variant's statement leaves a lever its overlay *moved* unnamed: a round's memory
+    and its reader know an arm by its statement alone."""
+
+    def unnamed(v: L1Variant) -> str:
+        levers = [f"{node}.{key}" for node, params in moved(v.pipeline_overlay).items() for key in params]
+        return ", ".join(at for at in levers if not re.search(rf"(?<![\w.]){re.escape(at)}(?!\.?\w)", v.mechanism))
+
+    def _v(variants: list[L1Variant]) -> list[L1Variant]:
+        if unsaid := [f"variant {i} moves {levers}" for i, v in enumerate(variants, 1) if (levers := unnamed(v))]:
+            raise ValueError(
+                f"{'; '.join(unsaid)}, unnamed in its `{stated_in}`: name each as written here within its "
+                f"{VARIANT_PROSE_MAX} characters, or leave it out of the overlay"
+            )
+        return variants
+
+    return _v
+
+
 def build_l1_response_model(
-    field_names: Mapping[str, str], *, marked: int, recombination: RecombinationOffer | None
+    field_names: Mapping[str, str], *, marked: int, recombination: RecombinationOffer | None, moved: Moved
 ) -> type[L1GenerateOutput]:
     """``populate_by_name`` stays OFF: the original key must fail, never half-apply a rename. A
     no-op variant is `validators.py::detect_invariants`' to read, on resolved node names. A
-    ``targets_rows`` past the *marked* rows is cut to them, as the wire's ``maxItems`` states."""
+    ``targets_rows`` past the *marked* rows is cut to them, as the wire's ``maxItems`` states; *moved*
+    reads an overlay's writes against the parent (`_stated_moves`)."""
     variant = _wire_variant(tuple(sorted(field_names.items())), rows_bound(marked))
     # `__class_getitem__` builds `list[variant]` as a VALUE; the subscript form is a type expression mypy rejects.
-    fields: dict[str, Any] = {"variants": (list.__class_getitem__(variant), ...)}
+    stated = AfterValidator(_stated_moves(moved, field_names.get("mechanism", "mechanism")))
+    fields: dict[str, Any] = {"variants": (Annotated[list.__class_getitem__(variant), stated], ...)}
     if recombination is not None:
         fields["recombinations"] = _recombinations_field(recombination)
     return create_model("L1GenerateOutput", __base__=L1GenerateOutput, **fields)

@@ -2,6 +2,7 @@ import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
+from functools import partial
 from typing import Any, Literal, cast
 
 from promptpotter.application.optimizer_contract import (
@@ -67,7 +68,7 @@ from promptpotter.domain.optimizer_state import (
     CritiqueReadout,
 )
 from promptpotter.domain.paired_reading import ReadingState
-from promptpotter.domain.pipeline_overlay import overlaid
+from promptpotter.domain.pipeline_overlay import moved_writes, overlaid
 from promptpotter.domain.pipeline_schema import PipelineSchema, never_axis
 from promptpotter.domain.pool import BlockPool, DemoPool
 from promptpotter.domain.round import OptimizerFact, Round
@@ -119,11 +120,12 @@ async def l1_generate(view: PotterView) -> L1Generation:
     )
     # The wire speaks the DEMO POOL panel's ids; an individual holds sample keys.
     key_of = {s.id: s.key for s in view.ctx.drawn(DemoPool)}
+    moved = partial(moved_writes, opt_sp.pipeline_params, schema=pipeline_schema)
     l2 = ctx.slice(L2Memory)
     hosted = l2.recombinations if l2.for_round == view.round_num else []
     try:
         generated = await calls.answer(
-            build_l1_response_model(field_names, marked=marked, recombination=recombination),
+            build_l1_response_model(field_names, marked=marked, recombination=recombination, moved=moved),
             replace(filled, prompt_vars={"n_variants": str(n_variants), **filled.prompt_vars}),
             response_schema=output_schema,
         )
@@ -139,7 +141,7 @@ async def l1_generate(view: PotterView) -> L1Generation:
     for i, v in enumerate(generated.said.variants[:n_variants]):
         # `bench/children.py::carried_writes` fails the child on an undeclared node, field or key.
         texts, failures = applied_edits(v.edits, opt_sp, pooled=pooled)
-        written, withheld = offered_writes(v.pipeline_overlay, offers, pipeline_schema)
+        written, withheld = offered_writes(moved(v.pipeline_overlay), offers, pipeline_schema)
         failures += withheld
         prompt_loci: dict[Locus, Any] = dict(texts)
         prompt_loci.update(

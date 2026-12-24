@@ -2251,7 +2251,8 @@ export interface L1Variant {
    * `output_schema_descriptions.<path>` prose, each a param under ITS NODE,
    * NEVER a top-level key beside the nodes. Scalar params (temperature,
    * tokens, effort) are a last resort: at most one, and only where a panel or
-   * a runtime failure points there. */
+   * a runtime failure points there. Name each param you move in `mechanism`,
+   * as `node.param`; one set to the value it already runs at is no change. */
   pipeline_overlay: Record<string, Record<string, unknown>>;
   /** Per prompt node, the shots it runs with: demo-pool ids from the DEMO POOL
    * panel, in order. Replaces that node's list; null keeps it. */
@@ -5792,7 +5793,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "e14c66b247cb4abb";
+export const SERVED_CONTRACT = "feae3a9110239b6f";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

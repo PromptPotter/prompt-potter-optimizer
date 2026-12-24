@@ -10003,7 +10003,7 @@
           },
           "pipeline_overlay": {
             "additionalProperties": false,
-            "description": "Nested {node: {param: value}} — scalar backend tunables and `output_schema_descriptions.<path>` prose, each a param under ITS NODE, NEVER a top-level key beside the nodes. Scalar params (temperature, tokens, effort) are a last resort: at most one, and only where a panel or a runtime failure points there.",
+            "description": "Nested {node: {param: value}} — scalar backend tunables and `output_schema_descriptions.<path>` prose, each a param under ITS NODE, NEVER a top-level key beside the nodes. Scalar params (temperature, tokens, effort) are a last resort: at most one, and only where a panel or a runtime failure points there. Name each param you move in `mechanism`, as `node.param`; one set to the value it already runs at is no change.",
             "properties": {},
             "title": "Pipeline Overlay",
             "type": "object"

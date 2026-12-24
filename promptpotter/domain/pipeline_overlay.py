@@ -2,7 +2,7 @@ import copy
 from collections.abc import Mapping
 from typing import Any, Literal
 
-from promptpotter.domain.layer_fold import Laid, Lay, Layer, Rule, fold_layers
+from promptpotter.domain.layer_fold import Laid, Lay, Layer, Rule, fold_layers, patch_between
 from promptpotter.domain.pipeline_params import WHO_ANSWERS_KEYS, NodeCall, PipelineParams, call_rule
 from promptpotter.domain.pipeline_schema import (
     ANSWER_AS_TEXT,
@@ -13,6 +13,7 @@ from promptpotter.domain.pipeline_schema import (
     described_field,
     description_path,
     pickable,
+    runs_at,
 )
 
 # What a steer outside its permitted set meets (decisions.md § 0005): `campaign.babysit` caps its cells at B.
@@ -39,6 +40,28 @@ def overlaid(
         raise ValueError(f"an overlay names undeclared nodes {undeclared}")
     layers = [Layer("node", params.laid_nodes), Layer("node", overlay)]
     return params.with_nodes(fold_layers(node_rule(schema), layers).document) if overlay else params
+
+
+def moved_writes(
+    params: PipelineParams, overlay: Mapping[str, Mapping[str, object]], schema: PipelineSchema
+) -> dict[str, dict[str, object]]:
+    """*overlay* less each value its node runs already under *params*, an ``object`` param's key by key; every node
+    stays, emptied or not, and what *schema* does not declare passes as written."""
+    rule = node_rule(schema)
+    out: dict[str, dict[str, object]] = {}
+    for name, written in overlay.items():
+        held: dict[str, object] = params.node(name).laid_keys()
+        if (node := schema.get_node(name)) is not None:
+            for key in written.keys() - held.keys():
+                if (runs := runs_at(node, key, held)) is None:
+                    runs = (node.param_row(key).value_schema or {}).get("default")
+                if runs is not None:
+                    held[key] = runs
+        laid = fold_layers(rule, [Layer("node", {name: held}), Layer("node", {name: written})]).document
+        moved = patch_between(rule, held, laid[name], name)
+        # The lay clears a route its new model did not name: the overlay's own keys alone are its writes.
+        out[name] = {key: moved[key] for key in written if key in moved}
+    return out
 
 
 def overlay_is_locked_axis_only(overlay: Mapping[str, NodeCall]) -> bool:
