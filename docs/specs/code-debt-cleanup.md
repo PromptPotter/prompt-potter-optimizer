@@ -55,7 +55,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 7 | R38 | a cut compares arms on the same rows, and the prompt they must beat is one of them | DONE (rc1, 12-23) | `PhaseEnd` 0 · 0 rows | P, T (moved) | `rolling` as the default waits on the ablation (`roadmap.md`) |
 | B 5 | R39 | what leaves the machine is switched on by name | PARTLY (tv1, 12-24) | `def configured` 0 · 1 row | none | which datasets' rows may be passed on |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 3 rows | B | first: every chain pays it; next r29c |
-| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18) | `test_lines` 16,818 · `test_facts` 229 · 3 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
+| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18; gt1, 12-24) | `test_lines` 16,948 · `test_facts` 230 · 2 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, r24k, r24i, r24l, ln10, h1d-2, 12-23) | `p_served` 3 · `p_unread_fields` 0 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24m |
@@ -629,19 +629,12 @@ pauses on an inner cell's first send, equals-main prints the span that differs, 
 captured `ByCallIdentity` row, each `run_one` knob lays itself, by r30j links 1-10,
 12-17; equals-main reads every campaign a root holds, a derived hash is named by its record, a replay's verdicts, a
 manual launch's bench and a live set-aside are rules, by r30k, 12-17; a served stamp ranks by its root, by r29c2,
-12-18) · next: r29c carries its clamped-cap row ·
-probe: `complexity_ledger.py` rows `test_lines` and `test_facts`; 3 rows stand · keys: none ·
+12-18; a check says what it left, a leg's logs are parsed once and a clamped cap is a leg's, by gt1, 12-24) ·
+probe: `complexity_ledger.py` rows `test_lines` and `test_facts`; 2 rows stand · keys: none ·
 files: `tests/`,
 `webapp/**/__tests__/`, `scripts/gatehouse/`, `complexity_ledger.py`. Its readings (pytest's wall, the children's
 cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operations/gate-readings.md).
 
-- **The judge holds no clamped cap** (r30k, 12-17): `tests/edges/test_admission_holds.py::test_a_clamped_cap_reads_the_campaigns_spend_never_one_cycles`
-  holds that a cap raised past an account's coupon is clamped to it and read against the campaign's spend, never one
-  cycle's. No leg feeds it: every stored leg's account is unbounded and grants no coupon, only `capping` sends
-  set-limits, and it lowers; `served_cap_is_its_books_count` judges one-cycle campaigns only. Root: a leg on a granted
-  coupon (`wallet_store.py::grant`) whose set-limits raise past it is clamped (`admission.py::change_budget` →
-  `clamped`), on a line of two cycles. **Rides with:** R29's next chain. **Re-test:** the fact deleted; a clause red on
-  a falsifying edit of the clamp.
 - **A leg's kill at its bound is unread on Windows** (p1 landing, 12-23; every wait bounded by p2, 12-23): whether a
   terminal leg's kill takes the detached job worker (`jobs/spawning.py`), and a pool leg's its worker, was read on
   Linux alone. Root: a leg's state dies with its leg. **Re-test:** on Windows, a leg hung past its bound fails by
