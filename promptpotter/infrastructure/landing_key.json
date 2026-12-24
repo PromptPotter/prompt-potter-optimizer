@@ -43,7 +43,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.",
-  "key": "ccd586e8d4037d13",
+  "key": "152992d2b8859bcf",
   "kinds": {
     "account block pack": "ab5f7020d670562a",
     "account opening lock": "7389225e5e11d2f3",
@@ -165,7 +165,7 @@
     "promptpotter": "841e5bd06ed289c8"
   },
   "reports": {
-    "promptpotter": "f63cd2d6f3005c1e"
+    "promptpotter": "03dc7632614ae766"
   },
   "tables": {
     "record": "7843ce8258b6f240",

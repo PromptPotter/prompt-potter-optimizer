@@ -83,9 +83,11 @@ class SpendBucket(StrictModel):
     # cheapness that never happened.
     incurred_unpriced_parts: int = 0
 
-    # No filed document keeps either: each USD figure's exact sum, whose rounding the field is; the replays' tokens.
+    # No filed document keeps these: each USD figure's exact sum, whose rounding the field is; the replays' tokens;
+    # the calls banked, a replay's included.
     _exact: dict[UsdFigure, UsdTally] = PrivateAttr(default={})
     _replayed: TokenAccount = PrivateAttr(default=TokenAccount())
+    _calls: int = PrivateAttr(default=0)
 
     def tally(self, figure: UsdFigure) -> UsdTally:
         return self._exact.get(figure) or UsdTally().plus(getattr(self, figure))
@@ -113,6 +115,10 @@ class SpendBucket(StrictModel):
             cache_write=self.cache_write_tokens,
         )
         return billed + self._replayed
+
+    @property
+    def calls(self) -> int:
+        return self._calls
 
     @property
     def cache_share(self) -> float | None:
@@ -152,6 +158,7 @@ class SpendBucket(StrictModel):
 
     def bank(self, part: TokenUsageRecord, price: CallPrice, *, billed: bool) -> None:
         usd, in_tok, out_tok = price.usd, part.input_tokens, part.output_tokens
+        self._calls += 1
         if usd is not None:
             self._tallied("incurred_usd", self.tally("incurred_usd").plus(usd))
         else:
@@ -180,6 +187,7 @@ class SpendBucket(StrictModel):
             total = reported_sum if name in _REPORTED else add
             setattr(self, name, total(getattr(self, name), getattr(other, name)))
         self._replayed += other._replayed
+        self._calls += other._calls
 
 
 def _usd_over(buckets: Iterable[SpendBucket], figures: Iterable[UsdFigure]) -> float:

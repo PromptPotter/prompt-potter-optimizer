@@ -69,6 +69,7 @@ INNER_CELL_BINDINGS: tuple[CellBinding, ...] = (
     _term("peak_lift", "The best paired fitness lift over its origin the inner campaign reached."),
     _term("rounds", "Rounds the inner campaign ran."),
     _term("round_budget", "Rounds the inner campaign was allowed."),
+    _term("model_calls", "Model calls the inner campaign made, replays included; their dollars are `cost`."),
     _term(INNER_FACTS_KEY, "The inner campaign's facts no ranked term names: its θ series and its reason.", "many"),
     _term(BENCH_ROWS_KEY, "The per-row matrix the held-out area reads, banked whole.", "many"),
     _term(INNER_CAMPAIGN_KEY, "The content id of the campaign the cell ran.", "text"),
@@ -83,6 +84,7 @@ _FACT_OF_KEY: dict[str, str] = {
     "peak_lift": "peak_lift",
     "rounds": "rounds_ran",
     "round_budget": "round_budget",
+    "model_calls": "model_calls",
 }
 
 
@@ -212,6 +214,7 @@ def inner_cell_facts(result: CycleResult) -> InnerCellFacts:
         series_reason=series_reason(result),
         rounds_ran=result.n_rounds_after_origin,
         round_budget=result.final.round_budget,
+        model_calls=sum(bucket.calls for bucket in result.spend.by_node.values()),
         bench_origin_level=bench_origin,
         bench_final_lift=(None if bench_origin is None or bench_last is None else bench_last - bench_origin),
         # One scale for every level (`LevelSeries.stamp`): its first fitted reading names it.
