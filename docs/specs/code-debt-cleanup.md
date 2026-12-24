@@ -35,7 +35,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A 5 | R07 | who an account is, is a log | PARTLY (ac1, 12-24) | `_append_audit` 5/1 · 1 row | L | — |
 | B 1 | R13 | a fact is filed once; state is its fold | DONE (b2 link 1, 12-23; mc1, 12-24) | `not phase.cancels` 0 · 0 rows | L (moved) | - |
 | B | R14 | a fault is a filed fact | PARTLY (r14b, r14c, 12-17; hz2, jk1, 12-24) | 4 rows | L (moved) | — |
-| B 2 | R15 | a stop is declared at one door | PARTLY (bn1, lg1, 12-24) | none yet · 1 row | L, B unv. | decided 12-11: a budget raise binds at once |
+| B 2 | R15 | a stop is declared at one door | DONE (bn1, lg1, pe1, 12-24) | none yet · 0 rows | L, B unv. | decided 12-11: a budget raise binds at once |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, sr1, 12-23; mc1, hb1, gt1, ln19, mo1, rm1, pa1, hp1, cl1, jm1, lc1, fx5, 12-24) | none yet · 11 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; no data is migrated | PARTLY (nm1, ln10, ln11, 12-23; bl1, rl1, ld1, jl1, 12-24) | fates decided 5 · 1 row | L (moved) | — |
@@ -158,14 +158,9 @@ nothing; 4 rows stand (hz2, 12-24: only an error its arm answers for breaks an a
 
 ## R15 · A stop is declared at one door and owns its cut
 
-Lane B, after R13 · **PARTLY** (r15a; bn1, lg1, 12-24) · probe: none yet; 1 row stands · keys: L; B unv. (a stop is a traced decision) ·
+Lane B, after R13 · **DONE** (r15a; bn1, lg1, pe1, 12-24) · probe: none yet; no row stands · keys: L; B unv. (a stop is a traced decision) ·
 files: `scoring/turns.py`, `run_stop.py`, `bench/held_out.py`, `phases.py` · decided 12-11: a budget raised
 mid-round binds at once, read live ([`roadmap.md`](roadmap.md) § Forks left to the operator).
-
-- **A Ctrl+C can be lost** (jd1, 12-24): `infrastructure/heartbeat.py::_ended` swallows a cancel aimed at its caller
-  beside the awaited task's own, so a stop landing in that instant is dropped. The same shape by reading, not reproduced:
-  `jobs/reaper.py`, `commands/dispatcher.py` (`filer_outlived`), `jobs/launcher/admission.py`. Root: one def ends an awaited
-  task and tells its cancel from the caller's. **Re-test:** a cancel sent as the beat ends is raised.
 
 ## R16 · One book; a hold is what the node's declared caps can spend; a door reads money once
 
