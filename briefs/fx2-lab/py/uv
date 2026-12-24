@@ -1,0 +1,8 @@
+#!/bin/bash
+# stand-in: `venv` lays the fake python, `export` an empty file
+case "$1" in
+  --version) echo "uv $(sed -n 's/^required-version = "==\(.*\)"$/\1/p' "$LAB/src-pyproject.toml")";;
+  venv) d="${*: -1}"; mkdir -p "$d/bin" && cp "$LAB/py/python" "$d/bin/python" && chmod +x "$d/bin/python";;
+  export) while (( $# )); do [[ "$1" == -o ]] && : > "$2"; shift; done;;
+  pip) [[ ! -f "$BOX_STATE/build-fails" ]];;
+esac

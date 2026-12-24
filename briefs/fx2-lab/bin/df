@@ -1,0 +1,3 @@
+#!/bin/bash
+# stand-in only where the test asks for a full volume
+if [[ -f "${BOX_STATE:-/nonexistent}/full" ]]; then printf 'Avail\n1\n'; else exec /usr/bin/df "$@"; fi

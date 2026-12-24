@@ -1,0 +1,3 @@
+#!/bin/bash
+# stand-in: held where the test says another deploy holds it
+[[ ! -f "$BOX_STATE/lock-held" ]]

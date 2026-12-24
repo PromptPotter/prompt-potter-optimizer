@@ -1,0 +1,11 @@
+#!/bin/bash
+# stand-in: the environment `-E` hands, the credential as a file, then the command
+e=(); cred=""
+while (( $# )); do case "$1" in
+  -E) e+=("$2"); shift 2;;
+  -p) [[ "$2" == LoadCredential=box.key:* ]] && cred="${2#LoadCredential=box.key:}"; shift 2;;
+  --*) shift;;
+  *) break;; esac; done
+d="$(mktemp -d)"; [[ -z "$cred" ]] || cp "$cred" "$d/box.key"
+env "${e[@]}" CREDENTIALS_DIRECTORY="$d" "$@"; rc=$?
+rm -rf "$d"; exit $rc

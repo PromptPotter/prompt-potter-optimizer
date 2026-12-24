@@ -1,0 +1,3 @@
+#!/bin/bash
+[[ -z "${NPM_HOOK:-}" || "$1" != run ]] || { hook="$NPM_HOOK"; unset NPM_HOOK; bash "$hook"; }
+exit 0

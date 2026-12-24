@@ -1,0 +1,6 @@
+#!/bin/bash
+# stand-in: runs the command as is. `install -d` and `mkdir -m` lose owner and mode, which this folder cannot carry.
+[[ -z "${SUDO_LOG:-}" ]] || printf '%s\n' "$*" >> "$SUDO_LOG"
+if [[ "$1" == install ]]; then exec mkdir -p "${*: -1}"; fi
+if [[ "$1" == mkdir && "$2" == -m ]]; then shift 3; exec mkdir "$@"; fi
+exec "$@"

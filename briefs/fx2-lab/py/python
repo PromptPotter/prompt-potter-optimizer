@@ -1,0 +1,27 @@
+#!/bin/bash
+# a release's python: the wheel build takes the commit's stub.env, `-m promptpotter <verb>` plays the deploy's verbs
+here="$(cd "$(dirname "$0")/.." && pwd)"
+if [[ "$1" == scripts/build_release.py ]]; then mkdir -p dist && : > dist/x.whl && cp stub.env "$here/stub.env"; exit; fi
+if [[ "$3" == --help ]]; then echo "usage: promptpotter {new,deploy-wait,land-data,health}"; exit; fi
+[[ "$1 $2" == "-m promptpotter" ]] || exit 0
+source "$here/stub.env"; shift 2; verb="$1"; shift; R="$PROMPTPOTTER_HOME"; S="$BOX_STATE"
+landed="$(cat "$R/jobs/.landed-schema" 2>/dev/null)"
+case "$verb" in
+  offer-extras) ;;
+  deploy-wait) t="$(sed -n 's/.*"key": "\([^"]*\)".*/\1/p')"
+    if [[ -f "$S/live-run" && "$t" != "$KEY" ]]; then echo "held campaign x (acct)"; else echo "clear $R/jobs/.deploy.lock"; fi ;;
+  health) if [[ -f "$S/red" ]]; then echo "broken channel:telegram refused"; exit 1; else echo "held all"; fi ;;
+  land-data)
+    dry=""; reset=""; for a in "$@"; do [[ "$a" == --dry-run ]] && dry=1; [[ "$a" == --reset ]] && reset=1; done
+    if [[ -f "$S/dry-refuses" && -n "$dry" ]] || [[ -f "$S/land-refuses" && -z "$dry" ]]; then echo "refused, nothing written: a survivor does not load"; exit 3; fi
+    if [[ "$landed" == "$KEY" && -z "$reset" && ! -f "$R/HALF" ]]; then
+      [[ -n "$dry" ]] && { [[ "$SAYS_NOTHING" == 1 ]] && echo "nothing to land: proven 3 file(s)" || echo "would land: proven 3 file(s)"; exit 0; }
+    fi
+    [[ -n "$dry" ]] && { echo "would land: proven 3 file(s)"; exit 0; }
+    if [[ -f "$S/land-hook" ]]; then mv "$S/land-hook" "$S/land-hook.run"; bash "$S/land-hook.run"; fi
+    if [[ -f "$S/land-crashes" ]]; then echo "$NAME" > "$R/HALF"; rm -f "$R/projects/acct/cache.txt"; echo "Traceback: disk full"; exit 1; fi
+    [[ -n "$reset" ]] && rm -rf "$R/projects/acct/campaigns"
+    # what the new code cannot read of the old one's paid answers goes
+    [[ "$landed" == "$KEY" ]] || rm -f "$R/projects/acct/cache.txt"
+    rm -f "$R/HALF"; echo "$KEY" > "$R/jobs/.landed-schema"; echo "landed: proven 3 file(s)" ;;
+esac

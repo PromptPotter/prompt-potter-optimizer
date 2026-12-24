@@ -1,0 +1,4 @@
+#!/bin/bash
+url="${*: -1}"
+if [[ "$url" == *:8000/* ]]; then [[ ! -f "$BOX_STATE/backend-down" ]]; exit; fi
+[[ -f "$BOX_STATE/units/pp.active" && ! -f "$BOX_STATE/app-down" ]]

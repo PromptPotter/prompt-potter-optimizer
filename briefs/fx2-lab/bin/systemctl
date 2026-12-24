@@ -1,0 +1,25 @@
+#!/bin/bash
+# stand-in: a unit is a file under $BOX_STATE/units; a start records which release ran on which root
+S="$BOX_STATE"; mkdir -p "$S/units"
+verb="$1"; shift
+case "$verb" in
+  is-active) [[ "$1" == --quiet ]] && shift; [[ -f "$S/units/$1.active" ]] ;;
+  cat) u="${1%.service}"; [[ -f "$S/units/$u.unit" ]] && cat "$S/units/$u.unit" ;;
+  show) echo "" ;;
+  stop) for u in "$@"; do rm -f "$S/units/$u.active"; echo "stop $u" >> "$S/log"; done; [[ ! -f "$S/stop-fails" ]] ;;
+  start|restart)
+    for u in "$@"; do
+      rel="$(readlink -f "$INSTALL_DIR_BOX/current")"
+      if [[ ! -x "$rel/venv/bin/python" ]]; then echo "$verb $u: 203/EXEC, no release at $rel" | tee -a "$S/log" >&2; rm -f "$S/units/$u.active"; exit 1; fi
+      # shellcheck disable=SC1091
+      source "$rel/venv/stub.env"
+      landed="$(cat "$DATA_DIR_BOX/jobs/.landed-schema" 2>/dev/null)"
+      half="$(cat "$DATA_DIR_BOX/HALF" 2>/dev/null)"
+      echo "$verb $u: $(basename "$rel") (key $KEY) on root of key ${landed:-none}${half:+ HALF-LANDED BY $half}" >> "$S/log"
+      if [[ -n "$half" ]]; then echo "VIOLATION: $(basename "$rel") serves a root half landed by $half" >> "$S/violations"; fi
+      if [[ "$landed" != "$KEY" ]]; then echo "VIOLATION: $(basename "$rel") of key $KEY serves a root of key ${landed:-none}" >> "$S/violations"; fi
+      touch "$S/units/$u.active"
+      [[ "$u" == *bot ]] || echo "written while $NAME ($(basename "$rel")) served" >> "$DATA_DIR_BOX/projects/acct/answers.txt"
+    done ;;
+  *) exit 0 ;;
+esac
