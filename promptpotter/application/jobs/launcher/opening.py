@@ -10,6 +10,7 @@ from typing import Self
 
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.run_stop import run_end
+from promptpotter.domain.command_events import PressesCarried
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.job import LaunchMove
@@ -105,9 +106,13 @@ class Opening:
 def land_job(stores: Stores, job_registry: JobRegistry, job_id: str, hop: CycleHop, share: Budget) -> None:
     """THE LAND of a running launch onto its fork: its job's hop and its claim of the cycle at its
     *share*, which makes it the cycle's holder, under the gate its caller holds, so no sibling reads
-    the job on its campaign unshared."""
+    the job on its campaign unshared; then its presses, a pause pressed as it was cut among them."""
+    left = job_registry.known(job_id).hop
+    assert left is not None, "a run lands from the cycle it holds"
     job_registry.move(job_id, LaunchMove.LAND, hop=hop)
     stores.charges.file_claim(job_id, stores.campaigns.ledger(hop), share)
+    here, onto = stores.campaigns.subject(left).key, stores.campaigns.subject(hop).key
+    stores.commands.append(PressesCarried(subject=here, onto=onto, hold=job_id))
 
 
 def open_spend_book(
