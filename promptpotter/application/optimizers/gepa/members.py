@@ -229,7 +229,7 @@ class Pareto(optimizer_contract.RankingSelector):
     def round_facts(self, selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
         banked, adopted = closing.round.closed_state, closing.round.election.adopted
         scores, pareto_set = banked.slice(ParetoScores).scores, banked.slice(ParetoSet).keys
-        if adopted is not None and adopted.arm not in scores:
+        if closing.round.round > 0 and adopted is not None and adopted.arm not in scores:
             part = compile_expression(selected.knobs_of(self.name, ElectsOnKnobs).elects_on, source="pareto.elects_on")
             short = len(set(pareto_set) - part.cells(closing.round.rows(adopted.arm)).keys())
             said = f"held: {short} of the incumbent's {len(pareto_set)} Pareto cells ungraded"
