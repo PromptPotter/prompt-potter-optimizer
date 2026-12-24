@@ -17,6 +17,7 @@ from journeys.served_leg import (
     a_fork_origin_reads_or_rescores,
     a_fork_press_is_the_asks_moves,
     a_lever_arm_runs_its_overlay,
+    a_limit_moved_mid_run_binds,
     a_manual_bench_waits_for_its_ask,
     a_refused_root_reads_by_its_label,
     a_renamed_row_runs_its_member,
@@ -108,6 +109,10 @@ def test_an_arms_served_counts_are_the_rows_its_round_filed(otherwise_than_filed
 
 def test_a_cycle_is_served_stopped_as_its_ledger_last_declared(otherwise_than_filed: dict[str, list[str]]) -> None:
     _held(otherwise_than_filed, stop_as_declared)
+
+
+def test_a_limit_moved_mid_run_binds_the_running_book_and_the_loop(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_limit_moved_mid_run_binds)
 
 
 def test_a_resume_enters_no_round_its_ledger_closed(otherwise_than_filed: dict[str, list[str]]) -> None:
