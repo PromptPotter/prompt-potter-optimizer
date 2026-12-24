@@ -33,6 +33,7 @@ from promptpotter.domain.command_payloads import (
     SubmitArmsPayload,
 )
 from promptpotter.domain.cycle_paths import Subject, WorkspaceDir
+from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.strict_model import filed_json
 from promptpotter.infrastructure.holders import hold_released, producer_alive
 from promptpotter.infrastructure.store.io import WORKSPACE_STATE_DIR
@@ -151,7 +152,7 @@ def standing_hold(filed: CommandRecord, effect: StandingEffect) -> str | None:
 
 
 class _Inbox:
-    """One subject's loop commands in log order; a ``voided`` or ``cancelled`` one leaves it."""
+    """One subject's loop commands in log order; a ``voided``, ``cancelled`` or ``rejected`` one leaves it."""
 
     def __init__(self) -> None:
         self._held = Controls()
@@ -167,8 +168,6 @@ class _Inbox:
                 if asked := self._asked.pop(command_id, None):
                     assert isinstance(effect, StandingEffect), "a loop command is accepted standing"
                     self._arm(asked, standing_hold(asked, effect))
-            case CommandAckRecord(command_id=command_id, status="rejected"):
-                self._asked.pop(command_id, None)
             case CommandAckRecord(command_id=command_id, status="applied"):
                 if self._asked.pop(command_id, None):
                     # Applied with no accept before it: a look-ahead DISARM, or a one-round press no run held, which
@@ -531,8 +530,8 @@ class CommandLog(Log[CommandLogRow]):
 
         self.append(record, check=check)
 
-    def ack(self, command_id: str, status: CommandAckStatus, detail: str = "") -> None:
-        self.append(CommandAckRecord(command_id=command_id, status=status, detail=detail))
+    def ack(self, command_id: str, status: CommandAckStatus, detail: str = "", refusal: Refusal | None = None) -> None:
+        self.append(CommandAckRecord(command_id=command_id, status=status, detail=detail, refusal=refusal))
 
     def void(self, command_ids: Sequence[str], detail: str) -> None:
         """Ends each of *command_ids* ``voided``: a run boundary's untaken presses (`CommandBook.untaken`) no bank

@@ -121,7 +121,8 @@ async def _no_body(_: Replaying[Any]) -> None: ...
 
 @dataclass(frozen=True, slots=True)
 class Handled[R]:
-    """What a handler's *answer* cannot say: the ack its end files (`accepted` leaves the loop to ack it `applied`),
+    """What a handler's *answer* cannot say: the ack its end files (`accepted` leaves the loop to end it), the loop's
+    *word* on what it accepted, awaited past that ack where the loop judges it and raising what the loop refused,
     the effect that ack names where no rule derives it (`_effect`), and whether the act erased the log it was filed in
     (an account's own deletion: its end is filed nowhere, as nothing of the account may stay). A bare answer ends
     `applied`."""
@@ -130,6 +131,7 @@ class Handled[R]:
     ack: CommandAckStatus = "applied"
     effect: CommandEffect | None = None
     erases_filing: bool = False
+    word: Callable[[], Awaitable[None]] | None = None
 
 
 def _effect(handled: Handled[Any]) -> CommandEffect:
@@ -237,12 +239,6 @@ def _rungs(stores: Stores, payload: CommandPayload) -> list[str]:
 type _Recorded = tuple[CommandPayload, str, str]
 
 
-def _rejected(command_id: str, detail: str, refused: Exception) -> CommandAckRecord:
-    """Its end keeps the refusal its door serves, where it is one."""
-    kept = Refusal.of(refused) if isinstance(refused, PotterError) else None
-    return CommandAckRecord(command_id=command_id, status="rejected", detail=detail, refusal=kept)
-
-
 def handler_of(kind: CommandKind) -> Handler:
     return cast(Handler, imported(_HANDLER_PACKAGE, kind.handler))
 
@@ -300,7 +296,7 @@ async def _kept(replaying: Replaying[Any]) -> object:
 def replay_of(kind: CommandKind) -> Replay[Any]:
     """How a retry of *kind* answers its first act: the replay its row names, else what its end
     kept, else nothing for a kind that answers nothing. A kind whose end keeps its answer
-    (`keeps_answer`), or that answers nothing, names none."""
+    (`keeps_answer`), or that answers nothing and whose loop judges nothing (`Handled.word`), names none."""
     if kind.replay is not None:
         return cast(Replay[Any], imported(_HANDLER_PACKAGE, kind.replay))
     if keeps_answer(kind):
@@ -520,7 +516,8 @@ class CommandDispatcher:
                 handled = answered if isinstance(answered, Handled) else Handled(answered)
             except Exception as exc:
                 ended = True
-                await asyncio.to_thread(log.append, _rejected(command_id, str(exc), exc))
+                refusal = Refusal.of(exc) if isinstance(exc, PotterError) else None
+                await asyncio.to_thread(log.ack, command_id, "rejected", str(exc), refusal)
                 raise
             applied = handled.answer
             kept = filed_dump(applied) if keeps_answer(kind) else None
@@ -532,4 +529,7 @@ class CommandDispatcher:
             if not ended:
                 await asyncio.to_thread(log.ack, command_id, "cancelled", f"interrupted: {type(exc).__name__}")
             raise
-        return CommandOutcome(payload=call.payload, accepted=accepted, result=applied, ack=handled.ack)
+        if handled.word is not None:
+            await handled.word()
+        reached = handled.ack if handled.word is None else "applied"
+        return CommandOutcome(payload=call.payload, accepted=accepted, result=applied, ack=reached)

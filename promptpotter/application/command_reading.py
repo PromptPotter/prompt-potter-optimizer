@@ -27,12 +27,12 @@ from promptpotter.domain.phases import (
     StopReading,
     StopReason,
 )
-from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.said import Said
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.store.command_log import VoidCause
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import NotFoundError, OperatorInputError
+from promptpotter.shared.errors import ConflictError, NotFoundError, OperatorInputError, PotterError
 
 type TaskStatus = Literal["working", "input_required", "completed", "failed", "cancelled"]
 
@@ -172,6 +172,22 @@ def owned_command(stores: Stores, command_id: str) -> OwnedCommand:
     if filed is None or status is None:
         raise NotFoundError(f"no command {command_id!r}")
     return OwnedCommand(filed=filed, end=book.end(command_id), status=status, void_cause=book.void_cause(command_id))
+
+
+def ended_refusal(stores: Stores, jobs: JobRegistry, command_id: str) -> PotterError | None:
+    """What a door answering for a command raises once it ended: the refusal its end kept, or why it was dropped."""
+    owned = owned_command(stores, command_id)
+    match owned.end:
+        case CommandAckRecord(refusal=Refusal() as refusal):
+            return RefusalError(refusal)
+        case CommandAckRecord(status="rejected", detail=detail):
+            return ConflictError(f"{owned.filed.kind}: {detail}", code="command_rejected")
+    # The book's status, never the end's: a press its run released untaken still ends `accepted` until a
+    # boundary voids it, and a filing whose filer died has no end.
+    if owned.status not in ("cancelled", "voided"):
+        return None
+    said = read_command(stores, jobs, command_id).said
+    return ConflictError(said, code="command_cancelled" if owned.status == "cancelled" else "command_voided")
 
 
 def launched_jobs(jobs: JobRegistry, owned: OwnedCommand) -> list[Job] | None:

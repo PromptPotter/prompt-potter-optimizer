@@ -9,6 +9,7 @@ from promptpotter.domain.phases import CampaignPhase, PauseCause
 from promptpotter.domain.records.provider import FlightRecord, FlightWaiting
 from promptpotter.domain.records.run_phase import PhaseRecord
 from promptpotter.domain.records.run_wiring import BenchOpenFold
+from promptpotter.domain.refusal import Refusal
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.telemetry import bound_round
 from promptpotter.infrastructure.run_scope import held, run_scope
@@ -174,6 +175,9 @@ class RunControl:
 
     def take_submission(self, command_id: str) -> None:
         self._log().ack(command_id, "applied")
+
+    def refuse_submission(self, command_id: str, refusal: Refusal) -> None:
+        self._log().ack(command_id, "rejected", refusal.message, refusal)
 
     def void_submissions(self) -> None:
         """The gate's close (`round.py::operator_arms`): every answer still standing under this run's hold answers no

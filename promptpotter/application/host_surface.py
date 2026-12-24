@@ -31,6 +31,7 @@ from promptpotter.application.command_reading import (
     ArmsHold,
     CommandReading,
     TaskStatus,
+    ended_refusal,
     owned_command,
     read_command,
 )
@@ -51,7 +52,6 @@ from promptpotter.application.read_params import PARAMS_FOR_READ, CommandParams,
 from promptpotter.application.read_workers import off_loop
 from promptpotter.config.paths import webapp_static_root
 from promptpotter.domain.command_effects import LaunchAnswer
-from promptpotter.domain.command_events import CommandAckRecord
 from promptpotter.domain.command_kinds import CommandKind, Door, ReadKind, filable
 from promptpotter.domain.command_payloads import (
     CYCLE_ADDRESS_CHARS,
@@ -63,11 +63,11 @@ from promptpotter.domain.command_payloads import (
 )
 from promptpotter.domain.cycle_paths import Subject, encode_cycle_path
 from promptpotter.domain.phases import arms_offered
-from promptpotter.domain.refusal import Refusal, RefusalError
+from promptpotter.domain.refusal import RefusalError
 from promptpotter.domain.said import Said, said_text
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.store.io import Listening
-from promptpotter.shared.errors import ConflictError, ForbiddenError, NotFoundError, OperatorInputError
+from promptpotter.shared.errors import ForbiddenError, NotFoundError, OperatorInputError
 from promptpotter.shared.named_rows import returned
 
 # A command tool's one argument beside its payload: what a retried call is recognised by.
@@ -534,16 +534,8 @@ class HostSession:
 
             read = await Listening().until(moved, *folded.logs)
         tool = host_tool(read.kind)
-        owned = await off_loop(owned_command, self.caller.stores, task_id)
-        match owned.end:
-            case CommandAckRecord(refusal=Refusal() as refusal):
-                raise RefusalError(refusal)
-            case CommandAckRecord(status="rejected", detail=detail):
-                raise ConflictError(f"{read.kind}: {detail}", code="command_rejected")
-            # The book's status, never the end's: a press its run released untaken still ends `accepted` until a
-            # boundary voids it, and a filing whose filer died has no end.
-            case _ if (ended := owned.status) in ("cancelled", "voided"):
-                raise ConflictError(read.said, code="command_cancelled" if ended == "cancelled" else "command_voided")
+        if (refusal := await off_loop(ended_refusal, stores, jobs, task_id)) is not None:
+            raise refusal
         if tool.answers() is None:
             accepted = CommandAcceptedBody(command_id=task_id, subject=read.subject)
             return tool.name, HostAnswer(_jsonable(accepted))
@@ -554,6 +546,7 @@ class HostSession:
                 raise RefusalError(refused[0])
             answer = LaunchAnswer(command_id=task_id, launches=read.launches)
             return tool.name, HostAnswer(_jsonable(answer))
+        owned = await off_loop(owned_command, stores, task_id)
         assert owned.end is not None, "a terminal command has ended"
         assert isinstance(tool.kind, CommandKind), "a task is a command's"
         return tool.name, HostAnswer(_jsonable(kept_answer(tool.kind, owned.end)))

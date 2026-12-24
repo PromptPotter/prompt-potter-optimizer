@@ -112,8 +112,8 @@ CommandEffect = Annotated[NoEffect | StandingEffect | DraftOpenedEffect | Launch
 
 class CommandAckRecord(FrozenModel):
     """``applied`` = it HAPPENED; a loop command is ``accepted`` first, for the hold its
-    `StandingEffect` names, and stays so if untaken until the run boundary ``voided`` it. ``cancelled``: its act was interrupted. A ``rejected``
-    act keeps the refusal its door served, and a task kind's applied act its modelled answer
+    `StandingEffect` names, and stays so if untaken until the run boundary ``voided`` it, or until the loop, judging it,
+    ``rejected`` it. ``cancelled``: its act was interrupted. A ``rejected`` act keeps the refusal its door served, and a task kind's applied act its modelled answer
     (`dispatcher.py::keeps_answer`): what its task's result and its retry answer."""
 
     record_type: Literal["command_ack"] = "command_ack"
@@ -174,7 +174,7 @@ def _moves(*to: CommandAckStatus) -> dict[CommandAckStatus, CommandStatus | None
 _ENDED: tuple[CommandAckStatus, ...] = ("applied", "rejected", "voided", "cancelled")
 _ROWS: dict[CommandStatus, dict[CommandAckStatus, CommandStatus | None]] = {
     "filed": _moves("accepted", "applied", "rejected", "cancelled"),
-    "accepted": _moves("applied", "voided", "cancelled"),
+    "accepted": _moves(*_ENDED),
     **{ended: _moves() for ended in _ENDED},
 }
 # EXHAUSTIVE over (status, event): a ``None`` value is a move the fold refuses, so it moves nothing.
