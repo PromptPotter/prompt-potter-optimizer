@@ -129,6 +129,7 @@ export function SteerForkPanel({
         node={null}
         point={point}
         overlay={overlay}
+        address={address}
         mode="values"
         writtenIn={{ address }}
         onApply={(p) => {
