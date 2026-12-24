@@ -80,7 +80,7 @@ function State() {
         <p className="quiet num">
           {dash.round > 0 ? `Round ${dash.round}` : "Before round 1"}
           {rounds?.armed != null && ` of ${rounds.armed}`}
-          {run.cycle.facts.standing?.worked_s != null && ` · ${secs(run.cycle.facts.standing.worked_s)} so far`}
+          {dash.round > 0 && run.cycle.facts.standing?.worked_s != null && `, begun after ${secs(run.cycle.facts.standing.worked_s)}`}
         </p>
         {dash.said && <Said {...dash.said} />}
         {dash.backpressure && <Said tone="warn" label={dash.backpressure.detail} />}
