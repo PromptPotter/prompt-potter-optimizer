@@ -138,11 +138,17 @@ def fork_lay(
 ) -> tuple[SteerVerdict, NotFoundError | tuple[CutRead, CycleConfig]]:
     """A fork of *at* laid before its cut, as its mint reads back (`bench/fork.py::fork_config`): its steer's verdict
     (decisions.md § 0005), then that steer's refusal, answered, where its asker may not babysit, else its cut's reads
-    and what it runs. A refusal past the steer is the lay's own, raised: an unknown candidate, a knob its optimizer
-    does not take."""
+    and what it runs. A refusal past the steer is the lay's own, raised: a steer the rounds it keeps would overrule, an
+    unknown candidate, a knob its optimizer does not take."""
     steer = steer_verdict(stores, permitted_narrowing(stores, at), payload.start.laid)
     if steer == "refused":
         return steer, NotFoundError("Not found", code="not_found")
+    if payload.keep_rounds and payload.start.pipeline_overlay:
+        named = ", ".join(f"{node}.{key}" for node, keys in payload.start.pipeline_overlay.items() for key in keys)
+        raise OperatorInputError(
+            f"A rewind keeps rounds whose candidates carry the settings they ran, so its steer of {named} would never "
+            "run. Steer without `--rewind` (`keep_rounds`) to start from an edited origin."
+        )
     cut = cut_read(stores, at, payload)
     laid = fork_config(stores, at, payload.start, cut)
     select_optimizer(laid.config.optimization, stores.root)

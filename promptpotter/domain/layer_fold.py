@@ -32,7 +32,7 @@ class Lay(Enum):
 
 @dataclass(frozen=True)
 class ScopedBy:
-    """Declared on a field whose keys address *sibling*: a layer naming another value clears it."""
+    """Declared on a field whose keys address *sibling*: a layer naming another value than the one laid clears it."""
 
     sibling: str
 
@@ -40,8 +40,8 @@ class ScopedBy:
 @dataclass(frozen=True)
 class Laid:
     lay: Lay
-    # The sibling a change of which clears this key, and that sibling's value where the fold holds none.
-    scope: tuple[str, object] | None = None
+    # The sibling a change of which clears this key; a fold holding no value of it clears nothing.
+    scope: str | None = None
 
 
 @dataclass(frozen=True)
@@ -99,7 +99,8 @@ def laid_by[N: str](rule: Rule, stamps: Mapping[tuple[str, ...], N], path: tuple
 def fold_layers[N: str](
     rule: Rule, layers: Iterable[Layer[N]], *, under: Folded[N] | None = None, as_patch: bool = False
 ) -> Folded[N]:
-    """*as_patch*: *layers* are one patch's own, so a key they clear stays a ``null`` for the fold it is laid on."""
+    """*as_patch*: *layers* are one patch's own, so a key they clear stays a ``null`` for the fold it is laid on, and what
+    one typed under the sibling another leaves (`ScopedBy`) is refused."""
     document = copy.deepcopy(under.document) if under is not None else {}
     stamps = dict(under.stamps) if under is not None else {}
     for layer in layers:
@@ -120,7 +121,13 @@ def _laid[N: str](
     out = dict(held)
     for key in list(out):
         scope = rule((*at, key)).scope
-        if scope is not None and scope[0] in patch and patch[scope[0]] != held.get(*scope):
+        if scope is not None and scope in patch and scope in held and patch[scope] != held[scope]:
+            if as_patch and isinstance(gone := out[key], Mapping) and gone:
+                raise OperatorInputError(
+                    f"`{'.'.join((*at, key))}` sets {', '.join(gone)} for {scope} {held[scope]!r}, and {patch[scope]!r} "
+                    f"is named beside it. Name one {scope}, and set its own.",
+                    code="campaign_config_invalid",
+                )
             del out[key]
             _unstamp(stamps, (*at, key), itself=True)
     for key, value in patch.items():
@@ -177,7 +184,9 @@ def patch_between(rule: Rule, under: Mapping[str, object], over: Mapping[str, ob
     patch lays (a subset that widens, a union that is not *under*'s plus extras) is refused."""
     out: dict[str, object] = {}
     rescoped = {
-        k for k in under if (scope := rule((*at, k)).scope) is not None and over.get(scope[0]) != under.get(scope[0])
+        k
+        for k in under
+        if (scope := rule((*at, k)).scope) is not None and scope in under and over.get(scope) != under[scope]
     }
     for key in under.keys() - over.keys() - rescoped:
         out[key] = None
@@ -239,18 +248,17 @@ def rules_of(model: type[BaseModel]) -> Rule:
 def _rule(model: type[BaseModel], at: tuple[str, ...]) -> Laid:
     annotation: Any = model
     metadata: list[object] = []
-    owner: type[BaseModel] | None = None
     for key in at:
         annotation, _ = _unwrapped(annotation)
         if _is_model(annotation):
             info = annotation.model_fields.get(key)
             if info is None:
                 return Laid(Lay.WHOLE)
-            owner, annotation, metadata = annotation, info.annotation, list(info.metadata)
+            annotation, metadata = info.annotation, list(info.metadata)
             if (laid_as := next((m for m in metadata if isinstance(m, LaidAs)), None)) is not None:
                 annotation = laid_as.model
         elif get_origin(annotation) is dict:
-            owner, annotation, metadata = None, get_args(annotation)[1], []
+            annotation, metadata = get_args(annotation)[1], []
         else:
             return Laid(Lay.WHOLE)
     base, more = _unwrapped(annotation)
@@ -258,10 +266,7 @@ def _rule(model: type[BaseModel], at: tuple[str, ...]) -> Laid:
     lay = next((m for m in metadata if isinstance(m, Lay)), None)
     if lay is None:
         lay = Lay.KEYS if _is_model(base) or get_origin(base) is dict else Lay.WHOLE
-    scoped = next((m for m in metadata if isinstance(m, ScopedBy)), None)
-    if scoped is None or owner is None:
-        return Laid(lay)
-    return Laid(lay, (scoped.sibling, owner.model_fields[scoped.sibling].default))
+    return Laid(lay, next((m.sibling for m in metadata if isinstance(m, ScopedBy)), None))
 
 
 def _unwrapped(annotation: object) -> tuple[Any, list[object]]:

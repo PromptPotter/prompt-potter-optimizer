@@ -466,7 +466,7 @@ def root_lay(
             )
             layers = laid_over(layers, {**origin, "optimization": treatment})
     if edit := sent(root.patch.config_overrides):
-        layers = layers.over(edit)
+        layers = laid_over(layers, {"optimization": edit})
     if came_from is not None or root.patch.origin_prompts:
         start = _started(start or CycleStart(), came_from, root.patch.origin_prompts)
     return layers, start

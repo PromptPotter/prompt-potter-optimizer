@@ -17,6 +17,7 @@ from promptpotter.domain.fork import ConfigOverrides, ForkTrigger
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.records.run_phase import RunPhaseRecord
+from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.store.stores import Stores
 
 
@@ -34,12 +35,17 @@ def _laid(stores: Stores, hop: CycleHop) -> CycleConfig:
     return cycle_config(stores, CampaignCycle(stores.campaigns.campaign(hop.campaign_id), hop.cycle_id))
 
 
+# A model the world prices and its campaign does not permit.
+STEERED = "openai/gpt-oss-120b"
+
+
 # The steered forks cut from the applied scenario's fork, and from each other.
 @pytest.mark.usefixtures("optimizing_memory")
-def test_an_applied_scenario_forks_at_its_round_keeps_the_holdout_and_carries_its_criterion(
+async def test_an_applied_scenario_forks_at_its_round_keeps_the_holdout_and_carries_its_criterion(
     world: World, line: Shared
 ) -> None:
-    stores, (hop, _) = world.adopt(line).stores, line.made
+    world, (hop, _) = world.adopt(line), line.made
+    stores = world.stores
     store = stores.campaigns
     criterion = "clamp(0.9 * fitness + 0.1 * (1 - latency))"
     scenario = CycleStart(config_overrides=ConfigOverrides(evaluator={"objective": criterion}))
@@ -62,17 +68,17 @@ def test_an_applied_scenario_forks_at_its_round_keeps_the_holdout_and_carries_it
     assert scored[0] == criterion != scored[1], (
         "the scenario's criterion missed its fork, or wrote through to its parent"
     )
-    # A steer outside what the campaign permits is the babysit act, and a fork of that fork lays
-    # its start over its parent's: steering nothing more, it still runs babysat, and its mint
+    # A steer outside what the campaign permits is the babysit act, run to its origin, and a fork of that fork
+    # lays its start over its parent's: steering nothing more, it still runs babysat, and its mint
     # stamps the intervention every answer it files is graded by.
     permitted = permitted_narrowing(stores, store.campaign(hop.campaign_id).root_cycle)
-    steer = CycleStart(pipeline_overlay={"llm_only": {"model": "x"}})
-    babysat = _operator_fork(stores, applied, steer, keep_rounds=True)
+    steer = CycleStart(pipeline_overlay={"llm_only": {"model": STEERED}})
+    babysat = (await world.fork(applied, 0, start=steer, budget=Budget(rounds=0))).hop
     assert _laid(stores, babysat).steers_outside(permitted), "an unpermitted steer forked clean"
-    back = _operator_fork(stores, babysat, CycleStart(), keep_rounds=True)
+    back = _operator_fork(stores, babysat, CycleStart())
     onward = _laid(stores, back)
     assert (onward.start_overlay, onward.steers_outside(permitted), onward.config.evaluator["objective"]) == (
-        {"llm_only": {"model": "x"}},
+        {"llm_only": {"model": STEERED}},
         True,
         criterion,
     ), "a fork of a babysat fork dropped what its line laid, or ran clean"
