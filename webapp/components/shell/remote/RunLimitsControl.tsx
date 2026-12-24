@@ -120,7 +120,8 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
                 value={drafts[cap.axis]}
                 aria-invalid={"refused" in typed[cap.axis] || undefined}
                 disabled={disabled || pending}
-                placeholder="no cap"
+                // A cleared field sends nothing, so it shows the cap that still stands; Uncap lifts it.
+                placeholder={draftsOf(caps)[cap.axis] || "no cap"}
                 onChange={(e) => {
                   const value = e.target.value;
                   setDrafts((d) => ({ ...d, [cap.axis]: value }));
