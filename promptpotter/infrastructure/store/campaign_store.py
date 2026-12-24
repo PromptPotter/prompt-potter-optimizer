@@ -113,6 +113,11 @@ class CampaignWalk(NamedTuple):
     readable: list[Campaign]
     unreadable: list[UnreadableCampaign]
 
+    @property
+    def foldable(self) -> list[Campaign]:
+        """Those whose ledgers stand: a deleted one kept its results alone."""
+        return [campaign for campaign in self.readable if campaign.lifecycle_status != "deleted"]
+
 
 # instruction/problem_description are task-specific; the reply form is its evaluator's (`matchers.py::reply_form`).
 _REUSABLE_FIELDS: frozenset[str] = frozenset({"persona", "task_intent", "thinking_style"})
@@ -466,9 +471,8 @@ class CampaignStore:
 
     def roots(self, campaign: str) -> dict[str, Campaign]:
         """The roots standing in *campaign* by their names there, oldest first: one its log names and no manifest does
-        (its mint cut short, or its delete done) stands in none, nor does a deleted one whose kept manifest names it."""
-        kept = (root for root in self.list_campaigns(lifecycle="all") if root.lifecycle_status != "deleted")
-        listed = sorted(kept, key=lambda root: root.created_at)
+        (its mint cut short, or its delete done) stands in none."""
+        listed = sorted(self.list_campaigns(lifecycle="all"), key=lambda root: root.created_at)
         lines = [(line, root) for root in listed if (line := self.standing(root)) is not None]
         return {line.name: root for line, root in lines if line.campaign == campaign}
 
@@ -519,9 +523,9 @@ class CampaignStore:
     def list_campaigns(
         self, dataset_name: str | None = None, *, lifecycle: LifecycleFilter = "active"
     ) -> list[Campaign]:
-        """The campaigns a reader folds over: an unreadable one enters no fold, and is listed by every listing
-        (`walk_campaigns`)."""
-        return self.walk_campaigns(dataset_name, lifecycle=lifecycle).readable
+        """The campaigns a reader folds over: an unreadable or deleted one enters no fold, and is listed by every
+        listing (`walk_campaigns`)."""
+        return self.walk_campaigns(dataset_name, lifecycle=lifecycle).foldable
 
     def fold_surveyed(self) -> None:
         """What a start surveys of every campaign (`earned_blocks.py::CampaignSurvey`) folded, so its checkpoints can be
