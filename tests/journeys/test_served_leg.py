@@ -30,6 +30,7 @@ from journeys.served_leg import (
     a_sends_parts_are_each_its_bill,
     a_start_press_is_priced_on_the_keys_it_mints,
     a_waiting_send_names_holds_that_were_open,
+    an_arm_its_backend_failed_is_not_broken,
     an_outer_reads_a_renamed_rows_lever,
     an_unread_band_is_filed_unread,
     an_unread_replay_meters_at_its_bound,
@@ -222,6 +223,10 @@ def test_an_input_the_operator_owes_an_l4_seat_stops_the_outer(otherwise_than_fi
 
 def test_a_seat_with_no_backend_is_a_hole(otherwise_than_filed: dict[str, list[str]]) -> None:
     _held(otherwise_than_filed, a_seat_with_no_backend_is_a_hole)
+
+
+def test_an_arm_its_backend_failed_is_not_broken(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, an_arm_its_backend_failed_is_not_broken)
 
 
 def test_an_unread_replay_meters_at_its_bound(otherwise_than_filed: dict[str, list[str]]) -> None:

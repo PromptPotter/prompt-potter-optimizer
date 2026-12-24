@@ -420,6 +420,11 @@ L4_SEAT_REFUSED = f"{L4}-seat-refused"
 L4_SEAT_UNREACHED = f"{L4}-seat-unreached"
 # The stops a run may end on where a seat measured nothing: the backend's own, else the panel gate's.
 SEAT_HOLED = frozenset({StopReason.BACKEND_UNREACHABLE, StopReason.PANEL_HOLE})
+# Potter's two rounds, the backend failing one arm of round 1 on every cell past its `ARM_ANSWERED`-th until the run
+# ends (`run_arm_unanswered`).
+ARM_UNANSWERED, ARM_ANSWERED = "arm-unanswered", 2
+# The stops that run may end on: the server error's own, else the panel gate's.
+ARM_HOLED = frozenset({StopReason.BACKEND_HOLE, StopReason.PANEL_HOLE})
 SEAT_PACK = "quillfeather"
 SEAT_PACK_TEXT = {
     "works": {},
@@ -2447,6 +2452,41 @@ async def run_dropped_replayed(optimizer: str, workspace: Path, *, rows: int) ->
     await run_campaign(DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode())
     drops = {"optimizer": len(dropped), "backend": len(cuts)}
     file_read(workspace, sends={"first": sent, "replay": len(harness.router.llm.sent)}, drops=drops)
+
+
+async def run_arm_unanswered(optimizer: str, workspace: Path, *, rows: int) -> None:
+    """`ARM_UNANSWERED`: from the `ARM_ANSWERED`-th cell round 1's first arm is answered, *optimizer*'s backend answers
+    that arm a 500 until the run ends. An end with an exit code is resumed once, the backend answering. Its `READ`
+    names the first end, the ledger's length there, and each row the backend failed."""
+    config = campaign_config(optimizer, 2, bench_trigger="at_end")
+    samples = synthetic_rows(rows)
+    harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
+    stores = build_stores(default_identity(), root=Root.from_env())
+    stand_in_fetch(stores, samples)
+    arm: list[str] = []
+    asked: list[str] = []
+
+    def fails(prompt: str, query: str) -> bool:
+        """The rows *arm*, round 1's first prompt, asked, each once in the order first asked."""
+        if current_round() != 1 or prompt != (arm or [prompt])[0]:
+            return False
+        arm[:] = [prompt]
+        if query not in asked:
+            asked.append(query)
+        return query not in asked[:ARM_ANSWERED]
+
+    harness.backend.fails = fails
+    session, result = await run_campaign(
+        DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
+    )
+    harness.backend.fails, end = None, result.end
+    lines = len(leg_ledger(workspace))
+    file_read(workspace, end=end.reason, detail=end.detail, lines=lines, failed=asked[ARM_ANSWERED:])
+    if stop_reason_outcome(end.reason).exit_code:
+        session, result = await run_campaign(
+            session.hop, stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
+        )
+    await banked(stores, session, result, harness, workspace, name=ARM_UNANSWERED, bench_trigger="at_end")
 
 
 def run_terminal(optimizer: str, workspace: Path, verb: str, *, rounds: int, rows: int, interrupts: int) -> None:
@@ -4727,6 +4767,7 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         ),
         Leg("potter", L4_SEAT_REFUSED, (f"--l4-seat-refused={L4_PIN}",), "an L4 seat's input removed at the gate"),
         Leg("potter", L4_SEAT_UNREACHED, (f"--l4-seat-unreached={L4_PIN}",), "an L4 seat's start finding no backend"),
+        Leg("potter", ARM_UNANSWERED, ("--arm-unanswered",), "an arm its backend stops answering"),
         Leg("potter", ARMS_UNREAD, ("--arms-unread",), "roots replaying cells no rate prices, capped"),
         Leg("potter", JOINED_VERDICT, ("--joined-verdict",), "campaigns minted apart, joined by edits"),
         Leg("potter", JOINED_NEEDS_ROWS, ("--joined-needs-rows",), "joined campaigns holding no rows out"),
@@ -4909,7 +4950,7 @@ def leg_flags() -> list[tuple[str, dict[str, Any]]]:
         *((f"--{flag.replace('_', '-')}", {"choices": (L4_PIN,)}) for flag in SEAT_LEGS),
         ("--arms-unread", {"action": "store_true"}),
         *((f"--{flag.replace('_', '-')}", {"action": "store_true"}) for flag in MEMBERSHIP_LEGS),
-        ("--dropped-replayed", {"action": "store_true"}),
+        *((f"--{flag.replace('_', '-')}", {"action": "store_true"}) for flag in FAILED_SEND_LEGS),
     ]
 
 
@@ -4919,6 +4960,8 @@ MEMBERSHIP_LEGS = {
     "joined_needs_rows": run_joined_needs_rows,
     "root_refused_alike": run_root_refused_alike,
 }
+# What an optimizer's sends meet when they fail, each leg by its flag.
+FAILED_SEND_LEGS = {"dropped_replayed": run_dropped_replayed, "arm_unanswered": run_arm_unanswered}
 
 
 def run_child_leg(args: argparse.Namespace) -> None:
@@ -4983,8 +5026,8 @@ def run_child_leg(args: argparse.Namespace) -> None:
             asyncio.run(run_roots(workspace, list(ARMS), rounds=1, rows=args.rows, unread=True))
         elif membership := next((run for flag, run in MEMBERSHIP_LEGS.items() if getattr(args, flag)), None):
             asyncio.run(membership(workspace, rows=args.rows))
-        elif args.dropped_replayed:
-            asyncio.run(run_dropped_replayed(args.child, workspace, rows=args.rows))
+        elif failing := next((run for flag, run in FAILED_SEND_LEGS.items() if getattr(args, flag)), None):
+            asyncio.run(failing(args.child, workspace, rows=args.rows))
         else:
             knobs = Knobs(**{knob: getattr(args, knob) for knob in RUN_KNOBS})
             print(asyncio.run(run_one(args.child, workspace, rounds=args.rounds, rows=args.rows, knobs=knobs))[0])
