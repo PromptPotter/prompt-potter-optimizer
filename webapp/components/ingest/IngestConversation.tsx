@@ -218,7 +218,7 @@ export function IngestComposer() {
       onChange={onRun ? setWords : flow.setInputText}
       onSubmit={onRun ? say : flow.submitContext}
       canSend={onRun || asking}
-      placeholder={onRun ? "Name a view, or drop a file…" : asking ? "Describe the task…" : "Drop a dataset file…"}
+      placeholder={onRun ? "View name or file…" : asking ? "Describe the task…" : "Drop a dataset file…"}
       onFile={flow.attachFile}
       accept=".csv,.tsv,.tab,.txt,.json,.jsonl,.ndjson,.xlsx,.xlsm,.xls,.ods,text/csv,application/json"
       attachLabel="Attach a dataset file"
