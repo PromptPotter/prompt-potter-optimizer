@@ -185,6 +185,7 @@ From v0.9.2, with `promptpotter land-data --reset` or `update.sh <tag> --reset`.
 - **Resuming, or replaying with `ab`, after an upgrade that revised a scoring function no longer reads a crowned round as held.**
 - **`new --config FILE` refuses a file with no `campaign` section**, naming it; it ran on the defaults and said nothing.
 - **`new FILE` and `new --draft` take `--task-text`, `--task-file` and `--config`**, laid on the check-in before its turn is asked. They were dropped without a word, so the campaign ran on the turn's guess and the default budget. What a check-in cannot hold is refused before the file is read.
+- **`new` names the check-in it keeps, what its turns cost and the whole line to go on with**, after a `--preview` too. The line it printed had lost the roots, the campaign and the caps that were typed.
 - **A server that stays up no longer keeps every ledger and answer it has read.**
 - **The spend an optimizer is shown now matches what its cap has counted.**
 - **In a self-optimization run, a seat's token count no longer depends on which seat asked first**, its reasoning tokens included.

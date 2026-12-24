@@ -25,6 +25,7 @@ from promptpotter.application.datasets.authored import campaign_file_block
 from promptpotter.application.datasets.draft_build import reopen_draft
 from promptpotter.application.datasets.origin_readiness import FieldGap, checklist_field
 from promptpotter.application.head_to_head_price import StartPreview
+from promptpotter.application.hierarchy_listing import unstarted_entry
 from promptpotter.application.initialization.mint import ConfigDriftError, OriginIncompleteError
 from promptpotter.application.jobs.machine_status import machine_status
 from promptpotter.application.jobs.reaper import deaths_swept
@@ -208,9 +209,15 @@ def _task_text(args: argparse.Namespace) -> str | None:
         raise OperatorInputError(f"--task-file is not read: {unread}") from None
 
 
-def _draft_kept(args: argparse.Namespace, press: StartCheckinPayload, gaps: Sequence[FieldGap] = ()) -> str:
-    """The line typed, on the check-in it kept: the press, what this terminal alone was asked, and each open field."""
-    here = [flag for flag, asked in (("--preview", args.preview), ("--no-wait", args.no_wait)) if asked]
+def _draft_kept(
+    args: argparse.Namespace, press: StartCheckinPayload, gaps: Sequence[FieldGap] = (), *, preview: bool
+) -> list[str]:
+    """The check-in kept, where one is: what it cost, and the line typed on it: the press, a *preview* or its Start,
+    what this terminal alone was asked, and each open field."""
+    if (draft := args.stores.drafts.read_draft(press.draft_id)) is None:
+        return []
+    (spent,) = unstarted_entry(args.stores, draft, start=None).figures
+    here = [flag for flag, asked in (("--preview", preview), ("--no-wait", args.no_wait)) if asked]
     potter = "promptpotter" if args.tenant is None else shlex.join(["promptpotter", "--tenant", args.tenant])
     line = [potter, start_command(press), *here]
     for gap in gaps:
@@ -218,10 +225,10 @@ def _draft_kept(args: argparse.Namespace, press: StartCheckinPayload, gaps: Sequ
         row = checklist_field(gap.field)
         assert row is not None, gap.field
         line.append(f"--set {'.'.join(row.patch_path)}=<value>")
-    return (
-        f"Check-in {press.draft_id} is kept. Go on in the browser, or by:\n  {' '.join(line)}\n"
-        f"Drop it by:\n  {potter} discard-draft {press.draft_id}"
-    )
+    return [
+        f"Check-in {press.draft_id} is kept. It has cost {', '.join(filter(None, [spent.value, spent.sub]))}.\n"
+        f"Go on in the browser, or by:\n  {' '.join(line)}\nDrop it by:\n  {potter} discard-draft {press.draft_id}"
+    ]
 
 
 def _still_open(gaps: Sequence[FieldGap], turn: OriginResolution | None) -> str:
@@ -234,7 +241,7 @@ def _still_open(gaps: Sequence[FieldGap], turn: OriginResolution | None) -> str:
     return "\n".join(lines)
 
 
-async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> LaunchAnswer | StartPreview:
+async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> LaunchAnswer | CommandResult:
     """A FILE ingested, or a kept `--draft`, edited by `--config`, then by `--set` and `--task-*`, and resolved as the
     browser's Send does, then started, or previewed and kept; a refusal past the ingest says the check-in is kept."""
     if args.draft and args.dataset:
@@ -283,13 +290,16 @@ async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> L
             laid = CommandCall(proposal.payload, door=Door.TERMINAL)
             await dispatcher.answer(campaign_acts.edit_draft_campaign, laid)
             logger.info("Check-in laid: %s (%s)", proposal.label, proposal.evidence)
-        return await _started(args, dispatcher, payload)
-    except OriginIncompleteError as refused:
-        refused.add_note(f"{_still_open(refused.gaps, turn)}\n\n{_draft_kept(args, payload, refused.gaps)}")
-        raise
+        started = await _started(args, dispatcher, payload)
     except PotterError as exc:
-        exc.add_note(_draft_kept(args, payload))
+        gaps = exc.gaps if isinstance(exc, OriginIncompleteError) else ()
+        still = [_still_open(gaps, turn)] if gaps else []
+        for note in (*still, *_draft_kept(args, payload, gaps, preview=args.preview)):
+            exc.add_note(note)
         raise
+    if isinstance(started, StartPreview):
+        return _previewed(started, *_draft_kept(args, payload, preview=started.refusal is not None))
+    return started
 
 
 async def _ingested(args: argparse.Namespace, dispatcher: CommandDispatcher) -> str:
@@ -339,22 +349,25 @@ def _named_mint(args: argparse.Namespace, dispatcher: CommandDispatcher) -> Mint
     )
 
 
-def _previewed(read: StartPreview) -> CommandResult:
+def _previewed(read: StartPreview, *notes: str) -> CommandResult:
     refused = read.refusal
     human = f"{answers.start_costs(read)}\nNothing was started." if refused is None else refusal_text(refused)
     return CommandResult(
-        data=read.model_dump(mode="json"), human=human, exit_code=0 if refused is None else StopOutcome.FAILED.exit_code
+        data={**read.model_dump(mode="json"), "notes": notes},
+        human="\n\n".join([human, *notes]),
+        exit_code=0 if refused is None else StopOutcome.FAILED.exit_code,
     )
 
 
 @_launch_verb
 async def cmd_new(args: argparse.Namespace, dispatcher: CommandDispatcher) -> CommandResult:
     if args.draft is None and not (args.dataset and await asyncio.to_thread(Path(args.dataset).is_file)):
-        started = await _started(args, dispatcher, _named_mint(args, dispatcher))
+        named = await _started(args, dispatcher, _named_mint(args, dispatcher))
+        started = _previewed(named) if isinstance(named, StartPreview) else named
     else:
         started = await _checkin(args, dispatcher)
-    if isinstance(started, StartPreview):
-        return _previewed(started)
+    if isinstance(started, CommandResult):
+        return started
     return await (_watch if len(started.launches) == 1 else _watch_all)(dispatcher, started)
 
 
