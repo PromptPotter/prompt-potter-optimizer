@@ -91,6 +91,11 @@ def _nullable(schema: dict[str, Any]) -> dict[str, Any]:
 
 
 EDITABLE_TYPES = ("string", "number", "boolean", "object", "array")
+# What `authored_output_schema` holds a filed contract to at its root, as its field's schema states it.
+AUTHORED_ROOT: dict[str, Any] = {
+    "properties": {"type": {"enum": list(EDITABLE_TYPES)}, "additionalProperties": {"const": False}},
+    "required": ["type"],
+}
 
 
 def authored_output_schema(schema: dict[str, Any]) -> dict[str, Any]:

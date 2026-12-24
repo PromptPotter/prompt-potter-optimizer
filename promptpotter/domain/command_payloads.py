@@ -9,7 +9,6 @@ from collections.abc import Mapping
 from typing import Annotated, Any, ClassVar, Literal, NamedTuple, Self, TypeVar, get_args
 
 from pydantic import (
-    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -25,7 +24,7 @@ from pydantic import (
 from promptpotter.domain.bulletin import BULLETIN_TEXT_CHARS
 from promptpotter.domain.campaign import RootName
 from promptpotter.domain.command_kinds import CommandKind
-from promptpotter.domain.cycle_paths import CycleAddress, CycleHop, CyclePath, Subject
+from promptpotter.domain.cycle_paths import CycleAddress, CycleHop, CyclePath, RootAddress, Subject
 from promptpotter.domain.dataset_name import DatasetName
 from promptpotter.domain.draft_edit import CampaignLayer, EditDraftPatch, OptimizationOverrides
 from promptpotter.domain.opt_search_point import NodePrompt
@@ -585,19 +584,6 @@ SET_GRAMMAR = "PATH=VALUE"
 ROOT_GRAMMAR = f"LABEL[:from=ADDRESS][,{SET_GRAMMAR}…]"
 
 
-def _names_a_root_or_candidate(address: str) -> str:
-    """A campaign, its root cycle, or a round's candidate, each by its hierarchy address."""
-    subject = Subject.parse_address(address)
-    if subject.at is not None or (subject.round is not None and not subject.candidate_id):
-        raise ValueError(f"{address!r} names no root: a campaign's address, or a candidate's `…/r<round>/<candidate>`")
-    return address
-
-
-RootAddress = Annotated[
-    str, Field(min_length=1, max_length=CYCLE_ADDRESS_CHARS), AfterValidator(_names_a_root_or_candidate)
-]
-
-
 class RootPatch(StrictModel):
     """What one root lays over what it starts from, by a cycle start's own keys. The split, the seed, the budget, the
     stopping rule and the evaluator are the act's, so no root holds one."""
@@ -624,6 +610,7 @@ class RootStart(StrictModel):
     label: RootName
     from_: RootAddress | None = Field(
         default=None,
+        max_length=CYCLE_ADDRESS_CHARS,
         description="Null starts from the dataset. A campaign's address brings that root's origin and treatment; a "
         "candidate's brings its prompts, pipeline values and snippet versions, laid as a fork lays them.",
     )
