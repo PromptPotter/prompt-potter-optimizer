@@ -112,16 +112,20 @@ function Searches({ h, scope, labels }: { h: HeadToHead; scope: string; labels: 
             {n}
           </p>
         ))}
-        <Facts
-          rows={h.rows.flatMap((r) => [
-            [`${name(r)}, ${r.bench_said.label}`, r.bench_said.value ?? r.bench_said.sub] as const,
-            r.bench_said.sub !== null && r.bench_said.value !== null && ([`${name(r)}, gained`, r.bench_said.sub] as const),
-            r.worked_s !== null && ([`${name(r)}, time at work`, secs(r.worked_s)] as const),
-            r.elects_on !== null && ([`${name(r)} chooses by`, r.elects_on] as const),
-            r.bench.lift_per_usd_text !== null && ([`${name(r)}, gained a dollar`, r.bench.lift_per_usd_text] as const),
-            r.spend_metered && ([`${name(r)}, money`, r.spend_metered.billed_beside_incurred] as const),
-          ])}
-        />
+        {h.rows.map((r) => (
+          <Section key={r.subject} title={name(r)}>
+            <Facts
+              rows={[
+                [r.bench_said.label, r.bench_said.value ?? r.bench_said.sub],
+                r.bench_said.value !== null && r.bench_said.sub !== null && ["Gained", r.bench_said.sub],
+                r.bench.lift_per_usd_text !== null && ["Gained for a dollar", r.bench.lift_per_usd_text],
+                r.spend_metered && ["Money", r.spend_metered.billed_beside_incurred],
+                r.worked_s !== null && ["Time at work", secs(r.worked_s)],
+                r.elects_on !== null && ["Chooses by", r.elects_on],
+              ]}
+            />
+          </Section>
+        ))}
       </Fold>
     </>
   );
@@ -145,15 +149,15 @@ function Pair({ p, a, b }: { p: PairwiseComparison; a: SubjectReading; b: Subjec
   );
 }
 
-function Board({ ev }: { ev: Evidence }) {
+function Board({ ev, labels }: { ev: Evidence; labels: ReadonlyMap<string, string> }) {
   const { metric } = ev;
-  const at = new Map(ev.subjects.map((s) => [s.key, s]));
+  const at = new Map(ev.subjects.map((s) => [s.key, { ...s, label: labels.get(s.key) ?? s.label }]));
   return (
     <Section title={metric.spec.label} aside={count(metric.covered_cells.length, "example")}>
       <p className="quiet">{metric.spec.description}</p>
       <Track
         label={metric.spec.label}
-        rows={ev.subjects.map((s) => ({
+        rows={[...at.values()].map((s) => ({
           key: s.key,
           label: s.label,
           sub: [
@@ -181,7 +185,7 @@ function Board({ ev }: { ev: Evidence }) {
 function Study({ ev, metric, setMetric, grid, setGrid }: { ev: Evidence; metric: string; setMetric: (m: string) => void; grid: string; setGrid: (g: string) => void }) {
   const text = (id: string) => ev.metric.catalogue.find((m) => m.expression === id || m.key === id);
   const known = ev.metric.catalogue.map((m) => ({ value: m.expression, label: m.label }));
-  const chains = ev.subjects.filter((s) => (s.winner_chain?.length ?? 0) > 1);
+  const chains = ev.subjects.filter((s) => s.winner_chain !== null && s.winner_chain.length > 1);
   return (
     <Fold title="Study it further">
       <div className="stack">
@@ -325,10 +329,10 @@ export function CompareSheet() {
             <>
               {ev.head_to_head && ev.head_to_head.rows.length > 1 && <Searches h={ev.head_to_head} scope={run.address} labels={labels} />}
               {!ev.head_to_head || ev.head_to_head.rows.length < 2 || metric !== "" ? (
-                <Board ev={ev} />
+                <Board ev={ev} labels={labels} />
               ) : (
                 <Fold title="The same on the examples they searched on">
-                  <Board ev={ev} />
+                  <Board ev={ev} labels={labels} />
                 </Fold>
               )}
               <Study ev={ev} metric={metric} setMetric={setMetric} grid={grid} setGrid={setGrid} />

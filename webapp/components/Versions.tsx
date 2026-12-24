@@ -25,8 +25,8 @@ function squaresOf(arm: LiveCandidate, order: readonly number[], asking: number 
   const over = arm.reading.end !== null;
   const open = new Set(arm.open_cells);
   const drawn = order.map((p): Square => got.get(p) ?? (over ? "out" : open.has(p) || p === asking ? "now" : "waiting"));
-  const owed = Math.max(0, (arm.reading.samples.expected ?? 0) - drawn.length);
-  return [...drawn, ...Array<Square>(owed).fill(over ? "out" : "waiting")];
+  const { expected } = arm.reading.samples;
+  return expected === null || expected <= drawn.length ? drawn : [...drawn, ...Array<Square>(expected - drawn.length).fill(over ? "out" : "waiting")];
 }
 
 /** The versions being tried now: each a sentence whose squares fill, one dropped fading with its reason. */
@@ -60,12 +60,11 @@ export function Race() {
               title={<span className="clip">{c.reading.changes_description || (round === 0 ? "Exactly as you gave it" : versionName(arm.label))}</span>}
               sub={end ? ARM_END_INFO[end].sentence : samples.scored === null ? null : `${samples.scored} of ${samples.expected ?? "?"} asked`}
               value={own?.fitness?.point ?? (state === "proposed" ? "" : "…")}
-              under={<Strip squares={squaresOf(c, order, asking)} label={`${samples.scored ?? 0} of ${samples.expected ?? "?"} examples asked`} />}
+              under={<Strip squares={squaresOf(c, order, asking)} label={`${samples.scored ?? "none"} of ${samples.expected ?? "?"} examples asked`} />}
               to={["version", `r${arm.round}/${arm.key}`]}
               side={
                 end === null && state === "measuring" && round > 0 && run.may("skip-searchpoint") && dash.skip_refusal === "" ? (
                   <Button
-                    className="slim"
                     disabled={skip.pending !== null}
                     aria-label={`Stop trying ${versionName(arm.label)}`}
                     onClick={() => void skip.run("skip", () => commands["skip-searchpoint"]({ address: run.address, candidate_id: arm.key }))}

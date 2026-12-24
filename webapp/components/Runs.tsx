@@ -156,7 +156,7 @@ function Known() {
   );
 }
 
-export function NewSheet({ from: _ }: { from: string | null }) {
+export function NewSheet() {
   return (
     <Sheet title="Improve a prompt">
       <Drop />
@@ -168,7 +168,7 @@ export function NewSheet({ from: _ }: { from: string | null }) {
 /** Beside the first page on a wide screen: what one starts from. An empty app asks for a file on its page already. */
 export function Beside() {
   const list = readyData(useRead(hierarchyRead()));
-  if (list?.entries.length !== 0) return <NewSheet from={null} />;
+  if (list?.entries.length !== 0) return <NewSheet />;
   return (
     <Sheet title="No examples at hand?">
       <Known />
@@ -357,7 +357,7 @@ export function RunsPage() {
 /** What can stand beside a page that is no run's. */
 export function HomeSheet({ at: { id, key } }: { at: SheetAt }): ReactNode {
   if (id === "account") return <AccountSheet tab={key} />;
-  if (id === "new") return <NewSheet from={key} />;
+  if (id === "new") return <NewSheet />;
   return (
     <Sheet title="Not here">
       <p>This belongs to a run. Open one of your runs to see it.</p>

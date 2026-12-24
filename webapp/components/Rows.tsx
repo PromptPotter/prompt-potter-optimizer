@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, Choice, Facts, Field, Fold, Line, Lines, Plain, Reading, Said, Section, Sheet, SQUARE, Strip, useDepth, useOpen, type Square } from "@/components/ui";
 import { cellRead, cellsRead } from "@/lib/api";
 import {
@@ -213,22 +213,23 @@ export function AnswerSheet({ answer }: { answer: string }) {
   const read = useRead(cellRead(answer, cells?.graded_at ?? null));
   const row = cells?.cells.find((c) => c.answer === answer);
   const who = cells?.candidates.find((c) => c.key === row?.candidate);
-  const place = useMemo(() => {
+  const place = (() => {
     if (!cells || !row) return null;
     const mine = new Map(cells.cells.filter((c) => c.candidate === row.candidate).map((c) => [c.position, c.answer]));
     const line = cells.samples.flatMap((s) => mine.get(s.position) ?? []);
     const at = line.indexOf(answer);
     return { before: line[at - 1], after: line[at + 1], at, of: line.length };
-  }, [cells, row, answer]);
+  })();
+  const [before, after] = [place?.before, place?.after];
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.metaKey || e.ctrlKey) return;
-      const to = e.key === "ArrowLeft" ? place?.before : e.key === "ArrowRight" ? place?.after : undefined;
+      const to = e.key === "ArrowLeft" ? before : e.key === "ArrowRight" ? after : undefined;
       if (to) turn(depth, to);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [place, depth]);
+  }, [before, after, depth]);
   const step = (to: string | undefined, label: string, glyph: string) => (
     <Button disabled={to === undefined} aria-label={label} onClick={() => to && turn(depth, to)}>
       {glyph}

@@ -43,7 +43,7 @@ const askOf = ({ launch, into, roots }: Form): StartAsk =>
         patch: { config_overrides: { optimizer: r.optimizer, ...(Object.keys(r.nodes).length > 0 && { nodes: r.nodes }) } },
       })),
     }),
-  }) as StartAsk;
+  });
 
 // The rule every set-up starts with: the answer is the right one, or it is not.
 const SAME = "clamp(label_match(predicted, ground_truth))";
@@ -272,7 +272,7 @@ function NodePart({ hand: { draft, edit }, node }: { hand: Hand; node: string })
       <Knobs
         params={params}
         menu={p.model_capabilities}
-        onValue={(key, v) => void edit({ config: { pipeline_overlay: { [node]: { [key]: v } } } } as never)}
+        onValue={(key, v) => void edit({ config: { pipeline_overlay: { [node]: { [key]: v } } } })}
         onIntent={intent}
       />
       {shape && (
@@ -321,7 +321,7 @@ function SearchPart({ hand: { draft, edit } }: { hand: Hand }) {
   const setup = draft.pipeline.optimizer_setup;
   const roster = readyData(useRead(optimizerRosterRead()));
   const entry = roster?.optimizers.find((o) => o.name === draft.pipeline.optimizer);
-  const put = (node: string, key: string, v: unknown) => void edit({ config: { optimization: { nodes: { [node]: { config: { [key]: v } } } } } } as never);
+  const put = (node: string, key: string, v: unknown) => void edit({ config: { optimization: { nodes: { [node]: { config: { [key]: v } } } } } });
   const main = setup.main.flatMap(([node, key]) => {
     const param = setup.node_config_schema[node]?.find((p) => p.key === key);
     return param ? [{ node, param }] : [];
@@ -335,7 +335,7 @@ function SearchPart({ hand: { draft, edit } }: { hand: Hand }) {
           label="Optimizer"
           options={roster.optimizers.map((o) => ({ value: o.name, label: o.name }))}
           value={draft.pipeline.optimizer}
-          onPick={(name) => name !== draft.pipeline.optimizer && void edit({ config: { optimization: { optimizer: name } } } as never)}
+          onPick={(name) => name !== draft.pipeline.optimizer && void edit({ config: { optimization: { optimizer: name } } })}
         />
       )}
       {entry && <p className="quiet">{entry.paper ? `As its paper sets it: ${entry.paper}.` : `${entry.name} ${entry.version}, ${entry.origin ?? "our own"}.`}</p>}
@@ -344,7 +344,7 @@ function SearchPart({ hand: { draft, edit } }: { hand: Hand }) {
       ))}
       <Tries
         setup={setup}
-        onTurn={(pool, list, item) => void edit((d) => ({ config: { optimization: { nodes: poolTurned(d.pipeline.optimizer_setup, pool, list, item) } } }) as never)}
+        onTurn={(pool, list, item) => void edit((d) => ({ config: { optimization: { nodes: poolTurned(d.pipeline.optimizer_setup, pool, list, item) } } }))}
       />
       {setup.view && (
         <Fold title="Every step of it, and every setting">
@@ -537,7 +537,7 @@ export function DraftPage({ id }: { id: string }) {
   const inHand = useDraft(id, ask);
   const draft = inHand.served?.draft;
   // Seeded once, from the first answer: what is typed after it is the reader's.
-  if (draft && form === null) setForm({ launch: seeded(draft.setup_schema as FieldSchema), into: draft.held.slug.replace(/[^A-Za-z0-9_-]/g, "-"), roots: [] });
+  if (draft && form === null) setForm({ launch: seeded(draft.setup_schema), into: draft.held.slug.replace(/[^A-Za-z0-9_-]/g, "-"), roots: [] });
   const hand = draft && form ? { ...inHand, draft, form, setForm } : null;
   if (hand === null)
     return (

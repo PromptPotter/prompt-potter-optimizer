@@ -132,8 +132,11 @@ export const addressNow = (): Address => here;
 function write(next: Address, replace = false): void {
   const text = format(next);
   if (text === window.location.hash) return;
-  if (replace) window.history.replaceState(window.history.state, "", text);
-  else window.history.pushState({ before: window.location.hash }, "", text);
+  // The page's whole URL: in a host's `about:srcdoc` frame a relative one resolves on the host's address.
+  const url = new URL(window.location.href);
+  url.hash = text;
+  if (replace) window.history.replaceState(window.history.state, "", url);
+  else window.history.pushState({ before: window.location.hash }, "", url);
   moved();
 }
 

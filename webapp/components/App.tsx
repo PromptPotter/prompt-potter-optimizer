@@ -17,7 +17,7 @@ import { VersionSheet } from "./Version";
 import { VersionsSheet } from "./Versions";
 import { WriteSheet } from "./Write";
 
-function RunSheet({ at: { id, key } }: { at: SheetAt }): ReactNode {
+export function RunSheet({ at: { id, key } }: { at: SheetAt }): ReactNode {
   switch (id) {
     case "version":
       return <VersionSheet at={key ?? ""} />;
@@ -46,7 +46,7 @@ function RunSheet({ at: { id, key } }: { at: SheetAt }): ReactNode {
     case "write":
       return <WriteSheet at={key ?? ""} />;
     case "new":
-      return <NewSheet from={key} />;
+      return <NewSheet />;
     case "account":
       return <AccountSheet tab={key} />;
   }

@@ -275,7 +275,7 @@ export function MoneySheet() {
     );
   const caps = dash.caps.caps;
   const walks = RUN_PHASE_INFO[run.cycle.state.status.run_phase].walks;
-  const change = dash.run_limits && <Change caps={caps} overshoot={dash.run_limits.overshoot} />;
+  const change = <Change caps={caps} overshoot={dash.run_limits.overshoot} />;
   return (
     <Sheet title="Money" aside={dash.live ? "counting" : undefined}>
       <Lines label="Limits">
@@ -287,8 +287,13 @@ export function MoneySheet() {
       </Lines>
       {dash.overshot?.said && <Said {...dash.overshot.said} />}
       {walks ? <Section title="Change the limits">{change}</Section> : <Fold title="Change the limits">{change}</Fold>}
-      {dash.spend_metered && <Bought spend={dash.spend_metered} />}
-      {dash.spend_by_round && <Rounds by={dash.spend_by_round} />}
+      <Bought spend={dash.spend_metered} />
+      <Rounds by={dash.spend_by_round} />
+      {run.cycle.climb && (
+        <Section title="What the gain cost">
+          <p>{run.cycle.climb.label.replaceAll(" · ", ", ")}</p>
+        </Section>
+      )}
       <Speed />
     </Sheet>
   );

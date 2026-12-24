@@ -39,7 +39,7 @@ export function ago(iso: string): string {
 export function value(v: unknown): string {
   if (v == null || v === "") return PLACEHOLDER;
   if (typeof v === "boolean") return v ? "on" : "off";
-  return typeof v === "object" ? JSON.stringify(v) : String(v as string | number);
+  return typeof v === "object" ? JSON.stringify(v) : String(v);
 }
 
 /** An id of ours as words: `task_intent` → `Task intent`. */

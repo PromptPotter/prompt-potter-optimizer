@@ -18,6 +18,8 @@ export interface Run {
   /** Whether its reader may file a kind, and the server's word where not. */
   may: (kind: Filable) => boolean;
   mayNot: (kind: Filable) => Said | null;
+  /** Why its figures are the last ones known and move no more; null while they do. */
+  lost: string | null;
 }
 
 const RunContext = createContext<Run | null>(null);
@@ -72,7 +74,10 @@ export function useRunAt(address: string): { run: Run | null; read: ReadResult<u
           at !== null ? { at, cycle: place.cycle } : null,
         ),
   );
-  const dash = shownData(useRead(place.cycle === null ? null : dashboardRead(place.cycle, at, samples)));
+  const dashRead = useRead(place.cycle === null ? null : dashboardRead(place.cycle, at, samples));
+  const dash = shownData(dashRead);
+  const failed = treeRead.status === "failed" ? treeRead : dashRead.status === "failed" ? dashRead : null;
+  const lost = failed?.failure.message ?? null;
   const campaign = shownData(treeRead);
   const run = useMemo(() => {
     const cycle = campaign?.children.find((c) => c.address === place.cycle);
@@ -91,8 +96,9 @@ export function useRunAt(address: string): { run: Run | null; read: ReadResult<u
       seen: { at, lens, samples },
       may: (kind: Filable) => deep?.filable.includes(kind) ?? false,
       mayNot: (kind: Filable) => deep?.filable_refusals.find((g) => g.kinds.includes(kind))?.said ?? null,
+      lost,
     };
-  }, [campaign, place.cycle, dash, at, lens, samples]);
+  }, [campaign, place.cycle, dash, at, lens, samples, lost]);
   return { run, read: place.campaign === null ? place.read : treeRead };
 }
 

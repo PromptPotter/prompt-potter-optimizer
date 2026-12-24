@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { Estimate } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
 import type { SheetId } from "@/lib/nav";
@@ -42,7 +42,7 @@ export function Axis({ est, from, tone, span }: { est: Estimate | null; from?: n
       {est !== null && est.ci_lo !== null && est.ci_hi !== null && (
         <i className="track-band" style={{ left: pct(est.ci_lo, span), right: `calc(100% - ${pct(est.ci_hi, span)})` }} />
       )}
-      {est !== null && <i className="track-point" style={{ left: pct(est.value, span) } as CSSProperties} />}
+      {est !== null && <i className="track-point" style={{ left: pct(est.value, span) }} />}
     </span>
   );
 }

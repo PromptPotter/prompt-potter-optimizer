@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import { grown, type Grown } from "@/lib/text";
 import { useAddress } from "@/lib/nav";
 import { cx } from "@/lib/cx";
+import { value, words } from "@/lib/format";
 import { Fold } from "./Line";
 import { useOpen } from "./Sheet";
 
@@ -67,4 +68,42 @@ export function Text({ steps, only }: { steps: readonly Step[]; only?: number })
 /** A text nobody marked: an answer, a reply, a file. */
 export function Plain({ text, mono }: { text: string; mono?: boolean }) {
   return <pre className={cx("plain", mono === true && "mono")}>{text}</pre>;
+}
+
+function parsed(v: unknown): unknown {
+  if (typeof v !== "string" || !/^\s*[[{]/.test(v)) return v;
+  try {
+    return JSON.parse(v);
+  } catch (e) {
+    if (e instanceof SyntaxError) return v;
+    throw e;
+  }
+}
+
+/** A value of any shape, read as names and words and never as brackets: a model's shaped answer, what a step was handed. */
+export function Data({ of }: { of: unknown }) {
+  const v = parsed(of);
+  if (v === null || typeof v !== "object") return <Plain text={value(v)} />;
+  if (Array.isArray(v))
+    return (
+      <ol className="data">
+        {v.map((item: unknown, i) => (
+          <li key={i}>
+            <Data of={item} />
+          </li>
+        ))}
+      </ol>
+    );
+  return (
+    <dl className="data">
+      {Object.entries(v).map(([k, item]) => (
+        <div key={k}>
+          <dt>{words(k)}</dt>
+          <dd>
+            <Data of={item} />
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
 }
