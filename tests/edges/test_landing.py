@@ -204,7 +204,7 @@ def test_a_landing_that_deletes_a_torn_mint_gives_its_coupon_back_what_it_billed
     assert account_bill(book).host.used_usd == pytest.approx(before - 0.25), (
         "a landing that deleted a torn mint kept its bills on the account's coupon"
     )
-    assert f"refunded {book.account_dir.name} $0.2500" in applied.tally, applied.tally
+    assert f"refunded {book.account_dir.name} $0.250" in applied.tally, applied.tally
     again = apply_landing(built_stores.root, plan_landing(built_stores.root, reset=False))
     assert not again.refunds, "a landing refunded a campaign twice"
 

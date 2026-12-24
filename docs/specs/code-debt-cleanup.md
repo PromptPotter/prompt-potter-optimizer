@@ -646,11 +646,10 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   `_order_shown`. Root: `Measuring.block` is not folded once an arm concludes; the tally becomes a narration row (a
   served move the chat reads too). **Re-test:** `git grep -cE "def (_handle_\w+|on_\w+)\(" --
   promptpotter/application/views/readout.py` 14 → the handlers that lay out a served row, each named.
-- **Money and fitness are still formatted by hand in places** (x20-onetext, 12-03): `maintenance/landing.py`'s
-  refund lines print `${usd:.4f}` beside `usd_text` (a `tests/edges/test_landing.py` fact pins `$0.2500`), and
+- **Fitness is still formatted by hand in places** (x20-onetext, 12-03):
   `shared/composite.py`, `render/ansi.py` and `optimizers/levi/members.py` format a composite fitness at `:.4f`
   beside `level_text(.., "score")`, which `shared/` cannot import. Root: the score unit's format sits below
-  `domain/`. **Re-test:** `git grep -nE ':\.4f' -- promptpotter` holds only the head-to-head spend lines.
+  `domain/`. **Re-test:** `git grep -nE ':\.4f' -- promptpotter` holds no line.
 - **The draft wire restates the draft** (x21-draft, 12-03): `DraftCampaignWire` repeats ten `DraftFile` fields.
   Root: serve the held part as one nested object; `useIngestFlow` and the `ingest/` readers move with it.
   **Re-test:** `git grep -c "draft\.\(slug\|headers\)" webapp/` 4 → 0.
