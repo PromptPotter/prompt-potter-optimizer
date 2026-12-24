@@ -40,7 +40,6 @@ const COLUMNS: readonly Column<BucketRow>[] = [
   {
     id: "billed",
     label: METERED_FIGURE_WORDS.billed,
-    wide: true,
     width: "9ch",
     align: "end",
     cell: (r) => usd(r, r.usd.billed_usd_text),
@@ -48,7 +47,6 @@ const COLUMNS: readonly Column<BucketRow>[] = [
   {
     id: "priced",
     label: METERED_FIGURE_WORDS.rate_priced,
-    wide: true,
     width: "9ch",
     align: "end",
     cell: (r) => usd(r, r.usd.rate_priced_usd_text),
@@ -72,11 +70,13 @@ export function SpendBuckets({
   meterLines: Pick<ServedDashboard, "metered_line" | "cap_lines">;
 }) {
   const lines = spendLines(metered);
+  // Billed whole, the three figures are one.
+  const split = [metered, ...lines.map((l) => l.kind)].some((k) => k.billed_usd_text !== k.incurred_usd_text);
   return (
     <div className="spend-buckets">
       <DataTable
         ariaLabel="Spend by bucket"
-        columns={COLUMNS}
+        columns={split ? COLUMNS : COLUMNS.filter((c) => c.id === "bucket" || c.id === "billed")}
         rows={[
           ...lines.map((l) => ({
             key: l.key,

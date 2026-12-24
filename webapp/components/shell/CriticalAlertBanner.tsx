@@ -38,7 +38,7 @@ export function CriticalAlertBanner() {
       : { key: "backend", ...BACKEND_REACHABILITY_INFO[health.status], value: null, sub: null, detail: null };
   const said: SaidRow | null =
     connection ??
-    ([dash?.said ?? null, backend, page, security]
+    ([(dash?.producer.attached && dash.said) || null, backend, page, security]
       .filter((row) => row !== null)
       .sort((a, b) => TONES.indexOf(b.tone) - TONES.indexOf(a.tone))[0] ?? null);
   if (!said) return null;

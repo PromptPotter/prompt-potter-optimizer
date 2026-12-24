@@ -25,14 +25,9 @@
   .round-tab{min-width:30px;height:30px;min-height:30px;font-size:var(--text-xs)}
   .wf-hero-arrow{flex:0 1 auto;min-width:14px;max-width:32px}
 
-  /* `both-edges` centres a desktop column; on a phone it is 2× a scrollbar width of dead margin. */
-  .content{scrollbar-gutter:auto}
-  .chat-messages{padding:var(--space-8);gap:var(--space-10)}
   .chat-msg{max-width:88%;font-size:var(--text-base);padding:var(--space-8) var(--space-12)}
-  .chat-input-row{padding:var(--space-8);gap:var(--space-6)}
   .chat-input{padding-left:var(--space-8);padding-right:var(--space-8)}
 
-  .account-body{padding:var(--space-18) var(--space-16) var(--space-14);gap:var(--space-12)}
   .login-button{padding:var(--space-14) var(--space-16);font-size:var(--text-md)}
 }
 
@@ -41,7 +36,7 @@
    surface's own size undercuts it. */
 @layer ui.reset {
   @media (pointer:coarse){
-    button{min-block-size:var(--touch-target-min)!important;min-inline-size:var(--touch-target-min)!important}
+    button:not(.toggle){min-block-size:var(--touch-target-min)!important;min-inline-size:var(--touch-target-min)!important}
   }
 }
 

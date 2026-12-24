@@ -3,7 +3,7 @@
   /* Tertiary is the ground, primary a raised surface, secondary a well cut into either. */
   --color-background-primary:#1f1f1f; --color-background-secondary:#141414; --color-background-tertiary:#181818;
   --color-background-hover:#2a2a2a;
-  --color-background-tint-active:#2a1f10;
+  --color-background-tint-active:rgba(var(--color-accent-rgb),.12);
   --color-background-tint-icon:#3a2a10;
   /* Both clear 4.5:1 on every background above, hover included. */
   --color-text-primary:#ede9e1; --color-text-secondary:#b5afa5;

@@ -8,7 +8,8 @@ import { useLaunch } from "@/lib/hooks/useLaunch";
 import { readyData, useRead } from "@/lib/hooks/useRead";
 import { useIngest } from "@/lib/state/ingest-flow";
 import { useViewedLineage } from "@/lib/state/lineage";
-import { navigate, useViewed } from "@/lib/state/workspace";
+import { samePin } from "@/lib/address";
+import { navigate, openWindow, pin, usePins, useViewed } from "@/lib/state/workspace";
 import { Button, CommitInput, Dialog, FailureLine, Menu, MenuItem, ReadState, Said, Switch } from "@/components/ui";
 
 // Where an edit's answer is drawn.
@@ -23,6 +24,9 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
   const [draft, setDraft] = useState("");
   const editFormId = useId();
   // The copy's name while its dialog is open: one root from this one, nothing laid over it.
+  // Held, it follows the line: the comparison reads its leader.
+  const line = { address: campaign.address, lens: null, samples: null };
+  const held = usePins().some((p) => samePin(p, line));
   const [copying, setCopying] = useState<string | null>(null);
   const dataset = tagValue(campaign, "dataset");
   const copy =
@@ -108,7 +112,7 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
   const archives = !unstarted && files(archived ? "unarchive-campaign" : "archive-campaign");
   const deletes = files(act.kind);
   const duplicates = !unstarted && files("mint-campaign");
-  if (!edits && !archives && !deletes && !duplicates) return null;
+  if (unstarted && !deletes) return null;
 
   return (
     <>
@@ -133,6 +137,11 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
       >
         {({ close }) => (
           <>
+            {!unstarted && (
+              <MenuItem onClick={() => { close(); pin(line); if (!held) openWindow("compare"); }}>
+                {held ? "Let go of it" : "Hold it to compare"}
+              </MenuItem>
+            )}
             {duplicates && (
               <MenuItem
                 onClick={() => {
@@ -141,7 +150,7 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
                   setCopying(`${campaign.label.replace(/[^A-Za-z0-9_-]+/g, "-")}-2`);
                 }}
               >
-                Duplicate
+                Start another like it
               </MenuItem>
             )}
             {edits && (
@@ -154,7 +163,7 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
                     setEditing("campaign");
                   }}
                 >
-                  Move to campaign…
+                  Put in a group…
                 </MenuItem>
                 {standsIn !== null && (
                   <MenuItem
@@ -163,7 +172,7 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
                       runEdit({ campaign: null });
                     }}
                   >
-                    Remove from campaign
+                    Take out of its group
                   </MenuItem>
                 )}
                 <MenuItem

@@ -129,5 +129,6 @@ button.stand-name{cursor:pointer;text-decoration:underline;text-decoration-color
 .stand-range b{position:absolute;top:3px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:currentColor}
 .stand-acts{grid-column:5;grid-row:1;display:flex;justify-content:flex-end}
 .stand-sub,.stand-lift{grid-column:2/-1;color:var(--color-text-secondary);font-size:var(--text-sm)}
+.stand-lift *{display:inline!important}
 .stand-lift{font-variant-numeric:tabular-nums}
 @container column (max-width:640px){.stand{grid-template-columns:12px minmax(0,1fr) auto}.stand-range{grid-column:2/-1;grid-row:2}.stand-acts{grid-column:2/-1;grid-row:auto;justify-content:flex-start}.stand-acts button{min-height:44px;padding-left:0}}

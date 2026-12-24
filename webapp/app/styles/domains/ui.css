@@ -116,4 +116,4 @@ td:first-child{color:var(--color-text-primary);font-weight:500}
 .toggle.on{background:var(--color-accent)}
 .toggle.on::after{left:16px;background:var(--color-text-on-accent)}
 .toggle.locked{cursor:not-allowed;opacity:.5;pointer-events:none}
-@media (pointer:coarse){.toggle{min-block-size:20px!important;min-inline-size:34px!important}.toggle::before{content:"";position:absolute;inset:-12px -5px}}
+@media (pointer:coarse){.toggle::before{content:"";position:absolute;inset:-12px -5px}}

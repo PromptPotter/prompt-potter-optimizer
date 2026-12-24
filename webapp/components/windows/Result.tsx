@@ -137,6 +137,7 @@ function Next({ address, graded }: { address: string; graded: boolean }) {
       {!graded && best && <p className="next-why">These numbers come from examples the search used to choose. The held-back ones say whether the gain is real.</p>}
       <div className="next-acts">
         {best && <CopyBest address={address} at={best} />}
+        {!best && run && !run.noneReason && run.action !== "pause" && <Button variant="primary" disabled={run.pending} onClick={run.toggle}>Go on</Button>}
         <BenchGradeAction />
         {run?.step && <Button disabled={run.pending} onClick={() => run.step?.(1)}>One more round</Button>}
         {standing?.selection && (

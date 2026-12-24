@@ -30,7 +30,6 @@ import { Button, Dialog, HoverCard, ReadState, Said, Tree, TreeBranch, TreeRow, 
 import { CampaignAnswerSaid } from "@/components/searchpoint/HeadToHeadVerdict";
 import { AnswerContext, CampaignMenu } from "./CampaignMenu";
 import { CampaignRowLabel, PhaseMark } from "./CampaignRowLabel";
-import { PinToggle } from "./PinToggle";
 
 // Every row starts closed; only the operator's press opens one (`view-state.ts::flipRow`), kept
 // under its campaign.
@@ -99,7 +98,7 @@ function forestNodes(entries: ListedCampaign[], showCandidates: boolean): Sideba
   }
   const nodes = new Map<string, SidebarNode>();
   for (const [campaign, roots] of standing)
-    if (roots[0]) nodes.set(roots[0].address, campaignNode(campaign, roots, showCandidates));
+    if (roots[0]) nodes.set(roots[0].address, roots.length === 1 ? listedNode(roots[0], showCandidates) : campaignNode(campaign, roots, showCandidates));
   for (const group of groupByRoot(loose))
     if (group.campaigns[0]) nodes.set(group.campaigns[0].address, originNode(group, showCandidates));
   return entries.flatMap((entry) => nodes.get(entry.address) ?? []);
@@ -257,7 +256,7 @@ function CampaignRow({ node, row }: RowProps<"campaign">) {
       <span className="sidebar-tree-item origin-label">
         <span className="sidebar-tree-name">
           {node.campaign}
-          <span className="sidebar-tree-kind">{`${n} root${n === 1 ? "" : "s"}`}</span>
+          <span className="sidebar-tree-kind">{n} side by side</span>
         </span>
       </span>
     </Family>
@@ -270,11 +269,11 @@ function OriginRow({ node, row }: RowProps<"origin">) {
     <Family row={row} className="origin-row">
       <span className="sidebar-tree-item origin-label">
         <HoverCard
-          content={`${campaigns.length} campaigns start from this same specification (${rootCycleId}), so their origin scores pool.`}
+          content={`${campaigns.length} runs start from this same prompt (${rootCycleId}), so their origin scores pool.`}
           focusable
         >
           <span className="sidebar-tree-name">
-            spec {label}
+            {label}
             <span className="sidebar-tree-kind">{campaigns.length} runs</span>
           </span>
         </HoverCard>
@@ -323,7 +322,6 @@ function RunRow({ node, row }: RowProps<"run">) {
         >
           <CampaignRowLabel campaign={campaign} />
         </button>
-        <PinToggle campaign={campaign} />
         <CampaignMenu campaign={campaign} />
       </Family>
   );

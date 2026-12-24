@@ -1,17 +1,10 @@
-.account-nav{display:flex;align-items:center;gap:var(--space-8);min-width:0}
-/* In the row the groups run as one list; folded behind ⋯ each stacks under its label. */
-.account-nav-group{display:flex;flex-direction:column;gap:var(--space-4)}
-.account-nav .account-nav-group,.account-nav .account-nav-list{flex-direction:row}
-.account-nav .account-nav-group-label{display:none}
-.account-nav-group-label{padding:0 var(--space-8);font-size:var(--text-sm);font-weight:600;color:var(--color-text-secondary)}
-.account-nav-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
-.account-nav-item{position:relative;width:100%;text-align:left;padding:var(--space-6) var(--space-8);border:0;border-radius:var(--border-radius-md);background:transparent;color:var(--color-text-secondary);cursor:pointer;font-size:var(--text-base);white-space:nowrap}
+.account-nav{display:flex;gap:var(--space-4);min-width:0;overflow-x:auto;scrollbar-width:none}
+.account-nav-item{position:relative;flex:0 0 auto;white-space:nowrap;text-align:left;padding:var(--space-6) var(--space-8);border:0;border-radius:var(--border-radius-md);background:transparent;color:var(--color-text-secondary);cursor:pointer;font-size:var(--text-base);white-space:nowrap}
 .account-nav-item:hover{background:var(--color-background-hover);color:var(--color-text-primary)}
-.account-nav-shown{display:none;width:auto;cursor:default}
 .account-nav-item.active{color:var(--color-text-primary);font-weight:600}
 .account-nav-item.active::after{content:"";position:absolute;left:var(--space-8);right:var(--space-8);bottom:0;height:2px;border-radius:2px;background:var(--color-accent)}
 .account-who{min-width:0;font-size:var(--text-sm);color:var(--color-text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.account-body{padding:var(--space-4) var(--space-24) var(--space-24);display:flex;flex-direction:column}
+.account-body{display:flex;flex-direction:column}
 .account-muted{color:var(--color-text-secondary);font-size:var(--text-base)}
 .account-row{display:flex;flex-wrap:wrap;gap:var(--space-24);padding:var(--space-18) 0;border-bottom:0.5px solid var(--color-border)}
 .account-row > :first-child{flex:0 0 170px}
@@ -46,17 +39,17 @@
 .account-identity-id code{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .account-identity-side{display:flex;flex-direction:column;align-items:flex-end;gap:var(--space-8)}
 .account-providers{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--space-6)}
-.account-provider{display:flex;align-items:center;gap:var(--space-10);padding:var(--space-8) var(--space-12);border:0.5px solid var(--color-border);border-radius:var(--border-radius-md);background:var(--color-background-secondary)}
+.account-provider{display:flex;align-items:center;gap:var(--space-10);padding:var(--space-12) 0;border:0;border-bottom:1px solid var(--color-border);border-radius:0;background:none}
 .account-provider-email{flex:1 1 auto;min-width:0;color:var(--color-text-secondary);font-size:var(--text-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .account-caps{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:var(--space-6)}
 .account-caps li{padding:2px var(--space-8);border:0.5px solid var(--color-border);border-radius:999px;background:var(--color-background-tint);font-size:var(--text-sm);color:var(--color-text-secondary)}
 
 .account-wallet{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:var(--space-12)}
-.account-wallet-cell{display:flex;flex-direction:column;gap:var(--space-6);padding:var(--space-14);border:0.5px solid var(--color-border);border-radius:var(--border-radius-md);background:var(--color-background-secondary);min-width:0}
+.account-wallet-cell{display:flex;flex-direction:column;gap:var(--space-6);min-width:0;padding:var(--space-12) 0;border:0;border-bottom:1px solid var(--color-border);border-radius:0;background:none}
 .account-meter{height:6px;border-radius:3px;background:var(--color-background-tint-strong);overflow:hidden}
 .account-meter-fill{height:100%;border-radius:3px;background:var(--color-accent)}
 .account-meter.warn .account-meter-fill{background:var(--color-warn)}
-.account-runs{display:flex;flex-direction:column;gap:var(--space-10);padding:var(--space-14);border:0.5px solid var(--color-border);border-radius:var(--border-radius-md);background:var(--color-background-secondary)}
+.account-runs{display:flex;flex-direction:column;gap:var(--space-10);padding:var(--space-12) 0;border:0;border-bottom:1px solid var(--color-border);border-radius:0;background:none}
 .account-runs-row{display:grid;grid-template-columns:104px auto minmax(0,1fr);align-items:center;gap:var(--space-8) var(--space-14)}
 .account-runs-text{font-size:var(--text-base);color:var(--color-text-secondary);font-variant-numeric:tabular-nums}
 .account-runs-text strong{color:var(--color-text-primary);font-weight:600}
@@ -71,18 +64,17 @@
 .account-limit{display:flex;flex-direction:column;gap:var(--space-8)}
 .account-limit.readonly{padding:var(--space-10) var(--space-12);border-left:2px solid var(--color-border)}
 .account-keys{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--space-6)}
-.account-key{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-8) var(--space-12);padding:var(--space-10) var(--space-12);border:0.5px solid var(--color-border);border-radius:var(--border-radius-md);background:var(--color-background-secondary)}
+.account-key{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-8) var(--space-12);padding:var(--space-12) 0;border:0;border-bottom:1px solid var(--color-border);border-radius:0;background:none}
 .account-key-provider{flex:1 1 7rem;font-size:var(--text-sm);font-weight:600;color:var(--color-text-primary)}
 .account-key-held{flex:999 1 10rem;display:flex;align-items:baseline;gap:var(--space-8);min-width:0}
 .account-key-held code{font-family:var(--font-mono);font-size:var(--text-base);color:var(--color-text-primary)}
 .account-key-input{flex:999 1 14rem;min-width:0;font-size:var(--input-text-floor)}
 .account-token-mint{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-8) var(--space-12);margin-bottom:var(--space-10)}
-.account-token-minted{display:flex;flex-direction:column;gap:var(--space-6);margin:0 0 var(--space-10);padding:var(--space-10) var(--space-12);border:0.5px solid var(--color-border);border-radius:var(--border-radius-md)}
+.account-token-minted{display:flex;flex-direction:column;gap:var(--space-6);margin:0 0 var(--space-10);padding:var(--space-12) 0;border:0;border-bottom:1px solid var(--color-border);border-radius:0;background:none}
 .account-token-minted code{font-family:var(--font-mono);font-size:var(--text-sm);overflow-wrap:anywhere;user-select:all}
 
 /* Its column, not the screen: the tabs fold with the column (`Toolbar.module.css`), and the nav with them. */
 @container column (max-width:640px){
-  .account-nav-shown{display:inline-block}
   .account-who{display:none}
   .account-identity-side{align-items:flex-start;flex-direction:row}
   .account-runs-row{grid-template-columns:auto minmax(0,1fr)}

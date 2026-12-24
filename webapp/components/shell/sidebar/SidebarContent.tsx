@@ -3,6 +3,7 @@ import { Empty, FailureLine, Loading, SignInPrompt, Term } from "@/components/ui
 import { useAuth } from "@/lib/state/auth";
 import { failureOf, shownData } from "@/lib/hooks/useRead";
 import { useRegistry } from "@/lib/hooks/useRegistry";
+import { WinHead } from "@/components/desk/WinHead";
 import { ForestRows } from "./ForestRows";
 import { useDevice } from "@/lib/state/view-state";
 import { clearListedFilter, datasetOf, isFiltered, listedUnder } from "./listed-filter";
@@ -27,10 +28,7 @@ export function SidebarContent() {
 
   return (
     <div className="sidebar-tree">
-      <div className="sidebar-tree-head">
-        <span>Campaigns</span>
-        <SidebarFilterPopover datasetNames={datasetNames} />
-      </div>
+      <WinHead><SidebarFilterPopover datasetNames={datasetNames} /></WinHead>
       {isFiltered(filter) && (
         <div className="sidebar-tree-active-filter">
           <span className="sidebar-tree-active-filter-text">
@@ -54,7 +52,7 @@ export function SidebarContent() {
         ) : (
           <SignInPrompt
             className="sidebar-tree-note"
-            message="Sign in to see your campaigns."
+            message="Sign in to see your runs."
           />
         )
       ) : (
@@ -66,22 +64,20 @@ export function SidebarContent() {
         ))
       )}
       {loaded && shown.length === 0 && filter.lifecycle === "archived" && (
-        <Empty className="sidebar-tree-note" title="No archived campaigns">
-          Archive a campaign from its <code>⋯</code> menu to declutter the active list. Archives
-          are reversible from this tab.
+        <Empty className="sidebar-tree-note" title="Nothing archived">
+          Archive a run from its <code>⋯</code> menu to put it out of the way; it comes back from here.
         </Empty>
       )}
       {loaded && shown.length === 0 && filter.lifecycle !== "archived" && entries.length > 0 && (
-        <Empty className="sidebar-tree-note" title="No active campaign here">
+        <Empty className="sidebar-tree-note" title="No run here">
           {filter.dataset === null
-            ? "Every campaign is archived or deleted. Pick Archived in the filter above to see the archived ones."
+            ? "Every run is archived or deleted. The filter above shows the archived ones."
             : `None on ${filter.dataset} is active. Clear the filter above to see the others.`}
         </Empty>
       )}
       {loaded && entries.length === 0 && filter.lifecycle !== "archived" && (
-        <Empty className="sidebar-tree-note" title="No campaigns yet">
-          Hit <strong>+ New campaign</strong> above. Bring the data your pipeline gets wrong — the
-          Potter reads it, sets up the first run, and starts improving.
+        <Empty className="sidebar-tree-note" title="No runs yet">
+          Press <strong>New run</strong> above and bring the examples your prompt gets wrong.
         </Empty>
       )}
       {loaded && shown.length > 0 && (
