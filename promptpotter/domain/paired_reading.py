@@ -510,7 +510,9 @@ class MeasuredLift(FrozenModel):
     rate_a: float = Field(description="`a`'s mean over the cells BOTH scored, never its own level.")
     rate_b: float
     estimate: Estimate
-    side: LiftSide = Field(description="The one verdict, off its test's p: its family's corrected one where it has one.")
+    side: LiftSide = Field(
+        description="The one verdict, off its test's p: its family's corrected one where it has one."
+    )
     p_value: float = Field(description="The Student-t p, never below `p_floor`.")
     p_floor: float = Field(description="The least p an exact sign test reaches on the differing cells.")
     flips: FlipCounts
