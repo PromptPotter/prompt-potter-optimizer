@@ -574,6 +574,9 @@ class StepFacts(FrozenModel):
     candidate: str | None = Field(
         description="The candidate its round and arm name on its own cycle, by address; null where either is."
     )
+    host: str | None = Field(
+        description="The outer candidate whose pass asked the inner launch it is a step of, by address; null elsewhere."
+    )
 
 
 class HierarchyStep(_HierarchyNode):

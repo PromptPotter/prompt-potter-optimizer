@@ -89,29 +89,33 @@ class OriginResolution(StrictModel):
     degraded_cause: str | None = Field(default=None, description="Why the last turn came back thin or empty, or null.")
 
 
-class DraftFile(FrozenModel):
+class HeldDraft(FrozenModel):
+    """What a draft holds that its wire serves as held; every other served field is a read of the draft."""
+
+    slug: str
+    n_samples: int
+    sample_preview: tuple[dict[str, str], ...] = Field(description="The upload's head, keyed by the RAW `headers`.")
+    raw_task_description: str | None = Field(description="The task; null until one is set.")
+    created_at: str
+    headers: tuple[str, ...]
+    column_query: str | None = Field(description="The input header; null until one is set.")
+    column_ground_truth: str | None = Field(description="The target header; null until one is set.")
+    fixed_answers: bool | None = Field(description="Whether an upload's answers are a fixed set; null until said.")
+    field_provenance: dict[str, Provenance] = Field(description="By checklist field id; none mints until `confirmed`.")
+    origin_prompts: dict[str, dict[str, str]] = Field(description="Per active step, its origin prompt's fields.")
+
+
+class DraftFile(HeldDraft):
     """`draft.json`. ``config`` is a partial `CampaignConfig`: the draft's edit layer over its basis
     (`pipeline_resolve.py::DraftSource.layers`)."""
 
     # Its address: the directory `DraftStore` keeps it in, stamped by `at`.
     _draft_id: str = PrivateAttr()
-    slug: str
-    n_samples: int
-    sample_preview: tuple[dict[str, str], ...]
     basis: DraftBasis
     config: dict[str, Any]
-    raw_task_description: str | None
-    created_at: str
     updated_at: str
-    headers: tuple[str, ...]
-    column_query: str | None
-    column_ground_truth: str | None
-    # Whether every answer of an upload is one of a fixed set, as a person said it; `None`: no one has.
-    fixed_answers: bool | None = None
     # Per header, the first row (1-based, file order) whose cell is blank: that column cuts no bank.
     first_blank_row: dict[str, int]
-    field_provenance: dict[str, Provenance]
-    origin_prompts: dict[str, dict[str, str]]
     decomposed_task_context: dict[str, Any]
     answer_terms: tuple[str, ...]
     # A resolver turn has run on it: an edit keeps it, so a reopen reviews, never re-resolves.

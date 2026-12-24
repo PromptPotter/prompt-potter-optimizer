@@ -218,12 +218,9 @@ def _round_lead(n: int) -> str:
 
 def on_enclosing_ray(line: Narrated, by: SpawnedBy) -> Said:
     """An inner run's line as its enclosing cycle's ray says it: led by the cell it measures (its task whole: two
-    cells of one arm share a tail) and the outer arm and round that bought it, its own round named the inner's."""
-    host = (
-        "outside a measured pass"
-        if by.role is None or by.individual_id is None
-        else f"{by.role} of outer round {by.round}, arm {by.individual_id}"
-    )
+    cells of one arm share a tail) and the outer pass and round that bought it, its own round named the inner's. The
+    outer arm is served beside it (`StepFacts.host`), which a surface labels."""
+    host = "outside a measured pass" if by.role is None else f"{by.role} of outer round {by.round}"
     said, own = line.said, line.said.label
     if line.round is not None and own.startswith(lead := _round_lead(line.round)):
         own = f"inner round {line.round}{own.removeprefix(lead)}"

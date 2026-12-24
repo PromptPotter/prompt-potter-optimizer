@@ -242,7 +242,7 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
   useSeededOnce(served?.draft_id ?? null, () => {
     if (!served) return;
     // A slug may hold "/" or ".": the name is a RootName, `[A-Za-z0-9_-]+`.
-    setCompared({ into: served.slug.replace(/[^A-Za-z0-9_-]/g, "-"), roots: [] });
+    setCompared({ into: served.held.slug.replace(/[^A-Za-z0-9_-]/g, "-"), roots: [] });
     // Per step: a step's key is no patch path, so its fields commit from their own root.
     const stepSchemas = Object.values((served.setup_schema as FieldSchema).properties ?? {});
     setLaunch(
@@ -315,12 +315,12 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
 
       <SetupStep
         step="data"
-        answer={steps.data ? stepAnswer(steps.data, draft) : null}
+        answer={steps.data ? stepAnswer(steps.data, draft.held) : null}
         gapped={gapped}
       >
-        {steps.data ? <SchemaFields schema={steps.data} values={draft} onCommit={commit} /> : null}
+        {steps.data ? <SchemaFields schema={steps.data} values={draft.held} onCommit={commit} /> : null}
         {start?.refusal?.code === "roots_hold_out_none" ? <Said tone="warn" label={start.refusal.message} /> : null}
-        <DatasetPreview draft={draft} />
+        <DatasetPreview held={draft.held} />
       </SetupStep>
 
       {/* One text field per part the knob names; a new part or a moved knob is `--set`'s and REST's. */}
@@ -337,8 +337,8 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
           <PipelineDependencies
             dependencies={draft.dependencies}
             answerTermsSize={draft.answer_terms_size}
-            headers={draft.headers}
-            targetColumn={draft.column_ground_truth}
+            headers={draft.held.headers}
+            targetColumn={draft.held.column_ground_truth}
             onUpload={flow.uploadAnswerTerms}
             onBuildFromColumn={flow.buildAnswerTermsFromColumn}
             busy={flow.busy}

@@ -275,9 +275,9 @@ export function useIngestFlow({
     hold(draft.draft_id);
     setInputText("");
     say(
-      draft.raw_task_description !== null
-        ? `Parsed ${draft.n_samples} rows — task already on file.`
-        : `Parsed ${draft.n_samples} rows. Describe the task — what should the model do with each row? The more you give me, the better I set up the prompt and pipeline. Or let me propose it from the rows.`,
+      draft.held.raw_task_description !== null
+        ? `Parsed ${draft.held.n_samples} rows — task already on file.`
+        : `Parsed ${draft.held.n_samples} rows. Describe the task — what should the model do with each row? The more you give me, the better I set up the prompt and pipeline. Or let me propose it from the rows.`,
     );
     setPhase({ stage: "reopening" });
   };
@@ -315,7 +315,7 @@ export function useIngestFlow({
       setPhase({ stage: "idle" });
       return;
     }
-    threads.setFileDetail(threadKey.current, id, `${r.value.n_samples} rows`);
+    threads.setFileDetail(threadKey.current, id, `${r.value.held.n_samples} rows`);
     advance(r.value);
   };
 
@@ -357,8 +357,8 @@ export function useIngestFlow({
   const retell = ({ draft, resolution }: DraftReopenResponse) => {
     // The task on file is the draft card's to show: the thread echoes only what the operator typed.
     say(
-      `Reopened your check-in on “${draft.slug}” — ${draft.n_samples} rows parsed` +
-        (draft.raw_task_description !== null ? ", task already on file." : "."),
+      `Reopened your check-in on “${draft.held.slug}” — ${draft.held.n_samples} rows parsed` +
+        (draft.held.raw_task_description !== null ? ", task already on file." : "."),
     );
     if (resolution.degraded_cause) say(resolution.degraded_cause, "warn");
     const turn = resolution.last_resolution;
@@ -379,7 +379,7 @@ export function useIngestFlow({
       return;
     }
     // No task on file: asked for first; an empty Send is the ask.
-    if (draft.raw_task_description === null) {
+    if (draft.held.raw_task_description === null) {
       if (told)
         say("Describe the task — what should the model do with each row? Send when ready.");
       setPhase({ stage: "awaiting-context", draft });

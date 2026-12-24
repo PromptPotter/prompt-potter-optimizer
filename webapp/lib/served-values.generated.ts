@@ -2596,7 +2596,8 @@ export const SERVED: ServedValues = {
     },
     "round": 2,
     "arm": "0000000000000028",
-    "candidate": "justlogic.d234__000005::cycle_000000000006/r2/0000000000000028"
+    "candidate": "justlogic.d234__000005::cycle_000000000006/r2/0000000000000028",
+    "host": null
    }
   },
   HierarchyTag: {

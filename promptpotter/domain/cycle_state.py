@@ -38,7 +38,7 @@ from promptpotter.domain.dashboard_rows import RoundHealth, RunLimits
 from promptpotter.domain.fitness_fold import ArmFold, FoldBasis
 from promptpotter.domain.money_fold import Money, MoneyFold, filed, priced_by_round
 from promptpotter.domain.narration import Narrated, NarratedRecord, Narration, on_enclosing_ray, row_basis
-from promptpotter.domain.paired_reading import ArmKey, PairedReading
+from promptpotter.domain.paired_reading import ArmKey, PairedReading, RoundArm
 from promptpotter.domain.phase_acts import CellFormula, InitClosed, InitOpened
 from promptpotter.domain.phases import CampaignPhase, StopReason
 from promptpotter.domain.record_kinds import RECORDS
@@ -367,6 +367,8 @@ class RayRow(NamedTuple):
     row: Narrated
     # This ledger's previous step or heartbeat: what ends a silence, on this cycle or any after it.
     heard: float | None
+    # The outer arm whose pass asked the launch it was written in, on a page an enclosing cycle's ray asked.
+    host: RoundArm | None = None
 
 
 class _Shared[T]:
@@ -795,7 +797,9 @@ class CycleState:
             at = [offset for offset, _ in self._seats]
             asked = [self._seats[max(bisect_right(at, row.offset) - 1, 0)][1] for row in rows]
             rows = [
-                row if by is None else row._replace(row=row.row._replace(said=on_enclosing_ray(row.row, by)))
+                row
+                if by is None
+                else row._replace(row=row.row._replace(said=on_enclosing_ray(row.row, by)), host=by.arm)
                 for row, by in zip(rows, asked, strict=True)
             ]
         return rows, dropped
