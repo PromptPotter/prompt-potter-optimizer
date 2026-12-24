@@ -257,14 +257,8 @@ class CampaignRoots(NamedTuple):
     opening: dict[str, LaunchStage]
     refused: list[RefusedRoot]
 
-    @property
-    def in_flight(self) -> dict[str, RunPhase]:
-        """How each one a run or a launch holds stands: what a comparison of them waits for."""
-        held = {name: one.state.run_phase for name, one in self.standing.items() if one.in_flight}
-        return held | self.opening
 
-
-def campaign_read(stores: Stores, campaign_name: str) -> CampaignRoots:
+def roots_read(stores: Stores, campaign_name: str) -> CampaignRoots:
     """THE reading of *campaign_name*'s roots: its answer, its verdict and every surface serving either read it."""
     standing = {}
     for name, root in campaign_roots(stores, campaign_name).items():
@@ -280,13 +274,12 @@ def refused_roots(stores: Stores, campaign_names: Collection[str]) -> list[Refus
 
 
 def unminted_roots(stores: Stores, campaign_names: Collection[str]) -> dict[tuple[str, str], LaunchStage | RefusedRoot]:
-    """Each root of *campaign_names* asked and standing nowhere, by campaign and label in the order asked, as its
-    newest ask reads off the account's filings and their jobs' lines: its stage while its job is in flight, else the
-    refusal it ended on before it minted. One withdrawn on request is none, nor is one whose label a job minted a root
-    under that stands there still, whatever its campaign calls that root now."""
+    """Each label of *campaign_names* asked and minted by none, by campaign and label in the order asked, as its newest
+    ask reads off the account's filings and their jobs' lines: its stage while its job is in flight, else the refusal
+    it ended on before it minted. A label is minted once its newest ask's root filed its first membership line, wherever
+    that root stands since, or a root of its campaign bears it now; one withdrawn on request is none."""
     jobs, book = JobRegistry.attach(stores.jobs_dir), stores.commands.book()
     asked: dict[tuple[str, str], LaunchStage | RefusedRoot | None] = {}
-    minted: dict[tuple[str, str], set[str]] = {}
     for _, filed in book.lines():
         if not isinstance(payload := filed.payload, RootsPayload) or not payload.roots:
             continue
@@ -297,9 +290,10 @@ def unminted_roots(stores: Stores, campaign_names: Collection[str]) -> dict[tupl
             if launch.label is None or (job := jobs.get(launch.job_id)) is None:
                 continue
             seat = campaign_name, launch.label
-            if job.hop is not None:
-                minted.setdefault(seat, set()).add(job.hop.campaign_id)
             asked[seat] = None
+            # Its job lands on its cycle a moment before its mint files that line.
+            if job.hop is not None and book.root_line(stores.campaigns.root_subject(job.hop.campaign_id)) is not None:
+                continue
             if jobs.in_flight(job):
                 asked[seat] = RunPhase.QUEUED if job.queued else RunPhase.STARTING
             elif job.hop is None and (refusal := jobs.refusal(job)) is not None and refusal.code != "command_cancelled":
@@ -310,12 +304,8 @@ def unminted_roots(stores: Stores, campaign_names: Collection[str]) -> dict[tupl
                     refusal=refusal,
                     said=Said(key="refused_root", tone="warn", label=f"Root {launch.label} was never minted"),
                 )
-    standing = {name: {root.campaign_id for root in campaign_roots(stores, name).values()} for name in campaign_names}
-    return {
-        seat: root
-        for seat, root in asked.items()
-        if root is not None and standing[seat[0]].isdisjoint(minted.get(seat, ()))
-    }
+    borne = {(name, label) for name in campaign_names for label in campaign_roots(stores, name)}
+    return {seat: root for seat, root in asked.items() if root is not None and seat not in borne}
 
 
 def read_command(stores: Stores, jobs: JobRegistry, command_id: str) -> CommandReading:
