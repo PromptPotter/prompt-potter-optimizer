@@ -40,6 +40,8 @@ class RoundClosedRecord(Round, CycleRecord):
     sheets: None = Field(default=None, exclude=True)
     # Its arms' rows as archive addresses, in walk order.
     cells: dict[ArmKey, list[WalkedCell]]
+    # The grader requests each arm's rows held no reply to as it closed: one landing later re-grades no closed round.
+    unanswered: dict[ArmKey, list[str]]
     # Each walked cell's position in the bank the cycle drew: a cell carries its key alone.
     positions: dict[str, int]
     outlay: LineOutlay
@@ -55,6 +57,7 @@ class RoundClosedRecord(Round, CycleRecord):
             **{name: getattr(rr, name) for name in _STATED},
             optimizer_state=rr.closed_state,
             cells=cells,
+            unanswered={key: lacked for key, sheet in rows.cells.items() if (lacked := sheet.unanswered())},
             positions={key: position_of[key] for key in walked},
             outlay=outlay,
         )

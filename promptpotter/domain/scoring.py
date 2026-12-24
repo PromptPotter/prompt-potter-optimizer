@@ -369,7 +369,11 @@ class NonFiniteError(BindingAbsentError):
 
 
 class ReplyAbsentError(BindingAbsentError):
-    """A grader's reply is filed nowhere yet: its part awaits it (`Grade.awaits`), never a 0."""
+    """No reply is held under a grader's request *key*: its part awaits it (`Grade.awaits`), never a 0."""
+
+    def __init__(self, words: str, key: str) -> None:
+        super().__init__(words)
+        self.key = key
 
 
 # One part's value on one cell: a number, or a map-valued part's number per key (`(E for k in I)`).
@@ -471,8 +475,8 @@ class Grade:
     parts: Mapping[str, PartValue] = field(default_factory=dict)
     unscored: Mapping[str, str] = field(default_factory=dict)
     readings: Mapping[str, Mapping[str, object]] = field(default_factory=dict)
-    # The parts absent because a grader's reply is filed nowhere yet, its own or one it reads: never filed (`wire`).
-    awaits: frozenset[str] = frozenset()
+    # Each part absent for want of a grader's reply, its own or one it reads, by that request's key: never filed (`wire`).
+    awaits: Mapping[str, str] = field(default_factory=dict)
 
     @classmethod
     def from_wire(cls, row: Mapping[str, object]) -> Grade:
@@ -606,6 +610,10 @@ class CellSheet:
     def awaits(self) -> bool:
         """Whether a row awaits a grader's reply, so a reply landing can move this sheet."""
         return any(cell.grade.awaits for cell in self.cells)
+
+    def unanswered(self) -> list[str]:
+        """The grader requests its rows were graded without a reply to."""
+        return sorted({key for cell in self.cells for key in cell.grade.awaits.values()})
 
     def part(self, role: RoleWord) -> str:
         """The part the campaign's knob names for *role*."""
