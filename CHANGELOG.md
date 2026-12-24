@@ -102,6 +102,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **A budget that runs out in a round's last comparison no longer discards the round.**
 - **A self-optimization run no longer stops with its budget unspent**, or because an inner run had to wait for its turn or its backend.
 - **A scoring lens promises only what its fork keeps**, and a fork under another formula shows its own scores and says from which round they hold.
+- **A fork under another formula is read under its own in every comparison screen too**, and a campaign whose original and fork are graded by two formulas is refused beside another campaign, naming both.
 - **After a rewind or a fork, Potter still knows the candidates it paid for** on the line it left, and tests on samples the new line has not read.
 - **The DSPy optimizer runs as the README prints it.** `PromptPotterOpt` failed on every compile; name models with their provider (`openrouter/openai/gpt-oss-120b`). A compile that ends early says why, and neither a metric that raises nor a tool of your program that is down is charged to the prompt.
 - **Harbor and n8n**: a Harbor task runs to its context limit, where it stopped at about a quarter of it, and a refused setting is named; an n8n workflow that answers with a number, a list or a blank text is graded on it.
