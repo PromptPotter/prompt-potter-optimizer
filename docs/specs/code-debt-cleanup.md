@@ -36,7 +36,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 | L | decided 12-11: notices stay; its two rows |
 | B 1 | R13 | a fact is filed once; state is its fold | PARTLY (b2 link 1, 12-23) | `not phase.cancels` 0 · 1 row | L (moved) | - |
 | B | R14 | a fault is a filed fact | DONE (r14b, r14c, 12-17; hz2, 12-24) | 0 rows | L (moved) | — |
-| B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
+| B 2 | R15 | a stop is declared at one door | PARTLY (bn1, 12-24) | none yet · 2 rows | L, B unv. | decided 12-11: a budget raise binds at once |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, sr1, 12-23) | none yet · 4 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; no data is migrated | DONE (nm1, ln10, ln11, 12-23) | fates decided 5 · 0 rows | L (moved) | — |
@@ -218,7 +218,7 @@ nothing; no row stands (hz2, 12-24: only an error its arm answers for breaks an 
 
 ## R15 · A stop is declared at one door and owns its cut
 
-Lane B, after R13 · **PARTLY** (r15a) · probe: none yet; 3 rows stand · keys: L; B unv. (a stop is a traced decision) ·
+Lane B, after R13 · **PARTLY** (r15a; bn1, 12-24) · probe: none yet; 2 rows stand · keys: L; B unv. (a stop is a traced decision) ·
 files: `scoring/turns.py`, `run_stop.py`, `bench/held_out.py`, `phases.py` · decided 12-11: a budget raised
 mid-round binds at once, read live ([`roadmap.md`](roadmap.md) § Forks left to the operator).
 
@@ -239,13 +239,6 @@ mid-round binds at once, read live ([`roadmap.md`](roadmap.md) § Forks left to 
   `account_trail.py`, `views/readout.py`), and "found something". `NOTHING_KEPT` is the first and not the second,
   so its warn tone is `phases.py::stop_mark`'s one per-reason exception. Root: split the outcome once a second stop
   needs that shape. **Re-test:** `git grep -n "is StopReason.NOTHING_KEPT" -- promptpotter` stays at 1.
-- **A ceiling stop cannot name the raise that lets a resume send** (read 12-02, x13-stop 12-02): a share with any
-  room admits one send of any bound (`spend_book.py::_admits`), so a cap 1 token past the record's count and the
-  set-aside a resume holds again (11,550) sends `l1_critique` (holds 24,691, spends 1,200) and refuses
-  `l1_generate` (holds 40,229) before a cell; a dollar cap 1 cent past runs one cell. What a round spends before
-  its first cell is bounded by no one hold, and the filed `StopSpend` carries no set-aside (the bench released
-  it). Root: the stop files what a resumed round's sends hold before a cell. **Re-test:** a resume raised by the
-  amount a stop names runs another cell, on either axis.
 
 ## R16 · One book; a hold is what the node's declared caps can spend; a door reads money once
 

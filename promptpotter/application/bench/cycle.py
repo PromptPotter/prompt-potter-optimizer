@@ -12,9 +12,11 @@ from promptpotter.application.intelligence.indexes.axis import AxisIndex
 from promptpotter.application.intelligence.indexes.sample import SampleIndex
 from promptpotter.application.optimizer_contract import RoundSamples, Steer
 from promptpotter.application.optimizer_manifest import ManifestSelection, RoundPlan, steered_selection
+from promptpotter.application.scoring.formula.compiler import grader_calls
 from promptpotter.application.scoring.paired import RoundPairs, grade_measurands
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.domain.arms import Broken, Concluded, Cut, PointContext, arm_end
+from promptpotter.domain.campaign import ceiling_meter
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cycle_state import CYCLE_FACTS, StandingRounds
 from promptpotter.domain.failures import RuntimeFailure, rf_dedup_key
@@ -31,6 +33,7 @@ from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.run_standing import declared_selection, line_reference, measured_arm
 from promptpotter.domain.scoring import NO_CELLS, CellSheet
 from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
+from promptpotter.domain.spend import METER_KINDS, NOTHING_METERED, MeterAmount
 from promptpotter.domain.verification import BenchPasses
 from promptpotter.infrastructure.store.read_model import Moment
 
@@ -292,6 +295,26 @@ class Cycle:
     def banked_walk(self, round_num: int) -> RoundProposedRecord | None:
         session = self.session
         return session.store.campaigns.standing_rounds(session.hop, moment=None).proposals.get(round_num)
+
+    def resume_holds(self) -> MeterAmount | None:
+        """What a resume's book holds before its first cell: the bench's set-aside again, once round 0 closed
+        (`origin.py::origin_gate`). ``None`` where it may send anything first or its cell is no one send: a round
+        whose walk is not banked, a graded row, a connector holding its own sends; or where another live cycle of
+        the campaign moves what is left."""
+        session, closed = self.session, self.closed_rounds
+        campaigns = session.store.campaigns
+        if (
+            (closed and self.banked_walk(closed[-1].round + 1) is None)
+            or grader_calls(self.config.evaluator)
+            or session.backend_client.connector.holds_own_sends
+            or any(
+                campaigns.holder(at) for at in campaigns.campaign_cycle_hops(session.campaign_id) if at != session.hop
+            )
+        ):
+            return None
+        if self.bench_passes is None or "bench" not in METER_KINDS[ceiling_meter(session.purpose)]:
+            return NOTHING_METERED
+        return MeterAmount(usd=self.bench_passes.reserve_usd, tokens=self.bench_passes.reserve_tokens)
 
     def seat_walk(self, round_num: int, walked: OptimizerState) -> None:
         """A replayed walk runs no proposer: the cycle takes up the state its first walk left."""
