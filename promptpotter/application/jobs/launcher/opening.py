@@ -10,7 +10,6 @@ from typing import Self
 
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.run_stop import run_end
-from promptpotter.domain.command_events import PressesCarried
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.job import LaunchMove
@@ -112,7 +111,7 @@ def land_job(stores: Stores, job_registry: JobRegistry, job_id: str, hop: CycleH
     job_registry.move(job_id, LaunchMove.LAND, hop=hop)
     stores.charges.file_claim(job_id, stores.campaigns.ledger(hop), share)
     here, onto = stores.campaigns.subject(left).key, stores.campaigns.subject(hop).key
-    stores.commands.append(PressesCarried(subject=here, onto=onto, hold=job_id))
+    stores.commands.carry(here, onto, job_id)
 
 
 def open_spend_book(

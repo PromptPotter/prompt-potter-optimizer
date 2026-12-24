@@ -1,6 +1,5 @@
 """Every file under the data root, by the one row that names it: what a reset does to it and the shape a landing proves."""
 
-import json
 from collections.abc import Iterable
 from io import BytesIO
 from pathlib import Path, PurePath, PurePosixPath
@@ -39,7 +38,6 @@ from promptpotter.domain.records.box import BOX_LINE
 from promptpotter.domain.records.money import ChargeLine
 from promptpotter.domain.ruler import RulerFold
 from promptpotter.domain.search_point import TaskDecomposition
-from promptpotter.domain.spend import usd_sum
 from promptpotter.infrastructure.identity.grants import Blocklist, GrantsFile, IdentityPaths
 from promptpotter.infrastructure.identity.oidc import ProviderConfigBundle, SessionData
 from promptpotter.infrastructure.identity.tokens import TokensFile
@@ -454,28 +452,6 @@ def unloadable_why(path: Path, found: Found) -> str | None:
     except (ValidationError, *LOAD_ERRORS) as exc:
         return _why(exc)
     return None
-
-
-def _bills(value: object) -> list[float]:
-    """Each cost *value* states, at whatever depth its shape filed it: a step's or a reply's `cost_usd`, or the `usd` of
-    a reply's every send."""
-    if isinstance(value, dict):
-        if isinstance(stated := value.get("cost_usd"), int | float):
-            return [stated]
-        if isinstance(sends := value.get("sends"), list):
-            return [usd for one in sends if isinstance(one, dict) and isinstance(usd := one.get("usd"), int | float)]
-        return [usd for one in value.values() for usd in _bills(one)]
-    return [usd for one in value for usd in _bills(one)] if isinstance(value, list) else []
-
-
-def stated_usd(raw: str) -> float | None:
-    """What a dropped cache row says it cost, read as bare JSON since no model of this build takes it; ``None`` where it
-    says nothing."""
-    try:
-        bills = _bills(json.loads(raw))
-    except ValueError:
-        return None
-    return usd_sum(*bills) if bills else None
 
 
 class DroppedRow(NamedTuple):

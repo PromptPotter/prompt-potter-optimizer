@@ -556,7 +556,7 @@ class Narration:
                 bits.append(f"{usage.total} tok")
             if usage.reasoning and usage.output > 0:
                 bits.append(f"{usage.reasoning / usage.output:.0%} reasoning")
-            elif (effort := sent_effort(payload["config"]["reasoning_effort"])) not in (None, "none"):
+            elif (effort := sent_effort(payload["config"].get("reasoning_effort"))) not in (None, "none"):
                 if usage.reasoning is None:
                     bits.append("reasoning not reported")
                 else:

@@ -81,7 +81,6 @@ from promptpotter.infrastructure.data_root import (
     classify,
     drop_unloadable_rows,
     run_owner,
-    stated_usd,
     unloadable_rows,
     unloadable_why,
 )
@@ -178,6 +177,28 @@ def check_every_treatment(root: Root) -> None:
     for name in optimizer_names(root):
         check_treatment(name, root)
     checkin_manifest(root)
+
+
+def _bills(value: object) -> list[float]:
+    """Each cost *value* states, at whatever depth its shape filed it: a step's or a reply's `cost_usd`, or the `usd` of
+    a reply's every send."""
+    if isinstance(value, dict):
+        if isinstance(stated := value.get("cost_usd"), int | float):
+            return [stated]
+        if isinstance(sends := value.get("sends"), list):
+            return [usd for one in sends if isinstance(one, dict) and isinstance(usd := one.get("usd"), int | float)]
+        return [usd for one in value.values() for usd in _bills(one)]
+    return [usd for one in value for usd in _bills(one)] if isinstance(value, list) else []
+
+
+def stated_usd(raw: str) -> float | None:
+    """What a dropped cache row says it cost, read as bare JSON since no model of this build takes it; ``None`` where it
+    says nothing."""
+    try:
+        bills = _bills(json.loads(raw))
+    except ValueError:
+        return None
+    return usd_sum(*bills) if bills else None
 
 
 class Paid(NamedTuple):

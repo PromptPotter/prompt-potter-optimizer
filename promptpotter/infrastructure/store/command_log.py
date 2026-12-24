@@ -606,3 +606,6 @@ class CommandLog(Log[CommandLogRow]):
         (`RunControl.standing_submission`)."""
         if command_ids:
             self.append(*(CommandAckRecord(command_id=c, status="voided", detail=detail) for c in command_ids))
+
+    def carry(self, subject: str, onto: str, hold: str) -> None:
+        self.append(PressesCarried(subject=subject, onto=onto, hold=hold))
