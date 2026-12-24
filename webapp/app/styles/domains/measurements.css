@@ -218,3 +218,11 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.st-hover{--hovercard-max-w:300px;--hovercard-max-h:260px;}
+.st-hover-head{font-size:var(--text-sm);color:var(--color-text-secondary);margin-bottom:var(--space-6)}
+.st-hover-chips{display:flex;flex-wrap:wrap;gap:3px}
+.st-hover-foot{font-size:var(--text-sm);color:var(--color-text-secondary);margin-top:var(--space-6)}
+.st-chip{font-size:var(--text-sm);padding:1px var(--space-4);border-radius:2px;border:0.5px solid var(--color-border)}
+.st-chip.computed{color:var(--color-success);border-color:var(--color-success-border);background:var(--color-success-bg)}
+.st-chip.current{color:var(--color-new);border-color:var(--color-new-border);background:var(--color-new-bg)}
+.st-chip.planned{color:var(--color-text-secondary);background:var(--color-background-secondary)}

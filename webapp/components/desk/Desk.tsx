@@ -178,7 +178,7 @@ function Window({ placed, on, inFront, alone, full, wide, z, onFull, onDrag, say
   const { win, id, at, tabs, floats } = placed;
   const solo = useSolo();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const grip = useGrip(placed, wide && !full, onDrag);
+  const { handlers, ghost, ghostRef, moved } = useGrip(placed, wide && !full, onDrag);
   const title = useWindowTitle()(win.kind);
   const out = () => !takeOut(win) && (setDesk(desks.place(desks.close(deskNow(), id), win, { float: { x: 30, y: 15 } }), id), say(`The browser opened no window, so ${title} floats here.`));
   return (
@@ -191,9 +191,9 @@ function Window({ placed, on, inFront, alone, full, wide, z, onFull, onDrag, say
       onPointerDownCapture={() => toFront(id)}
       onFocusCapture={() => toFront(id)}
     >
-      <header className="win-head" {...grip.handlers}>
+      <header className="win-head" {...handlers}>
         {!(alone && !wide) && (
-          <GripMenu placed={placed} wide={wide} alone={alone} onOut={out} onFull={() => onFull(full ? null : id)} full={full} say={say} moved={grip.moved} />
+          <GripMenu placed={placed} wide={wide} alone={alone} onOut={out} onFull={() => onFull(full ? null : id)} full={full} say={say} moved={moved} />
         )}
         {tabs.length > 1 && wide && !full ? (
           <div className="win-tabs" role="tablist" aria-label="Windows here">
@@ -235,7 +235,7 @@ function Window({ placed, on, inFront, alone, full, wide, z, onFull, onDrag, say
         </WinSlot>
       </div>
       {floats && wide && !full && <Corner placed={placed} />}
-      {grip.ghost && createPortal(<div ref={grip.ghostRef} className="desk-ghost" aria-hidden="true">{title}</div>, document.body)}
+      {ghost && createPortal(<div ref={ghostRef} className="desk-ghost" aria-hidden="true">{title}</div>, document.body)}
     </BusyPane>
   );
 }
@@ -408,13 +408,14 @@ function EdgeBar({ edge, host }: { edge: Edge; host: { current: HTMLDivElement |
       aria-orientation={row ? "vertical" : "horizontal"}
       aria-label="Edge between two windows"
       aria-valuenow={Math.round(row ? at.x : at.y)}
-      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- as above
       tabIndex={0}
       className={cx("desk-edge", row ? "is-row" : "is-col")}
       style={css(at)}
       onKeyDown={(e) => {
         const by = e.key === (row ? "ArrowLeft" : "ArrowUp") ? -STEP : e.key === (row ? "ArrowRight" : "ArrowDown") ? STEP : 0;
-        if (by) (e.preventDefault(), move(by));
+        if (by === 0) return;
+        e.preventDefault();
+        move(by);
       }}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);

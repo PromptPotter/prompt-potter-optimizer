@@ -132,7 +132,7 @@ export function layoutGrid(
 
   const r = o.dot / 2;
   const lineH = font ? font.lineH : 0;
-  const below = r + widest(grid.map((g) => g.label.length + g.sub.length)) * lineH;
+  const below = r + (font ? 5 : 0) + widest(grid.map((g) => g.label.length + g.sub.length)) * lineH;
   // A dot's width over each centre clears its lock glyph; rows sit a dot apart, room for a route.
   const above = o.dot;
   const gap = o.dot;

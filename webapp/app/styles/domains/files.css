@@ -1,6 +1,6 @@
 /* The tree is the Files pane's body; the picked file reads in its detail, placed by `ui/Pane`. */
-.tree-pane{background:var(--color-background-primary);border:0.5px solid var(--color-border);border-radius:var(--border-radius-lg);overflow-y:auto;padding:var(--space-8) var(--space-6)}
-.viewer-pane{flex:1 1 min(var(--box-min),100%);background:var(--color-background-primary);border:0.5px solid var(--color-border);border-radius:var(--border-radius-lg);overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.tree-pane{min-width:0}
+.viewer-pane{flex:1 1 min(var(--box-min),100%);overflow:hidden;display:flex;flex-direction:column;min-width:0}
 .viewer-meta{margin:0;padding:var(--space-6) var(--space-16);border-bottom:0.5px solid var(--color-border);font-size:var(--text-sm);color:var(--color-text-secondary)}
 .viewer-body{flex:1;max-height:var(--box-scroll-max);overflow:auto;padding:var(--space-14) var(--space-16);font-size:var(--text-base);line-height:1.5;color:var(--color-text-primary);white-space:pre-wrap}
 .viewer-body.markdown{font-family:var(--font-sans);font-size:var(--text-lg);white-space:normal}

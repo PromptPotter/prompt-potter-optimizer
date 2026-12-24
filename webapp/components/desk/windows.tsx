@@ -6,11 +6,15 @@ import { ResultWindow } from "@/components/windows/Result";
 
 const later = (load: () => Promise<{ default: () => ReactNode }>) => {
   const Loaded = lazy(load);
-  return () => <Suspense fallback={<Loading />}><Loaded /></Suspense>;
+  return function Later() {
+    return <Suspense fallback={<Loading />}><Loaded /></Suspense>;
+  };
 };
 const keyed = (load: () => Promise<{ default: (p: { id: string | null }) => ReactNode }>) => {
   const Loaded = lazy(load);
-  return (id: string | null) => <Suspense fallback={<Loading />}><Loaded id={id} /></Suspense>;
+  return function Keyed(id: string | null) {
+    return <Suspense fallback={<Loading />}><Loaded id={id} /></Suspense>;
+  };
 };
 
 // Every window the app can show: its name, the question it answers (what the Open menu says of it), whether it

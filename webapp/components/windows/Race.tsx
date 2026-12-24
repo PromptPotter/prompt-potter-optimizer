@@ -32,7 +32,7 @@ const Lane = memo(function Lane({ arm: { reading, samples, open_cells }, leads }
         {open_cells.map((c) => <i key={`o${c}`} className="cell is-open" />)}
         {Array.from({ length: waiting }, (_, i) => <i key={`w${i}`} className="cell" />)}
       </span>
-      <span className="lane-end">{end ? ARM_END_INFO[end].label : count.expected === null ? "" : `${count.scored ?? 0} of ${count.expected}`}</span>
+      <span className="lane-end">{end ? ARM_END_INFO[end].label : count.expected === null ? "" : `${count.scored ?? "?"} of ${count.expected}`}</span>
     </button>
   );
 });

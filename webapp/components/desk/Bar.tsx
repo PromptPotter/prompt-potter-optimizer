@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { PotterMark } from "@/components/brand/PotterMark";
 import { Bulletins } from "@/components/shell/Bulletins";
 import { RunControlButton } from "@/components/shell/remote/RunControlButton";
@@ -85,7 +85,7 @@ function OpenMenu({ phone }: { phone: boolean }) {
     >
       {({ close }) => (
         <div className="open-menu">
-          {WINDOW_KINDS.filter((k) => k !== "answer" && k !== "node" && k !== "steer" && (viewed || !WINDOWS[k].pins) && (status === "authed" || k !== "account")).map((k) => (
+          {WINDOW_KINDS.filter((k) => k !== "answer" && k !== "node" && k !== "steer" && (viewed !== null || !WINDOWS[k].pins) && (status === "authed" || k !== "account")).map((k) => (
             <MenuItem key={k} onClick={() => { close(); openWindow(k); }}>
               <span className={cx("open-name", open.has(k) && "is-open")}>{WINDOWS[k].title}</span>
               <span className="open-says">{k === "race" && selfOpt ? "Who wins, and the runs inside each" : WINDOWS[k].says}</span>
@@ -102,7 +102,7 @@ function OpenMenu({ phone }: { phone: boolean }) {
           {naming ? (
             <form
               className="open-keep"
-              onSubmit={(e: FormEvent<HTMLFormElement>) => {
+              onSubmit={(e) => {
                 e.preventDefault();
                 const name = String(new FormData(e.currentTarget).get("name")).trim();
                 if (name === "") return;

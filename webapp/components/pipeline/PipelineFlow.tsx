@@ -273,7 +273,9 @@ function PipelineBox({ view, layer, compact }: BoxProps) {
 
   const totalW = ring ? ring.width : isRing ? 0 : railW;
   const canvasH = ring ? ring.height : isRing ? 0 : ROW_H;
-  // Text sits in the box under its dot: one `pitch` per line, the baseline at 0.8 of it.
+  // Clears the ring of a movable step.
+const LABEL_GAP = 5;
+// Text sits in the box under its dot: one `pitch` per line, the baseline at 0.8 of it.
   const textTop = ring ? ring.textTop : RADIUS;
   const pitch = ring ? ring.lineH : LINE;
 
@@ -363,7 +365,7 @@ function PipelineBox({ view, layer, compact }: BoxProps) {
               : reach.open === 0
                 ? `no axis open of ${reach.openable}${reach.held ? " — narrowed at mint" : ""}; open one by forking`
                 : `${reach.open} of ${reach.openable} axes open — ${reach.agents.map((a) => MOVABLE_AGENT_LABELS[a]).join(", ")}`;
-          const baseline = m.y + textTop + pitch * 0.8;
+          const baseline = m.y + textTop + LABEL_GAP + pitch * 0.8;
           const inert = scope == null;
           return (
             <g

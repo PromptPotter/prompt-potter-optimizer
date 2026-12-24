@@ -41,9 +41,10 @@ export function CandidateWindow() {
   const pick = usePick();
   const picked = usePickedCandidate();
   const observed = useObserveSubject();
+  const best = observed.point;
   const point = useMemo(
-    (): typeof observed.point => (picked ? { round: picked.round, key: picked.arm, label: picked.label, title: picked.label } : pick ? null : observed.point),
-    [picked, pick, observed.point],
+    (): typeof best => (picked ? { round: picked.round, key: picked.arm, label: picked.label, title: picked.label } : pick ? null : best),
+    [picked, pick, best],
   );
   const { dash, read } = useViewedDashboard();
   const evidence = useLeaderEvidence(point, ASK);

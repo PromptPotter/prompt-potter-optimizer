@@ -123,3 +123,5 @@
   .mech-group > .mech-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,22rem),1fr));gap:var(--space-10) var(--space-16)}
   .mech-group > .mech-list > .mech-row{border-top:0.5px solid var(--color-border);padding-top:var(--space-10)}
 }
+.topstrip{display:flex;align-items:center;gap:var(--space-12);flex-wrap:wrap;padding:2px 0;}
+.topstrip-hearts{display:inline-flex;align-items:center;gap:1px;color:var(--color-danger);line-height:0}
