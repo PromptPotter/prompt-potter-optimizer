@@ -71,7 +71,7 @@ Each entry is a boundary and why it sits there. Paths are under `promptpotter/` 
 
 ## 0010 — Every paid pass lean, stoppable, visible
 
-- **No pass scores more than `domain/scoring.py::MAX_PASS_ROWS`**; rows past a short confidence band buy no decision. A request for more is refused before a cell is sent, never silently cut.
+- **No pass scores more than `domain/scoring.py::MAX_PASS_ROWS`**; rows past a short confidence band buy no decision. The held-out pass of an L4 seat's inner run alone scores up to `MAX_SEAT_BENCH_ROWS`, since its lift is the outer run's cell and more rows narrow it (`application/session.py::Launch.max_pass_rows`). A request for more is refused before a cell is sent, never silently cut.
 - **Every paid pass stops on the one stop** that pauses a campaign, or on its command's `cancel`, from every entry point; a pause leaves it owed, never faulted, and its cells replay by content (§ 0008). A pass in flight is visible on the campaign, whichever door launched it.
 
 ## 0011 — What outlives a release
