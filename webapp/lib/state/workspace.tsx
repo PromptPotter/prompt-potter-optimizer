@@ -1,25 +1,21 @@
 import { useEffect, useMemo } from "react";
 import {
-  DEFAULT_VIEWS,
   EMPTY_ADDRESS,
   NO_KEYS,
   campaignKeys,
   formatAddress,
   formatPick,
   keysAfter,
-  nodeOfKey,
   parseAddress,
   parsePick,
   pickedAddressOf,
   samePin,
-  withViews,
   type Address,
   type AddressRefusal,
   type CandidatePick,
-  type FamilyId,
+  type DocKind,
+  type OpenDoc,
   type Pin,
-  type SelectedNode,
-  type View,
   type ViewKeys,
   type ViewedSubject,
 } from "@/lib/address";
@@ -56,8 +52,6 @@ interface Workspace {
   screen: Address;
   // A hash refused on load: while held nothing is viewed, never another run beneath.
   held: string | null;
-  // The view the last `openView` asked to see: a fresh object per ask, so an open view is scrolled to again.
-  reveal: { family: FamilyId } | null;
   goneAddress: GoneAddress | null;
   // The screen joined with the reads it names, one object per address for every reader.
   viewed: ViewedCycle | null;
@@ -66,8 +60,8 @@ interface Workspace {
   unlisted: string;
 }
 
-const FOLLOWING: Address = { subject: null, views: DEFAULT_VIEWS, keys: NO_KEYS, pins: [] };
-const UNOPENED: Workspace = { screen: FOLLOWING, held: null, reveal: null, goneAddress: null, viewed: null, unlisted: "" };
+const FOLLOWING: Address = { subject: null, open: null, keys: NO_KEYS, pins: [] };
+const UNOPENED: Workspace = { screen: FOLLOWING, held: null, goneAddress: null, viewed: null, unlisted: "" };
 
 const store = createModuleStore<Workspace>(UNOPENED);
 
@@ -192,24 +186,25 @@ function followPointer(screen: Address, active: string | null): Address {
   return first || screen.subject !== null ? screen : { ...screen, keys: campaignKeys(screen.keys) };
 }
 
-// `replaceState`, not `push`: Back leaves the app. The page's whole URL is written: in a host's
-// `about:srcdoc` frame a relative one resolves on the host's address.
-export function showHash(hash: string): void {
+// A step closer or farther is a history entry, so Back is a step out; any other move rewrites its own. The
+// page's whole URL is written: in a host's `about:srcdoc` frame a relative one resolves on the host's address.
+export function showHash(hash: string, step = false): void {
   const url = new URL(window.location.href);
   url.hash = hash;
-  window.history.replaceState(null, "", url);
+  if (step) window.history.pushState(null, "", url);
+  else window.history.replaceState(null, "", url);
 }
 
 // A read hash is written back canonical; the
 // default view carries no hash at all, never a bare `#/`.
-function writeHash(screen: Address): void {
+function writeHash(screen: Address, step: boolean): void {
   const want = formatAddress(screen);
   if (want === written) return;
   written = want;
   const bare = want === EMPTY_ADDRESS;
   const now = window.location.hash;
   if (bare ? now === "" || now === EMPTY_ADDRESS : now === want) return;
-  showHash(bare ? "" : want);
+  showHash(bare ? "" : want, step);
 }
 
 // Only a chosen cycle is remembered: a followed line re-reads its leaf, never the one it stood on.
@@ -242,12 +237,12 @@ function unservedLens(screen: Address, viewed: ViewedCycle | null): Address {
     composite: dash.graded_parts?.composite ?? null,
     formula: dash.composite_formula,
   };
-  return spellsServed(lens, served) ?{ ...screen, keys: { ...screen.keys, lens: null } } : screen;
+  return spellsServed(lens, served) ? { ...screen, keys: { ...screen.keys, lens: null } } : screen;
 }
 
 // The one writer: every move is reconciled with the followed run and the reads of the screen it
 // commits, joined to the viewed cycle, then written to the bar and to view memory.
-function commit(patch: Partial<Pick<Workspace, "screen" | "held" | "reveal">>): void {
+function commit(patch: Partial<Pick<Workspace, "screen" | "held">>, step = false): void {
   const was = store.get();
   const active = activeNow();
   const asked = patch.screen ?? was.screen;
@@ -273,7 +268,7 @@ function commit(patch: Partial<Pick<Workspace, "screen" | "held" | "reveal">>): 
   }
   if (refused !== null) sayGone({ address: refused, cause: "malformed" });
   if (!opened) return;
-  if (held === null) writeHash(screen);
+  if (held === null) writeHash(screen, step);
   remember(viewed, screen.subject);
 }
 
@@ -307,21 +302,19 @@ function resumed(to: { cycle: string } | { campaign: string }, here: ViewedCycle
   return line !== null ? { cycle: line } : { cycle: viewedCycle, pick: parsePick(viewedPick ?? "") };
 }
 
-// The list screen closes on a subject switch; a check-in opens on its chat. `resume` is a campaign
+// Every move of the subject closes the document over it: the picture is what it goes to. `resume` is a campaign
 // ROOT row's: view memory may open a cycle under it.
-export function navigate(to: ViewedSubject, opts: { resume?: boolean } = {}): void {
+export function navigate(to: ViewedSubject, opts: { resume?: boolean; open?: OpenDoc | null } = {}): void {
   const { screen, viewed: here } = store.get();
   const target =
     to !== null && opts.resume && (("cycle" in to && !to.pick) || "campaign" in to) ? resumed(to, here) : to;
-  commit({
-    held: null,
-    screen: {
-      ...screen,
-      subject: target,
-      views: target !== null && "draftId" in target ? DEFAULT_VIEWS : withViews(screen.views.filter((v) => v.family !== "campaigns")),
-      keys: keysAfter(screen, here?.address ?? null, target),
+  commit(
+    {
+      held: null,
+      screen: { ...screen, subject: target, open: opts.open ?? null, keys: keysAfter(screen, here?.address ?? null, target) },
     },
-  });
+    true,
+  );
 }
 
 // The view keys' one writer. A round other than the pick's unpicks: a pick reads its own round.
@@ -338,34 +331,30 @@ export function setViewKeys(patch: Partial<ViewKeys>): void {
   });
 }
 
-// Opened again it moves to the end, never shows twice; an omitted key keeps the one it had.
-export function openView(family: FamilyId, key?: string | null): void {
+export function openDoc(kind: DocKind, key: string | null = null): void {
   const { screen } = store.get();
-  const was = screen.views.find((v) => v.family === family);
-  const view = { family, key: key === undefined ? (was ? was.key : null) : key };
-  commit({ screen: { ...screen, views: [...screen.views.filter((v) => v.family !== family), view] }, reveal: { family } });
+  commit({ screen: { ...screen, open: { kind, key } } }, screen.open?.kind !== kind);
 }
 
-export function closeView(family: FamilyId): void {
+export function closeDoc(): void {
   const { screen } = store.get();
-  commit({ screen: { ...screen, views: withViews(screen.views.filter((v) => v.family !== family)) } });
-}
-
-// The open views become exactly `families`, in order, each keeping the key it had: one act.
-export function arrange(families: readonly FamilyId[]): void {
-  const { screen, reveal } = store.get();
-  const views = withViews(families.map((family) => ({ family, key: screen.views.find((v) => v.family === family)?.key ?? null })));
-  const last = families.at(-1);
-  commit({ screen: { ...screen, views }, reveal: last ? { family: last } : reveal });
+  if (screen.open !== null) commit({ screen: { ...screen, open: null } });
 }
 
 // The pick's one writer: on `cycle` (the viewed one when omitted), keeping the moment while it
 // stays the viewed one; null unpicks.
-export function pickCandidate(next: CandidatePick | null, cycle?: string): void {
+export function pickCandidate(next: CandidatePick | null, cycle?: string, open: OpenDoc | null = null): void {
   const { viewed, screen } = store.get();
   const to = cycle ?? viewed?.address;
   if (to === undefined) return;
-  navigate({ cycle: to, pick: next, at: to === viewed?.address ? (chosenOf(screen.subject)?.at ?? null) : null });
+  navigate({ cycle: to, pick: next, at: to === viewed?.address ? (chosenOf(screen.subject)?.at ?? null) : null }, { open });
+}
+
+// The moment's one writer, an offset in the viewed leaf's ledger; null is now.
+export function setAt(at: number | null): void {
+  const { screen, viewed } = store.get();
+  if (viewed === null) return;
+  commit({ screen: { ...screen, subject: { cycle: viewed.address, pick: chosenOf(screen.subject)?.pick ?? null, at } } });
 }
 
 // The roster's one writer: a pin held is let go, any other joins the end; `next` re-masking the
@@ -456,10 +445,11 @@ export const useAt = (): number | null => store.useStore((s) => chosenOf(s.scree
 export const useChosen = (): boolean =>
   store.useStore((s) => chosenOf(s.screen.subject) !== null || lineOf(s.screen.subject) !== null);
 
-export const useViews = (): readonly View[] => store.useStore((s) => s.screen.views);
+// The address the screen stands on, for a step out of it (`components/picture/steps.ts`).
+export const standing = (): Address => store.get().screen;
+export const useOpenDoc = (): OpenDoc | null => store.useStore((s) => s.screen.open);
 export const useKeys = (): ViewKeys => store.useStore((s) => s.screen.keys);
 export const usePins = (): readonly Pin[] => store.useStore((s) => s.screen.pins);
-export const useReveal = (): { family: FamilyId } | null => store.useStore((s) => s.reveal);
 export const useGoneAddress = (): GoneAddress | null => store.useStore((s) => s.goneAddress);
 
 // The round read: the key's, else the pick's own; null follows live.
@@ -470,12 +460,6 @@ export function useMomentAt(cycle: string | null): number | null {
   const at = useAt();
   const viewed = useViewed();
   return cycle !== null && viewed?.address === cycle ? at : null;
-}
-
-// What every pipeline graph lights and the one `NodeDetail` shows: the open `node` view's.
-export function useViewedNode(): SelectedNode | null {
-  const view = useViews().find((v) => v.family === "node");
-  return view?.key ? nodeOfKey(view.key) : null;
 }
 
 // The viewed subject's listing: a check-in's unstarted campaign by its draft id, else the run's

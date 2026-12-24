@@ -1,33 +1,17 @@
-// The one rendering of a said row (`domain/said.py::Said`): its tone glyphs and inks it in CSS, its
-// detail sits behind `Term`. Only a `live` row, whose content changes in place, is announced.
+// The one rendering of a said row (`domain/said.py::Said`): its tone inks and glyphs it in CSS. Only a `live`
+// row, whose content changes in place, is announced.
 
-import type { ReactNode } from "react";
-import type { Tone } from "@/lib/api/types";
+import type { Said as SaidRow } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
-import { Term } from "./Term";
 
-export function Said({
-  tone,
-  label,
-  value = null,
-  sub = null,
-  detail = null,
-  live = false,
-  className,
-}: {
-  tone: Tone;
-  label: ReactNode;
-  value?: string | null;
-  sub?: string | null;
-  detail?: string | null;
-  live?: boolean;
-  className?: string | undefined;
-}) {
+export function Said({ said, live = false, full = false }: { said: (Pick<SaidRow, "tone" | "label"> & Partial<SaidRow>) | null | undefined; live?: boolean; full?: boolean }) {
+  if (!said) return null;
   return (
-    <span className={cx("said", `tone-${tone}`, className)} role={live ? "status" : undefined}>
-      {detail ? <Term content={detail}>{label}</Term> : label}
-      {value ? <strong className="said-value"> {value}</strong> : null}
-      {sub ? <span className="said-sub"> {sub}</span> : null}
+    <span className={cx("said", `tone-${said.tone}`)} role={live ? "status" : undefined}>
+      {said.label}
+      {said.value ? <b> {said.value}</b> : null}
+      {said.sub ? <span className="quiet"> {said.sub}</span> : null}
+      {full && said.detail ? <small className="said-detail">{said.detail}</small> : null}
     </span>
   );
 }

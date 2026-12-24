@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import { roundAuditRead } from "@/lib/api";
 import { useViewedDashboard } from "@/lib/state/dashboard";
-import { useObserveSubject } from "./useObserveSubject";
 import { readyData, useRead } from "./useRead";
 import { useViewed } from "@/lib/state/workspace";
 import type { NodeBlock, RoundAudit } from "@/lib/api/types";
@@ -10,7 +9,6 @@ import type { ReadResult } from "@/lib/read-cache";
 const EMPTY: Record<string, NodeBlock[]> = {};
 
 interface RoundNodes {
-  round: number | null;
   showsCurrent: boolean;
   // Each node's calls in the round, in firing order.
   nodes: Record<string, NodeBlock[]>;
@@ -19,10 +17,9 @@ interface RoundNodes {
   audit: ReadResult<RoundAudit | null>;
 }
 
-export function useRoundNodes(): RoundNodes {
+export function useRoundNodes(round: number | null): RoundNodes {
   const { dash } = useViewedDashboard();
   const viewed = useViewed()?.address ?? null;
-  const { round } = useObserveSubject();
   const showsCurrent = round != null && round === (dash?.current_round.round ?? null);
   const audit = useRead(
     viewed && round != null && !showsCurrent ? roundAuditRead(viewed, round) : null,
@@ -33,5 +30,5 @@ export function useRoundNodes(): RoundNodes {
     if (showsCurrent) return dash?.current_round.nodes ?? EMPTY;
     return doc?.nodes ?? EMPTY;
   }, [round, showsCurrent, dash, doc]);
-  return { round, showsCurrent, nodes, audit };
+  return { showsCurrent, nodes, audit };
 }

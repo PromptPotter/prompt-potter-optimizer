@@ -11,9 +11,3 @@ export function readPaired(reading: PairedReading): PairRead {
   const { label, sentence } = READING_STATE_INFO[reading.state];
   return { read: false, label, sentence };
 }
-
-export function liftOf(reading: PairedReading | null): MeasuredLift | null {
-  if (reading === null) return null;
-  const pair = readPaired(reading);
-  return pair.read ? pair.lift : null;
-}

@@ -1,0 +1,83 @@
+/* The one picture. Marks move by `transform` alone; a column widening is its square scaled, never a path redrawn. */
+
+.stage{position:sticky;top:0;z-index:3;background:var(--color-ground)}
+.pic{--slide:.42s var(--ease);height:56dvh;display:grid;grid-template-rows:minmax(0,1fr) auto;border-bottom:1px solid var(--color-line)}
+.is-in .pic{height:48dvh}
+.pic-bands{position:relative;display:grid;grid-template-rows:24px minmax(84px,30%) minmax(0,1fr) 26px 24px;touch-action:pan-y;cursor:crosshair;user-select:none;-webkit-user-select:none;overflow:clip}
+.pic-bands>*{position:relative;min-height:0}
+.pic-under,.pic-chosen{position:absolute!important;inset:0 auto 0 0;pointer-events:none;border-inline:1px solid var(--color-ink);margin-inline:-1px;opacity:.55}
+.pic-chosen{border:0;background:var(--color-raised);opacity:1;transition:transform var(--slide),width var(--slide)}
+
+.pic-rounds button{position:absolute;inset:0 auto 0 0;min-width:0!important;min-height:0!important;font-size:var(--text-s);color:var(--color-ink-quiet);text-align:center;border-bottom:1px solid var(--color-line);transition:transform var(--slide);white-space:nowrap}
+/* The thumb's own box reaches into the band beneath. */
+.pic-rounds button::after{content:"";position:absolute;inset:0 -4px -20px}
+.pic-rounds .is-on{color:var(--color-ink);font-weight:650;border-color:var(--color-accent);border-bottom-width:2px}
+
+.pic-score svg{position:absolute;inset:0;overflow:visible}
+.tick line{stroke:var(--color-line);stroke-dasharray:1 4}
+.tick text{fill:var(--color-ink-quiet);font-size:10px}
+.descent{animation:fade .5s .15s backwards}
+.descent path{fill:none;stroke:var(--color-ink-quiet);opacity:.28;stroke-width:1}
+.descent .is-spine{stroke:var(--color-accent);opacity:1;stroke-width:2}
+.mark,.dot,.held{transition:transform var(--slide)}
+.mark .band{stroke:var(--band-doubt);stroke-linecap:butt}
+.mark .dot{fill:var(--color-accent)}
+.mark.is-quiet .dot{fill:var(--color-ink-quiet)}
+.mark.is-cut .dot{fill:var(--color-ground);stroke:var(--color-ink-quiet);stroke-width:1.5}
+.mark.is-lead .dot{fill:var(--color-accent);stroke:var(--color-ground);stroke-width:2}
+.mark .held{fill:var(--color-ground);stroke:var(--color-ink);stroke-width:1.6}
+.mark.is-live .dot,.dot.is-live{fill:var(--color-accent);animation:breathe 1.2s ease-in-out infinite}
+.pic-name,.pic-value{position:absolute;left:0;font-size:var(--text-s);white-space:nowrap;pointer-events:none;transition:transform var(--slide);line-height:16px}
+.pic-name{bottom:0;color:var(--color-ink-quiet)}
+.pic-name.is-lead,.pic-name.is-picked{color:var(--color-ink);font-weight:650}
+.pic-value{top:0;font-variant-numeric:tabular-nums;font-weight:600;text-shadow:0 0 3px var(--color-ground),0 0 3px var(--color-ground)}
+
+.pic-field{overflow:hidden}
+.pic-field.is-reading{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+.pic-field svg{display:block}
+.col{transition:transform var(--slide)}
+.c-hit{fill:var(--cell-hit)} .c-miss{fill:var(--cell-miss)} .c-err{fill:none;stroke:var(--cell-err);stroke-width:.14}
+.c-gained{fill:var(--cell-gained)} .c-lost{fill:var(--cell-lost)}
+.c-fresh{fill:var(--color-accent);animation:land .9s var(--ease) forwards}
+.c-asking{fill:var(--color-accent);animation:breathe 1s ease-in-out infinite;opacity:.6}
+@keyframes land{to{opacity:0}}
+.is-reading .col{opacity:.5}
+.is-reading .col.is-open{opacity:.22}
+.pic-row{fill:none;stroke:var(--color-ink);stroke-width:1}
+.pic-break{stroke:var(--color-ink);stroke-width:1}
+.pic-breakname{position:absolute;top:0;left:0;background:var(--color-ground);font-size:var(--text-s);padding:0 var(--space-4);line-height:16px;pointer-events:none}
+.pic-text{position:absolute;top:0;left:0;pointer-events:none;animation:fade .3s .25s backwards}
+.pic-line{position:absolute;inset:0 0 auto 0;display:grid;grid-template-columns:16px minmax(0,1fr) auto;align-items:center;gap:var(--space-4);padding:0 var(--space-8);font-size:var(--text-s)}
+.pic-line b{font-weight:700}
+.pic-line span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pic-line em{font-style:normal;font-weight:600;max-width:12ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pic-line.is-MISS :is(b,em){color:var(--color-danger)}
+.pic-line.is-none{opacity:.5}
+.pic-gap{position:absolute!important;inset:0 auto 0 0;background:var(--color-raised);overflow-y:auto;padding:var(--space-8);border-inline:1px solid var(--color-accent);animation:fade .25s .15s backwards}
+.pic-wait{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:var(--color-ink-quiet);padding:var(--space-24)}
+
+.pic-cost{border-top:1px solid var(--color-line)}
+.pic-bill{position:absolute;inset:0 auto 0 0;min-width:0!important;min-height:0!important;display:flex;flex-direction:column-reverse;padding:0 1px;transition:transform var(--slide)}
+.pic-bill i{display:block;flex:none}
+.pic-bill i[data-kind=connector]{background:var(--cost-connector)} .pic-bill i[data-kind=optimizer]{background:var(--cost-optimizer)}
+.pic-bill i[data-kind=judge]{background:var(--cost-judge)} .pic-bill i[data-kind=diagnostic]{background:var(--cost-diagnostic)} .pic-bill i[data-kind=bench]{background:var(--cost-bench)}
+.pic-when{border-top:1px solid var(--color-line);cursor:pointer;touch-action:none}
+.pic-when::after{content:"";position:absolute;inset:-6px 0 -10px}
+.pic-when span{position:absolute;left:0;top:4px;font-size:10px;color:var(--color-ink-quiet);white-space:nowrap;transition:transform var(--slide)}
+.pic-head{position:absolute;left:-1px;top:-100dvh;bottom:0;width:2px;background:var(--color-accent);pointer-events:none}
+.pic-head::after{content:"";position:absolute;bottom:2px;left:-6px;width:14px;height:14px;border-radius:50%;background:var(--color-accent)}
+.pic-says{min-height:38px;padding:var(--space-4) var(--space-16);font-size:var(--text-s);line-height:15px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pic-key i{display:inline-block;width:10px;height:10px;margin:0 2px 0 var(--space-8);vertical-align:-1px}
+.pic-key i:first-child{margin-left:0}
+.k-hit{background:var(--cell-hit)} .k-miss{background:var(--cell-miss)} .k-none{border:1px solid var(--color-line)}
+
+/* A run as one strip of the list, or one side of a comparison. */
+.strip{position:relative;height:46px}
+.strip .pic-score{position:absolute;inset:0}
+.strip .mark .dot{transition:none}
+
+@media (min-width:880px){
+  .pic,.is-in .pic{height:auto;min-height:0;border:0}
+  .pic-bands{grid-template-rows:26px minmax(120px,32%) minmax(0,1fr) 40px 24px;margin:0 var(--space-24)}
+  .pic-says{padding:var(--space-8) var(--space-24)}
+}

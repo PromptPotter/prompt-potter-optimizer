@@ -1,17 +1,19 @@
 import { useCallback, useMemo } from "react";
 import { samePin, type Pin } from "@/lib/address";
 import { pinnedRead, pinSubject, servedSubject } from "@/lib/api/reads";
-import type { Evidence, PairwiseComparison, Said, SubjectReading } from "@/lib/api/types";
-import { candidateAt, originAt, originOf, type ObservePoint } from "@/lib/derivations";
+import type { ArmName, Evidence, PairwiseComparison, Said, SubjectReading } from "@/lib/api/types";
+import { candidateAt, originAt, originOf } from "@/lib/derivations";
 import { useViewedLineage } from "@/lib/state/lineage";
 import { useViewedDashboard } from "@/lib/state/dashboard";
 import { usePins, useViewed } from "@/lib/state/workspace";
 import { useRegistry } from "./useRegistry";
 import { seriesVar } from "@/lib/theme";
 import { useEvidence, type EvidenceAsk } from "./useEvidence";
-import { useObserveSubject } from "./useObserveSubject";
 import { failureOf, readyData, shownData, useRead } from "./useRead";
 import type { ReadFailure, ReadResult } from "@/lib/read-cache";
+
+// The arm read against its origin.
+export type Point = Pick<ArmName, "key" | "round">;
 
 // `compared` with no keys is the ONLY reading that says "identical"; `unread` is a side the read did
 // not read, in the read's own sentence; null is not read yet (the read's own status says whether it
@@ -79,7 +81,7 @@ function changesOf(
 const bare = (address: string): Pin => ({ address, lens: null, samples: null });
 
 // The roster Leader reads, [origin, point, …pins], for `point` (null: the origin alone).
-export function useLeaderRoster(point: ObservePoint | null) {
+export function useLeaderRoster(point: Point | null) {
   const viewed = useViewed();
   const viewedCycle = viewed?.address ?? null;
   const { index, treeRead } = useViewedLineage();
@@ -116,13 +118,7 @@ export function useLeaderRoster(point: ObservePoint | null) {
   }, [index, viewedCycle, address, pins, subjectAt, pinned, dash?.producer.attached]);
 }
 
-// The pins Leader reads, each in its roster ink: the marks the bars and the Forest paint.
-export function usePinMarks(): readonly { address: string; ink: string }[] {
-  const { roster } = useLeaderRoster(useObserveSubject().point);
-  return useMemo(() => roster.filter((r) => r.pinned).map((r) => ({ address: r.pin.address, ink: r.ink })), [roster]);
-}
-
-export function useLeaderEvidence(point: ObservePoint | null, ask: EvidenceAsk): LeaderEvidence {
+export function useLeaderEvidence(point: Point | null, ask: EvidenceAsk): LeaderEvidence {
   const { roster, placed, lead, attached } = useLeaderRoster(point);
   const subjects = useMemo(() => roster.flatMap((r) => (r.subject === null ? [] : [r.subject])), [roster]);
   // The origin's evaluator grades the read: a pin under another formula reads unread beside it.

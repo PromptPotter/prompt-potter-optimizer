@@ -1,17 +1,17 @@
 import { BRAND } from "@/lib/brand";
-import { AuthCore } from "@/components/login/AuthCore";
-import { BrandShowcase } from "@/components/login/BrandShowcase";
+import { SignIn } from "@/components/account/Gates";
+import { PotterMark } from "@/components/brand/PotterMark";
 import { mount } from "../mount";
 
 mount(
-  <div className="login-split">
-    <div className="login-auth">
-      <main className="login-container">
-        <h1>{BRAND.shortName}</h1>
-        <p className="login-sub">Sign in to try it on your own examples. Nothing to install.</p>
-        <AuthCore />
-      </main>
+  <main className="sign">
+    <PotterMark size={64} />
+    <div>
+      <h1>{BRAND.shortName}</h1>
+      <p>{BRAND.marketing.tagline}</p>
+      <p className="quiet">Sign in to try it on your own examples. Nothing to install.</p>
     </div>
-    {BRAND.marketing.url ? <BrandShowcase /> : null}
-  </div>,
+    <SignIn />
+    {BRAND.marketing.url && <a href={BRAND.marketing.url} target="_blank" rel="noopener noreferrer">What {BRAND.marketing.title} is</a>}
+  </main>,
 );
