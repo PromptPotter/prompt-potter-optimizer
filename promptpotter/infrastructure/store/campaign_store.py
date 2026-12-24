@@ -667,9 +667,9 @@ class CampaignStore:
     def holder(self, hop: CycleHop) -> CycleHolder | None:
         return holder_of(self._jobs_dir, hop, self.claimer(hop))
 
-    def campaign_cycles(self, campaign_id: str | None = None) -> list[tuple[CycleHop, CycleIndex]]:
-        """Each cycle (of *campaign_id*, where named) whose ledger folds to an index."""
-        hops = self.cycle_hops() if campaign_id is None else self.campaign_cycle_hops(campaign_id)
+    def campaign_cycles(self, campaign_id: str) -> list[tuple[CycleHop, CycleIndex]]:
+        """Each cycle of *campaign_id* whose ledger folds to an index."""
+        hops = self.campaign_cycle_hops(campaign_id)
         return [(hop, index) for hop in hops if (index := self.load(hop, moment=None)) is not None]
 
     def _stub_deletion_blocked(self, hop: CycleHop) -> str | None:
