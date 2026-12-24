@@ -625,7 +625,7 @@ class CellSheet:
 
     @property
     def reads_right(self) -> bool:
-        """Its `fitness` role's part reads a cell right at 1 and wrong at 0 (`compiler.py::reads_right`)."""
+        """Its `fitness` role's part reads a cell right at 1 and wrong at 0 (`compiler.py::_reads_right`)."""
         return self.evaluator.role("fitness").reads_right
 
     def standing(self) -> CellSheet:
