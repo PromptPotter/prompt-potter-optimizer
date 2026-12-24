@@ -2,8 +2,9 @@
 
 import asyncio
 import contextlib
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from typing import Any, NamedTuple
 
 from promptpotter.application.bench.line import line_rounds, line_spans
@@ -213,7 +214,7 @@ def cell_envelope_s(_workload: InProcessWorkload, _sample: Sample, _pipeline_par
     """No clock of its own: its inner run's rounds, spend, cells and calls bound it."""
 
 
-def _continue_inner_campaign(session: Launch, campaign: Campaign, train_data: Sequence[Sample]) -> CyclePlan:
+def _continue_inner_campaign(session: Launch, campaign: Campaign) -> CyclePlan:
     store = session.store.campaigns
     # A rebase retires the root under `superseded_by`; the banked trajectory is its successor's.
     hop = store.live_cycle(campaign.root_hop)
@@ -226,7 +227,7 @@ def _continue_inner_campaign(session: Launch, campaign: Campaign, train_data: Se
         raise CellFaultError("producer_elsewhere", facts)
     bound = session.bound(CampaignCycle(campaign, hop.cycle_id))
     try:
-        return resolve_resume(bound, campaign, train_data)
+        return resolve_resume(bound, campaign, session.bank.samples)
     except ConfigDriftError as refused:
         raise CellFaultError(refused.code, refused.details) from refused
 
@@ -243,24 +244,18 @@ def arm_edit(overrides: Overrides, author: InputAuthor) -> OuterArm | None:
     return OuterArm({"optimization": {"nodes": nodes}}, author) if nodes else None
 
 
-def _seat_rows(session: Launch, dataset: str) -> list[Sample]:
-    if not (rows := list(session.bank.samples)):
-        raise ValueError(f"inner dataset {dataset!r} loaded zero samples")
-    return rows
-
-
 def _laid_seat(session: Launch, cells: InnerCells, cell: Seat, arm: OuterArm | None) -> tuple[Launch, CampaignConfig]:
     """*cell*'s instrument with the arm's edits laid last, as its author's: what its seat runs, and its key reads."""
     solver = session.pipeline_read.declared_schema().prompt_nodes()
     seated = cells.held(cell).campaign.overlaid(seat_layer(cell, solver))
     # The instrument stands in for the cell dataset's block: the outer campaign set every knob.
     edit = seated.model_dump(mode="json", exclude_unset=True)
-    return laid_session(session, ConfigLayers((), edit, arm))
+    return laid_session(replace(session, seat=cell), ConfigLayers((), edit, arm))
 
 
-def _keyed_plan(laid: tuple[Launch, CampaignConfig], rows: Sequence[Sample]) -> CyclePlan:
+def _keyed_plan(session: Launch, config: CampaignConfig) -> CyclePlan:
     """A seat's plan as keyed: under `Optimize` whether its outer optimizes or compares, so the two run one cell."""
-    return resolve_cycle_plan(*laid, Optimize(), rows)
+    return resolve_cycle_plan(session, config, Optimize(), session.bank.samples)
 
 
 async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str, Any]]:
@@ -271,9 +266,8 @@ async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str
     for name in sorted(cells.by_dataset):
         dataset = definitions[name]
         async with init_services(dataset, stores=stores) as session:
-            rows = _seat_rows(session, name)
             for seat in (s for s in cells.cells if cells.dataset(s) == name):
-                plan = _keyed_plan(_laid_seat(session, cells, seat, None), rows)
+                plan = _keyed_plan(*_laid_seat(session, cells, seat, None))
                 laid = plan.cycle.config
                 panel.search_rows[seat.id] = len(plan.partition.search)
                 if (refused := overrun_split(laid, plan.session.optimizer, panel.search_rows[seat.id])) is not None:
@@ -300,13 +294,12 @@ async def _open_seat(cell: _InnerCell, store: Stores, spawner: Spawner) -> Async
         raise OperatorInputError(str(refused), details={"code": refused.code, **refused.details}) from refused
     dataset = ctx.definitions[cell.dataset]
     async with init_services(dataset, stores=store) as session:
-        train_data = _seat_rows(session, cell.dataset)
         # The arm its door judged, laid as the same author: neither layer here moves what the selection reads.
         laid = _laid_seat(session, _cells(ctx), cell.cell, cell.arm)
         if campaign is None:
-            plan, at = _keyed_plan(laid, train_data), None
+            plan, at = _keyed_plan(*laid), None
         else:
-            resumed = _continue_inner_campaign(laid[0], campaign, train_data)
+            resumed = _continue_inner_campaign(laid[0], campaign)
             assert isinstance(resumed.session, Session), "a resume plans on its bound cycle"
             plan, at = resumed, resumed.session.at
         # A spawner's run sends nothing of its own: each send is admitted by its book AND the ROOT's.
