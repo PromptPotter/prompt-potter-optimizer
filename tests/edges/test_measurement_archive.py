@@ -250,8 +250,8 @@ def test_the_archive_on_disk_keeps_every_paid_answer(built_stores: Stores) -> No
     ):
         row = MeasuredCell.from_wire({"sample_key": "k1", "predicted": said, **facts})
         refs += [
-            ref
-            for _, ref, _ in filed(archive, [row], filed_under(configs, "kept"), created_at=f"2026-05-19T00:{at:02}")
+            cell.answer
+            for cell in filed(archive, [row], filed_under(configs, "kept"), created_at=f"2026-05-19T00:{at:02}")
         ]
     assert len(set(refs)) == 4
     held = archive.population(entry)
@@ -418,7 +418,7 @@ def compacted_rows(built_stores: Stores) -> _Compacted:
                 "total_time": 1.25,
             },
         )
-        [(_, compacted_refs[f"q{sid}"], _)] = filed(archive, [row], whole)
+        compacted_refs[f"q{sid}"] = filed(archive, [row], whole)[0].answer
     return _Compacted(compacted, compacted_bank, compacted_refs, whole)
 
 
