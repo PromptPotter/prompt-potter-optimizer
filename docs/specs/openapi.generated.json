@@ -1987,7 +1987,7 @@
       },
       "CampaignAnswer": {
         "additionalProperties": false,
-        "description": "What a campaign's roots say side by side, or the one priced command that would let them: a fold over the roots\nit reads, each by its name there, never stored.",
+        "description": "What a campaign's roots say side by side, or the command that would let them: a fold over the roots it reads,\neach by its name there, never stored.",
         "properties": {
           "campaign_name": {
             "anyOf": [
@@ -2002,12 +2002,17 @@
             "title": "Campaign Name"
           },
           "next_acts": {
-            "description": "Each command `said` prices, its payload whole, posted as served; none its reader may not file.",
+            "description": "Each command `said` offers, its payload whole, posted as served; none its reader may not file.",
             "items": {
               "$ref": "#/components/schemas/NextAct"
             },
             "title": "Next Acts",
             "type": "array"
+          },
+          "priced": {
+            "description": "Whether `said` prices each of them; an answer off the logs leaves a start's price, and its refusal, to the start's preview, asked of its `press`.",
+            "title": "Priced",
+            "type": "boolean"
           },
           "said": {
             "description": "SERVED: the answer in words, a line each, its commands as a terminal types them.",
@@ -2030,7 +2035,8 @@
           "campaign_name",
           "state",
           "said",
-          "next_acts"
+          "next_acts",
+          "priced"
         ],
         "title": "CampaignAnswer",
         "type": "object"

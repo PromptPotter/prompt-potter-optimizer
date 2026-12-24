@@ -18,8 +18,9 @@ from promptpotter.domain.command_payloads import (
     SET_GRAMMAR,
     MintCampaignPayload,
     RootPatch,
+    RootsPayload,
     RootStart,
-    StartCheckinPayload,
+    StartRunPayload,
     sent,
 )
 from promptpotter.domain.layer_fold import wire_value
@@ -162,14 +163,17 @@ def evidence_command(campaign_ids: Iterable[str]) -> str:
     return shlex.join(["evidence", *(word for one in campaign_ids for word in ("--subject", one))])
 
 
-def start_command(press: MintCampaignPayload | StartCheckinPayload) -> str:
-    """*press* as a terminal takes it, whole: the line parses back to the same press, but for a definition file's
-    block, which no flag spells and its FILE is named for."""
+def start_command(press: RootsPayload | StartRunPayload) -> str:
+    """*press*, any start or a resume, as a terminal takes it, whole: the line parses back to the same press, but for a
+    definition file's block, which no flag spells and its FILE is named for."""
     laid = sent(press)
     flags = [(name, laid.get(name)) for name in ("draft_id", "into", "task_text", "step_rounds")]
-    flags += [("roots", root_spec(root)) for root in press.roots]
-    for part, held in (("budget", press.budget), ("lookahead", press.lookahead)):
-        flags += [(f"{part}.{name}", value) for name, value in sent(held).items()]
+    if isinstance(press, StartRunPayload):
+        flags = [("campaign_id", press.hop.campaign_id), ("cycle_id", press.hop.cycle_id), *flags]
+    else:
+        flags += [("roots", root_spec(root)) for root in press.roots]
+    for part in ("mode", "budget", "lookahead"):
+        flags += [(f"{part}.{name}", value) for name, value in sent(getattr(press, part, None)).items()]
     line = [str(press.kind.cli_verb), *([press.dataset_name] if isinstance(press, MintCampaignPayload) else [])]
     for path, value in flags:
         if value is not None and value is not False:

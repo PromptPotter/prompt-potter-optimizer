@@ -3176,9 +3176,8 @@ export interface ContrastArm {
   replicates: string[];
 }
 
-/** What a campaign's roots say side by side, or the one priced command that would
- * let them: a fold over the roots it reads, each by its name there, never
- * stored. */
+/** What a campaign's roots say side by side, or the command that would let them:
+ * a fold over the roots it reads, each by its name there, never stored. */
 export interface CampaignAnswer {
   /** The name its roots are filed under, never the label of a `campaign_id`; null
    * where the root asked about stands in none. */
@@ -3188,9 +3187,12 @@ export interface CampaignAnswer {
   /** SERVED: the answer in words, a line each, its commands as a terminal types
    * them. */
   said: string;
-  /** Each command `said` prices, its payload whole, posted as served; none its
+  /** Each command `said` offers, its payload whole, posted as served; none its
    * reader may not file. */
   next_acts: NextAct[];
+  /** Whether `said` prices each of them; an answer off the logs leaves a start's
+   * price, and its refusal, to the start's preview, asked of its `press`. */
+  priced: boolean;
 }
 
 /** The selection under ONE metric, echoed with its catalogue so a stale render
@@ -5821,7 +5823,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "39d7e43437a9c840";
+export const SERVED_CONTRACT = "c52161ba4f6a3fad";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
