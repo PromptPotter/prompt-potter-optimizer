@@ -192,6 +192,8 @@ def request_jobs(
     assert not asks or len(asks) == len(holders), "each job asked with its money is asked its own"
     assert len({one.slot for one in holders}) == 1, "jobs asked together run on one slot"
     holder = holders[0]
+    # Before the gate, which waits on no account's age (`admit_alone`).
+    stores.charges.ready()
     # ONE gate: the quota count, the slot count and the money come off the same on-disk jobs and book.
     with job_registry.admission_gate(launching=True), ExitStack() as refused:
         asked = Asked.of(stores, job_registry, _slots(stores, job_registry, holders, hop, command))
