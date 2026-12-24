@@ -114,7 +114,7 @@ history stays rewritable until the box has passed.
       you keep." --pops-up`. Either way, `deploy-linux/verb.sh bulletins` there reads it back. Give the accounts the time the text names.
 - [ ] Deploy the branch as `/potter-box` says (`$INSTALL_DIR/current/deploy-linux/update.sh release/vX.Y.Z`). Verify: health on 127.0.0.1
       and on the public host, both units active, `offer_faults()` empty for the unit's `DATASET_OFFER`,
-      `update.sh`'s `landed: proven N file(s)` line. The operator tests the UI there.
+      `update.sh`'s `landed: proven N file(s)` line (`nothing to land:` where the root needed none). The operator tests the UI there.
 - [ ] Once the box verifies, post the release note the same way, without `--pops-up`, so it
       waits in the list: `/post-bulletin "vX.Y.Z is live: <the release body's bold intro>"`.
 - [ ] Anything that fails here is fixed on the branch; steps 2 to 4 run again, the gate on the fix's

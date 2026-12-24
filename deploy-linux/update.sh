@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # update.sh — the only command you run after a change, as `$INSTALL_DIR/current/deploy-linux/update.sh`:
 # the RUNNING release's copy. Idempotent: builds the target's release tree BESIDE the live one (its venv,
-# its webapp, its wheel), copies the data root aside and lands it with the services stopped, switches
-# `current` in one rename, and starts the app (+ its backend, if configured). The checkout is never reset and
-# the running server's tree never moves: a refusal anywhere before the stop changes nothing.
+# its webapp, its wheel), copies the data root aside and lands it with the services stopped (where the landing
+# changes it), switches `current` in one rename, and starts the app (+ its backend, if configured). The checkout
+# is never reset and the running server's tree never moves: a refusal anywhere before the stop changes nothing.
 #
 #   update.sh                    # the tracked branch's tip
 #   update.sh v0.8.17            # a tag, branch or commit on origin — a release deploy names its tag
@@ -160,14 +160,20 @@ copy_root() {
 }
 # Moves what directory $1 holds into $2 and leaves $1 standing: a data root that is a mount point cannot be renamed.
 moved_into() { echo "sudo find $1 -mindepth 1 -maxdepth 1 -exec mv -t $2 {} +"; }
-# The way back whole, as one command: what $pending holds in the root's place, then the release that wrote it.
+# The way back whole, as one command: where a landing changed the root since the last healthy release, what $pending
+# holds in the root's place and the release that wrote it; else $previous alone.
 way_back() {
-  local units="$SERVICE_NAME" to="$RELEASES_DIR/${pending#"$COPY.landing-"}" landed
-  landed="$DATA_ROOT.landed-$(date -u +%Y%m%dT%H%M%SZ)"
+  local units="$SERVICE_NAME" to="${previous:-}" landed root=""
   if has_bot; then units="$SERVICE_NAME $BOT_SERVICE_NAME"; fi
-  bad "the way back to $(basename "$to") puts the data root back as it stood under it and loses what was written"
-  bad "since (what landed stays beside it). With no run in flight:"
-  bad "  sudo systemctl stop $units && sudo mkdir -m 700 $landed && $(moved_into "$DATA_ROOT" "$landed") && $(moved_into "$pending" "$DATA_ROOT") && sudo rmdir $pending && ln -sfn $to $INSTALL_DIR/current.new && mv -T $INSTALL_DIR/current.new $CURRENT$(selinux_enforcing && echo " && sudo restorecon $CURRENT") && sudo systemctl start $units"
+  if [[ -n "$pending" ]]; then
+    to="$RELEASES_DIR/${pending#"$COPY.landing-"}" landed="$DATA_ROOT.landed-$(date -u +%Y%m%dT%H%M%SZ)"
+    root="sudo mkdir -m 700 $landed && $(moved_into "$DATA_ROOT" "$landed") && $(moved_into "$pending" "$DATA_ROOT") && sudo rmdir $pending && "
+    bad "the way back to $(basename "$to") puts the data root back as it stood under it and loses what was written"
+    bad "since (what landed stays beside it). With no run in flight:"
+  else
+    bad "no landing changed the data root, so the way back to $(basename "$to") loses nothing:"
+  fi
+  bad "  sudo systemctl stop $units && ${root}ln -sfn $to $INSTALL_DIR/current.new && mv -T $INSTALL_DIR/current.new $CURRENT$(selinux_enforcing && echo " && sudo restorecon $CURRENT") && sudo systemctl start $units"
 }
 # Not landed.
 refuse() {
@@ -261,10 +267,11 @@ if ! dry_out="$(RELEASE="$release" as_unit land-data --dry-run ${RESET:+--reset}
   refuse "the data root does not land under this code"
 fi
 printf '%s\n' "$dry_out"
-if [[ -z "$pending" ]] && ! copy_fits; then
+if grep -q '^nothing to land:' <<< "$dry_out"; then changes=""; else changes=1; fi
+if [[ -n "$changes" && -z "$pending" ]] && ! copy_fits; then
   refuse "no room beside $DATA_ROOT for its copy${standing:+ (the copy before it may go: sudo rm -rf $standing)}"
 fi
-# 5. The data root is copied aside, then lands, with no service writing it (a run is its own process and
+# 5. A root the landing changes is copied aside, then lands, with no service writing it (a run is its own process and
 # stays up). It plans again; exit 3 is a refusal with nothing written (`presentation/cli/commands/writes.py::REFUSED`).
 sudo systemctl stop "$SERVICE_NAME"
 if has_bot; then sudo systemctl stop "$BOT_SERVICE_NAME"; fi
@@ -275,22 +282,24 @@ stuck() {
   way_back
   exit 3
 }
-partial="" taken="" land_rc=0
-if unfinished; then partial=1; fi
-if [[ -n "$pending" ]]; then ok "the copy from before an earlier landing is kept: $pending"
-elif copy_root; then taken="$pending"
-else
-  start_services || bad "the services did not start on $previous"
-  refuse "the data root could not be copied to $COPY.new"
+if [[ -n "$changes" ]]; then
+  partial="" taken="" land_rc=0
+  if unfinished; then partial=1; fi
+  if [[ -n "$pending" ]]; then ok "the copy from before an earlier landing is kept: $pending"
+  elif copy_root; then taken="$pending"
+  else
+    start_services || bad "the services did not start on $previous"
+    refuse "the data root could not be copied to $COPY.new"
+  fi
+  land_out="$(RELEASE="$release" as_unit land-data ${RESET:+--reset})" || land_rc=$?
+  printf '%s\n' "$land_out"
+  if (( land_rc == 3 )) && [[ -z "$partial" ]]; then
+    if [[ -n "$taken" ]]; then sudo rm -rf "$taken"; read_copies; fi
+    start_services || bad "the services did not start on $previous"
+    refuse "the data root no longer lands"
+  fi
+  if (( land_rc != 0 )); then stuck "land-data exited $land_rc and the data root may hold part of a landing"; fi
 fi
-land_out="$(RELEASE="$release" as_unit land-data ${RESET:+--reset})" || land_rc=$?
-printf '%s\n' "$land_out"
-if (( land_rc == 3 )) && [[ -z "$partial" ]]; then
-  if [[ -n "$taken" ]]; then sudo rm -rf "$taken"; read_copies; fi
-  start_services || bad "the services did not start on $previous"
-  refuse "the data root no longer lands"
-fi
-if (( land_rc != 0 )); then stuck "land-data exited $land_rc and the data root may hold part of a landing"; fi
 # 6. The only `.env` write of a deploy (idempotent, services stopped), then the one rename, then the start.
 brand_write_env "$ENV_FILE" || stuck "the brand block refused"
 switch_current "$release" || stuck "current did not switch"
