@@ -58,8 +58,8 @@ ARM_END_INFO: Worded[ArmEnd, ArmEndInfo] = Worded(
         "refused": ArmEndInfo(
             "refused",
             "warn",
-            "The endpoint refused a request parameter it sent: a value this model does not serve,"
-            " so its cells measure nothing about the prompt.",
+            "What it calls refused a value it sent: one this model does not serve, or an edit the inner"
+            " optimizer does not take, so its cells measure nothing about the prompt.",
         ),
         "eliminated": ArmEndInfo(
             "eliminated",
@@ -278,7 +278,7 @@ class Broken(FrozenModel):
 
 
 class Refused(FrozenModel):
-    """The endpoint refused a request parameter the arm sent."""
+    """The endpoint refused a request parameter the arm sent, or an L4 seat the arm's edits (`spawn.py`)."""
 
     kind: Literal["refused"] = "refused"
     parameter: str

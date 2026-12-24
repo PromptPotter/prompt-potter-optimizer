@@ -76,6 +76,8 @@ from promptpotter.domain.scoring import PipelineData
 from promptpotter.domain.search_point import split_rendered_prompt
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.stop import CycleResult
+from promptpotter.infrastructure.llm.send_failure import FailedSendError
+from promptpotter.infrastructure.llm.spend_book import SendOutcome
 from promptpotter.infrastructure.run_scope import held, run_scope, scope_context, scoped
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.io import make_workspace
@@ -193,8 +195,17 @@ def _resolve_inner_cell(workload: InProcessWorkload, sample: Sample, payload: di
             _refuse_arm(cells, seat, arm, ctx.stores.root, ctx.search_rows[seat.id])
         campaign_id = inner_campaign_id(dataset, seat, arm, inner)
     except OptimizerOutputError as refused:
-        # The arm's fault, banked on its cell under the selection's code, before anything is sent.
-        raise CellFaultError(refused.code, {**refused.details, "seat": seat.id}) from refused
+        # Charged to the arm before anything is sent, every key it laid named: the mint judges no prompt edit.
+        assert arm is not None, "an unarmed seat's refusal is the operator's"
+        laid = [f"{n}.{key}" for n, edit in arm.edit["optimization"]["nodes"].items() for key in edit["config"]]
+        outcome = SendOutcome(
+            sent=False,
+            may_have_billed=False,
+            failure=ErrorCategory.PARAMETER_REFUSED,
+            detail=cell_fault_said(refused.code, {**refused.details, "seat": seat.id}),
+            refused_parameter=", ".join(laid),
+        )
+        raise FailedSendError(outcome) from refused
     held(line, CellLine).lay(tree.campaigns, campaign_id)
     return _InnerCell(ctx, tree, around, control.acting, seat, dataset, arm, campaign_id, host)
 

@@ -185,7 +185,9 @@ class ArmReading(FrozenModel):
     state: ArmStateKind = Field(description="Where the arm's walk stands: proposed, being measured, or ended.")
     end: ArmEnd | None = Field(description="How its walk ended short of its panel; null while running or run whole.")
     walked_short: bool = Field(description="`end` names a stop of its walk; false on `invalid`, which never started.")
-    refused_parameter: str | None = Field(description="The parameter the endpoint refused, where `end` is `refused`.")
+    refused_parameter: str | None = Field(
+        description="What it sent that its endpoint or L4 seat refused, where `end` is `refused`."
+    )
     own: OwnLevel | None = Field(description="Its own level on its round's cells; null before a grade, or `invalid`.")
     criterion_reads: dict[str, float] = Field(description="Each level the composite's text reads, `fitness` aside.")
     samples: ArmSamples

@@ -75,7 +75,7 @@ def individual_summary(
             f" ({degrad['dominant_warning']})"
         )
     elif isinstance(cut, Refused):
-        detail_lines.append(f"{YELLOW}✂ refused: the endpoint refused {cut.parameter}{RESET}")
+        detail_lines.append(f"{YELLOW}✂ refused: {cut.parameter}{RESET}")
 
     if (comp := fold.value("composite")) is not None:
         detail_lines.append(render_composite_oneliner(fold.graded_parts.composite, comp))

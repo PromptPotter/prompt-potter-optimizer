@@ -1024,7 +1024,7 @@
                 "type": "null"
               }
             ],
-            "description": "The parameter the endpoint refused, where `end` is `refused`.",
+            "description": "What it sent that its endpoint or L4 seat refused, where `end` is `refused`.",
             "title": "Refused Parameter"
           },
           "role": {
