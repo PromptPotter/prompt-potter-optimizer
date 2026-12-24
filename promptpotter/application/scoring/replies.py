@@ -8,6 +8,7 @@ import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
+from typing import NamedTuple
 
 from promptpotter.domain.evaluator import GraderAsk
 from promptpotter.domain.spend import NOTHING_METERED, MeterAmount
@@ -16,13 +17,13 @@ from promptpotter.infrastructure.llm.base import ChatRequest, LLMResponse
 from promptpotter.infrastructure.llm.openai_compat import request_bound
 from promptpotter.infrastructure.llm.registry import openai_compat_spec
 from promptpotter.infrastructure.llm.reuse_cache import recorded_reply
-from promptpotter.infrastructure.llm.send_failure import FailedSendError
+from promptpotter.infrastructure.llm.send_failure import FailedSendError, failed_send
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, SendBudget
 from promptpotter.infrastructure.llm.spend_book import CallLabel, HeldOut, bound_book, filed, room
 from promptpotter.infrastructure.llm.telemetry import current_round
 from promptpotter.infrastructure.llm.wallet import account_stores, keyed_client, sending_key
 from promptpotter.infrastructure.run_scope import scoped
-from promptpotter.shared.errors import UngeneratedRequestError
+from promptpotter.shared.errors import ErrorCategory, UngeneratedRequestError
 
 
 class _ProviderFailedError(Exception):
@@ -40,9 +41,16 @@ def request_of(model: str, prompt: str, *, temperature: float, max_tokens: int |
     )
 
 
-async def answered(request: ChatRequest, *, provider: str, node: str) -> tuple[str, str]:
-    """``(reply, error)``, exactly one said: a provider's failure is the error half, a refusal raises. The REPLY is
-    kept, never a verdict, in the bound account's `evaluator_reuse`, which replays, meters and keeps it."""
+class FailedAsk(NamedTuple):
+    """What a provider failed an ask with: its words, and the category its send closed on."""
+
+    words: str
+    category: ErrorCategory | None
+
+
+async def answered(request: ChatRequest, *, provider: str, node: str) -> FailedAsk | None:
+    """``None`` once its reply is held: a provider's failure is said, a refusal raises. The REPLY is kept, never a
+    verdict, in the bound account's `evaluator_reuse`, which replays, meters and keeps it."""
     started = time.monotonic()
     cache = account_stores(f"grader {node}").evaluator_reuse
 
@@ -54,10 +62,10 @@ async def answered(request: ChatRequest, *, provider: str, node: str) -> tuple[s
             raise _ProviderFailedError(exc) from exc
 
     try:
-        response = (await cache.answer(send, node=node, kind="judge", provider=provider, request=request)).response
+        await cache.answer(send, node=node, kind="judge", provider=provider, request=request)
     except _ProviderFailedError as failed:
-        return "", f"{type(failed.cause).__name__}: {failed.cause}"
-    return response.content or "", ""
+        return FailedAsk(f"{type(failed.cause).__name__}: {failed.cause}", failed_send(failed.cause).failure)
+    return None
 
 
 async def _sample(request: ChatRequest, *, provider: str, node: str, started: float) -> LLMResponse:
@@ -106,30 +114,30 @@ async def ask_amount(one: GraderAsk) -> MeterAmount:
     return MeterAmount(usd=bound.usd, tokens=bound.tokens)
 
 
-async def _asked(one: GraderAsk, entry: asyncio.Lock) -> str:
+async def _asked(one: GraderAsk, entry: asyncio.Lock) -> FailedAsk | None:
     """*one* sent or replayed as soon as its hold is taken under *entry*, and the hold released as it ends: its
-    provider's failure words, else none. Nothing waits for room on a hold whose send is not out."""
+    provider's failure, else none. Nothing waits for room on a hold whose send is not out."""
     request, hold = one.request, None
     assert isinstance(request, ChatRequest)
     try:
         async with entry:
             hold = await _held(one)
         with scoped(reservation=hold):
-            return (await answered(request, provider=one.provider, node=one.part))[1]
+            return await answered(request, provider=one.provider, node=one.part)
     finally:
         if hold is not None and (book := bound_book()) is not None:
             book.charges.release(hold)
 
 
-# What a row's graders ask on the replies held and the words each request failed with; ``None`` where none was asked yet.
-type Owed = Callable[[Mapping[str, str] | None], Sequence[GraderAsk]]
+# What a row's graders ask on the replies held and what each request failed with; ``None`` where none was asked yet.
+type Owed = Callable[[Mapping[str, FailedAsk] | None], Sequence[GraderAsk]]
 
 
-async def ask(owed: Owed, entry: asyncio.Lock) -> Mapping[str, str]:
+async def ask(owed: Owed, entry: asyncio.Lock) -> Mapping[str, FailedAsk]:
     """What a row's graders ask, then what the replies let them ask, until nothing is *owed*: each held under *entry*
-    in the order its phase entered the row, and sent then, none waiting for a reply it does not read. Answers the words
+    in the order its phase entered the row, and sent then, none waiting for a reply it does not read. Answers what
     each provider failed with, by request; a refusal raises."""
-    failed: dict[str, str] = {}
+    failed: dict[str, FailedAsk] = {}
     asked: set[str] = set()
     asks = owed(None)
     while asks:
@@ -140,6 +148,6 @@ async def ask(owed: Owed, entry: asyncio.Lock) -> Mapping[str, str]:
         if fault := next((s for s in said if isinstance(s, BaseException)), None):
             raise fault
         asked |= {one.key for one in asks}
-        failed |= {one.key: words for one, words in zip(asks, said, strict=True) if isinstance(words, str) and words}
+        failed |= {one.key: lost for one, lost in zip(asks, said, strict=True) if isinstance(lost, FailedAsk)}
         asks = [one for one in owed(failed) if one.key not in asked]
     return failed

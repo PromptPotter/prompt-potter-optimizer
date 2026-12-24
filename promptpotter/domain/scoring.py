@@ -546,6 +546,15 @@ class GradedCell:
             )
         return float(held)
 
+    def ask_failed(self, part: str) -> str | None:
+        """Why *part* awaits a grader's reply, in its provider's words: its ask failed, and a later walk asks again."""
+        return self.grade.unscored[part] if part in self.grade.awaits else None
+
+    def hole(self, part: str) -> bool:
+        """A cell a later walk can fill: one errored for no fault of its configuration, or holding no *part* because
+        its ask failed."""
+        return self.facts.hole or part in self.grade.awaits
+
     @property
     def key(self) -> str:
         """What the cell IS (``Sample.key``) — what two individuals pair on."""
@@ -614,6 +623,19 @@ class CellSheet:
     def unanswered(self) -> list[str]:
         """The grader requests its rows were graded without a reply to."""
         return sorted({key for cell in self.cells for key in cell.grade.awaits.values()})
+
+    def said_by(self, lines: CellSheet) -> CellSheet:
+        """Its rows, each reply they await in the words *lines* hold of its failed ask: a read off the archive finds
+        no reply and no provider's words."""
+        if not self.awaits():
+            return self
+        said = {cell.facts.answer: cell.grade.unscored for cell in lines}
+
+        def worded(cell: GradedCell) -> GradedCell:
+            words = {part: why for part, why in said.get(cell.facts.answer, {}).items() if part in cell.grade.awaits}
+            return replace(cell, grade=replace(cell.grade, unscored={**cell.grade.unscored, **words}))
+
+        return replace(self, cells=tuple(map(worded, self.cells)))
 
     def part(self, role: RoleWord) -> str:
         """The part the campaign's knob names for *role*."""

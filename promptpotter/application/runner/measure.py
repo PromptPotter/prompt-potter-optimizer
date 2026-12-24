@@ -367,14 +367,16 @@ async def _walk_population(
 def _walked_arms(ctx: RoundContext, elected: Mapping[ArmKey, CellSheet] | None = None) -> dict[ArmKey, ReadArm]:
     """Each arm the round walked, every read of it and each cell its race caught it up on, as its
     lines file them, read off the archive (a line holds a cell's address, never every fact an
-    evaluator reads) by the evaluator that reads the round. An arm the election read off the *elected* rows is read
-    without the replies those lacked."""
+    evaluator reads) by the evaluator that reads the round, a part awaiting a grader's reply in the words its line
+    holds. An arm the election read off the *elected* rows is read without the replies those lacked."""
     session = ctx.cycle.session
     evaluator, stores = session.evaluator_setup.evaluator, session.store
     standing = stores.campaigns.standing_rounds(session.hop, moment=None)
     lacked = {key: sheet.unanswered() for key, sheet in (elected or {}).items()}
     return {
-        key: ReadArm(key, state, walked_rows(stores, arm.rows.addresses(), evaluator, lacked.get(key, ())))
+        key: ReadArm(
+            key, state, walked_rows(stores, arm.rows.addresses(), evaluator, lacked.get(key, ())).said_by(arm.rows)
+        )
         for (rnd, key), arm in standing.arms.items()
         if rnd == ctx.round_num and isinstance(state := arm.state, Cut | Measured)
     }
