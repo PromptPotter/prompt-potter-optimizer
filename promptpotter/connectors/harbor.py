@@ -26,6 +26,7 @@ import tempfile
 import time
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from itertools import takewhile
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from types import ModuleType
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, cast, get_args
@@ -1057,6 +1058,8 @@ class _AgentModel:
         self._context_limit = limit
         self.usage: TokenAccount | None = TokenAccount()
         self._answered = 0
+        # Each request the provider counted, and its count.
+        self._counted: list[tuple[Sequence[ChatMessage], int]] = []
         self._cost: float | None = 0.0
         # The agent's sends that closed with their bill unread.
         self.unread_sends = 0
@@ -1087,8 +1090,7 @@ class _AgentModel:
             top_p=call.top_p,
             route_order=call.route_order,
         )
-        # Counted as the client's hold counts it (`send_bound`), so the halt and the hold read one number.
-        sized = send_bound(None, sent={"messages": request.messages}, max_tokens=call.max_tokens).input_tokens
+        sized = self._sized(request.messages)
         if sized > self._context_limit:
             self._ended = CellHaltedError(
                 f"harbor task {self._episode.query!r} was stopped: its agent asked to send about {sized} "
@@ -1113,6 +1115,8 @@ class _AgentModel:
                 self.unread_sends += 1
             raise
         self._answered += 1
+        if reply.usage is not None and reply.usage.input:
+            self._counted.append((request.messages, reply.usage.input))
         self.usage = None if self.usage is None or reply.usage is None else self.usage + reply.usage
         self._cost = usd_sum(self._cost, reply.cost_usd)
         self.unread_sends += reply.unread_sends
@@ -1132,6 +1136,15 @@ class _AgentModel:
                 cost_usd=reply.cost_usd or 0.0,
             ),
         )
+
+    def _sized(self, messages: Sequence[ChatMessage]) -> int:
+        """The most tokens *messages* can be: what the provider counted of a request they go on from, any of the
+        agent's histories, and the bytes added since; whole, bytes, as the hold reads them, several to a token."""
+        sizes = [send_bound(None, sent=messages, max_tokens=None).input_tokens]
+        for sent, counted in self._counted:
+            shared = sum(1 for _ in takewhile(lambda pair: pair[0] == pair[1], zip(sent, messages, strict=False)))
+            sizes.append(counted + send_bound(None, sent=messages[shared:], max_tokens=None).input_tokens)
+        return min(sizes)
 
     def get_model_context_limit(self) -> int:
         return self._context_limit
