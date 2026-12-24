@@ -117,6 +117,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A race on partial scores stops a losing candidate at the scores' real spread.** Partial scores, as a ranking's or a self-optimization's are, were read as if each were a coin toss, so a candidate 0.20 behind ran on for about 24 examples; it now stops within about twelve. Right-or-wrong scores read as before.
 - **An evaluator part over a round may combine several folds**, such as `1 - average(errored)` or `average(tokens) / average(latency)`. Before, only one `average` or `median` of one name was taken.
 - **A score that comes out as no number on one example leaves that example unscored, with its reason**, instead of stopping the run. The composite's breakdown at a round's end shows again what it was read against.
+- **A comparison calls two arms apart only where its corrected p does.** With several pairs compared at once, a pair could show green on its own p while the correction across the pairs left it open.
 - **A host connected over stdio learns when a newer release or a security fix is out**: its first `me` starts the check, and a later one reads the answer. Before, it read "No answer from PyPI yet" for as long as it ran.
 - **A coupon raised as the server went down keeps its new amount.** Before, the account could go on with the old one.
 - **An older campaign resumed or forked, then deleted the same day, no longer counts as a new one** toward the day's limit.

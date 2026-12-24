@@ -3043,6 +3043,7 @@
             "type": "string"
           },
           "side": {
+            "description": "The one verdict, off its test's p: its family's corrected one where it has one.",
             "enum": [
               "above",
               "below",
