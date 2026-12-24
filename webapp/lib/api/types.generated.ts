@@ -3143,8 +3143,7 @@ export interface PairGuard {
 }
 
 /** A root asked of *campaign* that was never minted, by the label its job filed:
- * the refusal its job's END line filed, whole, and the command that asked it.
- * Every reader of the campaign names it; none counts a root fewer. */
+ * the refusal its job's END line filed, whole, and the command that asked it. */
 export interface RefusedRoot {
   campaign: string;
   label: string;
@@ -5827,7 +5826,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "0d3596d08589447f";
+export const SERVED_CONTRACT = "5eed043f88226b95";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
