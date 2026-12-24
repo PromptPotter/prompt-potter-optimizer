@@ -173,6 +173,7 @@ async def _session(
             pipeline_read=pipeline_read(declaration, dataset.pipeline, endpoint=dataset.endpoint),
             backend_revision=backend_revision,
             bank=bank,
+            two_valued_observations=served.two_valued_observations,
             answer_terms=answer_terms,
             dataset_name=dataset_name,
             dataset=dataset,
@@ -247,9 +248,7 @@ def bind_resolution[L: Launch](session: L, cycle: CycleConfig) -> L:
     res = Resolution(
         verifier_graded=session.bank.verifier_graded,
         closed_labels=session.bank.closed_labels,
-        two_valued_observations=session.backend_client.connector.two_valued_observations(
-            session.backend_client.workload.experiment
-        ),
+        two_valued_observations=session.two_valued_observations,
         recorded=session.pipeline_read,
         cycle=cycle,
         connector=session.backend_client.connector,
