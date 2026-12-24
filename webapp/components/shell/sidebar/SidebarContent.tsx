@@ -74,7 +74,7 @@ export function SidebarContent() {
       {loaded && shown.length === 0 && filter.lifecycle !== "archived" && entries.length > 0 && (
         <Empty className="sidebar-tree-note" title="No active campaign here">
           {filter.dataset === null
-            ? "Every campaign is archived. Pick Archived in the filter above to see them."
+            ? "Every campaign is archived or deleted. Pick Archived in the filter above to see the archived ones."
             : `None on ${filter.dataset} is active. Clear the filter above to see the others.`}
         </Empty>
       )}

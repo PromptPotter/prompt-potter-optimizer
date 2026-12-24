@@ -368,7 +368,13 @@ def _leaf_logs(cycle: ViewedCycle) -> FoldedLogs:
 
 
 class _LeafServed(_CycleRead):
-    """A read served off its viewed cycle."""
+    """A read served off its viewed cycle, none of a deleted campaign's: its record went, its files stay read."""
+
+    def viewed(self, caller: Caller) -> ViewedCycle:
+        cycle = super().viewed(caller)
+        if (kept := cycle.stores.campaigns.load_campaign(cycle.hop.campaign_id)) and kept.lifecycle_status == "deleted":
+            raise NotFoundError(f"Campaign '{cycle.hop.campaign_id}' was deleted")
+        return cycle
 
     def served(self, cycle: ViewedCycle) -> BaseModel | None:
         raise NotImplementedError(type(self).__name__)
@@ -778,11 +784,8 @@ class CycleRoundParams(_LeafServed, read=ReadKind.CYCLE_ROUND, route="/cycles/{a
     at: int | None = Field(default=None, ge=0, description="A line of the leaf cycle's own ledger")
 
     def served(self, cycle: ViewedCycle) -> RoundView:
-        round_ = served_round(cycle.stores, cycle.hop, self.round_num, moment=cycle.moment(self.at))
-        if round_ is None:
-            raise NotFoundError(
-                f"Round {self.round_num} of '{cycle.hop.campaign_id}/{cycle.hop.cycle_id}' is not served"
-            )
+        if (round_ := served_round(cycle.stores, cycle.hop, self.round_num, moment=cycle.moment(self.at))) is None:
+            raise NotFoundError(f"Round {self.round_num} of '{cycle.hop.address}' is not served")
         return round_
 
     def answer(self, caller: Caller) -> RoundView:
