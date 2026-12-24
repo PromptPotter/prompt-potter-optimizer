@@ -470,10 +470,6 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizer
 - **`optimizers/descriptors.py` holds no descriptor** (E1 landing, 12-23): rename it for what it holds, with its doc
   and `CLAUDE.md` row. **Re-test:** the file's name describes its contents.
 
-- **One fit per look** (e2b): the race asks `rasch.py::p_best_shares` twice a look, once for `cuts_on` and once for
-  the ruler's served standing; the shipped text's second ask reads the held fit (sp2, 12-23). Under a custom `cuts_on`, `FieldRead.p_best` sits beside a theta from the other fit, and
-  `EliminationCut.p_best` beside `paired_breakdown`. Root: one fit per look serves both, or the record names which fit
-  each field read. **Re-test:** one `p_best_shares` call a look.
 - **The language cannot state L4 item 5 whole** (e2b): it has no `std` over a family of lifts and no area under a run's
   curve. Root: both are rows of the one function table. **Re-test:** each compiles over `rivals`.
 - **An uncontrolled contrast is corrected as a family of its own** (cmp2b, 12-23): `evidence/head_to_head.py::_contrasts`
