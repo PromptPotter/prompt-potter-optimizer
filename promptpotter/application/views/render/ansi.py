@@ -311,28 +311,21 @@ def render_pass_graded(v: PassGradedRecord) -> str:
     if isinstance(reading, VerifyReading):
         return said_line(reading.said)
     if isinstance(reading, NoiseBand):
-        return f"  {DIM}{render_noise_band(v)}{RESET}"
+        recorded = reading.recorded.composite
+        raw = ", ".join(level_text(level, reading.band.unit) for level in reading.raw)
+        return (
+            f"  {DIM}noise floor {v.verification.arm.label}: k={len(reading.raw)} composite "
+            f"{reading.band.text} on {len(v.verification.sample_keys)} rows (raw: {raw}); recorded on "
+            f"the same rows {'—' if recorded is None else recorded.point}{RESET}"
+        )
     if v.refusal is not None:
         return f"  {YELLOW}{v.verification.kind} {v.verification.arm.label}: not sent — {v.refusal}{RESET}"
     if reading is None:
         cut = v.verification.stop
         stop = "" if cut is None else f": {cut.cause.value}"
         return f"  {YELLOW}{v.verification.kind}: no reading — {READING_STATE_INFO[v.state].label}{stop}{RESET}"
-    level = reading.level
-    value = "—" if level is None else f"{level.value:.3f}"
+    value = "—" if reading.level is None else reading.level.point
     return f"  {DIM}bench {reading.graded_text}: {reading.headline} {value} on {reading.n} held-out rows{RESET}"
-
-
-def render_noise_band(v: PassGradedRecord) -> str:
-    band = v.reading
-    assert isinstance(band, NoiseBand), "a noise-floor pass reads a band"
-    recorded = band.recorded.composite
-    raw = ", ".join(f"{c:.4f}" for c in band.raw)
-    return (
-        f"noise floor {v.verification.arm.label}: k={len(band.raw)} composite "
-        f"{band.band.text} on {len(v.verification.sample_keys)} rows (raw: {raw}); recorded on "
-        f"the same rows {'—' if recorded is None else recorded.point}"
-    )
 
 
 _SP_DIFF_ABSENT = "-"

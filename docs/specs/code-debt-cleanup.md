@@ -579,10 +579,11 @@ the install print served lines, a check-in's among them) · probe: `complexity_l
 `p_unread_fields` 1 (`CouponGrant.granted_at`: a survivor keeps its shape); `git ls-files webapp/lib/derivations` 25 files ·
 keys: none · files: `views/`, `read_params.py`, `evidence/subjects.py`, `webapp/components/{candidates,ingest}` ·
 needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left to the operator).
-- **Fitness is still formatted by hand in places** (x20-onetext, 12-03):
-  `shared/composite.py`, `render/ansi.py` and `optimizers/levi/members.py` format a composite fitness at `:.4f`
-  beside `level_text(.., "score")`, which `shared/` cannot import. Root: the score unit's format sits below
-  `domain/`. **Re-test:** `git grep -nE ':\.4f' -- promptpotter` holds no line.
+- **A prompt still formats fitness by hand** (x20-onetext, 12-03; the terminal's half closed by ev4, 12-24):
+  `shared/composite.py` (read by potter's `panels.py` alone) and `optimizers/levi/members.py` print it at `:.4f`,
+  where every surface prints `level_text(.., "score")`. Root: the score unit's format sits below `domain/`. It is
+  text a model is sent, so it waits for a tested prompt. **Re-test:** `git grep -nE ':\.4f' -- promptpotter` names
+  neither file.
 
 ## Nits
 
