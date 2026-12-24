@@ -632,8 +632,8 @@ r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) Â
   knob moves the leg's decisions. Root: a draw is seeded by what it decides over. **Re-test:** a knob the crossed leg
   never reads, moved, leaves its decisions UNMOVED under `--against`.
 - **No leg holds an L2 fork that drops a round** (cv2, 12-24): `potter/rebased/` forks at its line's tip, so
-  `optimizer_contract.py::Dropped` is empty there and only `controlled-bare`'s operator rewind fills it. Root: the
-  scripted L2 never meets a line whose best node lies behind it. Keys: B. **Re-test:** an `L1GenerateOutput` request of
+  `optimizer_contract.py::Dropped` is empty there and only an operator's rewind (`controlled`, `controlled-bare`) fills
+  it. Root: the scripted L2 never meets a line whose best node lies behind it. Keys: B. **Re-test:** an `L1GenerateOutput` request of
   `potter/rebased/` holds "(off the line)".
 - **No offline leg shows a solver without a trace** (cv1, 12-23): the world always files the solver's reasoning apart,
   so the reply shown as the transcript (`dispatch/injections/panels.py::_run_said`, `MODEL REPLY`) stands on no gate.
