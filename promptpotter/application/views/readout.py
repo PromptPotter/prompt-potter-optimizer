@@ -52,7 +52,6 @@ from promptpotter.application.views.render.repairs import render_cycle_repairs, 
 from promptpotter.application.views.render.sample import fmt_query_result
 from promptpotter.config.paths import short_form
 from promptpotter.domain.arms import Concluded, Cut, Measured, Measuring, Proposed, arm_elimination, draft_rows
-from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.bench import bench_said
 from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.cycle_state import LEDGER_SPEND, RESOLVED_RUN, STANDING_ROSTER, CycleState
@@ -123,6 +122,7 @@ class CheckinReadout(Projection):
         RoundProposedRecord,
         ProviderHoldRecord,
         ProviderEasedRecord,
+        RaceStandingRecord,
         SampleStartedRecord,
     )
     takes: ClassVar[RecordClasses] = _SAYS
@@ -192,18 +192,11 @@ class ReadoutProjection(CheckinReadout):
         # The fold of `closed_rounds` over the statements it was read at.
         self._folded: tuple[tuple[RoundClosedRecord, ...], list[Round]] | None = None
         self._round_started_at: float | None = None
-        self._standing_printed_for: str = ""
-        self._block_racing: dict[int, int] = {}
-        self._block_decided: dict[int, list[tuple[str, bool]]] = {}
-        self._blocks_of = 0
-        self._block_size = 1
-        self._headed: set[int] = set()
         self._campaigns = session.store.campaigns
         # The cycle it reads, bound at each opening.
         self._session: Session | None = None
         # Its index's one fold, bound at each opening: the election and a race speak in keys.
         self._cycle: CycleState
-        self._order_shown: list[int] = []
 
     @classmethod
     def on_cycle(cls, session: Session, sink: Callable[[str], None] | None, parent: Projection | None) -> Projection:
@@ -420,70 +413,13 @@ class ReadoutProjection(CheckinReadout):
             return
         match state:
             case Measuring():
-                self.on_sample_order(state.sample_order, state.n_priors)
-                self.on_arm_measuring(state)
+                # The round's order and each block, said where an arm's turn opens it.
+                if (row := self.told.said) is not None and row.said.detail:
+                    self._say()
+                assert state.position is not None
+                self._write(fmt_individual_header(state.label, state.position.total, state.individual))
             case Cut() | Measured():
                 self.on_arm_concluded(state, record.round, record.arm)
-
-    def _handle_race_standing(self, record: RaceStandingRecord) -> None:
-        current, breakdown = record.current, record.paired_breakdown
-        if self._block_racing or not current or current == self._standing_printed_for:
-            return
-        self._standing_printed_for = current
-        hardest_tag, hardest_p = "*self*", record.p_best
-        if breakdown:
-            hardest_id, hardest = min(breakdown.items(), key=lambda kv: kv[1])
-            hardest_tag, hardest_p = hardest_id[:6], hardest
-        n = len(breakdown)
-        self._write(
-            f"  {DIM}{record.member}:{RESET} P(best)={record.p_best:.1%} @ q{record.n_samples}  vs "
-            f"hardest={hardest_tag} (P(c>p)={hardest_p:.1%})  (of {n} prior{'' if n == 1 else 's'})"
-        )
-
-    def on_sample_order(self, sample_order: list[int], n_priors: int) -> None:
-        """Once per order: every turn of a round's walk announces the one it shares."""
-        if not sample_order or self._block_racing or sample_order == self._order_shown:
-            return
-        self._order_shown = sample_order
-        prior_s = "" if n_priors == 1 else "s"
-        head = ", ".join(sample_tag(sid) for sid in sample_order[:3])
-        self._write(
-            f"  {DIM}shared order:{RESET} {head}, …  ({len(sample_order)} samples, win-opportunities first; {n_priors} "
-            f"candidate prior{prior_s})"
-        )
-
-    def _render_block_lines(self) -> list[str]:
-        # An arm is filed at its seat, not as the field narrows: a later block races what the blocks before it left.
-        lines, left = [], 0
-        for n in sorted({*self._block_racing, *self._block_decided}):
-            racing = self._block_racing.get(n, left)
-            decided = self._block_decided.get(n, [])
-            left = racing - len(decided)
-            cut = [label for label, was_cut in decided if was_cut]
-            settled = " · settled" if len(cut) < len(decided) else ""
-            lines.append(
-                f"block {n}/{self._blocks_of}: {racing} raced · {'cut ' + ', '.join(cut) if cut else 'none cut'} · "
-                f"{racing - len(cut)} survive{settled}"
-            )
-        return lines
-
-    def on_arm_measuring(self, arm: Measuring) -> None:
-        assert arm.position is not None
-        label, idx, total, block = arm.label, arm.position.idx, arm.position.total, arm.block
-        if block is not None:
-            if block["n"] not in self._block_racing:
-                self._block_racing[block["n"]] = block["racing"]
-                self._blocks_of = block["of"]
-                self._block_size = block["size"]
-                self._write(
-                    f"  {DIM}▦ block {block['n']}/{block['of']} · {block['size']} cells · "
-                    f"{block['racing']} arms racing{RESET}"
-                )
-            if idx in self._headed:
-                self._write(f"  {label}/{total}")
-                return
-            self._headed.add(idx)
-        self._write(fmt_individual_header(label, total, arm.individual))
 
     def on_arm_concluded(self, scores: Concluded, round_num: int, arm: ArmKey) -> None:
         w, narration = 66, self._cycle.narration
@@ -492,9 +428,6 @@ class ReadoutProjection(CheckinReadout):
         assert scores.position is not None
         label, total = scores.label, scores.position.total
         cut = isinstance(scores, Cut)
-        if self._block_racing and fold is not None and (cut or arm_elimination(scores)):
-            block = -(-(fold.walked - caught) // self._block_size)
-            self._block_decided.setdefault(block, []).append((label, cut))
         # No reading yet: the election that pairs it against its reference has not run.
         summary = individual_summary(scores, fold, caught, unit=self.measured_unit)
 
@@ -544,9 +477,8 @@ class ReadoutProjection(CheckinReadout):
         table = render_progress_table(closes, series)
         for line in table.split("\n"):
             self._write(line)
-        for line in self._render_block_lines():
-            self._write(_node_line(line))
-        self._block_racing, self._block_decided, self._headed = {}, {}, set()
+        for block in self._cycle.narration.blocks(rn):
+            self._write(_node_line(said_text(block)))
         formula = self._cycle.formula
         formula_short = None if formula is None else formula.short
         formula_full = None if formula is None else formula.formula

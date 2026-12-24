@@ -3,8 +3,9 @@ from collections.abc import Iterable, Iterator, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import ClassVar, Literal, NamedTuple, assert_never, get_args
 
-from promptpotter.domain.arms import ArmState, Cut, Measured, Measuring, Proposed, arm_name
+from promptpotter.domain.arms import ArmState, Cut, Measured, Measuring, Proposed, arm_end, arm_name
 from promptpotter.domain.backend import BackpressureReading
+from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.command_payloads import LookaheadAbreast
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.failures import failure_text, fatal_validation_failures
@@ -25,7 +26,13 @@ from promptpotter.domain.phases import (
 from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.records.llm_calls import LLMCallProgressRecord, LLMCallRecord, LLMCallStartRecord
 from promptpotter.domain.records.money import SendAdmitted, SendWaiting
-from promptpotter.domain.records.passes import CellBeatRecord, FoldBasisRecord, SampleScoredRecord, SampleStartedRecord
+from promptpotter.domain.records.passes import (
+    CellBeatRecord,
+    FoldBasisRecord,
+    RaceStandingRecord,
+    SampleScoredRecord,
+    SampleStartedRecord,
+)
 from promptpotter.domain.records.provider import ProviderEasedRecord, ProviderHoldRecord
 from promptpotter.domain.records.rounds import (
     ArmRecord,
@@ -49,6 +56,7 @@ NarratedRecord = (
     | LLMCallProgressRecord
     | CellBeatRecord
     | ArmRecord
+    | RaceStandingRecord
     | SampleScoredRecord
     | SampleStartedRecord
     | FoldBasisRecord
@@ -172,6 +180,8 @@ class _Announced(NamedTuple):
     # The fold its last arm line stated (the read that closed a selection), which no cell line resets and the
     # close's statement replaces; ``None`` where its fold is what its lines fold to.
     told: ArmFold | None
+    # The last turn it took in a block race (`Measuring.block`); ``None`` where its walk is no block's.
+    block: dict[str, int] | None = None
 
     @property
     def rows(self) -> CellSheet:
@@ -272,6 +282,8 @@ class Narration:
         self._bench: _BenchPass | None = None
         # The look-ahead last said: cells per candidate, candidates at once, whether it expires.
         self._window: tuple[int, LookaheadAbreast, bool] | None = None
+        # The arm whose race standing was last said.
+        self._stood: ArmKey | None = None
         self._declared = 0
         self._launched = 0
         self._entered = 0
@@ -309,6 +321,8 @@ class Narration:
                 return self._progress(wait, record, f"{who or 'scoring'} · row {record.position}")
             case ArmRecord():
                 return self._arm(record)
+            case RaceStandingRecord():
+                return self._race_standing(record)
             case SampleScoredRecord():
                 return self._sample_scored(record, row_basis(basis, record))
             case SampleStartedRecord():
@@ -377,7 +391,8 @@ class Narration:
         held = self._arms.get((record.round, record.arm))
         held = held or _Announced(record.state, NO_CELLS, NO_CELLS, None, None, (), (), {}, None, None)
         if isinstance(state := record.state, Measuring):
-            held = held._replace(asked=tuple(dict.fromkeys([*held.asked, *state.sample_order])))
+            asked = tuple(dict.fromkeys([*held.asked, *state.sample_order]))
+            held = held._replace(asked=asked, block=state.block or held.block)
         self._arms[record.round, record.arm] = held._replace(state=state, told=record.fold)
         self._labels[record.arm] = record.state.label
 
@@ -462,6 +477,26 @@ class Narration:
         """The closed arm's cells an inner run wrote; ``()`` where none stands."""
         held = self._arms.get((round_num, key))
         return () if held is None or held.stated is None else held.stated.outer
+
+    def blocks(self, round_num: int) -> list[Said]:
+        """The first block *round_num* raced and each an arm ended in: how many took it, whom it cut, how many survive."""
+        # An arm's own walk ended in the block its cells reach, its race's catch-ups aside.
+        took: list[tuple[int, ArmState]] = []
+        of = 0
+        for (at, key), held in self._arms.items():
+            if at == round_num and held.block is not None and (fold := self.fold(at, key)) is not None:
+                of, own = held.block["of"], fold.walked - len(self.caught(at, key))
+                took.append((-(-own // held.block["size"]), self.state(at, key)))
+        said: list[Said] = []
+        for n in sorted({1, *(last for last, arm in took if arm_end(arm) is not None)} if took else ()):
+            racing = sum(last >= n for last, _ in took)
+            ended = [arm for last, arm in took if last == n and arm_end(arm) is not None]
+            cut = [arm.label for arm in ended if isinstance(arm, Cut)]
+            whom = f"cut {', '.join(cut)}" if cut else "none cut"
+            value = f"{racing} raced · {whom} · {racing - len(cut)} survive"
+            settled = " · settled" if len(cut) < len(ended) else ""
+            said.append(Said(key=f"block_{n}", tone="quiet", label=f"block {n}/{of}:", value=value + settled))
+        return said
 
     def label(self, key: ArmKey) -> str | None:
         return self._labels.get(key)
@@ -576,10 +611,41 @@ class Narration:
         label = f"{'still ' if going else ''}rate-limited · {sender}"
         return _Line("warn", label, _joined(bits), "hold")
 
+    @staticmethod
+    def _opening(arm: Measuring, before: Iterable[_Announced]) -> str | None:
+        """What an arm's turn opens that no turn *before* it in its round had: the arms' one sample order, a block."""
+        walked = [held for held in before if held.asked and held.state.role.is_proposal]
+        order, block, said = tuple(arm.sample_order), arm.block, list[str]()
+        if order and not any(held.block or held.asked == order for held in walked):
+            head = ", ".join(sample_tag(sid) for sid in order[:3])
+            priors = f"{arm.n_priors} candidate prior{'' if arm.n_priors == 1 else 's'}"
+            said.append(f"shared order {head}, … ({len(order)} samples, win-opportunities first; {priors})")
+        if block is not None and not any(held.block and held.block["n"] >= block["n"] for held in walked):
+            racing = f"{block['racing']} arm{'' if block['racing'] == 1 else 's'} racing"
+            said.append(f"block {block['n']}/{block['of']} · {block['size']} cells · {racing}")
+        return _joined(said)
+
+    def _race_standing(self, record: RaceStandingRecord) -> _Line | None:
+        """An arm's P(best), said at its first reading; a block race says its blocks."""
+        held, against = self._arms.get((record.round, record.current)), record.paired_breakdown
+        if held is None or held.block or record.current == self._stood:
+            return None
+        self._stood = record.current
+        who, n = self._labels[record.current], len(against)
+        detail = f"P(best)={record.p_best:.1%} @ q{record.n_samples}"
+        if against:
+            hardest, p = min(against.items(), key=lambda kv: kv[1])
+            rival = self._labels.get(hardest, hardest[:6])
+            detail += f" vs hardest {rival} (P(c>p)={p:.1%}) of {n} prior{'' if n == 1 else 's'}"
+        return _Line("quiet", f"{who} · {record.member}", detail, round=record.round, arm=record.current)
+
     def _arm(self, record: ArmRecord) -> _Line:
+        before = [held for (at, _), held in self._arms.items() if at == record.round]
         self.announce(record)
         arm, detail = record.state, None
         match arm:
+            case Measuring() if arm.role.is_proposal:
+                detail = self._opening(arm, before)
             case Proposed() if refused := fatal_validation_failures(arm.validation_failures):
                 # Said as its round is proposed, and through it: no cell of its own ever says it.
                 said = "; ".join(failure_text(vf) for vf in refused)
