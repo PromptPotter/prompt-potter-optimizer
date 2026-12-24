@@ -974,9 +974,7 @@ class CampaignPipelineParams(
     cross-tenant read but the exhibit's (`exhibit.py::read_stores`)."""
 
     campaign_id: str = Field(min_length=1, description="The campaign's address, at any depth")
-    at: str = Field(
-        default="", description="Searchpoint subject (`Subject.parse` grammar); defaults to the campaign root"
-    )
+    at: str = Field(default="", description="The address of a cycle or candidate of it; defaults to the campaign root")
 
     def answer(self, caller: Caller) -> CampaignPipelineResponse:
         root = pipeline_subject(self.at, self.campaign_id).root_campaign_id

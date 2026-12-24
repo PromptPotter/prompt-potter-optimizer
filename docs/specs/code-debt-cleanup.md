@@ -58,7 +58,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18) | `test_lines` 16,818 · `test_facts` 229 · 5 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
-| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, r24k, r24i, r24l, ln10, h1d-2, 12-23) | `p_served` 3 · `p_unread_fields` 0 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24m |
+| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, r24k, r24i, r24l, ln10, h1d-2, 12-23; wm1, 12-24) | `p_served` 3 · `p_unread_fields` 0 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
 order (`piece_edges` 366, a count that only falls) · R12 the browser's command door is generated · R26
@@ -695,7 +695,7 @@ served field has a reader; r24f-2, 12-17: a run's spend is one served sentence e
 narrowing states only what differs from the layer it is laid over, and the word heading a spend figure or a facet
 is served; r24g, 12-23: a cycle is named by its served address on every read and command; r24k, r24i, r24l, 12-23: a
 read is a row that names what it folds, asked at its address, and its answer says so; ln10, 12-23: a stream's cursor is
-`since` alone) · next: r24m · probe: `complexity_ledger.py`'s `p_served` 3 (survivors
+`since` alone; wm1, 12-24: evidence, `verify` and the command log take that address too) · probe: `complexity_ledger.py`'s `p_served` 3 (survivors
 `BenchPass`/`NoiseFloorPass`/`VerifyPass.measured_datasets`: no owner; a decision reads them) and
 `p_unread_fields` 0; `git ls-files webapp/lib/derivations` 25 files ·
 keys: none · files: `views/`, `read_params.py`, `evidence/subjects.py`, `webapp/components/{candidates,ingest}` ·
@@ -704,9 +704,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   `arm {by.individual_id}`, a 16-hex id a reader cannot place. Root: a surface words nothing; the row serves the arm
   and the browser labels it. **Re-test:** `git grep -n "arm {by.individual_id}" -- promptpotter/domain/narration.py`
   prints nothing.
-- **The evidence subject is a second served spelling of a cycle** (r24g, 12-23): `Subject.key` beside `Subject.address`,
-  asked by `EvidenceParams` and joined with its mask by `reads.ts::pinSubject`. Root: evidence is asked at the address,
-  whose grammar lacks a mask. Chain r24m. **Re-test:** `Subject` has one spelling on the wire.
 - **An operator-added enum value is not marked `user_added`** (r24h, 12-17): `pipeline_schema.py::_axis` reads only
   the served row, whose enum `options` folds the laid set into the declaration's menu (`node_config_schema`,
   `options = [*menu, *permitted]`), so `AxisValue.user_added` is false for a value only the operator stated;
