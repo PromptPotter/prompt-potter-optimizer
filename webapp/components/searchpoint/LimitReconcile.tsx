@@ -145,7 +145,7 @@ export function LimitReconcile({
         </details>
       ) : (
         <small className="limit-note">
-          This optimizer declares no run limits of its own; its knobs are in the Optimizer card.
+          This optimizer declares no run limits of its own; its knobs are on the Optimizer page.
         </small>
       )}
 
