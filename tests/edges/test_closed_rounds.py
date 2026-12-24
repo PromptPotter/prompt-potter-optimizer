@@ -44,9 +44,9 @@ async def _filed_after_its_end(world: World, hop: CycleHop) -> list[str]:
 _REFUSED_AFTER = 20
 
 
-async def _refused_mid_walk(world: World, after: int = _REFUSED_AFTER) -> tuple[CycleHop, dict[str, str]]:
-    """CAPO under the press `:89` presses, on the world's own connector (it cannot cancel), refused for credit
-    (a 402) after *after* answers with calls out: the run and the answers filed before it."""
+async def _refused_mid_walk(world: World) -> tuple[CycleHop, dict[str, str]]:
+    """CAPO pressed 4 cells abreast, on the world's own connector (it cannot cancel), refused for credit
+    (a 402) after `_REFUSED_AFTER` answers with calls out: the run and the answers filed before it."""
     hop = (await world.campaign("capo", rows=32, step_rounds=0)).hop
     pressed = SetSampleLookaheadPayload(address=hop.address, cells=4, abreast="all", auto=True)
     await CommandDispatcher(world.stores).dispatch(CommandCall(pressed, door=Door.TERMINAL))
@@ -54,14 +54,14 @@ async def _refused_mid_walk(world: World, after: int = _REFUSED_AFTER) -> tuple[
 
     async def refuse() -> None:
         answered.append(len(backend.out))
-        if len(answered) == after:
+        if len(answered) == _REFUSED_AFTER:
             backend.faults["/matches"] = [httpx.Response(402, json={"detail": "Insufficient credits"})]
 
     backend.before_answer, backend.lag = refuse, 3
     ran = await world.resume(hop)
     assert ran.result.end.reason is StopReason.PROVIDER_CREDIT, f"guard: the run ended {ran.result.end.reason}"
     # `answered` counts the cell being answered, so a call out beside it reads above one.
-    assert answered[after - 1] > 1, "guard: no other call was out as the refusal was armed"
+    assert answered[_REFUSED_AFTER - 1] > 1, "guard: no other call was out as the refusal was armed"
     return hop, before
 
 

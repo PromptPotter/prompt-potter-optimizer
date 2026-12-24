@@ -163,9 +163,9 @@ def _admitted_job(account: Stores, reserve: Budget, spawner: SpendBook | None, k
     return job
 
 
-def box_workspace(home: Path, tenant: str = "ada") -> WorkspaceDir:
-    """*tenant*'s workspace under *home*, for a job of a fact that reads no store: a job runs in no other directory."""
-    return tenant_workspace(home / PROJECTS_DIR, tenant)
+def box_workspace(home: Path) -> WorkspaceDir:
+    """A tenant's workspace under *home*, for a job of a fact that reads no store: a job runs in no other directory."""
+    return tenant_workspace(home / PROJECTS_DIR, "ada")
 
 
 def claimed(stores: Stores, hop: CycleHop, job_id: str, share: Budget) -> None:
@@ -269,19 +269,11 @@ def declaration_of(session: Launch, config: CampaignConfig, purpose: Purpose) ->
 
 @asynccontextmanager
 async def opened_round(
-    stores: Stores,
-    world: Router,
-    bank: Sequence[Sample],
-    *,
-    round_num: int = 1,
-    optimization: dict[str, Any] | None = None,
-    split: dict[str, int] | None = None,
-    layer: dict[str, Any] | None = None,
+    stores: Stores, world: Router, bank: Sequence[Sample], *, optimization: dict[str, Any] | None = None
 ) -> AsyncIterator[RoundContext]:
-    """Round *round_num* of a cycle run init opened on `LAUNCHED_DATASET`, as every door opens one: the
+    """Round 1 of a cycle run init opened on `LAUNCHED_DATASET`, as every door opens one: the
     offline *world* answers *bank*'s origin walk and an empty price list, admission holds the
-    budget, the mint declares the campaign, unframed, *layer* laid over it. Held open inside the
-    launch's scope, so the block walks the round on the run's own ledger, book and client; a sync
+    budget, the mint declares the campaign, unframed. Held open inside the launch's scope, so the block walks the round on the run's own ledger, book and client; a sync
     journey runs it on `jumping_clock`. Its origin gate is off: a fact's bank may answer none of its
     cells right."""
     launched_bank(stores, world, bank)
@@ -292,9 +284,9 @@ async def opened_round(
         held.pop("nodes", None)
     raw |= {
         "optimization": held | {"budget": {"usd": 1000.0}, "origin_gate": "off"} | (optimization or {}),
-        "dataset_split": split or {"bench": 0, "demo": 0},
+        "dataset_split": {"bench": 0, "demo": 0},
         "task_framing": "off",
-    } | (layer or {})
+    }
     call = CommandCall(
         MintCampaignPayload.model_validate({"dataset_name": LAUNCHED_DATASET, "campaign_config": raw}),
         door=Door.HOST,
@@ -302,11 +294,7 @@ async def opened_round(
         slot="host",
     )
     (launch,) = (await CommandDispatcher(await enter(stores)).answer(mint_campaign, call)).result.launches
-    async with (
-        Opening.of(stores, launch.job_id) as opening,
-        job_act()(opening) as session,
-        launched(session, round_num=round_num) as ctx,
-    ):
+    async with Opening.of(stores, launch.job_id) as opening, job_act()(opening) as session, launched(session) as ctx:
         yield ctx
 
 
@@ -321,9 +309,9 @@ def held_on(session: Session) -> JobAct:
 
 
 @asynccontextmanager
-async def launched(running: Session, *, round_num: int) -> AsyncIterator[RoundContext]:
+async def launched(running: Session) -> AsyncIterator[RoundContext]:
     """Run init on a held job's cycle as its door opens it, round 0 closed (`loop.py::enter_round`):
-    round *round_num*, held open inside the launch's scope."""
+    round 1, held open inside the launch's scope."""
     entered = await asyncio.to_thread(enter_cycle, running)
     try:
         with launch_scope(running, LaunchClock(started_at=utcnow_iso(), monotonic=time.monotonic())):
@@ -333,8 +321,8 @@ async def launched(running: Session, *, round_num: int) -> AsyncIterator[RoundCo
             run_init(cycle, 0)
             ended = await enter_round(cycle, 0)
             assert ended is None, f"round 0 ended the launch: {ended}"
-            with scoped(round=round_num):
-                yield round_context(cycle, round_num)
+            with scoped(round=1):
+                yield round_context(cycle, 1)
     finally:
         entered.release()
 
