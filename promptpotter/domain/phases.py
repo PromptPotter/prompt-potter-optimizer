@@ -562,8 +562,9 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.HALTED,
             StopCategory.LIMIT,
             False,
-            "The round is discarded, each hole named by its category and error: resuming re-measures "
-            "them. The panel gate off elects on the holed panel.",
+            "The round is discarded, each hole named by its category and error: resuming re-measures the holes alone. "
+            "One that comes back fails the same way each time: mend what its error names, or turn the panel gate off, "
+            "which elects on the holed panel.",
             True,
             (NextAct(field="optimization.panel_gate", value="off"), NextAct(kind=CommandKind.START_RUN)),
         ),
