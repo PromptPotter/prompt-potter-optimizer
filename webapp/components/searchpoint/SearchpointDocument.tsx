@@ -174,7 +174,7 @@ function ArmFacts({
   const fitness = own?.fitness ?? null;
   const composite = own?.composite?.point ?? null;
   const paired = liftOf(reading.vs_reference);
-  const overParent = reading.vs_reference_name;
+  const overAdopted = reading.vs_reference_name;
   return (
     <div className="inspector-body">
       <Fact k="label" v={reading.arm.label} />
@@ -192,7 +192,7 @@ function ArmFacts({
       {benchPass != null && (
         <Fact
           k="bench · held out"
-          hint="This same searchpoint on the held-out bench set: questions no round of the search ever read, so no candidate was chosen on them. A different set of questions from the level above, so the two are not differenced. Any bench lift is against the ORIGIN, not the parent."
+          hint="This same searchpoint on the held-out bench set: questions no round of the search ever read, so no candidate was chosen on them. A different set of questions from the level above, so the two are not differenced. Any bench lift is against the ORIGIN, not the adopted."
           v={
             benchPass.failed_as != null ? (
               <FailedPass state={benchPass.failed_as} />
@@ -206,17 +206,17 @@ function ArmFacts({
           }
         />
       )}
-      {paired != null && overParent != null && (
+      {paired != null && overAdopted != null && (
         <Fact
-          k={overParent}
+          k={overAdopted}
           v={paired.rate_a_text}
-          hint="The candidate's PARENT — the origin at round 0, the prior round's winner after — re-scored on the samples THIS candidate measured, and the floor the promotion gate compared it against. Under elimination a candidate may run only part of the round's samples, so the parent's full-set rate is the wrong comparison and would read as a phantom lift."
+          hint="The ADOPTED — the last crowned candidate, the origin until one is — re-scored on the samples THIS candidate measured, and the floor the promotion gate compared it against. It need not be the candidate's parent. Under elimination a candidate may run only part of the round's samples, so the adopted's full-set rate is the wrong comparison and would read as a phantom lift."
         />
       )}
-      {paired != null && overParent != null && (
+      {paired != null && overAdopted != null && (
         <Fact
-          k={`lift ${overParent}`}
-          hint="Mean per-cell (candidate − parent) across the cells both measured, Student-t bracketed. Pairing removes the parent's cell-to-cell variation, so this is sharper than the candidate's own mean band."
+          k={`lift ${overAdopted}`}
+          hint="Mean per-cell (candidate − adopted) across the cells both measured, Student-t bracketed. Pairing removes the adopted's cell-to-cell variation, so this is sharper than the candidate's own mean band."
           v={
             <>
               <EstimateText estimate={paired.estimate} />

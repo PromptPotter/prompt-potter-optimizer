@@ -522,7 +522,7 @@ export const SERVED: ServedValues = {
        "reading": "$0.00 · connector $0.00"
       },
       "on_origin_panel": null,
-      "vs_reference_name": "vs parent on the round's cells",
+      "vs_reference_name": "vs adopted on the round's cells",
       "partial_panel": false
      },
      "rank": null,
@@ -3013,7 +3013,7 @@ export const SERVED: ServedValues = {
      "reading": "$0.00 · connector $0.00"
     },
     "on_origin_panel": null,
-    "vs_reference_name": "vs parent on the round's cells",
+    "vs_reference_name": "vs adopted on the round's cells",
     "partial_panel": false
    },
    "rank": null,
@@ -4537,7 +4537,7 @@ export const SERVED: ServedValues = {
         "reading": "$0.00 · connector $0.00"
        },
        "on_origin_panel": null,
-       "vs_reference_name": "vs parent on the round's cells",
+       "vs_reference_name": "vs adopted on the round's cells",
        "partial_panel": false
       },
       "rank": null,
