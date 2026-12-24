@@ -315,10 +315,11 @@ def land_admitted(opening: Opening, at: CampaignCycle) -> None:
 
 async def admit_alone(ask: LaunchAsk, opening: Opening) -> None:
     """A lone job's money admission, in the process its run holds in: under the one gate, which a sibling admitted
-    after it reads, off the loop (the wallet read scans every cycle ledger) and to its end whatever cancels its asker,
-    so its exit never closes what it is still filing."""
+    after it reads, off the loop and to its end whatever cancels its asker, so its exit never closes what it is still
+    filing. The book is read before the gate, which waits on no account's age, and decided on as it stands under it."""
 
     def admitted() -> None:
+        opening.stores.charges.ready()
         with opening.job_registry.admission_gate():
             admit_job(ask, opening)
 
