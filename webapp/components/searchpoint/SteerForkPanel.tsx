@@ -16,7 +16,16 @@ import { useEntry } from "@/lib/hooks/useRegistry";
 import { phaseWalks, refusalText, searchPoint } from "@/lib/derivations";
 import type { SelectedCandidate } from "@/lib/types";
 import { NodeSurface } from "@/components/node-surface/NodeSurface";
-import { Empty, FailureLine, HoverCard, ReadState, Said } from "@/components/ui";
+import {
+  Empty,
+  FailureLine,
+  HoverCard,
+  ReadState,
+  RefusedProvider,
+  Said,
+  refusedLine,
+  useRefusedFields,
+} from "@/components/ui";
 import { LimitReconcile } from "./LimitReconcile";
 
 // One empty seed: a fresh `{}` per render would re-seed `NodeConfigEditor` and drop an edit.
@@ -53,6 +62,8 @@ export function SteerForkPanel({
   const [narrowing, setNarrowing] = useState<Record<string, ParamIntent[]>>({});
   // Null while a typed limit is refused: a fork sent without it would drop it unsaid.
   const [limits, setLimits] = useState<RunLimitOverrides | null>({});
+  const [refusedFields, setRefusedField] = useRefusedFields();
+  const refusedText = refusedLine(refusedFields);
   const typed = [...new Map(Object.values(versions).flat().map((v) => [JSON.stringify(v), v])).values()];
   const ask: ForkAsk = {
     round: candidate.round,
@@ -126,6 +137,7 @@ export function SteerForkPanel({
         }}
       </ReadState>
 
+      <RefusedProvider value={setRefusedField}>
       <NodeSurface
         node={null}
         point={point}
@@ -156,10 +168,12 @@ export function SteerForkPanel({
         }}
         onNarrowing={(nodeId, n) => setNarrowing((was) => ({ ...was, [nodeId]: n }))}
       />
+      </RefusedProvider>
 
       <LimitReconcile address={address} onChange={setLimits} />
 
       {refusal && previewed?.steer !== "refused" ? <Said tone="warn" label={refusalText(refusal)} /> : null}
+      {refusedText !== null ? <Said tone="warn" label={refusedText} /> : null}
       <FailureLine failure={launch.failure} lead="fork:" />
 
       <div className="steer-fork-actions">
@@ -173,7 +187,7 @@ export function SteerForkPanel({
             onClick={confirm}
             // Offered only with the press served for the editor's current state: a pending or failed preview, or a
             // refused one, withholds it.
-            disabled={pending || press === null || refusal !== null || limits === null}
+            disabled={pending || press === null || refusal !== null || limits === null || refusedText !== null}
           >
             {pending ? "Forking…" : isLive ? "Stop & steer-fork" : "Confirm steered fork"}
           </button>
