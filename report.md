@@ -48,6 +48,6 @@ Tip: `arc/ln26` `276af8ce`, 33 commits: 24 replayed by cherry-pick, 9 the lander
 - R16: the closing pass is set aside at zero for a held-out row that never went out (jm1).
 - R32: a comparison reads a fork through its root's evaluator (jp1).
 - R10: a CAPO race whose rows are fixed at its start never cuts (ln25).
-- One row for the lander, told apart (jl1).
+- Not in the ledger: one row for the lander, told apart (jl1).
 
 Not filed: no journey judges `read.json`'s `spread`, and on the stored leg its `only_c0` and `missed` are empty, so that part of the `rebased/` leg proves nothing yet (R29).
