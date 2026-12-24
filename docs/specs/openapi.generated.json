@@ -282,7 +282,7 @@
       },
       "ActiveSessionResponse": {
         "additionalProperties": false,
-        "description": "The run to follow (`followed_cycle`), and the line saying whose it is where it is not the\ncaller's own (`key` ``exhibit``), or why there is none.",
+        "description": "The run to follow (`followed_cycle`), and the line saying whose it is, or why there is none.",
         "properties": {
           "address": {
             "anyOf": [
@@ -297,15 +297,8 @@
             "title": "Address"
           },
           "said": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Said"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Null on the caller's own run."
+            "$ref": "#/components/schemas/Said",
+            "description": "Whose the run is, the caller's own or the host's exhibit, or why there is none."
           }
         },
         "required": [
@@ -5401,7 +5394,7 @@
           },
           "said": {
             "$ref": "#/components/schemas/Said",
-            "description": "The cut: its glyphs, who steered it, where the line goes on."
+            "description": "The cut: its glyphs, whether a person steered it, where the line goes on."
           }
         },
         "required": [
@@ -20032,7 +20025,7 @@
             "description": "What paused it; null on a run that ended."
           },
           "detail": {
-            "description": "Who asked, or what its raiser said, in its own words.",
+            "description": "Its command's reason, or what its raiser said, in its own words.",
             "title": "Detail",
             "type": "string"
           },

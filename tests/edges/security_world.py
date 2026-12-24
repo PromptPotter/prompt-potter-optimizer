@@ -38,14 +38,7 @@ from promptpotter.infrastructure.store.command_log import Controls, PauseAsk
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.main import app
-from promptpotter.shared.identity import (
-    OWNER_COMMAND_CAPABILITIES,
-    SYSTEM_PRINCIPAL,
-    IdentityContext,
-    TenantId,
-    UserId,
-    acting_principal,
-)
+from promptpotter.shared.identity import OWNER_COMMAND_CAPABILITIES, SYSTEM_PRINCIPAL, IdentityContext, TenantId, UserId
 
 
 def _uploader(user_id: str) -> Stores:
@@ -156,7 +149,7 @@ class _HeldCycle(NamedTuple):
 
 def _attached_alike(stores: Stores, hop: CycleHop) -> None:
     # Attachment reads no command: a standing pause moves it for no cycle, held, claimed or free.
-    asked = Controls(pauses=(PauseAsk("pause", acting_principal(stores.identity), "now", "job"),))
+    asked = Controls(pauses=(PauseAsk("pause", "now", "job"),))
     held = stores.campaigns.run_state(hop).producer.attached
     cycle_dir, jobs, claimer = stores.campaigns.cycle_dir(hop), stores.jobs_dir, stores.campaigns.claimer(hop)
     assert (

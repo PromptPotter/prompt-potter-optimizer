@@ -1,6 +1,4 @@
-from typing import Self
-
-from pydantic import Field, model_validator
+from pydantic import Field
 
 from promptpotter.application.exhibit import exhibit_stores
 from promptpotter.application.jobs.registry import JobRegistry
@@ -69,19 +67,13 @@ def _exhibit_head(stores: Stores) -> CycleHop | None:
 
 
 class ActiveSessionResponse(StrictModel):
-    """The run to follow (`followed_cycle`), and the line saying whose it is where it is not the
-    caller's own (`key` ``exhibit``), or why there is none."""
+    """The run to follow (`followed_cycle`), and the line saying whose it is, or why there is none."""
 
     address: str | None = Field(description="The address of the cycle to follow; null where none is.")
-    said: Said | None = Field(description="Null on the caller's own run.")
-
-    @model_validator(mode="after")
-    def _names_a_cycle_or_why_none(self) -> Self:
-        if self.address is None and self.said is None:
-            raise ValueError("a followed cycle names its cycle or says why there is none")
-        return self
+    said: Said = Field(description="Whose the run is, the caller's own or the host's exhibit, or why there is none.")
 
 
+_OWN = Said(key="own", tone="quiet", label="Your run")
 _EXHIBIT = Said(
     key="exhibit",
     tone="quiet",
@@ -95,7 +87,7 @@ def followed_cycle(stores: Stores) -> ActiveSessionResponse:
     launch's first, else the latest launch, else the head of the host's exhibit, else nothing and
     why. A verb naming no cycle acts on `latest_launch`, never on this."""
     if (own := _own_followed(stores)) is not None:
-        hop, said = own, None
+        hop, said = own, _OWN
     elif (shown := _exhibit_head(stores)) is not None:
         hop, said = shown, _EXHIBIT
     else:
