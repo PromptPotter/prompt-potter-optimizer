@@ -57,7 +57,7 @@ export function Race() {
             <Line
               key={arm.key}
               faded={end !== null}
-              title={<span className="clip">{c.reading.changes_description || (round === 0 ? "Exactly as you gave it" : versionName(arm.label))}</span>}
+              title={<span className="clip">{round === 0 ? "Exactly as you gave it" : c.reading.changes_description || versionName(arm.label)}</span>}
               sub={end ? ARM_END_PLAIN_WORDS[end] : samples.scored === null ? null : `${samples.scored} of ${samples.expected ?? "?"} asked`}
               value={own?.fitness?.point ?? (state === "proposed" ? "" : "…")}
               under={<Strip squares={squaresOf(c, order, asking)} label={`${samples.scored ?? "none"} of ${samples.expected ?? "?"} examples asked`} />}

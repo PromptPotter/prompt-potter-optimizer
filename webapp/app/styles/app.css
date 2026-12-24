@@ -264,7 +264,7 @@ del{color:var(--color-text-secondary);text-decoration:line-through;text-decorati
 .box h2:not(.sheet-title){font-size:var(--text-lg)}
 
 /* —— read from across a room —— */
-.stage{--text-giant:clamp(72px,24vmin,340px);min-height:100%;display:flex;flex-direction:column;justify-content:center;gap:4vmin;padding:6vmin;font-size:clamp(16px,3vmin,40px)}
+.stage{--text-giant:clamp(72px,24vmin,340px);min-height:100%;display:flex;flex-direction:column;justify-content:center;gap:4vmin;padding:6vmin;font-size:clamp(var(--text-md),3vmin,40px)}
 .stage *{animation-duration:2s}
 .stage h1{font-size:1.6em;font-weight:600}
 .stage :is(.quiet,.result+p){font-size:1em}

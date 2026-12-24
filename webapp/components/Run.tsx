@@ -3,6 +3,7 @@ import { commands } from "@/lib/api";
 import { CAP_AXIS_INFO, PHASE_DOING_WORDS, RUN_PHASE_INFO, STOP_REASON_PLAIN_WORDS } from "@/lib/api/types";
 import { capText, refusalText, stopStep } from "@/lib/refusal";
 import { useCommand } from "@/lib/hooks/useCommand";
+import { useCycleEvents } from "@/lib/hooks/useCycleEvents";
 import { useLaunch } from "@/lib/hooks/useLaunch";
 import { go, patch, useAddress } from "@/lib/nav";
 import { ago, clock, count, secs, versionName } from "@/lib/format";
@@ -117,7 +118,7 @@ function Facts() {
   return (
     <nav className="runfacts num" aria-label="What is behind it">
       <a {...open("versions")}>
-        {s ? `${count(s.candidates_tested, "version")} tried` : "Versions"}
+        {s && s.candidates_tested > 0 ? `${count(s.candidates_tested, "version")} tried` : "Versions"}
         {s && s.improved > 0 && `, ${s.improved} better`}
       </a>
       <a {...open("examples")}>Examples</a>
@@ -172,6 +173,50 @@ function Prompt() {
         )}
       </div>
     </Section>
+  );
+}
+
+/** What a running run says of its round, and the choice it waits for: it asks nothing more until that is answered. */
+function Asks() {
+  const run = useRun();
+  const { at } = useAddress();
+  const { notices, decision } = useCycleEvents(at === null ? run.address : null);
+  const cmd = useCommand<string>("decision", run.address);
+  return (
+    <>
+      {decision && (
+        <Section title="It waits for you">
+          <p>{decision.lead}</p>
+          {decision.facts.map((f) => (
+            <Said {...f} key={f.key} />
+          ))}
+          {decision.reasons.map((r) => (
+            <p key={r} className="quiet">
+              {r}
+            </p>
+          ))}
+          <div className="acts">
+            {decision.actions.map((a) => (
+              <Button
+                key={a.label}
+                main={a.variant === "primary"}
+                danger={a.variant === "danger"}
+                disabled={cmd.pending !== null}
+                onClick={() => void cmd.run(a.label, () => commands[a.kind]({ address: run.address, ...a.payload }))}
+              >
+                {cmd.pending === a.label ? "Sending…" : a.label}
+              </Button>
+            ))}
+          </div>
+          <Failure failure={cmd.failure} />
+        </Section>
+      )}
+      {notices
+        .filter((n) => n.tone !== "quiet")
+        .map((n) => (
+          <Said {...n} key={n.key} />
+        ))}
+    </>
   );
 }
 
@@ -249,6 +294,7 @@ export function RunPage() {
       {run.lost !== null && <Said tone="warn" label={run.lost} sub="These are the last figures it sent." />}
       <Seen />
       <State />
+      {live && <Asks />}
       {live && warned && (
         <Fold title={`The model's provider is struggling: ${clock(warned.timestamp)}`}>
           <p className="quiet">{warned.detail}</p>
