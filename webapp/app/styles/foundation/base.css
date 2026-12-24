@@ -1,22 +1,16 @@
-/* Layered beneath the `ui` primitives: an unlayered `*` reset out-ranks every layered rule and strips their padding. The focus ring is important here,
-   as a touch target's box is, so no surface's own `outline` or `all:unset` strips it: it is every control's one focus look, restated nowhere. */
+/* The reset, the one focus look and the one field look. Layered beneath the page's own rules; the focus ring is important,
+   so no surface's `outline` strips it, and it is restated nowhere. */
+@layer ui.reset, page;
 @layer ui.reset {
 *{box-sizing:border-box;margin:0;padding:0}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+a{color:var(--color-accent)}
 *:focus{outline:none}
-*:focus-visible{outline:2px solid var(--color-accent) !important;outline-offset:2px;border-radius:2px}
-/* An SVG mark paints `outline` unreliably (iOS): its surface draws its focus on the mark instead. */
-svg :focus-visible{outline:none !important}
-/* The ONE field look: a surface sizes a field, never re-skins it. */
-input:not([type=checkbox],[type=radio],[type=file],[type=range]),select,textarea{font:inherit;padding:1px var(--space-4);border:1px solid var(--color-border);border-radius:var(--border-radius-md);background:Field;color:FieldText}
-/* Its refused state, said by the field's own `aria-invalid`. */
-:is(input,select,textarea)[aria-invalid=true]{border-color:var(--color-danger)}
-/* A field framed with its own controls (the composer's Tools, a snippet's tag): the frame wears the skin, the field inside none. */
-.chat-field{background:Field;border:1px solid var(--color-border);border-radius:var(--border-radius-md)}
-.chat-field:focus-within{border-color:var(--color-accent)}
-:is(.chat-field,.prompt-snippet) :is(input,textarea){border:0;background:transparent}
-.chat-field :is(input,textarea):focus-visible{outline:none !important}
-fieldset{padding:var(--space-4) var(--space-8);border:1px solid var(--color-border);border-radius:var(--border-radius-md)}
+/* A file's own input is out of sight, so the label that holds it wears its ring. */
+*:focus-visible,label:has(>.sr:focus-visible){outline:2px solid var(--color-accent) !important;outline-offset:2px;border-radius:2px}
+input:not([type=checkbox],[type=radio],[type=file]),select,textarea{font:inherit;color:var(--color-ink);background:var(--color-field);border:1px solid var(--color-edge);border-radius:var(--radius)}
+::placeholder{color:var(--color-ink-2);opacity:1}
+:is(input,select,textarea)[aria-invalid=true]{border-color:var(--color-bad)}
 }
 
-body{font-family:var(--font-sans);background:var(--color-background-tertiary);color:var(--color-text-primary);font-size:var(--text-base)}
-
+body{font:var(--text-base)/1.5 var(--font-sans);background:var(--color-ground);color:var(--color-ink);-webkit-text-size-adjust:100%}

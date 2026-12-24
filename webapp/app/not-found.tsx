@@ -1,12 +1,12 @@
 import { mount } from "./mount";
 
 mount(
-  <div className="login-auth">
-    <main className="login-container">
-      <h1>404</h1>
-      <p className="login-sub">
-        This page could not be found. <a href="/">Back to the dashboard</a>
+  <main className="middle is-door">
+    <div className="door">
+      <h1>There is no page here</h1>
+      <p>
+        <a href="/">Back to your conversations</a>
       </p>
-    </main>
-  </div>,
+    </div>
+  </main>,
 );

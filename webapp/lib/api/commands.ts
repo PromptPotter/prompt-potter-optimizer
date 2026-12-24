@@ -7,10 +7,7 @@ import {
   type CommandForms,
   type CommandPayloads,
   type CommandResponses,
-  type VerifyReading,
 } from "@/lib/api/types";
-
-export type VerifyStrategy = VerifyReading["strategy"];
 
 // The id a send files under, minted before it, so its `cancel` can name it while it acts.
 export function mintCommandId(): string {
@@ -63,6 +60,4 @@ export const commands = Object.fromEntries(
 ) as Senders;
 // The fork's start as sent (`CommandSent`): absent inherits the parent, a present value is ABSOLUTE.
 export type CycleStart = NonNullable<CommandPayloads["fork-cycle"]["start"]>;
-// The reconcile dialog's subset: the policy knobs break search comparability, so it sets none.
-export type RunLimitOverrides = Pick<NonNullable<CycleStart["config_overrides"]>, "budget" | "nodes">;
 export type StartCheckinOptions = Omit<CommandPayloads["start-checkin"], "draft_id">;

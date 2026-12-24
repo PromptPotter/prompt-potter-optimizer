@@ -384,8 +384,8 @@ class RenderPrompt(HostRequest[str]):
         return await session._render_prompt(self.name, self.arguments)
 
 
-# The webapp's views a host's page may draw, by `webapp/lib/address.ts::FAMILY_IDS`' names.
-type HostView = Literal["leader", "candidates", "spend", "heatmap", "samples", "optimizer"]
+# The boxes a host's page may open, by `webapp/lib/thread.ts::BOX_KINDS`' names.
+type HostView = Literal["answer", "run", "money", "rows", "nodes"]
 HOST_VIEWS: tuple[HostView, ...] = get_args(HostView.__value__)
 
 
@@ -410,7 +410,7 @@ class ShowRun(FrozenModel, HostRequest[ShownRun]):
         max_length=CYCLE_ADDRESS_CHARS,
         description="The run's address, `campaign::cycle`, as `hierarchy` lists it; the run to follow where none is sent.",
     )
-    views: tuple[HostView, ...] = Field(default=("leader", "candidates"), min_length=1, description="What to draw.")
+    views: tuple[HostView, ...] = Field(default=("answer", "run"), min_length=1, description="What to draw.")
 
     async def answered_by(self, session: HostSession) -> ShownRun:
         return await off_loop(self._shown, session.caller)

@@ -1,17 +1,15 @@
-import { AccessGate } from "@/components/onboarding/AccessGate";
-import { AppShell } from "@/components/shell/AppShell";
-import { ConsentGate } from "@/components/onboarding/ConsentGate";
-import { WelcomeLockoutModal } from "@/components/onboarding/WelcomeLockoutModal";
+import { AccessGate, ConsentGate, SignInAgain } from "@/components/Gates";
+import { App } from "@/components/Thread";
 import { ErrorBoundary } from "@/components/ui";
-import { WorkspaceListener } from "@/lib/state/workspace";
+import { listen } from "@/lib/thread";
 import { mount } from "./mount";
 
+listen();
 mount(
-    <ErrorBoundary>
-      <WorkspaceListener />
-      <AppShell />
-      <AccessGate />
-      <ConsentGate />
-      <WelcomeLockoutModal />
-    </ErrorBoundary>,
+  <ErrorBoundary>
+    <App />
+    <AccessGate />
+    <ConsentGate />
+    <SignInAgain />
+  </ErrorBoundary>,
 );

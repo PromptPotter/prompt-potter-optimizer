@@ -3,9 +3,6 @@
 export const STORAGE_KEYS = {
   theme: "promptpotter.theme",
   diagnostics: "promptpotter.diagnostics.incidents",
-  viewState: "promptpotter.view.byCampaign",
-  device: "promptpotter.device",
+  threads: "promptpotter.threads",
   chunkReloadAt: "promptpotter.chunk-reload-at",
 } as const;
-
-export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];

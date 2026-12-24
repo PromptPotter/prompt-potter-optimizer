@@ -4,7 +4,8 @@ import {
   type NodePrompt,
   type PromptFieldInfo,
 } from "@/lib/api/types";
-import type { NodeScope } from "@/lib/address";
+
+export type NodeScope = "optimizer" | "target";
 
 // A key the served table does not name is labelled by its own words, with no hint.
 export function promptField(key: string): PromptFieldInfo {

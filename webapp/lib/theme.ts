@@ -1,26 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 
-export function getCss(name: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-}
-
-// A px token's number, for a text measure that cannot read `var()` (`PipelineFlow.tsx`'s label widths).
-export function cssPx(name: string): number {
-  return parseFloat(getCss(name));
-}
-
-// `--chart-series-1..8` in `foundation/tokens.css`.
-const SERIES_SLOTS = 8;
-
-function seriesToken(index: number): string {
-  return `--chart-series-${(index % SERIES_SLOTS) + 1}`;
-}
-
-export function seriesVar(index: number): string {
-  return `var(${seriesToken(index)})`;
-}
-
 type Theme = "light" | "dark";
 
 export function readStoredTheme(): Theme {

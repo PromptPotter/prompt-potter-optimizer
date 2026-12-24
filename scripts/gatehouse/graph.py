@@ -44,7 +44,7 @@ from gatehouse.offline_legs import (
 )
 from gatehouse.optimizer_plugin import optimizer_plugin
 from gatehouse.python_tools import JOURNEYS, PY_FILES, deptry, moved_tests, mypy, pytest, ruff, suite_code
-from gatehouse.regenerators import optimizer_schemas, specs, ts_types, vendor_marks
+from gatehouse.regenerators import optimizer_schemas, specs, ts_types
 from gatehouse.selection import Selection
 from gatehouse.size_tokens import size_tokens
 from gatehouse.surface_ledger import SURFACE_LEDGER_READS, surface_ledger
@@ -63,7 +63,6 @@ _PYTHON = ("*.py", "*.pyi", "pyproject.toml")
 _GENERATED_TYPES = "webapp/lib/api/types.generated.ts"
 _SERVED_VALUES = "webapp/lib/served-values.generated.ts"
 _SERVED_CONTRACT = "promptpotter/presentation/api/served_contract.py"
-_GENERATED_MARKS = "webapp/components/ui/vendor-marks.generated.ts"
 _WEBAPP_READS = ("webapp/",)
 _REGENERATORS = code("scripts/gatehouse/regenerators.py")
 _ENGINE_PROBES = (*ENGINE_RUNTIME, *code("scripts/gatehouse/engine_probes.py"))
@@ -340,23 +339,6 @@ CHECKS: tuple[Check, ...] = (
         tier="commit",
         reads=(*ENGINE_RUNTIME, *_REGENERATORS, *code("scripts/build_ts_types.py"), _GENERATED_TYPES),
         writes=(_GENERATED_TYPES, _SERVED_CONTRACT),
-    ),
-    # "web", unlike its siblings: it reads `simple-icons` out of `webapp/node_modules`.
-    Check(
-        "vendor-marks",
-        "web",
-        vendor_marks,
-        mb=15,  # 12 Windows
-        tier="commit",
-        reads=(
-            *_REGENERATORS,
-            *code("scripts/build_vendor_marks.py"),
-            "webapp/assets/vendor-marks/",
-            _GENERATED_MARKS,
-            "webapp/package-lock.json",
-            *(f"*{rel}" for rel in LastGreen.INSTALLED),  # the generator reads the icons `npm ci` installed
-        ),
-        writes=(_GENERATED_MARKS,),
     ),
     Check(
         "optimizer-schemas",
