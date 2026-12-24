@@ -15,6 +15,8 @@ INSTALL_DIR="${INSTALL_DIR:-$HOME/$APP_NAME/your-repo}"
 # The data root the unit carries as `Environment=PROMPTPOTTER_HOME` (install-service.sh), outside the
 # checkout and the releases, which the unit reads read-only. Unset, a box has no release layout.
 DATA_DIR="${DATA_DIR:-}"
+# That root past any link: what a landing keeps beside the root stands on its volume.
+DATA_ROOT="${DATA_DIR:+$(readlink -m "$DATA_DIR")}"
 # The box key the unit holds as its credential (install-service.sh): a landing seals under it.
 BOX_KEY="${BOX_KEY:-/etc/$SERVICE_NAME/box.key}"
 # unit_hardening — the units' block, which `as_unit` runs every verb under.
@@ -27,6 +29,13 @@ as_unit() {
   while IFS= read -r line; do
     [[ -z "$line" || "$line" == \#* ]] || props+=(-p "$line")
   done < <(unit_hardening "$DATA_DIR")
+  # A reset moves a file no data-root row names beside the root (`maintenance/landing.py::_move_aside`).
+  local aside=""
+  if [[ "${1:-}" == land-data ]]; then
+    aside="$DATA_ROOT.unnamed"
+    sudo install -d -m 700 -o "$(id -un)" -g "$(id -gn)" "$aside" || return 1
+    props+=(-p "ReadWritePaths=$aside")
+  fi
   sudo systemd-run --quiet --wait --pipe --collect --unit="$unit" --uid="$(id -un)" "${props[@]}" \
     -p WorkingDirectory="$DATA_DIR" \
     -E PROMPTPOTTER_HOME="$DATA_DIR" \
@@ -40,6 +49,7 @@ as_unit() {
     printf 'xx  `%s` never ran: systemd refused its unit %s (exit %s):\n' "${1:-}" "$unit" "$rc" >&2
     sudo journalctl --quiet --no-pager -o cat -u "$unit" >&2 || true
   fi
+  [[ -z "$aside" ]] || sudo rmdir --ignore-fail-on-non-empty "$aside" || true
   return "$rc"
 }
 

@@ -469,7 +469,8 @@ webhooks one n8n Header Auth credential with that name and value.
   receiver prints it, and reads an arrival as the box talking, never as the box well. `/api/v1/health`
   serves the same word as `status`, as last checked. The briefing cannot ask — that would be an inbound cross-tenant read.
 - **Your own runs' traces, to Langfuse or MLflow** — `TRACE_VIEWERS` in the app's file names the viewers; unset,
-  nothing leaves, whatever keys the file holds ([observability](../docs/operations/observability.md)).
+  nothing leaves, whatever keys the file holds ([observability](../docs/operations/observability.md)). Their
+  clients come with the next release built after it is set: run `update.sh` once.
 - **The box's health** — `promptpotter health` runs every probe (`application/health.py::probes`:
   remote backends, each sign-in provider's view of `oidc.json`, each LLM key, and the operator
   channel itself, `channel:telegram`, broken on a refused token or a webhook holding the bot, which

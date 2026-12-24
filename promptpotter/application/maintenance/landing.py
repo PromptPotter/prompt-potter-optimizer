@@ -7,6 +7,7 @@ import contextlib
 import dataclasses
 import json
 import math
+import os
 import shutil
 import sys
 from collections import Counter
@@ -704,7 +705,10 @@ def _move_aside(data_root: Path, moved: Sequence[Path], aside: Path) -> None:
     for path in moved:
         to = into / path.relative_to(data_root)
         Path(long_form(to.parent)).mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(long_form(path), long_form(to))
+        with open(long_form(path), "rb") as held, open(long_form(to), "xb") as copy:
+            shutil.copyfileobj(held, copy)
+            copy.flush()
+            os.fsync(copy.fileno())
         unlink_robust(path)
 
 

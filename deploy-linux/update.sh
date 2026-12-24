@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
 # update.sh — the only command you run after a change, as `$INSTALL_DIR/current/deploy-linux/update.sh`:
 # the RUNNING release's copy. Idempotent: builds the target's release tree BESIDE the live one (its venv,
-# its webapp, its wheel), lands the data root with the services stopped, switches `current` in one
-# rename, and starts the app (+ its backend, if configured). The checkout is never reset and the running
-# server's tree never moves: a refusal anywhere before the stop changes nothing.
+# its webapp, its wheel), copies the data root aside and lands it with the services stopped, switches
+# `current` in one rename, and starts the app (+ its backend, if configured). The checkout is never reset and
+# the running server's tree never moves: a refusal anywhere before the stop changes nothing.
 #
 #   update.sh                    # the tracked branch's tip
 #   update.sh v0.8.17            # a tag, branch or commit on origin — a release deploy names its tag
 #   update.sh v0.8.17 --reset    # and drop ALL run data: every campaign, cycle and draft of every
-#                                # account, the queue and today's launch counts. Accounts, terms, API keys,
-#                                # tokens, grants, coupons, bills and own datasets stay, byte for byte; a
-#                                # file no data-root row names still refuses
+#                                # account, the queue and today's launch counts, and move each file no
+#                                # data-root row names into `<data root>.unnamed/`
+#
+# With or without --reset, a landing drops each cached reply and banked answer the new code cannot read (paid
+# for, and bought again when next needed): `land-data --dry-run` counts them, with their dollars, first.
+# Accounts, terms, API keys, tokens, grants, coupons, bills, uploads and own datasets stay, byte for byte; a
+# dataset the new code cannot read stays too, and starts nothing until it is edited.
 #
 # Two roles, one file. The ENTRY (this copy) fetches, takes the target's own scripts out of the object
 # store into the new release dir, and hands off to them, so the landed code's script runs the rest by
@@ -18,7 +22,7 @@
 #
 # Exits 0 landed and healthy; 1 not landed (the old code runs, nothing changed) or a service down after a
 # landing; 3 stuck — a landing that may have written part of the data root, services stopped, with the
-# release it was landing printed.
+# way back printed.
 set -euo pipefail
 REF=""
 RESET=""
@@ -123,8 +127,39 @@ reopen_admission() {
   [[ -n "${ADMITTED+set}" ]] || return 0
   as_unit close-admission "$ADMITTED" >/dev/null || bad "admission stays closed: run verb.sh close-admission '$ADMITTED'"
 }
+# No landing rolls back, so the data root's copy from before it is the way back: beside the root, on its volume.
+# It stands as `.landing` until `current` has switched, then replaces the one the update before left.
+COPY="$DATA_ROOT.before-update"
+# Taken with the services stopped. One that stands as `.landing` already is from before a landing that never
+# finished: the root may hold part of that landing, so the copy is kept and none is taken.
+copy_root() {
+  local said faults rc=0
+  if sudo test -d "$COPY.landing"; then
+    ok "the copy from before the unfinished landing is kept: $COPY.landing"
+    return
+  fi
+  sudo rm -rf "$COPY.new"
+  # A run in flight on this landing key goes on writing: a temporary of its gone since `cp` listed it is no fault.
+  said="$(sudo env LC_ALL=C cp -a --reflink=auto "$DATA_ROOT/." "$COPY.new" 2>&1)" || rc=$?
+  faults="$(grep -vE '^cp: cannot (stat|open|access) .*: No such file or directory$' <<< "$said" || true)"
+  if (( rc != 0 )) && [[ $rc != 1 || -z "$said" || -n "$faults" ]] \
+    || ! sudo sync -f "$COPY.new" || ! sudo mv -T "$COPY.new" "$COPY.landing"; then
+    printf '%s\n' "$said"
+    sudo rm -rf "$COPY.new"
+    return 1
+  fi
+  ok "the data root as it stands is copied to $COPY.landing"
+}
+# The way back whole, as one command: copy $1 in the root's place, then release $2, which wrote it.
+way_back() {
+  local units="$SERVICE_NAME"
+  if has_bot; then units="$SERVICE_NAME $BOT_SERVICE_NAME"; fi
+  bad "the way back to $(basename "$2") puts the data root back as it stood before this landing and loses what was"
+  bad "written since (the landed root stays beside it). With no run in flight:"
+  bad "  sudo systemctl stop $units && sudo mv -T $DATA_ROOT $DATA_ROOT.landed-$(basename "$release") && sudo mv -T $1 $DATA_ROOT && ln -sfn $2 $INSTALL_DIR/current.new && mv -T $INSTALL_DIR/current.new $CURRENT$(selinux_enforcing && echo " && sudo restorecon $CURRENT") && sudo systemctl start $units"
+}
 # Every release but `current`'s, $NEW_RELEASE and the newest besides: the one `current` replaced stays, a
-# paid run in flight keeps executing from it (`KillMode=process`) and it is the one-command rollback.
+# paid run in flight keeps executing from it (`KillMode=process`) and the way back starts it.
 prune_releases() {
   local live dir kept=0
   live="$(readlink -f "$CURRENT")"
@@ -177,12 +212,20 @@ fi
 # --- handed copy: build beside, land under the lock, switch at the stop -----
 target="$TARGET"
 release="$NEW_RELEASE"
+previous="$(readlink -f "$CURRENT")"
 # Until the switch the release is a build that never ran: any exit but a stuck landing removes it.
 trap 'reopen_admission; rm -rf "$release"' EXIT
 # A run is its own process and outlives the restart (`KillMode=process`), so the landed code would
 # read the ledger shapes an older producer still writes: the RUNNING code says, off the target's key.
 target_key="$(git -C "$INSTALL_DIR" show "$target:promptpotter/infrastructure/landing_key.json" 2>/dev/null)" \
   || { bad "not landed: $target ships no promptpotter/infrastructure/landing_key.json — nothing changed"; exit 1; }
+# A copy an unfinished landing left stands for the root only while nothing served that root since.
+if sudo test -d "$COPY.landing" && systemctl is-active --quiet "$SERVICE_NAME"; then
+  bad "not landed: an earlier landing never finished, and $SERVICE_NAME has run on its data root since — nothing changed"
+  way_back "$COPY.landing" "$previous"
+  bad "or keep the root as it is: sudo mv -T $COPY.landing $DATA_ROOT.kept-$(basename "$release"), and re-run"
+  exit 1
+fi
 # 1. Whether a live run holds spend on another key, asked before the build (a cheap early refusal).
 deploy_wait "$target_key"
 # 2. The build: minutes, OUTSIDE the lock, in a scratch dir and the release dir alone.
@@ -205,32 +248,43 @@ if ! dry_out="$(RELEASE="$release" as_unit land-data --dry-run ${RESET:+--reset}
   exit 1
 fi
 printf '%s\n' "$dry_out"
-# 5. The data root lands with nothing writing it: a run is its own process and stays up, and `--reset`
-# refuses while one is live. It plans again and writes only what it proved; exit 3 is that refusal, with
-# nothing written (`presentation/cli/commands/writes.py::REFUSED`).
+# 5. The data root is copied aside, then lands, with no service writing it: a run is its own process and stays
+# up, and `--reset` refuses while one is live. It plans again and writes only what it proved; exit 3 is that
+# refusal, with nothing written (`presentation/cli/commands/writes.py::REFUSED`).
 sudo systemctl stop "$SERVICE_NAME"
 if has_bot; then sudo systemctl stop "$BOT_SERVICE_NAME"; fi
+kept=""
+if sudo test -d "$COPY.landing"; then kept=1; fi
+if ! copy_root; then
+  bad "not landed: the data root could not be copied to $COPY.new — nothing changed"
+  start_services || bad "the services did not start on $previous"
+  exit 1
+fi
 land_rc=0
 land_out="$(RELEASE="$release" as_unit land-data ${RESET:+--reset})" || land_rc=$?
 printf '%s\n' "$land_out"
-if (( land_rc == 3 )); then
+if (( land_rc == 3 )) && [[ -z "$kept" ]]; then
   bad "not landed: the data root no longer lands; nothing was written"
-  start_services || bad "the services did not start on $(readlink -f "$CURRENT")"
+  sudo rm -rf "$COPY.landing"
+  start_services || bad "the services did not start on $previous"
   exit 1
 fi
-if (( land_rc != 0 )); then
+# Past here an exit leaves the services stopped and the copy as `.landing`, which a re-run keeps.
+stuck() {
   trap - EXIT
-  bad "stuck: land-data exited $land_rc (crashed) and may have written part of its landing"
-  bad "the data root may be partly landed; services stopped; the release landing it is $release (current is still $(readlink -f "$CURRENT"))"
+  bad "stuck: $1; services stopped; the release landing it is $release (current is still $previous)"
+  way_back "$COPY.landing" "$previous"
   exit 3
-fi
+}
+if (( land_rc != 0 )); then stuck "land-data exited $land_rc and the data root may hold part of a landing"; fi
 # 6. The only `.env` write of a deploy (idempotent, services stopped), then the one rename, then the start.
-previous="$(readlink -f "$CURRENT")"
-brand_write_env "$ENV_FILE" || { trap - EXIT; bad "stuck: the brand block refused after the data root landed; release $release"; exit 3; }
-switch_current "$release"
+brand_write_env "$ENV_FILE" || stuck "the brand block refused after the data root landed"
+switch_current "$release" || stuck "current did not switch after the data root landed"
 trap - EXIT
 NEW_RELEASE="$release"
 ok "current -> $(basename "$release")"
+sudo rm -rf "$COPY" && sudo mv -T "$COPY.landing" "$COPY" || COPY="$COPY.landing"
+ok "the data root from before this landing: $COPY"
 down=0
 start_services || { bad "the services did not start on the landed code"; down=1; }
 
@@ -271,7 +325,6 @@ done <<< "$health_out"
 if (( down == 0 )); then
   prune_releases
 else
-  bad "back to $(basename "$previous"), safe only if land-data above reset nothing:"
-  bad "  ln -sfn $previous $INSTALL_DIR/current.new && mv -T $INSTALL_DIR/current.new $CURRENT$(selinux_enforcing && echo " && sudo restorecon $CURRENT") && sudo systemctl restart $SERVICE_NAME"
+  way_back "$COPY" "$previous"
 fi
 exit "$down"

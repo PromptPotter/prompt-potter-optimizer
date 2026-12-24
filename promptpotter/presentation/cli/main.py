@@ -640,8 +640,9 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "cli.commands.writes:cmd_offer_extras",
         terminal_only="what the deploy script installs, read before any server runs",
         entry=Entry.AS_IS,
-        help="The pyproject extras the datasets this deployment offers (DATASET_OFFER) need to "
-        "fetch their samples, one per line — what `deploy-linux/update.sh` installs. Writes nothing but a missing data root.",
+        help="The pyproject extras this deployment needs beyond `all`, one per line: what the datasets it offers "
+        "(DATASET_OFFER) fetch their samples with, and the trace viewers' (TRACE_VIEWERS). `deploy-linux/update.sh` "
+        "installs them. Writes nothing but a missing data root.",
     ),
     Verb(
         "health",

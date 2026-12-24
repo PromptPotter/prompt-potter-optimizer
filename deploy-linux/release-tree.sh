@@ -69,8 +69,8 @@ _build_release_in() {
   ( cd "$scratch" && PATH="$(dirname "$UV"):$PATH" "$python" scripts/build_release.py ) || return 1
   # Compiled here: the hardened unit cannot write a `__pycache__`.
   "$UV" pip install --no-config --quiet --python "$python" --no-deps --compile-bytecode "$scratch"/dist/*.whl || return 1
-  # DATASET_OFFER's extras, named by this release's own verb: a fresh venv is exact without a sync.
-  if grep -qs '^DATASET_OFFER=.' "$INSTALL_DIR/.env"; then
+  # The settings' own extras, named by this release's own verb: a fresh venv is exact without a sync.
+  if grep -qsE '^(DATASET_OFFER|TRACE_VIEWERS)=.' "$INSTALL_DIR/.env"; then
     offer="$(RELEASE="$rel" as_unit offer-extras)" || return 1
     for extra in $offer; do extras+=(--extra "$extra"); done
     if (( ${#extras[@]} )); then
@@ -83,5 +83,5 @@ _build_release_in() {
   if selinux_enforcing; then
     selinux_rules && sudo restorecon -RF "$rel/venv/bin" || return 1
   fi
-  ok "release $(basename "$rel") built (offered extras: ${extras[*]:-none})"
+  ok "release $(basename "$rel") built (extras beyond all: ${extras[*]:-none})"
 }
