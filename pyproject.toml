@@ -193,9 +193,8 @@ include = ["promptpotter*"]
 # deliberate and exhaustive: setuptools ships no non-.py file unless it is named
 # here, so an asset that is merely committed to git is NOT installed.
 #
-# Checking it has a trap: `*.egg-info/SOURCES.txt` caches the file manifest and SURVIVES
-# `rm -rf build dist`, so a rebuild with this block deleted still ships every file and the
-# list looks inert. Clean room is `rm -rf build dist *.egg-info`.
+# Test a change to it in a clean room, `rm -rf build dist *.egg-info`: `*.egg-info/SOURCES.txt`
+# caches the file manifest, so a rebuild without that ships what the old list named.
 #
 # The `assets/datasets` and `assets/webapp` entries are wildcards, so whatever lands
 # there is published verbatim — a credential in a dataset file, or a secret inlined into
