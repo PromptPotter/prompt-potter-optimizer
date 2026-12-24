@@ -29,7 +29,8 @@ from pydantic import SecretStr
 from promptpotter import connectors
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.commands.launching import fork_cycle, job_act
-from promptpotter.application.datasets.authored import ConfigLayers, runnable_definition
+from promptpotter.application.datasets.authored import ConfigLayers
+from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.embedded_run import run_campaign
 from promptpotter.application.initialization.mint import CyclePlan, mint, resolve_cycle_plan
 from promptpotter.application.initialization.scoring_scope import arm_diagnostic_scoring
@@ -48,7 +49,7 @@ from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.run_scope import scoped
-from promptpotter.infrastructure.store.dataset_access import FAMILY_FILE, ORIGIN_FILE, resolve_dataset
+from promptpotter.infrastructure.store.dataset_access import FAMILY_FILE, ORIGIN_FILE
 from promptpotter.infrastructure.store.io import read_yaml, write_yaml
 from promptpotter.shared.plugin_registry import Registry
 
@@ -268,9 +269,7 @@ class World:
         no round run and no job admitted: its root cycle, for a fact reading what a mint writes."""
         config = config or campaign_config("potter", 0, bench_trigger="at_end")
         self._lay(Script(config, rows))
-        async with init_services(
-            runnable_definition(resolve_dataset(self.stores, DATASET)), stores=self.stores
-        ) as session:
+        async with init_services(offered_dataset(self.stores, DATASET), stores=self.stores) as session:
             assert session.dataset is not None, "a dataset session resolved its dataset"
             laid, config = laid_session(session, ConfigLayers.of(self.stores.root, session.dataset, stated(config)))
             (running,) = await minted_now(laid, config)
@@ -321,9 +320,7 @@ class World:
         self._answer(script)
         with self.served_by(connector) if connector is not None else nullcontext():
             stand_in_fetch(self.stores, script.samples)
-            async with init_services(
-                runnable_definition(resolve_dataset(self.stores, DATASET)), stores=self.stores
-            ) as session:
+            async with init_services(offered_dataset(self.stores, DATASET), stores=self.stores) as session:
                 laid, config = laid_session(session, ConfigLayers.stating(self.stores.root, stated(config)))
                 (minted,) = await minted_now(laid, config)
                 with arm_diagnostic_scoring(minted):

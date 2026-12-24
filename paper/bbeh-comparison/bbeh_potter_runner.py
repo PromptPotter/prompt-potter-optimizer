@@ -101,7 +101,7 @@ async def run_bbeh_campaign(
 
     stores = await enter()
     campaign_config = build_campaign_config(
-        resolve_dataset(stores, "bbeh"),
+        resolve_dataset(stores.dataset_roots,"bbeh"),
         budget_rounds=budget_rounds,
         n_variants=n_variants,
         sp_budget_round=sp_budget_round,

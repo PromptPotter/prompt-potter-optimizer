@@ -114,7 +114,7 @@ async def run_campaign(
     stores = await enter(stores)
     await _tell_release(readout_sink)
     if isinstance(target, DefinitionDocuments):
-        write_own_definition(stores, target)
+        write_own_definition(stores.dataset_roots, target)
         target = target.slug
     payload: StartRunPayload | MintCampaignPayload
     if isinstance(target, CycleHop):

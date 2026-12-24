@@ -683,7 +683,7 @@ def stand_in_fetch(stores: Stores, samples: list[Sample], datasets: tuple[str, .
     """The synthetic rows as the cut of each definition's own `source:`: no fetch reaches the hub."""
     make_workspace(stores.base_dir)
     for name in datasets:
-        src = runnable_definition(resolve_dataset(stores, name)).source
+        src = runnable_definition(resolve_dataset(stores.dataset_roots, name)).source
         assert src is not None, f"{name} names a source"
         stores.tenant_datasets.record_cut(cut_identity(src), Bank.of(samples))
 
@@ -2089,7 +2089,7 @@ def mixed_panel(stores: Stores, dataset: str) -> None:
     """The fixture's panel as a source recipe would materialize it into the tenant tier, two search
     seats on each of `L4_BENCHMARKS`: a round's draw spreads over them, its walk interleaves them
     (`members.py::AdaptiveQueue.draw`) and the origin panel seats each, as no one-benchmark panel can."""
-    definition = read_dataset_definition(resolve_dataset(stores, dataset))
+    definition = read_dataset_definition(resolve_dataset(stores.dataset_roots, dataset))
     if definition is None or definition.panel is None:
         raise KeyError(f"{dataset} owns no panel")
     search = [
@@ -2113,7 +2113,7 @@ def l4_world(
     samples = synthetic_rows(rows)
     stand_in_fetch(stores, samples, L4_BENCHMARKS)
     mixed_panel(stores, dataset)
-    raw = dict(dataset_campaign_block(runnable_definition(resolve_dataset(stores, dataset))))
+    raw = dict(dataset_campaign_block(runnable_definition(resolve_dataset(stores.dataset_roots, dataset))))
     opt = raw["optimization"]
     opt.update(budget={**opt["budget"], "usd": 1000.0}, determinism={"seed": 0})
     if gated:

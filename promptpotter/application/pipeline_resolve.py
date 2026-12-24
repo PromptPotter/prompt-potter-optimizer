@@ -318,7 +318,7 @@ def basis_source(stores: Stores, basis: DraftBasis, edit: Mapping[str, Any]) -> 
         case UploadBasis(connector=name, chain=chain):
             return DraftSource(None, connectors.uploading(name), None, edit, stores.root, chain)
         case DatasetBasis(dataset=name):
-            dataset = runnable_definition(resolve_dataset(stores, name))
+            dataset = runnable_definition(resolve_dataset(stores.dataset_roots, name))
             return DraftSource(dataset, dataset.owner, dataset.endpoint, edit, stores.root)
         case _:
             assert_never(basis)

@@ -54,7 +54,7 @@ async def ingest_draft(*, stores: Stores, blob: bytes, filename: str, slug: str 
     except ValueError as exc:
         raise IngestError(reason="bad_slug", message=str(exc)) from None
     # Raised before the upload or the draft is kept, so a refused one leaves nothing.
-    claim_own_definition(stores, base_slug, new=True)
+    claim_own_definition(stores.dataset_roots, base_slug, new=True)
     kept = stores.tenant_datasets.keep_upload(blob, file_extension(filename))
     record_upload(stores, filename=filename, kept=kept)
 

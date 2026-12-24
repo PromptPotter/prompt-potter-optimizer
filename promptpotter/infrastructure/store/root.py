@@ -3,7 +3,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import cast
+from typing import NamedTuple, cast
 
 from promptpotter.config import paths
 from promptpotter.config.settings import settings
@@ -33,6 +33,14 @@ class SendPacings:
                     self._held.popitem(last=False)
             self._held.move_to_end(account)
             return cast(P, held)
+
+
+class DatasetRoots(NamedTuple):
+    """Each dataset tier's directory, in reading order (`dataset_access.py::resolve_dataset`)."""
+
+    own: Path
+    install: Path
+    research: Path | None
 
 
 @dataclass(frozen=True)

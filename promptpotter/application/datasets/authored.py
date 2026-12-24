@@ -347,21 +347,19 @@ def draft_definition(stores: Stores, draft: DraftFile, documents: DefinitionDocu
     """What a check-in's Start runs on before anything lands: a reused dataset's definition, its
     answer terms the draft's where the account owns it; an upload's parsed from *documents*, what
     `dataset_access.py::write_own_definition` writes, so it equals its read-back."""
-    terms = _dedup_terms(draft.answer_terms)
+    terms, roots = _dedup_terms(draft.answer_terms), stores.dataset_roots
     if isinstance(draft.basis, DatasetBasis):
-        read = runnable_definition(resolve_dataset(stores, draft.basis.dataset))
-        owned = bool(terms) and own_definition(stores, read.name) is not None
+        read = runnable_definition(resolve_dataset(roots, draft.basis.dataset))
+        owned = bool(terms) and own_definition(roots, read.name) is not None
         return replace(read, answer_terms=terms) if owned else read
     assert documents is not None, "an upload's Start writes its definition's documents"
     # The writer's own claim, asked before the mint's refusals: a held name is refused as itself,
     # and one the account holds is new to this upload unless its own earlier landing wrote it.
-    own = own_definition(stores, draft.slug)
+    own = own_definition(roots, draft.slug)
     held = None if own is None else read_dataset_definition(own)
     new = held is not None and held.source != Source.of(documents.source)
-    claim_own_definition(stores, draft.slug, new=new)
-    dataset = tenant_dataset(
-        draft.slug, stores.tenant_datasets.dataset_dir(draft.slug), stores.root.install_datasets_root
-    )
+    claim_own_definition(roots, draft.slug, new=new)
+    dataset = tenant_dataset(draft.slug, roots.own / draft.slug, roots.install)
     leaf = dataset.directory / DEFINITION_FILE
     framing = render_framing_file(documents.description, documents.framing)
     parsed = parse_definition(

@@ -77,12 +77,12 @@ def _definition_read(stores: Stores, name: str) -> tuple[str, str | None]:
 
     def read() -> tuple[str, str | None]:
         try:
-            return runnable_definition(resolve_dataset(stores, name)).connector, None
+            return runnable_definition(resolve_dataset(stores.dataset_roots, name)).connector, None
         except DEFINITION_READ_ERRORS as unread:
             return "", str(unread)
 
     try:
-        files = definition_files(resolve_dataset(stores, name))
+        files = definition_files(resolve_dataset(stores.dataset_roots, name))
     except DatasetAccessError as unread:
         return "", str(unread)
     return derived(("definition_read", *files), of=files, compute=read)

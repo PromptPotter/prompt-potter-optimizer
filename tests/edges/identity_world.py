@@ -12,7 +12,8 @@ from world import minted_now
 
 from edges.factories import launched, launched_bank, seat_definitions, spend_book
 from promptpotter.application.bench.cycle import RoundContext
-from promptpotter.application.datasets.authored import ConfigLayers, runnable_definition
+from promptpotter.application.datasets.authored import ConfigLayers
+from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.initialization.wiring import init_services, laid_session
 from promptpotter.application.inner import spawn
 from promptpotter.application.jobs.launcher.opening import Opening
@@ -29,7 +30,7 @@ from promptpotter.domain.paired_reading import ArmKey, MeasuredPass, PassArm
 from promptpotter.domain.pipeline_schema import PipelineNode
 from promptpotter.domain.run_handles import Spawner
 from promptpotter.infrastructure.run_scope import scoped
-from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE, resolve_dataset
+from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE
 from promptpotter.infrastructure.store.io import write_yaml
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import InputAuthor
@@ -101,7 +102,7 @@ def _opened(stores: Stores, name: str, rows: Sequence[Sample] | None = None) -> 
     lays; *rows* replace its labelled bank as a host's rows do (`embedded_run.py::run_campaign`)."""
 
     async def opening() -> tuple[Launch, CampaignConfig]:
-        async with init_services(runnable_definition(resolve_dataset(stores, name)), stores=stores) as session:
+        async with init_services(offered_dataset(stores, name), stores=stores) as session:
             dataset = session.dataset
             assert dataset is not None
             if rows is not None:

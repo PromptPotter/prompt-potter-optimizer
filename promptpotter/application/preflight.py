@@ -339,7 +339,7 @@ def _nested_definitions(
         return []
     declared = parse_pipeline_response(connector.pipeline_declaration(stores, experiment_outside_run(stores, dataset)))
     return [
-        runnable_definition(resolve_dataset(stores, nested))
+        runnable_definition(resolve_dataset(stores.dataset_roots, nested))
         for node in declared.declared_nodes
         for nested in node.nested_datasets
     ]

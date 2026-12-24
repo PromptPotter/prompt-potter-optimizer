@@ -297,7 +297,7 @@ def l4_panel(stores: Stores, world: Router, scratch: Path) -> None:
         held = read_yaml(seat_family / FAMILY_FILE)
         held["campaign"]["optimization"] = {"optimizer": name, "nodes": nodes}
         write_yaml(seat_family / FAMILY_FILE, held)
-        block = dataset_campaign_block(runnable_definition(resolve_dataset(stores, seats[name])))
+        block = dataset_campaign_block(runnable_definition(resolve_dataset(stores.dataset_roots, seats[name])))
         templates |= text_templates(CampaignConfig.model_validate(block))
     tier = research_datasets_root()
     assert tier is not None, "a checkout holds the research tier"
@@ -337,7 +337,7 @@ async def opened_round(
     so the block walks the round on the run's own ledger, book and client; a sync journey runs it
     on `jumping_clock`. Its origin gate is off: a fact's bank may answer none of its cells right."""
     launched_bank(stores, world, bank)
-    raw = dict(dataset_campaign_block(runnable_definition(resolve_dataset(stores, dataset))))
+    raw = dict(dataset_campaign_block(runnable_definition(resolve_dataset(stores.dataset_roots, dataset))))
     held = raw["optimization"]
     if "optimizer" in (optimization or {}):
         # The template's node overlay is written for the optimizer it selects, and only that one.

@@ -410,7 +410,7 @@ def _leaderboard_page(
     art_store, hop = cells.art_store, cells.hop
     evaluator: Evaluator | None
     if hop is None:
-        bank = _dataset_bank(cells.stores, runnable_definition(resolve_dataset(cells.stores, cells.name)))
+        bank = _dataset_bank(cells.stores, runnable_definition(resolve_dataset(cells.stores.dataset_roots, cells.name)))
         with scoped(memory=OpenAt()):
             populations = [
                 (entry, load_population(art_store, entry, bank)) for entry in list_populations(art_store, bank)

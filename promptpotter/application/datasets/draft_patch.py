@@ -43,7 +43,7 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
     changes: dict[str, Any] = {}
     provenance: dict[str, Provenance] = {}
     if patch.slug is not None and patch.slug != draft.slug:
-        claim_own_definition(stores, patch.slug, new=True)
+        claim_own_definition(stores.dataset_roots, patch.slug, new=True)
         changes["slug"] = patch.slug
     if patch.connector is not None:
         connectors.uploading(patch.connector)

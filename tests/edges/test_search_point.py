@@ -120,4 +120,4 @@ def test_a_cell_is_keyed_by_what_its_session_loads_and_no_other_cells(
     inner_dir = build_stores(
         built_stores.identity, root=built_stores.root, projects_root=inner_trees_dir(built_stores.shared_root) / "cell"
     )
-    assert resolve_dataset(inner_dir, "innerbench").directory == tenant_copy, "the cell ran another tier"
+    assert resolve_dataset(inner_dir.dataset_roots, "innerbench").directory == tenant_copy, "the cell ran another tier"

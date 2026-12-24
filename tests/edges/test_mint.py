@@ -27,7 +27,7 @@ def test_every_seat_of_a_panel_runs_its_panels_one_ladder() -> None:
     # A seat's own patience reaching its inner run reads its lift on another scale.
     # A checkout resolves every tier the panel's seats sit in.
     stores = build_stores(default_identity(), root=fact_root())
-    member = read_dataset_definition(resolve_dataset(stores, "promptpotter-self/multistep-gen"))
+    member = read_dataset_definition(resolve_dataset(stores.dataset_roots, "promptpotter-self/multistep-gen"))
     assert member is not None and member.panel is not None, "guard"
     trec = {"id": "trec-coarse-8b/seed-1", "inner_dataset": "trec-coarse-8b", "run_seed": 1}
     _held_hub_cut(stores, "trec-coarse-8b", 1083)
@@ -60,7 +60,7 @@ def test_every_seat_of_a_panel_runs_its_panels_one_ladder() -> None:
 
 def _held_hub_cut(stores: Stores, name: str, rows: int) -> None:
     """*name*'s hub cut held at its published *rows*: resolve reads the bank a seat opens on, and no hub answers."""
-    source = runnable_definition(resolve_dataset(stores, name)).source
+    source = runnable_definition(resolve_dataset(stores.dataset_roots, name)).source
     assert source is not None, "guard"
     stores.tenant_datasets.record_cut(loaders.cut_identity(source), Bank.of(samples(rows, "x", query="q ")))
 
