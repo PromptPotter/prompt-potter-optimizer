@@ -19,7 +19,7 @@
     "held-out": "e1c633e1924d7eb8",
     "ingest-upload": "4d011ccd1600d7ec",
     "mint-api-token": "b4c44c34d5c8436a",
-    "mint-campaign": "e5cdea24ba5a5d85",
+    "mint-campaign": "751f7f1946e3752a",
     "open-dataset-draft": "be26b58f542344b4",
     "open-origin-draft": "3816ffe43ae03b8a",
     "pause": "0f374c4d4d8b846e",
@@ -43,7 +43,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.",
-  "key": "465749d077dc11a8",
+  "key": "c11630ec16f382f1",
   "kinds": {
     "account block pack": "ab5f7020d670562a",
     "account opening lock": "7389225e5e11d2f3",

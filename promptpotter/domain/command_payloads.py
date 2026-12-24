@@ -675,6 +675,9 @@ class MintCampaignPayload(RootsPayload, kind=CommandKind.MINT_CAMPAIGN):
     dataset_split: Sent[SplitLayer] | None = Field(
         default=None, description="Laid over the dataset's own `dataset_split`; `bench` rows leave every root's search."
     )
+    run_seed: int | None = Field(
+        default=None, description="Laid over the dataset's own `run_seed`, which draws the rows each split holds."
+    )
     step_rounds: StepRounds = None
     optimization: Sent[OptimizationOverrides] | None = Field(
         default=None,
@@ -693,7 +696,7 @@ class MintCampaignPayload(RootsPayload, kind=CommandKind.MINT_CAMPAIGN):
 
     @property
     def copies(self) -> bool:
-        laid = (self.optimization, self.campaign_config, self.dataset_split, self.task_text)
+        laid = (self.optimization, self.campaign_config, self.dataset_split, self.run_seed, self.task_text)
         match self.roots:
             case [RootStart(from_=str(address)) as root]:
                 whole = not root.patch.model_fields_set and all(part is None for part in laid)

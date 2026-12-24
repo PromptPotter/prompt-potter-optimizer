@@ -384,6 +384,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
             "optimization": "`--set KNOB=VALUE`, folded per knob",
             "campaign_config": "`--config FILE`'s `campaign` section",
             "dataset_split": "`--set config.dataset_split.bench=N`, folded per count",
+            "run_seed": "`--set config.run_seed=N`",
             "rerun": "a FILE form buys only the turn its draft owes; the browser's re-run forces one",
         },
         help="Mint a fresh campaign from a dataset NAME or a raw FILE (CSV). A file is ingested, "
@@ -415,10 +416,10 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 metavar=SET_GRAMMAR,
                 help="Repeatable. PATH is a check-in edit's own dotted path (`EditDraftPatch`). Both forms take the "
                 "campaign knobs — `--set config.optimization.optimizer=capo`, `--set "
-                "config.optimization.nodes.<node>.config.<knob>=VALUE` — and the split — `--set "
-                "config.dataset_split.bench=N`, rows held out of every search; a launch's bound is `--max-*`'s. The file form "
-                "also confirms an origin field or an evaluator part, e.g. `--set raw_task_description='map names to "
-                "codes'`, `--set column_query=input` or `--set "
+                "config.optimization.nodes.<node>.config.<knob>=VALUE` — the split — `--set "
+                "config.dataset_split.bench=N`, rows held out of every search — and the seed that draws it, `--set "
+                "config.run_seed=N`; a launch's bound is `--max-*`'s. The file form also confirms an origin field or an "
+                "evaluator part, e.g. `--set raw_task_description='map names to codes'`, `--set column_query=input` or `--set "
                 "config.evaluator.fitness='clamp(em_match(predicted, ground_truth))'`, applied before the resolver runs.",
             ),
             Arg(

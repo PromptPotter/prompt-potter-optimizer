@@ -12090,6 +12090,18 @@
             "title": "Roots",
             "type": "array"
           },
+          "run_seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Laid over the dataset's own `run_seed`, which draws the rows each split holds.",
+            "title": "Run Seed"
+          },
           "step_rounds": {
             "anyOf": [
               {
@@ -12217,6 +12229,18 @@
             "title": "Roots",
             "type": "array"
           },
+          "run_seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Laid over the dataset's own `run_seed`, which draws the rows each split holds.",
+            "title": "Run Seed"
+          },
           "step_rounds": {
             "anyOf": [
               {
@@ -12333,6 +12357,18 @@
             "maxItems": 16,
             "title": "Roots",
             "type": "array"
+          },
+          "run_seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Laid over the dataset's own `run_seed`, which draws the rows each split holds.",
+            "title": "Run Seed"
           },
           "step_rounds": {
             "anyOf": [

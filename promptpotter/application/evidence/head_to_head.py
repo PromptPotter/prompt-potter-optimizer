@@ -924,6 +924,8 @@ def _typed(press: MintCampaignPayload | HeldOutPayload) -> str:
         config["optimization"] = {"budget": budget}
     if press.dataset_split is not None:
         config["dataset_split"] = sent(press.dataset_split)
+    if press.run_seed is not None:
+        config["run_seed"] = press.run_seed
     sets = path_sets({"config": config}) if config else ()
     roots = [f"--root {root_spec(root)}" for root in press.roots]
     return " ".join([f"{press.kind.cli_verb} {press.dataset_name}", *into, *roots, *(f"--set {said}" for said in sets)])
@@ -1053,6 +1055,10 @@ def _rows_asks(
     rows = max(g.row.bench.bench_size for g in read) or declared.get("dataset_split", {}).get("bench", 0)
     demo = max(drawn_partition(stores.campaigns, root.root_hop).split.demo for root in standing.values())
     split = SplitLayer.model_validate({"demo": demo} | ({"bench": rows} if rows else {}))
+    # The seed every search drew on, which holds the examples their prompts quote in the demo pool again; one the
+    # dataset declares is not sent, and searches on several share none.
+    seeds = {cycle_config(stores, root.root_cycle).config.run_seed for root in standing.values()}
+    seed: dict[str, Any] = {} if len(seeds) > 1 or declared.get("run_seed") in seeds else {"run_seed": seeds.pop()}
     unfilled = "" if rows else "--set config.dataset_split.bench=N"
     held: dict[str, RootStart] = {}
     again: dict[str, RootStart] = {}
@@ -1081,6 +1087,7 @@ def _rows_asks(
                 roots=list(held.values()),
                 budget=Budget(rounds=0),
                 dataset_split=split,
+                **seed,
             ),
             f": one bench pass per root on {rows or 'N'} rows, which {'both searches' if two else 'every search'} may have "
             f"seen{origins}",
@@ -1089,7 +1096,7 @@ def _rows_asks(
         _Ask(
             f"For rows {'neither' if two else 'no'} search saw, {'both' if two else 'all'} start again.",
             MintCampaignPayload(
-                dataset_name=dataset, roots=list(again.values()), budget=_widest(budgets), dataset_split=split
+                dataset_name=dataset, roots=list(again.values()), budget=_widest(budgets), dataset_split=split, **seed
             ),
             "; only origin cells replay",
             unfilled,
