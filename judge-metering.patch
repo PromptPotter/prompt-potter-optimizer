@@ -1,0 +1,226 @@
+diff --git a/promptpotter/connectors/dspy_module.py b/promptpotter/connectors/dspy_module.py
+index 05dfa23f..ce2992d9 100644
+--- a/promptpotter/connectors/dspy_module.py
++++ b/promptpotter/connectors/dspy_module.py
+@@ -3,8 +3,9 @@
+ import asyncio
+ import contextlib
+ import contextvars
++import copy
+ from collections.abc import Callable, Coroutine, Mapping
+-from dataclasses import dataclass
++from dataclasses import dataclass, replace
+ from pathlib import Path
+ from typing import Any, NoReturn
+ 
+@@ -14,11 +15,12 @@ from promptpotter.domain.connector import InProcessWorkload, PricedPair
+ from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
+ from promptpotter.domain.pipeline_schema import DEFAULT_PIPELINE, LLMSpendBound
+ from promptpotter.domain.search_point import split_rendered_prompt
+-from promptpotter.domain.spend import StepUsage, TokenAccount
++from promptpotter.domain.spend import KeySource, StepUsage, TokenAccount
+ from promptpotter.infrastructure.llm import send_pacing
+-from promptpotter.infrastructure.llm.base import hold_ceiling, send_bound
++from promptpotter.infrastructure.llm.base import ProviderKey, hold_ceiling, send_bound
+ from promptpotter.infrastructure.llm.capabilities import sent_llm_bound
+ from promptpotter.infrastructure.llm.openai_compat import ReportedUsage
++from promptpotter.infrastructure.llm.pricing import compute_usd, priced_pair
+ from promptpotter.infrastructure.llm.registry import openai_compat_spec
+ from promptpotter.infrastructure.llm.send_failure import NOT_THE_PROMPT, FailedSendError, failed_send
+ from promptpotter.infrastructure.llm.send_pacing import drawn_budget
+@@ -76,8 +78,8 @@ def _configured(student: Any, prompt: str | None, lm_kwargs: dict[str, Any], sen
+     import dspy
+ 
+     # Never `save`/`load_state`: it zips fields back positionally, `strict=False`, silently.
+-    copy = student.deepcopy()
+-    for predictor in copy.predictors():
++    own = student.deepcopy()
++    for predictor in own.predictors():
+         if prompt:
+             predictor.signature = predictor.signature.with_instructions(prompt)
+         base = predictor.lm or dspy.settings.lm
+@@ -85,7 +87,7 @@ def _configured(student: Any, prompt: str | None, lm_kwargs: dict[str, Any], sen
+             base = dspy.LM(**lm_kwargs)
+         if base is not None:
+             predictor.lm = _metered(base, sends, lm_kwargs)
+-    return copy
++    return own
+ 
+ 
+ _LM_KEYS = frozenset({"model", "temperature", "max_tokens"})
+@@ -101,16 +103,10 @@ class _ProgramCalls:
+     def __init__(self, sample_id: int, max_calls: int | None, priced_as: PricedPair) -> None:
+         self.what = f"dspy example {sample_id}"
+         self.calls_left = max_calls
+-        self.model, self.provider = priced_as
+-        # The student's LM is an OpenAI-compatible client: `anthropic` keys a harness's own sends.
+-        if self.provider is None or openai_compat_spec(self.provider) is None:
+-            msg = f"dspy connector: {self.model!r} names {self.provider!r}, no OpenAI-compatible provider."
+-            raise CellUnscoreableError(msg, spent={})
+-        self.key = sending_key(self.provider)
+         self.home = account_stores("a dspy send").root.home
+         self.loop, self.scope = asyncio.get_running_loop(), contextvars.copy_context()
+         self.budget = drawn_budget()
+-        self.used = TokenAccount()
++        self.program, self.used = priced_as, dict[PricedPair, TokenAccount]()
+         # Raised again on every later call: the program may catch a failure or answer around it.
+         self.ended: Exception | None = None
+         # Its last send, where the arm's own prompt or params failed it; and whether any was answered.
+@@ -125,10 +121,29 @@ class _ProgramCalls:
+         self.ended = self.ended or failure
+         return self.ended
+ 
++    def keyed(self, pair: PricedPair) -> ProviderKey:
++        """The key a send on *pair* goes out on, in the cell's scope as `_on_loop`'s steps are."""
++        model, provider = pair
++        try:
++            # DSPy's LM is an OpenAI-compatible client: `anthropic` keys a harness's own sends.
++            if provider is None or openai_compat_spec(provider) is None:
++                msg = f"dspy connector: {model!r} names {provider!r}, no OpenAI-compatible provider."
++                raise CellUnscoreableError(msg, spent=self.step_tokens())
++            return self.scope.copy().run(sending_key, provider)
++        except (CellUnscoreableError, SendRefusedError) as unsent:
++            raise self.end(unsent) from None
++
+     def step_tokens(self) -> dict[str, dict[str, object]]:
+-        if not self.used.total:
+-            return {}
+-        return {PROGRAM_NODE: StepUsage(self.used, model=self.model, provider=self.provider).wire()}
++        """The program's own model under its node, another its metric asks under its own name."""
++        steps = {}
++        for (model, provider), used in self.used.items():
++            step, name = StepUsage(used, model=model, provider=provider), PROGRAM_NODE
++            if (model, provider) != self.program:
++                # Core prices only a step the pipeline declares, so a replay of this one is bounded here.
++                most = compute_usd(self.home, model, used.input, used.output, provider=provider)
++                step, name = replace(step, at_most_usd=most), f"{provider}/{model}"
++            steps[name] = step.wire()
++        return steps
+ 
+     async def _count_call(self) -> None:
+         # Once per call, never per resend: a resend is admitted at its own bound.
+@@ -147,7 +162,7 @@ class _ProgramCalls:
+     async def _admit(
+         self, hold: contextlib.ExitStack, lm: _Metered, args: tuple[Any, ...], kwargs: dict[str, Any]
+     ) -> Admission:
+-        model, provider = self.model, self.provider
++        model, provider = lm.pair
+         if self.ended is not None:
+             raise self.ended
+         sent = kwargs.get("messages") or (args[0] if args else kwargs.get("prompt"))
+@@ -158,13 +173,14 @@ class _ProgramCalls:
+                 sent=sent,
+                 max_tokens=max_tokens,
+             )
+-            return hold.enter_context(admitted(_SEND, bound, model=model, provider=provider, paid_by=self.key.paid_by))
++            return hold.enter_context(admitted(_SEND, bound, model=model, provider=provider, paid_by=lm.paid_by))
+         except (SendRefusedError, HeldOut) as unsent:
+             raise self.end(unsent) from None
+ 
+     async def _settle(
+         self,
+         hold: contextlib.ExitStack,
++        pair: PricedPair,
+         admission: Admission,
+         totals: dict[str, dict[str, Any]],
+         failure: Exception | None,
+@@ -173,7 +189,8 @@ class _ProgramCalls:
+         bill = None
+         if totals:
+             usage = sum((ReportedUsage.model_validate(u).tokens for u in totals.values()), TokenAccount())
+-            self.used += usage
++            if usage.total:
++                self.used[pair] = self.used.get(pair, TokenAccount()) + usage
+             bill = Billed(usage, None)
+         with hold:
+             if failure is None:
+@@ -191,7 +208,7 @@ class _ProgramCalls:
+             return
+         refused = FailedSendError(outcome)
+         if outcome.failure in NOT_THE_PROMPT:
+-            said = f"{self.what}: {self.provider}: {refused}"
++            said = f"{self.what}: {pair[1]}: {refused}"
+             raise self.end(cell_failure(said, outcome.failure, spent=self.step_tokens())) from failure
+         self.refused = refused
+         raise refused from failure
+@@ -248,7 +265,7 @@ class _ProgramCalls:
+                 # Cancelled, by the program too, with the send out: nothing reported what it cost.
+                 self.loop.call_soon_threadsafe(hold.close)
+                 raise
+-            closing = self._settle(hold, admission, used.get_total_tokens(), failure)
++            closing = self._settle(hold, lm.pair, admission, used.get_total_tokens(), failure)
+             await self._on_loop(closing, blocks=blocks, kept=True)
+             if failure is None:
+                 return reply
+@@ -272,7 +289,8 @@ def _of_a_value(exc: BaseException, unparsed: type[Exception]) -> bool:
+ 
+ class _Metered:
+     cell_sends: _ProgramCalls
+-    model: str
++    pair: PricedPair
++    paid_by: KeySource
+     kwargs: dict[str, Any]
+ 
+     def __call__(self, *args: Any, **kwargs: Any) -> Any:
+@@ -289,22 +307,42 @@ class _Metered:
+         return await self.cell_sends.send(self, lambda: acall(*args, **kwargs), args, kwargs, blocks=False)
+ 
+ 
++class _Metering:
++    """Mixed ahead of the adapter in force: a model a metric sets by its own `dspy.context` reaches it raw."""
++
++    cell_sends: _ProgramCalls
++
++    def __init_subclass__(cls) -> None:
++        """Not `Adapter`'s, which wraps `format` and `parse` in their callbacks once more."""
++
++    def __call__(self, lm: Any, *args: Any, **kwargs: Any) -> Any:
++        return super().__call__(_metered(lm, self.cell_sends), *args, **kwargs)  # type: ignore[misc]
++
++    async def acall(self, lm: Any, *args: Any, **kwargs: Any) -> Any:
++        return await super().acall(_metered(lm, self.cell_sends), *args, **kwargs)  # type: ignore[misc]
++
++
+ _METERED: dict[type[Any], type[Any]] = {}
+ 
+ 
+-def _metered(lm: Any, sends: _ProgramCalls, changed: dict[str, Any]) -> Any:
++def _metered(lm: Any, sends: _ProgramCalls, laid: dict[str, Any] | None = None) -> Any:
++    """*laid*: the program's own model under the candidate's params; without them, the model *lm* names."""
+     import dspy
+ 
++    if laid is None and isinstance(lm, _Metered):
++        return lm
++    pair = sends.program if laid is not None else priced_pair(sends.home, lm.model, None, names_provider=True)
++    key, changed = sends.keyed(pair), laid or {}
+     if isinstance(lm, dspy.LM) and isinstance(lm.engine, str):
+         # DSPy connects it, so it carries the wallet's key; a custom engine owns its connection.
+-        changed = {**changed, "api_key": sends.key.secret.get_secret_value()}
++        changed = {**changed, "api_key": key.secret.get_secret_value()}
+     # `copy`, not `dspy.LM(...)`: reconstructing swaps the caller's LM subclass for a generic one.
+     own = lm.copy(**changed)
+     lm_class = type(own)
+     if lm_class not in _METERED:
+         _METERED[lm_class] = type(lm_class.__name__, (_Metered, lm_class), {})
+     own.__class__ = _METERED[lm_class]
+-    own.cell_sends = sends
++    own.cell_sends, own.pair, own.paid_by = sends, pair, key.paid_by
+     # Off: a resend is admitted anew from the cell's budget, and a cached reply reports no usage.
+     if hasattr(own, "num_retries"):
+         own.num_retries = 0
+@@ -352,11 +390,14 @@ async def _in_process_run(
+     student = _configured(program.student, payload.get("prompt"), lm_kwargs, sends)
+     # Metered too, so a call naming no LM runs the model the cell is priced as.
+     default = dspy.settings.lm
++    adapter = copy.copy(dspy.settings.adapter or dspy.ChatAdapter())
++    # The cell's sends on the class: DSPy's `Refine` subclasses it.
++    adapter.__class__ = type(type(adapter).__name__, (_Metering, type(adapter)), {"cell_sends": sends})
+     act = student.acall if hasattr(type(student), "aforward") else student
+     # It carries `dspy.settings` into the thread.
+     in_thread = dspy.asyncify(_called)
+     try:
+-        with dspy.context(lm=None if default is None else _metered(default, sends, lm_kwargs)):
++        with dspy.context(lm=None if default is None else _metered(default, sends, lm_kwargs), adapter=adapter):
+             try:
+                 prediction = await in_thread(act, **example.inputs().toDict())
+             except Exception as exc:  # noqa: BLE001 -- raised again as whose fault it is
