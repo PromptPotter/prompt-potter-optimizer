@@ -178,29 +178,31 @@ def costs_text(costs: Sequence[float | str], panel: str | None = None) -> str:
 
 async def panel_estimate(plans: Sequence[CyclePlan], requested: Budget) -> str | None:
     """What an L4 start is expected to bill, no cap cutting it, its rounds walked whole: its inner runs at what one
-    of this panel cost in the archive, else each at its seat's own geometry (`_seat_usd`); ``None`` for no panel."""
+    of this panel cost in the archive, else each at its seat's own geometry (`_seat_run`), else only how many runs and
+    cells they are; ``None`` for no panel."""
     session = plans[0].session
     if not isinstance(panel := session.backend_client.workload.experiment, ResolvedInnerPanel):
         return None
     ran = measured_cell_price(session.store, session.bank.dataset_hash, plans[0].pipeline_params)
     left: set[str] = set()
+    unmeasured = False
+    basis = "each at what such a run cost in the archive, replays included"
     if ran is not None:
-        search_usd = held_out_usd = ran.usd
-        basis = "each at what such a run cost in the archive, replays included"
+        search_run = held_out_run = ran.usd
     else:
-        by_seat: dict[bool, list[float]] = {True: [], False: []}
-        said: set[str] = set()
+        by_seat: dict[bool, list[_SeatRun]] = {True: [], False: []}
         async with aclosing(seat_plans(session.store, panel)) as seats:
             async for seat, plan in seats:
-                if (priced := await _seat_usd(plan)) is None:
-                    return f"Run whole, its panel is unpriced: no rate on file prices a cell of seat {seat.id}."
-                usd, basis, unpriced = priced
-                by_seat[seat.held_out].append(usd)
-                said.add(basis)
-                left.update(unpriced)
-        search_usd, held_out_usd = (fmean(usds) if usds else 0.0 for usds in (by_seat[False], by_seat[True]))
-        basis = ", ".join(sorted(said))
-    usd, runs, open_ended = 0.0, 0, False
+                by_seat[seat.held_out].append(run := _seat_run(plan))
+                left.update(run.left_out)
+        unmeasured = any(run.usd is None for runs in by_seat.values() for run in runs)
+        # A seat nothing measured leaves the count of cells, never a bound worded as a price.
+        search_run, held_out_run = (
+            fmean(run.cells if unmeasured or run.usd is None else run.usd for run in runs) if runs else 0.0
+            for runs in (by_seat[False], by_seat[True])
+        )
+        basis = "a cell at the archive's price"
+    total, runs, open_ended = 0.0, 0, False
     for plan in plans:
         budget, _ = declare_run_budget(plan.cycle.config.optimization.budget, armed=Budget(), requested=requested)
         open_ended = open_ended or budget.rounds is None
@@ -209,12 +211,17 @@ async def panel_estimate(plans: Sequence[CyclePlan], requested: Budget) -> str |
         per_round = plan.session.optimizer.round_walk_cells_ceiling(len(plan.partition.search)) + sent.panel
         walked = sent.origin + sent.replicates + rounds * per_round
         graded = sent.origin_bench + (sent.elected_bench or 0)
-        usd += walked * search_usd + graded * held_out_usd
+        total += walked * search_run + graded * held_out_run
         runs += walked + graded
         left |= {_VERIFY} if sent.verified else set()
     whole = "To its first round's end" if open_ended else "Run whole"
+    if unmeasured:
+        return (
+            f"{whole}, it is up to {runs} inner runs of about {round(total)} cells in all. Nothing measured prices "
+            "them, so only a dollar cap bounds the bill."
+        )
     said_left = f"; not counting {', '.join(sorted(left))}" if left else ""
-    return f"{whole}, its inner runs come to about {usd_text(usd)}: up to {runs} of them, {basis}{said_left}."
+    return f"{whole}, its inner runs come to about {usd_text(total)}: up to {runs} of them, {basis}{said_left}."
 
 
 async def _cell_bounds(plan: CyclePlan, rounds: int | None) -> tuple[SendBound | None, SendBound | None]:
@@ -224,26 +231,24 @@ async def _cell_bounds(plan: CyclePlan, rounds: int | None) -> tuple[SendBound |
     return written, written if rounds == 0 else await cell_bound(plan.session, plan.pipeline_params)
 
 
-async def _seat_usd(plan: CyclePlan) -> tuple[float, str, list[str]] | None:
-    """One inner run of a seat, its rounds walked whole and each adoption graded, with what priced a cell, the
-    archive's price or the most one may cost (`_cell_bounds`), and what it leaves out; ``None`` where neither prices it."""
+class _SeatRun(NamedTuple):
+    cells: int
+    # At the archive's price of a cell; ``None`` where it holds none.
+    usd: float | None
+    left_out: list[str]
+
+
+def _seat_run(plan: CyclePlan) -> _SeatRun:
+    """One inner run of a seat, its rounds walked whole and each adoption graded."""
     session, rounds = plan.session, plan.cycle.config.optimization.budget.rounds
     assert rounds is not None, "a panel lays its seats' rounds (`InnerTasks.resolve_cells`)"
     sent = _Passes.of(plan, rounds)
-    origin = sent.origin + sent.replicates + sent.origin_bench
     walked = session.optimizer.round_walk_cells_ceiling(len(plan.partition.search)) + sent.panel
-    unwritten = rounds * walked + (sent.elected_bench or 0)
+    cells = sent.origin + sent.replicates + sent.origin_bench + rounds * walked + (sent.elected_bench or 0)
     measured = measured_cell_price(session.store, session.bank.dataset_hash, plan.pipeline_params)
-    if measured is not None:
-        usd, said = (origin + unwritten) * measured.usd, "a cell at the archive's price"
-    else:
-        cell, later = await _cell_bounds(plan, rounds)
-        if cell is None or cell.usd is None or later is None or later.usd is None:
-            return None
-        usd = origin * cell.usd + unwritten * later.usd
-        said = "a cell the archive does not price at the most it may cost"
     calls = optimizer_round_price(session.store, plan.treatment.digest)
-    return usd + (0.0 if calls is None else rounds * calls.usd), said, _left_out(plan, sent, calls)
+    usd = None if measured is None else cells * measured.usd + (0.0 if calls is None else rounds * calls.usd)
+    return _SeatRun(cells, usd, _left_out(plan, sent, calls))
 
 
 class _Passes(NamedTuple):
