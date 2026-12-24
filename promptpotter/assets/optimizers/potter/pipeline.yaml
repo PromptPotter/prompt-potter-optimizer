@@ -307,8 +307,8 @@ resolved_prompts:
     answer_format: |-
       Return JSON with the fields in EXACTLY this order — failure_highlights FIRST so it is never dropped when the output runs long:
       {
-        "failure_highlights": [{"mechanism": "<a few words>", "claim": "<one sentence: why these rows land wrong>", "sample_ids": [<id>, <id>, ...]}, ...],
-        "priority_fix": "<axis>: <one sentence under 320 characters, opening on the change>",
+        "failure_highlights": [{"mechanism": "<a few words>", "claim": "<one sentence of at most 35 words: why these rows land wrong>", "sample_ids": [<id>, <id>, ...]}, ...],
+        "priority_fix": "<axis>: <one sentence of at most 35 words, opening on the change>",
         "suggested_axes": ["<axis>", ...]
       }
       failure_highlights: at most 3, each with >=2 sample_ids from the panels' `[#id]` marks; each id appears once in the whole reply. suggested_axes: at most 4.

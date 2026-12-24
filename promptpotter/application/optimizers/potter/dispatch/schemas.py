@@ -94,6 +94,9 @@ def _truncate_marked(max_len: int) -> Callable[[Any], Any]:
 
 CLUSTER_MECHANISM_MAX = 60
 CLUSTER_CLAIM_MAX = 320
+# What a claim and a fix are asked for: words, which a model keeps to and characters it does not, well inside the
+# character bounds that cut them.
+CRITIQUE_SENTENCE_WORDS = 35
 # A cluster is a MECHANISM, and one row shows no mechanism: the next generator rewrites around that row.
 CLUSTER_ROWS_MIN = 2
 CLUSTERS_MAX = 3
@@ -246,7 +249,8 @@ class FailureCluster(OptimizerResponseModel):
         Field(
             description=(
                 "WHY these rows land wrong, in your own words: the step that breaks and what was "
-                "said against the truth. General over the cluster, never one row's procedure."
+                f"said against the truth, in at most {CRITIQUE_SENTENCE_WORDS} words. General over the cluster, never "
+                "one row's procedure."
             )
         )
     )
@@ -274,8 +278,8 @@ class L1CritiqueOutput(OptimizerResponseModel):
         str, BeforeValidator(_truncate_marked(VARIANT_PROSE_MAX)), AfterValidator(_one_script), _PROSE
     ] = Field(
         description=(
-            "The single strongest steer, as `<axis>: <concrete change>`, any reason after it: at most "
-            f"{VARIANT_PROSE_MAX} characters, the rest is cut. The axis leads, before "
+            "The single strongest steer, as `<axis>: <concrete change>`, any reason after it: one sentence "
+            f"of at most {CRITIQUE_SENTENCE_WORDS} words. The axis leads, before "
             "the colon, named VERBATIM from the axis list this node's prompt states. One you "
             "invent is dropped downstream and takes the steer's axis menu with it, so the next "
             "round reads a fix naming no lever it can pull."
