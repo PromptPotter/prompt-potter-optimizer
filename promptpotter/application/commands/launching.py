@@ -718,6 +718,8 @@ def _mint_layers(stores: Stores, payload: MintCampaignPayload) -> tuple[Runnable
     layers = ConfigLayers.of(stores.root, dataset, payload.campaign_config).over(sent(payload.optimization))
     if payload.dataset_split is not None:
         layers = laid_over(layers, {"dataset_split": sent(payload.dataset_split)})
+    if payload.run_seed is not None:
+        layers = laid_over(layers, {"run_seed": payload.run_seed})
     return dataset, layers
 
 

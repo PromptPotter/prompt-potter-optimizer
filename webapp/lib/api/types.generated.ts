@@ -4378,6 +4378,8 @@ export interface MintCampaignPayload {
   /** Laid over the dataset's own `dataset_split`; `bench` rows leave every root's
    * search. */
   dataset_split: SplitLayer | null;
+  /** Laid over the dataset's own `run_seed`, which draws the rows each split holds. */
+  run_seed: number | null;
   step_rounds: number | null;
   /** Laid over the dataset's own `optimization` before the mint freezes it; only
    * the fields sent move anything */
@@ -5804,7 +5806,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "5470406c1d761576";
+export const SERVED_CONTRACT = "68356ff841bd4572";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

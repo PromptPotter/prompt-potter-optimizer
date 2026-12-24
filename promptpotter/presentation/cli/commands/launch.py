@@ -191,6 +191,7 @@ def _confirmed(prompt: str, *, context: str = "") -> bool | None:
 # A dataset name confirms no check-in field: its `--set` lays the campaign knobs alone.
 _KNOBS = "config.optimization"
 _SPLIT = "config.dataset_split"
+_SEED = "config.run_seed"
 
 
 def _draft_kept(draft_id: str) -> str:
@@ -283,10 +284,11 @@ def _named_mint(args: argparse.Namespace, dispatcher: CommandDispatcher) -> Mint
         refused = OperatorInputError("`new` requires a dataset name (`new justlogic/d234`).")
         refused.add_note(no_dataset_hint(dispatcher.stores))
         raise refused
-    if stray := [s.partition("=")[0] for s in args.sets if not s.startswith((f"{_KNOBS}.", f"{_SPLIT}."))]:
+    taken = (f"{_KNOBS}.", f"{_SPLIT}.", f"{_SEED}=")
+    if stray := [s.partition("=")[0] for s in args.sets if not s.startswith(taken)]:
         raise OperatorInputError(
-            f"--set {', '.join(stray)} edits a draft, and a dataset name opens none. On a name: {_KNOBS}.<knob> or "
-            f"{_SPLIT}.<count>."
+            f"--set {', '.join(stray)} edits a draft, and a dataset name opens none. On a name: {_KNOBS}.<knob>, "
+            f"{_SPLIT}.<count> or {_SEED}."
         )
     pairs, axis = set_pairs(args.sets), f"{_KNOBS}.budget."
     config = path_patch(EditDraftPatch, [pair for pair in pairs if not pair[0].startswith(axis)]).get("config", {})
@@ -299,6 +301,7 @@ def _named_mint(args: argparse.Namespace, dispatcher: CommandDispatcher) -> Mint
             "roots": [root_request(raw) for raw in args.roots],
             "into": args.into,
             "dataset_split": config.get("dataset_split"),
+            "run_seed": config.get("run_seed"),
             "optimization": config.get("optimization"),
             "campaign_config": args.config and campaign_file_block(Path(args.config)),
             "task_text": Path(args.task_file).read_text(encoding="utf-8") if args.task_file else args.task_text,
