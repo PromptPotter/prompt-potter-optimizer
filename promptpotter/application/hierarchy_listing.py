@@ -87,9 +87,12 @@ def _cycle_label(mint: CycleMint, cycle_id: str) -> str:
     return f"{CYCLE_MINT_INFO[mint].word} ·{cycle_id.rpartition('_')[2][:6]}"
 
 
-def campaign_short_label(campaign: Campaign) -> str:
-    """Two runs of one dataset never share it: the id's suffix is what was minted to part them."""
-    return campaign.label or f"{campaign.dataset_name} ·{campaign.campaign_id.rpartition('__')[2]}"
+def root_name(stores: Stores, root: Campaign) -> str:
+    """What the campaign *root* stands in calls it, else its own label, else its dataset and what its mint parted it
+    by: two runs of one dataset never share it."""
+    if (line := stores.campaigns.standing(root)) is not None:
+        return line.name
+    return root.label or f"{root.dataset_name} ·{root.campaign_id.rpartition('__')[2]}"
 
 
 def _figure(key: FigureKey, label: str, value: str, sub: str | None = None) -> Figure:
@@ -396,10 +399,6 @@ def campaign_cycle_reads(stores: Stores, campaign: Campaign, *, moment: Moment |
     )
 
 
-def campaign_label(campaign: Campaign) -> str:
-    return campaign.label or campaign.dataset_name
-
-
 def campaign_span(campaign: Campaign, held: CycleReads) -> HierarchySpan:
     last = max((index.updated_at for _, index, _ in held.cycles), default=campaign.created_at)
     return HierarchySpan(opened_at=campaign.created_at, last_at=last)
@@ -454,8 +453,7 @@ def campaign_entry(
     return HierarchyCampaign(
         address=Subject(campaign.campaign_id, inside=inside).address,
         parent=Subject.of(inside).address if inside else None,
-        # A root is called what the campaign it stands in calls it.
-        label=campaign_label(campaign) if (line := stores.campaigns.standing(campaign)) is None else line.name,
+        label=root_name(stores, campaign),
         tags=_campaign_tags(stores, campaign, runs_with),
         # The campaign's row reads its live cycle's as its own, its bill the campaign's whole life.
         figures=[_state_row(state.status), _spend_figure("spend_lifetime", "Spent", lifetime)]

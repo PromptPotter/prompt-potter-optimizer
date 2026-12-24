@@ -95,7 +95,7 @@ def _owned_parts(stores: Stores) -> dict[str, list[Path]]:
 
 def campaign_storage(stores: Stores, campaign_id: str) -> LeafBytes:
     """Raises ``NotFoundError`` on a campaign the caller does not own, as on a missing one."""
-    stores.campaigns.campaign(campaign_id)
+    stores.campaigns.kept_campaign(campaign_id)
     return _campaign_split(stores.campaigns.campaign_root_dir(campaign_id), _owned_parts(stores).get(campaign_id, []))
 
 

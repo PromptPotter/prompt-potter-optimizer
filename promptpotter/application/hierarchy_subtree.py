@@ -15,13 +15,13 @@ from promptpotter.application.hierarchy_listing import (
     CycleShape,
     campaign_cycle_reads,
     campaign_entry,
-    campaign_label,
     campaign_span,
     campaign_status,
     candidate_figures,
     candidate_lines,
     caveat_row,
     cycle_shape,
+    root_name,
     seat_asker,
     superseded_tag,
 )
@@ -501,7 +501,7 @@ class _Build:
         """The campaign *address* sits in, built whole and hung as the whole tree hangs it: each campaign above it is
         only placed, down the inner trees the address names."""
         subject = Subject.parse_address(address)
-        campaign = stores.campaigns.campaign(subject.root_campaign_id)
+        campaign = stores.campaigns.kept_campaign(subject.root_campaign_id)
         held = campaign_cycle_reads(stores, campaign, moment=self.moment)
         inside: CyclePath = ()
         hung: _Hang | None = None
@@ -582,7 +582,7 @@ class _Build:
         return InnerCampaignOutline(
             address=Subject(campaign.campaign_id, inside=inside).address,
             parent=hang.parent,
-            label=campaign_label(campaign),
+            label=root_name(stores, campaign),
             status=campaign_status(stores, campaign, moment=hang.held.moment),
             span=campaign_span(campaign, hang.held),
             caveat=hang.caveat,
@@ -740,7 +740,7 @@ def hierarchy_subtree(
 def _root_path(stores: Stores, address: str) -> CyclePath:
     subject = Subject.parse_address(address)
     inside = subject.inside
-    return (*inside, inner_tree(stores, inside).campaigns.campaign(subject.campaign_id).root_hop)
+    return (*inside, inner_tree(stores, inside).campaigns.kept_campaign(subject.campaign_id).root_hop)
 
 
 def subtree_moment(stores: Stores, address: str, at: int | None, at_cycle: CyclePath) -> Moment | None:
@@ -760,7 +760,7 @@ def subtree_moment(stores: Stores, address: str, at: int | None, at_cycle: Cycle
 
 def subtree_cycle(stores: Stores, path: CyclePath) -> HierarchyCycle:
     """One cycle and its rounds, unlensed and at the head: only its own campaign is built."""
-    stores.campaigns.campaign(path[0].campaign_id)
+    stores.campaigns.kept_campaign(path[0].campaign_id)
     inside, hop = path[:-1], path[-1]
     leaf = inner_tree(stores, inside)
     campaign = leaf.campaigns.load_campaign(hop.campaign_id)

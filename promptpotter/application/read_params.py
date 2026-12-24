@@ -365,8 +365,7 @@ class _LeafServed(_CycleRead):
 
     def viewed(self, caller: Caller) -> ViewedCycle:
         cycle = super().viewed(caller)
-        if (kept := cycle.stores.campaigns.load_campaign(cycle.hop.campaign_id)) and kept.lifecycle_status == "deleted":
-            raise NotFoundError(f"Campaign '{cycle.hop.campaign_id}' was deleted")
+        cycle.stores.campaigns.campaign(cycle.hop.campaign_id)
         return cycle
 
     def served(self, cycle: ViewedCycle) -> BaseModel | None:
@@ -722,7 +721,7 @@ class HierarchySubtreeParams(ReadParams, read=ReadKind.HIERARCHY_SUBTREE, route=
         stores = self.stores(caller)
         subject = Subject.parse_address(self.address)
         leaf = inner_tree(stores, subject.inside)
-        own = leaf.campaigns.campaign(subject.campaign_id).campaign_id
+        own = leaf.campaigns.kept_campaign(subject.campaign_id).campaign_id
         read = [
             *(
                 (inner_tree(stores, subject.inside[:depth]), [hop.campaign_id])
