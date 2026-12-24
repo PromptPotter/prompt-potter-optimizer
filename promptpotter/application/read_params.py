@@ -12,7 +12,6 @@ import inspect
 import re
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any, ClassVar, Literal, Self, get_args, get_origin
 from urllib.parse import parse_qsl, quote, unquote, urlencode
 
@@ -165,7 +164,7 @@ from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.llm.registry import providers
 from promptpotter.infrastructure.llm.wallet import paying_key
 from promptpotter.infrastructure.store.account_spend import account_bill
-from promptpotter.infrastructure.store.lineage_queries import iter_family_cycles
+from promptpotter.infrastructure.store.lineage_queries import family_campaigns
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import NotFoundError, OperatorInputError
 from promptpotter.shared.named_rows import require_own_docstring
@@ -726,21 +725,20 @@ class HierarchySubtreeParams(ReadParams, read=ReadKind.HIERARCHY_SUBTREE, route=
     def folds(self, caller: Caller) -> Folds:
         """The stores the body reads for its address, a scoring pass on one among its live jobs
         (`hierarchy_listing.py::store_version`): its own campaign's family, which it builds, and each campaign
-        enclosing it, down whose lines it is placed (`hierarchy_subtree.py::_Build.holding`); a sibling's is none."""
+        enclosing it, down whose lines it is placed (`hierarchy_subtree.py::_Build.holding`); a sibling's is none.
+        Named by their directories: a ledger that does not fold is the body's to say, beside what does."""
         stores = self.stores(caller)
         subject = Subject.parse_address(self.address)
-        own = inner_tree(stores, subject.inside).campaigns.campaign(subject.campaign_id).root_hop
+        leaf = inner_tree(stores, subject.inside)
+        own = leaf.campaigns.campaign(subject.campaign_id).campaign_id
         read = [
             *(
-                (inner_tree(stores, subject.inside[:depth]), hop.campaign_id)
+                (inner_tree(stores, subject.inside[:depth]), [hop.campaign_id])
                 for depth, hop in enumerate(subject.inside)
             ),
-            *((c.store, c.path[-1].campaign_id) for c in iter_family_cycles(stores, (*subject.inside, own))),
+            *family_campaigns(leaf, [own]),
         ]
-        campaigns: dict[Path, tuple[Stores, set[str]]] = {}
-        for store, campaign_id in read:
-            campaigns.setdefault(store.base_dir, (store, set()))[1].add(campaign_id)
-        return FoldedLogs.of(entry_logs(*held) for held in campaigns.values()), lambda: self.answer(caller)
+        return FoldedLogs.of(entry_logs(*held) for held in read), lambda: self.answer(caller)
 
     def answer(self, caller: Caller) -> HierarchyEntry:
         stores = self.stores(caller)

@@ -1,3 +1,4 @@
+from collections.abc import Iterator
 from pathlib import Path
 from typing import NamedTuple
 
@@ -34,14 +35,14 @@ class _Reads:
     """Per-walk and thrown away: a memo outliving the request serves a round that has closed."""
 
     def __init__(self) -> None:
-        self._cycles: dict[Path, list[tuple[CycleHop, CycleIndex]]] = {}
+        self._cycles: dict[tuple[Path, str | None], list[tuple[CycleHop, CycleIndex]]] = {}
         self._campaigns: dict[tuple[Path, str], Campaign | None] = {}
         # Keyed on the full identity: a cycle_id is a content hash, so campaigns and inner cells repeat it.
         self.seen: set[tuple[Path, str, str]] = set()
 
-    def cycles(self, stores: Stores) -> list[tuple[CycleHop, CycleIndex]]:
-        if (key := stores.base_dir) not in self._cycles:
-            self._cycles[key] = stores.campaigns.campaign_cycles()
+    def cycles(self, stores: Stores, campaign_id: str | None = None) -> list[tuple[CycleHop, CycleIndex]]:
+        if (key := (stores.base_dir, campaign_id)) not in self._cycles:
+            self._cycles[key] = stores.campaigns.campaign_cycles(campaign_id)
         return self._cycles[key]
 
     def campaign(self, stores: Stores, campaign_id: str) -> Campaign | None:
@@ -54,8 +55,8 @@ def _child_cycles(stores: Stores, path: CyclePath, reads: _Reads) -> list[Family
     leaf = path[-1]
     reads.seen.add((stores.base_dir, leaf.campaign_id, leaf.cycle_id))
     out: list[FamilyCycle] = []
-    for hop, index in reads.cycles(stores):
-        if index.parent_cycle_id != leaf.cycle_id or hop.campaign_id != leaf.campaign_id:
+    for hop, index in reads.cycles(stores, leaf.campaign_id):
+        if index.parent_cycle_id != leaf.cycle_id:
             continue
         if (key := (stores.base_dir, hop.campaign_id, hop.cycle_id)) in reads.seen:
             continue
@@ -95,6 +96,17 @@ def iter_family_cycles(stores: Stores, path: CyclePath) -> list[FamilyCycle]:
         out.extend(level)
         frontier = level
     return out
+
+
+def family_campaigns(
+    stores: Stores, campaign_ids: list[str], depth: int = MAX_CYCLE_DEPTH
+) -> Iterator[tuple[Stores, list[str]]]:
+    """*campaign_ids* and every campaign in the inner trees under them, each by its directory: no ledger is folded."""
+    if campaign_ids:
+        yield stores, campaign_ids
+    for hop in (h for cid in campaign_ids if depth for h in stores.campaigns.campaign_cycle_hops(cid)):
+        tree = inner_tree(stores, (hop,))
+        yield from family_campaigns(tree, tree.campaigns.list_campaign_ids(), depth - 1)
 
 
 class CycleArm(NamedTuple):
