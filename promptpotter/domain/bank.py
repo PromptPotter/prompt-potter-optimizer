@@ -52,6 +52,9 @@ class Sample(StrictModel):
         return cls(**data)
 
 
+_MAX_PROPOSED_ANSWERS = 40
+
+
 @dataclass(frozen=True, slots=True)
 class Bank:
     """Rows by content: a row's slot is its position, so ``dataset_hash`` names every slot too."""
@@ -74,8 +77,9 @@ class Bank:
     @property
     def repeats_answers(self) -> bool:
         """Whether its rows look like a taxonomy's, the evidence a check-in proposes a fixed set on: labels repeat at
-        any size, while sums and spans repeat too, only less (0.44 distinct a row, measured)."""
-        return 2 <= len(self.distinct_truths) <= len(self.samples) // 3
+        any size, while sums and spans repeat too, only less (0.44 distinct a row, measured). Every cell sends the
+        list, so a longer one is stated by a person or a definition, never proposed."""
+        return 2 <= len(self.distinct_truths) <= min(_MAX_PROPOSED_ANSWERS, len(self.samples) // 3)
 
     def stating(self, fixed_answers: bool) -> Bank:
         return replace(self, fixed_answers=fixed_answers)

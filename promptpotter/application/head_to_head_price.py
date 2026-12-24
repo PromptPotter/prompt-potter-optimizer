@@ -16,7 +16,7 @@ from promptpotter.application.command_reading import RefusedRoot, refused_roots
 from promptpotter.application.initialization.mint import CyclePlan
 from promptpotter.application.inner.spawn import seat_plans
 from promptpotter.application.inner.tasks import ResolvedInnerPanel
-from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price, sized
+from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price, point_bound
 from promptpotter.domain.campaign import Purpose, ceiling_meter
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.command_payloads import MintCampaignPayload, StartCheckinPayload
@@ -220,9 +220,8 @@ async def panel_estimate(plans: Sequence[CyclePlan], requested: Budget) -> str |
 async def _cell_bounds(plan: CyclePlan, rounds: int | None) -> tuple[SendBound | None, SendBound | None]:
     """The most a cell may cost on the prompt *plan* starts from, sized to its rows, and on one its *rounds* are yet to
     write, which has no size and so stands at the backend's own limit; with no round to write one, the first is both."""
-    session, params = plan.session, plan.pipeline_params
-    written = await cell_bound(session, sized(session, params, [*plan.partition.search, *plan.partition.bench]))
-    return written, written if rounds == 0 else await cell_bound(session, params)
+    written = await point_bound(plan.session, plan.origin_point, [*plan.partition.search, *plan.partition.bench])
+    return written, written if rounds == 0 else await cell_bound(plan.session, plan.pipeline_params)
 
 
 async def _seat_usd(plan: CyclePlan) -> tuple[float, str, list[str]] | None:
