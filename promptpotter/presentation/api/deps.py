@@ -74,9 +74,11 @@ def require_identity_bundle(request: Request) -> IdentityBundle:
 
 
 def asks_read(request: Request) -> bool:
-    """Whether the request asks a read, by the kind its route is named by (every session route is named by one):
-    never by its HTTP method, since a read whose fields ride a body is a POST."""
-    return getattr(request.scope.get("route"), "name", "") in ReadKind
+    """Whether the request asks a read: by the kind its route is named by (every session route is named by one), since a
+    read whose fields ride a body is a POST, and by a method that route takes, since a path matched on another (a POST
+    to an act no kind names) is routed to it all the same."""
+    route = request.scope.get("route")
+    return getattr(route, "name", "") in ReadKind and request.method in getattr(route, "methods", ())
 
 
 def _drawn(request: Request, identity: IdentityDep) -> None:
