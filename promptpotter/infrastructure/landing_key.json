@@ -12,7 +12,7 @@
     "delete-cycle": "582f10d0ac2a6fb8",
     "discard-draft": "f8b2c13bfac0f939",
     "dismiss-bulletin": "348d21fb903ae90f",
-    "edit-campaign": "193d523158056095",
+    "edit-campaign": "9196429f5ffbd840",
     "edit-draft-campaign": "ef9631e66061e25c",
     "fork-cycle": "ef5c409e5f5fae33",
     "grant-delegation": "5a77c9fc3b62d085",
@@ -43,7 +43,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.",
-  "key": "ec10791cf9cfc7ab",
+  "key": "ca4aac21485964e9",
   "kinds": {
     "account block pack": "ab5f7020d670562a",
     "account opening lock": "7389225e5e11d2f3",
