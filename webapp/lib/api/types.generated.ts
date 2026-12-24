@@ -5791,7 +5791,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "3613009218f01cfd";
+export const SERVED_CONTRACT = "79d1096c406f862f";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5852,9 +5852,9 @@ export interface ReadQueries {
      * campaign=the cycle holding the campaign's line; cycle=the one cycle
      * addressed. */
     scope?: 'cycle' | 'campaign' | 'dataset';
-    /** The hierarchy address the scope is read at: a cycle's for `cycle`; a
-     * campaign's, or that of a cycle of it, for `campaign`. Below an L4 inner
-     * chain, every scope is read from that inner tree. */
+    /** The hierarchy address the scope is read at: a cycle's for `cycle`, a
+     * campaign's for `campaign`. Below an L4 inner chain, every scope is read
+     * from that inner tree. */
     address?: string | null;
     /** Override the ranking key for this read; unset, the cycle's
      * `CampaignConfig.hard_sample_order`, a dataset scope's `difficulty`. The
