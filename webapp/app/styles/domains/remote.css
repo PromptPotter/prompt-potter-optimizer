@@ -19,7 +19,7 @@
 .run-limits-row{display:grid;grid-template-columns:4.2em auto minmax(0,1fr) auto;align-items:center;column-gap:var(--space-8);row-gap:2px;padding:var(--space-6) 0;border-bottom:1px solid var(--color-border)}
 .run-limits-axis{color:var(--color-text-secondary);font-size:var(--text-sm);font-weight:600}
 .run-limits-input{display:inline-flex;align-items:center;gap:var(--space-4)}
-.run-limits-input input{width:4.5em;font-size:var(--text-sm);}
+.run-limits-input input{width:6em;font-size:var(--text-sm);}
 .run-limits-unit{color:var(--color-text-secondary);font-size:var(--text-sm)}
 .run-limits-used{grid-column:3 / 5;display:inline-flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:var(--space-4);text-align:right;font-size:var(--text-sm);color:var(--color-text-primary);min-width:0}
 .run-limits-used meter{width:3em;height:6px}

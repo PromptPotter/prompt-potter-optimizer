@@ -7,10 +7,12 @@ import { Button } from "./Button";
 import { Menu, MenuItem } from "./Menu";
 import s from "./CopyButton.module.css";
 
-interface CopyChoice {
+export interface CopyChoice {
   key: string;
   label: string;
-  data: unknown;
+  data?: unknown;
+  // A file to fetch in place of a text to copy.
+  href?: string;
 }
 
 type Props = {
@@ -125,7 +127,8 @@ export function CopyButton({ data, title = "Copy as JSON", choices, children, di
               key={c.key}
               onClick={() => {
                 close();
-                void copy(c.data);
+                if (c.href) window.location.assign(c.href);
+                else void copy(c.data);
               }}
             >
               {c.label}

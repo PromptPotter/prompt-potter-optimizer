@@ -4,24 +4,19 @@ import {
   Badge,
   Chip,
   ChipGroup,
-  CopyButton,
   Term,
   HoverCard,
-  IconDownload,
+  IconMore,
   Menu,
   MenuCheck,
-  MenuItem,
   MenuRadioGroup,
   MenuSep,
-  ToolbarFold,
   ToolbarSep,
   ToolbarSpacer,
 } from "@/components/ui";
-import { exportText, exportUrl } from "@/lib/api/reads";
 import {
   ABORT_LENS_LABELS,
   BENCH_COLUMN_INFO,
-  EXPORT_TIER_INFO,
   READING_STATE_INFO,
   type ServedDashboard,
 } from "@/lib/api/types";
@@ -149,12 +144,15 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
         </HoverCard>
       </ChipGroup>
       <ToolbarSpacer />
-      <ToolbarFold
-        label="More candidate options"
-        hint="Lens, scoring mask, replayed answers, every candidate, and the θ explainer"
-        lit={lens !== null || maskOpen || showCache || !every}
-        actions={address && <RunExports address={address} />}
-        menu={
+      <Menu
+        align="right"
+        renderTrigger={({ open, toggle }) => (
+          <Chip icon on={open || lens !== null || maskOpen || showCache || !every} expanded={open} ariaLabel="More candidate options" title="Another scoring rule, replayed answers, every candidate" onClick={toggle}>
+            <IconMore />
+          </Chip>
+        )}
+      >
+        {() => (
           <>
             <MenuRadioGroup
               label="Lens"
@@ -202,57 +200,7 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
               </MenuCheck>
             </HoverCard>
           </>
-        }
-      />
-    </>
-  );
-}
-
-// The run's export doors: copy a pasted tier, download a filed one. None where no link can leave the page.
-function RunExports({ address }: { address: string }) {
-  const filed = wordRows(EXPORT_TIER_INFO).flatMap(([id, t]) => {
-    const url = t.pasted ? null : exportUrl(address, id);
-    return url === null ? [] : [{ id, url, label: t.label }];
-  });
-  if (filed.length === 0) return null;
-  return (
-    <>
-      <CopyButton
-        title="Copy this run's candidates"
-        choices={wordRows(EXPORT_TIER_INFO).filter(([, t]) => t.pasted).map(([id, t]) => ({
-          key: id,
-          label: t.label,
-          data: () => exportText(address, id),
-        }))}
-      />
-      <Menu
-        align="right"
-        renderTrigger={({ open, toggle }) => (
-          <Chip
-            icon
-            on={open}
-            expanded={open}
-            ariaLabel="Download this run"
-            title="Download this run"
-            onClick={toggle}
-          >
-            <IconDownload />
-          </Chip>
         )}
-      >
-        {({ close }) =>
-          filed.map(({ id, url, label }) => (
-            <MenuItem
-              key={id}
-              onClick={() => {
-                close();
-                window.location.assign(url);
-              }}
-            >
-              {label}
-            </MenuItem>
-          ))
-        }
       </Menu>
     </>
   );

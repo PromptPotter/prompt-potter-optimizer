@@ -18,6 +18,7 @@ import { useViewedCycle, useViewedLineage } from "@/lib/state/lineage";
 import { navigate, openWindow, useCheckin, useViewed } from "@/lib/state/workspace";
 import { RunSpeed } from "@/components/shell/remote/RunSpeed";
 import { LiveSegment } from "./Live";
+import { TakeAway } from "./TakeAway";
 import { PromptText } from "./PromptText";
 import { Lanes, RaceBars, openCandidate } from "./Race";
 
@@ -149,6 +150,7 @@ function Next({ address, graded }: { address: string; graded: boolean }) {
         {best && <CopyBest address={address} at={best} gain={gain} />}
         {!best && run && !run.noneReason && run.action !== "pause" && <Button variant="primary" disabled={run.pending} onClick={run.toggle}>Go on</Button>}
         <BenchGradeAction />
+        {best && <TakeAway address={address} />}
         {run?.step && <Button disabled={run.pending} onClick={() => run.step?.(1)}>One more round</Button>}
         {standing?.selection && (
           <Button onClick={() => { openCandidate(standing.selection!); openWindow("steer"); }}>Change it by hand</Button>

@@ -32,7 +32,7 @@ const COLUMNS: readonly Column<BucketRow>[] = [
         <>
           {r.label}{" "}
           {r.prefix?.badge ? (
-            <Term content={PREFIX_STATE_TITLES[r.prefix.state]}>{r.prefix.badge}</Term>
+            <Term content={PREFIX_STATE_TITLES[r.prefix.state]}>cache {r.prefix.share_text ?? "?"}</Term>
           ) : null}
         </>
       ),

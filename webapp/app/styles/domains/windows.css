@@ -78,8 +78,9 @@
 .lane-value{font-size:var(--text-lg);font-weight:600;font-variant-numeric:tabular-nums}
 .lane.is-lead .lane-value{color:var(--color-accent)}
 .lane-cells{grid-column:1/3;display:flex;flex-wrap:wrap;gap:3px;align-self:center}
+@container column (min-width:900px){.lane-cells .cell{width:18px;height:14px}}
 .lane-end{font-size:var(--text-sm);color:var(--color-text-secondary);font-variant-numeric:tabular-nums;text-align:right}
-.cell{width:11px;height:11px;border-radius:2px;background:var(--color-background-secondary)}
+.cell{width:11px;height:11px;border-radius:2px;background:color-mix(in srgb,var(--color-text-primary) 13%,transparent)}
 .cell.is-hit{background:var(--color-accent);animation:land .28s cubic-bezier(.2,.8,.2,1)}
 .cell.is-miss{background:none;box-shadow:inset 0 0 0 1.5px var(--color-text-secondary);animation:land .28s cubic-bezier(.2,.8,.2,1)}
 .cell.is-err,.cell.is-unsc{background:var(--color-danger);animation:land .28s}
@@ -132,3 +133,9 @@ button.stand-name{cursor:pointer;text-decoration:underline;text-decoration-color
 .stand-lift *{display:inline!important}
 .stand-lift{font-variant-numeric:tabular-nums}
 @container column (max-width:640px){.stand{grid-template-columns:12px minmax(0,1fr) auto}.stand-range{grid-column:2/-1;grid-row:2}.stand-acts{grid-column:2/-1;grid-row:auto;justify-content:flex-start}.stand-acts button{min-height:44px;padding-left:0}}
+/* Narrow, the example takes a line of its own over its three answers, so no answer breaks inside a word. */
+@container column (max-width:480px){
+  .moved [role="row"]{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:0}
+  .moved [role="row"] > :first-child{grid-column:1 / -1;position:static}
+  .moved [role="columnheader"]:first-child{display:none}
+}
