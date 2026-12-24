@@ -991,7 +991,7 @@ class Knobs:
     arrival: bool = False
     """Lays `ARRIVAL`."""
     charged: bool = False
-    """Answers one in `CHARGED` of the origin's rows as the pipeline's error, a miss its bar is charged."""
+    """Answers one in `CHARGED` of the origin's rows as a refused setting of the call, an error its bar is charged."""
     skip_at: int | None = None
     """Skips the arm walking at that cell of the first walk past the origin (`skipping`)."""
     skip_resumed: bool = False
@@ -1706,9 +1706,9 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
 
 
 def spread_reads_the_selection(stores: Stores, hops: Iterable[CycleHop]) -> list[dict[str, Any]]:
-    """At each election past a pick, the samples only C0 measured, and those of them the spread
-    reads as missed by the selection the line stands on: the spread reads the headline's cells,
-    never every candidate's, so it misses none of them."""
+    """At each election past a pick, the samples only C0 measured, and those of them whose spread
+    reads `never`: the spread reads every candidate's graded cells, so each is C0's own miss,
+    never the selection's."""
     read = []
     for hop in hops:
         lines = list(_jsonl(stores.campaigns.layout(hop).ledger))
