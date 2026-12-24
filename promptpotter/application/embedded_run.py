@@ -9,6 +9,7 @@ from promptpotter.application.account import registered_or_default_identity
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.commands.launching import job_act, mint_campaign, start_run
+from promptpotter.application.datasets.authored import ConfigLayers, documents_definition
 from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.reaper import sweep
 from promptpotter.application.maintenance import landing
@@ -93,6 +94,13 @@ async def _tell_release(readout_sink: StatusFn | None) -> None:
         readout_sink(line)
 
 
+def _filed(stores: Stores, documents: DefinitionDocuments, stated: CampaignLayer | None) -> None:
+    """A host's definition, written once it reads as one and its campaign's config stands."""
+    definition = documents_definition(stores.dataset_roots, documents)
+    ConfigLayers.of(stores.root, definition, stated).config(stores.root)
+    write_own_definition(stores.dataset_roots, documents)
+
+
 async def run_campaign(
     target: str | CycleHop | DefinitionDocuments,
     campaign_config: CampaignLayer | None = None,
@@ -114,7 +122,7 @@ async def run_campaign(
     stores = await enter(stores)
     await _tell_release(readout_sink)
     if isinstance(target, DefinitionDocuments):
-        write_own_definition(stores.dataset_roots, target)
+        await asyncio.to_thread(_filed, stores, target, campaign_config)
         target = target.slug
     payload: StartRunPayload | MintCampaignPayload
     if isinstance(target, CycleHop):
