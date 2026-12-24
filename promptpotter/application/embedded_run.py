@@ -110,7 +110,7 @@ async def _filed(
     async with open_source(stores, definition, layers, program=program, rows=rows) as opened:
         laid, config = laid_session(opened.session, layers)
         plan = resolve_cycle_plan(laid, config, Optimize(), laid.bank.samples)
-        refuse_untasked(plan, owed=description_owed(plan, None))
+        refuse_untasked(plan.session.bound_resolution, definition, owed=description_owed(plan, None))
     await asyncio.to_thread(write_own_definition, stores.dataset_roots, documents)
 
 
