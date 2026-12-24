@@ -54,7 +54,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, lb1, 12-23) | P-scorer 0 · P-grade 38 (`two_valued`) · P-kinds 3 · P-readers 17 · 16 rows | L, T, P, B | next C1 and C2 |
 | C 7 | R38 | a cut compares arms on the same rows, and the prompt they must beat is one of them | DONE (rc1, 12-23) | `PhaseEnd` 0 · 0 rows | P, T (moved) | `rolling` as the default waits on the ablation (`roadmap.md`) |
 | B 5 | R39 | what leaves the machine is switched on by name | PARTLY (tv1, 12-24) | `def configured` 0 · 1 row | none | which datasets' rows may be passed on |
-| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 4 rows | B | first: every chain pays it; next r29c |
+| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 3 rows | B | first: every chain pays it; next r29c |
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18) | `test_lines` 16,818 · `test_facts` 229 · 5 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
@@ -644,10 +644,6 @@ r29, r29b; an interrupt lands where every scheduling reaches, by r29c2, 12-18) �
   - **CAPO under an L4 outer with an edit:** an `l4/` knob. Fact: `tests/edges/test_inner_tasks.py`'s mixed-panel edit fact.
 
   **Re-test:** each knob landed and its fact deleted.
-- **No offline leg shows a solver without a trace** (cv1, 12-23): the world always files the solver's reasoning apart,
-  so the reply shown as the transcript (`dispatch/injections/panels.py::_run_said`, `MODEL REPLY`) stands on no gate.
-  Root: the world's solver declares whether it keeps its reasoning apart, and one leg keeps none. Keys: B, and P if the
-  leg joins potter's straight draws. **Re-test:** a potter leg's critique request holds `MODEL REPLY`.
 
 ## R30 · The gate and the suite cost only what they guard: a check keys on the blobs it reads, and a test exists only where the charter admits one
 

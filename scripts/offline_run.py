@@ -1490,6 +1490,7 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
     router = Router.idle()
     llm = router.scripted(workspace / "requests", text_templates(config), samples, hardness=REBASE_HARDNESS)
     router.backend.nodes = {"llm_only": RENAMING_NODE}
+    router.backend.reasons_apart = False
     install_network(router)
     # The family as the wheel ships it, its node declaring the graph's rename lever, which its wire withholds.
     tier = owned_install_tier(workspace) / DATASET.split("/")[0]
@@ -1555,6 +1556,8 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
         offered_rename=sum(SCHEMA_RENAME_PARAM in json.dumps(request) for request in sent),
         # Those shown an arm of a round a fork dropped (`optimizer_contract.py::Dropped`).
         shown_dropped=sum("(off the line)" in json.dumps(request) for request in sent),
+        # The critiques shown a run's reply as its transcript, since its solver files no reasoning apart.
+        shown_reply=sum("MODEL REPLY" in p.read_text() for p in (workspace / "requests").glob("L1Crit*")),
         holds=await hold_up_doors(stores, session.hop, list(cycles)),
         spread=spread_reads_the_selection(
             stores, [hop for c in banked for hop, _ in stores.campaigns.campaign_cycles(c)]
