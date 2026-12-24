@@ -1,26 +1,5 @@
-// A null `health` probe means not probed yet ("probing"), never down.
-
-import {
-  type BackendHealthResponse,
-  type CampaignPipelineResponse,
-  BACKEND_REACHABILITY_INFO,
-} from "@/lib/api/types";
+import type { CampaignPipelineResponse } from "@/lib/api/types";
 import type { NodeSchemaReading } from "@/lib/types";
-
-interface ConnectorReachability {
-  reachable: boolean;
-  stateCls: "live" | "offline" | "idle";
-  stateLabel: string;
-}
-
-export function connectorReachability(health: BackendHealthResponse | null): ConnectorReachability {
-  const reachable = health?.status === "live";
-  return {
-    reachable,
-    stateCls: reachable ? "live" : health ? "offline" : "idle",
-    stateLabel: health ? BACKEND_REACHABILITY_INFO[health.status].label : "probing…",
-  };
-}
 
 // The node rows a pipeline's body serves for one scope; no body yet holds none.
 export function nodeSchemaReading(

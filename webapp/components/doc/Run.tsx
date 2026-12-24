@@ -3,7 +3,7 @@ import { HEALTH_CAUSE_INFO, PRECISION_VERDICT_ADVICE, ROUND_ADVANCE_INFO, type S
 import { refusalText, servedArm, stopNote } from "@/lib/derivations";
 import { fmtDuration } from "@/lib/format";
 import { useRound } from "@/lib/hooks/useRound";
-import { navigate, openDoc, pickCandidate, setViewKeys } from "@/lib/state/workspace";
+import { navigate, openDoc, pickCandidate, setViewKeys, useAt } from "@/lib/state/workspace";
 import { useViewedLineage } from "@/lib/state/lineage";
 import { Button, Fold, Rows, Said, type RowItem } from "@/components/ui";
 import type { Column } from "@/components/picture/columns";
@@ -29,6 +29,7 @@ const columnItem = (scene: Scene, c: Column): RowItem => {
 // What came out, how sure, and the way there.
 export function RunDoc({ scene }: { scene: Scene }) {
   const { cycle, dash, lead, columns, address } = scene;
+  const at = useAt();
   const start = columns.find((c) => c.round === 0) ?? null;
   const round = useRound(lead ? address : null, lead?.round ?? null);
   const first = useRound(start ? address : null, start ? 0 : null);
@@ -70,7 +71,7 @@ export function RunDoc({ scene }: { scene: Scene }) {
         </Part>
       )}
       <Part title="Where the run stands">
-        {dash?.stop && <p>{stopNote(dash.stop, dash.admission.stop_acts)}</p>}
+        {dash?.stop && at === null && <p>{stopNote(dash.stop, dash.admission.stop_acts)}</p>}
         {cycle?.climb && <p><Said said={cycle.climb} full /></p>}
         <Rows
           items={[

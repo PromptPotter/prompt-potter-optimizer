@@ -5,7 +5,7 @@
 .is-in .pic{height:48dvh}
 .pic-bands{position:relative;display:grid;grid-template-rows:24px minmax(84px,30%) minmax(0,1fr) 26px 24px;touch-action:pan-y;cursor:crosshair;user-select:none;-webkit-user-select:none;overflow:clip}
 .pic-bands>*{position:relative;min-height:0}
-.pic-under,.pic-chosen{position:absolute!important;inset:0 auto 0 0;pointer-events:none;border-inline:1px solid var(--color-ink);margin-inline:-1px;opacity:.55}
+.pic-under,.pic-chosen{position:absolute!important;inset:0 auto 0 0;pointer-events:none;border-inline:1px solid var(--color-ink);margin-inline:-1px;opacity:.55;will-change:transform}
 .pic-chosen{border:0;background:var(--color-raised);opacity:1;transition:transform var(--slide),width var(--slide)}
 
 .pic-rounds button{position:absolute;inset:0 auto 0 0;font-size:var(--text-s);color:var(--color-ink-quiet);text-align:center;border-bottom:1px solid var(--color-line);transition:transform var(--slide);white-space:nowrap}
@@ -36,7 +36,7 @@
 
 .pic-field{overflow:hidden}
 .pic-field.is-reading{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
-.pic-field svg{display:block}
+.pic-field svg{display:block;will-change:transform}
 .col{transition:transform var(--slide)}
 .c-hit{fill:var(--cell-hit)} .c-miss{fill:var(--cell-miss)} .c-err{fill:none;stroke:var(--cell-err);stroke-width:1.5;vector-effect:non-scaling-stroke}
 .c-gained{fill:var(--cell-gained)} .c-lost{fill:var(--cell-lost)}
@@ -45,8 +45,8 @@
 @keyframes land{to{opacity:0}}
 .is-reading .col{opacity:.5}
 .is-reading .col.is-open{opacity:.22}
-.pic-row{fill:none;stroke:var(--color-ink);stroke-width:1}
-.pic-row.is-open{stroke:var(--color-accent);stroke-width:2}
+.pic-row{position:absolute;inset:0 1px auto;border:1px solid var(--color-ink);pointer-events:none;will-change:transform}
+.pic-row.is-open{border:2px solid var(--color-accent)}
 .pic-break{stroke:var(--color-ink);stroke-width:1}
 .pic-breakname{position:absolute;top:0;left:0;background:var(--color-ground);font-size:var(--text-s);padding:0 var(--space-4);line-height:16px;pointer-events:none}
 .pic-text{position:absolute;top:0;left:0;pointer-events:none;animation:fade .3s .25s backwards}

@@ -7,34 +7,6 @@ import type {
   InnerCycleOutline,
 } from "@/lib/api/types";
 import { type CandidatePick } from "@/lib/address";
-import { tagValue } from "./hierarchy";
-export interface RetiredGroup {
-  // The address of the cycle that took the tail's place.
-  branch: string;
-  candidates: HierarchyCandidate[];
-}
-
-// Grouped by BRANCH: two cuts retire two different tails.
-export function splitRetired<N extends LineageNode>(
-  rows: readonly N[],
-): { live: N[]; retired: RetiredGroup[] } {
-  const byBranch = new Map<string, HierarchyCandidate[]>();
-  const live: N[] = [];
-  for (const node of rows) {
-    const branch = node.entry_kind === "candidate" ? tagValue(node, "superseded") : null;
-    if (node.entry_kind === "candidate" && branch) {
-      byBranch.set(branch, [...(byBranch.get(branch) ?? []), node]);
-    } else live.push(node);
-  }
-  return { live, retired: [...byBranch].map(([branch, candidates]) => ({ branch, candidates })) };
-}
-
-// A cycle's own candidates, round by round in slot order, then the outlined cycles of the inner
-// campaigns it holds unplaced; a candidate's, the outlined cycles of the inner campaigns it hosts.
-export function childNodes(node: LineageNode): LineageNode[] {
-  if (node.entry_kind === "candidate") return node.children.flatMap((c) => c.children);
-  return node.children.flatMap<LineageNode>((c) => c.children);
-}
 
 // A candidate entry as the workspace's pick (`workspace.tsx::pickCandidate`).
 export function pickOf(node: HierarchyCandidate): CandidatePick {
@@ -76,12 +48,6 @@ export function indexLineage(root: HierarchyCampaign | null): LineageIndex {
   return index;
 }
 
-// A campaign's own candidates, cycle by cycle: a campaign nested under one is its host's measurement,
-// never a row of this lineage.
-export function campaignCandidates(campaign: HierarchyCampaign): HierarchyCandidate[] {
-  return campaign.children.flatMap(candidatesOf);
-}
-
 // The campaign the cycle at *address* sits in, its own at any depth (a cycle's `parent` is its
 // campaign's address); null where the read holds no cycle there.
 export function campaignOf(index: LineageIndex, address: string | null): HierarchyCampaign | null {
@@ -104,11 +70,6 @@ function cycleOf(index: LineageIndex, node: LineageNode): HierarchyCycle | Inner
 export function candidateAt(index: LineageIndex, address: string | null): HierarchyCandidate | null {
   const entry = address ? index.byAddress.get(address) : undefined;
   return entry?.entry_kind === "candidate" ? entry : null;
-}
-
-export function candidatesAt(index: LineageIndex, address: string | null): HierarchyCandidate[] {
-  const cycle = cycleAt(index, address);
-  return cycle ? candidatesOf(cycle) : [];
 }
 
 // A cycle's candidates, round by round in slot order; not the inner campaigns it holds unplaced.

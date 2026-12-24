@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { useAuth } from "@/lib/state/auth";
-import { useBusyMark } from "@/lib/state/busy";
+import { markBusy } from "@/lib/state/busy";
 import {
   readResult,
   subscribe,
@@ -20,12 +20,6 @@ export function shownData<T>(read: ReadResult<T>): T | null {
 
 export function failureOf<T>(read: ReadResult<T>): ReadFailure | null {
   return read.status === "failed" ? read.failure : null;
-}
-
-// What a read stands in for while it has nothing to show; null once it shows a body, a kept one
-// included (a failed revalidation keeps the body it painted over).
-export function readGap<T>(read: ReadResult<T>): Exclude<ReadResult<T>, { status: "ready" }> | null {
-  return read.status === "ready" || shownData(read) !== null ? null : read;
 }
 
 type Untyped = ReadDescriptor<unknown>;
@@ -54,10 +48,8 @@ export function useRead<T, B = T>(read: ReadDescriptor<T, B> | null): ReadResult
   const snapshot = useCallback(() => readResult(live), [live]);
   const result = useSyncExternalStore(listen, snapshot, snapshot);
 
-  // A read in flight marks its pane, whatever the pane draws meanwhile (`lib/state/busy.tsx`).
-  const mark = useBusyMark();
   const flying = live !== null && result.status === "loading";
-  useEffect(() => (flying ? mark() : undefined), [flying, mark]);
+  useEffect(() => (flying ? markBusy() : undefined), [flying]);
 
   // A 401 re-probes the session, so one that died mid-run stops its reads.
   const lapsed = live?.auth === true && result.status === "failed" && result.failure.kind === "auth";

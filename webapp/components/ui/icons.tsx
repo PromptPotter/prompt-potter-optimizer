@@ -26,11 +26,6 @@ export const IconBack = () => (
     <path d="M15 5l-7 7 7 7" />
   </Icon>
 );
-export const IconNext = () => (
-  <Icon>
-    <path d="M9 5l7 7-7 7" />
-  </Icon>
-);
 export const IconPlus = () => (
   <Icon>
     <path d="M12 5v14M5 12h14" />

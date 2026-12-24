@@ -30,20 +30,8 @@ export function groupByRoot(entries: readonly ListedCampaign[]): RootGroup[] {
   return groups;
 }
 
-// An entry without the entries under it: what a frozen item or a copy holds of one row.
-export function entryAlone<E extends object>(entry: E): Omit<E, "children"> {
-  return Object.fromEntries(Object.entries(entry).filter(([k]) => k !== "children")) as Omit<
-    E,
-    "children"
-  >;
-}
-
 interface Tagged {
   tags: readonly HierarchyTag[];
-}
-
-export function hasTag(entry: Tagged | null, kind: HierarchyTag["kind"]): boolean {
-  return entry?.tags.some((t) => t.kind === kind) ?? false;
 }
 
 export function tagValue(entry: Tagged | null, kind: HierarchyTag["kind"]): string | null {
@@ -53,8 +41,4 @@ export function tagValue(entry: Tagged | null, kind: HierarchyTag["kind"]): stri
 /** An entry's served figure of *key*; null where it serves none. */
 export function figureOf(entry: { figures: readonly Figure[] } | null, key: FigureKey): Figure | null {
   return entry?.figures.find((row) => row.key === key) ?? null;
-}
-
-export function tagLabel(entry: Tagged | null, kind: HierarchyTag["kind"]): string | null {
-  return entry?.tags.find((t) => t.kind === kind)?.label ?? null;
 }

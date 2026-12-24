@@ -1,7 +1,7 @@
 import { useViewedLineage } from "@/lib/state/lineage";
 import { searchpointText } from "@/lib/derivations";
 import { useRound } from "@/lib/hooks/useRound";
-import { openDoc, pickCandidate, useViewedListing } from "@/lib/state/workspace";
+import { openDoc, pickCandidate, useAt, useViewedListing } from "@/lib/state/workspace";
 import { Button, Copy, Said } from "@/components/ui";
 import type { Scene } from "@/components/picture/useScene";
 
@@ -15,6 +15,7 @@ export function Headline({ scene, still = false }: { scene: Scene; still?: boole
   const round = useRound(lead ? address : null, lead?.round ?? null);
   const cfg = lead ? round.cfg(lead.arm, lead.label) : null;
   const listing = useViewedListing();
+  const at = useAt();
   const task = cycle?.facts.task ?? listing?.label ?? "This run";
   const own = standing?.vs_origin.state === "read" ? standing.vs_origin.headline : null;
   const grade = bench?.state === "read" && bench.vs_origin.state === "read" ? bench.vs_origin.headline : null;
@@ -56,7 +57,7 @@ export function Headline({ scene, still = false }: { scene: Scene; still?: boole
         ) : (
           "Nothing has beaten the start."
         )}
-        {readUnder && <> <Said said={readUnder} /></>}
+        {readUnder && at === null && <> <Said said={readUnder} /></>}
       </p>
       {!still && <div className="acts">
         {cfg && lead && (

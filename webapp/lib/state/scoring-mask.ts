@@ -18,13 +18,6 @@ export function spellsServed(lens: string, served: ServedScoring): boolean {
   return served.composite !== null && served.formula !== null && lens === partLens(served.composite, served.formula);
 }
 
-// The preset the toolbar offers: the composite read as the `fitness` part alone; null where the
-// knob names one part for both.
-export function fitnessLens(served: ServedScoring): string | null {
-  const { fitness, composite } = served;
-  return fitness === null || composite === null || fitness === composite ? null : partLens(composite, fitness);
-}
-
 // A typed sample list, read as the server reads one (`cycle_paths.py::parse_sample_ids`): split on commas, each
 // part trimmed, an empty one skipped. Null is every sample; undefined is a text that names no list.
 export function sampleList(text: string): number[] | null | undefined {

@@ -5,7 +5,6 @@ import {
   cycleAt,
   indexLineage,
   campaignOf,
-  tagValue,
   type LineageIndex,
 } from "@/lib/derivations";
 import { shownData, useRead } from "@/lib/hooks/useRead";
@@ -127,11 +126,6 @@ export function useCycleAt(address: string | null): HierarchyCycle | null {
   const { campaign } = usePlaceAt(address);
   const tree = shownData(useLineageTree(campaign ?? "", campaign !== null));
   return useMemo(() => cycleAt(indexLineage(tree), address), [tree, address]);
-}
-
-// The viewed LEAF's dataset, its served subtree tag: a drilled-in inner run names its own.
-export function useViewedDatasetName(): string | null {
-  return tagValue(useViewedCycle(), "dataset");
 }
 
 // A campaign's tree by its address at any depth: the viewed leaf's campaign's under the viewed lens and moment.

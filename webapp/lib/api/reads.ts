@@ -420,10 +420,6 @@ export function hierarchyRead(): ReadDescriptor<ReadAnswers["hierarchy"]> {
   };
 }
 
-export function campaignStorageRead(campaignId: string): ReadDescriptor<ReadAnswers["campaign-storage"]> {
-  return { ...read("campaign-storage", readUrl("campaign-storage", { campaign_id: campaignId })), ...once };
-}
-
 export function workspaceStorageRead(): ReadDescriptor<ReadAnswers["workspace-storage"]> {
   return { ...read("workspace-storage", readUrl("workspace-storage", {})), ...once };
 }
@@ -434,10 +430,6 @@ export function archiveDatasetsRead(): ReadDescriptor<ReadAnswers["archive-datas
 
 export function libraryRead(): ReadDescriptor<ReadAnswers["library"]> {
   return read("library", readUrl("library", {}));
-}
-
-export function configMapRead(campaignId: string): ReadDescriptor<ReadAnswers["config-map"]> {
-  return read("config-map", readUrl("config-map", { campaign_id: campaignId }));
 }
 
 export type ForkAsk = Omit<CommandPayloads["fork-cycle"], "address">;

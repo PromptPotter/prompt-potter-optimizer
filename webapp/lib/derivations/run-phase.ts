@@ -1,7 +1,6 @@
 import {
   ACT_WORDS,
   CAP_AXIS_INFO,
-  type HierarchyState,
   type NextAct,
   type Refusal,
   type RunPhase,
@@ -54,9 +53,4 @@ export function stopNote(stop: StopReading, acts: readonly NextAct[]): string {
   }
   const next = withActs(STOP_REASON_INFO[stop.stop_reason].next_step, acts);
   return next ? `${stop.said} — ${next}` : stop.said;
-}
-
-/** What the run's stop said and what the operator does now; empty where it has not stopped. */
-export function runNextStep(state: HierarchyState): string {
-  return state.stop === null ? "" : stopNote(state.stop, state.admission.stop_acts);
 }
