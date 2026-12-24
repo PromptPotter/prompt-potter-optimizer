@@ -14,8 +14,8 @@ from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
-from last_green import CONTROLLED_KIND, DERIVED, DERIVED_VALUES, FULL, NESTED, TRACE
-from leg_store import NESTED_ASKED, EntriesAsked, stands, where, workspace_of
+from last_green import CONTROLLED_KIND, DERIVED, DERIVED_VALUES, FULL, NESTED, TRACE, LastGreen
+from leg_store import NESTED_ASKED, EntriesAsked, stands, unvouched, where, workspace_of
 from processes import LEG_STORE, REPO, Outcome, clone_cache, git, long_path, run
 
 from gatehouse.kit import rewrote
@@ -48,10 +48,10 @@ def stored(out: str) -> dict[str, Path]:
 
 
 def offline_run(sel: Selection) -> Outcome:
-    """Every entry the gate's checks read, in one pool: the nested entry alone where they read only it
-    (`Selection.products`), so an engine edit under `--changed` builds no default leg and writes no
-    key. What that leaves unbuilt, the gate's end names (`leg_store.py::unvouched`). Under `--against`
-    it builds the base's entries too, after this tree's, so `equals-main` only reads them."""
+    """Every entry it owns, in one pool: the nested entry alone where it was pulled in for readers of
+    only that (`Selection.products`), so an engine edit under `--changed` builds no default leg and
+    writes no key. What that leaves, its own line names (`left_unbuilt`). Under `--against` it builds
+    the base's entries too, after this tree's, so `equals-main` only reads them."""
     asked = entries_asked(sel)
     built = (
         (0, "offline-run: every entry and key this tree asks stands in the store")
@@ -68,6 +68,12 @@ def entries_asked(sel: Selection) -> EntriesAsked:
     """What `offline-run` asks the store for under *sel*: the nested entry alone where only its readers run."""
     nested_alone = sel.products is not None and {Path(p) for p in sel.products} == {NESTED_ENTRIES}
     return NESTED_ASKED if nested_alone else EntriesAsked()
+
+
+def left_unbuilt() -> list[str]:
+    """What of the default run the store lacks for this tree once `offline-run` ran, by name."""
+    left = None if (tree := LastGreen.of_tree()) is None else unvouched(tree)
+    return ["every entry (no reach fact)"] if left is None else left
 
 
 def served_values(_: Selection) -> Outcome:

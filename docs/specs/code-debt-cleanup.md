@@ -55,7 +55,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 7 | R38 | a cut compares arms on the same rows, and the prompt they must beat is one of them | DONE (rc1, 12-23) | `PhaseEnd` 0 · 0 rows | P, T (moved) | `rolling` as the default waits on the ablation (`roadmap.md`) |
 | B 5 | R39 | what leaves the machine is switched on by name | PARTLY (tv1, 12-24) | `def configured` 0 · 1 row | none | which datasets' rows may be passed on |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 3 rows | B | first: every chain pays it; next r29c |
-| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18) | `test_lines` 16,818 · `test_facts` 229 · 5 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
+| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18) | `test_lines` 16,818 · `test_facts` 229 · 4 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, r24k, r24i, r24l, ln10, h1d-2, 12-23) | `p_served` 3 · `p_unread_fields` 0 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24m |
@@ -630,7 +630,7 @@ captured `ByCallIdentity` row, each `run_one` knob lays itself, by r30j links 1-
 12-17; equals-main reads every campaign a root holds, a derived hash is named by its record, a replay's verdicts, a
 manual launch's bench and a live set-aside are rules, by r30k, 12-17; a served stamp ranks by its root, by r29c2,
 12-18) · next: r29c carries its clamped-cap row ·
-probe: `complexity_ledger.py` rows `test_lines` and `test_facts`; 5 rows stand · keys: none ·
+probe: `complexity_ledger.py` rows `test_lines` and `test_facts`; 4 rows stand · keys: none ·
 files: `tests/`,
 `webapp/**/__tests__/`, `scripts/gatehouse/`, `complexity_ledger.py`. Its readings (pytest's wall, the children's
 cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operations/gate-readings.md).
@@ -659,15 +659,6 @@ cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operati
   fact that asks, so once evj's legs grew the logs, one fixture ran past pytest's 5-minute timeout on two loaded desk
   gates (green alone, 282 s and 361 s for the whole check). Root: a leg's files are parsed once per check and every
   fact reads the parse. **Re-test:** the check's wall on the desk falls, and no fixture parses a file twice.
-- **`offline-run` says `ok` for entries it did not build** (ln14, 12-24; reproduced by ln15): asked by name beside
-  `served-values`, or pulled in under `--changed`, it builds the nested entry alone, prints `ok` with 8 of the default
-  plan's 9 entries unbuilt and `behaviour_keys.json` stale, and only the gate's last line names them; asked alone on the
-  same tree it built all nine and went red. Root: a check's verdict covers every product it owns, or names what it left
-  and is not `ok`. Three defs move together: `scripts/gatehouse/graph.py::schedule` narrows a builder to what its
-  siblings read even where it was asked by name, `scripts/gatehouse/graph.py::_said` knows two words, and
-  `scripts/gate.py::main` counts the check among the green. **Re-test:** with a stale fingerprint,
-  `python scripts/gate.py --only offline-run,served-values` is red at `offline-run`, and under `--changed` its line names
-  the entries it left and does not read `ok`.
 
 ## R20 · The environment, the home and the install's public host are read once, at the edge
 
