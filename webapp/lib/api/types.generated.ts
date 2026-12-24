@@ -4097,7 +4097,7 @@ export interface ConfigEdit {
   /** The campaign's evaluator: one map of named parts, each an expression over a
    * cell's bindings and the parts it names, compiled once per run.
    * `graded_parts` names which part plays each role. */
-  evaluator: Record<string, string> | null;
+  evaluator: Record<string, string | null> | null;
   /** Which evaluator part each role reads: `fitness` (a cell's score, a number per
    * cell), `composite` (what selection ranks) and `hit` (a cell's 0/1 hit). */
   graded_parts: _GradedPartsFields | null;
@@ -5823,7 +5823,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "c52161ba4f6a3fad";
+export const SERVED_CONTRACT = "c1a4291f985d99ea";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6349,7 +6349,6 @@ export interface CapAxisInfo {
   used: string;
   unit: string;
   scale: number;
-  step: number;
   integer: boolean;
   minimum: number | null;
   exclusive_minimum: number | null;
@@ -7071,10 +7070,10 @@ export const SAMPLE_STATUS_LABELS: Record<'HIT' | 'MISS' | 'ERR' | 'UNSC', strin
 
 // Mirror of domain/spend.py::CAP_AXIS_INFO, in display order.
 export const CAP_AXIS_INFO: Record<CapAxis, CapAxisInfo> = {
-  "usd": { title: "Spend cap", short: "Spend", book: "campaign", used: "spent", unit: "USD", scale: 1, step: 0.01, integer: false, minimum: null, exclusive_minimum: null },
-  "tokens": { title: "Token cap", short: "Tokens", book: "campaign", used: "spent", unit: "tokens", scale: 1, step: 1000, integer: true, minimum: 0.0, exclusive_minimum: null },
-  "rounds": { title: "Round cap", short: "Rounds", book: "cycle", used: "done", unit: "rounds", scale: 1, step: 1, integer: true, minimum: 0.0, exclusive_minimum: null },
-  "wall_clock_s": { title: "Wall-clock cap", short: "Clock", book: "launch", used: "elapsed", unit: "minutes", scale: 60, step: 5, integer: false, minimum: null, exclusive_minimum: null },
+  "usd": { title: "Spend cap", short: "Spend", book: "campaign", used: "spent", unit: "USD", scale: 1, integer: false, minimum: null, exclusive_minimum: null },
+  "tokens": { title: "Token cap", short: "Tokens", book: "campaign", used: "spent", unit: "tokens", scale: 1, integer: true, minimum: 0.0, exclusive_minimum: null },
+  "rounds": { title: "Round cap", short: "Rounds", book: "cycle", used: "done", unit: "rounds", scale: 1, integer: true, minimum: 0.0, exclusive_minimum: null },
+  "wall_clock_s": { title: "Wall-clock cap", short: "Clock", book: "launch", used: "elapsed", unit: "minutes", scale: 60, integer: false, minimum: null, exclusive_minimum: null },
 };
 
 // Mirror of domain/spend.py::CAP_BOOK_WORDS, in display order.
