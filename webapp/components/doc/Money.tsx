@@ -31,12 +31,7 @@ export function BillDoc({ scene, round }: { scene: Scene; round: number | null }
   return (
     <Doc
       title={<><b className="big">{spent.billed_usd_text}</b> {dash.live ? "so far" : "in all"}</>}
-      lead={
-        <>
-          {spent.replay_line && <p>{spent.replay_line}</p>}
-          <p className="quiet">{spent.billed_beside_incurred}</p>
-        </>
-      }
+      lead={<p className="quiet">{spent.billed_beside_incurred}</p>}
     >
       <Part title="Where it went">
         <div className="bill" aria-hidden="true">{total > 0 && kinds.map(([k, v], i) => <i key={k} style={{ width: `${(v.billed_usd / total) * 100}%`, background: INKS[i % INKS.length] }} />)}</div>
@@ -125,7 +120,7 @@ function LimitsForm({ scene, caps, overshoot }: { scene: Scene; caps: CapReading
   };
   if (!may) return <><Caps caps={caps} /><p className="quiet">{files.refusal("set-limits")?.label}</p></>;
   return (
-    <form className="form" onSubmit={(e) => { e.preventDefault(); if (changed) (halts ? setAsking(true) : apply()); }}>
+    <form className="form" onSubmit={(e) => { e.preventDefault(); if (changed && halts) setAsking(true); else if (changed) apply(); }}>
       {caps.map((c) => {
         const info = CAP_AXIS_INFO[c.axis];
         const line = (k: string) => c.lines.find((l) => l.key === k)?.label;

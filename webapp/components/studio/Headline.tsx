@@ -28,8 +28,7 @@ export function Headline({ scene, still = false }: { scene: Scene; still?: boole
         {read && lead ? (
           <>
             {better ? <em>{read.rate_b_text} right</em> : `${read.rate_b_text} right`}
-            {read.side === "above" ? ", up from " : read.side === "below" ? ", down from " : " against "}
-            {read.rate_a_text}
+            {read.rate_a_text === read.rate_b_text ? ", as at the start" : `${better ? ", up from " : read.side === "below" ? ", down from " : ", from "}${read.rate_a_text}`}
           </>
         ) : start?.level ? (
           <>The start gets {start.level.point} right</>
@@ -42,12 +41,12 @@ export function Headline({ scene, still = false }: { scene: Scene; still?: boole
       <p>
         {grade ? (
           <>
-            On {n} examples nothing had seen before. {better ? "The gain is real: " : "Not told apart yet: "}
+            On {n} examples nothing had seen before. {better ? "The gain holds: " : read?.side === "below" ? "It got worse: " : "It may still be chance: "}
             {grade.estimate.text}.
           </>
         ) : read && lead ? (
           <>
-            {better ? "Ahead beyond doubt so far, " : "Not told apart from the start yet, "}
+            {better ? "Ahead by more than chance, " : read.side === "below" ? "Behind the start, " : "It may still be chance, "}
             {read.estimate.text}, on the examples of the race.
           </>
         ) : dash?.live ? (

@@ -11,13 +11,15 @@ export interface Moments {
   clockOf: (c: Column) => string | null;
 }
 
-// The most steps one read serves: a longer run's oldest columns answer no moment here, and the log pages on.
-const WINDOW = 200;
+// The most steps one read serves, and fewer while the run writes them and the read is asked anew: a longer run's
+// oldest columns answer no moment here, and the log pages on.
+const WINDOW = 1000;
+const LIVE_WINDOW = 300;
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 
-export function useMoments(address: string, columns: readonly Column[]): Moments {
-  const steps = shownData(useRead(stepsRead(address, WINDOW, null)))?.steps;
+export function useMoments(address: string, columns: readonly Column[], live: boolean): Moments {
+  const steps = shownData(useRead(stepsRead(address, live ? LIVE_WINDOW : WINDOW, null)))?.steps;
   return useMemo(() => {
     const last = new Map<string, number>();
     const born = new Map<string, string>();

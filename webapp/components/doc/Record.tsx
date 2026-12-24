@@ -18,9 +18,9 @@ export function LogDoc({ scene }: { scene: Scene }) {
   const ray = useTimeRay();
   const at = useAt();
   const warnings = scene.dash?.recent_backend_warnings ?? [];
-  const steps = [...(ray?.steps ?? [])].reverse();
+  const steps = [...ray.steps].reverse();
   return (
-    <Doc title="What happened, latest first" lead={<p className="quiet">Press a moment and the picture stands as it stood then.</p>}>
+    <Doc title="What happened, latest first" lead={<><p className="quiet">Press a moment and the picture stands as it stood then.</p><div className="acts"><Button onClick={() => openDoc("files")}>All files</Button></div></>}>
       <TakeAway address={scene.address} />
       {warnings.length > 0 && (
         <Fold title="What the backend warned of" glance={String(warnings.length)}>
@@ -35,13 +35,13 @@ export function LogDoc({ scene }: { scene: Scene }) {
             key: s.address,
             label: s.facts.activity.label,
             value: <time dateTime={s.facts.ts}>{fmtDateTime(s.facts.ts)}</time>,
-            note: [s.facts.activity.value, s.facts.activity.sub, s.facts.gap_before_s !== null && s.facts.gap_before_s > 60 ? `after ${fmtDuration(s.facts.gap_before_s)}` : null].filter(Boolean).join(" · ") || null,
+            note: [s.facts.activity.value, s.facts.activity.sub, s.facts.gap_before_s > 60 ? `after ${fmtDuration(s.facts.gap_before_s)}` : null].filter(Boolean).join(" · ") || null,
             tone: s.facts.activity.tone,
             on: at === s.facts.offset,
             onPress: () => setAt(s.facts.offset),
           }))}
         />
-        {ray?.hasMore && <Button onClick={() => ray.loadOlder()}>Earlier steps</Button>}
+        {ray.hasMore && <Button onClick={() => ray.loadOlder()}>Earlier steps</Button>}
       </Part>
     </Doc>
   );

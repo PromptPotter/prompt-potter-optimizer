@@ -8,7 +8,7 @@
 .pic-under,.pic-chosen{position:absolute!important;inset:0 auto 0 0;pointer-events:none;border-inline:1px solid var(--color-ink);margin-inline:-1px;opacity:.55}
 .pic-chosen{border:0;background:var(--color-raised);opacity:1;transition:transform var(--slide),width var(--slide)}
 
-.pic-rounds button{position:absolute;inset:0 auto 0 0;min-width:0!important;min-height:0!important;font-size:var(--text-s);color:var(--color-ink-quiet);text-align:center;border-bottom:1px solid var(--color-line);transition:transform var(--slide);white-space:nowrap}
+.pic-rounds button{position:absolute;inset:0 auto 0 0;font-size:var(--text-s);color:var(--color-ink-quiet);text-align:center;border-bottom:1px solid var(--color-line);transition:transform var(--slide);white-space:nowrap}
 /* The thumb's own box reaches into the band beneath. */
 .pic-rounds button::after{content:"";position:absolute;inset:0 -4px -20px}
 .pic-rounds .is-on{color:var(--color-ink);font-weight:650;border-color:var(--color-accent);border-bottom-width:2px}
@@ -27,10 +27,12 @@
 .mark.is-lead .dot{fill:var(--color-accent);stroke:var(--color-ground);stroke-width:2}
 .mark .held{fill:var(--color-ground);stroke:var(--color-ink);stroke-width:1.6}
 .mark.is-live .dot,.dot.is-live{fill:var(--color-accent);animation:breathe 1.2s ease-in-out infinite}
-.pic-name,.pic-value{position:absolute;left:0;font-size:var(--text-s);white-space:nowrap;pointer-events:none;transition:transform var(--slide);line-height:16px}
-.pic-name{bottom:0;color:var(--color-ink-quiet)}
-.pic-name.is-lead,.pic-name.is-picked{color:var(--color-ink);font-weight:650}
-.pic-value{top:0;font-variant-numeric:tabular-nums;font-weight:600;text-shadow:0 0 3px var(--color-ground),0 0 3px var(--color-ground)}
+.pic-name{position:absolute;left:0;bottom:2px;display:grid;text-align:center;font-size:var(--text-s);white-space:nowrap;pointer-events:none;transition:transform var(--slide);line-height:15px;font-variant-numeric:tabular-nums}
+.pic-name small{font-size:10px;color:var(--color-ink-quiet)}
+.pic-name b{font-weight:500}
+.pic-name:is(.is-lead,.is-picked) b{font-weight:700}
+.pic-name.is-lead b{color:var(--color-accent)}
+.pic-cursor{position:absolute!important;inset:0;pointer-events:none;z-index:2}
 
 .pic-field{overflow:hidden}
 .pic-field.is-reading{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
@@ -44,20 +46,28 @@
 .is-reading .col{opacity:.5}
 .is-reading .col.is-open{opacity:.22}
 .pic-row{fill:none;stroke:var(--color-ink);stroke-width:1}
+.pic-row.is-open{stroke:var(--color-accent);stroke-width:2}
 .pic-break{stroke:var(--color-ink);stroke-width:1}
 .pic-breakname{position:absolute;top:0;left:0;background:var(--color-ground);font-size:var(--text-s);padding:0 var(--space-4);line-height:16px;pointer-events:none}
 .pic-text{position:absolute;top:0;left:0;pointer-events:none;animation:fade .3s .25s backwards}
-.pic-line{position:absolute;inset:0 0 auto 0;display:grid;grid-template-columns:16px minmax(0,1fr) auto;align-items:center;gap:var(--space-4);padding:0 var(--space-8);font-size:var(--text-s)}
+.pic-line{position:absolute;inset:0 0 auto 0;display:grid;grid-template-columns:16px minmax(0,1fr) auto;align-items:center;gap:var(--space-4);padding:0 calc(5% + var(--space-4));font-size:var(--text-s)}
 .pic-line b{font-weight:700}
 .pic-line span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pic-line em{font-style:normal;font-weight:600;max-width:12ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pic-line.is-MISS :is(b,em){color:var(--color-danger)}
 .pic-line.is-none{opacity:.5}
 .pic-gap{position:absolute!important;inset:0 auto 0 0;background:var(--color-raised);overflow-y:auto;padding:var(--space-8);border-inline:1px solid var(--color-accent);animation:fade .25s .15s backwards}
+.calls{list-style:none;padding:0;display:grid;gap:2px}
+.calls button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 var(--space-8);width:100%;text-align:left;align-content:center;padding:var(--space-4);font-size:var(--text-s)}
+.calls :is(b,small){overflow-wrap:anywhere}
+.calls small{color:var(--color-ink-quiet);font-variant-numeric:tabular-nums}
+.calls i{grid-column:1/-1;height:4px;margin-top:3px;background:var(--cost-optimizer);transform-origin:0 0}
+.calls .is-on b{color:var(--color-accent)}
+.calls .is-live{padding:var(--space-4);font-size:var(--text-s);color:var(--color-accent);animation:breathe 1.6s ease-in-out infinite}
 .pic-wait{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:var(--color-ink-quiet);padding:var(--space-24)}
 
 .pic-cost{border-top:1px solid var(--color-line)}
-.pic-bill{position:absolute;inset:0 auto 0 0;min-width:0!important;min-height:0!important;display:flex;flex-direction:column-reverse;padding:0 1px;transition:transform var(--slide)}
+.pic-bill{position:absolute;inset:0 auto 0 0;display:flex;flex-direction:column-reverse;padding:0 1px;transition:transform var(--slide)}
 .pic-bill i{display:block;flex:none}
 .pic-bill i[data-kind=connector]{background:var(--cost-connector)} .pic-bill i[data-kind=optimizer]{background:var(--cost-optimizer)}
 .pic-bill i[data-kind=judge]{background:var(--cost-judge)} .pic-bill i[data-kind=diagnostic]{background:var(--cost-diagnostic)} .pic-bill i[data-kind=bench]{background:var(--cost-bench)}

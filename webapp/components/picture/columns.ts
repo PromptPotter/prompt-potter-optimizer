@@ -106,8 +106,10 @@ const WIDEST = 64;
 
 // Every column always stands on the screen: going closer widens the one entered and narrows the rest, so
 // where it sits in the run is never lost.
-export function layoutOf(columns: readonly Column[], width: number, focus: Focus): Layout {
+export function layoutOf(columns: readonly Column[], full: number, focus: Focus, axis = 0): Layout {
   const groups = groupsOf(columns);
+  // The axis' own words stand left of the first column, and the last keeps off the edge.
+  const width = full - axis * 1.3;
   const gap = Math.min(width > 700 ? 20 : 10, (width * 0.25) / Math.max(1, groups.length));
   const inside = (c: Column) =>
     focus !== null && !focus.gap && c.round === focus.round && (focus.arm === null || c.arm === focus.arm);
@@ -123,8 +125,8 @@ export function layoutOf(columns: readonly Column[], width: number, focus: Focus
     if (focus.arm === null) wide = Math.min(wide, 120);
     thin = Math.min((room * (1 - share)) / rest, WIDEST);
   }
-  const used = gap * groups.length + gapOpen + chosen * wide + rest * thin;
-  let x = Math.max(0, (width - used) / 2);
+  // From the left, so a run that is still short grows to the right.
+  let x = axis;
   const slots: Slot[] = [];
   const gaps = new Map<number, Slot>();
   for (const g of groups) {
@@ -137,7 +139,7 @@ export function layoutOf(columns: readonly Column[], width: number, focus: Focus
       x += w;
     }
   }
-  return { slots, gaps, width };
+  return { slots, gaps, width: full };
 }
 
 export function columnAt(layout: Layout, x: number): number {
@@ -216,13 +218,14 @@ export function fieldOf(
   const served = read.samples.filter((s) => s.hit_spread !== "unmeasured");
   const labelOf = (s: (typeof served)[number]): string => {
     if (order === "wanted") return s.ground_truth ?? "No answer given";
-    if (order === "served") return "";
     const cell = own?.get(s.position);
+    // Inside one candidate its own answers stand first: what it was never asked says nothing about it.
+    if (order === "served") return own && !cell ? MOVED.unasked : "";
     if (!cell) return MOVED.unasked;
     return MOVED[moveOf(cell, before?.get(s.position)) ?? "same"];
   };
   // Grouping gathers the served rows and never re-sorts them; what a change moved stands first.
-  const groups = new Map<string, number[]>(order === "moved" ? Object.values(MOVED).map((g) => [g, []]) : []);
+  const groups = new Map<string, number[]>(order === "moved" ? Object.values(MOVED).map((g) => [g, []]) : order === "served" ? [["", []]] : []);
   for (const s of served) {
     const label = labelOf(s);
     const held = groups.get(label);

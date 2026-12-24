@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { cellRead } from "@/lib/api/reads";
 import { ARM_END_INFO, SAMPLE_STATUS_LABELS, SPAN_FACT_WORDS, type CellRow, type CellSpan } from "@/lib/api/types";
 import { formatPick } from "@/lib/address";
@@ -67,7 +67,7 @@ export function CandidateDoc({ scene, column }: { scene: Scene; column: Column }
   const files = useFiles(address);
   const pins = usePins();
   const r = column.reading;
-  const moves = useMemo(() => (parent ? movesOf(scene, column, parent) : null), [scene, column, parent]);
+  const moves = parent ? movesOf(scene, column, parent) : null;
   const pinned = pins.some((p) => p.address === column.address);
   const i = columns.indexOf(column);
   const step = (to: Column | undefined) => to && pickCandidate({ round: to.round, arm: to.arm });
@@ -86,7 +86,7 @@ export function CandidateDoc({ scene, column }: { scene: Scene; column: Column }
             ) : withdrawn ? (
               "Its setup is being changed, so nothing measured here still speaks for it."
             ) : r.state === "measuring" ? (
-              `Being measured: ${r.samples.scored ?? 0} of ${r.samples.expected ?? "?"} examples are in.`
+              `Being measured: ${r.samples.scored ?? "?"} of ${r.samples.expected ?? "?"} examples are in.`
             ) : (
               "Nothing was measured for it."
             )}
@@ -108,7 +108,7 @@ export function CandidateDoc({ scene, column }: { scene: Scene; column: Column }
     >
       {r.vs_reference && column.round > 0 && (
         <Part title="Better than what it was up against?">
-          <Pair pair={r.vs_reference} from={r.vs_reference_name ? `for ${r.vs_reference_name}` : "before"} />
+          <Pair pair={r.vs_reference} from="before" to="with this change" />
         </Part>
       )}
       {moves && moves.gained.length + moves.lost.length > 0 && (
@@ -150,7 +150,7 @@ export function CandidateDoc({ scene, column }: { scene: Scene; column: Column }
         <Fold title="Settings it ran with">
           <Settings params={arm?.resolved_params} />
         </Fold>
-        {arm && (arm.evidence_grounding || arm.built_from.length > 0) && (
+        {arm && (arm.evidence_grounding !== null || arm.built_from.length > 0) && (
           <Fold title="Why it was proposed">
             {arm.evidence_grounding && (
               <p>
@@ -167,7 +167,7 @@ export function CandidateDoc({ scene, column }: { scene: Scene; column: Column }
               { key: "comp", label: "Under the run's scoring formula", value: <Num of={r.own?.composite} />, note: r.criterion_reads },
               { key: "held", label: "On held-out examples", value: r.bench ? <Num of={r.bench.level} /> : "not graded" },
               { key: "count", label: "Examples answered", value: `${r.samples.scored ?? "?"} of ${r.samples.expected ?? "?"}`, note: r.samples.count ? <Said said={r.samples.count} /> : r.samples.cached ? `${r.samples.cached} replayed from earlier runs, at no cost` : null },
-              { key: "tok", label: "Tokens", value: r.tokens ? `${r.tokens.input_text ?? "?"} in · ${r.tokens.output_text ?? "?"} out` : "–" },
+              { key: "tok", label: "Tokens", value: r.tokens ? `${r.tokens.input_text} in · ${r.tokens.output_text} out` : "–" },
               { key: "id", label: "Address", note: <span className="mono">{formatPick({ round: column.round, arm: column.arm })}</span> },
             ]}
           />

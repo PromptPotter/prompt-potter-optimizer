@@ -4,15 +4,14 @@ import { useMemo, type ReactNode } from "react";
 import type { Estimate, MeasuredLift, NodePrompt, ReadPair, UnreadPair } from "@/lib/api/types";
 import { LIFT_SIDE_INFO, READING_STATE_INFO } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
-import { promptFieldLabel } from "@/lib/derivations";
-import { diffText } from "@/lib/derivations/diff";
+import { diffText, promptFieldLabel } from "@/lib/derivations";
 import { fmtPlotted } from "@/lib/format";
 
 export function Doc({ title, children, lead }: { title: ReactNode; lead?: ReactNode; children?: ReactNode }) {
   return (
     <article className="doc">
       <header className="doc-lead">
-        <h2 tabIndex={-1}>{title}</h2>
+        <h2 tabIndex={-1} className={typeof title === "string" && title.length > 60 ? "is-long" : undefined}>{title}</h2>
         {lead}
       </header>
       {children}
@@ -36,7 +35,7 @@ export function Span({ lift, words }: { lift: MeasuredLift; words?: string }) {
   const reach = Math.max(Math.abs(lo), Math.abs(hi), 1e-9) * 1.12;
   const x = (v: number) => `${50 + (v / reach) * 50}%`;
   return (
-    <svg className={cx("span", side && `is-${side}`)} role="img" aria-label={`${words ?? "difference"} ${e.text}: ${LIFT_SIDE_INFO[side ?? "spans"].verdict}`}>
+    <svg className={cx("span", `is-${side}`)} role="img" aria-label={`${words ?? "difference"} ${e.text}`}>
       <line className="axis" x1="0" x2="100%" y1="12" y2="12" />
       <line className="zero" x1="50%" x2="50%" y1="3" y2="21" />
       <line className="reach" x1={x(lo)} x2={x(hi)} y1="12" y2="12" />
@@ -48,23 +47,23 @@ export function Span({ lift, words }: { lift: MeasuredLift; words?: string }) {
   );
 }
 
+// The served side in a sentence: what the whole range of the difference says.
+const holds = (side: MeasuredLift["side"]) =>
+  side === "above" ? "All of the likely range is a gain: it holds." : side === "below" ? "All of the likely range is a loss." : "The likely range still includes no difference, so this may be chance.";
+
 // One pair as served: its two levels, the difference on its line and its verdict; an unread one says why.
 export function Pair({ pair, from, to }: { pair: ReadPair | UnreadPair; from: string; to?: string }) {
   if (pair.state !== "read") return <p className="quiet">{READING_STATE_INFO[pair.state].sentence}</p>;
   const { headline: h, coverage } = pair;
-  const { gained, lost } = h.flips ?? { gained: null, lost: null };
   return (
     <div>
       <p>
-        <b>{h.rate_b_text}</b>
-        {to ? ` ${to}` : ""} against <b>{h.rate_a_text}</b> {from}, on the {coverage.shared} examples both answered: <b>{h.estimate.text}</b>. {LIFT_SIDE_INFO[h.side ?? "spans"].verdict}.
+        <b>{h.rate_a_text}</b> {from}, <b>{h.rate_b_text}</b> {to ?? "here"}, on the {coverage.shared} examples both answered. {holds(h.side)}
       </p>
       <Span lift={h} />
-      {gained !== null && (
-        <p className="quiet">
-          {gained} more right, {lost} now wrong.
-        </p>
-      )}
+      <p className="quiet" title={LIFT_SIDE_INFO[h.side].verdict}>
+        {h.estimate.text}. {h.flips.gained} went from wrong to right, {h.flips.lost} from right to wrong.
+      </p>
     </div>
   );
 }

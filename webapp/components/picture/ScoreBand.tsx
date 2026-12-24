@@ -26,7 +26,7 @@ export const ScoreBand = memo(function ScoreBand({
   const ref = useRef<HTMLDivElement>(null);
   const { height } = useBox(ref);
   const [lo, hi] = useMemo(() => domain ?? domainOf(columns.flatMap((c) => [c.level, c.bench])), [columns, domain]);
-  const foot = strip ? 3 : 18;
+  const foot = strip ? 3 : picked || layout.slots.some((s) => s.w >= 34) ? 34 : 18;
   const y = (v: number) => 6 + (1 - (v - lo) / (hi - lo || 1)) * Math.max(0, height - foot - 10);
   const at = new Map(columns.map((c, i) => [c.address, i]));
   const start = columns.find((c) => c.round === 0 && c.level) ?? null;
@@ -52,7 +52,7 @@ export const ScoreBand = memo(function ScoreBand({
           {ticks.map((v) => (
             <g key={v} className="tick">
               <line x1={0} x2={layout.width} y1={y(v)} y2={y(v)} />
-              <text x={2} y={y(v) - 3}>{fmtPlotted("rate", v)}</text>
+              <text x={3} y={y(v) - 3}>{fmtPlotted("rate", v)}</text>
             </g>
           ))}
           <g key={`${layout.width}:${layout.slots.map((s) => Math.round(s.x)).join()}`} className="descent">
@@ -89,17 +89,8 @@ export const ScoreBand = memo(function ScoreBand({
               className={cx("pic-name", c.lead && "is-lead", c === picked && "is-picked")}
               style={{ transform: `translateX(${mid(s)}px) translateX(-50%)` }}
             >
-              {s.w >= 34 || c === picked ? c.label : (c.level?.point ?? "")}
-            </span>
-          );
-        })}
-      {!strip &&
-        columns.map((c, i) => {
-          const s = layout.slots[i]!;
-          if (!c.level || !(s.w >= 34 || c === picked)) return null;
-          return (
-            <span key={c.address} className="pic-value" style={{ transform: `translate(${mid(s) + 9}px,${y(c.level.value) - 8}px)` }}>
-              {c.level.point}
+              {(s.w >= 34 || c === picked) && <small>{c.label}</small>}
+              <b>{c.level?.point ?? ""}</b>
             </span>
           );
         })}

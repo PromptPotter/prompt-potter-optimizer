@@ -39,7 +39,7 @@ export function Rows({ items, empty }: { items: readonly RowItem[]; empty?: Reac
           return (
             <li key={r.key} className={cx("row", r.tone && `tone-${r.tone}`, r.on && "is-on")}>
               {r.onPress ? (
-                <button type="button" className="row-in" aria-current={r.on || undefined} onClick={r.onPress}>
+                <button type="button" className="row-in" aria-current={r.on ? true : undefined} onClick={r.onPress}>
                   {inside}
                 </button>
               ) : (

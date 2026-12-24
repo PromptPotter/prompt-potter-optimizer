@@ -5,7 +5,7 @@ import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
 
 // The components whose `title` is a heading drawn on the page, not a hover text.
-const HEADINGS = new Set(["AccountSection", "Card", "Dialog", "Empty", "Overrides"]);
+const HEADINGS = new Set(["Dialog", "Doc", "Empty", "Fold", "Part"]);
 // A label fits on one hover line; past this, or past a sentence's end, a title is prose.
 const LABEL_MAX = 60;
 const SENTENCE_END = /[.!?](\s|$)/;

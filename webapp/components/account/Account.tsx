@@ -234,7 +234,7 @@ function Bars({ title, total, labels, buckets, of, peak, text }: { title: string
           ))}
         </div>
       )}
-      <p className="quiet">{bucket === undefined ? "Touch a bar to read it." : `${(at ?? 0) + 1} of ${buckets.length}: ${parts.join(", ") || "none"}`}</p>
+      <p className="quiet">{bucket === undefined ? "Touch a bar to read it." : `${buckets.indexOf(bucket) + 1} of ${buckets.length}: ${parts.join(", ") || "none"}`}</p>
     </section>
   );
 }

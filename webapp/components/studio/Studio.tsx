@@ -41,7 +41,6 @@ const SWITCH: { value: DocKind; label: string }[] = [
   { value: "node", label: "Pipeline" },
   { value: "bill", label: "Money" },
   { value: "log", label: "Log" },
-  { value: "files", label: "Files" },
   { value: "compare", label: "Compare" },
 ];
 
@@ -85,7 +84,8 @@ function View({ scene }: { scene: Scene }) {
   const docs = useRef<HTMLDivElement>(null);
   const flow = useRef<HTMLDivElement>(null);
   const place = `${open?.kind ?? ""}.${open?.key ?? ""} ${scene.picked?.address ?? ""} ${scene.round ?? ""}`;
-  const [was, seen] = [useRef(place), useRef(scene.address)];
+  const was = useRef(place);
+  const seen = useRef(scene.address);
   // A new place starts at its own top: what the reader pressed stands right under the picture.
   useEffect(() => {
     if (was.current === place) return;
@@ -98,7 +98,7 @@ function View({ scene }: { scene: Scene }) {
       const top = docs.current.offsetTop - stage.offsetHeight;
       if (flow.current.scrollTop > top) flow.current.scrollTo({ top });
     }
-  }, [place, scene.address, was, seen]);
+  }, [place, scene.address]);
   const go = (kind: DocKind) => {
     if (kind !== "run") return openDoc(kind);
     if (scene.picked) pickCandidate(null);
@@ -106,7 +106,7 @@ function View({ scene }: { scene: Scene }) {
     setViewKeys({ round: null });
   };
   const inPlace = open === null && (scene.picked !== null || scene.round !== null);
-  const on: DocKind | null = inPlace ? null : open === null ? "run" : open.kind === "row" || open.kind === "cell" ? "rows" : open.kind;
+  const on: DocKind | null = inPlace ? null : open === null ? "run" : open.kind === "row" || open.kind === "cell" ? "rows" : open.kind === "files" ? "log" : open.kind;
   return (
     <div className="flow" ref={flow}>
       <Headline scene={scene} />

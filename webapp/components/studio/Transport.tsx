@@ -37,7 +37,7 @@ export function Transport({ scene }: { scene: Scene }) {
   const running = run.running;
   const may = files(running ? "pause" : "start-run");
   const more = !running && run.step && may;
-  const say = run.failure?.message ?? (run.pausing ? run.pausingNote : null) ?? run.refusedNote ?? run.endedNote ?? (running ? (dash?.walk ? `Round ${dash.round}: ${dash.walk.cursor} of ${dash.walk.ids.length} examples in` : `Round ${dash?.round ?? 0}`) : (run.stopNote ?? run.noneReason));
+  const say = run.failure?.message ?? (run.pausing ? run.pausingNote : null) ?? run.refusedNote ?? (running ? (dash?.walk ? `Round ${dash.round}: ${dash.walk.cursor} of ${dash.walk.ids.length} examples in` : dash ? `Round ${dash.round}` : "") : (scene.cycle?.state.status.label ?? run.noneReason));
   return (
     <footer className="transport">
       {run.action !== null && may && (
@@ -46,8 +46,7 @@ export function Transport({ scene }: { scene: Scene }) {
         </Button>
       )}
       <button type="button" className={cx("transport-say", run.failure && "is-wrong")} onClick={() => openDoc("limits")} aria-label="Limits and speed">
-        <b className={tone === "live" ? "is-live" : undefined}>{phase ? RUN_PHASE_INFO[phase].label : "Starting"}</b>
-        <span role="status"> {say}</span>
+        <span role="status"><b className={tone === "live" ? "is-live" : undefined}>{phase ? RUN_PHASE_INFO[phase].label : "Starting"}</b> {say}</span>
       </button>
       {more && <Button disabled={run.pending} onClick={() => run.step?.(1)}>One more round</Button>}
       {running && dash?.skip_refusal === "" && dash.observed && files("skip-searchpoint") && <Button onClick={() => openDoc("limits")}>Speed</Button>}

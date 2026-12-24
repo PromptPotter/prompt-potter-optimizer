@@ -211,6 +211,8 @@ function parseDoc(text: string): OpenDoc | null {
   const kind = dot < 0 ? text : text.slice(0, dot);
   const key = dot < 0 ? null : text.slice(dot + 1);
   if (!(DOC_KINDS as readonly string[]).includes(kind)) return null;
+  // A file is named by its path.
+  if (key !== null && kind === "files") return key.split("/").every(validIdComponent) ? { kind, key } : null;
   if (key !== null && (!validIdComponent(key) || (kind === "node" && !nodeOfKey(key)))) return null;
   return { kind: kind as DocKind, key };
 }

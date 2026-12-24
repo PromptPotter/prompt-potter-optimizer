@@ -155,7 +155,7 @@ function Preview({ held }: { held: HeldDraft }) {
         <table className="table">
           <thead><tr>{headers.map((h, i) => <th key={i}>{h}{role(h)}</th>)}</tr></thead>
           {/* A ragged row lacks trailing keys: a missing cell is not an empty value. */}
-          <tbody>{rows.map((r, i) => <tr key={i}>{headers.map((h, j) => <td key={j}>{r[h] === undefined ? <i className="quiet">no value</i> : r[h]}</td>)}</tr>)}</tbody>
+          <tbody>{rows.map((r, i) => <tr key={i}>{headers.map((h, j) => <td key={j}>{r[h] ?? <i className="quiet">no value</i>}</td>)}</tr>)}</tbody>
         </table>
       </div>
     </>
@@ -272,7 +272,7 @@ function Ready({ flow, draft }: { flow: IngestFlow; draft: DraftCampaignWire }) 
           <Refused refusal={flow.turnRefusal} />
         </div>
       )}
-      {(asked || raised.length > 0) && (
+      {(asked !== null || raised.length > 0) && (
         <section className="form">
           {asked?.assessment && <p>{asked.assessment}</p>}
           <Rows items={(complete && draft.proposals.length === 0 ? [] : raised).map((c, i) => ({ key: String(i), label: c.label, note: c.evidence, act: <Button onClick={() => flow.applyPatch(c.payload.patch)}>Use it</Button> }))} />
