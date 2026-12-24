@@ -348,8 +348,12 @@ class _ScoringPhase[K: Hashable]:
 
     def ask_ready(self) -> None:
         """Each row's asks entered once its cell and every earlier read's cell, its owed catch-ups included, are
-        back; after each row, its catch-ups' in prior order. Where nothing sends, nothing starts."""
+        back; after each row, its catch-ups' in prior order, the row its turn took and settles first of all. Where
+        nothing sends, nothing starts."""
         if not any(walk.sends for walk in self.racing().values()):
+            return
+        turning = self.walks[self.turn]
+        if turning is not None and turning.settling is not None and not self.ask_catch_ups(turning.settling):
             return
         for i, sid in self.reads():
             walk = self.walks[i]
@@ -358,19 +362,23 @@ class _ScoringPhase[K: Hashable]:
                 if sid not in walk.finished:
                     return
                 walk.ask(sid, self.entry)
-            sample = next(s for s in walk.order if s.id == sid)
-            if self.owed_catch_ups(sample):
+            if not self.ask_catch_ups(next(s for s in walk.order if s.id == sid)):
                 return
-            assert self.catch_ups is not None or not self.catching
-            for key in [] if self.catch_ups is None else list(self.catch_ups.race.priors):
-                if (started := self.catching.get((key, sid))) is None:
-                    continue
-                *_, prior = started
-                if sid not in prior.asking:
-                    prior.collect()
-                    if sid not in prior.finished:
-                        return
-                    prior.ask(sid, self.entry)
+
+    def ask_catch_ups(self, sample: Sample) -> bool:
+        """The asks of *sample*'s catch-ups entered in prior order, as far as their cells are back: whether it owes none."""
+        if self.owed_catch_ups(sample):
+            return False
+        for key in [] if self.catch_ups is None else list(self.catch_ups.race.priors):
+            if (started := self.catching.get((key, sample.id))) is None:
+                continue
+            *_, prior = started
+            if sample.id not in prior.asking:
+                prior.collect()
+                if sample.id not in prior.finished:
+                    return False
+                prior.ask(sample.id, self.entry)
+        return True
 
     def decide(self) -> None:
         """The race's one call: the walks it cuts and those done are decided, and the calls it
