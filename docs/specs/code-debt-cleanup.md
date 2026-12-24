@@ -640,12 +640,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   `pipeline/NodeKnobsPanel`, `SubjectDiff`, `SteerForkPanel`, `OpenedCell`'s body. Root: one served `kind` on
   `CampaignPipelineResponse` and one `kind → view` map, so a domain view is one `LeafKind` member and one row.
   **Re-test:** `git grep -c LeafKind -- webapp` > 0, and `SubjectDiff` reads the served kind.
-- **The readout words a run's blocks beside the fold** (x20-onefold, 12-03; its formula, served rounds, `Said` line
-  and look-ahead (x21-printer) closed): `readout.py` keeps the block tally (`_block_racing`, `_block_decided`,
-  `_blocks_of`, `_block_size`, `_headed`), `_handle_race_standing`, `on_sample_order`, `_standing_printed_for` and
-  `_order_shown`. Root: `Measuring.block` is not folded once an arm concludes; the tally becomes a narration row (a
-  served move the chat reads too). **Re-test:** `git grep -cE "def (_handle_\w+|on_\w+)\(" --
-  promptpotter/application/views/readout.py` 14 → the handlers that lay out a served row, each named.
 - **Fitness is still formatted by hand in places** (x20-onetext, 12-03):
   `shared/composite.py`, `render/ansi.py` and `optimizers/levi/members.py` format a composite fitness at `:.4f`
   beside `level_text(.., "score")`, which `shared/` cannot import. Root: the score unit's format sits below
