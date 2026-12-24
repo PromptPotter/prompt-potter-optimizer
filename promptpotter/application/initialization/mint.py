@@ -230,7 +230,7 @@ def _planned(
         pipeline_params=pipeline_params,
         schema=schema,
     )
-    # `partition_bank` ranks its bench rows ahead of its demo rows, so a split that moved may hold a shot out.
+    # A smaller demo pool, or one another seed ranked, leaves a shot out of it.
     shots = {key for prompt in origin.prompts.values() for key in prompt.shots}
     if strays := shots - {row.key for row in partition.demo}:
         raise OperatorInputError(
