@@ -11,7 +11,7 @@ export function FitnessRankSummary({
   views: CandidateBar[];
   // served: `CycleEntryFacts.lens_shift` — the top by composite, not the arm its round elected on θ.
   shift: LensShift | null;
-  // The address carries a lens, not "are tiles ticked": Expression mode builds a criterion with no tiles.
+  // The address carries a lens.
   criterion: boolean;
 }) {
   if (views.length === 0) {
@@ -22,7 +22,7 @@ export function FitnessRankSummary({
   if (!criterion) {
     return (
       <span className="empty">
-        No criterion yet — tick a tile above, or type one in Expression mode.
+        No criterion yet: type one in “Score it as…” above.
       </span>
     );
   }
