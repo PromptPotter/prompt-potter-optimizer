@@ -308,7 +308,9 @@ class Landing(NamedTuple):
             return LandingRefusal(
                 "a survivor does not load",
                 unread,
-                "the hand edit CHANGELOG.md names under this release's `Upgrading`, the release that wrote it, or a backup",
+                "the hand edit named under `Upgrading` at https://github.com/PromptPotter/prompt-potter-optimizer/blob/"
+                f"v{APP_VERSION}/CHANGELOG.md (a build between releases: at its own commit), the release that wrote it, "
+                "or a backup",
             )
         if self.reset is not None and self.reset.refusal is not None:
             return LandingRefusal(self.reset.refusal, ())

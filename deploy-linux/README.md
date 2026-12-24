@@ -234,7 +234,9 @@ plus the backend when `BACKEND_DIR` is set. Re-runnable. Worth knowing:
   - **It keeps**, byte for byte, each account's user, terms, API keys, coupon, bills, uploads and own
     datasets, and the box's tokens, grants, blocklist and bulletins. A dataset the release cannot read is named,
     and starts nothing until it is edited; any other of these that does not load refuses, `--reset` or not. The
-    hand edits are in [`CHANGELOG.md`](../CHANGELOG.md), under the release's `Upgrading`.
+    hand edits are under `Upgrading` in the release's own changelog,
+    `https://github.com/PromptPotter/prompt-potter-optimizer/blob/<tag or commit>/CHANGELOG.md`: a box holds no
+    copy, and the refusal prints the address.
   - From v0.9.1, update to v0.9.2 first: its bills lie in a file only v0.9.2 carries over, so a later release
     refuses it, `--reset` or not. Never move `charges.jsonl` out to pass.
 
