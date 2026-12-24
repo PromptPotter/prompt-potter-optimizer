@@ -1852,7 +1852,7 @@ export interface RoundHealth {
 /** A graded cause in words, read off the facts its round stamped
  * (`results_health.py::health_reading`). */
 export interface HealthReading {
-  cause: 'origin_unmeasured' | 'origin_incomplete' | 'structural' | 'unscoreable' | 'holed' | 'evidence_starved' | 'structural_untested' | 'persistent' | 'degraded' | 'transient';
+  cause: 'origin_unmeasured' | 'origin_incomplete' | 'structural' | 'unscoreable' | 'holed' | 'asks_failed' | 'replies_ungraded' | 'terms_absent' | 'evidence_starved' | 'structural_untested' | 'persistent' | 'degraded' | 'transient';
   /** The round and its cause in one line. */
   title: string;
   /** What the counts say, then the cause's remedy. */
@@ -3615,16 +3615,17 @@ export interface OptimizationConfig {
    * fewer — the floor on n for a posterior to be meaningful. */
   elimination_n_min: number;
   /** Halt at the end of a round whose electable candidates carry HOLES — cells the
-   * loop attempted and got no measurement back from, or a spend or token
-   * ceiling left unbought — instead of electing a winner from a comparison
-   * whose arms ran different cell sets. ``strict`` (default) halts on any
-   * hole; ``off`` disarms, and a selector that can elect on a cut panel then
-   * does. The halt is resumable and the round is not persisted, so a ``start-
-   * run`` re-runs it once the bound that cut the cells has room: the cached
-   * candidates replay, the missing cells are re-measured, and the round
-   * decides on a complete panel. A PoBB elimination is NOT a hole (a rule
-   * stopped that arm on evidence) and neither is a classifier-deprecated
-   * sample. */
+   * loop attempted and got no measurement back from, or no grade a role or
+   * the election reads (its grader's ask failed, its reply held no grade, a
+   * term is absent), or a spend or token ceiling left unbought — instead of
+   * electing a winner from a comparison whose arms ran different cell sets.
+   * ``strict`` (default) halts on any hole; ``off`` disarms, and a selector
+   * that can elect on a cut panel then does. The halt is resumable and the
+   * round is not persisted, so a ``start-run`` re-runs it once the bound that
+   * cut the cells has room: the cached candidates replay, the missing cells
+   * are re-measured, and the round decides on a complete panel. A PoBB
+   * elimination is NOT a hole (a rule stopped that arm on evidence) and
+   * neither is a classifier-deprecated sample. */
   panel_gate: 'strict' | 'off';
   /** Halt after round 0 when the origin's degradation verdict is non-healthy,
    * instead of optimizing against a broken floor — the common failure while
@@ -4592,16 +4593,17 @@ export interface OptimizationLayer {
    * fewer — the floor on n for a posterior to be meaningful. */
   elimination_n_min: number | null;
   /** Halt at the end of a round whose electable candidates carry HOLES — cells the
-   * loop attempted and got no measurement back from, or a spend or token
-   * ceiling left unbought — instead of electing a winner from a comparison
-   * whose arms ran different cell sets. ``strict`` (default) halts on any
-   * hole; ``off`` disarms, and a selector that can elect on a cut panel then
-   * does. The halt is resumable and the round is not persisted, so a ``start-
-   * run`` re-runs it once the bound that cut the cells has room: the cached
-   * candidates replay, the missing cells are re-measured, and the round
-   * decides on a complete panel. A PoBB elimination is NOT a hole (a rule
-   * stopped that arm on evidence) and neither is a classifier-deprecated
-   * sample. */
+   * loop attempted and got no measurement back from, or no grade a role or
+   * the election reads (its grader's ask failed, its reply held no grade, a
+   * term is absent), or a spend or token ceiling left unbought — instead of
+   * electing a winner from a comparison whose arms ran different cell sets.
+   * ``strict`` (default) halts on any hole; ``off`` disarms, and a selector
+   * that can elect on a cut panel then does. The halt is resumable and the
+   * round is not persisted, so a ``start-run`` re-runs it once the bound that
+   * cut the cells has room: the cached candidates replay, the missing cells
+   * are re-measured, and the round decides on a complete panel. A PoBB
+   * elimination is NOT a hole (a rule stopped that arm on evidence) and
+   * neither is a classifier-deprecated sample. */
   panel_gate: 'strict' | 'off' | null;
   /** Halt after round 0 when the origin's degradation verdict is non-healthy,
    * instead of optimizing against a broken floor — the common failure while
@@ -5823,7 +5825,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "c1a4291f985d99ea";
+export const SERVED_CONTRACT = "a94994d405c13390";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -7011,12 +7013,15 @@ export const ROUND_ADVANCE_INFO: Record<RoundAdvance, RoundAdvanceInfo> = {
 };
 
 // Mirror of domain/round_health.py::HEALTH_CAUSE_INFO, in display order.
-export const HEALTH_CAUSE_INFO: Record<'origin_unmeasured' | 'origin_incomplete' | 'structural' | 'unscoreable' | 'holed' | 'evidence_starved' | 'structural_untested' | 'persistent' | 'degraded' | 'transient', HealthCauseInfo> = {
-  "origin_unmeasured": { title: "not measured", remedy: "Re-score the origin. If it stops in the same place, read the error on the last cell that was measured — the cause is upstream of the prompt. A cell measured but not graded is the formula's: fix the formula and re-read that cell, never re-buy it." },
+export const HEALTH_CAUSE_INFO: Record<'origin_unmeasured' | 'origin_incomplete' | 'structural' | 'unscoreable' | 'holed' | 'asks_failed' | 'replies_ungraded' | 'terms_absent' | 'evidence_starved' | 'structural_untested' | 'persistent' | 'degraded' | 'transient', HealthCauseInfo> = {
+  "origin_unmeasured": { title: "not measured", remedy: "Re-score the origin. If it stops in the same place, read the error on the last cell that was measured — the cause is upstream of the prompt." },
   "origin_incomplete": { title: "cells missing", remedy: "Re-score the origin before spending a round on top of it — errored cells are never served from cache." },
   "structural": { title: "failing structurally", remedy: "Consider aborting and fixing the config before spending more rounds." },
   "unscoreable": { title: "no extractable answer", remedy: "Read one reply: the model ignores the form the prompt asks for, its matcher's (or the answer_format authored where the matcher declares none). Fix that on a new campaign, then re-score — don't optimize against it." },
   "holed": { title: "cells returned nothing", remedy: "Re-measure: errored cells are never served from cache. If they keep failing, the cause is upstream of the prompt — read the row's error before changing anything." },
+  "asks_failed": { title: "its grader's asks failed", remedy: "Mend what the provider's words name, the key or the grader's route, then resume, which asks again." },
+  "replies_ungraded": { title: "its grader's replies hold no grade", remedy: "On a new campaign, have the rubric ask for what its table holds: asking again reads the same reply." },
+  "terms_absent": { title: "its formula names a term the rows lack", remedy: "Fix the formula, or what should file the term, and re-read the cells, never re-buy them." },
   "evidence_starved": { title: "an enricher is starved", remedy: "Restore the backend (its quota) and re-measure — don't burn rounds chasing it." },
   "structural_untested": { title: "failing structurally, never clean", remedy: "Consider aborting and fixing the config before spending more rounds." },
   "persistent": { title: "degraded round after round", remedy: "Consider aborting and fixing the config." },
@@ -7192,7 +7197,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [POOL_SOURCE_INFO, ["packs", "partition"]],
   [PROMPT_FIELD_INFO, ["persona", "task_intent", "problem_description", "instruction", "thinking_style", "answer_format", "shots", "plan"]],
   [ROUND_ADVANCE_INFO, ["origin", "advanced", "advanced_unpaired", "not_separated", "moved_uncrowned", "reelected", "held", "unread"]],
-  [HEALTH_CAUSE_INFO, ["origin_unmeasured", "origin_incomplete", "structural", "unscoreable", "holed", "evidence_starved", "structural_untested", "persistent", "degraded", "transient"]],
+  [HEALTH_CAUSE_INFO, ["origin_unmeasured", "origin_incomplete", "structural", "unscoreable", "holed", "asks_failed", "replies_ungraded", "terms_absent", "evidence_starved", "structural_untested", "persistent", "degraded", "transient"]],
   [HEALTH_GRADE_INFO, ["healthy", "degraded", "critical", "unmeasured"]],
   [DELTA_STATE_LABEL, ["linked", "unlinked", "not_fitted"]],
   [THETA_CAVEAT_INFO, ["no_carried_cell", "cold_ruler", "flat_ruler", "collapsed_band", "prior_pinned", "unmeasured_delta", "prior_dominated"]],
