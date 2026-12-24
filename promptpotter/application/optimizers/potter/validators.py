@@ -21,10 +21,8 @@ from promptpotter.domain.failures import (
     fatal_validation_failures,
 )
 from promptpotter.domain.opt_search_point import EvidenceGrounding, Locus, OptSearchPoint, candidate_delta
-from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.pipeline_params import WHO_ANSWERS_KEYS, PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineSchema
-from promptpotter.domain.round import Round
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.validators import ValidatorOutcome
 from promptpotter.shared.answer_text import truncate

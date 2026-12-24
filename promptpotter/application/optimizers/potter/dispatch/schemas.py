@@ -543,8 +543,9 @@ class OneMove(LayerControls):
         if isinstance(data, dict) and data.keys() != {"reply"}:
             raise ValueError('answer {"reply": ...}, holding the steer or one proposal alone')
         held = data["reply"] if isinstance(data, dict) else data
-        for name in LayerControls.model_fields if isinstance(held, dict) else ():
-            if isinstance(sent := held.get(name), dict) and sent and all(v is None for v in sent.values()):
+        said = held if isinstance(held, dict) else {}
+        for name in LayerControls.model_fields:
+            if isinstance(sent := said.get(name), dict) and sent and all(v is None for v in sent.values()):
                 raise ValueError(f"{name} says nothing: give its reason, or answer the steer")
         return held
 
