@@ -382,18 +382,15 @@ class SpendBook:
         filed = on.metered[self.meters]
         return filed.billed, filed.unreported_usd
 
-    def _holds_out(self, money: Money, *, host: bool, beside: TokenUsageKind | None) -> Iterator[Hold]:
-        """The calls and cells out under its live job, on the share those it meters; *beside*'s
-        are the caller's to count."""
+    def _holds_out(self, money: Money, *, host: bool) -> Iterator[Hold]:
+        """The calls and cells out under its live job, on the share those it meters."""
         for hold in money.open.values():
             if hold.parent != self.hold_id or hold.hold_id == self._aside_id:
                 continue
             # A send its closed job left open ended with no bill: it costs nothing.
             if not money.holding(hold.hold_id):
                 continue
-            if (kind := hold.resource) is None or kind == beside:
-                continue
-            if host or self.binds(kind):
+            if (kind := hold.resource) is not None and (host or self.binds(kind)):
                 yield hold
 
     def _closing(self, money: Money, *, host: bool) -> tuple[Hold, ...]:
@@ -410,13 +407,11 @@ class SpendBook:
             and money.holding(hold.hold_id)
         )
 
-    def count(
-        self, money: Money | None = None, *, host: bool = False, beside: TokenUsageKind | None = None
-    ) -> SpendCount:
+    def count(self, money: Money | None = None, *, host: bool = False) -> SpendCount:
         """THE share's (*host*: the reserve's) count, by part, as every door serves it."""
         money = self.money if money is None else money
         billed, unreported = self._spent(money, host=host)
-        holds = self._holds_out(money, host=host, beside=beside)
+        holds = self._holds_out(money, host=host)
 
         def held(hold: Hold) -> MeterAmount:
             """On the share a hold filed at no figure is unknown, never what is out under it; a spawned job names none."""
@@ -484,14 +479,14 @@ class SpendBook:
             return ErrorCategory.SPEND_CEILING
         return ErrorCategory.TOKEN_CEILING if left.tokens <= 0 else None
 
-    def _room(self, money: Money, asks: Asks, beside: TokenUsageKind | None, paid_by: KeySource) -> Iterator[_Side]:
+    def _room(self, money: Money, asks: Asks, paid_by: KeySource) -> Iterator[_Side]:
         """The campaign's share binds every send it meters; the coupon's reserve every one on the
         box's key."""
         sides = []
         for reserve, limit in ((False, self.allotment), (True, self.reserve if draws_coupon(paid_by) else Budget())):
             if limit.usd is None and limit.tokens is None:
                 continue
-            count = self.count(money, host=reserve, beside=beside)
+            count = self.count(money, host=reserve)
             settled, left = limit.less(count.counted), limit.less(count.counted, count.out)
             if settled is None or left is None:
                 yield _Side(ErrorCategory.NO_RATE, reserve, 0.0, 0.0, None)
@@ -503,26 +498,23 @@ class SpendBook:
                     yield _Side(category, reserve, getattr(settled, axis), room, getattr(asks[reserve], axis))
 
     # These two plan cells alone, on what the cell's connector declares pays it.
-    def fits(self, bound: SendBound, *, paid_by: KeySource, kind: TokenUsageKind | None = None) -> int:
-        """The least that every level `reading` refuses on admits, *kind*'s own holds out on this
-        book the caller's to count, each share binding only a kind it meters. ``None`` counts every
-        side and every hold of this book."""
+    def fits(self, bound: SendBound, *, paid_by: KeySource, kind: TokenUsageKind) -> int:
+        """The least that every level `reading` refuses on admits, each share binding only a kind it meters. This
+        book's own holds of *kind* are the caller's to count, so no level counts them, an enclosing one included."""
         money = self.money
-        if kind is None:
-            return min((side.admits for side in self._room(money, (bound, bound), None, paid_by)), default=sys.maxsize)
         # The fold hands one view until a line lands, so the view itself is the version.
         if money is not self._fitted[0]:
             self._fitted = (money, {})
         fitted, parent = self._fitted[1], draws_on(self, money)
         if (known := fitted.get(asked := (bound, parent, kind, paid_by))) is not None:
             return known
+        own = {h for h, o in money.open.items() if (o.parent, o.resource) == (self.hold_id, kind)} - {self._aside_id}
+        beside = money._replace(open={h: o for h, o in money.open.items() if h not in own})
         fitted[asked] = min(
             (
                 side.admits
                 for book, filed_as in self._levels(kind)
-                for side in book._room(
-                    money, book._past_cells(money, bound, parent), kind if book is self else None, paid_by
-                )
+                for side in book._room(beside, book._past_cells(beside, bound, parent), paid_by)
                 if side.reserve or book.binds(filed_as)
             ),
             default=sys.maxsize,
@@ -545,7 +537,7 @@ class SpendBook:
         for book, kind in self._levels(label.kind):
             asks = book._past_cells(money, bound, parent)
             book.refuse_unpriced(asks[0], kind, what, paid_by)
-            for side in book._room(money, asks, None, paid_by):
+            for side in book._room(money, asks, paid_by):
                 if side.admits >= 1 or not (side.reserve or book.binds(kind)):
                     continue
                 closing = book._closing(money, host=side.reserve) if parent == self.hold_id else ()
