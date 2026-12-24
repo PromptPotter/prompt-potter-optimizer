@@ -99,7 +99,7 @@ From v0.9.2, with `promptpotter land-data --reset` or `update.sh <tag> --reset`.
 - **The host door lists no resources; every value is read by its tool.** `promptpotter mcp` and the API's MCP door no longer serve campaigns and cycles as `promptpotter://hierarchy/` resources; a host reads a subtree with its tool.
 - **An optimizer's selector elects on a part of your evaluator, by name**: `elects_on` is a knob of CAPO's `population`, GEPA's `pareto` and LEVI's `map_elites`, shipped as `fitness`, `objective` and `objective`.
 - **For an outside optimizer's author: `Selector.elects_on(selected, graded)` returns the name of a part**, a method given the campaign's `graded_parts`, where it was a `"fitness"` or `"composite"` constant.
-- **CAPO's race and GEPA's gate read texts of your evaluator** (`beaten_on`, `stages`), so CAPO's `bar`, `thresholds` and `length_penalty` are gone.
+- **CAPO's race and GEPA's gate read texts of your evaluator** (`beaten_on`, `stages`), so CAPO's `length_penalty` and GEPA's `bar` and `thresholds` are gone.
 - **Potter's crown is a text of your evaluator.** `crown: paired_point` is now `lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness, over=adopted)`, `sign_test` is `sign_test(fitness, over=rivals)` and `e_process` is `e_process(fitness, over=rivals)`; you can write your own.
 - **Potter names the part it elects on**: `elects_on`, shipped as `fitness`. A potter campaign that grades fitness or its composite under another part's name states its texts over that part, and one that does not is refused with the lines to change.
 - **`pool_parent` needs a crown that reads `e_process`** and is refused beside any other.
