@@ -37,6 +37,8 @@ export interface CladogramCtx {
   pins: readonly CladogramPin[];
   clip: CladogramAnchor | null;
   invalidated?: ReadonlySet<string>;
+  // `ViewedLineage.answered`.
+  answered: boolean;
 }
 
 function SpawnGlyph({ kind, spawn }: { kind: CycleMint; spawn: CycleSpawn | null }) {
@@ -176,12 +178,16 @@ export function Forest({
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const boxW = useWidth(boxRef);
-  const { viewedKey, isPicked, onPickCandidate, pins, clip } = ctx;
+  const { viewedKey, isPicked, onPickCandidate, pins, clip, answered } = ctx;
   const valOf = (n: RoundNodePos): number | null =>
     valueByKey.get(n.candKey) ?? null;
-  const { laneByKey, ends, width, totalLaneRows, maxCol, d, nodes, segs } = useMemo(
+  const { laneByKey, ends, width, totalLaneRows, maxCol, d, nodes: laid, segs } = useMemo(
     () => layout({ freed: tree, expanded, keep: clip && extentKeys(tree, clip), boxW }),
     [tree, expanded, clip, boxW],
+  );
+  const nodes = useMemo(
+    () => (answered ? laid : laid.map((n) => ({ ...n, divergence: null, divergent: false }))),
+    [laid, answered],
   );
   const extents = useMemo(
     () =>
