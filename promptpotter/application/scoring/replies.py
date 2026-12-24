@@ -6,7 +6,7 @@ the turns would read it (`turns.py::_ScoringPhase.ask_ready`), so the book holds
 import asyncio
 import time
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
 
 from promptpotter.domain.evaluator import GraderAsk
@@ -121,13 +121,25 @@ async def _asked(one: GraderAsk, entry: asyncio.Lock) -> str:
             book.charges.release(hold)
 
 
-async def ask(asks: Sequence[GraderAsk], entry: asyncio.Lock) -> Mapping[str, str]:
-    """A row's *asks*: each held under *entry* in the order its phase entered the row, and sent then, none waiting for
-    another's reply. Answers the words each provider failed with, by request; a refusal raises."""
-    # Eager, so a row's first hold is taken as its phase enters the row, before a cell the phase sends after it.
-    sent = [asyncio.create_task(_asked(one, entry), eager_start=True) for one in asks]
-    # Each paid reply is kept: one refused leaves the others to land, then raises.
-    said = await asyncio.gather(*sent, return_exceptions=True)
-    if fault := next((s for s in said if isinstance(s, BaseException)), None):
-        raise fault
-    return {one.key: words for one, words in zip(asks, said, strict=True) if isinstance(words, str) and words}
+# What a row's graders ask on the replies held and the words each request failed with; ``None`` where none was asked yet.
+type Owed = Callable[[Mapping[str, str] | None], Sequence[GraderAsk]]
+
+
+async def ask(owed: Owed, entry: asyncio.Lock) -> Mapping[str, str]:
+    """What a row's graders ask, then what the replies let them ask, until nothing is *owed*: each held under *entry*
+    in the order its phase entered the row, and sent then, none waiting for a reply it does not read. Answers the words
+    each provider failed with, by request; a refusal raises."""
+    failed: dict[str, str] = {}
+    asked: set[str] = set()
+    asks = owed(None)
+    while asks:
+        # Eager, so a row's first hold is taken as its phase enters the row, before a cell the phase sends after it.
+        sent = [asyncio.create_task(_asked(one, entry), eager_start=True) for one in asks]
+        # Each paid reply is kept: one refused leaves the others to land, then raises.
+        said = await asyncio.gather(*sent, return_exceptions=True)
+        if fault := next((s for s in said if isinstance(s, BaseException)), None):
+            raise fault
+        asked |= {one.key for one in asks}
+        failed |= {one.key: words for one, words in zip(asks, said, strict=True) if isinstance(words, str) and words}
+        asks = [one for one in owed(failed) if one.key not in asked]
+    return failed
