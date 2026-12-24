@@ -209,6 +209,8 @@ class PotterError[C: ServedCode = ServedCode](Exception):
     class of that status. A class's own code is its class attribute."""
 
     code: ServedCode | RetiredCode
+    # What a cell it ended is filed under; UNKNOWN where its class names no cause of a cell's.
+    category: ErrorCategory = ErrorCategory.UNKNOWN
 
     def __init__(
         self,
