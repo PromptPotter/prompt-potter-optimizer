@@ -4,6 +4,7 @@ import json
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
+from functools import reduce
 from pathlib import Path
 from statistics import fmean
 from types import TracebackType
@@ -25,7 +26,6 @@ from promptpotter.domain.pipeline_schema import (
     WebSpendBound,
     reply_slot,
 )
-from promptpotter.domain.records.money import CallPrice
 from promptpotter.domain.scoring import (
     NO_RESULT,
     PIPELINE_KEYS,
@@ -34,7 +34,7 @@ from promptpotter.domain.scoring import (
     extract_item_label,
     turn_scalars,
 )
-from promptpotter.domain.spend import Budget, CellPrice, StepUsage, TokenAccount
+from promptpotter.domain.spend import NOTHING_METERED, CellPrice, MeterAmount, StepUsage, TokenAccount
 from promptpotter.infrastructure.backend import CellBilling
 from promptpotter.infrastructure.heartbeat import CellBeat, heartbeat
 from promptpotter.infrastructure.llm.base import hold_ceiling
@@ -50,6 +50,7 @@ from promptpotter.infrastructure.llm.spend_book import (
     require_spend_book,
 )
 from promptpotter.infrastructure.llm.telemetry import (
+    Replay,
     call_price,
     campaign_priced,
     claim_campaign_price,
@@ -187,16 +188,12 @@ def _step_parts(step_tokens: Mapping[str, StepUsage], step_timings: Mapping[str,
     ]
 
 
-def emit_replayed_step_tokens(pipeline: PipelineData, figures: NodeFigures | None, cell_key: str) -> None:
-    """A replay states what the row RECORDED: its reported cost, else the rate stamped when measured; a step the row
-    says closed unread replays at no price (unread), filed whatever it counts, bounded by its node's figure once per
-    send of the cell (none where the count is unknown). Metered on its campaign's first reading alone, in one order:
-    refused where a dollar ceiling cannot count it, then claimed, then filed, so a refusal leaves its key unclaimed
-    and no line behind."""
-    if campaign_priced(cell_key):
-        return
+def recorded_steps(pipeline: PipelineData, figures: NodeFigures | None) -> list[Replay]:
+    """What the row RECORDED of its sends: its reported cost, else the rate stamped when measured; a step the row says
+    closed unread stands at no price (unread), whatever it counts, bounded by its node's figure once per send of the
+    cell (none where the count is unknown)."""
     billed = _billed_steps(pipeline.step_tokens)
-    lines: list[tuple[str, StepUsage, CallPrice, Budget | None]] = []
+    steps = []
     for node_name, usage in pipeline.step_tokens.items():
         unread = pipeline.step_closed_unread(usage)
         if not (unread or node_name in billed):
@@ -211,23 +208,33 @@ def emit_replayed_step_tokens(pipeline: PipelineData, figures: NodeFigures | Non
             cost_usd=usage.cost_usd,
             recorded=usage.rate_priced_usd,
         )
-        bound = None
-        if price.read == "unread":
-            if figures is not None and (figure := figures.by_node.get(node_name)) is not None:
-                bound = pipeline.replay_bound(figure.budget)
-            refuse_unbounded_replay(price.kind, bound, f"the replay of cell {cell_key}, whose bill was never read")
-        lines.append((node_name, usage, price, bound))
-    if not claim_campaign_price(cell_key):
+        figure = None if figures is None else figures.by_node.get(node_name)
+        bound = None if figure is None or price.read != "unread" else pipeline.replay_bound(figure.budget)
+        steps.append(Replay(node_name, usage.tokens, price, usage.served_by, bound))
+    return steps
+
+
+def emit_replayed_step_tokens(pipeline: PipelineData, figures: NodeFigures | None, cell_key: str) -> None:
+    """A replay meters what its row recorded, on its campaign's first reading alone, in one order: refused where a
+    dollar ceiling cannot count it, then claimed, then filed, so a refusal leaves its key unclaimed and no line behind."""
+    if campaign_priced(cell_key):
         return
-    for node_name, usage, price, bound in lines:
-        emit_replay_usage(
-            node=node_name,
-            usage=usage.tokens,
-            duration_s=pipeline.step_timings.get(node_name, 0.0),
-            price=price,
-            served_by=usage.served_by,
-            bound=bound,
-        )
+    steps = recorded_steps(pipeline, figures)
+    for one in steps:
+        if one.price.read == "unread":
+            what = f"the replay of cell {cell_key}, whose bill was never read"
+            refuse_unbounded_replay(one.price.kind, one.bound, what)
+    if claim_campaign_price(cell_key):
+        for one in steps:
+            emit_replay_usage(one, duration_s=pipeline.step_timings.get(one.node, 0.0))
+
+
+def recorded_amount(facts: MeasuredCell, figures: NodeFigures | None) -> MeterAmount:
+    """What sending *facts*' row again is expected to cost, alike whether it was bought or replayed: what it recorded,
+    or its point's figure where it errored recording nothing."""
+    if facts.errored and not facts.pipeline.step_tokens and figures is not None:
+        return MeterAmount(usd=figures.cell.usd, tokens=figures.cell.tokens)
+    return reduce(MeterAmount.plus, (one.amount for one in recorded_steps(facts.pipeline, figures)), NOTHING_METERED)
 
 
 def _ran_last(pipeline_schema: PipelineSchema, ran: Mapping[str, Any]) -> str | None:

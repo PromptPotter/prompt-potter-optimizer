@@ -375,11 +375,6 @@ class SpendBook:
         filed = on.metered[self.meters]
         return filed.billed, filed.unreported_usd
 
-    def unpriced_as(self, kind: TokenUsageKind) -> dict[str, Hold]:
-        """By id, the calls a bill closed unpriced that this book files as *kind*."""
-        money = self.money
-        return {h.hold_id: h for h in self.unpriced(money, host=True) if self._filed(money, h) == kind}
-
     def _holds_out(self, money: Money, *, host: bool, beside: TokenUsageKind | None) -> Iterator[Hold]:
         """The calls and cells out under its live job, on the share those it meters; *beside*'s
         are the caller's to count."""

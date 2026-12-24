@@ -7,8 +7,10 @@ import asyncio
 import time
 import uuid
 from collections.abc import Mapping, Sequence
+from functools import reduce
 
 from promptpotter.domain.evaluator import GraderAsk
+from promptpotter.domain.spend import NOTHING_METERED, MeterAmount
 from promptpotter.infrastructure.heartbeat import CallBeat, heartbeat
 from promptpotter.infrastructure.llm.base import ChatRequest, LLMResponse
 from promptpotter.infrastructure.llm.openai_compat import request_bound
@@ -83,6 +85,22 @@ async def _held(one: GraderAsk) -> str | None:
     waited = await room(label, bound, model=request.model, paid_by=paid_by)
     what = f"{label.node} on {request.model}"
     return book.hold(bound, label, what=what, paid_by=paid_by, ledger=None, waited=waited)
+
+
+async def ask_amount(one: GraderAsk) -> MeterAmount:
+    """What sending *one* again is expected to cost, alike whether its reply was bought or replayed: what the kept
+    reply recorded, or the request's bound where none is kept."""
+    request, store = one.request, account_stores(f"grader {one.part}")
+    assert isinstance(request, ChatRequest)
+    kept = store.evaluator_reuse.recorded(
+        one.key, node=one.part, kind="judge", provider=one.provider, model=request.model
+    )
+    if kept is not None:
+        return reduce(MeterAmount.plus, (replay.amount for replay in kept), NOTHING_METERED)
+    if (spec := openai_compat_spec(one.provider)) is None:
+        return MeterAmount()
+    bound = await request_bound(store.root.home, spec, one.provider, request)
+    return MeterAmount(usd=bound.usd, tokens=bound.tokens)
 
 
 async def _asked(one: GraderAsk, hold: str | None) -> str:

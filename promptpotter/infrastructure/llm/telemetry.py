@@ -1,5 +1,6 @@
 import math
 import uuid
+from typing import NamedTuple
 
 from promptpotter.domain.cycle_state import PRICED_KEYS
 from promptpotter.domain.records.money import (
@@ -10,7 +11,7 @@ from promptpotter.domain.records.money import (
     SentPart,
     TokenUsageRecord,
 )
-from promptpotter.domain.spend import Budget, TokenAccount, TokenUsageKind
+from promptpotter.domain.spend import Budget, MeterAmount, TokenAccount, TokenUsageKind
 from promptpotter.infrastructure.ledger import append_record, bound_ledger
 from promptpotter.infrastructure.llm.pricing import compute_usd, listed_price
 from promptpotter.infrastructure.run_scope import bound_account, run_scope
@@ -115,16 +116,33 @@ def replay_price(
     )
 
 
-def emit_replay_usage(
-    *, node: str, usage: TokenAccount, duration_s: float, price: CallPrice, served_by: str | None, bound: Budget | None
-) -> None:
+class Replay(NamedTuple):
+    """What one banked answer, a reply or a row's step, recorded of its sends: what replaying it meters, and what
+    sending it again is expected to cost."""
+
+    node: str
+    usage: TokenAccount
+    price: CallPrice
+    served_by: str | None
+    # Where *price* is unread, the most it may have cost, or ``None`` where nothing says; ``None`` on a priced one.
+    bound: Budget | None
+
+    @property
+    def amount(self) -> MeterAmount:
+        usd = self.price.usd if self.price.read != "unread" else None if self.bound is None else self.bound.usd
+        return MeterAmount(usd=usd, tokens=self.usage.total)
+
+
+def emit_replay_usage(one: Replay, *, duration_s: float) -> None:
     """On the ledger its run bound, naming its price and, where that is unread, the bound it meters at, which its
     run's book files (`ReplayMetered`); a replay no book admits meters no ceiling and reads unpriced."""
     ledger = bound_ledger("a replay")
-    part = ReplayPart(replay_id=uuid.uuid4().hex, kind=price.kind)
-    append_record(token_usage_record(node=node, usage=usage, duration_s=duration_s, money=part, served_by=served_by))
+    part = ReplayPart(replay_id=uuid.uuid4().hex, kind=one.price.kind)
+    append_record(
+        token_usage_record(node=one.node, usage=one.usage, duration_s=duration_s, money=part, served_by=one.served_by)
+    )
     if (book := run_scope().book) is not None:
-        book.file_replay(ledger.path, part, price, bound)
+        book.file_replay(ledger.path, part, one.price, one.bound)
 
 
 def token_usage_record(
