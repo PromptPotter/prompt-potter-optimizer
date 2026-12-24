@@ -289,8 +289,7 @@ class Connector:
 
     cell_bindings: tuple[CellBinding, ...] = ()
     """The names its cells bind beside the core's, each the answer key of its name, which lands on
-    ``PipelineData.cell_report``: a ranked term carries its ``direction``, a fact its tape reads
-    (``source="connector"``) none. Served on the pipeline answer, so only its campaigns offer them."""
+    ``PipelineData.cell_report``. Served on the pipeline answer, so only its campaigns offer them."""
 
     @property
     def cell_report_keys(self) -> frozenset[str]:
