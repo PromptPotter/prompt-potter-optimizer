@@ -472,11 +472,6 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizer
 - **`gate.py --against <base>` builds the base without the holdout** (`scripts/gatehouse/offline_legs.py:136`), so
   a holdout-dependent base cannot be compared. Root: the holdout is a commit. **Re-test:** `--against` a base
   whose legs need the holdout runs green.
-- **A closed set is guessed from a share of the rows** (rf2, 12-23): `domain/bank.py::Bank.closed_labels` reads a bank
-  as closed where its distinct answers are at most a third of its rows, so a numeric bank reads as closed once it is
-  large enough (the multistep generator's at 3,000 rows) and a small labelled bank as open. No bank in the tree does.
-  Root: a dataset definition cannot state that its answers are a fixed set. **Re-test:** a definition states it, and
-  `closed_labels` reads no share.
 
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 

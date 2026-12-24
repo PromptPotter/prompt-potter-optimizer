@@ -6236,6 +6236,18 @@
             "title": "Field Provenance",
             "type": "object"
           },
+          "fixed_answers": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether an upload's answers are a fixed set; null until said.",
+            "title": "Fixed Answers"
+          },
           "headers": {
             "items": {
               "type": "string"
@@ -6293,6 +6305,14 @@
             "$ref": "#/components/schemas/CampaignPipelineResponse",
             "description": "`GET /campaigns/{id}/pipeline`'s answer, off the draft."
           },
+          "proposals": {
+            "description": "What the upload's own rows propose, recomputed per read.",
+            "items": {
+              "$ref": "#/components/schemas/RaisedCommand"
+            },
+            "title": "Proposals",
+            "type": "array"
+          },
           "raw_task_description": {
             "anyOf": [
               {
@@ -6347,6 +6367,8 @@
           "headers",
           "column_query",
           "column_ground_truth",
+          "fixed_answers",
+          "proposals",
           "field_provenance",
           "origin_prompts",
           "answer_terms_size",
@@ -6607,6 +6629,18 @@
               }
             ],
             "title": "Connector"
+          },
+          "fixed_answers": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether every answer of an upload is one of a fixed set, whose labels the solver is then shown. Another target column asks it again.",
+            "title": "Fixed Answers"
           },
           "mode": {
             "anyOf": [

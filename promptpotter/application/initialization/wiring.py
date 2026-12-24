@@ -115,7 +115,7 @@ async def session_bank(
             raise ValueError(
                 f"Connector {connector.name!r} could not read {dataset.name!r}'s panel: {type(exc).__name__}: {exc}"
             ) from exc
-        return Bank.of(samples_from_dicts(rows)), ()
+        return Bank.of(samples_from_dicts(rows)).stating(dataset.fixed_answers), ()
     bank = opened_bank(stores, dataset)
     if not bank.samples:
         raise OperatorInputError(

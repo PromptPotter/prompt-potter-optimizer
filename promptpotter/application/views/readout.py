@@ -94,10 +94,12 @@ def launch_header(session: Session) -> list[str]:
     connector, steps = session.backend_client.connector, list(session.pipeline_params.steps or [])
     wire = "no wire" if connector.execution == "in_process" else session.backend_client.base_url
     nodes = f"{len(steps)} node{'s' if len(steps) != 1 else ''}" + (f" ({', '.join(steps)})" if steps else "")
-    campaign = session.campaign_id
+    campaign, labels = session.campaign_id, session.bank.closed_labels
+    more = f" | … {len(labels) - 12} more" if labels and len(labels) > 12 else ""
     return [
         f"  backend   {connector.name} ({connector.execution}) · {wire}",
         f"  dataset   {session.dataset_name or '?'} ({len(session.bank.samples)} queries)",
+        *([f"  answers   one of {len(labels)} fixed: {' | '.join(labels[:12])}{more}"] if labels else []),
         f"  pipeline  {nodes}",
         f"  campaign  {campaign} · {session.store.campaigns.campaign_root_dir(campaign)}",
     ]

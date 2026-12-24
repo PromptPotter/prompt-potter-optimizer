@@ -70,9 +70,11 @@ def _setup_of(graded: Resolution) -> EvaluatorSetup:
 
 
 def drawn_bank(stores: Stores, drawn: PartitionRecord, *, held: Bank | None = None) -> Bank:
-    """THE read of the bank a cycle drew, *held* where it is that one: a bank no longer held refuses."""
+    """THE read of the bank a cycle drew, *held* where it is that one, its answers a fixed set as the draw filed them,
+    never as its definition states them since: a bank no longer held refuses."""
+    stated = drawn.closed_labels is not None
     if held is not None and drawn.dataset_hash == held.dataset_hash:
-        return held
+        return held.stating(stated)
     bank = stores.tenant_datasets.bank(drawn.dataset_hash)
     if bank is None:
         raise ConflictError(
@@ -80,7 +82,7 @@ def drawn_bank(stores: Stores, drawn: PartitionRecord, *, held: Bank | None = No
             code="campaign_roster_unreadable",
             next_acts=(MINT_FRESH,),
         )
-    return bank
+    return bank.stating(stated)
 
 
 @dataclass(frozen=True, kw_only=True)
