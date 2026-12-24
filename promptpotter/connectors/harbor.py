@@ -775,11 +775,35 @@ def _trial_failures(result: TrialResult) -> list[tuple[str, str]]:
     ]
 
 
-def _credit_refusal(result: TrialResult) -> tuple[str, ErrorCategory] | None:
+# Harbor's names for what its provider answered an agent that sends by itself (`harbor/agents/installed/base.py`).
+_PROVIDER_FAILURES = {
+    "AgentAuthenticationError": ErrorCategory.KEY_REJECTED,
+    "ApiUsageLimitError": ErrorCategory.PROVIDER_CREDIT,
+    "ApiRateLimitError": ErrorCategory.PROVIDER_THROTTLED,
+    "ApiInternalServerError": ErrorCategory.SERVER,
+    "ApiOverloadedError": ErrorCategory.SERVER,
+    "ApiConnectionClosedError": ErrorCategory.SERVER,
+    "ApiResponseStalledError": ErrorCategory.SERVER,
+}
+# Vibe's own budgets, which Harbor names a usage limit too.
+_OWN_LIMIT = re.compile(r"price limit exceeded: \$|turn limit of \d+ reached|token limit exceeded: \d")
+
+
+def _agent_failure(kind: str, detail: str) -> ErrorCategory | None:
+    if is_provider_credit_refusal(detail):
+        return ErrorCategory.PROVIDER_CREDIT
+    # Harbor names no type for a 401 the agent words as an API error.
+    if kind == "UnknownApiError" and "API Error: 401" in detail:
+        return ErrorCategory.KEY_REJECTED
+    return None if _OWN_LIMIT.search(detail) else _PROVIDER_FAILURES.get(kind)
+
+
+def _provider_failure(result: TrialResult, provider: str | None) -> tuple[str, ErrorCategory] | None:
     """An installed agent's provider speaks only through the harness's words; ours, at its close."""
-    for _, detail in _trial_failures(result):
-        if is_provider_credit_refusal(detail):
-            return (f"the provider account is out of credit: {detail[:300]}", ErrorCategory.PROVIDER_CREDIT)
+    for kind, detail in _trial_failures(result):
+        if (category := _agent_failure(kind, detail)) is not None:
+            # Its end: a failed command is quoted before what it answered.
+            return f"{provider or 'a provider'} answered the agent {category} ({kind}): {detail[-300:]}", category
     return None
 
 
@@ -1240,7 +1264,8 @@ async def _attempt(episode: _Episode) -> _Ran:
                 await _reuse_task_image(trial.agent_environment, episode.tools, proxied=episode.cached)
         if installed:
             result, usage = await _installed_run(trial, episode)
-            return _Ran(result, time.monotonic() - start, usage, None, _credit_refusal(result))
+            failure = _provider_failure(result, episode.call.provider)
+            return _Ran(result, time.monotonic() - start, usage, None, failure)
         result = await trial.run()
         elapsed = time.monotonic() - start
         if model is None:
