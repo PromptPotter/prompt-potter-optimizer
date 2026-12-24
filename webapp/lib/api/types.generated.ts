@@ -1411,7 +1411,7 @@ export interface ArmReading {
   end: 'invalid' | 'skipped' | 'broken' | 'refused' | 'eliminated' | 'locked_in' | null;
   /** `end` names a stop of its walk; false on `invalid`, which never started. */
   walked_short: boolean;
-  /** The parameter the endpoint refused, where `end` is `refused`. */
+  /** What it sent that its endpoint or L4 seat refused, where `end` is `refused`. */
   refused_parameter: string | null;
   /** Its own level on its round's cells; null before a grade, or `invalid`. */
   own: OwnLevel | null;
@@ -5794,7 +5794,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "2ab332a8efdb4dfb";
+export const SERVED_CONTRACT = "9e6c4a3d75d6ce4d";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6489,7 +6489,7 @@ export const ARM_END_INFO: Record<'invalid' | 'skipped' | 'broken' | 'refused' |
   "invalid": { label: "invalid", tone: "danger", sentence: "Refused before its first cell: its own validation failed fatally, so nothing was measured." },
   "skipped": { label: "skipped", tone: "quiet", sentence: "An operator cut it short." },
   "broken": { label: "broken", tone: "danger", sentence: "Its measurements kept failing, so the bench stopped it. That is the candidate's own fault, and it is charged to it." },
-  "refused": { label: "refused", tone: "warn", sentence: "The endpoint refused a request parameter it sent: a value this model does not serve, so its cells measure nothing about the prompt." },
+  "refused": { label: "refused", tone: "warn", sentence: "What it calls refused a value it sent: one this model does not serve, or an edit the inner optimizer does not take, so its cells measure nothing about the prompt." },
   "eliminated": { label: "eliminated", tone: "quiet", sentence: "The optimizer's eliminator stopped buying it: a budget call, not a verdict on the idea." },
   "locked_in": { label: "locked in", tone: "quiet", sentence: "The optimizer's eliminator stopped it far enough ahead to call." },
 };

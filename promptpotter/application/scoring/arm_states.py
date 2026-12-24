@@ -121,7 +121,8 @@ def conclude(arm: Measuring, walk: Walk | None, *, round_num: int, elimination: 
         return Measured(**fields, locked_in=elimination)
     if stop == "broken":
         assert isinstance(signal, BrokenSignal) and walk is not None, "a broken stop is a `BrokenSignal`"
-        if stopped is WalkEnd.PARAMETER_REFUSED:
+        # Its end, never ``stopped``: a refusal on its last row is one too.
+        if walk.outcome is not None and walk.outcome.ended_on is WalkEnd.PARAMETER_REFUSED:
             # An abort pads no tail, so the walk's last errored cell is the refusal it ended on.
             ended_on = next(c.facts for c in reversed(walk.sheet.cells) if c.facts.errored)
             parameter = ended_on.refused_parameter
