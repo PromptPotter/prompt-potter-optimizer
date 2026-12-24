@@ -112,8 +112,8 @@ nodes:
     optimizer:
       param_keys: [epsilon, stops_on]
     config:
-      epsilon: 0.02
-      epsilon_floor: 0.02
+      epsilon: 0.05
+      epsilon_floor: 0.05
       stops_on: p_best
       cuts_on: "p_best(objective, over=entrants)"
       bound_on: "e_process(fitness, over=racing)"
