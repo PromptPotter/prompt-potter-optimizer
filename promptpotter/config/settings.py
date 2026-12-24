@@ -154,7 +154,8 @@ class Settings(EnvBlock):
     LANGFUSE_PUBLIC_KEY: SecretStr = SecretStr("")
     LANGFUSE_SECRET_KEY: SecretStr = SecretStr("")
     LANGFUSE_HOST: str = ""
-    MLFLOW_TRACKING_URI: str = ""
+    # Secret, since an address may carry its user and password.
+    MLFLOW_TRACKING_URI: SecretStr = SecretStr("")
 
     # The box key's file, which seals every account's held keys (`identity/sealing.py`): never
     # under the data root. On the box, the unit's credential (`%d/box.key`); unset, a per-user one.
