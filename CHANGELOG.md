@@ -29,7 +29,7 @@ From v0.9.2, with `promptpotter land-data --reset` or `update.sh <tag> --reset`.
 - **Claude can draw a run's live views in the chat**, where the app shows a server's pages: ask for a run, or for its leader, candidates, spend, heatmap, samples or optimizer. Each call draws a new box, which refreshes while you look at it and only reads.
 - **Start a campaign from a dataset, an earlier campaign or one of its candidates**, with several roots at once, from the browser too.
 - **Join, move, remove or rename a campaign's roots at any time** (`edit-campaign`, which replaces `rename-campaign`), and read a verdict or the one command that would give it.
-- **A scoring formula can hold a list of constants, pass text to any function, and run one generator** of at most 256 items inside `average`, `min` or `max`. New functions `field`, `keys` and `same` read a JSON reply's and gold's fields, and `average` averages numbers; a field the reply lacks, read as a number, leaves the sample unscorable, never a 0. `fields_match` is gone: write `average(same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))` in its place.
+- **A scoring formula can hold a list of constants, pass text to any function, and run one generator** of at most 256 items inside `average`, `min` or `max`. New functions `field`, `keys` and `same` read a JSON reply's and gold's fields, and `average` averages numbers; a field the reply lacks, read as a number, leaves the sample unscorable, never a 0. `fields_match` is gone: what replaces it is under Upgrading, above.
 - **A dataset split can hold rows back for validation**: `dataset_split.validation` sets aside that many distinct samples beside the bench set and the demo pool, and no optimizer draws from them. Default 0, where nothing changes; a campaign that states only some of the split's keys takes the rest from the defaults.
 - **Validation rows come from the search side only**, so the bench set and demo pool of the same dataset and seed stay as they were. Nothing reads them yet: a campaign that sets the key gives up those search rows, and its partition record names them.
 - **A model's entry in your model catalogue can state the range a sampling setting takes** (`temperature`, `top_p`). Where it does, a value outside it is refused before any call, naming the model and the range: your own settings when you launch, an optimizer's mid-run change by stopping the run (fork before that round to go on), a candidate's at the arms gate. If a range you state is broken by a shipped optimizer's defaults, the server refuses to start and says which; a campaign launched before you stated it refuses its reads until the entry or the campaign's settings change. No shipped model states a range, so nothing changes until you add one.
@@ -84,8 +84,7 @@ From v0.9.2, with `promptpotter land-data --reset` or `update.sh <tag> --reset`.
 - **The run-wide temperature setting no longer refuses values above 2 for every model**; a range your catalogue states bounds it.
 - **A dataset's `origin.yaml` must give every starting prompt as text**, on every node it names, including a node the pipeline does not run.
 - **A `dataset.yaml` holds only `pipeline`, `campaign`, `source`, `panel`, `card` and `fixed_answers`**, the first five each a mapping or left out, and a `card` gives both a title and a summary. Leave a section out instead of writing `card: {}` or `pipeline: []`.
-- **No release migrates data any more, and upgrading from v0.9.2 resets run data; accounts are kept** (`promptpotter land-data --reset`, or `update.sh <tag> --reset`). A release starts on what an earlier one wrote where every file of it loads; where run data does not, it refuses to start and names that command. What goes and what stays is under Upgrading, above.
-- **`promptpotter reset` is gone**: `promptpotter land-data --reset` drops every account's run data and keeps the accounts, and its `--dry-run` counts each kind of file it would drop.
+- **No release migrates data any more.** A release starts on what an earlier one wrote where every file of it loads; where run data does not, it refuses to start and names `promptpotter land-data --reset`, which takes the place of `promptpotter reset`. What goes and what stays from v0.9.2 is under Upgrading, above.
 - **A campaign that narrows a node its pipeline does not have is refused at launch**, naming the node; the narrowing was ignored before.
 - **A self-optimization candidate that would draw more rows than its inner dataset's search side holds is refused** before any cell is bought.
 - **A self-optimization run reads what each inner optimizer did**: every round, each edit and refusal, each rebase, and a closing count, where it read the inner critic's remarks about the task before.
@@ -123,9 +122,9 @@ From v0.9.2, with `promptpotter land-data --reset` or `update.sh <tag> --reset`.
 - **A candidate CAPO's or GEPA's gate cut prints what the gate read**: each sample's composite and the numbers its formula uses, above its parent's. A stop's reason prints whole.
 - **A comparison that is not controlled shows its lift without a corrected p-value**, and no longer weakens the controlled ones beside it.
 - **Somebody following a run you show is no longer told who forked, steered, paused or cancelled it.**
-- **API clients: a fork serves `layer`** (which layer asked for it) where it served `issued_by`, and a draft's own fields sit under `held`.
 - **An edit in a draft can widen a list its dataset narrowed**, such as the reasoning efforts on offer.
 - **A setting closed to the search says it cannot be reopened on a fork.** The page used to offer that.
+- **An optimizer call asked to think that did not is marked in the run's log**, with the effort it was asked for, and one whose provider reports no thinking says so. Before, both read as an ordinary call.
 
 ### Changed if you call the API, write a plugin or script the terminal
 
@@ -135,6 +134,7 @@ From v0.9.2, with `promptpotter land-data --reset` or `update.sh <tag> --reset`.
 - **API: `scorer_id` is `evaluator_id`** in every answer about a grading: the bench, noise-floor and verify readings, and the evidence.
 - **API: the dashboard's `composite_fitness_formula` is `composite_formula`**; its `composite_fitness_weights` and `composite_fitness_anchors` are gone, and `graded_parts` names the parts behind each score.
 - **API: a check-in draft answers what you uploaded and typed under `held`** (`slug`, `headers`, `origin_prompts` and the rest), where those stood at its top level.
+- **API: a fork serves `layer`**, the layer that asked for it, where it served `issued_by`.
 - **API: a cycle's event stream resumes on `since` alone**; a frame names no `landing`, and the read takes none.
 - **Python: `run_head_to_head` is `run_roots`.**
 - **Terminal: `measurement-log` takes `--address`**; `--campaign-id`, `--cycle-id` and `--inside` are gone.
@@ -197,6 +197,9 @@ From v0.9.2, with `promptpotter land-data --reset` or `update.sh <tag> --reset`.
 - **A spend total no longer changes in its last digits** depending on whether the run was read fresh or from a saved checkpoint.
 - **A campaign paused inside a round resumes after an upgrade instead of forking**, and an export names the optimizer that ran the round its prompt was measured in.
 - **A self-optimization seat runs the same whether its outer run optimizes or compares.**
+- **A run that fails while it forks its own line says what failed**, on the cycle it left and on the fork. Before, it named a problem of its own bookkeeping, and the cycle it left could look as if it had never ended.
+- **Verify runs only with the count you typed.** After a count it could not read, closing the menu brought back the last good one, and Verify measured that many.
+- **A changed sample whose answer is still loading, or could not be read, shows `—`**, not the mark of an empty answer.
 - **Machine status shows one ceiling**: a throttled scoring pass, check-in or exiting run no longer holds a launch back; each sender still slows its own sends.
 - **A run that ends without closing a round reads its held-out bench for its origin**, so campaigns run at zero rounds can be compared.
 - **A parity check shows which optimizer call wrote an arm** and names a moved dataset, instrument or arm configuration, and a stuck leg fails by name instead of hanging the gate.
