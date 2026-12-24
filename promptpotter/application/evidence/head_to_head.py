@@ -799,9 +799,9 @@ def _notes(
     doubled: Sequence[tuple[_Entry, _Entry]],
     n_outside: int,
 ) -> list[str]:
-    uncontrolled = [g.row.campaign_id for g in read if g.row.guard.state is GuardState.UNCONTROLLED]
-    elected_apart = [g.row.campaign_id for g in graded if g.row.elects_on not in (None, g.fitness_part)]
-    concurrent = [g.row.campaign_id for g in read if any(_overlapped(g, o) for o in read if o is not g)]
+    uncontrolled = [_called(g) for g in read if g.row.guard.state is GuardState.UNCONTROLLED]
+    elected_apart = [_called(g) for g in graded if g.row.elects_on not in (None, g.fitness_part)]
+    concurrent = [_called(g) for g in read if any(_overlapped(g, o) for o in read if o is not g)]
     notes = []
     if guard.campaign is not None:
         notes.append(f"Read against campaign {guard.campaign}'s declared bench set and budget.")
@@ -821,7 +821,7 @@ def _notes(
     if elected_apart:
         notes.append(
             f"{', '.join(elected_apart)} elected its pick on another column than the bench's {BENCH_HEADLINE}: quote "
-            f"each election on its `election.reads_on`, every contrast on {BENCH_HEADLINE}."
+            f"each election on its own column, every contrast on {BENCH_HEADLINE}."
         )
     notes += [f"`{d.value}`: {GUARD_DIFFERENCE_INFO[d]}" for d in (*guard.differs_on, *guard.uncontrolled_on)]
     if n_outside > 0:

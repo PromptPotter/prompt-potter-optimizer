@@ -23,7 +23,7 @@ from promptpotter.domain.command_effects import VerifySaturated
 from promptpotter.domain.command_payloads import HeldOutPayload, VerifyCandidatePayload
 from promptpotter.domain.cycle_paths import CycleDir
 from promptpotter.domain.paired_reading import READING_STATE_INFO
-from promptpotter.domain.phases import StopReason, stop_refused
+from promptpotter.domain.phases import WALK_END_WORDS, StopReason, stop_refused
 from promptpotter.domain.records.passes import PassGradedRecord
 from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.spend import Budget
@@ -70,7 +70,7 @@ async def verify_candidate(dispatched: DispatchedToCycle[VerifyCandidatePayload]
     if (stop := banked.stop) is not None and stop.cause is not StopReason.PAUSED:
         if isinstance(stop.cause, StopReason):
             raise stop_refused(stop.cause)
-        raise DiagnosticError(f"scoring stopped after {len(banked.cells)} cell(s): {stop.cause}")
+        raise DiagnosticError(f"scoring stopped after {len(banked.cells)} cell(s): {WALK_END_WORDS[stop.cause]}.")
     if answered.reading is None:
         raise DiagnosticError(
             f"the fresh cells of {label!r} produced no scoreable sample — there is nothing to read beside the "
