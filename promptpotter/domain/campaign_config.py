@@ -53,7 +53,6 @@ class Estimand(StrEnum):
 
     SELECTION = "selection"
     DIFFICULTY = "difficulty"
-    DISCRIMINATION = "discrimination"
     ABILITY = "ability"
     GATE = "gate"
     STOPPING = "stopping"
