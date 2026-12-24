@@ -4416,35 +4416,6 @@
         "title": "Comparability",
         "type": "object"
       },
-      "Compare": {
-        "additionalProperties": false,
-        "description": "A fenced search: it reads only what a fresh run would, and of the tenant ruler this version plus its own lines.",
-        "properties": {
-          "kind": {
-            "const": "compare",
-            "default": "compare",
-            "title": "Kind",
-            "type": "string"
-          },
-          "ruler_version": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ruler Version"
-          }
-        },
-        "required": [
-          "ruler_version"
-        ],
-        "title": "Compare",
-        "type": "object"
-      },
       "ConfigEdit": {
         "additionalProperties": false,
         "description": "A check-in edit's ``config``, by `CampaignConfig`'s own paths. Only the fields sent move\nanything: its ``exclude_unset`` dump is a layer of `campaign_config.py::CAMPAIGN_RULE`'s fold.",
@@ -8606,24 +8577,6 @@
             "title": "Optimizer",
             "type": "string"
           },
-          "purpose": {
-            "discriminator": {
-              "mapping": {
-                "compare": "#/components/schemas/Compare",
-                "optimize": "#/components/schemas/Optimize"
-              },
-              "propertyName": "kind"
-            },
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Optimize"
-              },
-              {
-                "$ref": "#/components/schemas/Compare"
-              }
-            ],
-            "title": "Purpose"
-          },
           "root_name": {
             "anyOf": [
               {
@@ -8687,7 +8640,6 @@
           "root_name",
           "optimizer",
           "swapped_in",
-          "purpose",
           "bench_set",
           "guard",
           "treatment_digest",
@@ -14014,20 +13966,6 @@
           }
         },
         "title": "OptimizationOverrides",
-        "type": "object"
-      },
-      "Optimize": {
-        "additionalProperties": false,
-        "description": "Every measurement and steer on disk is admissible.",
-        "properties": {
-          "kind": {
-            "const": "optimize",
-            "default": "optimize",
-            "title": "Kind",
-            "type": "string"
-          }
-        },
-        "title": "Optimize",
         "type": "object"
       },
       "OptimizerEntry": {

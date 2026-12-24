@@ -3052,7 +3052,6 @@ export interface HeadToHeadRow {
   optimizer: string;
   /** Members this arm's optimizer walks and some other arm's does not. */
   swapped_in: string[];
-  purpose: Optimize | Compare;
   bench_set: BenchSet | null;
   guard: PairGuard;
   treatment_digest: string;
@@ -3066,18 +3065,6 @@ export interface HeadToHeadRow {
   calls: number | null;
   worked_s: number | null;
   rounds: number;
-}
-
-/** Every measurement and steer on disk is admissible. */
-export interface Optimize {
-  kind: 'optimize';
-}
-
-/** A fenced search: it reads only what a fresh run would, and of the tenant ruler
- * this version plus its own lines. */
-export interface Compare {
-  kind: 'compare';
-  ruler_version: number | null;
 }
 
 /** The bench set and grader behind a headline; two compare only where
@@ -5823,7 +5810,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "c1a4291f985d99ea";
+export const SERVED_CONTRACT = "3a324e98c580d110";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
