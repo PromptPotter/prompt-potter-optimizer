@@ -62,6 +62,7 @@ export function RunControlButton() {
         <Said tone="warn" label={run.pausingNote} live />
       ) : null}
       {refused}
+      {run.endedNote ? <Said tone="quiet" label={run.endedNote} live /> : null}
       <FailureLine failure={run.failure} />
     </div>
   );
