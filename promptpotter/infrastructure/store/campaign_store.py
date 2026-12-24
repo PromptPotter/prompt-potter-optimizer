@@ -387,7 +387,13 @@ class CampaignStore:
         return campaign.model_copy(update={"lifecycle_status": "deleted"})
 
     def campaign(self, campaign_id: str) -> Campaign:
-        """THE read of a campaign a caller acts on. The tenant directory is the owner: another
+        """THE read of a campaign a caller acts on or reads the records of: a deleted one kept its results alone."""
+        if (campaign := self.kept_campaign(campaign_id)).lifecycle_status == "deleted":
+            raise NotFoundError(f"campaign {campaign_id} is deleted")
+        return campaign
+
+    def kept_campaign(self, campaign_id: str) -> Campaign:
+        """A campaign as a listing names it, a deleted one's row too. The tenant directory is the owner: another
         account's campaign is in another directory, so it is NOT FOUND, never forbidden."""
         if (campaign := self.load_campaign(campaign_id)) is None:
             raise NotFoundError(f"campaign not found: {campaign_id}")
@@ -494,7 +500,7 @@ class CampaignStore:
         """Read and replaced under the manifest's write lock: a label rename racing an archive loses neither."""
         path = self._manifest_path(campaign_id)
         with write_lock(path):
-            write_json(path, filed_dump(self.campaign(campaign_id).model_copy(update=changes)))
+            write_json(path, filed_dump(self.kept_campaign(campaign_id).model_copy(update=changes)))
 
     def list_campaign_ids(self) -> list[str]:
         return sorted(p.name for p in self.iter_campaign_dirs())
@@ -683,7 +689,7 @@ class CampaignStore:
     def stub_forks(self, hop: CycleHop) -> list[CycleHop]:
         """*hop*'s root's stub forks, never the latest launch's cycle (`records/box.py::Box.latest_launch`); which of
         them a run or a pass holds is the application's to ask (`opening.py::deletable_stubs`)."""
-        root_id = self.campaign(hop.campaign_id).root_cycle_id
+        root_id = self.kept_campaign(hop.campaign_id).root_cycle_id
         latest = read_box(self._jobs_dir).latest_launch(self.workspace)
         return [
             fork
