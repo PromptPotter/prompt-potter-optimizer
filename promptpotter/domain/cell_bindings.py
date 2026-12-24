@@ -99,7 +99,12 @@ CELL_BINDINGS: Worded[str, CellBinding] = Worded(
             ),
             _row("error", "cell", "The cell's error message, else None.", kind="text", on_error=True),
             _row("predicted", "cell", "The answer the cell's reply carried.", kind="text", tells="answer"),
-            _row("answer", "cell", "The answer, stripped; unbound where blank or no result.", kind="text"),
+            _row(
+                "answer",
+                "cell",
+                "The answer, stripped; empty where the reply said nothing, unbound where such a cell has no label.",
+                kind="text",
+            ),
             _row(
                 "trace", "cell", "The cell's turns as a grader reads them, else its reasoning.", kind="text", cold=True
             ),

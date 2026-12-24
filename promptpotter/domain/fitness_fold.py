@@ -131,8 +131,10 @@ def cell_record(
     never a 0."""
     record: dict[str, object] = {"error": facts.error, "predicted": facts.predicted, "ground_truth": facts.ground_truth}
     record["question"] = facts.pipeline.question or facts.query
-    if (answer := facts.predicted.strip()) and answer != NO_RESULT:
-        record["answer"] = answer
+    said = (answer := facts.predicted.strip()) not in ("", NO_RESULT)
+    # A reply that says nothing is the configuration's answer; a cell without a label may carry none by its shape.
+    if said or not facts.verifier_graded:
+        record["answer"] = answer if said else ""
     if trace := _trace(facts.pipeline):
         record["trace"] = trace
     if rank is not None:
