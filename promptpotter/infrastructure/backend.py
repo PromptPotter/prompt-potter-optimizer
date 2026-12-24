@@ -346,7 +346,17 @@ class BackendClient[C: CellConnector]:
         return declared
 
     async def init_session(self, samples: Sequence[Sample], library: Sequence[str]) -> None:
-        await self._guard.open(self.http, self.base_url, samples, library)
+        async def opened() -> None:
+            try:
+                await self._guard.open(self.http, self.base_url, samples, library)
+            except httpx.TransportError as exc:
+                raise BackendUnreachableError(self._connector.name, self.base_url) from exc
+            except httpx.HTTPStatusError as exc:
+                if not exc.response.is_server_error:
+                    raise
+                raise BackendUnreachableError(self._connector.name, self.base_url, str(exc)) from exc
+
+        await first_answer(self._connector, self._endpoint, opened)
 
     async def run_query[S](
         self,

@@ -35,7 +35,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A 5 | R07 | who an account is, is a log | PARTLY | `_append_audit` 5/1 | L | — |
 | A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 | L | decided 12-11: notices stay; its two rows |
 | B 1 | R13 | a fact is filed once; state is its fold | PARTLY (b2 link 1, 12-23) | `not phase.cancels` 0 · 1 row | L (moved) | - |
-| B | R14 | a fault is a filed fact | DONE (r14b, r14c, 12-17) | 0 rows | L | — |
+| B | R14 | a fault is a filed fact | PARTLY (r14b, r14c, 12-17) | 1 row | L | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, sr1, 12-23) | none yet · 4 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
@@ -212,9 +212,14 @@ r14b, 12-17: a standing roster that no longer resolves is a refusal its launch f
 12-17: a frontier states its absence, `UnreadAbility`, on every surface θ reaches) · probe: `git grep -c
 "standing_refusal" -- promptpotter/application/views/readout.py` is 2; `git grep -c "NO_CARRIED_CELL" --
 promptpotter/domain/ruler.py` is 4; `git grep -c "def caveat" -- promptpotter/application/bench/difficulty.py` is
-nothing; 0 rows stand · keys: L · files: `application/session.py`, `domain/records/run_wiring.py`,
+nothing; 1 row stands (hz1, 12-24) · keys: L · files: `application/session.py`, `domain/records/run_wiring.py`,
 `infrastructure/store/campaign_store.py`, `application/views/readout.py`, `domain/ruler.py`,
-`application/bench/difficulty.py`.
+`application/bench/difficulty.py`, `application/scoring/walk.py`.
+- **Three holes in a row are blamed on the arm** (hz1, 12-24; read in the code, not run): `walk.py::_abort_reason` counts
+  errors its arm is not charged for, so three `UNKNOWN`, `SERVER` or `UNSCOREABLE` cells end the arm `Broken`, a failure
+  `arm_states.py::read_breakage` hands to L1, and the panel gate skips an arm with no reading: the round goes on without
+  a pause. Root: only a charged error breaks an arm; uncharged ones are holes, and the round pauses. **Re-test:** a leg
+  whose arm meets three `SERVER` cells in a row stops `panel_hole`, and its resume buys them.
 
 ## R15 · A stop is declared at one door and owns its cut
 
