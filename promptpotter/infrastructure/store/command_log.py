@@ -534,8 +534,7 @@ class CommandBook:
         return last if last is not None and last.state == "joined" else None
 
     def last_draw(self, campaign_name: str, origin: str, treatment: str) -> int:
-        """The highest draw any line of *campaign_name* filed on *origin* and *treatment*, a left or deleted
-        root's too."""
+        """The highest draw a line of *campaign_name* filed on *origin* and *treatment*, a left or deleted root's too."""
         rows = [row for held in list(self._state.roots.values()) for row in held.upto(self._line)]
         of = (campaign_name, origin, treatment)
         return max((row.draw or 0 for row in rows if (row.campaign_name, row.origin, row.treatment) == of), default=0)

@@ -94,15 +94,8 @@ _PRICED_CAMPAIGNS = 8
 def optimizer_round_price(stores: Stores, treatment: str) -> OptimizerRoundPrice | None:
     """Over the newest campaigns whose `Treatment.digest` is *treatment*: a near treatment's
     rounds are never this one's."""
-    ran = sorted(
-        (
-            campaign
-            for campaign in stores.campaigns.list_campaigns(lifecycle="all")
-            if campaign.treatment.digest == treatment
-        ),
-        key=lambda campaign: campaign.created_at,
-        reverse=True,
-    )
+    ran = [c for c in stores.campaigns.list_campaigns(lifecycle="all") if c.treatment.digest == treatment]
+    ran.sort(key=lambda campaign: campaign.created_at, reverse=True)
     usd = seconds = 0.0
     rounds = campaigns = 0
     floor = False

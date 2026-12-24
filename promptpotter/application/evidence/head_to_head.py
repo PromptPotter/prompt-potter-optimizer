@@ -869,16 +869,15 @@ class _Ask(NamedTuple):
 
 
 async def campaign_answer(stores: Stores, campaign_name: str | None) -> CampaignAnswer:
-    if campaign_name is None:
-        return CampaignAnswer(campaign_name=None, state=None, said="It stands in no campaign.", next_acts=[])
     acts: list[NextAct] = []
     said: list[str] = []
-    try:
-        state, lines = await asyncio.to_thread(_campaign_fold, stores, campaign_name)
-    except PotterError as exc:
-        return CampaignAnswer(
-            campaign_name=campaign_name, state=None, said=f"{campaign_name}: not read. {exc}", next_acts=[]
-        )
+    state: AnswerState | None = None
+    lines: list[str | _Ask] = ["It stands in no campaign."]
+    if campaign_name is not None:
+        try:
+            state, lines = await asyncio.to_thread(_campaign_fold, stores, campaign_name)
+        except PotterError as exc:
+            lines = [f"{campaign_name}: not read. {exc}"]
     for line in lines:
         if isinstance(line, str):
             said.append(line)

@@ -465,9 +465,8 @@ class CampaignStore:
         return self._commands.book().standing_root(self.root_subject(root.campaign_id))
 
     def roots(self, campaign_name: str) -> dict[str, Campaign]:
-        """The roots standing in *campaign_name* by their names there, oldest first: one its log names and no
-        manifest does (its mint cut short, or its delete done) stands in none, nor does a deleted one whose kept
-        manifest names it."""
+        """The roots standing in *campaign_name* by name, oldest first: one its log names and no manifest does (its
+        mint cut short, or its delete done) stands in none, nor does a deleted one whose kept manifest names it."""
         kept = (root for root in self.list_campaigns(lifecycle="all") if root.lifecycle_status != "deleted")
         listed = sorted(kept, key=lambda root: root.created_at)
         lines = [(line, root) for root in listed if (line := self.standing(root)) is not None]
