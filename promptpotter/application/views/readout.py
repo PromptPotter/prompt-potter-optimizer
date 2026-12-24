@@ -490,12 +490,14 @@ class ReadoutProjection(Projection):
         self._round_started_at = None
         # Round 0 is the origin's read, no election's verdict.
         verdict = rn > 0
+        graded = self._bound.evaluator_setup.evaluator.facts
         if verdict:
             self._write(
                 render_round_verdict(
                     round_result,
                     round_verdict_basis(round_result),
                     series.levels[rn],
+                    parts=graded.graded_parts,
                     composite_text=self._cycle.formula,
                 )
             )
@@ -507,7 +509,7 @@ class ReadoutProjection(Projection):
             self._write(_node_line(climb.line))
             self._write(_node_line(f"  {standing.score_line}"))
         closes = self._closes()
-        table = render_progress_table(closes, series)
+        table = render_progress_table(closes, series, graded.graded_parts)
         for line in table.split("\n"):
             self._write(line)
         for line in self._render_block_lines():
@@ -517,7 +519,6 @@ class ReadoutProjection(Projection):
         if not verdict:
             for line in composite_lines(round_result.fold, self._cycle.formula, None):
                 self._write(_node_line(line))
-        graded = self._bound.evaluator_setup.evaluator.facts
         if stats := render_round_stats(round_result, graded, self.measured_unit):
             for line in stats.split("\n"):
                 if line:

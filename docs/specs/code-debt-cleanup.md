@@ -481,8 +481,10 @@ keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizer
   (`scripts/offline_run.py::head_to_head_read`), so its hunk goes first, a holdout change. **Re-test:**
   `git grep -c "for state in (GuardState.CONTROLLED, GuardState.UNCONTROLLED)" --
   promptpotter/application/evidence/head_to_head.py` prints nothing.
-- **A display column is a fixed name** (C1): `BENCH_COLUMNS`, `scoreboard_rank_key`, the word `composite`. Root:
-  each names a part. **Re-test:** `BENCH_COLUMNS|scoreboard_rank_key` 0.
+- **A display column is a fixed name** (C1; the terminal's and the export's columns closed by ev3, 12-24): the webapp
+  (`BENCH_COLUMN_INFO` labels, `RoundFileView`, `SearchpointDocument`, `VerifyReading`) and potter's prompt
+  (`panels.py`, `, composite {…} vs`) print the role's word. Root: each prints the part the served `graded_parts` gives
+  the role. **Re-test:** `git grep -nE "composite" -- webapp/components` names no label.
 - **The check-in proposes no evaluator part** (C2): `origin_readiness.py::CHECKLIST_FIELDS` holds no
   `evaluator.<name>` field; `draft_patch.py::_drafted_evaluator` lays the map from an upload's columns. Root:
   proposable `evaluator.<name>` fields, each compiled before it is offered. **Re-test:** a check-in leg proposes

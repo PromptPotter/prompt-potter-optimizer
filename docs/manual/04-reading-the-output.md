@@ -33,7 +33,7 @@ A round opens with its number and the distance to the next escalation, then the 
 ROUND 3/10                                        stall 0/3 → L2
 ...
   SCOREBOARD
-  #   Label    Cells    Fitness             95% CI   Composite   Ability θ     Delta
+  #   Label    Cells    fitness             95% CI   objective   Ability θ     Delta
   1   C3.1        50      74.0%     [0.610, 0.840]      0.7400      +0.412  +12.0 pts  *
   2   C3.3     14/50      57.1%     [0.320, 0.790]      0.5710         ---       ---  (eliminated)
   ✓ SELECTED C3.1  74.0% against 62.0% on the origin panel, lift +12.0 pts [+3.1, +20.9] (9 won, 3 lost, n=50 of 50)

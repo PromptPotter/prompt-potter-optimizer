@@ -19,7 +19,6 @@ from promptpotter.application.path_patch import path_sets, root_spec
 from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
 from promptpotter.application.scoring.paired import MemberRows, grade_measurands, in_family, read_arms
 from promptpotter.domain.bench import (
-    BENCH_COLUMNS,
     BENCH_HEADLINE,
     PASS_REFUSAL_INFO,
     BenchColumn,
@@ -769,7 +768,7 @@ def _contrasts(
     for g in graded:
         if g.selected is not None:
             arms.setdefault(g.member.side, []).append(g)
-    headline = next(m for m in grade_measurands(evaluator) if m.key == BENCH_COLUMNS[BENCH_HEADLINE].role)
+    headline = next(m for m in grade_measurands(evaluator) if m.key == BENCH_HEADLINE)
     read = [_contrast(a, b, headline, _guard([*a, *b], record, origins)) for a, b in _pairs(list(arms.values()))]
     # decisions.md § 0009: a controlled and an uncontrolled reading never share a family; one that differs is in none.
     for state in (GuardState.CONTROLLED, GuardState.UNCONTROLLED):
