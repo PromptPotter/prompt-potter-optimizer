@@ -575,41 +575,6 @@ read is a row that names what it folds, asked at its address, and its answer say
 `p_unread_fields` 1 (`CouponGrant.granted_at`: a survivor keeps its shape); `git ls-files webapp/lib/derivations` 25 files ·
 keys: none · files: `views/`, `read_params.py`, `evidence/subjects.py`, `webapp/components/{candidates,ingest}` ·
 needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left to the operator).
-- **Hand words with no served table** (r24h, 12-17): `OpenedCell.tsx`'s `Input tokens`, `Output tokens`,
-  `Provider cache`; `SpendBuckets.tsx`'s `By bucket`, `Line total`. Root: a surface words nothing; each heading is
-  a served word, as `METERED_FIGURE_WORDS` is. Chain r24i. **Re-test:** `git grep -nE "Input tokens|Line total" --
-  webapp/components` prints nothing.
-
-- **A derivation the browser runs holds a fact that serving it would delete** (the suite cut, 12-12).
-  - Root: the server serves the number, word or body, and the client reads it through the generated contract
-    ([`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § When a test exists, rung 2). The fact pinning it goes when it
-    is served.
-  - The command bodies went with r24e (12-16: the fork and start previews serve the press). Unjudged: the
-    terminal door's own wiring (`cmd_resume` dispatching the press it was handed), and the narrowing half of the
-    webapp fact r24e deleted.
-  - **Re-test:** each one served, and its webapp fact gone.
-- **The served contract is generated and the browser derives nothing (root E)**: re-measured at r24's
-  last landing (`fate`). `webapp/lib/derivations` has 25 files: 23 sources, 1,734 lines, and 2 test files, 136
-  lines (the suite cut took the rest). Its sources read served facts (`facts.stands`, `facts.standing`, `main_line`,
-  `origin`, `rests_on`, `RUN_PHASE_INFO.walks`) and recompute none. 19 are presentation (`compare-items.ts` went,
-  `plot-axis.ts` came) and 4 are mixed, and the mixed share is a surface's own:
-  - `run-phase.ts::withActs` and `refusalText` word served acts "in the browser's words", as the terminal's
-    `views/render/*::acts_line` does;
-  - `node-config.ts::configRows` (`ConfigMode`) and `parseParam` lay and check an editor's rows over the served
-    schema and bounds;
-  - `wonOnTheta` and the run-phase act copy are gone.
-  What the root still owns is the rows that ride with it: the Candidates card and charts below, **Adapters over a
-  flat served shape** (with `candidate-search-point.ts::nodeConfigs`, which filters non-dict nodes out of
-  `resolved_params`), and **Served fields the browser never reads**. Its Python twin, `tests/factories.py`, was
-  measured and its row dropped (`.scratch/wave-10/recon-factories.md`): 5 of its 69 names build a served type, all as
-  in-memory engine inputs with hand-bent fields that no served read varies. **Run data:** none. **Rides with:**
-  webd. **Re-test:** the rows riding with root E are closed.
-- **A leaf's kind is declared but never served** (n100, 12-09): `domain/value_tree.py::ValueLeaf.kind` (`LeafKind`)
-  reaches only `optimized.txt`, and `SubjectDiff.tsx` infers the keyspace from the key's spelling. Gym-general already:
-  `candidates/`, `dashboard/`, `criterion/`, most of `searchpoint/`. Prompt-bound: `node-surface/`,
-  `pipeline/NodeKnobsPanel`, `SubjectDiff`, `SteerForkPanel`, `OpenedCell`'s body. Root: one served `kind` on
-  `CampaignPipelineResponse` and one `kind → view` map, so a domain view is one `LeafKind` member and one row.
-  **Re-test:** `git grep -c LeafKind -- webapp` > 0, and `SubjectDiff` reads the served kind.
 - **Fitness is still formatted by hand in places** (x20-onetext, 12-03):
   `shared/composite.py`, `render/ansi.py` and `optimizers/levi/members.py` format a composite fitness at `:.4f`
   beside `level_text(.., "score")`, which `shared/` cannot import. Root: the score unit's format sits below
@@ -619,8 +584,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
 
 `file` · grep or symbol, today's count → target. No prose; the chain that owns the file empties its lines.
 
-- `webapp/lib/hooks/useNestedPipelines.ts` · a throw inside `collect` leaves `reads.ts`'s placeholder layers
-  "loading" → the throw reads `failed`, as a per-level failure does
 - `promptpotter/application/views/render/evidence.py` · `git grep -c "def _model_lines" -- promptpotter` 1, in
   `evidence.py` → 1, in `views/render/primitives.py`, one printer over any served model (R24)
 - `tests/edges/test_read_model.py` · `git grep -c 'usefixtures("offline", "optimizing_memory")' -- tests` 1 → 0:

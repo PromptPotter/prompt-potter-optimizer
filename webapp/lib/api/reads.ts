@@ -227,7 +227,7 @@ function collect(
   }
 }
 
-export function unread(ref: NestedPipelineRef): NestedLayer {
+export function unread(ref: NestedPipelineRef, read: ReadResult<unknown>): NestedLayer {
   return {
     key: `${CAMPAIGN_LAYER}>${ref.dataset}`,
     parent: CAMPAIGN_LAYER,
@@ -238,7 +238,7 @@ export function unread(ref: NestedPipelineRef): NestedLayer {
     schema: null,
     reach: null,
     nestsNode: null,
-    read: { status: "loading", kept: null },
+    read,
   };
 }
 
@@ -257,10 +257,8 @@ export function nestedPipelinesRead(roots: NestedPipelineRef[]): ReadDescriptor<
           // The level stays in the stack, carrying its failure; what it nests is unknown.
           const kind = failureKind(e);
           reportIncident(e, { surface: "nested-pipelines", address: ref.dataset });
-          out.layers.push({
-            ...unread(ref),
-            read: { status: "failed", failure: { kind, message: operatorMessage(e, kind) }, kept: null },
-          });
+          const failure = { kind, message: operatorMessage(e, kind) };
+          out.layers.push(unread(ref, { status: "failed", failure, kept: null }));
           continue;
         }
         collect(ref.dataset, resp, CAMPAIGN_LAYER, 0, out);

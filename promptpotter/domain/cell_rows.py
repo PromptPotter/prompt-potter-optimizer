@@ -120,6 +120,25 @@ class CellRow(StrictModel):
     predicted: str = Field(default="", description="Trimmed for display.")
 
 
+#: `CellSpan`'s facts that no other table heads, by field.
+type SpanFact = Literal[
+    "model", "provider", "seconds", "config", "input_tokens", "output_tokens", "cache_read_tokens", "estimated"
+]
+
+SPAN_FACT_WORDS: Worded[SpanFact, str] = Worded(
+    {
+        "model": "Model",
+        "provider": "Provider",
+        "seconds": "Seconds",
+        "config": "Config",
+        "input_tokens": "Input tokens",
+        "output_tokens": "Output tokens",
+        "cache_read_tokens": "Provider cache",
+        "estimated": "Counted",
+    }
+)
+
+
 class CellSpan(StrictModel):
     """One pipeline node's part in a cell — the span of the trace."""
 

@@ -2785,7 +2785,10 @@
           "resolved_params": {
             "anyOf": [
               {
-                "additionalProperties": true,
+                "additionalProperties": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
                 "type": "object"
               },
               {
@@ -2793,6 +2796,7 @@
               }
             ],
             "default": null,
+            "description": "Each node's resolved config; null until the candidate is resolved.",
             "title": "Resolved Params"
           },
           "samples": {

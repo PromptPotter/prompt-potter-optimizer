@@ -2604,6 +2604,17 @@
             "title": "Is Single Node",
             "type": "boolean"
           },
+          "leaves": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/LeafKind"
+              },
+              "type": "object"
+            },
+            "description": "By node and key, what each leaf a point may differ on is",
+            "title": "Leaves",
+            "type": "object"
+          },
           "model_capabilities": {
             "additionalProperties": {
               "additionalProperties": {
@@ -2700,6 +2711,7 @@
           "optimizer",
           "optimizer_setup",
           "params",
+          "leaves",
           "node_output_schema",
           "model_capabilities",
           "nests",
@@ -10212,6 +10224,14 @@
         "title": "LeafBytes",
         "type": "object"
       },
+      "LeafKind": {
+        "enum": [
+          "prompt",
+          "shots",
+          "config"
+        ],
+        "type": "string"
+      },
       "LeafShare": {
         "additionalProperties": false,
         "description": "One leaf's bytes in a campaign tree.",
@@ -10807,13 +10827,17 @@
           "resolved_params": {
             "anyOf": [
               {
-                "additionalProperties": true,
+                "additionalProperties": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
                 "type": "object"
               },
               {
                 "type": "null"
               }
             ],
+            "description": "Each node's resolved config; null until the candidate is resolved.",
             "title": "Resolved Params"
           },
           "samples": {
@@ -18273,13 +18297,17 @@
           "resolved_params": {
             "anyOf": [
               {
-                "additionalProperties": true,
+                "additionalProperties": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
                 "type": "object"
               },
               {
                 "type": "null"
               }
             ],
+            "description": "Each node's resolved config; null until the candidate is resolved.",
             "title": "Resolved Params"
           },
           "validation_failures": {

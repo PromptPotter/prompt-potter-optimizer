@@ -1,6 +1,7 @@
 import { DataTable, Term, type Column } from "@/components/ui";
 import {
   METERED_FIGURE_WORDS,
+  SPEND_HEADING_WORDS,
   type MeteredSpend,
   type ServedDashboard,
   PREFIX_STATE_TITLES,
@@ -22,7 +23,7 @@ const usd = (r: BucketRow, text: string) => (r.total ? <strong>{text}</strong> :
 const COLUMNS: readonly Column<BucketRow>[] = [
   {
     id: "bucket",
-    label: "By bucket",
+    label: SPEND_HEADING_WORDS.bucket,
     width: "minmax(10ch, 1fr)",
     cell: (r) =>
       r.total ? (
@@ -92,7 +93,7 @@ export function SpendBuckets({
             prefix: l.kind.sent ? l.kind.prefix : null,
             total: false,
           })),
-          { key: "total", label: "Line total", usd: metered, prefix: null, total: true },
+          { key: "total", label: SPEND_HEADING_WORDS.total, usd: metered, prefix: null, total: true },
         ]}
         getRowId={(r) => r.key}
       />
