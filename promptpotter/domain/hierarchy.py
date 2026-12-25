@@ -42,7 +42,7 @@ type TagKind = Literal[
     "mint",
     "lifecycle",
     "self_optimization",
-    "arm",
+    "campaign_name",
     "superseded",
     "untaken",
     "verdict",

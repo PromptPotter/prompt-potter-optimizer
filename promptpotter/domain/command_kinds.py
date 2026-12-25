@@ -72,7 +72,6 @@ class Door(StrEnum):
     HOST = "host"
 
 
-_MINTS_THROUGH_CHECKIN = "the browser mints through a check-in"
 _DRAFT_OPENED = "Check-in {draft_id} is open: finish it in the browser, or drop it with `discard-draft`."
 
 # What an inner run says of a kind it refuses (`Row.on_inner`), read by its run state and its served offer alike.
@@ -234,16 +233,7 @@ class CommandKind(StrEnum):
         "mint-campaign",
         "launching:mint_campaign",
         CAMPAIGN_CREATE_CAP,
-        anyone("new", no_browser=_MINTS_THROUGH_CHECKIN),
-        False,
-        "task",
-        replay="launching:relaunched",
-    )
-    HEAD_TO_HEAD = Row(
-        "head-to-head",
-        "launching:mint_head_to_head",
-        CAMPAIGN_CREATE_CAP,
-        anyone("head-to-head", no_browser=_MINTS_THROUGH_CHECKIN),
+        anyone("new"),
         False,
         "task",
         replay="launching:relaunched",
@@ -284,7 +274,7 @@ class CommandKind(StrEnum):
         anyone("set-limits"),
         True,
         replay="cycle_acts:limits_armed",
-        follow_up="`resume` picks it up; an arm of a head-to-head leaves its comparison only when "
+        follow_up="`resume` picks it up; a compared root leaves its comparison only when "
         "a ceiling moved. Armed now:\n{said}",
         on_inner=INNER_LIMITS_REFUSAL,
     )
@@ -324,8 +314,13 @@ class CommandKind(StrEnum):
         "delete-campaign", "campaign_acts:campaign_lifecycle", CAMPAIGN_LIFECYCLE_CAP, anyone("delete-campaign"), True
     )
     # The label is how every other surface addresses the campaign to a human.
-    RENAME_CAMPAIGN = Row(
-        "rename-campaign", "campaign_acts:set_campaign_label", CAMPAIGN_LIFECYCLE_CAP, anyone("rename-campaign"), True
+    EDIT_CAMPAIGN = Row(
+        "edit-campaign",
+        "campaign_acts:edit_campaign",
+        CAMPAIGN_LIFECYCLE_CAP,
+        anyone("edit-campaign"),
+        True,
+        follow_up="`evidence --subject <root>`, once per root, reads a campaign's roots side by side.",
     )
     # Its purge step destroys paid spend.
     COMPACT_ARCHIVE = Row(
@@ -549,11 +544,10 @@ class ReadKind(StrEnum):
     CYCLE_FILES = "cycle-files"
     CYCLE_FILE = "cycle-file"
     EVIDENCE = "evidence"
-    # A read on a POST: no LLM call is made and nothing is minted.
-    HEAD_TO_HEAD_PRICE = "head-to-head-price"
     DRAFT = "draft"
     # A read on a POST: no LLM call is made and nothing is started.
     DRAFT_START_PREVIEW = "draft-start-preview"
+    START_PREVIEW = "start-preview"
     CAMPAIGN_PIPELINE = "campaign-pipeline"
     # A read on a POST: nothing is written.
     CYCLE_FORK_PREVIEW = "cycle-fork-preview"

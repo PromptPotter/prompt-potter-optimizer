@@ -58,7 +58,7 @@ def ask(tmp_path: Path, offline: Router) -> Callable[..., Any]:
 def test_the_determinism_clamp_outranks_every_other_layer_and_keys_the_bank(
     tmp_path: Path, ask: Callable[..., Any]
 ) -> None:
-    # The seed a head-to-head's arm draws under it is `rules/test_campaign.py`'s `run_clamp` table.
+    # The seed a comparison's root draws under it is `rules/test_campaign.py`'s `run_clamp` table.
     pinned = DeterminismClamp(temperature=0.0, seed=7, route_order={"m": ["Alibaba"]})
     for clamp, route in (
         (pinned, ["Alibaba"]),

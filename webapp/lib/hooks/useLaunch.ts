@@ -65,6 +65,8 @@ export function useLaunch<V extends string>(
     /** Acked, no job of it STARTed or ended yet. */
     waiting: following !== null && launch.stage === "waiting",
     following,
+    /** How each of its jobs stands, in its command's served words; null until that read answers. */
+    said: reading?.said ?? null,
     launch,
     /** Whether `failure` is a job's END refusal, which its cycle's read serves too (`refused_with`, or the offer's
      *  `refusal` where that says the same). */

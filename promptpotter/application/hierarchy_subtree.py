@@ -15,7 +15,6 @@ from promptpotter.application.hierarchy_listing import (
     CycleShape,
     campaign_cycle_reads,
     campaign_entry,
-    campaign_label,
     campaign_span,
     campaign_status,
     candidate_figures,
@@ -25,6 +24,7 @@ from promptpotter.application.hierarchy_listing import (
     seat_asker,
     superseded_tag,
 )
+from promptpotter.application.initialization.roots import row_name
 from promptpotter.application.jobs.launcher.opening import deletable_stubs
 from promptpotter.application.mask.tree_lens import lensed, read_samples
 from promptpotter.domain.arm_reading import ARM_VERDICT_LABELS, arm_verdict
@@ -580,7 +580,7 @@ class _Build:
         return InnerCampaignOutline(
             address=Subject(campaign.campaign_id, inside=inside).address,
             parent=hang.parent,
-            label=campaign_label(campaign),
+            label=row_name(stores, campaign),
             status=campaign_status(stores, campaign, moment=hang.held.moment),
             span=campaign_span(campaign, hang.held),
             caveat=hang.caveat,

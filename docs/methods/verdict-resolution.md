@@ -178,6 +178,29 @@ readings need not order. A rung never read is unknown, never zero. θ stays a re
 
 **The crowning bar** is [`candidate-elimination.md`](candidate-elimination.md) § The θ rule's.
 
+## A head-to-head's verdict: what graded, and what searched
+
+One rule reads two campaigns apart (`evidence/head_to_head.py::pair_guard`), and each fact it names is in one tier:
+
+- **What graded** (`differs_on`: instrument, bank, split, held-out rows, evaluator, target models as declared and as
+  each pick runs them, one origin read apart): two quantities, so no verdict is served; the mint refuses such an arm before money. The evaluator is the one
+  declared (`pipeline_resolve.py::Resolution.grading_id`): one weighing the objective by each origin's own rows is one
+  evaluator over two origins, whose objectives then stand on two scales and are never read against each other.
+- **What searched** (`uncontrolled_on`): one quantity, so the verdict is served, labelled `not controlled` with its first
+  fact: origin and optimizer both apart, a search not fenced, the ruler version, the budget with its stopping and
+  clamps, `bench_trigger`, `halt_at_fitness`, the defaults, the optimizer models, a human's steer or act, draws unpaired.
+
+A contrast is `controlled` only where nothing is in either and exactly one of origin and optimizer differs. Two campaigns
+alike in origin, treatment, declared run seed and draw are one measurement: the older counts, the other is named.
+
+Two found prompts whose campaigns held no rows out are graded on one new set of rows by a start of their own, in a
+campaign no root stands in yet; `--preview` prices it and starts nothing, and `evidence` prints each candidate's id:
+
+```bash
+python -m promptpotter new <dataset> --into <new-name> --max-rounds 0 --set config.dataset_split.bench=30 \
+  --root a:from=<campaign>::<cycle>/r<round>/<candidate-id> --root b:from=<campaign>::<cycle>/r<round>/<candidate-id>
+```
+
 ## One ruler, one clock
 
 The tenant holds ONE δ ruler, keyed by sample content, versioned by tick: a round's grade-A rows fold

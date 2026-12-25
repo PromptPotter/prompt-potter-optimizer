@@ -38,9 +38,6 @@ def validate_path_component(name: str) -> str:
     return name
 
 
-# An id one path segment holds, read on the ids' own grammar: a family campaign id holds a dot.
-PathComponent = Annotated[str, AfterValidator(validate_path_component)]
-
 # Admit `~` or `:` into the charset and a deep path splits into a DIFFERENT well-formed address.
 if any(ID_COMPONENT_RE.fullmatch(ch) for ch in HOP_SEP + UNIT_SEP):
     raise RuntimeError(
@@ -273,8 +270,10 @@ def _address(pattern: str, said: str) -> tuple[FieldInfo, AfterValidator]:
     return Field(json_schema_extra={"pattern": f"^{pattern}$"}), AfterValidator(check)
 
 
-# A cycle on every wire: a hierarchy address `Subject.parse_address` reads back.
+# A cycle on every wire, and what a root starts from: a hierarchy address `Subject.parse_address` reads back.
 CycleAddress = Annotated[str, *_address(f"({_HOP}{HOP_SEP})*{_HOP}", "a cycle: `campaign::cycle` and no step")]
+_ROOT = f"({_HOP}{HOP_SEP})*{_ID}({UNIT_SEP}{_ID}(/r[0-9]+/.+)?)?"
+RootAddress = Annotated[str, *_address(_ROOT, "a campaign, its root cycle or a candidate: `…/r<round>/<candidate>`")]
 
 
 def parent_address(cycle_dir: Path, parent_dir: Path) -> str:
