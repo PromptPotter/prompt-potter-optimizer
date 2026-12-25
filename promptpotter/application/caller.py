@@ -1,6 +1,6 @@
 """Who a door's call runs as."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.infrastructure.identity.accounts import IdentityBundle, SignIn, still_carried
@@ -34,6 +34,11 @@ class Caller:
     def holding(cls, stores: Stores) -> Caller:
         """A process of its own: it holds the registry its launches' watchers ride for its life."""
         return cls(stores, JobRegistry.attach(stores.jobs_dir))
+
+    def reading(self) -> Caller:
+        """The same reader behind a surface that files nothing, so no read answered it offers an act."""
+        identity = replace(self.stores.identity, capabilities=frozenset())
+        return replace(self, stores=replace(self.stores, identity=identity))
 
     @property
     def jobs(self) -> JobRegistry:
