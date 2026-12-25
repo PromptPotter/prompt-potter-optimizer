@@ -185,7 +185,9 @@ readings need not order. A rung never read is unknown, never zero. θ stays a re
 One rule reads two campaigns apart (`evidence/head_to_head.py::pair_guard`), and each fact it names is in one tier:
 
 - **What graded** (`differs_on`: instrument, bank, split, held-out rows, evaluator, target models, one origin read
-  apart): two quantities, so no verdict is served; the mint refuses such an arm before money.
+  apart): two quantities, so no verdict is served; the mint refuses such an arm before money. The evaluator is the one
+  declared (`pipeline_resolve.py::Resolution.grading_id`): one weighing the objective by each origin's own rows is one
+  evaluator over two origins, whose objectives then stand on two scales and are never read against each other.
 - **What searched** (`uncontrolled_on`): one quantity, so the verdict is served, labelled `not controlled` with its first
   fact: origin and optimizer both apart, a search not fenced, the ruler version, the budget with its stopping and
   clamps, `bench_trigger`, `halt_at_fitness`, the defaults, the optimizer models, a human's steer or act, draws unpaired.

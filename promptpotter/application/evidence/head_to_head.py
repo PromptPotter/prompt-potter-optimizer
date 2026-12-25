@@ -503,19 +503,19 @@ def comparison_grader(
     *campaigns* (by address). A campaign another evaluator grades is outside it, never a refusal of the read, and so is
     one whose own does not compile or whose optimizer is gone, which joins *walk*; ``None`` where none of them has one."""
 
-    def own(stores: Stores, campaign: Campaign) -> Evaluator:
+    def own(stores: Stores, campaign: Campaign) -> tuple[Evaluator, str]:
         res = resolved(stores, campaign.root_cycle)
         # The table reads each arm's line and its installed optimizer's nodes (`_read`), so one short of either is out here.
         _ = res.optimizer, stores.campaigns.live_cycle(campaign.root_hop)
-        return res.evaluator
+        return res.evaluator, res.grading_id(campaign.root_content_hash)
 
     read = {address: walk.read(address, partial(own, *campaign)) for address, campaign in campaigns.items()}
-    evaluators = {address: evaluator for address, evaluator in read.items() if evaluator is not None}
-    if not evaluators:
+    graders = {address: grader for address, grader in read.items() if grader is not None}
+    if not graders:
         return None
-    oldest = sorted(evaluators, key=lambda address: campaigns[address][1].created_at)
-    evaluator = evaluators[oldest[0]] if graded_by is None else own(*graded_by)
-    grades = [address for address in oldest if evaluators[address].id == evaluator.id]
+    oldest = sorted(graders, key=lambda address: campaigns[address][1].created_at)
+    evaluator, grading = graders[oldest[0]] if graded_by is None else own(*graded_by)
+    grades = [address for address in oldest if graders[address][1] == grading]
     return Grader(evaluator, _read_against([campaigns[address] for address in grades]), frozenset(grades))
 
 
@@ -704,7 +704,8 @@ def _seen(stores: Stores, drawn: PartitionRecord, source: Campaign) -> SeenRows 
 def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | None) -> _Entry:
     subject, human_intervened, stores, campaign_id = entry
     campaign = stores.campaigns.campaign(campaign_id)
-    config = cycle_config(stores, campaign.root_cycle).config
+    res = resolved(stores, campaign.root_cycle)
+    config = res.cycle.config
     at = CampaignCycle(campaign, stores.campaigns.live_cycle(campaign.root_hop).cycle_id)
     hop = at.hop
     selected = select_optimizer(config.optimization, stores.root)
@@ -745,7 +746,7 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
             dataset_hash=drawn.dataset_hash,
             split=drawn.split,
             bench_rows=drawn.bench_rows,
-            evaluator_id=evaluator.id,
+            evaluator_id=res.grading_id(campaign.root_content_hash),
             instrument_id=drawn.instrument_id,
             origin_params=None if origin_round is None else origin_round.origin.individual.pipeline_params,
             origin=campaign.root_content_hash,

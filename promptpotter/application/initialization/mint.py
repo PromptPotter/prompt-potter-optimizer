@@ -490,15 +490,13 @@ def root_purpose(stores: Stores, campaign_name: str, held: Purpose, *, compared:
     return Compare(ruler_version=None) if compared or fenced or isinstance(held, Compare) else held
 
 
-def _graded_on(res: Resolution, spec: RunSpec, drawn: PartitionRecord, origin: str) -> tuple[BenchSet, CellIdentity]:
-    """What grades a root's headline, off its declaration and its draw: a value its origin's rows bind compiles
-    unbound, so a root that ran and one not yet minted answer alike."""
-    declared = replace(res, cycle=CycleConfig.laid(effective_config(spec, res.root), [LaidSpan(start=None)]))
+def _graded_on(res: Resolution, drawn: PartitionRecord, origin: str) -> tuple[BenchSet, CellIdentity]:
+    """What grades a root's headline, off its declaration and its draw."""
     bench = bench_set_of(
         dataset_hash=drawn.dataset_hash,
         split=drawn.split,
         bench_rows=drawn.bench_rows,
-        evaluator_id=declared.evaluator.id,
+        evaluator_id=res.grading_id(origin),
         instrument_id=drawn.instrument_id,
         origin_params=res.params,
         origin=origin,
@@ -515,11 +513,11 @@ def _refuse_unalike(plans: Sequence[CyclePlan]) -> None:
     assert name is not None, "a root is asked alike of the campaign it joins"
     refuse_root_named(stores, name)
     standing, replaced = stores.campaigns.roots(name), first.places | set(stands_in(stores, name).values())
-    graded = [_graded_on(plan.session.bound_resolution, plan.spec, plan.drawn, plan.origin_hash) for plan in plans]
+    graded = [_graded_on(plan.session.bound_resolution, plan.drawn, plan.origin_hash) for plan in plans]
     if read := {label: root for label, root in standing.items() if root.campaign_id not in replaced}:
         called, oldest = next(iter(read.items()))
         drawn = drawn_partition(stores.campaigns, oldest.root_hop)
-        root = _graded_on(resolved(stores, oldest.root_cycle), oldest.declaration.spec, drawn, oldest.root_content_hash)
+        root = _graded_on(resolved(stores, oldest.root_cycle), drawn, oldest.root_content_hash)
         stood_by = f"{called}, started {oldest.created_at},"
     else:
         root, stood_by = graded[0], f"{first.label}"
