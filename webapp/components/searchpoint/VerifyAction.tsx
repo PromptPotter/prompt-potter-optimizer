@@ -10,7 +10,7 @@ import {
 } from "@/lib/api/types";
 import { wordKeys } from "@/lib/api/words";
 import { useCommand } from "@/lib/hooks/useCommand";
-import { useVerify } from "@/lib/hooks/useVerify";
+import { useDashboard } from "@/lib/state/dashboard";
 import { useCycleAt } from "@/lib/state/lineage";
 import { filled, unitCount } from "@/lib/format";
 import {
@@ -47,7 +47,8 @@ export function VerifyAction({ at }: { at: DocumentAt }) {
   const stopping = acting?.at === here ? acting.id : null;
   const said = saturated?.at === here ? saturated.answer : null;
   const sending = cmd.pending !== null;
-  const { readings, passes, unit } = useVerify(address);
+  const { dash } = useDashboard(address);
+  const unit = dash?.measured_unit ?? null;
   // The served admission of the cycle it files on, the one the command is refused by, its reader
   // joined (`read_only`: it reads the passes and presses none); null under a moment.
   const facts = useCycleAt(address)?.facts;
@@ -56,8 +57,11 @@ export function VerifyAction({ at }: { at: DocumentAt }) {
 
   if (!label) return null;
 
-  const reading = readings.get(arm) ?? null;
-  const last = passes.get(arm) ?? null;
+  // The arm's last filed verification, then its last pass on the line: an arm may stand in several rounds.
+  const reading = dash?.rounds
+    .flatMap((r) => r.candidates)
+    .findLast((c) => c.reading.arm.key === arm && c.reading.verify)?.reading.verify;
+  const last = dash?.line.findLast((a) => a.reading.arm.key === arm && a.verify)?.verify;
   const flying = last?.state === "running" ? last : null;
   const busy = sending || flying !== null;
   // Held as typed, so a count that is none keeps its mark past the menu, and no verify runs under another.
