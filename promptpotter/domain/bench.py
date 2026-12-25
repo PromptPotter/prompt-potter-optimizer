@@ -59,6 +59,11 @@ class DatasetSplit(StrictModel):
     )
 
 
+def upload_bench(distinct: int) -> int:
+    """The bench an upload of *distinct* samples opens with: a fifth, at most 100, and none below 100 samples."""
+    return min(distinct // 5, 100) if distinct >= 100 else 0
+
+
 def bench_split(sample_keys: Iterable[str], dataset_hash: str) -> CellSet:
     """The bench split of the bank *dataset_hash* names (`PartitionRecord.dataset_hash`, the one record of a bank)."""
     return CellSet.of(CellSetName.BENCH_SPLIT, CellSetBasis.DECLARED, list(sample_keys), dataset_hash=dataset_hash)

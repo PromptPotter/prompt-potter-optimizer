@@ -1,9 +1,10 @@
+import asyncio
 from typing import Any
 
 from promptpotter.application.account import record_upload
-from promptpotter.application.datasets.authored import load_dataset_campaign_config
 from promptpotter.application.datasets.draft_build import DraftCampaignWire, kept_draft_wire
 from promptpotter.application.datasets.draft_campaign import default_slug_from_filename, new_draft, owned_drafts
+from promptpotter.application.datasets.draft_patch import drafted_split
 from promptpotter.application.datasets.prompts import origin_prompts
 from promptpotter.application.datasets.startability import checkin_bank, labelled_rows, offered_dataset
 from promptpotter.application.datasets.tabular_ingest import IngestError, file_extension, read_tabular
@@ -17,7 +18,6 @@ from promptpotter.application.pipeline_resolve import (
     source_served,
 )
 from promptpotter.connectors import upload_connector
-from promptpotter.domain.bench import partition_bank
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, UploadBasis
 from promptpotter.domain.connector import ConnectorName
@@ -66,7 +66,8 @@ async def ingest_draft(*, stores: Stores, blob: bytes, filename: str, slug: str 
         headers=list(table.headers),
         first_blank_row=_first_blank_rows(list(table.headers), list(table.rows)),
     )
-    return await kept_draft_wire(stores, draft, await source_served(stores, draft_source(stores, draft)))
+    served = await source_served(stores, draft_source(stores, draft))
+    return await kept_draft_wire(stores, await asyncio.to_thread(drafted_split, stores, draft), served)
 
 
 async def draft_from_dataset(
@@ -80,9 +81,6 @@ async def draft_from_dataset(
     dataset = offered_dataset(stores, dataset_name)
     if overrides is None and origin_campaign is None and (reopened := _open_checkin_of(stores, dataset_name)):
         return await kept_draft_wire(stores, reopened, await source_served(stores, draft_source(stores, reopened)))
-    bank = checkin_bank(stores, dataset)
-    rows = labelled_rows(bank.samples)
-    cc = load_dataset_campaign_config(dataset)
     task = dataset.framing.description or None
     # The dataset's block is the draft's basis: the draft sets only what the origin's declaration laid on its nodes.
     config: dict[str, Any] = {}
@@ -91,18 +89,13 @@ async def draft_from_dataset(
         config = declared.model_dump(
             mode="json", exclude_unset=True, include={"pipeline_overlay", "optimizer_narrowing"}
         )
-    # The check-in model reads the preview's labels, so no bench row may reach it.
-    preview = [
-        {"query": s.query, "ground_truth": str(s.ground_truth)}
-        for s in partition_bank(bank.samples, cc.dataset_split, seed=cc.run_seed).search
-    ]
     draft = new_draft(
         slug=dataset_name.lower(),
         basis=DatasetBasis(
             dataset=dataset_name, opened_from_origin=None if origin_campaign is None else origin_campaign.origin_id
         ),
-        n_samples=len(rows),
-        sample_preview=preview,
+        n_samples=len(labelled_rows(checkin_bank(stores, dataset).samples)),
+        sample_preview=[],
         headers=["query", "ground_truth"],
     )
     served = await source_served(stores, draft_source(stores, draft))
@@ -116,7 +109,7 @@ async def draft_from_dataset(
     )
     if overrides:
         draft = draft.patch(**overrides)
-    return await kept_draft_wire(stores, draft, served)
+    return await kept_draft_wire(stores, await asyncio.to_thread(drafted_split, stores, draft), served)
 
 
 def _open_checkin_of(stores: Stores, dataset_name: str) -> DraftFile | None:
