@@ -45,7 +45,7 @@ from promptpotter.domain.records.box import (
     asked_job,
     moved,
 )
-from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.spend import HeldBudget
 from promptpotter.infrastructure.holders import BoxLog, died, held_faults, in_flight, producer_alive, unsaid_ending
 from promptpotter.infrastructure.landed import landing_key
@@ -132,7 +132,7 @@ class JobRegistry:
                 _title, words = ADMISSION_CLOSED_WORDS[closed]
                 raise UnavailableError(f"{words.capitalize()}. Nothing was started.", code="landing")
             asked = JobAsked(
-                job_id=secrets.token_urlsafe(12),
+                job_id=secrets.token_hex(8),
                 user_id=user_id,
                 principal_id=principal_id,
                 workspace=under_home(workspace),
@@ -308,12 +308,33 @@ class JobRegistry:
 
     def cancel_queued(self, job_id: str) -> Job | None:
         """The job withdrawn; ``None`` where it is no longer queued. Whose act it is, the caller asks."""
+        return self._unqueue(job_id, _withdrawn("withdrawn from the queue"))
+
+    def _unqueue(self, job_id: str, refusal: ConflictError) -> Job | None:
         with self.admission_gate():
             job = self.get(job_id)
             if job is None or not job.queued:
                 return None
-            self._end(job_id, _withdrawn("withdrawn from the queue"))
+            self._end(job_id, refusal)
             return job
+
+    def withdraw(self, job_id: str) -> bool:
+        """The one stop of a launch no cycle's pause reaches: queued, or holding no cycle yet, it is ENDED here, so its
+        process admits, mints and starts nothing past this line (`LAUNCH_MOVES`). ``False`` where it holds a cycle or
+        has ended."""
+        with self.admission_gate():
+            if self.cancel_queued(job_id) is None:
+                if (job := self.get(job_id)) is None or job.released or job.hop is not None:
+                    return False
+                self._end(job_id, _withdrawn("stopped on request before it held a cycle"))
+        self.promote()
+        return True
+
+    def refuse_withdrawn(self, job_id: str) -> None:
+        """Raises the END a stop on request filed on *job_id*, asked by the process that acts it: a `withdraw` comes
+        from outside it."""
+        if (refusal := self.known(job_id).refusal) is not None and refusal.code == "command_cancelled":
+            raise RefusalError(refusal)
 
     def move(
         self, job_id: str, move: LaunchMove, *, hop: CycleHop | None = None, granted: HeldBudget | None = None
@@ -522,9 +543,10 @@ class JobRegistry:
         waited_from = iso_z(datetime.now(UTC) - timedelta(seconds=settings.QUEUE_MAX_WAIT_S))
         box = self._box()
         for job in [j for j in box.jobs.values() if not j.released]:
-            # A launch queued past the longest wait is withdrawn: nothing ran or was spent.
+            # A launch queued past the longest wait ends there, by nobody's act: nothing ran or was spent.
             if job.queued and job.created_at < waited_from and not box.faulted(job.job_id):
-                self.cancel_queued(job.job_id)
+                waited = f"no slot freed for it in {settings.QUEUE_MAX_WAIT_S / 3600:g} h, so it left the queue"
+                self._unqueue(job.job_id, ConflictError(waited, code="queue_expired"))
                 continue
             if self._holds(job, box):
                 continue

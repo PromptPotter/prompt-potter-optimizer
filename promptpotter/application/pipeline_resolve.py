@@ -470,6 +470,8 @@ class Resolution:
     bank: Bank | None = None
     # A launch's dataset that ships starting prompts: the `origin_prompt` layer renders them.
     prompted_by: DatasetDefinition | None = None
+    # The part the line's last launch filed its optimizer to elect on; ``None`` asks the installed one (a launch, a draft).
+    elects_on: str | None = None
 
     @functools.cached_property
     def evaluator(self) -> Evaluator:
@@ -485,6 +487,7 @@ class Resolution:
                 bound_values={text: held.value for text, held in self.cycle.bound.items()},
                 nodes=self.chain.running_nodes,
                 replies=self.replies,
+                elects_on=self.elects_on or self.optimizer.elects_on(config.graded_parts),
             )
         except ScoringFormulaError as exc:
             raise OperatorInputError(str(exc), code="pipeline_config_invalid", details=exc.details) from exc
@@ -774,6 +777,7 @@ def resolved(stores: Stores, at: CampaignCycle) -> Resolution:
     hop = at.hop
     cycle = cycle_config(stores, at)
     drawn = drawn_partition(stores.campaigns, hop)
+    wiring = stores.campaigns.last(hop, RunWiringRecord)
     return Resolution(
         verifier_graded=drawn.verifier_graded,
         closed_labels=drawn.closed_labels,
@@ -783,6 +787,7 @@ def resolved(stores: Stores, at: CampaignCycle) -> Resolution:
         connector=connectors.CONNECTORS.get(at.campaign.connector),
         root=stores.root,
         replies=stores.evaluator_reuse.held,
+        elects_on=None if wiring is None else wiring.elects_on,
     )
 
 

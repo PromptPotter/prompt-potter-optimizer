@@ -126,6 +126,18 @@ class CommandLanded(FrozenModel):
     timestamp: str = Field(default_factory=utcnow_iso)
 
 
+class PressesCarried(FrozenModel):
+    """A run's cut moved its job *hold* from ``subject`` onto ``onto``, the fork it goes on in
+    (`opening.py::land_job`), and the job's presses with it: what stands on ``subject`` for the run, not for a walk or
+    a gate of it (`command_log.py::RUN_PRESSES`), stands on ``onto`` from here, one accepted later for *hold* too."""
+
+    record_type: Literal["presses_carried"] = "presses_carried"
+    subject: SpelledSubject
+    onto: SpelledSubject
+    hold: str
+    timestamp: str = Field(default_factory=utcnow_iso)
+
+
 class CampaignRootRecord(FrozenModel):
     """A root joins or leaves a campaign: a campaign IS its roots' last lines (`CampaignStore.roots`), so neither act
     moves a file. Origin, treatment and draw are the manifest's, so a deleted root's draw still counts."""
@@ -147,7 +159,8 @@ class CampaignRootRecord(FrozenModel):
 
 
 CommandLogRow = Annotated[
-    CommandRecord | CommandAckRecord | CommandLanded | CampaignRootRecord, Field(discriminator="record_type")
+    CommandRecord | CommandAckRecord | CommandLanded | PressesCarried | CampaignRootRecord,
+    Field(discriminator="record_type"),
 ]
 COMMAND_LOG_ADAPTER: TypeAdapter[CommandLogRow] = TypeAdapter(CommandLogRow)
 
