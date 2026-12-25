@@ -16,6 +16,8 @@ class PartitionRecord(CycleRecord):
     dataset_hash: str
     # `bank.py::Bank.verifier_graded` at the draw: what every reader compiles its evaluator under.
     verifier_graded: bool
+    # `bank.py::Bank.closed_labels` at the draw: what every reader reads its replies by.
+    closed_labels: tuple[str, ...] | None
     # `protocol.py::Connector.two_valued_observations` of its experiment at the draw.
     two_valued_observations: frozenset[str]
     # `paired_reading.py::instrument_of` at the draw: its cells' identity is filed, never a point's.
@@ -37,6 +39,7 @@ class PartitionRecord(CycleRecord):
         *,
         dataset_hash: str,
         verifier_graded: bool,
+        closed_labels: tuple[str, ...] | None,
         two_valued_observations: frozenset[str],
         instrument_id: str,
         cell_identity: CellIdentity,
@@ -44,6 +47,7 @@ class PartitionRecord(CycleRecord):
         return cls(
             dataset_hash=dataset_hash,
             verifier_graded=verifier_graded,
+            closed_labels=closed_labels,
             two_valued_observations=two_valued_observations,
             instrument_id=instrument_id,
             cell_identity=cell_identity,

@@ -2,6 +2,7 @@ card:
   title: WANLI natural language inference
   summary: Say whether a premise entails, contradicts or leaves open a hypothesis, on WANLI's hard pairs, answered by
     Llama 3.1 8B.
+fixed_answers: true
 source:
   hub: alisawuffles/WANLI
   rev: 61c95318fd71c55b6ba355d76253254615f387ec
