@@ -13,7 +13,7 @@ import type {
 } from "@/lib/api/types";
 import { draftRead } from "@/lib/api/reads";
 import { seedForm, type StartForm } from "@/lib/derivations";
-import { checkinThreadKey, useThreads } from "@/lib/state/chat-thread";
+import * as threads from "@/lib/state/chat-thread";
 import { useCommand, type CommandFailure } from "@/lib/hooks/useCommand";
 import { useLaunch } from "@/lib/hooks/useLaunch";
 import { readyData, shownData, useRead } from "@/lib/hooks/useRead";
@@ -134,7 +134,6 @@ export function useIngestFlow({
   // The address moves to a fresh check-in.
   onCompose: () => void;
 }): IngestFlow {
-  const threads = useThreads();
   const [phase, setPhase] = useState<IngestPhase>({ stage: "idle" });
   const [draftId, setDraftId] = useState<string | null>(null);
   const [inputText, setInputText] = useState("");
@@ -154,7 +153,7 @@ export function useIngestFlow({
   const [pendingPatches, setPendingPatches] = useState(0);
   const draftWrites = useRef<Promise<unknown>>(Promise.resolve());
   // The thread every message lands in: the held draft's, read at the call, never a stale closure's.
-  const threadKey = useRef(checkinThreadKey(null));
+  const threadKey = useRef(threads.checkinThreadKey(null));
   const epoch = useRef(0);
   const [resets, setResets] = useState(0);
 
@@ -175,10 +174,9 @@ export function useIngestFlow({
   }
   useEffect(() => {
     epoch.current += 1;
-    threadKey.current = checkinThreadKey(null);
+    threadKey.current = threads.checkinThreadKey(null);
     // A fresh check-in starts empty, so an abandoned one's lines never greet the next.
-    if (resets > 0) threads.clear(checkinThreadKey(null));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (resets > 0) threads.clear(threads.checkinThreadKey(null));
   }, [resets]);
   const begin = () => {
     const at = epoch.current;
@@ -202,7 +200,7 @@ export function useIngestFlow({
 
   // The flow now holds *id*: a fresh check-in's thread moves under it, and the address follows.
   const hold = (id: string) => {
-    const key = checkinThreadKey(id);
+    const key = threads.checkinThreadKey(id);
     if (threadKey.current !== key) {
       threads.move(threadKey.current, key);
       threadKey.current = key;
@@ -414,7 +412,7 @@ export function useIngestFlow({
   // A viewed draft this flow does not hold is read in: a deep link, a sidebar row, a reload.
   useEffect(() => {
     if (subject === null || subject === NEW_CHECKIN || subject === draftId) return;
-    threadKey.current = checkinThreadKey(subject);
+    threadKey.current = threads.checkinThreadKey(subject);
     // A reopen lands on a fresh answer, never a body kept from an earlier visit.
     dropCachedRead(draftRead(subject).id);
     // The address asks for a server read: the state it sets is that read's own start.
@@ -433,7 +431,7 @@ export function useIngestFlow({
       return;
     }
     if (draftNow.status !== "ready") return;
-    const told = threads.of(threadKey.current).length === 0;
+    const told = threads.threadOf(threadKey.current).length === 0;
     if (told) retell(draftNow.data);
     land(draftNow.data, told);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -542,14 +540,14 @@ export function useIngestFlow({
   };
 
   const discarded = (id: string) => {
-    threads.clear(checkinThreadKey(id));
+    threads.clear(threads.checkinThreadKey(id));
     if (draftId === id) {
       epoch.current += 1;
       starting.release();
       setUnminted(null);
       setPhase({ stage: "idle" });
       setDraftId(null);
-      threadKey.current = checkinThreadKey(null);
+      threadKey.current = threads.checkinThreadKey(null);
     }
     onDiscarded(id);
   };

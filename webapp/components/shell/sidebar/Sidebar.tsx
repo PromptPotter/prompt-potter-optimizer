@@ -8,14 +8,10 @@ import { BRAND } from "@/lib/brand";
 import { TERMS } from "@/lib/terms";
 import { Icon, Term } from "@/components/ui";
 import { PotterMark } from "@/components/brand/PotterMark";
-import { applyTheme, readStoredTheme } from "@/lib/theme";
+import { flipTheme } from "@/lib/theme";
 import { Bulletins } from "@/components/shell/Bulletins";
 import { AccountSpend } from "./AccountSpend";
 import { SidebarContent } from "./SidebarContent";
-
-function flipTheme() {
-  applyTheme(readStoredTheme() === "light" ? "dark" : "light");
-}
 
 export function Sidebar() {
   // `+ New campaign`: a fresh check-in's address.
