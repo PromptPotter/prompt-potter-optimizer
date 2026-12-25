@@ -9,7 +9,6 @@ from unittest.mock import patch
 
 import pytest
 from factories import measurement, scorer_of, sheet
-from matcher_verdicts import HOSTILE_GOLDS, STATED
 
 from promptpotter import connectors
 from promptpotter.application.pipeline_resolve import graded_scorer
@@ -28,6 +27,18 @@ from promptpotter.domain.scoring import NO_RESULT, GradedCell, MeasuredCell, Pip
 from promptpotter.domain.scoring_spec import CRITERION_BASE, anchored_criterion_dials
 from promptpotter.shared.errors import PayloadInvalidError
 from rules.scoring_values import _LLM_ONLY, _objective
+
+# Golds a matcher has read as another answer: a choice letter, an article, bare punctuation, a fraction.
+HOSTILE_GOLDS = ("A", "the", "An", ".", "1/3", "-1/2", "1,000", "3")
+# Each gold-reading matcher's reply form, stating one answer.
+STATED = {
+    "label_match": "so **{}**",
+    "em_match": "so **{}**",
+    "math_match": "so \\boxed{{{}}}",
+    "gsm8k_match": "so\n#### {}",
+    "aime_match": "so \\boxed{{{}}}",
+    "list_rr": "{}",
+}
 
 _BLOCKSWORLD_GOLD = (
     '{"below":{"red":"blue","yellow":"orange","blue":"table","orange":"table"},"goal":[["orange","red"]]}'
