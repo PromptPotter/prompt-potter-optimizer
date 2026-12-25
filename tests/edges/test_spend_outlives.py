@@ -67,8 +67,8 @@ def spent_campaign(built_stores: Stores, world: World, ran_24: Shared) -> _Spent
         return stores.campaigns.cleanup_stub_fork_if_empty(hop)[0]
 
     def ceiling_counts_now(campaign_id: str) -> tuple[float, float, float]:
-        counted = stores.campaigns.metered_spend(campaign_id, "bill")
-        searched = stores.campaigns.metered_spend(campaign_id, "search_incurred")
+        counted = stores.campaigns.metered_spend(campaign_id, "bill").billed
+        searched = stores.campaigns.metered_spend(campaign_id, "search_incurred").billed
         return counted.usd, counted.tokens, searched.usd
 
     return _SpentCampaign(root, stub, retried, stub_ledger, retried_ledger, account_usd, cleanup, ceiling_counts_now)

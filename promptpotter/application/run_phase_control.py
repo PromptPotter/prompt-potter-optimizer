@@ -3,7 +3,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from promptpotter.domain.command_payloads import UNARMED, LookaheadPress, SubmitArmsPayload
+from promptpotter.domain.command_payloads import UNARMED, LookaheadPress, SkipSearchpointPayload, SubmitArmsPayload
 from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.phases import CampaignPhase, PauseCause
 from promptpotter.domain.records.provider import FlightRecord, FlightWaiting
@@ -154,15 +154,30 @@ class RunControl:
             return PauseCause.ENCLOSING, f"enclosing run {outer.cycle_id} was paused"
         return None
 
-    def skip_requested(self) -> bool:
-        return bool(self._inbox().skips)
+    def _skips(self) -> list[tuple[str, str]]:
+        """Each skip standing and the candidate it names, off one read of the log."""
+        if self.cycle is None:
+            return []
+        book = self._log().book()
+        standing = book.controls(self.cycle).for_holds({self.hold}).skips
+        filed = [record for ask in standing if (record := book.filing(ask.command_id)) is not None]
+        return [
+            (record.command_id, record.payload.candidate_id)
+            for record in filed
+            if isinstance(record.payload, SkipSearchpointPayload)
+        ]
 
-    def spend_skip(self) -> bool:
-        skips = self._inbox().skips
-        if not skips:
-            return False
-        self._log().ack(skips[0].command_id, "applied")
-        return True
+    def skips_asked(self) -> frozenset[str]:
+        """The candidates a skip stands on."""
+        return frozenset(named for _, named in self._skips())
+
+    def spend_skip(self, candidate_id: str) -> None:
+        self._log().ack(next(skip for skip, named in self._skips() if named == candidate_id), "applied")
+
+    def void_skips(self, candidate_id: str) -> None:
+        """*candidate_id*'s walk ended: a skip still naming it waits for no other."""
+        if skips := [skip for skip, named in self._skips() if named == candidate_id]:
+            self._log().void(skips, "its candidate's walk had ended")
 
     def standing_submission(self, opened_at: str) -> tuple[str, SubmitArmsPayload] | None:
         """The first answer to the gate declared at *opened_at*, not taken: the round's arms are banked before
