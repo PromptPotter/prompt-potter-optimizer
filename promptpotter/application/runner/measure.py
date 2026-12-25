@@ -31,9 +31,9 @@ from promptpotter.domain.arms import (
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.fitness_fold import arm_folds
 from promptpotter.domain.origin_panel import OverlapReading, PanelTrigger, TriggeredReading, origin_panel, panel_trigger
-from promptpotter.domain.paired_reading import ArmKey, CellSetName, PairedReading, ReadingState, UnreadState
+from promptpotter.domain.paired_reading import ArmKey, CellSetName, PairedReading, ReadingState
 from promptpotter.domain.records.rounds import ArmRecord
-from promptpotter.domain.round import InRunCells, Round
+from promptpotter.domain.round import Round
 from promptpotter.domain.run_standing import LineStep, best_line, walked_position
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, WalkedCell
 from promptpotter.domain.search_point import JobSearchPoint
@@ -48,14 +48,14 @@ if TYPE_CHECKING:
 
 
 def line_origin_panel(ctx: RoundContext, scoring_pool: list[Sample]) -> tuple[int, ...]:
-    """The panel the origin's round filed; that round, not yet closed, cuts it from the cells it scored."""
+    """The panel the origin's round filed; where it filed none, it is cut from the cells that round scored."""
     origin = ctx.cycle.rounds[0]
-    if origin.at_offset is not None:
-        return origin.origin_panel.positions
-    size, by_key = ctx.cycle.config.origin_panel_cells, {s.key: s for s in scoring_pool}
+    if filed := origin.origin_panel.positions:
+        return filed
+    by_key = {s.key: s for s in scoring_pool}
     return origin_panel(
         [by_key[key] for key in dict.fromkeys(cell.key for cell in origin.results if origin.results.scored(cell))],
-        size=ctx.optimizer.round_cells(len(scoring_pool)) if size is None else size,
+        size=ctx.cycle.config.origin_panel_cells,
     )
 
 
@@ -64,14 +64,18 @@ async def measure_overlap(ctx: RoundContext, scoring_pool: list[Sample]) -> tupl
     no walk of it filed, so every pick reads over C0 on the WHOLE panel. No election, crown or stop reads
     the reading; the cells it bought are the member's own, which a later round's walks reuse as they reuse
     any banked cell. A kept budget cut reads `pass_stopped` and is handed back; an arm off the line buys
-    nothing and reads where its walks hold the whole panel, else `pass_stopped`."""
+    nothing and reads where its walks hold the whole panel, else `pass_stopped`. Off (`origin_panel_cells`
+    0), it buys and reads nothing."""
     cycle = ctx.cycle
+    # The line INCLUDING this round, which may have made its own result the new best.
+    ordered = sorted(best_line(cycle.rounds), key=lambda s: s.arm.round)
+    if not cycle.config.origin_panel_cells:
+        same = len(ordered) == 1
+        return OverlapReading.unpaired(ReadingState.SAME_INDIVIDUAL if same else ReadingState.NOT_TURNED_ON), None
     session = cycle.session
     panel = line_origin_panel(ctx, scoring_pool)
     pairs = cycle.pairs
     by_slot = {int(s.id): s for s in scoring_pool}
-    # The line INCLUDING this round, which may have made its own result the new best.
-    ordered = sorted(best_line(cycle.rounds), key=lambda s: s.arm.round)
     on_line = {s.opt_sp.id for s in ordered}
     fired = [
         (step, trigger)
@@ -80,7 +84,7 @@ async def measure_overlap(ctx: RoundContext, scoring_pool: list[Sample]) -> tupl
     ]
 
     def rows(step: LineStep, topped: Mapping[str, CellSheet]) -> CellSheet:
-        return _report_rows(step, cycle.in_run_cells).filled_from(topped.get(step.opt_sp.id, NO_CELLS))
+        return cycle.in_run_cells.sheet(step.opt_sp.id).filled_from(topped.get(step.opt_sp.id, NO_CELLS))
 
     def short(step: LineStep, topped: Mapping[str, CellSheet]) -> list[Sample]:
         held = rows(step, topped).by_key()
@@ -101,49 +105,33 @@ async def measure_overlap(ctx: RoundContext, scoring_pool: list[Sample]) -> tupl
         bought = {key: fresh_cells(walk.sheet) for key, walk in driven.walks.items() if walk is not None}
     topped = _topped_up(cycle)
 
-    def read(a: LineStep, b: LineStep, unread: UnreadState | None) -> PairedReading:
-        def member(step: LineStep) -> MemberRows:
-            return pairs.member(
-                ArmKey(step.opt_sp.id),
-                rows(step, topped),
-                name=step.arm,
-                # A fold over every pass report scope may see, so no one pass names it.
-                role=None,
-                cut=bool(short(step, topped)),
-                report=bought.get(step.opt_sp.id, 0),
-            )
+    c0, *picks = ordered
+    stopped = any(short(step, topped) for step in ordered)
 
+    def member(step: LineStep) -> MemberRows:
+        return pairs.member(
+            ArmKey(step.opt_sp.id),
+            rows(step, topped),
+            name=step.arm,
+            # A fold over every pass report scope may see, so no one pass names it.
+            role=None,
+            cut=bool(short(step, topped)),
+            report=bought.get(step.opt_sp.id, 0),
+        )
+
+    def over_c0(step: LineStep) -> PairedReading:
         return pairs.read(
-            member(a),
-            member(b),
+            member(c0),
+            member(step),
             cell_set=CellSetName.ORIGIN_PANEL,
             cells=[by_slot[sid].key for sid in panel],
             measurands=pairs.measurands,
-            unread=unread,
+            unread=ReadingState.PASS_STOPPED if stopped or short(step, topped) else None,
         )
 
-    stopped: UnreadState | None = (
-        ReadingState.NOT_HELD
-        if not panel
-        else ReadingState.PASS_STOPPED
-        if any(short(step, topped) for step in ordered)
-        else None
-    )
-
-    def off_line(step: LineStep) -> UnreadState | None:
-        return stopped or (ReadingState.PASS_STOPPED if short(step, topped) else None)
-
-    c0, *picks = ordered
-    readings = [read(c0, pick, stopped) for pick in picks]
-    reading = OverlapReading(
-        positions=panel,
-        lead=readings[-1] if readings else read(c0, c0, ReadingState.SAME_INDIVIDUAL),
-        earlier=tuple(readings[:-1]),
-        triggered=tuple(
-            TriggeredReading(trigger=trigger, reading=read(c0, step, off_line(step))) for step, trigger in fired
-        ),
-    )
-    return reading, cut
+    *earlier, lead = [over_c0(step) for step in picks or [c0]]
+    triggered = tuple(TriggeredReading(trigger=trigger, reading=over_c0(step)) for step, trigger in fired)
+    return OverlapReading(positions=panel, lead=lead, earlier=tuple(earlier), triggered=triggered), cut
 
 
 def _topped_up(cycle: Cycle) -> dict[str, CellSheet]:
@@ -169,10 +157,6 @@ def panel_triggers(rounds: Sequence[Round], n_min: int) -> list[tuple[LineStep, 
                 step = LineStep(arm=arm_name(key, arm, rr.round), opt_sp=arm.individual)
                 fired[arm.individual.id] = (step, trigger)
     return list(fired.values())
-
-
-def _report_rows(step: LineStep, held: InRunCells) -> CellSheet:
-    return held.sheet(step.opt_sp.id)
 
 
 async def measure_population(

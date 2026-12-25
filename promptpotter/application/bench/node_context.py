@@ -113,7 +113,7 @@ if TYPE_CHECKING:
 
 
 def own_rows(line: Sequence[Round], parent: ArmKey) -> CellSheet:
-    """Each sample's latest cell of *parent* ITSELF, panel top-ups included, never another's."""
+    """Each sample's latest cell of *parent* ITSELF in the line's rounds, never another's and no origin-panel pass's."""
     rows = NO_CELLS
     for rr in line:
         rows = rows.merged(rr.rows(parent))

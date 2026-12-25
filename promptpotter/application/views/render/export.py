@@ -271,7 +271,8 @@ def dataset_card(p: ExportProvenance, data_file: str) -> str:
             "campaign and cycle below, so a record carries arm keys and no cycle address. It is keyed by the names the "
             "PromptPotter API serves (`arm.label`, `own.fitness.value`, `vs_reference.headline.estimate.value`, …). A "
             "level is read on the candidate's own round's cells, so two rows of different rounds are compared only on "
-            "`on_origin_panel.rate`, the one set of cells they share. A null is a reading not taken, never a zero.",
+            "`on_origin_panel.rate`, the one set of cells they share, read where the campaign's `origin_panel_cells` is "
+            "above 0. A null is a reading not taken, never a zero.",
             "",
             "```",
             *provenance_lines(p, "notebook"),

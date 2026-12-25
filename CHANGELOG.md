@@ -56,6 +56,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **A candidate that cannot run is refused as it is proposed**, saying what broke and what is allowed. Where you submitted it, nothing of the submission is taken and the round keeps holding.
 - **A held round shows each draft's title, what it changes** with old and new value, and whether it can run; `submit-arms` with no file lists them.
 - **The lead line of a run states the lift measured against the original**, or why there is none, instead of adding up each round's step.
+- **A winner is no longer asked the original's samples again unless you turn it on**, so a run costs less and its lift against the original reads "not measured". `origin_panel_cells: N` under `campaign:` in `dataset.yaml` turns it on, for about a tenth more cost a run; **Grade held-out** compares both on samples the search never read.
 - **A comparison names each root that was refused or waits**, with its own button.
 - **A call reserves what its prompt can cost**, not the longest its backend takes, and each price at most the `max_price` you lay on an OpenRouter node (a surcharge its host lists, for cache writes or reasoning, stays as listed), so a small cap runs more samples side by side.
 - **A dollar cap stops a run when something it counted has no known price.**
