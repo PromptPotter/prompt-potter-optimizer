@@ -147,15 +147,16 @@ carry a pinned arm. In severity order:
   scores an unmeasured cell as easiest and pulls θ down ~2 logits, so θ reads only cells the ruler
   carries.
 
-**"Is the round-N winner better than C0?" has its own answer, and it is not θ.** The overlap reading
+**"Is the round-N winner better than C0?" is answered by the held-out grade**, both prompts on rows the
+search never read, and never by θ. A second reading exists only where a campaign turns it on
+(`origin_panel_cells` above 0, shipped 0): the overlap reading
 reads C0 and each declared pick on the ORIGIN PANEL — per dataset the origin's round sat, cells the origin
-answered, cut and filed once by that round — every member of the line bought the cells of it its walks
-lack, once, in an `overlap` pass after the election (`runner/measure.py::measure_overlap`; `origin_panel_cells: 0` buys and reads nothing), so
+answered, cut and filed once — every member of the line bought the cells of it its walks
+lack, once, in an `overlap` pass after the election (`runner/measure.py::measure_overlap`), so
 every winner reads 1-to-1 on the same cells; a budget cut leaves it `pass_stopped`. No election, crown or
 stop reads it: it is a monitor. It is a rate, needing no ruler —
 readable when θ's scale has collapsed. The line read the panel's rows while it was selected, so the
-reading is optimistic for every pick: **the unbiased headline is the bench.** Every surface renders
-this one reading.
+reading is optimistic for every pick. Where it is off, every surface says it was not measured.
 
 ## What an arm's lift is read against
 
