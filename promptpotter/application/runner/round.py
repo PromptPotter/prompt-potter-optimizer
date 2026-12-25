@@ -516,8 +516,7 @@ async def execute_round(cycle: Cycle, round_num: int) -> RoundWalked:
 async def _verify_saturation(cycle: Cycle, closed: Round) -> None:
     session, fold, election = cycle.session, closed.fold, closed.election
     await verify_on_saturation(
-        stores=session.store,
-        at=session.at,
+        session,
         round_num=closed.round,
         fitness=None if fold is None else fold.value("fitness"),
         winner_id=election.selected,
@@ -543,7 +542,11 @@ def closing_round(cycle: Cycle, stood: Round) -> ClosingRound:
     cycle_dir = cycle.session.store.campaigns.cycle_dir(cycle.session.hop)
     audits = [*round_audits(cycle_dir, [rr.round for rr in before]), closing_audit(cycle_dir, stood.round)]
     return ClosingRound(
-        round=stood, line=[*before, stood], audits=audits, line_reads=line_reads(cycle.session), framing=cycle.framing
+        round=stood,
+        line=[*before, stood],
+        audits=audits,
+        line_reads=line_reads(cycle.session),
+        framing=cycle.session.framing,
     )
 
 

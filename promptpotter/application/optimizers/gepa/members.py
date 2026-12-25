@@ -145,6 +145,7 @@ class GepaReflect(Rewrite):
     proposes: ClassVar[optimizer_contract.Proposing] = "opens"
     form: ClassVar[ReplyForm] = "fence"
     fills: ClassVar[frozenset[str]] = frozenset({"current_instruction", "reply_form", "examples"})
+    asks_task: ClassVar[bool] = False
     reads: ClassVar[frozenset[type[StatePart]]] = frozenset({ParetoScores, ReflectionModules})
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({ReflectionModules})
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Calls, Children, Parent, Lineage, RoundPanel, Target})
