@@ -55,7 +55,8 @@ class CycleResult:
 
     end: RunEnd
     final: CycleFinal
-    # The LINE's, origin-exclusive: every round its cycles ran, a rebase's discarded ones included; then its own cycle's.
+    # The LINE's, origin-exclusive: every round its cycles ran, a rebase's discarded ones included; then those since a
+    # person last cut it.
     n_rounds_after_origin: int
     n_own_rounds: int
     # `run_standing.py::round_clocks` over the cycle's own rounds past the origin.

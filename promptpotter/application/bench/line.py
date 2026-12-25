@@ -270,6 +270,12 @@ def line_rounds(spans: Sequence[LineSpan]) -> list[Round]:
     return [rr for span in spans for rr in span.own]
 
 
+def asked_rounds(spans: Sequence[LineSpan]) -> list[Round]:
+    """Those since the last cut a person made: a run that forked itself is one run to whoever asked it."""
+    cut = [i for i, s in enumerate(spans) if s.cut_by in (ForkTrigger.OPERATOR_REWIND, ForkTrigger.OPERATOR_STEERED)]
+    return line_rounds(spans[max(cut, default=0) :])
+
+
 def dropped_rounds(session: Session) -> list[Round]:
     """The rounds the line spent and a layer's or an operator's cut then left, oldest first: a divergence cuts what no
     longer reads as filed, so its rounds, and any behind it, are none of them."""
