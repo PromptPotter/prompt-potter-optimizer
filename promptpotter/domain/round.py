@@ -324,6 +324,11 @@ def initial_rows(line: Sequence[Round], at: Round, made_by: Collection[str]) -> 
     return () if held is None else tuple(held.rows(key) for key in initial_arms(held.arms, made_by))
 
 
+def sealed(rounds: Sequence[Round]) -> tuple[Round, ...]:
+    """Each round less its optimizer state, which a member opens only through its context."""
+    return tuple(rr.model_copy(update={"optimizer_state": None}) for rr in rounds)
+
+
 class InRunCells:
     """Each round's graded rows as it holds them, a restated round in its number's place: every
     in-run walk is a decision walk (`round_walks`), so no scope narrows them."""
