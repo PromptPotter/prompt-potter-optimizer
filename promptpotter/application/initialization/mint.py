@@ -426,7 +426,7 @@ def _held_versions(
 def laid_over(layers: ConfigLayers, edit: Mapping[str, Any]) -> ConfigLayers:
     """*edit*, by a campaign block's own keys, laid into the act's edit, last."""
     held = [Layer("campaign", layers.campaign), Layer("campaign", dict(edit))]
-    return layers._replace(campaign=fold_layers(CAMPAIGN_RULE, held).document)
+    return layers._replace(campaign=fold_layers(CAMPAIGN_RULE, held, as_patch=True).document)
 
 
 # What a root started beside others brings of its source, by a campaign block's own keys; all else is its act's.
