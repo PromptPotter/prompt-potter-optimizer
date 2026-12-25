@@ -10,10 +10,11 @@ from pydantic import Field
 from promptpotter.application.bench.line import bench_line, line_launches, line_passes, live_cycle_run, read_bench
 from promptpotter.application.command_reading import CampaignRoots, RefusedRoot, StandingRoot, roots_read
 from promptpotter.application.commands.launching import start_preview
-from promptpotter.application.datasets.authored import ConfigLayers
+from promptpotter.application.datasets.authored import effective_config, load_dataset_campaign_config
 from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.head_to_head_price import capped_cost, costs_text
 from promptpotter.application.hierarchy_listing import campaign_status
+from promptpotter.application.initialization.mint import act_declares
 from promptpotter.application.initialization.roots import root_name, stands_in
 from promptpotter.application.jobs.launcher.admission import admitted, campaign_share, next_launch_budget
 from promptpotter.application.optimizer_manifest import select_optimizer
@@ -57,6 +58,7 @@ from promptpotter.domain.command_payloads import (
 from promptpotter.domain.cycle_index import RunStatus
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.cycle_state import ARM_ACTS, LINE_SPEND, ORIGIN_PAIRINGS
+from promptpotter.domain.draft_edit import CampaignLayer
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.layer_fold import UNBOUNDED
 from promptpotter.domain.paired_reading import LIFT_SIDE_INFO, Measurand, MeasuredLift, PairedReading, ReadPair
@@ -1003,6 +1005,7 @@ def _standing_fold(
     of those whose search stands short of its end. A draw filed twice is one, read off whichever is graded."""
     standing = {name: one.root for name, one in roots.standing.items()}
     record = _read_against([(stores, root) for root in standing.values()])
+    assert record is not None, "a campaign's own roots stand in it"
     read = [
         _read(_root_entry(stores, root), resolved(stores, root.root_cycle).evaluator, record)
         for root in standing.values()
@@ -1055,7 +1058,7 @@ def _standing_fold(
             # Only a search that ended can lack held-out rows.
             if searching:
                 return "unended", [short, *notes]
-            return "needs_rows", [*_rows_asks(stores, campaign_name, fact, measured, read, standing), *notes]
+            return "needs_rows", [*_rows_asks(stores, campaign_name, fact, measured, read, standing, record), *notes]
     if ungraded := [g for g in measured if not isinstance(g.row.bench, ReadBench)]:
         ask = _Ask(
             f"Not comparable yet: {_called(ungraded[0])} has no bench reading.",
@@ -1131,20 +1134,29 @@ def _rows_asks(
     measured: Sequence[_Entry],
     read: Sequence[_Entry],
     standing: Mapping[str, Campaign],
+    record: ReadCampaign,
 ) -> list[str | _Ask]:
     """Every root's elected candidate graded on one set of held-out rows, or every search again on rows held out of it,
     each on the largest demo pool any drew, which holds every example a prompt quotes, and a search on the widest
-    budget any ran on. That second start is offered whole while no root of its campaign stands or is opening."""
+    budget any ran on. Both state the campaign block *record* was declared on, wherever the dataset's own would run them
+    otherwise. That second start is offered whole while no root of its campaign stands or is opening."""
     names = {root.campaign_id: name for name, root in standing.items()}
     dataset = standing[_called(measured[0])].dataset_name
-    declared = ConfigLayers.of(stores.root, offered_dataset(stores, dataset), None).folded().document
-    rows = max(g.row.bench.bench_size for g in read) or declared.get("dataset_split", {}).get("bench", 0)
+    declared = load_dataset_campaign_config(offered_dataset(stores, dataset))
+    act, stated = act_declares(effective_config(record.declared, stores.root), stores.root), {}
+    if act != act_declares(declared, stores.root):
+        budget = record.declared.budget.model_dump(mode="json")
+        act["optimization"] = {**act.get("optimization", {}), "budget": budget}
+        stated = {"campaign_config": CampaignLayer.model_validate(act)}
+    rows = max(g.row.bench.bench_size for g in read) or declared.dataset_split.bench
     demo = max(drawn_partition(stores.campaigns, root.root_hop).split.demo for root in standing.values())
     split = SplitLayer.model_validate({"demo": demo} | ({"bench": rows} if rows else {}))
     # The seed every search drew on, which holds the examples their prompts quote in the demo pool again; one the
     # dataset declares is not sent, and searches on several share none.
     seeds = {cycle_config(stores, root.root_cycle).config.run_seed for root in standing.values()}
-    seed: dict[str, Any] = {} if len(seeds) > 1 or declared.get("run_seed") in seeds else {"run_seed": seeds.pop()}
+    unsent = len(seeds) > 1 or (not stated and declared.run_seed in seeds)
+    seed: dict[str, Any] = {} if unsent else {"run_seed": seeds.pop()}
+    held_in = f" FILE holds the `campaign` {record.name} was declared on." if stated else ""
     unfilled = "" if rows else "--set config.dataset_split.bench=N"
     held: dict[str, RootStart] = {}
     again: dict[str, RootStart] = {}
@@ -1181,8 +1193,9 @@ def _rows_asks(
                 budget=_widest(budgets),
                 dataset_split=split,
                 **seed,
+                **stated,
             ),
-            after="Only origin cells replay.",
+            after=f"Only origin cells replay.{held_in}",
             unfilled=unfilled,
         )
     return [
@@ -1195,9 +1208,10 @@ def _rows_asks(
                 budget=Budget(rounds=0),
                 dataset_split=split,
                 **seed,
+                **stated,
             ),
             after=f"One bench pass per root on {rows or 'N'} rows, which {'both searches' if two else 'every search'} may "
-            f"have seen{origins}.",
+            f"have seen{origins}.{held_in}",
             unfilled=unfilled,
         ),
         second,
