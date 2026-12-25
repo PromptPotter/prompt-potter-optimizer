@@ -26,6 +26,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A pass over held-out rows reads the same when you open it again**, and each of its lines names the part its numbers are of.
 - **`null` over a dataset's value takes it off**, in a start's overrides and in one root's; where the app ships a default, that stands again.
 - **An account's free allowance is read off its bills alone**, the same at every door; `/set-coupon` changes it.
+- **Several windows side by side keep up over plain HTTP**: a page holds one live stream where it held two. For API clients, `GET /feed?address=<cycle>` now carries that run's lines, resumed on `since` as before, and `/cycles/{address}/events:subscribe` is gone.
 
 > **0.9.2 → this release.** A campaign's grading is one text, `evaluator:`, written by you or by the sliders and the matcher list, and every number a run decides on is a formula over it. A comparison is one start with several roots, priced before you press Start and answered with a verdict or the command that would give one. Upgrading resets run data and cached answers; accounts, money and datasets stay, and a dataset that says `scoring:` needs one edit. 494 commits since `v0.9.2`; the commits carry the detail.
 
