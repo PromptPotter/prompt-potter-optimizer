@@ -204,7 +204,7 @@ class DatasetCellsInput(ReadInput):
     scope: HeatmapScope = Field(
         default="dataset",
         description="dataset=cross-campaign, each measurement graded under its own campaign's criterion and "
-        "refused (`log_criteria_differ`) where those differ; campaign=the cycle holding the campaign's line; "
+        "refused (`log_criteria_differ`) where those differ in the fitness or hit a row shows; campaign=the cycle holding the campaign's line; "
         "cycle=the one cycle addressed.",
     )
     address: str | None = Field(

@@ -4061,7 +4061,7 @@
             "type": "array"
           },
           "scale_thresholds": {
-            "description": "Each `elimination_n_min` a cycle that bought answers graded here runs on, a fork's start override beside its root's. A dataset scope holding more than one, or none, fits no ruler (`ruler.state` reads `not_fitted`): no rule picks among them.",
+            "description": "Each `elimination_n_min` a cycle that bought answers graded here runs on, a fork's start override beside its root's. A dataset scope holding more than one, or none, or whose cycles score different composite parts, fits no ruler (`ruler.state` reads `not_fitted`): no rule picks among them.",
             "items": {
               "type": "integer"
             },
@@ -5927,7 +5927,7 @@
           },
           "hit_spread": {
             "$ref": "#/components/schemas/HitSpread",
-            "description": "How often those graded cells got it right, or `unmeasured`."
+            "description": "How often its cells got it right by the newest evaluator's mark: `parted` where an earlier one marked every graded cell, `unmeasured` where it holds none."
           },
           "mean_fitness": {
             "anyOf": [
@@ -5955,7 +5955,7 @@
           },
           "n_measured": {
             "default": 0,
-            "description": "This sample's cells graded as the newest evaluator of what was asked for grades: the denominator of `mean_fitness`.",
+            "description": "This sample's cells graded as the newest evaluator of what was asked for grades, one an individual: the denominator of `mean_fitness`.",
             "title": "N Measured",
             "type": "integer"
           },
@@ -9642,6 +9642,7 @@
       "HitSpread": {
         "enum": [
           "unmeasured",
+          "parted",
           "never",
           "partly",
           "always"
@@ -27019,7 +27020,7 @@
             "required": false,
             "schema": {
               "default": "dataset",
-              "description": "dataset=cross-campaign, each measurement graded under its own campaign's criterion and refused (`log_criteria_differ`) where those differ; campaign=the cycle holding the campaign's line; cycle=the one cycle addressed.",
+              "description": "dataset=cross-campaign, each measurement graded under its own campaign's criterion and refused (`log_criteria_differ`) where those differ in the fitness or hit a row shows; campaign=the cycle holding the campaign's line; cycle=the one cycle addressed.",
               "enum": [
                 "cycle",
                 "campaign",

@@ -74,11 +74,18 @@ class HardSamples(StrictModel):
         return SampleDifficulty.on(self.ruler, None, pick_score=None)
 
 
-#: `partly` is both a sample some candidates hit and others missed, and one a graded fitness part part-credited.
-type HitSpread = Literal["unmeasured", "never", "partly", "always"]
+#: `partly` is both a sample some candidates hit and others missed, and one a graded fitness part part-credited; `parted`, one
+#: whose graded cells an earlier evaluator marked, each.
+type HitSpread = Literal["unmeasured", "parted", "never", "partly", "always"]
 
 HIT_SPREAD_LABELS: Worded[HitSpread, str] = Worded(
-    {"unmeasured": "not measured yet", "never": "never hit", "partly": "partly hit", "always": "always hit"}
+    {
+        "unmeasured": "not measured yet",
+        "parted": "graded by an earlier evaluator",
+        "never": "never hit",
+        "partly": "partly hit",
+        "always": "always hit",
+    }
 )
 
 
@@ -231,14 +238,17 @@ class DatasetItem(StrictModel):
     delta_se: float | None = Field(description="SE of that δ (large = barely measured).")
     n_measured: int = Field(
         default=0,
-        description="This sample's cells graded as the newest evaluator of what was asked for grades: the "
-        "denominator of `mean_fitness`.",
+        description="This sample's cells graded as the newest evaluator of what was asked for grades, one an "
+        "individual: the denominator of `mean_fitness`.",
     )
     mean_fitness: float | None = Field(
         default=None, description="Mean graded fitness over those cells; null when none."
     )
     mean_fitness_text: str | None = Field(default=None, description="`mean_fitness` in its fitness part's unit.")
-    hit_spread: HitSpread = Field(description="How often those graded cells got it right, or `unmeasured`.")
+    hit_spread: HitSpread = Field(
+        description="How often its cells got it right by the newest evaluator's mark: `parted` where an earlier one "
+        "marked every graded cell, `unmeasured` where it holds none."
+    )
 
 
 class CellsResponse(StrictModel):
@@ -269,8 +279,8 @@ class CellsResponse(StrictModel):
     )
     scale_thresholds: list[int] = Field(
         description="Each `elimination_n_min` a cycle that bought answers graded here runs on, a fork's start "
-        "override beside its root's. A dataset scope holding more than one, or none, fits no ruler (`ruler.state` "
-        "reads `not_fitted`): no rule picks among them."
+        "override beside its root's. A dataset scope holding more than one, or none, or whose cycles score "
+        "different composite parts, fits no ruler (`ruler.state` reads `not_fitted`): no rule picks among them."
     )
     unit: MeasurandUnit | None = Field(
         description="What every `fitness` here reads in: its `fitness` role part's. Null where no criterion grades a "

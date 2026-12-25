@@ -7,6 +7,7 @@ import {
   DELTA_STATE_LABEL,
   HARD_SAMPLE_ORDER_LABELS,
   HEATMAP_SCOPE_LABELS,
+  HIT_SPREAD_LABELS,
   SAMPLE_STATUS_LABELS,
 } from "@/lib/api/types";
 import { wordKeys } from "@/lib/api/words";
@@ -87,7 +88,7 @@ function SampleHeader({ it, n }: { it: DatasetItem; n: number }) {
         {it.query}
       </span>
       <span className="ms-dim">
-        {it.n_measured}/{n} graded
+        {it.hit_spread === "parted" && it.n_measured === 0 ? HIT_SPREAD_LABELS.parted : `${it.n_measured}/${n} graded`}
       </span>
       <Fitness value={it.mean_fitness} text={it.mean_fitness_text} />
       <span className="ms-dim" title="Difficulty δ on the ruler (higher = harder)">
@@ -124,7 +125,7 @@ export function MeasurementsPane({
 
   const { datasetName, read, view, setView } = useCells(preset, shown.status ?? undefined);
   const body = shownData(read);
-  const samples = (body?.samples ?? NO_SAMPLES).filter((it) => !bySample || !shown.hideUnmeasured || it.n_measured > 0);
+  const samples = (body?.samples ?? NO_SAMPLES).filter((it) => !bySample || !shown.hideUnmeasured || it.hit_spread !== "unmeasured");
   const candidates = body?.candidates ?? NO_CANDIDATES;
   const cells = body?.cells ?? NO_CELLS;
   const unit = body?.unit ?? null;
