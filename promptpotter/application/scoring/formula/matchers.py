@@ -4,7 +4,7 @@ import json
 import re
 import string
 import sys
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Hashable, Mapping, Sequence
 from dataclasses import replace
 
 from promptpotter.application.scoring.formula.functions import (
@@ -371,6 +371,20 @@ def _keys(text: str) -> list[str]:
 def is_object_gold(text: str) -> bool:
     """Whether *text* lists each graded field's accepted values, as `keys` and `field` read it."""
     return _graded_fields(_json(text)) is not None
+
+
+def gold_shape(text: str) -> Hashable:
+    """What a formula may break on in a gold before its value: that it is none, or words, else its JSON type, a list's
+    element types, an object's keys, each with its value's type and element types. No deeper: keys that are data below
+    those (a map of places) would make every row a shape."""
+
+    def kind(value: object) -> tuple[str, frozenset[str]]:
+        held = value if isinstance(value, list) else ()
+        return type(value).__name__, frozenset(type(v).__name__ for v in held)
+
+    if (held := _json(text)) is None:
+        return bool(text.strip())
+    return frozenset((k, kind(v)) for k, v in held.items()) if isinstance(held, dict) else kind(held)
 
 
 # Which of an object gold's fields a JSON reply spells, and their share: what a draft grades such a bank by.

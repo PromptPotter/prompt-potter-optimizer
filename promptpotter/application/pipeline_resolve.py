@@ -35,7 +35,7 @@ from promptpotter.application.scoring.formula.compiler import (
     proven_text,
     refuse_gold_outside_contract,
 )
-from promptpotter.application.scoring.formula.matchers import admits, contracts, reply_form
+from promptpotter.application.scoring.formula.matchers import admits, contracts, gold_shape, reply_form
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign import Campaign, CampaignCycle
@@ -518,28 +518,33 @@ class Resolution:
 
     def _refuse_reply_raises(self) -> None:
         """A target may answer anything, and a role's part that raises on a reply ends the run at that cell: each part
-        is read here on *_PROBE_REPLIES*, beside a gold of the bank it grades, or where none is held each of
-        *_MADE_GOLDS*, refused where it raises beside them all. An origin's value not yet measured is read as 1."""
-        held = self.bank.samples[:1] if self.bank is not None else ()
-        golds = [sample.ground_truth or "" for sample in held] or _MADE_GOLDS
+        is read here on *_PROBE_REPLIES* beside one gold of each shape its bank holds (`gold_shape`), refused where it
+        raises beside any, or where no bank is held beside *_MADE_GOLDS*, refused where it raises beside them all. An
+        origin's value not yet measured is read as 1."""
+        rows = () if self.bank is None else self.bank.samples
+        # Each shape's first row speaks for it.
+        held = {gold_shape(row.ground_truth or ""): row for row in reversed(rows)}
+        golds = {row.ground_truth or "": f" beside row {row.id}'s gold" for row in held.values()}
+        golds = golds or dict.fromkeys(_MADE_GOLDS, "")
         evaluator = self._compiled(1.0) if self.evaluator.pending else self.evaluator
         sent = PipelineData.from_wire({"step_tokens": {"_": {"input": 100, "output": 100}}})
         for kind, reply in _PROBE_REPLIES.items():
-            raised: list[ScoringFormulaError] = []
+            raised: dict[str, ScoringFormulaError] = {}
             for gold in golds:
                 cell = MeasuredCell(sample_key="_", query="_", ground_truth=gold, predicted=reply, pipeline=sent)
                 try:
                     evaluator.reads_cell(cell, {})
                 except ScoringFormulaError as exc:
-                    raised.append(exc)
-            if len(raised) == len(golds):
+                    raised[gold] = exc
+            if raised and (held or len(raised) == len(golds)):
+                gold, first = next(iter(raised.items()))
                 raise OperatorInputError(
-                    f"{raised[0]} That is {kind}, which a target may give, and it would end the run: grade a number "
-                    "by `gsm8k_match(predicted, ground_truth)`, which reads one out of a reply and scores a reply "
-                    "with none 0",
+                    f"{first} That is {kind}{golds[gold]}, which a target may give, and it would end the run: grade a "
+                    "number by `gsm8k_match(predicted, ground_truth)`, which reads one out of a reply and scores a "
+                    "reply with none 0",
                     code="pipeline_config_invalid",
-                    details=raised[0].details,
-                ) from raised[0]
+                    details=first.details,
+                ) from first
 
     def _refuse_knob_texts(self) -> None:
         """E8: each text the selected optimizer's knobs hold (`ManifestSelection.knob_texts`), proven over this

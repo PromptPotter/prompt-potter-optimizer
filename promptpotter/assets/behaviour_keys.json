@@ -1,11 +1,11 @@
 {
  "world": "6",
  "fingerprints": {
-  "capo": "abde02f5ca3fcfe5",
-  "capo-pobb": "69368eace38354b5",
-  "gepa": "98cd559cebbe9067",
+  "capo": "610d2f3b3a0ac6fd",
+  "capo-pobb": "987b343f4844a5bd",
+  "gepa": "224eb81c2a244d43",
   "levi": "973493cf4056fe85",
-  "potter": "37537b71ec7022d6"
+  "potter": "3da3da3d9ba3fbb1"
  },
  "estimator": "2309a121f68d2d37",
  "estimator_corpus": "estimator_corpus.json"
