@@ -93,7 +93,6 @@ from promptpotter.shared.errors import (
     NotFoundError,
     OperatorInputError,
     PayloadInvalidError,
-    ServerFaultError,
     unknown_slots_said,
 )
 from promptpotter.shared.hashing import normalized_module, stable_hash
@@ -871,7 +870,7 @@ def _refuse_unknown_slots(selected: ManifestSelection) -> None:
                 for field, text in template.prompt_fields().items()
                 if any("{{" + slot + "}}" in text for slot in unknown)
             ]
-            raise ServerFaultError(f"{unknown_slots_said(node, unknown)} at {at}", code="optimizer_prompt_invalid")
+            raise ValueError(f"{unknown_slots_said(node, unknown)} at {at}")
 
 
 def _refuse_couplings(selected: ManifestSelection) -> None:
@@ -879,7 +878,7 @@ def _refuse_couplings(selected: ManifestSelection) -> None:
     every selection, so a resume's or a steer's overlay meets it as the mint's does."""
     refused = [f"{', '.join(c.knobs)}: {c.consequence}" for c in refused_couplings(selected)]
     if refused:
-        raise OperatorInputError("; ".join(refused), code="coupling_refused")
+        raise ValueError("; ".join(refused))
 
 
 def _refuse_unheld_steers(selected: ManifestSelection) -> None:

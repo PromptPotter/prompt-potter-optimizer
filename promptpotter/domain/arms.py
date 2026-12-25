@@ -5,11 +5,11 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal, NamedTuple, Self, Typ
 
 from pydantic import ConfigDict, Field, model_validator
 
-from promptpotter.domain.failures import RuntimeFailure, ValidationFailure, fatal_validation_failures
-from promptpotter.domain.opt_search_point import CandidateDelta, OptSearchPoint, candidate_delta
+from promptpotter.domain.failures import RuntimeFailure, ValidationFailure, failure_text, fatal_validation_failures
+from promptpotter.domain.opt_search_point import CandidateDelta, OptSearchPoint, candidate_delta, edits_text
 from promptpotter.domain.paired_reading import ArmKey, ArmName, RoundArm
 from promptpotter.domain.pipeline_schema import PipelineSchema
-from promptpotter.domain.said import Tone
+from promptpotter.domain.said import Said, Tone
 from promptpotter.domain.scoring import CellSheet, GradedCell, is_answer_collapsed
 from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
 from promptpotter.domain.strict_model import FrozenModel
@@ -58,8 +58,8 @@ ARM_END_INFO: Worded[ArmEnd, ArmEndInfo] = Worded(
         "refused": ArmEndInfo(
             "refused",
             "warn",
-            "The endpoint refused a request parameter it sent: a value this model does not serve,"
-            " so its cells measure nothing about the prompt.",
+            "What it calls refused a value it sent: one this model does not serve, or an edit the inner"
+            " optimizer does not take, so its cells measure nothing about the prompt.",
         ),
         "eliminated": ArmEndInfo(
             "eliminated",
@@ -148,6 +148,22 @@ class Proposal(FrozenModel):
 
     def key(self, round_num: int, idx: int) -> ArmKey:
         return arm_key(self.individual, self.validation_failures, round_num, idx)
+
+
+def draft_rows(drafts: Iterable[Proposal], ran_at: Mapping[str, Mapping[str, object]]) -> tuple[Said, ...]:
+    """The drafts an arms gate offers, each at the index `submit-arms` keeps it by: its title, its edits (a param's
+    value after the one it *ran_at*) and, where keeping it would measure nothing, why."""
+    return tuple(
+        Said(
+            key=f"draft_{idx}",
+            tone="warn" if (refused := fatal_validation_failures(draft.validation_failures)) else "quiet",
+            label=f"draft {idx}",
+            value=draft.individual.lineage.changes_description or "—",
+            sub=f"edits {edits_text(draft.individual, ran_at.get(draft.individual.id, {})) or 'nothing'}",
+            detail="invalid, never measured: " + "; ".join(failure_text(vf) for vf in refused) if refused else None,
+        )
+        for idx, draft in enumerate(drafts)
+    )
 
 
 class _Arm(FrozenModel):
@@ -262,7 +278,7 @@ class Broken(FrozenModel):
 
 
 class Refused(FrozenModel):
-    """The endpoint refused a request parameter the arm sent."""
+    """The endpoint refused a request parameter the arm sent, or an L4 seat the arm's edits (`spawn.py`)."""
 
     kind: Literal["refused"] = "refused"
     parameter: str
