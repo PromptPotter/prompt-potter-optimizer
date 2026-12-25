@@ -41,14 +41,13 @@ campaign:
   # holding authority over the ordering. The search split's θ lift (`mean_round_delta`) is served beside it wherever the
   # inner series differences, and scores nothing: read on the rows the search selected on, it
   # is in-sample.
-  # The re-anchor is LINEAR and only exists because `compile_scorer` refuses an empty formula and
-  # its scorer clamps [0,1]: one headline point of lift is one fitness point, so the paired
+  # The re-anchor is LINEAR and only exists because a role part reads [0,1]: one headline point of lift is one fitness point, so the paired
   # estimator's reported effect IS the mean held-out lift — a number you can read, not merely order
   # by. The window is half a unit each side of zero: a 100-row bench moves in steps of 0.01, so a
   # cell clips only past fifty rows of lift or loss. A `floored` cell measured no lift and scores 0.0.
   # Re-check here, not by intuition, once a banked corpus exists under this measurand.
-  scoring:
-    per_sample: 0.0 if floored else max(0.0, min(1.0, held_out_lift + 0.5))
+  evaluator:
+    fitness: clamp(0.0 if floored else max(0.0, min(1.0, held_out_lift + 0.5)))
   display_metric: fitness
   # The bench is the seats a panel declares `held_out` (`defaults.yaml`'s zero split), which the
   # outer search never draws; the origin and each outer adoption are graded on them once.
@@ -136,7 +135,7 @@ panel:
   #   the seed screens below read: those screens no longer describe the seats.
   #
   # ONE inner measurand and ONE stall ladder for every seat, declared here and nowhere else: a
-  # seat's own `scoring` and ladder never reach its inner run (`tasks.py::InnerTasks._laid`),
+  # seat's own `evaluator` and ladder never reach its inner run (`tasks.py::InnerTasks._laid`),
   # so a lift on one benchmark and on another are read on one scale. Here, beside the round
   # budget, because this block is laid over every seat once; a seat file would spell it per
   # benchmark. `em_match` reads the last bolded span under SQuAD normalization: hotpotqa's own
@@ -144,7 +143,8 @@ panel:
   # The ladder is the manifest's at the time of writing, pinned so tuning the manifest's moves
   # no inner cell.
   inner_campaign:
-    scoring: em_match(predicted, ground_truth)
+    # Laid over the defaults' map: `_laid` clears the seat's back to it.
+    evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}
     sp_budget_origin: 120
     # `demo: 0` is load-bearing: justlogic's own `demo: 50` would open shots. A 20-row bench
     # moved 5 points a row, under the spread of every inner crown it graded; tolerance holds its

@@ -1,15 +1,15 @@
 from dataclasses import dataclass
 from typing import Any
 
-from promptpotter.application.views.render.primitives import CYAN, DIM, GREEN, RESET, YELLOW, fmt_field_accuracy
+from promptpotter.application.views.render.primitives import CYAN, DIM, GREEN, RESET, YELLOW, fmt_keyed_level
 from promptpotter.domain.arm_reading import ArmSamples
 from promptpotter.domain.arms import Broken, Concluded, Cut, Refused, arm_elimination, arm_end
 from promptpotter.domain.candidate_diff import loci_text
-from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.connector import MeasuredUnit, unit_count
+from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.opt_search_point import loci_of
 from promptpotter.shared.answer_text import truncate
-from promptpotter.shared.composite import render_composite_fitness_oneliner
+from promptpotter.shared.composite import render_composite_oneliner
 
 
 def fmt_pipeline_overlay(pp: dict[str, Any] | None) -> str:
@@ -37,7 +37,7 @@ class IndividualSummary:
 
 
 def individual_summary(
-    report: Concluded, fold: ScoreSummary | None, caught: int, *, unit: MeasuredUnit
+    report: Concluded, fold: ArmFold | None, caught: int, *, unit: MeasuredUnit
 ) -> IndividualSummary:
     """Takes no parent: an arm concludes before the election pairs it against one; *caught* is
     the cells its race caught it up on."""
@@ -60,7 +60,7 @@ def individual_summary(
             detail_lines=(),
         )
 
-    tag = f"fitness {'—' if fold.fitness_band is None else fold.fitness_band.text}"
+    tag = f"fitness {'—' if (band := fold.role('fitness')) is None else band.text}"
 
     cut = report.reason if isinstance(report, Cut) else None
     if cut is not None:
@@ -87,9 +87,9 @@ def individual_summary(
     elif isinstance(cut, Refused):
         detail_lines.append(f"{YELLOW}✂ refused: the endpoint refused {cut.parameter}{RESET}")
 
-    if (comp := fold.composite_fitness) is not None:
-        detail_lines.append(render_composite_fitness_oneliner(comp, reference=None))
-    if fold.field_accuracy:
-        detail_lines.append(fmt_field_accuracy(fold.field_accuracy))
+    if (comp := fold.value("composite")) is not None:
+        detail_lines.append(render_composite_oneliner(fold.graded_parts.composite, comp))
+    if fields := {key: level.value for key, level in fold.keyed("fields").items()}:
+        detail_lines.append(fmt_keyed_level("fields", fields))
 
     return IndividualSummary(tag=tag, body_line=body_line, detail_lines=tuple(detail_lines))

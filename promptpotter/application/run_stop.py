@@ -18,7 +18,6 @@ from promptpotter.domain.phases import (
 )
 from promptpotter.domain.records.run_phase import ErrorRecord
 from promptpotter.domain.run_standing import declared_selection, pick_line
-from promptpotter.domain.scoring import ROW_GRADES
 from promptpotter.domain.stop import RunEnd, StopLoop
 from promptpotter.infrastructure.llm.spend_book import SpendBook
 from promptpotter.infrastructure.llm.telemetry import current_round
@@ -159,9 +158,8 @@ def ceiling_floor(rounds: Sequence[Round]) -> tuple[float | None, int]:
     selection rode them. ``None`` before a re-read; beside it, how many re-read cells it pools."""
     pick = declared_selection(rounds)
     assert pick.election.selected is not None
-    fitness = ROW_GRADES["fitness"]
     reread = [
-        v for rr in rounds if rr.round > pick.round for v in rr.rows(pick.election.selected).column(fitness).values()
+        v for rr in rounds if rr.round > pick.round for v in rr.rows(pick.election.selected).column("fitness").values()
     ]
     return anytime_level_lower(sum(reread), len(reread), _CEILING_ALPHA), len(reread)
 

@@ -3,7 +3,14 @@
 from collections import Counter
 
 from promptpotter.domain.pipeline_schema import NodeRole, PipelineNode, PipelineSchema
-from promptpotter.domain.scoring import GradedCell, MeasuredCell, PipelineData, find_rank, is_verifier_graded
+from promptpotter.domain.scoring import (
+    GradedCell,
+    GradedParts,
+    MeasuredCell,
+    PipelineData,
+    find_rank,
+    is_verifier_graded,
+)
 
 
 def judge_readings(facts: MeasuredCell) -> list[tuple[str, str, str]]:
@@ -14,17 +21,19 @@ def judge_readings(facts: MeasuredCell) -> list[tuple[str, str, str]]:
     ]
 
 
-def cell_feedback(cell: GradedCell) -> str:
+def cell_feedback(cell: GradedCell, parts: GradedParts) -> str:
+    """The `composite` role's part as the score, the `fitness` role's as correctness where they differ."""
     facts, grade = cell.facts, cell.grade
     if facts.errored:
         return f"The run failed ({facts.error_category}): {facts.error}"
-    if grade.unscored is not None:
-        return f"Not graded: {grade.unscored}"
-    if grade.fitness is None or grade.objective is None:
-        raise KeyError(f"cell_feedback: the cell of sample {facts.sample_key} carries no grade")
-    lines = [f"Score: {grade.objective:.3f}"]
-    if grade.fitness != grade.objective:
-        lines.append(f"Correctness: {grade.fitness:.3f}")
+    if not cell.scored(parts.fitness):
+        said = "; ".join(f"{name}: {why}" for name, why in grade.unscored.items()) or "no part read yet"
+        return f"Not graded: {said}"
+    fitness = cell.value(parts.fitness)
+    composite = cell.value(parts.composite) if cell.scored(parts.composite) else None
+    lines: list[str] = [] if composite is None else [f"Score: {composite:.3f}"]
+    if composite != fitness:
+        lines.append(f"Correctness: {fitness:.3f}")
     if not facts.verifier_graded:
         lines.append(f"Expected answer: {facts.ground_truth}")
     lines += [f"Judge ({term}): {label} — {why}" for term, label, why in judge_readings(facts)]
