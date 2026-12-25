@@ -9,7 +9,7 @@ export function GuardBadge({ guard }: { guard: PairGuard }) {
           {GUARD_STATE_INFO[guard.state].label}
         </Badge>
       </Term>
-      {guard.differs_on.map((field) => (
+      {[...guard.differs_on, ...guard.uncontrolled_on].map((field) => (
         <Badge key={field} tone="danger">
           {field}
         </Badge>
