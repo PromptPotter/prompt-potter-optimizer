@@ -130,6 +130,25 @@ class CampaignWalk(NamedTuple):
         return [campaign for campaign in self.readable if campaign.lifecycle_status != "deleted"]
 
 
+class UnreadRoot(NamedTuple):
+    campaign_id: str
+    fault: PotterError
+
+
+class StandingRoots(NamedTuple):
+    """A campaign's roots by their name in it: those whose manifest reads, oldest first, and those whose does not, which
+    the account's log still names."""
+
+    held: dict[str, Campaign]
+    unread: dict[str, UnreadRoot]
+
+    @property
+    def ids(self) -> dict[str, str]:
+        """Each name taken in it, and the campaign id that holds it."""
+        held = {name: root.campaign_id for name, root in self.held.items()}
+        return held | {name: root.campaign_id for name, root in self.unread.items()}
+
+
 # instruction/problem_description are task-specific; the reply form is its evaluator's (`matchers.py::reply_form`).
 _REUSABLE_FIELDS: frozenset[str] = frozenset({"persona", "task_intent", "thinking_style"})
 assert set(PROMPT_FIELDS) >= _REUSABLE_FIELDS
@@ -479,12 +498,28 @@ class CampaignStore:
         """The line *root* stands in a campaign by, off the account's log; ``None`` where it stands in none."""
         return self._commands.book().standing_root(self.root_subject(root.campaign_id))
 
-    def roots(self, campaign_name: str) -> dict[str, Campaign]:
-        """The roots standing in *campaign_name* by name, oldest first: one its log names and no manifest does (its
-        mint cut short, or its delete done) stands in none."""
-        listed = sorted(self.list_campaigns(lifecycle="all"), key=lambda root: root.created_at)
-        lines = [(line, root) for root in listed if (line := self.standing(root)) is not None]
-        return {line.name: root for line, root in lines if line.campaign_name == campaign_name}
+    def roots(self, campaign_name: str) -> StandingRoots:
+        """The roots standing in *campaign_name*: one its log names and no manifest does (its mint cut short, or its
+        delete done) stands in none."""
+        book, walk, deleted = (
+            self._commands.book(),
+            self.walk_campaigns(lifecycle="all"),
+            workspace_bank(self._base_dir),
+        )
+
+        def named(campaign_id: str) -> str | None:
+            line = book.standing_root(self.root_subject(campaign_id))
+            return line.name if line is not None and line.campaign_name == campaign_name else None
+
+        listed = sorted(walk.foldable, key=lambda root: root.created_at)
+        return StandingRoots(
+            {name: root for root in listed if (name := named(root.campaign_id)) is not None},
+            {
+                name: UnreadRoot(at, fault)
+                for at, fault in walk.unreadable.items()
+                if (name := named(at)) is not None and not deleted.deleted(at)
+            },
+        )
 
     def hold_campaign(self, campaign_name: str, job_id: str) -> str:
         """*job_id*'s hold of the name *campaign_name* on the account's book, under the admission gate its caller holds:
