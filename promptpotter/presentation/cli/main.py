@@ -19,10 +19,11 @@ from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 
 from promptpotter.config.settings import settings
+from promptpotter.domain.campaign import RootName
 from promptpotter.domain.command_kinds import CommandKind, ReadKind
 from promptpotter.domain.command_payloads import (
-    ARM_GRAMMAR,
     PAYLOAD_MODELS,
+    ROOT_GRAMMAR,
     SET_GRAMMAR,
     ArchiveMode,
     CampaignAddressed,
@@ -35,6 +36,7 @@ from promptpotter.domain.command_payloads import (
     LookaheadAbreast,
     LookaheadCells,
     LookaheadPress,
+    MintCampaignPayload,
     StartCheckinPayload,
     StartRunPayload,
     VerifyCandidatePayload,
@@ -49,7 +51,6 @@ from promptpotter.domain.read_inputs import (
     CycleExportInput,
     DatasetCellsInput,
     EvidenceInput,
-    HeadToHeadPriceInput,
     HierarchyInput,
     MachineStatusInput,
     ReadInput,
@@ -90,7 +91,6 @@ class ReadVerb(NamedTuple):
 
 READ_VERBS: dict[ReadKind, ReadVerb] = {
     ReadKind.EVIDENCE: ReadVerb("evidence", EvidenceInput),
-    ReadKind.HEAD_TO_HEAD_PRICE: ReadVerb("price-head-to-head", HeadToHeadPriceInput),
     ReadKind.HIERARCHY: ReadVerb("cycles", HierarchyInput),
     ReadKind.CYCLE_EXPORT: ReadVerb(
         "export",
@@ -300,6 +300,10 @@ def _switch_arg(raw: str) -> bool:
     return raw == "on"
 
 
+def _name_arg(raw: str) -> str | None:
+    return None if raw == "null" else raw
+
+
 def _field_args(model: type[CliSpelled], name: str, field: FieldInfo) -> tuple[Arg, ...]:
     annotation: Any = field.annotation
     # A `type` alias is spelled by what it stands for.
@@ -316,6 +320,8 @@ def _field_args(model: type[CliSpelled], name: str, field: FieldInfo) -> tuple[A
         spec |= {"type": _cells_arg, "metavar": "N|max"}
     elif annotation == LookaheadAbreast.__value__:
         spec |= {"type": _cells_arg, "metavar": "N|all"}
+    elif annotation == RootName | None:
+        spec |= {"type": _name_arg, "metavar": "NAME|null"}
     elif annotation == bool | None:
         spec |= {"type": _switch_arg, "metavar": "on|off"}
     else:
@@ -377,7 +383,8 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
             "patch": "`--set`, `--slug` and `--task-*`, folded into one patch",
             "optimization": "`--set KNOB=VALUE`, folded per knob",
             "campaign_config": "`--config FILE`'s `campaign` section",
-            "head_to_head": "the `head-to-head` verb mints one; a FILE form launches one campaign",
+            "dataset_split": "`--set config.dataset_split.bench=N`, folded per count",
+            "run_seed": "`--set config.run_seed=N`",
             "rerun": "a FILE form buys only the turn its draft owes; the browser's re-run forces one",
         },
         help="Mint a fresh campaign from a dataset NAME or a raw FILE (CSV). A file is ingested, "
@@ -409,10 +416,33 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 metavar=SET_GRAMMAR,
                 help="Repeatable. PATH is a check-in edit's own dotted path (`EditDraftPatch`). Both forms take the "
                 "campaign knobs — `--set config.optimization.optimizer=capo`, `--set "
-                "config.optimization.nodes.<node>.config.<knob>=VALUE`; a launch's bound is `--max-*`'s. The file form "
-                "also confirms an origin field or an evaluator part, e.g. `--set raw_task_description='map names to "
-                "codes'`, `--set column_query=input` or `--set "
+                "config.optimization.nodes.<node>.config.<knob>=VALUE` — the split — `--set "
+                "config.dataset_split.bench=N`, rows held out of every search — and the seed that draws it, `--set "
+                "config.run_seed=N`; a launch's bound is `--max-*`'s. The file form also confirms an origin field or an "
+                "evaluator part, e.g. `--set raw_task_description='map names to codes'`, `--set column_query=input` or `--set "
                 "config.evaluator.fitness='clamp(em_match(predicted, ground_truth))'`, applied before the resolver runs.",
+            ),
+            Arg(
+                MintCampaignPayload.cli_spelling("roots"),
+                dest="roots",
+                action="append",
+                default=[],
+                metavar=ROOT_GRAMMAR,
+                help="Repeatable, one per root: its name in its campaign, the campaign or candidate it starts from "
+                "(the dataset's or the check-in's origin where none is named), and what it lays over that — `--root "
+                "b:from=ADDRESS`, `--root capo:config_overrides.optimizer=capo`; a text holding `,name=` goes in double quotes, as a "
+                "JSON string. One root from another with nothing "
+                "laid is that root again on its next draw; two or more are one comparison, admitted together or not at "
+                "all, each run in its own process on the budget below, and read by `evidence`.",
+            ),
+            Arg(
+                MintCampaignPayload.cli_spelling("into"),
+                default=None,
+                metavar="NAME",
+                help="The campaign the roots join. Without it a copy joins its source's, and other roots a new one.",
+            ),
+            Arg(
+                "--preview", action="store_true", help="Say what this start costs or why it is refused; start nothing."
             ),
             STEP_ROUNDS,
             NO_WAIT,
@@ -421,43 +451,12 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         ),
     ),
     Verb(
-        "head-to-head",
-        "cli.commands.launch:cmd_head_to_head",
-        unspelled={"campaign_config": "a terminal's arms run their dataset's own declaration; a host's state theirs"},
-        help="Mint the arms of one controlled head-to-head on a dataset NAME in one act, each a campaign on the same "
-        "origin and bench set that searches prompts alone, and run them side by side, each in its own process, until "
-        "every arm ends. Every arm is planned, priced on the budget axes below (each arm's own) and admitted before "
-        "any is minted: a refused arm leaves none behind. An id already declared takes these as further arms, held to "
-        "its record. `evidence` reads the result.",
-        args=(
-            Arg("dataset", help="The dataset name every arm runs on."),
-            Arg(
-                "--head-to-head",
-                required=True,
-                metavar="ID",
-                help="The head-to-head's id: letters, digits, '-' and '_'.",
-            ),
-            Arg(
-                "--arm",
-                dest="arms",
-                action="append",
-                required=True,
-                metavar=ARM_GRAMMAR,
-                help="Repeatable, one per arm: its key, the optimizer it runs, and that "
-                "optimizer's knobs by their dotted path under `new --set`'s "
-                "`config.optimization` — `--arm capo=capo "
-                "--arm capo-b5=capo,nodes.<node>.config.max_blocks=5`; an arm on an earlier arm's "
-                "treatment, this act's or a standing one's, is its next replicate, on its own seed. No `halt_at_fitness`: every arm runs the budget below to its end.",
-            ),
-            *BUDGET_AXES,
-        ),
-    ),
-    Verb(
         "resume",
         "cli.commands.launch:cmd_resume",
         welcome=True,
         unspelled={
             "keep_rounds": "`--rewind` keeps them, a bare `--steer` does not",
+            "start.came_from": "a root's alone, filed by its mint",
             "start.pipeline_overlay": "`--steer NODE.PARAM=VALUE`, folded per node",
             "start.origin_prompts": "a terminal fork edits no prompt; the browser's steer-fork does",
             "start.snippet_versions": "a terminal fork edits no prompt, so it versions no snippet",

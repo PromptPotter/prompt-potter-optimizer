@@ -17,6 +17,8 @@ from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.application.datasets.draft_patch import patched_draft
 from promptpotter.application.datasets.ingest import draft_from_dataset, draft_from_origin, ingest_draft
 from promptpotter.application.datasets.origin_resolve import resolve_origin_turn
+from promptpotter.application.evidence.head_to_head import CampaignAnswer, campaign_answer
+from promptpotter.application.initialization.mint import file_root, refuse_root_named
 from promptpotter.application.jobs.launcher.opening import destroying
 from promptpotter.application.maintenance.archive_maintenance import (
     ArchiveReport,
@@ -26,6 +28,7 @@ from promptpotter.application.maintenance.archive_maintenance import (
     restore_measurement_archive,
 )
 from promptpotter.application.pipeline_resolve import draft_pipeline, draft_source, source_served
+from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.checkin_draft import OriginResolution
 from promptpotter.domain.command_effects import DraftOpenedEffect
 from promptpotter.domain.command_payloads import (
@@ -33,18 +36,19 @@ from promptpotter.domain.command_payloads import (
     ArchiveMode,
     CompactArchivePayload,
     DiscardDraftPayload,
+    EditCampaignPayload,
     EditDraftCampaignPayload,
     IngestUploadPayload,
     LifecyclePayload,
     OpenDatasetDraftPayload,
     OpenOriginDraftPayload,
     ResolveOriginPayload,
-    SetCampaignLabelPayload,
     UnarchiveCampaignPayload,
 )
 from promptpotter.domain.failures import OptimizerPromptParseError
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.data_root import strip_to_keepsake
+from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import (
     ConflictError,
     OperatorInputError,
@@ -70,10 +74,71 @@ def campaign_lifecycle(dispatched: Dispatched[LifecyclePayload]) -> None:
             strip_to_keepsake(stores.campaigns.campaign_root_dir(campaign_id))
 
 
-def set_campaign_label(dispatched: Dispatched[SetCampaignLabelPayload]) -> None:
-    """Identity-neutral: ``label`` is not in ``root_content_hash``, so a rename voids no banked origin."""
-    sent = dispatched.payload
-    dispatched.dispatcher.stores.campaigns.update_campaign(sent.campaign_id, label=sent.label)
+async def edit_campaign(dispatched: Dispatched[EditCampaignPayload]) -> CampaignAnswer:
+    """Its write is the membership lines and the label alone: neither is in ``root_content_hash``, so an edit voids no
+    banked origin. The answer reads once the gate is let go."""
+    campaign_name = await asyncio.to_thread(_edited_membership, dispatched)
+    return await campaign_answer(dispatched.dispatcher.stores, campaign_name)
+
+
+async def answered(replaying: Replaying[EditCampaignPayload]) -> CampaignAnswer:
+    """The campaign the root stands in as it reads now."""
+    campaigns = replaying.stores.campaigns
+    line = campaigns.standing(campaigns.campaign(replaying.payload.campaign_id))
+    return await campaign_answer(replaying.stores, None if line is None else line.campaign_name)
+
+
+def _edited_membership(dispatched: Dispatched[EditCampaignPayload]) -> str | None:
+    """Files what the edit moves, every refusal first, and answers the campaign its root stands in after."""
+    stores, sent = dispatched.dispatcher.stores, dispatched.payload
+    root = stores.campaigns.campaign(sent.campaign_id)
+    if stores.campaigns.inner:
+        raise ConflictError(
+            f"{root.campaign_id} is an inner run's: it belongs to the run that spawned it", code="inner"
+        )
+    with dispatched.dispatcher.job_registry.admission_gate():
+        held = stores.campaigns.standing(root)
+        stood = None if held is None else (held.campaign_name, held.name)
+        campaign_name = sent.into if "into" in sent.model_fields_set else stood and stood[0]
+        own = root.label if sent.label is None else sent.label
+        name = held.name if held is not None and sent.label is None else own or root.campaign_id
+        stands = None if campaign_name is None else (campaign_name, name)
+        if stands is not None and stands != stood:
+            _refuse_membership(stores, root, *stands)
+        if stood is not None and (stands is None or stands[0] != stood[0]):
+            file_root(stores, root, *stood, command_id=dispatched.command_id, state="left")
+        if stands is not None and stands != stood:
+            file_root(stores, root, *stands, command_id=dispatched.command_id)
+        if sent.label is not None:
+            stores.campaigns.update_campaign(root.campaign_id, label=sent.label)
+    return campaign_name
+
+
+def _refuse_membership(stores: Stores, root: Campaign, campaign_name: str, name: str) -> None:
+    refuse_root_named(stores, campaign_name)
+    others = {at: r for at, r in stores.campaigns.roots(campaign_name).items() if r.campaign_id != root.campaign_id}
+    if any(other.dataset_name != root.dataset_name for other in others.values()):
+        raise ConflictError(
+            f"{root.campaign_id} cannot join {campaign_name}: these measured different datasets; nothing in them reads "
+            "side by side",
+            code="root_off_bench_set",
+        )
+    if name in others:
+        raise ConflictError(
+            f"{name} of {campaign_name} is root {others[name].campaign_id} already; nothing was changed: send a "
+            "`label` no root there holds",
+            code="root_label_taken",
+        )
+    # An act minting under the name read its roots before this one asks (`CampaignStore.hold_campaign`).
+    if (holder := stores.charges.claimer_of(campaign_name)) is not None:
+        money = stores.charges.money()
+        hold = money.of_subject("campaign_name", campaign_name, holder)
+        if hold is not None and hold.hold_id in money.open:
+            raise ConflictError(
+                f"another act is minting roots of {campaign_name}; nothing was changed, so retry once it ends",
+                code="campaign_busy",
+                details={"job_id": holder},
+            )
 
 
 def _opening(wire: DraftCampaignWire) -> Handled[DraftCampaignWire]:

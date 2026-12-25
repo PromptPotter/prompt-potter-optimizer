@@ -1,14 +1,24 @@
-# The budget dimension (docs/specs/roadmap.md § The bench, Order item 6): the comparability
-# arms at two more budget points. Its third point is comparability.yaml's `usd4`, minted under the
-# same id family (`bbeh-cmp-usd4`), so no point is bought twice.
-head_to_head_id: bbeh-cmp
-dataset_name: bbeh
-arms:
-  potter: {optimizer: potter}
-  capo: {optimizer: capo}
-  levi: {optimizer: levi}
-  gepa: {optimizer: gepa}
-replicates: 3
-budgets:
-  usd2: {usd: 2.0, rounds: unbounded}
-  usd8: {usd: 8.0, rounds: unbounded}
+# The budget dimension (docs/specs/roadmap.md § The bench, Order item 6): the comparability roots at two
+# more budget points, one start each. Its third point is comparability.yaml's `bbeh-cmp-usd4`, so no point
+# is bought twice.
+starts:
+  - dataset_name: bbeh
+    into: bbeh-cmp-usd2
+    budget: {usd: 2.0, rounds: unbounded}
+    roots: &roots
+      - {label: potter-s1, patch: &potter {config_overrides: {optimizer: potter}}}
+      - {label: potter-s2, patch: *potter}
+      - {label: potter-s3, patch: *potter}
+      - {label: capo-s1, patch: &capo {config_overrides: {optimizer: capo}}}
+      - {label: capo-s2, patch: *capo}
+      - {label: capo-s3, patch: *capo}
+      - {label: levi-s1, patch: &levi {config_overrides: {optimizer: levi}}}
+      - {label: levi-s2, patch: *levi}
+      - {label: levi-s3, patch: *levi}
+      - {label: gepa-s1, patch: &gepa {config_overrides: {optimizer: gepa}}}
+      - {label: gepa-s2, patch: *gepa}
+      - {label: gepa-s3, patch: *gepa}
+  - dataset_name: bbeh
+    into: bbeh-cmp-usd8
+    budget: {usd: 8.0, rounds: unbounded}
+    roots: *roots
