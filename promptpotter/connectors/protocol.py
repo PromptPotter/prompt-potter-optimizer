@@ -28,7 +28,7 @@ from promptpotter.domain.connector import (
 )
 from promptpotter.domain.dataset_source import Recipe, Source
 from promptpotter.domain.layer_fold import Rule, rules_of
-from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
+from promptpotter.domain.pipeline_params import NodeCall, PipelineParams, SentKeys
 from promptpotter.domain.spend import TokenAccount
 from promptpotter.domain.value_tree import Delivery
 from promptpotter.infrastructure.llm.base import ProviderKey
@@ -176,13 +176,15 @@ class Connector:
     cells_priced: bool
     """A cell's dollars are bounded before it is sent; ``False`` refuses a dollar ceiling at the mint."""
 
+    sent_keys: Callable[[str], SentKeys]
+    """Per node, the provider's call keys its cells carry and the providers they carry each to. A key it does not
+    state is pinned by nobody, refused where laid (`Resolution.refuse_unrunnable`) and offered on no screen; a
+    ``max_price`` it states is enforced there, so no host priced above it answers and the cell is held at no more,
+    but for a surcharge listed beside the price."""
+
     sent_input_bytes: SentInputBytes = lambda _node, _call, _sample: None
     """Laid on the cell as its node's ``input_bytes``, the cap past which its backend refuses a send unsent, so the
     cell is held at its own size; ``None``: the backend writes some of that text, so its served cap alone bounds it."""
-
-    price_capped_on: frozenset[str] = frozenset()
-    """The providers on which its backend enforces a call's laid ``max_price``, so no host priced above it serves
-    the call and the cell is held at no more, but for a surcharge listed beside the price; empty: a laid cap lowers no hold."""
 
     cell_path: str = "/matches"
     """Appended to ``base_url()`` for a ``remote_http`` cell's POST; ``""`` posts to the endpoint itself."""

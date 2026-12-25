@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### After this release
 
 - **A formula is proven when you press Start**: on a silent reply, on replies of other shapes, and on every answer of your bank it compares, one field at a time included. One that cannot tell an answer from another is refused, naming the rows.
+- **A setting your backend never sends is refused at Start**, naming the node and what does its job: on TermNorm `route_order` is refused for `max_price`. TermNorm cells are no longer filed under a host nobody asked for, so those answers are bought once more.
 - **A silent reply is graded** where a row has no verifier: it scores what your formula gives an empty answer.
 - **A run stops on its original for replies out of form only where clearly most of its misses are**: one blank reply among right answers does not stop it.
 - **The check-in offers the per-field part** (`fields`) beside the fitness where your answers are objects, so the optimizer sees which fields were missed.

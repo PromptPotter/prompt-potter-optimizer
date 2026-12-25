@@ -66,6 +66,8 @@ class _Roster(Enum):
     SCOPE = "scope"
     # A number that shapes the draw, never its length: a model's row may state its range.
     SAMPLING = "sampling"
+    # Names a registered text, which the read resolves: no request carries it as a key.
+    REGISTERED = "registered"
 
 
 class _LaidOrder(tuple[str, ...]):
@@ -107,10 +109,10 @@ class NodeCall(FrozenModel):
     reasoning_effort: Annotated[str | None, _Roster.SCOPE] = None
     top_p: Annotated[int | float | None, _Roster.SCOPE, _Roster.SAMPLING] = None
     seed: int | None = None
-    prompt_family: str | None = None
-    prompt_version: int | None = None
-    schema_family: str | None = None
-    schema_version: int | None = None
+    prompt_family: Annotated[str | None, _Roster.REGISTERED] = None
+    prompt_version: Annotated[int | None, _Roster.REGISTERED] = None
+    schema_family: Annotated[str | None, _Roster.REGISTERED] = None
+    schema_version: Annotated[int | None, _Roster.REGISTERED] = None
 
     @model_validator(mode="wrap")
     @classmethod
@@ -197,6 +199,12 @@ SAMPLING_KEYS: frozenset[str] = _call_keys_in(_Roster.SAMPLING)
 assert SAMPLING_KEYS <= PARAM_SCOPE_KEYS, SAMPLING_KEYS - PARAM_SCOPE_KEYS
 # Every key an llm node's config may set beside its knobs and prompt fields.
 CALL_CONFIG_KEYS: frozenset[str] = frozenset(NodeCall.model_fields)
+# A backend's own key, which keeps out every host priced above it: dollars a million tokens, by side.
+PRICE_CAP_KEY = "max_price"
+# What a provider's request may carry of a call, which a connector states it sends or does not.
+PROVIDER_CALL_KEYS: frozenset[str] = CALL_CONFIG_KEYS - _call_keys_in(_Roster.REGISTERED) | {PRICE_CAP_KEY}
+# Each of `PROVIDER_CALL_KEYS` a node's cells carry, to the providers they carry it to; ``None``: to each.
+SentKeys = Mapping[str, frozenset[str] | None]
 
 
 class PipelineParams(FrozenModel):

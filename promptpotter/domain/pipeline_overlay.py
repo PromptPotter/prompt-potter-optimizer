@@ -115,12 +115,14 @@ def pinned_route(
 
 
 def pin_default_routes(pp: PipelineParams, schema: PipelineSchema) -> PipelineParams:
-    """Before the key: a node left to the gateway's choice of host is keyed as the host it gets."""
+    """Before the key: a node left to the gateway's choice of host is keyed as the host it gets, where its
+    connector asks for one."""
     out = dict(pp.nodes)
     for node, cfg in pp.nodes.items():
         declared = schema.get_node(node)
         provider = cfg.provider or (declared.provider if declared else None)
-        if route := pinned_route(cfg.model, cfg.route_order, provider, schema.default_routes):
+        route = pinned_route(cfg.model, cfg.route_order, provider, schema.default_routes)
+        if route and schema.sends(node, "route_order", provider):
             out[node] = cfg.model_copy(update={"route_order": route})
     return pp.with_nodes(out)
 
