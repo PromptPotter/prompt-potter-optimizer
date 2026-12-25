@@ -3,6 +3,7 @@ import contextlib
 import ctypes
 import glob
 import gzip
+import hashlib
 import itertools
 import json
 import math
@@ -1578,24 +1579,29 @@ class FileMark(NamedTuple):
     # The handle's, which a read stamps; `None` where none is known: the file was absent (`ABSENT`), so whatever an
     # append has put there since is all tail, or a fold checkpoint carries the mark across processes.
     inode: int | None
-    # The last line read, ending at `end`: an inode outlives its file, so a delete and a re-mint
-    # pass every stat test, and only the bytes say the file is the one read.
-    last: bytes = b""
+    # The last line read, ending at `end`, by its length and digest: an inode outlives its file, so a delete and a
+    # re-mint pass every stat test, and only the bytes say the file is the one read.
+    size: int = 0
+    digest: bytes = hashlib.sha256().digest()
+
+    @classmethod
+    def at(cls, end: int, inode: int | None, last: bytes) -> Self:
+        return cls(end, inode, len(last), hashlib.sha256(last).digest())
 
 
 ABSENT = FileMark(0, None)
 
 
 def holds_mark(fh: IO[bytes], mark: FileMark) -> bool:
-    """The one identity rule: *fh* is the file *mark* read, grown by appends alone, which only its bytes prove (`last`
-    at its offset). A mark naming an inode refuses any other before a read; one naming none, a fold checkpoint's, is
+    """The one identity rule: *fh* is the file *mark* read, grown by appends alone, which only its bytes prove (the
+    last line's, at its offset). A mark naming an inode refuses any other before a read; one naming none, a fold checkpoint's, is
     proved by the bytes alone, since a copy keeps every byte and no inode, and the read adopts the handle's
     (`read_tail`)."""
     st = os.fstat(fh.fileno())
     if mark.inode not in (None, st.st_ino) or st.st_size < mark.end:
         return False
-    fh.seek(mark.end - len(mark.last))
-    return fh.read(len(mark.last)) == mark.last
+    fh.seek(mark.end - mark.size)
+    return hashlib.sha256(fh.read(mark.size)).digest() == mark.digest
 
 
 def complete_lines(fh: IO[bytes]) -> Iterator[bytes]:
@@ -1621,10 +1627,8 @@ def read_tail(path: Path, mark: FileMark) -> Tail:
             whole, inode = not mark.end or not holds_mark(f, mark), os.fstat(f.fileno()).st_ino
             at = FileMark(0, inode) if whole else mark._replace(inode=inode)
             f.seek(at.end)
-            lines: list[bytes] = []
-            for raw in complete_lines(f):
-                lines.append(raw)
-                at = FileMark(at.end + len(raw), at.inode, raw)
+            if lines := list(complete_lines(f)):
+                at = FileMark.at(at.end + sum(map(len, lines)), inode, lines[-1])
     except FileNotFoundError:
         return Tail([], ABSENT, whole=True)
     return Tail(lines, at, whole)
@@ -1759,7 +1763,7 @@ def replace_lines[T](path: Path, build: Callable[[], tuple[Iterable[str], T]]) -
         mark = ABSENT
         with write_lock(path), contextlib.suppress(FileNotFoundError), open_bytes_robust(path) as f:
             st = os.fstat(f.fileno())
-            mark = FileMark(st.st_size, st.st_ino, _last_line(f, st.st_size))
+            mark = FileMark.at(st.st_size, st.st_ino, _last_line(f, st.st_size))
         lines, result = build()
         return mark, lines, None, result
 
