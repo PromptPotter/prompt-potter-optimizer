@@ -2,7 +2,7 @@
 
     python check_range.py <first> <last> <out-branch>        in a clone with .venv and webapp/node_modules, on a clean tree
 
-*first* and *last* are places in the series, from 1. The series is origin/regroup/2026-12-25-check5 over 60157bdea. A commit is
+*first* and *last* are places in the series, from 1. The series is origin/regroup/2026-12-25-check6 over 60157bdea. A commit is
 laid on the one before; its generated files are written anew here (in the series they are stale before the last code commit: no fault).
 From commit OWN on the page's served values are what the commit's own offline run answers, about a minute where anything it reads
 moved; before it, the copy next to it in the series that fits the page's types.
@@ -18,7 +18,8 @@ import sys
 import time
 from pathlib import Path
 
-BRANCH, BASE, OWN = "regroup/2026-12-25-check5", "60157bdea", 21
+# From OWN on the served values are a commit's own; LAST is the last code commit, the pages after it write nothing.
+BRANCH, BASE, OWN, LAST = "regroup/2026-12-25-check6", "60157bdea", 21, 49
 SERIES = f"origin/{BRANCH}"
 REPO = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True).stdout.strip())
 PY = str(REPO / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python"))
@@ -116,7 +117,7 @@ def offline(last):
 
 
 def check(n, sha, series, parent, first_here, last_here):
-    t0, bad, last = time.time(), {}, n >= len(series) - 1  # the last code commit, and the two manual pages after it
+    t0, bad, last = time.time(), {}, n >= LAST
     g("read-tree", "--reset", "-u", sha)
     if not last:  # the generated files start as the commit before has them
         for p in g("ls-tree", "-r", "--name-only", "HEAD").split("\n"):
