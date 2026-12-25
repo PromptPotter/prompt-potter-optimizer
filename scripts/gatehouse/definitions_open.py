@@ -1,15 +1,18 @@
 """`definitions-open`: every shipped and research definition, opened the way run init opens it, up to
 its first row read, in the engine host. A definition that cannot open ships green today and is found
-by a paid `new`; one whose graph is not offline is printed at the depth it reached, never called opened."""
+by a paid `new`; one whose graph is not offline is printed at the depth it reached, never called opened.
+First the small tasks' sets are remade from their `rows.py`: red where a file moved."""
 
 from processes import Outcome
 
 from gatehouse.engine_probes import Hosted
+from gatehouse.kit import rewrote
 
 # Read from each name's own tier, so no tier shadows another; the host's home is the gate's empty one.
 # The stop line is the first row read: no bank, no backend; an L4 panel resolves its cells, reading no row.
 _PROBE = """
-import asyncio, sys
+import asyncio, runpy, sys
+runpy.run_path("research/datasets/unwritten-rules/generate.py", run_name="__main__")
 from promptpotter.application.datasets.authored import ConfigLayers, runnable_definition
 from promptpotter.application.maintenance.landing import entry_root
 from promptpotter.application.pipeline_resolve import experiment_outside_run, merge_outside_run, served_pipeline
@@ -40,10 +43,14 @@ if "datasets" in sys.modules:
 """
 
 
-def _refused(out: str) -> Outcome:
-    if any(line.startswith("refused") for line in out.splitlines()):
-        return 1, "a shipped definition does not open:\n" + out
-    return 0, out
+def _remade_and_opened(out: str) -> Outcome:
+    rc, said = rewrote(out)
+    if rc:
+        return rc, said
+    opened = "\n".join(line for line in out.splitlines() if not line.startswith("unchanged "))
+    if any(line.startswith("refused") for line in opened.splitlines()):
+        return 1, "a shipped definition does not open:\n" + opened
+    return 0, opened
 
 
-definitions_open = Hosted(_PROBE, _refused)
+definitions_open = Hosted(_PROBE, _remade_and_opened)
