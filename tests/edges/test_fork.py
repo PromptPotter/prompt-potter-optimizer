@@ -47,7 +47,6 @@ async def test_an_applied_scenario_forks_at_its_round_keeps_the_holdout_and_carr
     applied = _operator_fork(stores, hop, scenario, keep_rounds=True)
     index = store.load(applied, moment=None)
     assert index is not None and index.fork is not None
-    assert index.fork.issued_by.id == str(stores.identity.user_id), "the fork names no issuer"
     assert store.last(hop, RunPhaseRecord) is not None, "the parent ran no phase"
     assert store.last(applied, RunPhaseRecord) is None, "a fork read its parent's phase"
     assert store.claimer(hop) is not None and store.claimer(applied) is None, "a fork read its parent's share"

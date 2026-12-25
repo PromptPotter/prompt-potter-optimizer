@@ -25,6 +25,12 @@ def launch_campaign(holder: JobHolder, hop: CycleHop | None) -> str | None:
     return holder.campaign_id if isinstance(holder, CampaignLaunch) else None
 
 
+def mints_campaign(holder: JobHolder, hop: CycleHop | None) -> bool:
+    """Whether a job asked on *hop* opens a campaign of its own: a check-in's Start, which names no cycle yet, included,
+    never a fork, which names its campaign, nor a resume."""
+    return isinstance(holder, CampaignLaunch) and launch_campaign(holder, hop) is None
+
+
 # Whose slot a job runs on: the machine's (a person's launch, a scoring pass), its spawner's (an L4 inner run, which
 # never queues), or its host's (an embedded run, which schedules itself); a paid call runs on none.
 Slot = Literal["machine", "spawner", "host"]
@@ -166,6 +172,8 @@ class Job:
     admitted_at: str | None = None
     # What its admission granted, as its ADMIT or its LAND filed it: the run its own process opens reads it here.
     granted: HeldBudget | None = None
+    # Whether it was asked to open a campaign (`mints_campaign`), off its asked line: its LAND names a hop either way.
+    mints: bool = False
     producer_id: str = ""
 
     @property

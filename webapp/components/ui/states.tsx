@@ -119,7 +119,11 @@ export function SignInPrompt({ message, className }: { message: ReactNode; class
   return (
     <p className={cx("note-empty", className)}>
       {message}{" "}
-      <a href="/login/" className="note-empty-link">
+      <a
+        href="/login/"
+        className="note-empty-link"
+        onClick={(e) => e.currentTarget.setAttribute("href", `/login/${window.location.hash}`)}
+      >
         Sign in
       </a>
     </p>

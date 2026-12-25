@@ -2,7 +2,7 @@
 
 from promptpotter.application import account, bulletins
 from promptpotter.application.account import AccountKey, MintedToken, RemovedKey
-from promptpotter.application.commands.dispatcher import Dispatched, Handled, Replaying
+from promptpotter.application.commands.dispatcher import Dispatched, Replaying
 from promptpotter.config.settings import TERMS_VERSION
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import (
@@ -106,18 +106,17 @@ def revoke_delegation(dispatched: Dispatched[RevokeDelegationPayload]) -> None:
     account.revoke_grant(dispatched.dispatcher.stores.root, dispatched.payload.user_id, actor=actor)
 
 
-def delete_account(dispatched: Dispatched[DeleteAccountPayload]) -> Handled[None]:
+def delete_account(dispatched: Dispatched[DeleteAccountPayload]) -> None:
     """The host's act on any account, or an account's own at the API on itself alone."""
     user_id = dispatched.payload.user_id
     stores = dispatched.dispatcher.stores
     own, projects_root = acting_principal(stores.identity).id, stores.shared_root
     if dispatched.door is not Door.API or user_id != own:
         account.delete_account(projects_root, user_id, actor=_host_acts(dispatched))
-        return Handled(None)
+        return
     account.delete_account(projects_root, user_id, actor=f"self:{own}")
     # Its own trail went with it, so the box's log is where the erasure is read.
     notify_operator(f"Account {user_id} deleted itself.", ring=False, root=stores.root)
-    return Handled(None, erases_filing=True)
 
 
 def set_coupon(dispatched: Dispatched[SetCouponPayload]) -> None:

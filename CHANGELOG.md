@@ -102,6 +102,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **Requests that arrive together right after a server start no longer fail**, an uploaded file's among them, where two needed the same form for the first time.
 - **The check-in and Steer & fork forms send what they show**: a refused field holds Start and is named, a cleared one is cleared, a limit the page cannot read (`0,01`) is marked, a refused limit holds the fork, and a steer you did not touch narrows nothing.
 - **`held-out` fails when its pass scored nothing**, saying what stopped it.
+- **Signing in from a shared link opens that link**, a deleted campaign's page says it is gone, and a run started beside the one you watch no longer takes the screen.
 
 ## [0.9.2] — 2026-12-18
 

@@ -128,10 +128,13 @@ def sign_in_oidc(
         with claim_box(root, user_id=user_id, email=verified.email) if claiming else nullcontext() as refused:
             if refused is not None:
                 rings.append(f"Your sign-in did not claim this box: {refused}")
-            # Resolved as every later request resolves it, so a delegate's sign-in lands where its commands do.
-            identity = identity_of_session(session, bundle)
-            arrival = sign_in(build_stores(identity, root=root), device=device, claiming=claiming)
-        return SignedIn(session_id, identity, arrival, device, host_admin, tuple(rings))
+            # The host's first: an account opened beside the terminal's tree would keep every later claim from it.
+            if refused is None or accounts.host_user_id(root.projects_root) is not None:
+                # Resolved as every later request resolves it, so a delegate's sign-in lands where its commands do.
+                identity = identity_of_session(session, bundle)
+                arrival = sign_in(build_stores(identity, root=root), device=device, claiming=claiming)
+                return SignedIn(session_id, identity, arrival, device, host_admin, tuple(rings))
+        refusal = "box_held"
     except AccountCeilingError as full:
         rings.append(f"Sign-up refused for {verified.email or 'no email'}: {full.message}")
         refusal = "accounts_full"
