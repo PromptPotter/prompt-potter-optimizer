@@ -34,7 +34,7 @@ def list_datasets(stores: Stores) -> list[DatasetIndexEntry]:
             start_block=reading.block,
             refusal=None if reading.refused is None else Refusal.of(reading.refused),
         )
-        for ref in list_readable_datasets(stores)
+        for ref in list_readable_datasets(stores.dataset_roots)
         if offered(stores, ref.dataset.name)
         for reading in (dataset_reading(stores, ref.dataset.name),)
     ]
@@ -42,7 +42,11 @@ def list_datasets(stores: Stores) -> list[DatasetIndexEntry]:
 
 def no_dataset_hint(stores: Stores) -> str:
     """The terminal's note past a refusal naming no dataset: each offered name, its rows unread."""
-    names = [f"  {ref.dataset.name}" for ref in list_readable_datasets(stores) if offered(stores, ref.dataset.name)]
+    names = [
+        f"  {ref.dataset.name}"
+        for ref in list_readable_datasets(stores.dataset_roots)
+        if offered(stores, ref.dataset.name)
+    ]
     return "Available datasets, by name:\n\n" + ("\n".join(names) or "  (no datasets readable here)")
 
 
@@ -88,7 +92,10 @@ def canonical_origin_campaign(stores: Stores, origin_id: str) -> Campaign | None
 
 
 def list_origins(stores: Stores) -> OriginListResponse:
-    n_samples = {r.dataset.name: dataset_reading(stores, r.dataset.name).n_held for r in list_readable_datasets(stores)}
+    n_samples = {
+        r.dataset.name: dataset_reading(stores, r.dataset.name).n_held
+        for r in list_readable_datasets(stores.dataset_roots)
+    }
     out: list[OriginEntry] = []
     walk = stores.campaigns.walk_campaigns(None, lifecycle="active")
     for origin_id, group in _by_origin(walk.readable).items():
