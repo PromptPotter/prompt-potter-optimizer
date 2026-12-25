@@ -77,7 +77,7 @@ BASELINE = {
     "type_cycles": 5,
     # Imports against the import ladder (`gatehouse/layering.py::_LADDER`), a member's past its fence among them;
     # `--edges` prints each under the knot that holds it.
-    "ladder_edges": 8,
+    "ladder_edges": 7,
     # Imports against the seven pieces' order (`gatehouse/layering.py::_PIECES`), counted since 2026-12-09; it only
     # falls. `--edges` prints each under its pieces' pair.
     "piece_edges": 362,
@@ -654,7 +654,6 @@ _READ_UNSEEN: dict[tuple[str, str], str] = {
     ("LineageEntity", "was_derived_from"): "a reader of `export.json`, as PROV-O's `wasDerivedFrom`",
     ("LineageEntity", "was_generated_by"): "a reader of `export.json`, as PROV-O's `wasGeneratedBy`",
     ("PipelineViewEdge", "from_"): "the browser, as its alias `from` (`PipelineFlow.tsx`)",
-    ("CheckinTaskContext", "data_characteristics"): "every optimizer prompt, by `search_point.py::FRAMING_FIELDS`",
     **{
         ("OptimizerPromptTemplate", f): "`optimizer_template.py::prompt_fields`, by its roster"
         for f in ("persona", "task_intent", "thinking_style")
