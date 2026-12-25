@@ -9,6 +9,7 @@ it: ``docs/developer/offline-run.md``.
 import argparse
 import ast
 import asyncio
+import builtins
 import collections.abc
 import contextlib
 import copy
@@ -40,6 +41,7 @@ from typing import (
     Annotated,
     Any,
     Literal,
+    NamedTuple,
     NoReturn,
     TypeAliasType,
     Union,
@@ -233,9 +235,10 @@ from promptpotter.domain.l4.cells import cell_key
 from promptpotter.domain.layer_fold import Layer
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
+from promptpotter.domain.optimizer_template import OptimizerResponseModel
 from promptpotter.domain.phases import RunPhase, StopReason, stop_reason_outcome
 from promptpotter.domain.pipeline_manifest import prompt_key
-from promptpotter.domain.pipeline_params import NodeCall
+from promptpotter.domain.pipeline_params import NodeCall, laid_chain
 from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records import RECORDS
@@ -278,10 +281,10 @@ from promptpotter.presentation.cli import main as cli_main
 from promptpotter.shared.errors import ConflictError, PotterError
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.identity import default_identity
-from promptpotter.shared.import_walk import imported_files
+from promptpotter.shared.import_walk import imported_files, package_modules
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping, Sequence
+    from collections.abc import Awaitable, Callable, Collection, Iterable, Iterator, Mapping, Sequence
 
     from promptpotter.application.session import Session
     from promptpotter.domain.stop import CycleResult
@@ -451,7 +454,7 @@ HEALS: dict[str, tuple[Heal, ...]] = {
     "L1GenerateOutput_0": (Heal.NONCOMPLIANT,),
     "L1GenerateOutput_1": (Heal.REFUSED,),
     "L1CritiqueOutput_1": (Heal.NONCOMPLIANT, Heal.REFUSED),
-    "L2ContextOutput_0": (Heal.NONCOMPLIANT, Heal.NONCOMPLIANT),
+    "L2ContextOutput_3": (Heal.NONCOMPLIANT, Heal.NONCOMPLIANT),
 }
 # Potter's straight campaign with replies cut at their ceiling or stopped on a provider error: the client
 # asks again and never repairs the prefix (`CUT_STOPS`); the third is a whole answer on an `error` stop.
@@ -469,13 +472,20 @@ BANKED_ARMS = "banked-arms"
 # the operator answers it with an arm of their own that EDITS a prompt field and a node's param, measured as written.
 AUTHORED_ARM = "authored-arm"
 AUTHORED_TEMPERATURE = 0.2
-AUTHORED_TEXT = "Quillfeather rule: close every answer with the single word zephyr."
-# The declared knobs the L4 authored leg's second press lays, an arm each: an election, a union and a race knob.
+# Marked as the world marks its own, so its backend reads the arm as another prompt (`FakeBackend.decided`).
+AUTHORED_TEXT = "Variant quillfeather: close every answer with the single word zephyr."
+# The declared knobs an L4 authored leg presses, an arm each: an election knob, a union knob, and that union knob beside
+# L3's layout, so the last two arms' seats send the same requests and whichever asks second replays them. Whatever a
+# race cuts, at any epsilon: only L3's own prompt renders its layout, and L3 fires on `l2_patience` (2) stalled asks of
+# L2, the first of which counts none, so on no boundary of a two-round inner run (`escalation.py::ask_l2_escalation`),
+# or on a layout of L2's it refuses, which the scripted L2 never sends.
 LEVER_ARMS: tuple[dict[str, dict[str, Any]], ...] = (
     {"paired_election": {"next_parent": "crowned"}},
     {"l1_generate": {"transcript_rounds": 2}},
-    {"pobb": {"stops_on": "off"}},
+    {"l1_generate": {"transcript_rounds": 2}, "l3_plan": {"layout": {"problem_description": ["task_context"]}}},
 )
+# Its twin pressing them in the other order, so the other arm's seats ask first (`test_resume.py`).
+L4_LEVERS_REVERSED = f"{L4}-levers-reversed"
 # Potter's straight campaign with a reply cut at its ceiling or stopped on a provider error (`CUT_HEALS`).
 HEALED_CUT = "healed-cut"
 # `REPLICATED`'s origin whose second replicate is refused: its noise floor scored cells and reads no band.
@@ -493,6 +503,9 @@ TAIL_WAIT_S = 5.0
 # How long a terminal leg's verb may run: a rail far past its wall (a verb ran 3 to 7 s cold), so one
 # whose pause never stands fails by name instead of parking its build until the runner's kill.
 TERMINAL_WAIT_S = 300.0
+# How long a pool worker may take to answer one leg, or to exit after its last: the same rail, past a
+# loaded pool's longest leg (`potter/l4-pin`, 291 s).
+LEG_WAIT_S = 1800.0
 # Potter's warm run paused, its dataset's definition then edited to more rounds: the resume runs what it froze.
 RESUMED_EDITED = "resumed-edited"
 # Potter's two rounds forked off round 1's crown, its origin unmodified and edited (`run_forked_origins`).
@@ -596,20 +609,20 @@ UNHEALED: dict[str, dict[str, tuple[tuple[Heal, ...], str]]] = {
         # An empty answer is the provider's unless the clean re-ask reproduces it.
         "L1GenerateOutput_1": ((Heal.EMPTY, Heal.NONCOMPLIANT), PARSE_FAILURE_TOOLING),
         "L1GenerateOutput_2": ((Heal.EMPTY,) * 2, PARSE_FAILURE_MALFORMED),
-        "L2ContextOutput_0": ((Heal.NONCOMPLIANT,) * 3, "layer_parse_failure"),
+        "L2ContextOutput_1": ((Heal.NONCOMPLIANT,) * 3, "layer_parse_failure"),
     },
     "capo": {
-        "capo_init_164716606.0": ((Heal.NONCOMPLIANT,), PARSE_FAILURE_MALFORMED),
-        "capo_crossover_547430771.0": ((Heal.NONCOMPLIANT,), PARSE_FAILURE_MALFORMED),
-        "capo_crossover_1395829419.0": ((Heal.EMPTY,), PARSE_FAILURE_TOOLING),
+        "capo_init_164716606": ((Heal.NONCOMPLIANT,), PARSE_FAILURE_MALFORMED),
+        "capo_crossover_547430771": ((Heal.NONCOMPLIANT,), PARSE_FAILURE_MALFORMED),
+        "capo_crossover_1395829419": ((Heal.EMPTY,), PARSE_FAILURE_TOOLING),
     },
     "gepa": {
-        "gepa_reflect_1270264589.0": ((Heal.EMPTY,), PARSE_FAILURE_TOOLING),
-        "gepa_reflect_1276920231.0": ((Heal.NONCOMPLIANT,), PARSE_FAILURE_MALFORMED),
+        "gepa_reflect_1270264589": ((Heal.EMPTY,), PARSE_FAILURE_TOOLING),
+        "gepa_reflect_1276920231": ((Heal.NONCOMPLIANT,), PARSE_FAILURE_MALFORMED),
     },
     "levi": {
-        "levi_paradigm_shift_1980294598.0": ((Heal.NONCOMPLIANT,), PARSE_FAILURE_MALFORMED),
-        "levi_refine_1987354733.0": ((Heal.EMPTY,), PARSE_FAILURE_TOOLING),
+        "levi_paradigm_shift_1980294598": ((Heal.NONCOMPLIANT,), PARSE_FAILURE_MALFORMED),
+        "levi_refine_1987354733": ((Heal.EMPTY,), PARSE_FAILURE_TOOLING),
     },
 }
 
@@ -1315,8 +1328,9 @@ def capping(
     banked, two or more of its cells out and every cell it launched sent (one launched and not yet
     held would be refused at its hold): to what the run's book counts, what the cells out bill and
     `CAPPED_CELLS` cells more, under what the cells out hold; where *hold_room*, `HOLD_ROOM` of the mean hold of the
-    cells out more (`CAPPED_ROOM`); where *at_head*, as its walk's next row is answered, whose graders are then asked
-    while the cells after it hold (`CAPPED_GRADED`): a row's are asked only once every earlier row's cell is back."""
+    cells out more (`CAPPED_ROOM`); where *at_head*, as its walk's next row is answered with a cell after it a whole
+    lag from landing, so its graders are asked while that cell holds (`CAPPED_GRADED`): a row's are asked only once every
+    earlier row's cell is back."""
     asked, answered = False, Counter[int | None]()
 
     async def cap() -> None:
@@ -1324,7 +1338,9 @@ def capping(
         at = current_round()
         sent = sum(asking == at for *_, asking in backend.sent)
         out, answered[at] = sent - answered[at], answered[at] + 1
-        if asked or out < 2 or (at_head and not backend.at_head) or not _walk_banked(stores, at, round_num):
+        if asked or out < 2 or not _walk_banked(stores, at, round_num):
+            return
+        if at_head and not (backend.at_head and max(left for (left,) in backend.out) >= backend.lag):
             return
         ledger = leg_ledger(workspace)
         if sum(r.get("record_type") == "sample_started" and r["round"] == at for r in ledger) > sent:
@@ -1468,8 +1484,9 @@ def owned_install_tier(workspace: Path) -> Path:
 
 
 async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
-    """Potter resumed with `--from` under an L2 proposing the same fork at every fire: only the
-    first changes something, and the line's forks spend one round budget between them."""
+    """Potter resumed with `--from` under an L2 and an L3 proposing a fork at every fire (`offline_world.py::_fork`):
+    one stands behind its line's tip and drops a round, one at the tip unlocks the rename, one changes nothing and is
+    declined, and the line's forks spend one round budget between them."""
     # L2 fires every round, so the fork owes nothing to whether the fake replies happen to stall;
     # no arm stops short, so the ruler a rewind needs spans the rows whatever PoBB would cut.
     config = campaign_config(
@@ -1479,6 +1496,7 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
     router = Router.idle()
     llm = router.scripted(workspace / "requests", text_templates(config), samples, hardness=REBASE_HARDNESS)
     router.backend.nodes = {"llm_only": RENAMING_NODE}
+    router.backend.reasons_apart = False
     install_network(router)
     # The family as the wheel ships it, its node declaring the graph's rename lever, which its wire withholds.
     tier = owned_install_tier(workspace) / DATASET.split("/")[0]
@@ -1542,6 +1560,10 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
         # The L1 sends L2's steer reached, and those offered the lever the node's wire withholds.
         steered=sum(L2_STEER.items() <= request.items() for request in sent),
         offered_rename=sum(SCHEMA_RENAME_PARAM in json.dumps(request) for request in sent),
+        # Those shown an arm of a round a fork dropped (`optimizer_contract.py::Dropped`).
+        shown_dropped=sum("(off the line)" in json.dumps(request) for request in sent),
+        # The critiques shown a run's reply as its transcript, since its solver files no reasoning apart.
+        shown_reply=sum("MODEL REPLY" in p.read_text() for p in (workspace / "requests").glob("L1Crit*")),
         holds=await hold_up_doors(stores, session.hop, list(cycles)),
         spread=spread_reads_the_selection(
             stores, [hop for c in banked for hop, _ in stores.campaigns.campaign_cycles(c)]
@@ -1711,8 +1733,8 @@ asyncio.run(offline_run.lost_launch(*sys.argv[1:]))
 
 
 async def lost_launch(workspace: str, rows: str, parks: str, resumes: str, tells: str) -> NoReturn:
-    """A lost launch, in a process of its own: parked for good, its world's half said on stdout, once the ledger line
-    it just appended satisfies *parks*, a function of this module; where *tells* names one, `told` is said once at the
+    """A lost launch, in a process of its own: parked, its world's half said on stdout, until its leg kills it or
+    ends (its stdin's end), once the ledger line it just appended satisfies *parks*, a function of this module; where *tells* names one, `told` is said once at the
     first line satisfying it, and the run goes on. It resumes the campaign's paused cycle where *resumes* is set, else
     launches it first. A readout sink is called inside the append that fed it
     (`read_model.py::LedgerIndex.land`), before the append returns to the run."""
@@ -1731,7 +1753,8 @@ async def lost_launch(workspace: str, rows: str, parks: str, resumes: str, tells
         if parks_when(last):
             sys.stdout.buffer.write(b"parked " + world_half(harness) + b"\n")
             sys.stdout.buffer.flush()
-            threading.Event().wait()
+            sys.stdin.buffer.read()
+            os._exit(1)
 
     launched = _run_hop(stores) if resumes else DATASET
     await run_campaign(
@@ -1774,6 +1797,7 @@ async def lost_child(
             ),
             cwd=workspace,
             env=child_env() | leg_env(data_root(workspace)),
+            stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=log,
         )
@@ -1936,17 +1960,27 @@ async def run_authored_arm(workspace: Path, *, rows: int) -> None:
     await banked(stores, session, result, harness, workspace, name=AUTHORED_ARM, bench_trigger="at_end")
 
 
-async def run_authored_outer(dataset: str, config: CampaignConfig, stores: Stores, workspace: Path) -> tuple[Any, Any]:
+async def run_authored_outer(
+    dataset: str, config: CampaignConfig, stores: Stores, workspace: Path, *, reverse: bool
+) -> tuple[Any, Any]:
     """An L4 outer paused after its origin and resumed once to round 1's arms gate, where the operator files an arm of
     their own that rewrites `l1_generate`'s `answer_format` with `AUTHORED_TEXT`; at round 2's, `LEVER_ARMS`, each on
-    the origin: the outer moves on a crown alone, and round 1 crowns nothing."""
-    crowned = {"optimization": {"nodes": {"paired_election": {"config": {"next_parent": "crowned"}}}}}
-    origin = await paused_origin(dataset, config.overlaid(Layer("held", crowned)), stores)
+    the origin: the outer moves on a crown alone, and round 1 crowns nothing. *reverse* (`L4_LEVERS_REVERSED`): one
+    round, its gate answered with `LEVER_ARMS` last first. Its inner runs fire L2 before their second round, so the
+    outer's L1 is offered `l2_context.layout`."""
+    panel = stores.tenant_datasets.materialized_panel_dir(dataset) / MATERIALIZED_PANEL_FILE
+    held = read_yaml(panel)
+    held["inner_nodes"]["potter"]["escalation"] = {"config": {"l1_patience": 0}}
+    write_yaml(panel, held)
+    laid: dict[str, Any] = {"nodes": {"paired_election": {"config": {"next_parent": "crowned"}}}}
+    if reverse:
+        laid["budget"] = {"rounds": 1}
+    origin = await paused_origin(dataset, config.overlaid(Layer("held", {"optimization": laid})), stores)
     text = SubmittedArm(
         prompt_fields={"l1_generate": {"answer_format": AUTHORED_TEXT}}, changes_description="the operator's arm"
     )
-    levers = [SubmittedArm(pipeline_overlay=laid, changes_description=f"laid {laid}") for laid in LEVER_ARMS]
-    return await answer_gate(stores, workspace, origin, [text], levers)
+    levers = [SubmittedArm(pipeline_overlay=lever, changes_description=f"laid {lever}") for lever in LEVER_ARMS]
+    return await answer_gate(stores, workspace, origin, *([levers[::-1]] if reverse else [[text], levers]))
 
 
 async def run_criteria(workspace: Path, *, rows: int) -> None:
@@ -2099,10 +2133,12 @@ def l4_world(
     return dataset, config, harness, stores
 
 
-async def run_l4(workspace: Path, member: str, *, rows: int, authored: bool = False, replayed: bool = False) -> None:
+async def run_l4(
+    workspace: Path, member: str, *, rows: int, authored: bool = False, reverse: bool = False, replayed: bool = False
+) -> None:
     """*member*'s knobs, its spend cap lifted and its draws seeded: the inner runs execute the
     optimizer code a change touches, and the outer trace reads what they measured. Where *authored*, the outer holds
-    each round's arms gate and the operator answers it with arms of their own (`run_authored_outer`). Where
+    each round's arms gate and the operator answers it with arms of their own (`run_authored_outer`, and *reverse*). Where
     *replayed*, its origin alone, then a second campaign on the same dataset and config replaying its outer cells."""
     if authored and replayed:
         raise SystemExit("offline run: --authored-outer and --replayed-outer run different outers")
@@ -2110,7 +2146,7 @@ async def run_l4(workspace: Path, member: str, *, rows: int, authored: bool = Fa
     throttled: list[str] = []
     harness.router.llm.says = throttled_once(harness.router.llm.says, throttled)
     if authored:
-        session, result = await run_authored_outer(dataset, config, stores, workspace)
+        session, result = await run_authored_outer(dataset, config, stores, workspace, reverse=reverse)
     else:
         session, result = await run_campaign(
             dataset, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
@@ -3255,10 +3291,10 @@ class Canon:
 
 class DerivedCanon(Canon):
     """`Canon` over the files a cycle derives, compared only on the machine that built both sides
-    (`--against`): a 16-hex value reads by the name its table gives it (`digest_names`), else as
-    itself, never by its order, so a value newly present moves only its own entry; an optimizer call
-    id by the call it is (*calls*, `_call_labels`), matched whole only, never cut to the prefixes an
-    `ids` key is, so no random prefix reads as a label."""
+    (`--against`): a hash of either width reads by the name its table gives it (`digest_names`,
+    `seat_names`), else as itself, never by its order, so a value newly present moves only its own
+    entry; an optimizer call id by the call it is (*calls*, `_call_labels`), matched whole only, never
+    cut to the prefixes an `ids` key is, so no random prefix reads as a label."""
 
     def __init__(
         self, ids: dict[str, str], cycles: dict[str, str], names: dict[str, str], calls: dict[str, str]
@@ -3268,7 +3304,7 @@ class DerivedCanon(Canon):
         self.calls = calls
 
     def whole(self, v: str) -> str:
-        return self.calls.get(v) or super().whole(v)
+        return self.calls.get(v) or self.hash(v)
 
     def hash(self, v: str) -> str:
         return self.names.get(v, v)
@@ -3590,11 +3626,13 @@ def _ranked(d: dict[str, Any]) -> list[ScoreboardRow]:
 
 def _inner_runs(stores: Stores) -> list[tuple[CycleHop, str, Path]]:
     """Each inner run a cycle of *stores* owns, down the one walk (`stores.py::inner_tree`), by the
-    outer cycle owning it and its cell (`offline_world.py::inner_cell`)."""
-    trees = [(outer, inner_tree(stores, (outer,))) for outer in stores.campaigns.cycle_hops()]
+    outer cycle owning it and its cell (`offline_world.py::inner_cell`), a fork's marked by its cut: a
+    fork asks its round what its parent asked, so both may run one cell, each in its own tree."""
     return [
-        (outer, inner_cell(tree, hop), tree.campaigns.cycle_dir(hop))
-        for outer, tree in trees
+        (outer, f"{inner_cell(tree, hop)}{cut}", tree.campaigns.cycle_dir(hop))
+        for outer in stores.campaigns.cycle_hops()
+        for cut in [_cycle_labels(Path(stores.campaigns.cycle_dir(outer)))[outer.cycle_id].removeprefix("<cycle>")]
+        for tree in [inner_tree(stores, (outer,))]
         for hop in tree.campaigns.cycle_hops()
     ]
 
@@ -3805,14 +3843,26 @@ def digest_names(
     return {h: name for names in reversed(named) for h, name in names.items()}
 
 
+def _by_name(o: Any, names: Mapping[str, str]) -> Any:
+    """*o* with each string *names* holds read as its name."""
+    if isinstance(o, dict):
+        return {k: _by_name(v, names) for k, v in o.items()}
+    if isinstance(o, list | tuple):
+        return [_by_name(v, names) for v in o]
+    return names.get(o, o) if isinstance(o, str) else o
+
+
 def seat_names(stores: Stores, campaign: str) -> dict[str, str]:
     """An L4 outer's hashes computed over a code digest, each named by its def from filed parts
     (`spawn.py::panel_rows`): a seat's instrument (`l4/cells.py::cell_key`) recomputed off its inner
     campaign's root cycle, rounds, mint treatment and revisions, by its cell (`inner_cell`); the bank
     row pinning it (`Sample.key`) by that cell; a `CellSet.id` (`CellSet.of`) by the hash of its members'
     names, recomputed over each key set the outer files: its bank, its held-out and searched rows, each
-    round's sheets and each pair of them, and each arm's over the cycle. A seat is the root's, whichever
-    campaign ran it: one replaying another's cells runs none of its own. Empty in a root running no seat."""
+    round's sheets and each pair of them, and each arm's over the cycle; each bank it drew by the hash of
+    its rows so named; each arm's `config_key` by the hash of its archived chain, the cell estimator named.
+    An arm the archive holds no configuration for, never measured, reads as itself, so an estimator move
+    prints its key as moved. A seat is the root's, whichever campaign ran it: one replaying another's cells
+    runs none of its own. Empty in a root running no seat."""
     seats: dict[str, str] = {}
     for outer, cell, cycle in _inner_runs(stores):
         tree = inner_tree(stores, (outer,))
@@ -3824,6 +3874,7 @@ def seat_names(stores: Stores, campaign: str) -> dict[str, str]:
         seats.setdefault(key, f"<instrument {cell}>")
     if not seats:
         return {}
+    estimator = {BehaviourKeys.held().estimator: "<estimator>"}
     sets: list[set[str]] = []
     for cycle in stores.campaigns.campaign_cycle_dirs(campaign):
         ledger = _jsonl(cycle / ".runtime" / "cycle_events.jsonl")
@@ -3833,11 +3884,16 @@ def seat_names(stores: Stores, campaign: str) -> dict[str, str]:
             for row in bank.samples:
                 if row.source_pin and (named := seats.get(str(row.source_pin.get("instrument")))):
                     seats[row.key] = named.replace("instrument", "seat")
+            seats[bank.dataset_hash] = f"<bank {stable_hash(_by_name({'rows': bank.banked()}, seats))}>"
             sets += [{r.key for r in bank.samples if r.held_out == held} for held in (True, False)]
             sets.append({r.key for r in bank.samples})
         arms: dict[str, set[str]] = {}
         for path in sorted((cycle / "rounds").glob("*.json")):
-            sheets = json.loads(path.read_text(encoding="utf-8")).get("sheets") or {}
+            closed = json.loads(path.read_text(encoding="utf-8"))
+            for key in {a["config_key"] for a in closed["arms"].values() if "config_key" in a} - seats.keys():
+                if (filed := stores.archive.config(key)) is not None:
+                    seats[key] = f"<config {stable_hash(_by_name(laid_chain(filed.node_configs), estimator))}>"
+            sheets = closed.get("sheets") or {}
             each = [{c["sample_key"] for c in cells} for cells in (sheets.get("cells") or {}).values()]
             sets += [*each, *(a & b for a, b in itertools.combinations(each, 2)), set().union(*each)]
             for arm, cells in (sheets.get("cells") or {}).items():
@@ -3926,7 +3982,7 @@ def straight_draws(name: str) -> tuple[str, ...]:
     return ("", SEEDED) if name in LOCKS_IN else ("",)
 
 
-def draws_material(draws: Sequence[BehaviourTrace], unvouched: Mapping[str, list[str]]) -> list[Any]:
+def draws_material(draws: Sequence[BehaviourTrace], unvouched: list[Any]) -> list[Any]:
     """What a member's behaviour key hashes: each straight draw's decisions and requests, in the
     order `straight_draws` names them, then the code its straight run cannot vouch for (`unrun`). A
     path only a later draw walks is keyed by that draw's behaviour, so a move of it moves the key."""
@@ -3937,8 +3993,8 @@ def behaviour_keys(homes: Mapping[str, Path], nested: Path) -> KeysVerdict:
     """Regenerates `optimizer_contract.py::BEHAVIOUR_KEYS_FILE` from each built-in's straight draws
     (`straight_draws`, `draws_material`), each one's trace in its full entry's home (*homes*), and the estimator from the nested entry's L4 leg, in its
     workspace (*nested*), as the build's output, naming it on a `wrote` or `unchanged` line (`gatehouse/kit.py::rewrote`); `refused`
-    where a key would hash what the held keys cut (`cut_from_keys`), which it never writes: what a run
-    read off the file vouches for the run under the key it writes, so one run proves it."""
+    where a key would hash what the held keys cut (`cut_from_keys`, which reads every form an id of `unrun` hashes
+    too), which it never writes: what a run read off the file vouches for the run under the key it writes, so one run proves it."""
     root = Root.from_env()
     builtin = {n for n in optimizer_names(root) if optimizer_directory(root, n).is_relative_to(PACKAGE_ROOT)}
     held = BehaviourKeys.held()
@@ -3948,17 +4004,20 @@ def behaviour_keys(homes: Mapping[str, Path], nested: Path) -> KeysVerdict:
         fingerprints = {}
     cut: dict[str, list[str]] = {}
 
-    def keyed(key: str, hashed: list[Any], sent: Mapping[Path, Iterable[str]]) -> str:
+    def keyed(key: str, hashed: list[Any], sent: Mapping[Path, Iterable[str]], behind: Sequence[Any] = ()) -> str:
         texts = [(at / "requests" / n).read_text(encoding="utf-8") for at, names in sent.items() for n in names]
-        if tokens := cut_from_keys([hashed, texts], read):
+        if tokens := cut_from_keys([hashed, texts, behind], read):
             cut[key] = tokens
         return stable_hash(hashed)
 
     for name in sorted(builtin.intersection(homes)):
         legs = (homes[name] / name / leg for leg in straight_draws(name))
         draws = {at: BehaviourTrace.read(at) for at in legs}
-        material = draws_material(list(draws.values()), unrun(name, homes[name]))
-        fingerprints[name] = keyed(name, material, {at: trace.requests for at, trace in draws.items()})
+        code = unrun(name, homes[name])
+        for unnarrowed in code.whole:
+            print(f"{name}: keyed whole: {unnarrowed}")
+        material = draws_material(list(draws.values()), code.material)
+        fingerprints[name] = keyed(name, material, {at: trace.requests for at, trace in draws.items()}, code.behind)
     fingerprint, corpus_file = held.estimator, BEHAVIOUR_KEYS_FILE.parent / ESTIMATOR_CORPUS
     corpus = corpus_file.read_text(encoding="utf-8")
     if (l4_trace := nested / L4 / TRACE).is_file():
@@ -3996,11 +4055,22 @@ def _toolkit(path: Path) -> bool:
     return path.parent == _OPTIMIZERS or path.is_relative_to(_OPTIMIZERS / "variation")
 
 
-def unrun(name: str, home: Path) -> dict[str, list[str]]:
-    """Per file declaring *name*'s members (`member_files`) and each toolkit file they import, by
-    package-relative path, the code its straight run cannot vouch for: what the world ran is keyed
-    by its behaviour, the rest by its AST (`_unvouched`). Raises where the run's ran-lines name none of those files,
-    which would read as "nothing ran" (a trace filed by another tree, a leg that filed nothing)."""
+class UnrunCode(NamedTuple):
+    material: list[Any]
+    # Every form an id in *material* hashes, so a literal behind one is read too (`cut_from_keys`).
+    behind: list[Any]
+    # What the source does not narrow, so it is keyed whole: a module read as an object, a class whose bases do
+    # not tell whether a request carries its docstring.
+    whole: list[str]
+
+
+def unrun(name: str, home: Path) -> UnrunCode:
+    """The code *name*'s straight run cannot vouch for, over each file declaring its members
+    (`member_files`) and each toolkit file they import: what the world ran is keyed by its behaviour,
+    the rest by what it means (`_unvouched`, `_by_closure`). One list a file, of its top-level
+    statements' pieces in source order (registration order is behaviour), the files sorted by content:
+    a path keys nothing. Raises where the run's ran-lines name none of those files, which would read as
+    "nothing ran" (a trace filed by another tree, a leg that filed nothing)."""
     ran = ran_lines(home / name, recursive=False)
     root = Root.from_env()
     roster = select_optimizer(bench_choice(root, name), root).members
@@ -4014,54 +4084,446 @@ def unrun(name: str, home: Path) -> dict[str, list[str]]:
                 todo.append(path)
     if not ran.keys() & files.keys():
         raise LookupError(f"{home / name}'s ran-lines name no file declaring {name}'s members")
-    return {
-        rel: _unvouched(ast.parse(path.read_text(encoding="utf-8")).body, ran[rel], "", inside=False)
-        for rel, path in sorted(files.items())
-    }
+    source = _PackageSource(PACKAGE_ROOT.parent)
+    fence = {module: ran[rel] for module, at in source.modules.items() if (rel := at.partition("/")[2]) in files}
+    units = [
+        [
+            _unvouched([node], lines, "", _NormalForm(source, module), (), inside=False)
+            for node in _undocumented(source.tree(module))
+        ]
+        for module, lines in fence.items()
+    ]
+    tokens, behind = _by_closure(source, fence.keys(), units)
+    material = [[_settled(unit, tokens.__getitem__) for unit in kept if unit] for kept in units]
+    whole = {f"module {read.module}" for read in tokens if read.name is None}
+    return UnrunCode(sorted(material, key=json.dumps), behind, sorted(whole | source.untold))
 
+
+class _Referent(NamedTuple):
+    """What a name of the package's own is: a module's top-level binding, or (*name* None) the module as an object."""
+
+    module: str
+    name: str | None
+
+
+_WIRE_MODEL = _Referent(OptimizerResponseModel.__module__, OptimizerResponseModel.__name__)
+
+
+class _Scope(NamedTuple):
+    kind: Literal["function", "class", "types"]
+    tokens: Mapping[str, Any]
+
+
+type _Import = tuple[str, str | None]  # a module's dotted name, and the name taken from it
 
 _BODIES = ("body", "orelse", "finalbody", "handlers", "cases")
+_COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+_IMPORTS = (ast.Import, ast.ImportFrom)
+_BUILTINS = frozenset(dir(builtins)) | {"__file__", "__path__", "__class__"}
 
 
-def _unvouched(nodes: list[Any], ran: set[int], path: str, *, inside: bool) -> list[str]:
-    """Each statement's `ast.dump` (no positions: formatting and comments never key) under its
-    nesting path, its bodies walked apart: every statement outside a function body, which runs at
-    import whatever the run reached, and each one inside that the run never reached. A def keys
-    its decorators and defaults, never its name or parameters: its body's behaviour is the trace.
-    A scope's imports key as one sorted set of the names they bind (`_bound`), never their modules
-    or order, so re-pointing, re-sorting or splitting an import re-keys nothing."""
-    keyed: list[str] = []
-    bound: set[str] = set()
+def _undocumented(node: Any) -> list[ast.stmt]:
+    """A module's, def's or class's body less its docstring, which is prose (a wire model's is not: `_NormalForm.class_body`)."""
+    body: list[ast.stmt] = node.body
+    return body[1:] if ast.get_docstring(node, clean=False) is not None else body
+
+
+def _binds(nodes: Iterable[ast.AST]) -> tuple[list[str], list[tuple[str, ast.stmt, ast.alias]]]:
+    """The names *nodes* bind in their own scope, in source order less its `global` and `nonlocal`
+    ones, and apart from them each name an import binds, with its statement and alias."""
+    at: dict[str, tuple[int, int]] = {}
+    imports: list[tuple[str, ast.stmt, ast.alias]] = []
+    outer: set[str] = set()
+    todo = [(node, False) for node in nodes]
+    while todo:
+        node, comprehended = todo.pop()
+        names: list[str | None] = []
+        inner = list(ast.iter_child_nodes(node))
+        match node:
+            case ast.Import() | ast.ImportFrom():
+                imports += [(a.asname or a.name.split(".")[0], node, a) for a in node.names]
+            case ast.FunctionDef() | ast.AsyncFunctionDef() | ast.ClassDef():
+                names, inner = [node.name], []
+            case ast.Lambda():
+                inner = []
+            case ast.Global() | ast.Nonlocal():
+                outer.update(node.names)
+            case ast.NamedExpr():
+                names, inner = [node.target.id], [node.value]
+            case ast.Name(ctx=ast.Store()) if not comprehended:
+                names = [node.id]
+            case ast.ExceptHandler() | ast.MatchAs() | ast.MatchStar():
+                names = [node.name]
+            case ast.MatchMapping():
+                names = [node.rest]
+        for name in filter(None, names):
+            here = (node.lineno, node.col_offset)  # type: ignore[attr-defined]
+            at[name] = min(at.get(name, here), here)
+        todo += [(child, comprehended or isinstance(node, _COMPREHENSIONS)) for child in inner]
+    imported = {name for name, _, _ in imports}
+    return sorted(at.keys() - outer - imported, key=at.__getitem__), imports
+
+
+class _PackageSource:
+    """The package's bindings and imports, read off its text and never imported."""
+
+    def __init__(self, tree: Path) -> None:
+        self.modules = package_modules(tree)
+        self._root = tree
+        self.tree = functools.cache(self._parsed)
+        self._names = functools.cache(self._top_level)
+        self.untold: set[str] = set()
+
+    def _parsed(self, module: str) -> ast.Module:
+        return ast.parse((self._root / self.modules[module]).read_text(encoding="utf-8"))
+
+    def _top_level(self, module: str) -> tuple[dict[str, list[ast.stmt]], dict[str, _Import]]:
+        """Each name *module* binds with every top-level statement that does, and each it imports."""
+        bindings: defaultdict[str, list[ast.stmt]] = defaultdict(list)
+        imported: dict[str, _Import] = {}
+        for node in self.tree(module).body:
+            names, imports = _binds([node])
+            for name in names:
+                bindings[name].append(node)
+            imported |= {name: self.imported(module, stmt, alias) for name, stmt, alias in imports}
+        return bindings, imported
+
+    def imported(self, module: str, stmt: ast.stmt, alias: ast.alias) -> _Import:
+        if not isinstance(stmt, ast.ImportFrom):
+            return (alias.name if alias.asname else alias.name.split(".")[0]), None
+        up = module.split(".")
+        up = up[: len(up) - stmt.level + self.modules[module].endswith("/__init__.py")] if stmt.level else []
+        return ".".join([*up, *filter(None, [stmt.module])]), alias.name
+
+    def referent(self, taken: _Import) -> Any:
+        """What an import takes: a third-party name by its dotted name, else the package's own
+        binding, through every module that re-exports it; None where the source binds none."""
+        seen: set[_Import] = set()
+        while taken not in seen:
+            seen.add(taken)
+            module, name = taken
+            dotted = f"{module}.{name}" if name else module
+            if dotted in self.modules:
+                return _Referent(dotted, None)
+            if name is None or module not in self.modules:
+                return ["import", dotted]
+            bindings, imported = self._names(module)
+            if name in bindings:
+                return _Referent(module, name)
+            if name not in imported:
+                return None
+            taken = imported[name]
+        return None
+
+    def named(self, module: str, name: str) -> Any:
+        """What *name* means at *module*'s top level, a builtin by its name; None where nothing binds it."""
+        bindings, imported = self._names(module)
+        if name in bindings:
+            return _Referent(module, name)
+        if name in imported:
+            return self.referent(imported[name])
+        return ["builtin", name] if name in _BUILTINS else None
+
+    def on_wire(self, module: str, node: ast.ClassDef, scopes: tuple[_Scope, ...] = ()) -> bool | None:
+        """Whether a request can carry the schema of *module*'s class *node*: it stands under
+        `OptimizerResponseModel`, by its bases. None where one does not tell; a builtin's or another
+        package's class stands under none of ours."""
+        form, told = _NormalForm(self, module), set[bool | None]()
+        for base in node.bases:
+            generic = base.value if isinstance(base, ast.Subscript) else base
+            match form.of(generic, form.typed(node, scopes)):
+                case _Referent() as what if what == _WIRE_MODEL:
+                    return True
+                case _Referent(at, str(name)):
+                    bound = self._names(at)[0][name]
+                    told.add(
+                        self.on_wire(at, bound[0]) if len(bound) == 1 and isinstance(bound[0], ast.ClassDef) else None
+                    )
+                case ["import" | "builtin", str()] | ["Attribute", ["import", str()], str()]:
+                    told.add(False)
+                case _:
+                    told.add(None)
+        return True if True in told else None if None in told else False
+
+    def literal(self, read: _Referent) -> Any:
+        """The form of *read*'s value where its one statement binds it alone to a literal, else None."""
+        match self._names(read.module)[0].get(read.name or "", ()):
+            case [ast.Assign(targets=[ast.Name()], value=value) | ast.AnnAssign(target=ast.Name(), value=value)] if (
+                value
+            ):
+                with contextlib.suppress(ValueError, TypeError, SyntaxError):
+                    ast.literal_eval(value)
+                    return _NormalForm(self, read.module).of(value, ())
+        return None
+
+    def definition(self, read: _Referent) -> list[Any]:
+        """The forms of every top-level statement binding *read*, or of a module's whole body."""
+        body = self._names(read.module)[0][read.name] if read.name else _undocumented(self.tree(read.module))
+        form = _NormalForm(self, read.module, read.name)
+        return [form.of(node, ()) for node in body if not isinstance(node, _IMPORTS)]
+
+
+class _NormalForm:
+    """A piece of *module*'s code as JSON, each name by what it is and never how it is spelled: a
+    local by its place in its scope, the package's own by its `_Referent`. Stays spelled what no
+    static reader resolves (an object's attribute, a keyword, a class body's own names), and a class's
+    name, which its model's schema reads. *own* is the binding whose definition this is."""
+
+    def __init__(self, source: _PackageSource, module: str, own: str | None = None) -> None:
+        self._source, self._module, self._own = source, module, own
+
+    def scoped(self, node: Any, outer: tuple[_Scope, ...]) -> tuple[_Scope, ...]:
+        """The scopes *node*'s body reads, a def's or class's type parameters in one of their own."""
+        params: list[str] = []
+        body: list[ast.AST] = []
+        kind: Literal["function", "class"] = "class" if isinstance(node, ast.ClassDef) else "function"
+        if isinstance(node, _COMPREHENSIONS):
+            body = [g.target for g in node.generators]
+        else:
+            outer = self.typed(node, outer)
+            if kind == "function":
+                a = node.args
+                args = [*a.posonlyargs, *a.args, a.vararg, *a.kwonlyargs, a.kwarg]
+                params = [arg.arg for arg in args if arg]
+            body = node.body if isinstance(node.body, list) else [node.body]
+        names, imports = _binds(body)
+        places = dict.fromkeys([*params, *names])
+        tokens: dict[str, Any] = {
+            name: ["attribute", name] if kind == "class" else ["local", len(outer), at]
+            for at, name in enumerate(places)
+        }
+        taken: defaultdict[str, list[Any]] = defaultdict(list)
+        for name, stmt, alias in imports:
+            if (what := self._source.referent(self._source.imported(self._module, stmt, alias))) is None:
+                raise self._unresolved(stmt, alias.name)
+            taken[name].append(what)
+        return (*outer, _Scope(kind, tokens | taken))
+
+    def typed(self, node: Any, outer: tuple[_Scope, ...]) -> tuple[_Scope, ...]:
+        params = getattr(node, "type_params", ())
+        return (*outer, _Scope("types", {p.name: ["local", len(outer), at] for at, p in enumerate(params)}))
+
+    def _unresolved(self, node: Any, name: str) -> LookupError:
+        return LookupError(f"{self._source.modules[self._module]}:{node.lineno} {name}: the source binds no such name")
+
+    def _name(self, node: Any, name: str, scopes: tuple[_Scope, ...]) -> Any:
+        in_class = True  # a class's names are read from its own body and its type parameters' alone
+        for scope in reversed(scopes):
+            if name in scope.tokens and (in_class or scope.kind != "class"):
+                return scope.tokens[name]
+            in_class = in_class and scope.kind == "types"
+        if (what := self._source.named(self._module, name)) is None:
+            raise self._unresolved(node, name)
+        return what
+
+    def class_body(self, node: ast.ClassDef, scopes: tuple[_Scope, ...]) -> list[ast.stmt]:
+        """*node*'s statements less its docstring, unless its schema can carry it to a request or its bases do not tell."""
+        undocumented = _undocumented(node)
+        if undocumented is node.body or (wire := self._source.on_wire(self._module, node, scopes)) is False:
+            return undocumented
+        if wire is None:
+            self._source.untold.add(f"class {self._module}.{node.name}")
+        return node.body
+
+    def _target(self, node: Any, name: str | None, scopes: tuple[_Scope, ...]) -> Any:
+        """The name a statement binds; at a module's top level only whether it is the one defined."""
+        if name is None or scopes:
+            return name and self._name(node, name, scopes)
+        return ["own" if name == self._own else "target"]
+
+    def of(self, node: Any, scopes: tuple[_Scope, ...]) -> Any:
+        def each(*parts: Any, within: tuple[_Scope, ...] = scopes) -> list[Any]:
+            return [self.of(part, within) for part in parts]
+
+        kind = type(node).__name__
+        match node:
+            case list():
+                return each(*(part for part in node if not isinstance(part, _IMPORTS)))
+            case ast.Constant():
+                return [kind, type(node.value).__name__, repr(node.value)]
+            case ast.Name(ctx=ast.Load()):
+                return self._name(node, node.id, scopes)
+            case ast.Name():
+                return self._target(node, node.id, scopes)
+            case ast.Attribute(ctx=ast.Load()):
+                held = self.of(node.value, scopes)
+                match held:  # off a module object, the binding `from module import name` takes
+                    case _Referent(module, None) | [_Referent(module, None)] if taken := self._source.referent(
+                        (module, node.attr)
+                    ):
+                        return taken
+                return [kind, held, node.attr]
+            case ast.Global() | ast.Nonlocal():
+                return [kind]  # what it names is read where the body binds it
+            case ast.FunctionDef() | ast.AsyncFunctionDef():
+                header = each(node.type_params, node.args, node.returns, within=self.typed(node, scopes))
+                body = self.of(_undocumented(node), self.scoped(node, scopes))
+                return [kind, self._target(node, node.name, scopes), *each(node.decorator_list), *header, body]
+            case ast.ClassDef():
+                header = each(node.type_params, node.bases, node.keywords, within=self.typed(node, scopes))
+                body = self.of(self.class_body(node, scopes), self.scoped(node, scopes))
+                name = [node.name, self._target(node, node.name, scopes)]
+                return [kind, *name, *each(node.decorator_list), *header, body]
+            case ast.TypeAlias():
+                header = each(node.type_params, node.value, within=self.typed(node, scopes))
+                return [kind, self.of(node.name, scopes), *header]
+            case ast.Lambda():
+                return [kind, self.of(node.args, scopes), self.of(node.body, self.scoped(node, scopes))]
+            case ast.ListComp() | ast.SetComp() | ast.DictComp() | ast.GeneratorExp():
+                first, *_ = node.generators
+                parts = [getattr(node, f) for f in node._fields if f != "generators"]
+                inner = [part for g in node.generators for part in (g.target, g is first or g.iter, g.ifs, g.is_async)]
+                return [kind, self.of(first.iter, scopes), *each(*parts, *inner, within=self.scoped(node, scopes))]
+            case ast.arg() | ast.TypeVar() | ast.ParamSpec() | ast.TypeVarTuple():
+                return [
+                    kind,
+                    *each(*(getattr(node, f, None) for f in node._fields if f not in ("arg", "name", "type_comment"))),
+                ]
+            case ast.ExceptHandler() | ast.MatchAs() | ast.MatchStar():
+                rest = (getattr(node, f) for f in node._fields if f != "name")
+                return [kind, self._target(node, node.name, scopes), *each(*rest)]
+            case ast.MatchMapping():
+                return [kind, self._target(node, node.rest, scopes), *each(node.keys, node.patterns)]
+            case ast.AST():
+                return [kind, *each(*(v for f, v in ast.iter_fields(node) if f not in ("ctx", "type_comment")))]
+        return node
+
+
+def _settled(form: Any, token: Callable[[_Referent], Any]) -> Any:
+    if isinstance(form, _Referent):
+        return token(form)
+    return [_settled(part, token) for part in form] if isinstance(form, list) else form
+
+
+def _reads(form: Any) -> set[_Referent]:
+    if isinstance(form, _Referent):
+        return {form}
+    return {read for part in form for read in _reads(part)} if isinstance(form, list) else set()
+
+
+def _words(form: Any) -> set[str]:
+    """Every string *form* spells, a name written as a string literal by that name."""
+    match form:
+        case str():
+            return {form}
+        case ["Constant", "str", str(spelled)]:
+            return {ast.literal_eval(spelled)}
+        case list():
+            return {word for part in form for word in _words(part)}
+    return set()
+
+
+# A method under none but these runs only where something names it; any other decorator may hand it to a framework.
+_CALLED_BY_NAME = (
+    ["builtin", "property"],
+    ["builtin", "classmethod"],
+    ["builtin", "staticmethod"],
+    ["import", "functools.cached_property"],
+    ["import", "abc.abstractmethod"],
+    ["import", "typing.override"],
+)
+
+
+def _named_off(form: Any, words: set[str]) -> Any:
+    """A class's form less each method nothing names: not *words*, not the class's own statements, not a
+    method kept. A field, a special method and a framework's hook run unnamed, so they stay."""
+    match form:
+        case ["ClassDef", *_, list(body)]:
+            pass
+        case _:
+            return form
+    unnamed: dict[int, Any] = {}
+    for at, part in enumerate(body):
+        match part:
+            case ["FunctionDef" | "AsyncFunctionDef", ["attribute", str(name)], decorators, *_]:
+                if not name.startswith(("__", "model_")) and all(d in _CALLED_BY_NAME for d in decorators):
+                    unnamed[at] = part
+    words = words | {w for at, part in enumerate(body) if at not in unnamed for w in _words(part)}
+    while named := [at for at, part in unnamed.items() if part[1][1] in words]:
+        words |= {w for at in named for w in _words(unnamed.pop(at))}
+    return [*form[:-1], [part for at, part in enumerate(body) if at not in unnamed]]
+
+
+def _by_closure(source: _PackageSource, fence: Collection[str], forms: Any) -> tuple[dict[_Referent, Any], list[Any]]:
+    """Each package binding *forms* read, and each those read in turn, to what it is keyed by: a
+    literal by its value; a binding of a *fence* module by the hash of its definition, its own reads
+    keyed alike; any other, the engine's, by the hash of its definition alone, a class's less the methods
+    none of those forms names (`_named_off`), every package read in it one blank hole: past that edge the
+    trace vouches, so which binding stands in a hole is not keyed. Beside them, every form an id hashes."""
+    tokens: dict[_Referent, Any] = {}
+    defined: dict[_Referent, list[Any]] = {}
+    engine: set[_Referent] = set()
+    behind: list[Any] = []
+    todo = _reads(forms)
+    while todo:
+        if (read := todo.pop()) in tokens or read in defined or read in engine:
+            continue
+        if (value := source.literal(read)) is not None:
+            tokens[read] = value
+        elif read.module in fence:
+            defined[read] = source.definition(read)
+            todo |= _reads(defined[read])
+        else:
+            engine.add(read)
+    words = _words([forms, *defined.values()])
+    for read in engine:
+        kept = [_named_off(form, words) for form in source.definition(read)]
+        behind.append(_settled(kept, lambda _: ["hole"]))
+        tokens[read] = ["binding", stable_hash(behind[-1])]
+    direct = {read: _reads(form) & defined.keys() for read, form in defined.items()}
+    reached: dict[_Referent, set[_Referent]] = {}
+    for read in direct:
+        found, todo = {read}, {read}
+        while todo:
+            todo = {past for at in todo for past in direct[at]} - found
+            found |= todo
+        reached[read] = found
+    # What a binding reads outside its own cycle reaches strictly less, so it is keyed before it.
+    for read in sorted(reached, key=lambda r: len(reached[r])):
+        if read in tokens:
+            continue
+        cycle = {at: ["cycle"] for at in reached[read] if read in reached[at]}
+        keyed = tokens | cycle
+        own = {at: _settled(defined[at], keyed.__getitem__) for at in cycle}
+        whole = stable_hash(sorted(own.values(), key=json.dumps))
+        behind += own.values()
+        tokens |= {at: ["binding", stable_hash([whole, form])] for at, form in own.items()}
+    return tokens, behind
+
+
+def _unvouched(
+    nodes: Iterable[Any], ran: set[int], path: str, form: _NormalForm, scopes: tuple[_Scope, ...], *, inside: bool
+) -> list[Any]:
+    """Each statement's `_NormalForm` under its nesting path, its bodies walked apart: every statement
+    outside a function body, which runs at import whatever the run reached, and each one inside that
+    the run never reached. A def keys its decorators and defaults, never its name, parameters or
+    docstring: its body's behaviour is the trace. An error's message an un-run line raises is keyed,
+    no prose: a refusal's words can reach a prompt. An import keys nothing: what it binds is keyed
+    where a piece reads it."""
+    keyed: list[Any] = []
     for node in nodes:
+        if isinstance(node, _IMPORTS):
+            continue
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
             args = node.args
             header = [*node.decorator_list, *args.defaults, *filter(None, args.kw_defaults)]
-            keyed += [f"{path}def {ast.dump(e)}" for e in header]
-            keyed += _unvouched(node.body, ran, f"{path}def/", inside=True)
+            keyed += [[f"{path}def", form.of(e, scopes)] for e in header]
+            keyed += _unvouched(_undocumented(node), ran, f"{path}def/", form, form.scoped(node, scopes), inside=True)
             continue
         bodies = [f for f in _BODIES if isinstance(getattr(node, f, None), list)]
         first = getattr(node, "lineno", None) or node.pattern.lineno
         last = getattr(node, "end_lineno", None) or node.body[-1].end_lineno
-        vouched = inside and any(at in ran for at in range(first, last + 1))
-        if not vouched and isinstance(node, ast.Import | ast.ImportFrom):
-            bound.update(_bound(node))
-        elif not vouched:
+        if not (inside and any(at in ran for at in range(first, last + 1))):
             head = copy.copy(node)
             for field in bodies:
                 setattr(head, field, [])
-            keyed.append(path + ast.dump(head))
+            keyed.append([path, form.of(head, scopes)])
+        within = form.scoped(node, scopes) if isinstance(node, ast.ClassDef) else scopes
         for field in bodies:
-            keyed += _unvouched(getattr(node, field), ran, f"{path}{type(node).__name__}.{field}/", inside=inside)
-    return [f"{path}import {','.join(sorted(bound))}"] * bool(bound) + keyed
-
-
-def _bound(node: ast.Import | ast.ImportFrom) -> list[str]:
-    """Each name an import binds with what it binds: a from-import its alias's name and asname,
-    never its module or level; a plain import its alias's asname, else its dotted name's first
-    component."""
-    if isinstance(node, ast.ImportFrom):
-        return [f"{a.name} as {a.asname}" if a.asname else a.name for a in node.names]
-    return [a.asname or a.name.split(".")[0] for a in node.names]
+            into = f"{path}{type(node).__name__}.{field}/"
+            nested = form.class_body(node, scopes) if isinstance(node, ast.ClassDef) else getattr(node, field)
+            keyed += _unvouched(nested, ran, into, form, within, inside=inside)
+    return keyed
 
 
 @contextlib.contextmanager
@@ -4297,13 +4759,19 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
     paused = (l1_host, "--charged", paused_at)
     return [
         *table,
-        # Only potter's L2 proposes a fork.
-        Leg("potter", REBASED, ("--rebase",), "a line forking at every L2"),
+        # Only potter's L2 proposes a fork; its sixth round is the first whose fork is declined.
+        Leg("potter", REBASED, ("--rebase", "--rounds=6"), "a line forking at every L2"),
         # Only potter's nodes answer structured, so only its calls climb the client's repair ladder.
         Leg("potter", HEALED, ("--heal",), "scripted heals"),
         # The L4 fixture's outer and inner optimizer are potter's.
         Leg("potter", f"{L4}-{L4_PIN}", (f"--l4={L4_PIN}",), "an L4 campaign"),
         Leg("potter", f"{L4}-authored", (f"--l4={L4_PIN}", "--authored-outer"), "an L4 outer's authored arm"),
+        Leg(
+            "potter",
+            L4_LEVERS_REVERSED,
+            (f"--l4={L4_PIN}", "--authored-outer", "--levers-reversed"),
+            "an L4 outer's lever arms asked in the other order",
+        ),
         Leg(
             "potter",
             f"{L4}-replayed",
@@ -4396,18 +4864,50 @@ def _wall_name(leg: Leg) -> str:
     return f"{leg.optimizer}/{leg.dir}"
 
 
+def ended_past(what: str, wait_s: float, log: Path) -> None:
+    """Name *what*, ended at its bound, by its log and that log's last lines; one ended before it opened
+    its log left none."""
+    lines = log.read_text(encoding="utf-8", errors="replace").splitlines()[-20:] if log.is_file() else []
+    said = "".join(f"\n  | {line}" for line in lines)
+    print(f"{what} FAILED (past {wait_s:.0f}s, ended) -- {log}{said}")
+
+
 class Workers:
     """The legs' processes but a terminal's: one per pool thread at most, each importing once
     (`serve_legs`), started as a leg finds none idle; one that died on its leg is not reused. A
     *cold* leg, one whose ran-lines key a behaviour (`unrun`), runs in a worker that ran nothing:
     `traced` files a line once per process, so a worker that served an earlier leg would vouch
-    for that leg's memos. An idle worker is closed before its cold successor starts."""
+    for that leg's memos. An idle worker is closed before its cold successor starts. Each wait on a
+    worker is bounded (`_bounded`); one ended after its last leg fails the build as the pool closes."""
 
     argv = (sys.executable, __file__, "--worker")
 
     def __init__(self) -> None:
         self.idle: queue.SimpleQueue[subprocess.Popen[str]] = queue.SimpleQueue()
-        self.started: list[subprocess.Popen[str]] = []
+        # Each worker by the log of the last leg it took.
+        self.started: dict[subprocess.Popen[str], Path] = {}
+        self.unexited: list[Path] = []
+
+    @contextlib.contextmanager
+    def _bounded(self, worker: subprocess.Popen[str], what: str, log: Path) -> Iterator[list[Path]]:
+        """A wait on *worker*, ended with it at `LEG_WAIT_S`: its pipes' end returns the blocked read, as a
+        pipe read takes no timeout on Windows. Yields what the timer fills with *log* where the bound fell,
+        whatever the worker answered as it did."""
+        past: list[Path] = []
+
+        def end() -> None:
+            past.append(log)
+            worker.kill()
+
+        timer = threading.Timer(LEG_WAIT_S, end)
+        timer.start()
+        try:
+            yield past
+        finally:
+            timer.cancel()
+            timer.join()
+        if past:
+            ended_past(what, LEG_WAIT_S, log)
 
     def run(self, argv: list[str], workspace: Path, root: Path, *, cold: bool) -> int:
         try:
@@ -4415,27 +4915,36 @@ class Workers:
         except queue.Empty:
             worker = None
         if worker is not None and cold:
-            worker.communicate()
-            self.started.remove(worker)
+            with self._bounded(worker, "a worker past its last leg:", self.started.pop(worker)) as past:
+                worker.communicate()
+            self.unexited.extend(past)
             worker = None
         if worker is None:
             worker = subprocess.Popen(
                 self.argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=child_env(), encoding="utf-8"
             )
-            self.started.append(worker)
         assert worker.stdin is not None and worker.stdout is not None
-        log = str(workspace / "run.log")
-        leg = {"argv": argv, "cwd": str(workspace), "log": log, "env": leg_env(root)}
-        worker.stdin.write(json.dumps(leg) + "\n")
-        worker.stdin.flush()
-        if not (said := worker.stdout.readline()):
-            return worker.wait() or 1
+        self.started[worker] = log = workspace / "run.log"
+        leg = {"argv": argv, "cwd": str(workspace), "log": str(log), "env": leg_env(root)}
+        with self._bounded(worker, "a leg:", log) as past:
+            worker.stdin.write(json.dumps(leg) + "\n")
+            worker.stdin.flush()
+            said = worker.stdout.readline()
+            died = 0 if said else worker.wait()
+        if past or not said:
+            return died or 1
         self.idle.put(worker)
         return int(said)
 
     def close(self) -> None:
-        for worker in self.started:
-            worker.communicate()
+        for worker, log in self.started.items():
+            with self._bounded(worker, "a worker past its last leg:", log) as past:
+                worker.communicate()
+            self.unexited.extend(past)
+        if self.unexited:
+            raise SystemExit(
+                f"offline run: a worker never exited after its last leg: {', '.join(map(str, self.unexited))}"
+            )
 
 
 def serve_legs(ap: argparse.ArgumentParser) -> None:
@@ -4502,6 +5011,7 @@ def leg_flags() -> list[tuple[str, dict[str, Any]]]:
         ("--banked-arms", {"action": "store_true"}),
         ("--authored-arm", {"action": "store_true"}),
         ("--authored-outer", {"action": "store_true"}),
+        ("--levers-reversed", {"action": "store_true"}),
         ("--replayed-outer", {"action": "store_true"}),
         ("--criteria", {"action": "store_true"}),
         ("--forked-origins", {"action": "store_true"}),
@@ -4576,7 +5086,14 @@ def run_child_leg(args: argparse.Namespace) -> None:
             asyncio.run(run_forked_drifted(workspace, rows=args.rows))
         elif args.l4:
             asyncio.run(
-                run_l4(workspace, args.l4, rows=args.rows, authored=args.authored_outer, replayed=args.replayed_outer)
+                run_l4(
+                    workspace,
+                    args.l4,
+                    rows=args.rows,
+                    authored=args.authored_outer,
+                    reverse=args.levers_reversed,
+                    replayed=args.replayed_outer,
+                )
             )
         elif args.l4_renamed_rows:
             asyncio.run(run_l4_renamed_rows(workspace, rows=args.rows))
@@ -4907,8 +5424,7 @@ def run_legs(args: argparse.Namespace, due: Sequence[Stored], plan: Plan, failed
                     timeout=TERMINAL_WAIT_S,
                 ).returncode
             except subprocess.TimeoutExpired:
-                said = "".join(f"\n  | {line}" for line in log.read_text(encoding="utf-8").splitlines()[-20:])
-                print(f"{CLI_HOST}: {at.name}: {verb} FAILED (past {TERMINAL_WAIT_S:.0f}s, ended) -- {log}{said}")
+                ended_past(f"{CLI_HOST}: {at.name}: {verb}", TERMINAL_WAIT_S, log)
                 raise
 
     # The real CLIs right behind the straight runs, before any other worker: a terminal is a process
