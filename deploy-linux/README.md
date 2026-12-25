@@ -289,7 +289,7 @@ BRAND_SHORT_NAME="MyApp Preview"             # the login wordmark says which ins
 - Add `MAX_ACCOUNTS=0`, so only `HOST_ADMIN_EMAIL` opens an account.
 - Add `MACHINE_RUN_CAPACITY=1`. Run slots, the daily quota and provider rate ceilings are counted per data
   root, so two instances otherwise double-book the machine and the provider key.
-- Delete the `ADMIN_BOT_*` and `N8N_*` lines, so the preview sends no notices or sign-ups into live's channels.
+- Delete the `ADMIN_BOT_*`, `N8N_*` and `TRACE_VIEWERS` lines, so the preview sends no notices, sign-ups or traces into live's channels.
 
 **Steps.** Run these on the box, in order:
 
@@ -478,6 +478,9 @@ webhooks one n8n Header Auth credential with that name and value.
   probe's own `state`, `said`, `since` and `fix` stand under `health`): a
   receiver prints it, and reads an arrival as the box talking, never as the box well. `/api/v1/health`
   serves the same word as `status`, as last checked. The briefing cannot ask — that would be an inbound cross-tenant read.
+- **Your own runs' traces, to Langfuse or MLflow** — `TRACE_VIEWERS` in the app's file names the viewers; unset,
+  nothing leaves, whatever keys the file holds ([observability](../docs/operations/observability.md)). Their
+  clients come with the next release built after it is set: run `update.sh` once.
 - **The box's health** — `promptpotter health` runs every probe (`application/health.py::probes`:
   remote backends, each sign-in provider's view of `oidc.json`, each LLM key, and the operator
   channel itself, `channel:telegram`, broken on a refused token or a webhook holding the bot, which
@@ -493,8 +496,9 @@ keeps them in its own small service beside it (`promptpotter-web` repo, `records
 
 - `.env` is `chmod 600` and never committed.
 - The app holds the data root closed to group and others whoever launches it
-  (`store/private_root.py::hold_private`), and every verb `update.sh` runs, `offer-extras` included,
-  runs under the units' own environment and hardening block (`hardening.sh::unit_hardening`).
+  (`store/private_root.py::hold_private`), and every verb `update.sh` runs on it runs
+  under the units' own environment and hardening block (`hardening.sh::unit_hardening`); the build's `offer-extras`
+  reads `.env` alone, over an empty root.
 - A leaked `ADMIN_BOT_TELEGRAM_TOKEN`: re-issue via @BotFather, paste it into the app's `.env`,
   restart both units.
 
