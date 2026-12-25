@@ -5,7 +5,7 @@ import argparse
 import asyncio
 import inspect
 import sys
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import cast
 
 from pydantic import ConfigDict
@@ -29,7 +29,7 @@ from promptpotter.shared.command_result import CommandResult
 from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.named_rows import imported
 
-type Render = Callable[..., CommandResult]
+type Render = Callable[..., CommandResult | Awaitable[CommandResult]]
 
 
 def rendered(params: type[ReadParams]) -> Render | None:
@@ -98,7 +98,8 @@ async def _said(params: ReadParams, args: argparse.Namespace) -> CommandResult:
         return CommandResult(data=to_jsonable_python(answer, inf_nan_mode="null"))
     # `cmd_read_at` takes no renderer's flag: each reads as unsaid.
     flags = {name: getattr(args, name, None) for name in render_flags(type(params))}
-    return render(params, answer, caller, **flags)
+    said = render(params, answer, caller, **flags)
+    return await said if isinstance(said, Awaitable) else said
 
 
 class _TargetKey(FrozenModel):

@@ -106,10 +106,10 @@ def check_launch_quotas(
     *, stores: Stores, job_registry: JobRegistry, holder: CampaignLaunch, hop: CycleHop | None, launches: int
 ) -> None:
     """Runs BEFORE ``JobRegistry.request_slot``, same gate: it counts prior launches, then the
-    *launches* asked together — a head-to-head's arms, all admitted or none. A lone launch past its account's run
-    limit waits in line (`JobRegistry.starts_now`); arms never wait, so past it they are refused."""
+    *launches* asked together — a comparison's roots, all admitted or none. A lone launch past its account's run
+    limit waits in line (`JobRegistry.starts_now`); they never wait, so past it they are refused."""
     user = account_of(stores)
-    asking = "" if launches == 1 else f", and this head-to-head starts {launches} at once"
+    asking = "" if launches == 1 else f", and this comparison starts {launches} at once"
 
     if launches > 1 and job_registry.account_full(user.user_id, stores.campaigns.workspace, launches - 1):
         running = sum(j.person_launch for j in job_registry.list_running(user_id=user.user_id))
