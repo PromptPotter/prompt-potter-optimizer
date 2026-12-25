@@ -73,5 +73,5 @@ export function SampleTrajectorySeries({
 }) {
   const sorted = useMemo(() => buildSorted(rounds, columns), [rounds, columns]);
   if (sorted.rounds.length === 0) return null;
-  return <SeriesView sorted={sorted} load={load}maxHeight={maxHeight} />;
+  return <SeriesView sorted={sorted} load={load} maxHeight={maxHeight} />;
 }
