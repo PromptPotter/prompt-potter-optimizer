@@ -35,7 +35,7 @@
   display:flex;align-items:center;gap:var(--space-8);
   padding:var(--space-4) var(--space-10);border-radius:8px;
   background:linear-gradient(180deg,rgba(var(--color-accent-rgb),0.10) 0%,rgba(var(--color-accent-rgb),0.02) 100%);
-  border:1px solid rgba(var(--color-accent-rgb),0.22);
+  border:1px solid color-mix(in srgb,var(--color-accent) 22%,transparent);
   backdrop-filter:blur(6px);
   -webkit-backdrop-filter:blur(6px);
   font-size:var(--text-base);color:var(--color-text-primary);font-family:var(--font-mono)
@@ -104,7 +104,7 @@
 .chat-decision-btn.btn-danger{border-color:var(--color-danger-border);color:var(--color-danger)}
 
 .run-card{display:flex;flex-direction:column;gap:var(--space-6);width:100%;align-self:stretch;padding:var(--space-8) var(--space-10);border:1px solid var(--color-border);border-radius:var(--border-radius-md);background:var(--color-background-secondary)}
-.run-card.is-live{border-color:rgba(var(--color-accent-rgb),0.45)}
+.run-card.is-live{border-color:color-mix(in srgb,var(--color-accent) 45%,transparent)}
 
 .hsp-walk{display:flex;align-items:stretch;gap:var(--space-10);flex-wrap:wrap}
 .hsp-rows{flex:1 1 260px;min-width:0}
