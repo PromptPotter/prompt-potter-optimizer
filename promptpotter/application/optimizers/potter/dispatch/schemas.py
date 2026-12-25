@@ -3,13 +3,13 @@
 import functools
 import re
 from collections.abc import Callable, Mapping
-from typing import Annotated, Any, Literal, Self, cast
+from typing import Annotated, Any, ClassVar, Literal, Self, Union, cast
 
 from pydantic import (
-    AfterValidator,
     BaseModel,
     BeforeValidator,
     Field,
+    ValidationInfo,
     WithJsonSchema,
     create_model,
     field_validator,
@@ -26,7 +26,7 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
 )
 from promptpotter.application.optimizers.potter.dispatch.layout import L1_GENERATE_LAYOUT, layout_json_schema
 from promptpotter.domain.failures import ValidationReason
-from promptpotter.domain.optimizer_template import OptimizerResponseModel, unbounded_arrays
+from promptpotter.domain.optimizer_template import FILED, OptimizerResponseModel, on_arrival, unbounded_arrays
 from promptpotter.domain.records.llm_calls import REPLY_KINDS
 from promptpotter.domain.strict_model import NonNegativeWireFloat, WireInt
 from promptpotter.shared.answer_text import truncate
@@ -72,8 +72,9 @@ def _free_of_markup(value: str) -> str:
     return value
 
 
+_ONE_SCRIPT = on_arrival(_one_script)
 # Every free-text field of a reply the next prompt renders bare.
-_PROSE = AfterValidator(_free_of_markup)
+_PROSE = on_arrival(_free_of_markup)
 
 
 def _one_script_values(value: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -94,6 +95,9 @@ def _truncate_marked(max_len: int) -> Callable[[Any], Any]:
 
 CLUSTER_MECHANISM_MAX = 60
 CLUSTER_CLAIM_MAX = 320
+# What a claim and a fix are asked for: words, which a model keeps to and characters it does not, well inside the
+# character bounds that cut them.
+CRITIQUE_SENTENCE_WORDS = 35
 # A cluster is a MECHANISM, and one row shows no mechanism: the next generator rewrites around that row.
 CLUSTER_ROWS_MIN = 2
 CLUSTERS_MAX = 3
@@ -125,7 +129,7 @@ class L1Edit(OptimizerResponseModel):
     at: str
     op: EditOp
     anchor: str = Field(description="A verbatim span the field's CURRENT text holds once; empty for the whole field.")
-    text: Annotated[str, AfterValidator(_one_script)] = Field(description="The new text; empty for delete.")
+    text: Annotated[str, _ONE_SCRIPT] = Field(description="The new text; empty for delete.")
 
 
 class L1Variant(OptimizerResponseModel):
@@ -134,9 +138,12 @@ class L1Variant(OptimizerResponseModel):
     # Field order is GENERATION order; optional at the PARSE boundary only, REQUIRED on the wire (`l1_wire_schema.py`).
     evidence_grounding: VariantEvidenceGrounding | None = None
     # The child's `changes_description`: decided before the edits, it can only state what they carry.
-    mechanism: Annotated[
-        str, BeforeValidator(_truncate_marked(VARIANT_PROSE_MAX)), AfterValidator(_one_script), _PROSE
-    ] = Field(description="The failure mechanism this variant tests and the change that tests it.")
+    mechanism: Annotated[str, BeforeValidator(_truncate_marked(VARIANT_PROSE_MAX)), _ONE_SCRIPT, _PROSE] = Field(
+        description=(
+            "The change this variant makes, FIRST, then the failure mechanism it tests: "
+            f"at most {VARIANT_PROSE_MAX} characters, the rest is cut."
+        )
+    )
     # Rows, never a label: a name is coined freely, an id is checked against the prompt.
     targets_rows: list[int] = Field(
         default_factory=list,
@@ -149,7 +156,7 @@ class L1Variant(OptimizerResponseModel):
     # A field left unedited is no key, so nothing restates the parent.
     edits: list[L1Edit] = Field(default_factory=list)
     pipeline_overlay: Annotated[
-        dict[str, dict[str, Any]], WithJsonSchema(_PER_PIPELINE), AfterValidator(_one_script_values)
+        dict[str, dict[str, Any]], WithJsonSchema(_PER_PIPELINE), on_arrival(_one_script_values)
     ] = Field(
         default_factory=dict,
         description=(
@@ -178,9 +185,7 @@ class L1Recombination(OptimizerResponseModel):
         description="The loci, as `node.field`, the donor gives: fewer than half of those the two "
         "differ on, one where they differ on two; more drops the child mechanically."
     )
-    changes_description: Annotated[
-        str, BeforeValidator(_truncate_marked(VARIANT_PROSE_MAX)), AfterValidator(_one_script), _PROSE
-    ]
+    changes_description: Annotated[str, BeforeValidator(_truncate_marked(VARIANT_PROSE_MAX)), _ONE_SCRIPT, _PROSE]
 
 
 class L1GenerateOutput(OptimizerResponseModel):
@@ -226,23 +231,23 @@ def _wire_variant(items: tuple[tuple[str, str], ...], rows: int) -> type[L1Varia
             kwargs["default_factory"] = info.default_factory
         elif not info.is_required():
             kwargs["default"] = info.default
-        annotation = Annotated[list[int], BeforeValidator(_truncate(rows))] if field == "targets_rows" else None
-        overrides[field] = (annotation or info.annotation, Field(**kwargs))
+        # Its own checks ride along: a renamed field is fenced as it was.
+        checks = [BeforeValidator(_truncate(rows))] if field == "targets_rows" else info.metadata
+        overrides[field] = (Annotated[info.annotation, *checks] if checks else info.annotation, Field(**kwargs))
     return create_model("L1Variant", __base__=L1Variant, **overrides)
 
 
 class FailureCluster(OptimizerResponseModel):
     # GENERATION order: the cluster says what it holds before its list opens, so the list ends at
     # the last row showing that mechanism; ids first ran a list on to `max_tokens`.
-    mechanism: Annotated[
-        str, BeforeValidator(_truncate_marked(CLUSTER_MECHANISM_MAX)), AfterValidator(_one_script), _PROSE
-    ] = Field(description=("The ONE root cause, as a short label naming the cognitive move that fails."))
-    claim: Annotated[str, BeforeValidator(_truncate_marked(CLUSTER_CLAIM_MAX)), AfterValidator(_one_script), _PROSE] = (
-        Field(
-            description=(
-                "WHY these rows land wrong, in your own words: the step that breaks and what was "
-                "said against the truth. General over the cluster, never one row's procedure."
-            )
+    mechanism: Annotated[str, BeforeValidator(_truncate_marked(CLUSTER_MECHANISM_MAX)), _ONE_SCRIPT, _PROSE] = Field(
+        description=("The ONE root cause, as a short label naming the cognitive move that fails.")
+    )
+    claim: Annotated[str, BeforeValidator(_truncate_marked(CLUSTER_CLAIM_MAX)), _ONE_SCRIPT, _PROSE] = Field(
+        description=(
+            "WHY these rows land wrong, in your own words: the step that breaks and what was "
+            f"said against the truth, in at most {CRITIQUE_SENTENCE_WORDS} words. General over the cluster, never "
+            "one row's procedure."
         )
     )
     # A host may ignore `minItems`; `critique_response_model` drops what it does not hold.
@@ -250,7 +255,7 @@ class FailureCluster(OptimizerResponseModel):
         json_schema_extra={"minItems": CLUSTER_ROWS_MIN},
         description=(
             "The rows showing this mechanism, by the `[#id]` marks in the panels — at least two, "
-            "and as many as DETECTABLE MOVE names. Each id appears ONCE in the whole reply: never "
+            "and every marked row that shows it. Each id appears ONCE in the whole reply: never "
             "twice in a list, never in two clusters. Two rows that fail for different reasons are "
             "two clusters, never one."
         ),
@@ -265,57 +270,52 @@ class L1CritiqueOutput(OptimizerResponseModel):
         json_schema_extra={"maxItems": CLUSTERS_MAX},
         description="One per DISTINCT failure cluster, ≤3, largest first.",
     )
-    priority_fix: Annotated[
-        str, BeforeValidator(_truncate_marked(VARIANT_PROSE_MAX)), AfterValidator(_one_script), _PROSE
-    ] = Field(
+    fix_axis: Annotated[str, BeforeValidator(_truncate_marked(VARIANT_PROSE_MAX)), _PROSE] = Field(
         description=(
-            "The single strongest steer, as `<axis>: <concrete change>`. The axis leads, before "
-            "the colon, named VERBATIM from the axis list this node's prompt states. One you "
-            "invent is dropped downstream and takes the steer's axis menu with it, so the next "
-            "round reads a fix naming no lever it can pull."
+            "The axis `priority_fix` changes, VERBATIM from the axis list this node's prompt states. One you "
+            "invent is dropped downstream, so the next round reads a fix naming no lever it can pull."
+        )
+    )
+    priority_fix: Annotated[str, BeforeValidator(_truncate_marked(VARIANT_PROSE_MAX)), _ONE_SCRIPT, _PROSE] = Field(
+        description=(
+            "The single strongest steer on that axis: the concrete change, any reason after it, in one sentence "
+            f"of at most {CRITIQUE_SENTENCE_WORDS} words."
         )
     )
     suggested_axes: Annotated[list[str], BeforeValidator(_truncate(4))] = Field(
         default_factory=list, max_length=4, description="≤4 axis names from the same list."
     )
 
-    @field_validator("failure_highlights", mode="after")
-    @classmethod
-    def _capped(cls, clusters: list[FailureCluster]) -> list[FailureCluster]:
-        return _struck(clusters, marked=None, least=CLUSTER_ROWS_MIN)
-
     @model_validator(mode="after")
-    def _names_a_fix(self) -> Self:
-        if not self.priority_fix.strip():
+    def _names_a_fix(self, info: ValidationInfo) -> Self:
+        if info.context is not FILED and not self.priority_fix.strip():
             raise ValueError("priority_fix is empty: name the one change")
         return self
 
 
-# A per-call critique (`critique_response_model`) strikes to a roster and a floor no lower than the base's, so the base
-# reads every reply one wrote.
 REPLY_KINDS.files("potter.l1_critique", L1CritiqueOutput)
 
 
-def _struck(clusters: list[FailureCluster], *, marked: frozenset[int] | None, least: int) -> list[FailureCluster]:
-    """A cluster keeps the ids *marked* by a panel (any, if None) that no earlier one holds: a row
-    shows one mechanism, the largest cluster first. One left under *least* rows is dropped and the
-    cap counts what stands. As `_truncate` heals an overrun: no bad cluster costs a paid repair."""
+def _struck(clusters: list[FailureCluster], *, marked: frozenset[int]) -> list[FailureCluster]:
+    """A cluster keeps the ids *marked* by a panel that no earlier one holds: a row
+    shows one mechanism, the largest cluster first. One left under `CLUSTER_ROWS_MIN` is dropped
+    and the cap counts what stands. As `_truncate` heals an overrun: no bad cluster costs a paid repair."""
     held: set[int] = set()
     kept: list[FailureCluster] = []
     for cluster in clusters:
         ids = [i for i in dict.fromkeys(cluster.sample_ids) if i not in held]
-        if len(ids := [i for i in ids if marked is None or i in marked]) >= least:
+        if len(ids := [i for i in ids if i in marked]) >= CLUSTER_ROWS_MIN:
             kept.append(cluster.model_copy(update={"sample_ids": ids}))
             held.update(ids)
     return kept[:CLUSTERS_MAX]
 
 
-def critique_response_model(marked: frozenset[int], least: int) -> type[L1CritiqueOutput]:
+def critique_response_model(marked: frozenset[int]) -> type[L1CritiqueOutput]:
     """`_struck` over the *marked* roster; the reply's valid clusters, fix and axes stand. The wire
     bounds a cluster's ids by that roster's size, the one bound `_struck` already parses to."""
 
     def _capped(_cls: type, clusters: list[FailureCluster]) -> list[FailureCluster]:
-        return _struck(clusters, marked=marked, least=least)
+        return _struck(clusters, marked=marked)
 
     ids, highlights = FailureCluster.model_fields["sample_ids"], L1CritiqueOutput.model_fields["failure_highlights"]
     spans: dict[str, Any] = {"minItems": CLUSTER_ROWS_MIN, "maxItems": rows_bound(len(marked))}
@@ -324,7 +324,6 @@ def critique_response_model(marked: frozenset[int], least: int) -> type[L1Critiq
         __base__=FailureCluster,
         sample_ids=(list[int], Field(json_schema_extra=spans, description=ids.description)),
     )
-    # Named as the base's, so it replaces the cap rather than run after it.
     return create_model(
         "L1CritiqueOutput",
         __base__=L1CritiqueOutput,
@@ -387,30 +386,21 @@ def fork_proposal_model(offer: tuple[str, ...]) -> type[StandingForkProposal]:
     )
 
 
-# The reply carries `fork_proposal` only where `PotterView.rebase_offered` holds: a model volunteers
-# any field its schema carries, and a proposal the bit does not offer would leave no record.
-class Forking(OptimizerResponseModel):
-    fork_proposal: ForkProposal | None = None
-
-
-def proposed_fork(reply: BaseModel) -> ForkProposal | None:
-    return reply.fork_proposal if isinstance(reply, Forking) else None
-
-
 class TerminateProposal(OptimizerResponseModel):
     reason: Annotated[str, BeforeValidator(_truncate_marked(150)), _PROSE] = Field(
         default="", description="1-2 sentences naming the cause and what the operator must fix."
     )
 
 
-# The reply carries `terminate_proposal` only where `PotterView.terminate_offer` names a
-# starved node: a model volunteers any field its schema carries, and an honored stop aborts.
-class Terminating(OptimizerResponseModel):
+# A reply carries a control only where `PotterView.terminate_offer` or `.rebase_offered` holds: a model volunteers
+# any field its schema carries, an honored stop aborts, and an unoffered proposal would leave no record.
+class LayerControls(OptimizerResponseModel):
     terminate_proposal: TerminateProposal | None = None
+    fork_proposal: ForkProposal | None = None
 
-
-def proposed_terminate(reply: BaseModel) -> TerminateProposal | None:
-    return reply.terminate_proposal if isinstance(reply, Terminating) else None
+    @classmethod
+    def of(cls, reply: BaseModel) -> LayerControls:
+        return reply if isinstance(reply, LayerControls) else cls()
 
 
 def _layout_edit(withheld: frozenset[str]) -> tuple[BeforeValidator, WithJsonSchema]:
@@ -493,16 +483,56 @@ def _recombinations_field(offer: RecombinationOffer) -> tuple[Any, Any]:
     return held, Field(default_factory=list)
 
 
-def _controls(
-    base: type[OptimizerResponseModel], terminating: bool, forking: bool, stand_on: tuple[str, ...]
-) -> tuple[tuple[type[OptimizerResponseModel], ...], dict[str, Any]]:
-    """*base* with the terminate field where *terminating*, the fork field where *forking*, and the
-    override putting ``stand_on`` on the wire where *stand_on* offers a re-election."""
-    control: list[type[OptimizerResponseModel]] = [Terminating] if terminating else []
-    if not forking:
-        return (base, *control), {}
-    named = {"fork_proposal": (fork_proposal_model(stand_on) | None, None)} if stand_on else {}
-    return (base, *control, Forking), named
+class OneMove(LayerControls):
+    """A layer's reply where a control is offered. Its wire is one ``reply``, the layer's steer or one control
+    alone: a control sent as a key ahead of the steer's required ones is closed by the model as its whole answer,
+    and a strict decoder pads to `max_tokens`. The union sits under a key since a strict host takes no union at the
+    root, and each arm opens on its own key. Its parse reads the fields of what ``reply`` holds."""
+
+    arms: ClassVar[tuple[type[OptimizerResponseModel], ...]]
+
+    @classmethod
+    def model_json_schema(cls, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        sent = create_model(cls.__name__, __base__=OptimizerResponseModel, reply=(Union[cls.arms], ...))  # noqa: UP007
+        return sent.model_json_schema(*args, **kwargs)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _opened(cls, data: object) -> object:
+        if isinstance(data, dict) and data.keys() != {"reply"}:
+            raise ValueError('answer {"reply": ...}, holding the steer or one proposal alone')
+        held = data["reply"] if isinstance(data, dict) else data
+        said = held if isinstance(held, dict) else {}
+        for name in LayerControls.model_fields:
+            if isinstance(sent := said.get(name), dict) and sent and all(v is None for v in sent.values()):
+                raise ValueError(f"{name} says nothing: give its reason, or answer the steer")
+        return held
+
+
+def _controls[M: OptimizerResponseModel](
+    steer: type[M], move: type[OneMove], terminating: bool, forking: bool, stand_on: tuple[str, ...]
+) -> type[M]:
+    """*steer*, else the *move* of it and of each control offered: the stop where *terminating*, the fork
+    where *forking*, its ``stand_on`` closed on the re-elections offered."""
+    fork = fork_proposal_model(stand_on) if stand_on else ForkProposal
+    offered: dict[str, Any] = {
+        "terminate_proposal": TerminateProposal if terminating else None,
+        "fork_proposal": fork if forking else None,
+    }
+    if not any(offered.values()):
+        return steer
+    held: dict[str, Any] = {name: (kind and kind | None, None) for name, kind in offered.items()}
+    model = cast(type[OneMove], create_model(steer.__name__, __base__=(move, steer), **held))
+    alone: dict[str, Any] = {name: (kind, ...) for name, kind in offered.items() if kind}
+    model.arms = (steer, *(create_model(n, __base__=OptimizerResponseModel, **{n: f}) for n, f in alone.items()))
+    return cast(type[M], model)
+
+
+def control_alone(reply: BaseModel) -> bool:
+    """Whether a layer's reply is a control and no steer: it holds nothing to land or to judge as one."""
+    fields = type(reply).model_fields.items()
+    said = {name for name, f in fields if getattr(reply, name) != f.get_default(call_default_factory=True)}
+    return bool(said) and said <= LayerControls.model_fields.keys()
 
 
 @functools.lru_cache(maxsize=4)
@@ -516,19 +546,18 @@ def build_l2_response_model(
     """``None`` *recombination* offers no field; no *forking*, no fork field; an empty *stand_on*
     offers no re-election."""
     base = L2ContextOutput if recombination is None else L2RecombiningOutput
-    bases, fields = _controls(base, terminating, forking, stand_on)
+    fields: dict[str, Any] = {}
     if withheld:
         fields["l1_layout"] = (Annotated[dict[str, list[str]], *_layout_edit(withheld)], Field(default_factory=dict))
     if recombination is not None:
         fields["recombinations"] = _recombinations_field(recombination)
-    if not fields and bases == (base,):
-        return base
-    return cast(type[L2ContextOutput], create_model("L2ContextOutput", __base__=bases, **fields))
+    steer = create_model("L2ContextOutput", __base__=base, **fields) if fields else base
+    return _controls(steer, OneMove, terminating, forking, stand_on)
 
 
 # Potter's L2 reply as its line files it: the whole every model `build_l2_response_model` cuts is read by, stated once;
 # its line's `offered` says which of these fields the call sent.
-class L2ContextReply(L2RecombiningOutput, Terminating, Forking):
+class L2ContextReply(L2RecombiningOutput, LayerControls):
     fork_proposal: StandingForkProposal | None = None
 
 
@@ -536,8 +565,11 @@ L2_REPLY_KIND = "potter.l2_context"
 REPLY_KINDS.files(L2_REPLY_KIND, L2ContextReply, request=L2ContextOutput)
 
 
+_Plan = Annotated[str, BeforeValidator(_truncate_marked(L3_PLAN_MAX_CHARS)), _PROSE]
+
+
 class L3PlanOutput(OptimizerResponseModel):
-    plan: Annotated[str, BeforeValidator(_truncate_marked(L3_PLAN_MAX_CHARS)), _PROSE] = Field(
+    plan: _Plan = Field(
         description=(
             "The strategy every later prompt reads until the next replan. Say what L2 and L1 "
             "should DO with the levers they hold — L2 moves which panels L1 sees and how wide it "
@@ -551,14 +583,23 @@ class L3PlanOutput(OptimizerResponseModel):
 
 @functools.lru_cache(maxsize=4)
 def build_l3_response_model(*, terminating: bool, forking: bool, stand_on: tuple[str, ...] = ()) -> type[L3PlanOutput]:
-    bases, fields = _controls(L3PlanOutput, terminating, forking, stand_on)
-    if not fields and bases == (L3PlanOutput,):
-        return L3PlanOutput
-    return cast(type[L3PlanOutput], create_model("L3PlanOutput", __base__=bases, **fields))
+    return _controls(L3PlanOutput, _PlanOrControl, terminating, forking, stand_on)
+
+
+class _PlanOrControl(OneMove):
+    plan: _Plan = ""
+
+    @model_validator(mode="after")
+    def _says_one(self) -> Self:
+        if "plan" not in self.model_fields_set and not control_alone(self):
+            raise ValueError("no plan and no proposal: write one")
+        return self
 
 
 # Potter's L3 reply as its line files it: the whole every model `build_l3_response_model` cuts is read by.
-class L3PlanReply(L3PlanOutput, Terminating, Forking):
+class L3PlanReply(L3PlanOutput, LayerControls):
+    # Empty where the reply is a control alone.
+    plan: _Plan = ""
     fork_proposal: StandingForkProposal | None = None
 
 
@@ -588,9 +629,7 @@ _one_locus = RecombinationOffer(children=1, mains=("a",), ids=("b",), loci=("f",
 _open = [
     f"{name}{at}"
     for name, wire in {
-        "L1CritiqueOutput": critique_response_model(
-            frozenset(range(CLUSTER_ROWS_MIN)), CLUSTER_ROWS_MIN
-        ).model_json_schema(),
+        "L1CritiqueOutput": critique_response_model(frozenset(range(CLUSTER_ROWS_MIN))).model_json_schema(),
         "L2ContextOutput": build_l2_response_model(frozenset(), _one_locus, True, True, ("a",)).model_json_schema(),
         "L3PlanOutput": build_l3_response_model(terminating=True, forking=True, stand_on=("a",)).model_json_schema(),
         "recombinations": recombinations_schema(_one_locus),

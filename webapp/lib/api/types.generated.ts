@@ -2006,7 +2006,7 @@ export interface ValidationFailure {
   value: string;
   /** The accept-set checked against; empty on a mode-based failure. */
   allowed: string[];
-  reason: 'forbidden_axis' | 'unknown_param' | 'type_mismatch' | 'not_in_available_models' | 'not_in_param_allowed_values' | 'not_accepted_by_model' | 'reproposes_known_failing_config' | 'hallucinated_node' | 'dropped_mandatory_placeholder' | 'shot_not_in_demo_pool' | 'shot_repeated' | 'shots_over_cap' | 'not_in_block_pool' | 'over_ceiling' | 'injected_markup' | 'edit_anchor_not_one_span' | 'recombination_parent_unknown' | 'recombination_take_out_of_range' | 'optimizer_prompt_parse_failure' | 'l1_provider_empty_response' | 'no_op_variant' | 'duplicate_variant' | 'repeat_variant';
+  reason: 'forbidden_axis' | 'unknown_param' | 'type_mismatch' | 'not_in_available_models' | 'not_in_param_allowed_values' | 'not_accepted_by_model' | 'reproposes_known_failing_config' | 'hallucinated_node' | 'dropped_mandatory_placeholder' | 'shot_not_in_demo_pool' | 'shot_repeated' | 'shots_over_cap' | 'not_in_block_pool' | 'over_ceiling' | 'injected_markup' | 'edit_anchor_not_one_span' | 'recombination_parent_unknown' | 'recombination_take_out_of_range' | 'optimizer_prompt_parse_failure' | 'l1_provider_empty_response' | 'no_op_variant' | 'duplicate_variant';
 }
 
 /** The citation L1 declares to justify a mutation, and the panel found holding
@@ -2114,16 +2114,15 @@ export interface NodeOutput {
  * it said, read as the kind's shape. A path of ``said`` not in ``offered``
  * was never asked, so its value says nothing. */
 export type FiledReply =
-  | { kind: "bench.checkin"; offered: string[]; said: CheckinReply }
+  | { kind: "bench.checkin"; offered: string[]; said: CheckinOutput }
   | { kind: "potter.l1_critique"; offered: string[]; said: L1CritiqueOutput }
   | { kind: "potter.l1_generate"; offered: string[]; said: L1GenerateOutput }
   | { kind: "potter.l2_context"; offered: string[]; said: L2ContextReply }
   | { kind: "potter.l3_plan"; offered: string[]; said: L3PlanReply };
 
-/** A check-in's reply as its line files it: whatever slots `checkin_output`
- * offered it, read whole; its call already held the starting prompt to them,
- * and the line's ``offered`` names them. */
-export interface CheckinReply {
+/** Task decomposition leaves the origin block empty; origin resolution fills it
+ * AND the Layer-1 fields `checkin_output` offers. */
+export interface CheckinOutput {
   persona: string;
   task_intent: string;
   /** The output contract only: the exact shape of the reply. Offered only where
@@ -2202,10 +2201,12 @@ export interface OriginQuestion {
 export interface L1CritiqueOutput {
   /** One per DISTINCT failure cluster, ≤3, largest first. */
   failure_highlights: FailureCluster[];
-  /** The single strongest steer, as `<axis>: <concrete change>`. The axis leads,
-   * before the colon, named VERBATIM from the axis list this node's prompt
-   * states. One you invent is dropped downstream and takes the steer's axis
-   * menu with it, so the next round reads a fix naming no lever it can pull. */
+  /** The axis `priority_fix` changes, VERBATIM from the axis list this node's
+   * prompt states. One you invent is dropped downstream, so the next round
+   * reads a fix naming no lever it can pull. */
+  fix_axis: string;
+  /** The single strongest steer on that axis: the concrete change, any reason after
+   * it, in one sentence of at most 35 words. */
   priority_fix: string;
   /** ≤4 axis names from the same list. */
   suggested_axes: string[];
@@ -2215,11 +2216,11 @@ export interface FailureCluster {
   /** The ONE root cause, as a short label naming the cognitive move that fails. */
   mechanism: string;
   /** WHY these rows land wrong, in your own words: the step that breaks and what
-   * was said against the truth. General over the cluster, never one row's
-   * procedure. */
+   * was said against the truth, in at most 35 words. General over the
+   * cluster, never one row's procedure. */
   claim: string;
   /** The rows showing this mechanism, by the `[#id]` marks in the panels — at least
-   * two, and as many as DETECTABLE MOVE names. Each id appears ONCE in the
+   * two, and every marked row that shows it. Each id appears ONCE in the
    * whole reply: never twice in a list, never in two clusters. Two rows that
    * fail for different reasons are two clusters, never one. */
   sample_ids: number[];
@@ -2235,7 +2236,8 @@ export interface L1GenerateOutput {
  * `validators.py::detect_invariants` drops that arm alone. */
 export interface L1Variant {
   evidence_grounding: VariantEvidenceGrounding | null;
-  /** The failure mechanism this variant tests and the change that tests it. */
+  /** The change this variant makes, FIRST, then the failure mechanism it tests: at
+   * most 320 characters, the rest is cut. */
   mechanism: string;
   /** The rows this edit must hold for, by their `[#id]` marks — at least two, and
    * all inside ONE critique cluster where the CRITIQUE panel lists clusters. */
@@ -2289,8 +2291,8 @@ export interface L1Recombination {
 }
 
 export interface L2ContextReply {
-  fork_proposal: StandingForkProposal | null;
   terminate_proposal: TerminateProposal | null;
+  fork_proposal: StandingForkProposal | null;
   /** Where the failure cluster's fix lands in the TARGET prompt, as
    * `<node>.<field>` for a semantic failure or a param for a quantitative one
    * — even where it shares a name with an l1_layout region. Name it on every
@@ -2307,6 +2309,11 @@ export interface L2ContextReply {
   recombinations: L1Recombination[];
 }
 
+export interface TerminateProposal {
+  /** 1-2 sentences naming the cause and what the operator must fix. */
+  reason: string;
+}
+
 /** A ``fork_proposal`` that may name the arm it stands on; only
  * ``fork_proposal_model`` builds one, its ``stand_on`` closed on what
  * ``PotterView.reelect_offer`` lists. */
@@ -2321,11 +2328,6 @@ export interface StandingForkProposal {
   stand_on: string;
 }
 
-export interface TerminateProposal {
-  /** 1-2 sentences naming the cause and what the operator must fix. */
-  reason: string;
-}
-
 export interface L1Overrides {
   /** L1's sampling temperature. */
   temperature: number | null;
@@ -2334,13 +2336,8 @@ export interface L1Overrides {
 }
 
 export interface L3PlanReply {
-  fork_proposal: StandingForkProposal | null;
   terminate_proposal: TerminateProposal | null;
-  /** The strategy every later prompt reads until the next replan. Say what L2 and
-   * L1 should DO with the levers they hold — L2 moves which panels L1 sees
-   * and how wide it explores; L1 rewrites the target prompt's fields. A plan
-   * written in the solver's vocabulary instructs neither, and rides every
-   * downstream call regardless. */
+  fork_proposal: StandingForkProposal | null;
   plan: string;
   note: string;
   rationale: string;
@@ -3451,7 +3448,7 @@ export interface CampaignConfig {
    * campaign manifest keeps the delta, so the result never reads as a framed
    * one. */
   task_framing: 'committed' | 'off';
-  pipeline_overlay: Record<string, Record<string, unknown>>;
+  pipeline_overlay: Record<string, NodeCall>;
   /** Per-node declaration over the dataset's optimizer search space — the per-
    * campaign param-lock + value-space lever beside `exclude_nodes` (whole
    * node). `provider`/`route_order` are always locked. **`param_keys` SUBSETS
@@ -3517,6 +3514,25 @@ export interface CampaignConfig {
    * its comparison is the bench score. */
   bench_trigger: 'manual' | 'at_end' | 'every_adoption';
   optimization: OptimizationConfig;
+}
+
+/** A node's engine call keys typed as laid (strict: a wrong type refuses, a
+ * number stays the int or float it was hashed as), each field its key's one
+ * spelling; other keys are its backend's. */
+export interface NodeCall {
+  provider?: string | null;
+  model?: string | null;
+  route_order?: string[] | null;
+  temperature?: number | null;
+  max_tokens?: number | null;
+  reasoning_effort?: string | null;
+  top_p?: number | null;
+  seed?: number | null;
+  prompt_family?: string | null;
+  prompt_version?: number | null;
+  schema_family?: string | null;
+  schema_version?: number | null;
+  [key: string]: unknown;
 }
 
 /** A campaign's own declaration over the dataset's, whose three parts compose
@@ -4077,7 +4093,7 @@ export interface ConfigEdit {
    * campaign manifest keeps the delta, so the result never reads as a framed
    * one. */
   task_framing: 'committed' | 'off' | null;
-  pipeline_overlay: Record<string, Record<string, unknown>> | null;
+  pipeline_overlay: Record<string, NodeCall> | null;
   /** Per-node declaration over the dataset's optimizer search space — the per-
    * campaign param-lock + value-space lever beside `exclude_nodes` (whole
    * node). `provider`/`route_order` are always locked. **`param_keys` SUBSETS
@@ -4451,7 +4467,7 @@ export interface CampaignLayer {
    * campaign manifest keeps the delta, so the result never reads as a framed
    * one. */
   task_framing: 'committed' | 'off' | null;
-  pipeline_overlay: Record<string, Record<string, unknown>> | null;
+  pipeline_overlay: Record<string, NodeCall> | null;
   /** Per-node declaration over the dataset's optimizer search space — the per-
    * campaign param-lock + value-space lever beside `exclude_nodes` (whole
    * node). `provider`/`route_order` are always locked. **`param_keys` SUBSETS
@@ -5798,7 +5814,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "492fdc2aef32c9d5";
+export const SERVED_CONTRACT = "10511addd44389f8";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

@@ -87,7 +87,7 @@ outer round · 4 deferred. **We push the first few rounds, not the long campaign
 
 | Mode | Symptom | Edit |
 |---|---|---|
-| **★ Semantic restatement** (check first) | String-distinct candidates testing one idea, each +0.000; `idea_fingerprint` is word overlap, so judge `changes_description` across rounds yourself. | State the **hypothesis**, differing from every `mutation_memory` row: another panel, node or edit vocabulary. |
+| **★ Semantic restatement** (check first) | String-distinct candidates testing one idea, each +0.000; no rule catches it, so judge `changes_description` across rounds yourself. | State the **hypothesis**, differing from every `mutation_memory` row: another panel, node or edit vocabulary. |
 | Off-task | Candidates contradict `task_context`. | Quote one phrase of `task_context` in the rationale. |
 | Ignoring critique | Round N+1 repeats round N's named failure. | Name the critique bullet each candidate addresses. |
 | Surface-only | Identical `pipeline_overlay`, cosmetic text, composite ≈ parent. | Name the axis moved and the effect expected. |
