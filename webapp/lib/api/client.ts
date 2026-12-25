@@ -1,6 +1,5 @@
 import {
   FAILURE_KINDS,
-  FEED_SUBJECT_HEADER,
   FEED_VERSIONS_HEADER,
   SERVED_CONTRACT,
   type ErrorEnvelope,
@@ -88,28 +87,6 @@ export async function toApiError(r: Response): Promise<ApiError> {
   return new ApiError(r.status, r.url, code, error_id, details, message || null, next_acts, notes);
 }
 
-export async function jget<T>(url: string, signal?: AbortSignal): Promise<T> {
-  const r = await send(url, { signal: signal ?? null });
-  if (!r.ok) throw await toApiError(r);
-  return (await r.json()) as T;
-}
-
-// A READ whose subject will not fit in a URL, so it mints no `Idempotency-Key`.
-export async function jpost<T>(
-  url: string,
-  body: unknown,
-  signal?: AbortSignal,
-): Promise<T> {
-  const r = await send(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal: signal ?? null,
-  });
-  if (!r.ok) throw await toApiError(r);
-  return (await r.json()) as T;
-}
-
 // Each feed subject a read's answer stood on, or a command's write produced, at its version
 // (`FEED_VERSIONS_HEADER`).
 export type FeedVersions = Readonly<Record<string, FeedVersion>>;
@@ -119,23 +96,24 @@ export function versionsSaid(r: Response): FeedVersions | undefined {
   return said === null ? undefined : (JSON.parse(said) as FeedVersions);
 }
 
-// `stood` is absent where the read named no subject, or its server said none.
+// `stood` is absent where the answer said none: unknown, never "stands on nothing" (`{}`).
 export type Conditional<T> =
   | { kind: "ok"; data: T; validator: string | null; stood?: FeedVersions }
   // No validator on purpose: a caller storing a proxy-stripped `null` would go unconditional forever.
   | { kind: "not_modified"; stood?: FeedVersions };
 
-// *subject* is the feed subject the read names, by prefix: its answer says the versions it stood on.
+// *body* is a read's whose subject will not fit in a URL: posted, it mints no `Idempotency-Key`.
 export async function jgetIfNoneMatch<T>(
   url: string,
-  validator?: string | null,
-  signal?: AbortSignal,
-  subject?: string,
+  validator: string | null,
+  signal: AbortSignal,
+  body?: unknown,
 ): Promise<Conditional<T>> {
   const headers: Record<string, string> = {};
   if (validator) headers["If-None-Match"] = validator;
-  if (subject !== undefined) headers[FEED_SUBJECT_HEADER] = subject;
-  const r = await send(url, { headers, signal: signal ?? null });
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const posted = body === undefined ? {} : { method: "POST", body: JSON.stringify(body) };
+  const r = await send(url, { ...posted, headers, signal });
   const said = versionsSaid(r);
   const stood = said === undefined ? {} : { stood: said };
   if (r.status === 304) return { kind: "not_modified", ...stood };

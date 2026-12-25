@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useViewedDashboard } from "@/lib/state/poll";
+import { useViewedDashboard } from "@/lib/state/dashboard";
 import type { ServedScoring } from "@/lib/state/scoring-mask";
 
 export function useServedCriterion(): ServedScoring {

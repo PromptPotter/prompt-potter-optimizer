@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useViewedDashboard } from "@/lib/state/poll";
+import { useViewedDashboard } from "@/lib/state/dashboard";
 import type { LineArm, ServedRound } from "@/lib/api/types";
 import {
   barsAreCycles,

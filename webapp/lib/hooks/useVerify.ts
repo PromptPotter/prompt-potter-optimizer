@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { MeasuredUnit, VerificationMark, VerifyReading } from "@/lib/api/types";
-import { useDashboard } from "@/lib/state/poll";
+import { useDashboard } from "@/lib/state/dashboard";
 
 interface VerifyState {
   readings: ReadonlyMap<string, VerifyReading>;

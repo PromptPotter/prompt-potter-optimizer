@@ -3,7 +3,7 @@ import type { NestedPipelineRef } from "@/lib/api/types";
 import { BRAND } from "@/lib/brand";
 import { useConnector } from "@/lib/hooks/useConnector";
 import { shownData } from "@/lib/hooks/useRead";
-import { useViewedDashboard } from "@/lib/state/poll";
+import { useViewedDashboard } from "@/lib/state/dashboard";
 import { CAMPAIGN_LAYER } from "@/lib/api";
 import { useNestedPipelines } from "@/lib/hooks/useNestedPipelines";
 import { ConnectorInspector } from "./ConnectorInspector";
