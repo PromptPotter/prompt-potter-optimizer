@@ -98,7 +98,7 @@ def test_a_cell_is_keyed_by_what_its_session_loads_and_no_other_cells(
     )
     # A cell's answer is its inner run's outcome, graded once by the inner matcher and never re-graded.
     with monkeypatch.context() as patched:
-        revise_matcher(patched, "label_match", revision=2)
+        revise_matcher(patched, "label_match", revision=3)
         assert keyed(panel)[0]["seed-0"] != before["seed-0"], (
             "a cell banked under its inner matcher's old contract kept its key, so it replays as the revised grader's"
         )

@@ -74,13 +74,13 @@ BASELINE = {
     # line the welcome, `new` and `resume` say on entry (`_say_release`).
     "deferred_imports": 9,
     # `TYPE_CHECKING` imports on a file-level import cycle: a knot hidden, not cut (`_type_cycles`).
-    "type_cycles": 6,
+    "type_cycles": 5,
     # Imports against the import ladder (`gatehouse/layering.py::_LADDER`), a member's past its fence among them;
     # `--edges` prints each under the knot that holds it.
     "ladder_edges": 8,
     # Imports against the seven pieces' order (`gatehouse/layering.py::_PIECES`), counted since 2026-12-09; it only
     # falls. `--edges` prints each under its pieces' pair.
-    "piece_edges": 365,
+    "piece_edges": 364,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
     "p_record": 14,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.

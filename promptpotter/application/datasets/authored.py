@@ -197,6 +197,8 @@ class DatasetDefinition(ResolvedDataset):
     # Root first, `defaults.yaml`'s stamped `default`; folded by `campaign_config.py::CAMPAIGN_RULE`.
     campaign_layers: tuple[Layer[ParamLayer], ...]
     source: Source | None
+    # Every answer is one of a fixed set, the labels its rows hold; unstated, they are open.
+    fixed_answers: bool
     panel: dict[str, Any] | None
     # The deepest layer declaring a panel key: a local path the panel names resolves against it.
     panel_dir: Path | None
@@ -281,7 +283,7 @@ def parse_definition(
     answer_terms: tuple[str, ...],
 ) -> DatasetDefinition:
     """Per section, root first: ``pipeline`` replaces its top-level keys and merges its nodes,
-    ``campaign`` layers depth-first, ``source`` folds untyped, ``panel`` by ``panel_rule`` (the
+    ``campaign`` layers depth-first, ``source`` folds untyped, the deepest ``fixed_answers`` stands, ``panel`` by ``panel_rule`` (the
     ``card`` is the listing's, `listing_card`); its connector's node templates lie under the nodes (`with_node_templates`).
     A layer that is no definition layer raises ``FileUnreadableError`` by its path."""
     top: dict[str, Any] = {}
@@ -291,6 +293,7 @@ def parse_definition(
     sources: list[Layer[str]] = []
     panels: list[Layer[str]] = []
     panel_dir: Path | None = None
+    fixed_answers = False
     for path, layer in layers:
         pipeline = definition_section(layer, "pipeline")
         nodes = merge_node_blocks(nodes, pipeline.get("nodes") or {})
@@ -298,6 +301,7 @@ def parse_definition(
         stamp: ParamLayer = "default" if path == defaults else "dataset"
         campaign.append(Layer(stamp, definition_section(layer, "campaign")))
         sources.append(Layer("source", definition_section(layer, "source")))
+        fixed_answers = layer.get("fixed_answers", fixed_answers)
         if "panel" in layer:
             panels.append(Layer("panel", definition_section(layer, "panel")))
             panel_dir = path.parent
@@ -314,6 +318,7 @@ def parse_definition(
         with_node_templates(top),
         tuple(campaign),
         Source.of(fold_layers(untyped_rule, sources).document),
+        fixed_answers,
         panel or None,
         panel_dir,
         owner,
