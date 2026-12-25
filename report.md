@@ -44,8 +44,8 @@ Same address, same commands sent, same words, unless said otherwise.
 - **Panes:** opened, two side by side, closed in either order; all nine at 390 px, with no sideways scroll.
 - **Steer & fork:** prompt, numbers, menus, a refused number, Cancel and reopen, Confirm: one `fork-cycle` with the same
   body, and the page moves to the fork. Duplicate and Verify likewise.
-- **Check-in:** a refused file, an upload, a second draft beside it, a discard, an upload under a name in use, a refused
-  field, another optimizer and back, the sent Start.
+- **Check-in:** a refused file, an upload, a second draft beside it, a discard, an upload under a name in use and its question,
+  a refused field, another optimizer and back, the sent Start.
 - **A live run:** Pause, Resume, +1, Skip (one the server refused, 409), a raised limit, a refused one, a lifted one,
   the cap at 0 with its question, Max speed on and off six times and pressed twice at once.
 - **Max speed off** returns to the look-ahead that stood before it (un1, un3).
@@ -68,7 +68,7 @@ Nothing.
 - **No `/embed` address** exists at the tip or the base; `/boxes/` inside the kit's stand-in host was read in its place.
 - Acts nobody has reached: a snippet dragged or inserted (the stage's library is empty), Re-run of a degraded turn, steer
   and verify on an inner run's point, a pipeline of several target models, deleting empty forks.
-- Heatmap tiles and sample rows were opened as views; pressing a single tile or row failed in my script on both pages.
-- An accepted Skip, and a check-in's Start followed to its run: the commands were the same, the arrival was not awaited.
+- A press on a single heatmap tile: my script did not hit one on either page.
+- What an accepted Skip does to the scores, and a check-in's Start followed to its run: sent alike, not awaited.
 - A follower whose exhibit changes while they watch; a real Google or GitHub sign-in; Firefox and Safari.
 - `webapp/app`'s styles were read in part: pixels at rest were compared before this chain.
