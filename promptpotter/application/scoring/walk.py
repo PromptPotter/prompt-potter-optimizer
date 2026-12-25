@@ -40,7 +40,7 @@ from promptpotter.infrastructure.llm.spend_book import HeldOut, bound_book
 from promptpotter.infrastructure.llm.telemetry import bound_round, claim_campaign_price, current_round
 from promptpotter.infrastructure.run_scope import scope_context
 from promptpotter.infrastructure.store.command_log import LookaheadWindow
-from promptpotter.infrastructure.store.io import KeyHold, rung_until
+from promptpotter.infrastructure.store.io import KeyHold, handed_unless
 from promptpotter.infrastructure.store.measurement_archive import ReplayFeed
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.shared.clock import utcnow_iso
@@ -196,33 +196,21 @@ def _quiet(call: asyncio.Future[Any]) -> None:
 
 
 async def _claim_cell(sample: Sample, feed: ReplayFeed, ctx: WalkState) -> tuple[MeasuredCell | None, KeyHold | None]:
-    """Woken by its claim's release or its holder's death (`ReplayFeed.claim_rung`), or by a command on its
-    control's log."""
-    if (taken := _taken(sample, feed, ctx)) is not None:
-        return taken
-    control, waiting = run_control(), "another run is measuring this cell"
-
-    def answered() -> tuple[tuple[MeasuredCell | None, KeyHold | None] | None] | None:
-        if control.pause_requested():
-            return (None,)
-        return None if (taken := _taken(sample, feed, ctx)) is None else (taken,)
-
-    async with heartbeat(CellBeat(sample.id), round_num=current_round(), detail_fn=lambda: waiting):
-        if (taken := (await rung_until(answered, feed.claim_rung(sample.key), *control.rung_by))[0]) is not None:
-            return taken
-        raise asyncio.CancelledError("claim wait aborted by a pause")
-
-
-def _taken(sample: Sample, feed: ReplayFeed, ctx: WalkState) -> tuple[MeasuredCell | None, KeyHold | None] | None:
+    """Its claim, handed over as its holder lets go or dies (`ReplayFeed.claim_once_free`) unless a command on its
+    control's log pauses it first; then the row its holder filed, the claim released, or none and the claim held."""
     if (claim := feed.claim(sample.key)) is None:
-        return None
+        control, waiting = run_control(), "another run is measuring this cell"
+        async with heartbeat(CellBeat(sample.id), round_num=current_round(), detail_fn=lambda: waiting):
+            claim = await handed_unless(feed.claim_once_free(sample.key), control.pause_requested, *control.rung_by)
+        if claim is None:
+            raise asyncio.CancelledError("claim wait aborted by a pause")
     try:
         ctx.advance()
+        if (row := ctx.replay(sample)) is None:
+            return None, claim
     except BaseException:
         claim.release()
         raise
-    if (row := ctx.replay(sample)) is None:
-        return None, claim
     claim.release()
     return row, None
 
