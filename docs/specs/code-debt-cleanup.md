@@ -16,12 +16,12 @@ roots and the sum of their probes; the row count under them is a reading aid.
 6. Order: dependency, then centrality to the end state, then file-disjoint roots abreast (four lanes; `→` inside a
    lane is serial). "Free of keys" never picks, defers or batches: a key move rides with its root.
 7. A root's heading carries its probe and today's count (`git grep -cE` hits / files over `promptpotter/` unless a path
-   is named); a landing that raises one is not done. A step is proven on a copy of a real home, walked twice.
+   is named); a landing that raises one is not done.
 8. Each row: `file::symbol`, the defect, the root, **Re-test:** the command or question that says it still stands; run
    it before acting. A row's own "Rides with: area NN's chain" tag is superseded by the root it sits under.
 
 Keys a root's landing moves: **P** potter's behaviour key · **B** every built-in's key or `WORLD` · **L** the landing
-key (one step) · **T** a treatment digest, cell address or bank cut (voids seats and banked cells) · "unv." = no row
+key (a reset only where run data no longer loads) · **T** a treatment digest, cell address or bank cut (voids seats and banked cells) · "unv." = no row
 or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the operator.
 
 | Lane | Root | Invariant | Status | Probe today | Keys | Needs / operator decision |
@@ -39,7 +39,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17) | none yet · 20 rows | B unv. | R15; next r16f |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
-| B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY (r16c, r18e, 12-17) | fates decided 5 · 2 rows (two kinds hash a shape they do not store; a step reads today's path constants) | L (moved r18c, r18d, r16c, r18e) | next r18f |
+| B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY (r16c, r18e, 12-17) | fates decided 5 · 1 row (two kinds hash a shape they do not store) | L (moved r18c, r18d, r16c, r18e) | next r18f |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 4 rows | none (moved none) | next r23f; its first row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | PARTLY (r21b, 12-17) | `dict[str, Any]` 540/125 | L, P | three rows open, chain r21c: a seat's arm resolved outside its door, an operator's arm typed at the seat (after r16c), a steer's model range |
 | C 3 | R10 | an optimizer is a manifest of library members | DONE (r10f, 12-17) | `Proposer` subclasses 7/4 · 0 rows (1 nit: `is NodeKind.LLM` 3 → 1) | L, T, P, B | — |
@@ -60,7 +60,7 @@ every pane through `Pane` and `ReadState` (Compare dissolved into Leader; one se
 ## R04 · A launch is its job's lines: the mint runs in the job's process; no carrier
 
 Lane A, first · **DONE** (r04) · probe: `git grep -cE "\b(LaunchRequest|Launched)\b" -- promptpotter` 0; no row
-stands · keys: L moved once (an empty step).
+stands · keys: L moved once.
 
 ## R01 · A command is decided by its handler; an offer is the same function run dry
 
@@ -263,8 +263,8 @@ r16f · probe: none yet; 20 rows stand · keys: B unv. (a smaller hold moves whi
   Root: an episode's spend is folded over every attempt before any raise. **Re-test:** a Harbor cell failing on its
   second attempt reports both attempts' tokens on its error.
 - **A hold's id spells its ledger's place** (r02b, 12-16): a hold's id in the account book embeds the ledger it holds
-  on, so moving a campaign rewrites its holds' ids, as r02b's step does (`steps.py::_place_spellings`). Root: a hold's
-  id is its own; its ledger is a field of the hold. **Re-test:** a campaign moved by a step leaves every `hold_id` in
+  on, so moving a campaign rewrites its holds' ids. Root: a hold's
+  id is its own; its ledger is a field of the hold. **Re-test:** a moved campaign leaves every `hold_id` in
   the book as it was.
 - **A run passes its ceiling with no overshoot served** (desk test, 12-17): a $0.002 ceiling stopped
   `spend_budget` at $0.002000667 billed, while the dashboard's `overshot` (`domain/money_fold.py`, calls past their
@@ -368,8 +368,8 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   each unread one by the node's figure, not its own request. Root: a banked reply keeps each send's read price beside
   its unread count, and a rung is bounded by its own request. Chain r16f. **Re-test:** a replay of a two-rung reply
   whose first rung closed priced serves that rung's price and the second's own bound.
-- **A campaign's delete leaves its hold on the book, at both doors** (r16c, 12-17): `delete_campaign` and
-  `steps.py::_wipe_campaigns` remove a campaign and leave its ceiling's `hold` lines standing, restated by every
+- **A campaign's delete leaves its hold on the book** (r16c, 12-17): `delete_campaign`
+  removes a campaign and leaves its ceiling's `hold` lines standing, restated by every
   `reshare`. Root: a delete releases its hold in the same write. Chain r16f. **Re-test:** after a delete, the book
   holds no hold line naming the campaign.
 - **A web search bills and replays no part** (r16c, 12-17): `scoring/sample_measurement.py:236-242` bills a web
@@ -392,7 +392,7 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
 Lane B · **DONE** (r17) · probe: bare `PotterError(` 0, a refusal class outside the status classes 0; no row
 stands · keys: L moved once (a kept refusal is its refusal alone).
 
-## R18 · Every file is one `KINDS` row with a decided fate; a step is pure and repeatable; a landing and a deploy wait on nothing they do not read
+## R18 · Every file is one `KINDS` row with a decided fate; no data is migrated; a deploy waits on nothing it does not read
 
 Lane B, last · **PARTLY** (r18d; r16c, 12-17: a folded kind hashes the line it stores, `FoldedLines.model`; r18e,
 12-17: a step reads only its own files, every hashed default is stated, a home lands by the plan `land-data` runs,
@@ -409,11 +409,6 @@ failed once (203/EXEC) and is now made at every switch (`ce4c5d902`, held on the
   key. Root: a kind hashes the shape it stores, as `FoldedLines.model` now does. Chain r18f. **Re-test:** a field
   added to a definition layer moves the `dataset definition` digest, and one added to `PipelineData` outside the
   cold keys leaves `archive cold` as it was.
-- **A step reads today's path constants and a live process** (r30k, 12-17): `maintenance/steps.py` imports
-  `ArchiveFile`, `CHARGES`, `archive_glob` and `Scope` from modules whose static import closure is 176 of the
-  package's 439 modules (`maintenance/migration.py`'s is 23), and its `_job_lines` asks `producer_alive`, so no key
-  for the step-homes walk is narrower than the engine. Root: a step holds the literals of the key it translates and
-  reads only its tree. Chain r18f. **Re-test:** `steps.py`'s import closure is `migration.py`'s and the stdlib.
 
 
 ## R23 · One `Resolution` reads a run: its scorer's proof, its route roster, its served graph, its laid leaves
@@ -591,12 +586,6 @@ r29, r29b) · next: r29c · probe: none yet; 7 rows stand · keys: B (`WORLD` bu
   - **CAPO under an L4 outer with an edit:** an `l4/` knob. Fact: `tests/edges/test_inner_tasks.py`'s mixed-panel edit fact.
 
   **Re-test:** each knob landed and its fact deleted.
-- **Two step facts rebuild older run data from today's run** (h10b, 12-16):
-  `tests/edges/test_landing_steps.py::_as_v091_wrote_it` and `_as_window_c_found_it` rework today's ledgers into
-  the shape an older key wrote, so the "older" input is fiction and a reshape of today's run moves what the step is
-  judged on. Root: an as-written input is a literal or a step home at the key that wrote it (as h10b link 1 did for
-  manifests). **Rides with:** R29's next chain. **Re-test:**
-  `git grep -cE "_as_v091_wrote_it|_as_window_c_found_it" -- tests/edges` is 0.
 - **The offline world's call ids are masked, not minted** (r10f, 12-17): `scripts/offline_run.py`'s canon masks every
   32-hex id to `<id>`, so equals-main cannot tell an arm's `built_from` naming the wrong call from one naming the right
   one. Root: the world mints its own deterministic call ids, and the canon leaves them standing. Chain r29c (judge lane,
@@ -739,10 +728,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   walk a cap ended, so its served description is false for it, and `count`'s "a partial panel, not a verdict" is
   said of a locked-in arm. Root: the cap's end is served on the arm. **Re-test:** an arm a cap ended on
   `potter/capped` serves an `end`.
-- **A stream resumed past a shortened ledger is held by no leg** (h24e, 12-16): a ledger a real step shortens
-  under a kept id answers an old cursor with one snapshot on r24e's walk (c) alone. Judge chain h24f (WAITS-ON h10b's
-  committed step home, landed) reads a cursor of a home's pre-landing stamp against the walked ledger.
-  **Re-test:** a leg resumes such a cursor.
 - **The served contract is generated and the browser derives nothing (root E)**: re-measured at r24's
   last landing (`fate`). `webapp/lib/derivations` has 25 files: 23 sources, 1,734 lines, and 2 test files, 136
   lines (the suite cut took the rest). Its sources read served facts (`facts.stands`, `facts.standing`, `main_line`,
@@ -854,7 +839,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   grammar; a `capo-b5` arm is priced
 - `promptpotter/application/views/render/evidence.py` · `git grep -c "def _model_lines" -- promptpotter` 1, in
   `evidence.py` → 1, in `views/render/primitives.py`, one printer over any served model (R24)
-- `tests/edges/test_reset.py` · `git grep -c "def _pass_started" -- tests` 1 → 0: named for the asked pass it builds
 - `tests/edges/test_read_model.py` · `git grep -c 'usefixtures("offline", "optimizing_memory")' -- tests` 1 → 0:
   each fact asks for what it needs (R29)
 - `paper/bbeh-comparison/bbeh_potter_runner.py` · pins `promptpotter==0.8.20`, imported by no gate check → names the
