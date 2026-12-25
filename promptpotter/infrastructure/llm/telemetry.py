@@ -115,27 +115,6 @@ def replay_price(
     )
 
 
-def replay_bound(send: Budget | None, unread_sends: int | None) -> Budget | None:
-    """THE bound an unread replay meters at: each of its answer's unread sends and the one that answered at *send*,
-    one send's bound; ``None`` where either is unknown, which nothing multiplies."""
-    if send is None or unread_sends is None:
-        return None
-    sends = unread_sends + 1
-    return Budget(
-        usd=None if send.usd is None else sends * send.usd, tokens=None if send.tokens is None else sends * send.tokens
-    )
-
-
-def rate_priced_usd(
-    usage: TokenAccount, *, model: str | None, provider: str | None, served_by: str | None, cost_usd: float | None
-) -> float | None:
-    """What a backend's step stamps on its row: the price `call_price` reads the step at, where
-    our rate prices it."""
-    return call_price(
-        "backend", usage, model=model, provider=provider, served_by=served_by, cost_usd=cost_usd, recorded=None
-    ).rate_priced_usd
-
-
 def emit_replay_usage(
     *, node: str, usage: TokenAccount, duration_s: float, price: CallPrice, served_by: str | None, bound: Budget | None
 ) -> None:

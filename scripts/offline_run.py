@@ -941,6 +941,11 @@ class Knobs:
         )
 
     @property
+    def searches(self) -> bool:
+        """Its cells bill a web search, so its graph declares the node and its definition names it."""
+        return self.unmeasured_cost or bool(self.web_usd)
+
+    @property
     def graders(self) -> dict[str, str]:
         """The shipped grader each part it lays is, by the part's name."""
         return ({"graded": "simpleqa"} if self.graded else {}) | (
@@ -989,13 +994,20 @@ class Knobs:
         harness.backend.unmeasured_cost = self.unmeasured_cost
         harness.backend.refuse_from_ask = REPLICATES if self.unread_band else None
         harness.backend.web_usd = self.web_usd
+        harness.backend.searches = self.searches
         if self.cap_in_walk is not None:
             harness.backend.lag = self.capped_lag
         return harness
 
     def stores(self, workspace: Path) -> tuple[Stores, Path | None]:
-        """The run's stores, on a leg-owned install tier where the definition is edited (that tier)."""
-        tier = owned_install_tier(workspace) if self.edit_definition else None
+        """The run's stores, on a leg-owned install tier where the definition is edited (that tier), or where it
+        names the search its graph serves: a served node the definition does not name leaves the chain."""
+        tier = owned_install_tier(workspace) if self.edit_definition or self.searches else None
+        if tier is not None and self.searches:
+            family = tier / DATASET.split("/")[0] / FAMILY_FILE
+            held = read_yaml(family)
+            held["pipeline"]["nodes"] = {"web_search": {}, **held["pipeline"]["nodes"]}
+            write_yaml(family, held)
         root = Root.from_env() if tier is None else replace(Root.from_env(), install_datasets_root=tier)
         return build_stores(default_identity(), root=root), tier
 
@@ -1008,7 +1020,16 @@ class Knobs:
             *([skipping(stores, self.skip_at, then_pause=self.skip_resumed)] if self.skip_at is not None else []),
             *([pausing_in_bench(stores, rounds)] if self.pause_in_bench else []),
             *(
-                [capping(stores, harness.backend, workspace, self.cap_in_walk, hold_room=self.hold_room)]
+                [
+                    capping(
+                        stores,
+                        harness.backend,
+                        workspace,
+                        self.cap_in_walk,
+                        hold_room=self.hold_room,
+                        at_head=self.graded,
+                    )
+                ]
                 if self.cap_in_walk is not None
                 else []
             ),
@@ -1246,13 +1267,14 @@ def reading_aside(stores: Stores, workspace: Path) -> Callable[[], Awaitable[Non
 
 
 def capping(
-    stores: Stores, backend: FakeBackend, workspace: Path, round_num: int, *, hold_room: bool
+    stores: Stores, backend: FakeBackend, workspace: Path, round_num: int, *, hold_room: bool, at_head: bool
 ) -> Callable[[], Awaitable[None]]:
     """The cap an operator lowers as a cell is answered of a round from *round_num* on whose walk
     banked, two or more of its cells out and every cell it launched sent (one launched and not yet
     held would be refused at its hold): to what the run's book counts, what the cells out bill and
     `CAPPED_CELLS` cells more, under what the cells out hold; where *hold_room*, `HOLD_ROOM` of the mean hold of the
-    cells out more (`CAPPED_ROOM`)."""
+    cells out more (`CAPPED_ROOM`); where *at_head*, as its walk's next row is answered, whose graders are then asked
+    while the cells after it hold (`CAPPED_GRADED`): a row's are asked only once every earlier row's cell is back."""
     asked, answered = False, Counter[int | None]()
 
     async def cap() -> None:
@@ -1260,7 +1282,7 @@ def capping(
         at = current_round()
         sent = sum(asking == at for *_, asking in backend.sent)
         out, answered[at] = sent - answered[at], answered[at] + 1
-        if asked or out < 2 or not _walk_banked(stores, at, round_num):
+        if asked or out < 2 or (at_head and not backend.at_head) or not _walk_banked(stores, at, round_num):
             return
         ledger = leg_ledger(workspace)
         if sum(r.get("record_type") == "sample_started" and r["round"] == at for r in ledger) > sent:
@@ -4243,7 +4265,7 @@ def campaign_derived(leg: Path, campaign: str, served: dict[str, Any] | None) ->
     )
     inner = {cycle.parent: cell for outer, cell, cycle in _inner_runs(stores) if outer.campaign_id == campaign}
     for cycles, cell in sorted(inner.items(), key=lambda kv: kv[1]):
-        _filed(out, f"cell {cell} ", derived_files(cycles, {cell: cell}, {}, None))
+        _filed(out, f"cell {cell} ", derived_files(cycles, {c: c for _, c, _ in _inner_runs(stores)}, {}, None))
     return out
 
 
