@@ -179,11 +179,13 @@ class RoundPairs(FrozenModel):
         if len(scored) < 2:
             return absent(ReadingState.UNDER_TWO_CELLS)
 
+        # A reader of `unscored` asks about the parts its measurand reads (J14).
+        asked = measurands[0].parts.keys()
         unscored = sum(
             1
             for k in shared
             if any(
-                value is None and (bool(cell.grade.unscored) or not cell.facts.errored)
+                value is None and (not cell.grade.unscored.keys().isdisjoint(asked) or not cell.facts.errored)
                 for value, cell in ((read_a[k], held_a[k]), (read_b[k], held_b[k]))
             )
         )

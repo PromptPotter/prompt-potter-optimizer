@@ -9,8 +9,8 @@ from promptpotter.config.paths import PACKAGE_ROOT
 from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.campaign_config import CampaignConfig
+from promptpotter.domain.evaluator import GraderCall
 from promptpotter.domain.free_tier_file import FREE_TIER_ADAPTER, Bounds, FreeTier
-from promptpotter.domain.judges import JudgeStage
 from promptpotter.domain.layer_fold import Layer
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import ParamLayer, PipelineNode, PipelineSchema
@@ -142,7 +142,7 @@ def _bounded_nodes(
 
 
 def outside_free_tier(
-    calls: Sequence[tuple[str, NodeCall | JudgeStage]],
+    calls: Sequence[tuple[str, NodeCall | GraderCall]],
     pipeline_params: PipelineParams,
     space: PipelineSchema,
     fence: FreeFence,
