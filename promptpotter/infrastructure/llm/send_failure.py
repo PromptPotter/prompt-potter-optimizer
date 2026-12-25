@@ -21,8 +21,6 @@ NOT_THE_PROMPT = frozenset(
 class FailedSendError(Exception):
     """A send closed failed; ``outcome`` is what its close decided, the category every reader takes."""
 
-    # The cell's sends that closed unread, set once by its door (`BackendClient.run_query`); ``None``: none counted.
-    unread_sends: int | None = None
     # What the cell's steps spent before it, as `CellUnscoreableError.spent`.
     spent: Mapping[str, Mapping[str, object]] | None = None
 
