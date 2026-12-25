@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { commands } from "@/lib/api";
 import { CANDIDATES_EMPTY_WORDS, type ServedDashboard } from "@/lib/api/types";
 import {
   Badge,
@@ -10,48 +11,49 @@ import {
   Toolbar,
   ToolbarSpacer,
 } from "@/components/ui";
-import { navigate, pickCandidate, usePick, useViewed } from "@/lib/state/workspace";
-import { electedColumns, pickOf } from "@/lib/derivations";
+import { navigate, pickCandidate, useKeys, usePick, useViewed } from "@/lib/state/workspace";
+import { candidatesOf, cycleAt, electedColumns, pickOf, primaryMetric, shownMetrics } from "@/lib/derivations";
 import { PLACEHOLDER } from "@/lib/format";
 import { CleanupConfirmModal } from "./CleanupConfirmModal";
 import { TreePairing } from "./TreePairing";
 import { Forest, type CladogramCtx } from "./Forest";
 import { useCampaignForest } from "@/lib/hooks/useCampaignForest";
+import { useCommand } from "@/lib/hooks/useCommand";
+import { useFiles } from "@/lib/hooks/useFiles";
 import { useViewedCycle, useViewedLineage, useWithdrawn } from "@/lib/state/lineage";
 import { usePinMarks } from "@/lib/hooks/useLeaderEvidence";
 
 // The bars' lineage lane freed into a box of its own under them, in the Candidates pane's body.
 export function FreedForest({ dash }: { dash: ServedDashboard }) {
   const viewed = useViewed();
+  const address = viewed?.address ?? null;
   const pick = usePick();
-  const facts = useViewedCycle()?.facts;
+  const cycle = useViewedCycle();
+  const facts = cycle?.facts;
   const selection = facts?.standing?.selection ?? null;
-  const {
-    tree,
-    valueByKey,
-    metric,
-    expanded,
-    onLaneActivate,
-    setTreeFreed,
-    candidates,
-    viewedHasRounds,
-    forkParent,
-    cleanup,
-    deleteViewed,
-    deleting,
-    deleteFailure,
-  } = useCampaignForest({
-    address: viewed?.address ?? null,
-    displayMetric: dash.display_metric,
-    elected: electedColumns(facts),
-  });
+  const metric = primaryMetric(shownMetrics(useKeys().metrics, dash.display_metric), electedColumns(facts));
+  const { tree, index, answered } = useViewedLineage();
+  const { expanded, onLaneActivate } = useCampaignForest();
+  const candidates = tree?.facts.deep?.candidates ?? null;
+  const viewedHasRounds = cycle !== null && candidatesOf(cycle).length > 0;
+  // The viewed fork's parent as the tree serves it; null for a root.
+  const forkParent = cycleAt(index, facts?.spawn?.parent ?? null);
+
+  // No read offers the stub's delete: its reader's kinds say whether it is drawn.
+  const files = useFiles(address);
+  const del = useCommand<"delete-cycle">("lineage-delete", address);
+  const drawnOn = tree?.address ?? null;
+  const cleanup = useCommand<"cleanup-empty-cycles">("lineage-cleanup", drawnOn);
+  // The dialog is the campaign's it was pressed on: another campaign reads it closed.
+  const [cleaningOn, setCleaningOn] = useState<string | null>(null);
+  // Null until the subtree is read: the listing does not count them.
+  const stubCount = tree?.facts.deep?.deletable_stubs ?? null;
 
   const pins = usePinMarks();
   const invalidated = useWithdrawn();
-  const { answered } = useViewedLineage();
   const ctx = useMemo<CladogramCtx>(
     () => ({
-      viewedKey: viewed?.address ?? null,
+      viewedKey: address,
       // The pins, in the ink Leader reads each in; `?` under an open steer draft's edit.
       pins,
       invalidated,
@@ -62,7 +64,7 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
           ? pickCandidate(null)
           : pickCandidate(pickOf(n.node), n.cycleKey),
     }),
-    [viewed, pick, pins, invalidated, answered],
+    [address, pick, pins, invalidated, answered],
   );
 
   return (
@@ -74,18 +76,21 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
           </Badge>
         )}
         <ToolbarSpacer />
-        {cleanup.stubCount !== null && cleanup.stubCount > 0 && (
+        {stubCount !== null && stubCount > 0 && (
           <Chip
             icon
-            ariaLabel={`Clean up ${cleanup.stubCount} empty-stub fork${cleanup.stubCount === 1 ? "" : "s"}`}
-            title={`Delete ${cleanup.stubCount} empty-stub fork${cleanup.stubCount === 1 ? "" : "s"} from disk`}
-            onClick={cleanup.request}
+            ariaLabel={`Clean up ${stubCount} empty-stub fork${stubCount === 1 ? "" : "s"}`}
+            title={`Delete ${stubCount} empty-stub fork${stubCount === 1 ? "" : "s"} from disk`}
+            onClick={() => {
+              cleanup.clear();
+              setCleaningOn(drawnOn);
+            }}
           >
             <IconBroom />
           </Chip>
         )}
         <CopyButton data={tree} title="Copy the lineage as JSON" />
-        <TreePairing freed setFreed={setTreeFreed} candidates={candidates} />
+        <TreePairing />
       </Toolbar>
       <section className="family-cladogram" aria-label="Campaign lineage tree">
         {/* Keyed on the drawn campaign, so the dragged height and scroll reset on moving to another, an inner run's included. */}
@@ -93,7 +98,6 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
           {tree && (
             <Forest
               tree={tree}
-              valueByKey={valueByKey}
               metric={metric}
               part={facts?.graded_parts?.[metric] ?? PLACEHOLDER}
               expanded={expanded}
@@ -117,18 +121,20 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
                 </button>
                 {selection ? ` · selection ${selection.label}` : ""}
                 {" · no new rounds yet"}
-                {deleteViewed ? (
+                {address && files("delete-cycle") ? (
                   <>
                     {" · "}
                     <button
                       type="button"
                       className="lineage-inherit-link"
-                      disabled={deleting}
+                      disabled={del.pending !== null}
                       onClick={() =>
-                        deleteViewed(() => navigate({ cycle: forkParent.address }))
+                        void del.run("delete-cycle", () => commands["delete-cycle"]({ address }), () =>
+                          navigate({ cycle: forkParent.address }),
+                        )
                       }
                     >
-                      {deleting ? "deleting…" : "delete this empty fork"}
+                      {del.pending !== null ? "deleting…" : "delete this empty fork"}
                     </button>
                   </>
                 ) : null}
@@ -138,14 +144,23 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
             )}
           </Empty>
         )}
-        <FailureLine failure={deleteFailure} />
-        {cleanup.open && cleanup.stubCount !== null && (
+        <FailureLine failure={del.failure} />
+        {tree && cleaningOn === tree.address && stubCount !== null && (
           <CleanupConfirmModal
-            stubCount={cleanup.stubCount}
-            cleaning={cleanup.cleaning}
+            stubCount={stubCount}
+            cleaning={cleanup.pending !== null}
             failure={cleanup.failure}
-            onCancel={cleanup.cancel}
-            onConfirm={cleanup.confirm}
+            onCancel={() => {
+              setCleaningOn(null);
+              cleanup.clear();
+            }}
+            onConfirm={() =>
+              void cleanup.run(
+                "cleanup-empty-cycles",
+                () => commands["cleanup-empty-cycles"]({ address: tree.facts.root }),
+                () => setCleaningOn(null),
+              )
+            }
           />
         )}
       </section>

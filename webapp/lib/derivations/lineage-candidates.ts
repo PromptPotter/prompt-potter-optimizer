@@ -5,11 +5,9 @@ import type {
   HierarchyCycle,
   HierarchyEntry,
   InnerCycleOutline,
-  BenchColumn,
-} from "@/lib/api/types";
+}from "@/lib/api/types";
 import { type CandidatePick } from "@/lib/address";
 import { tagValue } from "./hierarchy";
-import { metricLevel } from "./headline-stats";
 
 export interface RetiredGroup {
   // The address of the cycle that took the tail's place.
@@ -127,16 +125,4 @@ export function originOf(index: LineageIndex, node: LineageNode | null): Hierarc
 
 export function originAt(index: LineageIndex, address: string | null): HierarchyCandidate | null {
   return originOf(index, cycleAt(index, address));
-}
-
-interface NodeOverlays {
-  valueByKey: ReadonlyMap<string, number | null>;
-}
-
-export function nodeOverlays(campaign: HierarchyCampaign | null, metric: BenchColumn): NodeOverlays {
-  const valueByKey = new Map<string, number | null>();
-  for (const arm of campaign ? campaignCandidates(campaign) : []) {
-    valueByKey.set(arm.address, metricLevel(metric, arm.facts.reading));
-  }
-  return { valueByKey };
 }
