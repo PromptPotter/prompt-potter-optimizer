@@ -260,7 +260,7 @@ class DashboardFacts(StrictModel):
 
     defaults_drift: DefaultsDrift | None = Field(
         default=None,
-        description="Set where a leaf the bench defaults or the optimizer's manifest laid, or another part of the "
+        description="Set where a leaf the optimizer's manifest laid, or another part of the "
         "treatment the campaign's declaration is a delta over, moved since the launch before, under an unchanged "
         "origin: this launch runs today's values. Filed at the launch it moved alone. `bench` or `manifest` null: "
         "the launch before filed no values, so what moved is unknown.",
