@@ -1,0 +1,8 @@
+# Written by ../generate.py from rows.py: edit that and rerun it, never this file.
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: Say on which weekday this order is delivered.
+  problem_description: ''
+  instruction: Answer with the one word for the day and nothing else.
+  thinking_style: ''

@@ -1,0 +1,9 @@
+# Written by ../generate.py from rows.py: edit that and rerun it, never this file.
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: Give the file name of the scan.
+  problem_description: ''
+  instruction: 'Answer with year, month, kind and the first word of the partner, in small letters and joined by dashes: a memo with Zephyr Ltd, dated 5 March 2009, becomes 2009-03-memo-zephyr'
+  thinking_style: ''
+  answer_format: Reply with the file name alone, without any explanation.
