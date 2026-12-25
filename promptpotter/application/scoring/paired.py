@@ -317,22 +317,16 @@ class FlippedCells[K](NamedTuple):
 
 def flipped_keys(a: CellSheet, b: CellSheet) -> FlippedCells[str]:
     """Each sheet's `hit` role part, per standing cell; a cell either does not hold is none of the three."""
-    held_a, part_a, part_b = a.by_key(), a.part("hit"), b.part("hit")
+    hits = a.column("hit")
     flipped = FlippedCells[str]([], [], [])
-    for key, cell in b.by_key().items():
-        was = _graded(part_a, held_a[key]) if key in held_a else None
-        now = _graded(part_b, cell)
-        if was is None or now is None:
+    for key, now in b.column("hit").items():
+        if (was := hits.get(key)) is None:
             continue
         if now > was:
             flipped.gained.append(key)
         elif was:
             (flipped.kept if now else flipped.lost).append(key)
     return flipped
-
-
-def _graded(part: str, cell: GradedCell) -> float | None:
-    return cell.value(part) if cell.scored(part) else None
 
 
 def _member(member: MemberRows, read: Mapping[str, float | None]) -> PairMember:
@@ -348,8 +342,7 @@ def _values(measurand: Measurand, sheet: CellSheet) -> dict[str, float]:
         return compile_expression(measurand.key, source="paired measurand").cells(sheet)
     if measurand.key not in get_args(RoleWord):
         raise ValueError(f"{measurand.key!r} is not a role a part is read under")
-    part = sheet.part(cast("RoleWord", measurand.key))
-    return {key: value for key, cell in sheet.by_key().items() if (value := _graded(part, cell)) is not None}
+    return sheet.column(cast("RoleWord", measurand.key))
 
 
 def origin_floor(rows: CellSheet) -> ConstantFloor | None:

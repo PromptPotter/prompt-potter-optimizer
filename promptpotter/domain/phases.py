@@ -95,7 +95,6 @@ class StopReason(enum.StrEnum):
 class WalkEnd(enum.StrEnum):
     """Why one walk ended before its last cell while its round went on."""
 
-    # The operator's early-abort: the partial is accepted.
     SKIP = "skip"
     STOP_RULE = "stop_rule"
     BUDGET = "budget"
@@ -103,11 +102,23 @@ class WalkEnd(enum.StrEnum):
     PARAMETER_REFUSED = "parameter_refused"
     PIPELINE_ERROR = "pipeline_error"
     CONSECUTIVE_ERRORS = "consecutive_errors"
-    # Holes in a row, no fault of the arm's: its panel is left holed.
     UNMEASURED = "cells_unmeasured"
 
 
 assert not {end.value for end in WalkEnd} & {reason.value for reason in StopReason}
+WALK_END_WORDS: Worded[WalkEnd, str] = Worded(
+    {
+        WalkEnd.SKIP: "it was skipped, its cells so far accepted",
+        WalkEnd.STOP_RULE: "the stop rule had read enough",
+        WalkEnd.BUDGET: "the run's cap was reached",
+        WalkEnd.CLIENT_ERROR: "the model's provider refused the request",
+        WalkEnd.PARAMETER_REFUSED: "the model's provider refused one of its settings",
+        WalkEnd.PIPELINE_ERROR: "the pipeline failed on it",
+        WalkEnd.CONSECUTIVE_ERRORS: "it failed on several cells in a row",
+        WalkEnd.UNMEASURED: "several cells in a row got no answer, by no fault of the prompt",
+    },
+    covers=WalkEnd,
+)
 
 
 class RunPhase(enum.StrEnum):

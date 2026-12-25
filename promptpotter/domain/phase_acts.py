@@ -16,14 +16,13 @@ from promptpotter.domain.run_standing import LivesReading
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.verification import VerifyStrategy
-from promptpotter.shared.composite import to_short_formula
 from promptpotter.shared.measurement_context import MeasurementRole
 from promptpotter.shared.worded import Worded
 
 
 class CellFormula(FrozenModel):
-    """What a cell's worth is read by, the text of the `composite` role's part; a short form exists only where that
-    text names the `fitness` role's part alone, never an override."""
+    """What a cell's worth is read by, the text of the `composite` role's part, and whether it says more than the
+    `fitness` role's part."""
 
     formula: str
     overridden: bool
@@ -32,10 +31,6 @@ class CellFormula(FrozenModel):
     def of(cls, evaluator: Evaluator) -> CellFormula:
         formula = evaluator.text("composite")
         return cls(formula=formula, overridden=formula.strip() != evaluator.part("fitness"))
-
-    @property
-    def short(self) -> str | None:
-        return None if self.overridden else to_short_formula(self.formula)
 
 
 class _Note(FrozenModel):
@@ -295,20 +290,6 @@ class InitOpened(FrozenModel):
     formula: CellFormula
 
 
-class InitClosed(FrozenModel):
-    """``resumed_from_round`` is the NEXT L1 round; ``cached_rounds`` counts round artifacts."""
-
-    act: Literal["init_closed"] = "init_closed"
-    origin_fitness: float | None
-    cycle_id: str
-    samples: int
-    bench_samples: int
-    resumed_from_round: int
-    cached_rounds: int
-    framing_keys: int
-    formula: CellFormula
-
-
 class CountFact(FrozenModel):
     kind: Literal["count"] = "count"
     value: int
@@ -326,6 +307,20 @@ def fold_fitness(fold: ArmFold | None) -> FitnessFact | None:
     """*fold*'s fitness in its fitness part's unit; ``None`` is unmeasured."""
     fitness = None if fold is None else fold.role("fitness")
     return None if fitness is None else FitnessFact(value=fitness.value, unit=fitness.unit)
+
+
+class InitClosed(FrozenModel):
+    """``resumed_from_round`` is the NEXT L1 round; ``cached_rounds`` counts round artifacts."""
+
+    act: Literal["init_closed"] = "init_closed"
+    origin_fitness: FitnessFact | None
+    cycle_id: str
+    samples: int
+    bench_samples: int
+    resumed_from_round: int
+    cached_rounds: int
+    framing_keys: int
+    formula: CellFormula
 
 
 class TextFact(FrozenModel):

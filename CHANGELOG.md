@@ -55,6 +55,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **Fixed labels are read one way**: `label_match` and `em_match` take the one label a reply commits, alone or first and closed by `)`, `.` or `:`. Prompts for `label_match` and `gsm8k_match` no longer show an example answer, which models copied.
 - **A candidate that cannot run is refused as it is proposed**, saying what broke and what is allowed. Where you submitted it, nothing of the submission is taken and the round keeps holding.
 - **A held round shows each draft's title, what it changes** with old and new value, and whether it can run; `submit-arms` with no file lists them.
+- **The lead line of a run states the lift measured against the original**, or why there is none, instead of adding up each round's step.
 - **A comparison names each root that was refused or waits**, with its own button.
 - **A call reserves what its prompt can cost**, not the longest its backend takes, and each price at most the `max_price` you lay on an OpenRouter node (a surcharge its host lists, for cache writes or reasoning, stays as listed), so a small cap runs more samples side by side.
 - **A dollar cap stops a run when something it counted has no known price.**
@@ -69,7 +70,8 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **Comparisons**: `POST /commands/head-to-head` and `/head-to-head/price` are gone; `start-checkin` and `mint-campaign` take `roots` and `into`, and `POST /start-preview` prices them. A job's `arm` is `label`, `refused_arms` is `refused_roots`, whose rows hold `campaign_name` and `label` for `head_to_head_id` and `arm_key`, and in Python `run_roots(start)` replaces `run_head_to_head`. The guard's `head_to_head_id` is `campaign_name` too, as is the kind `arm` of a campaign list's tag; a comparison's `verdict` is read off `verdict_line`; a price has no `rounds_basis` or `serial_s`, and a null `usd` says a root is unmeasured.
 - **Refusal codes**: `arm_taken` is `root_label_taken`, `arm_off_bench_set` `root_off_bench_set`, `arm_unpriced` `root_unpriced`, `arm_bench_unsplit` `roots_hold_out_none`, `head_to_head_busy` `campaign_busy`, `coupling_refused` `optimizer_overlay`, `search_split_holds_no_round` `search_split_below_round`. New: `campaign_name_taken`, `framing_over_budget`, `host_unlisted`.
 - **Stop reasons**: `key_rejected` is a new `stop_reason`, for a run whose provider refuses its key.
-- **Fields**: `scorer_id` is `evaluator_id`; `composite_fitness_formula` is `composite_formula`, its weights and anchors gone; `fitness_unit` is `unit`; `fitness_terms` and its numbers are gone, and `criterion_reads` is one display text; a round's `latency`, `cost` and `tokens` are `mean_latency`, `mean_cost` and `mean_tokens`. An election's `crowned_on` is `crowned_at`, and an active session's `hop` is `address`. `cell_terms`, a comparison row's `spend` and an envelope's `landing` are gone.
+- **Fields**: `scorer_id` is `evaluator_id`; `composite_fitness_formula` is `composite_formula`, its weights and anchors gone; `fitness_unit` is `unit`; `fitness_terms` and its numbers are gone, and `criterion_reads` is one display text; a round's `latency`, `cost` and `tokens` are `mean_latency`, `mean_cost` and `mean_tokens`. An election's `crowned_on` is `crowned_at`, and an active session's `hop` is `address`. `cell_terms`, a run standing's `lift`, a comparison row's `spend` and an envelope's `landing` are gone.
+- **`machine-status`** answers `ceiling` and `faults` for `capacity`, `bound`, `unloadable` and `unswept`; a refused row's `what`, `job_id` and `reason` are `value`, `sub` and `detail`, and its `released_at` stands only in the text of `label`.
 - **Events**: `scoring_locked` is gone, `evaluator_bound` and `send_admitted` are new, and a stream resumes on `since` alone.
 - **`export.json` is version 11.** `trail --json` says `by` for `actor`, `campaign` for `campaign_id`, and adds `dataset`.
 - **A plugin on a group PromptPotter does not read stops every start**, which names it and where its entry goes now.
@@ -98,9 +100,12 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **After a rewind or a fork, Potter still knows the candidates it paid for** on the line it left, and tests on samples the new line has not read.
 - **Harbor and n8n**: a Harbor task runs to its context limit, where it stopped at about a quarter of it, and a refused setting is named; an n8n workflow that answers with a number, a list or a blank text is graded on it.
 - **A task description given at launch stays with that campaign** and no longer makes the dataset's other campaigns refuse to resume.
+- **`new FILE` and `new --draft` take `--config`, `--task-text` and `--task-file`**, all of them or none: where one is refused, the line printed to go on with states them again. Settings the file holds stay when `--set` names the optimizer they are for, and are refused where the file names another. Ctrl+C before a campaign exists says that nothing started, and a bare `promptpotter` continues your last run again.
+- **`resume --rewind` refuses a `--steer` beside it**, which never ran: the rounds it keeps hold their own settings.
 - **A run or launch waiting on another starts as soon as that one ends or dies**, and two runs on one dataset no longer stall each other on Linux.
 - **A server that stays up holds less memory**, and an account with many old campaigns no longer reads them all again at each start.
 - **Requests that arrive together right after a server start no longer fail**, an uploaded file's among them, where two needed the same form for the first time.
+- **`held-out` fails when its pass scored nothing**, saying what stopped it.
 
 ## [0.9.2] — 2026-12-18
 
