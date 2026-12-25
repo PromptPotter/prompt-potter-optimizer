@@ -29,7 +29,7 @@ def fmt_coverage(coverage: Coverage) -> str:
 def overlap_series(overlap: OverlapReading) -> str:
     line = overlap_line(overlap)
     if not line:
-        return f"origin panel of {len(overlap.positions)}: {READING_STATE_INFO[overlap.lead.state].label}"
+        return f"origin panel: {READING_STATE_INFO[overlap.lead.state].label}"
     triggered = triggered_rates(overlap)
 
     def rate(m: LineRate) -> str:

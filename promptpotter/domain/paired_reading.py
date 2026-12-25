@@ -41,6 +41,8 @@ class ReadingState(StrEnum):
     NOT_ASKED = "not_asked"
     PENDING = "pending"
     NOT_HELD = "not_held"
+    # The origin panel's own: `CampaignConfig.origin_panel_cells` is 0.
+    NOT_TURNED_ON = "not_turned_on"
     # The bench's own: the campaign's split holds no rows out to grade on.
     NO_HOLDOUT = "no_holdout"
     HELD_ELSEWHERE = "held_elsewhere"
@@ -69,6 +71,7 @@ class ReadingState(StrEnum):
                 return ReadingStateKind.WAITING
             case (
                 ReadingState.NOT_HELD
+                | ReadingState.NOT_TURNED_ON
                 | ReadingState.NO_HOLDOUT
                 | ReadingState.HELD_ELSEWHERE
                 | ReadingState.NO_SELECTION
@@ -113,6 +116,9 @@ READING_STATE_INFO: Worded[ReadingState, ReadingStateInfo] = Worded(
         ReadingState.PENDING: ReadingStateInfo("pending", "The pass this reading waits on has not finished.", False),
         ReadingState.NOT_HELD: ReadingStateInfo(
             "no cells held", "The cell set this reading is taken on holds no cell.", False
+        ),
+        ReadingState.NOT_TURNED_ON: ReadingStateInfo(
+            "not measured", "Grade held-out compares on rows kept back. The dataset file had this off at start.", False
         ),
         ReadingState.NO_HOLDOUT: ReadingStateInfo(
             "no rows held out", "The campaign's dataset_split holds no rows out, so the bench has none to grade.", False
@@ -638,6 +644,7 @@ UnreadState = Literal[
     ReadingState.NOT_ASKED,
     ReadingState.PENDING,
     ReadingState.NOT_HELD,
+    ReadingState.NOT_TURNED_ON,
     ReadingState.NO_HOLDOUT,
     ReadingState.HELD_ELSEWHERE,
     ReadingState.PASS_STOPPED,
