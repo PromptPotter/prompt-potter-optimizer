@@ -1,3 +1,5 @@
+import { useContext, useState } from "react";
+import type { View } from "@/lib/address";
 import {
   type CellCandidate,
   type CellRow,
@@ -16,7 +18,7 @@ import { fitnessStyle } from "@/lib/derivations";
 import { useCells, useCellsSubject, type CellsPreset } from "@/lib/hooks/useCells";
 import { shownData } from "@/lib/hooks/useRead";
 import { setViewState, useViewState, type SubjectView } from "@/lib/state/view-state";
-import { openView } from "@/lib/state/workspace";
+import { keyView, openView } from "@/lib/state/workspace";
 import {
   Chip,
   DataTable,
@@ -28,6 +30,7 @@ import {
   MenuSep,
   Pane,
   SegmentedControl,
+  SideDock,
   ToolbarSpacer,
   tableItems,
   useRowFlips,
@@ -109,15 +112,21 @@ function CandidateHeader({ c, n }: { c: CellCandidate; n: number }) {
   );
 }
 
-// `cell` is the Samples view's key: that one mount opens a cell, and a row anywhere opens it there.
-export function MeasurementsPane({
-  preset = {},
-  cell = null,
-}: {
-  preset?: MeasurementsPreset;
-  cell?: string | null;
-}) {
+// A pressed cell opens beside its own list, in the shell's side panel, kept in the key of the view *keyed* the list
+// is, or here for a list inside a document. Where there is no panel every list opens it in the Samples view, and one a
+// link opened in another steps and closes where it stands.
+export function MeasurementsPane({ preset = {}, keyed }: { preset?: MeasurementsPreset; keyed?: View }) {
+  const beside = useContext(SideDock) !== undefined;
   const subject = useCellsSubject(preset);
+  // Another candidate's list opens none of this one's.
+  const list = [subject, preset.round, preset.candidateId].join("/");
+  const [held, hold] = useState<{ list: string; answer: string | null } | null>(null);
+  const cell = keyed ? keyed.key : beside && held?.list === list ? held.answer : null;
+  const open = (answer: string | null) => {
+    if (!beside) openView(keyed && cell !== null ? keyed.family : "samples", answer);
+    else if (keyed) keyView(keyed.family, answer);
+    else hold({ list, answer });
+  };
   const shown = useViewState(subject, "samples");
   const show = (patch: Partial<SubjectView["samples"]>) => setViewState(subject, { samples: { ...shown, ...patch } });
   const by = preset.groupBy ?? shown.by;
@@ -178,8 +187,6 @@ export function MeasurementsPane({
   const openIdx = cell === null ? -1 : walk.findIndex((c) => c.answer === cell);
   const opened = openIdx >= 0 ? walk[openIdx]! : null;
 
-  const open = (c: CellRow) => openView("samples", c.answer);
-
   // The scope and key the rows were read under, off the server's echo — never the pick, which moves first.
   const scope: HardSamplesScope = body?.scope ?? preset.scope ?? view.scope;
   const ranked = bySample ? (body?.order ?? null) : null;
@@ -207,16 +214,18 @@ export function MeasurementsPane({
     .join(" · ");
 
   const detail = cell === null || !body ? null : {
+    // Written anew by each press, so the same cell pressed again comes on top.
+    subject: keyed ?? held,
     label: opened ? `Sample ${opened.position}` : "Sample",
     step: {
       hasPrev: openIdx > 0,
       hasNext: openIdx >= 0 && openIdx < walk.length - 1,
       onStep: (shift: -1 | 1) => {
         const next = walk[openIdx + shift];
-        if (next) open(next);
+        if (next) open(next.answer);
       },
     },
-    onClose: () => openView("samples", null),
+    onClose: () => open(null),
     children: <OpenedCell answer={cell} gradedAt={(opened && candidateOf.get(opened.candidate)?.graded_at) ?? null} />,
   };
 
@@ -300,7 +309,7 @@ export function MeasurementsPane({
       mark: grade ?? (c.status === "ERR" ? "x" : "?"),
       ...(c.fitness != null && { shade: fitnessStyle(c.fitness) }),
       current: c.answer === cell,
-      press: () => open(c),
+      press: () => open(c.answer),
     };
   };
 
@@ -337,7 +346,7 @@ export function MeasurementsPane({
             rowCount={body?.total_measurements}
             getRowId={cellId}
             activeRowId={opened && cellId(opened)}
-            onRowClick={open}
+            onRowClick={(c) => open(c.answer)}
             expandedByDefault={expandedByDefault}
             empty="No measured cells here yet."
           />

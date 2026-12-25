@@ -1,6 +1,7 @@
-import { Icon, SegmentedControl } from "@/components/ui";
+import { useContext } from "react";
+import { Icon, SegmentedControl, SideDock } from "@/components/ui";
 import { arrange, useViews } from "@/lib/state/workspace";
-import { PRESETS } from "./families";
+import { laidOut, PRESETS } from "./families";
 import { preloadLazyPanes } from "./lazy-panes";
 
 const SEGMENTS = PRESETS.map((p) => ({
@@ -15,11 +16,11 @@ const SEGMENTS = PRESETS.map((p) => ({
   ),
 }));
 
-// A preset presses only while the open views are exactly its families.
+// A preset presses only while the columns are exactly its families, whatever stands in the side panel.
 export function ViewTabs() {
-  const views = useViews();
+  const { columns } = laidOut(useViews(), useContext(SideDock) !== undefined);
   const lit = PRESETS.find(
-    (p) => p.families.length === views.length && views.every((v) => p.families.includes(v.family)),
+    (p) => p.families.length === columns.length && columns.every((v) => p.families.includes(v.family)),
   );
   const show = (label: string) => {
     const preset = PRESETS.find((p) => p.label === label);

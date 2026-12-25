@@ -144,7 +144,7 @@ def measured_before[T](rounds: Iterable[int], walked: Iterable[Walked[T]]) -> di
 
 
 def inner_host[C](spawned: SpawnedBy | None, ran: Mapping[tuple[int, ArmKey], C] | None) -> C | None:
-    """The candidate an inner run hangs on: the arm its latest seat's asker names, looked up on the *ran* of the cycle whose
+    """The candidate an inner run hangs on: the arm its latest seat measures, looked up on the *ran* of the cycle whose
     inner tree holds it (None where that cycle is not listed), never searched for."""
     arm = None if spawned is None else spawned.arm
     return None if ran is None or arm is None else ran.get((arm.round, arm.arm))
@@ -378,18 +378,18 @@ def _main_line(c: _Candidate) -> list[MainLineStep]:
     return main_line(c.round, c.address, crowns, through)
 
 
-def unplaced_reason(spawned: SpawnedBy | None) -> str:
-    """Why no candidate holds a run, in the words of the pass its record names."""
-    asked = (
-        "no launch of it names a seat"
-        if spawned is None
-        else "it was spawned by an origin pass, which measures no candidate"
-        if spawned.role is None
-        else f"the {spawned.role.value} arm its record names is not on that cycle as read"
-        if PASSES[spawned.role].arm
-        else f"the pass that spawned it ({spawned.role.value}) is not one of a round's arms"
+def _hung_note(spawned: SpawnedBy | None, host: _Candidate | None) -> Said | None:
+    """What sets an inner run apart where it hangs: no candidate holds it, or a pass beside its round's arms asked for it."""
+    if spawned is None or spawned.role is None:
+        return caveat_row("unplaced", "no candidate", "No launch of it names the candidate it measures.")
+    asked = spawned.role.value.replace("_", " ")
+    if host is None:
+        return caveat_row("unplaced", "no candidate", f"The {asked} arm its record names is not on that cycle as read.")
+    if PASSES[spawned.role].arm:
+        return None
+    return Said(
+        key="beside_arms", tone="quiet", label=asked, detail=f"The candidate's {asked} pass asked for this run."
     )
-    return f"No candidate holds it: {asked}, so it hangs under the cycle."
 
 
 def _standing(c: _Candidate, *, stood_on: bool) -> CandidateStanding:
@@ -451,8 +451,8 @@ def _place_lines(stores: Stores, cycles: list[_ListedCycle], moment: Moment | No
 
 
 class _Hang(NamedTuple):
-    """Where an inner campaign hangs: on the candidate its latest seat's asker names, else under the cycle whose inner tree
-    holds it, saying why."""
+    """Where an inner campaign hangs: on the candidate its latest seat measures, else under the cycle whose inner tree
+    holds it."""
 
     held: CycleReads
     spawned: SpawnedBy | None
@@ -478,14 +478,11 @@ class _Hang(NamedTuple):
         (self.cycle.unplaced if self.host is None else self.host.inner).append(nested)
 
     @property
-    def caveat(self) -> Said | None:
-        if self.host is not None:
-            return None
-        return caveat_row("unplaced", unplaced_reason(self.spawned))
+    def note(self) -> Said | None:
+        return _hung_note(self.spawned, self.host)
 
     def hung(self, nested: HierarchyCampaign) -> HierarchyCampaign:
-        caveat = self.caveat
-        lines = nested.lines if caveat is None else [*nested.lines, caveat]
+        lines = nested.lines if (note := self.note) is None else [*nested.lines, note]
         return nested.model_copy(update={"parent": self.parent, "lines": lines})
 
 
@@ -585,7 +582,7 @@ class _Build:
             label=row_name(stores, campaign),
             status=campaign_status(stores, campaign, moment=hang.held.moment),
             span=campaign_span(campaign, hang.held),
-            caveat=hang.caveat,
+            note=hang.note,
             children=[self._outline_cycle(c, shapes[c.address]) for c in cycles],
         )
 
@@ -684,7 +681,7 @@ class _Build:
             tags=tags,
             figures=candidate_figures(reading),
             lines=candidate_lines(standing, reading.end),
-            children=list(c.inner),
+            children=sorted(c.inner, key=lambda run: run.note is not None),
             facts=facts,
         )
 

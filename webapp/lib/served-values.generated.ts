@@ -2298,7 +2298,7 @@ export const SERVED: ServedValues = {
     "opened_at": "2026-01-01T00:00:07Z",
     "last_at": "2026-01-01T00:00:08Z"
    },
-   "caveat": null,
+   "note": null,
    "children": [
     {
      "address": "promptpotter-self.smoke__000028::cycle_000000000029~justlogic.d234-held__00000000002a::cycle_00000000002c",

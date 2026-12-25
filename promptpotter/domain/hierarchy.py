@@ -549,7 +549,7 @@ class HierarchyCampaign(_RunEntry):
 
 
 class HierarchyCandidate(_HierarchyEntry):
-    """One candidate a round proposed; its children are the inner campaigns it spawned."""
+    """One candidate a round proposed; its children are the inner campaigns that measured it, its round's own first."""
 
     entry_kind: Literal["candidate"] = "candidate"
     facts: CandidateFacts
@@ -590,7 +590,9 @@ class InnerCampaignOutline(_HierarchyNode):
     label: str = Field(description="The display name.")
     status: RunStatus = Field(description="Its line cycle's, as `HierarchyState.status`; no admission is read.")
     span: HierarchySpan
-    caveat: Said | None = Field(description="Why no host candidate holds it; None where one does.")
+    note: Said | None = Field(
+        description="The pass beside its round's arms that asked for it, or that no candidate holds it; None where neither."
+    )
     children: list[InnerCycleOutline] = Field(description="Its cycles, root first.")
 
 

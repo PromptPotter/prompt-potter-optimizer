@@ -105,7 +105,7 @@ const UNMEASURED_PX = 320;
 const NOMINAL_H_PX = 180;
 const CH_PX = 6.6;
 const LABEL_GAP = 6;
-const CROWN = "♛";
+export const CROWN = "♛";
 // A slot ahead of the viewed moment: its outline's dash, in the legend's key and on the axis alike.
 const AHEAD_DASH = "2 3";
 const KEYS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, Home: -Infinity, End: Infinity };
