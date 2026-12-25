@@ -1031,7 +1031,7 @@ def _effort_floors(home: Path, schema: PipelineSchema) -> tuple[tuple[str, str],
     ]
     routes = ((n.provider, str(n.current_config.model)) for n in measured)
     answering = schema.model_copy(update={"model_capabilities": resolve_menu(home, routes)})
-    return tuple((n.name, floor) for n in measured if (floor := answering.effort_floor(n, model=None)) is not None)
+    return tuple((n.name, floor) for n in measured if (floor := answering.effort_floor(n)) is not None)
 
 
 @functools.lru_cache(maxsize=32)

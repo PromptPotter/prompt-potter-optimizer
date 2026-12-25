@@ -7,11 +7,11 @@ from typing import Any, cast
 
 from promptpotter.application.optimizer_contract import CheckResult
 from promptpotter.application.optimizers.potter.dispatch.bundle import WIDE_REBUT
+from promptpotter.application.optimizers.potter.dispatch.facade import injection_table
 from promptpotter.application.optimizers.potter.dispatch.injections.layer_state import (
     EMPTY_PROMPT_FIELD_MARK,
     HELD_PROMPT_FIELD_MARK,
 )
-from promptpotter.application.optimizers.potter.dispatch.injections.registry import injection_table
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
     CLUSTER_ROWS_MIN,
     L1_REPLY_KIND,
