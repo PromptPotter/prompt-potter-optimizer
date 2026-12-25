@@ -2,7 +2,7 @@
 
     python check_range.py <first> <last> <out-branch>        in a clone with .venv and webapp/node_modules, on a clean tree
 
-*first* and *last* are places in the series, from 1. The series is origin/regroup/2026-12-25-check4 over 60157bdea. A commit is
+*first* and *last* are places in the series, from 1. The series is origin/regroup/2026-12-25-check5 over 60157bdea. A commit is
 laid on the one before; its generated files are written anew here (in the series they are stale before the last code commit: no fault).
 From commit OWN on the page's served values are what the commit's own offline run answers, about a minute where anything it reads
 moved; before it, the copy next to it in the series that fits the page's types.
@@ -18,7 +18,7 @@ import sys
 import time
 from pathlib import Path
 
-BRANCH, BASE, OWN = "regroup/2026-12-25-check4", "60157bdea", 21
+BRANCH, BASE, OWN = "regroup/2026-12-25-check5", "60157bdea", 21
 SERIES = f"origin/{BRANCH}"
 REPO = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True).stdout.strip())
 PY = str(REPO / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python"))
