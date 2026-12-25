@@ -20,7 +20,6 @@ campaign:
     l1_critique: *smoke_models
     l2_context: *smoke_models
     l3_plan: *smoke_models
-    checkin: *smoke_models
   optimization:
     # Round 0 (the origin) plus two search rounds: the second carries the first's winner forward.
     # The inner campaigns stay at the floor of two rounds (`inner_campaign` below) — depth is what

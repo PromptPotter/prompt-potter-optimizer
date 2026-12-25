@@ -125,7 +125,13 @@ nodes:
   paired_election:
     member: paired_election
     optimizer:
-      param_keys: [next_parent]
+      param_keys: [crown, next_parent]
+      # Whole texts, each compiled at load: how sure a crown must be, from any net gain up.
+      param_allowed_values:
+        crown:
+          - "lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness, over=adopted)"
+          - "sign_test(fitness, over=rivals)"
+          - "e_process(fitness, over=rivals)"
     config:
       admission: 0.85
       elects_on: fitness

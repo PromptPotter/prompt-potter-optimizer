@@ -65,11 +65,6 @@ def load_lineage_spine(stores: Stores, campaign_id: str) -> list[SpineCycle]:
     return cycles
 
 
-def _mask_eligible(arm: ArmState, sheet: CellSheet, parent: CellSheet) -> bool:
-    """``is_electable``, never ``is_leader_eligible``, which lets a collapsed arm top a round that refused it."""
-    return is_electable(arm, sheet.cells, parent) and not arm.validation_failures
-
-
 def _masked(sheet: CellSheet, samples: frozenset[str]) -> CellSheet:
     return sheet.where(lambda cell: cell.key in samples)
 
@@ -100,7 +95,7 @@ def _mask_candidate(
         key=key,
         reading=mask_reading(sheet, evaluator),
         is_selected=key == crowned,
-        is_eligible=_mask_eligible(arm, sheet, bar),
+        is_eligible=is_electable(arm, sheet.cells, bar),
         abort=_abort_contributor(arm),
     )
 
