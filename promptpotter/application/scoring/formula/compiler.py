@@ -47,6 +47,7 @@ from promptpotter.domain.evaluator import (
     GraderCall,
     PartReading,
     PartText,
+    Pending,
     ReplyRead,
     closure_id,
     closure_said,
@@ -1046,15 +1047,15 @@ def compile_evaluator(
     *,
     verifier_graded: bool,
     labels: tuple[str, ...] | None,
-    bound_values: Mapping[str, float] | float,
+    bound_values: Mapping[str, float],
     nodes: Sequence[PipelineNode],
     replies: ReplyRead | None = None,
     elects_on: str | None = None,
 ) -> Evaluator:
     """THE compile of a campaign's map (B16), once per run. *bindings* is its table (`campaign_bindings`), *bound_values*
     each aggregate over a selection with a value (filed, or live for a lens) by what it reads, the parts it names
-    written out (`_inlined`), so one bound under another part's text is pending here (a lone number is every aggregate's: a
-    proof before any row); *nodes* the chain's running nodes a cell's record reads (`cell_record`). ``verifier_graded``
+    written out (`_inlined`), so one bound under another part's text is pending here; *nodes* the chain's running nodes
+    a cell's record reads (`cell_record`). ``verifier_graded``
     and *labels*, its bank's closed set (`Bank.closed_labels`), have no default: a forgotten one would read as armed,
     or as an open bank."""
     _refuse_names(texts, bindings)
@@ -1077,8 +1078,7 @@ def compile_evaluator(
     _refuse_roles(graded_parts, parts, folds, ranges)
     # What each closed aggregate reads, by its text.
     written = {t: ast.unparse(_inlined(call, parts)) for part in parts.values() for t, call in part.closed.items()}
-    held = dict.fromkeys(written.values(), bound_values) if isinstance(bound_values, float) else bound_values
-    values = {text: held[key] for text, key in written.items() if key in held}
+    values = {text: bound_values[key] for text, key in written.items() if key in bound_values}
     ranking = _ranking_row(parts)
     said = {
         name: _part_id(
@@ -1120,8 +1120,8 @@ def compile_evaluator(
     )
     graded = frozenset().union(*(closures[n] for n in knob))
     pending = {
-        text: frozenset(n for n in order if any(text in parts[p].closed for p in closures[n]))
-        for text in written
+        text: Pending(key, frozenset(n for n in order if any(text in parts[p].closed for p in closures[n])))
+        for text, key in written.items()
         if text not in values
     }
     read_cell = _cell_reader(
@@ -1130,7 +1130,7 @@ def compile_evaluator(
         replies,
         models,
         facts,
-        frozenset().union(*pending.values()),
+        frozenset().union(*(p.parts for p in pending.values())),
         # A rank is a position against a LABEL: a labelless cell sits in no ranking.
         None
         if verifier_graded
@@ -1149,7 +1149,7 @@ def compile_evaluator(
         contract_rows=_reply_rows(parts[p] for p in graded),
         pending=pending,
         reads_cell=lambda cell, failed: read_cell(cell, failed).grade,
-        binds_rows=_row_binder(parts, {text: written[text] for text in pending}, read_cell, closed_calls(labels)),
+        binds_rows=_row_binder(parts, pending, read_cell, closed_calls(labels)),
         sending=sending,
         reads_cold=any(row.cold for name in frozenset().union(*reads.values()) if (row := bindings.get(name))),
         asks_cell=lambda cell, failed: read_cell(cell, failed).asks,
@@ -1621,7 +1621,7 @@ def _cell_reader(
 
 def _row_binder(
     parts: Mapping[str, CompiledExpression],
-    pending: Mapping[str, str],
+    pending: Mapping[str, Pending],
     read_cell: Callable[[MeasuredCell, Mapping[str, str]], _CellRead],
     closed: Mapping[str, Callable[..., float]],
 ) -> Callable[[Sequence[MeasuredCell]], dict[str, tuple[float, int]]]:
@@ -1641,7 +1641,7 @@ def _row_binder(
                 except BindingAbsentError:
                     continue
             if read:
-                out[pending[text]] = (float(FUNCTIONS.get(ast.unparse(call.func)).call(read)), len(read))
+                out[pending[text].reads] = (float(FUNCTIONS.get(ast.unparse(call.func)).call(read)), len(read))
         return out
 
     return bind_rows

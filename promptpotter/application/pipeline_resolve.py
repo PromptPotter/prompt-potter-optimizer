@@ -444,6 +444,14 @@ _PROBE_REPLIES = {"a reply of words": "It is unclear.", "a bold reply": "**uncle
 _MADE_GOLDS = ["unclear", "1", '{"label": ["unclear"]}', ""]
 
 
+def _raised(evaluator: Evaluator, cell: MeasuredCell) -> ScoringFormulaError | None:
+    try:
+        evaluator.reads_cell(cell, {})
+    except ScoringFormulaError as exc:
+        return exc
+    return None
+
+
 @dataclass(frozen=True, kw_only=True)
 class Resolution:
     """A run's ONE resolution: bound once for a launch (`wiring.py::bind_resolution`), read off a cycle's records
@@ -478,7 +486,7 @@ class Resolution:
         """The run's map (B16), each value its line bound read in."""
         return self._compiled({text: held.value for text, held in self.cycle.bound.items()})
 
-    def _compiled(self, bound_values: Mapping[str, float] | float) -> Evaluator:
+    def _compiled(self, bound_values: Mapping[str, float]) -> Evaluator:
         """THE compile of the run's map, over its campaign's table."""
         try:
             config = self.cycle.config
@@ -524,21 +532,26 @@ class Resolution:
         """A target may answer anything, and a role's part that raises on a reply ends the run at that cell: each part
         is read here on *_PROBE_REPLIES* beside one gold of each shape its bank holds (`gold_shape`), refused where it
         raises beside any, or where no bank is held beside *_MADE_GOLDS*, refused where it raises beside them all. An
-        origin's value not yet measured is read as 1."""
+        origin's value not yet measured is unknown: read twice, the values apart and in the other order, a raise one
+        reading spares is theirs, never the reply's."""
         rows = () if self.bank is None else self.bank.samples
         # Each shape's first row speaks for it.
         held = {gold_shape(row.ground_truth or ""): row for row in reversed(rows)}
         golds = {row.ground_truth or "": f" beside row {row.id}'s gold" for row in held.values()}
         golds = golds or dict.fromkeys(_MADE_GOLDS, "")
-        evaluator = self._compiled(1.0) if self.evaluator.pending else self.evaluator
+        known = {text: held.value for text, held in self.cycle.bound.items()}
+        unknown = sorted({held.reads for held in self.evaluator.pending.values()})
+        stands = (
+            {text: 0.37 / n for n, text in enumerate(unknown, 1)},
+            {text: 1000.37 * n for n, text in enumerate(unknown, 1)},
+        )
+        evaluators = [self._compiled(known | stand) for stand in stands] if unknown else [self.evaluator]
         sent = PipelineData.from_wire({"step_tokens": {"_": {"input": 100, "output": 100}}})
         for kind, reply in _PROBE_REPLIES.items():
             raised: dict[str, ScoringFormulaError] = {}
             for gold in golds:
                 cell = MeasuredCell(sample_key="_", query="_", ground_truth=gold, predicted=reply, pipeline=sent)
-                try:
-                    evaluator.reads_cell(cell, {})
-                except ScoringFormulaError as exc:
+                if (exc := _raised(evaluators[0], cell)) is not None and _raised(evaluators[-1], cell) is not None:
                     raised[gold] = exc
             if raised and (held or len(raised) == len(golds)):
                 gold, first = next(iter(raised.items()))
@@ -595,7 +608,7 @@ class Resolution:
             values = {text: BoundValue(value=v, n=n) for text, (v, n) in found.items()}
             res = replace(res, cycle=res.cycle.binding(values))
         roles = frozenset(res.evaluator.graded_parts.model_dump().values())
-        if unread := sorted(text for text, readers in res.evaluator.pending.items() if readers & roles):
+        if unread := sorted(text for text, held in res.evaluator.pending.items() if held.parts & roles):
             said = f"the evaluator reads {unread}, which no unerrored cell of the origin gives a value"
             raise OperatorInputError(said, code="pipeline_config_invalid", details={"pending": unread})
         try:

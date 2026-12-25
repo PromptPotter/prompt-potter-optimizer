@@ -107,6 +107,14 @@ class BoundValue(FrozenModel):
     n: int | None
 
 
+class Pending(NamedTuple):
+    """An aggregate over a selection with no value yet: what it *reads*, the parts it names written out, which its
+    value is filed by, and the *parts* reading it, absent on every cell."""
+
+    reads: str
+    parts: frozenset[str]
+
+
 class PartReading(FrozenModel):
     """A text read over its reader's rows (`CompiledExpression.read`): its value, ``None`` where any term it needs is
     absent, and each term by its canonical text; an absent term is left out."""
@@ -179,8 +187,8 @@ class Evaluator:
     texts: Mapping[str, str]
     # The contract rows the knob's parts' closures apply to `predicted`: what shapes the target.
     contract_rows: tuple[str, ...]
-    # Each aggregate over a selection with no value yet, with the parts reading it, absent on every cell.
-    pending: Mapping[str, frozenset[str]]
+    # Each aggregate over a selection with no value yet, by its text.
+    pending: Mapping[str, Pending]
     # A cell's grade, beside the words each grader request its provider failed on, by key.
     reads_cell: Callable[[MeasuredCell, Mapping[str, str]], Grade]
     # Each pending aggregate's value and row count over a selection's cells (`bind`).
