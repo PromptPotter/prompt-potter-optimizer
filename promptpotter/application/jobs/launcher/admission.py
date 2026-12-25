@@ -169,9 +169,8 @@ def admitted(stores: Stores, at: CampaignCycle, run: RunState) -> RunAdmission:
 
 def refuse_campaign(stores: Stores, campaign: Campaign) -> None:
     """Asked of every run and pass on *campaign* before anything is queued, claimed, probed or
-    bound: first under the slot door's gate (`request_jobs`) or, for a hosted resume, at its
-    slotless admission (`open_cycle.py::admit`), and again past a queue's wait or a detached run's
-    handoff. The inner door asks `campaign_refusal` itself: its refusal is a cell's."""
+    bound: first under the slot door's gate (`request_jobs`), and again past a queue's wait or a
+    detached run's handoff. The inner door asks `campaign_refusal` itself: its refusal is a cell's."""
     if (refused := campaign_refusal(stores, campaign)) is not None:
         raise refused
 

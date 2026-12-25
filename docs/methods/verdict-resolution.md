@@ -7,7 +7,7 @@ blind to every outcome:
 | | Question | Function | When |
 |---|---|---|---|
 | **Round draw** | Which samples does the round score? | `AdaptiveQueue.draw`: a seeded uniform draw, stratum-covered | **Between** rounds — ranks on no outcome and no ability; the line's unseen rows first (§ The between-round draw) |
-| **Acquisition score** | Which sample is hardest to call? | `pick_value = decision_information_gain + delta_learning_gain` | the persisted hard-samples ranking alone |
+| **Acquisition score** | Which sample is hardest to call? | `pick_value = decision_information_gain + delta_learning_gain` | the hard-samples ranking alone |
 | **Round order** | In what order do we score the round's samples? | `row_policy.py::send_rows` | **Within** a round — over the draw alone, never a row past it |
 
 **Under `pobb.row_choice: random` there is no online per-sample re-fit** — every walk reads the draw
@@ -199,7 +199,7 @@ alike in origin, treatment, declared run seed and draw are one measurement: the 
 ## One ruler, one clock
 
 The tenant holds ONE δ ruler, keyed by sample content, versioned by tick: a round's grade-A rows fold
-in after its walks and BEFORE its election. An election reads that version less every row of the
+in AFTER its election, so none moves the scale it is judged on. An election reads that version less every row of the
 parent line — fit on the parent's rows, δ would be its hit pattern and θ would favour it every round.
 
 **The clock is the task's memory scope**: an optimizing run reads the head at each round's open, and
@@ -292,9 +292,9 @@ stratum is shuffled on the round's seed before that order (a resume redraws the 
 all cells of a tier share, and the strata interleave, so a prefix a cut stops at reads each benchmark
 as evenly as the draw allows. Every walk and the election read this draw and no row past it.
 
-**Warm-gated.** `per_round_resubset` (default `True`): while δ is cold the subset stays the
-campaign-start prefix (`bank[:budget]`), which warms the ruler fastest, thawing once it locks. Off →
-that prefix all campaign, so accuracies compare directly.
+**Warm-gated.** `per_round_resubset` (default `True`) is that shuffle alone. While δ is cold, or with
+it off, the draw keeps the bank's order, whose shared cells warm the ruler fastest; the line's unseen
+rows still come first, so the rows move every round until the split holds none.
 
 ---
 
