@@ -3,7 +3,6 @@ from typing import Literal, NamedTuple
 
 from pydantic import Field
 
-from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.campaign import LIFECYCLE_STATUS_LABELS, LifecycleStatus
 from promptpotter.domain.cycle_paths import sibling_cycle_id
 from promptpotter.domain.dashboard_rows import RoundHealth
@@ -71,7 +70,7 @@ class CycleIndex(FrozenModel):
     taken_forks: list[str] = Field(default_factory=list)
     rounds: list[IndexRound] = Field(default_factory=list)
     # Rounds an arm walked in that no close stands for yet. How the newest election elected; ``None`` before the first.
-    elects_on: DisplayMetric | None = None
+    elects_on: str | None = None
     standing: RunStanding | None = None
 
     @property

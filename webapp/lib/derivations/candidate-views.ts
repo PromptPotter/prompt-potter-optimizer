@@ -3,8 +3,8 @@ import {
   type InnerCycleOutline,
   type LineArm,
   type LineageNode,
-  DISPLAY_METRIC_INFO,
-  type DisplayMetric,
+  BENCH_COLUMN_INFO,
+  type BenchColumn,
   type OverlapReading,
   type ServedArm,
 } from "@/lib/api/types";
@@ -15,14 +15,14 @@ import { metricLevel } from "./headline-stats";
 import { candidateAt, childNodes, type LineageIndex } from "./lineage-candidates";
 
 // A cycle bar's served standing rate is a fitness, so it is blank under the other metrics.
-export function barLevel(metric: DisplayMetric, bar: CandidateBar): number | null {
+export function barLevel(metric: BenchColumn, bar: CandidateBar): number | null {
   if (bar.withdrawn) return null;
   if (bar.reading) return metricLevel(metric, bar.reading);
   return metric === "fitness" ? bar.node.facts.standing_rate : null;
 }
 
-export function barValueLabel(metric: DisplayMetric, bar: CandidateBar): string {
-  return fmtPlotted(DISPLAY_METRIC_INFO[metric].unit, barLevel(metric, bar));
+export function barValueLabel(metric: BenchColumn, bar: CandidateBar): string {
+  return fmtPlotted(BENCH_COLUMN_INFO[metric].unit, barLevel(metric, bar));
 }
 
 // The round's arms one optimizer call built, each beside the reply item that wrote it, a lookup on two served

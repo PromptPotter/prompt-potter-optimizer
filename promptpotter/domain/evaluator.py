@@ -4,7 +4,7 @@ reads the closure ids of the parts its reader names."""
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 from promptpotter.domain.scoring import (
     CellSheet,
@@ -16,21 +16,67 @@ from promptpotter.domain.scoring import (
     PartFacts,
     RoleWord,
 )
+from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.hashing import stable_hash
 
 
 class RowSelection(NamedTuple):
-    """A named set of rows an aggregate reads (`rows=<name>`), stated by the read that closes it."""
+    """A named set of rows a text reads: whose cells an aggregate folds (`rows=<name>`), or the reference a pair row
+    reads an arm against (`over=<name>`). A closed one is stated by the read that closes it, and only a campaign
+    part reads it; an open one is handed by its reader, and only a knob's text reads it."""
 
     name: str
     description: str
+    written: Literal["rows", "over"]
+    closed: bool
 
 
-# The one selection: the unerrored cells of the read that closes it, the root's reference read
-# (`node_context.py::measure_reference`).
 ROW_SELECTIONS: dict[str, RowSelection] = {
-    "origin": RowSelection("origin", "The unerrored cells of the root's reference read, on every fork.")
+    row.name: row
+    for row in (
+        # The unerrored cells of the read that closes it, the root's reference read (`node_context.py::measure_reference`).
+        RowSelection("origin", "The unerrored cells of the root's reference read, on every fork.", "rows", True),
+        RowSelection("parent", "The cells this round filed for the arm's one lineage parent.", "over", False),
+        RowSelection(
+            "initial",
+            "The cells of every arm `initial_population` made in the last standing round that began with no "
+            "population, each arm's as it holds them.",
+            "rows",
+            False,
+        ),
+        RowSelection("rival", "The cells one other arm of the race has walked.", "over", False),
+    )
 }
+
+
+class BoundValue(FrozenModel):
+    """One aggregate of a text as the rows it reads gave it: its value and the rows it read (``None``: a reading that
+    names no count). A ``rows=origin`` aggregate's, filed once its selection closes (`EvaluatorBoundRecord`), and each
+    term a knob's text read (`PartReading`)."""
+
+    value: float
+    n: int | None
+
+
+class PartReading(FrozenModel):
+    """A text read over its reader's rows (`CompiledExpression.read`): its value, ``None`` where any term it needs is
+    absent, and each term by its canonical text; an absent term is left out."""
+
+    value: float | None
+    terms: dict[str, BoundValue]
+
+
+@dataclass(frozen=True)
+class PartText:
+    """What a knob holding a text of the campaign's evaluator accepts, beside its `Knob`: the scopes its text may have
+    (`cell`: one number per cell; `rows`: one over the reader's rows; `pair`: one over the arm and a reference), the
+    open selections it may name, and what it answers. ``bare``: the value is a campaign part's name alone. One walk
+    over the selected optimizer's knobs reads it (`optimizer_manifest.py::knob_texts`)."""
+
+    scopes: frozenset[Literal["cell", "rows", "pair"]]
+    answers: Literal["flag", "number", "probability"]
+    references: frozenset[str] = frozenset()
+    bare: bool = False
 
 
 def closure_said(

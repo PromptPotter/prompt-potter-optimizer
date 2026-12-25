@@ -1,7 +1,7 @@
 import { memo, useMemo } from "react";
 import { cx } from "@/lib/cx";
 import { barValueLabel, type PlotAxis } from "@/lib/derivations";
-import type { DisplayMetric, HierarchyCycle } from "@/lib/api/types";
+import type { BenchColumn, HierarchyCycle } from "@/lib/api/types";
 import { cssPct, PLACEHOLDER } from "@/lib/format";
 import { useStableContent } from "@/lib/stable";
 import { PlotLinks, pressable } from "@/components/ui";
@@ -17,7 +17,7 @@ export function usePairedTree(views: readonly CandidateBar[], axis: PlotAxis) {
 interface Props {
   geo: ReturnType<typeof usePairedTree>;
   views: readonly CandidateBar[];
-  metric: DisplayMetric;
+  metric: BenchColumn;
   onSelect: (view: CandidateBar | null) => void;
   // The pick's address (`workspace.tsx::pick`): the one pick the freed tree lights too.
   pickedAddress: string | null;

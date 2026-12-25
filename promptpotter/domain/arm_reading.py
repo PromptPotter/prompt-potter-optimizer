@@ -1,6 +1,6 @@
 import math
 from collections.abc import Mapping
-from typing import Literal, NamedTuple, get_args
+from typing import Literal, get_args
 
 from pydantic import Field, computed_field
 
@@ -19,15 +19,7 @@ from promptpotter.domain.arms import (
 from promptpotter.domain.bench import BenchReading, OwnLevel
 from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.origin_panel import LineRate
-from promptpotter.domain.paired_reading import (
-    ArmKey,
-    ArmName,
-    Estimate,
-    MeasurandUnit,
-    PairedReading,
-    level_text,
-    lift_versus,
-)
+from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, PairedReading, level_text, lift_versus
 from promptpotter.domain.said import Said
 from promptpotter.domain.spend import PrefixReading, TokenAccount
 from promptpotter.domain.spend_rollup import BilledSpend, SpendRollup
@@ -64,9 +56,6 @@ class ScoreboardRow(FrozenModel):
     reading: ArmReading
 
 
-type DisplayMetric = Literal["fitness", "composite"]
-
-
 def fold_fitness_text(fold: ArmFold | None) -> str:
     fitness = None if fold is None else fold.role("fitness")
     return "—" if fitness is None else level_text(fitness.value, fitness.unit)
@@ -75,34 +64,6 @@ def fold_fitness_text(fold: ArmFold | None) -> str:
 def criterion_reads_text(reads: Mapping[str, float]) -> str:
     """Each level the composite's text reads, as the composite block prints one."""
     return "  ".join(f"{name}={value:.3f}" for name, value in reads.items())
-
-
-class DisplayMetricInfo(NamedTuple):
-    label: str
-    glyph: str
-    title: str
-    unit: MeasurandUnit
-
-
-#: IN PICK ORDER — the tiebreak where the elected column is not among those shown.
-DISPLAY_METRIC_INFO: Worded[DisplayMetric, DisplayMetricInfo] = Worded(
-    {
-        "fitness": DisplayMetricInfo(
-            "fitness",
-            "ƒ",
-            "Mean per-cell fitness under the scoring formula, over the candidate's measured subset (subset-relative).",
-            "score",
-        ),
-        "composite": DisplayMetricInfo(
-            "composite",
-            "∑",
-            "The composite part of the campaign's evaluator (equals fitness under the defaults map).",
-            "score",
-        ),
-    }
-)
-if set(DISPLAY_METRIC_INFO) != set(get_args(DisplayMetric.__value__)):
-    raise RuntimeError("DISPLAY_METRIC_INFO is out of step with DisplayMetric (domain/arm_reading.py)")
 
 
 Crown = Literal["elected", "uncontested"]
