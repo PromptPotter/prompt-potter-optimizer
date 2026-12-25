@@ -1584,20 +1584,7 @@
           },
           "cells": {
             "items": {
-              "maxItems": 3,
-              "minItems": 3,
-              "prefixItems": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "boolean"
-                }
-              ],
-              "type": "array"
+              "$ref": "#/components/schemas/WalkedCell"
             },
             "title": "Cells",
             "type": "array"
@@ -4413,35 +4400,6 @@
           "roster_note"
         ],
         "title": "Comparability",
-        "type": "object"
-      },
-      "Compare": {
-        "additionalProperties": false,
-        "description": "A fenced search: it reads only what a fresh run would, and of the tenant ruler this version plus its own lines.",
-        "properties": {
-          "kind": {
-            "const": "compare",
-            "default": "compare",
-            "title": "Kind",
-            "type": "string"
-          },
-          "ruler_version": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ruler Version"
-          }
-        },
-        "required": [
-          "ruler_version"
-        ],
-        "title": "Compare",
         "type": "object"
       },
       "ConfigEdit": {
@@ -8605,24 +8563,6 @@
             "title": "Optimizer",
             "type": "string"
           },
-          "purpose": {
-            "discriminator": {
-              "mapping": {
-                "compare": "#/components/schemas/Compare",
-                "optimize": "#/components/schemas/Optimize"
-              },
-              "propertyName": "kind"
-            },
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Optimize"
-              },
-              {
-                "$ref": "#/components/schemas/Compare"
-              }
-            ],
-            "title": "Purpose"
-          },
           "root_name": {
             "anyOf": [
               {
@@ -8686,7 +8626,6 @@
           "root_name",
           "optimizer",
           "swapped_in",
-          "purpose",
           "bench_set",
           "guard",
           "treatment_digest",
@@ -13501,20 +13440,7 @@
           },
           "cells": {
             "items": {
-              "maxItems": 3,
-              "minItems": 3,
-              "prefixItems": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "boolean"
-                }
-              ],
-              "type": "array"
+              "$ref": "#/components/schemas/WalkedCell"
             },
             "title": "Cells",
             "type": "array"
@@ -14016,20 +13942,6 @@
           }
         },
         "title": "OptimizationOverrides",
-        "type": "object"
-      },
-      "Optimize": {
-        "additionalProperties": false,
-        "description": "Every measurement and steer on disk is admissible.",
-        "properties": {
-          "kind": {
-            "const": "optimize",
-            "default": "optimize",
-            "title": "Kind",
-            "type": "string"
-          }
-        },
-        "title": "Optimize",
         "type": "object"
       },
       "OptimizerEntry": {
@@ -21879,20 +21791,7 @@
           },
           "cells": {
             "items": {
-              "maxItems": 3,
-              "minItems": 3,
-              "prefixItems": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "boolean"
-                }
-              ],
-              "type": "array"
+              "$ref": "#/components/schemas/WalkedCell"
             },
             "title": "Cells",
             "type": "array"
@@ -22019,6 +21918,11 @@
             "title": "Label",
             "type": "string"
           },
+          "part": {
+            "description": "The part of it each level's `fitness` reads.",
+            "title": "Part",
+            "type": "string"
+          },
           "recorded": {
             "$ref": "#/components/schemas/OwnLevel",
             "description": "The level on every cell a round's decision read it on, re-read here."
@@ -22040,6 +21944,7 @@
         "required": [
           "label",
           "evaluator_id",
+          "part",
           "strategy",
           "fresh",
           "recorded",
@@ -22101,6 +22006,32 @@
           "queued"
         ],
         "type": "string"
+      },
+      "WalkedCell": {
+        "maxItems": 4,
+        "minItems": 4,
+        "prefixItems": [
+          {
+            "title": "Key",
+            "type": "string"
+          },
+          {
+            "title": "Answer",
+            "type": "string"
+          },
+          {
+            "title": "Replayed",
+            "type": "boolean"
+          },
+          {
+            "items": {
+              "type": "string"
+            },
+            "title": "Awaited",
+            "type": "array"
+          }
+        ],
+        "type": "array"
       },
       "WarmingDashboard": {
         "additionalProperties": false,

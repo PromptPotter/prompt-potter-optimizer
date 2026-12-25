@@ -1498,6 +1498,8 @@ export interface VerifyReading {
   label: string;
   /** The grader every number here was read under; another grader re-reads. */
   evaluator_id: string;
+  /** The part of it each level's `fitness` reads. */
+  part: string;
   /** `random` from the unmeasured split, or `hard`: highest-δ first. */
   strategy: 'random' | 'hard';
   /** The level on the fresh cells alone, with its band. */
@@ -3052,7 +3054,6 @@ export interface HeadToHeadRow {
   optimizer: string;
   /** Members this arm's optimizer walks and some other arm's does not. */
   swapped_in: string[];
-  purpose: Optimize | Compare;
   bench_set: BenchSet | null;
   guard: PairGuard;
   treatment_digest: string;
@@ -3066,18 +3067,6 @@ export interface HeadToHeadRow {
   calls: number | null;
   worked_s: number | null;
   rounds: number;
-}
-
-/** Every measurement and steer on disk is admissible. */
-export interface Optimize {
-  kind: 'optimize';
-}
-
-/** A fenced search: it reads only what a fresh run would, and of the tenant ruler
- * this version plus its own lines. */
-export interface Compare {
-  kind: 'compare';
-  ruler_version: number | null;
 }
 
 /** The bench set and grader behind a headline; two compare only where
@@ -5158,7 +5147,7 @@ export interface PassGradedRecord {
 export interface VerifyPass {
   arm: ArmName;
   sp_hash: string;
-  cells: [string, string, boolean][];
+  cells: [key: string, answer: string, replayed: boolean, awaited: string[]][];
   sample_keys: string[];
   stop: PassStop | null;
   evaluator_id: string;
@@ -5171,7 +5160,7 @@ export interface VerifyPass {
 export interface BenchPass {
   arm: ArmName;
   sp_hash: string;
-  cells: [string, string, boolean][];
+  cells: [key: string, answer: string, replayed: boolean, awaited: string[]][];
   sample_keys: string[];
   stop: PassStop | null;
   evaluator_id: string;
@@ -5183,7 +5172,7 @@ export interface BenchPass {
 export interface NoiseFloorPass {
   arm: ArmName;
   sp_hash: string;
-  cells: [string, string, boolean][];
+  cells: [key: string, answer: string, replayed: boolean, awaited: string[]][];
   sample_keys: string[];
   stop: PassStop | null;
   evaluator_id: string;
@@ -5605,7 +5594,7 @@ export interface CellBinding {
   source: 'cell' | 'channel' | 'row health' | 'pipeline' | 'turn' | 'observation' | 'connector';
   description: string;
   kind: 'number' | 'text' | 'many';
-  tells: 'answer' | 'label' | 'rank' | null;
+  tells: 'answer' | 'label' | 'rank' | 'verdict' | null;
   on_error: boolean;
   value_set: number[] | null;
   suffix: boolean;
@@ -5828,7 +5817,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "5fc4e2622d32426e";
+export const SERVED_CONTRACT = "c6cdf9067ed5c8c1";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6583,7 +6572,7 @@ export const CELL_BINDINGS: Record<string, CellBinding> = {
   "cached": { name: "cached", source: "row health", description: "1 where the cell was replayed from the archive, else 0.", kind: "number", tells: null, on_error: true, value_set: [0.0, 1.0], suffix: false, unit: null, cold: false },
   "error": { name: "error", source: "cell", description: "The cell's error message, else None.", kind: "text", tells: null, on_error: true, value_set: null, suffix: false, unit: null, cold: false },
   "predicted": { name: "predicted", source: "cell", description: "The answer the cell's reply carried.", kind: "text", tells: "answer", on_error: false, value_set: null, suffix: false, unit: null, cold: false },
-  "answer": { name: "answer", source: "cell", description: "The answer, stripped; empty where the reply said nothing, unbound where such a cell has no label.", kind: "text", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false },
+  "answer": { name: "answer", source: "cell", description: "The answer, stripped; empty where the reply said nothing, unbound where a verifier grades such a cell.", kind: "text", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false },
   "trace": { name: "trace", source: "cell", description: "The cell's turns as a grader reads them, else its reasoning.", kind: "text", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: true },
   "ground_truth": { name: "ground_truth", source: "cell", description: "The sample's label.", kind: "text", tells: "label", on_error: true, value_set: null, suffix: false, unit: null, cold: false },
   "n_candidates": { name: "n_candidates", source: "cell", description: "How wide the ranking the truth sat in was.", kind: "number", tells: "rank", on_error: false, value_set: null, suffix: false, unit: null, cold: false },
