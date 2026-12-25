@@ -28,16 +28,15 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 |---|---|---|---|---|---|---|
 | A 1 | R04 | a launch is its job's lines | DONE | `LaunchRequest`, `Launched` 0 · 0 rows | L (moved once) | — |
 | A 2 | R05 | a fork's ask is its start | DONE | `class ForkStart` 0 · 0 rows | L (moved once), P (labels) | — |
-| A 3 | R01 | a command is decided by its handler | PARTLY (ag2, cl1, 12-24: the round's own verdict on an authored arm is its door's answer) | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 · 2 rows | L (moved by r01c, r01f, cl1) | — |
-| A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 534/78 (st1, 12-24) · `type_cycles` 0 | none | R01; alone, last |
+| A 3 | R01 | a command is decided by its handler | PARTLY (ag2, cl1, pe1, 12-24: the round's own verdict on an authored arm is its door's answer) | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 · 1 row | L (moved by r01c, r01f, cl1) | — |
+| A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 537/79 (st1, 12-24) · `type_cycles` 0 | none | R01; alone, last |
 | A | R03 | every holder is a job; one gate per jobs dir | DONE (r03b, 12-21: the kernel tells a waiter; a death files its END) | `hold_cycle`, `hold_pass` 0 · 0 rows | none | — |
 | A | R02 | an inner run differs in values | DONE (r02c, 12-17) | five retired names 0 · 0 rows | L (moved by r02b) | — |
 | B 1 | R13 | a fact is filed once; state is its fold | DONE (b2 link 1, 12-23; mc1, 12-24) | `not phase.cancels` 0 · 0 rows | L (moved) | - |
 | B 2 | R15 | a stop is declared at one door | DONE (bn1, lg1, pe1, 12-24; fx11, 12-25) | none yet · 0 rows | L, B unv. | decided 12-11: a budget raise binds at once |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, sr1, 12-23; mc1, hb1, gt1, ln19, mo1, rm1, pa1, hp1, cl1, jm1, lc1, fx5, cb1, 12-24; ms1, ln30, 12-25) | none yet · 5 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
-| B 5 | R18 | every file one `KINDS` row; no data is migrated | PARTLY (nm1, ln10, ln11, 12-23; bl1, rl1, ld1, jl1, 12-24) | fates decided 5 · 1 row | L (moved) | — |
-| B 5 | R37 | a scored cell costs the loop its own work | PARTLY (sp2, 12-23; sp3, mo1, rs2, 12-24) | 2 rows | P, T (moved) | what one process a seat needs, under its heading |
+| B 5 | R37 | a scored cell costs the loop its own work | DONE (sp2, 12-23; sp3, mo1, rs2, cp1, 12-24) | 0 rows | P, T (moved) | what one process a seat needs, under its heading |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 1 row | none (moved none) | its last row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | DONE (r21e, 12-21; r21b, 12-17; r21c links 1–3, r21d, 12-18) | `dict[str, Any]` 460/123 · 0 rows | L, P | — |
 | C 3 | R10 | an optimizer is a manifest of library members | PARTLY (r10f, 12-17; ld1, lg2, 12-24) | `Proposer` subclasses 7/4 · 1 row | L, T, P, B | — |
@@ -68,14 +67,11 @@ stands · keys: L moved once.
 
 ## R01 · A command is decided by its handler; an offer is the same function run dry
 
-Lane A, after R05 · **PARTLY** (cl1, 12-24; 2 rows stand) · probe: `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 · keys: L (the command log) ·
+Lane A, after R05 · **PARTLY** (cl1, pe1, 12-24; 1 row stands) · probe: `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 · keys: L (the command log) ·
 files: `commands/`, `command_kinds.py`, `command_payloads.py`, `phases.py`.
 
 Ruled (cl1, 12-24): past START a refusal's sentence stands in the cycle's stop and on its job's END line, since a command's read outlives its cycle and one holder would cost every reader a join of two logs.
 
-- **A fork to an optimizer that needs the task is refused late** (jf1, 12-24): one to levi or capo on a campaign that says
-  no task is refused as it opens, its cut standing. Root: the fork's handler asks what its opening will. **Re-test:** such a
-  fork ends `rejected` at its ask and leaves no cycle.
 - **Host's refusal imports Accounts' and Control's words** (r01e lander, 12-13; re-measured by fx11, 12-25):
   `domain/job.py`, `domain/records/box.py` and `infrastructure/holders.py` type a job's refusal by `domain/refusal.py`,
   which imports `account_words.py` (Accounts) and `command_kinds.py` (Control), 2 of `piece_edges`. Root: the refusal
@@ -124,7 +120,7 @@ promptpotter/application/scoring/turns.py` 0; no row stands · keys: L moved by 
 
 ## R15 · A stop is declared at one door and owns its cut
 
-Lane B, after R13 · **PARTLY** (r15a; bn1, lg1, 12-24; fx11, 12-25) · probe: none yet; 0 rows stand · keys: L; B unv. (a stop is a traced decision) ·
+Lane B, after R13 · **DONE** (r15a; bn1, lg1, pe1, 12-24; fx11, 12-25) · probe: none yet; no row stands · keys: L; B unv. (a stop is a traced decision) ·
 files: `scoring/turns.py`, `run_stop.py`, `bench/held_out.py`, `phases.py` · decided 12-11: a budget raised
 mid-round binds at once, read live ([`roadmap.md`](roadmap.md) § Forks left to the operator).
 
@@ -194,21 +190,6 @@ it asks past its own cell's reservation.
 
 Lane B · **DONE** (r17) · probe: bare `PotterError(` 0, a refusal class outside the status classes 0; no row
 stands · keys: L moved once (a kept refusal is its refusal alone).
-
-## R18 · Every file is one `KINDS` row with a decided fate; no data is migrated; a deploy waits on nothing it does not read
-
-Lane B, last · **PARTLY** (nm1, 12-23: the steps, their homes and their proof are gone; ln10, 12-23: a landing
-reads the files, not the key, and refuses run data that does not load until `land-data --reset`, the one verb that
-drops run data; ln11, 12-23: a root on another landing key is refused, by the run's name, while a job holds spend on it;
-bl1, 12-24: the box log is run data, so a reset lands a root v0.9.2 wrote, but one whose
-bill book holds an old group's hold, which refuses by ruling until its hand edit)
-· probe: fates decided, `git grep -cE '^    "(charges|grant|dataset definition|dataset
-framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 1 row stands · files: `data_root.py`,
-`maintenance/`, `deploy-linux/`.
-
-- **A run in flight can load the next release's modules** (jl1, 12-24): it imports lazily through `current`, which an upgrade
-  switches under it. Root: a run's process is started from its release's resolved path (`releases/<name>`), and pruning
-  asks which releases run. **Re-test:** a run started before a switch imports a module first after it, from its own release.
 
 ## R37 · What a scored cell costs the one event loop is its own work, never a recomputation of what already stood
 

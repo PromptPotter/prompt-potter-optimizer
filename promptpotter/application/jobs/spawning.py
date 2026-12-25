@@ -7,6 +7,7 @@ import subprocess
 import sys
 import threading
 from collections.abc import Callable
+from pathlib import Path
 from typing import IO, Any
 
 # Out of the spawner's process group, so its Ctrl+C or a service stop signal is the spawner's alone.
@@ -20,10 +21,13 @@ else:
 _ADOPTED = b"adopted\n"
 # The module every job's process runs: a name, never an import, since the worker sits above its launch.
 WORKER = "promptpotter.application.worker"
+# By its own release's folder, never the `current` link an upgrade turns under a run that imports lazily; the
+# interpreter's own link stays, since it leads out of the venv.
+_PYTHON = str(Path(sys.executable).parent.resolve() / Path(sys.executable).name)
 
 
 def command(job_id: str) -> list[str]:
-    return [sys.executable, "-X", "utf8", "-m", WORKER, job_id]
+    return [_PYTHON, "-X", "utf8", "-m", WORKER, job_id]
 
 
 def start(job_id: str, log: IO[bytes]) -> subprocess.Popen[bytes]:
