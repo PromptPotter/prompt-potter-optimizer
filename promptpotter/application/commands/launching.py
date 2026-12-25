@@ -688,7 +688,8 @@ class _RootsAsked:
     fenced: bool = True
 
     def over(self, layers: ConfigLayers) -> ConfigLayers:
-        budget = self.budget.model_dump(mode="json", exclude_unset=True)
+        # An axis its launch leaves out keeps the definition's: only a config's own ``null`` clears one.
+        budget = self.budget.model_dump(mode="json", exclude_unset=True, exclude_none=True)
         return layers.over({"budget": budget}) if self.fenced and budget else layers
 
 
