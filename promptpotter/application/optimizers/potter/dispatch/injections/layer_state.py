@@ -58,32 +58,29 @@ _TARGET_PROMPT_HEADER = (
 )
 
 
-# Public: the behaviour scores read a round's held fields back off the prompt it rendered.
+# Public: the behaviour scores read a round's held and empty fields back off the prompt it rendered.
 HELD_PROMPT_FIELD_MARK = " — held, not yours to replace"
+EMPTY_PROMPT_FIELD_MARK = " — empty: leave the anchor empty and your text is the whole field"
 
 
 # Never cut: an edit anchors on its text, and `L1GenerateKnobs.length_budget` bounds its growth.
 @signal("rendered_prompt", kind=InjectionKind.TRACE, char_cap=None, citable=False)
 def _r_rendered_prompt(b: PotterView) -> list[Item]:
     # Field by field: as one blob a replacement sweeps in neighbours, SPLICED it absorbs the framing.
-    # A HELD field still renders: the fields replaced must fit around it.
-    prompts = b.lineage.parent.prompts
+    # A HELD field still renders: the fields replaced must fit around it. So does an EMPTY open one: `at` offers it.
     fields = [
-        (Locus(node.name, f).name, text, f not in node.open_prompt_fields)
+        (Locus(node.name, f).name, text, HELD_PROMPT_FIELD_MARK if held else "" if text else EMPTY_PROMPT_FIELD_MARK)
         for node in b.pipeline_schema.prompt_nodes()
-        if (prompt := prompts.get(node.name)) is not None
         for f in node.prompt_fields
-        if (text := prompt.fields.get(f, ""))
+        if (text := b.lineage.parent.prompt(node.name).fields.get(f, "")) or f in node.open_prompt_fields
+        for held in (f not in node.open_prompt_fields,)
     ]
     if not fields:
         return []
     # Label and text are one item, ending on the blank line an anchor is copied up to, the last field's too.
     return [
         *trusted(_TARGET_PROMPT_HEADER),
-        *(
-            Item(UntrustedText(f"[{locus}{HELD_PROMPT_FIELD_MARK if held else ''}]\n{text}\n"))
-            for locus, text, held in fields
-        ),
+        *(Item(UntrustedText(f"[{locus}{mark}]\n{text}\n")) for locus, text, mark in fields),
     ]
 
 

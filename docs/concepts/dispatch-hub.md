@@ -182,7 +182,7 @@ Ordering and caps live at each `@signal`; here only the role and the rule a read
 
 **Current state:**
 
-- **`rendered_prompt`** ← `parent.prompts` — the artifact under edit. One LABELLED section per locus, `[node.field]`, in declared order (an edit's `at` names it, its `anchor` copies from it), each carrying the field's OWN value, never a spliced one, and never cut: `optimizer_contract.py::LengthKnobs.length_budget` bounds how far one generation moves it, grown or trimmed, stated on the `edits` field and refused past it as `OVER_CEILING` where any child is minted (`bench/children.py::length_failures`), a crossover's included. Under L4 the inner optimizer prompts ARE the outer target's prompt fields, served as each inner node's start (`domain/l4/cells.py::InnerCells.pipeline`).
+- **`rendered_prompt`** ← `parent.prompts` — the artifact under edit. One LABELLED section per locus, `[node.field]`, in declared order (an edit's `at` names it, its `anchor` copies from it), each carrying the field's OWN value, never a spliced one, an open field the parent leaves empty included (its label says so, since `at` offers it), and never cut: `optimizer_contract.py::LengthKnobs.length_budget` bounds how far one generation moves it, grown or trimmed, stated on the `edits` field and refused past it as `OVER_CEILING` where any child is minted (`bench/children.py::length_failures`), a crossover's included. Under L4 the inner optimizer prompts ARE the outer target's prompt fields, served as each inner node's start (`domain/l4/cells.py::InnerCells.pipeline`).
 - **`pipeline_param_catalogue`** ← the axes L1 may move and each value space, a one-value axis dropped; seated under `rendered_prompt` with the matcher's extraction contract.
 - **`block_pool`** ← the `BlockPool` slice through `PotterView.block_window()`, gated by the node's `block_access`: the value space of a prompt FIELD. `closed` narrows each field's edit on the wire to a whole-field replace by a window id (`potter/l1.py::applied_edits` rejects any other); `off` renders empty.
 - **`demo_pool`** ← the node's `DemoPool` draw + its `k_max`: the value space of the `shots` field — the parent's shots first (the one place L1 sees them), then a `pool_window` rotating by round. `L1_MANDATORY`; silent with no pool or `k_max: 0`. `potter/validators.py::l1_shots_in_demo_pool` rejects an id outside the pool, a repeat, or a list past `k_max`.
@@ -220,7 +220,7 @@ Ordering and caps live at each `@signal`; here only the role and the rule a read
 | `skill_tiers` | `VALID`🧩 `NO REPEATS`🧩 `LIFT`🧩 |
 | `l3_to_l2_note` | `note`🧩 |
 | `plan` | `plan`🧩 |
-| `rendered_prompt` | `[node.field]`🧩 per `prompt_fields`🧩, a closed one marked held · the inner nodes' `[node.field]`🧩 per `RENDER_ORDER`🧩 |
+| `rendered_prompt` | `[node.field]`🧩 per `prompt_fields`🧩, a closed one marked held, an open empty one marked empty · the inner nodes' `[node.field]`🧩 per `RENDER_ORDER`🧩 |
 | `pipeline_param_catalogue` | `param_offers`🧩 (each offered key's `param_row`🧩 description and `param_options`🧩 menu, as the wire reads it) `param_indistinct`🧩 · `output_schema_descriptions.<path>`🧩 · `response_format`🧩 + the matcher's `note`🧩 |
 | `block_pool` | per field `id`🧩 (closed only) `text`🧩 |
 | `demo_pool` | the parent's `shots`🧩 per node, `shot_k_max`🧩 · each row's `sample_tag`🧩 `query`🧩 `ground_truth`🧩 |

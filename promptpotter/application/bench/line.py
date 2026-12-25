@@ -272,6 +272,15 @@ def line_rounds(spans: Sequence[LineSpan]) -> list[Round]:
     return [rr for span in spans for rr in span.own]
 
 
+def line_reads(session: Session) -> dict[str, int]:
+    """Each search row a line member holds a cell on, by how many rounds the line had walked when one last read it:
+    a member is an individual a round ended on, the origin first, a rebase's discarded rounds' included."""
+    spans = line_spans(session.store, session.evaluator_setup.evaluator, session.hop)
+    line = {rr.election.ended_on for span in spans for rr in span.rounds}
+    walked = [*spans[0].rounds, *line_rounds(spans[1:])]
+    return {cell.key: at for at, rr in enumerate(walked) for key in line for cell in rr.rows(key)}
+
+
 def line_round_budget(spans: Sequence[LineSpan], cap: int | None) -> int:
     """The held-out area's width: uncapped, the rounds the line spent."""
     spent = len(line_rounds(spans))
