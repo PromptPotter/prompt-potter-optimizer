@@ -117,7 +117,7 @@ compiled = optimizer.compile(my_program, trainset=trainset)
 ## A round, in four steps
 
 1. **Generate.** An LLM reads the last round's misses and writes a few new versions of the prompt and its settings.
-2. **Score.** Each version runs on your examples. A version that falls behind is cut as soon as it cannot win.
+2. **Score.** Each version runs on your examples. A version that falls behind is cut as soon as it looks lost.
 3. **Critique.** It reads each miss to steer what the next round tries; the round's winner becomes the next starting point.
 4. **Escalate.** When progress stalls, it rewrites how it searches, or backs up the lineage tree and tries another branch. It stops on your goal, your budget or a plateau.
 

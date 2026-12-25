@@ -98,7 +98,7 @@ stripped to the last bold span while the peer notebooks compared whole strings);
 (GEPA's reflective rollouts and MIPROv2's minibatch trials on one ledger, so cost-per-fitness is a
 quantity); **one exam, chosen before anybody proposes**; **ability, not accuracy** (subset-invariant
 Rasch θ, [`../methods/verdict-resolution.md`](../methods/verdict-resolution.md), so drifting onto
-easier samples cannot out-rank an honest method); **the same limits for when a run ends** (rounds and dollars, not a trial count of each method's own);
+easier samples cannot out-rank an honest method); **the same limits for when a run ends** (rounds, dollars and tokens, not a trial count of each method's own);
 **the archive** (measurements content-addressed by configuration and sample, so methods converging on
 overlapping candidates pay for those cells once). Campaigns side by side serve that list first — what
 was held equal, what stays confounded — then the numbers.
