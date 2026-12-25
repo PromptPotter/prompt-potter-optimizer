@@ -8,12 +8,12 @@ from promptpotter.application.commands.dispatcher import CommandCall, CommandDis
 from promptpotter.application.cycle_addressing import cycle_target, launched
 from promptpotter.application.evidence.ab_replay import ab_replay_cycle
 from promptpotter.application.initialization.scoring_scope import open_diagnostic
-from promptpotter.application.views.render.primitives import said_text
 from promptpotter.config.logging import setup_logging
 from promptpotter.domain.command_effects import VERIFY_WORDS, VerifySaturated
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import HeldOutPayload, VerifyCandidatePayload
 from promptpotter.domain.cycle_paths import Subject
+from promptpotter.domain.said import said_text
 from promptpotter.domain.verification import VerifyReading
 from promptpotter.presentation.cli.commands.launch import ctrl_c_stops_pass
 from promptpotter.presentation.cli.commands.writes import given_fields

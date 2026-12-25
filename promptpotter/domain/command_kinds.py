@@ -184,7 +184,8 @@ class CommandKind(StrEnum):
         "cycle_acts:submit_arms",
         CAMPAIGN_STEP_CAP,
         anyone("submit-arms"),
-        follow_up="A cycle holding for them measures them within a second.",
+        replay="cycle_acts:arms_answered",
+        follow_up="The round holding for them measures them now.",
         on_inner=INNER_ARMS_REFUSAL,
     )
     SKIP_SEARCHPOINT = Row(
