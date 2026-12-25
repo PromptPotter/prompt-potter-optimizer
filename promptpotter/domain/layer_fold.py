@@ -97,15 +97,20 @@ def laid_by[N: str](rule: Rule, stamps: Mapping[tuple[str, ...], N], path: tuple
 
 
 def fold_layers[N: str](
-    rule: Rule, layers: Iterable[Layer[N]], *, under: Folded[N] | None = None, as_patch: bool = False
+    rule: Rule,
+    layers: Iterable[Layer[N]],
+    *,
+    under: Folded[N] | None = None,
+    as_patch: bool = False,
+    one_act: bool = False,
 ) -> Folded[N]:
-    """*as_patch*: *layers* are one patch's own, so a key they clear stays a ``null`` for the fold it is laid on, and what
-    one typed under the sibling another leaves (`ScopedBy`) is refused."""
+    """*as_patch*: *layers* are one patch's own, so a key they clear stays a ``null`` for the fold it is laid on.
+    *one_act*: one person typed them together, so what one sets under the sibling another leaves (`ScopedBy`) is refused."""
     document = copy.deepcopy(under.document) if under is not None else {}
     stamps = dict(under.stamps) if under is not None else {}
     for layer in layers:
         patch = layer.patch(document) if callable(layer.patch) else layer.patch
-        document = _laid(rule, (), document, patch, layer.name, stamps, as_patch)
+        document = _laid(rule, (), document, patch, layer.name, stamps, as_patch, one_act)
     return Folded(document, stamps)
 
 
@@ -117,12 +122,13 @@ def _laid[N: str](
     name: N,
     stamps: dict[tuple[str, ...], N],
     as_patch: bool,
+    one_act: bool,
 ) -> dict[str, object]:
     out = dict(held)
     for key in list(out):
         scope = rule((*at, key)).scope
         if scope is not None and scope in patch and scope in held and patch[scope] != held[scope]:
-            if as_patch and isinstance(gone := out[key], Mapping) and gone:
+            if one_act and isinstance(gone := out[key], Mapping) and gone:
                 raise OperatorInputError(
                     f"`{'.'.join((*at, key))}` sets {', '.join(gone)} for {scope} {held[scope]!r}, and {patch[scope]!r} "
                     f"is named beside it. Name one {scope}, and set its own.",
@@ -132,7 +138,7 @@ def _laid[N: str](
             _unstamp(stamps, (*at, key), itself=True)
     for key, value in patch.items():
         path = (*at, key)
-        # A null removes its key on every layer, so the layer below shows through.
+        # A null takes its key off every layer beneath it; `ConfigLayers.folded` lays the defaults back.
         if value is None:
             out.pop(key, None)
             _unstamp(stamps, path, itself=True)
@@ -153,7 +159,7 @@ def _laid[N: str](
             base: Mapping[str, object] = current if isinstance(current, Mapping) else {}
             if base is not current:
                 _unstamp(stamps, path, itself=False)
-            laid = _laid(rule, path, base, value, name, stamps, as_patch)
+            laid = _laid(rule, path, base, value, name, stamps, as_patch, one_act)
             if not laid and value and _only_clears(value):
                 out.pop(key, None)
                 _unstamp(stamps, path, itself=True)
