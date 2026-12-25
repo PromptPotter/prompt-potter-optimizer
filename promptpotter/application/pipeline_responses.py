@@ -174,9 +174,9 @@ STEER_OUTSIDE_INFO: Worded[SteerOutside, SteerOutsideInfo] = Worded(
     {
         "babysat": SteerOutsideInfo(
             "This steer leaves what the campaign permits, so the branch is marked babysat.",
-            "Steering to it marks this branch — and every round after it — operator-babysat: it pairs in "
-            "no head-to-head, and no difficulty ruler is fitted on its cells. Its cells still replay "
-            "wherever the same configuration is measured. Pick a permitted model to keep a clean branch.",
+            "Steering to it marks this branch — and every round after it — operator-babysat: a "
+            "head-to-head reads it as not controlled, and no difficulty ruler is fitted on its cells. "
+            "Its cells replay wherever the same configuration is measured. Pick a permitted model to keep it clean.",
             "warn",
         ),
         "refused": SteerOutsideInfo(

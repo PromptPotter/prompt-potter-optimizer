@@ -1,6 +1,6 @@
 """Rules of a run's purpose (`domain/campaign.py::run_clamp`): the seed a head-to-head's arm draws under."""
 
-from promptpotter.domain.campaign import Arm, Compare, DeterminismClamp, Optimize, run_clamp
+from promptpotter.domain.campaign import DeterminismClamp, run_clamp
 
 
 def test_a_head_to_head_pins_one_seed_on_every_arm() -> None:
@@ -8,8 +8,8 @@ def test_a_head_to_head_pins_one_seed_on_every_arm() -> None:
     # differs by its treatment alone (common random numbers).
     pinned = DeterminismClamp(temperature=0.0, seed=7)
 
-    def seed(key: str, replicate: int) -> int | None:
-        clamp = run_clamp(pinned, Compare(arm=Arm(head_to_head_id="reps", arm_key=key, replicate=replicate)))
+    def seed(_key: str, replicate: int) -> int | None:
+        clamp = run_clamp(pinned, replicate)
         return None if clamp is None else clamp.seed
 
     for one, other, apart in (
@@ -23,4 +23,4 @@ def test_a_head_to_head_pins_one_seed_on_every_arm() -> None:
             if apart
             else "two arms of one replicate drew apart, so their difference carries draw noise"
         )
-    assert run_clamp(pinned, Optimize()) == pinned, "a run outside a head-to-head moved its pin"
+    assert run_clamp(pinned, None) == pinned, "a run outside a head-to-head moved its pin"

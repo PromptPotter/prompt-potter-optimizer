@@ -1,7 +1,10 @@
+import { useState } from "react";
 import {
   COST_ABSENCE_WORDS,
   READING_STATE_INFO,
   STOP_REASON_INFO,
+  type CampaignAnswer,
+  type CommandPayloads,
   type HeadToHead,
   type HeadToHeadRow,
 } from "@/lib/api/types";
@@ -14,14 +17,78 @@ import {
   sideTone,
 } from "@/lib/format";
 
+import { commands } from "@/lib/api";
 import { readPaired, refusalText } from "@/lib/derivations";
-import { Badge, DataTable, EstimateText, Said, type Column } from "@/components/ui";
+import { useCommand } from "@/lib/hooks/useCommand";
+import { useLaunch } from "@/lib/hooks/useLaunch";
+import { navigate } from "@/lib/state/workspace";
+import { Badge, Button, DataTable, EstimateText, FailureLine, Said, type Column } from "@/components/ui";
+
+// Each command as served, its price in the words above it: a press posts its whole payload.
+export function CampaignAnswerSaid({ answer }: { answer: CampaignAnswer }) {
+  return (
+    <>
+      {answer.said.split("\n").map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+      {answer.next_acts.map(({ kind, press }) => {
+        const key = `${answer.campaign_name} ${JSON.stringify(press)}`;
+        if (kind === "mint-campaign")
+          return <StartAct key={key} campaignName={answer.campaign_name} press={press as CommandPayloads["mint-campaign"]} />;
+        return kind === "held-out" ? (
+          <GradeAct key={key} campaignName={answer.campaign_name} press={press as CommandPayloads["held-out"]} />
+        ) : null;
+      })}
+    </>
+  );
+}
+
+// Asked, it says how each root stands as its command reads, a refused one beside those that started.
+function StartAct({ campaignName, press }: { campaignName: string | null; press: CommandPayloads["mint-campaign"] }) {
+  const launch = useLaunch<"mint-campaign">("campaign-answer", campaignName, (cycle) => navigate({ cycle }, { resume: true }));
+  const roots = press.roots?.map((root) => root?.label).join(", ");
+  const asked = launch.following !== null && launch.launch.stage !== "ended";
+  return (
+    <p className="ev-badges">
+      {asked ? (
+        <span role="status">{launch.said ?? `Asked for ${roots}`}</span>
+      ) : (
+        <Button
+          disabled={launch.sending !== null}
+          onClick={() => void launch.send("mint-campaign", () => commands["mint-campaign"](press))}
+        >
+          Start {roots}
+        </Button>
+      )}
+      <FailureLine failure={launch.failure} />
+    </p>
+  );
+}
+
+// Its command answers once the whole pass is graded.
+function GradeAct({ campaignName, press }: { campaignName: string | null; press: CommandPayloads["held-out"] }) {
+  const cmd = useCommand<"held-out">("campaign-answer", campaignName);
+  const [graded, setGraded] = useState(false);
+  return (
+    <p className="ev-badges">
+      {graded || cmd.pending !== null ? (
+        <span role="status">{graded ? "Graded on held-out rows" : "Grading on held-out rows…"}</span>
+      ) : (
+        <Button onClick={() => void cmd.run("held-out", () => commands["held-out"](press), () => setGraded(true))}>
+          Grade on held-out rows
+        </Button>
+      )}
+      <FailureLine failure={cmd.failure} />
+    </p>
+  );
+}
 
 export function HeadToHeadVerdict({ h2h, evaluatorId }: { h2h: HeadToHead; evaluatorId: string }) {
   const line = h2h.verdict_line;
   return (
     <>
       <Said tone={line.tone} label={line.label} sub={line.sub} />
+      {h2h.answer && <CampaignAnswerSaid answer={h2h.answer} />}
       <p className="ev-badges">
         <span role="group" aria-label="Comparability guard">
           <GuardBadge guard={h2h.guard} />
@@ -124,7 +191,7 @@ const ARM_COLUMNS: readonly Column<HeadToHeadRow>[] = [
     wrap: true,
     cell: (r) => (
       <span className="ev-badges">
-        {r.purpose.kind === "compare" ? r.purpose.arm.arm_key : r.optimizer}
+        {r.root_name ?? r.optimizer}
         <GuardBadge guard={r.guard} />
         {r.bench_set === null && <Badge>no headline</Badge>}
         {r.status.stop_reason !== null && STOP_REASON_INFO[r.status.stop_reason].outcome === "failed" && (
@@ -152,9 +219,11 @@ const ARM_COLUMNS: readonly Column<HeadToHeadRow>[] = [
 type ArmContrast = HeadToHead["contrasts"][number];
 type ContrastArm = ArmContrast["a"];
 
+// Two arms of one treatment are apart on their origin alone.
 const armLabel = (arm: ContrastArm) =>
-  `${arm.optimizer}·${arm.treatment_digest.slice(0, 6)} ×${arm.replicates.length}`;
-const contrastId = (c: ArmContrast) => `${c.a.treatment_digest}>${c.b.treatment_digest}`;
+  `${arm.optimizer}·${arm.treatment_digest.slice(0, 6)} on ${arm.origin.slice(0, 6)} ×${arm.replicates.length}`;
+const armId = (arm: ContrastArm) => `${arm.origin}/${arm.treatment_digest}`;
+const contrastId = (c: ArmContrast) => `${armId(c.a)}>${armId(c.b)}`;
 
 const CONTRAST_COLUMNS: readonly Column<ArmContrast>[] = [
   {

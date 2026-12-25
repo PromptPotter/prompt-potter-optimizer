@@ -141,7 +141,7 @@ type Served406 = Literal["not_acceptable"]
 type Served409 = Literal["account_running", "archive_writers", "arm_halt_refused", "arm_off_bench_set", "arm_taken",
     "bank_unreadable", "banked_searchpoint_moved", "block_pack_collision", "block_pack_invalid", "block_pack_repeats",
     "block_snippet_held", "box_log_unreadable", "campaign_ceiling_held", "campaign_ceiling_unshared", "campaign_exists",
-    "campaign_not_active", "campaign_roster_unreadable", "command_cancelled", "command_id_reused",
+    "campaign_name_taken", "campaign_not_active", "campaign_roster_unreadable", "command_cancelled", "command_id_reused",
     "command_log_unreadable", "command_rejected", "command_voided", "config_drift", "connector_moved", "cycle_busy",
     "cycle_minted_otherwise", "definition_unread", "diagnostic_refused", "draft_held", "export_unreadable",
     "file_unreadable", "graded", "head_to_head_busy", "held_elsewhere", "host_undeletable", "idempotency_key_acting",
