@@ -24,11 +24,12 @@ from promptpotter.shared.worded import Worded
 
 
 class Fate(Enum):
-    # Who an account is, what it was charged and granted and authored, what the install is configured with, what
-    # launched today, who the host is, or what it told the accounts: kept, and one that does not load refuses a landing.
+    # Who an account is, what it was charged and granted and authored, what the install is configured with, who the
+    # host is, or what it told the accounts: kept, and one that does not load refuses a landing, but a dataset
+    # (`data_root.py::DEFINITION_SET`), which starts nothing.
     SURVIVOR = "SURVIVOR"
-    # Kept while it loads, and dropped by a landing once it does not, which says so: what is content-keyed and paid for,
-    # or a sign-in its person makes again. A line file drops by the row (`Kind.drops_rows`), counted by why.
+    # Kept while it loads, and dropped by a landing once it does not, which says so: what is content-keyed, paid for (on
+    # `land-data` alone: `data_root.py::PAID_CACHES`) or not, or a sign-in its person makes again. A line file drops by the row (`Kind.drops_rows`), counted by why.
     CACHE = "CACHE"
     # Dropped by a reset, on the operator's word alone. One a landing cannot prove (it does not load, or its fold
     # refuses) refuses it, named.
@@ -177,7 +178,7 @@ LEAF_INFO: Worded[Leaf, LeafInfo] = Worded(
         Leaf.HISTORY: LeafInfo("History", "The loop's event spine: its ledger.", True),
         Leaf.REPORTS: LeafInfo("Reports", "Readable output: manifest, reports, hard samples.", True),
         Leaf.UNCLASSIFIED: LeafInfo(
-            "Unclassified", "A file no data-root row names: no leaf claims it, and land-data refuses it.", False
+            "Unclassified", "A file no data-root row names: no leaf claims it, and a landing refuses it.", False
         ),
     }
 )

@@ -20,13 +20,13 @@ from promptpotter.infrastructure.store.layout import (
     draft_dirs,
     drafts_root_dir_for,
 )
-from promptpotter.shared.errors import ConflictError
+from promptpotter.shared.errors import ConflictError, FileUnreadableError
 
 
 @dataclass(frozen=True, slots=True)
 class Drop:
     path: Path
-    # ``None``: no row names the file.
+    # ``None``: no row names the file, which goes with the campaign or draft it lies in.
     kind: Kind | None
 
 
@@ -48,14 +48,19 @@ def is_run_data(rel: PurePath, found: Found | None) -> bool:
 
 def _drop(path: Path, data_root: Path) -> Drop | None:
     found = classify(rel := path.relative_to(data_root))
-    if found is None or is_run_data(rel, found):
+    if is_run_data(rel, found):
         return Drop(path, None if found is None else found.kind)
     return None
 
 
 def live_jobs(registry: JobRegistry) -> tuple[Job, ...]:
-    """Every job whose run may yet write: each that holds spend, and each queued on its claim."""
-    return (*registry.list_holding_spend(), *registry.list_queued())
+    """Every job whose run may yet write: each that holds spend, and each queued on its claim. A box log no fold reads
+    names none: it refuses a landing as any run's file, and a reset, which drops it, asks each producer's lock too
+    (`_live`)."""
+    try:
+        return (*registry.list_holding_spend(), *registry.list_queued())
+    except FileUnreadableError:
+        return ()
 
 
 def _reaches(job: Job, home: Path, root: Path) -> bool:

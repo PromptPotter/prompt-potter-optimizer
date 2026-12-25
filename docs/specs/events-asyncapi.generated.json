@@ -5706,11 +5706,6 @@
             "title": "Kind",
             "type": "string"
           },
-          "landing": {
-            "description": "The landing the root stood under when this frame was read: a landing may rewrite any ledger, so a `sequence` is valid within one.",
-            "title": "Landing",
-            "type": "string"
-          },
           "payload": {
             "anyOf": [
               {
@@ -5744,7 +5739,6 @@
           "kind",
           "cycle_id",
           "sequence",
-          "landing",
           "activity",
           "payload"
         ],
