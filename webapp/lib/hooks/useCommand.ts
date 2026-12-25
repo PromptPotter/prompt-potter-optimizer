@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ApiError, commandMessage, failureKind, type FailureKind } from "@/lib/api";
-import { useAuthGate } from "@/lib/state/auth";
+import { useAuth } from "@/lib/state/auth";
 import { reportIncident } from "@/lib/diagnostics";
 
 export interface CommandFailure {
@@ -34,7 +34,7 @@ const DROPPED = { ok: false, failure: null } as const;
 /** `scope` is the subject's identity (an account-level slot's is `ACCOUNT`): a send's answer
  * lands only on the scope it was sent from. */
 export function useCommand<V extends string>(surface: string, scope: string | null): CommandSlot<V> {
-  const { onAuthError } = useAuthGate();
+  const { refresh } = useAuth();
   const [pending, setPending] = useState<V | null>(null);
   const [failure, setFailure] = useState<CommandSlot<V>["failure"]>(null);
   // The send in flight and the scope it was sent from; a moved scope frees the slot.
@@ -70,9 +70,10 @@ export function useCommand<V extends string>(surface: string, scope: string | nu
       value = await send();
     } catch (e) {
       if (!settle(mine) || isAbort(e)) return DROPPED;
-      onAuthError(e);
-      reportIncident(e, { surface: `${surface}:${verb}` });
       const kind = failureKind(e);
+      // Re-probed on a 401, so a session that died mid-run stops its reads.
+      if (kind === "auth") refresh();
+      reportIncident(e, { surface: `${surface}:${verb}` });
       const api = e instanceof ApiError ? e : null;
       const f: CommandFailure = {
         kind,
