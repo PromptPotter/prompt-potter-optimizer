@@ -33,7 +33,9 @@ If no key is set, `python -m promptpotter new` offers to write it for you on fir
 pip install -e ".[all]"
 ```
 
-Not developing on it? `pip install "promptpotter[all]"` instead, and skip step 2.
+Not developing on it? `pip install "promptpotter[all]"` instead, and skip step 2. The package is on [PyPI](https://pypi.org/project/promptpotter/), each release on [GitHub](https://github.com/PromptPotter/prompt-potter-optimizer/releases/latest).
+
+The prompts that generate and critique each round are in [`potter/pipeline.yaml`](../../promptpotter/assets/optimizers/potter/pipeline.yaml), those that frame the task at check-in in [`checkin/pipeline.yaml`](../../promptpotter/assets/checkin/pipeline.yaml).
 
 ## 5. Reload Claude Code
 
