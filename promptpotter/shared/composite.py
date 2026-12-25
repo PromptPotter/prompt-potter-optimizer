@@ -17,7 +17,7 @@ SHORT_NAMES: dict[str, str] = {
 
 @dataclass(frozen=True)
 class _ShortAggregate:
-    """DISPLAY only: in ``evaluators.py::_SAMPLE_EVALUATORS`` it would be materialized and served as a term."""
+    """DISPLAY only: banked on a cell (``sample_measurement.py::measure_sample``) it would be served as a binding."""
 
     short_code: str
     members: tuple[str, ...]
