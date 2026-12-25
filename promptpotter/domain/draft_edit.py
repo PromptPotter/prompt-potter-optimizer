@@ -47,7 +47,7 @@ def _partial_of(annotation: object) -> Any:
 class OptimizationOverrides(
     _partial(OptimizationConfig, only=("optimizer", "nodes", "arm_gate", "halt_at_fitness"))  # type: ignore[misc]
 ):
-    """An ``optimization`` an operator sends: a check-in edit's, a mint's, a head-to-head arm's,
+    """An ``optimization`` an operator sends: a check-in edit's, a mint's, a root's,
     laid over the one it names. Every other knob is the dataset's declaration."""
 
 

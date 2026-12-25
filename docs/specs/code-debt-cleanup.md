@@ -49,7 +49,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 4 | R36 | an outer cell's transcript is its optimizer's run | DONE (op1, 12-23) | `CLAIM_CAP`, `_steer` 0 · 0 rows | none | — |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY (overlap top-up, 12-17) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 1 row | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
-| C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
+| C 6 | R28 | a matcher declares its contract | PARTLY | hostile-gold rule 0 · 3 rows | T (moved once) | `induced-judge.md` cites its heading |
 | C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, lb1, 12-23; ev2, ev3, gt2, 12-24) | P-scorer 0 · P-grade 41 (`two_valued`) · P-kinds 3 · P-readers 0 · 9 rows | L, T, P, B | next C2's `two_valued`, and C1's label in potter's prompt |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 7 rows | B | first: every chain pays it; next r29c |
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17) | `test_lines` 18,014 · `test_facts` 246 · 2 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
@@ -411,6 +411,10 @@ promptpotter/domain/command_events.py promptpotter/domain/command_payloads.py
 promptpotter/infrastructure/store/campaign_store.py promptpotter/infrastructure/store/command_log.py` prints nothing ·
 keys: L. Roots never share a directory, so joining, leaving and copying move no file and no measured row.
 
+- **A comparison serves a field no screen reads** (hp1, 12-24): `HeadToHeadRow.purpose`, which `decisions.md` § 0009
+  asks of every reading. Root: a served fact has the reader who acts on it. **Re-test:** it is read under `webapp/`, or
+  is gone.
+
 ## R36 · An outer cell's transcript is its solver's trace, and that solver is an optimizer
 
 Lane C, beside R33 · **DONE** (op1, 12-23) · probe: `git grep -cE "CLAIM_CAP|_steer" --
@@ -654,12 +658,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   terminal reads the served word. **Re-test:** `git grep -nE "_usd:|:\.[0-9]f" -- promptpotter/application/views/render`
   holds no served figure. `presentation/cli/commands/launch.py` dumps `ended.spend.model_dump()`, the raw rollup,
   with r16e2's counts in it (r24i).
-- **A round file's fitness terms carry no served word** (r24f, 12-16): `RoundFileView.tsx:65` prints `fitness_terms`
-  by `fmtSigned`. Root: each term is served with its word. **Re-test:** `git grep -n fmtSigned --
-  webapp/components` prints nothing.
-- **A dashboard's stamp hashes its computed words** (r24f, 12-16): `served_dashboard.py:613-615` stamps from
-  `model_dump(mode="json")`, so a reworded figure moves the stamp though no fact moved. Root: the stamp hashes the
-  filed dump. **Re-test:** a word's change leaves the stamp unmoved.
 - **A cap-ended arm serves no end** (r24e, 12-16): `domain/arm_reading.py::ArmReading.end` is null for an arm whose
   walk a cap ended, so its served description is false for it, and `count`'s "a partial panel, not a verdict" is
   said of a locked-in arm. Root: the cap's end is served on the arm. **Re-test:** an arm a cap ended on
@@ -717,12 +715,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   (`fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))`, at most `fitness`) cannot yield the 0.699 printed beside
   2/3 hits, so the composite folds more than it shows. Root: the readout prints the composite the gate read, term
   by term. **Re-test:** a GEPA round's printed terms recompute the composite its gate cut on.
-- **A pair's config diff rides only pairs whose members read under the metric** (r26d fold, 12-12):
-  `evidence/comparison.py::_pairwise` skips a subject with no values under the asked metric, so Leader's origin
-  diff reads "not read" under a metric that cannot score a side, though `config_keys` do not depend on the metric.
-  Root: a pair is built from every row and reports `member_unscoreable` itself (`paired.py`); the pair counts and
-  the `pairs` sentence follow. **Re-test:** under a metric one side cannot read, the origin comparison still serves
-  its `config_keys`.
 
 ## Nits
 
@@ -753,8 +745,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   the split reader (`from_hub`); a hub `path:` definition's `source_extra` is `None`
 - `promptpotter/application/optimizers/potter/knobs.py` · `EscalationKnobs.couplings` lists its knobs by hand → the
   rung a knob is read under is declared on the field; a new field without a rung fails at import (R09's leftover)
-- `promptpotter/domain/head_to_head_plan.py` · `_Key` refuses `-` where `ArmRequest.arm_key` takes it → one key
-  grammar; a `capo-b5` arm is priced
 - `promptpotter/application/views/render/evidence.py` · `git grep -c "def _model_lines" -- promptpotter` 1, in
   `evidence.py` → 1, in `views/render/primitives.py`, one printer over any served model (R24)
 - `tests/edges/test_reset.py` · `git grep -c "def _pass_started" -- tests` 1 → 0: named for the asked pass it builds

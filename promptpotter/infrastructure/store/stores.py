@@ -1,4 +1,3 @@
-from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -11,12 +10,10 @@ from promptpotter.infrastructure.store.account import Account, open_account
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.command_log import CommandLog
 from promptpotter.infrastructure.store.draft_store import DraftStore
-from promptpotter.infrastructure.store.io import WORKSPACE_STATE_DIR, refuse_off_workspace, stamp_of
+from promptpotter.infrastructure.store.io import WORKSPACE_STATE_DIR, refuse_off_workspace
 from promptpotter.infrastructure.store.layout import (
     ArchiveHome,
     archive_home,
-    campaign_root_dir_for,
-    campaigns_root_dir_for,
     drafts_root_dir_for,
     inner_tree_dir,
     tenant_workspace,
@@ -79,21 +76,6 @@ class Stores:
     def holds_account(self) -> bool:
         """Whether this store holds its account, never only the one campaign it reaches."""
         return self.account.reaches is None
-
-    def stamps(self, campaign_ids: Iterable[str] | None = None) -> tuple[object, ...]:
-        """What this store's writers stamped: its campaigns and ledgers (*campaign_ids*' alone where named), and the
-        account's ruler, datasets and charges and the archive home it reads (`io.py::stamp`); never a walk. A store
-        reaching one campaign stamps it and the archive home alone."""
-        if (reaches := self.account.reaches) is not None and not self.account.inside:
-            campaign_ids = (reaches,)
-        campaigns = (
-            [campaigns_root_dir_for(self.base_dir)]
-            if campaign_ids is None
-            else [campaign_root_dir_for(self.base_dir, c) for c in sorted(set(campaign_ids))]
-        )
-        own = (self.base_dir, self.account_dir) if self.holds_account else ()
-        roots = dict.fromkeys((*campaigns, *own, self.archive_home.root))
-        return tuple(stamp_of(root) for root in roots)
 
     @property
     def block_packs(self) -> PackShelf:

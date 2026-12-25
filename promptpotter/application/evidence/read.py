@@ -7,6 +7,7 @@ from typing import NamedTuple
 from pydantic import Field
 
 from promptpotter.application.bench.difficulty import JudgingRuler, restamped
+from promptpotter.application.command_reading import RefusedRoot, roots_read, unminted_roots
 from promptpotter.application.evidence.comparison import (
     ArmReplicate,
     Comparability,
@@ -32,7 +33,13 @@ from promptpotter.application.evidence.grid import (
     grid_reading,
     levels_by_subject,
 )
-from promptpotter.application.evidence.head_to_head import HeadToHead, HeadToHeadEntry, comparison_grader, head_to_head
+from promptpotter.application.evidence.head_to_head import (
+    HeadToHead,
+    HeadToHeadEntry,
+    comparison_grader,
+    head_to_head,
+    unseen_campaign,
+)
 from promptpotter.application.evidence.metric_catalogue import (
     MetricSpec,
     available_channels,
@@ -52,6 +59,7 @@ from promptpotter.application.hierarchy_listing import (
     FoldedLogs,
     account_version,
     campaign_short_label,
+    producer_of,
     spend_logs,
     store_logs,
 )
@@ -192,7 +200,7 @@ def _said(
         rho = f"Run-order confound: value vs order \N{GREEK SMALL LETTER RHO} {oc.level_vs_order:+.2f}."
         chronology = "The order is also the chronology: subject and run time cannot be told apart."
         say("order_confound", rho, chronology if oc.order_confounded else None, warn=oc.order_confounded)
-    if m.pairwise:
+    if m.n_tests:
         say("pairs", f"Holm corrects across the {m.n_tests} pair(s) read here,", "never across metrics.")
     axes = () if g is None else (g.row_key, g.col_key)
     if aliases := [f for f in e.factors if f.key in axes and f.confounded_with]:
@@ -547,10 +555,23 @@ def located(stores: Stores, subjects: Iterable[Subject]) -> Locations:
 
 
 def _beside(at: _Located) -> FoldedLogs:
-    """Its campaign's, and those of every root it stands beside, which the campaign's answer reads (`campaign_answer`)."""
-    line = at.stores.campaigns.standing(at.campaign)
-    roots = () if line is None else at.stores.campaigns.roots(line.campaign_name).values()
-    return spend_logs(at.stores, {at.campaign.campaign_id, *(root.campaign_id for root in roots)})
+    """Its campaign's, and those of every root it stands beside, as the campaign's one reading holds them
+    (`command_reading.py::roots_read`): what holds each standing one, and each unminted one's place, off the box log; and
+    the unminted ones of the campaign its answer starts them again in."""
+    own = {at.campaign.campaign_id}
+    if (line := at.stores.campaigns.standing(at.campaign)) is None:
+        return spend_logs(at.stores, own)
+    standing = roots_read(at.stores, line.campaign_name).standing.values()
+    unminted = unminted_roots(at.stores, [line.campaign_name, unseen_campaign(line.campaign_name)])
+    places = ((seat, root.command_id if isinstance(root, RefusedRoot) else root) for seat, root in unminted.items())
+    return FoldedLogs.of(
+        (
+            spend_logs(at.stores, own | {one.root.campaign_id for one in standing}),
+            FoldedLogs((), unmarked=tuple(places)),
+            # The box log marks both: *at* stands here, so one of these names it.
+            *(producer_of(at.stores, one.live) for one in standing),
+        )
+    )
 
 
 def evidence_logs(stores: Stores, held: Locations, dataset: str) -> FoldedLogs:

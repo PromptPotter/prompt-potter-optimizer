@@ -2,7 +2,7 @@ import asyncio
 import inspect
 import types
 import uuid
-from collections.abc import Awaitable, Callable, Coroutine
+from collections.abc import Awaitable, Callable, Coroutine, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Annotated, Any, Literal, TypeAliasType, Union, cast, get_args, get_origin, overload
 
@@ -12,6 +12,7 @@ from promptpotter.application.cycle_addressing import resolve_cycle, resolve_sub
 from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.views.render.phase import stop_next_lines
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_effects import LaunchAnswer, LaunchedEffect, NoEffect
 from promptpotter.domain.command_events import (
@@ -67,7 +68,8 @@ class CommandCall[P: CommandPayload]:
     sender sends once, under a fresh one. Its command id is minted here, so a door names what it filed (its `cancel`)
     before the act answers. *door* is where it was pressed, named by every caller. A launch's are the call's too:
     whether the door that pressed it runs its job itself (*here*), the *slot* that job asks (a host program's run its
-    host's), and whether a full machine refuses it rather than queue it (*no_wait*)."""
+    host's), whether a full machine refuses it rather than queue it (*no_wait*), and a host's own *program* and *rows*,
+    which its ask plans on as its job does."""
 
     payload: P
     idempotency_key: str = field(default_factory=lambda: uuid.uuid4().hex)
@@ -76,6 +78,8 @@ class CommandCall[P: CommandPayload]:
     here: bool = field(default=False, kw_only=True)
     slot: Literal["machine", "host"] = field(default="machine", kw_only=True)
     no_wait: bool = field(default=False, kw_only=True)
+    program: object | None = field(default=None, kw_only=True)
+    rows: Sequence[Sample] | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         if not 0 < len(self.command_id) <= COMMAND_ID_CHARS:

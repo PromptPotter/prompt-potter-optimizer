@@ -1,6 +1,6 @@
 import asyncio
 import functools
-from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Iterable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Literal
@@ -16,7 +16,6 @@ from promptpotter.application.datasets.authored import (
     effective_config,
 )
 from promptpotter.application.datasets.draft_build import draft_task_context
-from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.application.datasets.origin_readiness import FieldGap, origin_readiness
 from promptpotter.application.datasets.startability import upload_source
 from promptpotter.application.initialization.roots import elected, stands_in, start_of
@@ -36,17 +35,16 @@ from promptpotter.application.pipeline_resolve import (
     campaign_admits,
     cycle_config,
     defaults_drift,
-    draft_pipeline,
     draft_source,
     drawn_partition,
     resolved,
 )
 from promptpotter.application.preflight import (
     check_search_split_holds_round,
-    refuse_arm_below_round,
     refuse_below_reasoning_floor,
     refuse_off_contract,
     refuse_pass_too_large,
+    refuse_root_below_round,
     refuse_unfit_pipeline,
     route_refusal,
 )
@@ -56,7 +54,6 @@ from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import BankPartition, partition_bank
 from promptpotter.domain.campaign import (
-    ArmSeat,
     BenchSet,
     Campaign,
     CampaignCycle,
@@ -76,7 +73,7 @@ from promptpotter.domain.command_payloads import RootStart, sent
 from promptpotter.domain.cycle_paths import CycleHop, Subject, validate_path_component
 from promptpotter.domain.cycle_state import LAUNCH_WIRING, RESOLVED_RUN
 from promptpotter.domain.layer_fold import Layer, fold_layers
-from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
+from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint, SnippetVersion
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.pipeline_params import CellIdentity, PipelineParams, laid_calls, moved_leaves
 from promptpotter.domain.pipeline_schema import NodeSearchNarrowing, PipelineSchema
@@ -87,7 +84,6 @@ from promptpotter.domain.records.run_wiring import BackendRevision, DefaultsDrif
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.store.dataset_access import DefinitionDocuments, own_definition, write_own_definition
-from promptpotter.infrastructure.store.draft_store import DraftClaim
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.answer_text import truncate
 from promptpotter.shared.clock import utcnow_iso
@@ -383,15 +379,16 @@ def _candidate_laid(stores: Stores, at: CampaignCycle, named: RoundArm) -> tuple
     arm = fork_edge(stores.campaigns.standing_rounds(at.hop, moment=None), named.round, named)
     laid = fork_config(stores, at, CycleStart(), CutRead(candidate=arm, rows={}, rounds=None))
     prompts = {} if laid.origin is None else laid.origin.origin_prompts
+    filed = [version for span in laid.spans if span.start for version in span.start.snippet_versions or ()]
+    return laid, CycleStart(origin_prompts=prompts, snippet_versions=_held_versions(filed, prompts))
+
+
+def _held_versions(
+    versions: Iterable[SnippetVersion], prompts: Mapping[str, NodePrompt]
+) -> list[SnippetVersion] | None:
+    """Those of *versions* a prompt of *prompts* holds."""
     texts = [text for prompt in prompts.values() for text in prompt.fields.values()]
-    versions = [
-        version
-        for span in laid.spans
-        if span.start is not None
-        for version in span.start.snippet_versions or ()
-        if any(version.text in text for text in texts)
-    ]
-    return laid, CycleStart(origin_prompts=prompts, snippet_versions=versions or None)
+    return [version for version in versions if any(version.text in text for text in texts)] or None
 
 
 def laid_over(layers: ConfigLayers, edit: Mapping[str, Any]) -> ConfigLayers:
@@ -449,17 +446,14 @@ def _started(start: CycleStart, came_from: str | None, edited: Mapping[str, Node
     versions no prompt holds any more."""
     prompts, versions = {**start.origin_prompts, **edited}, start.snippet_versions
     if edited:
-        texts = [text for prompt in prompts.values() for text in prompt.fields.values()]
-        versions = [v for v in versions or () if any(v.text in text for text in texts)] or None
+        versions = _held_versions(versions or (), prompts)
     return start.model_copy(update={"origin_prompts": prompts, "snippet_versions": versions, "came_from": came_from})
 
 
-def root_purpose(stores: Stores, campaign_name: str | None, held: Purpose, *, compared: bool) -> Purpose:
+def root_purpose(stores: Stores, campaign_name: str, held: Purpose, *, compared: bool) -> Purpose:
     """The fence of a root that *held* its source's purpose: *compared* (its act's roots are one comparison, or the
     campaign it is started into holds a fenced one), a comparison whose version its mint names."""
-    fenced = campaign_name is not None and any(
-        isinstance(root.declaration.purpose, Compare) for root in stores.campaigns.roots(campaign_name).values()
-    )
+    fenced = any(isinstance(r.declaration.purpose, Compare) for r in stores.campaigns.roots(campaign_name).values())
     return Compare(ruler_version=None) if compared or fenced or isinstance(held, Compare) else held
 
 
@@ -501,15 +495,15 @@ def _refuse_unalike(plans: Sequence[CyclePlan]) -> None:
         beside = plan.copied is not None and plan.copied.campaign_id in taken.values()
         if not beside and (differs := graded_apart([root, own])):
             raise ConflictError(
-                f"{plan.label or 'this root'} is graded apart from {stood_by} of {name} on {', '.join(differs)}; "
+                f"{plan.label} is graded apart from {stood_by} of {name} on {', '.join(differs)}; "
                 "nothing was minted: declare them alike, or name a campaign that holds no root yet",
-                code="arm_off_bench_set",
-                details={"differs_on": differs, "arms": taken},
+                code="root_off_bench_set",
+                details={"differs_on": differs, "roots": taken},
             )
         if plan.label in taken:
             raise ConflictError(
-                f"arm {plan.label} of {name} is campaign {taken[plan.label]} already; nothing was minted",
-                code="arm_taken",
+                f"{plan.label} of {name} is root {taken[plan.label]} already; nothing was minted",
+                code="root_label_taken",
             )
 
 
@@ -520,9 +514,8 @@ def refuse_root_named(stores: Stores, name: str) -> None:
 
 
 def _drawn(plan: CyclePlan, campaign_name: str) -> tuple[CyclePlan, int]:
-    """*plan* as a root of *campaign_name*, read under its hold: a comparison fenced at the ruler version its oldest
-    standing fenced root holds, whose rounds have moved the tenant's since, and the draw after the last one filed
-    there."""
+    """*plan* as a root of *campaign_name*, read under its hold: a comparison at the ruler version its oldest standing
+    fenced root holds, whose rounds have moved the tenant's since, and the draw after the last one filed there."""
     stores = plan.session.store
     if isinstance(plan.purpose, Compare):
         fences = (root.declaration.purpose for root in stores.campaigns.roots(campaign_name).values())
@@ -575,7 +568,8 @@ async def root_plans(
             purpose = root_purpose(stores, campaign_name, held, compared=compared)
             if isinstance(purpose, Compare) and config.optimization.halt_at_fitness is not None:
                 raise ConflictError(
-                    "an arm stops on its budget, never on a fitness: drop the halt fitness", code="arm_halt_refused"
+                    "a compared root stops on its budget, never on a fitness: drop the halt fitness",
+                    code="arm_halt_refused",
                 )
             plan = resolve_cycle_plan(armed, config, purpose, dataset, start=laid)
         plans.append(replace(plan, campaign_name=campaign_name, label=root.label))
@@ -603,8 +597,8 @@ async def refuse_unjoinable(plans: Sequence[CyclePlan]) -> None:
         assert plan.campaign_name is not None
         bound = await cell_bound(plan.session, plan.pipeline_params)
         measured = measured_cell_price(plan.session.store, plan.session.bank.dataset_hash, plan.pipeline_params)
-        refuse_arm_below_round(
-            ArmSeat(head_to_head_id=plan.campaign_name, arm_key=plan.label or plan.campaign_name),
+        refuse_root_below_round(
+            f"{plan.label} of {plan.campaign_name}",
             plan.session.bound_resolution,
             search=len(plan.partition.search),
             cell_usd=None if bound is None else bound.usd,
@@ -615,7 +609,7 @@ async def refuse_unjoinable(plans: Sequence[CyclePlan]) -> None:
             raise OperatorInputError(
                 "A comparison grades on held-out rows and this start holds none out: add "
                 "--set config.dataset_split.bench=N. Those rows leave every root's search.",
-                code="arm_bench_unsplit",
+                code="roots_hold_out_none",
             )
 
 
@@ -741,7 +735,7 @@ async def _campaign_held(plans: Sequence[CyclePlan], openings: Sequence[Opening]
 def _mint_all(
     plans: Sequence[CyclePlan], *, adopting: str | None, campaign_id: str | None, openings: Sequence[Opening]
 ) -> Iterator[Session]:
-    """Each answered as it lands, so a raise at a later arm leaves the earlier ones owned."""
+    """Each answered as it lands, so a raise at a later root leaves the earlier ones owned."""
     if plans[0].campaign_name is not None:
         _refuse_unalike(plans)
     for i, plan in enumerate(plans):
@@ -836,33 +830,32 @@ class OpenedSource:
 @asynccontextmanager
 async def open_source(
     stores: Stores,
-    dataset: RunnableDefinition | None,
-    layers: ConfigLayers | None,
+    dataset: RunnableDefinition,
+    layers: ConfigLayers,
     *,
-    claim: DraftClaim | None = None,
-    served: ServedPipeline | None = None,
     program: object | None = None,
     rows: Sequence[Sample] | None = None,
 ) -> AsyncIterator[OpenedSource]:
-    """A definition's, on a host's own *program* and *rows* where its run is one (`embedded_run.py`), or a check-in's
-    draft under its *claim*."""
-    if claim is None:
-        assert dataset is not None and layers is not None, "a source opens a definition or a draft"
-        async with init_services(dataset, stores=stores, program=program, served=served) as session:
-            if rows is not None:
-                bank = Bank.of(rows)
-                stores.tenant_datasets.put_bank(bank)
-                session = replace(session, bank=bank)
-            yield OpenedSource(session, layers)
-        return
-    assert served is not None, "a check-in opens on the Start's one backend read"
-    draft = owned_draft(stores, claim.draft_id)
-    pipeline = draft_pipeline(stores, draft, served)
+    """A definition's, on a host's own *program* and *rows* where its run is one (`embedded_run.py`)."""
+    async with init_services(dataset, stores=stores, program=program) as session:
+        if rows is not None:
+            bank = Bank.of(rows)
+            stores.tenant_datasets.put_bank(bank)
+            session = replace(session, bank=bank)
+        yield OpenedSource(session, layers)
+
+
+@asynccontextmanager
+async def open_draft(
+    stores: Stores, draft: DraftFile, pipeline: Resolution, served: ServedPipeline
+) -> AsyncIterator[OpenedSource]:
+    """A check-in's *draft*, on the *pipeline* and bank its Start's one backend read (*served*) resolved: a read of it,
+    which only a caller holding its claim lands."""
     documents = upload_documents(stores, draft, pipeline)
     # Off the loop: the slug's claim reads every tier.
     definition = await asyncio.to_thread(draft_definition, stores, draft, documents)
     # An origin authored over an existing slug writes no dataset: only the start its draft lays carries it.
     start = pipeline.cycle.own_start
-    async with init_services(definition, stores=stores, served=served) as session:
+    async with init_services(definition, stores=stores, served=served, bank=pipeline.bank) as session:
         layers = draft_source(stores, draft).layers
         yield OpenedSource(session, layers, start, draft, documents)

@@ -31,7 +31,7 @@ BUILT = "built.json"
 STORE_KEPT = 3
 # Per kind and owner, its entries' names in the order they were last built or read, newest last.
 KEPT = "kept.json"
-# The controlled comparison's two workspaces and a head-to-head whose arm is refused at its mint,
+# The controlled comparison's two workspaces and a comparison whose root is refused at its mint,
 # each reading every optimizer's sources.
 CONTROLLED = ("controlled", "controlled-bare", "controlled-refused")
 # The `promptpotter-self` members an L4 leg runs on: the served world's, and the pinned race.
