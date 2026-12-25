@@ -555,15 +555,8 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
 
 `file` · grep or symbol, today's count → target. No prose; the chain that owns the file empties its lines.
 
-- `promptpotter/domain/results_health.py` · `origin_said` checks `none_right` before `out_of_form` → ordered by
-  cause; an origin whose every reply falls back says the form
-- `promptpotter/application/commands/cycle_acts.py` · `git grep -c read_payload_file --
-  promptpotter/application/commands` 1 → 0: the reader moves into `presentation/cli/commands/writes.py`
-- `promptpotter/application` · `git grep -cE "is NodeKind.LLM" -- promptpotter/application` 3 → 1: `PipelineSchema`
-  owns an `llm_nodes` read (`optimizer_contract.py` ×2, `optimizer_manifest.py`) (R10; r10f took one)
-- `promptpotter/application/optimizer_manifest.py` · `_walk` counts `selected.member_nodes` as reached → the round's
-  walk (`_round_plan`); under `arm_gate: author` it holds no escalation layer (a row in
-  `tests/rules/test_optimizer_manifest.py`'s author table)
+- `promptpotter/application/commands/cycle_acts.py` · `git grep -c "def read_payload_file" -- promptpotter/application/commands`
+  1 → 0: only `presentation/cli/commands/writes.py` calls it, and `layering` keeps the store's YAML reader from there
 - `tests/edges/test_read_model.py` · `git grep -c 'usefixtures("offline", "optimizing_memory")' -- tests` 1 → 0:
   each fact asks for what it needs (R29)
 

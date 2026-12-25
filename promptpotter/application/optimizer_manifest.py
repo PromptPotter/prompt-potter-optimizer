@@ -417,8 +417,10 @@ class ManifestSelection:
         for pipeline, walk in self.plan.round_walks.items():
             panel, arms = self.round_panel(search, pipeline), self.walk_arms(walk)
             read = self.selector.adopted_read(panel) + sum(p.parent_read(panel) for p in walk)
-            # The parent's reads are a union inside the panel's cells; a pooled parent is a second individual on them.
-            ceilings.append(arms * panel.cells + min(read, panel.cells) + (panel.cells if pooled else 0))
+            # The parent's reads are a union inside the panel's cells; a pooled parent is a second individual on them, and
+            # so, on its block, is the parent of an operator's arm.
+            seat = panel.block_size if self.plan.gate == "review" and self.tests_parent else 0
+            ceilings.append(arms * panel.cells + min(read, panel.cells) + (panel.cells if pooled else 0) + seat)
         return max(ceilings)
 
     def node_config(self, name: str) -> NodeCall:
@@ -665,6 +667,13 @@ class ManifestSelection:
                 held = value if isinstance(value, list) else [value]
                 out += [KnobText(node, name, text, marker, name not in laid) for text in held]
         return tuple(out)
+
+    @property
+    def tests_parent(self) -> bool:
+        """Whether a knob's text reads an arm against its own `parent`, whose cells the round must then hold."""
+        return any(
+            "parent" in compile_expression(held.text, source=held.subject).aggregates for held in self.knob_texts
+        )
 
     @property
     def reads_parent(self) -> bool:
@@ -1105,7 +1114,7 @@ def _select(
         schema=schema,
         resolved_schemas=schemas,
         plan=_round_plan(name, schema, members, manifest.initial_population_walks, gate),
-        member_nodes=tuple(_reach(schema, members)),
+        member_nodes=tuple(_reach(schema, members, schema.pipelines)),
         node_members=members,
         node_configs=node_configs,
         node_knobs=node_knobs,
@@ -1152,13 +1161,15 @@ def _edges_of(member: NodeMember) -> frozenset[type]:
     return member.consults | _fires(member) | frozenset(steers)
 
 
-def _reach(schema: PipelineSchema, members: Mapping[str, NodeMember]) -> dict[str, set[str]]:
-    """Each member a walk reaches, in declared order, by the walks reaching it: those listing it,
+def _reach(
+    schema: PipelineSchema, members: Mapping[str, NodeMember], walks: Mapping[str, Sequence[str]]
+) -> dict[str, set[str]]:
+    """Each member one of *walks* reaches, in declared order, by the walks reaching it: those listing it,
     and those of every member whose edges reach it."""
     declared = [n.name for n in schema.declared_nodes if n.name in members]
     reach: dict[str, set[str]] = {}
     for walk in _WALKS:
-        for n in schema.pipelines.get(walk, ()):
+        for n in walks.get(walk, ()):
             if n in members:
                 reach.setdefault(n, set()).add(walk)
     frontier = list(reach)
@@ -1177,15 +1188,17 @@ def fired_on(selected: ManifestSelection) -> dict[str, list[str]]:
     where this graph is declared as another's pipeline."""
     schema = selected.schema
     listed = {n for walk in _WALKS for n in schema.pipelines.get(walk, ())}
-    return {n: sorted(walks) for n, walks in _reach(schema, selected.node_members).items() if n not in listed}
+    reach = _reach(schema, selected.node_members, schema.pipelines)
+    return {n: sorted(walks) for n, walks in reach.items() if n not in listed}
 
 
 def _walk(selected: ManifestSelection) -> tuple[NodeMember, ...]:
-    """Every member in the order the first rounds walk it, then the members only a walked one reaches."""
+    """Every member in the order the first rounds walk it, then those only a member walking there reaches."""
     plan = selected.plan
-    named = {n for walk in _WALKS for n in selected.schema.pipelines.get(walk, ())}
-    reached = [selected.member(n) for n in selected.member_nodes if n not in named]
-    return (*plan.initializers, *plan.first_walk, *reached)
+    walked = (*plan.initializers, *plan.first_walk)
+    named = [m.name for m in walked]
+    reach = _reach(selected.schema, selected.node_members, {DEFAULT_PIPELINE: named})
+    return (*walked, *(selected.member(n) for n in reach if n not in named))
 
 
 def _open_edges(selected: ManifestSelection) -> list[str]:
