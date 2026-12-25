@@ -65,7 +65,7 @@ from promptpotter.application.scoring.closed_rounds import LineCells, cycle_bank
 from promptpotter.application.scoring.formula.compiler import CompiledExpression, refuse_reply_read
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, as_family, reads_as_filed
 from promptpotter.domain.arms import Concluded, Proposed, arm_name
-from promptpotter.domain.campaign import Campaign, CampaignCycle
+from promptpotter.domain.campaign import CAMPAIGN_UNREAD, Campaign, CampaignCycle
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject, parse_pool, validate_path_component
 from promptpotter.domain.cycle_state import (
@@ -96,7 +96,7 @@ from promptpotter.infrastructure.store.campaign_store import CampaignWalk
 from promptpotter.infrastructure.store.layout import campaign_cycles_dir
 from promptpotter.infrastructure.store.read_model import derived, line_walks
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
-from promptpotter.shared.errors import BadRequestError, NotFoundError
+from promptpotter.shared.errors import BadRequestError, NotFoundError, PotterError
 from promptpotter.shared.measurement_context import RoleScope
 
 
@@ -383,15 +383,18 @@ def subject_evidence(
             compute=partial(_answers, at, spec),
         )
 
+    walk.unreadable.update({campaign_at[key]: at for key in wanted if isinstance(at := held[key], PotterError)})
     answering = {
         key: at
         for key, spec in wanted.items()
-        if (at := held[key]) is not None and read_in(spec, partial(answers, at, spec))
+        if isinstance(at := held[key], _Located) and read_in(spec, partial(answers, at, spec))
     }
     owners = {campaign_at[key]: (at.stores, at.campaign) for key, at in answering.items()}
     named = None if graded_by is None else held[graded_by.key]
     if graded_by is not None and named is None:
         raise BadRequestError(f"`graded_by` {graded_by.key!r} names no campaign to read an evaluator off.")
+    if isinstance(named, PotterError):
+        raise named
     grader = comparison_grader(walk, owners, named and (named.stores, named.campaign))
     # Another evaluator's subject is unread beside the rest, never a refusal of the read.
     ungraded = [
@@ -494,7 +497,7 @@ def subject_evidence(
         subjects_read=sum(1 for r in rows if r.n_cells),
         branch_subjects=sum(1 for r in rows if r.kind != "campaign"),
         comparability=comparability(rows),
-        head_to_head=head_to_head(arms, grader),
+        head_to_head=head_to_head(arms, grader, walk, frozenset(campaign_at.values())),
         metric=reading,
         unread_subjects=sorted(asked_for - {r.key for r in rows if r.values}),
         factors=factors(rows, levels, spec_metric),
@@ -556,24 +559,27 @@ class _Located(NamedTuple):
         return _Cycle(self.stores, hop, self.stores.campaigns.read(hop, STANDING_ROUNDS), cells)
 
 
-# Each subject by its key, `None` for an address naming nothing.
-type Locations = Mapping[str, _Located | None]
+# Each subject by its key: `None` for an address naming nothing, its fault for a campaign that does not read.
+type Locations = Mapping[str, _Located | PotterError | None]
 
 
-def _at(stores: Stores, spec: Subject) -> _Located | None:
-    """An address that names nothing answers `None`; a deleted campaign refuses, as a manifest that will not read."""
+def _at(stores: Stores, spec: Subject) -> _Located | PotterError | None:
+    """An address that names nothing answers `None`; a deleted campaign, and one whose manifest does not read, its
+    fault, which refuses it alone."""
     try:
-        leaf = inner_tree(stores, spec.inside)
-        campaign_dir = next((d for d in leaf.campaigns.iter_campaign_dirs() if d.name == spec.campaign_id), None)
-        if campaign_dir is None or (campaign := leaf.campaigns.load_campaign(spec.campaign_id)) is None:
-            return None
-        # The root cycle by the manifest, never a directory walk: a fork sits beside it.
-        cycle_id = validate_path_component(spec.cycle_id or campaign.root_cycle_id)
+        leaf, _ = inner_tree(stores, spec.inside), spec.cycle_id and validate_path_component(spec.cycle_id)
     except BadRequestError, NotFoundError, ValueError:
         return None
-    return _Located(
-        leaf, leaf.campaigns.campaign(spec.campaign_id), campaign_dir, campaign_cycles_dir(campaign_dir) / cycle_id
-    )
+    campaign_dir = next((d for d in leaf.campaigns.iter_campaign_dirs() if d.name == spec.campaign_id), None)
+    if campaign_dir is None:
+        return None
+    try:
+        campaign = leaf.campaigns.campaign(spec.campaign_id)
+    except CAMPAIGN_UNREAD as fault:
+        return fault
+    # The root cycle by the manifest, never a directory walk: a fork sits beside it.
+    cycle_id = spec.cycle_id or campaign.root_cycle_id
+    return _Located(leaf, campaign, campaign_dir, campaign_cycles_dir(campaign_dir) / cycle_id)
 
 
 def _folded(at: _Located) -> FoldedLogs:
@@ -599,7 +605,10 @@ def _beside(at: _Located) -> FoldedLogs:
     places = ((seat, root.command_id if isinstance(root, RefusedRoot) else root) for seat, root in unminted.items())
     return FoldedLogs.of(
         (
-            spend_logs(at.stores, own | roots.unread.keys() | {one.root.campaign_id for one in standing}),
+            spend_logs(
+                at.stores,
+                own | {one.campaign_id for one in roots.unread.values()} | {one.root.campaign_id for one in standing},
+            ),
             FoldedLogs((), unmarked=tuple(places)),
             # The box log marks both: *at* stands here, so one of these names it.
             *(producer_of(at.stores, one.live) for one in standing),
@@ -609,10 +618,10 @@ def _beside(at: _Located) -> FoldedLogs:
 
 def evidence_logs(stores: Stores, held: Locations, dataset: str) -> FoldedLogs:
     """What a read of the subjects *held* folds: each one's campaign and the roots it stands beside, a subject naming
-    none yet its store, whose mint may make it, a pool's store, every manifest of which picks its members, and the
+    none that reads its store, whose mint or repair may make it, a pool's store, every manifest of which picks its members, and the
     account, whose log says which root stands where and whose datasets price the answer's commands."""
     pool = () if not dataset else (spend_logs(inner_tree(stores, parse_pool(dataset)[1])),)
-    each = (store_logs(stores) if at is None else _beside(at) for at in held.values())
+    each = (_beside(at) if isinstance(at, _Located) else store_logs(stores) for at in held.values())
     return FoldedLogs.of((*each, account_version(stores), *pool))
 
 

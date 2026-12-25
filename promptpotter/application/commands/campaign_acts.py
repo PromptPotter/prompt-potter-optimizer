@@ -118,16 +118,16 @@ def _edited_membership(dispatched: Dispatched[EditCampaignPayload]) -> str | Non
 
 def _refuse_membership(stores: Stores, root: Campaign, campaign_name: str, name: str) -> None:
     refuse_root_named(stores, campaign_name)
-    others = {at: r for at, r in stores.campaigns.roots(campaign_name).items() if r.campaign_id != root.campaign_id}
-    if any(other.dataset_name != root.dataset_name for other in others.values()):
+    roots = stores.campaigns.roots(campaign_name)
+    if any(other.dataset_name != root.dataset_name for other in roots.held.values()):
         raise ConflictError(
             f"{root.campaign_id} cannot join {campaign_name}: these measured different datasets; nothing in them reads "
             "side by side",
             code="root_off_bench_set",
         )
-    if name in others:
+    if (holder_id := roots.ids.get(name, root.campaign_id)) != root.campaign_id:
         raise ConflictError(
-            f"{name} of {campaign_name} is root {others[name].campaign_id} already; nothing was changed: send a "
+            f"{name} of {campaign_name} is root {holder_id} already; nothing was changed: send a "
             "`label` no root there holds",
             code="root_label_taken",
         )
