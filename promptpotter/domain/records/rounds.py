@@ -31,7 +31,7 @@ class RoundClosedRecord(Round, CycleRecord):
     """A round's close, and the run's clock: the last close per round stands and IS the round, its
     rows filed as archive addresses. The run's standing is the line fold's over the chain's closes
     (`cycle_state.py::StandingRounds.standing`). A round closed again is a restatement, which announces nothing: it is the round WHOLE, so a
-    repair's restatement makes its ledger the owner of every arm in it."""
+    fork's branch makes its ledger the owner of every arm in it."""
 
     record_type: Literal["round_closed"] = "round_closed"
     optimizer_state: OptimizerState
@@ -104,11 +104,11 @@ class WalkRead(FrozenModel):
 
 
 class RoundProposedRecord(CycleRecord):
-    """Banked by the bench once per round; replayed on a resume unless a digest the round ``consumed`` has moved."""
+    """Banked by the bench once per round; replayed on a resume until an entry displaces it (a ``--from``'s, a fork's
+    cut)."""
 
     record_type: Literal["round_proposed"] = "round_proposed"
     round: int
-    consumed: str
     proposals: list[Proposal]
     walked: OptimizerState
     reads: list[WalkRead]
