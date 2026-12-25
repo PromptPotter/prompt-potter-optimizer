@@ -190,26 +190,12 @@ def dspy_billed(net: Router, out: Path) -> dict[str, Any]:
     script: list[Exception] = []
     keys: list[str | None] = []
 
-    class _Engine:
-        def complete(self, _request: Any) -> Any:
-            sends.append(1)
-            if script:
-                raise script.pop(0)
-            said = lm15.TextPart("[[ ## answer ## ]]\n4\n\n[[ ## completed ## ]]")
-            return lm15.Response(
-                id=None,
-                model="gpt-x",
-                message=lm15.Message.assistant([said]),
-                finish_reason="stop",
-                usage=lm15.Usage(input_tokens=11, output_tokens=3),
-            )
-
     class _Calls(dspy.Module):  # type: ignore[misc]
         def __init__(self, calls: int) -> None:
             super().__init__()
             self.steps = [dspy.Predict("question -> answer") for _ in range(calls)]
             for step in self.steps:
-                step.lm = dspy.LM("openai/gpt-x", engine=_Engine(), cache=False)
+                step.lm = _scripted_lm(sends, script)
             # Never called: DSPy connects it, so the cell hands it the wallet's key.
             self.connected = dspy.Predict("question -> answer")
             self.connected.lm = dspy.LM("openai/gpt-x", cache=False)

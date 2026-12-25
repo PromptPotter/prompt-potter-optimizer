@@ -228,8 +228,7 @@ class Money(NamedTuple):
         return total
 
     def unanswered_under(self, under: str) -> int:
-        """THE count of sends that closed unread with no answer (`unanswered`) of *under*: a cell, or a campaign's
-        directory, relative to the account."""
+        """THE count of `unanswered` sends of *under*: a cell, or a campaign's directory, relative to the account."""
         return sum(n for of, n in self.unanswered.items() if of == under or of.startswith(f"{under}/"))
 
     def spent_under(self, under: str) -> PaidSpend:
@@ -405,11 +404,8 @@ class MoneyFold:
 
     def feed(self, record: MoneyRecord) -> None:
         self._view = None
-        match record:
-            case Bill() if record.hold_id == self._settling:
-                pass
-            case _:
-                self._settled()
+        if not (isinstance(record, Bill) and record.hold_id == self._settling):
+            self._settled()
         match record:
             case Hold():
                 self._hold(record)

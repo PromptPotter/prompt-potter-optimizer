@@ -497,30 +497,6 @@ def _observed_texts(node: PipelineNode, resp_data: Mapping[str, Any]) -> list[st
     return texts
 
 
-def _error_result(
-    sample: Sample,
-    error_msg: str,
-    chars: int | None,
-    *,
-    category: ErrorCategory,
-    refused_parameter: str | None = None,
-    unread_sends: int | None,
-    spent: PipelineData | None,
-) -> MeasuredCell:
-    """An errored row, stating the prompt length it was sent with (*chars*), known at the send, whatever came back,
-    how many of its sends closed unread (``None``: unknown) and what its steps say they *spent*."""
-    return MeasuredCell(
-        sample_key=sample.key,
-        query=sample.query,
-        ground_truth=sample.ground_truth or "",
-        predicted="ERROR",
-        error=error_msg or "unknown error",
-        error_category=category,
-        refused_parameter=refused_parameter,
-        pipeline=replace(spent or PipelineData(), target_prompt_chars=chars, unread_sends=unread_sends),
-    )
-
-
 def _said_detail(said: str) -> object:
     """The ``detail`` a backend's refusal body names, else the body's own text."""
     try:
@@ -640,16 +616,12 @@ class CellLine:
         them: its own, or its inner campaign's, every attempt's at it."""
         if self._laid is None:
             return require_spend_book(f"cell {self.id}").charges.folded.unanswered_under(self.id)
-        return self._inner_unread() or 0
+        store, campaign_id = self._laid
+        return store.unanswered_sends(campaign_id) or 0
 
     def sent_nothing(self) -> bool:
         """Known of an L4 seat alone, whose inner campaign's ledgers name every send."""
-        return self._laid is not None and self._inner_unread() is None
-
-    def _inner_unread(self) -> int | None:
-        assert self._laid is not None
-        store, campaign_id = self._laid
-        return store.unanswered_sends(campaign_id)
+        return self._laid is not None and self._laid[0].unanswered_sends(self._laid[1]) is None
 
 
 async def _send_cell(
@@ -757,33 +729,35 @@ def _candidate_and_sample_facts(
 
 
 def _failed_row(sample: Sample, exc: Exception, chars: int | None, bill: CellBill, line: CellLine) -> MeasuredCell:
-    # A cut cell's last send has no bill, so the sum of those before it is no cost of the cell; nor is what an untyped
-    # fault left. A row stating neither a bill nor an unread send says it sent nothing (`recorded_amount`), which is
-    # known of a seat alone.
+    """An errored row, stating the prompt length it was sent with (*chars*), known at the send, whatever came back, how
+    many of its sends closed unread (``None``: unknown) and what its steps say they spent."""
+    refused_parameter = None
+    # What its steps spent is stated. Not of a cut cell, whose last send has no bill, nor of an untyped fault: there no
+    # count is no 0, which says the cell sent nothing (`recorded_amount`) and is known of a seat alone.
     stated = isinstance(exc, FailedSendError) or (isinstance(exc, CellUnscoreableError) and exc.spent is not None)
-    spent = bill.row if stated else None
-    unread = line.unread_sends() or (0 if stated or line.sent_nothing() else None)
-    if not isinstance(exc, CellUnscoreableError | FailedSendError):
+    if isinstance(exc, FailedSendError):
+        # Never a backend 429: `BackendClient.run_query` answers each with the run's backpressure.
+        outcome, refused_parameter = exc.outcome, exc.outcome.refused_parameter
+        category, error_msg = outcome.failure or ErrorCategory.UNKNOWN, outcome.detail
+        if outcome.status is not None:
+            upstream = _upstream(outcome.detail)
+            error_msg = f"HTTP {outcome.status} {category}{f' :: {upstream}' if upstream else ''}"
+        elif category is ErrorCategory.CONNECTION:
+            error_msg = f"{error_msg} — Backend may be down or unreachable."
+    elif isinstance(exc, CellUnscoreableError):
+        category, error_msg = exc.category, str(exc)
+    else:
         # A send fails typed at its adapter's door; this is the cell's own, named by TYPE.
-        named, said = exc.category if isinstance(exc, PotterError) else ErrorCategory.UNKNOWN, type(exc).__name__
-        return _error_result(sample, f"{said}: {exc}", chars, category=named, unread_sends=unread, spent=spent)
-    if isinstance(exc, CellUnscoreableError):
-        return _error_result(sample, str(exc), chars, category=exc.category, unread_sends=unread, spent=spent)
-    # Never a backend 429: `BackendClient.run_query` answers each with the run's backpressure.
-    outcome = exc.outcome
-    category = outcome.failure or ErrorCategory.UNKNOWN
-    error_msg = outcome.detail
-    if outcome.status is not None:
-        upstream = _upstream(outcome.detail)
-        error_msg = f"HTTP {outcome.status} {category}{f' :: {upstream}' if upstream else ''}"
-    elif category is ErrorCategory.CONNECTION:
-        error_msg = f"{error_msg} — Backend may be down or unreachable."
-    return _error_result(
-        sample,
-        error_msg,
-        chars,
-        category=category,
-        refused_parameter=outcome.refused_parameter,
-        unread_sends=unread,
-        spent=spent,
+        category = exc.category if isinstance(exc, PotterError) else ErrorCategory.UNKNOWN
+        error_msg = f"{type(exc).__name__}: {exc}"
+    unread = line.unread_sends() or (0 if stated or line.sent_nothing() else None)
+    return MeasuredCell(
+        sample_key=sample.key,
+        query=sample.query,
+        ground_truth=sample.ground_truth or "",
+        predicted="ERROR",
+        error=error_msg or "unknown error",
+        error_category=category,
+        refused_parameter=refused_parameter,
+        pipeline=replace(bill.row if stated else PipelineData(), target_prompt_chars=chars, unread_sends=unread),
     )
