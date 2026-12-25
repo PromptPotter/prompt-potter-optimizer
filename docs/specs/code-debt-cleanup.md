@@ -21,7 +21,7 @@ roots and the sum of their probes; the row count under them is a reading aid.
    it before acting. A row's own "Rides with: area NN's chain" tag is superseded by the root it sits under.
 
 Keys a root's landing moves: **P** potter's behaviour key · **B** every built-in's key or `WORLD` · **L** the landing
-key (one step) · **T** a treatment digest, cell address or bank cut (voids seats and banked cells) · "unv." = no row
+key (a reset only where run data no longer loads) · **T** a treatment digest, cell address or bank cut (voids seats and banked cells) · "unv." = no row
 or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the operator.
 
 | Lane | Root | Invariant | Status | Probe today | Keys | Needs / operator decision |
@@ -269,26 +269,6 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   $0.2367 → $0.0526 a cell at 16000). What stands is the paid re-test, which needs #100's definition, not built
   (the operator, 12-16: land without it). Size `context_limit` so `#cells × 16 × (0.0016896 + L×1e-7) ≤ 0.50`.
   **Re-test:** #100's definition at `--max-usd 0.50` sends its origin cells.
-- **A wait closes on a sibling's answer, never knowingly its own** (h16e, 12-16; h16e's `potter/capped-graded` is
-  the first leg filing a `SendWaiting`, 3 waits of `simpleqa:grade` judges on `backend_cell` holds):
-  `domain/cycle_state.py::CycleState.feed` closes the oldest `SendWaiting` of a kind at the next answered part of
-  that kind, and `spend_book.py::file_wait` mints a `send_id` no hold carries; on that leg all three close on
-  another waiter's answer. Root: the wait names the hold its send then takes and closes on it (`room` → its two
-  callers → `admitted` → `SpendBook.hold`), the field renamed for what it holds (L, one step). Chain r16f, which
-  owns the `SendWaiting` record whole with its reader (r16f's reader: `p_unread_fields` 1, `waits_on`).
-  **Re-test:** `a_waiting_send_names_holds_that_were_open` gains "each wait a hold closes is closed by the hold it
-  names", green on `potter/capped-graded`, and a surface reads `waits_on`.
-- **`_ScoringPhase.wait`'s stall branch is entered by no leg** (h16e, 12-16; six legs instrumented, L4, forks,
-  crossover and resumed not): `application/scoring/turns.py:599-618` needs a hold under the run's job that is no
-  call of the phase while the phase has none out, which by reading nothing opens. Root: delete the branch and
-  `_ScoringPhase.waited`, unless r16f's first step, counting its entries over the whole offline run, finds one: then
-  that sender is the leg to add. Chain r16f. **Re-test:** `git grep -c "self.waited" --
-  promptpotter/application/scoring/turns.py` prints nothing, every leg UNMOVED.
-- **`SpendBook._spent` states 0 parts for a count it never took** (r16g, 12-17): `spend_book.py:343` builds
-  `UserSpend(metered.usd_amount, metered.token_amount, 0)`, and `unpriced_parts` defaults to 0, so a run's spend says
-  no part went unpriced where nothing counted; its one reader, `node_context.py:395`, reads `.sent_usd` alone. Root:
-  a count not taken reads `None`, never 0. Chain r16f. **Re-test:** the count reads `None` there, or is taken from
-  the book.
 
 ## R17 · A served code is a type; a filed code outlives its row
 
@@ -419,6 +399,12 @@ identity hashes; neither says which settings an outer arm may write, nor what an
   behaviour ships as a new member, picked by the row, in a file the roster does not reach (R19's successor, its own
   chain). **Re-test:** a new value on a potter knob, with its branch, moves potter's fingerprint in
   `behaviour_keys.json`.
+- **Structure with no lever:** NPO's point has no knob. **Re-test:** no row of a shipped manifest states one.
+- **L2 cannot steer the window or the fidelity within a run** (w97, 12-23; chain w97c). Root: a layer's steer reaches the
+  transcript knobs. Re-keys all five built-ins, owes a clause of `l2_context/1`. **Re-test:** an L2 reply
+  laying `transcript_rounds` reaches the next round's L1.
+- **No read says how far a candidate overlaps the gold answers** (w97, 12-23; chain ov1): owed for every optimizer
+  before the paid comparison of curated and raw transcripts. Root: a served reading. **Re-test:** a round serves it.
 - **Two transcript windows no knob reads** (w97, 12-23): an ancestor's run on a row the parent also misses (needs
   `compose.py::select`'s row text keyed by run), and a hit's run at any window. Root: the window names whose runs it
   reads. **Re-test:** a value of the window shows each.
@@ -449,13 +435,6 @@ keys: L. Roots never share a directory, so joining, leaving and copying move no 
 Lane C, beside R33 · **DONE** (op1, 12-23) · probe: `git grep -cE "CLAIM_CAP|_steer" --
 promptpotter/application/inner/transcript.py` 0; no row stands · keys: none · R33 says which settings an outer arm may
 write; this says what the outer reads of the run they made.
-
-- **A cycle's export names its campaign's mint treatment, not the one its launches ran** (r30k, 12-17):
-  `application/bench/export.py:62` files `at.campaign.treatment` for every cycle, so a fork or a rebase that ran
-  another selection exports its root's: nine cycles of the stored legs mismatch (capo/diverged 4, potter/rebased
-  `fork_602b5697`, potter/l4-forked-resumed 2, potter/l4-forked-in-walk its root and `fork_06cd1446`). Root: a cycle's
-  export names the treatment its own launch filed (r19c). **Re-test:** each of the nine cycles' `export.json`
-  treatment equals the one its launch filed.
 
 ## R22 · A bench read is one type; the origin panel is a monitor that prices and keys nothing
 
@@ -776,7 +755,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   rung a knob is read under is declared on the field; a new field without a rung fails at import (R09's leftover)
 - `promptpotter/application/views/render/evidence.py` · `git grep -c "def _model_lines" -- promptpotter` 1, in
   `evidence.py` → 1, in `views/render/primitives.py`, one printer over any served model (R24)
-- `tests/edges/test_reset.py` · `git grep -c "def _pass_started" -- tests` 1 → 0: named for the asked pass it builds
 - `tests/edges/test_read_model.py` · `git grep -c 'usefixtures("offline", "optimizing_memory")' -- tests` 1 → 0:
   each fact asks for what it needs (R29)
 - `paper/bbeh-comparison/bbeh_potter_runner.py` · pins `promptpotter==0.8.20`, imported by no gate check → names the

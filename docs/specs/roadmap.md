@@ -39,12 +39,9 @@ blocked root is asked before any free chain is picked):
   limit is the machine's capacity, read live.
 - **R04, then R01 and R06 — `LaunchRequest` and `Launched` go (DECIDED 2026-12-11: yes):** the mint runs in the job's process, which moves a
   REST mint's refusal to the job's ended line (no ledger row of its own; R04's first row states it).
-- **The fork-mint landing's wipe (DECIDED 2026-12-11: "Wipe scope yes"):** lost: forks that redrew a node's search
-  rows or cleared a key with no walked candidate named, and every run on top of one (a fork that set a value
-  translates, typed by its chain's filed pipeline); kept: every campaign, its origin run, plain rewinds, forks that
-  only picked a candidate or edited prompts, rebases, the archive, money book, job log and command log; money:
-  nothing refunded, a lost run's bills still count against its campaign's ceiling, and the dry run lists each lost
-  run before landing.
+- **The fork-mint landing's wipe (DECIDED 2026-12-11), superseded 2026-12-23**: no data is ever migrated, so no fork
+  translates; run data that no longer loads goes with `land-data --reset`
+  ([`../decisions.md`](../decisions.md) § 0011).
 - **R08 — notices as box lines (DECIDED 2026-12-11: no):** the chain's verdict was that it deletes no caller state; if no, R08 is its two rows.
 - **R01 — a last launch's refusal never withholds the offer (DECIDED 2026-12-12)**: `RunAdmission.refused_with` is
   history, cleared by the next claim; what bars a launch is its handler's def run dry, served as the admission's
@@ -58,17 +55,18 @@ blocked root is asked before any free chain is picked):
 - **R16β — a hold is what the node's declared caps can spend (DECIDED 2026-12-16: all as recommended)** (r16,
   12-15): R16 splits; R16α, a money sum is never rounded, landed with r16. **D1:** holds stay worst-case, and a send
   blocked only by others' holds waits. **D2:** an agent episode's context limit is declared in its node config,
-  enforced by its adapter, and its hold is sized on it. **D3:** an L4 outer row carries its inner run's bill as
-  `step_tokens`; older banked rows replay unread. **D5:** a replay of unknown price under a Compare campaign's cap
+  enforced by its adapter, and its hold is sized on it. **D3:** an L4 outer row carries as
+  `step_tokens` what its inner run read, wrote and incurred, replays included; older banked rows keep the bill they
+  were filed with. **D5:** a replay of unknown price under a Compare campaign's cap
   meters at the most its node's caps allow, served unpriced. **D6:** a banked reply records its sends that closed
   unread, and the reuse cache's older entries are cleared at that landing (the operator's word). **D6 for a cell row
   (DECIDED 12-16, as recommended):** a dropped cell POST is resent (h16c), so a resent cell's cost reads unknown as a
-  reply's does, and one step marks older such rows unknown. Judged by holdouts h16b (`scn/r16b`), h16c and h16d.
+  reply's does. Judged by holdouts h16b (`scn/r16b`), h16c and h16d.
   **D1 and D2 DONE** (r16b with r16b2, 12-16): a send held out only by others' holds waits for its book's next
   write (a cell's first send with its scoring phase, in the phase's order), and the planner reads every level the
   door refuses on; a Harbor node declares `context_limit` and its episode is held at it. **D3:** its key half landed (r16e
-  link A, 12-16: the landing key hashes the report an outer cell is held to); **chain r16e2** rebuilds an older
-  row's steps from its inner run's own ledger where the home holds it, measured; only the rest replay unread. **D5
+  link A, 12-16: the landing key hashes the report an outer cell is held to); no older row's steps are rebuilt, since
+  no data is migrated (§ 0011, 12-23). **D5
   and D6 DONE** (r16c, 12-17): an unread replay meters at `(unread_sends+1)×` its node's or request's bound, or is
   refused `no_rate`; a banked reply and a cell row count their sends that closed unread; older rows read unknown,
   but L4 outer rows, which make no request of their own, read `0`. Standing, by design: on `capo/dropped-replayed` the
@@ -415,25 +413,22 @@ What is true of L4 is [`../concepts/l4.md`](../concepts/l4.md)'s. Owed:
    preset is one point in potter's configuration space. NPO ([2608.27266](https://arxiv.org/abs/2608.27266)) is
    the simplest point that matches GEPA: one lineage, a raw window of the last W iterations' traces, every
    revision kept. That is potter minus its structure. A run starts there and the search widens in three rings:
-   - **Within a run, L2/L3 tune what L1 sees.** The window and fidelity of L1's evidence are one `l1_layout`
-     value ([#97](https://github.com/PromptPotter/prompt-potter-optimizer/issues/97)). L2 writes it, so a run
-     started at NPO's point under `escalation_ladder: full` screens variations of it on evidence.
+   - **Within a run, L2/L3 tune what L1 sees.** The window and fidelity of L1's evidence are its row's transcript
+     knobs (`application/optimizers/potter/knobs.py::TranscriptKnobs`,
+     [#97](https://github.com/PromptPotter/prompt-potter-optimizer/issues/97)). Once L2 writes them (chain w97c), a
+     run started at NPO's point under `escalation_ladder: full` screens variations of it on evidence.
    - **Across runs, L4 learns those parameters.** A layer's steer is a lever
      (`application/optimizer_manifest.py::_steer_levers`), so the outer arms lay the same values, with NPO's start
      as the outer origin.
    - **Then L4 unfreezes structure, one switch at a time:** the keep rule, the selector, the race, the minibatch
-     size. Each becomes an outer lever until L4 searches potter's full space rather than NPO's. Today only llm
-     nodes declare levers (`application/optimizer_contract.py::LlmNode.outer_levers`).
+     size. Each becomes an outer lever until L4 searches potter's full space rather than NPO's. A manifest row
+     declares its levers (`optimizer.param_keys`), a knob or a key its member renders
+     (`application/optimizer_contract.py::NodeMember.lever_schemas`); potter's election and race rows declare theirs.
 
    Structure moves across runs only, never within one, so every inner run measures one configuration. The scorer
    and the held-out cells are never a lever. The reading is where L4 lands against NPO's start and against potter's
    default, per dollar. NPO as a preset is
    [#95](https://github.com/PromptPotter/prompt-potter-optimizer/issues/95).
-
-10. **L1 reads which fields a miss failed** (L4-readiness). A miss row
-   (`application/optimizers/potter/dispatch/injections/panels.py::_miss_row`) shows the reply and the whole gold,
-   never the cell's `domain/scoring.py::Grade` field verdicts, so on a multi-field target L1 guesses which field
-   it lost. Moves potter's behaviour key.
 
 ## Variation and pools
 
