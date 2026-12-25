@@ -1596,7 +1596,7 @@ def _own_ledger(cycle_dir: Path) -> list[LedgerSpan]:
 def _widest_walks(campaign_root: Path) -> list[LedgerSpan]:
     widest: dict[Path, int | None] = {}
     for cycle_dir in campaign_cycle_dirs(campaign_root):
-        for path, until, _ in fork_chain(cycle_dir):
+        for path, until, *_ in fork_chain(cycle_dir):
             if path.is_file():
                 held = widest.get(path, 0)
                 widest[path] = None if until is None or held is None else max(held, until)
@@ -1626,14 +1626,12 @@ _SCOPES: dict[str, Callable[[Path], list[LedgerSpan]]] = {
 
 
 def enclosed_spans(span: LedgerSpan) -> list[LedgerSpan]:
-    """The L4 inner cycles' ledgers of *span*'s cycle, each cut at the instant *span* is."""
-    inner = inner_cycle_ledgers(span.path)
-    if span.until is None or not inner:
-        return [LedgerSpan(ledger, enclosed=True) for ledger in inner]
-    if span.until == 0:
-        return [LedgerSpan(ledger, 0, enclosed=True) for ledger in inner]
-    cut = Moment(span.path, span.until - 1)
-    return [cut.span(ledger)._replace(enclosed=True) for ledger in inner]
+    """The L4 inner cycles' ledgers of *span*'s cycle, each cut at the instants *span* is."""
+
+    def at(ledger: Path, line: int | None) -> int | None:
+        return Moment(span.path, line - 1).span(ledger).until if line else line
+
+    return [LedgerSpan(ledger, at(ledger, span.until), enclosed=True) for ledger in inner_cycle_ledgers(span.path)]
 
 
 def scope_spans(scope: LineScope, at: Path) -> list[LedgerSpan]:
@@ -1668,9 +1666,9 @@ def line_walks(cycle_dir: Path, *, moment: Moment | None) -> dict[str, list[Indi
     return by_individual(walks)
 
 
-def money_on(subject: Path, until: int | None = None) -> Money:
+def money_on(subject: Path) -> Money:
     """*subject* is a ledger, or an account's charge book (`ChargeBook.path`)."""
-    return LedgerIndex.of(subject).view(MoneyFold, until)
+    return LedgerIndex.of(subject).view(MoneyFold)
 
 
 _CHARGE_LINE: TypeAdapter[ChargeLine] = TypeAdapter(ChargeLine)

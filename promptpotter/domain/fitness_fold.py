@@ -236,10 +236,10 @@ class ArmFold(FrozenModel):
         held = self.levels.get(name)
         return held if isinstance(held, Estimate) else None
 
-    def keyed(self, name: str) -> dict[str, Estimate]:
-        """A map-valued part's level per key; empty where it holds none."""
-        held = self.levels.get(name)
-        return held if isinstance(held, dict) else {}
+    @property
+    def keyed(self) -> dict[str, dict[str, Estimate]]:
+        """Each map-valued part's level, per key."""
+        return {name: held for name, held in self.levels.items() if isinstance(held, dict)}
 
     def role(self, role: RoleWord) -> Estimate | None:
         return self.level(self.graded_parts.part(role))
@@ -254,13 +254,9 @@ class ArmFold(FrozenModel):
             for name, held in self.levels.items()
         }
 
-    @property
-    def criterion_levels(self) -> dict[str, float]:
-        return {name: held.value for name in self.criterion_reads if (held := self.level(name)) is not None}
-
 
 def _scalar(value: object) -> float | None:
-    return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
+    return float(value) if isinstance(value, int | float) else None
 
 
 def _rank(grade: Grade) -> tuple[int | None, int] | None:

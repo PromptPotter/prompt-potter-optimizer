@@ -28,6 +28,7 @@ from promptpotter.application.maintenance.archive_maintenance import (
     restore_measurement_archive,
 )
 from promptpotter.application.pipeline_resolve import draft_pipeline, draft_source, source_served
+from promptpotter.application.views.readout import checkin_readout
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.checkin_draft import OriginResolution
 from promptpotter.domain.command_effects import DraftOpenedEffect
@@ -231,7 +232,8 @@ async def resolve_origin(dispatched: DispatchedToDraft[ResolveOriginPayload]) ->
     if (refused := await asyncio.to_thread(turn_refusal, stores, draft, pipeline, source.dataset)) is not None:
         raise refused
     try:
-        turned = await resolve_origin_turn(stores=stores, draft=draft, pipeline=pipeline)
+        with checkin_readout(stores, draft.draft_id):
+            turned = await resolve_origin_turn(stores=stores, draft=draft, pipeline=pipeline)
     except PotterError:
         raise
     except Exception as exc:

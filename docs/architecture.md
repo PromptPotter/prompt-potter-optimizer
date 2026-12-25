@@ -256,7 +256,7 @@ the model is [`methods/verdict-resolution.md`](methods/verdict-resolution.md)'s,
 [`operations/mask-projection.md`](operations/mask-projection.md)'s.
 
 - **One writer, one resolver** — an arm that read no cell has `None`; `order_floor` alone turns
-  absence into a number inside an ordering; `scoreboard_rank_key` **is not a selection** — the
+  absence into a number inside an ordering; `Round.ranked` **is not a selection** — the
   `selector` node is.
 - **Every score is served, never recomputed in the consumer**, and a `score:F` lens grades the
   way a fresh run under `F` would.

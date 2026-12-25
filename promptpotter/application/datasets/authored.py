@@ -61,7 +61,8 @@ def dataset_campaign_block(dataset: DatasetDefinition) -> dict[str, Any]:
 
 def campaign_file_block(path: Path) -> dict[str, Any]:
     """A definition FILE's own ``campaign`` section, laid over nothing; a file holding none is refused, never empty."""
-    parsed = read_file(path, parse_yaml, FileKind.STORED_CONFIG) or {}
+    if (parsed := read_file(path, lambda raw: parse_yaml(raw) or {}, FileKind.STORED_CONFIG)) is None:
+        raise OperatorInputError(f"there is no file {str(path)!r}")
     if "campaign" not in parsed:
         raise FileUnreadableError(FileKind.STORED_CONFIG, path=str(path), reason="it has no `campaign` section")
     block = parsed["campaign"]
@@ -161,9 +162,18 @@ class ConfigLayers(NamedTuple):
         return cls((Layer("default", campaign_defaults(root)),), edit)
 
     def over(self, optimization: Mapping[str, Any]) -> ConfigLayers:
-        """*optimization*, as a door sent it, laid into the edit, last."""
+        """*optimization*, sent beside the edit in one act: one patch, laid as one."""
         layers = [Layer("campaign", self.campaign), Layer("campaign", {"optimization": dict(optimization)})]
-        return self._replace(campaign=fold_layers(CAMPAIGN_RULE, layers).document)
+        typed = fold_layers(CAMPAIGN_RULE, layers, as_patch=True).document
+        return self._replace(campaign=fold_layers(CAMPAIGN_RULE, [Layer("campaign", typed)]).document)
+
+    def addressed(self) -> dict[str, Any]:
+        """The edit, naming the optimizer its `nodes` are typed for: its own, else the one its basis runs."""
+        loop = self.campaign.get("optimization") or {}
+        if not loop.get("nodes") or loop.get("optimizer") is not None:
+            return dict(self.campaign)
+        runs = self.folded().document["optimization"]["optimizer"]
+        return {**self.campaign, "optimization": {**loop, "optimizer": runs}}
 
     def folded(self) -> Folded[ParamLayer]:
         return fold_layers(CAMPAIGN_RULE, [*self.basis, Layer("campaign", self.campaign)])

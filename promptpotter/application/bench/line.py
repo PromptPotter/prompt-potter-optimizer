@@ -19,7 +19,6 @@ from promptpotter.application.scoring.walk import WalkOpening
 from promptpotter.domain.arms import BankedSearchPointError, Concluded, candidate_label
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import (
-    BENCH_COLUMNS,
     BENCH_HEADLINE,
     BenchCurve,
     BenchLineFacts,
@@ -255,12 +254,12 @@ def line_spans(stores: Stores, evaluator: Evaluator, hop: CycleHop) -> list[Line
     listed = {index.cycle_id: index for _, index in stores.campaigns.campaign_cycles(hop.campaign_id)}
     return [
         LineSpan(
-            closed_rounds(stores, CycleHop(campaign_id=hop.campaign_id, cycle_id=cycle_id), evaluator, moment=None),
+            closed_rounds(stores, at, evaluator, moment=None),
             index.cut_round,
             None if index.fork is None else index.fork.trigger,
         )
         for cycle_id in (*supersede_walk(hop.cycle_id, listed.get).behind, hop.cycle_id)
-        for index in (listed[cycle_id],)
+        for at, index in ((CycleHop(campaign_id=hop.campaign_id, cycle_id=cycle_id), listed[cycle_id]),)
     ]
 
 
@@ -351,8 +350,7 @@ def read_curve(
         ),
         ReadingState.READ,
     )
-    role = BENCH_COLUMNS[BENCH_HEADLINE].role
-    columns = {key: {} if held is None else held.sheet.column(role) for key, held in reads.items()}
+    columns = {key: {} if held is None else held.sheet.column(BENCH_HEADLINE) for key, held in reads.items()}
     rows = {row: [columns[key].get(row) for key in (origin, *standing)] for row in passes.origin.sample_keys}
     paired = [
         scored
@@ -365,7 +363,7 @@ def read_curve(
         state = ReadingState.UNDER_TWO_CELLS
     area = (
         mean_lift(
-            next(m for m in grade_measurands(evaluator) if m.key == role),
+            next(m for m in grade_measurands(evaluator) if m.key == BENCH_HEADLINE),
             [r[0] for r in paired],
             [fmean(r[1:]) for r in paired],
             pooled=len(standing) > 1,
