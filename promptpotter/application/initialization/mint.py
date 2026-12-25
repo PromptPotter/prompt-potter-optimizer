@@ -18,7 +18,7 @@ from promptpotter.application.datasets.authored import (
 from promptpotter.application.datasets.draft_build import draft_task_context, origin_readiness
 from promptpotter.application.datasets.origin_readiness import FieldGap
 from promptpotter.application.datasets.startability import upload_source
-from promptpotter.application.initialization.roots import elected, stands_in, start_of
+from promptpotter.application.initialization.roots import elected, root_name, stands_in, start_of
 from promptpotter.application.initialization.wiring import (
     bind_resolution,
     declare_run_wiring,
@@ -521,7 +521,10 @@ def _refuse_unalike(plans: Sequence[CyclePlan]) -> None:
         stood_by = f"{called}, started {oldest.created_at},"
     else:
         root, stood_by = graded[0], f"{first.label}"
+    # A campaign a copy opens takes its source first, under the source's own name.
     taken = {label: held.campaign_id for label, held in standing.items()}
+    if (source := first.copied) is not None and not standing and stores.campaigns.standing(source) is None:
+        taken[root_name(stores, source)] = source.campaign_id
     for plan, own in zip(plans, graded, strict=True):
         beside = plan.copied is not None and plan.copied.campaign_id in taken.values()
         if not beside and (differs := graded_apart([root, own])):
@@ -672,7 +675,8 @@ def _minted(plan: CyclePlan, *, campaign_id: str, adopting: str | None, opening:
         # A campaign this copy opens holds its source too, which so far stood in none.
         held = plan.session.store.campaigns
         if (source := plan.copied) is not None and held.standing(source) is None and not held.roots(plan.campaign_name):
-            file_root(plan.session.store, source, plan.campaign_name, None, command_id=command_id)
+            called = root_name(plan.session.store, source)
+            file_root(plan.session.store, source, plan.campaign_name, called, command_id=command_id)
         plan, draw = _drawn(plan, plan.campaign_name)
     # Never sweep the inner tree here: its name carries the campaign id, so only ANOTHER's dies.
     hop = CycleHop(campaign_id=campaign_id, cycle_id=plan.cycle_id)

@@ -1,6 +1,8 @@
 """How the roots standing in one campaign read of each other, off what each filed: below the mint that asks it of a start
 and the listing that serves it."""
 
+import re
+
 from promptpotter.application.bench.line import live_cycle_run
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.cycle_paths import Subject
@@ -12,9 +14,27 @@ from promptpotter.shared.hashing import stable_hash
 
 def campaign_asked(stores: Stores, into: str | None, command_id: str, copied: Campaign | None) -> str:
     """The campaign an act's named roots join: the one it names (*into*), else a copy's its source's (*copied*, none
-    where it copies none), else one named for its act, so every job of the act names one."""
-    standing = None if copied is None else stores.campaigns.standing(copied)
-    return into or (standing and standing.campaign_name) or f"campaign-{stable_hash([command_id], length=8)}"
+    where it copies none), one the source opens with it bearing the source's own name, else one named for its act, so
+    every job of the act names one."""
+    if into is not None:
+        return into
+    act = stable_hash([command_id], length=8)
+    if copied is None:
+        return f"campaign-{act}"
+    held = stores.campaigns
+    if (standing := held.standing(copied)) is not None:
+        return standing.campaign_name
+    # In the letters a campaign's name takes (`RootName`), and never one another campaign or a root's id holds.
+    spelled = (re.sub(r"[^A-Za-z0-9_-]+", "-", name).strip("-") for name in (root_name(stores, copied), "campaign"))
+    name = next(filter(None, spelled))[:64]
+    return f"{name[:55]}-{act}" if held.roots(name) or name in held.list_campaign_ids() else name
+
+
+def root_name(stores: Stores, root: Campaign) -> str:
+    """What the campaign *root* stands in calls it, else its label, else its dataset and id suffix, no two alike."""
+    if (line := stores.campaigns.standing(root)) is not None:
+        return line.name
+    return root.label or f"{root.dataset_name} ·{root.campaign_id.rpartition('__')[2]}"
 
 
 def start_of(stores: Stores, root: Campaign) -> CycleStart | None:

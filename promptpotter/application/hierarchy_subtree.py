@@ -21,10 +21,10 @@ from promptpotter.application.hierarchy_listing import (
     candidate_lines,
     caveat_row,
     cycle_shape,
-    root_name,
     seat_asker,
     superseded_tag,
 )
+from promptpotter.application.initialization.roots import root_name
 from promptpotter.application.jobs.launcher.opening import deletable_stubs
 from promptpotter.application.mask.tree_lens import lensed, read_samples
 from promptpotter.domain.arm_reading import ARM_VERDICT_LABELS, arm_verdict

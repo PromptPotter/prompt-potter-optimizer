@@ -6,7 +6,7 @@ from typing import NamedTuple
 from promptpotter.application.bench.fork import binding_run_limits
 from promptpotter.application.bench.line import cycle_bench, cycle_verify
 from promptpotter.application.datasets.draft_campaign import owned_drafts
-from promptpotter.application.initialization.roots import stands_in
+from promptpotter.application.initialization.roots import root_name, stands_in
 from promptpotter.application.jobs.launcher.admission import admitted
 from promptpotter.application.jobs.launcher.opening import untaken_fork
 from promptpotter.application.jobs.registry import JobRegistry
@@ -85,13 +85,6 @@ _UNSCORED = "Its config did not resolve, so its limits and bench are unread."
 
 def _cycle_label(mint: CycleMint, cycle_id: str) -> str:
     return f"{CYCLE_MINT_INFO[mint].word} ·{cycle_id.rpartition('_')[2][:6]}"
-
-
-def root_name(stores: Stores, root: Campaign) -> str:
-    """What the campaign *root* stands in calls it, else its label, else its dataset and id suffix, no two alike."""
-    if (line := stores.campaigns.standing(root)) is not None:
-        return line.name
-    return root.label or f"{root.dataset_name} ·{root.campaign_id.rpartition('__')[2]}"
 
 
 def _figure(key: FigureKey, label: str, value: str, sub: str | None = None) -> Figure:

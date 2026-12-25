@@ -56,14 +56,8 @@ from promptpotter.application.evidence.subjects import (
     WinnerChainPoint,
     scenario_said,
 )
-from promptpotter.application.hierarchy_listing import (
-    FoldedLogs,
-    account_version,
-    producer_of,
-    root_name,
-    spend_logs,
-    store_logs,
-)
+from promptpotter.application.hierarchy_listing import FoldedLogs, account_version, producer_of, spend_logs, store_logs
+from promptpotter.application.initialization.roots import root_name
 from promptpotter.application.mask.divergence import scenario_spine
 from promptpotter.application.mask.load import load_mask_record
 from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
@@ -119,7 +113,7 @@ class RankedEdit(StrictModel):
 
     sp_hash: str
     campaign_id: str
-    # Its campaign subject's `label` (`hierarchy_listing.py::root_name`).
+    # Its campaign subject's `label` (`roots.py::root_name`).
     campaign_label: str
     label: str
     provenance: list[EffectProvenance]
