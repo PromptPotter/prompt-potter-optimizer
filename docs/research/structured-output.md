@@ -70,7 +70,7 @@ all. The schema **teaches** more reliably than it **compels**, so the bench re-c
 (`bench/children.py::carried_writes`). Two rules for every optimizer wire: **no prose field carries a `maxLength`** —
 where the grammar binds, every answer ends mid-sentence at the cap, unmarked; the prompt asks for the short
 form and the parse boundary cuts with a visible mark (`schemas.py::_truncate_marked`) or rejects
-(`validators.py::l1_prose_within_ceiling`). **A value the loop must be able to refuse is one a check can read
+(`validators.py::l1_prose_within_ceiling`). **A value the loop must be able to refuse or score is one a check can read
 off the prompt** — a quote (`validators.py::l1_evidence_grounding` finds its panel), a row id
 (`L1Variant.targets_rows`) — never free text closed by a grafted enum.
 

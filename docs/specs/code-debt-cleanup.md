@@ -413,6 +413,10 @@ identity hashes; neither says which settings an outer arm may write, nor what an
   behaviour ships as a new member, picked by the row, in a file the roster does not reach (R19's successor, its own
   chain). **Re-test:** a new value on a potter knob, with its branch, moves potter's fingerprint in
   `behaviour_keys.json`.
+- **Two transcript windows no knob reads** (w97, 12-23): an ancestor's run on a row the parent also misses (needs
+  `compose.py::select`'s row text keyed by run), and a hit's run at any window. Root: the window names whose runs it
+  reads. **Re-test:** a value of the window shows each.
+
 - **A cycle's export names its campaign's mint treatment, not the one its launches ran** (r30k, 12-17):
   `application/bench/export.py:62` files `at.campaign.treatment` for every cycle, so a fork or a rebase that ran
   another selection exports its root's: nine cycles of the stored legs mismatch (capo/diverged 4, potter/rebased
