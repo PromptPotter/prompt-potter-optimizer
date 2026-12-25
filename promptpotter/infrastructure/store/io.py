@@ -941,6 +941,23 @@ def _first(first: asyncio.Future[HeldLock], outcome: HeldLock | OSError) -> None
         first.set_result(outcome)
 
 
+async def cancelled_out(beside: asyncio.Task[None]) -> Exception | None:
+    """*beside* cancelled and awaited out: the fault that ended it first, if any. A cancel of the caller that lands
+    meanwhile raises here. Awaits the task itself: a turn of the loop more (`asyncio.wait`) reorders the cells landing."""
+    caller = asyncio.current_task()
+    assert caller is not None, "a coroutine runs in a task"
+    asked = caller.cancelling()
+    beside.cancel()
+    try:
+        await beside
+    except asyncio.CancelledError:
+        if caller.cancelling() > asked:
+            raise
+    except Exception as fault:  # noqa: BLE001 - its owner decides where the fault lands
+        return fault
+    return None
+
+
 # A doorbell: a wait on another process's write listens on an address filed under its subject, and
 # the writer rings each address after its write. A ring is a hint, never the news: the waiter reads
 # its subject once it listens, so a write before it listened is seen, and a lost ring loses no write.
