@@ -38,19 +38,19 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 2 | R15 | a stop is declared at one door | PARTLY (bn1, lg1, 12-24; fx11, 12-25) | none yet · 0 rows | L, B unv. | decided 12-11: a budget raise binds at once |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, sr1, 12-23; mc1, hb1, gt1, ln19, mo1, rm1, pa1, hp1, cl1, jm1, lc1, fx5, 12-24) | none yet · 11 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
-| B 5 | R18 | every file one `KINDS` row; no data is migrated | PARTLY (nm1, ln10, ln11, 12-23; bl1, rl1, ld1, jl1, 12-24) | fates decided 5 · 1 row | L (moved) | — |
+| B 5 | R18 | every file one `KINDS` row; no data is migrated | PARTLY (nm1, ln10, ln11, 12-23; bl1, rl1, ld1, jl1, 12-24) | fates decided 5 · 2 rows | L (moved) | — |
 | B 5 | R37 | a scored cell costs the loop its own work | PARTLY (sp2, 12-23; sp3, mo1, rs2, 12-24) | 2 rows | P, T (moved) | what one process a seat needs, under its heading |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 2 rows | none (moved none) | one row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | DONE (r21e, 12-21; r21b, 12-17; r21c links 1–3, r21d, 12-18) | `dict[str, Any]` 461/122 · 0 rows | L, P | — |
 | C 3 | R10 | an optimizer is a manifest of library members | PARTLY (r10f, 12-17; ld1, 12-24) | `Proposer` subclasses 7/4 · 3 rows | L, T, P, B | — |
 | C 4 | R19 | an identity names what was measured | DONE (r19d, l4w1b, r19f, 12-23; wd1, 12-24) | shuffle, mtime, module digest 0 · 0 rows | T (moved by r19, r19b, r19c), L (r19c, r19e, l4w1b), P and B (every built-in re-keyed once by r19d, once by r19f, once by wd1) | — |
 | C 4 | R33 | an outer run varies declared levers | PARTLY (lv1, lv1c, lv2, 12-23) | `outer_levers` 0 · 6 rows | L (moved), T, P, B (moved) | next w97c |
-| C 4 | R35 | a campaign is one root's tree; the roots filed under one name share a `campaign_name` | PARTLY (cmp2a2, cmp2b, cmp2c, 12-23; cm1, hp1, r35, 12-24) | the set typed as a bare `campaign` 0 · 1 row | L (moved) | — |
+| C 4 | R35 | a campaign is one root's tree; the roots filed under one name share a `campaign_name` | PARTLY (cmp2a2, cmp2b, cmp2c, 12-23; cm1, hp1, r35, 12-24) | the set typed as a bare `campaign` 0 · 2 rows | L (moved) | — |
 | C 4 | R36 | an outer cell's transcript is its optimizer's run | DONE (op1, 12-23) | `CLAIM_CAP`, `_steer` 0 · 0 rows | none | — |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | DONE (bn1, 12-24) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 0 rows | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | PARTLY (pw1, ln17, 12-24) | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 2 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
-| C 6 | R28 | a matcher declares its contract | PARTLY | hostile-gold rule 0 · 3 rows | T (moved once) | `induced-judge.md` cites its heading |
-| C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, lb1, 12-23; ev2, ev3, gt2, 12-24) | P-scorer 0 · P-grade 42 (`two_valued`) · P-kinds 3 · P-readers 0 · 8 rows | L, T, P, B | next C2's `two_valued`, and C1's label in potter's prompt |
+| C 6 | R28 | a matcher declares its contract | PARTLY | hostile-gold rule 0 · 4 rows | T (moved once) | `induced-judge.md` cites its heading |
+| C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, lb1, 12-23; ev2, ev3, gt2, 12-24) | P-scorer 0 · P-grade 41 (`two_valued`) · P-kinds 3 · P-readers 0 · 8 rows | L, T, P, B | next C2's `two_valued`, and C1's label in potter's prompt |
 | C 7 | R38 | a cut compares arms on the same rows, and the prompt they must beat is one of them | DONE (rc1, 12-23) | `PhaseEnd` 0 · 0 rows | P, T (moved) | `rolling` as the default waits on the ablation (`roadmap.md`) |
 | B 5 | R39 | what leaves the machine is switched on by name | PARTLY (tv1, 12-24) | `def configured` 0 · 1 row | none | which datasets' rows may be passed on |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY (lg1, 12-24) | hand-seated records 0 · 2 rows | B | — |
@@ -258,9 +258,13 @@ drops run data; ln11, 12-23: a root on another landing key is refused, by the ru
 bl1, 12-24: the box log is run data, so a reset lands a root v0.9.2 wrote, but one whose
 bill book holds an old group's hold, which refuses by ruling until its hand edit)
 · probe: fates decided, `git grep -cE '^    "(charges|grant|dataset definition|dataset
-framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 1 row stands · files: `data_root.py`,
+framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 2 rows stand · files: `data_root.py`,
 `maintenance/`, `deploy-linux/`.
 
+- **A log's saved working copy outlives its log and its code** (dg1, 12-25): a landing keeps every pickle under
+  `fold-checkpoints/`, though `read_model.py::_Trailer` states the code that wrote it, and a log removed by hand leaves
+  its copy behind. Root: a cache's fate is read from what it says of itself. **Re-test:** after a landing no copy of
+  other code stands, nor one whose log is gone.
 - **A run in flight can load the next release's modules** (jl1, 12-24): it imports lazily through `current`, which an upgrade
   switches under it. Root: a run's process is started from its release's resolved path (`releases/<name>`), and pruning
   asks which releases run. **Re-test:** a run started before a switch imports a module first after it, from its own release.
@@ -419,6 +423,10 @@ promptpotter/domain/command_events.py promptpotter/domain/command_payloads.py
 promptpotter/infrastructure/store/campaign_store.py promptpotter/infrastructure/store/command_log.py` prints nothing ·
 keys: L. Roots never share a directory, so joining, leaving and copying move no file and no measured row.
 
+- **A lone root copied out of a comparison stands on its source's whole declaration** (fx13, 12-25; by reading):
+  `launching.py::_roots_asked` and `mint.py::root_lay` read a single `from_` root as a copy, so what the act types for
+  every root is not under it. Root: what a start types lies under each of its roots, one or many. **Re-test:** one root
+  started from a comparison's address with a knob typed for the whole start runs that knob.
 - **A comparison serves a field no screen reads** (hp1, 12-24): `HeadToHeadRow.purpose`, which `decisions.md` § 0009
   asks of every reading. Root: a served fact has the reader who acts on it. **Re-test:** it is read under `webapp/`, or
   is gone.
@@ -459,7 +467,7 @@ each failing row as the solver met it (cv2, 12-24).
 ## R28 · A matcher declares its contract and refuses a gold outside it
 
 Lane C, beside R27 · **PARTLY** · probe: `tests/rules/test_matchers.py`,
-0 matchers failing; 3 rows stand · keys: a matcher's verdicts move only with its `Function.revision`, which is in the
+0 matchers failing; 4 rows stand · keys: a matcher's verdicts move only with its `Function.revision`, which is in the
 grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `aime_match`) · files:
 `scoring/formula/matchers.py`. The heading stands while `induced-judge.md` cites it.
 
@@ -475,6 +483,10 @@ grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `a
   `round_health.py::OriginReading.out_of_form` reads a share of the misses with no least count, so 1 of 1 is most of them,
   a blank reply included. Root: the share is read with its error. **Re-test:** 99 right and one blank goes on under
   `em_match` and a strict gate.
+- **A lone model's one answer is graded as a ranking** (dg1, 12-25): `fitness_fold.py::cell_record` binds `node_rankings`
+  for every node in the ranker's role, so `node_recall` of a single model is an exact match of its answer under a
+  retrieval name, though `matchers.py::backend_rank` refuses that list of one. Root: one rule says what is a ranking.
+  **Re-test:** a chain of one model binds no `node_rankings`.
 
 ## R32 · A campaign's evaluator is one map of named expressions over the run's record; a reader keeps only its choice; every key reads its parts' closure ids
 
@@ -485,7 +497,7 @@ the one label a reply commits, and its form is judged by that; ev3, 12-24: one r
 columns named by their part, one ability fit a look; ev2, 12-24: a definition states its fixed answers, a check-in
 proposes its `fitness` part; gt2, 12-24: legs read a halted L4 seat and a part over several folds) · probes, in `promptpotter/**/*.py`:
 P-scorer `"\bScorer\b|compile_scorer|ScoringSpec|split_scoring_block|parse_dials|origin_anchors|scoring_lock|DraftCriterion|scorer_id"` 0 ·
-P-grade `"fitness_unit|two_valued|\bRowGrade\b|\bCellGrade\b|ROW_GRADES\b|cell_formula|is_hit\b"` 42, all `two_valued` (B2, C2) ·
+P-grade `"fitness_unit|two_valued|\bRowGrade\b|\bCellGrade\b|ROW_GRADES\b|cell_formula|is_hit\b"` 41, all `two_valued` (B2, C2) ·
 P-kinds `"\bMATCHERS\b|\bMatcher\b|matcher_of|\bJUDGES\b|\bJudge\b|JudgeSpec|judge_instrument|JUDGE_INSTRUMENT_KEY|CELL_TERMS|cell_terms\b"` 3, each the word `Judge` (a grader's line, a usage kind's label) ·
 P-readers `"graded_response|class CrowningBar|BENCH_COLUMNS|scoreboard_rank_key"` 0 ·
 keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizers/race.py` · next: C1, C2.

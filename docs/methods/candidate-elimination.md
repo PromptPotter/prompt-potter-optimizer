@@ -10,7 +10,7 @@
   </picture>
 </p>
 
-Each generation an LLM mutates the parent into a small population; every individual walks the same samples, and after each one a posterior asks *what is the probability this candidate ends up the round's best?* Below the threshold, measurement stops; the survivor breeds the next generation.
+Each generation an LLM mutates the parent into a small population; every individual walks the same samples, and at each checkpoint they share a posterior asks *what is the probability this candidate ends up the round's best?* Below the threshold, measurement stops; the survivor breeds the next generation.
 
 ## Setting
 
