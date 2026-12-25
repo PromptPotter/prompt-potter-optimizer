@@ -180,8 +180,10 @@ def _extra(dataset: RunnableDefinition) -> Extra | None:
     return dataset.owner.extra or source_extra(dataset)
 
 
-def offer_extras(root: Root) -> set[Extra]:
-    return {extra for dataset in _offer(root).values() if (extra := _extra(dataset))}
+def deployment_extras(root: Root) -> set[Extra]:
+    """What this deployment's settings need beyond `all`: its offer's extras, and its trace viewers'."""
+    offered = {extra for dataset in _offer(root).values() if (extra := _extra(dataset))}
+    return offered | ({Extra.OBSERVABILITY} if settings.TRACE_VIEWERS else set())
 
 
 def offer_connectors(root: Root) -> set[str] | None:
