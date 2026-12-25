@@ -39,6 +39,7 @@ from promptpotter.application.initialization.mint import (
     mint,
     open_draft,
     open_source,
+    refuse_untasked,
     resolve_cycle_plan,
     resolve_resume,
     resumed_session,
@@ -243,11 +244,10 @@ async def start_preview(stores: Stores, asked: StartCheckinPayload | MintCampaig
     # Named for no act, so the campaign its act would name holds nothing here either.
     start = await _start_of(stores, asked, uuid4().hex)
     try:
-        async with start.asked() as (opened, planned):
+        async with start.asked() as (_, planned):
             plans, costs = [plan for plan, _ in planned], []
             for plan in plans:
-                # A draft's turns decomposed its task before its Start.
-                framed = opened.draft is not None or description_owed(plan.session, start.task_text) is None
+                framed = description_owed(plan, start.task_text) is None
                 costs.append(await start_cost(plan, asked.budget, framed=framed))
             price = unpriced = None
             try:
@@ -302,6 +302,7 @@ class _Start:
         steps = payload.step_rounds if isinstance(payload, MintCampaignPayload) else None
         planned = []
         for plan in plans:
+            refuse_untasked(plan, owed=description_owed(plan, self.task_text))
             config = effective_config(plan.spec, self.stores.root)
             sends = sends_on(self.stores, config, plan.session.backend_client.connector)
             declared = config.optimization.budget
@@ -478,42 +479,51 @@ class _Acting[P: CommandPayload]:
             if self.job.granted is None:
                 await admit_alone(ask, self.opening)
             await asyncio.to_thread(opened.land)
-            async with framing_paid(plan.session, start.task_text, adopting=adopting) as draft_id:
-                (hop,) = [minted.hop async for minted in mint([plan], openings=[self.opening], adopting=draft_id)]
+            async with framing_paid(plan, start.task_text, adopting=adopting) as (draft_id, framing):
+                framed = replace(plan, session=plan.session.framed(framing))
+                (hop,) = [minted.hop async for minted in mint([framed], openings=[self.opening], adopting=draft_id)]
                 return hop
 
 
-def description_owed(session: Launch, task_text: str | None) -> str | None:
-    """Its door's *task_text* unless its dataset's filed decomposition is of that text, else its dataset's own while no
-    framing is committed; none under `task_framing: off`."""
-    if session.bound_resolution.cycle.config.task_framing == "off":
+def description_owed(plan: CyclePlan, task_text: str | None) -> str | None:
+    """Its door's *task_text* unless *plan* is framed on that text, else its dataset's own while it is framed on none;
+    none under `task_framing: off`, nor for a copy, which keeps its source's framing."""
+    session = plan.session
+    if plan.copied is not None or plan.cycle.config.task_framing == "off":
         return None
     if task_text:
-        filed = session.store.tenant_datasets.load_task_context(session.measured_dataset)
-        return None if filed.raw_description == task_text else task_text
-    if session.dataset is None or committed_task_context(session.store, session.dataset):
+        return None if session.framing.raw_description == task_text else task_text
+    if session.dataset is None or session.framing:
         return None
     return session.dataset.framing.description or None
 
 
 @asynccontextmanager
-async def framing_paid(session: Launch, task_text: str | None, *, adopting: str | None) -> AsyncIterator[str | None]:
-    """The draft a launch's mint adopts, for the block that mints: a Start's own (*adopting*, its turns decomposed its
-    task), else the one the decomposition it owes is paid on here and committed to its dataset, owed and paid under
-    its dataset's framing claim, so a launch racing it waits there and reads that framing. Asked after every refusal
-    its plan owes, so a refused launch pays nothing; a raise inside the block discards the draft paid on."""
+async def framing_paid(
+    plan: CyclePlan, task_text: str | None, *, adopting: str | None
+) -> AsyncIterator[tuple[str | None, TaskDecomposition]]:
+    """The draft a launch's mint adopts and the framing it files, for the block that mints: a Start's own (*adopting*,
+    its turns decomposed its task), else the one the decomposition it owes is paid on here. Its door's *task_text*
+    frames this campaign alone; its dataset's own description is committed to the dataset under its framing claim, so a
+    launch racing it waits there and reads that framing. Asked after every refusal its plan owes, so a refused launch
+    pays nothing; a raise inside the block discards the draft paid on."""
+    session, framing = plan.session, plan.session.framing
     if adopting is not None:
-        yield adopting
+        yield adopting, framing
         return
     stores, dataset, draft_id = session.store, session.measured_dataset, None
     try:
-        with await await_lock(stores.tenant_datasets.task_context_claim(dataset)):
-            if (description := description_owed(session, task_text)) is not None:
-                draft_id = mint_draft_id()
-                make_dirs(stores.drafts.draft_dir(draft_id))
-                framing = await _decomposed(session, draft_id, description)
-                stores.tenant_datasets.save_task_context(dataset, framing)
-        yield draft_id
+        if (description := description_owed(plan, task_text)) is not None:
+            with await await_lock(stores.tenant_datasets.task_context_claim(dataset)):
+                framing = TaskDecomposition() if task_text else committed_task_context(stores, session.dataset)
+                if not framing:
+                    draft_id = mint_draft_id()
+                    make_dirs(stores.drafts.draft_dir(draft_id))
+                    framing = await _decomposed(session, draft_id, description)
+                    framing.check_budget(source=f"the framing of {'its task text' if task_text else dataset}")
+                    if not task_text:
+                        stores.tenant_datasets.save_task_context(dataset, framing)
+        yield draft_id, framing
     except BaseException:
         if draft_id is not None:
             stores.drafts.discard(stores.drafts.hold(draft_id))

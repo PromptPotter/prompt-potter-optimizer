@@ -9,7 +9,12 @@ from typing import Any
 import httpx
 from pydantic import BaseModel
 
-from promptpotter.application.datasets.authored import ConfigLayers, RunnableDefinition, dataset_experiment
+from promptpotter.application.datasets.authored import (
+    ConfigLayers,
+    RunnableDefinition,
+    campaign_framing,
+    dataset_experiment,
+)
 from promptpotter.application.datasets.loaders import build_panel, opened_bank, samples_from_dicts
 from promptpotter.application.pipeline_resolve import (
     Resolution,
@@ -184,6 +189,7 @@ async def _session(
             pipeline_read=pipeline_read(declaration, dataset.pipeline, endpoint=dataset.endpoint),
             backend_revision=backend_revision,
             bank=bank,
+            two_valued_observations=served.two_valued_observations,
             answer_terms=answer_terms,
             dataset_name=dataset_name,
             dataset=dataset,
@@ -229,15 +235,15 @@ def declare_run_wiring(session: Session, budget: Budget) -> None:
 
 
 def laid_session[L: Launch](session: L, layers: ConfigLayers) -> tuple[L, CampaignConfig]:
-    """The mint's `laid_config`: *session* records what its mint lays of the read."""
+    """The mint's `laid_config`: *session* records what its mint lays of the read, its dataset's framing as filed now."""
     config, laid = laid_config(
         session.store,
         layers,
         connector=session.backend_client.connector,
         schema=session.pipeline_read.declared_schema(),
     )
-    read = session.pipeline_read.model_copy(update={"laid": laid})
-    return replace(session, pipeline_read=read), config
+    framing = campaign_framing(session.store, config, session.dataset)
+    return replace(session, pipeline_read=session.pipeline_read.laying(laid)).framed(framing), config
 
 
 def identity_layer(
@@ -258,9 +264,7 @@ def bind_resolution[L: Launch](session: L, cycle: CycleConfig) -> L:
     res = Resolution(
         verifier_graded=session.bank.verifier_graded,
         closed_labels=session.bank.closed_labels,
-        two_valued_observations=session.backend_client.connector.two_valued_observations(
-            session.backend_client.workload.experiment
-        ),
+        two_valued_observations=session.two_valued_observations,
         recorded=session.pipeline_read,
         cycle=cycle,
         connector=session.backend_client.connector,
