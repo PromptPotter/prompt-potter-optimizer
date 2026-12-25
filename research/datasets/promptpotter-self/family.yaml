@@ -132,8 +132,6 @@ panel:
   # time of writing, pinned so tuning the manifest's moves no inner cell.
   inner_campaign:
     sp_budget_origin: 120
-    # Each paid member lays `origin_panel_cells: 0`: that pass buys cells no decision reads. The
-    # offline fixtures keep it, since it is among what they check.
     # `demo: 0` is load-bearing: justlogic's own `demo: 50` would open shots. A 20-row bench
     # moved 5 points a row, under the spread of every inner crown it graded; tolerance holds its
     # one tenth of the bench.

@@ -86,7 +86,7 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
   const overlapNext = [
     hasOverlap
       ? "Read C0 and each new best since on the one set of cells all of them answered. The bars beside it stay on each candidate's own cells."
-      : `Pick a set of cells and read every candidate that answered all of it on that one basis.${overlap == null ? "" : ` The origin panel reads ${READING_STATE_INFO[overlap.lead.state].label}: ${READING_STATE_INFO[overlap.lead.state].sentence}`}`,
+      : `Pick a set of cells and read every candidate that answered all of it on that one basis.${overlap == null ? "" : ` On the origin panel: ${READING_STATE_INFO[overlap.lead.state].label}. ${READING_STATE_INFO[overlap.lead.state].sentence}`}`,
     "Choose which cells the overlap bars are read on — any round's set, or your own pick.",
     "Hide the overlap bars and drop the picked set.",
   ];

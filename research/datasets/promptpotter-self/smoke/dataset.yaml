@@ -68,6 +68,8 @@ panel:
   # and it drifts the moment it has two homes.
   inner_campaign:
     sp_budget_origin: 2
+    # On in the two offline fixtures alone: the pass is among what they check.
+    origin_panel_cells: 2
     dataset_split: {bench: 2, tolerance: 0}
     optimization:
       budget: {rounds: 2}
