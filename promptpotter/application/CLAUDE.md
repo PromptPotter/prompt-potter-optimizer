@@ -6,7 +6,7 @@
 
 ```
 shared < domain < config < infrastructure/ (store) < llm/ < projections/, backend.py < data_root.py < connectors/
-  < G   grading: scoring/{formula,judges}/, scoring/{classification,evaluators,paired,race_protocol,row_diagnostics,round_analysis}.py,
+  < G   grading: scoring/{formula,judges}/, scoring/{classification,paired,race_protocol,row_diagnostics,round_analysis}.py,
         intelligence/{rasch,adaptive_queue_mechanism}.py
   < A0  optimizer_contract.py
   < A1  pipeline_resolve.py, optimizer_manifest.py, config_map.py, free_tier.py, the datasets/ readers

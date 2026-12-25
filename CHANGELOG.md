@@ -35,10 +35,10 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 
 ### Changed for API clients, plugins and scripts
 
-- **Fields**: an envelope's `landing` is gone.
+- **Fields**: `cell_terms` and an envelope's `landing` are gone.
 - **Events**: a stream resumes on `since` alone.
 - **Matcher plugins** register a `Function` under `promptpotter.functions` (was a `Matcher` under `promptpotter.matchers`): `score` is `call`, and what it says about answers sits in its `contract`.
-- **Connector plugins**: `overlay_refusals` takes the overlay's author as its fourth argument; `cell_hop` has no successor, delete it. A connector that still sets it stops every start. `sent_spend_bound` takes the data root as its fourth argument, before the experiment.
+- **Connector plugins**: `cell_terms` and `reported_keys` are rows of `cell_bindings`; `overlay_refusals` takes the overlay's author as its fourth argument; `cell_hop` has no successor, delete it. A connector that still sets one stops every start. `sent_spend_bound` takes the data root as its fourth argument, before the experiment.
 - **The formula language takes more names**, `average` and `field` among them. A backend that reports a key by one of them is refused, naming it.
 
 ### Removed
