@@ -199,9 +199,7 @@ def _init_cycle(session: Session) -> None:
 
 
 def _campaigns_on_origin(session: Session, survey: CampaignSurvey) -> list[str]:
-    own = next((c for c in survey.campaigns if c.campaign_id == session.campaign_id), None)
-    if own is None:
-        return []
+    own = session.campaign
     # One origin graded under another identity is another measurement, never the identical one.
     return sorted(
         other.campaign_id

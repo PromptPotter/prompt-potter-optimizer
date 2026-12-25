@@ -205,8 +205,9 @@ def request_jobs(
     holder = holders[0]
     # Before the gate, which waits on no account's age (`admit_alone`).
     stores.charges.ready()
-    # ONE gate: the quota count, the slot count and the money come off the same on-disk jobs and book.
-    with job_registry.admission_gate(launching=True), ExitStack() as refused:
+    # ONE gate: the quota count, the slot count and the money come off the same on-disk jobs and book. An L4 seat is
+    # its admitted outer run's work, so it waits its turn: refused, it is a hole that stops the run.
+    with job_registry.admission_gate(launching=holder.slot != "spawner"), ExitStack() as refused:
         asked = Asked.of(stores, job_registry, _slots(stores, job_registry, holders, hop, command))
         # A job asked with its money never waits on another machine.
         if (asks or isinstance(holder, PaidCall)) and asked.jobs[0].queued:
