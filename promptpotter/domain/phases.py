@@ -79,6 +79,7 @@ class StopReason(enum.StrEnum):
     BACKEND_HOLE = "backend_hole"
     PROVIDER_CREDIT = "provider_credit_exhausted"
     PROVIDER_THROTTLED = "provider_throttled"
+    KEY_REJECTED = "key_rejected"
     PRICE_LIST_UNREACHABLE = "price_list_unreachable"
     NO_RATE = "no_rate"
     RENDER_ERROR = "render_error"
@@ -102,6 +103,8 @@ class WalkEnd(enum.StrEnum):
     PARAMETER_REFUSED = "parameter_refused"
     PIPELINE_ERROR = "pipeline_error"
     CONSECUTIVE_ERRORS = "consecutive_errors"
+    # Holes in a row, no fault of the arm's: its panel is left holed.
+    UNMEASURED = "cells_unmeasured"
 
 
 assert not {end.value for end in WalkEnd} & {reason.value for reason in StopReason}
@@ -562,8 +565,9 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.HALTED,
             StopCategory.LIMIT,
             False,
-            "The round is discarded, each hole named by its category and error: resuming re-measures "
-            "them. The panel gate off elects on the holed panel.",
+            "The round is discarded, each hole named by its category and error: resuming re-measures the holes alone. "
+            "One that comes back fails the same way each time: mend what its error names, or turn the panel gate off, "
+            "which elects on the holed panel.",
             True,
             (NextAct(field="optimization.panel_gate", value="off"), NextAct(kind=CommandKind.START_RUN)),
         ),
@@ -693,6 +697,15 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             False,
             "Use your own key for that provider (OpenRouter BYOK), route to another host, or wait "
             "out its quota, then resume; the refused cell is a hole it re-measures.",
+            True,
+            (NextAct(kind=CommandKind.START_RUN),),
+        ),
+        StopReason.KEY_REJECTED: StopReasonInfo(
+            "Key rejected",
+            StopOutcome.HALTED,
+            StopCategory.EXTERNAL,
+            False,
+            "Replace the key or token the detail names, then resume; a refused cell is a hole it re-measures.",
             True,
             (NextAct(kind=CommandKind.START_RUN),),
         ),
@@ -854,6 +867,7 @@ ERROR_CATEGORY_INFO: dict[ErrorCategory, ErrorCategoryInfo] = {
     ErrorCategory.CONNECTION: ErrorCategoryInfo(False, StopReason.BACKEND_UNREACHABLE, None),
     ErrorCategory.PROVIDER_CREDIT: ErrorCategoryInfo(False, StopReason.PROVIDER_CREDIT, None),
     ErrorCategory.PROVIDER_THROTTLED: ErrorCategoryInfo(False, StopReason.PROVIDER_THROTTLED, None),
+    ErrorCategory.KEY_REJECTED: ErrorCategoryInfo(False, StopReason.KEY_REJECTED, None),
     ErrorCategory.SPEND_CEILING: ErrorCategoryInfo(False, StopReason.SPEND_BUDGET, None),
     ErrorCategory.TOKEN_CEILING: ErrorCategoryInfo(False, StopReason.TOKEN_BUDGET, None),
     ErrorCategory.HOST_ALLOWANCE: ErrorCategoryInfo(False, StopReason.HOST_ALLOWANCE, None),
@@ -861,9 +875,10 @@ ERROR_CATEGORY_INFO: dict[ErrorCategory, ErrorCategoryInfo] = {
     ErrorCategory.PRICE_LIST_UNREACHABLE: ErrorCategoryInfo(False, StopReason.PRICE_LIST_UNREACHABLE, None),
     ErrorCategory.NO_RATE: ErrorCategoryInfo(False, StopReason.NO_RATE, None),
     ErrorCategory.PIPELINE: ErrorCategoryInfo(True, None, None),
+    ErrorCategory.REPLY_UNPARSED: ErrorCategoryInfo(True, None, None),
     ErrorCategory.HALTED: ErrorCategoryInfo(True, None, None),
     ErrorCategory.UNSCOREABLE: ErrorCategoryInfo(False, None, None),
-    ErrorCategory.UNKNOWN: ErrorCategoryInfo(True, None, None),
+    ErrorCategory.UNKNOWN: ErrorCategoryInfo(False, None, None),
 }
 assert set(ERROR_CATEGORY_INFO) == set(ErrorCategory), "every ErrorCategory must take a side"
 #: The hole stops a re-measure may heal.
