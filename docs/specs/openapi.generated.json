@@ -13806,7 +13806,7 @@
                 "type": "null"
               }
             ],
-            "description": "Stop ``target_hit`` once the declared pick's level over the origin, on the origin's panel, reaches this at its paired interval's lower bound. A layer's ``unbounded`` states no such stop, over one a layer below declares. Refused on a root of a comparison, which stops only on its record's rule.",
+            "description": "Stop ``target_hit`` once the adopted prompt's own fitness reaches this at its lower bound, read on the rounds that measured it again after it won; before one did, no stop. A layer's ``unbounded`` states no such stop, over one a layer below declares. Refused on a root of a comparison, which stops only on its record's rule.",
             "title": "Halt At Fitness"
           },
           "lives": {
@@ -13984,7 +13984,7 @@
                 "type": "null"
               }
             ],
-            "description": "Stop ``target_hit`` once the declared pick's level over the origin, on the origin's panel, reaches this at its paired interval's lower bound. A layer's ``unbounded`` states no such stop, over one a layer below declares. Refused on a root of a comparison, which stops only on its record's rule.",
+            "description": "Stop ``target_hit`` once the adopted prompt's own fitness reaches this at its lower bound, read on the rounds that measured it again after it won; before one did, no stop. A layer's ``unbounded`` states no such stop, over one a layer below declares. Refused on a root of a comparison, which stops only on its record's rule.",
             "title": "Halt At Fitness"
           },
           "lives": {
@@ -14115,7 +14115,7 @@
                 "type": "null"
               }
             ],
-            "description": "Stop ``target_hit`` once the declared pick's level over the origin, on the origin's panel, reaches this at its paired interval's lower bound. A layer's ``unbounded`` states no such stop, over one a layer below declares. Refused on a root of a comparison, which stops only on its record's rule.",
+            "description": "Stop ``target_hit`` once the adopted prompt's own fitness reaches this at its lower bound, read on the rounds that measured it again after it won; before one did, no stop. A layer's ``unbounded`` states no such stop, over one a layer below declares. Refused on a root of a comparison, which stops only on its record's rule.",
             "title": "Halt At Fitness"
           },
           "nodes": {

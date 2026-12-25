@@ -59,6 +59,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **A held round shows each draft's title, what it changes** with old and new value, and whether it can run; `submit-arms` with no file lists them.
 - **`skip-searchpoint CANDIDATE_ID` names the candidate it skips**, and is refused once that one has finished.
 - **The lead line of a run states the lift measured against the original**, or why there is none, instead of adding up each round's step.
+- **A winner is no longer asked the original's samples again unless you turn it on**, so a run costs less and its lift against the original reads "not measured". `origin_panel_cells: N` under `campaign:` in `dataset.yaml` turns it on, for up to a tenth more cost a run; **Grade held-out** compares both on samples the search never read.
 - **A comparison that is not controlled says why and still gives its verdict**, without a corrected p-value, and names each root that was refused or waits, with its own button.
 - **A call reserves what its prompt can cost**, not the longest its backend takes, and each price at most the `max_price` you lay on an OpenRouter node (a surcharge its host lists, for cache writes or reasoning, stays as listed), so a small cap runs more samples side by side.
 - **A run stopped by its cap names the cap that would measure one more sample** and the one start that goes on with it, `resume --max-usd` or `resume --max-tokens`, and a dollar cap stops a run when something it counted has no known price.

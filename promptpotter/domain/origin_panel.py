@@ -126,9 +126,9 @@ def line_by_individual(overlap: OverlapReading | None) -> dict[str, LineRate]:
 
 
 def origin_panel(origin_cells: Iterable[Sample], *, size: int) -> tuple[int, ...]:
-    """The first *size* of each benchmark's *origin_cells*, which are the origin's own ROUND's in walk order, so the
-    next draw walks them first and the panel costs no top-up there. A benchmark that round did not sit is on no
-    panel: C0 has no reading there to stand a pick against."""
+    """The first *size* of each benchmark's *origin_cells*, which are the origin's own ROUND's in walk order. A draw that
+    walks them again tops up nothing; one that takes unread rows first has each pick buy the whole panel. A benchmark
+    that round did not sit is on no panel: C0 has no reading there to stand a pick against."""
     by_benchmark: dict[str | None, list[int]] = {}
     for sample in origin_cells:
         by_benchmark.setdefault(sample.measured_dataset, []).append(sample.id)

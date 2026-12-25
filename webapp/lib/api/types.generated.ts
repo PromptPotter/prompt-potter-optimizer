@@ -3594,11 +3594,11 @@ export interface OptimizationConfig {
    * ``budget.rounds`` governs. It still caps from above, so a lives run
    * wanting the full bank sets ``budget: {rounds: unbounded}``. */
   lives: LivesConfig | null;
-  /** Stop ``target_hit`` once the declared pick's level over the origin, on the
-   * origin's panel, reaches this at its paired interval's lower bound. A
-   * layer's ``unbounded`` states no such stop, over one a layer below
-   * declares. Refused on a root of a comparison, which stops only on its
-   * record's rule. */
+  /** Stop ``target_hit`` once the adopted prompt's own fitness reaches this at its
+   * lower bound, read on the rounds that measured it again after it won;
+   * before one did, no stop. A layer's ``unbounded`` states no such stop,
+   * over one a layer below declares. Refused on a root of a comparison, which
+   * stops only on its record's rule. */
   halt_at_fitness: number | null;
   /** What a crown its round's draw does not separate from the adopted (its lift's
    * interval spans zero, `RoundAdvance.NOT_SEPARATED`) does to the stall
@@ -4219,11 +4219,11 @@ export interface OptimizationOverrides {
    * deadline; a pause ends it resumably, and a resume holds again unless an
    * answer was already banked. */
   arm_gate: 'off' | 'review' | 'author' | null;
-  /** Stop ``target_hit`` once the declared pick's level over the origin, on the
-   * origin's panel, reaches this at its paired interval's lower bound. A
-   * layer's ``unbounded`` states no such stop, over one a layer below
-   * declares. Refused on a root of a comparison, which stops only on its
-   * record's rule. */
+  /** Stop ``target_hit`` once the adopted prompt's own fitness reaches this at its
+   * lower bound, read on the rounds that measured it again after it won;
+   * before one did, no stop. A layer's ``unbounded`` states no such stop,
+   * over one a layer below declares. Refused on a root of a comparison, which
+   * stops only on its record's rule. */
   halt_at_fitness: number | 'unbounded' | null;
 }
 
@@ -4590,11 +4590,11 @@ export interface OptimizationLayer {
    * ``budget.rounds`` governs. It still caps from above, so a lives run
    * wanting the full bank sets ``budget: {rounds: unbounded}``. */
   lives: _LivesConfigFields | null;
-  /** Stop ``target_hit`` once the declared pick's level over the origin, on the
-   * origin's panel, reaches this at its paired interval's lower bound. A
-   * layer's ``unbounded`` states no such stop, over one a layer below
-   * declares. Refused on a root of a comparison, which stops only on its
-   * record's rule. */
+  /** Stop ``target_hit`` once the adopted prompt's own fitness reaches this at its
+   * lower bound, read on the rounds that measured it again after it won;
+   * before one did, no stop. A layer's ``unbounded`` states no such stop,
+   * over one a layer below declares. Refused on a root of a comparison, which
+   * stops only on its record's rule. */
   halt_at_fitness: number | 'unbounded' | null;
   /** What a crown its round's draw does not separate from the adopted (its lift's
    * interval spans zero, `RoundAdvance.NOT_SEPARATED`) does to the stall
@@ -5842,7 +5842,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "42c9159a3baffc90";
+export const SERVED_CONTRACT = "239e936b452d2c15";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
