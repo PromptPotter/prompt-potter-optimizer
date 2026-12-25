@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { SelectedCandidate } from "@/lib/types";
+import type { DocumentAt } from "@/lib/types";
 import { commands, mintCommandId, type VerifyStrategy } from "@/lib/api/commands";
 import {
   PASS_REFUSAL_INFO,
@@ -34,17 +34,12 @@ const STRATEGIES = wordKeys(VERIFY_STRATEGY_LABELS).map((value) => ({
   label: VERIFY_STRATEGY_LABELS[value],
 }));
 
-export function VerifyAction({
-  candidate,
-  address,
-}: {
-  candidate: SelectedCandidate;
-  address: string | null;
-}) {
+export function VerifyAction({ at }: { at: DocumentAt }) {
+  const { address, arm, label } = at;
   const cmd = useCommand<"verify-candidate">("verify-candidate", address);
   const stop = useCommand<"cancel">("cancel", address);
   // A press is the candidate's it was pressed on: another cycle or candidate paints none of it.
-  const here = `${address}\n${candidate.arm}`;
+  const here = `${address}\n${arm}`;
   const [acting, setActing] = useState<{ at: string; id: string } | null>(null);
   const [strategy, setStrategy] = useState<VerifyStrategy>("random");
   const [samples, setSamples] = useState("");
@@ -59,17 +54,16 @@ export function VerifyAction({
   const admission = facts?.verify ?? null;
   const offered = admission !== null && admission.refusal !== "read_only";
 
-  if (!address || !candidate.label) return null;
+  if (!label) return null;
 
-  const reading = readings.get(candidate.arm) ?? null;
-  const last = passes.get(candidate.arm) ?? null;
+  const reading = readings.get(arm) ?? null;
+  const last = passes.get(arm) ?? null;
   const flying = last?.state === "running" ? last : null;
   const busy = sending || flying !== null;
   // Held as typed, so a count that is none keeps its mark past the menu, and no verify runs under another.
   const counted = samples === "" || /^[1-9]\d*$/.test(samples);
 
   function run() {
-    if (!address) return;
     setSaturated(null);
     const commandId = mintCommandId();
     setActing({ at: here, id: commandId });
@@ -81,7 +75,7 @@ export function VerifyAction({
           commands["verify-candidate"](
             {
               address,
-              candidate_id: candidate.arm,
+              candidate_id: arm,
               strategy,
               ...(samples === "" ? {} : { samples: Number(samples) }),
             },
@@ -105,7 +99,7 @@ export function VerifyAction({
           }
         >
           <Button onClick={run} disabled={busy || !counted || !admission.can_run}>
-            {busy ? "Verifying…" : `Verify ${candidate.label}`}
+            {busy ? "Verifying…" : `Verify ${label}`}
           </Button>
         </HoverCard>
         {stopping && (
@@ -166,7 +160,7 @@ export function VerifyAction({
         <p className="verify-action-note">
           {flying && unit
             ? `Measuring ${flying.arm.label} on ${unitCount(flying.rows, unit)} it has never seen, ${flying.scored} scored.`
-            : `Measuring ${candidate.label} on cells it has never seen.`}{" "}
+            : `Measuring ${label} on cells it has never seen.`}{" "}
           This mints no round, so the cycle&rsquo;s own series does not move.
         </p>
       )}

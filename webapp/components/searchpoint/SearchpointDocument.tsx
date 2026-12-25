@@ -10,11 +10,13 @@ import {
   PREFIX_STATE_TITLES,
   READING_STATE_INFO,
 } from "@/lib/api/types";
-import { COPY_WITHOUT_CELLS, liftOf } from "@/lib/derivations";
+import type { DocumentAt } from "@/lib/types";
+import { COPY_WITHOUT_CELLS, liftOf, searchpointCopyChoices, searchpointText } from "@/lib/derivations";
 import { PLACEHOLDER, sideTone } from "@/lib/format";
+import { useCells } from "@/lib/hooks/useCells";
 import type { OriginChanges } from "@/lib/hooks/useLeaderEvidence";
+import { failureOf, shownData } from "@/lib/hooks/useRead";
 import { useRound } from "@/lib/hooks/useRound";
-import { useSearchpointCopy } from "@/lib/hooks/useSearchpointCopy";
 import type { ReadResult } from "@/lib/read-cache";
 import { useCycleAt } from "@/lib/state/lineage";
 import { useViewedDashboard } from "@/lib/state/dashboard";
@@ -24,28 +26,15 @@ import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
 import { NodeSurface } from "@/components/node-surface/NodeSurface";
 import { SteerForkAction } from "./SteerForkAction";
 import { SubjectDiff } from "./SubjectDiff";
-import { SubjectFlips, type FlipPoint } from "./SubjectFlips";
+import { SubjectFlips } from "./SubjectFlips";
 import { SubjectHeadline } from "./SubjectHeadline";
 import { SubjectSignals } from "./SubjectSignals";
 import { VerifyAction } from "./VerifyAction";
-
-// A searchpoint, by its cycle and its arm on the round that measured it.
-export interface DocumentAt {
-  address: string;
-  round: number;
-  arm: string;
-  label: string;
-}
 
 // The point an evidence subject resolved to, read where it ran.
 export function documentAtOf(s: SubjectReading): DocumentAt {
   return { address: s.cycle.address, round: s.round, arm: s.candidate_id, label: s.label };
 }
-
-const flipPointOf = (s: SubjectReading): FlipPoint => {
-  const at = documentAtOf(s);
-  return { address: at.address, round: at.round, key: at.arm };
-};
 
 // What the searchpoint is read beside: the origin, its own evidence row, their pairing on shared cells,
 // and the config diff where the roster's keys are this pair's (absent for a pin: its values draw whole).
@@ -79,12 +68,20 @@ export function SearchpointDocument({
   const { cfg: cfgOf } = round;
   const cfg = useMemo(() => cfgOf(arm, label), [cfgOf, arm, label]);
   const reading = round.reading(arm);
-  const copy = useSearchpointCopy({
-    address: at?.address ?? null,
-    round: at?.round ?? null,
-    arm,
-    label,
-  });
+  const { read: cellsRead } = useCells(
+    at && { address: at.address, candidateId: at.arm, round: at.round, scope: "cycle" },
+  );
+  const measured = shownData(cellsRead)?.cells;
+  const copies = useMemo(
+    () =>
+      cfg
+        ? [
+            ...searchpointCopyChoices({ cfg, reading, cells: measured ?? [] }),
+            { key: "text", label: "Prompt + config as text", data: searchpointText(cfg) },
+          ]
+        : [],
+    [cfg, reading, measured],
+  );
   const [cells, setCells] = useState(false);
   if (at === null) return nothing;
   // Its held-out pass, whole, in flight or failed: the viewed run's line alone serves it.
@@ -98,12 +95,12 @@ export function SearchpointDocument({
 
   return (
     <div className="subject-box">
-      <FailureLine failure={copy.cellsFailure} lead={COPY_WITHOUT_CELLS} className="detail-note" />
+      <FailureLine failure={failureOf(cellsRead)} lead={COPY_WITHOUT_CELLS} className="detail-note" />
       {beside && <SubjectSignals origin={beside.origin} shown={shown} />}
       <div className="subject-head">
         <SubjectHeadline reading={reading} />
         {head}
-        <CopyButton choices={copy.choices} title={`Copy ${at.label}`} />
+        <CopyButton choices={copies} title={`Copy ${at.label}`} />
       </div>
       <ReadState
         read={round.read}
@@ -136,8 +133,8 @@ export function SearchpointDocument({
               ? { scored: shown.n_cells, expected: shown.expected_samples }
               : null
           }
-          before={beside.origin && flipPointOf(beside.origin)}
-          after={{ address: at.address, round: at.round, key: at.arm }}
+          before={beside.origin && documentAtOf(beside.origin)}
+          after={at}
         />
       )}
       <div className="inspector-actions">
@@ -145,8 +142,8 @@ export function SearchpointDocument({
           Cells
         </Button>
         {/* The point's own address: an L4 inner searchpoint is refused, never forked at the outer cycle. */}
-        <VerifyAction candidate={at} address={at.address} />
-        <SteerForkAction candidate={at} address={at.address} />
+        <VerifyAction at={at} />
+        <SteerForkAction at={at} />
       </div>
       {cells && (
         <div className="inspector-samples">
