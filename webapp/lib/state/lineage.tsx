@@ -52,6 +52,9 @@ interface ViewedLineage {
   tree: HierarchyCampaign | null;
   // The read of the leaf's own campaign, at any depth.
   treeRead: CampaignTree;
+  // Whether the tree answers the mask on screen. Under one just asked, or refused, it is the last one's, and
+  // so are its lens facts: a surface draws none of them.
+  answered: boolean;
   // Every address of the read, at any depth.
   index: LineageIndex;
   // The served line naming what re-read this tree's stats; null on the realized record.
@@ -69,6 +72,7 @@ export function useViewedLineage(): ViewedLineage {
     () => ({
       tree,
       treeRead,
+      answered: treeRead.status === "ready",
       index,
       readUnder: cycle?.lines.find((l) => l.key === "read_under") ?? null,
     }),

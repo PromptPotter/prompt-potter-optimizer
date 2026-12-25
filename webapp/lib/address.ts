@@ -162,12 +162,15 @@ export interface Address {
   pins: readonly Pin[];
 }
 
+// A sample set, each id once and ascending: the one form a key, a pin and its evidence subject hold, as the server's.
+export const sampleSet = (ids: readonly number[]): number[] => [...new Set(ids)].sort((a, b) => a - b);
+
 // A pin's text, `<address>[;lens=…][;samples=…]`, in the grammar the address's own mask keys are
-// written in; its samples ascending, as its evidence subject spells them, so one mask is one pin.
+// written in, so one mask is one pin.
 export function pinText({ address, lens, samples }: Pin): string {
   const segs = [address];
   if (lens !== null) segs.push(`lens=${encodeURIComponent(lens)}`);
-  if (samples !== null) segs.push(`samples=${[...samples].sort((a, b) => a - b).join(",")}`);
+  if (samples !== null) segs.push(`samples=${sampleSet(samples).join(",")}`);
   return segs.join(";");
 }
 
@@ -258,7 +261,7 @@ function parseView(seg: string): View | null {
 
 const COUNT_RE = /^\d+$/;
 const SAMPLES_RE = /^(\d+(,\d+)*)?$/;
-const samplesOf = (value: string): number[] => (value ? value.split(",").map(Number) : []);
+const samplesOf = (value: string): number[] => sampleSet(value ? value.split(",").map(Number) : []);
 
 // The served metrics named, in served order; null where one is no metric.
 function metricsOf(value: string): BenchColumn[] | null {

@@ -31,7 +31,14 @@ from promptpotter.application.pipeline_resolve import (
 from promptpotter.config.paths import optimizers_root
 from promptpotter.domain.arms import Concluded
 from promptpotter.domain.bench import partition_bank
-from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignRunsWith, RunsWithParam, VendorModels
+from promptpotter.domain.campaign import (
+    CAMPAIGN_UNREAD,
+    Campaign,
+    CampaignCycle,
+    CampaignRunsWith,
+    RunsWithParam,
+    VendorModels,
+)
 from promptpotter.domain.campaign_config import CampaignConfig, Estimand, is_node_knob
 from promptpotter.domain.cell_bindings import CellBinding
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
@@ -58,12 +65,12 @@ from promptpotter.domain.pipeline_schema import (
 from promptpotter.domain.pool import Access, Pool, PoolEntry, PoolOffer, PoolSource, kept, offers
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.said import Tone
-from promptpotter.domain.scoring import ScoringFormulaError
 from promptpotter.domain.search_point import SHOTS_KEY, strip_rendered_prompt
 from promptpotter.domain.strict_model import StrictModel
+from promptpotter.domain.value_tree import LeafKind
 from promptpotter.infrastructure.llm.capabilities import resolve_schema_menu
 from promptpotter.infrastructure.llm.pricing import remembered_priced
-from promptpotter.infrastructure.store.dataset_access import DEFINITION_READ_ERRORS, campaign_defaults
+from promptpotter.infrastructure.store.dataset_access import campaign_defaults
 from promptpotter.infrastructure.store.read_model import derived
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
@@ -155,6 +162,9 @@ class CampaignPipelineResponse(PipelineGraph):
     optimizer: str = Field(description="The optimizer manifest the addressed cycle runs")
     optimizer_setup: OptimizerSetup = Field(description="That optimizer as the addressed cycle runs it")
     params: dict[str, Any] = Field(description="Resolved config: each arm's `resolved_params` bytes")
+    leaves: dict[str, dict[str, LeafKind]] = Field(
+        description="By node and key, what each leaf a point may differ on is"
+    )
     node_output_schema: dict[str, NodeOutputSchema | None]
     model_capabilities: CapabilityMenu = Field(description="By each node's provider and model here")
     nests: list[NestedPipelineRef] = Field(description="The inner pipelines this chain nests")
@@ -324,6 +334,7 @@ def optimizer_setup(
         schema,
         rows,
         menu,
+        declared=schema,
         measurement_node=selected.plan.measurement,
         node_output_schema=schema.node_output_schemas(),
         model_capabilities=menu,
@@ -406,7 +417,7 @@ def _admitted_menu(res: Resolution, *, free: bool) -> list[str]:
     its node on, never the one the backend declares. A served read never fetches a price list: a
     route's answer is the last any process's fetch gave (`pricing.remembered_priced`), kept fresh by
     the API's sweep, and a route none answered stays offered, as through an outage."""
-    models = res.schema.selectable_models()
+    models = res.declared.selectable_models()
     if free:
         models = [model for model in models if model in free_tier(res.root).task_models]
     providers = {n.provider for n in res.chain.declared_nodes if n.provider}
@@ -433,6 +444,7 @@ def _response(
         filtered,
         node_rows(stores, res, steer_bound=steer_bound),
         menu,
+        declared=res.declared,
         campaign_id=campaign_id,
         cycle_id=cycle_id,
         dataset_name=dataset_name,
@@ -441,6 +453,13 @@ def _response(
         optimizer=res.cycle.config.optimization.optimizer,
         optimizer_setup=optimizer_setup(res.optimizer, mint, filtered, res.stamps),
         params=res.params.dump(),
+        leaves={
+            n.name: {
+                key: filtered.locus_kind(n.name, key)
+                for key in (*n.prompt_fields, *([SHOTS_KEY] if n.prompt_info else []), *n.params)
+            }
+            for n in filtered.declared_nodes
+        },
         node_output_schema=resolved_output_schemas(filtered, res.params),
         model_capabilities=menu,
         nests=_nests(res.declared),
@@ -521,6 +540,7 @@ async def resolve_pipeline_for_dataset(
         res.schema,
         res.schema.node_config_schema(steer_bound=False, laid=Folded()),
         resolve_schema_menu(stores.root.home, res.schema),
+        declared=res.declared,
         connector=source.connector.name,
         nests=[await _nested(stores, ref, above | {dataset_name}) for ref in _nests(res.declared)],
     )
@@ -540,10 +560,6 @@ async def _nested(stores: Stores, ref: NestedPipelineRef, above: frozenset[str])
 _RUNS_WITH_KINDS = frozenset({"model", "enum", "number", "bool", "string"})
 
 
-# The typed refusals a root's own data raises; any other exception is a defect and propagates.
-ROOT_UNRESOLVED = (*DEFINITION_READ_ERRORS, ScoringFormulaError)
-
-
 class Unread[T](NamedTuple):
     """``value`` ``None`` serves the readings bound to it null, never a failed list: a broken
     dataset drops its own row only, and the row serves the refusal it raised."""
@@ -556,13 +572,13 @@ class Unread[T](NamedTuple):
 def campaign_runs_with(stores: Stores, campaign: Campaign) -> Unread[CampaignRunsWith]:
     try:
         key = _root_key(stores, campaign)
-    except ROOT_UNRESOLVED as exc:
+    except CAMPAIGN_UNREAD as exc:
         return Unread(None, str(exc))
 
     def resolved() -> Unread[CampaignRunsWith]:
         try:
             return Unread(_runs_with(stores, campaign), None)
-        except ROOT_UNRESOLVED as exc:
+        except CAMPAIGN_UNREAD as exc:
             return Unread(None, str(exc))
 
     ledger = stores.campaigns.ledger(campaign.root_hop)
@@ -710,6 +726,6 @@ def line_config(stores: Stores, at: CampaignCycle) -> Unread[CampaignConfig]:
     """Compiles no evaluator: a part's own refusal is the bench's, the one reading that grades."""
     try:
         config = cycle_config(stores, at).config
-    except ROOT_UNRESOLVED as exc:
+    except CAMPAIGN_UNREAD as exc:
         return Unread(None, str(exc))
     return Unread(config, None)

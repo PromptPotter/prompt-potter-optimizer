@@ -1,8 +1,8 @@
 import { memo, useMemo } from "react";
 import { cx } from "@/lib/cx";
-import { barValueLabel, type PlotAxis } from "@/lib/derivations";
-import type { BenchColumn, HierarchyCycle } from "@/lib/api/types";
-import { cssPct, PLACEHOLDER } from "@/lib/format";
+import type { PlotAxis } from "@/lib/derivations";
+import type { HierarchyCycle } from "@/lib/api/types";
+import { cssPct } from "@/lib/format";
 import { useStableContent } from "@/lib/stable";
 import { PlotLinks, pressable } from "@/components/ui";
 import type { CandidateBar } from "@/lib/types";
@@ -16,53 +16,31 @@ export function usePairedTree(views: readonly CandidateBar[], axis: PlotAxis) {
 
 interface Props {
   geo: ReturnType<typeof usePairedTree>;
-  views: readonly CandidateBar[];
-  metric: BenchColumn;
-  onSelect: (view: CandidateBar | null) => void;
-  // The pick's address (`workspace.tsx::pick`): the one pick the freed tree lights too.
+  // The pick's address (`workspace.tsx::usePick`): the one pick the freed tree lights too.
   pickedAddress: string | null;
   forkedFrom: ReadonlyMap<string, HierarchyCycle>;
   onFreeHierarchy: (cycle: HierarchyCycle) => void;
 }
 
 // The lineage lane's marks: each candidate hangs from the main it continues; a dashed link reaches
-// the donor that gave it parts, a dotted one where another part may have come from. Each node is a
-// control of its own, named for its candidate.
+// the donor that gave it parts, a dotted one where another part may have come from. A press on a dot
+// is the lane's, whose hit test takes the nearest candidate; the fork glyph alone is a control.
 export const DendrogramStrip = memo(function DendrogramStrip({
   geo,
-  views,
-  metric,
   pickedAddress,
-  onSelect,
   forkedFrom,
   onFreeHierarchy,
 }: Props) {
-  const byKey = useMemo(() => new Map(views.map((v) => [v.key, v])), [views]);
   return (
     <>
       <PlotLinks beams={geo.beams} stubs={geo.stubs} />
       {/* Index in the key: a repair re-measures without re-minting, so two bars can share an address. */}
       {geo.nodes.map((n, i) => {
-        const view = byKey.get(n.key);
-        const selected = n.address === pickedAddress;
         const forkCycle = forkedFrom.get(n.address);
-        const value = view ? barValueLabel(metric, view) : PLACEHOLDER;
+        const tone = n.address === pickedAddress ? "selected" : n.is_selected ? "winner" : "unselected";
         return (
-          <g key={`${n.key}|${i}`} className="cand-dendro-node">
-            <g
-              {...pressable(() => onSelect(selected ? null : (view ?? null)))}
-              aria-pressed={selected}
-              aria-label={`Candidate ${n.label}${n.verdict === null ? "" : `, ${n.verdict}`} — ${value}`}
-              className={cx("cand-dendro-hit", selected && "selected")}
-            >
-            <title>
-              {n.label}
-              {n.verdict && ` · ${n.verdict}`}
-            </title>
-            {/* Centred on the dot: a full-height stub would take the hit test off every node it crosses. */}
-            <circle cx={cssPct(n.xf)} cy={n.y} r={8} className="cand-dendro-hitarea" />
-            <circle className={cx("cand-dendro-dot", n.is_selected ? "winner" : "unselected")} cx={cssPct(n.xf)} cy={n.y} r={3} />
-            </g>
+          <g key={`${n.key}|${i}`}>
+            <circle className={cx("cand-dendro-dot", tone, n.retiredBy && "retired")} cx={cssPct(n.xf)} cy={n.y} r={3} />
             {forkCycle && (
               <g
                 {...pressable(() => onFreeHierarchy(forkCycle))}

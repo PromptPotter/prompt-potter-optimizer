@@ -9,7 +9,6 @@ import type {
 interface BarBase {
   // `node.address`
   key: string;
-  idx: number;
   label: string;
   // An open Steer & fork draft withdrew it: the number rests on a setup nothing would run (`useWithdrawn`).
   withdrawn: boolean;

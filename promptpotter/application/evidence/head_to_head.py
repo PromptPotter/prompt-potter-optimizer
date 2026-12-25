@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from enum import StrEnum
+from functools import partial
 from typing import Any, Literal, NamedTuple
 
 from pydantic import Field
@@ -13,7 +14,7 @@ from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.head_to_head_price import capped_cost, costs_text
 from promptpotter.application.hierarchy_listing import campaign_status
 from promptpotter.application.initialization.mint import act_declares
-from promptpotter.application.initialization.roots import spelled, stands_in
+from promptpotter.application.initialization.roots import root_name, spelled, stands_in
 from promptpotter.application.jobs.launcher.admission import admitted, campaign_share, next_launch_budget
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.path_patch import evidence_command, start_command
@@ -68,6 +69,7 @@ from promptpotter.domain.said import Said
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.spend_rollup import MeteredSpend
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.infrastructure.store.campaign_store import CampaignWalk, UnreadRoot
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import epoch_seconds
 from promptpotter.shared.errors import PotterError
@@ -211,16 +213,18 @@ class PairGuard(FrozenModel):
 
 
 class SeenRows(NamedTuple):
-    """How many of a root's *of* held-out rows the search it started from saw, off both filed draws: *rows* is null
-    where their banks are two, which numbers no row alike."""
+    """How many of a root's *of* held-out rows the search it started from saw, off both filed draws, or why that is
+    unknown: their banks are two, which numbers no row alike, or its source's draw does not read."""
 
     by: str
-    rows: int | None
+    rows: int | Literal["another bank", "unread"]
     of: int
 
     def __str__(self) -> str:
-        if self.rows is None:
+        if self.rows == "another bank":
             return f"{self.by}'s search ran on another bank, so how many held-out rows it saw is unknown"
+        if self.rows == "unread":
+            return f"{self.by}'s draw could not be read, so how many held-out rows its search saw is unknown"
         return f"{self.rows} of {self.of} held-out rows were seen by {self.by}'s search"
 
 
@@ -490,29 +494,38 @@ def _read_against(roots: list[tuple[Stores, Campaign]]) -> ReadCampaign | None:
     most = max(dict.fromkeys(names), key=names.count)
     stores = next(stores for stores, name in standing if name == most)
     placed = stands_in(stores, most)
-    oldest = next(r for r in stores.campaigns.roots(most).values() if r.campaign_id not in placed.values())
+    oldest = next(r for r in stores.campaigns.roots(most).held.values() if r.campaign_id not in placed.values())
     return ReadCampaign(most, oldest.declaration.spec)
 
 
 def comparison_grader(
-    campaigns: Mapping[str, tuple[Stores, Campaign]], graded_by: tuple[Stores, Campaign] | None
-) -> Grader:
+    walk: CampaignWalk, campaigns: Mapping[str, tuple[Stores, Campaign]], graded_by: tuple[Stores, Campaign] | None
+) -> Grader | None:
     """One evaluator grades a read, so its columns are one quantity: *graded_by*'s campaign's, else the oldest's of
-    *campaigns* (by address). A campaign another evaluator grades is outside it, never a refusal of the read."""
+    *campaigns* (by address). A campaign another evaluator grades is outside it, never a refusal of the read, and so is
+    one whose own does not compile or whose optimizer is gone, which joins *walk*; ``None`` where none of them has one."""
 
     def own(stores: Stores, campaign: Campaign) -> tuple[Evaluator, str]:
         res = resolved(stores, campaign.root_cycle)
+        # The table reads each arm's line and its installed optimizer's nodes (`_read`), so one short of either is out here.
+        _ = res.optimizer, stores.campaigns.live_cycle(campaign.root_hop)
         return res.evaluator, res.grading_id(campaign.root_content_hash)
 
-    graders = {address: own(*campaign) for address, campaign in campaigns.items()}
+    read = {address: walk.read(address, partial(own, *campaign)) for address, campaign in campaigns.items()}
+    graders = {address: grader for address, grader in read.items() if grader is not None}
+    if not graders:
+        return None
     oldest = sorted(graders, key=lambda address: campaigns[address][1].created_at)
     evaluator, grading = graders[oldest[0]] if graded_by is None else own(*graded_by)
     grades = [address for address in oldest if graders[address][1] == grading]
     return Grader(evaluator, _read_against([campaigns[address] for address in grades]), frozenset(grades))
 
 
-def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead | None:
-    """*entries* oldest first: the reference-row tie reads that order."""
+def head_to_head(
+    entries: list[HeadToHeadEntry], grader: Grader, walk: CampaignWalk, named: Collection[str]
+) -> HeadToHead | None:
+    """*entries* oldest first: the reference-row tie reads that order. *walk* holds each campaign its caller could not
+    read, *named* those a subject named, by address: one standing here withholds the verdict."""
     if not entries:
         return None
     evaluator, record = grader.evaluator, grader.record
@@ -529,7 +542,7 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead |
     reference = max(graded, key=agreeing, default=None) if record is None else None
     guard = _guard(graded, record, origins)
     stores = entries[0].stores
-    roots = CampaignRoots({}, {}, []) if record is None else roots_read(stores, record.name)
+    roots = CampaignRoots({}, {}, [], {}) if record is None else roots_read(stores, record.name)
     # A root running beside those asked for is read too: it is waited for while no bench grades it.
     asked = replaced | {g.row.campaign_id for g in read}
     running = [one.root for one in roots.standing.values() if one.in_flight and one.root.campaign_id not in asked]
@@ -539,6 +552,18 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead |
             *(_read(_root_entry(stores, root), evaluator, record) for root in running),
         ]
     )
+
+    def stands_here(at: str) -> bool:
+        if record is None:
+            return at in named
+        line = stores.commands.book().standing_root(Subject.parse_address(at))
+        return line is not None and line.campaign_name == record.name
+
+    address = stores.campaigns.campaign_address
+    # A root whose cells read and whose run does not is in *entries* and no walk.
+    runless = (address(one.campaign_id) for one in roots.unread.values() if one.campaign_id in asked)
+    placed = {address(source) for source in replaced}
+    unread = [at for at in dict.fromkeys([*walk.unreadable, *runless]) if at not in placed and stands_here(at)]
     pending = [
         _called(g)
         for g in counted
@@ -551,6 +576,8 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead |
     alike, absent = guard.state is not GuardState.DIFFERS, None
     if len(graded) < 2:
         absent = f"No verdict: a head-to-head needs two campaigns with a graded bench set. {len(graded)} here."
+    elif alike and unread:
+        absent = f"No verdict: {', '.join(unread)} could not be read, so the graded rows are not the whole comparison."
     elif alike and waited:
         absent = (
             "No verdict yet: a root of this campaign has no bench headline, so the graded rows are not the whole "
@@ -682,10 +709,11 @@ def _sources(stores: Stores, root: Campaign, campaign_name: str | None) -> list[
 
 def _seen(stores: Stores, drawn: PartitionRecord, source: Campaign) -> SeenRows | None:
     """Every row *source*'s draw left its search, a demonstration and a validation row among them."""
-    joined, theirs = stores.campaigns.standing(source), drawn_partition(stores.campaigns, source.root_hop)
-    called = source.campaign_id if joined is None else joined.name
-    if theirs.dataset_hash != drawn.dataset_hash:
-        return SeenRows(called, None, len(drawn.bench_ids))
+    called, draw = root_name(stores, source), partial(drawn_partition, stores.campaigns, source.root_hop)
+    # Its own walk: what else of *source* does not read says nothing of its draw.
+    theirs = CampaignWalk([], {}).read(source.campaign_id, draw)
+    if theirs is None or theirs.dataset_hash != drawn.dataset_hash:
+        return SeenRows(called, "unread" if theirs is None else "another bank", len(drawn.bench_ids))
     rows = len(set(drawn.bench_ids) & (theirs.bank_ids - set(theirs.bench_ids)))
     return SeenRows(called, rows, len(drawn.bench_ids)) if rows else None
 
@@ -979,27 +1007,46 @@ def _campaign_fold(stores: Stores, campaign_name: str | None) -> tuple[AnswerSta
         return None, ["It stands in no campaign."]
     try:
         roots = roots_read(stores, campaign_name)
+        walk, unread = CampaignWalk([], {}), dict(roots.unread)
+        record = _read_against([(stores, one.root) for one in roots.standing.values()])
+        read = []
+        for name, one in roots.standing.items():
+            at = one.root.campaign_id
+            if (g := walk.read(at, partial(_read_own, stores, one.root, record))) is None:
+                unread[name] = UnreadRoot(at, walk.unreadable[at])
+            else:
+                read.append(g)
+        if unread:
+            return None, [
+                f"{campaign_name}: not read. {name} ({root.campaign_id}): {root.fault}" for name, root in unread.items()
+            ]
+        assert record is not None, "a campaign's own roots stand in it"
         placed = stands_in(stores, campaign_name).values()
         unended = {n: one for n, one in roots.standing.items() if one.unended and one.root.campaign_id not in placed}
-        state, lines = _standing_fold(stores, campaign_name, roots, unended.keys())
+        state, lines = _standing_fold(stores, campaign_name, roots, read, record, unended.keys())
         resumes = [_resumed(stores, name, one) for name, one in unended.items()]
         return state, [*lines, *resumes, *(_asked_again(stores, root) for root in roots.refused)]
     except PotterError as exc:
         return None, [f"{campaign_name}: not read. {exc}"]
 
 
+def _read_own(stores: Stores, root: Campaign, record: ReadCampaign | None) -> _Entry:
+    """*root* under its own evaluator."""
+    return _read(_root_entry(stores, root), resolved(stores, root.root_cycle).evaluator, record)
+
+
 def _standing_fold(
-    stores: Stores, campaign_name: str, roots: CampaignRoots, unended: Collection[str]
+    stores: Stores,
+    campaign_name: str,
+    roots: CampaignRoots,
+    read: Sequence[_Entry],
+    record: ReadCampaign,
+    unended: Collection[str],
 ) -> tuple[AnswerState, list[str | _Ask]]:
-    """The first state that holds of *campaign_name*'s roots, less each another reads in place of, *unended* the names
-    of those whose search stands short of its end. A draw filed twice is one, read off whichever is graded."""
+    """The first state that holds of *campaign_name*'s roots, each as *read*, less each another reads in place of,
+    *unended* the names of those whose search stands short of its end. A draw filed twice is one, read off whichever
+    is graded."""
     standing = {name: one.root for name, one in roots.standing.items()}
-    record = _read_against([(stores, root) for root in standing.values()])
-    assert record is not None, "a campaign's own roots stand in it"
-    read = [
-        _read(_root_entry(stores, root), resolved(stores, root.root_cycle).evaluator, record)
-        for root in standing.values()
-    ]
     replaced = {source for g in read for source in g.sources}
     reading = [g for g in read if g.row.campaign_id not in replaced]
     measured, doubled = _measured(reading)
@@ -1058,6 +1105,11 @@ def _standing_fold(
         return "needs_bench", [ask, *notes]
     evaluator = resolved(stores, standing[_called(measured[0])].root_cycle).evaluator
     contrasts = _contrasts(measured, record, evaluator, origins)
+    notes += [
+        f"Note: {name} never searched: its run ended before round 1."
+        for name, budget in ((_called(g), g.member.budget) for g in measured if g.row.rounds == 0)
+        if budget.rounds != 0 and not (roots.standing[name].in_flight or roots.standing[name].unended)
+    ]
     named = {g.row.campaign_id: g for g in measured}
     return "verdict", [*(_contrast_line(campaign_name, c, named, record) for c in contrasts), *notes]
 
@@ -1164,8 +1216,8 @@ def _rows_asks(
     unseen = f"For rows {'neither' if two else 'no'} search saw, {'both' if two else 'all'}"
     begun = roots_read(stores, into := unseen_campaign(campaign_name))
     second: str | _Ask
-    if begun.standing:
-        second = f"{unseen} started again. Read them: {evidence_command(r.root.campaign_id for r in begun.standing.values())}"
+    if begun.standing or begun.unread:
+        second = f"{unseen} started again. Read them: {evidence_command(stores.campaigns.roots(into).ids.values())}"
     elif begun.opening:
         second = f"{unseen} are starting again."
     else:

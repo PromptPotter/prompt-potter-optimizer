@@ -1,7 +1,7 @@
 import { InvalidInputError, door, failureKind, failurePasses } from "./client";
 import { operatorMessage } from "./errors";
 import { reportIncident } from "../diagnostics";
-import { namesCycle, type Pin } from "../address";
+import { namesCycle, sampleSet, type Pin } from "../address";
 import {
   answerThrough,
   heldRead,
@@ -227,7 +227,7 @@ function collect(
   }
 }
 
-export function unread(ref: NestedPipelineRef): NestedLayer {
+export function unread(ref: NestedPipelineRef, read: ReadResult<unknown>): NestedLayer {
   return {
     key: `${CAMPAIGN_LAYER}>${ref.dataset}`,
     parent: CAMPAIGN_LAYER,
@@ -238,7 +238,7 @@ export function unread(ref: NestedPipelineRef): NestedLayer {
     schema: null,
     reach: null,
     nestsNode: null,
-    read: { status: "loading", kept: null },
+    read,
   };
 }
 
@@ -257,10 +257,8 @@ export function nestedPipelinesRead(roots: NestedPipelineRef[]): ReadDescriptor<
           // The level stays in the stack, carrying its failure; what it nests is unknown.
           const kind = failureKind(e);
           reportIncident(e, { surface: "nested-pipelines", address: ref.dataset });
-          out.layers.push({
-            ...unread(ref),
-            read: { status: "failed", failure: { kind, message: operatorMessage(e, kind) }, kept: null },
-          });
+          const failure = { kind, message: operatorMessage(e, kind) };
+          out.layers.push(unread(ref, { status: "failed", failure, kept: null }));
           continue;
         }
         collect(ref.dataset, resp, CAMPAIGN_LAYER, 0, out);
@@ -353,8 +351,9 @@ export function cellsRead(
   };
 }
 
-export function cellRead(answer: string): ReadDescriptor<ReadAnswers["answer"]> {
-  return { ...read("answer", readUrl("answer", { answer })), ...once };
+// *gradedAt*: the cycle its log says grades it (`CellCandidate.graded_at`), so it opens as its row reads.
+export function cellRead(answer: string, gradedAt: string | null): ReadDescriptor<ReadAnswers["answer"]> {
+  return { ...read("answer", readUrl("answer", { answer }, gradedAt === null ? {} : { graded_at: gradedAt })), ...once };
 }
 
 type DashboardBody = ServedDashboard | WarmingDashboard;
@@ -471,12 +470,12 @@ export function servedSubject(entry: HierarchyEntry | undefined): string | null 
 // A pin's evidence subject, byte-exact with the served `SubjectReading.key`: its address, then its mask,
 // `;lens=` before `;samples=`.
 export function pinSubject(subject: string, { lens, samples }: Pin): string {
-  const mask = [lens ? `${LENS}=${lens}` : "", samples?.length ? `samples=${[...samples].sort((a, b) => a - b).join(",")}` : ""];
+  const mask = [lens ? `${LENS}=${lens}` : "", samples?.length ? `samples=${sampleSet(samples).join(",")}` : ""];
   return [subject, ...mask.filter(Boolean)].join(";");
 }
 
-// What a pinned address serves as its subject, or the sentence its read refused it with.
-export type PinnedEntry = { subject: string | null; refused: string | null };
+// What a pinned address serves as its subject and is called, or the sentence its read refused it with.
+export type PinnedEntry = { subject: string | null; label: string | null; refused: string | null };
 
 // The pinned entries no tree on screen holds, by address: a line's follows its leader, any other never moves.
 export function pinnedRead(addresses: readonly string[]): ReadDescriptor<ReadonlyMap<string, PinnedEntry>> {
@@ -492,12 +491,12 @@ export function pinnedRead(addresses: readonly string[]): ReadDescriptor<Readonl
       const load = async (address: string): Promise<Answer<[string, PinnedEntry]>> => {
         try {
           const { data, stood } = await answerThrough(entryAt(address, new URLSearchParams(), isPinned), signal);
-          return { data: [address, { subject: servedSubject(data), refused: null }], stood };
+          return { data: [address, { subject: servedSubject(data), label: data.label, refused: null }], stood };
         } catch (e) {
           const kind = failureKind(e);
           if (signal.aborted || failurePasses(kind)) throw e;
           reportIncident(e, { surface: "pinned", address });
-          return { data: [address, { subject: null, refused: operatorMessage(e, kind) }], stood: null };
+          return { data: [address, { subject: null, label: null, refused: operatorMessage(e, kind) }], stood: null };
         }
       };
       const parts = await Promise.all(sorted.map(load));
@@ -628,13 +627,15 @@ export function earlierStepsRead(
     load: async (signal) => {
       let steps: HierarchySteps["steps"] = [];
       let cursor: string | null = anchor;
+      let unreadable_inner: HierarchySteps["unreadable_inner"] = [];
       for (let page = 0; page < pages && cursor !== null; page++) {
         const window: HierarchySteps = await readThrough(stepsRead(address, limit, cursor), signal);
         const met = window.steps.findIndex((s) => s.address === newerThan);
         steps = [...window.steps.slice(met + 1), ...steps];
         cursor = met >= 0 ? null : window.cursor_prev;
+        ({ unreadable_inner } = window);
       }
-      return { kind: "ok", data: { steps, cursor_prev: cursor }, validator: null, stood: {} };
+      return { kind: "ok", data: { steps, cursor_prev: cursor, unreadable_inner }, validator: null, stood: {} };
     },
   };
 }

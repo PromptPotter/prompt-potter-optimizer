@@ -26,6 +26,8 @@ export type OriginChanges =
 // is its place in the roster, the one the bars, the Forest and the evidence charts paint it in.
 export interface RosterEntry {
   pin: Pin;
+  // As the listing, the viewed tree or its own entry names it, so it reads before its values do; null where none does.
+  label: string | null;
   // Null until a read serves its entry, and where that read `refused` it, in the refusal's sentence.
   subject: string | null;
   refused: string | null;
@@ -42,7 +44,6 @@ export interface LeaderEvidence {
   // The read's refusal of the ask's expression or mask, said where it was typed.
   invalid: ReadFailure | null;
   changes: OriginChanges;
-  originLabel: string | null;
   // ORIGIN first, then the point, then every pin not already one of them, in pin order.
   roster: readonly RosterEntry[];
 }
@@ -106,17 +107,19 @@ export function useLeaderRoster(point: ObservePoint | null) {
     const held = [...lead, ...pins.filter((p) => !lead.some((l) => samePin(l, p)))];
     const roster = held.map((pin, i): RosterEntry => {
       const read = pinned?.get(pin.address);
+      const entry = lines.get(pin.address) ?? index.byAddress.get(pin.address);
       const subject = subjectAt(pin.address) ?? read?.subject ?? null;
       return {
         pin,
+        label: entry && "label" in entry ? entry.label : (read?.label ?? null),
         subject: subject && pinSubject(subject, pin),
         refused: subject === null ? (read?.refused ?? null) : null,
         ink: seriesVar(i),
         pinned: pins.some((p) => samePin(p, pin)),
       };
     });
-    return { roster, placed, lead: lead.length, originLabel: origin?.label ?? null, attached: dash?.producer.attached === true };
-  }, [index, viewedCycle, address, pins, subjectAt, pinned, dash?.producer.attached]);
+    return { roster, placed, lead: lead.length, attached: dash?.producer.attached === true };
+  }, [index, lines, viewedCycle, address, pins, subjectAt, pinned, dash?.producer.attached]);
 }
 
 // The pins Leader reads, each in its roster ink: the marks the bars and the Forest paint.
@@ -126,7 +129,7 @@ export function usePinMarks(): readonly { address: string; ink: string }[] {
 }
 
 export function useLeaderEvidence(point: ObservePoint | null, ask: EvidenceAsk): LeaderEvidence {
-  const { roster, placed, lead, originLabel, attached } = useLeaderRoster(point);
+  const { roster, placed, lead, attached } = useLeaderRoster(point);
   const subjects = useMemo(() => roster.flatMap((r) => (r.subject === null ? [] : [r.subject])), [roster]);
   // The origin's evaluator grades the read: a pin under another formula reads unread beside it.
   const originKey = lead > 0 ? (roster[0]?.subject ?? undefined) : undefined;
@@ -148,7 +151,6 @@ export function useLeaderEvidence(point: ObservePoint | null, ask: EvidenceAsk):
     vsOrigin: vsOrigin ?? null,
     read,
     invalid: failureOf(read)?.kind === "invalid" ? failureOf(read) : null,
-    originLabel,
     roster,
     // A point the tree has not placed reads the origin alone, which is no comparison yet.
     changes:

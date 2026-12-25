@@ -234,7 +234,7 @@ async def _enter_init(origin: Concluded, session: Session, survey: CampaignSurve
         origin_campaigns=_campaigns_on_origin(session, survey),
         instrument=instrument,
         banked_instruments=[] if instrument is None else _banked_instruments(session, survey),
-        unread=survey.faulted,
+        unread=survey.walk.unreadable,
     )
     append_record(
         PhaseRecord(
