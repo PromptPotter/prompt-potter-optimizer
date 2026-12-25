@@ -28,7 +28,7 @@ Loading one imports it into this process with the API keys, tenant tree and iden
 
 ## Conventions
 
-- An optional import is declared on `Connector.extra`; no connector checks `installed()`. <!-- probe: git grep -cE "installed\(" -- promptpotter/connectors/*.py == 0 --> Wire adapters are pure `(sample, PipelineParams) -> dict`; `identity_config` never reaches one.
+- An optional import is declared on `Connector.extra`; no connector checks `installed()`. <!-- probe: git grep -cE "installed\(" -- promptpotter/connectors/*.py == 0 --> **`Connector.sent_keys` states which of a provider's call keys (`domain/pipeline_params.py::PROVIDER_CALL_KEYS`) a node's cells carry, and to which provider**: the default host pin, a start's refusal, the price a cell is held at and the setup's rows read it alone. Wire adapters are pure `(sample, PipelineParams) -> dict`; `identity_config` never reaches one.
 - Where what a connector injects is not what the model consumes, arrival is MEASURED (`Connector.prompt_delivery`), never assumed.
 - An `owns_panel` connector's panel is read before the row ladder, never as a fallback; cells key by `Sample.key`, so a panel reorder moves nothing.
 - **A connector declares every name its cells bind in one table, `Connector.cell_bindings`** (its reported keys among them), and core `domain/cell_bindings.py::CELL_BINDINGS` holds no connector's row. <!-- probe: git grep -cE "L4:" -- promptpotter/domain/cell_bindings.py == 0 --> **A name has one meaning and one source** (`scoring/formula/compiler.py::campaign_bindings`; a name declared twice refuses the import).

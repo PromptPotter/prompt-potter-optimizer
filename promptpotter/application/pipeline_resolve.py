@@ -59,6 +59,7 @@ from promptpotter.domain.pipeline_overlay import (
 )
 from promptpotter.domain.pipeline_params import (
     NODES_PATH,
+    PRICE_CAP_KEY,
     STEPS_KEY,
     NodeCall,
     OperatorCall,
@@ -78,6 +79,7 @@ from promptpotter.domain.pipeline_parsing import (
 from promptpotter.domain.pipeline_schema import (
     OUTPUT_SCHEMA_KEY,
     REPLY_FORM_FIELD,
+    THINKING_KINDS,
     NodeOutputSchema,
     NodeSearchNarrowing,
     ParamLayer,
@@ -167,6 +169,8 @@ class ParamLayers:
             if node is None or cfg is None or "reasoning_effort" in cfg.model_fields_set:
                 continue
             if "reasoning_effort" not in node.param_keys | node.param_keys_held:
+                continue
+            if not answering.sends(name, "reasoning_effort", node.provider):
                 continue
             floor = answering.effort_floor(node)
             if floor is not None:
@@ -652,6 +656,7 @@ class Resolution:
             )
         refuse_unreached_prompts(self.schema, ships_prompts=ships_prompts, dataset=dataset)
         self.refuse_untaken_start()
+        self._refuse_unsent_keys(dataset)
         refuse_unowned_models(self.params, self.schema, dataset=dataset)
         # Each llm node's laid call against its model's stated ranges: the operator's, who laid the
         # layers or moved the row since an evolved value was judged at the arms gate.
@@ -666,6 +671,25 @@ class Resolution:
         if breached:
             raise OperatorInputError(f"dataset {dataset!r}: " + "; ".join(breached), code="pipeline_config_invalid")
         self.connector.prompt_delivery(self.params)
+
+    def _refuse_unsent_keys(self, dataset: str) -> None:
+        """A key laid on a node, or open as its axis, that its connector sends to no provider it runs on: every cell
+        would be filed under a value no request carried."""
+        said: list[str] = []
+        for node in (n for n in self.schema.running_nodes if n.kind in THINKING_KINDS):
+            call = self.params.node(node.name)
+            provider = call.provider or node.provider
+            asked = call.laid_keys().keys() | node.param_keys
+            for key in sorted(k for k in asked if not self.schema.sends(node.name, k, provider)):
+                to = f" to {provider}" if provider else ""
+                said.append(f"node {node.name!r}: {self.connector.name} sends no `{key}`{to}")
+                if key == "route_order" and self.schema.sends(node.name, PRICE_CAP_KEY, provider):
+                    said[-1] += f", where `{PRICE_CAP_KEY}` ({{prompt, completion}}, $/M tokens) keeps out dearer hosts"
+        if said:
+            raise OperatorInputError(
+                f"dataset {dataset!r}: {'; '.join(said)}. Take each key off the node's config, and off its search axes",
+                code="pipeline_config_invalid",
+            )
 
     def refuse_untaken_start(self) -> None:
         """C0's prompts as its start states them (`CycleConfig.origin`) on each node the origin reads them on
@@ -706,7 +730,8 @@ class Resolution:
         """The running chain, narrowed and excluded as the config declares, keyed with the route pins."""
         config = self.cycle.config
         narrowed = running_only(self.declared, exclude=config.exclude_nodes).narrow(config.optimizer_narrowing)
-        held = narrowed.model_copy(update={"default_routes": default_routes(self.root.home)})
+        sent = {n.name: self.connector.sent_keys(n.name) for n in narrowed.declared_nodes}
+        held = narrowed.model_copy(update={"default_routes": default_routes(self.root.home), "sent_keys": sent})
         # LAST, over the narrowed schema, so `resolve_schema_menu` reads the nodes as the run holds them.
         return (
             held.model_copy(update={"model_capabilities": resolve_schema_menu(self.root.home, held)})

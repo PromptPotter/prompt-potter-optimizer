@@ -18,7 +18,7 @@ from promptpotter.domain.bank import Sample
 from promptpotter.domain.connector import PricedPair
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.fitness_fold import cell_channels_of, limit_nodes
-from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
+from promptpotter.domain.pipeline_params import PRICE_CAP_KEY, NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import (
     LLMSpendBound,
     NodeSpendBound,
@@ -310,7 +310,7 @@ def refuse_unsendable(session: Launch, point: JobSearchPoint, samples: Sequence[
 
 def _price_cap(cfg: NodeCall) -> PriceTier:
     """The ``max_price`` *cfg* lays, in USD a token; a side it states no price for is uncapped."""
-    laid = cfg.laid_keys().get("max_price")
+    laid = cfg.laid_keys().get(PRICE_CAP_KEY)
     sides = [laid.get(side) if isinstance(laid, Mapping) else None for side in ("prompt", "completion")]
     prompt, completion = (v / 1_000_000 if isinstance(v, int | float) and v >= 0 else math.inf for v in sides)
     return PriceTier(0, prompt, completion, 0.0, 0.0)
@@ -405,7 +405,8 @@ async def node_figures(session: Launch, params: PipelineParams) -> NodeFigures |
             by_node[node.name] = SendBound(input_tokens=0, output_tokens=0, usd=spend.queries * spend.usd_per_query)
         else:
             pair = client.connector.priced_as(cfg, home)
-            capped = pair[1] in client.connector.price_capped_on and node.reads("max_price")
+            sent = session.bound_resolution.chain.sends(node.name, PRICE_CAP_KEY, pair[1])
+            capped = sent and node.reads(PRICE_CAP_KEY)
             each = await _attempt_bound(home, spend, cfg, pair, price_cap=_price_cap(cfg) if capped else None)
             by_node[node.name] = SendBound(
                 input_tokens=spend.attempts * each.input_tokens,
@@ -443,8 +444,9 @@ def _reported_usage(reported: Mapping[str, StepUsage], pairs: Mapping[str, Price
                 usage,
                 estimated=False,
                 model=usage.model or pairs.get(node_name, _UNROUTED)[0],
-                # The provider we configured billed us, never the wire's, which may answer a slug.
-                provider=pairs.get(node_name, _UNROUTED)[1],
+                # The provider we configured billed us, never the wire's, which may answer a slug; a step the pipeline
+                # declares no node for (a metric's own judge) has only its own word.
+                provider=pairs[node_name][1] if node_name in pairs else usage.provider,
             )
         )
         for node_name, usage in reported.items()

@@ -34,13 +34,13 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A | R02 | an inner run differs in values | DONE (r02c, 12-17) | five retired names 0 · 0 rows | L (moved by r02b) | — |
 | A 5 | R07 | who an account is, is a log | PARTLY (ac1, 12-24) | `_append_audit` 5/1 · 1 row | L | — |
 | B 1 | R13 | a fact is filed once; state is its fold | DONE (b2 link 1, 12-23; mc1, 12-24) | `not phase.cancels` 0 · 0 rows | L (moved) | - |
-| B | R14 | a fault is a filed fact | PARTLY (r14b, r14c, 12-17; hz2, jk1, 12-24) | 4 rows | L (moved) | — |
+| B | R14 | a fault is a filed fact | PARTLY (r14b, r14c, 12-17; hz2, jk1, 12-24) | 0 rows | L (moved) | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY (bn1, lg1, 12-24; fx11, 12-25) | none yet · 0 rows | L, B unv. | decided 12-11: a budget raise binds at once |
-| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, sr1, 12-23; mc1, hb1, gt1, ln19, mo1, rm1, pa1, hp1, cl1, jm1, lc1, fx5, 12-24) | none yet · 11 rows | B unv. | R15 |
+| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, sr1, 12-23; mc1, hb1, gt1, ln19, mo1, rm1, pa1, hp1, cl1, jm1, lc1, fx5, 12-24) | none yet · 3 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; no data is migrated | PARTLY (nm1, ln10, ln11, 12-23; bl1, rl1, ld1, jl1, 12-24) | fates decided 5 · 2 rows | L (moved) | — |
 | B 5 | R37 | a scored cell costs the loop its own work | DONE (sp2, 12-23; sp3, mo1, rs2, cp1, 12-24) | 0 rows | P, T (moved) | what one process a seat needs, under its heading |
-| C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 2 rows | none (moved none) | one row waits on the backend's repo shipping its schema |
+| C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 1 row | none (moved none) | its last row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | DONE (r21e, 12-21; r21b, 12-17; r21c links 1–3, r21d, 12-18) | `dict[str, Any]` 461/122 · 0 rows | L, P | — |
 | C 3 | R10 | an optimizer is a manifest of library members | PARTLY (r10f, 12-17; ld1, lg2, 12-24) | `Proposer` subclasses 7/4 · 1 row | L, T, P, B | — |
 | C 4 | R19 | an identity names what was measured | DONE (r19d, l4w1b, r19f, 12-23; wd1, 12-24) | shuffle, mtime, module digest 0 · 0 rows | T (moved by r19, r19b, r19c), L (r19c, r19e, l4w1b), P and B (every built-in re-keyed once by r19d, once by r19f, once by wd1) | — |
@@ -143,22 +143,10 @@ r14b, 12-17: a standing roster that no longer resolves is a refusal its launch f
 12-17: a frontier states its absence, `UnreadAbility`, on every surface θ reaches) · probe: `git grep -c
 "standing_refusal" -- promptpotter/application/views/readout.py` is 2; `git grep -c "NO_CARRIED_CELL" --
 promptpotter/domain/ruler.py` is 4; `git grep -c "def caveat" -- promptpotter/application/bench/difficulty.py` is
-nothing; 4 rows stand (hz2, 12-24: only an error its arm answers for breaks an arm) · keys: L · files:
+nothing; no rows stand (hz2, 12-24: only an error its arm answers for breaks an arm) · keys: L · files:
 `application/session.py`, `domain/records/run_wiring.py`, `infrastructure/store/campaign_store.py`,
 `application/views/readout.py`, `domain/ruler.py`, `application/bench/difficulty.py`, `application/scoring/walk.py`,
 `connectors/harbor.py`, `connectors/dspy_module.py`.
-
-- **A move of Harbor's own version is charged to the arm** (jk1, 12-24): a trial whose files are not laid out as
-  `connectors/harbor.py` reads them files `PIPELINE`, a miss. Root: what the installed package changed is the install's fault,
-  a hole. **Re-test:** a trial missing its result file stops the run and names the version.
-- **A Harbor agent that sends its own calls hides a rejected key** (jk1, 12-24): answered 401 it files `UNSCOREABLE`, no key
-  named, where every other backend ends the run `key_rejected`. Root: its log is read for the failure its provider said.
-  **Re-test:** such an agent's 401 ends the run `key_rejected`.
-- **A long terminal output just before Harbor's own summary step can end an episode early** (jk1, 12-24): up to 10,000 bytes
-  that no count has read yet. Root: what was added since the last count is measured before the step. **Re-test:** an episode
-  one such output short of its limit summarizes and goes on.
-- **A DSPy program with an `aforward` that asks through `dspy.Parallel` never returns** (jk1, 12-24): the call waits on the
-  event loop it holds. Root: a program's threads never wait on the loop that runs it. **Re-test:** such a program answers.
 
 ## R15 · A stop is declared at one door and owns its cut
 
@@ -186,7 +174,7 @@ replayed; hb1, 12-24: a hold is the
 send's own size where we write its text whole, a nested send waits for a sibling run's sends, and an L4 start's preview prices its panel; gt1, 12-24: a wait's close is judged, and a leg ends graded walks with
 rows back behind them; ln19, 12-24: an asker's own calls count once at every level; mo1, 12-24: a stated host is
 spelled as its list spells it, a start's bound sizes its cells, and a reserve covers the drawn bench; hp1, 12-24: a root is
-priced by the passes its config runs, and names what only its run prices; jm1, 12-24: a raise reaches each live cycle by the part its claim states; lc1, 12-24: a laid price cap bounds the hold; fx5, 12-24: a share is a function of the ceiling and the parts, a run's fork standing for its line, and what ran out is read once) · probe: none yet; 11 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
+priced by the passes its config runs, and names what only its run prices; jm1, 12-24: a raise reaches each live cycle by the part its claim states; lc1, 12-24: a laid price cap bounds the hold; fx5, 12-24: a share is a function of the ceiling and the parts, a run's fork standing for its line, and what ran out is read once) · probe: none yet; 3 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
 `scoring/turns.py::affordable`, `backend.py`, `wallet_store.py`.
 
 **R16α · a money sum is never rounded: DONE** (r16, 12-16: one `spend.py::usd_sum`, rounded only where shown; the
@@ -219,30 +207,6 @@ it asks past its own cell's reservation.
   $Y" from `spend_used_usd`, the cap's own count, which holds the final check's reserve: on `potter/crossed` nearly all of
   X is reserve. Root: the line says what is billed apart from what is set aside. It is prompt text, so it moves with a
   paid read (key P). **Re-test:** the `budget_state` block names the reserve, or counts none.
-- **A grader's second ask near a cap depends on timing** (rg1, 12-24; by reading): an ask behind a condition enters the
-  book as the first reply lands (`scoring/replies.py`), so near a ceiling which one is refused is the replies' order; and
-  the mean bill can rise between a grader's hold and its call's admission. Root: an ask is held whole, once, in the
-  reads' order. **Re-test:** two graders near a cap, replies landing in either order, refuse the same ask.
-- **A relaunch reserves too little on a cycle with earlier spend** (cl1, 12-24): `money_admit.py::_reserve` holds at most
-  the coupon's room, while the cycle's book counts its earlier draw against that hold: $1 coupon, $0.30 drawn, relaunched
-  at $0.90 can send $0.40 where $0.60 is left. Root: the reserve is laid past what the cycle drew, as
-  `admission.py::_reserves` does. **Re-test:** the same relaunch reserves $0.90 or more.
-- **A cell sent again after a billed 5xx files its last answer's tokens alone** (jk1, 12-24), where the book has both. Root:
-  a row's spend is what its sends booked. **Re-test:** such a row's cost is the book's.
-- **A judge a DSPy metric sets by its own `dspy.context` is not metered** (jk1, 12-24). Root: a metric's calls leave through
-  the door the program's do. **Re-test:** such a judge's call is a line of the book.
-- **After a 422 an LLM node that never ran is filed at an estimate no price bounds** (jk1, 12-24), so its cell's cost reads
-  unknown. Root: a node its reply does not name spent nothing. **Re-test:** a two-node 422 at the first files one cost.
-- **The closing pass is set aside at zero for a held-out row that never went out** (jm1, 12-24): `bench/line.py::_to_send_again`
-  prices a row at what it recorded, so one with no send counts $0 while the end's pass sends it; the campaign's ceiling still
-  holds. Root: a row with no send is set aside at what its send would cost. **Re-test:** one held-out seat whose mint failed
-  once: `reserve_usd` reads the sent seat's price, not 0.0.
-- **A dbllmbench cell sent again after a stall files its last send's bill alone** (fx1, 12-24; by reading), so what the
-  stalled send cost is in no row. Root: a bill is the cell's, over every send it took. **Re-test:** a cell that stalls once
-  and then answers files the tokens of both sends.
-- **An outer cell whose inner run's sends went unread, and that ends on a typed failure, files 0 unread sends** (fx5, 12-24):
-  `infrastructure/backend.py` counts the sends it made itself, never a seat's inner ones; the book reads that seat unknown.
-  Root: a cell's unread sends are its ledger's. **Re-test:** such a seat's error row states its inner run's count.
 
 ## R17 · A served code is a type; a filed code outlives its row
 
@@ -304,7 +268,7 @@ stands · keys: none · files: `infrastructure/projections/trace_sender.py`, `ru
 ## R23 · One `Resolution` reads a run: its scorer's proof, its route roster, its served graph, its laid leaves
 
 Lane C, first · **PARTLY** · probe: the check's probe, run directly in an empty home, prints 9 `short` lines (all
-`termnorm`); 2 rows stand · next: the backend's repo ships its schema · keys: none (moved none) · files: `connectors/protocol.py::serves_pipeline`,
+`termnorm`); 1 row stands · next: the backend's repo ships its schema · keys: none (moved none) · files: `connectors/protocol.py::serves_pipeline`,
 `pipeline_resolve.py::served_pipeline`, `scripts/gatehouse/definitions_open.py`.
 
 - **A shipped definition whose graph is not its own opens only to its config** (#100 desk proof, 12-09; its L4 half
@@ -314,11 +278,6 @@ Lane C, first · **PARTLY** · probe: the check's probe, run directly in an empt
   backend's repo, so this tree cannot close it alone. **Re-test:** the check's probe
   (`definitions_open.py::_PROBE`, run directly in an empty home: `gate.py --only` answers from the leg store and
   prints nothing) prints no `short` line.
-- **A call key the backend never sends is taken in silence**: `route_order` on a node TermNorm runs is in no request it
-  makes, yet a definition may lay it and `domain/pipeline_overlay.py::pin_default_routes` lays each model's default host
-  as one, so a cell is keyed by a host that did not have to answer it. Root: a connector states the call keys it sends;
-  the default pin and a start both read that statement, and a start laying another is refused, naming `max_price`.
-  **Re-test:** a `termnorm` start with `route_order` on its node is accepted.
 
 ## R21 · One typed node document, parsed layer by layer; knobs are a view on it
 
