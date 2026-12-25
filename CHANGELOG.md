@@ -20,6 +20,14 @@ From v0.9.2, in this order. From v0.9.1, upgrade to v0.9.2 first, which carries 
 
 To go back on a server, use the command `update.sh` prints when an upgrade ends badly: it needs the copy (`<data root>.before-update-<release>`) and the release it names, both together. What was written since is lost.
 
+### Added
+
+- **A split can hold rows back for validation** (`dataset_split.validation`, default 0). Nothing reads them yet.
+
+### Changed
+
+- **A dataset with a demo pool draws other held-out and demo rows, once**, so a larger bench keeps its examples. The search rows stay the same.
+
 ### Fixed
 
 - **`gsm8k_match` reads an amount with its currency sign.**
