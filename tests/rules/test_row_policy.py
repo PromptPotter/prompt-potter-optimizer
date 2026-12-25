@@ -18,6 +18,7 @@ from factories import (
 from promptpotter.application.bench.resume import replay_all_mismatches
 from promptpotter.application.optimizers.capo.members import PopulationKept
 from promptpotter.application.optimizers.potter.election import RoundWinner
+from promptpotter.application.optimizers.potter.knobs import NextParent
 from promptpotter.application.optimizers.race import (
     BoundStopped,
     EliminationCut,
@@ -29,7 +30,6 @@ from promptpotter.application.optimizers.race import (
     stage_passed,
 )
 from promptpotter.application.scoring.formula.compiler import compile_expression
-from promptpotter.domain.crowning_bar import CrowningBar, NextParent
 from promptpotter.domain.evaluator import PartReading
 from promptpotter.domain.origin_panel import OverlapReading
 from promptpotter.domain.paired_reading import ArmKey, ReadingState
@@ -81,13 +81,14 @@ def _cut(walked: Mapping[ArmKey, CellSheet], parent: CellSheet, **knobs: Any) ->
 
 
 def _winner(arms: list[ArmKey], adopted: ArmKey, *, coverage_floor: int, next_parent: NextParent) -> RoundWinner:
-    """An election on potter's shipped `paired_election` bar (`paired_point` at admission 0.85)."""
-    bar = CrowningBar(statistic="paired_point", admission=0.85)
+    """An election on potter's shipped `paired_election` crown."""
     return RoundWinner(
         arms=arms,
         parent=None,
         coverage_floor=coverage_floor,
-        bar=bar,
+        crown="lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness, over=adopted)",
+        admission=0.85,
+        elects_on="fitness",
         next_parent=next_parent,
         adopted=adopted,
         pairs=_PAIRS,
@@ -132,7 +133,7 @@ def test_every_replayer_reads_an_absent_arm_as_no_cut_no_gain_and_no_winner() ->
     fit, per_round = _cut({c1: walked}, full, epsilon=0.30), _cut(apart, full, shape="per_round")
     lost_all = _graded_ten({i: None if i == 2 else 0.0 for i in range(8)})
     stop = _stops({c1: lost_all}, full, stops_on="e_process")[c1]
-    bound = BoundStopped.of(stop, c1, bar_arm, CrowningBar(statistic="e_process", admission=0.85))
+    bound = BoundStopped.of(stop, c1, bar_arm)
     nothing: tuple[Any, ...] = (False, None, [], [RoundEnding.HELD, None])
     table: list[_Row] = [
         ("an absent arm's p_best cut", fit, True, {}, (nothing, None)),

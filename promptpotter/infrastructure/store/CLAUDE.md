@@ -14,7 +14,7 @@
 
 ## The lineage tree
 
-**The tree is a read model and decides nothing** (`application/hierarchy_subtree.py`). **A round fact lands on the record that OWNS it**: the crown, θ and matched-parent lift ride the close's `election` (a round closes at its election), never `ArmState`, which closes before the election stamps them.
+**The tree is a read model and decides nothing** (`application/hierarchy_subtree.py`). **A round fact lands on the record that OWNS it**: the crown and each arm's lift over the adopted ride the close's `election` (a round closes at its election), never `ArmState`, which closes before the election reads them.
 
 ## The archive is not scoped by campaign
 
