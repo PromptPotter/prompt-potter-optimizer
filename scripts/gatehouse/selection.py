@@ -15,8 +15,8 @@ class Selection:
     unqueued: bool = False
     # The base revision whose leg store entries `equals-main` reads the offline run against (`--against`).
     against: str | None = None
-    # A builder's products the run reads (`Check.builds`): those its other checks read; `None`, every
-    # one, as where it was asked alone.
+    # Of a builder pulled in for its readers, the products they read (`Check.builds`); `None`, every
+    # one, where it was asked itself.
     products: tuple[str, ...] | None = None
     # What reading the tree decided, said once the run is in its locked env (the re-exec reads it again).
     note: str = ""
