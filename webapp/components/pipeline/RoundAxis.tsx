@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { setViewKeys, useRound } from "@/lib/state/workspace";
-import { useViewedDashboard } from "@/lib/state/poll";
+import { useViewedDashboard } from "@/lib/state/dashboard";
 import { cx } from "@/lib/cx";
 import { roundLabel } from "@/lib/derivations";
 

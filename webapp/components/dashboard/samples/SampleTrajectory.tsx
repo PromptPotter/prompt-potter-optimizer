@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { type ServedRound, ROWS_RAN_LABELS, SAMPLE_MOVEMENT_LABELS, SAMPLE_MOVEMENT_TONE } from "@/lib/api/types";
 import { Matrix, SegmentedControl, Toolbar, ToolbarSpacer } from "@/components/ui";
 import { type SelectMode, buildSorted, roundLabel } from "@/lib/derivations";
-import { useViewedDashboard } from "@/lib/state/poll";
+import { useViewedDashboard } from "@/lib/state/dashboard";
 import { SeriesView } from "./TrajectorySeriesView";
 
 const NO_ROUNDS: ServedRound[] = [];

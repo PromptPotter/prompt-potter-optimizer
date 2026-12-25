@@ -105,15 +105,12 @@ Lane A, after R01, alone and last · **OPEN** · probe: `git grep -cE "\bStores\
   Action: each knot is cut at its root, held by `complexity_ledger.py::_type_cycles`. **Rides with:**
   the move that owns its files. **Re-test:** the `type_cycles` row of `BASELINE` falls to 0 with no
   module added to cut it.
-- **The account feed never re-asks an exhibit's reads when the host's store moves**: a follower's
-  view stands still. Action: the feed's subject includes the exhibit's. **Re-test:** the host's
-  round closes; the follower's dashboard moves without a reload.
 - **`ActiveSessionResponse` carries `hop` and `said` together only for an exhibit**: two shapes in one
   response. Action: one shape, the follow read as its own row. **Re-test:** every
   `/sessions/active` answer has one shape.
 - **A follower reads with the host's whole `Stores`** (tv-2's access review): `exhibit.py::exhibit_stores`
   serves every host store, so the exhibit's ETag folds the host's command log, drafts and every
-  campaign (`application/hierarchy_listing.py::entries_version`), an activity side channel; the raw cycle and campaign
+  campaign, an activity side channel; the raw cycle and campaign
   files a follower reads carry the host's `issued_by` principal (`ForkSpec`, `RebaseRequest`). The
   descent, the moment and the root are refused off the exhibit (landing 89's fix pass), each a
   check. Action: a `Stores` narrowed to the exhibit's campaign, so no read can name another, and the
@@ -552,10 +549,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   `arm {by.individual_id}`, a 16-hex id a reader cannot place. Root: a surface words nothing; the row serves the arm
   and the browser labels it. **Re-test:** `git grep -n "arm {by.individual_id}" -- promptpotter/domain/narration.py`
   prints nothing.
-- **A `Validated` hands its body what it located** (x15-feed, 12-03; refiled from R02 by r02, 12-16):
-  `evidence/read.py::evidence_version` runs `_at` per subject and `subject_evidence` runs it again (`_Located` is not
-  carried from the validator to the body). Root: the validator hands its location to the body. **Re-test:** a spy on
-  `_at` counts one call per subject per read.
 - **An operator-added enum value is not marked `user_added`** (r24h, 12-17): `pipeline_schema.py::_axis` reads only
   the served row, whose enum `options` folds the laid set into the declaration's menu (`node_config_schema`,
   `options = [*menu, *permitted]`), so `AxisValue.user_added` is false for a value only the operator stated;

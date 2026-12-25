@@ -34,12 +34,11 @@ _RETRY_BACKOFF_S = 5
 
 def relayed(verbs: Iterable[Verb]) -> frozenset[str]:
     """The verbs the bot relays, each spelled and answered as the terminal's is: the host-admin
-    acts, the reads whose row relays them, and the trail, the host's own cross-account read."""
+    acts and the reads whose row relays them."""
     return frozenset(
         {
             *(str(k.cli_verb) for k in CommandKind if k.host_administered),
             *(v.name for v in verbs if v.read is not None and PARAMS_FOR_READ[v.read].relayed),
-            "trail",
         }
     )
 
