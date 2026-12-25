@@ -32,6 +32,10 @@ _OPENAI_COMPAT_SPECS: dict[str, ProviderSpec] = {
     ),
 }
 
+COMPAT_PROVIDERS = frozenset(_OPENAI_COMPAT_SPECS)
+# A route names a gateway's hosts, so a direct provider takes none.
+GATEWAYS = frozenset(name for name, spec in _OPENAI_COMPAT_SPECS.items() if spec.gateway)
+
 
 def openai_compat_spec(provider: str) -> ProviderSpec | None:
     return _OPENAI_COMPAT_SPECS.get(provider)
@@ -70,13 +74,13 @@ def keyed_specs() -> dict[str, tuple[ProviderSpec, str]]:
 
 
 def default_routes(home: Path) -> dict[str, dict[str, list[str]]]:
-    """Per gateway: a route names a gateway's hosts, so a direct provider takes none."""
+    """Per gateway, each model's own."""
     pins = {
         m: list(route)
         for m, r in catalogue(home).items()
         if r.profile is not None and (route := r.profile.default_route)
     }
-    return {name: pins for name, spec in _OPENAI_COMPAT_SPECS.items() if spec.gateway and pins}
+    return dict.fromkeys(GATEWAYS, pins) if pins else {}
 
 
 def _send_pacing(pacings: SendPacings, provider: str, key: ProviderKey) -> SendPacing:

@@ -5,12 +5,13 @@ import {
   type OptimizerNodePrompt,
   type NodeBlock,
   type RoundAudit,
+  type RoundView,
   NODE_KIND_INFO,
   type PipelineViewNode,
 } from "@/lib/api/types";
 import { nodeOfKey, type ObserveState, type SelectedNode } from "@/lib/address";
 import { useCheckinDraft, useIngest } from "@/lib/state/ingest-flow";
-import { armsBuiltBy, draftPrompts, interiorNodes, type ObserveSubject } from "@/lib/derivations";
+import { armsBuiltBy, draftPrompts, interiorNodes, servedArm, type ObserveSubject } from "@/lib/derivations";
 import { setViewKeys, useViewed } from "@/lib/state/workspace";
 import { cx } from "@/lib/cx";
 import { useConnector } from "@/lib/hooks/useConnector";
@@ -18,7 +19,6 @@ import { shownData } from "@/lib/hooks/useRead";
 import type { ReadResult } from "@/lib/read-cache";
 import { useViewedDashboard } from "@/lib/state/dashboard";
 import { useObserveSubject } from "@/lib/hooks/useObserveSubject";
-import { useSearchpointRead, type SearchpointRead } from "@/lib/hooks/useSearchpointRead";
 import { useRound } from "@/lib/hooks/useRound";
 import { useRoundNodes } from "@/lib/hooks/useRoundNodes";
 import { fmtSecs, fmtValue, PLACEHOLDER } from "@/lib/format";
@@ -35,12 +35,18 @@ import {
   ToolbarSpacer,
 } from "@/components/ui";
 import { NodeSurface } from "./NodeSurface";
-import type { EditSubject } from "./PromptFieldsEditor";
 import { MeasurementRun } from "./MeasurementRun";
 import { L1Variants } from "./L1Variants";
 
 interface NodeAuthoring {
   overlay: Record<string, unknown>;
+  prompts: Record<string, NodePrompt>;
+}
+
+// What the node ran at the observed searchpoint, which it names as the page does ("best · C1.3").
+interface Ran {
+  searchpoint: string;
+  resolved_params: Record<string, unknown>;
   prompts: Record<string, NodePrompt>;
 }
 
@@ -69,7 +75,6 @@ function NodeDetail({ node: selected }: { node: SelectedNode }) {
   const flow = useIngest();
   const draft = useCheckinDraft();
   const onPromptApply = draft ? flow.applyPatch : undefined;
-  const writtenIn: EditSubject | null = draft ? { checkin: draft.draft_id } : null;
   const read = useConnector();
   const served = shownData(read);
   // A check-in's draft is the connector read's transport, so its params are the read's.
@@ -83,14 +88,22 @@ function NodeDetail({ node: selected }: { node: SelectedNode }) {
   const { dash, isLive } = useViewedDashboard();
   const optimizer = served?.optimizer_setup ?? null;
   const subject = useObserveSubject();
-  const observed = useSearchpointRead(!isOptimizer && !authoring ? subject.point : null, id);
+  const point = !isOptimizer && !authoring ? subject.point : null;
+  // From the workspace, NOT the viewed dashboard, which nulls on a unit switch and would starve the round read.
+  const observed = useRound(useViewed()?.address ?? null, point?.round ?? null);
+  const arm = servedArm(observed.arms, point?.key ?? null);
+  // The prompt THIS node runs; absent = the arm set none for it.
+  const own = arm?.prompts?.[id];
+  const ran: Ran | null = arm &&
+    point && {
+      searchpoint: point.title,
+      resolved_params: arm.resolved_params ?? {},
+      prompts: own ? { [id]: own } : {},
+    };
 
   const view = isOptimizer ? optimizer?.view : served?.view;
   const node = interiorNodes(view).find((n) => n.id === id) ?? null;
   const servedKind = node?.kind ?? null;
-  const modelCapabilities = isOptimizer
-    ? (optimizer?.model_capabilities ?? {})
-    : (served?.model_capabilities ?? {});
 
   const {
     nodes: roundNodes,
@@ -113,14 +126,7 @@ function NodeDetail({ node: selected }: { node: SelectedNode }) {
           resolved_params: authoring.overlay,
           prompts: authoring.prompts,
         }
-      : observed.cfg
-        ? {
-            ...identity,
-            searchpoint: observed.cfg.label,
-            resolved_params: observed.cfg.config,
-            prompts: observed.cfg.prompts,
-          }
-        : identity;
+      : { ...identity, ...ran };
   const copyChoices = [
     { key: "program", label: "What this node runs", data: program },
     ...(calls.length > 0 ? [{ key: "run", label: `What it did in round ${viewedRound}`, data: calls }] : []),
@@ -163,20 +169,17 @@ function NodeDetail({ node: selected }: { node: SelectedNode }) {
             id={id}
             node={node}
             origin={origin}
-            modelCapabilities={modelCapabilities}
             onPromptApply={onPromptApply}
-            writtenIn={writtenIn}
           />
         ) : (
           <TargetProgram
             node={node}
             authoring={authoring}
             subject={subject}
-            observed={observed}
-            modelCapabilities={modelCapabilities}
+            ran={ran}
+            ranRead={observed.read}
             isLive={isLive}
             onPromptApply={onPromptApply}
-            writtenIn={writtenIn}
           />
         )}
 
@@ -211,30 +214,24 @@ function OptimizerProgram({
   id,
   node,
   origin,
-  modelCapabilities,
   onPromptApply,
-  writtenIn,
 }: {
   id: string;
   node: Parameters<typeof NodeSurface>[0]["node"];
   origin: OptimizerNodePrompt | null;
-  modelCapabilities: Parameters<typeof NodeSurface>[0]["modelCapabilities"];
   // A check-in's: its optimizer prompt is edited here, as `nodes.<node>.config.<field>`.
   onPromptApply: ((patch: DraftPatch) => void) | undefined;
-  writtenIn: EditSubject | null;
 }) {
   return (
     <>
       <NodeSurface
         node={node}
-        point={{ origin_prompts: startPrompts(id, origin), pipeline_overlay: {} }}
+        prompts={startPrompts(id, origin)}
         overlay={{}}
-        modelCapabilities={modelCapabilities}
         mode="values"
         promptScope="optimizer"
         edited={origin?.edited}
         onApply={onPromptApply}
-        writtenIn={writtenIn}
       />
       {origin && origin.versions_declared > 1 && (
         <p className="detail-note">
@@ -249,20 +246,18 @@ function TargetProgram({
   node,
   authoring,
   subject,
-  observed,
-  modelCapabilities,
+  ran,
+  ranRead,
   isLive,
   onPromptApply,
-  writtenIn,
 }: {
   node: Parameters<typeof NodeSurface>[0]["node"];
   authoring: NodeAuthoring | undefined;
   subject: ObserveSubject;
-  observed: SearchpointRead;
-  modelCapabilities: Parameters<typeof NodeSurface>[0]["modelCapabilities"];
+  ran: Ran | null;
+  ranRead: ReadResult<RoundView>;
   isLive: boolean;
   onPromptApply: ((patch: DraftPatch) => void) | undefined;
-  writtenIn: EditSubject | null;
 }) {
   const setObserve = (observe: ObserveState) => setViewKeys({ observe });
   if (authoring) {
@@ -270,17 +265,14 @@ function TargetProgram({
     return (
       <NodeSurface
         node={scoped ? node : null}
-        point={{ origin_prompts: authoring.prompts, pipeline_overlay: {} }}
+        prompts={authoring.prompts}
         overlay={scoped ? authoring.overlay : {}}
-        modelCapabilities={modelCapabilities}
         mode={scoped ? "search-space" : "values"}
         onApply={scoped ? onPromptApply : undefined}
-        writtenIn={writtenIn}
       />
     );
   }
 
-  const cfg = observed.cfg;
   const unmeasured = (
     <p className="detail-note">
       {isLive
@@ -302,19 +294,18 @@ function TargetProgram({
           />
         </div>
       )}
-      <ReadState read={observed.read} subject="this searchpoint" className="detail-note" idle={unmeasured}>
+      <ReadState read={ranRead} subject="this searchpoint" className="detail-note" idle={unmeasured}>
         {() =>
-          cfg ? (
+          ran ? (
             <>
               <NodeSurface
                 node={node}
-                point={{ origin_prompts: cfg.prompts, pipeline_overlay: {} }}
-                overlay={cfg.config}
-                modelCapabilities={modelCapabilities}
-                label={cfg.label}
+                prompts={ran.prompts}
+                overlay={ran.resolved_params}
+                label={ran.searchpoint}
                 mode="values"
               />
-              {Object.keys(cfg.prompts).length === 0 && (
+              {Object.keys(ran.prompts).length === 0 && (
                 <p className="detail-note">
                   The optimizer has not changed this node&apos;s prompt — it still runs the
                   one its dataset shipped.

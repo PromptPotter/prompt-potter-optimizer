@@ -1,7 +1,7 @@
 import {
-  type CapabilityMenu,
   type DraftPatch,
   type NodeOutputSchema,
+  type NodePrompt,
   type NodeReach,
   type ParamIntent,
   SCHEMA_DESCRIPTION_PREFIX,
@@ -9,7 +9,6 @@ import {
 } from "@/lib/api/types";
 import { useNodeSchema } from "@/lib/hooks/useConnector";
 import {
-  type CandidateSearchPoint,
   type ConfigMode,
   authoredAnswerFields,
   authoredOutputSchema,
@@ -18,46 +17,40 @@ import {
 } from "@/lib/derivations";
 import { Button } from "@/components/ui";
 import type { NodeScope } from "@/lib/address";
-import type { EditSubject } from "./PromptFieldsEditor";
 import { PromptWithLibrary } from "./PromptWithLibrary";
 import { LockButton, NodeConfigEditor } from "./NodeConfigEditor";
 import { SchemaTreeEditor } from "./SchemaTreeEditor";
 
 export function NodeSurface({
   node,
-  point,
+  prompts,
   overlay,
   address = null,
   label,
   mode,
   compact,
-  modelCapabilities,
   promptScope = "target",
   edited,
   onApply,
   onConfigChange,
   onNarrowing,
-  writtenIn = null,
 }: {
   node: PipelineViewNode | null;
   // Whose pipeline the prompt rows are: an optimizer node's edit is an optimizer override.
   promptScope?: NodeScope;
   // The fields a config sets over the optimizer's template.
   edited?: readonly string[] | undefined;
-  point: CandidateSearchPoint;
-  // The draft's overlay (search-space) or the candidate's values — never `point.pipeline_overlay`.
+  prompts: Record<string, NodePrompt>;
+  // The draft's overlay (search-space) or the candidate's values.
   overlay: Record<string, unknown>;
   // The cycle whose pipeline's rows it reads; absent, the viewed one.
   address?: string | null;
   label?: string;
   mode: ConfigMode;
   compact?: boolean | undefined;
-  modelCapabilities?: CapabilityMenu | undefined;
   onApply?: ((patch: DraftPatch) => void) | undefined;
   onConfigChange?: ((overlay: Record<string, Record<string, unknown>>) => void) | undefined;
   onNarrowing?: ((node: string, rows: ParamIntent[]) => void) | undefined;
-  // The subject an edit is written in: a snippet banks there.
-  writtenIn?: EditSubject | null;
 }) {
   const kind = node?.kind;
   const schema = useNodeSchema(promptScope, address);
@@ -74,7 +67,6 @@ export function NodeSurface({
       : { [node.id]: ownOutput }
     : schema.output;
 
-  const readOnly = !onApply;
   const configReadOnly = mode === "search-space" ? !onApply : !onConfigChange;
 
   // A registry schema (`schema_family`) is the backend's: an inline one over it is ignored at parse.
@@ -130,7 +122,6 @@ export function NodeSurface({
         overlay={overlay}
         readOnly={configReadOnly}
         compact={compact}
-        modelCapabilities={modelCapabilities}
         onApply={author}
         onChange={onConfigChange}
         onNarrowing={onNarrowing}
@@ -144,12 +135,10 @@ export function NodeSurface({
           scope={promptScope}
           node={name}
           edited={edited}
-          prompts={point.origin_prompts}
+          prompts={prompts}
           fields={params.map((p) => p.key)}
-          readOnly={readOnly}
           compact={compact}
-          onApply={readOnly ? undefined : onApply}
-          writtenIn={readOnly ? null : writtenIn}
+          onApply={onApply}
           locks={Object.fromEntries(params.map((p) => [p.key, p.movable_by.length === 0]))}
           onLock={lockKeys ? (field, locked) => lockKeys([field], locked) : undefined}
         />

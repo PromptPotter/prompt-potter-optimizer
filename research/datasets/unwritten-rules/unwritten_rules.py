@@ -73,9 +73,6 @@ class Task(ABC):
     rules: tuple[Rule, ...]
 
     @abstractmethod
-    def gold(self, rec: Record) -> str: ...
-
-    @abstractmethod
     def groups(self, rng: random.Random) -> Iterable[list[Row]]:
         """The rows drawn, by what decides them."""
 
@@ -83,21 +80,23 @@ class Task(ABC):
         self,
         rng: random.Random,
         room: Counter[str],
-        kind: Callable[[Record], str | None],
+        kind: Callable[[Record], tuple[str | None, str]],
         *,
         most: float = 1.0,
         beside: Sequence[Row] = (),
     ) -> list[Row]:
-        """Rows until each kind has filled its *room*, no text twice nor *beside*, no answer on more than *most* of all."""
+        """Rows until each *kind*, given beside the right answer, has filled its *room*: no text twice nor *beside*, no
+        answer on more than *most* of all."""
         rows: list[Row] = []
         seen = {row.query for row in beside}
         held: Counter[str] = Counter()
+        wanted, cap = room.total(), round(most * DRAWN)
         for _ in range(3_000_000):
-            if not room.total():
+            if len(rows) == wanted:
                 return rows
             rec = self.record(rng)
-            of, answer = kind(rec), self.gold(rec)
-            if of is None or not room[of] or held[answer] >= round(most * DRAWN):
+            of, answer = kind(rec)
+            if of is None or not room[of] or held[answer] >= cap:
                 continue
             if (query := self.render(rec, rng)) not in seen:
                 seen.add(query)
@@ -126,17 +125,15 @@ class Answer(Task):
     several: float  # of all rows: those whose answer turns on two rules or more
     most: float = 1.0  # the largest share of the rows one answer may hold, so no constant answer pays
 
-    def gold(self, rec: Record, known: Collection[str] | None = None) -> str:
-        """By the rules named in *known*, or every one."""
-        return self.answer(rec, {r.name for r in self.rules if r.test(rec) and (known is None or r.name in known)})
-
-    def kind(self, rec: Record) -> str | None:
-        """The one rule its answer turns on, "several", or "plain"; None where two rules giving one answer hide each other."""
-        gold, names = self.gold(rec), [rule.name for rule in self.rules]
-        turns = [name for name in names if self.gold(rec, {*names} - {name}) != gold]
+    def kind(self, rec: Record) -> tuple[str | None, str]:
+        """The one rule its answer turns on, "several", or "plain"; None where two rules giving one answer hide each other.
+        Beside it, the answer by every rule that holds."""
+        held = {rule.name for rule in self.rules if rule.test(rec)}
+        gold = self.answer(rec, held)
+        turns = [name for name in held if self.answer(rec, held - {name}) != gold]
         if not turns:
-            return "plain" if self.gold(rec, ()) == gold else None
-        return turns[0] if len(turns) == 1 else "several"
+            return ("plain" if self.answer(rec, ()) == gold else None), gold
+        return (turns[0] if len(turns) == 1 else "several"), gold
 
     def groups(self, rng: random.Random) -> Iterable[list[Row]]:
         room = Counter(
@@ -145,7 +142,7 @@ class Answer(Task):
         room["plain"] = DRAWN - room.total()
         groups: dict[str | None, list[Row]] = {kind: [] for kind in room}
         for row in self.fill(rng, room, self.kind, most=self.most):
-            groups[self.kind(row.record)].append(row)
+            groups[self.kind(row.record)[0]].append(row)
         return groups.values()
 
 
@@ -171,16 +168,19 @@ class Label(Task):
                 return label, rule.name
         return self.plain(rec), "plain"
 
-    def gold(self, rec: Record) -> str:
-        return self.decided(rec)[0]
-
     def groups(self, rng: random.Random) -> Iterable[list[Row]]:
         restores = {rule.name for rule in self.rules if rule.restores}
 
-        def against(rec: Record) -> str | None:
-            """The rule that decides against the plain reading, if one does."""
+        def against(rec: Record) -> tuple[str | None, str]:
+            """The rule that decides against the plain reading, if one does, and the label."""
             label, by = self.decided(rec)
-            return None if label == self.plain(rec) and by not in restores else by
+            agrees = by == "plain" or (by not in restores and label == self.plain(rec))
+            return (None if agrees else by), label
+
+        def right(rec: Record) -> tuple[str | None, str]:
+            """The label, where the plain reading gets it right."""
+            by, label = against(rec)
+            return (None if by else label), label
 
         rows = self.fill(rng, Counter({rule.name: round(rule.share * DRAWN) for rule in self.rules}), against)
         # The rows the plain reading gets right level the labels.
@@ -189,7 +189,7 @@ class Label(Task):
         need = Counter(dict.fromkeys(given, round(self.floor * DRAWN)))
         for _ in range(DRAWN - len(rows) - need.total()):
             need[min(given, key=lambda label: held[label] + need[label])] += 1
-        rows += self.fill(rng, need, lambda rec: None if against(rec) else self.gold(rec), beside=rows)
+        rows += self.fill(rng, need, right, beside=rows)
         groups: dict[tuple[str, str], list[Row]] = {}
         for row in rows:
             groups.setdefault(self.decided(row.record), []).append(row)

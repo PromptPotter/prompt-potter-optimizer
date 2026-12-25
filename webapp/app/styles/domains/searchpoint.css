@@ -68,9 +68,7 @@
 .l4-num{white-space:nowrap;color:var(--color-text-secondary)}
 .l4-dim{color:var(--color-text-secondary)}
 /* A side's served tone (`format.ts::sideTone`) is the element's colour. */
-.l4-eff.tone-success{color:var(--color-success)}
-.l4-eff.tone-danger{color:var(--color-danger)}
-.l4-eff.tone-quiet{color:var(--color-text-secondary)}
+.l4-eff{color:var(--tone-ink,var(--color-text-secondary))}
 .l4-factor-controls{display:flex;flex-wrap:wrap;gap:var(--space-12);margin-bottom:var(--space-12)}
 .l4-factor-pick{display:flex;align-items:center;gap:var(--space-6);color:var(--color-text-secondary);font-size:var(--text-sm)}
 .l4-factor-pick select{padding:var(--space-4) var(--space-8);font-family:var(--font-mono);font-size:var(--text-sm)}

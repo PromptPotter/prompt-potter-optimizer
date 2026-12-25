@@ -69,12 +69,12 @@ from promptpotter.application.jobs.launcher.admission import (
 from promptpotter.application.jobs.launcher.opening import Opening, supersede_parent
 from promptpotter.application.jobs.reaper import deaths_swept, sweep
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import (
     cycle_config,
     draft_pipeline,
     draft_source,
     permitted_narrowing,
+    resolved,
     source_served,
     steer_verdict,
 )
@@ -139,7 +139,8 @@ def fork_lay(
     """A fork of *at* laid before its cut, as its mint reads back (`bench/fork.py::fork_config`): its steer's verdict
     (decisions.md § 0005), then that steer's refusal, answered, where its asker may not babysit, else its cut's reads
     and what it runs. A refusal past the steer is the lay's own, raised: a steer the rounds it keeps would overrule, an
-    unknown candidate, a knob its optimizer does not take."""
+    unknown candidate, a knob its optimizer does not take, an optimizer that states a task its campaign never said
+    (`mint.py::refuse_untasked`)."""
     steer = steer_verdict(stores, permitted_narrowing(stores, at), payload.start.laid)
     if steer == "refused":
         return steer, NotFoundError("Not found", code="not_found")
@@ -149,7 +150,8 @@ def fork_lay(
         raise OperatorInputError(f"{said} Steer without `--rewind` (`keep_rounds`) to start from an edited origin.")
     cut = cut_read(stores, at, payload)
     laid = fork_config(stores, at, payload.start, cut)
-    select_optimizer(laid.config.optimization, stores.root)
+    run = replace(resolved(stores, at), cycle=laid)
+    refuse_untasked(run, campaign_dataset(stores, at.campaign), raised=payload.budget)
     return steer, (cut, laid)
 
 
@@ -309,7 +311,8 @@ class _Start:
         steps = payload.step_rounds if isinstance(payload, MintCampaignPayload) else None
         planned = []
         for plan in plans:
-            refuse_untasked(plan, owed=description_owed(plan, self.task_text))
+            res, owed = plan.session.bound_resolution, description_owed(plan, self.task_text)
+            refuse_untasked(res, plan.session.dataset, raised=requested, owed=owed)
             config = effective_config(plan.spec, self.stores.root)
             sends = sends_on(self.stores, config, plan.session.backend_client.connector)
             declared = config.optimization.budget
@@ -685,7 +688,8 @@ class _RootsAsked:
     fenced: bool = True
 
     def over(self, layers: ConfigLayers) -> ConfigLayers:
-        budget = self.budget.model_dump(mode="json", exclude_unset=True)
+        # An axis its launch leaves out keeps the definition's: only a config's own ``null`` clears one.
+        budget = self.budget.model_dump(mode="json", exclude_unset=True, exclude_none=True)
         return layers.over({"budget": budget}) if self.fenced and budget else layers
 
 

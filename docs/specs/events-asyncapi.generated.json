@@ -6409,6 +6409,11 @@
             "title": "Label",
             "type": "string"
           },
+          "part": {
+            "description": "The part of it each level's `fitness` reads.",
+            "title": "Part",
+            "type": "string"
+          },
           "recorded": {
             "$ref": "#/components/schemas/OwnLevel",
             "description": "The level on every cell a round's decision read it on, re-read here."
@@ -6430,6 +6435,7 @@
         "required": [
           "label",
           "evaluator_id",
+          "part",
           "strategy",
           "fresh",
           "recorded",

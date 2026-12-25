@@ -22,7 +22,7 @@ from promptpotter.application.scoring.paired import grade_measurands, mean_lift
 from promptpotter.config.paths import install_datasets_root
 from promptpotter.config.settings import EnvBlock
 from promptpotter.connectors.protocol import Connector, Endpoint, cell_envelope_of
-from promptpotter.connectors.termnorm import termnorm_wire_adapter
+from promptpotter.connectors.termnorm import sent_keys, termnorm_wire_adapter
 from promptpotter.domain.archive_row import ArchiveEntry
 from promptpotter.domain.arms import (
     ArmPosition,
@@ -240,6 +240,7 @@ def fake_connector(name: str = "fake", **declared: Any) -> Connector:
             "cell_envelope_s": cell_envelope_of(600.0),
             "sent_spend_bound": None,
             "cells_priced": True,
+            "sent_keys": sent_keys,
             **declared,
         },
     )
@@ -311,7 +312,7 @@ def filed(
         created_at=created_at,
         output_keys={} if output_keys is None else output_keys,
     )
-    return [(cell.sample_key, ref, False) for cell, ref in zip(held, refs, strict=True)]
+    return [WalkedCell(cell.sample_key, ref, False, ()) for cell, ref in zip(held, refs, strict=True)]
 
 
 def priced(

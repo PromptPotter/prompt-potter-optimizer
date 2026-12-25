@@ -70,7 +70,7 @@ from promptpotter.domain.layer_fold import Layer
 from promptpotter.domain.money_admit import LaunchAsk
 from promptpotter.domain.paired_reading import MeasuredPass
 from promptpotter.domain.phases import ERROR_CATEGORY_INFO, HEALED_HOLES, StopReason
-from promptpotter.domain.pipeline_params import PipelineParams
+from promptpotter.domain.pipeline_params import PRICE_CAP_KEY, PROVIDER_CALL_KEYS, PipelineParams
 from promptpotter.domain.records.lineage import SpawnedRecord
 from promptpotter.domain.round import Round
 from promptpotter.domain.run_handles import Spawner
@@ -78,6 +78,7 @@ from promptpotter.domain.scoring import PipelineData
 from promptpotter.domain.search_point import split_rendered_prompt
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.stop import CycleResult
+from promptpotter.infrastructure.heartbeat import cancelled_out
 from promptpotter.infrastructure.llm.send_failure import FailedSendError
 from promptpotter.infrastructure.llm.spend_book import SendOutcome
 from promptpotter.infrastructure.run_scope import held, run_scope, scope_context, scoped
@@ -258,7 +259,7 @@ def _laid_seat(session: Launch, cells: InnerCells, cell: Seat, arm: OuterArm | N
 def _keyed_plan(session: Launch, config: CampaignConfig) -> CyclePlan:
     """A seat's plan as keyed: under `Optimize` whether its outer optimizes or compares, so the two run one cell."""
     plan = resolve_cycle_plan(session, config, Optimize(), session.bank.samples)
-    refuse_untasked(plan, owed=None)
+    refuse_untasked(plan.session.bound_resolution, session.dataset)
     return plan
 
 
@@ -374,9 +375,7 @@ async def run_inner_cycle(
             result, rounds = await inner_task
         except asyncio.CancelledError:
             if not inner_task.done():
-                inner_task.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await inner_task
+                await cancelled_out(inner_task)
             raise
         if not isinstance(refused := inner_end(result.end.reason, asks), Again):
             break
@@ -510,6 +509,8 @@ CONNECTOR = Connector(
     # Every inner send is admitted and billed under the enclosing run's book.
     sent_spend_bound=None,
     cells_priced=True,
+    # The inner run's optimizer calls go out on our own client (`bench/llm_call.py`), which lays no price cap.
+    sent_keys=lambda _node: dict.fromkeys(PROVIDER_CALL_KEYS - {PRICE_CAP_KEY}),
     cell_transcript=_cell_transcript,
     measured_unit="cell",
     panel_entry=lambda workload, row: panel_cell(row, workload.experiment.inner_panel.tasks),

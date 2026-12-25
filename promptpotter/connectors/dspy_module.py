@@ -3,7 +3,8 @@
 import asyncio
 import contextlib
 import contextvars
-from collections.abc import Awaitable, Callable, Coroutine, Mapping
+import functools
+from collections.abc import Callable, Coroutine, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NoReturn
@@ -16,9 +17,10 @@ from promptpotter.domain.pipeline_schema import DEFAULT_PIPELINE, LLMSpendBound
 from promptpotter.domain.search_point import split_rendered_prompt
 from promptpotter.domain.spend import StepUsage, TokenAccount
 from promptpotter.infrastructure.llm import send_pacing
-from promptpotter.infrastructure.llm.base import hold_ceiling, send_bound
+from promptpotter.infrastructure.llm.base import ProviderKey, hold_ceiling, send_bound
 from promptpotter.infrastructure.llm.capabilities import sent_llm_bound
 from promptpotter.infrastructure.llm.openai_compat import ReportedUsage
+from promptpotter.infrastructure.llm.pricing import priced_pair
 from promptpotter.infrastructure.llm.registry import openai_compat_spec
 from promptpotter.infrastructure.llm.send_failure import NOT_THE_PROMPT, FailedSendError, failed_send
 from promptpotter.infrastructure.llm.send_pacing import drawn_budget
@@ -76,8 +78,8 @@ def _configured(student: Any, prompt: str | None, lm_kwargs: dict[str, Any], sen
     import dspy
 
     # Never `save`/`load_state`: it zips fields back positionally, `strict=False`, silently.
-    copy = student.deepcopy()
-    for predictor in copy.predictors():
+    own = student.deepcopy()
+    for predictor in own.predictors():
         if prompt:
             predictor.signature = predictor.signature.with_instructions(prompt)
         base = predictor.lm or dspy.settings.lm
@@ -85,7 +87,7 @@ def _configured(student: Any, prompt: str | None, lm_kwargs: dict[str, Any], sen
             base = dspy.LM(**lm_kwargs)
         if base is not None:
             predictor.lm = _metered(base, sends, lm_kwargs)
-    return copy
+    return own
 
 
 _LM_KEYS = frozenset({"model", "temperature", "max_tokens"})
@@ -96,21 +98,15 @@ _CELL_ENVELOPE_S = 600.0
 
 
 class _ProgramCalls:
-    """A forward-only student calls from a worker thread; the spend book is the event loop's."""
+    """The program calls from threads of its own; the spend book is the event loop's."""
 
     def __init__(self, sample_id: int, max_calls: int | None, priced_as: PricedPair) -> None:
         self.what = f"dspy example {sample_id}"
         self.calls_left = max_calls
-        self.model, self.provider = priced_as
-        # The student's LM is an OpenAI-compatible client: `anthropic` keys a harness's own sends.
-        if self.provider is None or openai_compat_spec(self.provider) is None:
-            msg = f"dspy connector: {self.model!r} names {self.provider!r}, no OpenAI-compatible provider."
-            raise CellUnscoreableError(msg, spent={})
-        self.key = sending_key(self.provider)
         self.home = account_stores("a dspy send").root.home
         self.loop, self.scope = asyncio.get_running_loop(), contextvars.copy_context()
         self.budget = drawn_budget()
-        self.used = TokenAccount()
+        self.program, self.used = priced_as, dict[PricedPair, TokenAccount]()
         # Raised again on every later call: the program may catch a failure or answer around it.
         self.ended: Exception | None = None
         # Its last send, where the arm's own prompt or params failed it; and whether any was answered.
@@ -125,10 +121,26 @@ class _ProgramCalls:
         self.ended = self.ended or failure
         return self.ended
 
+    def keyed(self, pair: PricedPair) -> ProviderKey:
+        """The key a send on *pair* goes out on, in the cell's scope as `_on_loop`'s steps are."""
+        model, provider = pair
+        try:
+            # DSPy's LM is an OpenAI-compatible client: `anthropic` keys a harness's own sends.
+            if provider is None or openai_compat_spec(provider) is None:
+                msg = f"dspy connector: {model!r} names {provider!r}, no OpenAI-compatible provider."
+                raise CellUnscoreableError(msg, spent=self.step_tokens())
+            return self.scope.copy().run(sending_key, provider)
+        except (CellUnscoreableError, SendRefusedError) as unsent:
+            raise self.end(unsent) from None
+
     def step_tokens(self) -> dict[str, dict[str, object]]:
-        if not self.used.total:
-            return {}
-        return {PROGRAM_NODE: StepUsage(self.used, model=self.model, provider=self.provider).wire()}
+        """The program's own model under its node, another its metric asks under its own name."""
+        return {
+            PROGRAM_NODE if (model, provider) == self.program else f"{provider}/{model}": StepUsage(
+                used, model=model, provider=provider
+            ).wire()
+            for (model, provider), used in self.used.items()
+        }
 
     async def _count_call(self) -> None:
         # Once per call, never per resend: a resend is admitted at its own bound.
@@ -145,30 +157,27 @@ class _ProgramCalls:
         self.calls_left -= 1
 
     async def _admit(
-        self, lm: _Metered, args: tuple[Any, ...], kwargs: dict[str, Any]
-    ) -> tuple[contextlib.ExitStack, Admission]:
-        model, provider = self.model, self.provider
+        self, hold: contextlib.ExitStack, lm: Any, args: tuple[Any, ...], kwargs: dict[str, Any]
+    ) -> Admission:
+        model, provider = lm.pair
         if self.ended is not None:
             raise self.ended
         sent = kwargs.get("messages") or (args[0] if args else kwargs.get("prompt"))
         max_tokens = kwargs.get("max_tokens", lm.kwargs.get("max_tokens"))
-        hold = contextlib.ExitStack()
         try:
             bound = send_bound(
                 await hold_ceiling(self.home, model, provider) if model and provider else None,
                 sent=sent,
                 max_tokens=max_tokens,
             )
-            admission = hold.enter_context(
-                admitted(_SEND, bound, model=model, provider=provider, paid_by=self.key.paid_by)
-            )
+            return hold.enter_context(admitted(_SEND, bound, model=model, provider=provider, paid_by=lm.paid_by))
         except (SendRefusedError, HeldOut) as unsent:
             raise self.end(unsent) from None
-        return hold, admission
 
     async def _settle(
         self,
         hold: contextlib.ExitStack,
+        pair: PricedPair,
         admission: Admission,
         totals: dict[str, dict[str, Any]],
         failure: Exception | None,
@@ -177,7 +186,8 @@ class _ProgramCalls:
         bill = None
         if totals:
             usage = sum((ReportedUsage.model_validate(u).tokens for u in totals.values()), TokenAccount())
-            self.used += usage
+            if usage.total:
+                self.used[pair] = self.used.get(pair, TokenAccount()) + usage
             bill = Billed(usage, None)
         with hold:
             if failure is None:
@@ -195,7 +205,7 @@ class _ProgramCalls:
             return
         refused = FailedSendError(outcome)
         if outcome.failure in NOT_THE_PROMPT:
-            said = f"{self.what}: {self.provider}: {refused}"
+            said = f"{self.what}: {pair[1]}: {refused}"
             raise self.end(cell_failure(said, outcome.failure, spent=self.step_tokens())) from failure
         self.refused = refused
         raise refused from failure
@@ -222,56 +232,41 @@ class _ProgramCalls:
         said = f"{self.what}: its metric raised {type(exc).__name__}: {exc}"
         raise CellUnscoreableError(said, spent=self.step_tokens()) from exc
 
-    def _on_loop(self, step: Coroutine[Any, Any, Any]) -> Any:
+    async def _on_loop(self, step: Coroutine[Any, Any, Any], *, blocks: bool, kept: bool = False) -> Any:
         # In the cell's own scope: a thread the program opened (`dspy.Parallel`) carries none, and the step takes the
         # caller's. A copy, since one context runs in one thread at a time.
-        return self.scope.copy().run(asyncio.run_coroutine_threadsafe, step, self.loop).result()
+        taken = self.scope.copy().run(asyncio.run_coroutine_threadsafe, step, self.loop)
+        if blocks:
+            return taken.result()
+        # *kept*: it runs to its end though the program stops waiting for it.
+        waited = asyncio.wrap_future(taken)
+        return await (asyncio.shield(waited) if kept else waited)
 
-    async def asend(
-        self, lm: _Metered, call: Callable[[], Awaitable[Any]], args: tuple[Any, ...], kwargs: dict[str, Any]
+    async def send(
+        self, lm: Any, call: Callable[[], Any], args: tuple[Any, ...], kwargs: dict[str, Any], *, blocks: bool
     ) -> Any:
+        """On the program's thread; *blocks*: it waits there, so nothing in here suspends (`_lay_door`)."""
+        import dspy
         from dspy.utils.usage_tracker import track_usage
 
-        await self._count_call()
+        await self._on_loop(self._count_call(), blocks=blocks)
         while True:
-            hold, admission = await self._admit(lm, args, kwargs)
+            hold, failure = contextlib.ExitStack(), None
             try:
-                with track_usage() as used:
-                    reply = await call()
-            except Exception as failure:  # noqa: BLE001 -- it raises typed, or goes again
-                await self._settle(hold, admission, used.get_total_tokens(), failure)
+                admission = await self._on_loop(self._admit(hold, lm, args, kwargs), blocks=blocks)
+                # A model that asks another inside its own call is this one send.
+                with dspy.context(**{_CELL: None}), track_usage() as used:
+                    try:
+                        reply = call() if blocks else await call()
+                    except Exception as exc:  # noqa: BLE001 -- its settling raises it typed, or sends again
+                        failure = exc
             except BaseException:
-                # Cancelled with the send out: nothing reported what it cost.
-                hold.close()
-                raise
-            else:
-                await self._settle(hold, admission, used.get_total_tokens(), None)
-                return reply
-
-    def send(self, lm: _Metered, call: Callable[[], Any], args: tuple[Any, ...], kwargs: dict[str, Any]) -> Any:
-        from dspy.utils.usage_tracker import track_usage
-
-        with contextlib.suppress(RuntimeError):
-            asyncio.get_running_loop()
-            raise self.end(
-                TypeError(
-                    f"{self.what}: the student called its LM synchronously on the event loop, which blocks every other "
-                    "task of the run — await `lm.acall(...)` in `aforward`."
-                )
-            )
-        self._on_loop(self._count_call())
-        while True:
-            hold, admission = self._on_loop(self._admit(lm, args, kwargs))
-            try:
-                with track_usage() as used:
-                    reply = call()
-            except Exception as failure:  # noqa: BLE001 -- it raises typed, or goes again
-                self._on_loop(self._settle(hold, admission, used.get_total_tokens(), failure))
-            except BaseException:
+                # Cancelled, by the program too, with the send out: nothing reported what it cost.
                 self.loop.call_soon_threadsafe(hold.close)
                 raise
-            else:
-                self._on_loop(self._settle(hold, admission, used.get_total_tokens(), None))
+            closing = self._settle(hold, lm.pair, admission, used.get_total_tokens(), failure)
+            await self._on_loop(closing, blocks=blocks, kept=True)
+            if failure is None:
                 return reply
 
 
@@ -291,36 +286,65 @@ def _of_a_value(exc: BaseException, unparsed: type[Exception]) -> bool:
     return True
 
 
-class _Metered:
-    cell_sends: _ProgramCalls
-    model: str
-    kwargs: dict[str, Any]
-
-    def __call__(self, *args: Any, **kwargs: Any) -> Any:
-        call = super().__call__  # type: ignore[misc]  # the LM class this is mixed ahead of
-        return self.cell_sends.send(self, lambda: call(*args, **kwargs), args, kwargs)
-
-    async def acall(self, *args: Any, **kwargs: Any) -> Any:
-        acall = super().acall  # type: ignore[misc]
-        return await self.cell_sends.asend(self, lambda: acall(*args, **kwargs), args, kwargs)
+# The `dspy.settings` key naming the cell a call is made in, ``None`` inside a send; a thread the program opened by
+# hand carries no settings, and there the cell's own models name it (`_metered`).
+_CELL = "promptpotter_cell"
 
 
-_METERED: dict[type[Any], type[Any]] = {}
-
-
-def _metered(lm: Any, sends: _ProgramCalls, changed: dict[str, Any]) -> Any:
+def _lay_door() -> None:
+    """`BaseLM`'s two entries, under every call whoever built the model and whatever adapter asks: a call in a cell is
+    its send, any other (a host's own DSPy beside us) goes straight through. Laid once a process."""
     import dspy
 
+    base = dspy.BaseLM
+    call, acall = base.__call__, base.acall
+    if hasattr(call, _CELL):
+        return
+
+    def cell_of(lm: object) -> _ProgramCalls | None:
+        sends: _ProgramCalls | None = dspy.settings.get(_CELL, getattr(lm, "cell_sends", None))
+        return sends
+
+    @functools.wraps(call)
+    def sent(lm: object, *args: Any, **kwargs: Any) -> Any:
+        if (sends := cell_of(lm)) is None:
+            return call(lm, *args, **kwargs)
+        own = _metered(lm, sends)
+        try:
+            # Driven by hand: a program's own loop may be running in this thread, and nothing here suspends.
+            sends.send(own, lambda: call(own, *args, **kwargs), args, kwargs, blocks=True).send(None)
+        except StopIteration as answered_by:
+            return answered_by.value
+        raise RuntimeError(f"{sends.what}: a blocking send suspended")
+
+    @functools.wraps(acall)
+    async def asent(lm: object, *args: Any, **kwargs: Any) -> Any:
+        if (sends := cell_of(lm)) is None:
+            return await acall(lm, *args, **kwargs)
+        own = _metered(lm, sends)
+        return await sends.send(own, lambda: acall(own, *args, **kwargs), args, kwargs, blocks=False)
+
+    setattr(sent, _CELL, True)
+    base.__call__, base.acall = sent, asent
+
+
+def _metered(lm: Any, sends: _ProgramCalls, laid: dict[str, Any] | None = None) -> Any:
+    """*laid*: the program's own model under the candidate's params; without them, the model *lm* names."""
+    import dspy
+
+    if laid is None and hasattr(lm, "cell_sends"):
+        return lm
+    pair = sends.program if laid is not None else priced_pair(sends.home, lm.model, None, names_provider=True)
+    key, changed = sends.keyed(pair), laid or {}
     if isinstance(lm, dspy.LM) and isinstance(lm.engine, str):
         # DSPy connects it, so it carries the wallet's key; a custom engine owns its connection.
-        changed = {**changed, "api_key": sends.key.secret.get_secret_value()}
+        changed = {**changed, "api_key": key.secret.get_secret_value()}
     # `copy`, not `dspy.LM(...)`: reconstructing swaps the caller's LM subclass for a generic one.
     own = lm.copy(**changed)
-    lm_class = type(own)
-    if lm_class not in _METERED:
-        _METERED[lm_class] = type(lm_class.__name__, (_Metered, lm_class), {})
-    own.__class__ = _METERED[lm_class]
-    own.cell_sends = sends
+    own.cell_sends, own.pair, own.paid_by = sends, pair, key.paid_by
+    if laid is None:
+        # The caller's own model: what it said is read off the model that was asked.
+        own.history = lm.history
     # Off: a resend is admitted anew from the cell's budget, and a cached reply reports no usage.
     if hasattr(own, "num_retries"):
         own.num_retries = 0
@@ -340,14 +364,10 @@ def _sent_spend_bound(
     )
 
 
-async def _acall(student: Any, example: Any) -> Any:
-    import dspy
-
-    inputs = example.inputs().toDict()
-    if hasattr(type(student), "aforward"):
-        return await student.acall(**inputs)
-    # Never `asyncio.to_thread`: `dspy.settings` is thread-local, so it would run a default LM.
-    return await dspy.asyncify(student)(**inputs)
+def _called(act: Callable[..., Any], /, *args: Any, **kwargs: Any) -> Any:
+    """The host's code, in a thread of its own; async, on a loop of its own there, which its threads may wait on."""
+    said = act(*args, **kwargs)
+    return asyncio.run(said) if asyncio.iscoroutine(said) else said
 
 
 async def _in_process_run(
@@ -368,19 +388,23 @@ async def _in_process_run(
     cfg = NodeCall.model_validate(params)
     calls = (cfg.model_extra or {}).get("max_calls")
     lm_kwargs = {k: v for k, v in params.items() if k in _LM_KEYS}
+    _lay_door()
     sends = _ProgramCalls(sample.id, None if calls is None else int(calls), pairs[PROGRAM_NODE])
     student = _configured(program.student, payload.get("prompt"), lm_kwargs, sends)
     # Metered too, so a call naming no LM runs the model the cell is priced as.
     default = dspy.settings.lm
+    act = student.acall if hasattr(type(student), "aforward") else student
+    # It carries `dspy.settings` into the thread.
+    in_thread = dspy.asyncify(_called)
     try:
-        with dspy.context(lm=None if default is None else _metered(default, sends, lm_kwargs)):
+        with dspy.context(lm=None if default is None else _metered(default, sends, lm_kwargs), **{_CELL: sends}):
             try:
-                prediction = await _acall(student, example)
+                prediction = await in_thread(act, **example.inputs().toDict())
             except Exception as exc:  # noqa: BLE001 -- raised again as whose fault it is
                 sends.program_raised(exc)
             try:
-                # Off the loop, and metered: an LLM-judge metric's sends are the cell's.
-                score = float(await dspy.asyncify(program.metric)(example, prediction))
+                # Metered: an LLM-judge metric's sends are the cell's.
+                score = float(await in_thread(program.metric, example, prediction))
             except Exception as exc:  # noqa: BLE001 -- raised again as the metric's
                 sends.metric_raised(exc)
     finally:
@@ -437,6 +461,7 @@ CONNECTOR = Connector(
     cell_envelope_s=cell_envelope_of(_CELL_ENVELOPE_S),
     sent_spend_bound=_sent_spend_bound,
     cells_priced=True,
+    sent_keys=lambda _node: dict.fromkeys(_LM_KEYS),
     in_process_run=_in_process_run,
     extra=Extra.DSPY,
     holds_own_sends=True,

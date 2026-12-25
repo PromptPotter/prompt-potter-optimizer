@@ -1584,20 +1584,7 @@
           },
           "cells": {
             "items": {
-              "maxItems": 3,
-              "minItems": 3,
-              "prefixItems": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "boolean"
-                }
-              ],
-              "type": "array"
+              "$ref": "#/components/schemas/WalkedCell"
             },
             "title": "Cells",
             "type": "array"
@@ -4539,35 +4526,6 @@
         "title": "Comparability",
         "type": "object"
       },
-      "Compare": {
-        "additionalProperties": false,
-        "description": "A fenced search: it reads only what a fresh run would, and of the tenant ruler this version plus its own lines.",
-        "properties": {
-          "kind": {
-            "const": "compare",
-            "default": "compare",
-            "title": "Kind",
-            "type": "string"
-          },
-          "ruler_version": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ruler Version"
-          }
-        },
-        "required": [
-          "ruler_version"
-        ],
-        "title": "Compare",
-        "type": "object"
-      },
       "ConfigEdit": {
         "additionalProperties": false,
         "description": "A check-in edit's ``config``, by `CampaignConfig`'s own paths. Only the fields sent move\nanything: its ``exclude_unset`` dump is a layer of `campaign_config.py::CAMPAIGN_RULE`'s fold.",
@@ -7195,7 +7153,7 @@
             "type": "integer"
           },
           "unread_subjects": {
-            "description": "Asked and absent from every number under the metric: nothing scored, another evaluator grades them, no cell of theirs reads under it, or their campaign could not be read (a pool names each it could not).",
+            "description": "Asked and absent from every number under the metric: nothing scored, another evaluator or two grade them, no cell of theirs reads under it, or their campaign could not be read (a pool names each it could not).",
             "items": {
               "type": "string"
             },
@@ -8729,24 +8687,6 @@
             "title": "Optimizer",
             "type": "string"
           },
-          "purpose": {
-            "discriminator": {
-              "mapping": {
-                "compare": "#/components/schemas/Compare",
-                "optimize": "#/components/schemas/Optimize"
-              },
-              "propertyName": "kind"
-            },
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Optimize"
-              },
-              {
-                "$ref": "#/components/schemas/Compare"
-              }
-            ],
-            "title": "Purpose"
-          },
           "root_name": {
             "anyOf": [
               {
@@ -8810,7 +8750,6 @@
           "root_name",
           "optimizer",
           "swapped_in",
-          "purpose",
           "bench_set",
           "guard",
           "treatment_digest",
@@ -13625,20 +13564,7 @@
           },
           "cells": {
             "items": {
-              "maxItems": 3,
-              "minItems": 3,
-              "prefixItems": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "boolean"
-                }
-              ],
-              "type": "array"
+              "$ref": "#/components/schemas/WalkedCell"
             },
             "title": "Cells",
             "type": "array"
@@ -14140,20 +14066,6 @@
           }
         },
         "title": "OptimizationOverrides",
-        "type": "object"
-      },
-      "Optimize": {
-        "additionalProperties": false,
-        "description": "Every measurement and steer on disk is admissible.",
-        "properties": {
-          "kind": {
-            "const": "optimize",
-            "default": "optimize",
-            "title": "Kind",
-            "type": "string"
-          }
-        },
-        "title": "Optimize",
         "type": "object"
       },
       "OptimizerEntry": {
@@ -22019,20 +21931,7 @@
           },
           "cells": {
             "items": {
-              "maxItems": 3,
-              "minItems": 3,
-              "prefixItems": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "boolean"
-                }
-              ],
-              "type": "array"
+              "$ref": "#/components/schemas/WalkedCell"
             },
             "title": "Cells",
             "type": "array"
@@ -22159,6 +22058,11 @@
             "title": "Label",
             "type": "string"
           },
+          "part": {
+            "description": "The part of it each level's `fitness` reads.",
+            "title": "Part",
+            "type": "string"
+          },
           "recorded": {
             "$ref": "#/components/schemas/OwnLevel",
             "description": "The level on every cell a round's decision read it on, re-read here."
@@ -22180,6 +22084,7 @@
         "required": [
           "label",
           "evaluator_id",
+          "part",
           "strategy",
           "fresh",
           "recorded",
@@ -22241,6 +22146,32 @@
           "queued"
         ],
         "type": "string"
+      },
+      "WalkedCell": {
+        "maxItems": 4,
+        "minItems": 4,
+        "prefixItems": [
+          {
+            "title": "Key",
+            "type": "string"
+          },
+          {
+            "title": "Answer",
+            "type": "string"
+          },
+          {
+            "title": "Replayed",
+            "type": "boolean"
+          },
+          {
+            "items": {
+              "type": "string"
+            },
+            "title": "Awaited",
+            "type": "array"
+          }
+        ],
+        "type": "array"
       },
       "WarmingDashboard": {
         "additionalProperties": false,
@@ -27387,7 +27318,7 @@
             "required": false,
             "schema": {
               "default": "",
-              "description": "The subject, in `subject`'s grammar, whose campaign's evaluator grades the read; unset, the oldest campaign's. A subject another evaluator grades is not read: it is named in `unread_subjects` and said why, never a refusal of the read. It is `subject_a` of every pair holding it, so each lift there is over it.",
+              "description": "The subject, in `subject`'s grammar, whose cycle's evaluator grades the read (a campaign's, its origin's); unset, the oldest campaign's. A subject it does not grade is not read: it is named in `unread_subjects` and said why, never a refusal of the read. The subject named is `subject_a` of every pair holding it, so each lift there is over it.",
               "title": "Graded By",
               "type": "string"
             }

@@ -83,6 +83,7 @@ from offline_run import (
     UNPRICED,
     WARM,
     WEB_PRICED,
+    YES_NO,
     _jsonl,
     leg_ledger,
     leg_ledger_path,
@@ -168,7 +169,7 @@ def filed_arms(
                 for key, state in line["arms"].items():
                     if not MeasurementRole(state["role"]).is_proposal or (line["round"], key) in stand:
                         continue
-                    closed = {k: (answer, cached) for k, answer, cached in line["cells"].get(key, ())}
+                    closed = {k: (answer, cached) for k, answer, cached, _ in line["cells"].get(key, ())}
                     caught = set(line["caught"].get(key, ()))
                     stand[line["round"], key] = FiledArm(state.get("expected_samples"), closed, caught)
     return stand, displaced
@@ -426,7 +427,7 @@ def closed_as_lined(leg: ServedLeg) -> Iterator[str]:
                     for key, cells in line["cells"].items():
                         if (at := (line["round"], key)) not in lined:
                             continue
-                        if unlined := {(k, a) for k, a, _ in cells} - lined[at]:
+                        if unlined := {(k, a) for k, a, *_ in cells} - lined[at]:
                             yield f"{cycle.entry.address}/r{at[0]}/{key} closes {len(unlined)} unlined cells"
 
 
@@ -934,7 +935,7 @@ def a_round_part_folds_its_arms_cells(leg: ServedLeg) -> Iterator[str]:
     closes = [line for line in leg.ledger if line["record_type"] == "round_closed"]
     erred = 0
     for close, arm in ((line, arm) for line in closes for arm, filed in line["cells"].items() if filed):
-        held = [rows[answer] for _, answer, _ in close["cells"][arm]]
+        held = [rows[answer] for _, answer, *_ in close["cells"][arm]]
         billed = [row for row in held if row["error"] is None or "step_tokens" in row["pipeline_data"]]
         steps = [s for row in billed for s in row["pipeline_data"]["step_tokens"].values()]
         answered = sum(row["error"] is None for row in held)
@@ -1218,7 +1219,7 @@ def bench_counts_as_filed(leg: ServedLeg) -> Iterator[str]:
             # A pass a stop cut short is read nowhere, and a verify names no subject.
             if line["record_type"] == "pass_graded" and line["state"] == "read" and line["subject"]:
                 sent = line["verification"]
-                rows = {key for key, answer, _ in sent["cells"] if answer in leg.verdicts}
+                rows = {key for key, answer, *_ in sent["cells"] if answer in leg.verdicts}
                 filed[campaign, sent["sp_hash"]] = rows
     selected: defaultdict[str, set[str]] = defaultdict(set)
     for row in [row for table in tables for row in table.rows]:
@@ -1279,7 +1280,7 @@ def read_within_draw(leg: ServedLeg) -> Iterator[str]:
         wired = [line for line in cycle.chain if line["record_type"] == "run_wiring"]
         for line in cycle.own:
             if wired and line["record_type"] == "round_closed" and line["round"] > 0:
-                walk = sum(not r for cells in line["cells"].values() for _, _, r in cells)
+                walk = sum(not r for cells in line["cells"].values() for _, _, r, _ in cells)
                 if walk > (ceiling := wired[-1]["round_walk_cells_ceiling"]):
                     yield f"{cycle.entry.address}/r{line['round']} bought {walk} > {ceiling}"
             if line["record_type"] != "sample_scored" or line["role"] not in ("panel", "parent"):
@@ -2302,11 +2303,11 @@ def no_bank_row_outside_the_fence(leg: ServedLeg) -> Iterator[str]:
     """No captured request quotes a bank row outside the dataset fence: a row is data, never an instruction,
     wherever an optimizer quotes it (a row, a failure, a critique's evidence). Read off the leg's `requests/`,
     against the bank its world served (`offline_run.py::synthetic_rows`). A grader is no optimizer, so each
-    shipped grader's requests are skipped (`offline_run.py::SHIPPED_GRADERS`)."""
+    laid grader's requests are skipped (`offline_run.py::SHIPPED_GRADERS`, `offline_run.py::YES_NO`)."""
     if not (capture := leg.workspace / "requests").is_dir():
         return
     stems = [" ".join(sample.query.split())[:40] for sample in synthetic_rows(ROWS)]
-    graders = tuple(f"{grader}_" for grader in SHIPPED_GRADERS)
+    graders = tuple(f"{grader}_" for grader in (*SHIPPED_GRADERS, *YES_NO))
     for sent in sorted(p for p in capture.iterdir() if not p.name.startswith(graders)):
         messages = json.loads(sent.read_text(encoding="utf-8"))["request"]["messages"]
         text = " ".join(" ".join(m["content"].split()) for m in messages if isinstance(m.get("content"), str))

@@ -31,7 +31,7 @@ from promptpotter.application.initialization import mint
 from promptpotter.application.jobs.launcher.opening import open_spend_book
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.run_stop import budget_stop
-from promptpotter.application.scoring.sample_measurement import CellEnvelope, cell_billing
+from promptpotter.application.scoring.sample_measurement import CellBill, CellEnvelope
 from promptpotter.application.session import Launch, Session
 from promptpotter.connectors.termnorm import TermNormSession
 from promptpotter.domain.bank import Sample
@@ -347,7 +347,7 @@ async def _remote_cell(jobs: Path) -> Any:
             PipelineParams(),
             bound=_WHOLE_CELL,
             pairs={},
-            billed=cell_billing(pipeline_schema([]), {}),
+            billed=CellBill(pipeline_schema([]), {}),
         )
 
 

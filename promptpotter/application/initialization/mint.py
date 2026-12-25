@@ -9,6 +9,7 @@ from promptpotter.application.bench.fork import fork_config, fork_edge
 from promptpotter.application.config_map import measured_address
 from promptpotter.application.datasets.authored import (
     ConfigLayers,
+    DatasetDefinition,
     RunnableDefinition,
     committed_task_context,
     declare_run,
@@ -82,6 +83,7 @@ from promptpotter.domain.records.lineage import CutRead, CycleMintedRecord, Cycl
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.run_wiring import BackendRevision, DefaultsDrift
 from promptpotter.domain.search_point import JobSearchPoint
+from promptpotter.domain.spend import Budget
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.store.dataset_access import (
     DatasetFraming,
@@ -266,18 +268,21 @@ def _planned(
     return plan
 
 
-def refuse_untasked(plan: CyclePlan, *, owed: str | None) -> None:
-    """Refused where a member the rounds walk states the task in its call (`NodeMember.asks_task`) and *plan* holds no
-    word of it: no framing, none *owed* that its launch pays for, no reply form its origin asks."""
-    session, budget = plan.session, plan.spec.budget
-    res = session.bound_resolution
-    # A cycle declared at no round walks once its budget is raised.
-    if isinstance(session, Session):
-        budget = budget.over(session.store.campaigns.read_standing_budget(session.hop).budget)
+def refuse_untasked(
+    res: Resolution, dataset: DatasetDefinition | None, *, raised: Budget | None = None, owed: str | None = None
+) -> None:
+    """Refused where a member the rounds walk states the task in its call (`NodeMember.asks_task`) and *res*, on
+    *dataset*, holds no word of it: no framing, none *owed* that its launch pays for, no reply form its origin asks. A
+    cycle declared at no round walks once its budget is *raised*."""
     asking = [m.name for m in res.optimizer.plan.first_walk if m.asks_task]
-    if owed or session.framing or not asking or budget.rounds == 0:
+    budget = res.cycle.config.optimization.budget.over(raised or Budget())
+    if owed or not asking or budget.rounds == 0 or res.read.laid.framing:
         return
-    if any(plan.origin.reply_asked(node) for node in res.chain.prompt_nodes()):
+    start, home = res.cycle.origin, res.root.home
+    origin = resolve_origin_opt_search_point(
+        home, dataset, start=start, pipeline_params=res.params, schema=res.declared
+    )
+    if any(origin.reply_asked(node) for node in res.chain.prompt_nodes()):
         return
     off = res.cycle.config.task_framing == "off"
     said = "drop `task_framing: off`, which sends no description" if off else "state it as the task description"
@@ -349,7 +354,11 @@ def _rows_moved(session: Session) -> list[str]:
 def resolve_resume(session: Session, campaign: Campaign, dataset: Sequence[Sample]) -> CyclePlan:
     plan, drift = _resumed(session, campaign, dataset)
     if drift.details["stored_hash"] == drift.details["current_hash"] and not drift.moved:
-        refuse_untasked(plan, owed=None)
+        campaigns = session.store.campaigns
+        # What its run stands on the cycle at its start, read off its job's grant: the cycle holds an earlier run's.
+        granted = None if (held := campaigns.holder(session.hop)) is None else held.job.granted
+        raised = campaigns.read_standing_budget(session.hop).budget if granted is None else granted.standing
+        refuse_untasked(plan.session.bound_resolution, session.dataset, raised=raised)
         return plan
     raise drift
 
@@ -427,7 +436,7 @@ def laid_over(layers: ConfigLayers, edit: Mapping[str, Any]) -> ConfigLayers:
     `nodes` stand under the one they were typed for, and go with it (`ScopedBy`)."""
     act = layers.addressed() if "optimizer" in (edit.get("optimization") or {}) else layers.campaign
     held = [Layer("campaign", act), Layer("campaign", dict(edit))]
-    return layers._replace(campaign=fold_layers(CAMPAIGN_RULE, held).document)
+    return layers._replace(campaign=fold_layers(CAMPAIGN_RULE, held, as_patch=True).document)
 
 
 def root_lay(

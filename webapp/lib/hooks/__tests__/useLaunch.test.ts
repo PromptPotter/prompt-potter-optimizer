@@ -4,7 +4,6 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FEED_VERSIONS_HEADER, type DraftCampaignWire, type DraftReopenResponse } from "@/lib/api/types";
 import { FakeStream, feedVersion } from "@/lib/__tests__/fake-stream";
-import { ThreadProvider } from "@/lib/state/chat-thread";
 import { useIngestFlow } from "@/lib/hooks/useIngestFlow";
 import { clearReadCache } from "@/lib/read-cache";
 import { AuthProvider } from "@/lib/state/auth";
@@ -21,7 +20,7 @@ describe("Start launches under the cap its Run step declared", () => {
   } as unknown as DraftCampaignWire;
   const stood = { [FEED_VERSIONS_HEADER]: JSON.stringify({ "store:": feedVersion(1) }) };
   const wrapper = ({ children }: { children: ReactNode }) =>
-    createElement(AuthProvider, null, createElement(ThreadProvider, null, children));
+    createElement(AuthProvider, null, children);
   // The body Start sent.
   let started: unknown;
 
@@ -59,17 +58,7 @@ describe("Start launches under the cap its Run step declared", () => {
   });
 
   it("sends the Run step's USD cap as Start's budget.usd, else the run spends uncapped", async () => {
-    const view = renderHook(
-      () =>
-        useIngestFlow({
-          subject: "d1",
-          onMint: () => {},
-          onDraft: () => {},
-          onDiscarded: () => {},
-          onCompose: () => {},
-        }),
-      { wrapper },
-    );
+    const view = renderHook(() => useIngestFlow("d1"), { wrapper });
     for (let i = 0; i < 4; i += 1) await settle();
     expect(view.result.current.phase.stage).toBe("ready");
     await act(() => view.result.current.startFromReady({ budget: { usd: 0.05 } }));

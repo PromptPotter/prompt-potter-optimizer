@@ -13,9 +13,6 @@ import {
 } from "../read-cache";
 import {
   type NestedPipelineRef,
-  type NodeConfigParam,
-  type NodeReach,
-  type PipelineView,
   type CellStatus,
   type ExportTier,
   type HardSampleOrder,
@@ -176,94 +173,25 @@ export function datasetPipelineRead(name: string): ReadDescriptor<DatasetPipelin
   return read("dataset-pipeline", readUrl("dataset-pipeline", { name }));
 }
 
-// One per dataset a level's cells measure, so a level holds several; `parent` is the enclosing layer's `key`.
-export interface NestedLayer {
-  key: string;
-  parent: string;
-  depth: number;
-  dataset: string;
-  connector: string | null;
-  view: PipelineView | null;
-  schema: Record<string, NodeConfigParam[]> | null;
-  // Null is UNKNOWN, never shut.
-  reach: Record<string, NodeReach> | null;
-  nestsNode: string | null;
-  read: ReadResult<unknown>;
-}
-
-export interface NestedPipelines {
-  // Every layer after the one it nests in.
-  layers: NestedLayer[];
-  // The served reasons a nest was not read, joined; null where every one was.
-  unread: string | null;
-}
-
-// The `parent` of every layer the campaign's own pipeline nests.
-export const CAMPAIGN_LAYER = "campaign";
-
-function collect(
-  dataset: string,
-  resp: DatasetPipelineResponse,
-  parent: string,
-  depth: number,
-  out: { layers: NestedLayer[]; unread: string[] },
-): void {
-  const key = `${parent}>${dataset}`;
-  out.layers.push({
-    key,
-    parent,
-    depth,
-    dataset,
-    connector: resp.connector,
-    view: resp.view,
-    schema: resp.node_config_schema,
-    reach: resp.reach,
-    nestsNode: resp.nests[0]?.node ?? null,
-    read: heldRead(resp),
-  });
-  for (const n of resp.nests) {
-    if (n.pipeline !== null) collect(n.dataset, n.pipeline, key, depth + 1, out);
-    else if (n.unread !== null) out.unread.push(n.unread);
-  }
-}
-
-export function unread(ref: NestedPipelineRef, read: ReadResult<unknown>): NestedLayer {
-  return {
-    key: `${CAMPAIGN_LAYER}>${ref.dataset}`,
-    parent: CAMPAIGN_LAYER,
-    depth: 0,
-    dataset: ref.dataset,
-    connector: null,
-    view: null,
-    schema: null,
-    reach: null,
-    nestsNode: null,
-    read,
-  };
-}
-
-export function nestedPipelinesRead(roots: NestedPipelineRef[]): ReadDescriptor<NestedPipelines> {
+// Each root's own answer, in the order named: one that failed carries its failure, what it nests unknown.
+export function nestedPipelinesRead(
+  roots: NestedPipelineRef[],
+): ReadDescriptor<ReadResult<DatasetPipelineResponse>[]> {
   return {
     kind: "nested-pipelines",
     id: `nested-pipelines\x1f${roots.map((r) => `${r.node}>${r.dataset}`).join("\x1e")}`,
     load: async (signal) => {
-      const out = { layers: [] as NestedLayer[], unread: [] as string[] };
-      for (const ref of roots) {
-        let resp: DatasetPipelineResponse;
+      const data: ReadResult<DatasetPipelineResponse>[] = [];
+      for (const { dataset } of roots) {
         try {
-          resp = await readThrough(datasetPipelineRead(ref.dataset), signal);
+          data.push(heldRead(await readThrough(datasetPipelineRead(dataset), signal)));
         } catch (e) {
           if (signal.aborted) throw e;
-          // The level stays in the stack, carrying its failure; what it nests is unknown.
           const kind = failureKind(e);
-          reportIncident(e, { surface: "nested-pipelines", address: ref.dataset });
-          const failure = { kind, message: operatorMessage(e, kind) };
-          out.layers.push(unread(ref, { status: "failed", failure, kept: null }));
-          continue;
+          reportIncident(e, { surface: "nested-pipelines", address: dataset });
+          data.push({ status: "failed", failure: { kind, message: operatorMessage(e, kind) }, kept: null });
         }
-        collect(ref.dataset, resp, CAMPAIGN_LAYER, 0, out);
       }
-      const data = { layers: out.layers, unread: out.unread.length > 0 ? out.unread.join("; ") : null };
       return { kind: "ok", data, validator: null, stood: {} };
     },
   };
