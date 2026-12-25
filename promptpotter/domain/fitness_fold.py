@@ -5,8 +5,8 @@ import math
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 
 from promptpotter.domain.arms import ArmState
-from promptpotter.domain.cell_bindings import CELL_BINDINGS, CellBinding
-from promptpotter.domain.paired_reading import ArmKey, Estimate, MeasurandUnit
+from promptpotter.domain.cell_bindings import CELL_BINDINGS
+from promptpotter.domain.paired_reading import ArmKey, Estimate
 from promptpotter.domain.pipeline_schema import NodeRole, PipelineNode, PipelineSchema
 from promptpotter.domain.results_health import is_degraded, is_deprecated
 from promptpotter.domain.scoring import (
@@ -121,22 +121,19 @@ def _trace(pipeline: PipelineData) -> str:
 
 
 def cell_record(
-    facts: MeasuredCell,
-    rank: tuple[int | None, int] | None,
-    nodes: Sequence[PipelineNode],
-    table: Mapping[str, CellBinding] | None = None,
+    facts: MeasuredCell, rank: tuple[int | None, int] | None, nodes: Sequence[PipelineNode], evaluator: EvaluatorFacts
 ) -> dict[str, object]:
     """THE record a cell's parts read: every binding the cell carries, the ranking's two where *rank* places the
     truth (a rank inside a ranking is bound even at ``None``, which ``rr`` scores as a miss), and what each of the
     chain's running *nodes* did on it: `cache_hit` per cache node, and `node_rankings` per ranking node that ran
-    where the cell has a label. *table* is its campaign's, ``None`` for a filed cell read beside its grade, which holds
-    the core's: an errored cell binds only what its row there says is measured on one, and a cell with neither answer
-    nor label binds an empty answer where no verifier grades it. An absent binding stays unbound, never a 0."""
+    where the cell has a label. *evaluator* says, live and filed alike, what its campaign's table does: an errored cell
+    binds only what is measured on one, and a cell with neither answer nor label binds an empty answer where no
+    verifier grades it. An absent binding stays unbound, never a 0."""
     record: dict[str, object] = {"error": facts.error, "predicted": facts.predicted, "ground_truth": facts.ground_truth}
     record["question"] = facts.pipeline.question or facts.query
     said = (answer := facts.predicted.strip()) not in ("", NO_RESULT)
     # A reply that says nothing is the configuration's answer; a cell its verifier grades may carry none by its shape.
-    if said or not facts.verifier_graded or (table and all(row.tells != "verdict" for row in table.values())):
+    if said or not (facts.verifier_graded and evaluator.has_verdict):
         record["answer"] = answer if said else ""
     if trace := _trace(facts.pipeline):
         record["trace"] = trace
@@ -152,17 +149,12 @@ def cell_record(
     if rankers and not is_verifier_graded(facts.ground_truth):
         ran = (n for n in rankers if facts.pipeline.ran(n.name))
         record["node_rankings"] = {n.name: n.ranking_in(facts.pipeline.observations) or [] for n in ran}
-    terms = facts.pipeline.terms()
-    terms.pop("cell_report", None)
     # The connector's report is bound key by key; the cell's own names win.
-    for key, val in {**facts.pipeline.cell_report, **terms}.items():
-        if isinstance(val, Mapping) or key not in record:
+    for key, val in {**facts.pipeline.cell_report, **facts.pipeline.terms()}.items():
+        if key != "cell_report" and (isinstance(val, Mapping) or key not in record):
             record[key] = val
-    health = {name: read(facts) for name, read in ROW_HEALTH.items()}
-    record = {**cell_channels_of(facts), **health, **record}
-    if not facts.errored:
-        return record
-    return {k: v for k, v in record.items() if (row := (table or CELL_BINDINGS).get(k)) and row.on_error}
+    record = {**cell_channels_of(facts), **{name: read(facts) for name, read in ROW_HEALTH.items()}, **record}
+    return {k: v for k, v in record.items() if k in evaluator.on_error} if facts.errored else record
 
 
 _LIMIT_KEY_SUFFIXES = ("max_sites", "num_results", "max_token_candidates", "max_tokens")
@@ -276,18 +268,10 @@ def _rank(grade: Grade) -> tuple[int | None, int] | None:
     return None if n is None else (grade.reading("ground_truth_rank"), n)
 
 
-def _binding_unit(name: str) -> MeasurandUnit:
-    """B3's unit rule for a binding's level: its row's unit, else `rate` where it takes 0 and 1 alone."""
-    row = CELL_BINDINGS.get(name)
-    if row is not None and row.unit is not None:
-        return row.unit
-    return "rate" if row is not None and row.value_set is not None and row.value_set <= TWO_VALUES else "score"
-
-
-def filed_record(cell: GradedCell, nodes: Sequence[PipelineNode]) -> dict[str, object]:
+def filed_record(cell: GradedCell, evaluator: EvaluatorFacts, nodes: Sequence[PipelineNode] = ()) -> dict[str, object]:
     """A graded cell's names as filed: its record's bindings (`cell_record`, its rank off its readings), and each part
     its grade holds over them. A part's text is never re-read: its filed value is the part."""
-    return {**cell_record(cell.facts, _rank(cell.grade), nodes), **cell.grade.parts}
+    return {**cell_record(cell.facts, _rank(cell.grade), nodes, evaluator), **cell.grade.parts}
 
 
 def rows_folded(fold: RowsFold, records: Collection[Mapping[str, object]]) -> tuple[float, int] | None:
@@ -310,7 +294,7 @@ def arm_fold(sheet: CellSheet, nodes: Sequence[PipelineNode]) -> ArmFold:
     alone banded; a rows-scope part's series row over every cell binding its argument; and each binding the
     `composite` role part reads, meaned over every cell binding it. Never re-scored: f(mean) is not mean(f)."""
     facts = sheet.evaluator
-    records = {id(cell): filed_record(cell, nodes) for cell in sheet.cells}
+    records = {id(cell): filed_record(cell, facts, nodes) for cell in sheet.cells}
 
     def bound(cell: GradedCell, name: str) -> float | None:
         return _scalar(records[id(cell)].get(name))
@@ -326,7 +310,9 @@ def arm_fold(sheet: CellSheet, nodes: Sequence[PipelineNode]) -> ArmFold:
     reads = sorted(composite.reads - facts.parts.keys())
     for name in reads:
         if values := [v for cell in sheet.cells if (v := bound(cell, name)) is not None]:
-            levels[name] = Estimate.unbanded(sum(values) / len(values), n=len(values), unit=_binding_unit(name))
+            levels[name] = Estimate.unbanded(
+                sum(values) / len(values), n=len(values), unit=facts.units.get(name, "score")
+            )
     return ArmFold(
         levels=levels,
         graded_parts=facts.graded_parts,

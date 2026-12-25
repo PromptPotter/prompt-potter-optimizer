@@ -364,7 +364,7 @@ the one label a reply commits, and its form is judged by that; ev3, 12-24: one r
 columns named by their part, one ability fit a look; ev2, 12-24: a definition states its fixed answers, a check-in
 proposes its `fitness` part; gt2, 12-24: legs read a halted L4 seat and a part over several folds; lg2, 12-24: a race on late verdicts decides as on
 prompt ones, judged by `potter/graded-fitness-lagged`; cp1, 12-24: a reading is graded by its own cycle's evaluator, and
-a campaign under two is compared with none) · probes, in `promptpotter/**/*.py`:
+a campaign under two is compared with none; se1, 12-25: a filed cell is read by what its campaign's table said, filed with the map's facts) · probes, in `promptpotter/**/*.py`:
 P-scorer `"\bScorer\b|compile_scorer|ScoringSpec|split_scoring_block|parse_dials|origin_anchors|scoring_lock|DraftCriterion|scorer_id"` 0 ·
 P-grade `"fitness_unit|two_valued|\bRowGrade\b|\bCellGrade\b|ROW_GRADES\b|cell_formula|is_hit\b"` 41, all `two_valued` (B2, C2) ·
 P-kinds `"\bMATCHERS\b|\bMatcher\b|matcher_of|\bJUDGES\b|\bJudge\b|JudgeSpec|judge_instrument|JUDGE_INSTRUMENT_KEY|CELL_TERMS|cell_terms\b"` 3, each the word `Judge` (a grader's line, a usage kind's label) ·
@@ -380,9 +380,6 @@ every option and end on the right one) and stands by design: a rule for either w
   webapp's labels by ev4, 12-24): `panels.py` (`, composite {…} vs`) prints the role's word. Root: it prints the part
   `graded_parts` gives the role. It is text a model is sent, so it waits for a tested prompt. **Re-test:**
   `git grep -nE ", composite \{" -- promptpotter/application/optimizers/potter` is empty.
-- **A filed cell is read back over the core's table alone** (fc1, 12-24): `fitness_fold.py::cell_record` gets no campaign
-  table from its readers beside a grade, so a connector's `on_error` term, or a silent unlabelled cell's `answer`, is absent
-  there. No connector declares `on_error` today. **Re-test:** such a term reads the same live and filed.
 - **A gold shape absent from the bank's first row is not proven** (fc1, 12-24): `_refuse_reply_raises` reads one gold.
   **Re-test:** a bank whose second gold makes a part raise is refused at Start.
 
