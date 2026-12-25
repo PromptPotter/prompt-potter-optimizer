@@ -13,7 +13,8 @@ const show = (family: FamilyId) => {
 
 // The columns the row shows, by one observer that reveals what it sees: until it first answers, only
 // *shown*, the column the workspace scrolled to, so no other column reads even at mount. Null where
-// no observer exists, when every column shows.
+// no observer exists, when every column shows. The row is the scroller; stacked in a page (`Boxes`), the
+// reader's own screen is, and a column that leaves it holds the height it had, or the page would jump.
 function useOnScreen(
   row: RefObject<HTMLDivElement | null>,
   columns: string,
@@ -25,8 +26,12 @@ function useOnScreen(
   useEffect(() => {
     const el = row.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
+    const root = el.closest(".boxes") ? null : el;
     const io = new IntersectionObserver(
-      (entries) =>
+      (entries) => {
+        if (root === null)
+          for (const { target, isIntersecting, boundingClientRect } of entries)
+            if (!isIntersecting) (target as HTMLElement).style.setProperty("--held-h", `${boundingClientRect.height}px`);
         setOnScreen((prev) => {
           const next = new Set(prev);
           for (const { target, isIntersecting } of entries) {
@@ -36,8 +41,9 @@ function useOnScreen(
             else next.delete(family);
           }
           return next;
-        }),
-      { root: el },
+        });
+      },
+      { root },
     );
     for (const column of el.children) io.observe(column);
     return () => io.disconnect();
@@ -63,10 +69,18 @@ export function Views() {
       {columns.map(({ family, key }) => {
         const { label, reading, body } = FAMILIES[family];
         const onClose = columns.length > 1 ? () => closeView(family) : null;
+        const shows = onScreen === null || onScreen.has(family);
         return (
-          <BusyPane key={family} id={`view-${family}`} data-family={family} className="view">
+          <BusyPane
+            key={family}
+            id={`view-${family}`}
+            data-family={family}
+            data-reading={reading}
+            data-off={shows ? undefined : ""}
+            className="view"
+          >
             <PaneColumn value={{ title: label, reading, onClose }}>
-              <Activity mode={onScreen === null || onScreen.has(family) ? "visible" : "hidden"}>
+              <Activity mode={shows ? "visible" : "hidden"}>
                 {body!(key)}
               </Activity>
             </PaneColumn>
