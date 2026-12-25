@@ -219,8 +219,8 @@ def _grade(counted: _Counted, permanent: bool) -> tuple[HealthGrade, HealthCause
         return "critical", "structural_untested"
     if counted.consecutive_degraded_rounds >= CONSECUTIVE_DEGRADED_CRITICAL:
         return "critical", "persistent"
-    if permanent and (counted.hole_count or counted.no_result_count or counted.not_attempted):
-        # ANY missing cell, not a rate: this baseline is permanent.
+    if permanent and (counted.hole_count or counted.not_attempted):
+        # ANY missing cell, not a rate: this baseline is permanent. A blank reply is no missing cell: it is graded.
         return "degraded", "origin_incomplete"
     if counted.degraded_rate >= DEGRADED_RATE_FLAG:
         return "degraded", "degraded" if counted.structural_count else "transient"
@@ -315,7 +315,6 @@ def _short_of(health: DegradationHealth) -> str:
         f"{count} {what}"
         for count, what in (
             (health.hole_count, "errored"),
-            (health.no_result_count, "answered no label"),
             (health.unscored, "measured but ungraded"),
             (health.not_attempted, "never sent"),
         )

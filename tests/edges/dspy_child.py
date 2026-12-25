@@ -2,6 +2,8 @@
 imported in."""
 
 import asyncio
+import json
+import sqlite3
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
@@ -26,7 +28,12 @@ from promptpotter.infrastructure.llm import pricing
 from promptpotter.infrastructure.llm.send_failure import FailedSendError
 from promptpotter.infrastructure.llm.spend_book import SendBound
 from promptpotter.infrastructure.run_scope import scoped
-from promptpotter.shared.errors import CellHaltedError, CellInfrastructureError, CellSendRefusedError
+from promptpotter.shared.errors import (
+    CellHaltedError,
+    CellInfrastructureError,
+    CellSendRefusedError,
+    CellUnscoreableError,
+)
 
 
 def _lm_bills(ledger: Path) -> list[TokenUsageRecord]:
@@ -87,8 +94,8 @@ def _priced(offline: Router) -> None:
     assert pricing.refresh_rates(fact_root().home, force=True).fault is None, "the world's price list was not fetched"
 
 
-def _program(lm: Any, calls: int, metric: Any) -> dspy_module.DspyProgram:
-    """A student of *calls* `Predict` steps, each sending on *lm*, judged by *metric*."""
+def _program(lm: Any, calls: int, metric: Any, tool: Any = lambda: None) -> dspy_module.DspyProgram:
+    """A student of *calls* `Predict` steps, each sending on *lm*, then its *tool*, judged by *metric*."""
     import dspy  # extras: dspy
 
     class _Calls(dspy.Module):  # type: ignore[misc]
@@ -101,6 +108,7 @@ def _program(lm: Any, calls: int, metric: Any) -> dspy_module.DspyProgram:
         def forward(self, question: str) -> Any:
             for step in self.steps:
                 answer = step(question=question)
+            tool()
             return answer
 
     example = dspy.Example(question="2+2?", answer="4").with_inputs("question")
@@ -131,7 +139,27 @@ def dspy_cells(world: Router, out: Path) -> dict[str, Any]:
 
         with dspy.context(lm=judge):
             judged_cell = _dspy_cell(_program(_scripted_lm(judge_sends, []), 1, judged), 2, out / "judged.jsonl")
+
+        def raised(name: str, tool: Any) -> str:
+            try:
+                _dspy_cell(_program(_scripted_lm([], []), 1, lambda _ex, _pred: 1.0, tool), 2, out / f"{name}.jsonl")
+            except CellUnscoreableError as exc:
+                return exc.category
+            return "answered"
+
+        def locked() -> None:
+            raise sqlite3.OperationalError("database is locked")
+
+        def wrapped() -> None:
+            try:
+                locked()
+            except sqlite3.Error as exc:
+                raise ValueError("no passages") from exc
+
+        tools = {"locked": locked, "wrapped": wrapped, "unread": lambda: json.loads("about 40")}
+        ended = {name: raised(name, tool) for name, tool in tools.items()}
     return {
+        "raised": ended,
         "resent": {
             "score": resent[dspy_module.SCORE_KEY],
             "sends": len(resent_sends),

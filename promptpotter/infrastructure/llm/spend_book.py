@@ -178,6 +178,9 @@ def _status_failure(status: int, said: str) -> tuple[ErrorCategory | None, str |
         return ErrorCategory.PROVIDER_CREDIT, None
     if status == 429:
         return ErrorCategory.PROVIDER_THROTTLED, None
+    # Never a 403, which OpenRouter answers a prompt its moderation flags with.
+    if status == 401:
+        return ErrorCategory.KEY_REJECTED, None
     if 400 <= status < 500 and status != 408:
         named = (key for key, pattern in _NAMED_PARAMETER.items() if pattern.search(said))
         if (parameter := next(named, None)) is not None:

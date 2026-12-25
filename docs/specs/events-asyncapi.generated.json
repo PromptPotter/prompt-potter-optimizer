@@ -5881,6 +5881,7 @@
           "backend_hole",
           "provider_credit_exhausted",
           "provider_throttled",
+          "key_rejected",
           "price_list_unreachable",
           "no_rate",
           "render_error",

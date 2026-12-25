@@ -27,6 +27,7 @@ class ErrorCategory(enum.StrEnum):
     # Refusals no retry clears: a hole, like CONNECTION, since every later cell meets the same one.
     PROVIDER_CREDIT = "PROVIDER_CREDIT"
     PROVIDER_THROTTLED = "PROVIDER_THROTTLED"
+    KEY_REJECTED = "KEY_REJECTED"
     SPEND_CEILING = "SPEND_CEILING"
     TOKEN_CEILING = "TOKEN_CEILING"
     # Not SPEND_CEILING: the campaign's ceiling is the operator's; this is the host's coupon.
@@ -37,6 +38,8 @@ class ErrorCategory(enum.StrEnum):
     # Not SPEND_CEILING: no amount of room admits a send no rate bounds.
     NO_RATE = "NO_RATE"
     PIPELINE = "PIPELINE"
+    # The program under test could not read the model's reply: the configuration's miss, on this cell alone.
+    REPLY_UNPARSED = "REPLY_UNPARSED"
     # A bound WE declared: re-measuring ends at the same place, so a repair leaves it alone.
     HALTED = "HALTED"
     UNSCOREABLE = "UNSCOREABLE"
@@ -210,6 +213,8 @@ class PotterError[C: ServedCode = ServedCode](Exception):
     class of that status. A class's own code is its class attribute."""
 
     code: ServedCode | RetiredCode
+    # What a cell it ended is filed under; UNKNOWN where its class names no cause of a cell's.
+    category: ErrorCategory = ErrorCategory.UNKNOWN
 
     def __init__(
         self,

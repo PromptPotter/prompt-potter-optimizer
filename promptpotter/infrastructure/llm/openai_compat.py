@@ -17,7 +17,7 @@ from promptpotter.domain.failures import (
 )
 from promptpotter.domain.pipeline_params import PARAM_SCOPE_KEYS
 from promptpotter.domain.round_audit import RepairAttempt
-from promptpotter.domain.spend import TokenAccount
+from promptpotter.domain.spend import KEY_SOURCE_LABELS, TokenAccount
 from promptpotter.infrastructure.llm import send_pacing
 from promptpotter.infrastructure.llm.base import (
     WIRE_TIMEOUT_S,
@@ -450,11 +450,14 @@ class OpenAICompatibleClient:
                             outcome = failed_send(exc)
                             admission.close(outcome)
                             booked = booked.plus(admission.booked)
-                            if outcome.failure is ErrorCategory.PROVIDER_CREDIT:
+                            refused = {
+                                ErrorCategory.PROVIDER_CREDIT: "refused the call for lack of credit",
+                                ErrorCategory.KEY_REJECTED: f"rejected the {KEY_SOURCE_LABELS[self._key.paid_by]}",
+                            }
+                            if outcome.failure in refused:
                                 raise SendRefusedError(
-                                    f"{self._provider_name} refused the call for lack of credit: "
-                                    f"{outcome.detail[:300]}",
-                                    category=ErrorCategory.PROVIDER_CREDIT,
+                                    f"{self._provider_name} {refused[outcome.failure]}: {outcome.detail[:300]}",
+                                    category=outcome.failure,
                                 ) from exc
                             if outcome.failure is ErrorCategory.PROVIDER_THROTTLED and outcome.sent:
                                 backpressure.throttled(ticket, headers=outcome.headers, body=outcome.detail)
