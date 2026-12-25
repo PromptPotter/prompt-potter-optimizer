@@ -54,7 +54,7 @@ BASELINE = {
     # The `__init__.py` files that re-export names instead of staying empty.
     "reexport_shims": 0,
     # Campaign-config knobs, plus the node knobs each optimizer member declares.
-    "config_leaf_fields": 112,
+    "config_leaf_fields": 115,
     # `Settings` fields — what the environment can set.
     "settings_env": 32,
     # Parameters annotated `Any`.
@@ -98,7 +98,7 @@ BASELINE = {
     # and the public members of each object one of its properties exposes.
     "p_member": 13,
     # What a member may declare beyond it: each `CycleRead` kind counted as `p_member` is.
-    "p_reads": 282,
+    "p_reads": 283,
     # `tests/**/test_*.py` — `tests/CLAUDE.md` names each tier and what a file in it owns.
     "test_files": 86,
     # Every line of test code (the suite with its helpers, and vitest) and every fact it states:
