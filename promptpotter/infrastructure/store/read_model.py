@@ -1676,7 +1676,7 @@ _CHARGE_LINE: TypeAdapter[ChargeLine] = TypeAdapter(ChargeLine)
 
 def charge_book_fold(raw: bytes) -> Money:
     """A charge book's bytes, folded as `money_on` folds the file: what proves one at a landing
-    (`data_root.py::Folded`). A settle another writer's line split refuses, which a book written
+    (`data_root.py::CHARGES`). A settle another writer's line split refuses, which a book written
     before each fact landed in one append can hold: folded on, its late Bill draws nothing."""
     fold = MoneyFold()
     seen: set[str] = set()

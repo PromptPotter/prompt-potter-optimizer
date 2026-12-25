@@ -870,7 +870,7 @@ class Selection:
     # What the selector keeps, best first: the next population, cut by a survival node where the
     # walk names one (`Survivor`), else whole.
     ranked: Sequence[OptSearchPoint]
-    # The reading it decided on: a pair it read, or a ranking it decided by (`UnreadPair.ranked`).
+    # The reading it decided on: a pair it read, or a ranking it decided by (`UnreadPair.ranked_by`).
     deciding_pair: PairedReading | None = None
     # The admission its crown read at (`Election.crowned_at`); a selector whose crown reads at none names none.
     crowned_at: float | None = None
@@ -888,7 +888,7 @@ class Sampler(NodeMember, Protocol):
         """What a caller sizing the panel from outside (an L4 per-round count) writes; ``None`` where no one knob does."""
 
     def drawn(self, knobs: Any, search: int, pipeline: str) -> DrawSize:
-        """The panel a walk of *pipeline* asks for under *knobs*; ``SelectedOptimizer.round_walk_cells_ceiling`` bounds each walk off it."""
+        """The panel a walk of *pipeline* asks for under *knobs*; ``ManifestSelection.round_walk_cells_ceiling`` bounds each walk off it."""
 
     def seed(self, _ctx: NodeContext, _pool: list[Sample]) -> None:
         """At run init, on the search split: the state its draws read and never write."""

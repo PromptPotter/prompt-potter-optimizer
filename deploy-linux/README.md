@@ -15,7 +15,7 @@ to generic placeholders if it's absent. Copy the example and fill in your own ap
 ```bash
 cd deploy-linux
 cp deploy.config.example deploy.config
-$EDITOR deploy.config        # set APP_NAME, APP_MODULE, REPO_URL, PUBLIC_HOSTNAME, …
+$EDITOR deploy.config        # set APP_NAME, APP_MODULE, REPO_URL, INSTALL_DIR, DATA_DIR, PUBLIC_HOSTNAME, …
 ```
 
 Every value can also be overridden inline for a one-off, e.g.
@@ -65,14 +65,14 @@ still says *which install* this is in our colours. Why each constraint exists �
 **Tier 2** is the rest of `deploy.config` — systemd unit, cloudflared tunnel, install dir, public
 hostname — which the `deploy-linux/*.sh` scripts read and nothing else (`.env`'s `PUBLIC_ORIGIN` is
 written from `PUBLIC_HOSTNAME`). **One file the scripts do not write, and sign-in stays broken until it
-moves:** `.promptpotter/identity/oidc.json`'s `redirect_uri`, plus the matching redirect URI in the OAuth
+moves:** `$DATA_DIR/identity/oidc.json`'s `redirect_uri`, plus the matching redirect URI in the OAuth
 provider's console. The failure is silent from the app's side — the provider rejects the callback, so
 nothing on the box logs a cause.
 
 **Tier 3** renames the `promptpotter` package, its CLI verb, the `$PROMPTPOTTER_*` variables and the
 state tree. The tree is named in one place (`config/paths.py`), so the tier is cheap to *write* and
 expensive to *live with*. **Move the tree; never teach the resolver to read both**, and count what
-would move first: `ls .promptpotter/projects/*/campaigns`.
+would move first: `ls $DATA_DIR/projects/*/campaigns`.
 
 **Never rename**, at any tier: the **provider** (provenance, not a label) · a block pack's
 **`works`** keys (a citation) · **`name:` in
@@ -92,12 +92,17 @@ Cloudflare. Once the zone shows **Active**, `install-tunnel.sh` creates the
 ## Run on the Linux box, in order
 
 ```bash
-# 0. copy this folder onto the box (e.g. via scp), cd into it
-cd ~/deploy-linux
-chmod +x *.sh         # the Windows filesystem strips the executable bit
-cp deploy.config.example deploy.config && $EDITOR deploy.config   # if not done already
+# 0. clone the repo to the path you give as INSTALL_DIR, and work from its deploy-linux/:
+#    the scripts read files of the whole checkout
+git clone https://github.com/<you>/<your-repo>.git ~/<app>/<your-repo>
+cd ~/<app>/<your-repo>/deploy-linux
+cp deploy.config.example deploy.config && $EDITOR deploy.config   # if not done already; uncomment DATA_DIR
 
-# 1. clone repo, install deps, build webapp:
+# 0b. create the data folder, the one place the service may write
+source ./deploy.config
+sudo install -d -o "$RUN_USER" -g "$(id -gn "$RUN_USER")" -m 700 "$DATA_DIR"
+
+# 1. install deps, build webapp:
 ./bootstrap.sh
 # → seeds .env from .env.example, offers to set GROQ_API_KEY (any other provider key: edit .env),
 #   provisions the shared TERMNORM_TOKEN
@@ -334,7 +339,7 @@ From then on, `$INSTALL_DIR/current/deploy-linux/update.sh` of the preview deplo
 **The trust boundaries and where each is enforced** are
 [`docs/operations/access-model.md`](../docs/operations/access-model.md)'s. On the box:
 
-- **Signing up IS the grant.** OIDC provider config at `.promptpotter/identity/oidc.json`; what
+- **Signing up IS the grant.** OIDC provider config at `$DATA_DIR/identity/oidc.json`; what
   bounds a stranger is the host coupon `HOST_COUPON`, and how many there may be `MAX_ACCOUNTS`, not an
   approval queue.
 - **`blocklist.json` is the revoke**, re-read on every request — edits are instant, no restart.
@@ -458,7 +463,7 @@ usage, and any other message the list of commands.
 With a passphrase set, prefix **every** message with it (`my-word /block-email alice@example.com`). A
 refused message and a lost one look identical in Telegram; `journalctl -u $APP_NAME-admin-bot`
 tells them apart. Changes are audited to `blocklist_audit.jsonl` / `grants_audit.jsonl` in
-`.promptpotter/identity/`.
+`$DATA_DIR/identity/`.
 
 ### Optional outbound feeds
 
