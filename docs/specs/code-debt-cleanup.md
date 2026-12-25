@@ -44,7 +44,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 4 rows | none (moved none) | next r23f; its first row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | PARTLY (r21b, 12-17) | `dict[str, Any]` 540/125 | L, P | three rows open, chain r21c: a seat's arm resolved outside its door, an operator's arm typed at the seat (after r16c), a steer's model range |
 | C 3 | R10 | an optimizer is a manifest of library members | DONE (r10f, 12-17) | `Proposer` subclasses 7/4 · 0 rows (1 nit: `is NodeKind.LLM` 3 → 1) | L, T, P, B | — |
-| C 4 | R19 | an identity names what was measured | PARTLY (r19c, 12-16; a row by r30k, 12-17) | shuffle, mtime, module digest 0 · 0 rows | T (moved by r19, r19b, r19c), L (r19c) | — |
+| C 4 | R19 | an identity names what was measured | DONE (r19d, l4w1b, r19f, 12-23; wd1, 12-24) | shuffle, mtime, module digest 0 · 0 rows | T (moved by r19, r19b, r19c), L (r19c, r19e, l4w1b), P and B (every built-in re-keyed once by r19d, once by r19f, once by wd1) | — |
 | C 4 | R33 | an outer run varies declared levers | PARTLY (lv1, lv1c, lv2, 12-23) | `outer_levers` 0 · 6 rows | L (moved), T, P, B (moved) | next w97c |
 | C 4 | R35 | a campaign is one root's tree; the roots filed under one name share a `campaign_name` | PARTLY (cmp2a2, cmp2b, cmp2c, 12-23; cm1, hp1, r35, 12-24) | the set typed as a bare `campaign` 0 · 1 row | L (moved) | — |
 | C 4 | R36 | an outer cell's transcript is its optimizer's run | DONE (op1, 12-23) | `CLAIM_CAP`, `_steer` 0 · 0 rows | none | — |
@@ -392,13 +392,14 @@ P + B (every shipped manifest is rewritten; potter's own node names move) · fil
 
 ## R19 · An identity names what was measured or decided, never bytes, mtimes, a control or a monitor
 
-Lane C · **PARTLY** (r19 12-13; a lever and a prompt hash read resolved values, by r19b, 12-16; r19c, 12-16: a
-treatment hashes each row's resolved values once, a roster is filed whole and compared as its seats resolve, and a
-launch files what it ran, so a drift is said once, where it moved) · probe: `git grep -cE
-"random\.Random\(seed\)\.shuffle|st_mtime_ns|module_source_digest" --
+Lane C · **DONE** (l4w1b, 12-23: an outer row's key holds no label, and a resume refuses a row its panel no longer holds; r19e, 12-23: a paused round is keyed by what was decided, never a digest of a round's record
+shape, and an export names the treatment its measured round ran; r19 12-13; a lever and a prompt hash read resolved
+values, by r19b, 12-16; r19c, 12-16: a treatment hashes each row's resolved values once, a roster is filed whole and
+compared as its seats resolve, and a launch files what it ran, so a drift is said once, where it moved) · probe: `git
+grep -cE "random\.Random\(seed\)\.shuffle|st_mtime_ns|module_source_digest" --
 promptpotter/domain/dataset_source.py promptpotter/application/datasets/loaders.py promptpotter/shared/hashing.py` 0;
-1 row stands · keys: T (every stratified bank re-cut; every cut identity moved once; every optimizer's treatment
-moved once more by r19c), L (r19c's two steps) · each stratum is drawn under the
+0 rows · keys: T (every stratified bank re-cut; every cut identity moved once; every optimizer's treatment
+moved once more by r19c), L (r19c's two steps, r19e's one, l4w1b's one) · each stratum is drawn under the
 seed and its key; a cut's identity and a panel's stamp digest the defs the recipe's code reaches, within its own
 package. Closed at base: `origin_panel_cells` keys only the panel's addresses (`mint.py:97`). Refuted: the trec
 origin's C0 did not replay because each seat's `source_pin.instrument` moved (the two cycles' banks `d5a16f9c…` and
@@ -535,15 +536,6 @@ r29, r29b) · next: r29c · probe: none yet; 7 rows stand · keys: B (`WORLD` bu
   - **CAPO under an L4 outer with an edit:** an `l4/` knob. Fact: `tests/edges/test_inner_tasks.py`'s mixed-panel edit fact.
 
   **Re-test:** each knob landed and its fact deleted.
-- **The offline world's call ids are masked, not minted** (r10f, 12-17): `scripts/offline_run.py`'s canon masks every
-  32-hex id to `<id>`, so equals-main cannot tell an arm's `built_from` naming the wrong call from one naming the right
-  one. Root: the world mints its own deterministic call ids, and the canon leaves them standing. Chain r29c (judge lane,
-  `offline_run.py`'s canon and the world's call minting). **Re-test:** an equals-main diff of a `built_from[0].call_id`
-  shows the id.
-- **A crossed leg's decisions move on a treatment move of a knob it never reads** (r30k, 12-17): capo's mating draw
-  (`optimizers/capo/members.py::cross_shots`'s `rng`) is seeded through the treatment digest, so a T move of an unread
-  knob moves the leg's decisions. Root: a draw is seeded by what it decides over. **Re-test:** a knob the crossed leg
-  never reads, moved, leaves its decisions UNMOVED under `--against`.
 
 ## R30 · The gate and the suite cost only what they guard: a check keys on the blobs it reads, and a test exists only where the charter admits one
 
@@ -564,6 +556,10 @@ files: `tests/`,
 `webapp/**/__tests__/`, `scripts/gatehouse/`, `complexity_ledger.py`. Its readings (pytest's wall, the children's
 cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operations/gate-readings.md).
 
+- **A leg's kill at its bound is unread on Windows** (p1 landing, 12-23; every wait bounded by p2, 12-23): a leg is
+  one process; `potter/gate-lost` starts another, the launch it means to lose, which ends at its stdin's end
+  (`scripts/offline_run.py::lost_launch`); read on Linux alone (12-24). Root: a leg's state dies with its leg.
+  **Re-test:** on Windows, a leg hung past its bound fails by name and leaves no process of its own alive.
 - **The judge holds no clamped cap** (r30k, 12-17): `tests/edges/test_admission_holds.py::test_a_clamped_cap_reads_the_campaigns_spend_never_one_cycles`
   holds that a cap raised past an account's coupon is clamped to it and read against the campaign's spend, never one
   cycle's. No leg feeds it: every stored leg's account is unbounded and grants no coupon, only `capping` sends

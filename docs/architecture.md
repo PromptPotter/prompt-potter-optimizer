@@ -227,8 +227,10 @@ Surface whose work is invisible to a sweep that counts readers. A PR touching on
   facts that outlive a process; a heartbeat has a window where the answer is wrong.
 - **An optimizer's behaviour key** — L4 identity is a built-in's fingerprint on the offline world
   (generated `behaviour_keys`, re-derived by the gate), never the world's version: what the world ran
-  is keyed by its behaviour, what it never ran by its source (a scope's imports by the set of names they
-  bind, never their module paths or order), so a rename on a run line or of a module re-keys no cell; the whole-tree hash is recorded beside it, never keyed on.
+  is keyed by its behaviour, what it never ran by its source, a def's docstring left out (a scope's imports by the
+  set of names they bind, never their module paths or order), so a rename on a run line or of a module re-keys no
+  cell. **Blind spot:** an engine definition only un-run code reads is keyed by its name alone. The whole-tree hash is
+  recorded beside it, never keyed on.
 - **The core/extra split** — moving a package into core charges every embedder.
 - **Resume and fork-on-divergence** (`DecisionRecord`, `DecisionInputs`).
 - **No campaign fact on a side file** — a campaign's result is a fold of its line's ledgers. <!-- probe: git grep -cE "result\.json" -- promptpotter/infrastructure/store/layout.py == 0 -->
