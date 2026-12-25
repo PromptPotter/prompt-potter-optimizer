@@ -37,7 +37,7 @@ assert tuple(MOVABLE_AGENT_LABELS) == MOVABLE_AGENTS
 
 # The parser types `output_schema` as `object`, so a fork's overlay merges one level.
 OUTPUT_SCHEMA_KEY: str = "output_schema"
-# The slots the backend posts back: one is its value, several the object of them (`fields_match`).
+# The slots the backend posts back: one is its value, several the object of them (a map-valued part reads each).
 ANSWER_FIELDS_KEY: str = "answer_fields"
 OUTPUT_CONTRACT_KEYS: tuple[str, str] = (OUTPUT_SCHEMA_KEY, ANSWER_FIELDS_KEY)
 
@@ -134,7 +134,7 @@ ANSWER_AS_TEXT: str = "text"
 
 
 class NodeRole(enum.StrEnum):
-    """What a node's OUTPUT is to the scorer; :class:`NodeKind` is the other axis, what it IS."""
+    """What a node's OUTPUT is to the evaluator; :class:`NodeKind` is the other axis, what it IS."""
 
     CANDIDATE_SOURCE = "candidate_source"
     RANKER = "ranker"
@@ -501,7 +501,7 @@ def reply_slot(call: NodeCall, declared: NodeOutputSchema | None) -> str | None:
 
 
 class ReplyForm(FrozenModel):
-    """The form a node's reply must take for its scorer to read it (`matchers.py::reply_form`):
+    """The form a node's reply must take for its evaluator to read it (`matchers.py::reply_form`):
     laid on the resolved chain, spliced into `REPLY_FORM_FIELD` at render, stored on no individual."""
 
     # The matcher's sentence, to a reply in text.
@@ -515,12 +515,12 @@ class ReplyForm(FrozenModel):
 def refuse_scorers_field(
     fields: Collection[str], form: ReplyForm | None, *, node: str, by: str, author: InputAuthor
 ) -> None:
-    """*by* (*author*'s) setting `REPLY_FORM_FIELD` on *node*, which its scorer's *form* is laid on,
+    """*by* (*author*'s) setting `REPLY_FORM_FIELD` on *node*, which its evaluator's *form* is laid on,
     refused: the form supplies it there, whatever else the node declares."""
     if form is not None and REPLY_FORM_FIELD in fields:
         raise REFUSED_BY[author](
-            f"{by} sets [{REPLY_FORM_FIELD!r}] on node {node!r}, which its scorer's reply form is laid on: "
-            f"{REPLY_FORM_FIELD!r} is its scorer's where the scorer declares a form",
+            f"{by} sets [{REPLY_FORM_FIELD!r}] on node {node!r}, which its evaluator's reply form is laid on: "
+            f"{REPLY_FORM_FIELD!r} is its evaluator's where the evaluator declares a form",
             code="pipeline_config_invalid",
         )
 
@@ -554,7 +554,7 @@ class PipelineNode(FrozenModel):
     observation_mappings: list[ObservationMapping] = Field(default_factory=list)
     output_schema: NodeOutputSchema | None = None
     prompt_info: NodePromptInfo | None = None
-    # Where its scorer declares one, laid at the resolve (`pipeline_resolve.py::laid_reply_form`).
+    # Where its evaluator declares one, laid at the resolve (`pipeline_resolve.py::laid_reply_form`).
     reply_form: ReplyForm | None = None
     current_config: NodeCall = Field(default_factory=NodeCall)
     # A gateway's: the pipelines (dataset slugs) its measurement runs, as its declaration names them.

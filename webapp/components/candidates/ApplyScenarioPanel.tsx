@@ -18,7 +18,7 @@ export function ApplyScenarioPanel({
   const press = fork?.press ?? null;
   // The fork is the cycle's and criterion's it was applied on: another paints its own button. Never the press's
   // round, which a round closing under a held lens moves mid-POST: the answer would drop and the button re-arm.
-  const here = `${path && encodeCyclePath(path)}\n${JSON.stringify(press?.start.config_overrides.scoring ?? null)}`;
+  const here = `${path && encodeCyclePath(path)}\n${JSON.stringify(press?.start.config_overrides.evaluator ?? null)}`;
   // The round the click posted: a round closing moves the served cut, never the round its fork was cut at.
   const [posted, setPosted] = useState(0);
   const [forked, setForked] = useState<{ here: string; round: number } | null>(null);

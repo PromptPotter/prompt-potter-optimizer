@@ -10,19 +10,19 @@ The **record** is the realized lineage — a tree. A mask splits it: **invariant
 
 | Ask | How | Names an alternative? |
 |---|---|---|
-| **A different scoring formula** | `?lens=score:<formula>` on `GET /hierarchy/{address}` (a `per_cell` composite; each candidate gets a `lens_value`). `?lens=dials:<term=weight,…>` realizes weights on the campaign's own anchors and serves the formula as `lens_criterion` | Yes — the candidate that formula ranks first |
+| **A different scoring formula** | `?lens=evaluator:<part>=<expression>` on `GET /hierarchy/{address}` (one part of the evaluator replaced; each candidate gets a `lens_value`, and the part's text is served as `lens_criterion`) | Yes — the candidate that formula ranks first |
 | **Early abort switched off** | `?lens=abort:all_off` (an `Eliminator`'s `abort_lenses`) | No — the continuation was never measured |
-| **A changed engine or scorer** | `python -m promptpotter ab [--campaign <id>]` | Where a `round_winner` flips, yes |
+| **A changed engine or evaluator** | `python -m promptpotter ab [--campaign <id>]` | Where a `round_winner` flips, yes |
 
-**A lens is scored the way the run is.** `score:F` is the cycle's own scoring block with `per_cell = F` (the overrides a fork applying it carries), run over each arm's rows — a `lens_value` is what a fresh run under `F` reports, never `F` over a round's means ([`persistence-and-state.md`](persistence-and-state.md) § Changing the composite formula); a parent carried across a fork edge is re-graded under the child's scorer.
+**A lens is scored the way the run is.** `evaluator:name=F` is the cycle's own evaluator with part `name` set to `F` (the overrides a fork applying it carries, `domain/fork.py::lens_overrides`), run over each arm's rows — a `lens_value` is what a fresh run under `F` reports, never `F` over a round's means ([`persistence-and-state.md`](persistence-and-state.md) § Changing the composite formula); a parent carried across a fork edge is re-graded under the child's evaluator.
 
-**The lens re-ranks the RECORD; `ab` re-runs the ELECTION.** The lens orders by `scoreboard_rank_key`; the election ranks θ-lift over the parent, which under another formula needs a re-fit against a re-calibrated ruler — `ab`'s job. Both stop at the first departure. `?samples=<id,…>` composes with a `score:` lens and re-scores the arms and the parent (`Round.reference_rows`) alike.
+**The lens re-ranks the RECORD; `ab` re-runs the ELECTION.** The lens orders by `scoreboard_rank_key`; the election ranks θ-lift over the parent, which under another formula needs a re-fit against a re-calibrated ruler — `ab`'s job. Both stop at the first departure. `?samples=<id,…>` composes with an `evaluator:` lens and re-scores the arms and the parent (`Round.reference_rows`) alike.
 
-**A pin's mask.** `GET /evidence` carries the same segments on a subject (`subject=cycle:<c>/<cy>;lens=score:<F>;samples=3,7`), the mask part of the subject KEY. One masked election decides each round, and the walk ends on the round the two part, served as one line; θ is not re-fitted, so the parting round is a boundary, not a verdict.
+**A pin's mask.** `GET /evidence` carries the same segments on a subject (`subject=cycle:<c>/<cy>;lens=evaluator:<part>=<F>;samples=3,7`), the mask part of the subject KEY. One masked election decides each round, and the walk ends on the round the two part, served as one line; θ is not re-fitted, so the parting round is a boundary, not a verdict.
 
 ### Applying one — the preview IS the fork point
 
-The round a `score:` mask parts at is the round the fork is cut at: `fork-cycle` with `keep_rounds` mints an `OPERATOR_REWIND` (rounds `0..N-1` lifted) and `ConfigOverrides.scoring` carries `{per_cell: F}` over the parent's block. **Two settings preview; everything else forks blind**: a criterion and a sample subset re-project measured rows; a node parameter, a model or a prompt field has no measurement at the edited value, so the honest render is unknown. Budget and look-ahead alone move a RUNNING cycle in place.
+The round an `evaluator:` mask parts at is the round the fork is cut at: `fork-cycle` with `keep_rounds` mints an `OPERATOR_REWIND` (rounds `0..N-1` lifted) and `ConfigOverrides.evaluator` carries `{part: F}` over the parent's evaluator. **Two settings preview; everything else forks blind**: a criterion and a sample subset re-project measured rows; a node parameter, a model or a prompt field has no measurement at the edited value, so the honest render is unknown. Budget and look-ahead alone move a RUNNING cycle in place.
 
 ## What it will not claim
 
@@ -33,6 +33,6 @@ The round a `score:` mask parts at is the round the fork is cut at: `fork-cycle`
 
 ## Invariants
 
-- **Fed the realizing criterion, the fold reproduces the record** — each entity re-graded from its own rows under its cycle's own scorer, the recorded eligibility filter reused verbatim.
+- **Fed the realizing criterion, the fold reproduces the record** — each entity re-graded from its own rows under its cycle's own evaluator, the recorded eligibility filter reused verbatim.
 - **A mask IS the composite read per cell** — a formula over means agrees only where linear, and the shipped length charge is not.
 - **One scoring home** — no mask math in TypeScript, the fold a read-time `application/` service; each verdict lives beside the math it asks (`application/mask/divergence.py`). Divergent nodes stay clickable; dimming is opacity and a label.

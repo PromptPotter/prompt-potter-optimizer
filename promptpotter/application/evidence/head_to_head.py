@@ -30,10 +30,10 @@ from promptpotter.domain.campaign import (
 )
 from promptpotter.domain.cycle_index import RunStatus
 from promptpotter.domain.cycle_state import ARM_ACTS, LINE_SPEND, ORIGIN_PAIRINGS
+from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.paired_reading import Measurand, MeasuredLift, PairedReading, ReadingState, ReadPair
 from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.said import Said
-from promptpotter.domain.scoring import Scorer
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.spend_rollup import MeteredSpend, SpendRollup
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
@@ -62,7 +62,7 @@ GUARD_STATE_INFO: Worded[GuardState, GuardStateInfo] = Worded(
         GuardState.CONTROLLED: GuardStateInfo(
             "controlled",
             "One quantity, as declared: every campaign is an arm of one head-to-head, on its bank, split, held-out "
-            "rows, scorer, target model, origin and budget, with one optimizer model set and no operator's steer.",
+            "rows, evaluator, target model, origin and budget, with one optimizer model set and no operator's steer.",
         ),
         GuardState.UNCONTROLLED: GuardStateInfo(
             "not controlled",
@@ -87,7 +87,7 @@ class GuardDifference(StrEnum):
     DATASET_HASH = "dataset_hash"
     SPLIT = "split"
     BENCH_ROWS = "bench_rows"
-    SCORER_ID = "scorer_id"
+    EVALUATOR_ID = "evaluator_id"
     MODELS = "models"
     ORIGIN = "origin"
     BUDGET = "budget"
@@ -105,7 +105,7 @@ GUARD_DIFFERENCE_INFO: Worded[GuardDifference, str] = Worded(
         GuardDifference.DATASET_HASH: "The banks hold different rows.",
         GuardDifference.SPLIT: "The banks were split differently.",
         GuardDifference.BENCH_ROWS: ("Different rows were held out, so the headlines are graded on different cells."),
-        GuardDifference.SCORER_ID: "Different scorers graded the headlines.",
+        GuardDifference.EVALUATOR_ID: "Different evaluators graded the headlines.",
         GuardDifference.MODELS: "The target pipelines ran different models.",
         GuardDifference.ORIGIN: "The campaigns started from different origins.",
         GuardDifference.BUDGET: ("The campaigns declared different budgets, stopping rules or determinism clamps."),
@@ -313,9 +313,9 @@ class HeadToHeadEntry(NamedTuple):
 
 
 class Grader(NamedTuple):
-    scorer: Scorer
+    evaluator: Evaluator
     record: Group | None
-    # The campaigns its scorer grades, by address: every other campaign's subjects are unread.
+    # The campaigns its evaluator grades, by address: every other campaign's subjects are unread.
     grades: frozenset[str]
 
 
@@ -326,7 +326,7 @@ class _Entry(NamedTuple):
     origin: MemberRows | None
     selected: MemberRows | None
     sample_keys: list[str]
-    # What its lines filed of its origin's bench pass over another campaign's, by that campaign and the scorer.
+    # What its lines filed of its origin's bench pass over another campaign's, by that campaign and the evaluator.
     origin_pairings: dict[tuple[str, str], PairedReading]
     windows: list[tuple[float, float]]
 
@@ -345,23 +345,25 @@ def _declared(campaigns: list[tuple[Stores, Campaign]]) -> Group | None:
 def comparison_grader(
     campaigns: Mapping[str, tuple[Stores, Campaign]], graded_by: tuple[Stores, Campaign] | None
 ) -> Grader:
-    """One scorer grades a read, so its columns are one quantity: *graded_by*'s campaign's, else the oldest's of
-    *campaigns* (by address). A campaign another scorer grades is outside it, never a refusal of the read."""
-    scorers = {address: resolved(stores, c.root_cycle).scorer for address, (stores, c) in campaigns.items()}
+    """One evaluator grades a read, so its columns are one quantity: *graded_by*'s campaign's, else the oldest's of
+    *campaigns* (by address). A campaign another evaluator grades is outside it, never a refusal of the read."""
+    evaluators = {address: resolved(stores, c.root_cycle).evaluator for address, (stores, c) in campaigns.items()}
     oldest = sorted(campaigns, key=lambda address: campaigns[address][1].created_at)
-    scorer = scorers[oldest[0]] if graded_by is None else resolved(graded_by[0], graded_by[1].root_cycle).scorer
-    grades = [address for address in oldest if scorers[address].id == scorer.id]
-    return Grader(scorer, _declared([campaigns[address] for address in grades]), frozenset(grades))
+    evaluator = (
+        evaluators[oldest[0]] if graded_by is None else resolved(graded_by[0], graded_by[1].root_cycle).evaluator
+    )
+    grades = [address for address in oldest if evaluators[address].id == evaluator.id]
+    return Grader(evaluator, _declared([campaigns[address] for address in grades]), frozenset(grades))
 
 
 def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead | None:
     """*entries* oldest first: the reference-row tie reads that order."""
     if not entries:
         return None
-    scorer, record, root = grader.scorer, grader.record, entries[0].stores.root
-    read = [_read(e, scorer, record) for e in entries]
+    evaluator, record, root = grader.evaluator, grader.record, entries[0].stores.root
+    read = [_read(e, evaluator, record) for e in entries]
     graded = [g for g in read if isinstance(g.row.bench, ReadBench)]
-    origins = _origins_read(graded, scorer)
+    origins = _origins_read(graded, evaluator)
     reference = (
         max(graded, key=lambda g: sum(_agree(g, o, origins, root) for o in graded), default=None)
         if record is None
@@ -399,7 +401,7 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead |
         headline=BENCH_HEADLINE,
         verdict=verdict,
         refused_arms=refused,
-        contrasts=_contrasts(graded, record, scorer, origins, root),
+        contrasts=_contrasts(graded, record, evaluator, origins, root),
         verdict_line=_verdict_line(guard, verdict_absent, len(graded), ungraded_arms, refused),
         notes=_notes(
             verdict,
@@ -422,14 +424,16 @@ def _pairs[T](graded: Sequence[T]) -> Iterator[tuple[T, T]]:
     return ((a, b) for i, a in enumerate(graded) for b in graded[i + 1 :])
 
 
-def _origins_read(graded: Sequence[_Entry], scorer: Scorer) -> _Origins:
-    """Each pair on one bench set off the pairing either line filed under *scorer*: no bench is paired here. Apart
-    where a filed reading separates them, alike where one was read and none does, unread where none was read."""
+def _origins_read(graded: Sequence[_Entry], evaluator: Evaluator) -> _Origins:
+    """Each pair on one bench set off the pairing either line filed under *evaluator*: no bench is paired here. Apart
+    where a filed reading separates them, alike where one was read and none does, unread where none was read. A
+    pairing is filed by the closure id of the part its headline reads, *evaluator*'s `fitness` role's."""
+    fitness = evaluator.role("fitness").id
 
     def filed(a: _Entry, b: _Entry) -> OriginsRead:
         held = (
-            a.origin_pairings.get((b.row.campaign_id, scorer.id)),
-            b.origin_pairings.get((a.row.campaign_id, scorer.id)),
+            a.origin_pairings.get((b.row.campaign_id, fitness)),
+            b.origin_pairings.get((a.row.campaign_id, fitness)),
         )
         if not (read := [pairing for pairing in held if isinstance(pairing, ReadPair)]):
             return OriginsRead.UNREAD
@@ -458,7 +462,7 @@ def _overlapped(a: _Entry, b: _Entry) -> bool:
     return any(sa < eb and sb < ea for sa, ea in a.windows for sb, eb in b.windows)
 
 
-def _read(entry: HeadToHeadEntry, scorer: Scorer, record: Group | None) -> _Entry:
+def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: Group | None) -> _Entry:
     reading, stores, campaign_id = entry
     campaign = stores.campaigns.campaign(campaign_id)
     config = cycle_config(stores, campaign.root_cycle).config
@@ -468,7 +472,7 @@ def _read(entry: HeadToHeadEntry, scorer: Scorer, record: Group | None) -> _Entr
     passes = line_passes(stores, campaign)
     run = live_cycle_run(stores, hop)
     line, bench, (origin_pass, selected_pass) = read_bench(
-        stores, passes, scorer, line=bench_line(stores, at, config, run=run)
+        stores, passes, evaluator, line=bench_line(stores, at, config, run=run)
     )
     drawn = line.drawn
     rounds = stores.campaigns.standing_rounds(hop, moment=None).rounds
@@ -491,7 +495,7 @@ def _read(entry: HeadToHeadEntry, scorer: Scorer, record: Group | None) -> _Entr
             dataset_hash=drawn.dataset_hash,
             split=drawn.split,
             bench_rows=drawn.bench_rows,
-            scorer_id=scorer.id,
+            evaluator_id=evaluator.id,
             instrument_id=drawn.instrument_id,
             origin_params=None if origin_round is None else origin_round.origin.individual.pipeline_params,
             origin=campaign.root_content_hash,
@@ -537,13 +541,13 @@ def _read(entry: HeadToHeadEntry, scorer: Scorer, record: Group | None) -> _Entr
 
 
 def _contrasts(
-    graded: list[_Entry], record: Group | None, scorer: Scorer, origins: _Origins, root: Root
+    graded: list[_Entry], record: Group | None, evaluator: Evaluator, origins: _Origins, root: Root
 ) -> list[ArmContrast]:
     arms: dict[str, list[_Entry]] = {}
     for g in graded:
         if g.selected is not None:
             arms.setdefault(g.row.treatment_digest, []).append(g)
-    headline = next(m for m in grade_measurands(scorer) if m.key == BENCH_COLUMNS[BENCH_HEADLINE].grade)
+    headline = next(m for m in grade_measurands(evaluator) if m.key == BENCH_COLUMNS[BENCH_HEADLINE].role)
     read = [_contrast(a, b, headline, _guard([*a, *b], record, origins, root)) for a, b in _pairs(list(arms.values()))]
     # decisions.md § 0009: a controlled and an uncontrolled reading never share a family; one that differs is in none.
     for state in (GuardState.CONTROLLED, GuardState.UNCONTROLLED):

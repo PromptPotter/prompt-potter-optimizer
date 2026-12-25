@@ -4,8 +4,8 @@ A React app built by Vite into `out/`, mounted at `/` by FastAPI beside `/api/v1
 
 ## Scoring authority
 
-- **No local re-sort, no recomputed mask.** An ordering is a score; masked values, the criterion's dials and anchors and the lens vocabulary are served. `lib/derivations/*` group, lay out and format, and introduce no number.
-- **A criterion is ONE rendering** (`components/criterion/Criterion`); `lensOf` alone mints `?lens=` / `;lens=`. A dial is a weight only; a served lens re-opens in Expression mode, never decomposed into weights. Say **mask** and **lens**.
+- **No local re-sort, no recomputed mask.** An ordering is a score; masked values, the criterion's text, the knob's parts and the lens vocabulary are served. `lib/derivations/*` group, lay out and format, and introduce no number.
+- **A criterion is ONE rendering** (`components/criterion/Criterion`); `lensOf` alone mints `?lens=` / `;lens=`, an `evaluator:<name>=<expression>` laying one part; a weight is a factor written in the part's text. Say **mask** and **lens**.
 - **No number kept alive under a changed setup: render `?`**: an edited node parameter, model or prompt field invalidates every measurement at that searchpoint and every number resting on that point (`rests_on`, `lib/state/lineage.tsx::useWithdrawn`, by address). **invalidated** ≠ **divergent** (server counterfactual) ≠ **retired** (what ran). `NodeSurface` emits the WHOLE running config: diff against the seed first.
 - **A new served field lands on the record that owns it**: per arm `domain/arm_reading.py::ArmReading`, per round `domain/dashboard_rows.py::ServedRound`. **A display field is not done until you have SEEN it render**: a field nothing writes passes every check.
 - **Never `?? <default>` on an index miss** (`noUncheckedIndexedAccess` does not enforce it): handle the miss.

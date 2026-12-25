@@ -14,7 +14,6 @@ from promptpotter.application.optimizer_manifest import ReferenceRead, RoundPlan
 from promptpotter.application.pipeline_resolve import configured
 from promptpotter.application.scoring.arm_states import conclude, measuring
 from promptpotter.application.scoring.closed_rounds import closed_round
-from promptpotter.application.scoring.formula.compiler import DIALS_KEY
 from promptpotter.application.scoring.walk import filed_entry
 from promptpotter.application.session import Session
 from promptpotter.domain.arm_reading import DisplayMetric
@@ -173,7 +172,7 @@ def edge_cells(session: Session, origin: OptSearchPoint) -> frozenset[str] | Non
         session.store,
         parent_hop,
         named.round,
-        session.scoring.scorer,
+        session.evaluator_setup.evaluator,
         # The parent as the fork cut it: its line through the FORK_CUT, which the mint names.
         moment=Moment(store.ledger(parent_hop), index.forked_at_offset - 1),
     )
@@ -244,11 +243,10 @@ def launch_origin(session: Session, dataset: list[Sample]) -> tuple[Concluded, T
     framing = campaign_framing(session.store, campaign_config, session.dataset)
     sp = session.points(framing).job(resolved_origin)
     # Never infer "no program" from an empty searchpoint: the L4 outer origin's is empty too.
-    dials = isinstance(campaign_config.scoring, dict) and DIALS_KEY in campaign_config.scoring
-    if not dataset and dials:
+    if not dataset and (pending := session.evaluator_setup.evaluator.pending):
         raise OperatorInputError(
-            "the campaign declares scoring dials, and dials are anchored on the origin's "
-            "measured cells — this origin measures none. Declare 'per_cell' instead.",
+            f"the evaluator reads {', '.join(sorted(pending))} over the origin's measured cells — this origin "
+            "measures none. State those parts without `rows=origin`.",
             code="pipeline_config_invalid",
         )
     scoring_set = sample_dataset(dataset, campaign_config.sp_budget_origin) if dataset else []
