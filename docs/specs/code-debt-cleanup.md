@@ -407,15 +407,12 @@ captured `ByCallIdentity` row, each `run_one` knob lays itself, by r30j links 1-
 12-17; equals-main reads every campaign a root holds, a derived hash is named by its record, a replay's verdicts, a
 manual launch's bench and a live set-aside are rules, by r30k, 12-17; a served stamp ranks by its root, by r29c2,
 12-18; a check says what it left, a leg's logs are parsed once and a clamped cap is a leg's, by gt1, 12-24; a leg's process ends with its leg,
-three processes judge the roots and a base is any commit, by gt2, 12-24) ·
-probe: `complexity_ledger.py` rows `test_lines` and `test_facts`; 2 rows stand · keys: none ·
+three processes judge the roots and a base is any commit, by gt2, 12-24; the small tasks' files are remade by
+`definitions-open`, by se1, 12-25; a hung leg ends at its bound on Windows too, read 12-25) ·
+probe: `complexity_ledger.py` rows `test_lines` and `test_facts`; no row stands · keys: none ·
 files: `tests/`,
 `webapp/**/__tests__/`, `scripts/gatehouse/`, `complexity_ledger.py`. Its readings (pytest's wall, the children's
 cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operations/gate-readings.md).
-
-- **The small tasks' generator is tied to no check** (lc1, 12-24): `research/datasets/unwritten-rules/generate.py` takes
-  2.6 s, most of it drawing rows it rejects, so a file edited by hand stays green. Root: a generated file is remade by the
-  gate. **Re-test:** one edited row of a generated set turns a check red, at under 2 s.
 
 ## R20 · The environment, the home and the install's public host are read once, at the edge
 
