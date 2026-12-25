@@ -10,7 +10,7 @@ from promptpotter.application.config_map import measured_address
 from promptpotter.application.datasets.authored import (
     ConfigLayers,
     RunnableDefinition,
-    campaign_framing,
+    committed_task_context,
     declare_run,
     draft_definition,
     effective_config,
@@ -82,9 +82,13 @@ from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records.lineage import CutRead, CycleMintedRecord, CycleStart
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.run_wiring import BackendRevision, DefaultsDrift
-from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.treatment import Treatment
-from promptpotter.infrastructure.store.dataset_access import DefinitionDocuments, own_definition, write_own_definition
+from promptpotter.infrastructure.store.dataset_access import (
+    DatasetFraming,
+    DefinitionDocuments,
+    own_definition,
+    write_own_definition,
+)
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.answer_text import truncate
 from promptpotter.shared.clock import utcnow_iso
@@ -129,8 +133,6 @@ class CyclePlan:
     schema: PipelineSchema
     pipeline_params: PipelineParams
     origin: OptSearchPoint
-    # What the origin's render splices in: its dataset's framing as filed, which a mint reads again.
-    framing: TaskDecomposition
     # What the cycle's chain and evaluator admit, which its pools draw and `treatment` hashes.
     admits: frozenset[Presumption]
     partition: BankPartition
@@ -154,7 +156,7 @@ class CyclePlan:
     def origin_hash(self) -> str:
         """What the origin SENDS over its search rows, which two declarations on one origin share; a cell's identity
         is checked beside it (`CampaignSurvey.drawn`)."""
-        points = PointContext(schema=self.schema, framing=self.framing, demo=self.partition.demo)
+        points = PointContext(schema=self.schema, framing=self.session.framing, demo=self.partition.demo)
         job = points.job(self.origin)
         return job.content_hash(list(self.partition.search), answer_terms=self.session.answer_terms)[:12]
 
@@ -241,7 +243,6 @@ def _planned(
         schema=schema,
         pipeline_params=pipeline_params,
         origin=origin,
-        framing=campaign_framing(session.store, cycle.config, session.dataset),
         admits=campaign_admits(cycle.config, res.chain),
         partition=partition,
         # Slots in the session's bank, whichever rows of it the caller hands in.
@@ -255,6 +256,28 @@ def _planned(
             cell_identity=configured.cell_identity,
         ),
         session=configured,
+    )
+
+
+def refuse_untasked(plan: CyclePlan, *, owed: str | None) -> None:
+    """Refused where a member the rounds walk states the task in its call (`NodeMember.asks_task`) and *plan* holds no
+    word of it: no framing, none *owed* that its launch pays for, no reply form its origin asks."""
+    session, budget = plan.session, plan.spec.budget
+    res = session.bound_resolution
+    # A cycle declared at no round walks once its budget is raised.
+    if isinstance(session, Session):
+        budget = budget.over(session.store.campaigns.read_standing_budget(session.hop).budget)
+    asking = [m.name for m in res.optimizer.plan.first_walk if m.asks_task]
+    if owed or session.framing or not asking or budget.rounds == 0:
+        return
+    if any(plan.origin.reply_asked(node) for node in res.chain.prompt_nodes()):
+        return
+    off = res.cycle.config.task_framing == "off"
+    said = "drop `task_framing: off`, which sends no description" if off else "state it as the task description"
+    raise OperatorInputError(
+        f"optimizer {res.optimizer.name!r} tells its model what the task is ({', '.join(asking)}), and this start says "
+        f"it nowhere: what does a prompt of this task have to do? Answer it: {said}",
+        code="optimizer_unfit_pipeline",
     )
 
 
@@ -319,6 +342,7 @@ def _rows_moved(session: Session) -> list[str]:
 def resolve_resume(session: Session, campaign: Campaign, dataset: Sequence[Sample]) -> CyclePlan:
     plan, drift = _resumed(session, campaign, dataset)
     if drift.details["stored_hash"] == drift.details["current_hash"] and not drift.moved:
+        refuse_untasked(plan, owed=None)
         return plan
     raise drift
 
@@ -606,6 +630,10 @@ async def root_plans(
         else:
             own, laid = root_lay(stores, bare, root, alone=alone, start=start)
             armed, config = laid_session(session, own)
+            ran = None if source is None else stores.campaigns.read(source.root_hop, RESOLVED_RUN)
+            # The origin it starts from is sent under its campaign's framing, not its dataset's.
+            if ran is not None and ran.read.laid.framing and config.task_framing != "off":
+                armed = armed.framed(ran.read.laid.framing)
             held = Optimize() if source is None else source.declaration.purpose
             purpose = root_purpose(stores, campaign_name, held, compared=compared)
             if isinstance(purpose, Compare) and config.optimization.halt_at_fitness is not None:
@@ -801,14 +829,10 @@ async def mint(
     adopting: str | None = None,
     campaign_id: str | None = None,
 ) -> AsyncIterator[Session]:
-    """THE mint of a launch's campaigns, at every door, one per *openings*' job, each on its dataset's framing as
-    filed now: a launch pays the one its dataset owes once its plans passed their refusals
+    """THE mint of a launch's campaigns, at every door, one per *openings*' job, each filing the framing its plan holds
+    (`Launch.framed`): a launch pays the one it owes once its plans passed their refusals
     (`commands/launching.py::framing_paid`), on the draft the first mint is *adopting*."""
     assert campaign_id is None or len(plans) == 1, "a caller's campaign id names one cycle"
-    plans = [
-        replace(plan, framing=campaign_framing(plan.session.store, plan.cycle.config, plan.session.dataset))
-        for plan in plans
-    ]
     async with _campaign_held(plans, openings):
         minting = _mint_all(plans, adopting=adopting, campaign_id=campaign_id, openings=openings)
         # Each off the loop: one naming its job waits on the admission gate.
@@ -902,6 +926,10 @@ async def open_draft(
     documents = upload_documents(stores, draft, pipeline)
     # Off the loop: the slug's claim reads every tier.
     definition = await asyncio.to_thread(draft_definition, stores, draft, documents)
+    # Its typed task is its framing where no turn decomposed one: a check-in's Start owes none.
+    if draft.raw_task_description and not committed_task_context(stores, definition):
+        framing = DatasetFraming(draft.confirmed_task(), draft_task_context(draft))
+        definition = replace(definition, framing=framing)
     # An origin authored over an existing slug writes no dataset: only the start its draft lays carries it.
     start = pipeline.cycle.own_start
     async with init_services(definition, stores=stores, served=served, bank=pipeline.bank) as session:
