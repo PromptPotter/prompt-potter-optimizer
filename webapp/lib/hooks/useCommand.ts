@@ -17,7 +17,7 @@ export interface CommandFailure {
 // `failure` is null for an abort, a refused double send and an answer whose scope moved.
 type CommandResult<R> = { ok: true; value: R } | { ok: false; failure: CommandFailure | null };
 
-interface CommandSlot<V extends string> {
+export interface CommandSlot<V extends string> {
   pending: V | null;
   failure: (CommandFailure & { verb: V }) | null;
   /** Never throws; a throwing `then` is the caller's incident, never a `failure`. A send while

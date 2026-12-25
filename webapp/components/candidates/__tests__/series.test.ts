@@ -18,13 +18,13 @@ const SPEND: ServedDashboard = {
     fixture("ServedRound", { round: 1, candidates: [arm(1, "c1a", bill([0], "$0.00")), arm(1, "c1b", bill([0.2], "$0.20"))] }),
   ],
 };
-const SLOTS = SPEND.rounds.flatMap((r) => r.candidates.map((c) => ({ round: r.round, arm: c.reading.arm.key, label: c.reading.arm.label })));
-const AXIS = plotAxis(SLOTS.map((s) => ({ key: `r${s.round}/${s.arm}`, round: s.round, label: s.label, ahead: false })));
+const ARMS = SPEND.rounds.flatMap((r) => r.candidates.map((c) => c.reading.arm));
+const AXIS = plotAxis(ARMS.map(({ round, key, label }) => ({ key: `r${round}/${key}`, round, arm: key, label, ahead: false })));
 
 describe("a missing value draws blank, never as a measurement", () => {
   it("draws an unfiled cost unknown and a measured zero its own bar", () => {
     // An arm no call was filed on reads unknown, never $0; a served $0 is a measured zero.
-    expect(costSeries(SPEND, AXIS, SLOTS, true)[0]).toMatchObject({ values: [null, 0, 0.2], unknown: [true, false, false] });
+    expect(costSeries(SPEND, AXIS, true)[0]).toMatchObject({ values: [null, 0, 0.2], unknown: [true, false, false] });
     // The renderer: one bar per measured value, a null none, a served 0 its own.
     const bars = (key: string, values: (number | null)[]): PlotSeries => ({ key, label: key, ink: "", unit: "score", grain: "slot", mark: "bar", values });
     const drawn = barPaths({ axis: AXIS, domain: [0, 1], widthPx: 320 }, [bars("fitness", [0.5, null, 0.7]), bars("zero", [0, null, null])]);

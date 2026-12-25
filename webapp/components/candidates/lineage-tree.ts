@@ -1,7 +1,5 @@
 import type {
-  ArmElection,
   CycleMint,
-  CycleSpawn,
   HierarchyCandidate,
   LineageDivergence,
   HierarchyCampaign,
@@ -59,12 +57,9 @@ const FLOOR_H = 2 * NODE_ROW_Y;
 // No live value here: the caller content-stabilizes it so a per-sample tick does not re-run packing.
 export interface PairedRow {
   key: string;
-  // null on a run bar, which holds no round.
-  round: number | null;
   label: string;
   address: string;
   is_selected: boolean;
-  crown: ArmElection["crown"];
   // served: its `verdict` tag's label; null on a run bar.
   verdict: string | null;
   retiredBy: string | null;
@@ -75,17 +70,13 @@ export function barRound(bar: CandidateBar): number | null {
   return bar.reading?.arm.round ?? null;
 }
 
-// served: `facts.selected` / `facts.crown`, a retired arm's already cleared; a run drawn as a bar wears none.
+// served: `facts.selected`, a retired arm's already cleared; a run drawn as a bar wears none.
 export function pairedRow(bar: CandidateBar): PairedRow {
-  const { selected, crown } =
-    bar.reading === null ? { selected: false, crown: null } : bar.node.facts;
   return {
     key: bar.key,
-    round: barRound(bar),
     label: bar.label,
     address: bar.node.address,
-    is_selected: selected,
-    crown,
+    is_selected: bar.reading !== null && bar.node.facts.selected,
     verdict: bar.reading === null ? null : tagLabel(bar.node, "verdict"),
     retiredBy: bar.reading === null ? null : retiredBy(bar.node),
     descent: bar.node.entry_kind === "candidate" ? bar.node.facts : null,
@@ -119,7 +110,7 @@ interface PairedLayout {
   height: number;
 }
 
-function paired(rows: readonly PairedRow[], centers: readonly number[]): PairedLayout {
+export function paired(rows: readonly PairedRow[], centers: readonly number[]): PairedLayout {
   const nodes: PairedNode[] = [];
   const stubs: PairedStub[] = [];
   const beams: PairedBeam[] = [];
@@ -257,17 +248,9 @@ export interface LaneLayout {
   parentKey: string | null;
 }
 
-export interface CladogramAnchor {
-  // The candidate's address.
-  address: string;
-}
-
-// The chain that PRODUCED the anchor is its served `main_line`, across forks.
-export function extentKeys(
-  root: HierarchyCampaign,
-  anchor: CladogramAnchor,
-): ReadonlySet<string> | null {
-  const point = campaignCandidates(root).find((c) => c.address === anchor.address);
+// The chain that PRODUCED the candidate at *address* is its served `main_line`, across forks.
+export function extentKeys(root: HierarchyCampaign, address: string): ReadonlySet<string> | null {
+  const point = campaignCandidates(root).find((c) => c.address === address);
   if (point === undefined) return null;
   return new Set([point.address, ...point.facts.main_line.flatMap((s) => s.candidates)]);
 }
@@ -320,10 +303,8 @@ export interface RoundNodePos {
   // The candidate's address.
   candKey: string;
   isWinner: boolean;
-  crown: ArmElection["crown"];
   isExpanded: boolean;
   cycleKind: CycleMint;
-  spawn: CycleSpawn | null;
   divergence: LineageDivergence | null;
   divergent: boolean;
   retiredBy: string | null;
@@ -352,21 +333,17 @@ function placedNode(
   isExpanded: boolean,
   label: string,
 ): RoundNodePos {
-  const { round } = cand.facts.reading.arm;
-  const { selected, crown } = cand.facts;
   return {
     cycleKey: laneKey,
-    round,
+    round: candidateRound(cand),
     x,
     y,
     label,
     node: cand,
     candKey: cand.address,
-    isWinner: selected,
-    crown,
+    isWinner: cand.facts.selected,
     isExpanded,
     cycleKind: l.cycle.facts.mint,
-    spawn: l.cycle.facts.spawn,
     divergence: cand.facts.divergence,
     divergent: cand.facts.divergent,
     retiredBy: retiredBy(cand),
@@ -406,10 +383,9 @@ interface FreedLayout {
   d: Density;
   nodes: RoundNodePos[];
   segs: BranchSeg[];
-  spineByKeyRound: Map<string, RoundNodePos>;
 }
 
-function freed(
+export function freed(
   root: HierarchyCampaign,
   expanded: ReadonlySet<string>,
   boxW: number | null,
@@ -512,24 +488,5 @@ function freed(
     seg(childX - d.stub, childBandY, childX, childBandY, "fork");
   }
 
-  return { laneByKey, ends, width, totalLaneRows, maxCol, d, nodes, segs, spineByKeyRound };
-}
-
-// ---- The one entry: a placement names the layout, and the layout answers in its own shape.
-
-export type TreePlacement =
-  | { paired: readonly PairedRow[]; centers: readonly number[] }
-  | {
-      freed: HierarchyCampaign;
-      expanded: ReadonlySet<string>;
-      boxW: number | null;
-    };
-
-type LayoutOf<P extends TreePlacement> = P extends { paired: readonly PairedRow[] }
-  ? PairedLayout
-  : FreedLayout;
-
-export function layout<P extends TreePlacement>(p: P): LayoutOf<P> {
-  const out = "paired" in p ? paired(p.paired, p.centers) : freed(p.freed, p.expanded, p.boxW);
-  return out as LayoutOf<P>;
+  return { laneByKey, ends, width, totalLaneRows, maxCol, d, nodes, segs };
 }
