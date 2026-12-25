@@ -11,6 +11,7 @@ from promptpotter.application.optimizer_contract import (
     ClosingRound,
     CycleRead,
     Draw,
+    ElectsOnKnobs,
     Lineage,
     MeasuredRound,
     NodeContext,
@@ -24,38 +25,40 @@ from promptpotter.application.optimizer_contract import (
     SelectedOptimizer,
     Target,
 )
-from promptpotter.application.optimizers.descriptors import round_samples, stat_fact
-from promptpotter.application.optimizers.race import CapoObjective, PairedTTest, Race
+from promptpotter.application.optimizers.race import OutscoredRace, Race
 from promptpotter.application.optimizers.rewrite import ReplyForm, Rewrite, rewritten, task_description
+from promptpotter.application.optimizers.round_values import round_samples, stat_fact
 from promptpotter.application.optimizers.variation.members import Survival, SurvivalKnobs
-from promptpotter.domain.arm_reading import DisplayMetric
-from promptpotter.domain.arms import Proposal
+from promptpotter.application.scoring.formula.compiler import compile_expression
+from promptpotter.domain.arms import Proposal, arm_end, is_leader_eligible
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.opt_search_point import Locus, VariationMode
-from promptpotter.domain.optimizer_state import StatePart
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
 from promptpotter.domain.pool import DemoPool, Pool
 from promptpotter.domain.records.decision import ReplayContext, Replayed
 from promptpotter.domain.round import OptimizerFact
-from promptpotter.domain.scoring import NO_CELLS, ROW_GRADES, CellSheet, GradedCell
+from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedParts
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.strict_model import StrictModel
 
 
 class PopulationKept(Replayed, kind="population_kept"):
     survivors: list[ArmKey]
+    # The campaign part ranked on (`population.elects_on`).
+    elects_on: str
     # Each survivor's scores on the cells earlier rounds read it on, which a replay's one round lacks.
     earlier: dict[ArmKey, dict[str, float]]
 
     def means(self, rows: Mapping[ArmKey, CellSheet]) -> dict[ArmKey, float]:
         """promptolution's CAPO: each survivor's mean raw score over every cell it was evaluated
         on, its cache across rounds included; an arm with no graded cell is unranked."""
+        part = compile_expression(self.elects_on, source="population.elects_on")
         return {
             key: sum(read.values()) / len(read)
             for key in self.survivors
-            if (read := {**self.earlier.get(key, {}), **_scores(rows[key].cells)})
+            if (read := {**self.earlier.get(key, {}), **part.cells(rows[key])})
         }
 
     def rank(self, rows: Mapping[ArmKey, CellSheet]) -> list[ArmKey]:
@@ -161,10 +164,6 @@ class Blocks(optimizer_contract.Sampler):
         return round_samples(pool[: n_blocks * knobs.block_size], knobs.block_size)
 
 
-def _scores(cells: Sequence[GradedCell]) -> dict[str, float]:
-    return {c.key: float(ROW_GRADES["fitness"].read(c)) for c in cells if c.scored}
-
-
 class CapoInitKnobs(RewriteKnobs):
     size: Annotated[int, Knob(Estimand.SEARCH)] = Field(
         ge=2, description="The individuals the initial population holds — the paper's μ."
@@ -172,22 +171,15 @@ class CapoInitKnobs(RewriteKnobs):
     k_max: Annotated[int, Knob(Estimand.SEARCH)] = Field(
         ge=0, description="The most demo-pool shots an initial individual is given."
     )
-    length_penalty: Annotated[float, Knob(Estimand.SELECTION, Estimand.STOPPING)] = Field(
-        ge=0.0,
-        description="The paper's gamma: what CAPO's objective charges per cell for the "
-        "prompt's length over the longest initial prompt's. The race and the population both "
-        "rank on that objective; the campaign's formula still scores every arm.",
-    )
 
 
 class CapoInit(Rewrite):
-    """Draws the initial population, which sets the objective every later race and selection ranks on."""
+    """Draws the initial population, whose longest prompt divides the length every race charges (`rows=initial`)."""
 
     name = "capo_init"
     proposes: ClassVar[Proposing] = "opens"
     form: ClassVar[ReplyForm] = "array"
     knobs: ClassVar[type[StrictModel]] = CapoInitKnobs
-    writes: ClassVar[frozenset[type[StatePart]]] = frozenset({CapoObjective})
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Calls, Children, Lineage, Replay, Target})
     draws: ClassVar[Mapping[type[Pool], Draw]] = {DemoPool: optimizer_contract.CountKnob(CapoInitKnobs, "k_max")}
 
@@ -232,14 +224,6 @@ class CapoInit(Rewrite):
                 )
                 for n, index in enumerate(picked)
             ]
-        )
-        # The longest initial prompt that stands; where none stands, the origin each was drawn from.
-        live = [p.individual for p in initial.proposals if not p.invalid] or [origin]
-        ctx.put(
-            CapoObjective(
-                length_penalty=knobs.length_penalty,
-                length_norm=max(len(ind.render_target(node, target.framing, demo=target.demo_split)) for ind in live),
-            )
         )
         return initial
 
@@ -290,8 +274,11 @@ class PopulationSelector(optimizer_contract.RankingSelector):
 
     name: str = "population"
     kind: ClassVar[NodeKind] = NodeKind.SELECTOR
+    knobs: ClassVar[type[StrictModel]] = ElectsOnKnobs
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Replay})
-    elects_on: ClassVar[DisplayMetric] = "fitness"
+
+    def elects_on(self, selected: SelectedOptimizer, _graded: GradedParts) -> str:
+        return selected.knobs_of(self.name, ElectsOnKnobs).elects_on
 
     def adopted_cells(self, ctx: NodeContext, panel: RoundSamples, rows: Mapping[ArmKey, CellSheet]) -> list[Sample]:
         # The incumbent's reading is the cells it walked as a member; round 1's origin reads block one.
@@ -299,30 +286,45 @@ class PopulationSelector(optimizer_contract.RankingSelector):
         return [s for s in panel.cells if s.key in walked] or panel.cells[: panel.block_size]
 
     def adopted_read(self, panel: optimizer_contract.DrawSize) -> int:
-        # Round 1's origin is no arm and reads block one; later the incumbent races as an arm.
+        # An incumbent racing as an arm is read on its walk; one that is no arm (round 1's origin) reads block one.
         return panel.block_size
 
     def rank(self, ctx: NodeContext, measured: MeasuredRound) -> Ranking:
-        lineage = ctx.read(Lineage)
+        lineage, elects_on = ctx.read(Lineage), ctx.knobs(ElectsOnKnobs).elects_on
+        part = compile_expression(elects_on, source="population.elects_on")
+        arms, adopted = measured.arms, measured.adopted
+        # Round 1's initial population replaces the origin. From then on the incumbent stands: as the arm it raced as,
+        # unless its race cut it, or on its own cells where others are electable and it is not. With no arm electable the
+        # population is carried whole.
+        cut = adopted.key in arms and arm_end(arms[adopted.key]) == "eliminated"
+        stands = ctx.round_num > 1 and bool(measured.electable) and not cut
+        apart = [adopted.key] if stands and adopted.key not in measured.electable else []
+        survivors, rows = [*apart, *measured.electable], {**measured.rows, **dict.fromkeys(apart, adopted.rows)}
         earlier = {
             key: read
-            for key in measured.electable
-            if (read := {k: v for rr in lineage.rounds for k, v in _scores(rr.rows(key).cells).items()})
+            for key in survivors
+            if (read := {k: v for rr in lineage.rounds for k, v in part.cells(rr.rows(key)).items()})
         }
-        inputs = PopulationKept(survivors=measured.electable, earlier=earlier)
-        ranked = ctx.read(Replay).decide(inputs, inputs.rank(measured.rows))
-        carried = lineage.population
-        # The incumbent races as an arm, so it stands on the score every arm does.
-        means = inputs.means(measured.rows)
+        inputs = PopulationKept(survivors=survivors, elects_on=elects_on, earlier=earlier)
+        ranked = ctx.read(Replay).decide(inputs, inputs.rank(rows))
+        means = {k: m for k, m in inputs.means(rows).items() if k in apart or is_leader_eligible(arms[k])}
+        # Behind every arm that may lead, a cut one still fills the population: a lone member finds no donor.
+        kept = [
+            adopted.individual if key in apart else arms[key].individual
+            for key in sorted(ranked, key=lambda key: key not in means)
+        ]
         return Ranking(
-            standing=means, arms=means, ranked=[measured.arms[key].individual for key in ranked] if ranked else carried
+            # No arm is crowned over an incumbent no cell reads.
+            standing={} if stands and adopted.key not in means else means,
+            arms={k: m for k, m in means.items() if k not in apart},
+            ranked=kept or lineage.population,
         )
 
 
 MEMBERS = (
     FewShot(),
     Blocks(),
-    Race(PairedTTest),
+    Race(OutscoredRace),
     CapoInit(),
     ShotCrossover(),
     PopulationRejoin(),

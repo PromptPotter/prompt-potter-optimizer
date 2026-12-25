@@ -21,7 +21,8 @@ from promptpotter.domain.command_payloads import ForkCyclePayload
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop, parent_address
 from promptpotter.domain.cycle_state import StandingRounds
 from promptpotter.domain.dashboard_rows import RunLimits
-from promptpotter.domain.fork import ForkDirection, ForkRemainder, ForkSpec, ForkTrigger
+from promptpotter.domain.fork import ConfigOverrides, ForkDirection, ForkRemainder, ForkSpec, ForkTrigger
+from promptpotter.domain.money_admit import forked
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.phases import RunState, StopReason
 from promptpotter.domain.pipeline_overlay import steers_disallowed_model
@@ -29,13 +30,12 @@ from promptpotter.domain.pipeline_params import laid_calls
 from promptpotter.domain.records.lineage import CutRead, CycleMintedRecord, CycleStart
 from promptpotter.domain.records.money import StandingBudgetRecord
 from promptpotter.domain.run_standing import closed_after_origin, line_reference
-from promptpotter.domain.spend import CYCLE_AXES, Budget, HeldBudget, usd_sum
+from promptpotter.domain.spend import CYCLE_AXES, HeldBudget
 from promptpotter.domain.stop import RunEnd
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ConflictError, OperatorInputError
 from promptpotter.shared.hashing import stable_hash
-from promptpotter.shared.identity import acting_principal
 from promptpotter.shared.measurement_context import MeasurementRole
 
 if TYPE_CHECKING:
@@ -46,7 +46,7 @@ def fork_config(stores: Stores, parent: CampaignCycle, start: CycleStart | None,
     """What a fork of *parent* under *start* runs, laid before its cut as its mint will read back: the declaration
     under its parent's line and its own start, an operator's over what its *cut* read."""
     if start is None or cut is None:
-        own = LaidSpan(start=start, scoring_lock=None)
+        own = LaidSpan(start=start)
     else:
         own = stores.campaigns.cut_span(parent.hop, start, cut, moment=None)
     return CycleConfig.laid(declared_config(stores, parent.campaign).config, [*cycle_config(stores, parent).spans, own])
@@ -94,7 +94,7 @@ def rebased_detail(stores: Stores, parent: CycleHop, fork: CycleHop) -> str:
     on, as its mint holds them."""
     minted = stores.campaigns.last(fork, CycleMintedRecord)
     assert minted is not None and minted.fork is not None and minted.from_candidate is not None, "a cut mints its fork"
-    by, reason, at = minted.fork.issued_by.display, minted.fork.reason, minted.from_candidate
+    by, reason, at = minted.fork.layer or "system", minted.fork.reason, minted.from_candidate
     # The parent's own: a fork cut at run init holds no round yet.
     close = stores.campaigns.standing_rounds(parent, moment=None).rounds[at.round]
     stood = arm_name(at.arm, close.arms[at.arm], at.round).label
@@ -170,13 +170,14 @@ def cut_run_fork(
     ask: ForkSpec,
     *,
     named: RoundArm | None = None,
-    start: CycleStart | None = None,
+    rebased: ConfigOverrides | None = None,
 ) -> CycleHop:
     """THE in-run cut, a rebase's and a divergence's, under the run's admission gate with its job
     landed on the child and the parent's REBASED stop filed, as `launching.py::_fork_act` cuts an
     operator's: no set-limits between them re-shares the campaign without the fork, and no sweep or
     launch reads the parent unheld and unended. Its share is what the line has left, since
-    *session*'s metered spend is the campaign's."""
+    *session*'s metered spend is the campaign's. A rebase's start is what the line has left under what it *rebased*;
+    it names no `origin_prompts`, since it replays its origin from the parent's round."""
     held = session.run_grant()
     stores, parent = session.store, session.hop
     job_registry = JobRegistry.attach(stores.jobs_dir)
@@ -184,27 +185,39 @@ def cut_run_fork(
         job = job_registry.get(held.job_id)
         if job is None:
             raise RuntimeError(f"a run forks only on its own job, and {held.job_id} is gone")
+        start = None
+        if rebased is not None:
+            left = fork_remainder(stores, parent).past_cut(fork_from_round)
+            start = CycleStart(config_overrides=left.under(rebased))
         fork = cut_fork(stores, parent, fork_from_round, ask, named=named, start=start)
         claim = stores.campaigns.claim(parent, job.job_id)
         if claim is None:
             raise RuntimeError(f"job {job.job_id} runs on {parent} with no claim of it filed")
-        live = claim.bound
-        spent = stores.campaigns.cycle_metered(parent, ceiling_meter(session.purpose))
-        allotment = Budget(
-            usd=None if live.usd is None else max(0.0, usd_sum(live.usd, -spent.usd_amount)),
-            tokens=None if live.tokens is None else max(0, live.tokens - spent.token_amount),
-        )
-        land_job(stores, job_registry, job.job_id, fork, allotment)
+        spent = stores.campaigns.metered_under(stores.campaigns.ledger(parent), ceiling_meter(session.purpose)).admitted
+        # What stands on the line now, a set-limits past the launch's admission included, less an axis its start names,
+        # and what its step has left, past the rounds the fork lifts.
+        standing = stores.campaigns.read_standing_budget(parent)
+        laid = frozenset[str]() if start is None else start.config_overrides.budget.named
+        cycle, overshoot, step = standing.budget.only(CYCLE_AXES - laid), standing.overshoot, standing.pause_at_round
+        if step is not None:
+            closed = stores.campaigns.standing_rounds(parent, moment=None).last_closed or 0
+            step += max(fork_from_round - 1, 0) - closed
+        if cycle.named or overshoot or step is not None:
+            stands = StandingBudgetRecord(budget=cycle, overshoot=overshoot, pause_at_round=step)
+            stores.campaigns.append(fork, stands)
+        share, kept = forked(claim, spent)
+        land_job(stores, job_registry, job.job_id, fork, share, claim.part)
         end = RunEnd(StopReason.REBASED, detail=rebased_detail(stores, parent, fork))
         stores.campaigns.declare_stop(parent, run_stop_record(session, end, job_id=job.job_id))
-    stand_held_budget(stores, fork, held)
+        # Past the stop, which files the share the run had.
+        stores.charges.file(kept)
     return fork
 
 
 def cut_operator_fork(stores: Stores, payload: ForkCyclePayload, cut: CutRead) -> CycleHop:
     """The operator's cut: its mint files the start as *payload* sent it, beside what its cut read (*cut*,
     `launching.py::cut_read`)."""
-    hop = CycleHop(campaign_id=payload.campaign_id, cycle_id=payload.cycle_id)
+    hop = payload.hop
     keep, at = payload.keep_rounds, payload.round
     ask = ForkSpec(
         trigger=ForkTrigger.OPERATOR_REWIND if keep else ForkTrigger.OPERATOR_STEERED,
@@ -214,7 +227,6 @@ def cut_operator_fork(stores: Stores, payload: ForkCyclePayload, cut: CutRead) -
             if keep
             else f"operator-steered fork from {hop.cycle_id}"
         ),
-        issued_by=acting_principal(stores.identity),
     )
     return cut_fork(stores, hop, at if keep else 0, ask, named=named_candidate(payload), start=payload.start, cut=cut)
 

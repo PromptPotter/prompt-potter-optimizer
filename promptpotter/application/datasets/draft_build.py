@@ -1,15 +1,23 @@
 import asyncio
 import re
-from typing import Any
+from collections.abc import Container
+from dataclasses import replace
+from typing import Any, get_args
 
 from pydantic import Field
 
 from promptpotter.application.datasets.authored import DatasetDefinition
-from promptpotter.application.datasets.draft_campaign import DraftCriterion, draft_modes, mode_exclusions, owned_draft
-from promptpotter.application.datasets.origin_readiness import SETUP_STEP_TITLES, OriginReadiness, origin_readiness
-from promptpotter.application.free_tier import tier_ceiling
+from promptpotter.application.datasets.draft_campaign import draft_modes, mode_exclusions, owned_draft
+from promptpotter.application.datasets.origin_readiness import (
+    CHECKLIST_FIELDS,
+    SETUP_STEP_TITLES,
+    FieldGap,
+    OriginReadiness,
+    checklist_field,
+    column_gaps,
+)
 from promptpotter.application.hierarchy_listing import draft_starts
-from promptpotter.application.jobs.launcher.admission import NO_REQUEST, account_wallet, draft_sends, launch_bound
+from promptpotter.application.jobs.launcher.admission import account_wallet, ask_refusal, draft_sends, launch_bound
 from promptpotter.application.optimizer_manifest import checkin_manifest
 from promptpotter.application.pipeline_resolve import (
     Resolution,
@@ -22,24 +30,41 @@ from promptpotter.application.pipeline_resolve import (
 from promptpotter.application.pipeline_responses import CampaignPipelineResponse, resolve_pipeline_for_draft
 from promptpotter.application.preflight import route_refusal
 from promptpotter.application.read_workers import off_loop
-from promptpotter.application.scoring.formula.matchers import MATCHERS, fitting_matchers
+from promptpotter.application.scoring.formula.compiler import fitness_rows, own_parts
+from promptpotter.application.scoring.formula.matchers import (
+    contracts,
+    fitness_text,
+    fitting_rows,
+    fitting_texts,
+    object_share,
+)
+from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign_config import CampaignConfig, OptimizationConfig
-from promptpotter.domain.checkin_draft import DraftFile, OriginResolution, SetupStep, UploadBasis
+from promptpotter.domain.checkin_draft import (
+    DraftFile,
+    HeldDraft,
+    OriginResolution,
+    RaisedCommand,
+    SetupStep,
+    UploadBasis,
+)
 from promptpotter.domain.command_events import CommandRecord, draft_subject
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.draft_edit import EditDraftPatch
-from promptpotter.domain.money_admit import declare_run_budget, launch_refusal
+from promptpotter.domain.layer_fold import UNBOUNDED, Layer
+from promptpotter.domain.money_admit import LaunchAsk
 from promptpotter.domain.money_text import budget_text
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.phases import LaunchStage
 from promptpotter.domain.pipeline_schema import ANSWER_TERMS, PipelineDependency, dependencies_from_node_roles
 from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.scoring import RoleWord, ScoringFormulaError
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import CAP_AXIS_INFO, Budget, CapAxis
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.infrastructure.llm.wallet import provider_send
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import PotterError
+from promptpotter.shared.errors import OperatorInputError, PotterError
 
 
 class DraftDependency(PipelineDependency):
@@ -60,23 +85,11 @@ class DraftCampaignWire(StrictModel):
     """A check-in's draft as every check-in route answers it; Start mints its campaign."""
 
     draft_id: str
-    slug: str
-    sample_preview: list[dict[str, str]] = Field(description="The upload's head, keyed by the RAW headers (`headers`).")
-    n_samples: int
-    scoring_matchers: list[str] = Field(
-        description="The matchers a check-in may pick between: those its bank's gold fits."
-    )
-    criterion: DraftCriterion = Field(description="`config.scoring` read as the matcher and dials a check-in picks.")
+    held: HeldDraft
     config: CampaignConfig = Field(description="What Start declares: the draft's partial config laid over its basis.")
     pipeline: CampaignPipelineResponse = Field(description="`GET /campaigns/{id}/pipeline`'s answer, off the draft.")
-    raw_task_description: str | None = Field(description="The task; null until one is set.")
-    headers: list[str]
-    column_query: str | None = Field(description="The input header; null until one is set.")
-    column_ground_truth: str | None = Field(description="The target header; null until one is set.")
-    field_provenance: dict[str, Provenance] = Field(description="By checklist field id; none mints until `confirmed`.")
-    origin_prompts: dict[str, dict[str, str]] = Field(description="Per active step, its origin prompt's fields.")
+    proposals: list[RaisedCommand] = Field(description="What the upload's own rows propose, recomputed per read.")
     answer_terms_size: int = Field(description="A count: a library runs to tens of thousands.")
-    created_at: str
     active_steps: list[str] = Field(description="The chain this draft runs, in order.")
     modes: list[PipelineMode] = Field(description="The pipelines its connector declares; empty where it declares none.")
     mode: str | None = Field(description="The mode whose steps are `active_steps`; null where none matches.")
@@ -149,13 +162,98 @@ def _reopened(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draft
     )
 
 
-# What the draft holds that its wire serves as held: every other field is a read of it.
-_SERVED_AS_HELD = set(DraftCampaignWire.model_fields) & set(DraftFile.model_fields) - {"config"}
-
-
 def checkin_provider(stores: Stores) -> str:
     """The provider answering a check-in's call: a turn's, and a launch's framing."""
     return checkin_manifest(stores.root).config.answered_by()[0]
+
+
+def proposed_labels(draft: DraftFile, pipeline: Resolution) -> tuple[str, ...] | None:
+    """The labels an upload's rows propose as its fixed set, while no one has said whether they are one and its
+    scoring would read them; ``None`` where they propose none."""
+    bank = pipeline.bank
+    if not isinstance(draft.basis, UploadBasis) or draft.fixed_answers is not None or bank is None:
+        return None
+    return replace(pipeline, closed_labels=bank.distinct_truths).labels if bank.repeats_answers else None
+
+
+def drafted_part(draft: DraftFile, config: CampaignConfig, bank: Bank | None) -> str | None:
+    """The text an upload's *bank* drafts for the `fitness` role part, ``None`` while *config*'s rows grade its every
+    truth (`fitting_rows`): the first row that does, else the `object_share` of object golds. A part the
+    operator laid (`evaluator.<name>` confirmed) is theirs, kept, and so is the running one where none grades it."""
+    said = draft.field_provenance.get(f"evaluator.{config.graded_parts.fitness}")
+    if bank is None or not isinstance(draft.basis, UploadBasis) or said is Provenance.CONFIRMED:
+        return None
+    truths = [s.ground_truth or "" for s in bank.samples]
+    fit = [name for name in fitting_rows(truths) if contracts((name,))[0].grades is not None]
+    if (running := fitness_rows(config)) and set(running) <= set(fit):
+        return None
+    return fitness_text(fit[0], contracts(fit[:1])[0]) if fit else object_share(truths)
+
+
+def row_proposals(draft: DraftFile, pipeline: Resolution) -> list[RaisedCommand]:
+    """What the upload's own rows propose, on the channel a resolver turn's proposals ride."""
+    offered: list[RaisedCommand] = []
+    if (labels := proposed_labels(draft, pipeline)) is not None:
+        field = "fixed_answers"
+        label = CHECKLIST_FIELDS[field].proposal.format(" | ".join(labels))
+        evidence = f"{len(labels)} distinct answers over {draft.n_samples} rows"
+        patch = EditDraftPatch(fixed_answers=True)
+        offered.append(RaisedCommand.of(draft.draft_id, patch, field, label, evidence))
+    config = pipeline.cycle.config
+    if (text := drafted_part(draft, config, pipeline.bank)) is not None:
+        part = config.graded_parts.fitness
+        patch = EditDraftPatch.model_validate({"config": {"evaluator": {part: text}}})
+        if part_refusal(pipeline, patch) is None and (row := checklist_field(field := f"evaluator.{part}")) is not None:
+            evidence = f"the running {config.evaluator.get(part)!r} does not grade every “{draft.column_ground_truth}”"
+            offered.append(RaisedCommand.of(draft.draft_id, patch, field, row.proposal.format(text), evidence))
+    return offered
+
+
+def part_refusal(pipeline: Resolution, patch: EditDraftPatch) -> PotterError | None:
+    """What refuses the evaluator parts *patch* lays over *pipeline*, answered, never raised: asked before a proposal
+    offers them, as the edit that applies them is."""
+    if patch.config is None or not (
+        sent := patch.config.model_dump(mode="json", include={"evaluator"}, exclude_unset=True)
+    ):
+        return None
+    try:
+        pipeline.overlaid(Layer("proposal", sent)).proven_evaluator()
+    except (OperatorInputError, ScoringFormulaError) as refused:
+        return refused
+    return None
+
+
+def origin_readiness(draft: DraftFile, pipeline: Resolution) -> OriginReadiness:
+    """Over the *pipeline* the draft's declaration resolves to. Ready is not mintable: a node's
+    required ``{{template vars}}`` are checked only at mint."""
+    gaps = column_gaps(draft)
+    if (labels := proposed_labels(draft, pipeline)) is not None:
+        hint = (
+            f"Say whether every answer is one of these {len(labels)}, which the solver is then shown (true), "
+            f"or not (false): {' | '.join(labels)}."
+        )
+        gaps.append(FieldGap.of("fixed_answers", "proposed_unconfirmed", hint))
+    said = draft.field_provenance.get("task_description", Provenance.UNSET)
+    if said is not Provenance.CONFIRMED or draft.raw_task_description is None:
+        proposed = said is Provenance.PROPOSED
+        gaps.append(
+            FieldGap.of(
+                "task_description",
+                "proposed_unconfirmed" if proposed else "unset",
+                "Describe what the prompt should do. [task framing]"
+                + (" (proposed — confirm or correct)." if proposed else ""),
+            )
+        )
+    gaps += [
+        FieldGap.of(
+            f"node.{node.name}.model",
+            "unset",
+            f"Set the model for LLM node {node.name!r} in the {SETUP_STEP_TITLES[SetupStep.PIPELINE]} step.",
+        )
+        for node in pipeline.chain.nodes
+        if node.is_llm and not pipeline.params.node(node.name).model
+    ]
+    return OriginReadiness(gaps=tuple(gaps))
 
 
 def turn_refusal(
@@ -170,23 +268,8 @@ def turn_refusal(
     return send.unpaid() if send.payer is None else None
 
 
-def draft_launch_refusal(
-    stores: Stores, draft: DraftFile, pipeline: Resolution, requested: Budget
-) -> PotterError | None:
-    """THE refusal a single-run Start of *draft* asking *requested* meets, answered, never raised: its money's as its
-    act declares it, run init's (`wiring.py::bind_resolution`), then its mint's routes'. `start-checkin` raises it at
-    its ask, the draft serves it."""
-    declared, _ = declare_run_budget(pipeline.cycle.config.optimization.budget, armed=Budget(), requested=requested)
-    sends, tier = draft_sends(stores, draft), tier_ceiling(stores)
-    return (
-        launch_refusal(account_wallet(stores), declared, sends, tier=tier, refusing=None)
-        or unrunnable_refusal(pipeline, draft.dataset_name, draft_source(stores, draft).dataset)
-        or route_refusal(pipeline, stores=stores)
-    )
-
-
 def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> DraftCampaignWire:
-    pipeline = draft_pipeline(stores, draft, served)
+    pipeline, source = draft_pipeline(stores, draft, served), draft_source(stores, draft)
     config = pipeline.cycle.config
     active = list(pipeline.chain.active_steps)
     upload = isinstance(draft.basis, UploadBasis)
@@ -194,16 +277,17 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
         PipelineMode(name=name, steps=steps, pickable=upload or mode_exclusions(pipeline.declared, steps) is not None)
         for name, steps in draft_modes(served.over({})).items()
     ]
-    refused = draft_launch_refusal(stores, draft, pipeline, NO_REQUEST)
     wallet, sends = account_wallet(stores), draft_sends(stores, draft)
+    # What its Start is refused for, off the draft alone: its money, run init's, then its mint's routes'.
+    refused = (
+        ask_refusal(stores, LaunchAsk(None, None, config.optimization.budget, sends))
+        or unrunnable_refusal(pipeline, draft.dataset_name, source.dataset)
+        or route_refusal(pipeline, stores=stores)
+    )
     roles = {n.name: n.role for n in pipeline.chain.running_nodes if n.role is not None}
     return DraftCampaignWire(
-        **draft.model_dump(include=_SERVED_AS_HELD),
         draft_id=draft.draft_id,
-        scoring_matchers=fitting_matchers(
-            [] if pipeline.bank is None else [s.ground_truth or "" for s in pipeline.bank.samples]
-        ),
-        criterion=pipeline.criterion,
+        held=draft,
         config=config,
         pipeline=resolve_pipeline_for_draft(stores, draft, pipeline),
         answer_terms_size=len(draft.answer_terms),
@@ -215,13 +299,22 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
             for dep in dependencies_from_node_roles(roles)
         ],
         readiness=origin_readiness(draft, pipeline),
+        proposals=row_proposals(draft, pipeline),
         launch_refusal=None if refused is None else Refusal.of(refused),
-        recap=_recap(draft, served.connector.name, pipeline.criterion),
-        setup_schema=setup_schema(draft, launch=launch_bound(wallet, sends), declared=config.optimization.budget),
+        recap=_recap(draft, served.connector.name, config),
+        setup_schema=setup_schema(
+            draft,
+            config,
+            below=source.layers._replace(campaign={}).folded().document.get("evaluator") or {},
+            launch=launch_bound(wallet, sends),
+            graders=fitting_texts(
+                [] if (bank := pipeline.bank) is None else [s.ground_truth or "" for s in bank.samples]
+            ),
+        ),
     )
 
 
-def _recap(draft: DraftFile, connector: str, criterion: DraftCriterion) -> str:
+def _recap(draft: DraftFile, connector: str, config: CampaignConfig) -> str:
     """No rounds: the Start step sends them after this is said."""
     task = draft.raw_task_description or ""
     first = next((line.strip() for line in task.splitlines() if line.strip()), "")
@@ -232,12 +325,10 @@ def _recap(draft: DraftFile, connector: str, criterion: DraftCriterion) -> str:
         else f"evolve a prompt that turns each “{draft.column_query or 'your input'}” into "
         f"the right “{draft.column_ground_truth or 'the target'}”"
     )
-    scorer = (
-        "its formula"
-        if criterion.matcher is None
-        else f"{criterion.matcher}, which grades {MATCHERS.get(criterion.matcher).gold}"
-    )
-    return f"PromptPotter will {lead} — running {connector}, scoring by {scorer}."
+    part = config.graded_parts.fitness
+    fitness = config.evaluator.get(part)
+    scored = f"scoring by {fitness}" if fitness is not None else f"with no {part!r} part to score by"
+    return f"PromptPotter will {lead} — running {connector}, {scored}."
 
 
 def _field(schema: dict[str, Any], name: str, title: str, said: str | None = None) -> dict[str, Any]:
@@ -252,8 +343,13 @@ def _field(schema: dict[str, Any], name: str, title: str, said: str | None = Non
     return {**prop, "title": title, **({} if said is None else {"description": said})}
 
 
-def setup_schema(draft: DraftFile, *, launch: Budget, declared: Budget) -> dict[str, Any]:
-    patch, budget = EditDraftPatch.model_json_schema(), Budget.model_json_schema()
+def setup_schema(
+    draft: DraftFile, config: CampaignConfig, *, below: Container[str], launch: Budget, graders: list[str]
+) -> dict[str, Any]:
+    """*config*: what the draft resolves to; its budget is the declared ceiling a blank launch cap leaves binding.
+    *below*: the evaluator parts a layer under the draft writes, which show through where the draft's own text drops.
+    *graders*: the texts its rows may be graded by (`fitting_texts`), the `fitness` part's `examples`."""
+    patch, budget, declared = EditDraftPatch.model_json_schema(), Budget.model_json_schema(), config.optimization.budget
 
     def column(key: str, title: str) -> dict[str, Any]:
         said = draft.field_provenance.get(key, Provenance.UNSET)
@@ -275,21 +371,30 @@ def setup_schema(draft: DraftFile, *, launch: Budget, declared: Budget) -> dict[
     )
     rounds = declared.rounds
     over = "with no rounds cap" if rounds is None else f"over {'1 round' if rounds == 1 else f'up to {rounds} rounds'}"
-    halt = _field(
-        OptimizationConfig.model_json_schema(),
-        "halt_at_fitness",
-        "Halt at fitness",
-        "Stop once a candidate's fitness surely reaches this; blank never stops on fitness.",
-    )
+    said = "Stop once the adopted prompt, measured again, surely reaches this; blank never stops on fitness."
+    halt = _field(OptimizationConfig.model_json_schema(), "halt_at_fitness", "Halt at fitness", said)
+    # What its blank states, over a halt the dataset declares: a null would let that one show through.
+    halt["blank"] = UNBOUNDED
     data = {
         "slug": _field(patch, "slug", "Name"),
         "column_query": column("column.query", "Input column"),
         "column_ground_truth": column("column.ground_truth", "Target column"),
     }
+    if isinstance(draft.basis, UploadBasis):
+        data["fixed_answers"] = {
+            "type": "string",
+            "title": "Every answer is one of a fixed set",
+            "enum": ["true", "false"],
+        }
     caps = {"usd": cap("usd", launch.usd), "tokens": cap("tokens", launch.tokens)}
     caps |= {"rounds": cap("rounds"), "wall_clock_s": cap("wall_clock_s")}
+    campaign = {"optimization": _object({"halt_at_fitness": halt})}
+    if isinstance(draft.basis, UploadBasis):
+        said = "The search never reads them, and grading on them is a press of its own, so a start costs nothing more."
+        bench = _field(config.dataset_split.model_json_schema(), "bench", "Rows kept for the final check", said)
+        campaign["dataset_split"] = _object({"bench": bench})
     run = {
-        "config": _object({"optimization": _object({"halt_at_fitness": halt})}, title="This campaign"),
+        "config": _object(campaign, title="This campaign"),
         "budget": _object(
             caps,
             title="This launch only",
@@ -297,8 +402,25 @@ def setup_schema(draft: DraftFile, *, launch: Budget, declared: Budget) -> dict[
             writeOnly=True,
         ),
     }
+    # One text field per part the knob names; adding a part or moving the knob is `--set`'s and REST's (B18).
+    roles: dict[str, list[str]] = {}
+    for role in get_args(RoleWord):
+        roles.setdefault(config.graded_parts.part(role), []).append(role)
+    parts = {
+        name: {"type": "string", "minLength": 1, "title": f"{name} ({', '.join(words)})"}
+        for name, words in roles.items()
+    }
+    fitness, composite = config.graded_parts.fitness, config.graded_parts.composite
+    parts[fitness]["examples"] = graders
+    required = [name for name in parts if name in below or name not in own_parts(config.graded_parts)]
+    if composite != fitness and composite in required:
+        # Its blank weighs nothing: the `fitness` part by its name.
+        parts[composite]["blank"] = fitness
+        required.remove(composite)
+    scoring = {"config": _object({"evaluator": _object(parts, required=required)}, title="This campaign")}
     steps: dict[str, Any] = {
         SetupStep.DATA: _object(data, title=SETUP_STEP_TITLES[SetupStep.DATA], required=["slug"]),
+        SetupStep.SCORING: _object(scoring, title=SETUP_STEP_TITLES[SetupStep.SCORING]),
         SetupStep.RUN: _object(run, title=SETUP_STEP_TITLES[SetupStep.RUN]),
     }
     return {"$schema": "https://json-schema.org/draft/2020-12/schema", **_object(steps)}

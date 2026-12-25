@@ -1,4 +1,4 @@
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
@@ -6,28 +6,29 @@ from typing import NamedTuple
 from promptpotter.application.bench.fork import binding_run_limits
 from promptpotter.application.bench.line import cycle_bench, cycle_verify
 from promptpotter.application.datasets.draft_campaign import owned_drafts
+from promptpotter.application.initialization.roots import root_name, row_name, stands_in
 from promptpotter.application.jobs.launcher.admission import admitted
 from promptpotter.application.jobs.launcher.opening import untaken_fork
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_responses import Unread, campaign_runs_with, line_config
+from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.connectors import CONNECTORS
-from promptpotter.domain.arm_reading import ArmReading, fitness_terms_text
+from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.arms import ARM_END_INFO, ArmEnd
-from promptpotter.domain.bench import BenchScore, unread_bench
+from promptpotter.domain.bench import BenchScore, bench_said, unread_bench
 from promptpotter.domain.campaign import (
+    CAMPAIGN_UNREAD,
     LIFECYCLE_STATUS_LABELS,
     Campaign,
     CampaignCycle,
     CampaignRunsWith,
-    Compare,
     LifecycleFilter,
 )
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.checkin_draft import DraftFile
-from promptpotter.domain.command_kinds import filable
 from promptpotter.domain.cycle_index import CycleIndex, RunStatus, SupersedeLine, supersede_walk
 from promptpotter.domain.cycle_line import CYCLE, last
-from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject
+from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject, encode_cycle_path
 from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.dashboard_rows import run_said
 from promptpotter.domain.hierarchy import (
@@ -47,6 +48,7 @@ from promptpotter.domain.hierarchy import (
     HierarchyState,
     HierarchyTag,
     ListingLifecycle,
+    StartedCampaign,
     UnstartedCampaign,
 )
 from promptpotter.domain.money_text import LifetimeSpend, rate_priced_text, usd_text
@@ -63,17 +65,20 @@ from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.records.run_wiring import RunWiringRecord
 from promptpotter.domain.run_standing import LivesReading
 from promptpotter.domain.said import Said
-from promptpotter.domain.scoring import ScoringFormulaError
 from promptpotter.domain.spend import UserSpend
 from promptpotter.infrastructure.run_state import producer_stamps
 from promptpotter.infrastructure.store.account_spend import campaign_spend, spent_under
 from promptpotter.infrastructure.store.campaign_store import CampaignWalk
-from promptpotter.infrastructure.store.dataset_access import definition_version
-from promptpotter.infrastructure.store.io import stamp_of
-from promptpotter.infrastructure.store.layout import dataset_of_campaign_id
+from promptpotter.infrastructure.store.dataset_access import definition_names, definition_places, resolve_dataset
+from promptpotter.infrastructure.store.io import file_sig, stamp_files, stamp_of
+from promptpotter.infrastructure.store.layout import (
+    campaign_root_dir_for,
+    campaigns_root_dir_for,
+    dataset_of_campaign_id,
+)
 from promptpotter.infrastructure.store.read_model import Moment
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
-from promptpotter.shared.errors import BadRequestError
+from promptpotter.shared.errors import BadRequestError, DatasetAccessError
 
 _UNMINTED = "Its live cycle has no mint record, so its rounds and standing are unread."
 _UNSCORED = "Its config did not resolve, so its limits and bench are unread."
@@ -81,11 +86,6 @@ _UNSCORED = "Its config did not resolve, so its limits and bench are unread."
 
 def _cycle_label(mint: CycleMint, cycle_id: str) -> str:
     return f"{CYCLE_MINT_INFO[mint].word} ·{cycle_id.rpartition('_')[2][:6]}"
-
-
-def campaign_short_label(campaign: Campaign) -> str:
-    """Two runs of one dataset never share it: the id's suffix is what was minted to part them."""
-    return campaign.label or f"{campaign.dataset_name} ·{campaign.campaign_id.rpartition('__')[2]}"
 
 
 def _figure(key: FigureKey, label: str, value: str, sub: str | None = None) -> Figure:
@@ -117,18 +117,18 @@ def _spend_figure(key: FigureKey, label: str, spent: UserSpend) -> Figure:
     )
 
 
-def _lift_row(key: FigureKey, pair: PairedReading, over: str) -> Figure:
-    label = f"Lift {lift_versus(over, pair.cell_set)}"
+def _lift_row(pair: PairedReading, versus: str) -> Figure:
+    label = f"Lift {versus}"
     if pair.state is not ReadingState.READ:
         info = READING_STATE_INFO[pair.state]
-        return _figure(key, label, info.label, info.sentence)
+        return _figure("lift", label, info.label, info.sentence)
     lift = pair.headline
     unit = lift.measurand.unit
     return _figure(
-        key,
+        "lift",
         label,
         lift.estimate.text,
-        f"{1 - pair.spec.alpha:.0%} band · {over} {level_text(lift.rate_a, unit)} → {level_text(lift.rate_b, unit)}",
+        f"{1 - pair.spec.alpha:.0%} band · {level_text(lift.rate_a, unit)} → {level_text(lift.rate_b, unit)}",
     )
 
 
@@ -145,6 +145,7 @@ def _cycle_figures(
     cap: int | None,
     runs_with: CampaignRunsWith | None,
     *,
+    campaign_id: str,
     on_live_cycle: bool,
     spent: UserSpend | None,
     lives: LivesReading | None,
@@ -153,21 +154,21 @@ def _cycle_figures(
     rows = [_state_row(status)]
     if runs_with is not None:
         models = [model for vendor in runs_with.vendors for model in vendor.models]
-        rows.append(_figure("optimizer", "Optimizer", runs_with.optimizer, " · ".join(models)))
+        rows.append(_figure("optimizer", "Optimizer", runs_with.optimizer, " · ".join(models) or None))
     rows.append(
         _figure("spend", "Spend", "—", "a replay reads no bill")
         if spent is None
         else _spend_figure("spend", "Spend", spent)
     )
     if not on_live_cycle or bench is not None:
-        said = unread_bench(ReadingState.HELD_ELSEWHERE) if bench is None else bench.said
+        said = unread_bench(ReadingState.HELD_ELSEWHERE) if bench is None else bench_said(bench, campaign_id)
         rows.append(Figure(**dict(said)))
     rows.append(_rounds_row(facts.rounds_closed, cap))
     if (standing := facts.standing) is None:
         unread = UnreadPair(state=ReadingState.PENDING)
-        return [*rows, _lift_row("lift", unread, "origin")]
+        return [*rows, _lift_row(unread, lift_versus("origin", unread.cell_set))]
     rows.append(_figure("selection", "Leader", standing.selection_name))
-    rows.append(_lift_row("lift", standing.vs_origin, "origin"))
+    rows.append(_lift_row(standing.vs_origin, lift_versus("origin", standing.vs_origin.cell_set)))
     if lives is not None:
         rows.append(_figure("lives", "Lives", lives.bar, lives.label))
     return rows
@@ -207,10 +208,10 @@ def candidate_figures(reading: ArmReading) -> list[Figure]:
             else f"{samples.scored if samples.count is None else samples.count.value} scored",
         )
     ]
-    if terms := fitness_terms_text(reading.fitness_terms):
-        rows.append(_figure("fitness_terms", "Formula terms", terms))
-    if reading.vs_reference is not None:
-        rows.append(_lift_row("lift", reading.vs_reference, "adopted"))
+    if reading.criterion_reads:
+        rows.append(_figure("criterion_reads", "Criterion reads", reading.criterion_reads))
+    if reading.vs_reference is not None and reading.vs_reference_name is not None:
+        rows.append(_lift_row(reading.vs_reference, reading.vs_reference_name))
     return rows
 
 
@@ -303,6 +304,8 @@ def cycle_entry(
         standing=index.standing,
         rounds_closed=index.rounds_closed,
         elects_on=index.elects_on,
+        graded_parts=None if line.value is None else line.value.graded_parts,
+        composite_formula=index.composite_formula,
         bench=bench,
         verify=None if moment is not None else cycle_verify(stores, at),
         deep=None,
@@ -310,6 +313,7 @@ def cycle_entry(
     return HierarchyCycle(
         address=Subject(hop.campaign_id, hop.cycle_id, inside=inside).address,
         parent=Subject(hop.campaign_id, inside=inside).address,
+        owner=(*inside, hop)[0].address,
         label=label,
         tags=tags,
         figures=_cycle_figures(
@@ -317,6 +321,7 @@ def cycle_entry(
             facts,
             cap,
             runs_with,
+            campaign_id=hop.campaign_id,
             on_live_cycle=hop == holder,
             spent=spent,
             lives=None
@@ -345,7 +350,7 @@ def _run(stores: Stores, at: CampaignCycle, head: CycleIndex | None) -> tuple[Ru
     return run, HierarchyState.of(run, head, lifecycle=lifecycle, admission=admitted(stores, at, run))
 
 
-def _campaign_tags(campaign: Campaign, runs_with: CampaignRunsWith | None) -> list[HierarchyTag]:
+def _campaign_tags(stores: Stores, campaign: Campaign, runs_with: CampaignRunsWith | None) -> list[HierarchyTag]:
     tags = [HierarchyTag(kind="dataset", value=campaign.dataset_name, label=campaign.dataset_name)]
     if runs_with is not None:
         tags.append(HierarchyTag(kind="optimizer", value=runs_with.optimizer, label=runs_with.optimizer))
@@ -355,16 +360,13 @@ def _campaign_tags(campaign: Campaign, runs_with: CampaignRunsWith | None) -> li
         tags.append(HierarchyTag(kind="lifecycle", value=status, label=LIFECYCLE_STATUS_LABELS[status].lower()))
     if CONNECTORS.get(campaign.connector).self_optimization:
         tags.append(HierarchyTag(kind="self_optimization", value="l4", label="L4"))
-    if isinstance(purpose := campaign.declaration.purpose, Compare):
-        arm = purpose.arm
-        # The value names the head-to-head and the key, so a taken id is read off the listing.
-        tags.append(
-            HierarchyTag(
-                kind="arm",
-                value=f"{arm.head_to_head_id}:{arm.arm_key}",
-                label=f"arm {arm.arm_key} of {arm.head_to_head_id}",
-            )
-        )
+    if (line := stores.campaigns.standing(campaign)) is not None:
+        name = line.campaign_name
+        tags.append(HierarchyTag(kind="campaign_name", value=name, label=f"{line.name} of {name}"))
+        # The root reading in its place, whose row it stands under.
+        if stand_in := next((by for by, at in stands_in(stores, name).items() if at == campaign.campaign_id), None):
+            named = root_name(stores, stores.campaigns.campaign(stand_in))
+            tags.append(HierarchyTag(kind="superseded", value=stand_in, label=f"read through {named}"))
     return tags
 
 
@@ -377,7 +379,10 @@ class CycleReads:
 
 
 def campaign_cycle_reads(stores: Stores, campaign: Campaign, *, moment: Moment | None) -> CycleReads:
-    """Each cycle's index read once: a cycle minted after the moment is not among them."""
+    """Each cycle's index read once: a cycle minted after the moment is not among them, nor any of a deleted campaign's,
+    which kept its results alone."""
+    if campaign.lifecycle_status == "deleted":
+        return CycleReads(moment, [])
     return CycleReads(
         moment,
         sorted(
@@ -389,10 +394,6 @@ def campaign_cycle_reads(stores: Stores, campaign: Campaign, *, moment: Moment |
             key=lambda entry: (entry[0].cycle_id != campaign.root_cycle_id, entry[1].created_at),
         ),
     )
-
-
-def campaign_label(campaign: Campaign) -> str:
-    return campaign.label or campaign.dataset_name
 
 
 def campaign_span(campaign: Campaign, held: CycleReads) -> HierarchySpan:
@@ -409,19 +410,20 @@ def campaign_status(stores: Stores, campaign: Campaign, *, moment: Moment | None
 def campaign_entry(
     stores: Stores, inside: CyclePath, campaign: Campaign, held: CycleReads, *, depth: int
 ) -> HierarchyCampaign:
-    moment = held.moment
+    moment, kept = held.moment, campaign.lifecycle_status != "deleted"
     indexes = {hop.cycle_id: index for hop, index, _ in held.cycles}
     live_at = CampaignCycle(campaign, supersede_walk(campaign.root_cycle_id, indexes.get).live)
     holder = live_at.hop
-    root = campaign_runs_with(stores, campaign)
+    # What a delete removed is read by nothing, and missed by no caveat: the row says it is deleted.
+    root = campaign_runs_with(stores, campaign) if kept else Unread(None, None)
     runs_with = root.value
-    held_line = line_config(stores, live_at)
+    held_line = line_config(stores, live_at) if kept else Unread(None, None)
     bench: BenchScore | None = None
     # The bench passes are read whole, so a replayed moment has no bench reading, as on the dashboard.
-    if moment is None and held_line.value is not None:
+    if moment is None and held_line.value is not None and held.cycles:
         try:
             bench = cycle_bench(stores, live_at)
-        except ScoringFormulaError as exc:
+        except CAMPAIGN_UNREAD as exc:
             held_line = Unread(None, str(exc))
     cycles: dict[str, HierarchyCycle] = {}
     for hop, index, now in held.cycles:
@@ -445,24 +447,26 @@ def campaign_entry(
     state = _run(stores, live_at, None)[1] if live is None else live.state
     spent = campaign_spend(stores.base_dir, stores.charges, campaign.campaign_id)
     lifetime = spent.total
+    unminted = [caveat_row("unminted", _UNMINTED), *_unresolved_lines(root)]
     return HierarchyCampaign(
         address=Subject(campaign.campaign_id, inside=inside).address,
         parent=Subject.of(inside).address if inside else None,
-        label=campaign_label(campaign),
-        tags=_campaign_tags(campaign, runs_with),
+        label=row_name(stores, campaign),
+        tags=_campaign_tags(stores, campaign, runs_with),
         # The campaign's row reads its live cycle's as its own, its bill the campaign's whole life.
         figures=[_state_row(state.status), _spend_figure("spend_lifetime", "Spent", lifetime)]
         if live is None
         else [
             _spend_figure("spend_lifetime", "Spent", lifetime) if row.key == "spend" else row for row in live.figures
         ],
-        lines=[caveat_row("unminted", _UNMINTED), *_unresolved_lines(root)] if live is None else live.lines,
+        lines=live.lines if live is not None else unminted if kept else [],
         state=state,
         span=campaign_span(campaign, held),
         children=list(cycles.values()) if depth > 0 else [],
         facts=CampaignFacts(
             label=campaign.label or None,
             root=Subject(campaign.campaign_id, campaign.root_cycle_id, inside=inside).address,
+            root_cycle_id=campaign.root_cycle_id,
             root_label=campaign.dataset_name,
             live_cycle=Subject(campaign.campaign_id, holder.cycle_id, inside=inside).address,
             lifecycle=campaign.lifecycle_status,
@@ -497,54 +501,157 @@ def unstarted_entry(stores: Stores, draft: DraftFile, *, start: LaunchStage | No
     )
 
 
-def store_version(stores: Stores, campaign_ids: Collection[str] | None = None) -> tuple[object, ...]:
-    """The `store:` subject's version, or its *campaign_ids*' alone: the stamps its writers left
-    (its campaigns and ledgers, and the account's ruler, datasets, charges and archive it reads),
-    and each producer it holds, whose liveness and beat no write marks, and each definition its
-    campaigns name, which no writer stamps (`dataset_access.py::definition_version`)."""
-    jobs = JobRegistry.attach(stores.jobs_dir)
+ACCOUNT_SUBJECT = "account"
+MACHINE_SUBJECT = "machine"
+
+
+@dataclass(frozen=True, slots=True)
+class FoldedLogs:
+    """What a read folds, named once: its version is computed from it, a wait on the read listens to its `logs`, and a
+    feed frame naming one of its `subjects` re-asks it."""
+
+    # The feed's name of each subject it folds (`cycle_reads.py::feed_versions`).
+    subjects: tuple[str, ...]
+    # Subject roots, each stamped by its writers (`io.py::stamp`).
+    stamped: tuple[Path, ...] = ()
+    # Read by their stats: a ledger, or a file a hand may edit.
+    files: tuple[Path, ...] = ()
+    # Each fact read off no log's stats, computed at the ask, and the files a write of one lands in, which move for
+    # others too: a wait hears them, and no version reads them.
+    unmarked: tuple[object, ...] = ()
+    marks: tuple[Path, ...] = ()
+    # The first instant the version moves with no write.
+    until: float | None = None
+
+    @classmethod
+    def of(cls, parts: Iterable[FoldedLogs]) -> FoldedLogs:
+        """Every log and fact of *parts*, each log once."""
+        held = list(parts)
+        return cls(
+            tuple(dict.fromkeys(subject for part in held for subject in part.subjects)),
+            tuple(dict.fromkeys(root for part in held for root in part.stamped)),
+            tuple(dict.fromkeys(path for part in held for path in part.files)),
+            tuple(fact for part in held for fact in part.unmarked),
+            tuple(dict.fromkeys(path for part in held for path in part.marks)),
+            min((part.until for part in held if part.until is not None), default=None),
+        )
+
+    @property
+    def version(self) -> tuple[object, ...]:
+        return (
+            *((str(root), stamp_of(root)) for root in self.stamped),
+            *((str(path), file_sig(path)) for path in self.files),
+            *self.unmarked,
+        )
+
+    @property
+    def logs(self) -> tuple[Path, ...]:
+        """What a wait listens to, beside `until`: every file whose write moves the version."""
+        stamps = (path for root in self.stamped for path in stamp_files(root))
+        return tuple(dict.fromkeys((*stamps, *self.files, *self.marks)))
+
+
+def store_subject(stores: Stores) -> str:
+    """The store's name on the feed: the hops above it, under `store:exhibit` where it reaches one campaign, so a
+    follower's exhibit is never named as a store of its own."""
+    hops = encode_cycle_path(stores.campaigns.inside)
+    if stores.account.reaches is None:
+        return f"store:{hops}"
+    return f"store:exhibit:{hops}" if hops else "store:exhibit"
+
+
+def store_logs(stores: Stores, campaign_ids: Collection[str] | None = None) -> FoldedLogs:
+    """What the store's writers stamp: its campaigns and ledgers (*campaign_ids*' alone where named), and the account's
+    ruler, datasets and charges and the archive home it reads. A store reaching one campaign reads it and the archive
+    home alone."""
+    if (reaches := stores.account.reaches) is not None and not stores.account.inside:
+        campaign_ids = (reaches,)
+    campaigns = (
+        [campaigns_root_dir_for(stores.base_dir)]
+        if campaign_ids is None
+        else [campaign_root_dir_for(stores.base_dir, c) for c in sorted(set(campaign_ids))]
+    )
+    own = (stores.base_dir, stores.account_dir) if stores.holds_account else ()
+    return FoldedLogs((store_subject(stores),), tuple(dict.fromkeys((*campaigns, *own, stores.archive_home.root))))
+
+
+def spend_logs(stores: Stores, campaign_ids: Collection[str] | None = None) -> FoldedLogs:
+    """What a read of its campaigns' spend folds (`CampaignStore.spend`): its logs, and each inner tree's at any depth
+    under a cycle of theirs, whose own ledgers its sends are filed on."""
     held = stores.campaigns.list_campaign_ids() if campaign_ids is None else campaign_ids
-    return (
-        *stores.stamps(campaign_ids),
-        *(definition_version(stores, name) for name in sorted({dataset_of_campaign_id(cid) for cid in held})),
-        *(
-            (
-                job.job_id,
-                *producer_stamps(stores.campaigns.cycle_dir(hop), hop, stores.jobs_dir, stores.campaigns.claimer(hop)),
-            )
-            for job in jobs.list_holding_spend()
-            if (hop := job.hop) is not None
-            and job.runs_in(stores.campaigns.workspace)
-            and (campaign_ids is None or hop.campaign_id in campaign_ids)
-        ),
-    )
+    trees = (inner_tree(stores, (hop,)) for cid in held for hop in stores.campaigns.campaign_cycle_hops(cid))
+    return FoldedLogs.of((store_logs(stores, campaign_ids), *(spend_logs(t) for t in trees if t.base_dir.is_dir())))
 
 
-def account_version(stores: Stores) -> tuple[object, ...]:
+def definition_logs(stores: Stores, names: Iterable[str]) -> FoldedLogs:
+    """What each definition named stands on, in the tier its name resolves to; a name no tier holds is itself a fact,
+    and no file is known to listen for: an account's own is stamped as it is written, one a hand makes is heard at the
+    next wake. It names no subject: the store or the account it is read for does."""
+    files: list[Path] = []
+    unheld: list[str] = []
+    for name in sorted(names):
+        try:
+            dataset = resolve_dataset(stores.dataset_roots, name)
+        except DatasetAccessError:
+            unheld.append(name)
+        else:
+            files += definition_places(dataset)
+    return FoldedLogs((), files=tuple(files), unmarked=tuple(unheld))
+
+
+def producer_of(stores: Stores, hop: CycleHop) -> FoldedLogs:
+    """What holds the cycle, which the box log marks, and whether it beats, until its beat's edge."""
+    campaigns, jobs_dir = stores.campaigns, stores.jobs_dir
+    held, edge = producer_stamps(campaigns.cycle_dir(hop), hop, jobs_dir, campaigns.claimer(hop))
+    return FoldedLogs((), unmarked=(held, edge is not None), marks=(jobs_dir / BOX_LOG_FILE,), until=edge)
+
+
+def store_version(stores: Stores, campaign_ids: Collection[str] | None = None) -> FoldedLogs:
+    """The `store:` subject's, or its *campaign_ids*' alone: what its writers stamp (`store_logs`), each definition
+    its campaigns name, which no writer stamps, and each job it holds with its producer (`producer_of`). An inner tree
+    is opened before its run's job is asked, so the box log marks one appearing too."""
+    held = stores.campaigns.list_campaign_ids() if campaign_ids is None else campaign_ids
+    holding = {
+        job.job_id: hop
+        for job in JobRegistry.attach(stores.jobs_dir).list_holding_spend()
+        if (hop := job.hop) is not None
+        and job.runs_in(stores.campaigns.workspace)
+        and (campaign_ids is None or hop.campaign_id in campaign_ids)
+    }
+    jobs = FoldedLogs((), unmarked=tuple(holding), marks=(stores.jobs_dir / BOX_LOG_FILE,))
+    producers = (producer_of(stores, hop) for hop in holding.values())
+    named = definition_logs(stores, {dataset_of_campaign_id(cid) for cid in held})
+    return FoldedLogs.of((store_logs(stores, campaign_ids), jobs, *producers, named))
+
+
+def account_version(stores: Stores) -> FoldedLogs:
     """The `account` subject's: what the account filed (its command log and workspace state, a grant), its drafts, and
-    its own tree's writes (its charges and coupon, which a draft's Start refusal reads). A run's appends to its campaign
-    move none; a store reaching one campaign holds none of it (`Stores.holds_account`)."""
+    its own tree's writes (its charges and coupon, which a draft's Start refusal reads); each definition it is offered,
+    its own and the install's, which a hand edits; and each held draft's Start stage, which the box log marks. A run's
+    appends to its campaign move none. A store reaching one campaign holds none of it (`Stores.holds_account`): it names
+    its reader's, whose switch decides that it is read at all."""
     if not stores.holds_account:
-        return ()
-    return tuple(stamp_of(d) for d in (stores.account_state_dir, stores.account_drafts_dir, stores.account_dir))
+        return FoldedLogs((ACCOUNT_SUBJECT,))
+    install = stores.root.install_datasets_root
+    offered = {*stores.tenant_datasets.list_slugs(), *(definition_names(install) if install.is_dir() else ())}
+    starts = tuple(sorted(draft_starts(stores).items())) if stores.drafts.draft_ids() else ()
+    filed = (stores.account_state_dir, stores.account_drafts_dir, stores.account_dir)
+    own = FoldedLogs((ACCOUNT_SUBJECT,), filed, unmarked=starts, marks=(stores.jobs_dir / BOX_LOG_FILE,))
+    return FoldedLogs.of((own, definition_logs(stores, offered)))
 
 
-def entries_version(
-    held: Iterable[Stores], campaigns: Mapping[Path, frozenset[str]] | None = None
-) -> tuple[object, ...]:
-    """Every subject an entry in *held* reads, at its version, and its reader's kinds (the acts it
-    is offered), so a client holding it is answered unread; *campaigns* names, per store, the
-    campaigns the entries read, so another campaign's write leaves it standing."""
-    stores = {s.base_dir: s for s in held}.values()
-    return (
-        *{str(s.identity.user_id) for s in stores},
-        # A grant or a token's scope moves no store, yet every offer the body serves.
-        *{filable(s.identity) for s in stores},
-        *(store_version(s, None if campaigns is None else campaigns[s.base_dir]) for s in stores),
-        *{account_version(s) for s in stores},
-        # A Start's stage moves no draft file: its own fact, read only where a draft could be held.
-        *(sorted(draft_starts(s).items()) for s in stores if s.holds_account and s.drafts.draft_ids()),
-    )
+def machine_version(jobs: JobRegistry) -> FoldedLogs:
+    """The `machine` subject's, the same for every reader of it: the jobs dir's stamp, which marks what is read beside
+    it: its live jobs (a box log line) and why admission is closed (a landing's stamp; a deploy's hold, stamped as it
+    is taken by `interlock.py::stamp_deploy_hold` and as it ends by `reaper.py::sweep_deaths`)."""
+    held = (*(job.job_id for job in jobs.list_holding_spend()), jobs.admission_closed())
+    return FoldedLogs((MACHINE_SUBJECT,), (jobs.jobs_dir,), unmarked=held)
+
+
+def entry_logs(stores: Stores, campaign_ids: Collection[str] | None = None) -> FoldedLogs:
+    """What an entry of the store folds: its campaigns, or the *campaign_ids* the entry reads alone, so another
+    campaign's write leaves it standing, and its account."""
+    return FoldedLogs.of((store_version(stores, campaign_ids), account_version(stores)))
 
 
 def list_hierarchy(
@@ -562,15 +669,18 @@ def list_hierarchy(
     leaf = inner_tree(stores, inside)
     # No manifest holds an open check-in, so the store is asked only after a stored lifecycle.
     stored: LifecycleFilter | None = None if lifecycle == "unstarted" else lifecycle
-    walk = CampaignWalk([], []) if stored is None else leaf.campaigns.walk_campaigns(dataset, lifecycle=stored)
-    built = [
-        (
-            campaign.root_cycle_id,
-            campaign_entry(leaf, inside, campaign, campaign_cycle_reads(leaf, campaign, moment=None), depth=depth),
-        )
-        for campaign in walk.readable
-        if campaign_id in (None, campaign.campaign_id)
-    ]
+    walk = CampaignWalk([], {}) if stored is None else leaf.campaigns.walk_campaigns(dataset, lifecycle=stored)
+    built: list[tuple[str, HierarchyCampaign]] = []
+    for campaign in walk.readable:
+        if campaign_id not in (None, campaign.campaign_id):
+            continue
+
+        def entered(campaign: Campaign = campaign) -> HierarchyCampaign:
+            held = campaign_cycle_reads(leaf, campaign, moment=None)
+            return campaign_entry(leaf, inside, campaign, held, depth=depth)
+
+        if (listed := walk.read(campaign.campaign_id, entered)) is not None:
+            built.append((campaign.root_cycle_id, listed))
     rooted: dict[str, list[HierarchyCampaign]] = {}
     for root, entry in sorted(built, key=lambda pair: pair[1].span.last_at, reverse=True):
         if attached_only:
@@ -593,7 +703,7 @@ def list_hierarchy(
     attached = [c for entry in started for c in entry.children if c.state.attached]
     attached.sort(key=lambda c: RUN_PHASE_INFO[c.state.status.run_phase].dock_priority)
     return HierarchyResponse(
-        entries=[*unstarted, *started],
+        entries=[*unstarted, *(StartedCampaign(**dict(entry)) for entry in started)],
         docked=[cycle.address for cycle in attached],
-        unreadable=[u.entry() for u in walk.unreadable if campaign_id in (None, u.campaign_id)],
+        unreadable=[u for u in walk.entries() if campaign_id in (None, u.campaign_id)],
     )

@@ -7,7 +7,7 @@ import { failureOf, useRead } from "@/lib/hooks/useRead";
 import { fmtAgo, fmtBytes } from "@/lib/format";
 import { setViewState, useViewState } from "@/lib/state/view-state";
 import { useViewed } from "@/lib/state/workspace";
-import { Empty, FailureLine, ReadState, Tree, TreeRow, type TreeNode, type TreeRowAt } from "@/components/ui";
+import { Empty, FailureLine, ReadState, Tree, TreeRow, Unasked, type TreeNode, type TreeRowAt } from "@/components/ui";
 
 // A Map, not a record: a record lists an integer-like name first, out of the served order.
 interface DirNode {
@@ -78,7 +78,7 @@ export function FileTree() {
   const viewed = useViewed();
   const registryFailure = failureOf(useRegistry().read);
   const pointerFailure = failureOf(useActivePointer().read);
-  const read = useRead(viewed ? filesRead(viewed.root.campaignId, viewed.root.cycleId) : null);
+  const read = useRead(viewed?.root ? filesRead(viewed.root) : null);
   const netFailure = pointerFailure ?? registryFailure;
 
   return (
@@ -89,7 +89,9 @@ export function FileTree() {
         netFailure !== null ? (
           <FailureLine failure={netFailure} />
         ) : (
-          <Empty>No active campaign — pick one from the sidebar, or start one in a terminal.</Empty>
+          <Unasked>
+            <Empty>No active campaign — pick one from the sidebar, or start one in a terminal.</Empty>
+          </Unasked>
         )
       }
     >

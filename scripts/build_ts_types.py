@@ -20,7 +20,8 @@ from pydantic.fields import ComputedFieldInfo, FieldInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from promptpotter.application.cycle_reads import FEED_SUBJECT_HEADER, FEED_VERSIONS_HEADER
+from promptpotter.application.cycle_reads import FEED_VERSIONS_HEADER
+from promptpotter.application.host_surface import HOST_VIEWS, ShownRun
 from promptpotter.application.maintenance.landing import check_every_treatment, entry_root
 from promptpotter.application.read_params import PARAMS_FOR_READ
 from promptpotter.config.paths import PACKAGE_ROOT
@@ -28,12 +29,13 @@ from promptpotter.domain.bank import SAMPLE_TAG_DIGITS
 from promptpotter.domain.campaign import LifecycleFilter
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS
-from promptpotter.domain.cycle_paths import HOP_SEP, ID_COMPONENT_PATTERN, UNIT_SEP
+from promptpotter.domain.cycle_paths import ID_COMPONENT_PATTERN
 from promptpotter.domain.dashboard_rows import ARM_BILL_UNKNOWN
 from promptpotter.domain.layer_fold import UNBOUNDED
 from promptpotter.domain.phases import ProducerState, RunPhase
 from promptpotter.domain.pipeline_schema import SCHEMA_DESCRIPTION_PREFIX
 from promptpotter.domain.records.llm_calls import REPLY_KINDS, FiledReply
+from promptpotter.domain.refusal import FAILURE_KINDS, FailureKind
 from promptpotter.domain.said import TONES
 from promptpotter.domain.spend import LiftWord
 from promptpotter.infrastructure.heartbeat import HEARTBEAT_INTERVAL_S
@@ -226,7 +228,7 @@ def _emit_read_queries() -> str:
     for kind, model in sorted(PARAMS_FOR_READ.items(), key=lambda kv: kv[0].value):
         if model.method != "GET":
             continue
-        slots = set(re.findall(r"\{(\w+)", model.route))
+        slots = model.route_slots()
         hints = typing.get_type_hints(model, include_extras=True)
         fields = [
             _emit_field(name, info, hints.get(name, info.annotation), omittable=not info.is_required())
@@ -251,9 +253,7 @@ def _emit_read_routes() -> str:
         "spells it.\n"
         f"export const READ_ROUTES = {{\n{body}\n}} as const;\n"
         "export type ReadKind = keyof typeof READ_ROUTES;\n"
-        "// The feed subject a read names, and the versions its answer stood on\n"
-        "// (application/cycle_reads.py::FEED_SUBJECT_HEADER, ::FEED_VERSIONS_HEADER).\n"
-        f"export const FEED_SUBJECT_HEADER = {json.dumps(FEED_SUBJECT_HEADER)};\n"
+        "// The versions a read's answer stood on (application/cycle_reads.py::FEED_VERSIONS_HEADER).\n"
         f"export const FEED_VERSIONS_HEADER = {json.dumps(FEED_VERSIONS_HEADER)};\n"
         "// The API shape this bundle is built against, which every answer names\n"
         "// (presentation/api/served_contract.py::SERVED_CONTRACT).\n"
@@ -262,24 +262,17 @@ def _emit_read_routes() -> str:
 
 
 def _emit_read_answers() -> str:
-    """Each JSON read's answer by its kind, and the reads an ETag revalidates; a stream's frames
-    and a file's bytes are no JSON answer. Exports what it names, so it runs before the blocks
+    """Each JSON read's answer by its kind; a stream's frames and a file's bytes are no JSON answer. Exports what it names, so it runs before the blocks
     are collected."""
-    rows = sorted(PARAMS_FOR_READ.items(), key=lambda kv: kv[0].value)
-    answers = [
-        f"  {json.dumps(kind.value)}: {_emit_type(returned(model.answer))};"
-        for kind, model in rows
+    rows = sorted(
+        (json.dumps(kind.value), model)
+        for kind, model in PARAMS_FOR_READ.items()
         if model.frame is None and model.framing != "file"
-    ]
-    validated = [json.dumps(kind.value) for kind, model in rows if model.framing == "hashed" or model.validates()]
+    )
+    answers = [f"  {kind}: {_emit_type(returned(model.answer))};" for kind, model in rows]
     return (
         "// Each JSON read's answer (application/read_params.py::ReadParams.answer), by its kind.\n"
-        "export interface ReadAnswers {\n" + "\n".join(answers) + "\n}\n"
-        "// The reads an ETag revalidates (`ReadParams.validated`, or a `hashed` framing): a client\n"
-        "// keeps the tag of these alone.\n"
-        "export const VALIDATED_READS: ReadonlySet<ReadKind> = new Set<ReadKind>([\n"
-        + "".join(f"  {kind},\n" for kind in validated)
-        + "]);"
+        "export interface ReadAnswers {\n" + "\n".join(answers) + "\n}"
     )
 
 
@@ -496,6 +489,23 @@ def _emit_command_kinds() -> str:
     )
 
 
+def _emit_host_views() -> str:
+    return (
+        "// The views a host's page may draw (application/host_surface.py::HostView).\n"
+        f"export const HOST_VIEWS = {json.dumps(HOST_VIEWS)} as const;"
+    )
+
+
+def _emit_failure_kinds() -> str:
+    kinds = " | ".join(json.dumps(kind) for kind in typing.get_args(FailureKind.__value__))
+    rows = "".join(f"  {json.dumps(code)}: {json.dumps(kind)},\n" for code, kind in sorted(FAILURE_KINDS.items()))
+    return (
+        "// What a reader does with a refusal, by its filed code (domain/refusal.py::FAILURE_KINDS).\n"
+        f"export type FailureKind = {kinds};\n"
+        "export const FAILURE_KINDS: Readonly<Record<string, FailureKind>> = {\n" + rows + "};"
+    )
+
+
 def _emit_live_windows() -> str:
     return (
         "// How often an open call beats (infrastructure/heartbeat.py::HEARTBEAT_INTERVAL_S).\n"
@@ -506,29 +516,16 @@ def _emit_live_windows() -> str:
     )
 
 
-def _emit_cycle_path_grammar() -> str:
+def _emit_id_component() -> str:
     if "/" in ID_COMPONENT_PATTERN:
         raise ValueError(
-            f"cycle-path pattern {ID_COMPONENT_PATTERN!r} contains '/', which cannot ride a TS "
+            f"id pattern {ID_COMPONENT_PATTERN!r} contains '/', which cannot ride a TS "
             "regex literal unescaped. Escape it here deliberately rather than emitting a regex "
             "that differs from the Python one."
         )
-
+    # Anchored and case-folded here, as Python's `fullmatch` under `re.IGNORECASE` reads it.
     return (
-        "// The cycle-address grammar. Mirror of domain/cycle_paths.py, which owns it and\n"
-        "// asserts at import that no separator matches the id charset — the precondition that\n"
-        "// makes encode/decode round-trip. Don't hand-declare these.\n"
-        "//\n"
-        "// Two deliberate asymmetries with the Python side, both correct, neither drift:\n"
-        "//  - decodeCyclePath('') is null here and () there. A CyclePath is non-empty by\n"
-        "//    construction in the browser; in Python () is a real value meaning depth 1.\n"
-        "//  - This decoder validates the charset inline; the Python one defers to\n"
-        "//    inner_tree, which must validate anyway because it also receives hops the\n"
-        "//    codec never produced. The browser has no such downstream boundary.\n"
-        # `json.dumps`, not `!r`: a Python repr picks single quotes, which the file's style forbids.
-        f"export const CYCLE_PATH_HOP_SEP = {json.dumps(HOP_SEP)};\n"
-        f"export const CYCLE_PATH_UNIT_SEP = {json.dumps(UNIT_SEP)};\n"
-        # Anchored and case-folded here, as Python's `fullmatch` under `re.IGNORECASE` reads it.
+        "// One id's charset: domain/cycle_paths.py::ID_COMPONENT_PATTERN.\n"
         f"export const ID_COMPONENT_RE = /^(?:{ID_COMPONENT_PATTERN})$/i;"
     )
 
@@ -592,7 +589,7 @@ _VALUES_PATH = REPO / "webapp" / "lib" / "served-values.generated.ts"
 # the first the offline world's served run answers, so none is hand-written.
 _SERVED_TYPES = (
     *("ArmReading", "ArmedCaps", "CampaignDeep", "CapReading", "CouponStatus", "CurrentRound", "CycleDeep"),
-    *("DashboardCandidate", "DeleteAct", "Estimate", "HierarchyCampaign", "HierarchyCandidate", "HierarchyCycle"),
+    *("DashboardCandidate", "DeleteAct", "Estimate", "StartedCampaign", "HierarchyCandidate", "HierarchyCycle"),
     *("HierarchyRound", "HierarchyState", "HierarchyStep", "HierarchyTag", "InnerCampaignOutline"),
     *("InnerCycleOutline", "LifetimeSpend"),
     *("LiveCandidate", "MeteredSpend", "NodeConfigParam", "OverlapReading", "OwnLevel"),
@@ -720,11 +717,17 @@ def _first_values(annotation: typing.Any, value: object, into: dict[str, object]
 
 
 class _Held:
-    """The run's clock and minted ids, each held at one spelling of its own shape, in the order
-    first met: an id keeps its length and its short form (`root ·4b32c6`), a stamp its order."""
+    """The run's clock and minted ids, each held at one spelling of its own shape: an id in the order first
+    met, keeping its length and its short form (`root ·4b32c6`); a stamp by the first root a value holding
+    it was read off (*rooted*), then by its time, so one entry's build time never ranks another's stamps."""
 
-    def __init__(self, text: str) -> None:
-        stamps = sorted(set(_STAMP.findall(text)))
+    def __init__(self, picked: dict[str, object], rooted: dict[str, int]) -> None:
+        text = json.dumps(picked, ensure_ascii=False)
+        root_of: dict[str, int] = {}
+        for name, value in picked.items():
+            for stamp in _STAMP.findall(json.dumps(value, ensure_ascii=False)):
+                root_of[stamp] = min(root_of.get(stamp, rooted[name]), rooted[name])
+        stamps = sorted(root_of, key=lambda s: (root_of[s], s))
         self.stamps = {s: f"2026-01-01T00:{i // 60:02d}:{i % 60:02d}Z" for i, s in enumerate(stamps)}
         minted = dict.fromkeys(_MINTED.findall(text))
         self.ids = {m: f"{i + 1:0{len(m)}x}" for i, m in enumerate(minted)}
@@ -757,14 +760,17 @@ def served_values(roots: list[Path]) -> int:
 
     answer = {kind.value: returned(model.answer) for kind, model in PARAMS_FOR_READ.items()}
     found: dict[str, object] = {}
-    for root in roots:
+    # The root each value was first read off, which ranks its stamps (`_Held`).
+    rooted: dict[str, int] = {}
+    for at, root in enumerate(roots):
         for kind, answers in served_reads(root).items():
             for value in answers:
                 _first_values(answer[kind], value, found)
+        rooted |= {name: at for name in found if name not in rooted}
     if missing := [name for name in _SERVED_TYPES if name not in found]:
         raise SystemExit(f"the offline world's served run holds no {missing}")
     picked = {name: found[name] for name in _SERVED_TYPES}
-    held = _Held(json.dumps(picked, ensure_ascii=False))
+    held = _Held(picked, rooted)
     values = typing.cast("dict[str, object]", held(picked))
     rows = "".join(f"  {name}: {name};\n" for name in _SERVED_TYPES)
     body = ",\n".join(
@@ -785,7 +791,8 @@ def served_values(roots: list[Path]) -> int:
 def main() -> int:
     if sys.argv[1:2] == ["--served"]:
         return served_values([Path(root) for root in sys.argv[2:]])
-    for root in _served_roots():
+    # `ShownRun` is the one answer no route serves: a host's page reads it off its tool.
+    for root in (*_served_roots(), ShownRun):
         _emit_type(root)
     command_contract = _emit_command_contract()
     read_answers = _emit_read_answers()
@@ -803,14 +810,16 @@ def main() -> int:
     blocks.append(_emit_lifecycle_filter())
     blocks.append(_emit_tones())
     blocks.append(_emit_command_kinds())
+    blocks.append(_emit_host_views())
     blocks.append(command_contract)
     blocks.append(_emit_read_routes())
     blocks.append(_emit_read_queries())
     blocks.append(read_answers)
     blocks.append(word_tables)
     blocks.append(_emit_served_words())
+    blocks.append(_emit_failure_kinds())
     blocks.append(_emit_live_windows())
-    blocks.append(_emit_cycle_path_grammar())
+    blocks.append(_emit_id_component())
     content = _HEADER + "\n\n".join(blocks) + "\n"
     served = f'{_SERVED_HEADER}SERVED_CONTRACT = "{_served_contract()}"\n'
     for path, text in ((_OUT_PATH, content), (_SERVED_PATH, served)):

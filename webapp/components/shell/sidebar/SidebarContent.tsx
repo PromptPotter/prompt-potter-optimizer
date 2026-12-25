@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Empty, FailureLine, Loading, SignInPrompt } from "@/components/ui";
+import { Empty, FailureLine, Loading, SignInPrompt, Term } from "@/components/ui";
 import { useAuth } from "@/lib/state/auth";
 import { failureOf, shownData } from "@/lib/hooks/useRead";
 import { useRegistry } from "@/lib/hooks/useRegistry";
@@ -71,12 +71,21 @@ export function SidebarContent() {
           are reversible from this tab.
         </Empty>
       )}
-      {loaded && shown.length === 0 && filter.lifecycle !== "archived" && (
-        <Empty className="sidebar-tree-note" title="No campaigns yet">
-          Hit <strong>+ New campaign</strong> above. Bring the data your pipeline gets wrong — the
-          Potter reads it, sets up the first run, and starts improving.
-        </Empty>
-      )}
+      {loaded &&
+        shown.length === 0 &&
+        filter.lifecycle !== "archived" &&
+        (filter.dataset !== null || entries.some((c) => listedUnder("archived", c)) ? (
+          <Empty className="sidebar-tree-note" title="No active campaign here">
+            {filter.dataset === null
+              ? "Every campaign is archived. Pick Archived in the filter above to see them."
+              : `None on ${filter.dataset} is active. Clear the filter above to see the others.`}
+          </Empty>
+        ) : (
+          <Empty className="sidebar-tree-note" title="No campaigns yet">
+            Hit <strong>+ New campaign</strong> above. Bring the data your pipeline gets wrong — the
+            Potter reads it, sets up the first run, and starts improving.
+          </Empty>
+        ))}
       {loaded && shown.length > 0 && (
         <div className="sidebar-tree-list">
           <ForestRows entries={shown} />
@@ -85,12 +94,9 @@ export function SidebarContent() {
       {/* Under no filter: an unread manifest's dataset and lifecycle are unknown. */}
       {loaded &&
         unreadable.map((u) => (
-          <FailureLine
-            key={u.campaign_id}
-            failure={{ message: u.fault }}
-            lead={u.campaign_id}
-            className="sidebar-tree-note"
-          />
+          <Term key={u.campaign_id} content={u.fault}>
+            <FailureLine failure={{ message: "is unreadable" }} lead={u.campaign_id} className="sidebar-tree-note" />
+          </Term>
         ))}
     </div>
   );

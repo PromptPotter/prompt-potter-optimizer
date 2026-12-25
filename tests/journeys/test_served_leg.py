@@ -10,24 +10,32 @@ from journeys.served_leg import (
     a_bill_is_what_its_world_answered,
     a_campaign_runs_the_config_it_froze,
     a_cost_no_bill_can_be_is_kept_unread,
-    a_cursor_of_another_landing_is_answered_a_snapshot,
     a_cut_reply_is_asked_again,
+    a_cut_seat_is_counted_and_billed,
+    a_draw_is_numbered_once_per_minted_root,
     a_drifted_fork_resume_is_refused,
     a_fork_leaves_its_parent_and_replays_its_cells,
     a_fork_origin_reads_or_rescores,
     a_fork_press_is_the_asks_moves,
+    a_halted_seat_reports_the_rounds_it_closed,
+    a_lever_arm_runs_its_overlay,
+    a_limit_moved_mid_run_binds,
     a_manual_bench_waits_for_its_ask,
-    a_refused_arm_reads_by_its_key,
+    a_refused_root_reads_by_its_label,
     a_renamed_row_runs_its_member,
     a_replay_of_a_dropped_cell_reads_unread,
     a_replay_of_a_dropped_send_reads_unread,
     a_replayed_outer_cell_is_metered,
     a_resume_is_the_lines_past_its_cursor,
+    a_round_part_folds_its_arms_cells,
     a_seat_refusal_the_operator_owes_stops_the_outer,
+    a_seat_with_no_backend_is_a_hole,
     a_send_never_bills_past_its_hold,
     a_sends_parts_are_each_its_bill,
     a_start_press_is_priced_on_the_keys_it_mints,
     a_waiting_send_names_holds_that_were_open,
+    an_arm_its_backend_failed_is_not_broken,
+    an_edit_reaches_the_seat_it_names,
     an_outer_reads_a_renamed_rows_lever,
     an_unread_band_is_filed_unread,
     an_unread_replay_meters_at_its_bound,
@@ -101,10 +109,15 @@ def test_an_arms_bill_is_its_own_sends_and_with_the_remainder_sums_to_its_rounds
 
 def test_an_arms_served_counts_are_the_rows_its_round_filed(otherwise_than_filed: dict[str, list[str]]) -> None:
     _held(otherwise_than_filed, cells_as_filed)
+    _held(otherwise_than_filed, a_round_part_folds_its_arms_cells)
 
 
 def test_a_cycle_is_served_stopped_as_its_ledger_last_declared(otherwise_than_filed: dict[str, list[str]]) -> None:
     _held(otherwise_than_filed, stop_as_declared)
+
+
+def test_a_limit_moved_mid_run_binds_the_running_book_and_the_loop(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_limit_moved_mid_run_binds)
 
 
 def test_a_resume_enters_no_round_its_ledger_closed(otherwise_than_filed: dict[str, list[str]]) -> None:
@@ -135,6 +148,15 @@ def test_an_arm_the_operator_wrote_is_measured_as_written(otherwise_than_filed: 
 
 def test_an_l4_outers_authored_arm_is_measured_in_its_inner_runs(otherwise_than_filed: dict[str, list[str]]) -> None:
     _held(otherwise_than_filed, authored_arm_measured_inner)
+    _held(otherwise_than_filed, a_lever_arm_runs_its_overlay)
+
+
+def test_an_l4_outers_seats_are_measured_as_edited_reported_as_closed_and_billed_as_cut(
+    otherwise_than_filed: dict[str, list[str]],
+) -> None:
+    _held(otherwise_than_filed, an_edit_reaches_the_seat_it_names)
+    _held(otherwise_than_filed, a_halted_seat_reports_the_rounds_it_closed)
+    _held(otherwise_than_filed, a_cut_seat_is_counted_and_billed)
 
 
 def test_a_head_to_head_counts_the_bench_rows_its_archive_files_a_verdict_of(
@@ -165,8 +187,12 @@ def test_a_fork_origin_reads_or_rescores_by_whether_its_start_edited_it(
     _held(otherwise_than_filed, a_fork_origin_reads_or_rescores)
 
 
-def test_a_refused_arm_is_read_by_its_key_at_every_reader(otherwise_than_filed: dict[str, list[str]]) -> None:
-    _held(otherwise_than_filed, a_refused_arm_reads_by_its_key)
+def test_a_refused_root_is_read_by_its_label_at_every_reader(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_refused_root_reads_by_its_label)
+
+
+def test_a_draw_is_numbered_once_per_minted_root(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_draw_is_numbered_once_per_minted_root)
 
 
 def test_a_cost_that_is_no_measurement_keeps_its_bound(otherwise_than_filed: dict[str, list[str]]) -> None:
@@ -213,6 +239,14 @@ def test_an_input_the_operator_owes_an_l4_seat_stops_the_outer(otherwise_than_fi
     _held(otherwise_than_filed, a_seat_refusal_the_operator_owes_stops_the_outer)
 
 
+def test_a_seat_with_no_backend_is_a_hole(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_seat_with_no_backend_is_a_hole)
+
+
+def test_an_arm_its_backend_failed_is_not_broken(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, an_arm_its_backend_failed_is_not_broken)
+
+
 def test_an_unread_replay_meters_at_its_bound(otherwise_than_filed: dict[str, list[str]]) -> None:
     _held(otherwise_than_filed, an_unread_replay_meters_at_its_bound)
 
@@ -241,10 +275,6 @@ def test_a_start_press_is_priced_on_the_keys_it_mints(otherwise_than_filed: dict
 
 def test_a_resume_is_the_lines_past_its_cursor(otherwise_than_filed: dict[str, list[str]]) -> None:
     _held(otherwise_than_filed, a_resume_is_the_lines_past_its_cursor)
-
-
-def test_a_cursor_of_another_landing_is_answered_a_snapshot(otherwise_than_filed: dict[str, list[str]]) -> None:
-    _held(otherwise_than_filed, a_cursor_of_another_landing_is_answered_a_snapshot)
 
 
 def test_no_request_quotes_a_bank_row_outside_the_dataset_fence(otherwise_than_filed: dict[str, list[str]]) -> None:

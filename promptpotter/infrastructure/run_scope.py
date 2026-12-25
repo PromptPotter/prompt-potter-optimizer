@@ -14,6 +14,7 @@ from typing import Any
 from promptpotter.domain.paired_reading import MeasuredPass
 from promptpotter.domain.run_handles import (
     AccountHandle,
+    CellLineHandle,
     FlightHandle,
     LaunchClock,
     LedgerHandle,
@@ -50,14 +51,20 @@ class RunScope:
     # The open cell's hold on the account, which its sends draw on.
     reservation: str | None = None
     # The scoring pass a walk's cells measure, laid at its INGRESS (`scope_context`), or a
-    # re-entering asker inherits it stale; ``None`` is an origin pass.
+    # re-entering asker inherits it stale; ``None`` outside a pass, or in one that names no arm
+    # (`search_point_scorer.py`, which sends nothing).
     measured: MeasuredPass | None = None
+    # The call its sends and replays bill (`TokenUsageRecord.call_id`): an optimizer call's or a cell's.
+    call_id: str | None = None
     # The launch's instant, laid where its scope opens (`entry.py::launch_scope`); a fork keeps it.
     launch_clock: LaunchClock | None = None
     # An L4 inner run's spawner, bound by its seat's task: its book arms nested in the spawner's.
     spawner: Spawner | None = None
     # The run's flight gauge, bound where its book arms; a pass outside a run has none.
     flight: FlightHandle | None = None
+    # The inner campaign an in-process cell runs, laid by its seat's door once resolved; its beat
+    # names that campaign's live cycle.
+    cell_line: CellLineHandle | None = None
 
 
 _EMPTY = RunScope()

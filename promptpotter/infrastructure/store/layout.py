@@ -82,13 +82,6 @@ def draft_dirs(tenant_root: WorkspaceDir) -> list[Path]:
     return sorted(p for p in root.iterdir() if p.is_dir()) if root.is_dir() else []
 
 
-GROUPS_DIR = "groups"
-
-
-def group_path(tenant_root: WorkspaceDir, group_id: str) -> Path:
-    return tenant_root / GROUPS_DIR / f"{validate_path_component(group_id)}.json"
-
-
 def campaign_cycles_dir(campaign_root: Path) -> Path:
     return campaign_root / CYCLES_DIR
 
@@ -147,7 +140,7 @@ def inner_trees(projects_root: Path) -> Iterator[tuple[Path, CyclePath | None]]:
 
 def inner_parts(projects_root: Path, tenant_id: str) -> Iterator[tuple[Path, CyclePath]]:
     """The tenant's part of each inner tree (`.inner/<owner>/<tenant>`) and the owner path it names; a tree whose name
-    spells no owner is no tenant's: only a reset of every tenant takes it."""
+    spells no owner is no tenant's."""
     for tree, owner in inner_trees(projects_root):
         if owner is not None and (part := tree / tenant_id).is_dir():
             yield part, owner

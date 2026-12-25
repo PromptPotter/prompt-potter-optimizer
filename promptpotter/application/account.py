@@ -5,7 +5,8 @@ its record; a write that fails between the two repeats the record on the retry, 
 never as one missing. A terms acceptance is its consent line alone (`user_store.py::UserStore.accepted_terms`).
 """
 
-from collections.abc import Collection, Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator, Mapping
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Literal, NamedTuple
 
@@ -34,10 +35,17 @@ from promptpotter.infrastructure.identity.oidc import OIDCSessionStore
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.registry import providers
 from promptpotter.infrastructure.outbound import FiledNotice, filed_notices
-from promptpotter.infrastructure.store.account_trail import TrailLine, in_time_order, workspace_lines
+from promptpotter.infrastructure.store.account_trail import (
+    TrailLine,
+    command_line,
+    command_what,
+    cycle_stops,
+    ledger_lines,
+    stop_line,
+)
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
-from promptpotter.infrastructure.store.io import held_lock, rmtree_robust
-from promptpotter.infrastructure.store.layout import tenant_workspace
+from promptpotter.infrastructure.store.io import held_lock, make_workspace, rmtree_robust
+from promptpotter.infrastructure.store.layout import inner_trees, tenant_workspace
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.infrastructure.store.user_store import (
@@ -100,6 +108,7 @@ SignInRefusal = Literal[
     "callback_missing_params",
     "signin_unavailable",
     "accounts_full",
+    "box_held",
 ]
 
 
@@ -126,6 +135,11 @@ SIGN_IN_REFUSAL_INFO: Worded[SignInRefusal, SignInRefusalInfo] = Worded(
             "If you already have one, sign in with it.",
             "warn",
         ),
+        "box_held": SignInRefusalInfo(
+            "Your account can't take over the campaigns of this server's terminal yet: a run holds one, or their "
+            "folder can't move. Pause the run or let it end, then sign in. The operator's notice names what holds it.",
+            "warn",
+        ),
     }
 )
 
@@ -136,13 +150,14 @@ class AccountCeilingError(ForbiddenError):
     code = "accounts_full"
 
 
-def arrive(stores: Stores, *, device: Device | None) -> Arrival:
-    """The ONE place an account comes into being, whichever request reaches it first."""
+def arrive(stores: Stores, *, device: Device | None, signing_in: bool = False, claiming: bool = False) -> Arrival:
+    """The ONE place an account comes into being, whichever request reaches it first; its workspace too, but for a
+    sign-in alone, so no act in flight re-makes an erased one. *claiming*: `browser_sign_in.py::claim_box` holds the lock."""
     existing = stores.users.load()
     if existing is not None:
         return Arrival(existing, opened=False)
     # Held from the count to the write, or two first sign-ins at the ceiling both read room for one.
-    with held_lock(stores.projects_root / ACCOUNTS_LOCK, wait_s=LOCK_TIMEOUT):
+    with nullcontext() if claiming else held_lock(stores.projects_root / ACCOUNTS_LOCK, wait_s=LOCK_TIMEOUT):
         # A concurrent first request of this same person may have opened it while this one waited.
         existing = stores.users.load()
         if existing is not None:
@@ -153,6 +168,8 @@ def arrive(stores: Stores, *, device: Device | None) -> Arrival:
                 f"This box holds its ceiling of {settings.MAX_ACCOUNTS} accounts ({held} now), so it opens no new one.",
                 details={"accounts": held, "ceiling": settings.MAX_ACCOUNTS},
             )
+        if signing_in:
+            make_workspace(stores.base_dir)
         user = _opening(stores.identity)
         _consent(stores, "account_created", at=user.created_at, device=device)
         stores.users.save(user)
@@ -181,8 +198,8 @@ def account_or_opening(stores: Stores) -> User:
     return account_read(stores) or _opening(stores.identity)
 
 
-def sign_in(stores: Stores, *, device: Device | None) -> Arrival:
-    arrival = arrive(stores, device=device)
+def sign_in(stores: Stores, *, device: Device | None, claiming: bool = False) -> Arrival:
+    arrival = arrive(stores, device=device, signing_in=True, claiming=claiming)
     _consent(stores, "signed_in", at=utcnow_iso(), subject=stores.identity.provider or "", device=device)
     return arrival
 
@@ -292,12 +309,48 @@ def record_upload(stores: Stores, *, filename: str, kept: Path) -> None:
     _record(stores, "uploaded", subject=f"{filename} -> uploads/{kept.name}")
 
 
-class Trail(NamedTuple):
-    # Whose it is: empty where no readable account carries the email asked for.
-    own: frozenset[str]
-    lines: list[TrailLine]
-    # Workspaces that could not be read, so what they hold is missing from ``lines``.
-    unreadable: list[str]
+class TrailEntry(StrictModel):
+    """One `account_trail.py::TrailLine`, a blank where it has nothing to say."""
+
+    at: str
+    what: str
+    subject: str
+    campaign: str = Field(description="The campaign it acted on.")
+    dataset: str = Field(description="That campaign's dataset, while it still exists.")
+    by: str = Field(description="Who acted, where it is somebody else.")
+    device: str
+
+
+class AccountTrail(StrictModel):
+    """What an account did, oldest first."""
+
+    accounts: list[str] = Field(description="Whose it is: empty where no readable account carries the email asked for.")
+    lines: list[TrailEntry]
+    unreadable: list[str] = Field(
+        description="Workspaces that could not be read, so what they hold is missing from `lines`."
+    )
+
+
+def _trail(
+    own: Collection[str], lines: Iterable[TrailLine], datasets: Mapping[str, str], unreadable: list[str]
+) -> AccountTrail:
+    return AccountTrail(
+        accounts=sorted(own),
+        lines=[
+            TrailEntry(
+                at=line.at,
+                what=line.what,
+                subject=line.subject,
+                campaign=line.campaign_id,
+                dataset=datasets.get(line.campaign_id, ""),
+                by="" if line.actor in own else line.actor,
+                device=line.device or "",
+            )
+            # A stamp that will not parse sorts first rather than costing the read.
+            for line in sorted(lines, key=lambda line: epoch_seconds(line.at) or 0.0)
+        ],
+        unreadable=unreadable,
+    )
 
 
 OPERATOR_NOTIFIED = "operator_notified"
@@ -312,12 +365,39 @@ def _notice_lines(notices: Iterable[FiledNotice], about: Collection[str]) -> lis
     ]
 
 
-def tenant_trail(stores: Stores) -> Trail:
-    """The terminal's own trail. Whoever holds the terminal runs the box, so the box's own notices
-    (blank ``about``) are on it too."""
-    own = acting_principal(stores.identity).id
-    lines = [*workspace_lines(stores), *_notice_lines(filed_notices(stores.root), {own, ""})]
-    return Trail(frozenset({own}), in_time_order(lines), [])
+def _workspace_lines(stores: Stores) -> Iterator[TrailLine]:
+    """Unordered: the account's consent trail and command log, the workspace's own ledgers, then the
+    cycles of every inner tree it owns."""
+    campaigns = stores.campaigns
+    yield from (
+        TrailLine(line.at, line.event, line.subject, line.user_id, "", line.device)
+        for line in UserStore(campaigns.workspace).consent_trail()
+    )
+    book = stores.commands.book()
+    for spelled, command in book.lines():
+        end = book.end(command.command_id)
+        what = command_what(command.kind, book.status(command.command_id), end is not None and end.refusal is not None)
+        yield command_line(spelled, command.timestamp, what, command.issued_by.id)
+    yield from ledger_lines(campaigns.workspace)
+    for campaign_id in campaigns.list_campaign_ids():
+        for hop in campaigns.campaign_cycle_hops(campaign_id):
+            yield from (stop_line((), stop) for stop in cycle_stops(hop, campaigns.ledger(hop)))
+    for _, owner in inner_trees(campaigns.workspace.parent):
+        if owner is not None:
+            inner_store = campaigns.in_inner_tree(owner)
+            for hop in inner_store.cycle_hops():
+                stops = cycle_stops(hop, inner_store.ledger(hop))
+                yield from (stop_line(inner_store.inside, stop) for stop in stops)
+
+
+def tenant_trail(stores: Stores) -> AccountTrail:
+    """The caller's own trail, a delegate's in its delegator's workspace the lines it acted; the operator's notices,
+    about it or about no account, are the host's alone to read."""
+    own = {acting_principal(stores.identity).id}
+    lines = [line for line in _workspace_lines(stores) if stores.identity.user_id in own or line.actor in own]
+    if stores.identity.host:
+        lines += _notice_lines(filed_notices(stores.root), {*own, ""})
+    return _trail(own, lines, _datasets(stores.campaigns, lines), [])
 
 
 def _scanned(
@@ -327,7 +407,7 @@ def _scanned(
     operator reads it, no `user.json` asked): it is named, then skipped."""
     for account in accounts:
         try:
-            found = list(workspace_lines(build_stores(default_identity(tenant_id=account.workspace.name), root=root)))
+            found = list(_workspace_lines(build_stores(default_identity(tenant_id=account.workspace.name), root=root)))
         except OSError, FileUnreadableError:
             if (who := _who(account)) not in unreadable:
                 unreadable.append(who)
@@ -340,7 +420,7 @@ def _who(account: AccountDir) -> str:
     return account.workspace.name if isinstance(account.user, Torn) else (account.user.email or account.user.user_id)
 
 
-def trail_by_email(root: Root, email: str) -> Trail:
+def trail_by_email(root: Root, email: str) -> AccountTrail:
     """The operator-admin read (decisions.md § 0004) of what one PERSON did, across every workspace on the box.
 
     Everything in a workspace they own, whoever did it, and their own lines in anyone else's: a
@@ -356,15 +436,18 @@ def trail_by_email(root: Root, email: str) -> Trail:
     )
     unreadable = [account.workspace.name for account in accounts if isinstance(account.user, Torn)]
     lines: list[TrailLine] = []
+    datasets: dict[str, str] = {}
     for account, found in _scanned(root, accounts if own else (), unreadable):
         if not isinstance(account.user, Torn) and account.user.user_id in own:
-            lines += found
+            theirs = found
         else:
-            lines += [
+            theirs = [
                 line._replace(subject=f"{account.workspace.name}:{line.subject}") for line in found if line.actor in own
             ]
+        lines += theirs
+        datasets |= _datasets(_campaigns_of(root, account), theirs)
     lines += _notice_lines(filed_notices(root), own)
-    return Trail(own, in_time_order(lines), unreadable)
+    return _trail(own, lines, datasets, unreadable)
 
 
 def _dataset_of(store: CampaignStore, campaign_id: str) -> str | None:
@@ -376,21 +459,27 @@ def _dataset_of(store: CampaignStore, campaign_id: str) -> str | None:
     return None if campaign is None else campaign.dataset_name
 
 
-class AccountTrail(NamedTuple):
-    who: str  # `_who`
-    trail: Trail
-    # Campaign id -> the dataset it optimizes, for each campaign a line names that still exists.
-    datasets: dict[str, str]
+def _campaigns_of(root: Root, account: AccountDir) -> CampaignStore:
+    return build_stores(default_identity(tenant_id=account.workspace.name), root=root).campaigns
 
 
-def trails_since(root: Root, since: float) -> tuple[list[AccountTrail], list[str]]:
+def _datasets(store: CampaignStore, lines: Iterable[TrailLine]) -> dict[str, str]:
+    """Campaign id -> the dataset it optimizes, for each campaign a line names that still exists."""
+    return {
+        campaign_id: dataset
+        for campaign_id in {line.campaign_id for line in lines if line.campaign_id}
+        if (dataset := _dataset_of(store, campaign_id)) is not None
+    }
+
+
+def trails_since(root: Root, since: float) -> tuple[list[tuple[str, AccountTrail]], list[str]]:
     """The operator-admin read (decisions.md § 0004) of what EVERY account did from ``since`` (epoch) on.
 
-    One trail per workspace that has a line, whoever acted in it, then the workspaces that could not be read.
+    One trail per workspace that has a line, whoever acted in it, by `_who`, then the workspaces that could not be read.
     """
     accounts = read_accounts(root.projects_root)
     unreadable = [account.workspace.name for account in accounts if isinstance(account.user, Torn)]
-    trails: list[AccountTrail] = []
+    trails: list[tuple[str, AccountTrail]] = []
     notices = filed_notices(root)
     for account, found in _scanned(root, accounts, unreadable):
         if isinstance(account.user, Torn):
@@ -398,18 +487,8 @@ def trails_since(root: Root, since: float) -> tuple[list[AccountTrail], list[str
         found += _notice_lines(notices, {account.user.user_id})
         recent = [line for line in found if (epoch_seconds(line.at) or 0.0) >= since]
         if recent:
-            store = build_stores(default_identity(tenant_id=account.workspace.name), root=root).campaigns
-            trails.append(
-                AccountTrail(
-                    _who(account),
-                    Trail(frozenset({account.user.user_id}), in_time_order(recent), []),
-                    {
-                        campaign_id: dataset
-                        for campaign_id in {line.campaign_id for line in recent if line.campaign_id}
-                        if (dataset := _dataset_of(store, campaign_id)) is not None
-                    },
-                )
-            )
+            datasets = _datasets(_campaigns_of(root, account), recent)
+            trails.append((_who(account), _trail({account.user.user_id}, recent, datasets, [])))
     return trails, unreadable
 
 
@@ -489,12 +568,12 @@ def delete_account(projects_root: Path, user_id: str, *, actor: str) -> AccountD
     survivor row it owns goes, its door first (its tokens, the grants it stands on either side of,
     its sign-ins), then its bulletin dismissals, then its tree (its user, consent trail, held
     keys, charges book, coupon and own datasets with their uploads, and its run data). Held under the
-    accounts lock and the admission gate, so no sign-in reopens it and no launch admits meanwhile;
+    admission gate and the accounts lock, so no sign-in reopens it and no launch admits meanwhile;
     refused for the host's and while it runs anything."""
     workspace = tenant_workspace(projects_root, user_id)
     paths = IdentityPaths(projects_root)
     registry = JobRegistry.attach(jobs_dir(projects_root))
-    with held_lock(projects_root / ACCOUNTS_LOCK, wait_s=LOCK_TIMEOUT), registry.admission_gate():
+    with registry.admission_gate(), held_lock(projects_root / ACCOUNTS_LOCK, wait_s=LOCK_TIMEOUT):
         user = UserStore(workspace).load()
         if user is None:
             raise NotFoundError(f"No account {user_id!r} on this install.")

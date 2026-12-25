@@ -2,6 +2,7 @@ import json
 import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Annotated, Any, TypedDict, TypeVar
 
 import httpx
@@ -15,8 +16,9 @@ from promptpotter.domain.failures import (
     OptimizerPromptParseError,
 )
 from promptpotter.domain.pipeline_params import PARAM_SCOPE_KEYS
+from promptpotter.domain.pipeline_schema import sent_effort
 from promptpotter.domain.round_audit import RepairAttempt
-from promptpotter.domain.spend import TokenAccount
+from promptpotter.domain.spend import KEY_SOURCE_LABELS, TokenAccount
 from promptpotter.infrastructure.llm import send_pacing
 from promptpotter.infrastructure.llm.base import (
     WIRE_TIMEOUT_S,
@@ -29,7 +31,6 @@ from promptpotter.infrastructure.llm.base import (
     ToolCall,
     hold_ceiling,
     send_bound,
-    sent_effort,
     strip_titles,
     wire_client,
 )
@@ -218,7 +219,7 @@ def gateway_body(
     max_price: PriceTier | None,
     allow_fallbacks: bool,
 ) -> dict[str, Any] | None:
-    """OUR send is held at the dearest host, so fallbacks stay on and ``max_price`` caps the answerer;
+    """OUR send is held at its dearest host (`_sent_ceiling`), so fallbacks stay on and ``max_price`` caps the answerer;
     a THIRD PARTY's sender caps no host, so none off the route may answer."""
     if spec is None or not spec.gateway:
         if route_order:
@@ -307,8 +308,7 @@ def _llm_response(landed: _ParsedReply, provider_name: str) -> LLMResponse:
         tool_calls=[call.parsed(provider_name) for call in choice.tool_calls or ()],
         model=response.model,
         usage=_plus(response.tokens, landed.earlier),
-        cost_usd=landed.booked.usd,
-        unread_sends=landed.booked.unread_sends,
+        sends=landed.booked.sends,
         served_by=response.served_by,
         finish_reason=response.finish_reason,
         parsed=landed.parsed,
@@ -353,16 +353,25 @@ def _request_params(
     return request_params
 
 
+async def _sent_ceiling(home: Path, provider: str, request: ChatRequest) -> RateCeiling | None:
+    """What *request*'s send is priced at most: the dearest host that may answer it, a fallback off its pinned
+    `route_order` only within the pinned hosts' price, which its body's ``max_price`` lays; the surcharge, the fee and
+    the longest reply are every such host's, since no body caps them."""
+    order = tuple(request.route_order or ())
+    pinned = await hold_ceiling(home, request.model, provider, hosts=order) if order else None
+    return await hold_ceiling(home, request.model, provider, cap=None if pinned is None else pinned.dearest())
+
+
 def _sent_bound(spec: ProviderSpec, request_params: Mapping[str, Any], ceiling: RateCeiling | None) -> SendBound:
     """The most one send of *request_params* may cost, as its door holds it."""
     sent = {k: request_params[k] for k in ("messages", "response_format", "tools") if k in request_params}
     return send_bound(ceiling, sent=sent, max_tokens=request_params.get(spec.max_tokens_key))
 
 
-async def request_bound(spec: ProviderSpec, provider: str, request: ChatRequest) -> SendBound:
+async def request_bound(home: Path, spec: ProviderSpec, provider: str, request: ChatRequest) -> SendBound:
     """THE bound of one send of *request*, unsent and keyless: its body as `_chat` builds it, held as its door
-    holds it. A replay of its reply is metered at it."""
-    ceiling = await hold_ceiling(request.model, provider)
+    holds it."""
+    ceiling = await _sent_ceiling(home, provider, request)
     return _sent_bound(spec, _request_params(spec, provider, request, ceiling), ceiling)
 
 
@@ -383,9 +392,11 @@ class OpenAICompatibleClient:
         }
     )
 
-    def __init__(self, key: ProviderKey, pacing: SendPacing, *, provider: str, spec: ProviderSpec):
-        """Lives as long as its caller's key resolution: the key is never held past it."""
+    def __init__(self, key: ProviderKey, pacing: SendPacing, *, provider: str, spec: ProviderSpec, home: Path):
+        """Lives as long as its caller's key resolution: the key is never held past it; *home*'s price
+        lists bound its sends."""
         self._provider = provider
+        self._home = home
         self._provider_name = spec.display_name
         self._key = key
         self._rate_limiter = pacing.rate_limiter
@@ -428,18 +439,19 @@ class OpenAICompatibleClient:
         backpressure = self._backpressure.setdefault(model, Backpressure(f"{self._provider_name} {model}"))
         budget = drawn_budget()
         booked = Booked()
-        told = False
+        waited = None
         while True:
             # The spend book's room first, then the window: a send waiting on either holds nothing.
-            told = await room(label, bound, model=model, paid_by=self._key.paid_by, told=told)
+            waited = await room(label, bound, model=model, paid_by=self._key.paid_by, waited=waited)
             try:
                 async with (
                     backpressure.send() as ticket,
                     window_slot(self._rate_limiter, messages, max_tokens, provider_name=self._provider_name) as slot,
                 ):
                     with admitted(
-                        label, bound, model=model, provider=self._provider, paid_by=self._key.paid_by
+                        label, bound, model=model, provider=self._provider, paid_by=self._key.paid_by, waited=waited
                     ) as admission:
+                        waited = None
                         slot.leaves()
                         try:
                             headers, reply = await send()
@@ -447,11 +459,14 @@ class OpenAICompatibleClient:
                             outcome = failed_send(exc)
                             admission.close(outcome)
                             booked = booked.plus(admission.booked)
-                            if outcome.failure is ErrorCategory.PROVIDER_CREDIT:
+                            refused = {
+                                ErrorCategory.PROVIDER_CREDIT: "refused the call for lack of credit",
+                                ErrorCategory.KEY_REJECTED: f"rejected the {KEY_SOURCE_LABELS[self._key.paid_by]}",
+                            }
+                            if outcome.failure in refused:
                                 raise SendRefusedError(
-                                    f"{self._provider_name} refused the call for lack of credit: "
-                                    f"{outcome.detail[:300]}",
-                                    category=ErrorCategory.PROVIDER_CREDIT,
+                                    f"{self._provider_name} {refused[outcome.failure]}: {outcome.detail[:300]}",
+                                    category=outcome.failure,
                                 ) from exc
                             if outcome.failure is ErrorCategory.PROVIDER_THROTTLED and outcome.sent:
                                 backpressure.throttled(ticket, headers=outcome.headers, body=outcome.detail)
@@ -462,10 +477,10 @@ class OpenAICompatibleClient:
                             if wait is None:
                                 # The wire's failure carries its close, a raw `ConnectionError` too;
                                 # a typed refusal, a model's missing remedy or a bug raises as itself.
-                                wire = isinstance(exc, httpx.HTTPError)
+                                wire = isinstance(exc, httpx.HTTPError | FailedSendError)
                                 if not wire and outcome.failure is not ErrorCategory.CONNECTION:
                                     raise
-                                raise FailedSendError(outcome) from exc
+                                raise FailedSendError(outcome, booked) from exc
                         else:
                             backpressure.eased(ticket)
                             apply_discovered_caps(
@@ -498,7 +513,7 @@ class OpenAICompatibleClient:
 
     async def _chat(self, request: ChatRequest, label: CallLabel) -> LLMResponse:
         # One read per call: the price its body caps a host at is the one each send is admitted on.
-        ceiling = await hold_ceiling(request.model, self._provider)
+        ceiling = await _sent_ceiling(self._home, self._provider, request)
         request_params = _request_params(self._spec, self._provider, request, ceiling)
         response, content, validation_err, parsed, booked = await self._one_attempt(
             request_params, request.response_model, label, ceiling
@@ -672,13 +687,7 @@ class OpenAICompatibleClient:
         raise_if_request_too_large(exc, self._provider_name)
         raise_if_context_overflow(exc, self._provider_name)
         if exc.response.status_code == 404:
-            model_name = request_params.get("model", "unknown")
-            raise ValueError(
-                f"Model '{model_name}' not found on {self._provider_name}. "
-                f"Update the optimizer node `model` in "
-                f"promptpotter/assets/optimizers/potter/pipeline.yaml (or the dataset's pipeline "
-                f"overlay for a backend node)."
-            ) from exc
+            raise ValueError(f"{self._provider_name} does not serve model {request_params['model']!r}: {exc}") from exc
         if (generated := failed_generation(exc)) is None:
             return None
         return ChatReply.model_validate(

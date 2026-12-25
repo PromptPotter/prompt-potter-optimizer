@@ -4,6 +4,7 @@ its close at the election. The round's arms are the operator's answer: a kept dr
 edits the parent. The gate's wait (`hold_for_operator`) writes nothing of its own, so it rides the shared heartbeat."""
 
 import asyncio
+import json
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING, NamedTuple
@@ -11,10 +12,11 @@ from typing import TYPE_CHECKING, NamedTuple
 from promptpotter.application.bench.cycle import Cycle, RoundContext
 from promptpotter.application.bench.difficulty import ruler_clock
 from promptpotter.application.bench.held_out import verify_on_saturation
-from promptpotter.application.bench.line import line_outlay, reserve_selection_pass
+from promptpotter.application.bench.line import line_outlay, line_reads, reserve_selection_pass
 from promptpotter.application.bench.node_context import (
     BenchChildren,
     BenchContext,
+    BenchParent,
     bank_proposals,
     line_series,
     reread_walk,
@@ -33,29 +35,30 @@ from promptpotter.application.run_stop import panel_gate_tripped, standing_tripp
 from promptpotter.application.runner.measure import measure_overlap, measure_population
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.application.session import Session
-from promptpotter.domain.arm_reading import DisplayMetric
-from promptpotter.domain.arms import ArmState, Measured, Proposal, gene_sources, is_leader_eligible, joined_items
+from promptpotter.domain.arms import ArmState, Measured, Proposal, gene_sources, joined_items, leaves_reading
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.cell_fold import repairable_holes
 from promptpotter.domain.command_payloads import SubmittedArm
-from promptpotter.domain.failures import ValidationFailure, ValidationReason
-from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, loci_of
+from promptpotter.domain.cycle_state import CYCLE_FACTS, RESUMED_FROM_ROUND
+from promptpotter.domain.failures import ValidationFailure, ValidationReason, failure_text
+from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, candidate_delta, loci_of
 from promptpotter.domain.paired_reading import ArmKey, ReadingState, RoundArm
 from promptpotter.domain.phase_acts import CountFact, MeasureOpened, ProposeClosed, ProposeOpened, TextFact
 from promptpotter.domain.phases import CampaignPhase, StopReason
+from promptpotter.domain.pipeline_overlay import runs_or_default
 from promptpotter.domain.pipeline_schema import INITIAL_POPULATION
-from promptpotter.domain.records.decision import PanelCoverage, decision
+from promptpotter.domain.records.decision import PanelCoverage, PanelGatePass, decision
 from promptpotter.domain.records.lineage import ArmAct, GeneSourcesRecord
 from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord
 from promptpotter.domain.records.run_phase import ArmsGate, PhaseRecord, Running, RunPhaseRecord
-from promptpotter.domain.round import Election, Round, RoundRows, round_document_digest
+from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.round import Election, Round, RoundRows
 from promptpotter.domain.run_standing import rounds_without_advance
 from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.heartbeat import CallBeat, heartbeat
 from promptpotter.infrastructure.ledger import append_record
-from promptpotter.infrastructure.store.io import rung_until
+from promptpotter.infrastructure.store.io import Listening
 from promptpotter.infrastructure.store.read_model import closing_audit, round_audits
 from promptpotter.shared.errors import SendRefusedError, fault_said
 
@@ -77,7 +80,7 @@ async def hold_for_operator[T](
         return None if (arms := take()) is None else (arms,)
 
     async with heartbeat(CallBeat(f"{node}:{session.cycle_id}", node), round_num=round_num):
-        return (await rung_until(answered, *control.rung_by))[0]
+        return (await Listening().until(answered, *control.rung_by))[0]
 
 
 def author_arm(ctx: RoundContext, parent: OptSearchPoint, arm: SubmittedArm) -> Proposal:
@@ -100,22 +103,60 @@ def author_arm(ctx: RoundContext, parent: OptSearchPoint, arm: SubmittedArm) -> 
     )
 
 
+def _arms_refusal(asked: Sequence[SubmittedArm], authored: Sequence[Proposal]) -> Refusal | None:
+    """Every edit of the operator's own arms the round cannot run as written, one it would strip included."""
+
+    def lifted(arm: SubmittedArm, failure: ValidationFailure) -> str:
+        """The edit spelled one level up, where what was laid at the failed key is a mapping of keys allowed there."""
+        for node, params in arm.pipeline_overlay.items():
+            for key, laid in params.items():
+                if failure.axis == f"{node}.{key}" and isinstance(laid, dict) and laid:
+                    return f"; write {json.dumps({node: laid})}" if laid.keys() <= set(failure.allowed) else ""
+        return ""
+
+    said = [
+        f"arm {idx} ({arm.changes_description}): {failure_text(failure)}{lifted(arm, failure)}"
+        for idx, (arm, made) in enumerate(zip(asked, authored, strict=True))
+        for failure in made.validation_failures
+    ]
+    if not said:
+        return None
+    message = f"No arm was taken and the round still holds, as it cannot run {'; '.join(said)}."
+    return Refusal(code="payload_invalid", message=message, details={})
+
+
+def _ran_at(cycle: Cycle, draft: Proposal) -> dict[str, object]:
+    """What each param *draft* moves ran at in the individual it was made from; empty where this cycle holds none."""
+    known = {k: held[0] for k, held in cycle.measured_pool().items()} | {p.id: p for p in cycle.population}
+    if (main := known.get(next(iter(draft.individual.lineage.parent_ids), ""))) is None:
+        return {}
+    ran: dict[str, object] = {}
+    for node, key in candidate_delta(draft.individual, main).params:
+        if (declared := cycle.session.bound_resolution.chain.get_node(node)) is not None:
+            ran[f"{node}.{key}"] = runs_or_default(declared, key, main.pipeline_params.node(node).laid_keys())
+    return ran
+
+
 async def operator_arms(ctx: RoundContext, drafts: list[Proposal]) -> list[Proposal]:
-    """Holds once per round: an answer already banked against this parent IS the round's arms."""
+    """Holds once per round: an answer standing for the round IS the round's arms. One holding an arm of the
+    operator's own that cannot run is refused whole, which its door waits for (`cycle_acts.py::_arms_word`)."""
     session = ctx.cycle.session
-    rounds = ctx.cycle.rounds
     standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
-    answered = standing.submitted.get(ctx.round_num)
-    if answered is not None and rounds and answered.consumed == round_document_digest(rounds[-1]):
+    if (answered := standing.submitted.get(ctx.round_num)) is not None:
         return list(answered.proposals)
-    append_record(gate := RunPhaseRecord(state=ArmsGate(drafts=list(drafts))))
+    ran_at = {draft.individual.id: ran for draft in drafts if (ran := _ran_at(ctx.cycle, draft))}
+    append_record(gate := RunPhaseRecord(state=ArmsGate(drafts=list(drafts), ran_at=ran_at)))
 
     def _take() -> list[Proposal] | None:
-        standing = run_control().standing_submission(gate.timestamp)
-        if standing is None:
+        while (standing := run_control().standing_submission(gate.timestamp)) is not None:
+            command_id, asked = standing
+            authored = [author_arm(ctx, ctx.cycle.parent, arm) for arm in asked.arms]
+            if (refusal := _arms_refusal(asked.arms, authored)) is None:
+                break
+            run_control().refuse_submission(command_id, refusal)
+        else:
             return None
-        command_id, asked = standing
-        arms = [*(drafts[idx] for idx in asked.keep), *(author_arm(ctx, ctx.cycle.parent, arm) for arm in asked.arms)]
+        arms = [*(drafts[idx] for idx in asked.keep), *authored]
         # Recorded and banked BEFORE the ack: a producer lost between them re-reads the answer, and the run
         # boundary files the press the bank names applied.
         session.act(ArmAct.SUBMIT_ARMS)
@@ -187,9 +228,7 @@ async def open_round(ctx: RoundContext) -> None:
         await controller.act(BenchContext(ctx, controller), prior.controller_rule)
 
 
-def _round_result(
-    ctx: RoundContext, measured: MeasuredRound, selection: Selection, *, elects_on: DisplayMetric
-) -> Round:
+def _round_result(ctx: RoundContext, measured: MeasuredRound, selection: Selection, *, elects_on: str) -> Round:
     cycle = ctx.cycle
     declared = cycle.selection
     assert declared.election.selected is not None
@@ -212,7 +251,7 @@ def _round_result(
             vs_reference=measured.vs_reference,
             elects_on=elects_on,
             deciding_pair=selection.deciding_pair,
-            crowned_on=selection.crowned_on,
+            crowned_at=selection.crowned_at,
             not_separated=cycle.config.optimization.not_separated_stall,
         ),
         priors=cycle.rounds,
@@ -235,8 +274,9 @@ def _unbought_cells(arm: ArmState, rows: CellSheet, cut: StopLoop | None) -> int
 
 class PanelGate(NamedTuple):
     holes: dict[ArmKey, int]
-    # The leader-eligible arms it holes: a broken arm's error rows its own outcome charges.
-    holed: list[ArmKey]
+    # The arms leaving a reading that it holes, each with its cells that are (`CellSheet.hole`; a charged error is
+    # none): a broken arm's error rows its own outcome charges.
+    holed: dict[ArmKey, CellSheet]
     tripped: StopLoop | None
 
 
@@ -244,24 +284,40 @@ def panel_gate_on(round_result: Round, cut: StopLoop | None, mode: GateMode) -> 
     """The panel gate's decision on a round's election: each arm's holes, a cut's unbought cells
     among them, so a round the budget cut stops in the cut's words only where it left an arm short."""
     proposed = round_result.proposed
-    unbought = {key: _unbought_cells(arm, round_result.rows(key), cut) for key, arm in proposed.items()}
-    holes = {key: repairable_holes(round_result.rows(key)) + unbought[key] for key in proposed}
-    holed = sorted(key for key, arm in proposed.items() if is_leader_eligible(arm) and holes[key])
-    tripped = panel_gate_tripped(
-        [cell for key in holed for cell in round_result.rows(key) if cell.facts.hole],
-        cut if any(unbought[cid] for cid in holed) else None,
-        mode,
-    )
+    sheets = {key: round_result.rows(key) for key in proposed}
+    unbought = {key: _unbought_cells(arm, sheets[key], cut) for key, arm in proposed.items()}
+    held = {key: sheet.where(sheet.hole) for key, sheet in sheets.items()}
+    holes = {key: len(held[key]) + unbought[key] for key in proposed}
+    holed = {key: held[key] for key in sorted(proposed) if leaves_reading(proposed[key]) and holes[key]}
+    tripped = panel_gate_tripped(list(holed.values()), cut if any(unbought[key] for key in holed) else None, mode)
     return PanelGate(holes, holed, tripped)
 
 
 async def _panel_gate(ctx: RoundContext, round_result: Round, cut: StopLoop | None) -> None:
+    """A holed panel halts its round unclosed; the launch that resumes that halt re-walks the round and elects it
+    once every cell a re-walk can fill is filled (`CellSheet.fillable`), naming those left without a grade."""
     gate = panel_gate_on(round_result, cut, ctx.cycle.config.optimization.panel_gate)
     # Sink is the LEDGER: the halt below unwinds before `close_round`.
     coverage = PanelCoverage(holes_by_arm=gate.holes)
-    append_record(decision(coverage, gate.holed, node=None, round=ctx.round_num))
-    if gate.tripped is not None:
-        raise gate.tripped
+    append_record(decision(coverage, list(gate.holed), node=None, round=ctx.round_num))
+    if (halt := gate.tripped) is None:
+        return
+    campaigns, hop = ctx.cycle.session.store.campaigns, ctx.cycle.session.hop
+    resumed = campaigns.read(hop, CYCLE_FACTS).resumed_ending is halt.reason is StopReason.PANEL_HOLE
+    # The launch's first round is the one that halted; a later round's holes halt it on their own.
+    if (
+        not resumed
+        or ctx.round_num != campaigns.read(hop, RESUMED_FROM_ROUND)
+        or any(sheet.fillable(cell) for sheet in gate.holed.values() for cell in sheet)
+    ):
+        raise halt
+    elects_on = round_result.election.elects_on
+    ungraded = {
+        key: {c.key: elects_on if elects_on in c.grade.unscored else str(sheet.lacks(c)) for c in sheet}
+        for key, sheet in gate.holed.items()
+    }
+    passed = PanelGatePass(elects_on=elects_on, ungraded=ungraded, said=halt.detail)
+    append_record(decision(passed, "proceed", node=None, round=ctx.round_num))
 
 
 def announce_opening(ctx: RoundContext, walk: RoundWalk) -> RoundOpening:
@@ -310,7 +366,7 @@ def announce_population(ctx: RoundContext, opening: RoundOpening, population: Pr
     arms = population.arms(ctx.round_num, ctx.labels_held)
     earlier = _standing_candidates(ctx)
     append_record(
-        *(ArmRecord(round=ctx.round_num, arm=key, state=arm) for key, arm in arms.items()),
+        *(ArmRecord(round=ctx.round_num, arm=key, state=arm, fold=None) for key, arm in arms.items()),
         GeneSourcesRecord(
             round=ctx.round_num, arms={key: gene_sources(arm.individual, earlier) for key, arm in arms.items()}
         ),
@@ -372,11 +428,24 @@ async def _walked(ctx: RoundContext, walk: RoundWalk) -> Proposals:
     return population
 
 
+async def _parent_blocks(ctx: RoundContext, arms: Sequence[Proposal]) -> None:
+    """The round's block of each arm's parent, which a text over `parent` reads the arm against: a proposer buys the
+    parent it drew alone, and an operator's arm is made from the line's."""
+    campaigns, hop, block = ctx.cycle.session.store.campaigns, ctx.cycle.session.hop, ctx.panel.order
+    block = block[: ctx.panel.block_size]
+    for parent in dict.fromkeys(p for arm in arms if not arm.invalid for p in arm.individual.lineage.parent_ids):
+        held = campaigns.standing_rounds(hop, moment=None).arms.get((ctx.round_num, ArmKey(parent)))
+        if held is None or any(sample.key not in held.rows.by_key() for sample in block):
+            await BenchParent(ctx, OPERATOR_SEAT).measure(parent, block)
+
+
 async def propose_population(ctx: RoundContext, walk: RoundWalk) -> Proposals:
     population = await _walked(ctx, walk)
     arms = _one_arm_each(ctx, population.proposals)
     if walk.walked.seated:
         arms = _one_arm_each(ctx, await operator_arms(ctx, arms))
+        if ctx.optimizer.tests_parent:
+            await _parent_blocks(ctx, arms)
     return replace(population, proposals=arms)
 
 
@@ -404,7 +473,7 @@ async def _measured(ctx: RoundContext, population: Proposals) -> MeasuredRound:
             step="enter",
             round=ctx.round_num,
             act=MeasureOpened(
-                candidates=len(population.proposals),
+                candidates=sum(not arm.invalid for arm in population.proposals),
                 cells=len(ctx.panel.cells),
                 rows="random" if race is None else race.rows_ran,
             ),
@@ -425,7 +494,12 @@ def _survivors(ctx: RoundContext, selection: Selection) -> list[OptSearchPoint]:
 async def _crowned(ctx: RoundContext, measured: MeasuredRound, selection: Selection) -> Round:
     """The bench's close of the election: the round's result, gated by its plan, then absorbed."""
     cycle = ctx.cycle
-    result = _round_result(ctx, measured, selection, elects_on=cycle.session.optimizer.elects_on)
+    result = _round_result(
+        ctx,
+        measured,
+        selection,
+        elects_on=cycle.session.optimizer.elects_on(cycle.session.evaluator_setup.evaluator.graded_parts),
+    )
     append_record(PhaseRecord(phase=CampaignPhase.SELECT, step="exit", round=ctx.round_num))
     # A round its gate halts is unwound and re-run, never crowned.
     await _CROWN_GATES[ctx.plan.crown](ctx, result, measured.cut)
@@ -438,11 +512,12 @@ async def walk_round(cycle: Cycle, round_num: int) -> tuple[RoundContext, list[S
     # The search split alone: a bench or demo row a round could draw would elect on held-out rows.
     pool = list(cycle.session.drawn.search)
     ctx = round_context(cycle, round_num)
-    # On the scale the round before opened on, which its critique reads.
-    await open_round(ctx)
-    # Before the draw, which reads the scale the election will.
+    # ONE scale for the round, the closed round's rows in it: its adapters read it as its draw and election do.
     banked = cycle.banked_walk(round_num)
     reach = ruler_clock(cycle.session) if banked is None else banked.opened_on
+    cycle.difficulty.open_round(cycle.rounds, reach)
+    await open_round(ctx)
+    # Again at the same clock: the controller may have re-elected the parent line it leaves out.
     cycle.difficulty.open_round(cycle.rounds, reach)
     sampler = ctx.plan.sampler
     ctx.drew = sampler.draw(BenchContext(ctx, sampler), pool)
@@ -472,10 +547,9 @@ async def execute_round(cycle: Cycle, round_num: int) -> RoundWalked:
 async def _verify_saturation(cycle: Cycle, closed: Round) -> None:
     session, fold, election = cycle.session, closed.fold, closed.election
     await verify_on_saturation(
-        stores=session.store,
-        at=session.at,
+        session,
         round_num=closed.round,
-        fitness=None if fold is None else fold.fitness,
+        fitness=None if fold is None else fold.value("fitness"),
         winner_id=election.selected,
         seed=cycle.rng(closed.round, "verify").getrandbits(31),
     )
@@ -498,7 +572,13 @@ def closing_round(cycle: Cycle, stood: Round) -> ClosingRound:
     before = [rr for rr in cycle.rounds if rr.round < stood.round]
     cycle_dir = cycle.session.store.campaigns.cycle_dir(cycle.session.hop)
     audits = [*round_audits(cycle_dir, [rr.round for rr in before]), closing_audit(cycle_dir, stood.round)]
-    return ClosingRound(round=stood, line=[*before, stood], audits=audits, framing=cycle.framing)
+    return ClosingRound(
+        round=stood,
+        line=[*before, stood],
+        audits=audits,
+        line_reads=line_reads(cycle.session),
+        framing=cycle.session.framing,
+    )
 
 
 async def close_round(cycle: Cycle, round_result: Round, round_num: int, session: Session) -> Round:
@@ -513,7 +593,7 @@ async def close_round(cycle: Cycle, round_result: Round, round_num: int, session
     append_record(line_series(closing, cycle.rounds, cycle.difficulty))
     round_result = cycle.lay(closing.model_copy(update={"at_offset": append_record(close)}))
     if cycle.sample_index is not None:
-        cycle.sample_index.refresh(session.store, scorer=session.scoring.scorer)
+        cycle.sample_index.refresh(session.store, evaluator=session.evaluator_setup.evaluator)
     return round_result
 
 

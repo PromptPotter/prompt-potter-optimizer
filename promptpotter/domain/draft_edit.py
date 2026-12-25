@@ -7,23 +7,28 @@ from typing import Annotated, Any, Union, get_args, get_origin
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, create_model
 from pydantic.fields import FieldInfo
 
-from promptpotter.domain.campaign_config import CampaignConfig, Knob, OptimizationConfig
+from promptpotter.domain.campaign_config import CampaignConfig, FormulaText, Knob, OptimizationConfig
+from promptpotter.domain.layer_fold import Unbounded
 from promptpotter.domain.opt_search_point import CarriesSnippetVersions
-from promptpotter.domain.optimizer_template import PROMPT_FIELDS, authored_output_schema
+from promptpotter.domain.optimizer_template import AUTHORED_ROOT, PROMPT_FIELDS, authored_output_schema
 from promptpotter.domain.pipeline_schema import ParamIntent
+from promptpotter.domain.spend import LIFTABLE
 from promptpotter.domain.strict_model import StrictModel, UploadBytes
 
 
 @functools.cache
-def _partial(model: type[BaseModel], *, only: Collection[str] | None = None, **nested: type[BaseModel]) -> Any:
+def _partial(model: type[BaseModel], *, only: Collection[str] | None = None, **nested: Any) -> Any:
     """*model*'s fields, or *only* the ones named, each optional with no default: a layer names
-    only what it sets, a nested instance's keys included, so only the fold is read whole."""
+    only what it sets, a nested instance's keys included, so only the fold is read whole. A ``null``
+    clears, so a `LIFTABLE` knob's "none" is a word here."""
     fields: dict[str, Any] = {}
     for name, info in model.model_fields.items():
         if only is not None and name not in only:
             continue
-        bounds = [m for m in info.metadata if not isinstance(m, Knob)]
+        bounds = [m for m in info.metadata if m is not LIFTABLE and not isinstance(m, Knob)]
         annotation: Any = nested.get(name) or _partial_of(info.annotation)
+        if LIFTABLE in info.metadata:
+            annotation |= Unbounded
         fields[name] = (Annotated[annotation | None, *bounds, FieldInfo(description=info.description)], None)
     return create_model(f"_{model.__name__}Fields", __base__=StrictModel, **fields)
 
@@ -47,11 +52,13 @@ def _partial_of(annotation: object) -> Any:
 class OptimizationOverrides(
     _partial(OptimizationConfig, only=("optimizer", "nodes", "arm_gate", "halt_at_fitness"))  # type: ignore[misc]
 ):
-    """An ``optimization`` an operator sends: a check-in edit's, a mint's, a head-to-head arm's,
+    """An ``optimization`` an operator sends: a check-in edit's, a mint's, a root's,
     laid over the one it names. Every other knob is the dataset's declaration."""
 
 
-class ConfigEdit(_partial(CampaignConfig, optimization=OptimizationOverrides)):  # type: ignore[misc]
+class ConfigEdit(
+    _partial(CampaignConfig, optimization=OptimizationOverrides, evaluator=dict[str, FormulaText | None])  # type: ignore[misc]
+):
     """A check-in edit's ``config``, by `CampaignConfig`'s own paths. Only the fields sent move
     anything: its ``exclude_unset`` dump is a layer of `campaign_config.py::CAMPAIGN_RULE`'s fold."""
 
@@ -79,7 +86,9 @@ class NodeOutputEdit(StrictModel):
     where the operator named them."""
 
     node: str = Field(min_length=1)
-    output_schema: Annotated[dict[str, Any], AfterValidator(_bounded_schema), AfterValidator(authored_output_schema)]
+    output_schema: Annotated[
+        dict[str, Any], AfterValidator(_bounded_schema), AfterValidator(authored_output_schema)
+    ] = Field(json_schema_extra=AUTHORED_ROOT)
     answer_fields: list[str] | None = None
 
 
@@ -113,15 +122,18 @@ class EditDraftPatch(CarriesSnippetVersions):
         default=None,
         description="Laid over the draft's config by `CampaignConfig`'s rule per key: an absent "
         "key leaves its value, `null` drops the draft's own so the layer below shows through, and "
-        '`""` is the empty string. A string `scoring` names the criterion whole; a `scoring` '
-        "mapping is folded into the criterion the draft runs, key by key: `matcher` picks "
-        "the per-sample matcher, `dials` the composite's weights (the empty string clears them), "
-        "`per_sample` and `per_cell` set those formulas.",
+        '`""` is the empty string. An `evaluator` mapping lays its parts name by name over the '
+        "map the draft runs; a part it lays is the operator's, never re-drafted by an upload's columns.",
     )
     node_narrowing: dict[str, list[ParamIntent]] | None = None
     node_output: NodeOutputEdit | None = None
     column_query: str | None = Field(default=None, max_length=256)
     column_ground_truth: str | None = Field(default=None, max_length=256)
+    fixed_answers: bool | None = Field(
+        default=None,
+        description="Whether every answer of an upload is one of a fixed set, whose labels the solver is then shown. "
+        "Another target column asks it again.",
+    )
     # Per step, its fields by name; replaces the draft's whole map. A field is at most a task's
     # length (the shipped longest is 320).
     origin_prompts: dict[str, dict[str, Annotated[str, Field(max_length=16384)]]] | None = None

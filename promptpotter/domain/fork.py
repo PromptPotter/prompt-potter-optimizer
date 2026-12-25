@@ -9,7 +9,6 @@ from promptpotter.domain.pipeline_schema import ManifestNodeOverlay
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.spend import Budget, cycle_axes_only
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.shared.identity import Principal
 
 
 class ForkTrigger(enum.StrEnum):
@@ -19,6 +18,10 @@ class ForkTrigger(enum.StrEnum):
     OPERATOR_STEERED = "operator_steered"
     OPTIMIZER_REBASE = "optimizer_rebase"
     SCORING_DIVERGENCE = "scoring_divergence"
+
+    @property
+    def by_person(self) -> bool:
+        return self in (ForkTrigger.OPERATOR_REWIND, ForkTrigger.OPERATOR_STEERED)
 
 
 class ForkDirection(enum.StrEnum):
@@ -35,6 +38,7 @@ class ForkDecline(enum.Enum):
 
     NO_PICK = "the round it was proposed in holds no pick on the line's spine"
     NO_LEVEL = "no pick on the line's spine has a paired reading to rank it by"
+    ONLY_CUT = "every pick with a paired reading on the line's spine was cut before its draw's end"
     NOTHING_NEW = (
         "every pick with a paired reading is the origin or the one the line stands on, and the fork "
         "changes nothing, so it would replay what it left"
@@ -84,15 +88,15 @@ class ConfigOverrides(FrozenModel):
     budget: Budget = Budget()
     # Laid key by key onto the parent's `optimization.nodes`; nothing here switches the manifest.
     nodes: dict[str, ManifestNodeOverlay] = Field(default_factory=dict)
-    # Laid key by key over the parent's `CampaignConfig.scoring`; `{"per_cell": F}` is the `score:F` lens.
-    scoring: str | dict[str, str] | None = None
+    # Laid part by part over the parent's `CampaignConfig.evaluator`; `{name: E}` is the `evaluator:name=E` lens.
+    evaluator: dict[str, str] = Field(default_factory=dict)
 
     _cycle_axes = field_validator("budget")(cycle_axes_only)
 
 
-def lens_overrides(formula: str | None) -> ConfigOverrides:
-    """The `score:F` lens as a fork's delta: *formula* as its `per_cell` criterion, or no delta without one."""
-    return ConfigOverrides(scoring={"per_cell": formula}) if formula else ConfigOverrides()
+def lens_overrides(part: tuple[str, str] | None) -> ConfigOverrides:
+    """The `evaluator:<name>=<expression>` lens as a fork's delta, or no delta without one."""
+    return ConfigOverrides(evaluator=dict([part])) if part else ConfigOverrides()
 
 
 class ForkRemainder(FrozenModel):
@@ -123,11 +127,13 @@ class ForkRemainder(FrozenModel):
 
 
 class ForkSpec(FrozenModel):
-    """A cut's ask: which act, why and by whom, filed on the fork's mint as its asker gave it."""
+    """A cut's ask: which act and why, filed on the fork's mint as its asker gave it. Who asked an operator's is its
+    command's alone (`command_events.py::CommandRecord`): whoever reads a campaign reads this."""
 
     trigger: ForkTrigger
     reason: str
-    issued_by: Principal
+    # The escalation layer that asked; null for an operator's cut and the engine's own.
+    layer: str | None = None
 
     @property
     def direction(self) -> ForkDirection:

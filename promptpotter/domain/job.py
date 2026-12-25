@@ -25,6 +25,12 @@ def launch_campaign(holder: JobHolder, hop: CycleHop | None) -> str | None:
     return holder.campaign_id if isinstance(holder, CampaignLaunch) else None
 
 
+def mints_campaign(holder: JobHolder, hop: CycleHop | None) -> bool:
+    """Whether a job asked on *hop* opens a campaign of its own: a check-in's Start, which names no cycle yet, included,
+    never a fork, which names its campaign, nor a resume."""
+    return isinstance(holder, CampaignLaunch) and launch_campaign(holder, hop) is None
+
+
 # Whose slot a job runs on: the machine's (a person's launch, a scoring pass), its spawner's (an L4 inner run, which
 # never queues), or its host's (an embedded run, which schedules itself); a paid call runs on none.
 Slot = Literal["machine", "spawner", "host"]
@@ -46,8 +52,8 @@ class CampaignLaunch:
     draft_id: str | None = None
     # The campaign a fork spends on before its cut names its cycle; null for every other launch.
     campaign_id: str | None = None
-    # The seat of a head-to-head's arm among the jobs asked with it; null for every other launch.
-    arm: str | None = None
+    # The label its root was asked under, whatever its campaign calls it since; null where its start named no root.
+    label: str | None = None
     kind: Literal["campaign_launch"] = "campaign_launch"
 
 
@@ -166,6 +172,8 @@ class Job:
     admitted_at: str | None = None
     # What its admission granted, as its ADMIT or its LAND filed it: the run its own process opens reads it here.
     granted: HeldBudget | None = None
+    # Whether it was asked to open a campaign (`mints_campaign`), off its asked line: its LAND names a hop either way.
+    mints: bool = False
     producer_id: str = ""
 
     @property
@@ -173,8 +181,8 @@ class Job:
         """What holds the slot, in words: every surface naming a job says it this way."""
         where = None if self.hop is None else f"{self.hop.campaign_id}/{self.hop.cycle_id}"
         match self.holder:
-            case CampaignLaunch(dataset_name=dataset, arm=str(arm)):
-                return f"arm {arm} on {where or dataset}"
+            case CampaignLaunch(dataset_name=dataset, label=str(label)):
+                return f"root {label} on {where or dataset}"
             case CampaignLaunch(campaign_id=str(parent), slot="machine"):
                 return where or f"a fork in {parent}"
             case CampaignLaunch(dataset_name=dataset, slot="machine"):

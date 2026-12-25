@@ -4,10 +4,10 @@ A fork IS a cycle, hung off the candidate it was cut from; status is derived aft
 """
 
 import math
-from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import InitVar, dataclass, field
 from datetime import UTC, datetime
-from functools import cached_property
+from functools import cached_property, partial
 from typing import Literal, NamedTuple
 
 from promptpotter.application.hierarchy_listing import (
@@ -15,7 +15,6 @@ from promptpotter.application.hierarchy_listing import (
     CycleShape,
     campaign_cycle_reads,
     campaign_entry,
-    campaign_label,
     campaign_span,
     campaign_status,
     candidate_figures,
@@ -25,6 +24,7 @@ from promptpotter.application.hierarchy_listing import (
     seat_asker,
     superseded_tag,
 )
+from promptpotter.application.initialization.roots import row_name
 from promptpotter.application.jobs.launcher.opening import deletable_stubs
 from promptpotter.application.mask.tree_lens import lensed, read_samples
 from promptpotter.domain.arm_reading import ARM_VERDICT_LABELS, arm_verdict
@@ -33,7 +33,6 @@ from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.command_kinds import CommandKind, filable, refused_kinds
 from promptpotter.domain.cycle_index import CycleIndex, LineOwners, line_owners, supersede_walk
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Lens, Subject
-from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.hierarchy import (
     CampaignDeep,
     CandidateFacts,
@@ -63,7 +62,7 @@ from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.round import Election
 from promptpotter.domain.said import Said
 from promptpotter.infrastructure.store.lineage_queries import MAX_CYCLE_DEPTH, CycleArm, CycleRoundsRead, read_cycle
-from promptpotter.infrastructure.store.read_model import LedgerIndex, LedgerSpan, Moment, derived
+from promptpotter.infrastructure.store.read_model import Moment
 from promptpotter.infrastructure.store.stores import Stores, inner_tree, resolve_cycle_path
 from promptpotter.shared.errors import NotFoundError
 
@@ -329,7 +328,7 @@ class _ListedCycle:
     candidates: list[_Candidate] = field(default_factory=list)
     # Inner campaigns no arm of one of its rounds asked for.
     unplaced: list[InnerCampaignOutline] = field(default_factory=list)
-    # Inner campaigns of its tree whose manifest is unreadable: no outline is built for one.
+    # Inner campaigns of its tree whose manifest or ledger is unreadable: no outline is built for one.
     unreadable: list[UnreadableEntry] = field(default_factory=list)
     # The candidate it hangs from: a fork's from-candidate, an inner root cycle's host; `None` on a root no
     # candidate produced, `_UNKNOWN` where its record names a producer this read does not hold.
@@ -502,7 +501,7 @@ class _Build:
         """The campaign *address* sits in, built whole and hung as the whole tree hangs it: each campaign above it is
         only placed, down the inner trees the address names."""
         subject = Subject.parse_address(address)
-        campaign = stores.campaigns.campaign(subject.root_campaign_id)
+        campaign = stores.campaigns.kept_campaign(subject.root_campaign_id)
         held = campaign_cycle_reads(stores, campaign, moment=self.moment)
         inside: CyclePath = ()
         hung: _Hang | None = None
@@ -556,18 +555,20 @@ class _Build:
             filable_refusals=refusals,
             candidates=len(found),
         )
-        # A listed row's acts stay on the listing: an inner campaign is deleted with its outer.
         facts = entry.facts.model_copy(update={"deep": deep})
-        return entry.model_copy(update={"children": children, "delete": None, "facts": facts})
+        return entry.model_copy(update={"children": children, "facts": facts})
 
     def _inners(self, stores: Stores, inside: CyclePath, cycles: list[_ListedCycle], *, depth: int) -> None:
         for cycle in cycles if depth > 0 else ():
             tree = inner_tree(stores, (cycle.hop,))
             walk = tree.campaigns.walk_campaigns(None, lifecycle="all")
-            cycle.unreadable = [u.entry() for u in walk.unreadable]
             for listed in walk.readable:
-                if (hang := _Hang.of(tree, listed, cycle, self.moment)) is not None:
-                    hang.lists(self._outline(tree, (*inside, cycle.hop), listed, hang, depth=depth - 1))
+                walk.read(listed.campaign_id, partial(self._hang, tree, (*inside, cycle.hop), listed, cycle, depth - 1))
+            cycle.unreadable = walk.entries()
+
+    def _hang(self, tree: Stores, inside: CyclePath, listed: Campaign, cycle: _ListedCycle, depth: int) -> None:
+        if (hang := _Hang.of(tree, listed, cycle, self.moment)) is not None:
+            hang.lists(self._outline(tree, inside, listed, hang, depth=depth))
 
     def _outline(
         self, stores: Stores, inside: CyclePath, campaign: Campaign, hang: _Hang, *, depth: int
@@ -581,7 +582,7 @@ class _Build:
         return InnerCampaignOutline(
             address=Subject(campaign.campaign_id, inside=inside).address,
             parent=hang.parent,
-            label=campaign_label(campaign),
+            label=row_name(stores, campaign),
             status=campaign_status(stores, campaign, moment=hang.held.moment),
             span=campaign_span(campaign, hang.held),
             caveat=hang.caveat,
@@ -732,6 +733,8 @@ def hierarchy_subtree(
     tree = _read_under(tree, lens, samples, moment)
     found = next((entry for entry in entries_under(tree) if entry.address == address), None)
     if found is None:
+        subject = Subject.parse_address(address)
+        inner_tree(stores, subject.inside).campaigns.campaign(subject.campaign_id)
         raise NotFoundError(f"No hierarchy entry at {address!r}")
     return found
 
@@ -739,7 +742,7 @@ def hierarchy_subtree(
 def _root_path(stores: Stores, address: str) -> CyclePath:
     subject = Subject.parse_address(address)
     inside = subject.inside
-    return (*inside, inner_tree(stores, inside).campaigns.campaign(subject.campaign_id).root_hop)
+    return (*inside, inner_tree(stores, inside).campaigns.kept_campaign(subject.campaign_id).root_hop)
 
 
 def subtree_moment(stores: Stores, address: str, at: int | None, at_cycle: CyclePath) -> Moment | None:
@@ -755,39 +758,6 @@ def subtree_moment(stores: Stores, address: str, at: int | None, at_cycle: Cycle
     if not layout.cycle_dir.is_dir():
         raise NotFoundError(f"Cycle '{leaf.campaign_id}/{leaf.cycle_id}' not found")
     return Moment(layout.ledger, at)
-
-
-def _placing(state: CycleState) -> Hashable:
-    """What `_place_lines` reads of one cycle's ledger: its mint is the ledger's own, so the rest is the fork that
-    superseded it, the rounds it states and each arm it announced, as it stands."""
-    arms = state.narration
-    return (
-        state.facts.superseded_by,
-        state.standing.entered,
-        tuple(state.standing.rounds),
-        tuple((at, arms.state(*at).role) for at in arms),
-    )
-
-
-def line_retired(stores: Stores, hop: CycleHop, moment: Moment | None) -> frozenset[str]:
-    """Every candidate of *hop*'s campaign the tree tags `superseded` (retired or rewound), by
-    address: its cycles' lines placed as the tree places them, and nothing of the tree built. A campaign of one
-    cycle retires none; another's set is kept until a mint, a supersede, a round or an arm moves what places it."""
-    cycles = stores.campaigns.campaign_cycle_hops(hop.campaign_id)
-    if len(cycles) < 2:
-        return frozenset()
-    ledgers = map(stores.campaigns.ledger, cycles)
-    spans = [LedgerSpan(ledger) if moment is None else moment.span(ledger) for ledger in ledgers]
-
-    def placed() -> frozenset[str]:
-        inside = stores.campaigns.subject(hop).inside
-        held = campaign_cycle_reads(stores, stores.campaigns.campaign(hop.campaign_id), moment=moment)
-        return frozenset(
-            a for a, c in _place_lines(stores, _listed(held, inside), moment).items() if c.status != "live"
-        )
-
-    sig = tuple(LedgerIndex.of(span.path).view(CycleState, span.until, read=_placing) for span in spans)
-    return derived(("line_retired", *spans), sig=sig, compute=placed)
 
 
 def subtree_cycle(stores: Stores, path: CyclePath) -> HierarchyCycle:

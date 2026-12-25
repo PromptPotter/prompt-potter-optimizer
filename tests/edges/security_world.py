@@ -38,14 +38,7 @@ from promptpotter.infrastructure.store.command_log import Controls, PauseAsk
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.main import app
-from promptpotter.shared.identity import (
-    OWNER_COMMAND_CAPABILITIES,
-    SYSTEM_PRINCIPAL,
-    IdentityContext,
-    TenantId,
-    UserId,
-    acting_principal,
-)
+from promptpotter.shared.identity import OWNER_COMMAND_CAPABILITIES, IdentityContext, Principal, TenantId, UserId
 
 
 def _uploader(user_id: str) -> Stores:
@@ -68,7 +61,7 @@ class _HeldSlot(NamedTuple):
 
 def _held_slot(tmp_path: Path) -> _HeldSlot:
     """A one-place machine whose place ada's campaign holds."""
-    registry = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1)
+    registry = JobRegistry(fact_root().jobs_dir, capacity=1)
     ada_hop = CycleHop(campaign_id="camp-ada", cycle_id="cycle_ada")
     held = registry.create(
         user_id="ada-id",
@@ -141,7 +134,7 @@ def _command(payload: CommandPayload, at: str, subject: str) -> CommandRecord:
         payload=payload,
         idempotency_key=f"{subject}@{at}",
         act_digest=f"{subject}@{at}",
-        issued_by=SYSTEM_PRINCIPAL,
+        issued_by=Principal("system", "system"),
         subject=subject,
         filer=_GONE_FILER,
         timestamp=at,
@@ -156,7 +149,7 @@ class _HeldCycle(NamedTuple):
 
 def _attached_alike(stores: Stores, hop: CycleHop) -> None:
     # Attachment reads no command: a standing pause moves it for no cycle, held, claimed or free.
-    asked = Controls(pauses=(PauseAsk("pause", acting_principal(stores.identity), "now", "job"),))
+    asked = Controls(pauses=(PauseAsk("pause", "now", "job"),))
     held = stores.campaigns.run_state(hop).producer.attached
     cycle_dir, jobs, claimer = stores.campaigns.cycle_dir(hop), stores.jobs_dir, stores.campaigns.claimer(hop)
     assert (
@@ -173,9 +166,6 @@ def _destroyed(stores: Stores, jobs: JobRegistry, campaign_id: str) -> None:
         pass
 
 
-_V091_KEY = "f61d4c9329e8295a"
-
-
 def _stamped(root: Root, key: str) -> None:
     stamp = {"key": key, "version": "0.9.1", "at": "2026-12-01T00:00:00Z", "said": []}
     jobs = jobs_dir(root.projects_root)
@@ -185,7 +175,7 @@ def _stamped(root: Root, key: str) -> None:
 
 def _forked(stores: Stores, parent: CycleHop) -> CycleHop:
     """A fork stub of *parent* at its round 1, cut by the operator's fork door and not yet run."""
-    asked = ForkCyclePayload(campaign_id=parent.campaign_id, cycle_id=parent.cycle_id, round=1, keep_rounds=True)
+    asked = ForkCyclePayload(address=parent.address, round=1, keep_rounds=True)
     fork = cut_operator_fork(stores, asked, CutRead(candidate=None, rows={}, rounds=None))
     supersede_parent(stores, fork)
     return fork

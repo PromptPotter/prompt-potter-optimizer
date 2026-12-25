@@ -1,11 +1,16 @@
+import enum
 import functools
-from collections.abc import Callable, Sequence
+import inspect
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any, NamedTuple, cast
 
 from promptpotter.application.optimizer_contract import (
     Bounds,
     Calls,
     CycleRead,
+    Dropped,
     Lineage,
     NodeContext,
     Parent,
@@ -13,6 +18,7 @@ from promptpotter.application.optimizer_contract import (
     Steer,
     Target,
 )
+from promptpotter.application.optimizers.potter.dispatch import injections as _injections_pkg
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     Item,
     PoolParent,
@@ -23,7 +29,6 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     rotated_by_round,
 )
 from promptpotter.application.optimizers.potter.dispatch.compose import SECTION_SEP, select
-from promptpotter.application.optimizers.potter.dispatch.injections.registry import injection_table
 from promptpotter.application.optimizers.potter.dispatch.layout import (
     L1_GENERATE_LAYOUT,
     L1_LAYOUT_REGIONS,
@@ -56,17 +61,82 @@ from promptpotter.domain.run_standing import rounds_without_advance
 from promptpotter.domain.scoring import CellSheet
 from promptpotter.shared.errors import PromptCompositionError
 from promptpotter.shared.measurement_context import MeasurementRole
-
-
-def line_reads(rounds: Sequence[Round]) -> dict[str, int]:
-    """Each search row a line member holds a cell on, by the last round that read it: a member is
-    an individual a round ended on, the origin first."""
-    line = {rr.election.ended_on for rr in rounds}
-    return {cell.key: rr.round for rr in rounds for key in line for cell in rr.rows(key)}
-
+from promptpotter.shared.named_rows import walked
 
 # Selection still runs under no ceiling, so the preview path is the ONE composition path.
 _NO_CEILING = 1 << 30
+
+
+class InjectionKind(enum.StrEnum):
+    MEASUREMENT = "measurement"
+    DERIVED = "derived"
+    TRACE = "trace"
+    DIRECTIVE = "directive"
+
+    @property
+    def divisible(self) -> bool:
+        """Evidence thins to a smaller sample of the same story; half a TRACE or DIRECTIVE is a different, wrong thing."""
+        return self in (InjectionKind.MEASUREMENT, InjectionKind.DERIVED)
+
+
+@dataclass(frozen=True)
+class _Injection:
+    """``citable`` is False for value-space menus and the prompt under edit: citing those grounds a mutation in itself.
+    ``char_cap`` is a runaway backstop, carried only by the panels the composition places WHOLE."""
+
+    name: str
+    kind: InjectionKind
+    render: Renderer
+    char_cap: int | None
+    citable: bool
+
+
+_REGISTRY: dict[str, _Injection] = {}
+
+
+def signal(name: str, *, kind: InjectionKind, char_cap: int | None, citable: bool) -> Callable[[Renderer], Renderer]:
+    def deco(fn: Renderer) -> Renderer:
+        if name in _REGISTRY:
+            raise ValueError(f"duplicate injection signal {name!r}")
+        _REGISTRY[name] = _Injection(name, kind, fn, char_cap, citable)
+        return fn
+
+    return deco
+
+
+def injection_registry() -> dict[str, _Injection]:
+    """Complete only after every renderer module is imported, which `injection_table` does."""
+    return dict(_REGISTRY)
+
+
+@functools.cache
+def injection_table() -> Mapping[str, _Injection]:
+    # Walked, never listed: a hand-kept tuple silently drops a module from registration.
+    modules = walked(_injections_pkg, skip="registry")
+    table = injection_registry()
+    for key, inj in table.items():
+        if inj.name != key:
+            raise RuntimeError(f"injection {key!r} has mismatched name {inj.name!r}.")
+    # A `_r_*` renderer missing its `@signal` renders nothing yet looks live.
+    wired = {inj.render for inj in table.values()}
+    orphans = [
+        f"{mod.__name__}.{name}"
+        for mod in modules
+        for name, fn in inspect.getmembers(mod, inspect.isfunction)
+        if name.startswith("_r_") and fn.__module__ == mod.__name__ and fn not in wired
+    ]
+    if orphans:
+        raise RuntimeError(
+            "Orphaned injection renderers — defined but never registered "
+            f"(missing an @signal decorator?): {sorted(orphans)}"
+        )
+    # L2/L4 may excise anything outside `mandatory`, so the citation contract must hold on the rail ALONE.
+    if not any(table[n].citable for n in L1_GENERATE_LAYOUT.mandatory):
+        raise RuntimeError(
+            "l1_generate's mandatory placeholders render no citable panel — the "
+            "evidence_grounding contract would be unsatisfiable under a legal layout edit."
+        )
+    return MappingProxyType(table)
 
 
 def _cap_runaway(
@@ -178,7 +248,7 @@ def _sample_keys(round_result: Round) -> frozenset[str]:
 
 # What `PotterView` reads, sees and draws, so every node rendering through one declares each.
 VIEW_READS: frozenset[type[StatePart]] = frozenset({L2Memory, Steer, L3Memory, Ladder, L1Readout, Critique})
-VIEW_SEES: frozenset[type[CycleRead]] = frozenset({Lineage, Parent, Ruler, Bounds, Target})
+VIEW_SEES: frozenset[type[CycleRead]] = frozenset({Lineage, Dropped, Parent, Ruler, Bounds, Target})
 
 
 def l1_overrides(steer: Steer, generate: str) -> dict[str, Any]:
@@ -265,6 +335,16 @@ class PotterView:
     def lineage(self) -> Lineage:
         """Its `rounds` hold the round under render LAST."""
         return self.ctx.read(Lineage)
+
+    @functools.cached_property
+    def dropped(self) -> Sequence[Round]:
+        return self.ctx.read(Dropped).rounds()
+
+    @functools.cached_property
+    def closed_set(self) -> bool:
+        """The scored reply commits one label of its bank's closed set (`ReplyForm.one_of`), so a truth names a class."""
+        scored = self.pipeline_schema.scored_node
+        return scored is not None and scored.reply_form is not None and bool(scored.reply_form.one_of)
 
     @functools.cached_property
     def ruler(self) -> Ruler:
@@ -424,6 +504,9 @@ class PotterView:
     def silent_l1_panels(self) -> frozenset[str]:
         """L1 panels rendering nothing here: L2's layout menu and wire enum leave them out."""
         return frozenset(name for name in L1_GENERATE_LAYOUT.possible if not self.rendered(name)[0])
+
+
+type Renderer = Callable[[PotterView], list[Item]]
 
 
 def view_fact[T](derive: Callable[[PotterView], T]) -> Callable[[PotterView], T]:

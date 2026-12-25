@@ -53,7 +53,7 @@ def test_forks_launched_side_by_side_hold_one_ceiling_between_them(
     )
     beside = _armed(built_stores, fork_b, held_b)
     eighth = SendBound(input_tokens=0, output_tokens=0, usd=0.125)
-    assert beside.fits(eighth, paid_by="host") == 4, (
+    assert beside.fits(eighth, paid_by="host", kind="backend") == 4, (
         "fork b's book spends what fork a still holds: two forks, two ceilings"
     )
     # A third fork is refused while its siblings hold the ceiling whole.
@@ -92,7 +92,7 @@ def test_forks_launched_side_by_side_hold_one_ceiling_between_them(
 
     # A fork asked at the door holds its share from its act, before its run opens.
     shared.release(job_a.job_id)
-    asked = ForkCyclePayload(campaign_id=root.campaign_id, cycle_id=root.cycle_id, budget=Budget(usd=0.5))
+    asked = ForkCyclePayload(address=root.address, budget=Budget(usd=0.5))
 
     async def stood() -> tuple[Any, HeldBudget]:
         call = CommandCall(asked, door=Door.HOST, here=True)

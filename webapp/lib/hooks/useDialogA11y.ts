@@ -7,7 +7,7 @@ const FOCUSABLE =
 export function useDialogA11y(open: boolean, onClose: (() => void) | undefined) {
   const cardRef = useRef<HTMLDivElement>(null);
   const restoreRef = useRef<HTMLElement | null>(null);
-  // A ref, not a dep: an inline `onClose` would re-run the trap every poll and yank the caret.
+  // A ref, not a dep: an inline `onClose` would re-run the trap every render and yank the caret.
   const onCloseRef = useRef(onClose);
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -21,6 +21,8 @@ export function useDialogA11y(open: boolean, onClose: (() => void) | undefined) 
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        // Spent here, whatever stands open under the dialog.
+        e.preventDefault();
         onCloseRef.current?.();
         return;
       }

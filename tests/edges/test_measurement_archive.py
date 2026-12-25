@@ -27,7 +27,7 @@ from promptpotter.application.maintenance.archive_maintenance import (
     reclaim_dataset,
     restore_measurement_archive,
 )
-from promptpotter.application.pipeline_resolve import graded_scorer
+from promptpotter.application.pipeline_resolve import resolved
 from promptpotter.application.scoring.closed_rounds import closed_round
 from promptpotter.application.views.measurement_log import open_cell
 from promptpotter.config.paths import MEASUREMENTS_DIR
@@ -137,7 +137,7 @@ _HOLD_KEY = """
 import sys
 from pathlib import Path
 from promptpotter.infrastructure.store.io import KeyedLocks
-assert KeyedLocks.at(Path(sys.argv[1]), len(sys.argv[2])).take(sys.argv[2]) is not None
+assert KeyedLocks.at(Path(sys.argv[1])).take(sys.argv[2]) is not None
 print("held", flush=True)
 sys.stdin.read()
 """
@@ -145,7 +145,7 @@ sys.stdin.read()
 
 def test_a_keyed_lock_excludes_another_process_until_its_holder_dies(tmp_path: Path) -> None:
     # Another process's claim is the one a POSIX record lock lets a second handle of its own take.
-    book = KeyedLocks.at(tmp_path / "keys.lock", 2)
+    book = KeyedLocks.at(tmp_path / "keys.lock")
     beside = book.take("bb")
     assert beside is not None
     with subprocess.Popen(
@@ -174,53 +174,56 @@ def test_a_cell_banked_under_one_formula_reads_under_another_as_a_fresh_walk_wou
     assert branch is not None
     key = branch.election.ended_on
     paid = {cell.facts.answer for cell in branch.rows(key)}
-    lens = ConfigOverrides(scoring={"per_cell": "0.5 * fitness + 0.25"})
+    composite = banked_by.part("composite")
+    # Inverted, not affine: the ruler reads a response off its part's range, so an affine lens would read as banked.
+    lens = ConfigOverrides(evaluator={composite: "clamp(0.75 - 0.5 * fitness)"})
     start = CycleStart(config_overrides=lens)
     # Round 0 is what the facts read: the fork walks no further.
     fork = asyncio.run(adopted.fork(hop, 1, candidate_id=str(key), start=start, budget=Budget(rounds=0)))
-    read_by = fork.session.scoring.scorer
+    read_by = fork.session.evaluator_setup.evaluator
     walked = [rec.result for rec in adopted.records(fork.hop) if isinstance(rec, SampleScoredRecord) and rec.round == 0]
     assert walked and all(c.facts.cached and c.facts.answer in paid for c in walked), (
         "guard: the fork's origin bought an answer its parent had paid for"
     )
-    worth = {c.key: read_by.grade(c.facts).grade.objective for c in walked}
-    banked = {c.key: banked_by.grade(c.facts).grade.objective for c in walked}
+    worth = {c.key: read_by.grade(c.facts).value(composite) for c in walked}
+    banked = {c.key: banked_by.grade(c.facts).value(composite) for c in walked}
     assert all(worth[k] != banked[k] for k in worth), "guard: the lens moved no cell's worth"
-    assert {c.key: c.grade.objective for c in walked} == pytest.approx(worth), (
+    assert {c.key: c.value(composite) for c in walked} == pytest.approx(worth), (
         "a replayed cell carried the grade of the formula it was banked under"
     )
-    origin, scored = fork.result.final.origin, [w for w in worth.values() if w is not None]
-    assert origin is not None and origin.composite is not None and len(scored) == len(worth)
+    origin, scored = fork.result.final.origin, list(worth.values())
+    assert origin is not None and origin.composite is not None
     assert origin.composite.value == pytest.approx(sum(scored) / len(scored)), (
         "the fork's origin scored on another worth than its cells"
     )
-    every = frozenset(worth)
-    ruled = ruler_rows(adopted.stores, [("x", read_by.graded(walked))], every)
-    assert {k: y for _, k, y in ruled} == pytest.approx(worth), "the ruler read the banked formula's grades"
+    ruled = ruler_rows(fork.session, [("x", read_by.graded(walked))])
+    span = read_by.role("composite")
+    assert span.lo is not None and span.hi is not None
+    response = {k: (w - span.lo) / (span.hi - span.lo) for k, w in worth.items()}
+    assert {k: y for _, k, y in ruled} == pytest.approx(response), "the ruler read the banked formula's grades"
     # A matcher's revised contract moves its grader's id, and the sample fold, the ruler and a pass's
     # verification each read under the id they were filed by.
     stores, records = adopted.stores, adopted.records(hop)
-    answered = next(
-        r.result.facts.answer for r in records if isinstance(r, SampleScoredRecord) and r.result.facts.answer
-    )
-    grading = stores.archive.answer(answered)
-    assert grading is not None
-    revise_matcher(monkeypatch, "label_match", revision=2, score=lambda *_: 0.0)
-    now = graded_scorer(grading.grading, verifier_graded=False, two_valued_observations=frozenset())
+    revise_matcher(monkeypatch, "label_match", revision=3, call=lambda *_: 0.0)
+    now = resolved(stores, stores.campaigns.campaign(hop.campaign_id).root_cycle).evaluator
     assert now.id != banked_by.id, "a matcher's changed contract kept its grader's id"
     bank = stores.tenant_datasets.labelled(DATASET)
     assert bank is not None
-    for scorer in (banked_by, now):
-        assert SampleIndex.ensure_for(stores, scorer=scorer, bank=bank, sample_ids=frozenset(bank.position_of.values()))
+    for reader in (banked_by, now):
+        ids = frozenset(bank.position_of.values())
+        assert SampleIndex.ensure_for(stores, evaluator=reader, bank=bank, sample_ids=ids)
         folded = sample_fold_rows(stores, dataset_hash=bank.dataset_hash)
-        assert folded and {row.fk for row in folded} == {scorer.id}, "the sample fold carried another grader's rows"
+        hit = {reader.part("hit"): reader.role("hit").id}
+        assert folded and all(row.parts == hit for row in folded), "the sample fold carried another grader's rows"
     reach = RulerReach(version=stores.ruler.version(), own=None)
     spans = [fold.scope for fold in stores.ruler._folds() if fold is not None]
     # The line folds under its grader and the fork under its lens; neither is the revised grader.
-    assert {scope.scorer for scope in spans} == {banked_by.id, read_by.id}, "guard: a ruler line under another grader"
+    assert {scope.part for scope in spans} == {e.role("composite").id for e in (banked_by, read_by)}, (
+        "guard: a ruler line under another grader"
+    )
     assert all(stores.ruler.rows(scope, reach) for scope in spans), "guard"
     for scope in spans:
-        assert stores.ruler.rows(RulerScope(scorer=now.id, dataset=scope.dataset), reach) == [], (
+        assert stores.ruler.rows(RulerScope(part=now.role("composite").id, dataset=scope.dataset), reach) == [], (
             "a δ fit under the revised grader read rows the old one graded"
         )
     passes = [r.verification for r in records if isinstance(r, PassGradedRecord)]
@@ -253,7 +256,7 @@ def test_the_archive_on_disk_keeps_every_paid_answer(built_stores: Stores) -> No
     assert len(set(refs)) == 4
     held = archive.population(entry)
     assert [a.cell.predicted for a in held] == ["first", "second", "ERROR"], "an answer was dropped"
-    assert standing(held)["k1"].cell.predicted == "second", "an errored answer stood over a graded one"
+    assert standing(held)["k1"].cell.predicted == "first", "an errored answer stood over a graded one"
     described = {e.config_key for e in archive.list_all(dataset_hash="kept")}
     assert described == {config_key(LLM_ONLY), config_key(other)}
     with pytest.raises(ValueError, match="no archive address"):
@@ -429,7 +432,7 @@ def test_compaction_round_trips_every_field_it_moved(built_stores: Stores, compa
     mid = archive.population(whole)
     hot, full = mid[0].cell, before[0].cell
     assert hot.pipeline.reasoning_trace is None and full.pipeline.reasoning_trace
-    # The reading campaign's scorer re-grades from these, so compaction leaves them hot.
+    # The reading campaign's evaluator re-grades from these, so compaction leaves them hot.
     assert (hot.predicted, hot.ground_truth) == ("p", "g"), "compaction took what a regrade reads"
     assert hot.pipeline.step_tokens == full.pipeline.step_tokens != {}
     assert hot.pipeline.step_timings == {"llm_only": 0.5}

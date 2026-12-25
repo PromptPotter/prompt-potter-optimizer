@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 from enum import Enum
-from typing import Annotated, Any, Self
+from typing import Annotated, Any, Self, cast
 
 from pydantic import (
     AfterValidator,
@@ -16,10 +16,10 @@ from pydantic import (
     model_validator,
 )
 from pydantic.json_schema import JsonSchemaValue
-from pydantic_core import core_schema
+from pydantic_core import CoreSchema
 
 from promptpotter.domain.layer_fold import Laid, Lay, Layer, fold_layers
-from promptpotter.domain.optimizer_template import authored_output_schema
+from promptpotter.domain.optimizer_template import AUTHORED_ROOT, authored_output_schema
 from promptpotter.domain.strict_model import FrozenModel
 
 # Where the laid document names the chain beside its nodes: the wire's spelling, and the dump's.
@@ -44,11 +44,11 @@ def resolved_key(family: object, version: object) -> str | None:
 
 
 def moved_leaves(
-    recorded: Mapping[str, Mapping[str, object]], running: Mapping[str, Mapping[str, object]], *, joint: str = "."
+    recorded: Mapping[str, Mapping[str, object]], running: Mapping[str, Mapping[str, object]]
 ) -> list[str]:
-    """``outer{joint}inner`` of every leaf *running* moved, added or dropped against *recorded*."""
+    """``outer.inner`` of every leaf *running* moved, added or dropped against *recorded*."""
     return sorted(
-        f"{outer}{joint}{inner}"
+        f"{outer}.{inner}"
         for outer in {*recorded, *running}
         for inner in {*recorded.get(outer, {}), *running.get(outer, {})}
         if recorded.get(outer, {}).get(inner) != running.get(outer, {}).get(inner)
@@ -64,6 +64,8 @@ class _Roster(Enum):
     FORBIDDEN = "forbidden"
     # A sampling scope the provider request carries.
     SCOPE = "scope"
+    # A number that shapes the draw, never its length: a model's row may state its range.
+    SAMPLING = "sampling"
 
 
 class _LaidOrder(tuple[str, ...]):
@@ -82,17 +84,13 @@ class _LaidOrder(tuple[str, ...]):
         return 0
 
 
-class _LaidDocument(FrozenModel):
-    """Served as the laid document it dumps to: a string-keyed map."""
-
-    @classmethod
-    def __get_pydantic_json_schema__(
-        cls, schema: core_schema.CoreSchema, handler: GetJsonSchemaHandler
-    ) -> JsonSchemaValue:
-        return handler(core_schema.dict_schema(core_schema.str_schema(), core_schema.any_schema()))
+def _as_read(core: CoreSchema) -> CoreSchema:
+    """A laid document dumps to what it reads, so its schema, both ways, is its core's less the serializer."""
+    held = {k: _as_read(v) if k == "schema" else v for k, v in core.items() if k != "serialization"}
+    return cast(CoreSchema, held)
 
 
-class NodeCall(_LaidDocument):
+class NodeCall(FrozenModel):
     """A node's engine call keys typed as laid (strict: a wrong type refuses, a number stays the int
     or float it was hashed as), each field its key's one spelling; other keys are its backend's."""
 
@@ -104,10 +102,10 @@ class NodeCall(_LaidDocument):
     provider: Annotated[str | None, _Roster.WHO_ANSWERS, _Roster.FORBIDDEN] = None
     model: Annotated[str | None, _Roster.WHO_ANSWERS] = None
     route_order: Annotated[list[str] | None, _Roster.WHO_ANSWERS, _Roster.FORBIDDEN] = None
-    temperature: Annotated[int | float | None, _Roster.SCOPE] = None
+    temperature: Annotated[int | float | None, _Roster.SCOPE, _Roster.SAMPLING] = None
     max_tokens: Annotated[int | None, _Roster.SCOPE] = None
     reasoning_effort: Annotated[str | None, _Roster.SCOPE] = None
-    top_p: Annotated[int | float | None, _Roster.SCOPE] = None
+    top_p: Annotated[int | float | None, _Roster.SCOPE, _Roster.SAMPLING] = None
     seed: int | None = None
     prompt_family: str | None = None
     prompt_version: int | None = None
@@ -138,6 +136,10 @@ class NodeCall(_LaidDocument):
         }
         return {**{key: held[key] for key in self._laid if key in held}, **held}
 
+    @classmethod
+    def __get_pydantic_json_schema__(cls, core: CoreSchema, handler: GetJsonSchemaHandler) -> JsonSchemaValue:
+        return handler(_as_read(core))
+
     def laid_keys(self) -> dict[str, Any]:
         """Each key as laid to its value, in its laid order, the backend's beside the call keys: what
         the wire sends, and every dump of a call."""
@@ -161,7 +163,11 @@ def _closed_contract(call: NodeCall) -> NodeCall:
 
 # An operator's call (a dataset's or a campaign's overlay): a contract it lays is closed, an open one refused;
 # a backend's served call keeps its own.
-OperatorCall = Annotated[NodeCall, AfterValidator(_closed_contract)]
+OperatorCall = Annotated[
+    NodeCall,
+    AfterValidator(_closed_contract),
+    Field(json_schema_extra={"properties": {"output_schema": {"type": ["object", "null"], **AUTHORED_ROOT}}}),
+]
 
 
 def laid_calls(calls: Mapping[str, NodeCall]) -> dict[str, dict[str, Any]]:
@@ -186,11 +192,14 @@ PARAM_FORBIDDEN_KEYS: frozenset[str] = _call_keys_in(_Roster.FORBIDDEN)
 # A forbidden key changes who answers: else a steer of one inherits a C0 measured by another host.
 assert PARAM_FORBIDDEN_KEYS <= WHO_ANSWERS_KEYS, PARAM_FORBIDDEN_KEYS - WHO_ANSWERS_KEYS
 PARAM_SCOPE_KEYS: frozenset[str] = _call_keys_in(_Roster.SCOPE)
+# The keys a model's catalogue row may state a range for (`model_catalogue.py::Accepts.ranges`).
+SAMPLING_KEYS: frozenset[str] = _call_keys_in(_Roster.SAMPLING)
+assert SAMPLING_KEYS <= PARAM_SCOPE_KEYS, SAMPLING_KEYS - PARAM_SCOPE_KEYS
 # Every key an llm node's config may set beside its knobs and prompt fields.
 CALL_CONFIG_KEYS: frozenset[str] = frozenset(NodeCall.model_fields)
 
 
-class PipelineParams(_LaidDocument):
+class PipelineParams(FrozenModel):
     """The chain's ``steps`` (``None`` where none is named) beside each node's laid config, dumped as that document: the
     wire sends it and every key hashes it; empty is the one "carries none". Built only by reading that document, so
     whatever it dumps reads back; no node takes a field's name (`RESERVED_NODE_NAMES`)."""
@@ -211,11 +220,15 @@ class PipelineParams(_LaidDocument):
 
     @model_serializer(mode="plain")
     def dump(self) -> dict[str, Any]:
-        return {**self._laid_steps, **self.laid_nodes}
+        return {**({} if self.steps is None else {STEPS_KEY: list(self.steps)}), **self.laid_nodes}
 
-    @property
-    def _laid_steps(self) -> dict[str, list[str]]:
-        return {} if self.steps is None else {STEPS_KEY: list(self.steps)}
+    @classmethod
+    def __get_pydantic_json_schema__(cls, core: CoreSchema, handler: GetJsonSchemaHandler) -> JsonSchemaValue:
+        """The laid document both ways: ``steps`` beside each node's call, under the node's own name."""
+        served = handler(_as_read(core))
+        document = handler.resolve_ref_schema(served)
+        document |= {"additionalProperties": document["properties"].pop("nodes")["additionalProperties"]}
+        return served
 
     @property
     def laid_nodes(self) -> dict[str, dict[str, Any]]:
@@ -232,12 +245,8 @@ class PipelineParams(_LaidDocument):
     def node(self, name: str) -> NodeCall:
         return self.nodes.get(name) or NodeCall()
 
-    def with_steps(self, steps: list[str] | None) -> Self:
-        laid = {} if steps is None else {STEPS_KEY: list(steps)}
-        return self.model_validate({**laid, **self.nodes})
-
     def with_nodes(self, nodes: Mapping[str, NodeCall | Mapping[str, object]]) -> Self:
-        return self.model_validate({**self._laid_steps, **nodes})
+        return self.model_validate({STEPS_KEY: self.steps, **nodes})
 
     def keyed_by(self, identity: Mapping[str, Mapping[str, object]]) -> Self:
         """As the archive files a cell of it: each node's *identity* (what keys a cell, never sent)

@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { commands, cycleAddress } from "@/lib/api";
+import { commands } from "@/lib/api";
 import { useCommand, type CommandFailure } from "@/lib/hooks/useCommand";
 import { useLaunch } from "@/lib/hooks/useLaunch";
 import { REFUSED_WITH_WORDS, type RunAdmission } from "@/lib/api/types";
 import { phaseWalks, refusalText, stopNote } from "@/lib/derivations";
-import { useViewedDashboard } from "@/lib/state/poll";
+import { useViewedDashboard } from "@/lib/state/dashboard";
 import { useViewed } from "@/lib/state/workspace";
 
 interface RunControl {
@@ -20,6 +20,8 @@ interface RunControl {
   // served: `dash.stop`, and how the cycle's last claim ended (`refused_with`); null where none.
   stopNote: string | null;
   refusedNote: string | null;
+  // How the run this control last launched ended, said beside it: one at its cap ends as it opens.
+  endedNote: string | null;
   toggle: () => void;
   // Launch the cycle for *rounds* closed rounds, then pause it as `stepped`; null while it runs.
   step: ((rounds: number) => void) | null;
@@ -27,9 +29,7 @@ interface RunControl {
 
 export function useRunControl(): RunControl | null {
   const { dash } = useViewedDashboard();
-  const viewed = useViewed();
-  const viewedPath = viewed?.path ?? null;
-  const address = viewed?.address ?? null;
+  const address = useViewed()?.address ?? null;
   const cmd = useCommand<"pause">("run-control", address);
   const launch = useLaunch<"start-run">("run-control", address);
   // The address a pause was pressed on: its note is that cycle's alone.
@@ -46,26 +46,26 @@ export function useRunControl(): RunControl | null {
     if (!phaseWalks(runPhase)) setPausedAt(null);
   }
 
-  if (!viewedPath) return null;
+  if (!address) return null;
 
   const toggle = () => {
     if (action === null) return;
     if (action === "pause") {
       setPausedAt(address);
-      void cmd.run("pause", () => commands["pause"](cycleAddress(viewedPath)));
+      void cmd.run("pause", () => commands["pause"]({ address }));
       return;
     }
     // A paused cycle's worker has exited, so resume is a relaunch: the same branch as start.
     // Sent as served: a diverged cycle's relaunch forks (`RunAdmission.payload`).
     void launch.send("start-run", () =>
-      commands["start-run"]({ ...cycleAddress(viewedPath), ...admission?.payload }),
+      commands["start-run"]({ address, ...admission?.payload }),
     );
   };
 
   const step = (rounds: number) =>
     void launch.send("start-run", () =>
       commands["start-run"]({
-        ...cycleAddress(viewedPath),
+        address,
         ...admission?.payload,
         step_rounds: rounds,
       }),
@@ -78,6 +78,7 @@ export function useRunControl(): RunControl | null {
   const refusedNote =
     refused === null ? null : `${REFUSED_WITH_WORDS.refused_with}: ${refusalText(refused)}`;
   const servedEnd = refused ?? admission?.refusal ?? null;
+  const stopSaid = stop ? stopNote(stop, admission?.stop_acts ?? []) : null;
   const launchFailure = launch.endedRefused && servedEnd !== null ? null : launch.failure;
 
   return {
@@ -91,8 +92,9 @@ export function useRunControl(): RunControl | null {
     label: admission?.label ?? "",
     // No dashboard yet: a warming cycle's launch is already in flight.
     noneReason: admission === undefined ? "Starting up…" : refusalText(admission.refusal),
-    stopNote: stop ? stopNote(stop, admission?.stop_acts ?? []) : null,
+    stopNote: stopSaid,
     refusedNote,
+    endedNote: launch.ended && launch.failure === null && action !== "pause" ? stopSaid : null,
     toggle,
     step: action === null || action === "pause" ? null : step,
   };

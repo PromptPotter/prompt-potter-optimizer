@@ -1,9 +1,6 @@
 """A cycle's registry export: the one ``ExportProjection``."""
 
-from dataclasses import replace
-
 from promptpotter.application.bench.line import own_level
-from promptpotter.application.datasets.authored import DatasetDefinition, campaign_framing
 from promptpotter.application.pipeline_resolve import drawn_partition, resolved
 from promptpotter.application.scoring.closed_rounds import closed_rounds
 from promptpotter.application.session import drawn_bank
@@ -18,13 +15,12 @@ from promptpotter.infrastructure.store.stores import Stores
 
 
 class ExportProjection(Projection):
-    """The ONE writer of a cycle's ``export.json``, at its drainer's close: a run's or a pass's.
-    *dataset* is the definition its drainer measures, whose task framing no record holds."""
+    """The ONE writer of a cycle's ``export.json``, at its drainer's close: a run's or a pass's."""
 
     derives = "export.json"
 
-    def __init__(self, stores: Stores, at: CampaignCycle, dataset: DatasetDefinition | None) -> None:
-        self._stores, self._at, self._dataset = stores, at, dataset
+    def __init__(self, stores: Stores, at: CampaignCycle) -> None:
+        self._stores, self._at = stores, at
 
     def drain(self) -> None:
         """An ended cycle's winner as its ledger states it; a pause or a cycle no round closed has none."""
@@ -47,9 +43,8 @@ class ExportProjection(Projection):
         # Off the records, as every reader grades it: the cycle's resolution and the bank it drew.
         drawn = drawn_partition(stores.campaigns, hop)
         bank = drawn_bank(stores, drawn)
-        # Holding its bank, its schema lays the reply form a winner rendered with.
-        res = replace(resolved(stores, at), bank=bank)
-        rounds = closed_rounds(stores, hop, res.scorer, moment=None)
+        res = resolved(stores, at)
+        rounds = closed_rounds(stores, hop, res.evaluator, moment=None)
         winner = declared_selection(rounds)
         export = build_prompt_export(
             winner,
@@ -59,14 +54,14 @@ class ExportProjection(Projection):
             cycle_id=hop.cycle_id,
             dataset_name=at.campaign.dataset_name,
             dataset_hash=drawn.dataset_hash,
-            treatment=at.campaign.treatment,
+            treatment=standing.treatment,
             stop_reason=facts.stop_reason,
             finished_at=facts.ended_at,
-            formula=index.scorer_cell_formula,
+            formula=index.composite_formula,
             own=own_level(winner.results),
             level=series.levels[winner.round],
             schema=res.schema,
-            framing=campaign_framing(stores, res.cycle.config, self._dataset),
+            framing=res.read.laid.framing,
             demo=drawn.restored(bank.samples).demo,
             bench=bench,
             spend=store.spend(hop, LEDGER_SPEND).spend,

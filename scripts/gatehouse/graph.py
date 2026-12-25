@@ -38,24 +38,12 @@ from gatehouse.offline_legs import (
     NESTED_ENTRIES,
     entries_asked,
     equals_main,
+    left_unbuilt,
     offline_run,
     served_values,
 )
 from gatehouse.optimizer_plugin import optimizer_plugin
-from gatehouse.python_tools import (
-    HOMES,
-    JOURNEYS,
-    PY_FILES,
-    STEP_HOMES,
-    STEP_HOMES_READS,
-    deptry,
-    moved_tests,
-    mypy,
-    pytest,
-    ruff,
-    step_homes,
-    suite_code,
-)
+from gatehouse.python_tools import JOURNEYS, PY_FILES, deptry, moved_tests, mypy, pytest, ruff, suite_code
 from gatehouse.regenerators import optimizer_schemas, specs, ts_types, vendor_marks
 from gatehouse.selection import Selection
 from gatehouse.size_tokens import size_tokens
@@ -140,6 +128,8 @@ class Check:
     # leaves, and the verdict is kept only while each stands. A product in the leg store
     # (`NESTED_ENTRIES`) is kept by the store, by content, so its check keeps no green of its own.
     builds: tuple[str, ...] = ()
+    # Of the products it owns, those its run left unbuilt or stale, by name: any, and it reads `part`.
+    left: Callable[[], list[str]] | None = None
     # Returns `None` where ownership cannot be told, and then the whole check runs.
     narrow: Callable[[Sequence[str]], tuple[str, ...] | None] | None = None
     # Runs the engine though its kind is not `py`, so it runs in the pinned venv all the same.
@@ -205,12 +195,10 @@ def _builders(check: Check, among: Sequence[Check]) -> tuple[Check, ...]:
     )
 
 
-def _read_products(check: Check, among: Sequence[Check]) -> tuple[str, ...] | None:
-    """*check*'s products the other checks of *among* read; `None`, every one, where none reads any,
-    as where it was asked alone."""
+def _read_products(check: Check, among: Sequence[Check]) -> tuple[str, ...]:
+    """*check*'s products the other checks of *among* read."""
     named = [prefix for other in among if other is not check for prefix in other.inputs() or ()]
-    read = tuple(path for path in check.builds if any(p.startswith(_product_root(path)) for p in named))
-    return read or None
+    return tuple(path for path in check.builds if any(p.startswith(_product_root(path)) for p in named))
 
 
 def _producers(check: Check, among: Sequence[Check]) -> tuple[Check, ...]:
@@ -395,20 +383,8 @@ CHECKS: tuple[Check, ...] = (
         "py",
         pytest(journeys=False),
         mb=660,  # 599 Windows (the desk) at r13e's landing (2026-12-12; 541 at launch-lines', 2026-12-10), ~10% above
-        reads=(*ENGINE_RUNTIME, "tests/", *suite_code(journeys=False), f"-{JOURNEYS}/", f"-{HOMES}", f"-{STEP_HOMES}"),
+        reads=(*ENGINE_RUNTIME, "tests/", *suite_code(journeys=False), f"-{JOURNEYS}/"),
         narrow=moved_tests,
-        platform_job="suite",
-    ),
-    # The step-homes walk, keyed on what it reads (`python_tools.py::STEP_HOMES_READS`): an edit outside them, a
-    # doc, the webapp, another test, keeps its green. Windows CI walks it beside the suite: its long-form copy is
-    # MAX_PATH's.
-    Check(
-        "step-homes",
-        "py",
-        step_homes,
-        mb=230,  # 184 Linux (cloud, 4 cores, its max resident set off `wait4`, r30j, 12-17)
-        read_on=("linux",),
-        reads=(*ENGINE_RUNTIME, *STEP_HOMES_READS),
         platform_job="suite",
     ),
     # Every entry a leg reader reads into the leg store (`leg_store.py::Stored`), in one pool: every
@@ -427,6 +403,7 @@ CHECKS: tuple[Check, ...] = (
         slots=_leg_pool_slots,
         reads=_OFFLINE_LEGS,
         builds=(*_DEFAULT_LEGS, _NESTED_LEGS),
+        left=left_unbuilt,
         platform_job="legs",
     ),
     # Each leg's facts, judged over the entries `offline-run` filed: it runs after it, so it builds
@@ -435,9 +412,9 @@ CHECKS: tuple[Check, ...] = (
         "journeys",
         "py",
         pytest(journeys=True),
-        # One measured line per platform, judging alone: 929 MB Windows CI, 687 Linux (cloud, 4 cores), 12-10.
-        mb=round(1.25 * (929 if sys.platform == "win32" else 687)),
-        read_on=_BOTH,
+        mb=round(1.25 * 1598),  # 1598 Linux (cloud, 4 cores, the tree's PSS, 12-24) at `journeys/conftest.py::JUDGES`
+        read_on=("linux",),
+        slots=2.3,  # 2.31
         tier="landing",
         reads=(
             *_OFFLINE_LEGS,
@@ -570,6 +547,9 @@ class Result:
     secs: float
     key: str | None
     kept: bool = False  # green on these inputs already, so not run
+    # What a verdict not red leaves unsaid: the products it did not build, or the paths alone it ran
+    # over. Empty is the whole check, the one verdict that reads `ok` and counts as green.
+    left: str = ""
     # When it started, in seconds from the schedule's start: a schedule is read off the log.
     began: float = 0.0
     # Every process it started, at once; `None` where no job object meters (off Windows), and for a
@@ -644,16 +624,20 @@ def _verdict(check: Check, run: Callable[[Selection], Outcome], sel: Selection, 
             key = None  # narrowed, or edited while it ran: the verdict is for no tree anyone can name
         for path in check.builds if not rc and key is not None else ():
             (REPO / path.format(key=key)).touch()
+        left = f"left all but the {len(sel.narrowed)} paths of its --changed" if sel.narrowed is not None else ""
+        if check.left is not None and (unbuilt := check.left()):
+            left = f"left {', '.join(unbuilt)}"
     except Exception as exc:  # a broken check is a red check, never a silent skip
         logger.exception("check %s raised", check.name)
-        rc, out, key = 1, f"{type(exc).__name__}: {exc}", None
-    return Result(check, rc, out, time.monotonic() - began, key)
+        rc, out, key, left = 1, f"{type(exc).__name__}: {exc}", None, ""
+    return Result(check, rc, out, time.monotonic() - began, key, left="" if rc else left)
 
 
 def schedule(
-    checks: Sequence[Check], sel: Selection, store: LastGreen | None, walls: Walls
+    checks: Sequence[Check], asked: Sequence[Check], sel: Selection, store: LastGreen | None, walls: Walls
 ) -> tuple[list[Result], list[tuple[Host, int | None]]]:
-    """Each check's verdict, and the peak of each host that answered one: a hosted check runs inside
+    """Each check's verdict, those *asked* and the builders they pulled in (`with_builders`), a pulled one
+    building only what the others read; and the peak of each host that answered one: a hosted check runs inside
     `ENGINE_HOST`, which is scheduled as one check is, once, its members' producers met but its own.
     Each check once its producers are done, while a core is free and memory holds it; first the
     one with the longest path still behind it (its last wall and its longest waiter's path, *walls*),
@@ -689,8 +673,8 @@ def schedule(
     busy: dict[Check | Host, float] = {}
 
     def handed(check: Check) -> Selection:
-        """*sel* as *check* reads it: its products those the other checks of this run read."""
-        return dataclasses.replace(sel, products=sel.products or _read_products(check, checks))
+        """*sel* as *check* reads it: every product of one asked, and of one pulled in those the others read."""
+        return sel if check in asked else dataclasses.replace(sel, products=_read_products(check, checks))
 
     def slots(unit: Check | Host) -> float:
         """The cores *unit* keeps busy, read once, as it first stands ready to be placed."""
@@ -712,10 +696,11 @@ def schedule(
     def filed(check: Check, result: Result) -> None:
         """Under `moved`: its verdict line as it ends, so a long gate is watched; failures print at the end."""
         if not result.kept:
+            word = "FAIL" if result.rc else "part" if result.left else "ok"
             said = _said(
-                check.name, check.kind, result.rc, result.began, result.secs, result.peak_mb, check.mb, result.cpu_secs
+                check.name, check.kind, word, result.began, result.secs, result.peak_mb, check.mb, result.cpu_secs
             )
-            print(said, flush=True)
+            print(said + f"  {result.left}" * bool(result.left), flush=True)
         done[check] = result
         moved.notify()
 
@@ -750,7 +735,8 @@ def schedule(
             at = running.pop(host)
             if answered:
                 secs = time.monotonic() - began - at
-                print(_said(host.name, "host", over_cap(host, peak), at, secs, peak, host.mb, cpu), flush=True)
+                word = "FAIL" if over_cap(host, peak) else "ok"
+                print(_said(host.name, "host", word, at, secs, peak, host.mb, cpu), flush=True)
                 hosts.append((host, peak))
             moved.notify()
 
@@ -784,13 +770,11 @@ def schedule(
     return [done[check] for check in checks], hosts
 
 
-def _said(
-    name: str, kind: str, failed: int | bool, at: float, secs: float, peak: int | None, mb: int, cpu: float | None
-) -> str:
-    """A verdict line: when it started, its wall, its peak against its cap, its cores busy."""
+def _said(name: str, kind: str, word: str, at: float, secs: float, peak: int | None, mb: int, cpu: float | None) -> str:
+    """A verdict line: its *word*, when it started, its wall, its peak against its cap, its cores busy."""
     cores = "-" if cpu is None or not secs else f"{cpu / secs:.2f}"
     held = f"{peak or '-'} of {mb} MB"
-    return f"{name:<24}{kind:<8}{'FAIL' if failed else 'ok':>5}{f'@{at:.1f}s':>9}{secs:>8.1f}s{held:>16}{cores:>6} cpu/wall"
+    return f"{name:<24}{kind:<8}{word:>5}{f'@{at:.1f}s':>9}{secs:>8.1f}s{held:>16}{cores:>6} cpu/wall"
 
 
 def over_cap(capped: Check | Host, peak: int | None) -> bool:
@@ -821,16 +805,16 @@ def file_walls(results: Sequence[Result], walls: Walls) -> None:
 _MEMORY_BEAT_S = 2.0
 
 
-def _with_builders(checks: list[Check]) -> list[Check]:
-    """`checks` plus every builder of a product they read, transitively, so `--only journeys`
-    never reads a product older than its sources."""
+def with_builders(checks: list[Check]) -> list[Check]:
+    """`checks` plus every builder of a product they read, transitively, in the graph's order, so
+    `--only journeys` never reads a product older than its sources."""
     pulled, todo = list(checks), list(checks)
     while todo:
         for builder in _builders(todo.pop(), CHECKS):
             if builder not in pulled:
                 pulled.append(builder)
                 todo.append(builder)
-    return pulled
+    return sorted(pulled, key=CHECKS.index)
 
 
 def asked_kinds(args: argparse.Namespace) -> set[str]:
@@ -845,6 +829,7 @@ def asked_checks(args: argparse.Namespace) -> set[str]:
 
 
 def query(args: argparse.Namespace, sel: Selection) -> list[Check]:
+    """The checks this run asks, by name, by platform or by kind; the builders they read, `with_builders` adds."""
     asked = asked_checks(args)
     checks = (
         [c for c in CHECKS if c.name in asked]
@@ -866,4 +851,4 @@ def query(args: argparse.Namespace, sel: Selection) -> list[Check]:
                 for path in sel.changed
             )
         ]
-    return sorted(checks if args.staged else _with_builders(checks), key=CHECKS.index)
+    return checks

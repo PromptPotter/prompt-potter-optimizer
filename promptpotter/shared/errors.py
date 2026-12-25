@@ -1,4 +1,5 @@
 import asyncio
+import copyreg
 import enum
 import logging
 import re
@@ -26,6 +27,7 @@ class ErrorCategory(enum.StrEnum):
     # Refusals no retry clears: a hole, like CONNECTION, since every later cell meets the same one.
     PROVIDER_CREDIT = "PROVIDER_CREDIT"
     PROVIDER_THROTTLED = "PROVIDER_THROTTLED"
+    KEY_REJECTED = "KEY_REJECTED"
     SPEND_CEILING = "SPEND_CEILING"
     TOKEN_CEILING = "TOKEN_CEILING"
     # Not SPEND_CEILING: the campaign's ceiling is the operator's; this is the host's coupon.
@@ -36,6 +38,8 @@ class ErrorCategory(enum.StrEnum):
     # Not SPEND_CEILING: no amount of room admits a send no rate bounds.
     NO_RATE = "NO_RATE"
     PIPELINE = "PIPELINE"
+    # The program under test could not read the model's reply: the configuration's miss, on this cell alone.
+    REPLY_UNPARSED = "REPLY_UNPARSED"
     # A bound WE declared: re-measuring ends at the same place, so a repair leaves it alone.
     HALTED = "HALTED"
     UNSCOREABLE = "UNSCOREABLE"
@@ -43,11 +47,15 @@ class ErrorCategory(enum.StrEnum):
 
 
 class CellUnscoreableError(RuntimeError):
-    """``spent``: ``{}`` = already ledgered or never sent; ``None`` = unknown, holds the bound."""
+    """``spent``: what the cell's steps spent before it ended, which its row files. A cell that is one send closes on
+    it: ``{}`` = nothing, or already ledgered; ``None`` = unknown, holds the bound."""
 
     category: ErrorCategory = ErrorCategory.UNSCOREABLE
+    # `FailedSendError.unread_sends` and `.paid`, of the cell this ended.
+    unread_sends: int | None = None
+    paid: Mapping[str, Any] | None = None
 
-    def __init__(self, message: str, *, spent: Mapping[str, Mapping[str, object]] | None) -> None:
+    def __init__(self, message: str, *, spent: Mapping[str, Mapping[str, object]] | None = None) -> None:
         super().__init__(message)
         self.spent = spent
 
@@ -66,19 +74,21 @@ class CellThrottledError(CellUnscoreableError):
 
 class CellSendRefusedError(CellInfrastructureError):
     def __init__(
-        self, message: str, *, category: ErrorCategory, spent: Mapping[str, Mapping[str, object]] | None
+        self, message: str, *, category: ErrorCategory, spent: Mapping[str, Mapping[str, object]] | None = None
     ) -> None:
         super().__init__(message, spent=spent)
         self.category = category
 
 
 def cell_failure(
-    message: str, category: ErrorCategory, *, spent: Mapping[str, Mapping[str, object]] | None
+    message: str, category: ErrorCategory, *, spent: Mapping[str, Mapping[str, object]] | None = None
 ) -> CellUnscoreableError:
     if category is ErrorCategory.PROVIDER_THROTTLED:
         return CellThrottledError(message, spent=spent)
     if category is ErrorCategory.CONNECTION:
         return CellInfrastructureError(message, spent=spent)
+    if category is ErrorCategory.HALTED:
+        return CellHaltedError(message, spent=spent)
     return CellSendRefusedError(message, category=category, spent=spent)
 
 
@@ -130,32 +140,32 @@ type Served401 = Literal["account_gone", "credentials_doubled", "host_bearer_ref
     "token_malformed", "token_revoked", "token_unknown", "unauthenticated"]
 type Served403 = Literal["accounts_full", "read_only"]
 type Served404 = Literal["api_key_not_held", "block_pack_not_found", "bulletin_unknown", "command_kind_unknown",
-    "command_target_not_found", "draft_not_found", "not_found", "optimizer_unknown", "provider_not_configured",
-    "provider_unknown", "snippet_not_found", "token_not_found"]
+    "command_target_not_found", "draft_not_found", "not_found", "optimizer_unknown",
+    "snippet_not_found", "token_not_found"]
 type Served405 = Literal["method_not_allowed"]
 type Served406 = Literal["not_acceptable"]
-type Served409 = Literal["account_running", "archive_writers", "arm_halt_refused", "arm_off_bench_set", "arm_taken",
+type Served409 = Literal["account_running", "archive_writers", "arm_halt_refused",
     "bank_unreadable", "banked_searchpoint_moved", "block_pack_collision", "block_pack_invalid", "block_pack_repeats",
-    "block_snippet_held", "box_log_unreadable", "campaign_ceiling_held", "campaign_ceiling_unshared", "campaign_exists",
-    "campaign_not_active", "campaign_roster_unreadable", "command_cancelled", "command_id_reused",
+    "block_snippet_held", "box_log_unreadable", "campaign_busy", "campaign_ceiling_held", "campaign_ceiling_unshared", "campaign_exists",
+    "campaign_name_taken", "campaign_not_active", "campaign_roster_unreadable", "command_cancelled", "command_id_reused",
     "command_log_unreadable", "command_rejected", "command_voided", "config_drift", "connector_moved", "cycle_busy",
     "cycle_minted_otherwise", "definition_unread", "diagnostic_refused", "draft_held", "export_unreadable",
-    "file_unreadable", "graded", "head_to_head_busy", "held_elsewhere", "host_undeletable", "idempotency_key_acting",
+    "file_unreadable", "graded", "held_elsewhere", "host_undeletable", "idempotency_key_acting",
     "idempotency_key_reused", "in_flight", "inner", "ledger_unreadable", "log_criteria_differ", "machine_busy",
-    "manifest_unreadable", "no_holdout", "no_manifest", "no_selection", "origin_unscored", "pass_stopped", "quota_exceeded",
-    "resolver_not_owed", "resume_diverged", "roster_unpinned", "ruler_unreadable", "run_declined", "run_detached",
+    "manifest_unreadable", "no_holdout", "no_manifest", "no_selection", "origin_unscored", "pass_stopped", "queue_expired", "quota_exceeded",
+    "resolver_not_owed", "resume_diverged", "root_label_taken", "root_off_bench_set", "roster_unpinned", "ruler_unreadable", "run_declined", "run_detached",
     "run_ending", "run_held", "run_queued", "run_starting", "run_stopping", "selecting", "slug_collision",
     "spawner_ended", "task_uncancellable", "terms_version_stale", "tokens_full", "version_conflict"]
 type Served413 = Literal["too_large"]
 type Served415 = Literal["unsupported_media_type"]
 type Served422 = Literal["administered_by_host", "api_key_malformed", "archive_home_owned_by_install",
-    "arm_bench_unsplit", "arm_unpriced", "budget_unbounded", "budget_unenforceable", "budget_unpriced",
-    "bulletin_posted_by_host", "campaign_config_invalid", "cell_unpriced", "coupling_refused", "dataset_not_found", "dataset_panel_invalid", "dataset_unstartable",
-    "extra_missing", "fold_unexpressible", "gold_outside_contract", "host_allowance_exhausted", "host_unsigned", "ingest_failed",
+    "budget_unbounded", "budget_unenforceable", "budget_unpriced",
+    "bulletin_posted_by_host", "campaign_config_invalid", "cell_unpriced","dataset_not_found", "dataset_panel_invalid", "dataset_unstartable",
+    "extra_missing", "fold_unexpressible", "framing_over_budget", "gold_outside_contract", "host_allowance_exhausted", "host_unlisted", "host_unsigned", "ingest_failed",
     "inner_cycle_unaddressed", "model_below_reasoning_floor", "model_unlisted", "model_unpriced", "no_api_key",
     "not_on_free_tier", "optimizer_overlay", "optimizer_roster_open", "optimizer_unfit_pipeline", "origin_incomplete",
     "pass_too_large", "payload_invalid", "pipeline_config_invalid", "reasoning_effort_refused",
-    "reclaim_names_no_dataset", "resume_declared", "search_split_below_round", "search_split_holds_no_round",
+    "reclaim_names_no_dataset", "resume_declared", "root_unpriced", "roots_hold_out_none", "search_split_below_round",
     "snippet_unchanged", "source_incomplete", "spend_cap_below_round", "token_scope_unheld", "token_scope_unknown",
     "unknown_provider", "wire_key_unknown"]
 type Served429 = Literal["launch_contended", "rate_limited"]
@@ -168,8 +178,9 @@ type ServedCode = (Served400 | Served401 | Served403 | Served404 | Served405 | S
 #: A code this build raises no more, kept under the status it was served with: a home that filed it
 #: reads, and a kept refusal is served again as it was. Retiring a code MOVES its literal here from
 #: its served group; none is ever deleted.
-type Retired409 = Literal["job_unreadable", "producer_live", "queue_expired", "queue_withdrawn", "repair_refused"]
-type Retired422 = Literal["arms_unbound", "concurrency_above_machine", "concurrency_set_by_host", "mint_undeclared"]
+type Retired409 = Literal["job_unreadable", "producer_live", "queue_withdrawn", "repair_refused"]
+type Retired422 = Literal["arms_unbound", "concurrency_above_machine", "concurrency_set_by_host", "mint_undeclared",
+    "search_split_holds_no_round"]
 type RetiredCode = Retired409 | Retired422
 # fmt: on
 #: A FILED code (`domain/refusal.py::Refusal.code`): typed where it is built, and on disk the string
@@ -204,6 +215,8 @@ class PotterError[C: ServedCode = ServedCode](Exception):
     class of that status. A class's own code is its class attribute."""
 
     code: ServedCode | RetiredCode
+    # What a cell it ended is filed under; UNKNOWN where its class names no cause of a cell's.
+    category: ErrorCategory = ErrorCategory.UNKNOWN
 
     def __init__(
         self,
@@ -219,6 +232,11 @@ class PotterError[C: ServedCode = ServedCode](Exception):
             self.code = code
         self.details: dict[str, Any] = details or {}
         self.next_acts = next_acts
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        """Its class, sentence and fields as raised: a subclass words its own arguments, which its `args` never hold,
+        and a fold's checkpoint keeps the refusal it ended on."""
+        return copyreg.__newobj__, (type(self), *self.args), self.__dict__  # type: ignore[attr-defined]
 
     @property
     def http_status(self) -> int:
@@ -537,6 +555,8 @@ def _located(
         union = depth < len(error["loc"]) and "anyOf" in field
         loc = [*under, *(str(part) for part in error["loc"][: depth if union else None])]
         said = error["ctx"]["error"] if error["type"] == "value_error" else error["msg"]
+        if error["type"] == "string_pattern_mismatch":
+            said = f"not of the form it takes{_FORMS.get(error['ctx']['pattern'], '')}"
         if error["type"].endswith("_type") and (holds := field.get("description")):
             said = f"{said}: {holds.split('. ')[0].rstrip('.')}."
         if not union or all(entry["loc"] != loc for entry in found):
@@ -572,6 +592,9 @@ def _form(node: Mapping[str, Any], defs: Mapping[str, Any]) -> str:
 
 
 _NOUNS = {"integer": "a count", "number": "a number", "string": "a text"}
+# The patterns a person types a value against; a spelled-out rule is no answer to one.
+_FORMS = {r"^[A-Za-z0-9_-]+$": ": letters, digits, - and _ alone", r"\S": ": it is blank"}
+_FORMS[r"^[a-z][a-z0-9_-]*$"] = ": a small letter, then small letters, digits, - and _"
 _BOUNDS = (("minimum", "≥"), ("exclusiveMinimum", ">"), ("maximum", "≤"), ("exclusiveMaximum", "<"))
 
 
@@ -587,7 +610,7 @@ def validation_reason(exc: ValidationError, *, shown: int) -> str:
 # The one remedy for a file this build cannot read that a reader cannot repair: the landing's, a
 # terminal verb alone (`gate.py`'s refusal-words scans the remedy's sentence).
 _LANDED = (
-    "Landing the data root translates what a step names, and refuses a file this build cannot read.",
+    "Landing the data root names each file this build cannot read, and translates none.",
     (PlainAct(field="land-data"),),
 )
 
@@ -610,7 +633,6 @@ class FileKind(enum.Enum):
         "No reader repairs it: delete it, and a dataset with a source re-fetches it on its next start.",
     )
     EXPORT = _FileRow("export_unreadable", "An export is disposable: re-run the cycle to export it.")
-    # The landing refuses it, named, until a step translates it.
     MANIFEST = _FileRow("manifest_unreadable", *_LANDED)
     BOX_LOG = _FileRow("box_log_unreadable", *_LANDED)
     # A line this build cannot read refuses every reader of its kind.
@@ -620,7 +642,7 @@ class FileKind(enum.Enum):
     # The tenant's δ ruler: a line it cannot take refuses every ruler read.
     RULER = _FileRow("ruler_unreadable", *_LANDED)
     # 500, not 422: the request was fine and the caller cannot fix a file the server persisted.
-    STORED_CONFIG = _FileRow("stored_config_invalid", "Fix the file.")
+    STORED_CONFIG = _FileRow("stored_config_invalid", "Fix the file. An upgrade's edits: CHANGELOG.md, `Upgrading`.")
     # An account's sealed keys (`wallet_store.py::TenantApiKeyStore`): no edit opens a seal.
     SEALED_KEYS = _FileRow(
         "sealed_keys_unopened",

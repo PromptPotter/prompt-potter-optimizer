@@ -57,11 +57,10 @@ _LADDER: tuple[tuple[str, tuple[str, ...]], ...] = (
                 f"{_APP}scoring/{m}"
                 for m in (
                     "formula/",
-                    "judges/",
                     "classification.py",
-                    "evaluators.py",
                     "paired.py",
                     "race_protocol.py",
+                    "replies.py",
                     "row_diagnostics.py",
                     "round_analysis.py",
                 )
@@ -244,11 +243,11 @@ _PIECES: tuple[tuple[str, tuple[str, ...]], ...] = (
             *_modules(
                 "domain/",
                 *("pipeline_manifest", "pipeline_overlay", "pipeline_params", "pipeline_parsing", "pipeline_schema"),
-                *("optimizer_template", "opt_search_point", "search_point", "prompt_block", "scoring", "scoring_spec"),
-                *("judges", "validators", "connector", "backend", "crowning_bar", "treatment", "value_tree", "kinds"),
+                *("optimizer_template", "opt_search_point", "search_point", "prompt_block", "scoring", "evaluator"),
+                *("validators", "connector", "backend", "treatment", "value_tree", "kinds"),
                 *("round", "arms", "paired_reading", "pool", "optimizer_state", "campaign_config", "layer_fold"),
                 *("phase_acts", "failures", "bank", "dataset_source", "dataset_start", "checkin_draft", "draft_edit"),
-                *("records/llm_calls", "records/provider", "round_ending"),
+                *("records/llm_calls", "records/provider", "round_ending", "cell_bindings"),
             ),
             _LLM,
             "infrastructure/backend.py",
@@ -266,7 +265,7 @@ _PIECES: tuple[tuple[str, tuple[str, ...]], ...] = (
             *_modules(
                 "domain/",
                 *("round_audit", "round_diagnostics", "round_health", "cycle_line", "cycle_result", "cycle_state"),
-                *("cycle_index", "cell_fold", "cell_rows", "cell_terms", "arm_reading", "bench", "phases", "stop"),
+                *("cycle_index", "cell_rows", "arm_reading", "bench", "phases", "stop"),
                 *("pass_kinds", "run_mode", "run_standing", "fork", "fitness_fold", "origin_panel", "ruler"),
                 *("origin_provenance", "verification", "results_health", "campaign", "hierarchy"),
                 *("records/decision", "records/lineage", "records/partition", "records/passes", "records/rounds"),
@@ -286,7 +285,7 @@ _PIECES: tuple[tuple[str, tuple[str, ...]], ...] = (
         (
             *_modules("domain/", "command_effects", "command_events", "command_kinds", "command_payloads"),
             *_modules("domain/", "said", "narration", "dashboard_fold", "dashboard_rows", "projection_envelope"),
-            *_modules("domain/", "read_inputs", "candidate_diff", "head_to_head_plan", "export"),
+            *_modules("domain/", "read_inputs", "candidate_diff", "export"),
             # Views are projections.
             "infrastructure/projections/",
             *(f"{_APP}{p}/" for p in ("commands", "views", "evidence")),

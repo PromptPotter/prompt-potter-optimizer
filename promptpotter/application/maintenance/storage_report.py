@@ -13,7 +13,7 @@ from promptpotter.domain.round import Round
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.data_root import campaign_row
 from promptpotter.infrastructure.store.file_kinds import LEAF_INFO, Leaf
-from promptpotter.infrastructure.store.io import CAMPAIGNS_DIR, iter_files, read_json_tolerant
+from promptpotter.infrastructure.store.io import CAMPAIGNS_DIR, checkpoints_of, iter_files, read_json_tolerant
 from promptpotter.infrastructure.store.layout import ArchiveHomeOwner, inner_parts, inner_trees
 from promptpotter.infrastructure.store.stores import Stores
 
@@ -95,7 +95,7 @@ def _owned_parts(stores: Stores) -> dict[str, list[Path]]:
 
 def campaign_storage(stores: Stores, campaign_id: str) -> LeafBytes:
     """Raises ``NotFoundError`` on a campaign the caller does not own, as on a missing one."""
-    stores.campaigns.campaign(campaign_id)
+    stores.campaigns.kept_campaign(campaign_id)
     return _campaign_split(stores.campaigns.campaign_root_dir(campaign_id), _owned_parts(stores).get(campaign_id, []))
 
 
@@ -115,8 +115,8 @@ class UnownedInnerTree(StrictModel):
 
 class WorkspaceStorageResponse(StrictModel):
     total_bytes: int = Field(
-        description="What this account holds on disk — campaigns (each with the inner trees it owns) + other, + the "
-        "archive home when the account owns it"
+        description="What this account holds on disk — campaigns (each with the inner trees it owns) + saved working "
+        "copies + other, + the archive home when the account owns it"
     )
     archive_home_id: str = Field(
         description="The archive home this account files into and replays from: its own tenant "
@@ -131,6 +131,9 @@ class WorkspaceStorageResponse(StrictModel):
         + ", ".join(f"{d}/" for d in SHARED_CACHE_DIRS)
         + ") — survive delete; under an install-owned home, every account's"
     )
+    working_copy_bytes: int = Field(
+        description="A cache of the account's logs and its inner trees', which can be deleted and is rebuilt from them"
+    )
     other_bytes: int = Field(
         description="Everything else under the tenant: sessions, workspace ledger, dataset/backend stores, and its "
         "part of an inner tree whose root campaign it does not list"
@@ -144,6 +147,8 @@ class WorkspaceStorageResponse(StrictModel):
 
 def workspace_storage(stores: Stores) -> WorkspaceStorageResponse:
     by_root = _owned_parts(stores)
+    trees = (stores.base_dir, *(part for parts in by_root.values() for part in parts))
+    copies = sum(_dir_size(kept) for tree in trees if (kept := checkpoints_of(tree)) is not None)
     entries = [
         WorkspaceStorageEntry(
             campaign_id=campaign.campaign_id,
@@ -153,7 +158,7 @@ def workspace_storage(stores: Stores) -> WorkspaceStorageResponse:
                 stores.campaigns.campaign_root_dir(campaign.campaign_id), by_root.pop(campaign.campaign_id, [])
             ),
         )
-        for campaign in stores.campaigns.list_campaigns(lifecycle="all")
+        for campaign in stores.campaigns.walk_campaigns(lifecycle="all").readable
     ]
     entries.sort(key=lambda e: e.on_disk.total, reverse=True)
     campaigns_total = sum(e.on_disk.total for e in entries)
@@ -166,10 +171,11 @@ def workspace_storage(stores: Stores) -> WorkspaceStorageResponse:
     other += sum(_dir_size(part) for parts in by_root.values() for part in parts)
     owned = home_bytes if home.owner == "tenant" else 0
     return WorkspaceStorageResponse(
-        total_bytes=campaigns_total + owned + other,
+        total_bytes=campaigns_total + owned + copies + other,
         archive_home_id=home.id,
         archive_home_owner=home.owner,
         archive_home_bytes=home_bytes,
+        working_copy_bytes=copies,
         other_bytes=other,
         campaigns=entries,
         unowned_inner_trees=(

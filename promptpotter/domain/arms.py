@@ -5,11 +5,11 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal, NamedTuple, Self, Typ
 
 from pydantic import ConfigDict, Field, model_validator
 
-from promptpotter.domain.failures import RuntimeFailure, ValidationFailure, fatal_validation_failures
-from promptpotter.domain.opt_search_point import CandidateDelta, OptSearchPoint, candidate_delta
+from promptpotter.domain.failures import RuntimeFailure, ValidationFailure, failure_text, fatal_validation_failures
+from promptpotter.domain.opt_search_point import CandidateDelta, OptSearchPoint, candidate_delta, edits_text
 from promptpotter.domain.paired_reading import ArmKey, ArmName, RoundArm
 from promptpotter.domain.pipeline_schema import PipelineSchema
-from promptpotter.domain.said import Tone
+from promptpotter.domain.said import Said, Tone
 from promptpotter.domain.scoring import CellSheet, GradedCell, is_answer_collapsed
 from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
 from promptpotter.domain.strict_model import FrozenModel
@@ -31,8 +31,8 @@ def candidate_label(round_num: int, idx: int) -> str:
 #: Why an arm stopped short of its panel AGAINST it: refused before a cell, by the operator, by the
 #: bench's run-health rules, by the endpoint it calls, or by the eliminator (`Eliminator.stop_disqualifies` says if that rejects).
 CutKind = Literal["invalid", "skipped", "broken", "refused", "eliminated"]
-#: How an arm's walk ended short of its panel: cut against it, or locked in for it.
-ArmEnd = Literal[CutKind, "locked_in"]
+#: How an arm's walk ended short of its panel: cut against it, locked in for it, or halted with its run.
+ArmEnd = Literal[CutKind, "locked_in", "halted"]
 
 
 class ArmEndInfo(NamedTuple):
@@ -58,8 +58,8 @@ ARM_END_INFO: Worded[ArmEnd, ArmEndInfo] = Worded(
         "refused": ArmEndInfo(
             "refused",
             "warn",
-            "The endpoint refused a request parameter it sent: a value this model does not serve,"
-            " so its cells measure nothing about the prompt.",
+            "What it calls refused a value it sent: one this model does not serve, or an edit the inner"
+            " optimizer does not take, so its cells measure nothing about the prompt.",
         ),
         "eliminated": ArmEndInfo(
             "eliminated",
@@ -68,6 +68,12 @@ ARM_END_INFO: Worded[ArmEnd, ArmEndInfo] = Worded(
         ),
         "locked_in": ArmEndInfo(
             "locked in", "quiet", "The optimizer's eliminator stopped it far enough ahead to call."
+        ),
+        "halted": ArmEndInfo(
+            "halted",
+            "attention",
+            "Its run stopped buying its cells, at a cap or a backend that left them unanswered: the run's stop"
+            " says which, and it is no verdict on the idea.",
         ),
     }
 )
@@ -122,16 +128,13 @@ class Replied[T]:
 
 _BUILT_FROM = (
     "The reply items that wrote it, in the order they wrote it; `[]`: no reply wrote it (the origin, a"
-    " reference re-read, an operator's arm, a deterministic variation, a rejoined member); `None`: unknown,"
-    " filed before arms named their reply items."
+    " reference re-read, an operator's arm, a deterministic variation, a rejoined member)."
 )
 
 
-def joined_items(*held: list[ReplyItem] | None) -> list[ReplyItem] | None:
-    """Reply items held apart, in order, none twice; unknown where any is."""
-    if any(items is None for items in held):
-        return None
-    return list(dict.fromkeys(item for items in held for item in items or ()))
+def joined_items(*held: list[ReplyItem]) -> list[ReplyItem]:
+    """Reply items held apart, in order, none twice."""
+    return list(dict.fromkeys(item for items in held for item in items))
 
 
 class Proposal(FrozenModel):
@@ -143,7 +146,7 @@ class Proposal(FrozenModel):
     # The sparse fork transport; the individual's own params are the resolved whole.
     overlay: dict[str, dict[str, Any]] = Field(default_factory=dict)
     validation_failures: list[ValidationFailure] = Field(default_factory=list)
-    built_from: list[ReplyItem] | None = Field(description=_BUILT_FROM)
+    built_from: list[ReplyItem] = Field(description=_BUILT_FROM)
 
     @property
     def invalid(self) -> bool:
@@ -151,6 +154,22 @@ class Proposal(FrozenModel):
 
     def key(self, round_num: int, idx: int) -> ArmKey:
         return arm_key(self.individual, self.validation_failures, round_num, idx)
+
+
+def draft_rows(drafts: Iterable[Proposal], ran_at: Mapping[str, Mapping[str, object]]) -> tuple[Said, ...]:
+    """The drafts an arms gate offers, each at the index `submit-arms` keeps it by: its title, its edits (a param's
+    value after the one it *ran_at*) and, where keeping it would measure nothing, why."""
+    return tuple(
+        Said(
+            key=f"draft_{idx}",
+            tone="warn" if (refused := fatal_validation_failures(draft.validation_failures)) else "quiet",
+            label=f"draft {idx}",
+            value=draft.individual.lineage.changes_description or "—",
+            sub=f"edits {edits_text(draft.individual, ran_at.get(draft.individual.id, {})) or 'nothing'}",
+            detail="invalid, never measured: " + "; ".join(failure_text(vf) for vf in refused) if refused else None,
+        )
+        for idx, draft in enumerate(drafts)
+    )
 
 
 class _Arm(FrozenModel):
@@ -163,7 +182,7 @@ class _Arm(FrozenModel):
     individual: OptSearchPoint
     overlay: dict[str, dict[str, Any]] = Field(default_factory=dict)
     validation_failures: list[ValidationFailure] = Field(default_factory=list)
-    built_from: list[ReplyItem] | None = Field(description=_BUILT_FROM)
+    built_from: list[ReplyItem] = Field(description=_BUILT_FROM)
 
     @model_validator(mode="after")
     def _only_a_parent_is_unwalked(self) -> Self:
@@ -265,7 +284,7 @@ class Broken(FrozenModel):
 
 
 class Refused(FrozenModel):
-    """The endpoint refused a request parameter the arm sent."""
+    """The endpoint refused a request parameter the arm sent, or an L4 seat the arm's edits (`spawn.py`)."""
 
     kind: Literal["refused"] = "refused"
     parameter: str
@@ -318,6 +337,7 @@ assert {a.model_fields["state"].default for a in get_args(get_args(ArmState)[0])
 
 
 def arm_end(arm: ArmState) -> ArmEnd | None:
+    """The end its state names; one `halted` is read off its cells (`arm_reading.py::walk_end`)."""
     match arm:
         case Cut():
             return arm.kind
@@ -341,14 +361,20 @@ def arm_elimination(arm: ArmState) -> Elimination | None:
             return None
 
 
-def is_leader_eligible(arm: ArmState) -> bool:
-    """Measured or eliminated: the bench's own stops and a refusal leave no reading."""
+def leaves_reading(arm: ArmState) -> bool:
+    """Measured or eliminated: the bench's own stops and a refusal leave none."""
     return isinstance(arm, Measured) or (isinstance(arm, Cut) and arm.kind == "eliminated")
 
 
+def is_leader_eligible(arm: ArmState) -> bool:
+    """May lead a round or be stood on: no cut arm, whose few rows never rank beside a whole draw's."""
+    return isinstance(arm, Measured)
+
+
 def is_electable(arm: ArmState, rows: Sequence[GradedCell], parent: CellSheet) -> bool:
-    """NOT the whole election rule: the coverage floor is `potter/election.py::covered`."""
-    return is_leader_eligible(arm) and bool(rows) and not is_answer_collapsed(rows, parent)
+    """The one eligibility rule, the live election's and the mask's: a failure costs an arm its election only where it
+    cut it. NOT the whole election rule: an eliminated arm is read, and leads none (`is_leader_eligible`)."""
+    return leaves_reading(arm) and bool(rows) and not is_answer_collapsed(rows, parent)
 
 
 def arm_name(key: ArmKey, arm: ArmState, round_num: int) -> ArmName:

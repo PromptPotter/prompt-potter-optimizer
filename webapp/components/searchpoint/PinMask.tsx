@@ -1,12 +1,14 @@
 import { useState } from "react";
 import type { Pin } from "@/lib/address";
-import { Criterion } from "@/components/criterion/Criterion";
+import { LensEditor } from "@/components/criterion/Criterion";
 import { Button } from "@/components/ui";
+import { servedSubject } from "@/lib/api/reads";
+import { useEntry } from "@/lib/hooks/useRegistry";
 import type { ReadFailure } from "@/lib/read-cache";
-import { useCellTerms } from "@/lib/hooks/useConnector";
-import { NO_DIALS, lensOf, maskOf, type ScoringMask } from "@/lib/state/scoring-mask";
+import { useCycleAt } from "@/lib/state/lineage";
+import { lensOf, sampleList } from "@/lib/state/scoring-mask";
 
-// Opens on the pin's own mask: its lens (a `dials:` one as its dials) and its samples.
+// Opens on the pin's own mask: its lens and its samples.
 export function PinMask({
   pin,
   label,
@@ -20,14 +22,15 @@ export function PinMask({
   onApply: (mask: { lens: string | null; samples: number[] | null }) => void;
   onClose: () => void;
 }) {
-  const [mask, setMask] = useState<ScoringMask>(() => (pin.lens ? maskOf(pin.lens) : NO_DIALS));
+  // The cycle a line's pin reads: its leader's.
+  const cycle = servedSubject(useEntry(pin.address) ?? undefined) ?? pin.address;
+  const facts = useCycleAt(cycle)?.facts;
+  const [lens, setLens] = useState(pin.lens ?? "");
   const [samples, setSamples] = useState((pin.samples ?? []).join(","));
 
-  const cellTerms = useCellTerms();
-  const commit = (next: ScoringMask, nextSamples: string) => {
-    const listed = nextSamples.trim();
-    const samples = /^\d+(,\d+)*$/.test(listed) ? listed.split(",").map(Number) : null;
-    onApply({ lens: lensOf(next, cellTerms, null), samples });
+  const commit = (nextLens: string, nextSamples: string) => {
+    // The field commits only a text that reads as a list (`Criterion`).
+    onApply({ lens: lensOf(nextLens, null), samples: sampleList(nextSamples) ?? null });
   };
 
   return (
@@ -35,19 +38,22 @@ export function PinMask({
       <p className="ev-expr-label">
         What if <code>{label}</code> had been scored differently?
       </p>
-      <Criterion
+      <LensEditor
         startRung={1}
-        mask={mask}
-        onMask={(next) => {
-          setMask(next);
+        address={cycle}
+        parts={facts?.graded_parts ?? null}
+        own={facts?.composite_formula ?? ""}
+        lens={lens}
+        onLens={(next) => {
+          setLens(next);
           commit(next, samples);
         }}
         samples={samples}
         onSamples={(raw) => {
           setSamples(raw);
-          commit(mask, raw);
+          commit(lens, raw);
         }}
-        invalid={invalid}
+        failure={invalid}
       />
       <p className="l4-subtle">
         A criterion re-decides this branch&rsquo;s elections and reads it at the winner that would

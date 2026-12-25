@@ -1,14 +1,13 @@
 import type { PairwiseComparison, CellRow, DatasetItem } from "@/lib/api/types";
 import { useCells } from "@/lib/hooks/useCells";
 import { failureOf, shownData } from "@/lib/hooks/useRead";
-import type { CyclePath } from "@/lib/ids";
 import { cx } from "@/lib/cx";
 import { DataTable, FailureLine, HoverCard, type Column } from "@/components/ui";
-import { fmtSampleTag } from "@/lib/format";
+import { PLACEHOLDER, fmtSampleTag } from "@/lib/format";
 
 // A point whose cells a flip is read off, on the cycle that measured it.
 export interface FlipPoint {
-  path: CyclePath;
+  address: string;
   round: number;
   key: string;
 }
@@ -67,7 +66,7 @@ function FlipSep() {
 type FlipArms = { before: FlipPoint | null; after: FlipPoint | null };
 
 const cellsOf = (p: FlipPoint | null) =>
-  p && { path: p.path, candidateId: p.key, round: p.round, scope: "cycle" as const };
+  p && { address: p.address, candidateId: p.key, round: p.round, scope: "cycle" as const };
 
 interface Flip {
   key: string;
@@ -76,10 +75,13 @@ interface Flip {
   now: CellRow | undefined;
 }
 
+// "∅" is an answer read empty; a cell not read, its read loading or failed, is the placeholder.
+const answered = (cell: CellRow | undefined) => (cell === undefined ? PLACEHOLDER : cell.predicted || "∅");
+
 const FLIP_COLUMNS: readonly Column<Flip>[] = [
   { id: "sample", label: "sample", width: "6ch", cell: (f) => (f.item === undefined ? "#—" : fmtSampleTag(f.item.position)) },
-  { id: "was", label: "origin", width: "minmax(8ch, 1fr)", wrap: true, cell: (f) => f.was?.predicted || "∅" },
-  { id: "now", label: "now", width: "minmax(8ch, 1fr)", wrap: true, cell: (f) => f.now?.predicted || "∅" },
+  { id: "was", label: "origin", width: "minmax(8ch, 1fr)", wrap: true, cell: (f) => answered(f.was) },
+  { id: "now", label: "now", width: "minmax(8ch, 1fr)", wrap: true, cell: (f) => answered(f.now) },
   { id: "want", label: "want", width: "minmax(8ch, 1fr)", wrap: true, cell: (f) => f.item?.ground_truth ?? "—" },
 ];
 

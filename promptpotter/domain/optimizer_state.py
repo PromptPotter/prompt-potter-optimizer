@@ -23,6 +23,7 @@ class FailureClusterReadout(TypedDict):
 class CritiqueReadout(TypedDict, total=False):
     """A domain-local mirror, so a round file round-trips without the optimizer's schema in scope."""
 
+    fix_axis: str
     priority_fix: str
     suggested_axes: list[str]
     failure_highlights: list[FailureClusterReadout]

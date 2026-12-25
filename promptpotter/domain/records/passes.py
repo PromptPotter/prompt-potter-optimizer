@@ -19,6 +19,11 @@ from promptpotter.shared.measurement_context import MeasurementRole
 Draw = Literal["own", "catch_up"]
 
 
+def cell_call_id(round_num: int, individual_id: str, role: MeasurementRole, walk: int | None, position: int) -> str:
+    """The id every send and replay of one cell files (`TokenUsageRecord.call_id`): the cell's own address."""
+    return f"cell:{round_num}/{individual_id}/{role}/{'-' if walk is None else walk}/{position}"
+
+
 class _Cell(CycleRecord):
     """One cell of a pass: an ARM of the round where its `role`'s row says so, of the walk its
     opener filed (``walk``, its ordinal among the arm's walks of the round), drawn as ``draw``."""
@@ -28,6 +33,8 @@ class _Cell(CycleRecord):
     role: MeasurementRole
     walk: int | None
     draw: Draw | None
+    # The row's slot in the bank this cycle drew: a cell's result carries none.
+    position: int
 
     @model_validator(mode="after")
     def _a_walk_is_an_arms(self) -> Self:
@@ -40,11 +47,14 @@ class _Cell(CycleRecord):
         """The arm whose walk this cell continues; ``None`` for a pass no arm walks (a bench pass)."""
         return ArmKey(self.individual_id) if PASSES[self.role].arm else None
 
+    @property
+    def call_id(self) -> str:
+        return cell_call_id(self.round, self.individual_id, self.role, self.walk, self.position)
+
 
 class SampleStartedRecord(_Cell):
     record_type: Literal["sample_started"] = "sample_started"
     sample_total: int
-    position: int
     # Capped at the writer: the whole query is a dataset fact, in every measurement row.
     query_preview: Annotated[str, AfterValidator(lambda q: q[:120])] = ""
     # The look-ahead the walk ran under: cells out per candidate, candidates sending at once, and
@@ -60,8 +70,6 @@ class SampleScoredRecord(_Cell):
     record_type: Literal["sample_scored"] = "sample_scored"
     sample_idx: int | None = None
     sample_total: int | None = None
-    # The row's slot in the bank this cycle drew, as `SampleStartedRecord` names it: the cell carries none.
-    position: int
     result: LedgerCell
 
 
@@ -111,17 +119,18 @@ class BenchScoredRecord(CycleRecord):
 
 class OriginBenchPairedRecord(CycleRecord):
     """A line's origin bench pass read over another campaign's (`other`) on the one bench set, under this line's
-    scorer: filed as the later of the two banks, so no read pairs the two passes again. Two lines that
+    evaluator: filed as the later of the two banks, so no read pairs the two passes again. Two lines that
     never filed one never had their origins paired: unread, never alike."""
 
     record_type: Literal["origin_bench_paired"] = "origin_bench_paired"
     other: str
-    scorer_id: str
+    part: str = Field(description="The part the reading's headline reads: this line's `fitness` role's.")
+    part_id: str = Field(description="That part's closure id: another id re-reads.")
     reading: PairedReading
 
 
 class FoldBasisRecord(CycleRecord):
-    """Filed as a scorer is seated: every reader folds a walk's recorded rows under the last one."""
+    """Filed as an evaluator is seated: every reader folds a walk's recorded rows under the last one."""
 
     record_type: Literal["fold_basis"] = "fold_basis"
     basis: FoldBasis
@@ -147,5 +156,5 @@ class CellBeatRecord(CycleRecord):
     position: int
     elapsed_s: float
     detail: str | None = None
-    # The cycle the cell runs (`Connector.cell_hop`), in the asking cycle's inner tree.
+    # The cycle the cell runs (`RunScope.cell_line`), in the asking cycle's inner tree.
     inner: CycleHop | None = None

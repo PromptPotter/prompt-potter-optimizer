@@ -1,19 +1,18 @@
 from pydantic import Field
 
-from promptpotter.domain.cycle_paths import Lens
+from promptpotter.domain.arms import Concluded
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.records.decision import DecisionRecord
 from promptpotter.domain.round import Round
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.shared.worded import Worded
-
-#: The `score:` formulas a picklist offers by name, keyed as the `lens=` it sends; any other is the operator's.
-SCORE_LENS_LABELS: Worded[str, str] = Worded({Lens("score", "fitness").spelling: "Fitness"})
 
 
 class MaskReading(FrozenModel):
-    composite_fitness: float
+    # The level of the part the `composite` role names.
+    composite: float
     fitness: float | None
+    # The level of the part the round's election was read on (`Election.elects_on`).
+    elected: float | None
     # `fitness` is the mean over exactly these.
     n_scored: int
 
@@ -30,15 +29,22 @@ class MaskCandidate(FrozenModel):
 
 
 class MaskRound(FrozenModel):
-    """``parent`` is round ``N-1``'s winner under the record's scorer; under a SAMPLE-SET mask, ``load.py::_parent``."""
+    """``parent`` is round ``N-1``'s winner under the record's evaluator; under a SAMPLE-SET mask, ``load.py::_parent``."""
 
     cycle_id: str
     round: int
     candidates: list[MaskCandidate] = Field(default_factory=list)
     parent: MaskReading | None = None
-    # Carried only under ``with_replay``.
-    round_data: Round | None = None
-    decisions: list[DecisionRecord] = Field(default_factory=list)
+    # Its rows graded as the record reads its cycle.
+    round_data: Round
+    decisions: list[DecisionRecord]
+
+
+class ReplayedUnder(FrozenModel):
+    """What the optimizer a cycle loads answers a replay (`ManifestSelection.prompt_hashes`, `.initial_sources`)."""
+
+    prompt_hashes: dict[str, str]
+    made_initial: frozenset[str]
 
 
 class MaskCycle(FrozenModel):
@@ -49,11 +55,15 @@ class MaskCycle(FrozenModel):
     parent_cycle_id: str | None = None
     cut_round: int | None = None
     rounds: list[MaskRound] = Field(default_factory=list)
+    # Whether a fork laying the lens may keep them (`Resolution.asks_as`).
+    kept: bool = True
+    # Carried only under ``with_replay``.
+    replay: ReplayedUnder | None = None
 
 
 class MaskRecord(FrozenModel):
     cycles: list[MaskCycle] = Field(default_factory=list)
-    # The `per_cell` formula a fork applying the lens carries: a `dials:` lens realized.
+    # The `<name>=<expression>` an `evaluator:` lens lays into the map, which a fork applying it carries.
     criterion: str | None = None
 
 
@@ -64,7 +74,7 @@ class SpineCycle(FrozenModel):
     parent_cycle_id: str | None = None
     cut_round: int | None = None
     # Each node's pick in fitness over the origin: its paired lifts over each adopted, summed up the line.
-    # Every round the cycle closed is a node; ``None`` where a rung of its ladder was never read.
+    # Every round the cycle closed is a node; ``None`` where a rung of its ladder was never read (`LiftLevels`).
     level_by_round: dict[int, float | None]
-    # The individual each node's line stands on once it closed: a held round's is its parent.
-    pick_by_round: dict[int, str]
+    # The arm each node's line stands on once it closed: a held round's is its parent.
+    pick_by_round: dict[int, Concluded]

@@ -7,7 +7,6 @@ import type {
   LookaheadAbreastStep,
   LookaheadDepth,
 } from "@/lib/api/types";
-import { ownerOfAddress } from "@/lib/ids";
 import { STORAGE_KEYS, type StorageKey } from "@/lib/storage-keys";
 import { createModuleStore } from "./module-store";
 
@@ -19,13 +18,15 @@ export interface SubjectView {
   // starts closed, under its campaign; a Files folder starts open, under its cycle.
   flipped: readonly string[];
   // The cycle and pick last chosen on the campaign (`address.ts::formatPick`'s spelling).
-  viewedPath: string | null;
+  viewedCycle: string | null;
   viewedPick: string | null;
+  // The top-level cycle it ran under (`HierarchyCycle.owner`): the listing says whether it still stands.
+  viewedRoot: string | null;
   // Lane keys (cycle addresses), the same space `lineage-tree.ts::layout` matches.
   expandedLanes: readonly string[];
   // The viewed lane last opened for its visit: a manual collapse is not undone.
   expandedForLane: string | null;
-  // The candidates card's scoring-mask panel, on its campaign.
+  // The candidates card's criterion panel, on its campaign.
   maskOpen: boolean;
   // How far back the cycle's steps were paged, on the cursor the head had when first paged.
   paging: { anchor: string | null; pages: number };
@@ -47,8 +48,7 @@ export interface SubjectView {
 export interface DeviceView {
   sidebarCollapsed: boolean;
   sidebarWidth: number;
-  // Off, so the `/hierarchy/{address}` read behind the sidebar's candidate rows never fires.
-  treeShowCandidates: boolean;
+  panelWidth: number;
   // On, every arm a round raced keeps its bar; off, a held round reads as its leading arm
   // (`candidateBars`), for a run of hundreds of rounds.
   everyCandidate: boolean;
@@ -72,13 +72,14 @@ const count = (x: unknown) => typeof x === "number" && Number.isFinite(x);
 
 const FIELDS: Fields<SubjectView> = {
   flipped: { initial: [], stored: strings },
-  viewedPath: { initial: null, stored: key },
+  viewedCycle: { initial: null, stored: key },
   viewedPick: { initial: null, stored: key },
+  viewedRoot: { initial: null, stored: key },
   expandedLanes: { initial: [], stored: strings },
   expandedForLane: { initial: null, stored: key },
   maskOpen: { initial: false, stored: flag },
   paging: { initial: { anchor: null, pages: 0 }, stored: null },
-  cells: { initial: { scope: "campaign", rankedBy: null }, stored: null },
+  cells: { initial: { scope: "cycle", rankedBy: null }, stored: null },
   samples: { initial: { by: "sample", status: null, hideUnmeasured: false }, stored: null },
   beforeMaxSpeed: { initial: null, stored: null },
   filePick: { initial: null, stored: null },
@@ -86,12 +87,13 @@ const FIELDS: Fields<SubjectView> = {
 };
 
 export const SIDEBAR_WIDTH = { initial: 200, min: 160, max: 480 } as const;
+export const PANEL_WIDTH = { initial: 560, min: 360, max: 1200 } as const;
 export const UNFILTERED: DeviceView["listedFilter"] = { lifecycle: "active", dataset: null };
 
 const DEVICE_FIELDS: Fields<DeviceView> = {
   sidebarCollapsed: { initial: false, stored: flag },
   sidebarWidth: { initial: SIDEBAR_WIDTH.initial, stored: count },
-  treeShowCandidates: { initial: false, stored: flag },
+  panelWidth: { initial: PANEL_WIDTH.initial, stored: count },
   everyCandidate: { initial: true, stored: flag },
   showCache: { initial: false, stored: null },
   listedFilter: { initial: UNFILTERED, stored: null },
@@ -145,7 +147,7 @@ type Entry = Partial<SubjectView> & { at: number };
 type Store = Readonly<Record<string, Entry>>;
 
 const TTL_MS = 14 * 24 * 60 * 60 * 1000;
-const MAX_CAMPAIGNS = 24;
+const MAX_SUBJECTS = 200;
 
 function storedEntry(raw: unknown): Entry | null {
   if (typeof raw !== "object" || raw === null) return null;
@@ -155,19 +157,13 @@ function storedEntry(raw: unknown): Entry | null {
   return Object.keys(kept).length > 0 ? { ...kept, at } : null;
 }
 
-// The stored fields of every subject under the 24 campaigns viewed last, within the TTL.
+// The stored fields of the `MAX_SUBJECTS` subjects touched last, within the TTL.
 export function pruneStore(store: Readonly<Record<string, unknown>>, now: number): Store {
   const fresh = Object.entries(store).flatMap(([address, raw]) => {
     const entry = storedEntry(raw);
     return entry && now - entry.at < TTL_MS ? [[address, entry] as const] : [];
   });
-  const last = new Map<string, number>();
-  for (const [address, { at }] of fresh) {
-    const owner = ownerOfAddress(address) ?? address;
-    last.set(owner, Math.max(at, last.get(owner) ?? 0));
-  }
-  const kept = new Set([...last].sort((a, b) => b[1] - a[1]).slice(0, MAX_CAMPAIGNS).map(([owner]) => owner));
-  return Object.fromEntries(fresh.filter(([address]) => kept.has(ownerOfAddress(address) ?? address)));
+  return Object.fromEntries(fresh.sort((a, b) => b[1].at - a[1].at).slice(0, MAX_SUBJECTS));
 }
 
 const loadedSubjects = (): Store => pruneStore(readStored(STORAGE_KEYS.viewState), Date.now());
@@ -195,6 +191,13 @@ export function setViewState(address: string | null, patch: Partial<SubjectView>
   store.set({ subjects: next });
   if (Object.keys(patch).some((f) => STORED_FIELDS.includes(f as ViewField))) {
     writeStored(STORAGE_KEYS.viewState, pruneStore(next, Date.now()));
+  }
+}
+
+// A cycle confirmed gone: memory would restore it on the next visit of whichever campaign holds it.
+export function forgetViewed(cycle: string): void {
+  for (const [address, { viewedCycle }] of Object.entries(store.get().subjects)) {
+    if (viewedCycle === cycle) setViewState(address, { viewedCycle: null, viewedPick: null, viewedRoot: null });
   }
 }
 

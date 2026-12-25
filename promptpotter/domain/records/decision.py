@@ -18,10 +18,14 @@ class DecisionInputs(StatePart, kind=None):
 
 
 class ReplayContext(NamedTuple):
-    """ONE round and no history, so a decision needing the cycle's is archived; the anchor rides the decision."""
+    """The round a decision was taken in, beside its cycle's whole line (each round regraded as `round_data` is),
+    which a text over a selection the round does not hold reads (`initial`, `round.py::initial_rows`, made by the
+    nodes *made_initial* names: `ManifestSelection.initial_sources`)."""
 
     round_data: Round
     decisions: list[DecisionRecord]
+    line: tuple[Round, ...]
+    made_initial: frozenset[str]
 
 
 class Replayed(DecisionInputs, kind=None):
@@ -67,6 +71,15 @@ def decision(inputs: DecisionInputs, outcome: Any, *, node: str | None, round: i
 class PanelCoverage(DecisionInputs, kind="panel_coverage"):
     # Every arm of the round's panel, holed or not.
     holes_by_arm: dict[ArmKey, int]
+
+
+class PanelGatePass(DecisionInputs, kind="panel_gate_pass"):
+    """A round elected past the cells no re-walk can fill, on the launch that resumed its halt."""
+
+    elects_on: str
+    # Each holed arm's cells by sample key, and the part each lacks: the elected one where it lacks that.
+    ungraded: dict[ArmKey, dict[str, str]]
+    said: str
 
 
 class OriginGatePass(DecisionInputs, kind="origin_gate_pass"):

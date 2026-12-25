@@ -14,7 +14,7 @@ from promptpotter.domain.command_kinds import (
     RunAction,
 )
 from promptpotter.domain.refusal import Refusal
-from promptpotter.domain.said import Said, Tone
+from promptpotter.domain.said import Said, Tone, said_text
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.errors import DiagnosticError, ErrorCategory, InputAuthor, ServedCode
 from promptpotter.shared.worded import Worded
@@ -79,6 +79,7 @@ class StopReason(enum.StrEnum):
     BACKEND_HOLE = "backend_hole"
     PROVIDER_CREDIT = "provider_credit_exhausted"
     PROVIDER_THROTTLED = "provider_throttled"
+    KEY_REJECTED = "key_rejected"
     PRICE_LIST_UNREACHABLE = "price_list_unreachable"
     NO_RATE = "no_rate"
     RENDER_ERROR = "render_error"
@@ -94,7 +95,6 @@ class StopReason(enum.StrEnum):
 class WalkEnd(enum.StrEnum):
     """Why one walk ended before its last cell while its round went on."""
 
-    # The operator's early-abort: the partial is accepted.
     SKIP = "skip"
     STOP_RULE = "stop_rule"
     BUDGET = "budget"
@@ -102,9 +102,23 @@ class WalkEnd(enum.StrEnum):
     PARAMETER_REFUSED = "parameter_refused"
     PIPELINE_ERROR = "pipeline_error"
     CONSECUTIVE_ERRORS = "consecutive_errors"
+    UNMEASURED = "cells_unmeasured"
 
 
 assert not {end.value for end in WalkEnd} & {reason.value for reason in StopReason}
+WALK_END_WORDS: Worded[WalkEnd, str] = Worded(
+    {
+        WalkEnd.SKIP: "it was skipped, its cells so far accepted",
+        WalkEnd.STOP_RULE: "the stop rule had read enough",
+        WalkEnd.BUDGET: "the run's cap was reached",
+        WalkEnd.CLIENT_ERROR: "the model's provider refused the request",
+        WalkEnd.PARAMETER_REFUSED: "the model's provider refused one of its settings",
+        WalkEnd.PIPELINE_ERROR: "the pipeline failed on it",
+        WalkEnd.CONSECUTIVE_ERRORS: "it failed on several cells in a row",
+        WalkEnd.UNMEASURED: "several cells in a row got no answer, by no fault of the prompt",
+    },
+    covers=WalkEnd,
+)
 
 
 class RunPhase(enum.StrEnum):
@@ -165,7 +179,7 @@ class StopReading(FrozenModel):
 
     stop_reason: StopReason | None = Field(description="Null on an accepted pause the loop has yet to reach.")
     cause: PauseCause | None = Field(description="What paused it; null on a run that ended.")
-    detail: str = Field(description="Who asked, or what its raiser said, in its own words.")
+    detail: str = Field(description="Its command's reason, or what its raiser said, in its own words.")
     site: str | None = Field(
         description="Where a failed run raised, off the traceback its error filed; null where it filed none."
     )
@@ -272,6 +286,18 @@ ARMS_NO_GATE = worded_refusal("run_declined", "This cycle is not holding for a r
 LOOKAHEAD_NO_RUN = worded_refusal("run_declined", "No run of this cycle is in flight to hold calls ahead for.")
 
 
+def skip_unwalked(candidate_id: str) -> Refusal:
+    """What a skip naming a candidate with no walk open or to come in the round is told."""
+    return worded_refusal("run_declined", f"Candidate {candidate_id} has no walk left to skip in this round.")
+
+
+def arms_offered(drafts: Sequence[Said]) -> Refusal:
+    """What an answer naming no arm is told: what the hold asks, and each draft it offers."""
+    asked = "keep a draft by its index, add an arm of your own, or both" if drafts else "every arm it measures is yours"
+    said = f"This round holds for its arms: {asked}."
+    return Refusal(code="run_declined", message=said, details={}, notes=tuple(said_text(draft) for draft in drafts))
+
+
 class RunState(NamedTuple):
     """``inner``: the cycle is an L4 inner run, which answers every run verb for itself.
 
@@ -283,7 +309,7 @@ class RunState(NamedTuple):
     # Set where the cycle reads paused or terminal: its stop, whose next acts its relaunch fills.
     stop: StopReading | None = None
     inner: bool = False
-    drafts: int = 0
+    drafts: tuple[Said, ...] = ()
     held_at: str = ""
     # The fork a supersede moved this cycle's line to: a launch here would run the line twice.
     runs_on: str | None = None
@@ -303,9 +329,14 @@ class RunState(NamedTuple):
         return Said(
             key="superseded",
             tone="attention",
-            label=f"Its line runs on in fork {self.runs_on}: open that cycle to run or pause it.",
+            label=f"Its line runs on in fork {self.runs_on}: open that cycle to run, pause or limit it.",
             value=self.runs_on,
         )
+
+    @property
+    def superseded_refusal(self) -> Refusal | None:
+        """Why a cycle its line left takes nothing that stands for its runs: no run reads it there."""
+        return None if self.successor is None else worded_refusal("run_declined", self.successor.label)
 
     @property
     def start_refusal(self) -> Refusal | None:
@@ -313,8 +344,8 @@ class RunState(NamedTuple):
         one is admitted. An inner or superseded cycle is refused even where resumable."""
         if self.inner:
             return worded_refusal("run_declined", INNER_LAUNCH_REFUSAL)
-        if self.successor is not None:
-            return worded_refusal("run_declined", self.successor.label)
+        if (left := self.superseded_refusal) is not None:
+            return left
         if self.resumable:
             return None
         return RUN_PHASE_INFO[self.run_phase].refusal or worded_refusal(
@@ -343,25 +374,28 @@ class RunState(NamedTuple):
     @property
     def lookahead_refusal(self) -> Refusal | None:
         """Why `set-sample-lookahead` for ONE round is refused; null where it is admitted. `auto`
-        is a mode and a disarm removes an arming, so neither needs a walk and neither is refused.
-        A launch still starting takes it too: its run boundary spares what its own hold was asked."""
+        is a mode and a disarm removes an arming, so neither needs a walk and neither is refused but where the line
+        left the cycle (`superseded_refusal`). A launch still starting takes it too: its run boundary spares what its own hold was asked."""
         if self._walking or self.run_phase in (RunPhase.QUEUED, RunPhase.STARTING):
             return None
         return LOOKAHEAD_NO_RUN
 
-    def arms_refusal(self, keep: Sequence[int]) -> Refusal | None:
-        """Why `submit-arms` keeping the drafts at *keep* is refused; null where it is admitted."""
+    def arms_refusal(self, keep: Sequence[int], *, authored: int) -> Refusal | None:
+        """Why `submit-arms` keeping the drafts at *keep* beside *authored* arms is refused; null where it is
+        admitted. One naming no arm is answered with the drafts."""
         if self.inner:
             return worded_refusal("run_declined", INNER_ARMS_REFUSAL)
         if self.run_phase is not RunPhase.GATE:
             return ARMS_NO_GATE
+        if not keep and not authored:
+            return arms_offered(self.drafts)
         if not keep:
             return None
         if not self.drafts:
             return worded_refusal("run_declined", "No proposer ran this round, so there is no draft to keep.")
-        if stray := sorted(i for i in keep if i >= self.drafts):
+        if stray := sorted(i for i in keep if i >= len(self.drafts)):
             return worded_refusal(
-                "run_declined", f"This round holds drafts 0 to {self.drafts - 1}; there is no draft {stray}."
+                "run_declined", f"This round holds drafts 0 to {len(self.drafts) - 1}; there is no draft {stray}."
             )
         return None
 
@@ -552,10 +586,12 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.HALTED,
             StopCategory.LIMIT,
             False,
-            "The round is discarded, each hole named by its category and error: resuming re-measures "
-            "them. The panel gate off elects on the holed panel.",
+            "The round is discarded, each hole named by its cause. Resuming asks again for what failed, a cell or its "
+            "grader's ask, and stops here again while one still fails: mend what its error names. A cell that answered "
+            "and holds no grade reads the same each time: once only such cells are left, resuming names them and elects, "
+            "without those that lack the part it elects on.",
             True,
-            (NextAct(field="optimization.panel_gate", value="off"), NextAct(kind=CommandKind.START_RUN)),
+            (NextAct(kind=CommandKind.START_RUN),),
         ),
         StopReason.ADAPTER_OWED: StopReasonInfo(
             "Adapter output owed",
@@ -581,28 +617,22 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.HALTED,
             StopCategory.BUDGET,
             False,
-            "The spend cap counts every launch so far, the bench's set-aside included, and a "
-            "resume holds the set-aside again: a cap at or under what the stop counted sends "
-            "nothing, and how far above it a resume's first send needs is not known.",
+            "The spend cap counts every launch so far, and a resume holds the bench's set-aside again: the stop "
+            "names the cap that runs another cell, or says that it is not known. A cap raised by itself goes to the "
+            "campaign's running cycles: name it as the run starts, or pause them, then raise it and resume.",
             True,
-            (
-                NextAct(kind=CommandKind.SET_LIMITS, field="budget.usd", value="above what the stop counted"),
-                NextAct(kind=CommandKind.START_RUN),
-            ),
+            (NextAct(kind=CommandKind.START_RUN, field="budget.usd", value="the cap the stop names, or more"),),
         ),
         StopReason.TOKEN_BUDGET: StopReasonInfo(
             "Token budget reached",
             StopOutcome.HALTED,
             StopCategory.BUDGET,
             False,
-            "The token cap counts every launch so far, the bench's set-aside included, and a "
-            "resume holds the set-aside again: a cap at or under what the stop counted sends "
-            "nothing, and how far above it a resume's first send needs is not known.",
+            "The token cap counts every launch so far, and a resume holds the bench's set-aside again: the stop "
+            "names the cap that runs another cell, or says that it is not known. A cap raised by itself goes to the "
+            "campaign's running cycles: name it as the run starts, or pause them, then raise it and resume.",
             True,
-            (
-                NextAct(kind=CommandKind.SET_LIMITS, field="budget.tokens", value="above what the stop counted"),
-                NextAct(kind=CommandKind.START_RUN),
-            ),
+            (NextAct(kind=CommandKind.START_RUN, field="budget.tokens", value="the cap the stop names, or more"),),
         ),
         # Not SPEND_BUDGET: `set-limits` moves the campaign's ceiling, never the host's coupon.
         StopReason.HOST_ALLOWANCE: StopReasonInfo(
@@ -625,7 +655,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             True,
             (
                 NextAct(kind=CommandKind.START_RUN),
-                NextAct(kind=CommandKind.SET_LIMITS, field="budget.wall_clock_s", value=""),
+                NextAct(kind=CommandKind.SET_LIMITS, field="budget.wall_clock_s", value="more"),
             ),
         ),
         StopReason.ORIGIN_GATE: StopReasonInfo(
@@ -683,6 +713,15 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             False,
             "Use your own key for that provider (OpenRouter BYOK), route to another host, or wait "
             "out its quota, then resume; the refused cell is a hole it re-measures.",
+            True,
+            (NextAct(kind=CommandKind.START_RUN),),
+        ),
+        StopReason.KEY_REJECTED: StopReasonInfo(
+            "Key rejected",
+            StopOutcome.HALTED,
+            StopCategory.EXTERNAL,
+            False,
+            "Replace the key or token the detail names, then resume; a refused cell is a hole it re-measures.",
             True,
             (NextAct(kind=CommandKind.START_RUN),),
         ),
@@ -762,7 +801,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.FAILED,
             StopCategory.FAILURE,
             False,
-            "A recorded decision no longer replays under the loaded optimizer and scorer: fork "
+            "A recorded decision no longer replays under the loaded optimizer and evaluator: fork "
             "here to branch under them, or revert the change to continue.",
             False,
             (NextAct(kind=CommandKind.START_RUN, field="mode.on_divergence", value="fork"),),
@@ -774,8 +813,12 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
     covers=StopReason,
 )
 
-# A next step every surface words names its acts, and no act stands without its words.
-_unspelled = sorted(r.value for r, info in STOP_REASON_INFO.items() if bool(info.next_step) != bool(info.next_acts))
+# A next step every surface words names its acts, and no act stands without its words or what goes into its field.
+_unspelled = sorted(
+    r.value
+    for r, info in STOP_REASON_INFO.items()
+    if bool(info.next_step) != bool(info.next_acts) or any(act.field and act.value == "" for act in info.next_acts)
+)
 if _unspelled:
     raise RuntimeError(f"STOP_REASON_INFO rows {_unspelled} word a next step one surface lacks")
 
@@ -844,6 +887,7 @@ ERROR_CATEGORY_INFO: dict[ErrorCategory, ErrorCategoryInfo] = {
     ErrorCategory.CONNECTION: ErrorCategoryInfo(False, StopReason.BACKEND_UNREACHABLE, None),
     ErrorCategory.PROVIDER_CREDIT: ErrorCategoryInfo(False, StopReason.PROVIDER_CREDIT, None),
     ErrorCategory.PROVIDER_THROTTLED: ErrorCategoryInfo(False, StopReason.PROVIDER_THROTTLED, None),
+    ErrorCategory.KEY_REJECTED: ErrorCategoryInfo(False, StopReason.KEY_REJECTED, None),
     ErrorCategory.SPEND_CEILING: ErrorCategoryInfo(False, StopReason.SPEND_BUDGET, None),
     ErrorCategory.TOKEN_CEILING: ErrorCategoryInfo(False, StopReason.TOKEN_BUDGET, None),
     ErrorCategory.HOST_ALLOWANCE: ErrorCategoryInfo(False, StopReason.HOST_ALLOWANCE, None),
@@ -851,9 +895,10 @@ ERROR_CATEGORY_INFO: dict[ErrorCategory, ErrorCategoryInfo] = {
     ErrorCategory.PRICE_LIST_UNREACHABLE: ErrorCategoryInfo(False, StopReason.PRICE_LIST_UNREACHABLE, None),
     ErrorCategory.NO_RATE: ErrorCategoryInfo(False, StopReason.NO_RATE, None),
     ErrorCategory.PIPELINE: ErrorCategoryInfo(True, None, None),
+    ErrorCategory.REPLY_UNPARSED: ErrorCategoryInfo(True, None, None),
     ErrorCategory.HALTED: ErrorCategoryInfo(True, None, None),
     ErrorCategory.UNSCOREABLE: ErrorCategoryInfo(False, None, None),
-    ErrorCategory.UNKNOWN: ErrorCategoryInfo(True, None, None),
+    ErrorCategory.UNKNOWN: ErrorCategoryInfo(False, None, None),
 }
 assert set(ERROR_CATEGORY_INFO) == set(ErrorCategory), "every ErrorCategory must take a side"
 #: The hole stops a re-measure may heal.

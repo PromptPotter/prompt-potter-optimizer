@@ -11,6 +11,6 @@ export function useNestedPipelines(roots: NestedPipelineRef[], enabled: boolean)
 
   if (!enabled || roots.length === 0) return EMPTY;
   if (read.status === "ready") return read.data;
-  // Publish the named level now: zero layers would make the caller's level innermost for a frame.
-  return { layers: roots.map(unread), unread: null };
+  // Each named level stands, waiting or failed as its read is: zero layers would make the caller's innermost.
+  return { layers: roots.map((ref) => unread(ref, read)), unread: null };
 }

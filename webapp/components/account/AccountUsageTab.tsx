@@ -33,7 +33,7 @@ export function AccountUsageTab() {
       <ReadState read={coupon} subject="your allowance">
         {(c) => <AllowanceSection coupon={c} />}
       </ReadState>
-      <ReadState read={read} subject="your usage">
+      <ReadState read={read} subject="your usage" idle={null}>
         {(quota) => (
           <>
             <RunsSection quota={quota} machine={machine} />
@@ -169,16 +169,13 @@ function RunsSection({
                 total={machine.ceiling}
                 running={machine.occupied}
                 queued={0}
-                open={machine.capacity}
+                open={machine.ceiling}
                 label={`${machine.occupied} of ${machine.ceiling} slots running`}
               />
               <span className="account-runs-text">
                 <strong>{machine.occupied}</strong> running ·{" "}
                 <strong>{machine.queued}</strong>{" "}
                 waiting · <strong>{machine.ceiling}</strong> slots
-                {machine.bound !== null ? (
-                  <span className="account-warn"> — {filled(SLOT_BOUND_WORDS[machine.bound], machine)}</span>
-                ) : null}
               </span>
             </>
           )}

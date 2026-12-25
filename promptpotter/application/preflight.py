@@ -1,16 +1,18 @@
+import functools
 import re
 from collections.abc import Iterable, Mapping, Sequence
+from pathlib import Path
 
 from promptpotter.application.config_map import check_couplings
 from promptpotter.application.datasets.authored import RunnableDefinition, runnable_definition
 from promptpotter.application.free_tier import outside_free_tier, outside_free_tier_refusal
 from promptpotter.application.optimizer_contract import unfit_pipeline
 from promptpotter.application.pipeline_resolve import Resolution, experiment_outside_run
-from promptpotter.application.session import Session
+from promptpotter.application.session import Launch, Session
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import BankPartition
-from promptpotter.domain.campaign import ArmSeat
+from promptpotter.domain.campaign import Compare
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_kinds import MINT_FRESH
 from promptpotter.domain.connector import BackendUnreachableError
@@ -29,15 +31,17 @@ from promptpotter.domain.phase_acts import (
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import PipelineSchema
-from promptpotter.domain.scoring import MAX_PASS_ROWS
 from promptpotter.domain.search_point import TaskDecomposition
+from promptpotter.domain.spend import Budget
+from promptpotter.infrastructure.backend import first_answer
 from promptpotter.infrastructure.llm.capabilities import unlisted_model
 from promptpotter.infrastructure.llm.model_catalogue import CATALOGUE_FILE, model_row
-from promptpotter.infrastructure.llm.pricing import route_priced
+from promptpotter.infrastructure.llm.pricing import misnamed_hosts, route_priced
 from promptpotter.infrastructure.store.dataset_access import resolve_dataset
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError
 from promptpotter.shared.extras import MissingExtraError, missing
+from promptpotter.shared.measurement_context import MeasurementRole
 
 _PARAMS_B_RE = re.compile(r"(\d+(?:\.\d+)?)\s*b\b", re.IGNORECASE)
 
@@ -63,12 +67,12 @@ def _check_task_context_present(config: CampaignConfig, framing: TaskDecompositi
 
 
 def check_cap_funds_round(
-    res: Resolution, cap: float | None, search: int, cell_usd: float | None, measured_cell_usd: float | None
+    res: Resolution, budget: Budget, search: int, cell_usd: float | None, measured_cell_usd: float | None
 ) -> CapUnderRound | None:
-    """Whether *cap*, a run's own (`Session.run_budget`) else *res*'s, funds not even the
-    round's arm walks, at what a cell BILLED where the archive says; ``cell_usd`` alone warns."""
+    """Whether *budget*'s cap, a run's own (`Session.run_budget`) else *res*'s, funds not even the round's arm walks, at
+    what a cell BILLED where the archive says; ``cell_usd`` alone warns. Asked only of a run that opens a round."""
     price = cell_usd if measured_cell_usd is None else measured_cell_usd
-    if cap is None or price is None:
+    if (cap := budget.usd) is None or price is None:
         return None
     selected = res.optimizer
     cells = selected.round_walk_cells_ceiling(search)
@@ -89,28 +93,30 @@ def _check_labels_have_ranker(schema: PipelineSchema, bank: Bank, connector: Con
     return None if connector is not None and connector.answer_key else NoRanker()
 
 
-def check_search_split_holds_round(res: Resolution, search: int) -> str | None:
+def refuse_search_split_below_round(res: Resolution, search: int) -> None:
     """Asked before a mint: the sampler raises on such a pool at round 1, after the origin is paid."""
-    if res.optimizer.round_walk_cells_ceiling(search) > 0:
-        return None
-    return (
-        f"the search split holds {search} rows, which optimizer {res.optimizer.name!r} cannot draw one round's panel "
-        "from. Grow the dataset, hold fewer rows out in `dataset_split`, or narrow the round in `optimization.nodes`."
-    )
+    if res.optimizer.round_walk_cells_ceiling(search) <= 0:
+        raise OperatorInputError(
+            f"the search split holds {search} rows, which optimizer {res.optimizer.name!r} cannot draw one round's "
+            "panel from. Grow the dataset, hold fewer rows out in `dataset_split`, or narrow the round in "
+            "`optimization.nodes`.",
+            code="search_split_below_round",
+        )
 
 
-def refuse_pass_too_large(res: Resolution, partition: BankPartition) -> None:
+def refuse_pass_too_large(session: Launch, partition: BankPartition) -> None:
     """Every walk a run takes past its knob-bounded origin: a round's panel on the search split,
     per walk it runs, and the bench pass over the whole bench. Above what one pass scores, the walk
     could only refuse after the origin is paid (`turns.py::run_walks` asserts it)."""
-    search = len(partition.search)
+    search, optimizer = len(partition.search), session.optimizer
+    most, benched = session.max_pass_rows(MeasurementRole.PANEL), session.max_pass_rows(MeasurementRole.BENCH)
     asked = {
-        f"a round's {pipeline} walk": res.optimizer.round_panel(search, pipeline).cells
-        for pipeline in res.optimizer.plan.round_walks
-    } | {"the bench pass": len(partition.bench)}
-    if over := [f"{walk} asks {rows}" for walk, rows in asked.items() if rows > MAX_PASS_ROWS]:
+        f"a round's {pipeline} walk": (optimizer.round_panel(search, pipeline).cells, most)
+        for pipeline in optimizer.plan.round_walks
+    } | {"the bench pass": (len(partition.bench), benched)}
+    if over := [f"{walk} asks {rows} rows of at most {cap}" for walk, (rows, cap) in asked.items() if rows > cap]:
         raise OperatorInputError(
-            f"A pass scores at most {MAX_PASS_ROWS} rows, and {'; '.join(over)}. Cut the set "
+            f"A pass is too large: {'; '.join(over)}. Cut the set "
             "where it is defined: the dataset's split or the round's sample size.",
             code="pass_too_large",
         )
@@ -120,7 +126,6 @@ def run_preflight_checks(
     session: Session,
     dataset: Sequence[Sample],
     *,
-    framing: TaskDecomposition,
     cell_usd: float | None,
     measured_cell_usd: float | None,
     origin_campaigns: Sequence[str],
@@ -135,12 +140,18 @@ def run_preflight_checks(
     novel = instrument is not None and bool(banked_instruments) and instrument not in banked_instruments
     # Only the PER-ROUND draw: an origin budget above the bank is fine (`sample_dataset` slices).
     bank, asked = len(dataset), selected.round_cells_asked(len(dataset))
-    found = [
+    of_a_round = [
         RoundOverBank(asked=asked, bank=bank) if 0 < bank < asked else None,
-        check_cap_funds_round(res, budget.usd, len(dataset), cell_usd, measured_cell_usd),
+        check_cap_funds_round(res, budget, len(dataset), cell_usd, measured_cell_usd),
+    ]
+    found = [
+        *(of_a_round if budget.rounds != 0 else ()),
         _check_optimizer_below_target(selected.model(), target_models),
-        _check_task_context_present(config, framing),
-        OriginAlreadyRun(campaigns=tuple(origin_campaigns)) if origin_campaigns else None,
+        _check_task_context_present(config, session.framing),
+        # The roots of a comparison share their origin by design.
+        OriginAlreadyRun(campaigns=tuple(origin_campaigns))
+        if origin_campaigns and not isinstance(session.purpose, Compare)
+        else None,
         InstrumentNovel(
             instrument=instrument, campaigns=len(banked_instruments), fingerprints=len(set(banked_instruments))
         )
@@ -153,8 +164,8 @@ def run_preflight_checks(
     return tuple(note for note in found if note is not None)
 
 
-def refuse_arm_below_round(
-    arm: ArmSeat,
+def refuse_root_below_round(
+    root: str,
     res: Resolution,
     *,
     search: int,
@@ -162,30 +173,29 @@ def refuse_arm_below_round(
     unpriced: Sequence[str],
     measured_cell_usd: float | None,
 ) -> None:
-    """Asked as the arm is planned, before its key is taken: stopped inside round 1 it is still graded beside the arms
-    that searched. A first run has no billed price, so the bound prices it, and an arm neither prices is refused rather
+    """Asked as *root* is planned, before its label is taken: stopped inside round 1 it is still graded beside the roots
+    that searched. A first run has no billed price, so the bound prices it, and a root neither prices is refused rather
     than let through. *unpriced* names the routes no rate prices, where the backend bounds the cell."""
-    cap = res.cycle.config.optimization.budget.usd
-    if cap is None:
+    budget = res.cycle.config.optimization.budget
+    if (cap := budget.usd) is None or budget.rounds == 0:
         return
-    where = f"arm {arm.arm_key} of head-to-head {arm.head_to_head_id}"
     if cell_usd is None and measured_cell_usd is None:
         bound = f"no rate on file prices {', '.join(unpriced)}" if unpriced else "the backend bounds no cell"
         raise OperatorInputError(
-            f"{where} cannot be shown to close one round under its {usd_text(cap)}: no archived run prices a cell on "
+            f"{root} cannot be shown to close one round under its {usd_text(cap)}: no archived run prices a cell on "
             f"these models and {bound}. Nothing was minted. Measure the origin once with a plain campaign on this "
-            "dataset, or bound the arms by tokens or rounds with no dollar cap.",
-            code="arm_unpriced",
+            "dataset, or bound the roots by tokens or rounds with no dollar cap.",
+            code="root_unpriced",
             next_acts=(MINT_FRESH,),
         )
-    short = check_cap_funds_round(res, cap, search, cell_usd, measured_cell_usd)
+    short = check_cap_funds_round(res, budget, search, cell_usd, measured_cell_usd)
     if short is None:
         return
     raise OperatorInputError(
-        f"{where} cannot close one round: its {usd_text(cap)} is under the {usd_text(short.need)} "
-        f"{'one round is expected to cost' if short.billed else 'certain to close one'}. "
-        f"{short.costing}. Nothing was minted: raise the head-to-head's budget, "
-        "which every arm runs, or size this arm's round down with its own knobs.",
+        f"{root} cannot close one round: its {usd_text(cap)} is under the {usd_text(short.need)} "
+        f"{'one round is expected to cost' if short.billed else "one round of its origin's cells may cost"}. "
+        f"{short.costing}. Nothing was minted: raise the start's budget, "
+        "which every root runs, or size this root's round down with its own knobs.",
         code="spend_cap_below_round",
     )
 
@@ -213,7 +223,7 @@ def refuse_off_contract(pipeline_params: PipelineParams, schema: PipelineSchema)
         )
 
 
-def refuse_below_reasoning_floor(node_configs: Iterable[tuple[str, NodeCall]]) -> None:
+def refuse_below_reasoning_floor(home: Path, node_configs: Iterable[tuple[str, NodeCall]]) -> None:
     """Over every node a pass sends to: a run's (`initialization/mint.py::runnable_partition`), or a
     pipeline scored outside every run (`scoring_scope.py::arm_diagnostic_scoring`). An ABSENT
     ``max_tokens`` is the sanctioned default, never a violation."""
@@ -222,7 +232,7 @@ def refuse_below_reasoning_floor(node_configs: Iterable[tuple[str, NodeCall]]) -
     for node, cfg in node_configs:
         if not (model := cfg.model):
             continue
-        if (row := model_row(model)) is None or (profile := row.profile) is None:
+        if (row := model_row(home, model)) is None or (profile := row.profile) is None:
             continue
         if (effort := cfg.reasoning_effort) in profile.refuses_efforts:
             refused.append(
@@ -250,20 +260,16 @@ def refuse_below_reasoning_floor(node_configs: Iterable[tuple[str, NodeCall]]) -
         )
 
 
-def unpriced_routes(res: Resolution) -> list[str]:
+def _unpriced_refusal(res: Resolution) -> PayloadInvalidError | None:
     """Every route of the run's roster (`Resolution.routes`) that no rate prices — under the dollar
     ceiling it declares only. An unreachable price list refuses nothing here."""
     if res.cycle.config.optimization.budget.usd is None:
-        return []
-    return [
-        f"{model} ({provider})"
+        return None
+    if unpriced := [
+        f"{model} ({provider}{', on ' + ' or '.join(hosts) if hosts else ''})"
         for model, provider, hosts in res.routes
-        if route_priced(model, provider, hosts=hosts) is False
-    ]
-
-
-def unpriced_refusal(unpriced: Sequence[str]) -> PayloadInvalidError | None:
-    if unpriced:
+        if route_priced(res.root.home, model, provider, hosts=hosts) is False
+    ]:
         return OperatorInputError(
             f"no rate prices {', '.join(unpriced)}, so a dollar ceiling cannot bound what it "
             "sends. Pick a model the rate table prices, or drop the dollar cap and bound the run "
@@ -279,7 +285,7 @@ def _unlisted_refusal(res: Resolution) -> PayloadInvalidError | None:
     unlisted = [
         f"{model} ({provider})" + (f": did you mean {near}?" if near else "")
         for model, provider in dict.fromkeys((model, provider) for model, provider, _ in res.routes)
-        if (near := unlisted_model(model, provider)) is not None
+        if (near := unlisted_model(res.root.home, model, provider)) is not None
     ]
     if not unlisted:
         return None
@@ -290,13 +296,25 @@ def _unlisted_refusal(res: Resolution) -> PayloadInvalidError | None:
     )
 
 
+def _misnamed_host_refusal(res: Resolution) -> PayloadInvalidError | None:
+    misnamed = {
+        f"{model} pins {host!r}, where its list says {listed}": None
+        for model, provider, hosts in res.routes
+        if hosts
+        for host, listed in misnamed_hosts(res.root.home, model, provider, hosts).items()
+    }
+    said = f"{'; '.join(misnamed)}. Write `route_order` in the listed spelling."
+    return OperatorInputError(said, code="host_unlisted") if misnamed else None
+
+
 def route_refusal(res: Resolution, *, stores: Stores) -> PayloadInvalidError | None:
-    """What a run's routes refuse, a model no list holds, one no rate prices, then a send the free tier does not list:
-    the mint raises it, and a check-in's draft serves it (`draft_build.py::draft_wire`)."""
-    refused = _unlisted_refusal(res) or unpriced_refusal(unpriced_routes(res))
+    """What a run's routes refuse, a model no list holds, a host spelled another way than its list's, one no rate
+    prices, then a send the free tier does not list: the mint raises it, and a check-in's draft serves it
+    (`draft_build.py::draft_wire`)."""
+    refused = _unlisted_refusal(res) or _misnamed_host_refusal(res) or _unpriced_refusal(res)
     if refused is not None or (fence := res.fence(stores)) is None:
         return refused
-    calls = res.optimizer.model_calls(res.cycle.config.judges)
+    calls = res.optimizer.model_calls(res.cycle.config.evaluator)
     return outside_free_tier_refusal(outside_free_tier(calls, res.params, res.chain, fence), fence.tier)
 
 
@@ -313,14 +331,19 @@ async def probe_backend(
 async def refuse_unreachable(
     stores: Stores, dataset: RunnableDefinition | None, connector: Connector, endpoint: str | None
 ) -> None:
-    """THE launch probe, asked at every door before anything mints: the backend *dataset* runs on, then each backend a
+    """THE launch probe, asked at every door before anything mints, a seat's waiting an outage out
+    (`backend.py::first_answer`): the backend *dataset* runs on, then each backend a
     dataset its connector's own declaration nests runs on (an L4 panel's seats), each once. A check-in's draft holds no
     definition yet: its connector serves uploads and owns no panel."""
     nested = _nested_definitions(stores, dataset, connector)
     pairs = [(connector, endpoint), *((d.owner, d.endpoint) for d in nested)]
     for backend, at in {(c.name, at): (c, at) for c, at in pairs}.values():
-        if (down := await probe_backend(backend, at)) is not None:
-            raise down
+        await first_answer(backend, at, functools.partial(_refuse_down, backend, at))
+
+
+async def _refuse_down(connector: Connector, endpoint: str | None) -> None:
+    if (down := await probe_backend(connector, endpoint)) is not None:
+        raise down
 
 
 def _nested_definitions(
@@ -332,7 +355,7 @@ def _nested_definitions(
         return []
     declared = parse_pipeline_response(connector.pipeline_declaration(stores, experiment_outside_run(stores, dataset)))
     return [
-        runnable_definition(resolve_dataset(stores, nested))
+        runnable_definition(resolve_dataset(stores.dataset_roots, nested))
         for node in declared.declared_nodes
         for nested in node.nested_datasets
     ]

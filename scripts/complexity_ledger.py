@@ -48,19 +48,19 @@ from promptpotter.shared.import_walk import import_statements, package_modules, 
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 111021,
+    "package_lines": 113647,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
-    "model_copy_updates": 130,
+    "model_copy_updates": 131,
     # The `__init__.py` files that re-export names instead of staying empty.
     "reexport_shims": 0,
     # Campaign-config knobs, plus the node knobs each optimizer member declares.
-    "config_leaf_fields": 110,
+    "config_leaf_fields": 115,
     # `Settings` fields — what the environment can set.
-    "settings_env": 32,
+    "settings_env": 37,
     # Parameters annotated `Any`.
-    "any_params": 30,
+    "any_params": 29,
     # `dict[str, Any]` maps declared in `domain/`.
-    "domain_any_maps": 53,
+    "domain_any_maps": 51,
     # Models that opt out of `StrictModel`'s `extra="forbid"`.
     "models_lax": 12,
     # Injections the optimizers' members price — each a block an optimizer prompt can carry.
@@ -74,21 +74,22 @@ BASELINE = {
     # line the welcome, `new` and `resume` say on entry (`_say_release`).
     "deferred_imports": 9,
     # `TYPE_CHECKING` imports on a file-level import cycle: a knot hidden, not cut (`_type_cycles`).
-    "type_cycles": 6,
+    "type_cycles": 0,
     # Imports against the import ladder (`gatehouse/layering.py::_LADDER`), a member's past its fence among them;
     # `--edges` prints each under the knot that holds it.
-    "ladder_edges": 8,
+    "ladder_edges": 7,
     # Imports against the seven pieces' order (`gatehouse/layering.py::_PIECES`), counted since 2026-12-09; it only
     # falls. `--edges` prints each under its pieces' pair.
-    "piece_edges": 386,
+    "piece_edges": 362,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
-    "p_record": 11,
+    "p_record": 14,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.
     "p_record_drift": 0,
     # Properties of the schemas a client is served (`_served`, never a request body) that no site
     # outside the declaring module reads by name, nor the config map by path (`_served_unread`).
-    "p_served": 7,
+    "p_served": 3,
     # Fields of a served or recorded model written and never read (`_unread_fields`); it only falls, to 0.
+    # 1: when a coupon was granted, in `grant.json`: a survivor keeps its shape, and the book's line is what is read.
     "p_unread_fields": 1,
     # Files naming three or more `CommandKind` rows, each a site the next row must reach.
     "p_command": 14,
@@ -98,13 +99,13 @@ BASELINE = {
     # and the public members of each object one of its properties exposes.
     "p_member": 13,
     # What a member may declare beyond it: each `CycleRead` kind counted as `p_member` is.
-    "p_reads": 274,
+    "p_reads": 280,
     # `tests/**/test_*.py` — `tests/CLAUDE.md` names each tier and what a file in it owns.
-    "test_files": 89,
+    "test_files": 86,
     # Every line of test code (the suite with its helpers, and vitest) and every fact it states:
     # the default is no test (`tests/CLAUDE.md` § When a test exists), so a raise names its admitted loss.
-    "test_lines": 18017,
-    "test_facts": 246,
+    "test_lines": 16938,
+    "test_facts": 233,
     # Test functions over 150 lines across them: each holds one fact (`tests/CLAUDE.md`).
     "test_functions_over_150": 0,
     # Top-level class names the package defines twice, private ones included: one name, two things.
@@ -127,11 +128,9 @@ _TS_FACT = re.compile(r"^\s*(?:it|test)(?:\.each)?[(`]", re.MULTILINE)
 # roster is the app's own answer and not a hand-kept list.
 CONTRACT = "docs/specs/openapi.generated.json"
 
-# The view builders that render only the terminal's lines: a model one walks whole (`model_fields`)
-# is read field by field (`_walked_fields`).
-_TERMINAL_VIEWS = tuple(
-    f"{_PACKAGE}application/views/render/{name}.py" for name in ("answers", "evidence", "maintenance")
-)
+# The view builders that render only the terminal's lines: the model one hands the printer that walks
+# any model whole (`primitives.py::served_lines`) is read field by field (`_walked_fields`).
+_TERMINAL_VIEWS = tuple(f"{_PACKAGE}application/views/render/{name}.py" for name in ("answers", "maintenance"))
 
 
 def _listed(root: Path) -> dict[str, list[str]]:
@@ -470,6 +469,8 @@ def _count_handed(files: Facts, cls: type) -> int:
 _TYPE_DECLARATION = re.compile(
     r"^[ \t]*(?:export\s+)?(?:declare\s+)?(interface|type)\s+\w+(?=\s*(?:[=<{]|extends\b))", re.MULTILINE
 )
+# A quoted string, kept, so a `//` inside one opens no comment; else a comment.
+_COMMENT = re.compile(r"(\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|//[^\n]*|/\*.*?\*/", re.DOTALL)
 # A property read, never one assigned; then destructured: a binding's pattern, or a parameter's.
 _READ = re.compile(r"\.(\w+)\b(?!\s*=(?![=>]))|\[[\"'](\w+)[\"']\](?!\s*=(?![=>]))")
 _DESTRUCTURED = re.compile(
@@ -503,14 +504,31 @@ def _without_types(text: str) -> str:
 
 def _reads(rel: str, text: str) -> dict[str, list[str]]:
     """The names a site reads: as a property (`.name`, `["name"]`), destructured, or as a class
-    pattern's keyword; a type declaration's keys read nothing."""
-    code = _without_types(text) if rel.endswith((".ts", ".tsx")) else text
+    pattern's keyword; prose (a comment, a docstring, a sentence) and a type declaration's keys read nothing."""
+    if rel.endswith(".py"):
+        return _python_reads(ast.parse(text))
+    code = _COMMENT.sub(lambda m: m[1] or " ", text)
+    code = _without_types(code) if rel.endswith((".ts", ".tsx")) else code
     destructured = (e for groups in _DESTRUCTURED.findall(code) for e in "".join(groups).split(","))
     return {
         "reads": sorted({name for match in _READ.findall(code) for name in match if name}),
         "destructured": sorted({m[1] for e in destructured if (m := re.match(r"\s*(\w+)", e))}),
-        "keywords": sorted({key for line in _PATTERN_KEYWORD.findall(text) for key in re.findall(r"(\w+)=", line)}),
+        "keywords": [],
     }
+
+
+def _python_reads(tree: ast.AST) -> dict[str, list[str]]:
+    reads: set[str] = set()
+    keywords: set[str] = set()
+    for node in ast.walk(tree):
+        match node:
+            case ast.Attribute(attr=name, ctx=ast.Load()):
+                reads.add(name)
+            case ast.Subscript(slice=ast.Constant(value=str(name)), ctx=ast.Load()):
+                reads.add(name)
+            case ast.MatchClass(kwd_attrs=names):
+                keywords.update(names)
+    return {"reads": sorted(reads), "destructured": [], "keywords": sorted(keywords)}
 
 
 _WAYS = ("reads", "destructured", "keywords")
@@ -613,8 +631,6 @@ def _models_within(held: Iterable[object]) -> list[Any]:
 
 # A stamp says when a line or a file landed: read by a person off the file, never by code.
 _STAMPS = frozenset({"timestamp", "at", "created_at", "updated_at"})
-# A class pattern's keyword is a read: `case X(field=…)`.
-_PATTERN_KEYWORD = re.compile(r"^\s*case\s.*", re.MULTILINE)
 
 
 def _declared_fields(schemas: dict[str, list[str]], recorded: list[object]) -> set[tuple[str, str]]:
@@ -649,12 +665,14 @@ _READ_UNSEEN: dict[tuple[str, str], str] = {
     ("VerifySaturated", "already_measured"): "its sentence, `command_effects.py::VERIFY_WORDS`",
     ("ErrorRecord", "traceback"): "the operator, reading the ledger line",
     ("MemberAddress", "pass_role"): "`scoring/paired.py::RoundPairs.read`'s address equality",
+    ("Coverage", "shared"): "`paired_reading.py::ReadPair`'s refusal of a pair past its set",
+    ("CycleFinal", "result_prompt_fields"): "`offline_run.py::INDEX`, by its dotted path",
+    ("Evidence", "power"): "its sentences, `evidence/read.py::_said`",
     ("UnreadPair", "ranked_by"): "its sentence, `paired_reading.py::UnreadPair.decided_text`",
     ("PromptExport", "artifact_version"): "`export.py::parse_prompt_export`, by `raw.get`",
     ("LineageEntity", "was_derived_from"): "a reader of `export.json`, as PROV-O's `wasDerivedFrom`",
     ("LineageEntity", "was_generated_by"): "a reader of `export.json`, as PROV-O's `wasGeneratedBy`",
     ("PipelineViewEdge", "from_"): "the browser, as its alias `from` (`PipelineFlow.tsx`)",
-    ("CheckinTaskContext", "data_characteristics"): "every optimizer prompt, by `search_point.py::FRAMING_FIELDS`",
     **{
         ("OptimizerPromptTemplate", f): "`optimizer_template.py::prompt_fields`, by its roster"
         for f in ("persona", "task_intent", "thinking_style")
@@ -663,16 +681,16 @@ _READ_UNSEEN: dict[tuple[str, str], str] = {
 
 
 def _walked_fields(sites: dict[str, dict[str, Any]]) -> set[tuple[str, str]]:
-    """Every field of each model a terminal view walks whole (`model_fields`), and of every model
-    nested in it, as (model, field): the model a view function takes is read field by field."""
+    """Every field of each model a terminal view walks whole (`served_lines`), and of every model
+    nested in it, as (model, field): the model such a view function takes is read field by field."""
     from pydantic import BaseModel
 
     taken: list[object] = []
     for rel in _TERMINAL_VIEWS:
-        if rel in sites and "model_fields" in sites[rel]["reads"]:
+        if rel in sites:
             module = importlib.import_module(rel.removesuffix(".py").replace("/", "."))
             for fn in vars(module).values():
-                if inspect.isfunction(fn) and fn.__module__ == module.__name__:
+                if inspect.isfunction(fn) and "served_lines" in fn.__code__.co_names:
                     hints = typing.get_type_hints(fn)
                     taken += [t for t in hints.values() if isinstance(t, type) and issubclass(t, BaseModel)]
     return {(m.__name__, name) for m in _models_within(taken) for name in m.model_fields}

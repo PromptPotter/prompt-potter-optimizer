@@ -20,7 +20,6 @@ campaign:
     l1_critique: *smoke_models
     l2_context: *smoke_models
     l3_plan: *smoke_models
-    checkin: *smoke_models
   optimization:
     # Round 0 (the origin) plus two search rounds: the second carries the first's winner forward.
     # The inner campaigns stay at the floor of two rounds (`inner_campaign` below) — depth is what
@@ -51,7 +50,7 @@ campaign:
 panel:
   # The DEGENERATE panel — a plumbing fixture for the offline run's L4 leg, not an instrument.
   #
-  # `promptpotter-self/run` is the real one and this is not a cheaper version of it:
+  # `promptpotter-self/confirm` is the real one and this is not a cheaper version of it:
   # every property that makes that panel MEASURE something has been removed here on purpose. One
   # search cell, so PoBB can never reach its elimination floor of 4 and nothing is ever eliminated. Two
   # inner rounds, the floor the area is read over. One inner variant, so there is no candidate
@@ -69,6 +68,8 @@ panel:
   # and it drifts the moment it has two homes.
   inner_campaign:
     sp_budget_origin: 2
+    # On in the two offline fixtures alone: the pass is among what they check.
+    origin_panel_cells: 2
     dataset_split: {bench: 2, tolerance: 0}
     optimization:
       budget: {rounds: 2}
@@ -78,10 +79,8 @@ panel:
       l1_generate: {config: {n_variants: 1}}
   tasks:
     # One search seat and one held-out seat: the fewest that turn the outer search and its bench over.
-    - kind: seat
-      id: justlogic-d234/seed-0
+    - id: justlogic-d234/seed-0
       run_seed: 0
-    - kind: seat
-      id: justlogic-d234/seed-1
+    - id: justlogic-d234/seed-1
       held_out: true
       run_seed: 1

@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, useState } from "react";
-import type { StartCheckinOptions } from "@/lib/api";
 import {
   type Refusal,
   type SetupStep as Step,
@@ -9,13 +8,12 @@ import {
 import { backendHealthRead, datasetIndexRead, originsRead, startPreviewRead } from "@/lib/api/reads";
 import { wordKeys } from "@/lib/api/words";
 import { ELAPSED_TICK_MS } from "@/lib/cadence";
-import { stepAnswer, type FieldSchema } from "@/lib/derivations";
+import { startAsk, stepAnswer, type FieldSchema } from "@/lib/derivations";
 import { useMachineStatus } from "@/lib/hooks/useMachineStatus";
-import { useCellTerms, useConnector } from "@/lib/hooks/useConnector";
+import { useConnector } from "@/lib/hooks/useConnector";
 import { readyData, shownData, useRead } from "@/lib/hooks/useRead";
 import type { IngestFlow } from "@/lib/hooks/useIngestFlow";
 import { useRegistry } from "@/lib/hooks/useRegistry";
-import { useSeededOnce } from "@/lib/hooks/useSeededOnce";
 import type { BlockItem } from "@/lib/state/chat-thread";
 import { useCheckinSubject, useIngest } from "@/lib/state/ingest-flow";
 import { useAuth } from "@/lib/state/auth";
@@ -23,11 +21,17 @@ import { arrange, navigate, useViews } from "@/lib/state/workspace";
 import { familiesNamed } from "@/components/shell/families";
 import { Composer } from "@/components/chat/Composer";
 import { useThreadFollow } from "@/components/chat/Thread";
-import { Criterion } from "@/components/criterion/Criterion";
-import { Button, FailureLine, Loading, Said } from "@/components/ui";
-import { dialsOf, dialsText } from "@/lib/state/scoring-mask";
+import {
+  Button,
+  FailureLine,
+  Loading,
+  RefusedProvider,
+  Said,
+  refusedLine,
+  useRefusedFields,
+} from "@/components/ui";
 import { DatasetPreview } from "./DatasetPreview";
-import { SchemaFields, setIn, writeOnlyDefaults, type Commit } from "./SchemaFields";
+import { SchemaFields, patchAt, setIn, type Commit } from "./SchemaFields";
 import { ComposerTools } from "./ComposerTools";
 import { SetupStep } from "./SetupStep";
 import { PipelineSetupSection, pipelineLabel } from "./PipelineSetupSection";
@@ -35,7 +39,8 @@ import { OptimizerSetupSection } from "./OptimizerSetupSection";
 import { PipelineDependencies } from "./PipelineDependencies";
 import { OriginCheckinPanel } from "./OriginCheckinPanel";
 import { DatasetPickList } from "./DatasetPickList";
-import { HeadToHeadSection, startAsk, type HeadToHeadDraft } from "./HeadToHeadArms";
+import { RootsEditor } from "./RootsEditor";
+import { ScoringSection, scoringAnswer } from "./ScoringSection";
 
 function CheckinLoadingWindow({ model }: { model: string }) {
   const [secs, setSecs] = useState(0);
@@ -200,7 +205,7 @@ export function IngestComposer() {
   const views = useViews();
   const [words, setWords] = useState("");
   const onRun = subject === null;
-  const asking = !onRun && flow.awaitingContext;
+  const asking = !onRun && flow.asksTask;
   // One act: the views named open beside what is open, newest last, each once.
   const say = () => {
     const named = familiesNamed(words);
@@ -214,7 +219,7 @@ export function IngestComposer() {
       onChange={onRun ? setWords : flow.setInputText}
       onSubmit={onRun ? say : flow.submitContext}
       canSend={onRun || asking}
-      placeholder={onRun ? "Name a view, or drop a file…" : asking ? "Describe the task…" : "Drop a dataset file…"}
+      placeholder={onRun ? "View name or file…" : asking ? "Describe the task…" : "Drop a dataset file…"}
       onFile={flow.attachFile}
       accept=".csv,.tsv,.tab,.txt,.json,.jsonl,.ndjson,.xlsx,.xlsm,.xls,.ods,text/csv,application/json"
       attachLabel="Attach a dataset file"
@@ -226,9 +231,8 @@ export function IngestComposer() {
 
 function ReadyBlock({ flow }: { flow: IngestFlow }) {
   const blockersId = useId();
+  const [refusedFields, setRefusedField] = useRefusedFields();
   const notice = readyData(useMachineStatus())?.notice ?? null;
-  // The schema's `writeOnly` subtree, already in `StartCheckinOptions` shape.
-  const [launch, setLaunch] = useState<StartCheckinOptions>({});
   const served = flow.phase.stage === "ready" ? flow.phase.draft : null;
   // The draft's pipeline as every section under it reads it: the connector read.
   const pipeline = shownData(useConnector());
@@ -236,46 +240,44 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
   const health = readyData(
     useRead(served ? backendHealthRead(served.pipeline.connector) : null),
   );
-  const [h2h, setH2h] = useState<HeadToHeadDraft>({ id: "", arms: [] });
-  // What Start posts: the press served for the form as it stands, none until that answer lands.
-  const previewed = useRead(served ? startPreviewRead(served.draft_id, startAsk(launch, h2h)) : null);
-  const press = readyData(previewed)?.press ?? null;
-  useSeededOnce(served?.draft_id ?? null, () => {
-    if (!served) return;
-    // A slug may hold "/" or ".": the id is an ArmName, `[A-Za-z0-9_-]+`.
-    setH2h({ id: `${served.slug.replace(/[^A-Za-z0-9_-]/g, "-")}-h2h`, arms: [] });
-    // Per step: a step's key is no patch path, so its fields commit from their own root.
-    const stepSchemas = Object.values((served.setup_schema as FieldSchema).properties ?? {});
-    setLaunch(
-      Object.assign({}, ...stepSchemas.map((s) => writeOnlyDefaults(s))) as StartCheckinOptions,
-    );
-  });
-  const cellTerms = useCellTerms();
+  const form = served ? flow.startForm(served) : null;
+  // What Start posts: the press served for the form as it stands, none until that answer lands. An origin with
+  // gaps mints nothing, so none is asked for.
+  const previewed = useRead(
+    served?.readiness.complete && form ? startPreviewRead(served.draft_id, startAsk(form)) : null,
+  );
+  const start = readyData(previewed);
+  const press = start?.press ?? null;
   // Start sits right below the refusal, so scrolling to it shows both.
   const startRef = useRef<HTMLButtonElement>(null);
   const failure = flow.failure;
   useEffect(() => {
     if (failure) startRef.current?.scrollIntoView({ block: "nearest" });
   }, [failure]);
-  if (flow.phase.stage !== "ready") return null;
+  if (flow.phase.stage !== "ready" || form === null) return null;
   const { draft, resolution, raised, degradedCause } = flow.phase;
-  // `blocked` mirrors the two served gates alone: the origin's and the allowance's at the declared budget.
+  // `blocked` mirrors the two served gates, the origin's and the allowance's at the declared budget, and
+  // what the card shows and could not send: a field refusing its text.
   const { complete: ready, gaps } = draft.readiness;
   const refusal = draft.launch_refusal;
   // Narrowed as `useIngestFlow` narrows a collision's facts: `details` is the refusal's, by name.
   const refusalReason = wordKeys(LAUNCH_REFUSAL_LABELS).find((r) => r === refusal?.details.reason);
   const backend = health === null || health.status === "live" ? null : BACKEND_REACHABILITY_INFO[health.status];
-  const blocked = !ready || refusal !== null;
-  const gapped = new Set<Step | null>(gaps.map((g) => g.step));
+  const refusedText = refusedLine(refusedFields);
+  const blocked = !ready || refusal !== null || refusedText !== null;
+  const offered = [...draft.proposals, ...raised];
+  // A gap a proposal above answers is settled there, by its Apply: its step stays closed.
+  const gapped = new Set<Step | null>(gaps.filter((g) => !offered.some((o) => o.field === g.field)).map((g) => g.step));
   const steps = (draft.setup_schema as FieldSchema).properties ?? {};
-  const runValues = { ...draft, ...launch };
-  const { criterion } = draft;
+  const { roots } = form.compared;
+  const runValues = { ...draft, ...form.launch };
   const commit: Commit = (path, value, writeOnly) => {
-    if (writeOnly) setLaunch((l) => setIn(l, path, value));
-    else flow.applyPatch(setIn({}, path, value));
+    if (writeOnly) flow.editStartForm(draft, (f) => ({ ...f, launch: setIn(f.launch, path, value) }));
+    else flow.applyPatch(patchAt(path, value));
   };
 
   return (
+    <RefusedProvider value={setRefusedField}>
     <div className="chat-msg ai ingest-ready">
       {degradedCause ? (
         <p role="status">
@@ -288,42 +290,46 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
         </p>
       ) : null}
 
-      {!ready ? (
-        <OriginCheckinPanel lastResolution={resolution} raised={raised} onApply={flow.applyPatch} />
+      {!ready || draft.proposals.length > 0 ? (
+        <OriginCheckinPanel
+          lastResolution={resolution}
+          raised={offered}
+          onApply={flow.applyPatch}
+        />
       ) : null}
 
       {/* The backbone leads: its knobs and prompts frame every step after it. */}
-      <SetupStep step="optimizer" answer={pipeline?.optimizer ?? null} gapped={gapped}>
+      <SetupStep
+        step="optimizer"
+        answer={roots.length > 0 ? roots.map((r) => r.label).join(" vs ") : (pipeline?.optimizer ?? null)}
+        gapped={gapped}
+      >
         <OptimizerSetupSection onApply={flow.applyPatch} />
+        {pipeline && (
+          <RootsEditor
+            value={form.compared}
+            onChange={(compared) => flow.editStartForm(draft, (f) => ({ ...f, compared }))}
+            base={pipeline.optimizer}
+            setup={pipeline.optimizer_setup}
+            previewed={previewed}
+          />
+        )}
       </SetupStep>
 
       <SetupStep
         step="data"
-        answer={steps.data ? stepAnswer(steps.data, draft) : null}
+        answer={steps.data ? stepAnswer(steps.data, draft.held) : null}
         gapped={gapped}
       >
-        {steps.data ? <SchemaFields schema={steps.data} values={draft} onCommit={commit} /> : null}
-        <DatasetPreview draft={draft} />
+        {steps.data ? <SchemaFields schema={steps.data} values={draft.held} onCommit={commit} /> : null}
+        {start?.refusal?.code === "roots_hold_out_none" ? <Said tone="warn" label={start.refusal.message} /> : null}
+        <DatasetPreview held={draft.held} />
       </SetupStep>
 
-      <SetupStep step="scoring" answer={criterion.matcher} gapped={gapped}>
-        <Criterion
-          startRung={1}
-          dialsOnly
-          mask={{ kind: "dials", weights: dialsOf(criterion.dials) }}
-          onMask={(mask) => {
-            // The server folds an edit into the criterion it runs: no scoring block is built here.
-            if (mask.kind === "dials") {
-              flow.applyPatch({ config: { scoring: { dials: dialsText(mask.weights, cellTerms) } } });
-            }
-          }}
-          matcher={{
-            value: criterion.matcher ?? "",
-            options: draft.scoring_matchers,
-            onPick: (matcher) => flow.applyPatch({ config: { scoring: { matcher } } }),
-          }}
-          note="What this campaign optimizes for. Fitness always counts; pull a dial up to also reward a faster, shorter or cheaper prompt. Each anchor is measured on the origin and locked there."
-        />
+      <SetupStep step="scoring" answer={scoringAnswer(draft)} gapped={gapped}>
+        {steps.scoring ? (
+          <ScoringSection draft={draft} schema={steps.scoring} onApply={flow.applyPatch} onCommit={commit} />
+        ) : null}
       </SetupStep>
 
       <SetupStep step="pipeline" answer={pipelineLabel(draft)} gapped={gapped}>
@@ -331,30 +337,13 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
           <PipelineDependencies
             dependencies={draft.dependencies}
             answerTermsSize={draft.answer_terms_size}
-            headers={draft.headers}
-            targetColumn={draft.column_ground_truth}
+            headers={draft.held.headers}
+            targetColumn={draft.held.column_ground_truth}
             onUpload={flow.uploadAnswerTerms}
             onBuildFromColumn={flow.buildAnswerTermsFromColumn}
             busy={flow.busy}
           />
         </PipelineSetupSection>
-      </SetupStep>
-
-      <SetupStep
-        step="head_to_head"
-        answer={h2h.arms.length === 0 ? "one campaign" : h2h.arms.map((a) => a.key).join(" vs ")}
-        gapped={gapped}
-      >
-        {pipeline && (
-          <HeadToHeadSection
-            value={h2h}
-            onChange={setH2h}
-            base={pipeline.optimizer}
-            setup={pipeline.optimizer_setup}
-            draftId={draft.draft_id}
-            launch={launch}
-          />
-        )}
       </SetupStep>
 
       <SetupStep step="run" answer={steps.run ? stepAnswer(steps.run, runValues) : null} gapped={gapped}>
@@ -367,6 +356,11 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
           {gaps.map((g) => (
             <li key={g.field}>{g.hint}</li>
           ))}
+          {refusedText !== null ? (
+            <li>
+              <Said tone="warn" label={refusedText} />
+            </li>
+          ) : null}
           {refusal ? (
             <li>
               {refusalReason === undefined ? (
@@ -382,6 +376,8 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
 
       {notice ? <Said tone={notice.tone} label={notice.label} detail={notice.detail} /> : null}
       {backend ? <Said tone={backend.tone} label={backend.label} /> : null}
+      {!blocked && start?.refusal ? <Said tone="warn" label={start.refusal.message} /> : null}
+      {start?.costs ? <p>{start.costs}</p> : null}
 
       <FailureLine failure={failure} />
 
@@ -400,11 +396,12 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
           ? "Starting…"
           : flow.saving
             ? "Saving…"
-            : h2h.arms.length > 0
-              ? `Start ${h2h.arms.length} arms`
+            : roots.length > 1
+              ? `Start ${roots.length} roots`
               : "Start campaign"}
       </button>
     </div>
+    </RefusedProvider>
   );
 }
 

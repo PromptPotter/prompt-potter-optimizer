@@ -1,5 +1,5 @@
 """A paid pass stops by its command's cancel at a Ctrl+C (`application/jobs/launcher/admission.py::paid_pass`,
-`presentation/cli/commands/launch.py::ctrl_c_stops_pass`)."""
+`presentation/cli/commands/launch.py::ctrl_c_cancels`)."""
 
 import asyncio
 import signal
@@ -19,7 +19,7 @@ from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.run_scope import run_scope
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.presentation.cli.commands.launch import ctrl_c_stops_pass
+from promptpotter.presentation.cli.commands.launch import ctrl_c_cancels
 from promptpotter.shared.measurement_context import MeasurementRole
 
 
@@ -72,10 +72,7 @@ def _passing(filed: _Filed, stop: Callable[[], Awaitable[object]]) -> Callable[[
 
 
 def _verify_call(hop: CycleHop, candidate_id: str) -> CommandCall[Any]:
-    return CommandCall(
-        VerifyCandidatePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, candidate_id=candidate_id),
-        door=Door.HOST,
-    )
+    return CommandCall(VerifyCandidatePayload(address=hop.address, candidate_id=candidate_id), door=Door.HOST)
 
 
 def test_a_ctrl_c_stops_a_pass_by_its_commands_cancel(monkeypatch: pytest.MonkeyPatch, filed_cycle: _Filed) -> None:
@@ -94,13 +91,16 @@ def test_a_ctrl_c_stops_a_pass_by_its_commands_cancel(monkeypatch: pytest.Monkey
     async def _ctrl_c() -> str:
         with monkeypatch.context() as patched:
             patched.setattr(measuring, "verify_candidate", _passing(filed_cycle, _press))
-            with pytest.raises(PassStoppedError) as ended, ctrl_c_stops_pass(CommandDispatcher(stores), pressed_call):
+            with (
+                pytest.raises(PassStoppedError) as ended,
+                ctrl_c_cancels(CommandDispatcher(stores), pressed_call.command_id),
+            ):
                 await CommandDispatcher(stores).dispatch(pressed_call)
         return str(ended.value)
 
     before = len(_cancels(stores))
     pressed = asyncio.run(_ctrl_c())
-    assert "cancel by" in pressed, "a Ctrl+C left the pass running"
+    assert "stopped: cancelled" in pressed, "a Ctrl+C left the pass running"
     assert len(landed) == 1, "a Ctrl+C cancelled the pass's in-flight sends (bl1.B2)"
     assert len(_cancels(stores)) == before + 1, "a Ctrl+C ended the pass without its cancel"
     assert stores.campaigns.holder(filed_cycle.hop) is None, "the pass kept its cycle"

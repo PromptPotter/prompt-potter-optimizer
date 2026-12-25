@@ -36,7 +36,7 @@ class CycleEventLog:
     def append(self, *records: CycleRecord) -> int:
         """One locked write; the last record's offset. A scored cell's five appends are five moments,
         never one batch: the hold before its send (decisions.md § 0003), a bill per send, the start
-        as the live marker, the priced key, the score."""
+        as the live marker, the priced key with a replay's usage, the score."""
         index = LedgerIndex.of(self.path)
         # The offset is the record's LINE, as the index counts it, another writer's lines included.
         return index.land(self._log.append(*records), records)
@@ -44,7 +44,7 @@ class CycleEventLog:
     @property
     def next_offset(self) -> int:
         """Complete lines alone, as every reader counts them: a torn tail is no offset, and the next
-        append cuts it away before it lands (`io.py::append_line`)."""
+        append cuts it away before it lands (`io.py::append_lines`)."""
         return LedgerIndex.of(self.path).line_count()
 
 

@@ -1,4 +1,4 @@
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from typing import Literal, NamedTuple
 
 from pydantic import Field, computed_field
@@ -12,7 +12,6 @@ from promptpotter.domain.paired_reading import (
     UNIT_FORMATS,
     ArmKey,
     ArmName,
-    Measurand,
     PairedReading,
     ReadingState,
     RoundArm,
@@ -159,29 +158,41 @@ def declared_selection[R: Round](rounds: Sequence[R]) -> R:
 
 
 class LiftLevels(NamedTuple):
-    """Every individual a line's elections read, at its fitness lift over the origin: ``fitness_lift`` by
-    individual id (its latest reading), ``picks`` each electing round's ended-on arm's as that round left it.
-    An individual absent, or a ``None`` pick, sits on a rung that was never read: stated, never zero."""
+    """Every individual a line's elections read, at its lift over the ladder's foot (`lift_levels`): ``fitness_lift`` by
+    individual id (its latest reading), ``picks`` each electing round's ended-on arm's as that round left it. One absent,
+    or a ``None`` pick, was never read under ``parts``, the fitness part all of it reads: stated, never zero."""
 
     fitness_lift: dict[str, float]
     picks: dict[int, float | None]
+    parts: dict[str, str]
+
+    @property
+    def foot(self) -> str | None:
+        """The individual at 0: levels over two feet do not compare."""
+        return next(iter(self.fitness_lift), None)
 
 
-def lift_levels(rounds: Iterable[Round], *, on: Mapping[str, float] | None = None) -> LiftLevels:
-    """The paired-lift ladder: each of a round's `Election.rungs` sits at its adopted's level plus its lift, on *on*
-    (a fork's parent's ladder), where an adopted origin absent is the line's 0. Lifts on fresh draws from one row
-    population telescope, so a level estimates a lift over the origin; only single readings' order is noisy."""
-    fitness_lift = {} if on is None else dict(on)
+def lift_levels(rounds: Iterable[Round]) -> LiftLevels:
+    """The paired-lift ladder: each of a round's `Election.rungs` sits at its adopted's level plus its lift, the origin
+    at 0. Lifts on fresh draws from one row population telescope; only single readings' order is noisy. A rung read under
+    another fitness part sums onto no level: the ladder starts anew, its adopted at 0 and every pick below unread."""
+    fitness_lift: dict[str, float] = {}
     picks: dict[int, float | None] = {}
+    parts: dict[str, str] = {}
     for rr in rounds:
         election = rr.election
         if election.ending is RoundEnding.ADOPTED:
             fitness_lift.setdefault(election.ended_on, 0.0)
         for key, pair in election.rungs.items():
-            if (bar := fitness_lift.get(pair.a.address.individual_id)) is not None:
-                fitness_lift[key] = bar + pair.headline.estimate.value
+            adopted, read = pair.a.address.individual_id, pair.headline.measurand.parts
+            if parts and read != parts:
+                fitness_lift, picks = {adopted: 0.0}, dict.fromkeys(picks)
+            parts = read
+            if (bar := fitness_lift.get(adopted)) is not None:
+                # Equal levels tie whatever order their floats summed in; a reader's stable order breaks the tie.
+                fitness_lift[key] = round(bar + pair.headline.estimate.value, 12)
         picks[rr.round] = fitness_lift.get(election.ended_on)
-    return LiftLevels(fitness_lift, picks)
+    return LiftLevels(fitness_lift, picks, parts)
 
 
 class LineOutlay(FrozenModel):
@@ -205,7 +216,7 @@ class ClimbRate(NamedTuple):
 
 
 class Climb(NamedTuple):
-    """The selection's lift over C0, priced by what the line paid. Its lift over the pick it displaced is its
+    """The selection's measured lift over C0 (`vs_origin`), priced by what the line paid. Its lift over the pick it displaced is its
     crowning round's `Election.crown`."""
 
     candidate: str
@@ -222,16 +233,12 @@ class Climb(NamedTuple):
         )
 
 
-class StandingLift(FrozenModel):
-    level: float = Field(description="The declared pick's level on the paired-lift ladder, origin 0.")
-    measurand: Measurand = Field(description="The measurand the rung it sits on read.")
-
-
 def _climb(standing: RunStanding) -> Climb | None:
     tested = standing.candidates_tested
-    if standing.lift is None:
+    pair = standing.vs_origin
+    if pair.state is not ReadingState.READ:
         return None
-    lift, measurand = standing.lift.level, standing.lift.measurand
+    lift, measurand = pair.headline.estimate.value, pair.headline.measurand
     unit = measurand.unit
     fmt = UNIT_FORMATS[unit]
     gained = fmt.scale * lift
@@ -245,7 +252,7 @@ def _climb(standing: RunStanding) -> Climb | None:
     return Climb(
         candidate=standing.selection_name,
         lift=lift_text(lift, unit),
-        over_origin=lift_versus("origin", None),
+        over_origin=lift_versus("origin", pair.cell_set),
         measurand=measurand.key,
         rates=[
             ClimbRate(
@@ -287,10 +294,6 @@ class RunStanding(FrozenModel):
     )
     changes: str = Field(description="What `selection` changed, in its proposer's words; empty on the origin.")
     vs_origin: PairedReading = Field(description="`selection` (`b`) over C0 (`a`): the newest origin-panel reading.")
-    lift: StandingLift | None = Field(
-        description="`selection`'s level on the line's paired-lift ladder, in the measurand its rung read; null where "
-        "no rung of these closes read it (the origin, or a fork's pick whose rung sits in its parent's cut)."
-    )
     rounds_closed: int = Field(description="Rounds closed AFTER the origin — the unit a rounds cap counts.")
     improved: int = Field(description="Of those, how many PROMOTED an arm: a bare point estimate, never a result.")
     advanced: int = Field(description="Of those, how many crowns cleared the adopted on their draw; never summed.")
@@ -322,14 +325,19 @@ class RunStanding(FrozenModel):
         )
 
     @property
+    def lead(self) -> str:
+        """The climb, else who alone: `score_line` beside it says why no lift was read."""
+        return self.selection_name if (climb := self.climb) is None else climb.line
+
+    @property
     def lead_line(self) -> str:
-        """The ONE text reading of the standing: the climb, else who; then `score_line`."""
-        lead = self.selection_name if (climb := self.climb) is None else climb.line
-        return lead if self.selection is None else f"{lead} — {self.score_line}"
+        """The ONE text reading of the standing: `lead`, then `score_line`."""
+        return self.lead if self.selection is None else f"{self.lead} — {self.score_line}"
 
     @property
     def climb(self) -> Climb | None:
-        """The selection's lift over C0 per search dollar, per candidate and per worked time; ``None`` with no pair."""
+        """The selection's lift over C0 per search dollar, per candidate and per worked time; ``None`` with no pair:
+        `score_line` says why."""
         return _climb(self)
 
     @classmethod
@@ -348,8 +356,6 @@ class RunStanding(FrozenModel):
             ),
             declared.origin_panel.lead,
         )
-        rung = next((pair for rr in reversed(rounds) if (pair := rr.election.rungs.get(chosen)) is not None), None)
-        level = lift_levels(rounds).fitness_lift.get(chosen)
         after_origin = [rr for rr in rounds if rr.round > 0]
         return cls(
             rounds_without_advance=rounds_without_advance(rounds),
@@ -359,9 +365,6 @@ class RunStanding(FrozenModel):
             if vs_origin.state is ReadingState.SAME_INDIVIDUAL
             else declared.arms[chosen].changes_description,
             vs_origin=vs_origin,
-            lift=None
-            if rung is None or level is None
-            else StandingLift(level=level, measurand=rung.headline.measurand),
             rounds_closed=closed_after_origin([rr.round for rr in rounds]),
             improved=sum(1 for rr in after_origin if rr.improved),
             advanced=sum(1 for rr in after_origin if rr.election.advance is RoundAdvance.ADVANCED),

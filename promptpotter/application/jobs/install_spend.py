@@ -1,11 +1,11 @@
 """The operator-admin read (decisions.md § 0004), never an inbound API route; a ``Stores`` is one tenant's, hence the root."""
 
-import functools
 from typing import NamedTuple
 
 from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.money_admit import Coupon
-from promptpotter.domain.spend import NOTHING_PAID, ZERO_SPEND, Budget, PaidSpend, UserSpend, usd_sum
+from promptpotter.domain.money_text import budget_text, sends_text, unpriced_parts_text, usd_text
+from promptpotter.domain.spend import NOTHING_PAID, Budget, PaidSpend, UserSpend, usd_sum
 from promptpotter.infrastructure.identity.accounts import is_host_account
 from promptpotter.infrastructure.llm.wallet import coupon_terms
 from promptpotter.infrastructure.store.account_spend import account_bill
@@ -31,6 +31,22 @@ class AccountUsage(NamedTuple):
     # Set means the row could not be summed and every other field is a placeholder.
     unreadable: str = ""
 
+    @property
+    def line(self) -> str:
+        who = self.email or self.user_id
+        if self.unreadable:
+            return f"{who}: unreadable — {self.unreadable}"
+        spent, own, over = self.spent.total, self.spent.user, self.over
+        said = [
+            f"{who}: {sends_text(spent)} / {spent.used_tokens:,} tokens",
+            f"{self.campaigns} campaigns / {self.cycles} cycles",
+            "host, unmetered" if self.face.usd is None else None,
+            unpriced_parts_text(spent.unpriced_parts) if spent.bill_floor else None,
+            f"{usd_text(own.sent_usd)} on its own keys" if own.used_tokens else None,
+            f"⚠ {budget_text(over)} past its coupon" if over.usd_amount or over.token_amount else None,
+        ]
+        return " · ".join(filter(None, said))
+
 
 class InstallSpend(NamedTuple):
     """Every account on the install, the heaviest first, and what they total (an unreadable one adds nothing)."""
@@ -38,12 +54,14 @@ class InstallSpend(NamedTuple):
     accounts: list[AccountUsage]
 
     @property
-    def total(self) -> UserSpend:
-        return functools.reduce(UserSpend.plus, (r.spent.total for r in self.accounts), ZERO_SPEND)
-
-    @property
-    def unreadable(self) -> int:
-        return sum(1 for r in self.accounts if r.unreadable)
+    def lines(self) -> list[str]:
+        """The totals, then each account."""
+        rows = self.accounts
+        if not rows:
+            return ["No accounts on this install."]
+        total, torn = UserSpend.sum(r.spent.total for r in rows), sum(1 for r in rows if r.unreadable)
+        head = f"{len(rows)} account{'' if len(rows) == 1 else 's'}, {sends_text(total)} / {total.used_tokens:,} tokens"
+        return [f"{head} (excludes {torn} unreadable)" if torn else head, *(r.line for r in rows)]
 
 
 def read_install_spend(root: Root) -> InstallSpend:

@@ -24,7 +24,6 @@ from promptpotter.infrastructure.store.dataset_access import MATERIALIZED_PANEL_
 from promptpotter.infrastructure.store.io import unlink_robust, write_bytes
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError
-from promptpotter.shared.extras import Extra
 from promptpotter.shared.hashing import ADDRESS_HEX, normalized_defs, stable_hash
 
 Row = dict[str, Any]
@@ -50,7 +49,7 @@ def sample_dataset(dataset: list[Sample], sample_size: int) -> list[Sample]:
 
 def _query_and_truth(row: Row) -> Drawn:
     truth = row["ground_truth"]
-    # An object gold is graded field by field (`fields_match`): its one spelling keys the sample.
+    # An object gold is graded field by field (`field`, `keys`, `same`): its one spelling keys the sample.
     if isinstance(truth, dict):
         truth = json.dumps(truth, ensure_ascii=False, separators=(",", ":"))
     return row["query"], truth
@@ -58,7 +57,6 @@ def _query_and_truth(row: Row) -> Drawn:
 
 @dataclass(frozen=True, slots=True)
 class BankLoader:
-    source: SourceKind
     rows: Callable[[], list[Row]]
     # `sample_dataset` takes a PREFIX, so a source-ordered bank is shuffled once, here, when its
     # definition says so (`source.shuffled`).
@@ -66,11 +64,6 @@ class BankLoader:
     draw: Callable[[Row], Drawn] = _query_and_truth
     cap: int | None = None
     bench_tail: BankLoader | None = None
-
-    @property
-    def extra(self) -> Extra | None:
-        """What a FETCH imports; a bank already materialized needs nothing installed."""
-        return self.source.extra
 
     def load(self) -> list[Sample]:
         rows = self.rows()
@@ -93,7 +86,7 @@ class BankLoader:
 
 
 def _bank(src: Source, rows: Callable[[], list[Row]], draw: Callable[[Row], Drawn] = _query_and_truth) -> BankLoader:
-    return BankLoader(src.kind, rows, bool(src["shuffled"]), draw, cap=src.get("cap"))
+    return BankLoader(rows, bool(src["shuffled"]), draw, cap=src.get("cap"))
 
 
 def _plain_number(value: float) -> str:
@@ -134,7 +127,7 @@ def _columns(src: Source) -> BankLoader:
     if "stratum" not in src.params:
         return _bank(src, rows, draw)
     tail = (
-        BankLoader(src.kind, lambda: stratified(rows(), src, held=True, seed=BANK_SEED), bool(src["shuffled"]), draw)
+        BankLoader(lambda: stratified(rows(), src, held=True, seed=BANK_SEED), bool(src["shuffled"]), draw)
         if "held_per_stratum" in src.params
         else None
     )
@@ -149,7 +142,7 @@ def _table(src: Source) -> BankLoader:
         samples = materialize_samples(read_kept_table(path), query_col=src["query"], ground_truth_col=src["truth"])
         return [{"query": s.query, "ground_truth": s.ground_truth} for s in samples]
 
-    return BankLoader(src.kind, rows, False)
+    return BankLoader(rows, False)
 
 
 def _rows(src: Source) -> BankLoader:
@@ -256,11 +249,6 @@ def cut_bank(stores: Stores, section: Mapping[str, Any]) -> list[Sample]:
     return _loader(stores, src).load()
 
 
-def source_extra(dataset: DatasetDefinition) -> Extra | None:
-    """What a fetch from this definition's source imports: a panel build reads the hub too."""
-    return None if dataset.source is None else dataset.source.kind.extra
-
-
 def builds_bank(dataset: DatasetDefinition) -> bool:
     """Whether rows no read holds are built: by a fetch's recipe, or at run init off the panel its connector owns."""
     if dataset.owner is not None and dataset.owner.owns_panel:
@@ -310,13 +298,18 @@ def fetch_bank(stores: Stores, dataset: DatasetDefinition) -> Bank:
     except OSError as fault:
         raise _source_unreachable(dataset, src, fault) from fault
     stores.tenant_datasets.record_cut(cut_identity(src), bank)
-    return bank
+    return bank.stating(dataset.fixed_answers)
 
 
 def held_bank(stores: Stores, dataset: DatasetDefinition) -> Bank | None:
     """No fetch, no write; a connector owning a panel answers with the bank its newest mint
     labelled ALONE (its build is run init's), since a same-named cut is another instrument; a panel
     it cannot read raises as it would at that build. ``None`` is a bank `fetch_bank` cuts."""
+    held = _held_rows(stores, dataset)
+    return None if held is None else held.stating(dataset.fixed_answers)
+
+
+def _held_rows(stores: Stores, dataset: DatasetDefinition) -> Bank | None:
     if (connector := dataset.owner) is not None and connector.owns_panel:
         dataset_experiment(stores, dataset, connector)
         return stores.tenant_datasets.labelled(dataset.name)

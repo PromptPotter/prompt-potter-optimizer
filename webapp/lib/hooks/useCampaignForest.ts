@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { commands, cycleAddress } from "@/lib/api";
-import type { HierarchyCycle, HierarchyCampaign, DisplayMetric } from "@/lib/api/types";
+import { commands } from "@/lib/api";
+import type { HierarchyCycle, HierarchyCampaign, BenchColumn } from "@/lib/api/types";
 import {
-  candidatesAtPath,
+  candidatesAt,
   cycleAt,
   nodeOverlays,
   primaryMetric,
   shownMetrics,
 } from "@/lib/derivations";
-import { encodeCyclePath, pathOfAddress, type CyclePath } from "@/lib/ids";
 import { useCommand, type CommandFailure } from "@/lib/hooks/useCommand";
 import { useFiles } from "@/lib/hooks/useFiles";
 import { useViewedLineage } from "@/lib/state/lineage";
@@ -19,7 +18,6 @@ interface LineageCleanup {
   open: boolean;
   failure: CommandFailure | null;
   cleaning: boolean;
-  acked: boolean;
   // Null until the subtree is read: the listing does not count them.
   stubCount: number | null;
   request: () => void;
@@ -30,7 +28,7 @@ interface LineageCleanup {
 interface CampaignForest {
   tree: HierarchyCampaign | null;
   valueByKey: ReadonlyMap<string, number | null>;
-  metric: DisplayMetric;
+  metric: BenchColumn;
   // The forks cut from each of the viewed cycle's candidates, by candidate address.
   forkedFrom: ReadonlyMap<string, HierarchyCycle>;
   expanded: ReadonlySet<string>;
@@ -54,11 +52,13 @@ interface CampaignForest {
 
 // The drawn campaign's forest: its lanes are that campaign's view state, its freeing the address's.
 export function useCampaignForest({
-  path,
+  address,
   displayMetric,
+  elected,
 }: {
-  displayMetric: DisplayMetric;
-  path: CyclePath | null;
+  displayMetric: BenchColumn;
+  elected: ReadonlySet<BenchColumn>;
+  address: string | null;
 }): CampaignForest {
   const { tree, index } = useViewedLineage();
   const drawnOn = tree?.address ?? null;
@@ -66,9 +66,9 @@ export function useCampaignForest({
   const expandedForLane = useViewState(drawnOn, "expandedForLane");
   const keys = useKeys();
   const treeFreed = keys.treeFreed;
-  const metric = primaryMetric(shownMetrics(keys.metrics, displayMetric), displayMetric);
+  const metric = primaryMetric(shownMetrics(keys.metrics, displayMetric), elected);
 
-  const viewedLaneKey = useMemo(() => cycleAt(index, path)?.address ?? null, [index, path]);
+  const viewedLaneKey = useMemo(() => cycleAt(index, address)?.address ?? null, [index, address]);
   // The viewed lane opens once per visit; the latch keeps a manual collapse from being undone.
   const opening = viewedLaneKey !== null && viewedLaneKey !== expandedForLane ? viewedLaneKey : null;
   const expanded = useMemo<ReadonlySet<string>>(
@@ -102,32 +102,30 @@ export function useCampaignForest({
 
   const forkedFrom = useMemo<ReadonlyMap<string, HierarchyCycle>>(() => {
     const m = new Map<string, HierarchyCycle>();
-    const own = new Set(candidatesAtPath(index, path).map((c) => c.address));
+    const own = new Set(candidatesAt(index, address).map((c) => c.address));
     for (const cycle of index.cycles) {
       const from = cycle.facts.deep?.from_candidate ?? null;
       if (from && own.has(from)) m.set(from, cycle);
     }
     return m;
-  }, [index, path]);
+  }, [index, address]);
 
   const { valueByKey } = useMemo(() => nodeOverlays(tree, metric), [tree, metric]);
 
-  const viewedHasRounds = candidatesAtPath(index, path).length > 0;
-  const spawn = cycleAt(index, path)?.facts.spawn ?? null;
+  const viewedHasRounds = candidatesAt(index, address).length > 0;
+  const spawn = cycleAt(index, address)?.facts.spawn ?? null;
   const forkParent = spawn ? (index.cycles.find((c) => c.address === spawn.parent) ?? null) : null;
 
   // No read offers the stub's delete: its reader's kinds say whether it is drawn.
-  const files = useFiles(path);
+  const files = useFiles(address);
   const cmd = useCommand<"cleanup-empty-cycles">("lineage-cleanup", drawnOn);
-  const del = useCommand<"delete-cycle">("lineage-delete", path && encodeCyclePath(path));
-  // The dialog and its answer are the campaign's they were pressed on: another campaign reads neither.
+  const del = useCommand<"delete-cycle">("lineage-delete", address);
+  // The dialog is the campaign's it was pressed on: another campaign reads it closed.
   const [openOn, setOpenOn] = useState<string | null>(null);
-  const [ackedOn, setAckedOn] = useState<string | null>(null);
   const cleanup: LineageCleanup = {
     open: openOn !== null && openOn === drawnOn,
     failure: cmd.failure,
     cleaning: cmd.pending !== null,
-    acked: ackedOn !== null && ackedOn === drawnOn,
     stubCount: tree?.facts.deep?.deletable_stubs ?? null,
     request: () => {
       cmd.clear();
@@ -139,12 +137,8 @@ export function useCampaignForest({
     },
     confirm: () => {
       if (!tree) return;
-      const pressedOn = tree.address;
-      const root = cycleAddress(pathOfAddress(tree.facts.root));
-      void cmd.run("cleanup-empty-cycles", () => commands["cleanup-empty-cycles"](root), () => {
-        setAckedOn(pressedOn);
-        setOpenOn(null);
-      });
+      const root = tree.facts.root;
+      void cmd.run("cleanup-empty-cycles", () => commands["cleanup-empty-cycles"]({ address: root }), () => setOpenOn(null));
     },
   };
 
@@ -163,8 +157,8 @@ export function useCampaignForest({
     forkParent,
     cleanup,
     deleteViewed:
-      path && spawn && !viewedHasRounds && files("delete-cycle")
-        ? (then) => void del.run("delete-cycle", () => commands["delete-cycle"](cycleAddress(path)), then)
+      address && spawn && !viewedHasRounds && files("delete-cycle")
+        ? (then) => void del.run("delete-cycle", () => commands["delete-cycle"]({ address }), then)
         : null,
     deleting: del.pending !== null,
     deleteFailure: del.failure,

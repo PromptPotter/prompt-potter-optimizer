@@ -150,10 +150,6 @@ class Principal:
     display: str
 
 
-#: The engine acting on its own: a resume's repair, a divergence fork.
-SYSTEM_PRINCIPAL = Principal("system", "system")
-
-
 def acting_principal(identity: IdentityContext) -> Principal:
     """A delegate acts as ITSELF in its delegator's account, so it is never shown as the owner."""
     claimed = identity.claims.get("principal")

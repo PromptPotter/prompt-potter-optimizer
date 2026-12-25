@@ -1,6 +1,6 @@
 """Every file under the data root, by the one row that names it: what a reset does to it and the shape a landing proves."""
 
-from collections import Counter
+import json
 from collections.abc import Iterable
 from io import BytesIO
 from pathlib import Path, PurePath, PurePosixPath
@@ -14,10 +14,10 @@ from promptpotter.config.paths import (
     BLOCK_PACKS_DIR,
     BOX_LOG_FILE,
     DEPLOY_LOCK,
+    EVALUATOR_REUSE_DIR,
     FOLD_CHECKPOINTS_DIR,
     INSTALL_CACHE_DIR,
     JOBS_DIR,
-    JUDGE_REUSE_DIR,
     LANDED_SCHEMA_FILE,
     MACHINE_DIR,
     MEASUREMENTS_DIR,
@@ -29,7 +29,6 @@ from promptpotter.config.prompt_blocks import PACK_FILE
 from promptpotter.domain.archive_row import FILED_ROW, ArchiveConfig, ArchiveEntry
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.bulletin import BulletinBoard
-from promptpotter.domain.campaign import Group
 from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.command_events import COMMAND_LOG_ADAPTER
 from promptpotter.domain.cycle_paths import PROJECTS_DIR
@@ -57,6 +56,7 @@ from promptpotter.infrastructure.store.dataset_access import (
     MATERIALIZED_PANEL_FILE,
     ORIGIN_FILE,
     DatasetFraming,
+    DefinitionLayer,
     dataset_framing,
     definition_layer,
     origin_layer,
@@ -94,13 +94,7 @@ from promptpotter.infrastructure.store.io import (
     rewrite_lines,
     unlink_robust,
 )
-from promptpotter.infrastructure.store.layout import (
-    GROUPS_DIR,
-    CampaignLayout,
-    CycleLayout,
-    campaign_cycles_dir,
-    in_inner_tree,
-)
+from promptpotter.infrastructure.store.layout import CampaignLayout, CycleLayout, campaign_cycles_dir, in_inner_tree
 from promptpotter.infrastructure.store.measurement_archive import (
     COLD_ROW,
     ArchiveFile,
@@ -108,7 +102,7 @@ from promptpotter.infrastructure.store.measurement_archive import (
     decode_cold,
     index_row,
 )
-from promptpotter.infrastructure.store.read_model import charge_book_fold
+from promptpotter.infrastructure.store.read_model import charge_book_fold, read_fault
 from promptpotter.infrastructure.store.ruler_store import RULER_FILE
 from promptpotter.infrastructure.store.tenant_dataset_store import (
     BANKS_DIR,
@@ -131,15 +125,10 @@ from promptpotter.infrastructure.store.wallet_store import (
     CouponGrant,
     SealedKeys,
 )
-from promptpotter.shared.errors import validation_reason
 
 _AUDIT = Opaque("an audit trail its writer appends and no reader parses")
 _TREE = Opaque("a file of a tree another tool owns, read by that tool alone")
 _PICKLED = Opaque("folds this process pickled, by their ledger's file_sig and code")
-
-
-# Where a landing proves its steps: a clone of the root, its files hard links (`landing.py::_proven_on_clone`).
-LANDING_PROOF_DIR = ".landing-proof"
 
 _IDENTITY = IdentityPaths(Path(PROJECTS_DIR))
 _BLOCK_PACK = f"{BLOCK_PACKS_DIR}/*/{PACK_FILE}"
@@ -183,12 +172,11 @@ INSTALL_KINDS: tuple[Kind, ...] = (
         # `HF_HOME`, set by `deploy-linux/install-service.sh`: the only path its unit may write.
         ("dataset fetch cache", f"{INSTALL_CACHE_DIR}/huggingface/**", _CACHE, _TREE),
         ("fold checkpoint", f"{FOLD_CHECKPOINTS_DIR}/**/*.pickle", _CACHE, _PICKLED),
-        # Every launch's history, the landing and each step's last pass (`records/box.py`): the daily quota counts
-        # today's launches off it, so a reset keeps it, and a line no fold takes refuses the landing.
-        ("box log", f"{JOBS_DIR}/{BOX_LOG_FILE}", _SURVIVOR, BOX_LINE),
+        # Every launch's history and each step's last pass (`records/box.py`), their shapes the runs' own. No account and
+        # no money rests on it (a hold whose job it lacks is released, `holders.py::hold_released`), so a reset takes it,
+        # today's launch counts with it.
+        ("box log", f"{JOBS_DIR}/{BOX_LOG_FILE}", _RUN, BOX_LINE),
         ("landed schema", f"{JOBS_DIR}/{LANDED_SCHEMA_FILE}", _MACHINE, _LANDED_STAMP),
-        # A crashed proof's: the next landing removes it before its own.
-        ("landing proof", f"{LANDING_PROOF_DIR}/**", _MACHINE, Opaque("a landing's clone of the root, gone with it")),
         ("admission lock", f"{JOBS_DIR}/{ADMISSION_LOCK}", _MACHINE, HELD),
         ("deploy lock", f"{JOBS_DIR}/{DEPLOY_LOCK}", _MACHINE, HELD),
         ("producer lock", f"{JOBS_DIR}/{PRODUCERS_DIR}/*.lock", _MACHINE, HELD),
@@ -201,16 +189,26 @@ INSTALL_KINDS: tuple[Kind, ...] = (
 
 
 _DATASETS = "datasets"
+# Under an account; what belongs to none stands beside the data root, under its name and this (`landing.py::_aside`).
+SET_ASIDE_DIR = ".unnamed"
 _WS = Scope.WORKSPACE
 # The account's charge book, a survivor (a billed number is never erased unasked), its coupon's fate (a `Granted` line
-# is the face `grant.json` keeps): a landing refunds on it what a torn mint it deletes billed (`landing.py::_refunds`).
+# is the face `grant.json` keeps).
 CHARGES = Kind("charges", Scope.ACCOUNT, CHARGES_FILE, _SURVIVOR, FoldedLines(charge_book_fold, ChargeLine))
-_DEFINITION = Parsed(definition_layer, dict[str, Any] | None)
+_DEFINITION = Parsed(definition_layer, DefinitionLayer | None)
 _FRAMING = Parsed(dataset_framing, DatasetFraming)
 # An account dataset's starting prompts: their reader's proof in the landing reads them as Start does, beside their
-# definition and scorer (`maintenance/landing.py`).
-_ORIGIN = Parsed(origin_layer, dict[str, dict[str, Any]] | None)
+# definition and evaluator (`maintenance/landing.py`).
+_ORIGIN = Parsed(origin_layer, dict[str, dict[str, str]] | None)
 DATASET_ORIGIN = Kind("dataset origin", Scope.ACCOUNT, f"{_DATASETS}/**/{ORIGIN_FILE}", _SURVIVOR, _ORIGIN)
+# An account's own definition, the set one swap lays (`dataset_access.py::_DEFINITION_SET`), under the account
+# alone: no inner tree holds one (`stores.py::build_stores`). One that does not load refuses no landing: it is kept as
+# it is, and blocks its own dataset alone (`startability.py::dataset_reading`).
+DEFINITION_SET = (
+    Kind("dataset definition", Scope.ACCOUNT, f"{_DATASETS}/**/{DEFINITION_FILE}", _SURVIVOR, _DEFINITION),
+    Kind("dataset framing", Scope.ACCOUNT, f"{_DATASETS}/**/{FRAMING_FILE}", _SURVIVOR, _FRAMING),
+    DATASET_ORIGIN,
+)
 _TASK_CONTEXT = Parsed(read_task_context, TaskDecomposition)
 
 ACCOUNT_KINDS: tuple[Kind, ...] = (
@@ -221,6 +219,7 @@ ACCOUNT_KINDS: tuple[Kind, ...] = (
         ("consent trail", CONSENT_FILE, _SURVIVOR, TypeAdapter(ConsentLine)),
         ("grant", GRANT_FILE, _SURVIVOR, TypeAdapter(CouponGrant)),
         ("api keys", API_KEYS_FILE, _SURVIVOR, TypeAdapter(SealedKeys)),
+        ("set aside", f"{SET_ASIDE_DIR}/**", _SURVIVOR, Opaque("what no row named as a reset landed")),
     ),
     CHARGES,
     *rows(
@@ -229,15 +228,9 @@ ACCOUNT_KINDS: tuple[Kind, ...] = (
         # An upload definition's `source:` reads it, so it is kept with the definition it feeds.
         ("upload", f"{UPLOADS_DIR}/**", _SURVIVOR, Opaque("an uploaded file's bytes")),
     ),
-    # An account's own definition, the set one swap lays (`dataset_access.py::_DEFINITION_SET`), under the account
-    # alone: no inner tree holds one (`stores.py::build_stores`). A file two rows name takes the first one's shape.
-    *rows(
-        Scope.ACCOUNT,
-        ("dataset definition", f"{_DATASETS}/**/{DEFINITION_FILE}", _SURVIVOR, _DEFINITION),
-        ("dataset framing", f"{_DATASETS}/**/{FRAMING_FILE}", _SURVIVOR, _FRAMING),
-    ),
-    DATASET_ORIGIN,
-    # The rest of that directory, the data its definition reads: the account's alone, and kept with it.
+    *DEFINITION_SET,
+    # The rest of that directory, the data its definition reads: the account's alone, and kept with it. A file two rows
+    # name takes the first one's shape.
     *rows(
         Scope.ACCOUNT, ("dataset file", f"{_DATASETS}/**", _SURVIVOR, Opaque("a dataset's own file, its connector's"))
     ),
@@ -307,12 +300,11 @@ WORKSPACE_KINDS: tuple[Kind, ...] = (
     *rows(
         _WS,
         ("draft", f"{_DRAFT}/{DRAFT_FILE}", _RUN, _DRAFT_SHAPE),
-        # Retired by the hold `reset` takes on it, with the draft it claims.
+        # Retired by the hold a reset takes on it, with the draft it claims.
         ("draft claim", f"{DRAFTS_DIR}/.*.claim", _RUN, HELD),
         ("workspace ledger", f"{_STATE}/events.jsonl", _RUN, LEDGER),
         # What was asked, of every subject: a loop's inbox and the trail read it, no survivor fact.
         ("command log", f"{_STATE}/{COMMAND_LOG_FILE}", _RUN, COMMAND_LOG_ADAPTER),
-        ("group", f"{GROUPS_DIR}/*.json", _RUN, TypeAdapter(Group)),
         ("ruler", RULER_FILE, _RUN, TypeAdapter(RulerFold)),
         ("materialized panel", f"{MATERIALIZED_DIR}/*/{MATERIALIZED_PANEL_FILE}", _RUN, _PANEL),
         ("materialized dataset", f"{MATERIALIZED_DIR}/**", _RUN, _TREE),
@@ -350,8 +342,13 @@ def archive_glob(file: ArchiveFile) -> str:
 ARCHIVE_KINDS: tuple[Kind, ...] = rows(
     Scope.ARCHIVE_HOME,
     *((f"archive {f.name.lower()}", archive_glob(f), Fate.CACHE, shape) for f, shape in _ARCHIVE_SHAPES.items()),
-    *((ns, f"{ns}/*.json", Fate.CACHE, _REUSED) for ns in (OPTIMIZER_REUSE_DIR, JUDGE_REUSE_DIR)),
+    *((ns, f"{ns}/*.json", Fate.CACHE, _REUSED) for ns in (OPTIMIZER_REUSE_DIR, EVALUATOR_REUSE_DIR)),
 )
+
+# The caches a person paid for: an answer, a reply, and the configuration no answer reads without. The rest is derived
+# or fetched again, free.
+_FREE = {archive_glob(f) for f in (ArchiveFile.INDEX, ArchiveFile.LOCKS, ArchiveFile.SAMPLE_FOLD)}
+PAID_CACHES = frozenset(kind for kind in ARCHIVE_KINDS if kind.glob not in _FREE)
 
 
 KINDS: tuple[Kind, ...] = (
@@ -375,6 +372,12 @@ def run_owner(rel: PurePath) -> PurePath | None:
     if len(rel.parts) <= owner + 2 or rel.parts[owner] not in (CAMPAIGNS_DIR, DRAFTS_DIR):
         return None
     return PurePath(*rel.parts[: owner + 2])
+
+
+def beside_survivors(rel: PurePath) -> bool:
+    """Whether a file no row names lies where a survivor does, at an account's top or in the box's identity directory: it
+    may be one under a name an older release gave it, an account's bills among them, so no reset moves it."""
+    return rel.parent == PurePath(_IDENTITY.grants.parent) or (len(rel.parts) == 3 and rel.parts[0] == PROJECTS_DIR)
 
 
 def _named_first(kind: Kind, pattern: str) -> bool:
@@ -439,46 +442,66 @@ def load(path: Path, found: Found) -> None:
 LOAD_ERRORS = (OSError, ValueError, TypeError, KeyError, EOFError)
 
 
-def _why(exc: Exception) -> str:
-    if isinstance(exc, ValidationError):
-        return f"ValidationError: {validation_reason(exc, shown=3)}"
-    return " ".join(f"{type(exc).__name__}: {exc}".split())
-
-
 def unloadable_why(path: Path, found: Found) -> str | None:
     """Names where and why, never the refused value: a survivor's may be a key."""
     try:
         load(path, found)
     except (ValidationError, *LOAD_ERRORS) as exc:
-        return _why(exc)
+        return read_fault(exc, shown=3)
     return None
 
 
-def _kept_rows(kind: Kind, lines: Iterable[str]) -> tuple[list[str], Counter[str]]:
+def _bills(value: object) -> list[float]:
+    """Each cost *value* states, at whatever depth its shape filed it: a step's or a reply's `cost_usd`, or the `usd` of
+    a reply's every send."""
+    if isinstance(value, dict):
+        if isinstance(stated := value.get("cost_usd"), int | float):
+            return [stated]
+        if isinstance(sends := value.get("sends"), list):
+            return [usd for one in sends if isinstance(one, dict) and isinstance(usd := one.get("usd"), int | float)]
+        return [usd for one in value.values() for usd in _bills(one)]
+    return [usd for one in value for usd in _bills(one)] if isinstance(value, list) else []
+
+
+def stated_bills(raw: str) -> list[float]:
+    """The costs a dropped cache row states, read as bare JSON since no model of this build takes it; none where it says
+    nothing."""
+    try:
+        return _bills(json.loads(raw))
+    except ValueError:
+        return []
+
+
+class DroppedRow(NamedTuple):
+    why: str
+    line: str
+
+
+def _kept_rows(kind: Kind, lines: Iterable[str]) -> tuple[list[str], list[DroppedRow]]:
     shape = kind.shape
     assert isinstance(shape, TypeAdapter | Parsed), f"{kind.name} drops no rows: it parses none"
     kept: list[str] = []
-    dropped: Counter[str] = Counter()
+    dropped: list[DroppedRow] = []
     for line in lines:
         try:
             if line.strip():
                 _check(shape, kind, line.encode("utf-8"))
         except (ValidationError, *LOAD_ERRORS) as exc:
-            dropped[_why(exc)] += 1
+            dropped.append(DroppedRow(read_fault(exc, shown=3), line))
         else:
             kept.append(line)
     return kept, dropped
 
 
-def unloadable_rows(path: Path, found: Found) -> Counter[str]:
-    """A `Kind.drops_rows` file's rows its reader refuses, by why: what `drop_unloadable_rows` drops."""
+def unloadable_rows(path: Path, found: Found) -> list[DroppedRow]:
+    """A `Kind.drops_rows` file's rows its reader refuses: what `drop_unloadable_rows` drops."""
     return _kept_rows(found.kind, read_lines(path))[1]
 
 
-def drop_unloadable_rows(path: Path, kind: Kind) -> Counter[str]:
+def drop_unloadable_rows(path: Path, kind: Kind) -> list[DroppedRow]:
     """Asked again at the act, under the file's write lock, carrying what an append landed since."""
 
-    def keep(lines: list[str]) -> tuple[list[str] | None, Counter[str]]:
+    def keep(lines: list[str]) -> tuple[list[str] | None, list[DroppedRow]]:
         kept, dropped = _kept_rows(kind, lines)
         return (kept if dropped else None), dropped
 

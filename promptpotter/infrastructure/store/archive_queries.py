@@ -2,6 +2,7 @@
 
 from collections import Counter
 from collections.abc import Callable, Iterable
+from functools import partial
 from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, assert_never
 
 from pydantic import Field
@@ -21,7 +22,7 @@ from promptpotter.infrastructure.store.read_model import LedgerIndex, read_line,
 from promptpotter.shared.measurement_context import MeasurementRole
 
 if TYPE_CHECKING:
-    from promptpotter.infrastructure.store.campaign_store import CampaignStore
+    from promptpotter.infrastructure.store.campaign_store import CampaignStore, CampaignWalk
     from promptpotter.infrastructure.store.stores import Stores
 
 
@@ -45,7 +46,7 @@ class OpenAt(NamedTuple):
 
 class ArmOf(NamedTuple):
     """A compare arm or an L4 cell: its campaign's walks alone, and the ruler at ``ruler_version``
-    (its head-to-head's open, its outer cycle's round 0) plus its own campaign's lines since."""
+    (its comparison's open; 0 for a cell) plus its own campaign's lines since."""
 
     walks: CampaignWalks
     ruler_version: int
@@ -113,15 +114,26 @@ def every_campaign_now() -> bool:
             assert_never(scope)
 
 
-def buying_cycle(stores: Stores, answer: str) -> CycleHop | None:
-    """The cycle of *stores*' account whose own walks bought *answer*, never one that replayed it;
-    ``None`` where none it holds did. It reads the ledgers, never memory, so Optimize and Compare read it alike."""
+def buying_cycle(stores: Stores, walk: CampaignWalk, answer: str) -> CycleHop | None:
+    """The cycle of *walk*'s campaigns whose own walks bought *answer*, never one that replayed it; ``None`` where none
+    it reads did. It reads the ledgers, never memory, so Optimize and Compare read it alike."""
     campaigns = stores.campaigns
-    return next((hop for hop in campaigns.cycle_hops() if answer in campaigns.read(hop, BOUGHT_ANSWERS)), None)
+
+    def bought_in(campaign_id: str) -> CycleHop | None:
+        hops = campaigns.campaign_cycle_hops(campaign_id)
+        return next((hop for hop in hops if answer in campaigns.read(hop, BOUGHT_ANSWERS)), None)
+
+    found = (walk.read(campaign.campaign_id, partial(bought_in, campaign.campaign_id)) for campaign in walk.foldable)
+    return next(filter(None, found), None)
 
 
-def walked_answers(stores: Stores, cells: Iterable[WalkedCell]) -> list[MeasuredCell]:
-    return [stored.cell for _, answer, _ in cells if (stored := stores.archive.answer(answer)) is not None]
+def walked_answers(stores: Stores, cells: Iterable[WalkedCell], *, cold: bool) -> list[MeasuredCell]:
+    """Rejoined with what a compaction moved where *cold* (`Evaluator.reads_cold`), so no other read pays for it."""
+    return [
+        (stores.archive.whole(stored) if cold else stored).cell
+        for _, answer, _ in cells
+        if (stored := stores.archive.answer(answer)) is not None
+    ]
 
 
 def _configurations_on(stores: Stores, bank: Bank, keys: frozenset[str]) -> list[ArchiveEntry]:
@@ -143,12 +155,14 @@ def bench_reads(stores: Stores, *, bank: Bank, sample_keys: frozenset[str]) -> i
     return len(graded)
 
 
-def load_population(stores: Stores, entry: ArchiveEntry, bank: Bank) -> list[FiledAnswer]:
-    """The configuration's answers on *bank*'s rows, whichever bank measured them."""
+def load_population(stores: Stores, entry: ArchiveEntry, bank: Bank, *, cold: bool = False) -> list[FiledAnswer]:
+    """The configuration's answers on *bank*'s rows, whichever bank measured them; rejoined with what a compaction
+    moved where *cold* (`Evaluator.reads_cold`), so only a grade reading it pays."""
     answers = stores.archive.measured(entry, frozenset(bank.position_of))
     if (remembered := _remembered()) is not None:
         answers = [answer for answer in answers if remembered(answer)]
-    return list(standing(answers).values())
+    held = list(standing(answers).values())
+    return [stores.archive.whole(answer) for answer in held] if cold else held
 
 
 def list_populations(stores: Stores, bank: Bank) -> list[ArchiveEntry]:
@@ -188,10 +202,11 @@ def signed_populations(stores: Stores, bank: Bank) -> list[tuple[ArchiveEntry, l
 
 class SampleFoldRow(FrozenModel):
     config_key: str
-    fk: str
+    # The part the fold reads (the `hit` role's), by name: its closure id. Another id refolds.
+    parts: dict[str, str]
     sig: list[list[Any]]
-    # ``(Sample.key, objective, provenance)`` per graded cell.
-    graded: list[tuple[str, float, str]]
+    # The reply store as it stood where a row left out awaits a grader's reply (`LLMReuseCache.signature`); a move refolds.
+    replies: tuple[int, int] | None = None
     # ``(slot, hit, failure_mode)`` per cell, in walk order; a slot in the fold's own bank.
     cells: list[tuple[int, bool, str | None]] = Field(default_factory=list)
     # ``(slot, query, ground_truth)`` per sample this row was first to introduce.

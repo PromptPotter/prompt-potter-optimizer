@@ -4,6 +4,126 @@ All notable changes to this project will be documented in this file.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+> **0.9.2 → this release.** A campaign's grading is one text, `evaluator:`, written by you or by the sliders and the matcher list, and every number a run decides on is a formula over it. A comparison is one start with several roots, priced before you press Start and answered with a verdict or the command that would give one. Upgrading resets run data and cached answers; accounts, money and datasets stay, and a dataset that says `scoring:` needs one edit. The commits since `v0.9.2` carry the detail.
+
+### Upgrading
+
+From v0.9.2, in this order. From v0.9.1, upgrade to v0.9.2 first, which carries your bills over; this release refuses them.
+
+1. **Pause or end every run**, then stop the app. This release refuses to start while a run of the old one still writes the data.
+2. **On your own machine, copy the data root**: `.promptpotter/` in a checkout, else the folder `PROMPTPOTTER_HOME` names or your system's per-user data folder. `land-data` makes no copy, and v0.9.2 on that copy is the only way to open the old campaigns again. Keep it outside the data root. On a server, `update.sh` makes the copy.
+3. **Move your own optimizers out**: a v0.9.2 `<data root>/optimizers/<name>/pipeline.yaml` refuses the upgrade, with `--reset` too. Afterwards, start from this release's manifest of that optimizer and make your changes again.
+4. **Update or uninstall your own plugins** (see API clients, plugins and scripts). One that this release cannot load stops every start, the upgrade's too.
+5. **See what would happen**: `promptpotter land-data --dry-run --reset` writes nothing. Its first lines count the paid answers it drops, with the dollars they state, and it ends in `would land: …` or in `refused, nothing written: …` with the reason.
+6. **If it names `projects/<account>/money_book.jsonl`**, keep a copy outside the data root and edit two kinds of line. Delete each line with `"on":"group"` and the line that releases the same `hold_id`; neither is a charge. In a `refund` line whose `refunded` has no `unpriced_parts`, add it: how many of that campaign's earlier bills on the server's own keys came back without a price, `0` where none did.
+7. **Upgrade**: `promptpotter land-data --reset`, or on a server `update.sh <tag> --reset`.
+   - Dropped: campaigns, cycles, drafts, the command log, the queue and today's launch counts, and every banked answer and cached reply, each bought again when next needed.
+   - Kept: accounts, accepted terms, API keys, tokens, grants, coupons, bills, uploads and your own datasets.
+   - Set aside, never deleted: a file this release has no use for, in the account's `.unnamed/` or in `<data root>.unnamed/`.
+8. **Now edit your own datasets, not before.** One that says `scoring:` or `judges:` under `campaign:` is kept, is named in the dataset list and starts nothing until its `dataset.yaml` says `evaluator:` instead:
+   - `scoring: X` or `per_sample: X` becomes `evaluator: {fitness: "X"}`, and `matcher: em_match` becomes `evaluator: {fitness: "em_match(predicted, ground_truth)"}`. A fitness is 0 to 1: write one on another scale as its place on it, a 1 to 5 grade `X` as `(X - 1) / 4`, and `clamp(X)` only where a penalty or a bonus can leave 0 to 1. A formula that can leave it is refused, naming its range.
+   - `matcher: fields_match` becomes `evaluator: {fitness: "average(same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))", fields: "(same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))"}`. A reply with one of three fields right scores a third, as before; the optimizer sees which fields were missed only where the second part, `fields`, is there.
+   - `dials: tokens=0.08` becomes a second part, `objective: "fitness * keep(tokens, 0.08, median(tokens, rows=origin))"`, which takes the usual length from the original's own answers. `errored=0.1` is the factor `(1 - 0.1 * errored)`, and `per_cell: Y` is `objective: "clamp(Y)"`.
+   - A `judges:` block becomes a model call in a part: copy the two parts of a grader from `promptpotter/assets/checkin/graders.yaml`.
+   - Where the answers are a fixed set of labels, add `fixed_answers: true` beside `source:`. It is no longer guessed.
+   - An optimizer setting that changed its name or form (see Changed) is written the new way.
+9. **Expect other scores where length or cost counts.** A wrong answer used to keep a fifth of what the row would have scored if right; now it scores what the formula says, 0 for `fitness * …`. For the old numbers, write `(0.2 + 0.8 * fitness)` in the place of `fitness` where the formula multiplies by it. For any other formula `Y`, such as one that subtracts a cost, write `0.8 * clamp(Y) + 0.2 * clamp(Y with 1 in the place of fitness)`.
+10. **An old `export.json` is refused** by this release's reader (it is version 10, this one reads 11). Its prompts still stand in the file under `prompts`.
+
+To go back on a server, use the command `update.sh` prints when an upgrade ends badly: it needs the copy (`<data root>.before-update-<release>`) and the release it names, both together. What was written since is lost.
+
+### Added
+
+- **Comparisons of any roots in one start**: `new <dataset> --root a --root b:config_overrides.optimizer=capo --into NAME`, from a dataset, an earlier campaign or one of its candidates. Add, move, remove or rename roots at any time with `edit-campaign`; Duplicate in the campaign menu runs the same setup on the next draw.
+- **`new … --preview` prices a start without starting it**, and for a self-optimization run says how many inner runs there are and what they come to.
+- **Your runs in Langfuse or MLflow**: name them in `TRACE_VIEWERS`, set their address and keys, and install `promptpotter[observability]`. It is off until named and sends the host account's runs alone; `send-traces` sends finished ones.
+- **Claude draws a run's live views in the chat**, where the app shows a server's pages.
+- **Formulas read more**: lists of constants, one generator, and the functions `field`, `keys`, `same`, `average`, `median` and `keep`. A model call is a function too, so a changed grader buys only its own calls.
+- **The check-in proposes how to grade your answers**: a formula that fits the rows and runs, and whether the answers are a fixed set of labels. You confirm or change both.
+- **A split can hold rows back for validation** (`dataset_split.validation`, default 0). Nothing reads them yet.
+- **Your model catalogue can state the range a sampling setting takes**; a value outside it is refused before any call.
+- **`promptpotter read ADDRESS`** answers any read by the address the browser asks, and `trail` and `archive-inventory` answer at the API and to a host's tools too.
+- **Self-optimization** (source checkout): an outer run can also vary how candidates are elected and when a race stops, not only an optimizer's prompts and their layout; an inner run may hold out up to 400 rows; the sizes `debug`, `screen` and `confirm` (at most $0.25, $2.50 and $5) replace nine members, `run` and `dev` among them. Eight more research datasets come with the checkout, and 39 small made-up tasks whose rule no prompt states.
+
+### Changed
+
+- **Grading is one map of named parts, `evaluator:`**, where `scoring:`, `judges:`, matchers and weight dials stood. You edit the text, or let the webapp's sliders and matcher list write it, and screens and terminal head each figure with its part's name.
+- **A file you upload keeps a fifth of its rows for the final check**, at most 100, from 100 different rows up. The search never reads them; `held-out`, or the button on the run's page, grades the winner on them. Change the number in the start form under Run bounds, or set it to 0.
+- **What an optimizer elects and stops on is a text of that map.** Potter's `crown: paired_point` is `lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness, over=adopted)`, and its `elects_on`, `cuts_on` and `bound_on` are new. CAPO's `length_penalty` is now in `beaten_on`, GEPA's `bar` and `thresholds` in `stages`, LEVI's `descriptors` are formulas, and Potter's `earlier_runs` is `transcript_rounds`, a count.
+- **Potter races its candidates in step**: all answer the same samples before any is cut. On 57 recorded draws the best candidate was wrongly cut half as often (2.3% against 4.6%) for about as many samples. `shape: per_round` with `dispatch: rolling` is the old order.
+- **Potter sees more of what happened**: up to 1,200 characters of each question in its list of failing samples instead of 100, and the reply form your model is asked for. It no longer refuses a candidate for sharing words with one that lost, or for a quote it cannot find.
+- **Fixed labels are read one way**: `label_match` and `em_match` take the one label a reply commits, alone or first and closed by `)`, `.` or `:`. Prompts for `label_match` and `gsm8k_match` no longer show an example answer, which models copied.
+- **A candidate that cannot run is refused as it is proposed**, saying what broke and what is allowed. Where you submitted it, nothing of the submission is taken and the round keeps holding.
+- **A held round shows each draft's title, what it changes** with old and new value, and whether it can run; `submit-arms` with no file lists them.
+- **`skip-searchpoint CANDIDATE_ID` names the candidate it skips**, and is refused once that one has finished.
+- **The lead line of a run states the lift measured against the original**, or why there is none, instead of adding up each round's step.
+- **A winner is no longer asked the original's samples again unless you turn it on**, so a run costs less, and its lift against the original reads "not measured" unless the winner's own rounds held every sample the original answered. Where your campaign keeps rows back, **Grade held-out** compares both on samples the search never read. `origin_panel_cells: N` under `campaign:` in `dataset.yaml`, laid before a campaign starts, turns the asking on.
+- **A comparison that is not controlled says why and still gives its verdict**, without a corrected p-value, and names each root that was refused or waits, with its own button.
+- **A call reserves what its prompt can cost**, not the longest its backend takes, and each price at most the `max_price` you lay on an OpenRouter node (a surcharge its host lists, for cache writes or reasoning, stays as listed), so a small cap runs more samples side by side.
+- **A run stopped by its cap names the cap that would measure one more sample** and the one start that goes on with it, `resume --max-usd` or `resume --max-tokens`, and a dollar cap stops a run when something it counted has no known price.
+- **More is refused before anything is bought**: a prompt longer than its backend takes, a run with no task stated, a race's formula that names one sample's value outside its comparison, a formula whose matchers read a reply in different ways (`label_match` beside `gsm8k_match`), a host or node nothing knows, a `dataset.yaml` with an unknown section, an `origin.yaml` prompt that is not text.
+- **A campaign keeps what it started with**: the defaults, the task description and the seed (`--set config.run_seed=N`) of its launch.
+- **A dataset with a demo pool draws other held-out and demo rows, once**, so a larger bench keeps its examples. The search rows stay the same.
+- **What you press in the webapp opens in a panel at the right**, and the chat or chart you pressed it in stays: a node, a sample, a candidate, the Leader's evidence or a file. ✕ or Escape closes it, `j` and `k` step through the samples, and its left edge drags it wider. A phone keeps its columns and has no panel. In the sidebar every run now opens into its candidates with their scores, a crown on each winner, so the setting for that is gone.
+- **`update.sh`** copies the data root before each upgrade that changes it, removes an older copy once a later release is healthy, and refuses with nothing stopped where there is no room. It installs what `.env` asks for, so run it once after setting `TRACE_VIEWERS`, checks that the backend admits the app, and exits 3 where it leaves the app stopped. `install-service.sh` restarts nothing on a data root its release cannot load.
+
+### Changed for API clients, plugins and scripts
+
+- **A cycle is one `address`**, `<campaign>::<cycle>`, in routes, command bodies, host tools and `measurement-log --address`, for `campaign_id`, `cycle_id` and `descend`; campaign acts still take `campaign_id`. `evidence --subject` and `verify` take it too: `<campaign>` for its origin, `…/r<round>/<candidate>` for a candidate.
+- **Comparisons**: `POST /commands/head-to-head` and `/head-to-head/price` are gone; `start-checkin` and `mint-campaign` take `roots` and `into`, and `POST /start-preview` prices them. A job's `arm` is `label`, `refused_arms` is `refused_roots`, whose rows hold `campaign_name` and `label` for `head_to_head_id` and `arm_key`, and in Python `run_roots(start)` replaces `run_head_to_head`. The guard's `head_to_head_id` is `campaign_name` too, as is the kind `arm` of a campaign list's tag; a comparison's `verdict` is read off `verdict_line`; a price has no `rounds_basis` or `serial_s`, and a null `usd` says a root is unmeasured.
+- **Evidence read with `graded_by` puts that subject first in each pair**, where the older one stood, so a lift read by position changes its sign where the graded one is the newer.
+- **Refusal codes**: `arm_taken` is `root_label_taken`, `arm_off_bench_set` `root_off_bench_set`, `arm_unpriced` `root_unpriced`, `arm_bench_unsplit` `roots_hold_out_none`, `head_to_head_busy` `campaign_busy`, `coupling_refused` `optimizer_overlay`, `search_split_holds_no_round` `search_split_below_round`. New: `campaign_name_taken`, `framing_over_budget`, `host_unlisted`, and `queue_expired` for a launch that waited too long. `provider_unknown` and `provider_not_configured` are gone.
+- **Stop reasons**: `key_rejected` is a new `stop_reason`, for a run whose provider refuses its key.
+- **Fields**: `scorer_id` is `evaluator_id`; `composite_fitness_formula` is `composite_formula`, its weights and anchors gone; `fitness_unit` is `unit`; `fitness_terms` and its numbers are gone, and `criterion_reads` is one display text; `vs_reference_name` says `adopted` for `parent`; a round's `latency`, `cost` and `tokens` are `mean_latency`, `mean_cost` and `mean_tokens`; a check-in draft holds what you uploaded under `held`. An election's `crowned_on`, a statistic's name, is gone, and `crowned_at` is the confidence its crown reads at, or null; an active session's `hop` is `address`. `cell_terms`, `cell_effect_sd`, `subject_effect_sd`, a run standing's `lift`, a comparison row's `spend` and an envelope's `landing` are gone.
+- **`machine-status`** answers `ceiling` and `faults` for `capacity`, `bound`, `unloadable` and `unswept`; a refused row's `what`, `job_id` and `reason` are `value`, `sub` and `detail`, and its `released_at` stands only in the text of `label`.
+- **Events**: `scoring_locked` is gone, `evaluator_bound` and `send_admitted` are new, and a stream resumes on `since` alone.
+- **`export.json` is version 11.** Its `measurement.vs_origin` is read where `origin_panel_cells` is above 0, or where the winner's own rounds held every row the origin answered, and otherwise carries the `state` that says why not; `bench.vs_origin` is the default answer. `trail --json` says `by` for `actor`, `campaign` for `campaign_id`, and adds `dataset`.
+- **A plugin on a group PromptPotter does not read stops every start**, which names it and where its entry goes now.
+- **Matcher plugins** register a `Function` under `promptpotter.functions` (was a `Matcher` under `promptpotter.matchers`): `score` is `call`, and what it says about answers sits in its `contract`. **Judge plugins** (`promptpotter.judges`) are gone: write the model call in an evaluator part, or a `Function`.
+- **Connector plugins**: `cell_terms` and `reported_keys` are rows of `cell_bindings`; `overlay_refusals` is `arm_refusals(stores, experiment, params, author)`; `cell_hop` has no successor, delete it. A connector that still sets one stops every start. `sent_spend_bound` takes the data root as its fourth argument, before the experiment.
+- **Selector plugins**: `elects_on` is a method, `elects_on(selected, graded)`, that returns a part's name: `graded.fitness` or `graded.composite` for the old constants.
+- **The formula language takes more names**, `answer`, `average`, `field`, `lift`, `median`, `model`, `render` and `trace` among them. A backend that reports a key by one of them is refused, naming it.
+
+### Removed
+
+- **`head-to-head` and `price-head-to-head`** (now `new --root … --root …`, with `--preview`), **`rename-campaign`** (now `edit-campaign`), **`reset`** (now `land-data --reset`) and **`compact-archive inventory`** (now `archive-inventory`).
+- **`fields_match`**.
+- **The `promptpotter://hierarchy/` resources of the host door**: a host reads with its tools.
+
+### Fixed
+
+- **A failure that is not the prompt's no longer counts against the prompt**: a rejected key, a grading model or a backend that stops answering, or a sample nobody could measure stops the run with its reason, and a resume measures what is missing. A run also stops where its grader's replies hold no grade, and says whether the provider, the replies or the formula is at fault. v0.9.2 already stopped when an account ran out of credit; on a grader's rejected key it read as healthy and ran to its end.
+- **An empty reply counts as a wrong answer**, in the shipped graders too, and a single one no longer stops a campaign at its origin. A grading model that reads the trace is asked about an empty one too, where that sample used to go without its grade, so a campaign with such a grader pays for a few more asks.
+- **A search that finds nothing counts as a miss**: where a backend looked for candidates and ranked none, the sample scores 0 on its rank, where it used to have no rank at all.
+- **A candidate stopped early no longer leads a round** on the few samples it ran, and in CAPO and GEPA the current prompt is no longer displaced without being compared.
+- **A race on partial scores stops a losing candidate sooner**, at the scores' real spread.
+- **`gsm8k_match` reads an amount with its currency sign**, and an answer spelled `ERROR` is graded as that answer.
+- **A changed campaign ceiling is shared out once** among its running cycles, in the proportion they started with, or evenly where none started under one. A run keeps its proportion on the fork it makes, and lowering a ceiling and raising it back changes nothing. A run its ceiling would refuse is not offered a resume; the page says what was spent.
+- **Limits, pause and Max speed follow a run onto the fork it makes**, and a limit or Max speed set on the cycle it left is refused, naming the fork.
+- **Stopping a start of several roots stops every one of them.**
+- **Costs are counted whole**: a failed answer files what it cost, and a replayed web search counts.
+- **A budget that runs out in a round's last comparison no longer discards the round.**
+- **A self-optimization run no longer stops with its budget unspent**, or because an inner run had to wait for its turn or its backend.
+- **A scoring lens promises only what its fork keeps**, and a fork under another formula shows its own scores and says from which round they hold.
+- **After a rewind or a fork, Potter still knows the candidates it paid for** on the line it left, and tests on samples the new line has not read.
+- **The DSPy optimizer runs as the README prints it.** `PromptPotterOpt` failed on every compile; name models with their provider (`openrouter/openai/gpt-oss-120b`). A compile that ends early says why, and neither a metric that raises nor a tool of your program that is down is charged to the prompt.
+- **Harbor and n8n**: a Harbor task runs to its context limit, where it stopped at about a quarter of it, and a refused setting is named; an n8n workflow that answers with a number, a list or a blank text is graded on it.
+- **A task description given at launch stays with that campaign** and no longer makes the dataset's other campaigns refuse to resume.
+- **`new FILE` and `new --draft` take `--config`, `--task-text` and `--task-file`**, all of them or none: where one is refused, the line printed to go on with states them again. Settings the file holds stay when `--set` names the optimizer they are for, and are refused where the file names another. Ctrl+C before a campaign exists says that nothing started, and a bare `promptpotter` continues your last run again.
+- **`resume --rewind` refuses a `--steer` beside it**, which never ran: the rounds it keeps hold their own settings.
+- **One unreadable campaign or dataset no longer hides the others**: its row is marked unreadable.
+- **A run or launch waiting on another starts as soon as that one ends or dies**, and two runs on one dataset no longer stall each other on Linux.
+- **A server that stays up holds less memory**, and an account with many old campaigns no longer reads them all again at each start.
+- **Requests that arrive together right after a server start no longer fail**, an uploaded file's among them, where two needed the same form for the first time.
+- **`cancel-queued` takes every job number it prints**: one in 64 began with a dash and was read as an option.
+- **The check-in and Steer & fork forms send what they show**: a refused field holds Start and is named, a cleared one is cleared, a limit the page cannot read (`0,01`) is marked, a refused limit holds the fork, and a steer you did not touch narrows nothing.
+- **`held-out` fails when its pass scored nothing**, saying what stopped it.
+- **The storage page counts the saved working copies of your runs' logs**, which it left out, and says they can be deleted; they also take less room.
+- **A plain model's answer no longer shows a retrieval shortfall**, which was read off the limit on its reply's length.
+- **Signing in from a shared link opens that link**, a deleted campaign's page says it is gone, and a run started beside the one you watch no longer takes the screen.
+
 ## [0.9.2] — 2026-12-18
 
 > **0.9.1 → 0.9.2.** Mostly cleanup: code debt was worked down so each fact is computed in one place and worded once by the server, and the webapp loads what a page shows, so it opens faster. New on top: scorers are registered members a plugin can add, NeMo Gym environments run as panels, a launch past its account's run limit waits in line instead of being refused, every winner is measured on the whole origin panel, and a box deploy builds the new release beside the running one. Upgrading resets run data; accounts, money and datasets are kept. Needs Python 3.14. 144 commits since `v0.9.1`; the commits carry the detail.

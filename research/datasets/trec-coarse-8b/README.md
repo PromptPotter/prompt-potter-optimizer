@@ -2,6 +2,8 @@
 
 Six-way question classification: the type of answer a question asks for.
 
+**Use.** No `promptpotter-self` member seats it; kept for the runs [`benchmarks.md`](../../../docs/research/benchmarks.md) quotes on it (`trec-coarse-8b`).
+
 ## Data
 
 - **Source.** `SetFit/TREC-QC` on the Hugging Face hub, rev `0a34640b`, split `train`: 5,452 questions, the
@@ -27,4 +29,4 @@ Six-way question classification: the type of answer a question asks for.
   (more than 200 of the other five classes, which unbalances them against ABBR), the operator's to choose.
 - The pool is the authors' training set, and the class balance is ours, not train's (ABBR 1.6%, ENTY 22.9% there), so
   a number here is not comparable to a TREC-10 test accuracy.
-- Scored by `em_match`, the L4 panel's scorer, so the definition and a seat on it read one scale.
+- Scored by `em_match`.

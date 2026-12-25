@@ -1,12 +1,10 @@
 import { type CellsResponse, type DatasetItem, HIT_SPREAD_LABELS, WALK_PLACE_LABELS, type WalkPlace } from "@/lib/api/types";
-import { useViewedDashboard } from "@/lib/state/poll";
+import { useViewedDashboard } from "@/lib/state/dashboard";
 import { openView } from "@/lib/state/workspace";
 import { measured } from "@/components/measurements/columns";
 import { Roster } from "@/components/measurements/Roster";
 import { DataTable, Said, type Column } from "@/components/ui";
 import { cx } from "@/lib/cx";
-
-type SampleBucket = Exclude<DatasetItem["hit_spread"], "unmeasured">;
 
 // A row of the walk (or, at rest, of the served ranking), its served place in the walk, and the
 // roster's sample there, if it lists one.
@@ -42,7 +40,9 @@ function Walk({ roster }: { roster: CellsResponse }) {
     },
     measured("sample", (p: Place) => p.id),
     measured("fitness", (p: Place) =>
-      p.item ? { mean: p.item.mean_fitness, text: p.item.mean_fitness_text, graded: p.item.n_measured, unit: roster.fitness_unit } : { estimate: null },
+      p.item
+        ? { mean: p.item.mean_fitness, text: p.item.mean_fitness_text, graded: p.item.n_measured, spread: p.item.hit_spread, unit: roster.unit }
+        : { estimate: null },
     ),
     walk
       ? {
@@ -86,9 +86,12 @@ function Walk({ roster }: { roster: CellsResponse }) {
       >
         {measuredSamples > 0 ? (
           <>
-            <SpreadLine bucket="never" n={roster.never_hit} />
-            <SpreadLine bucket="partly" n={roster.partly_hit} />
-            <SpreadLine bucket="always" n={roster.always_hit} />
+            {roster.hit_spreads.map(({ spread, n }) => (
+              <span key={spread} className={cx("hsp-b", `is-${spread}`)}>
+                <span className="hsp-dot" aria-hidden="true" />
+                <strong>{n}</strong> {HIT_SPREAD_LABELS[spread]}
+              </span>
+            ))}
           </>
         ) : (
           <span className="hsp-of">
@@ -114,12 +117,3 @@ const MARKS: Record<WalkPlace, { glyph: string; cls: string }> = {
   next: { glyph: "·", cls: "is-next" },
   queued: { glyph: "·", cls: "is-next" },
 };
-
-function SpreadLine({ bucket, n }: { bucket: SampleBucket; n: number }) {
-  return (
-    <span className={cx("hsp-b", `is-${bucket}`)}>
-      <span className="hsp-dot" aria-hidden="true" />
-      <strong>{n}</strong> {HIT_SPREAD_LABELS[bucket]}
-    </span>
-  );
-}

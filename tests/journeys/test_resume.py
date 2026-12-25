@@ -9,6 +9,8 @@ from offline_run import (
     BENCH_REFUSED,
     BENCHED,
     CROSSED,
+    L4,
+    L4_LEVERS_REVERSED,
     PRESS,
     PRESSED,
     PRESSED_RESUMED,
@@ -22,6 +24,7 @@ from offline_run import (
 
 from journeys.conftest import Legs
 from journeys.leg_reads import PAUSE_AFTER, PressBill, Twin, decided, resumed_otherwise, stopped_at, the_record
+from journeys.served_leg import lever_seats
 from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.phases import StopReason
 
@@ -32,11 +35,11 @@ def test_a_press_moves_the_bill_never_the_record_or_a_request(legs: Legs) -> Non
     the running campaign's banked spend as its memory."""
     for name in legs.names():
         warm, pressed = legs(name, WARM), legs(name, PRESSED)
-        bill = PressBill.read(pressed)
+        bill = PressBill.read(pressed, leg_ledger(pressed))
         sent = {leg: BehaviourTrace.read(at) for leg, at in ((WARM, warm), (PRESSED, pressed))}
         cells = [sent[leg].decisions["harness"]["backend_cells"] for leg in (WARM, PRESSED)]
         said = f"{name}: pressed {PRESS.cells} cells x {PRESS.abreast} on a warm ruler, backend cells {cells}"
-        assert the_record(pressed) == the_record(warm), f"{said}, record MOVED"
+        assert the_record(sent[PRESSED]) == the_record(sent[WARM]), f"{said}, record MOVED"
         assert bill.depth == PRESS.cells and bill.most_wasted <= PRESS.cells, (
             f"{said}, at depth {bill.depth} a walk wasted at most {bill.most_wasted} (NOT the press it was handed)"
         )
@@ -69,6 +72,14 @@ def test_a_walk_paused_and_resumed_decides_what_its_twin_did(legs: Legs) -> None
     assert not wrong, "\n".join(wrong)
 
 
+def test_an_l4_seat_reads_alike_whether_it_asks_first_or_replays_its_sibling(legs: Legs) -> None:
+    """One set of lever arms pressed in two orders: a request two arms' seats share is sent by whichever asks
+    first, and no seat's reading follows who sent it."""
+    one, other = (lever_seats(legs("potter", leg)) for leg in (f"{L4}-authored", L4_LEVERS_REVERSED))
+    assert {at: read for at, (read, _) in one.items()} == {at: read for at, (read, _) in other.items()}
+    assert any(sent != other[at][1] for at, (_, sent) in one.items()), "one seat asks first in both orders"
+
+
 def test_a_pause_inside_a_bench_pass_banks_what_it_walked_and_the_resume_replays_it(legs: Legs) -> None:
     """Potter's warm run paused inside its end pass: the pass banks pending, stopped by the pause,
     and the resumed pass, read or refused, replays each banked cell; read, it reads the bench `warm/`
@@ -95,7 +106,8 @@ def test_a_pause_inside_a_bench_pass_banks_what_it_walked_and_the_resume_replays
         assert resumed, f"{said}, its resumed pass NOT {ends}"
         assert banked <= {c[0] for c in resumed[-1]["cells"] if c[2]}, f"{said}, the resume bought them AGAIN"
         if ends == ReadingState.READ:
-            bench = [decided(at, after=0)["run"]["bench"] for at in (paused_leg, legs("potter", WARM))]
+            both = [BehaviourTrace.read(at) for at in (paused_leg, legs("potter", WARM))]
+            bench = [decided(trace, after=0)["run"]["bench"] for trace in both]
             assert bench[0] == bench[1], f"{said}, its bench MOVED from warm/"
         else:
             assert (resumed[-1]["stop"] or {}).get("cause"), f"{said}, refused on NOTHING"
@@ -107,12 +119,13 @@ def test_arrival_order_resumes_reading_first_every_row_the_run_filed(legs: Legs)
     first every row the run filed, in that order (`turns.py::_ScoringPhase.filed_reads`). Its record
     is never held to the unpaused run's: the pause cuts the walk where it was pressed."""
     workspace = legs("potter", ARRIVED)
-    at, inside = stopped_at(workspace, StopReason.PAUSED)
+    ledger = leg_ledger(workspace)
+    at, inside = stopped_at(ledger, StopReason.PAUSED)
     sent: defaultdict[tuple[Any, ...], list[int]] = defaultdict(list)
     took: defaultdict[tuple[Any, ...], list[int]] = defaultdict(list)
     filed: list[tuple[str, int]] = []
     reread: list[tuple[str, int]] | None = None
-    for record in leg_ledger(workspace):
+    for record in ledger:
         match record.get("record_type"):
             case "run_phase" if record["state"].get("stop_reason") == StopReason.PAUSED:
                 reread = []
@@ -126,7 +139,7 @@ def test_arrival_order_resumes_reading_first_every_row_the_run_filed(legs: Legs)
         took[at, one].append(position)
     out_of_order = sum([p for p in sent[w] if p in took[w]] != took[w] for w in took)
     # A rolling race decides on each row returned, so a cut with calls out never waited for them.
-    cut_early = PressBill.read(workspace).discarded
+    cut_early = PressBill.read(workspace, ledger).discarded
     said = (
         f"potter: arrival order, {out_of_order} walks read out of launch order, {cut_early} cells out at a cut, "
         f"paused {'inside' if inside else 'after'} round {at} with {len(filed)} reads filed"

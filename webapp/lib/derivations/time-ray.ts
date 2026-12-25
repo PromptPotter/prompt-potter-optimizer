@@ -1,12 +1,11 @@
 import type { HierarchyStep, Said } from "@/lib/api/types";
-import { pathOfAddress, type CyclePath } from "@/lib/ids";
 
 export interface RayStep {
   // Never a window index, which shifts when a new cycle is discovered.
   key: string;
-  path: CyclePath;
-  pathKey: string;
-  // In `path`'s OWN ledger: below the viewed cycle it is an address to navigate to, never a moment to fold to.
+  // The address of the cycle it was filed on.
+  cycle: string;
+  // In `cycle`'s OWN ledger: below the viewed cycle it is an address to navigate to, never a moment to fold to.
   offset: number;
   ts: string;
   // served: `StepFacts.gap_before_s`, heartbeats included
@@ -17,19 +16,21 @@ export interface RayStep {
   arm: string | null;
   // served: `StepFacts.candidate`, the bar its round and arm name
   candidate: string | null;
+  // served: `StepFacts.host`, the outer candidate that asked an inner run's launch
+  host: string | null;
 }
 
-// Only steps BELOW `rootPathKey` cluster: the root's own events are the story being told.
-export function raySteps(served: readonly HierarchyStep[], rootPathKey: string): RayStep[] {
+// Only steps BELOW `root` cluster: the root's own events are the story being told.
+export function raySteps(served: readonly HierarchyStep[], root: string): RayStep[] {
   const steps: RayStep[] = [];
 
   for (const step of served) {
-    const { activity, offset, ts, gap_before_s, round, arm, candidate } = step.facts;
-    const pathKey = step.parent;
+    const { activity, offset, ts, gap_before_s, round, arm, candidate, host } = step.facts;
+    const cycle = step.parent;
     const prev = steps[steps.length - 1];
-    const address = { activity, round, arm, candidate };
+    const address = { activity, round, arm, candidate, host };
 
-    if (prev && prev.pathKey === pathKey && pathKey !== rootPathKey) {
+    if (prev && prev.cycle === cycle && cycle !== root) {
       steps[steps.length - 1] = {
         ...prev,
         offset,
@@ -42,8 +43,7 @@ export function raySteps(served: readonly HierarchyStep[], rootPathKey: string):
 
     steps.push({
       key: step.address,
-      path: pathOfAddress(pathKey),
-      pathKey,
+      cycle,
       offset,
       ts,
       gapBeforeS: gap_before_s,
@@ -75,8 +75,8 @@ interface Slot {
   at: number[];
 }
 
-// Each step on the bars' axis, by served fields alone: the bar its (round, arm) addresses, the bar its
-// cycle hangs from (an inner run under its host), the bar its arm names where it has no round (a bench
+// Each step on the bars' axis, by served fields alone: the bar its (round, arm) addresses, the bar that
+// asked it (an inner run's host), the bar its cycle hangs from, the bar its arm names where it has no round (a bench
 // pass); else its round's band (a hold, a parent re-measured, an election); any other (a pause, the
 // stop, a round's hold before it has a bar, an inner step of no host) joins the first band still
 // running at its time, else the last. An inner run's round is its own ledger's. A slot spreads its
@@ -92,8 +92,8 @@ export function placeSteps(
   const column = new Map(bars.map((b, i) => [b.key, i]));
   const half = Math.min(0.5, ...centers.slice(1).map((c, i) => (c - centers[i]!) / 2));
   const barOf = (s: RayStep): number | undefined => {
-    if (s.candidate !== null && column.has(s.candidate)) return column.get(s.candidate);
-    for (let a: string | null = s.pathKey; a !== null; a = parentOf(a)) if (column.has(a)) return column.get(a);
+    for (const named of [s.candidate, s.host]) if (named !== null && column.has(named)) return column.get(named);
+    for (let a: string | null = s.cycle; a !== null; a = parentOf(a)) if (column.has(a)) return column.get(a);
     const named = s.round === null ? bars.findIndex((b) => b.arm !== null && b.arm === s.arm) : -1;
     return named < 0 ? undefined : named;
   };
@@ -115,7 +115,7 @@ export function placeSteps(
   steps.forEach((s, k) => {
     const i = barOf(s);
     if (i !== undefined) join(`c${i}`, k, centers[i]! - half * 0.8, centers[i]! + half * 0.8, false, bars[i]!.round);
-    else if (s.round === null || s.pathKey !== rootKey || !band(s.round, k)) timeless.push(k);
+    else if (s.round === null || s.cycle !== rootKey || !band(s.round, k)) timeless.push(k);
   });
   const rounds = [...new Set(bars.flatMap((b) => (b.round === null ? [] : [b.round])))].sort((a, b) => a - b);
   for (const k of timeless) {

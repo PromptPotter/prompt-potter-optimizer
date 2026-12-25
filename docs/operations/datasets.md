@@ -11,7 +11,7 @@ A focus dataset for L1 optimizer prompt evolution:
 2. **Reachable ceiling** of 50–75% under strong prompt engineering.
 3. **N ≥ 400, preferably 800+**; smaller N needs per-subtask stratification.
 4. **Multiple distinct subtask categories** — each an independent L1 lever.
-5. **Deterministic per-sample grading** (exact match, MC, F1, regex). An LLM judge is admissible only through `promptpotter/application/scoring/judges/`, only where no matcher can grade, validated against the published grader before a number is quoted.
+5. **Deterministic per-sample grading** (exact match, MC, F1, regex). An LLM grader is admissible only as two evaluator parts (§ A grader is two parts), only where no matcher can grade, validated against the published grader before a number is quoted.
 6. **No mode-collapse on one gold class** — a modal answer over 40% of gold inflates the origin; stratify by `prop` / `category` / `subtask` first.
 7. **HF-loadable.** 8. **Contamination-resistant** — 2024+ or synthetic. 9. **Anchored by measurement** — a 25-sample recon on `gpt-oss-20b @ low` is the verdict.
 
@@ -23,7 +23,7 @@ definition, its rows HF-loaded, any departure stated in the README; every other 
 `harbor_tasks` panel laid from `assets/panels/nemo-gym/native/` and graded by its own server, no per-environment code
 (`research/datasets/nemo-gym-reasoning-gym/`).
 
-Toy and demo datasets are picked on deliberation length: prefer one-pass tasks; read `reasoning_tokens` against `output_tokens` in `dashboard.json::spend.by_kind.backend` on the first round. The pin holds because these datasets leave `model` out of `optimizer.param_keys`; `provider` cannot be opened (`PARAM_FORBIDDEN_KEYS`). **A verdict is an ENVIRONMENT's** — the dataset under the solver named. The L4 pool screens a second solver, `meta-llama/llama-3.1-8b-instruct:nitro`, seated only through a list campaign whose arm names that solver.
+Toy and demo datasets are picked on deliberation length: prefer one-pass tasks; read `reasoning_tokens` against `output_tokens` in `dashboard.json::spend.by_kind.backend` on the first round. The pin holds because these datasets leave `model` out of `optimizer.param_keys`; `provider` cannot be opened (`PARAM_FORBIDDEN_KEYS`). **A verdict is an ENVIRONMENT's** — the dataset under the solver named. L4's seats run a cheaper solver, pinned in `research/datasets/unwritten-rules/family.yaml`.
 
 ### Rejected without trial
 
@@ -37,7 +37,7 @@ A trialed dataset rejected for a measured reason (no headroom over its floor, sa
 
 ### What a cell costs
 
-A containerized agent episode costs 14–48× an `llm_only` call. Latency survives a cache replay; the tail is the host's more than the model's — a wall-clock claim pins `route_order` and names the host.
+A containerized agent episode costs 14–48× an `llm_only` call. Latency survives a cache replay; the tail is the host's more than the model's — a wall-clock claim names the host, pinned by `route_order` where the connector sends it (Harbor, DB-LLM-Bench). TermNorm does not: the gateway picks its host, at up to several times the cheapest one's price, and `max_price` on the node (`{prompt, completion}`, dollars a million tokens) is what holds the price.
 
 ## The model a dataset runs
 
@@ -50,7 +50,7 @@ A containerized agent episode costs 14–48× an `llm_only` call. Latency surviv
 
 ### Reading a model A/B
 
-`evidence --metric latency` names which factors are ALIASED — an `agent.model` split that `dataset` aliases is a slow bank read as a slow model; a panel declaring `axes:` (`application/inner/tasks.py::InnerTasks`) generates the full product, which cannot alias. Rank speed, then cost, then quality. `:nitro` changes PRICE, not only speed — price an arm off the wire `cost_usd`, never the listing. `GLM-5.2` is excluded by operator decision.
+`evidence --subject <campaign> --subject <campaign> --metric latency` names which factors are ALIASED — an `agent.model` split that `dataset` aliases is a slow bank read as a slow model; a panel declaring `axes:` (`application/inner/tasks.py::InnerTasks`) generates the full product, which cannot alias. Rank speed, then cost, then quality. `:nitro` changes PRICE, not only speed — price an arm off the wire `cost_usd`, never the listing. `GLM-5.2` is excluded by operator decision.
 
 ### The agent model on a Harbor dataset
 
@@ -66,8 +66,20 @@ A prompt-cache discount holds only while many calls share one prompt on one host
 
 A new dataset is a tenant definition (`.promptpotter/projects/{tenant}/datasets/{name}/`), never a package one ([`../../promptpotter/assets/datasets/CLAUDE.md`](../../promptpotter/assets/datasets/CLAUDE.md)).
 
+An uploaded file becomes one at its Start, with the bench its rows draft (`promptpotter/domain/bench.py::upload_bench`) written into the definition unless the operator set the number; a definition written by hand states its own `dataset_split`.
+
 1. **Research the canonical protocol first** — the author-recommended split and evaluation protocol, every claim cited; for a private task the operator names the slice reserved as test.
-2. **Record it in `README.md`** — a **Data** section quoting the protocol with citations, sample counts and any sister training set. A multi-turn task is ONE cell with a fixed SEMANTIC step schema, never a turn index ([`../specs/roadmap.md`](../specs/roadmap.md) § Judged and turn-structured scoring; [`../../promptpotter/application/scoring/judges/CLAUDE.md`](../../promptpotter/application/scoring/judges/CLAUDE.md) § The step schema).
+2. **Record it in `README.md`** — a **Data** section quoting the protocol with citations, sample counts and any sister training set. A multi-turn task is ONE cell with a fixed SEMANTIC step schema, never a turn index ([`../specs/roadmap.md`](../specs/roadmap.md) § Judged and turn-structured scoring; § The step schema).
 3. **The operator confirms the cut before any wire.** Never invent a split; a canonical test set consumed as an optimization pool is not leaderboard-comparable, and the operator accepts that; any deviation is stated in `README.md`.
-4. **Then wire** `dataset.yaml` (WHOLE — [`../../promptpotter/assets/datasets/CLAUDE.md`](../../promptpotter/assets/datasets/CLAUDE.md) § A dataset file is a partial; its `card:` is what the listing calls it, exactly a plain-text `title` and `summary`, and any other shape refuses the run), `task.md`, `origin.yaml`, `README.md`. Without `origin.yaml` the origin is empty and the solver is never told the matcher's grammar. A node graded on several fields names them in `config.answer_fields`, scores with `fields_match(predicted, ground_truth)`, and gives each `rows` item an object `ground_truth` ([`../research/structured-output.md`](../research/structured-output.md) § Several graded fields).
+4. **Then wire** `dataset.yaml` (WHOLE — [`../../promptpotter/assets/datasets/CLAUDE.md`](../../promptpotter/assets/datasets/CLAUDE.md) § A dataset file is a partial; its `card:` is what the listing calls it, exactly a plain-text `title` and `summary`, and any other shape refuses the run), `task.md`, `origin.yaml`, `README.md`. Without `origin.yaml` the origin is empty and the solver is never told the matcher's grammar. Where every answer is one of a fixed set, say `fixed_answers: true` beside `source:`, or the solver is shown no labels. A node graded on several fields names them in `config.answer_fields`, scores with `fitness: average(same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))`, says which fields were missed with a second part beside it, `fields: (same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))`, and gives each `rows` item an object `ground_truth` ([`../research/structured-output.md`](../research/structured-output.md) § Several graded fields).
 5. **A shipped one opens at the gate**: `definitions-open` opens every install and research definition to its first row read, and a `source:` lacking a key its recipe reads (`dataset_source.py::RECIPES`, or a panel recipe's own `Recipe` in `dataset_source.py::PANEL_RECIPES`) refuses at its parse.
+
+### A grader is two parts
+
+An LLM grader is two text lines under `evaluator:`: `<term>_rubric`, a quoted Python literal with its slots as `{name}`, and `<term>`, the `score_of(model(…, render(<term>_rubric, …)), …)` expression a role's part reads. The shipped four are `promptpotter/assets/checkin/graders.yaml`, under each grader's name, pasted as they stand; each states its route, which a user replaces. A changed rubric or model is a new part id, so its readers re-read the stored answers and buy only its own calls.
+
+### The step schema
+
+- **One schema per task SHAPE, its steps the map's terms**: `retrieve → ground → answer` is the search-augmented one, `open → adhere` the agent-harness one; a third shape earns a third schema. retrieve = `evidence_retrieval` (no gold; never reads the answer); ground = `answer_grounding` (traceable to the cell's own evidence); answer = `sealqa` / `simpleqa`, or the backend's verifier (`connectors/harbor.py::REWARD_KEY`). A step may be graded by a free connector observation (`open` by `connectors/harbor.py::_skill_opened`).
+- **The schema is fixed BEFORE a cell is bought**: a grader's rubric and model are in its part's closure id, so one formula over two graders is two evaluators.
+- **Our rubrics (and `PARTIAL = 0.5`) are invented**: screen them on an origin round (its constant-answer floor, and `origin_replicates`' noise floor) before funding a campaign; the reading, and any departure from the upstream grader, goes in the dataset's `README.md`.

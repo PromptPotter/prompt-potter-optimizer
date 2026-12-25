@@ -24,14 +24,15 @@ from promptpotter.shared.worded import Worded
 
 
 class Fate(Enum):
-    # Who an account is, what it was charged and granted and authored, what the install is configured with, what
-    # launched today, who the host is, or what it told the accounts: kept, and one that does not load refuses a landing.
+    # Who an account is, what it was charged and granted and authored, what the install is configured with, who the
+    # host is, or what it told the accounts: kept, and one that does not load refuses a landing, but a dataset
+    # (`data_root.py::DEFINITION_SET`), which starts nothing.
     SURVIVOR = "SURVIVOR"
-    # Kept while it loads, and dropped by a landing once it does not, which says so: what is content-keyed and paid for,
-    # or a sign-in its person makes again. A line file drops by the row (`Kind.drops_rows`), counted by why.
+    # Kept while it loads, and dropped by a landing once it does not, which says so: what is content-keyed, paid for (on
+    # `land-data` alone: `data_root.py::PAID_CACHES`) or not, or a sign-in its person makes again. A line file drops by the row (`Kind.drops_rows`), counted by why.
     CACHE = "CACHE"
     # Dropped by a reset, on the operator's word alone. One a landing cannot prove (it does not load, or its fold
-    # refuses) refuses it, named: a step owes it a translation (`application/maintenance/steps.py::STEPS`).
+    # refuses) refuses it, named.
     RUN = "RUN"
     # A lock or marker the box's processes hold: kept, never parsed.
     MACHINE = "MACHINE"
@@ -88,7 +89,7 @@ def ledger_line(raw: bytes) -> CycleRecord:
     return RECORDS.parse(kind[1].decode(), raw)
 
 
-# What a run IS: one that does not load takes its campaign or draft with it (`data_root.py::run_unit`).
+# What a run IS: one that does not load takes its campaign or draft with it (`data_root.py::run_owner`).
 LEDGER = Parsed(ledger_line, RECORDS)
 
 compiled = functools.cache(globbed)
@@ -107,8 +108,9 @@ class Kind(NamedTuple):
 
     @property
     def lock_patterns(self) -> tuple[str, ...]:
-        """`io.py`'s write lock beside each file the row names; a subtree's rows name their own, and an archive file
-        locks in its archive's `keys.lock` (`io.py::keyed_hold`)."""
+        """The lock file beside each file the row names, of one replaced whole or pruned: a log is its own lock
+        (`io.py::append_lines`), and one beside it is an older build's. A subtree's rows name their own, and an archive
+        file locks in its archive's `keys.lock` (`io.py::keyed_hold`)."""
         return tuple(
             f"{head}/{write_lock_name(tail)}" if head else write_lock_name(tail)
             for p in self.patterns
@@ -177,7 +179,7 @@ LEAF_INFO: Worded[Leaf, LeafInfo] = Worded(
         Leaf.HISTORY: LeafInfo("History", "The loop's event spine: its ledger.", True),
         Leaf.REPORTS: LeafInfo("Reports", "Readable output: manifest, reports, hard samples.", True),
         Leaf.UNCLASSIFIED: LeafInfo(
-            "Unclassified", "A file no data-root row names: no leaf claims it, and land-data refuses it.", False
+            "Unclassified", "A file no data-root row names: no leaf claims it, and a landing refuses it.", False
         ),
     }
 )

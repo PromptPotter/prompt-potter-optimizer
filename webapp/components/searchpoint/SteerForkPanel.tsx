@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { commands, cycleAddress, forkPreviewRead, type ForkAsk, type RunLimitOverrides } from "@/lib/api";
+import { commands, forkPreviewRead, type ForkAsk, type RunLimitOverrides } from "@/lib/api";
 import { readyData, useRead } from "@/lib/hooks/useRead";
 import { useLaunch } from "@/lib/hooks/useLaunch";
 import {
@@ -9,15 +9,23 @@ import {
   STEER_OUTSIDE_INFO,
 } from "@/lib/api/types";
 import { useRound } from "@/lib/hooks/useRound";
-import { encodeCyclePath, pathRoot, type CyclePath } from "@/lib/ids";
 import { pickedAddressOf } from "@/lib/address";
 import { setViewState, viewStateOf } from "@/lib/state/view-state";
+import { usePlaceAt } from "@/lib/state/lineage";
 import { useEntry } from "@/lib/hooks/useRegistry";
 import { phaseWalks, refusalText, searchPoint } from "@/lib/derivations";
 import type { SelectedCandidate } from "@/lib/types";
-import type { PipelineAt } from "@/lib/hooks/useConnector";
 import { NodeSurface } from "@/components/node-surface/NodeSurface";
-import { Empty, FailureLine, HoverCard, ReadState, Said } from "@/components/ui";
+import {
+  Empty,
+  FailureLine,
+  HoverCard,
+  ReadState,
+  RefusedProvider,
+  Said,
+  refusedLine,
+  useRefusedFields,
+} from "@/components/ui";
 import { LimitReconcile } from "./LimitReconcile";
 
 // One empty seed: a fresh `{}` per render would re-seed `NodeConfigEditor` and drop an edit.
@@ -26,21 +34,20 @@ const NO_PROMPTS: Record<string, NodePrompt> = {};
 
 export function SteerForkPanel({
   candidate,
-  path,
-  pipelineAt,
+  address,
   onDone,
   onCancel,
 }: {
   candidate: SelectedCandidate;
-  path: CyclePath;
-  pipelineAt: PipelineAt | null;
-  onDone: () => void;
+  address: string;
+  onDone: (fork: string) => void;
   onCancel: () => void;
 }) {
-  const root = pathRoot(path);
-  const rootCycle = useEntry(encodeCyclePath([root]));
+  const rootCycle = useEntry(usePlaceAt(address).root);
+  // The view memory the draft stands in: its top-level campaign's.
+  const rootCampaign = rootCycle?.parent ?? null;
   const isLive = phaseWalks(rootCycle?.entry_kind === "cycle" ? rootCycle.state.status.run_phase : undefined);
-  const round = useRound(path, candidate.round);
+  const round = useRound(address, candidate.round);
   const start = round.start(candidate.arm);
   const startPrompts = start?.origin_prompts ?? NO_PROMPTS;
   const overlay = start?.pipeline_overlay ?? NO_OVERLAY;
@@ -53,7 +60,10 @@ export function SteerForkPanel({
   // Each node's snippet versions, as its last patch typed them, banked by the fork as a draft's edit banks its own.
   const [versions, setVersions] = useState<Record<string, SnippetVersion[]>>({});
   const [narrowing, setNarrowing] = useState<Record<string, ParamIntent[]>>({});
-  const [limits, setLimits] = useState<RunLimitOverrides>({});
+  // Null while a typed limit is refused: a fork sent without it would drop it unsaid.
+  const [limits, setLimits] = useState<RunLimitOverrides | null>({});
+  const [refusedFields, setRefusedField] = useRefusedFields();
+  const refusedText = refusedLine(refusedFields);
   const typed = [...new Map(Object.values(versions).flat().map((v) => [JSON.stringify(v), v])).values()];
   const ask: ForkAsk = {
     round: candidate.round,
@@ -62,35 +72,33 @@ export function SteerForkPanel({
       origin_prompts: seeded,
       ...(typed.length > 0 ? { snippet_versions: typed } : {}),
       pipeline_overlay: edited,
-      config_overrides: limits.nodes ? { nodes: limits.nodes } : {},
+      config_overrides: limits?.nodes ? { nodes: limits.nodes } : {},
       node_narrowing: narrowing,
     },
-    ...(limits.budget ? { budget: limits.budget } : {}),
+    ...(limits?.budget ? { budget: limits.budget } : {}),
   };
   // Re-asked on every edit: Confirm posts the press served for what the editor holds now.
-  const preview = useRead(forkPreviewRead(path, ask));
+  const preview = useRead(forkPreviewRead(address, ask));
   const previewed = readyData(preview);
   const press = previewed?.press ?? null;
   // What the fork meets, its steer's refusal or its launch's money: Confirm would only answer it.
   const refusal = previewed?.refusal ?? null;
 
   // Its ack answers a job: the panel stays until that job's fork runs, or says why it did not.
-  const launch = useLaunch<"steer-fork">("steer-fork", encodeCyclePath(path), onDone);
+  const launch = useLaunch<"steer-fork">("steer-fork", address, onDone);
   const pending = launch.sending !== null || launch.waiting;
   // An edit is a setup nothing ran: the lineage reads `?` at and under this point while the draft stands.
-  const address = pickedAddressOf(encodeCyclePath(path), { round: candidate.round, arm: candidate.arm });
-  const own = encodeCyclePath(path);
-  const steered = { cycle: own, candidate: address };
+  const steered = { cycle: address, candidate: pickedAddressOf(address, candidate) };
   useEffect(
     () => () => {
-      if (viewStateOf(root.campaignId).steerEdited?.cycle === own) setViewState(root.campaignId, { steerEdited: null });
+      if (viewStateOf(rootCampaign).steerEdited?.cycle === address) setViewState(rootCampaign, { steerEdited: null });
     },
-    [root.campaignId, own],
+    [rootCampaign, address],
   );
 
   const confirm = () => {
     if (press === null) return;
-    void launch.send("steer-fork", () => commands["fork-cycle"]({ ...cycleAddress(path), ...press }));
+    void launch.send("steer-fork", () => commands["fork-cycle"](press));
   };
 
   return (
@@ -129,13 +137,14 @@ export function SteerForkPanel({
         }}
       </ReadState>
 
+      <RefusedProvider value={setRefusedField}>
       <NodeSurface
         node={null}
         point={point}
         overlay={overlay}
-        pipelineAt={pipelineAt}
+        address={address}
         mode="values"
-        writtenIn={{ path }}
+        writtenIn={{ address }}
         onApply={(p) => {
           // The editor writes every node's fields, laid over the seed; each node's shots ride unchanged.
           const fields = p.origin_prompts ?? {};
@@ -151,18 +160,20 @@ export function SteerForkPanel({
             ...Object.fromEntries(Object.keys(fields).map((node) => [node, p.snippet_versions ?? []])),
           }));
           setPrompts(next);
-          setViewState(root.campaignId, { steerEdited: steered });
+          setViewState(rootCampaign, { steerEdited: steered });
         }}
         onConfigChange={(o) => {
           setEdited(o);
-          setViewState(root.campaignId, { steerEdited: steered });
+          setViewState(rootCampaign, { steerEdited: steered });
         }}
         onNarrowing={(nodeId, n) => setNarrowing((was) => ({ ...was, [nodeId]: n }))}
       />
+      </RefusedProvider>
 
-      <LimitReconcile path={path} onChange={setLimits} />
+      <LimitReconcile address={address} onChange={setLimits} />
 
       {refusal && previewed?.steer !== "refused" ? <Said tone="warn" label={refusalText(refusal)} /> : null}
+      {refusedText !== null ? <Said tone="warn" label={refusedText} /> : null}
       <FailureLine failure={launch.failure} lead="fork:" />
 
       <div className="steer-fork-actions">
@@ -176,7 +187,7 @@ export function SteerForkPanel({
             onClick={confirm}
             // Offered only with the press served for the editor's current state: a pending or failed preview, or a
             // refused one, withholds it.
-            disabled={pending || press === null || refusal !== null}
+            disabled={pending || press === null || refusal !== null || limits === null || refusedText !== null}
           >
             {pending ? "Forking…" : isLive ? "Stop & steer-fork" : "Confirm steered fork"}
           </button>

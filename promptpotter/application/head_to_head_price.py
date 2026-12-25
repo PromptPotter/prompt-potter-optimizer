@@ -1,40 +1,37 @@
-"""A planned head-to-head priced at $0: the archive's measured cell price and each arm's treatment's measured rounds,
-read through the config each arm's mint declares (`mint.py::arm_config`), so the price and the mint cannot part."""
+"""The roots of a start priced at $0: the archive's measured cell price and each root's treatment's measured rounds, read
+off the plan its mint writes, so the price and the mint cannot part; the most a start may cost, and what an L4 one is
+expected to."""
 
 import math
-from collections.abc import Iterable, Mapping, Sequence
-from typing import Literal
+from collections.abc import Iterable, Sequence
+from contextlib import aclosing
+from functools import partial
+from statistics import fmean
+from typing import NamedTuple
 
 from pydantic import Field, computed_field
 
+from promptpotter.application.bench.held_out import derive_verify_samples, verify_due
 from promptpotter.application.bench.line import line_launches
-from promptpotter.application.command_reading import RefusedArm, refused_arms
-from promptpotter.application.datasets.authored import RunnableDefinition
-from promptpotter.application.initialization.wiring import session_bank
-from promptpotter.application.pipeline_resolve import (
-    DraftSource,
-    Resolution,
-    ServedPipeline,
-    campaign_admits,
-    experiment_outside_run,
-    merge_outside_run,
-    served_pipeline,
-    unrunnable_refusal,
-)
-from promptpotter.application.preflight import check_cap_funds_round, check_search_split_holds_round
-from promptpotter.application.scoring.sample_measurement import measured_cell_price
-from promptpotter.domain.bank import Bank
-from promptpotter.domain.bench import partition_bank
+from promptpotter.application.command_reading import RefusedRoot, refused_roots
+from promptpotter.application.initialization.mint import CyclePlan
+from promptpotter.application.inner.spawn import seat_plans
+from promptpotter.application.inner.tasks import ResolvedInnerPanel
+from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price, point_bound
+from promptpotter.domain.campaign import Campaign, Purpose, ceiling_meter
 from promptpotter.domain.command_kinds import CommandKind, NextAct
-from promptpotter.domain.command_payloads import HeadToHeadRequest, MintHeadToHeadPayload, StartCheckinPayload
+from promptpotter.domain.command_payloads import MintCampaignPayload, StartCheckinPayload
 from promptpotter.domain.cycle_state import LINE_CELLS_BY_ROUND, LINE_SPEND
-from promptpotter.domain.head_to_head_plan import HeadToHeadPlan
-from promptpotter.domain.money_text import bill_text
+from promptpotter.domain.money_admit import declare_run_budget
+from promptpotter.domain.money_text import bill_text, usd_text
+from promptpotter.domain.origin_panel import origin_panel
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.said import Said
 from promptpotter.domain.spend import Budget, CellPrice
+from promptpotter.domain.spend_rollup import SpendBucket
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
-from promptpotter.domain.treatment import Treatment
+from promptpotter.infrastructure.llm.spend_book import SendBound
+from promptpotter.infrastructure.store.campaign_store import CampaignWalk
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError
 
@@ -50,250 +47,370 @@ class OptimizerRoundPrice(FrozenModel):
     campaigns: int = Field(description="Campaigns those rounds ran in.")
 
 
-class ArmPrice(StrictModel):
-    head_to_head_id: str = Field(description="The budget point's head-to-head this arm joins.")
-    arm_key: str
+class RootPrice(StrictModel):
+    label: str
     optimizer: str
     treatment: str = Field(description="Its selection's `Treatment.digest`, as its mint hashes it.")
-    rounds: int | None = Field(description="Rounds closed after the origin; null where `usd` binds an unmeasured arm.")
-    rounds_basis: Literal["measured", "unmeasured"] = Field(description="`unmeasured`: no round of it closed here.")
+    cell: CellPrice = Field(description="A cell of this bank on the models it runs, as the archive billed it.")
+    rounds: int | None = Field(description="Rounds closed after the origin; null where `usd` binds an unmeasured root.")
     search_cells: int | None = Field(
-        description="Cells the point's `usd` buys this arm's search, the origin's in; null where unmeasured."
+        description="Cells the budget buys this root's search, the origin's in; null where unmeasured."
     )
-    bench_cells: int = Field(description="The origin's and the selection's held-out passes.")
+    pass_cells: int = Field(description="Its origin's replicates and its held-out passes, sent beside its rounds.")
     usd: float | None = Field(
-        description="Its cells at the cell price, plus its round price per round it opens; null where unmeasured."
+        description="Its cells at the cell price, plus its round price per round it opens, each round taken to elect a "
+        "new pick; null where unmeasured."
     )
+    left_out: list[str] = Field(description="What nothing prices before it runs, so `usd` is a floor where any is.")
     wall_clock_s: float | None = Field(
         description="At `cells_in_flight`; null where unmeasured or no priced cell carried a timing."
     )
-    serial_s: float | None = Field(description="One cell at a time; null as `wall_clock_s` is.")
-    refused: str | None = Field(description="Its mint's refusal (`spend_cap_below_round`): it closes no round.")
-    ended_refused: RefusedArm | None = Field(
-        description="Asked before under this key and minted no campaign: the refusal its job ended on."
+    ended_refused: RefusedRoot | None = Field(
+        description="Asked before under this label and minted nothing: the refusal its job ended on."
     )
 
 
-class HeadToHeadPrice(StrictModel):
-    """Every arm of every budget point, priced at what the archive says a cell of this bank costs."""
+class RootsPrice(StrictModel):
+    """Every root of a start, priced at what the archive says a cell of this bank costs."""
 
-    heads: list[MintHeadToHeadPayload | StartCheckinPayload] = Field(
-        description="Per budget point: dispatched, it mints its arms."
-    )
     dataset_hash: str
     search_rows: int
     bench_rows: int
-    cell: CellPrice
     optimizers: dict[str, OptimizerRoundPrice | None] = Field(description="By `Treatment.digest`; null: unpriced.")
     cells_in_flight: int = Field(description="`Connector.max_cells_in_flight`, which `wall_clock_s` is read at.")
-    arms: list[ArmPrice]
-    usd: float | None = Field(description="Null where any arm's is.")
-    wall_clock_s: float | None = Field(description="Every arm minted after the last, in turn.")
-    serial_s: float | None
+    roots: list[RootPrice]
+    unread: list[str] = Field(
+        description="The rounds of each campaign that could not be read, which no figure is over."
+    )
+    usd: float | None = Field(description="Null where any root's is.")
+    wall_clock_s: float | None = Field(description="Every root run after the last, in turn.")
 
-    @computed_field(description="SERVED: `usd` in dollars, `≥` where an arm's is a floor; null beside it.")  # type: ignore[prop-decorator]
+    @computed_field(description="SERVED: `usd` in dollars, `≥` and what it leaves out, and `unread`; null beside it.")  # type: ignore[prop-decorator]
     @property
     def usd_text(self) -> str | None:
-        floor = any(self.priced_on_floor(arm.treatment) for arm in self.arms)
-        return None if self.usd is None else bill_text(self.usd, floor=floor)
-
-    def priced_on_floor(self, treatment: str) -> bool:
-        """*treatment*'s arms are priced on a round price that is a floor (`OptimizerRoundPrice.floor`)."""
-        return (held := self.optimizers.get(treatment)) is not None and held.floor
+        if self.usd is None:
+            return None
+        left = list(dict.fromkeys(what for root in self.roots for what in root.left_out))
+        return bill_text(self.usd, floor=bool(left)) + (
+            f", not counting {', '.join([*left, *self.unread])}" if left or self.unread else ""
+        )
 
 
 _PRICED_CAMPAIGNS = 8
 
 
-def arm_treatment(stores: Stores, res: Resolution) -> Treatment:
-    """*res*'s selection as its mint hashes it into `Campaign.treatment` (`CyclePlan.treatment`)."""
-    return res.optimizer.treatment(campaign_admits(res.cycle.config, res.chain), stores.block_packs)
+def _called_rounds(stores: Stores, campaign: Campaign) -> tuple[list[SpendBucket], list[int], float]:
+    """*campaign*'s optimizer calls in each round that paid for one, the cells each of those bought as it closed, and
+    the calls' seconds."""
+    by_round = stores.campaigns.spend(campaign.root_hop, LINE_SPEND).by_round
+    # The origin opens no round: what its init sent is no round's price. A floor round is kept: dropping it
+    # prices the treatment low and hides the round.
+    called = {n: rollup.by_kind["optimizer"] for n, rollup in by_round.items() if n > 0}
+    paid = {n: b for n, b in called.items() if b.incurred_usd > 0 or b.incurred_floor}
+    closed = stores.campaigns.read(campaign.root_hop, LINE_CELLS_BY_ROUND)
+    clocks = (launch.clock.worked_s.get("optimizer", {}) for launch in line_launches(stores, campaign))
+    return [*paid.values()], [closed[n] for n in paid if n in closed], sum(sum(clock.values()) for clock in clocks)
 
 
-def optimizer_round_price(stores: Stores, treatment: str) -> OptimizerRoundPrice | None:
-    """Over the newest campaigns whose `Treatment.digest` is *treatment*: a near treatment's
+def optimizer_round_price(stores: Stores, walk: CampaignWalk, treatment: str) -> OptimizerRoundPrice | None:
+    """Over the newest of *walk*'s campaigns whose `Treatment.digest` is *treatment*: a near treatment's
     rounds are never this one's."""
-    ran = sorted(
-        (
-            campaign
-            for campaign in stores.campaigns.list_campaigns(lifecycle="all")
-            if campaign.treatment.digest == treatment
-        ),
-        key=lambda campaign: campaign.created_at,
-        reverse=True,
-    )
-    usd = seconds = 0.0
-    rounds = campaigns = 0
-    floor = False
-    bought: list[int] = []
-    for campaign in ran[:_PRICED_CAMPAIGNS]:
-        by_round = stores.campaigns.spend(campaign.root_hop, LINE_SPEND).by_round
-        # The origin opens no round: what its init sent is no round's price. A floor round is kept: dropping it
-        # prices the treatment low and hides the round.
-        called = {n: rollup.by_kind["optimizer"] for n, rollup in by_round.items() if n > 0}
-        paid = {n: b.incurred_usd for n, b in called.items() if b.incurred_usd > 0 or b.incurred_floor}
-        if not paid:
-            continue
-        floor = floor or any(called[n].incurred_floor for n in paid)
-        closed = stores.campaigns.read(campaign.root_hop, LINE_CELLS_BY_ROUND)
-        bought += [closed[n] for n in paid if n in closed]
-        usd += sum(paid.values())
-        rounds += len(paid)
-        campaigns += 1
-        seconds += sum(
-            sum(launch.clock.worked_s.get("optimizer", {}).values()) for launch in line_launches(stores, campaign)
-        )
-    if not rounds:
+    ran = [c for c in walk.foldable if c.treatment.digest == treatment]
+    ran.sort(key=lambda campaign: campaign.created_at, reverse=True)
+    each = (walk.read(c.campaign_id, partial(_called_rounds, stores, c)) for c in ran[:_PRICED_CAMPAIGNS])
+    called = [read for read in each if read is not None and read[0]]
+    if not called:
         return None
+    paid, bought = [b for rounds, _, _ in called for b in rounds], [n for _, cells, _ in called for n in cells]
     return OptimizerRoundPrice(
-        usd=usd / rounds,
-        floor=floor,
-        seconds=seconds / rounds,
+        usd=sum(b.incurred_usd for b in paid) / len(paid),
+        floor=any(b.incurred_floor for b in paid),
+        seconds=sum(seconds for _, _, seconds in called) / len(paid),
         cells=sum(bought) / len(bought) if bought else None,
-        rounds=rounds,
-        campaigns=campaigns,
+        rounds=len(paid),
+        campaigns=len(called),
     )
+
+
+def _unread_rounds(walk: CampaignWalk) -> list[str]:
+    """What no round price is over: each campaign *walk* could not read, whose rounds may be of any treatment."""
+    return [f"the rounds of {campaign_id}, which could not be read" for campaign_id in walk.unreadable]
 
 
 class StartPreview(StrictModel):
-    """A draft's Start as its form holds it: the `start-checkin` press it posts, priced on the arms that press mints."""
+    """A start as its form or its line holds it: the press it posts, and what that press costs."""
 
-    press: StartCheckinPayload | None = Field(
-        description="Posted as served: the launch as asked, or its arms as one head-to-head on the launch's bound; "
-        "null where run init refuses a config it lays (`refusal`)."
+    press: StartCheckinPayload | MintCampaignPayload | None = Field(
+        description="Posted as served; null where the start is refused (`refusal`)."
     )
-    unsent: list[Said] = Field(description="Each launch field the press leaves out, and why.")
-    price: HeadToHeadPrice | None = Field(description="The press's arms priced; null with no arm or no priced cell.")
+    unsent: list[Said] = Field(default_factory=list, description="Each launch field the press leaves out, and why.")
+    costs: str | None = Field(
+        default=None,
+        description="SERVED: the most the press may cost, or why nothing bounds it, an L4 start's estimate after it; "
+        "null beside `refusal`.",
+    )
+    price: RootsPrice | None = Field(
+        default=None, description="Its named roots priced; null where it names none or nothing prices them."
+    )
     unpriced: Refusal | None = Field(
-        description="`cell_unpriced`: no archive row prices a cell of the press's arms, so the price is unknown and "
-        "the press stands."
+        default=None,
+        description="Why its named roots have no price (no archive row prices a cell of them, or no cell price reads "
+        "their budget): the price is unknown and the press stands.",
     )
-    refusal: Refusal | None = Field(description="Run init's refusal of a config the press lays: no press is served.")
+    refusal: Refusal | None = Field(default=None, description="The start's refusal as asked: no press is served.")
 
 
-async def dataset_price(stores: Stores, plan: HeadToHeadPlan, dataset: RunnableDefinition) -> HeadToHeadPrice:
-    """*plan*'s heads over the stored *dataset* it names, its bank as a mint on it opens it."""
-    source = DraftSource(dataset, dataset.owner, dataset.endpoint, {}, stores.root)
-    experiment = experiment_outside_run(stores, dataset)
-    served = await served_pipeline(stores, dataset.owner, endpoint=dataset.endpoint, experiment=experiment)
-    bank, _ = await session_bank(stores, dataset, connector=dataset.owner, experiment=experiment)
-    heads = plan.heads()
-    merges = arm_resolutions(stores, heads, source, served, bank, name=plan.dataset_name)
-    return price_head_to_head(stores, heads, merges, source, bank, name=plan.dataset_name)
+# What leaves a start's price unknown and refuses no start.
+UNPRICED = frozenset({"cell_unpriced", "budget_unpriced", "budget_unbounded"})
 
 
-def arm_resolutions(
-    stores: Stores,
-    heads: Sequence[MintHeadToHeadPayload | StartCheckinPayload],
-    source: DraftSource,
-    served: ServedPipeline,
-    bank: Bank,
-    *,
-    name: str,
-) -> list[Resolution]:
-    """Each arm of *heads* as its mint lays it (`mint.py::arm_config`) over the launch *source* a start reads (its
-    connector, local pipeline and layers), in *heads*' order; run init's refusal of any is raised: nothing is priced
-    that run init refuses. *name* is the dataset its mint holds."""
-    merges = [
-        merge_outside_run(stores, source.local, source.layers.over(arms.declared_optimization(arm)), served, bank=bank)
-        for arms in map(_arms_of, heads)
-        for arm in arms.arms
-    ]
-    # Asked of each arm, whose layers differ.
-    for merge in merges:
-        if (refused := unrunnable_refusal(merge, name, source.dataset)) is not None:
-            raise refused
-    return merges
+def costs_text(costs: Sequence[float | str], panel: str | None = None) -> str:
+    """A start's words, each root's bound in *costs* or why it has none: the first reason, else the bounds' sum; then
+    an L4 start's estimate (`panel_estimate`)."""
+    if reasons := [cost for cost in costs if isinstance(cost, str)]:
+        said = f"Unpriced: {reasons[0]}."
+    else:
+        said = f"It costs at most {usd_text(sum(cost for cost in costs if not isinstance(cost, str)))}."
+    return said if panel is None else f"{said} {panel}"
 
 
-def price_head_to_head(
-    stores: Stores,
-    heads: Sequence[MintHeadToHeadPayload | StartCheckinPayload],
-    merges: Sequence[Resolution],
-    source: DraftSource,
-    bank: Bank,
-    *,
-    name: str,
-) -> HeadToHeadPrice:
-    """*heads* priced on their arms' *merges* (`arm_resolutions`) and *bank*."""
-    # Every arm runs one environment (`Group.shared`): the first resolves what all run.
-    config = merges[0].cycle.config
-    partition = partition_bank(bank.samples, config.dataset_split, seed=config.run_seed)
-    cell = measured_cell_price(stores, bank.dataset_hash, merges[0].params)
-    if cell is None:
-        # An upload names no dataset a campaign could be minted on yet.
-        mint = NextAct(kind=CommandKind.MINT_CAMPAIGN, field="dataset_name", value=name)
-        minted = () if source.dataset is None else (mint,)
-        raise OperatorInputError(
-            f"no archive row prices a cell of {name} on the models it runs, so there is no measured price "
-            "to read. Buy one with a campaign's origin round, whose cells the archive files.",
-            code="cell_unpriced",
-            next_acts=minted,
+async def panel_estimate(plans: Sequence[CyclePlan], requested: Budget) -> str | None:
+    """What an L4 start is expected to bill, no cap cutting it, its rounds walked whole: its inner runs at what one
+    of this panel cost in the archive, else each at its seat's own geometry (`_seat_run`), else only how many runs and
+    cells they are; ``None`` for no panel."""
+    session = plans[0].session
+    if not isinstance(panel := session.backend_client.workload.experiment, ResolvedInnerPanel):
+        return None
+    ran = measured_cell_price(session.store, session.bank.dataset_hash, plans[0].pipeline_params)
+    left: set[str] = set()
+    unmeasured = False
+    basis = "each at what such a run cost in the archive, replays included"
+    if ran is not None:
+        search_run = held_out_run = ran.usd
+    else:
+        by_seat: dict[bool, list[_SeatRun]] = {True: [], False: []}
+        async with aclosing(seat_plans(session.store, panel)) as seats:
+            async for seat, plan in seats:
+                by_seat[seat.held_out].append(run := _seat_run(plan))
+                left.update(run.left_out)
+        unmeasured = any(run.usd is None for runs in by_seat.values() for run in runs)
+        # A seat nothing measured leaves the count of cells, never a bound worded as a price.
+        search_run, held_out_run = (
+            fmean(run.cells if unmeasured or run.usd is None else run.usd for run in runs) if runs else 0.0
+            for runs in (by_seat[False], by_seat[True])
         )
-    armed = [(m, arm_treatment(stores, m).digest) for m in merges]
-    return priced_head_to_head(
-        heads,
-        armed,
-        dataset_hash=bank.dataset_hash,
-        search=len(partition.search),
-        bench=len(partition.bench),
-        cell=cell,
-        optimizers={d: optimizer_round_price(stores, d) for d in sorted({d for _, d in armed})},
-        cells_in_flight=source.connector.max_cells_in_flight,
-        refused=refused_arms(stores, {_arms_of(head).head_to_head_id for head in heads}),
-    )
-
-
-def _arms_of(head: MintHeadToHeadPayload | StartCheckinPayload) -> HeadToHeadRequest:
-    """The arms *head* mints, dispatched: a draft's Start priced is one that starts arms."""
-    assert head.head_to_head is not None, "a priced start names its arms"
-    return head.head_to_head
-
-
-def priced_head_to_head(
-    heads: Sequence[MintHeadToHeadPayload | StartCheckinPayload],
-    armed: Sequence[tuple[Resolution, str]],
-    *,
-    dataset_hash: str,
-    search: int,
-    bench: int,
-    cell: CellPrice,
-    optimizers: Mapping[str, OptimizerRoundPrice | None],
-    cells_in_flight: int,
-    refused: Sequence[RefusedArm] = (),
-) -> HeadToHeadPrice:
-    """*armed*: each arm resolved as its mint declares it (`mint.py::arm_config`), beside its
-    treatment's digest (`arm_treatment`), in *heads*' order; *refused*: the arms of them asked before that minted
-    no campaign (`command_reading.py::refused_arms`)."""
-    ended = {(arm.head_to_head_id, arm.arm_key): arm for arm in refused}
-    keyed = [(arms.head_to_head_id, arm.arm_key) for arms in map(_arms_of, heads) for arm in arms.arms]
-    arms = [
-        _arm_price(
-            head_to_head_id,
-            arm_key,
-            res,
-            treatment,
-            search=search,
-            bench=bench,
-            cell=cell,
-            optimizers=optimizers,
-            cells_in_flight=cells_in_flight,
-            ended_refused=ended.get((head_to_head_id, arm_key)),
+        basis = "a cell at the archive's price"
+    total, runs, open_ended = 0.0, 0, False
+    for plan in plans:
+        budget, _ = declare_run_budget(plan.cycle.config.optimization.budget, armed=Budget(), requested=requested)
+        open_ended = open_ended or budget.rounds is None
+        rounds = 1 if budget.rounds is None else budget.rounds
+        sent = _Passes.of(plan, rounds)
+        per_round = plan.session.optimizer.round_walk_cells_ceiling(len(plan.partition.search)) + sent.panel
+        walked = sent.origin + sent.replicates + rounds * per_round
+        graded = sent.origin_bench + (sent.elected_bench or 0)
+        total += walked * search_run + graded * held_out_run
+        runs += walked + graded
+        left |= {_VERIFY} if sent.verified else set()
+    whole = "To its first round's end" if open_ended else "Run whole"
+    if unmeasured:
+        return (
+            f"{whole}, it is up to {runs} inner runs of about {round(total)} cells in all. Nothing measured prices "
+            "them, so only a dollar cap bounds the bill."
         )
-        for (head_to_head_id, arm_key), (res, treatment) in zip(keyed, armed, strict=True)
-    ]
-    return HeadToHeadPrice(
-        heads=list(heads),
-        dataset_hash=dataset_hash,
-        search_rows=search,
-        bench_rows=bench,
-        cell=cell,
-        optimizers=dict(optimizers),
-        cells_in_flight=cells_in_flight,
-        arms=arms,
-        usd=_in_turn(arm.usd for arm in arms),
-        wall_clock_s=_in_turn(arm.wall_clock_s for arm in arms),
-        serial_s=_in_turn(arm.serial_s for arm in arms),
+    said_left = f"; not counting {', '.join(sorted(left))}" if left else ""
+    return f"{whole}, its inner runs come to about {usd_text(total)}: up to {runs} of them, {basis}{said_left}."
+
+
+async def _cell_bounds(plan: CyclePlan, rounds: int | None) -> tuple[SendBound | None, SendBound | None]:
+    """The most a cell may cost on the prompt *plan* starts from, sized to its rows, and on one its *rounds* are yet to
+    write, which has no size and so stands at the backend's own limit; with no round to write one, the first is both."""
+    written = await point_bound(plan.session, plan.origin_point, [*plan.partition.search, *plan.partition.bench])
+    return written, written if rounds == 0 else await cell_bound(plan.session, plan.pipeline_params)
+
+
+class _SeatRun(NamedTuple):
+    cells: int
+    # At the archive's price of a cell; ``None`` where it holds none.
+    usd: float | None
+    left_out: list[str]
+
+
+def _seat_run(plan: CyclePlan) -> _SeatRun:
+    """One inner run of a seat, its rounds walked whole and each adoption graded."""
+    session, rounds = plan.session, plan.cycle.config.optimization.budget.rounds
+    assert rounds is not None, "a panel lays its seats' rounds (`InnerTasks.resolve_cells`)"
+    sent = _Passes.of(plan, rounds)
+    walked = session.optimizer.round_walk_cells_ceiling(len(plan.partition.search)) + sent.panel
+    cells = sent.origin + sent.replicates + sent.origin_bench + rounds * walked + (sent.elected_bench or 0)
+    measured = measured_cell_price(session.store, session.bank.dataset_hash, plan.pipeline_params)
+    walk = session.store.campaigns.walk_campaigns(lifecycle="all")
+    calls = optimizer_round_price(session.store, walk, plan.treatment.digest)
+    usd = None if measured is None else cells * measured.usd + (0.0 if calls is None else rounds * calls.usd)
+    return _SeatRun(cells, usd, [*_left_out(plan, sent, calls), *_unread_rounds(walk)])
+
+
+class _Passes(NamedTuple):
+    """The cells a root's config sends beside its rounds' walks, the one list every price of a start reads; ``None``
+    where nothing bounds the rounds that send them."""
+
+    origin: int
+    replicates: int
+    # The most a round buys its new pick of the origin panel once it elected (`runner/measure.py::measure_overlap`),
+    # beside the walks its round's cells count.
+    panel: int
+    origin_bench: int
+    # The most each may be: every graded pick's held-out pass, and every saturation verify that may come due.
+    elected_bench: int | None
+    verified: int | None
+
+    @classmethod
+    def of(cls, plan: CyclePlan, rounds: int | None) -> _Passes:
+        config, search = plan.cycle.config, len(plan.partition.search)
+        held_out = 0 if config.bench_trigger == "manual" else len(plan.partition.bench)
+        origin = min(config.sp_budget_origin, search)
+        # An origin no round follows is what it elects, so one pass grades both.
+        graded = rounds if config.bench_trigger == "every_adoption" or rounds == 0 else 1
+        per_round = plan.session.optimizer.round_cells(search)
+        # The last round's and back from it, the most and the widest a cycle sends; a line its controller may fork can be
+        # a new cycle each round, which counts its own.
+        due: list[int] = []
+        for at in range(rounds or 0, 0, -1):
+            if not due or plan.session.optimizer.plan.controller is not None or verify_due(due[-1], at):
+                due.append(at)
+        verified = rounds and sum(
+            derive_verify_samples(round_cell_budget=per_round, rounds_unverified=at, unmeasured=search) for at in due
+        )
+        return cls(
+            origin=origin,
+            replicates=(config.origin_replicates or 0) * origin,
+            panel=len(origin_panel(plan.partition.search[:origin], size=config.origin_panel_cells)),
+            origin_bench=held_out,
+            elected_bench=None if graded is None else graded * held_out,
+            verified=verified,
+        )
+
+
+_VERIFY = "the fresh check of a pick at full marks"
+
+
+def _left_out(plan: CyclePlan, sent: _Passes, calls: OptimizerRoundPrice | None) -> list[str]:
+    """What an expected price of *plan* leaves out, since only its run says what it costs or whether it is sent."""
+    rounds_follow = sent.verified != 0
+    left = {
+        "graders' calls": plan.session.bound_resolution.evaluator.sending,
+        _VERIFY: rounds_follow,
+        "optimizer calls nothing here priced": rounds_follow and (calls is None or calls.floor),
+    }
+    return [what for what, held in left.items() if held]
+
+
+def capped_cost(purpose: Purpose, budget: Budget) -> float | str:
+    """What *budget* alone bounds of a root fenced *purpose*: a search's whole bill, never a comparison's, whose
+    held-out passes its budget leaves out (`campaign.py::ceiling_meter`)."""
+    if budget.usd is None:
+        return "it sets no dollar cap"
+    return budget.usd if ceiling_meter(purpose) == "bill" else "its held-out passes are billed past its dollar cap"
+
+
+async def start_cost(plan: CyclePlan, requested: Budget, *, framed: bool) -> float | str:
+    """The most *plan* may bill on *requested*, or why nothing bounds it: its dollar cap, or its cells at the most one
+    may cost, beside each pass past a comparison's cap: its held-out ones, its origin's replicates and its verifies."""
+    budget, _ = declare_run_budget(plan.cycle.config.optimization.budget, armed=Budget(), requested=requested)
+    if isinstance(capped := capped_cost(plan.purpose, budget), float):
+        return capped
+    if budget.rounds != 0 and budget.usd is None:
+        return capped
+    if not framed:
+        return "its dataset's task is framed first, by a call nothing bounds"
+    sent = _Passes.of(plan, budget.rounds)
+    if sent.elected_bench is None or sent.verified is None:
+        return "it bounds no rounds, and a round may send a pass its dollar cap leaves out"
+    if plan.session.bound_resolution.evaluator.sending:
+        return "a model grades its answers, and nothing bounds a grader's call before the answer it reads is written"
+    cell, elected = await _cell_bounds(plan, budget.rounds)
+    if cell is None or cell.usd is None or elected is None or elected.usd is None:
+        unpriced = () if elected is None else elected.unpriced
+        return f"no rate on file prices {', '.join(unpriced)}" if unpriced else "its backend bounds no cell"
+    searched = sent.origin * cell.usd if budget.rounds == 0 or budget.usd is None else budget.usd
+    of_origin, of_elected = sent.replicates + sent.origin_bench, sent.elected_bench + sent.verified
+    return searched + of_origin * cell.usd + of_elected * elected.usd
+
+
+def price_roots(plans: Sequence[CyclePlan], requested: Budget, *, on: str | None) -> RootsPrice:
+    """One start's named roots, each off its own plan and run to *requested*; *on* is the dataset a campaign can buy its
+    first cell on, none for an upload no Start committed."""
+    first, stores = plans[0], plans[0].session.store
+    refused = refused_roots(stores, {plan.campaign_name for plan in plans if plan.campaign_name is not None})
+    ended = {root.label: root for root in refused}
+    walk, treatments = stores.campaigns.walk_campaigns(lifecycle="all"), sorted({p.treatment.digest for p in plans})
+    optimizers = {held: optimizer_round_price(stores, walk, held) for held in treatments}
+    in_flight = first.session.backend_client.connector.max_cells_in_flight
+    roots = []
+    for plan in plans:
+        assert plan.label is not None, "a named root is planned under its label"
+        session, config, held = plan.session, plan.cycle.config, optimizers[plan.treatment.digest]
+        cell = measured_cell_price(session.store, session.bank.dataset_hash, plan.pipeline_params)
+        if cell is None:
+            raise OperatorInputError(
+                f"no archive row prices a cell of {session.measured_dataset} on the models it runs, so there is no "
+                "measured price to read. Buy one with a campaign's origin round, whose cells the archive files.",
+                code="cell_unpriced",
+                next_acts=()
+                if on is None
+                else (NextAct(kind=CommandKind.MINT_CAMPAIGN, field="dataset_name", value=on),),
+            )
+        budget, _ = declare_run_budget(config.optimization.budget, armed=Budget(), requested=requested)
+        sent = _Passes.of(plan, budget.rounds)
+        if sent.elected_bench is None:
+            raise OperatorInputError(
+                "every adoption is graded on the held-out rows, and this budget bounds no round: name `rounds`.",
+                code="budget_unbounded",
+            )
+        pass_cells = sent.replicates + sent.origin_bench + sent.elected_bench
+        bought = _search_bought(
+            budget,
+            passes_usd=pass_cells * cell.usd if ceiling_meter(plan.purpose) == "bill" else 0.0,
+            origin=sent.origin,
+            per_round=None if held is None or held.cells is None else round(held.cells) + sent.panel,
+            cell_usd=cell.usd,
+            optimizer_usd=0.0 if held is None else held.usd,
+        )
+        # Unmeasured: the rounds a dollar cap closes hang on the cells a round buys, which nothing measured.
+        rounds, search_cells = (budget.rounds if budget.usd is None else None), None
+        usd = wall_clock_s = None
+        if bought is not None:
+            rounds, opened, search_cells = bought
+            cells = search_cells + pass_cells
+            calls_usd, calls_s = (0.0, 0.0) if held is None else (opened * held.usd, opened * held.seconds)
+            usd = cells * cell.usd + calls_usd
+            if cell.seconds is not None:
+                wall_clock_s = cells * cell.seconds / in_flight + calls_s
+        roots.append(
+            RootPrice(
+                label=plan.label,
+                optimizer=session.bound_resolution.optimizer.name,
+                treatment=plan.treatment.digest,
+                cell=cell,
+                rounds=rounds,
+                search_cells=search_cells,
+                pass_cells=pass_cells,
+                usd=usd,
+                left_out=_left_out(plan, sent, held),
+                wall_clock_s=wall_clock_s,
+                ended_refused=ended.get(plan.label),
+            )
+        )
+    return RootsPrice(
+        dataset_hash=first.session.bank.dataset_hash,
+        search_rows=len(first.partition.search),
+        bench_rows=len(first.partition.bench),
+        optimizers=optimizers,
+        cells_in_flight=in_flight,
+        roots=roots,
+        unread=_unread_rounds(walk),
+        usd=_in_turn(root.usd for root in roots),
+        wall_clock_s=_in_turn(root.wall_clock_s for root in roots),
     )
 
 
@@ -302,84 +419,33 @@ def _in_turn(figures: Iterable[float | None]) -> float | None:
     return None if None in held else sum(s for s in held if s is not None)
 
 
-def _arm_price(
-    head_to_head_id: str,
-    arm_key: str,
-    res: Resolution,
-    treatment: str,
-    *,
-    search: int,
-    bench: int,
-    cell: CellPrice,
-    optimizers: Mapping[str, OptimizerRoundPrice | None],
-    cells_in_flight: int,
-    ended_refused: RefusedArm | None,
-) -> ArmPrice:
-    if (unfit := check_search_split_holds_round(res, search)) is not None:
-        raise OperatorInputError(unfit, code="search_split_holds_no_round")
-    config, selected = res.cycle.config, res.optimizer
-    budget, held = config.optimization.budget, optimizers[treatment]
-    bought = _search_bought(
-        budget,
-        origin=min(config.sp_budget_origin, search),
-        per_round=None if held is None or held.cells is None else round(held.cells),
-        cell_usd=cell.usd,
-        optimizer_usd=0.0 if held is None else held.usd,
-    )
-    refusal = check_cap_funds_round(res, budget.usd, search, None, cell.usd)
-    # Unmeasured: a usd point's rounds hang on the cells a round buys, which nothing measured.
-    rounds, search_cells = (budget.rounds if budget.usd is None else None), None
-    usd = wall_clock_s = serial_s = None
-    if bought is not None and held is not None:
-        rounds, opened, search_cells = bought
-        cells, calls_s = search_cells + 2 * bench, opened * held.seconds
-        usd = cells * cell.usd + opened * held.usd
-        if cell.seconds is not None:
-            wall_clock_s = cells * cell.seconds / cells_in_flight + calls_s
-            serial_s = cells * cell.seconds + calls_s
-    return ArmPrice(
-        head_to_head_id=head_to_head_id,
-        arm_key=arm_key,
-        optimizer=selected.name,
-        treatment=treatment,
-        rounds=rounds,
-        rounds_basis="unmeasured" if usd is None else "measured",
-        search_cells=search_cells,
-        bench_cells=2 * bench,
-        usd=usd,
-        wall_clock_s=wall_clock_s,
-        serial_s=serial_s,
-        refused=None if refusal is None else refusal.title,
-        ended_refused=ended_refused,
-    )
-
-
 def _search_bought(
-    budget: Budget, *, origin: int, per_round: int | None, cell_usd: float, optimizer_usd: float
+    budget: Budget, *, passes_usd: float, origin: int, per_round: int | None, cell_usd: float, optimizer_usd: float
 ) -> tuple[int, int, int] | None:
     """(rounds closed, rounds whose optimizer calls were sent, cells), or None where a round's
-    cells were never measured (*per_round* None): `usd` is read as the search-incurred ceiling a
-    `compare` arm meters, so the round it runs out in is cut there. A refusal is the point's."""
+    cells were never measured (*per_round* None): `usd`, less the passes it meters too (*passes_usd*), is the
+    search's ceiling, so the round it runs out in is cut there. A refusal is the budget's."""
     if unread := sorted(axis for axis in ("tokens", "wall_clock_s") if getattr(budget, axis) is not None):
         raise OperatorInputError(
-            f"this budget point binds {', '.join(unread)}, which no cell price reads: bound it "
+            f"this budget binds {', '.join(unread)}, which no cell price reads: bound it "
             "in `usd` or `rounds`, or price it by hand.",
             code="budget_unpriced",
         )
-    cap = budget.rounds
+    cap, usd = budget.rounds, None if budget.usd is None else max(0.0, budget.usd - passes_usd)
+    if cap == 0 and (usd is None or origin * cell_usd <= usd):
+        return 0, 0, origin
     round_usd = None if per_round is None else per_round * cell_usd + optimizer_usd
-    if budget.usd is None or (round_usd is not None and round_usd <= 0):
+    if usd is None or (round_usd is not None and round_usd <= 0):
         if cap is None:
             raise OperatorInputError(
-                "this budget point bounds no round: name `rounds`, or a `usd` a cell costs against.",
-                code="budget_unbounded",
+                "this budget bounds no round: name `rounds`, or a `usd` a cell costs against.", code="budget_unbounded"
             )
         return None if per_round is None else (cap, cap, origin + cap * per_round)
     if per_round is None or round_usd is None:
         return None
-    left = budget.usd - origin * cell_usd
+    left = usd - origin * cell_usd
     if left < 0:
-        return 0, 0, math.floor(budget.usd / cell_usd)
+        return 0, 0, math.floor(usd / cell_usd)
     closed = math.floor(left / round_usd)
     if cap is not None and cap <= closed:
         return cap, cap, origin + cap * per_round

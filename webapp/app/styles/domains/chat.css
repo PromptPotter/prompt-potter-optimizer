@@ -76,7 +76,6 @@
 .toggle-row .row-icon{flex-shrink:0;color:var(--color-text-secondary);display:flex;align-items:center;justify-content:center;width:20px;height:20px}
 .toggle-row .row-body{min-width:0}
 .toggle-row .name{font-size:var(--text-md);color:var(--color-text-primary);font-weight:500}
-.toggle-row .desc{font-size:var(--text-sm);color:var(--color-text-secondary);margin-top:2px}
 .toggle{width:34px;height:20px;background:var(--color-border);border-radius:999px;position:relative;cursor:pointer;flex-shrink:0;transition:background .15s;border:0;padding:0}
 .toggle::after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--color-text-secondary);transition:left .15s,background .15s}
 .toggle.on{background:var(--color-accent)}
@@ -102,7 +101,8 @@
 .chat-decision-verdict{display:grid;gap:var(--space-6);margin:0;padding:0;list-style:none;font-size:var(--text-base)}
 .chat-decision-verdict .said-value{display:inline-block;max-width:100%;max-height:9em;overflow-y:auto;vertical-align:top;font-family:var(--font-mono);overflow-wrap:anywhere;white-space:pre-wrap}
 .chat-decision-reasons{margin:0;padding-left:18px;font-size:var(--text-sm);color:var(--color-text-secondary);line-height:1.5}
-.chat-decision-actions{display:flex;flex-wrap:wrap;gap:var(--space-8)}
+/* Above the facts, and held at the thread's head while they scroll by: in view however long they run. */
+.chat-decision-actions{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;gap:var(--space-8);background:var(--color-background-tertiary)}
 .chat-decision-btn{padding:var(--space-6) var(--space-14);border-radius:var(--border-radius-md);font-size:var(--text-base);font-weight:500;cursor:pointer;border:1px solid var(--color-border);background:var(--color-background-secondary);color:var(--color-text-primary);transition:background .15s,border-color .15s}
 .chat-decision-btn:hover:not(:disabled){border-color:var(--color-accent)}
 .chat-decision-btn:disabled{opacity:.5;cursor:not-allowed}
@@ -125,6 +125,7 @@
 .hsp-b{display:flex;align-items:baseline;gap:var(--space-4);font-size:var(--text-xs);line-height:1.7;color:var(--color-text-secondary)}
 .hsp-b strong{font-family:var(--font-mono);color:var(--color-text-primary)}
 .hsp-dot{width:6px;height:6px;border-radius:50%;align-self:center;flex:0 0 auto}
+.hsp-b.is-parted .hsp-dot{background:var(--color-text-secondary)}
 .hsp-b.is-never .hsp-dot{background:var(--color-danger)}
 .hsp-b.is-partly .hsp-dot{background:var(--color-warn)}
 .hsp-b.is-always .hsp-dot{background:var(--color-success)}

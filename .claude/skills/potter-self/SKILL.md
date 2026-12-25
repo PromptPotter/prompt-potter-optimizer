@@ -10,7 +10,7 @@ procedure; what is TRUE of L4 is [`l4.md`](../../../docs/concepts/l4.md). L4 edi
 `promptpotter/assets/optimizers/potter/pipeline.yaml → resolved_prompts["l1_generate/1"]`, which the outer
 runs too, the inner prompts being its target: never L2/L3's surfaces, `pipeline_params`, `task.md`, a dataset's
 config, `task_context` (no layer writes it: a framing diagnosis stops at "→ operator should revise
-task_context to X"), or past rounds' scores (swap `{dataset}/dataset.yaml::campaign.scoring` instead).
+task_context to X"), or past rounds' scores (swap `{dataset}/dataset.yaml::campaign.evaluator` instead).
 
 **The tuning thread** ("continue"): the board is [`roadmap.md`](../../../docs/specs/roadmap.md) § Optimizer tuning — the
 standing board; findings are rows of [`benchmarks.md`](../../../docs/research/benchmarks.md) § Every dataset we measured,
@@ -31,22 +31,27 @@ optimizer prompt survives** (`llm_call` records' `template_fields`, as sent; `ll
 
 ## Live-run supervision
 
-**Run `new promptpotter-self/run` (a pilot: `promptpotter-self/dev`) ONCE, in the FOREGROUND, to completion**, from a checkout. A kill
-orphans the open inner run (`producer_vanished`); a relaunch continues the same inner campaign, so it costs
-the interrupted round, not the cell. The outer `cycle_id` hashes optimizer prompts + benchmark: **iterate
-with `resume`**, `new` only after a prompt/config change.
+**Pick the member by the question**: `promptpotter-self/debug` (does the machinery work; its numbers are never a
+result, and its solver rows are the only ones to read), `screen` (is an idea promising), `confirm` (is it really
+better: only what `screen` kept). **Run `new promptpotter-self/<member>` ONCE, in the FOREGROUND, to completion**,
+from a checkout. A kill orphans the open inner run (`producer_vanished`); a relaunch continues the same inner
+campaign, so it costs the interrupted round, not the cell. The outer `cycle_id` hashes optimizer prompts +
+benchmark: **iterate with `resume`**, `new` only after a prompt/config change.
 
 Each self-firing wake reads the newest outer round's audit plus the ledger's rendered input (a log tail is
 not supervision):
 
 1. **`l1_generate`**: panels populated (a dropped `L1_MANDATORY` panel is stop-and-diagnose)? Outer:
-   each search seat's inner run in `sample_transcripts`, none `UNREADABLE`? Variants: each citation quotes ONE panel line verbatim (the validator
-   finds the panel); hypotheses distinct; no hallucinated node/param.
+   each search seat's inner run in `sample_transcripts`, none `UNREADABLE`? Variants: each citation quotes ONE panel line verbatim (the
+   round's `evidence_grounding_present` names each one no citable panel holds); hypotheses distinct; no hallucinated node/param.
 2. **`l1_critique`**: `priority_fix` / `failure_highlights` quote CONCRETE evidence and name a steer the
    generator may make, never the benchmark's vocabulary or labels.
-3. **Scoring**: per-arm `folds`, `election.fit` (θ, θ_se), the matched-parent comparison (never the
+3. **Scoring**: per-arm `folds`, `election.vs_reference` (each arm over the adopted on shared cells, never the
    cross-subset round-0 origin), PoBB `p_best` off 0.5, `decisions` cutting the right arm.
-4. **`l2_context` / `l3_plan` when fired**; **≥1 inner campaign per outer sample batch**, same reads.
+4. **`l2_context` / `l3_plan` when fired**; **≥1 inner campaign per outer sample batch**, same reads, its
+   rows apart: an inner run's rows and transcripts are read on `debug` alone, whose seats draw on the six `house-*` sets
+   ([`unwritten-rules`](../../../research/datasets/unwritten-rules/README.md)). On `screen` and `confirm` read levels, folds
+   and elections, and of `sample_transcripts` only that each seat's is there.
 
 **Stop-and-diagnose:** `raw_chars: 0` / no candidates · an outer sample back in ~0.0s (stale cache) ·
 off-enum grounding · an optimizer call > 2 min · a headline Δ disagreeing with `vs_reference` / `improved`.
@@ -61,10 +66,10 @@ never replayed each other's cells: count them before trusting a cross-campaign n
 
 ## Reading the outer panel
 
-- **`evidence --subject campaign:<id>` answers variance and power** (`power.cells_for_largest_gap`,
+- **`evidence --subject <campaign_id>` answers variance and power** (`power.cells_for_largest_gap`,
   `said`'s `order_confound`); run it rather than quoting a figure. Short of cells: add paired cells first; cut to
   one seed only when data shows a small arm×seed interaction.
-- **Read the SHAPE**: each cell's per-round matched-parent `improved`; a round 1 that lifts too rarely is
+- **Read the SHAPE**: each cell's per-round `improved` over the adopted; a round 1 that lifts too rarely is
   an `l1_generate` problem.
 - Validate a cheap proxy at the ARM level, never per cell. Widen candidates semantically to raise arm SD.
 - A cell whose constant-answer floor exceeds its origin is disqualified (`floor_rewards_collapse`). An unchanged
@@ -87,16 +92,16 @@ outer round · 4 deferred. **We push the first few rounds, not the long campaign
 
 | Mode | Symptom | Edit |
 |---|---|---|
-| **★ Semantic restatement** (check first) | String-distinct candidates testing one idea, each +0.000; `idea_fingerprint` is word overlap, so judge `changes_description` across rounds yourself. | State the **hypothesis**, differing from every `mutation_memory` row: another panel, node or edit vocabulary. |
+| **★ Semantic restatement** (check first) | String-distinct candidates testing one idea, each +0.000; no rule catches it, so judge `changes_description` across rounds yourself. | State the **hypothesis**, differing from every `mutation_memory` row: another panel, node or edit vocabulary. |
 | Off-task | Candidates contradict `task_context`. | Quote one phrase of `task_context` in the rationale. |
 | Ignoring critique | Round N+1 repeats round N's named failure. | Name the critique bullet each candidate addresses. |
 | Surface-only | Identical `pipeline_overlay`, cosmetic text, composite ≈ parent. | Name the axis moved and the effect expected. |
 | Params overreach | `param_scope_discipline` fires. | Name the prompt-field evidence exhausted first. |
-| Critique-score divergence | Critique says A, composite says B. | Not L1: `campaign.scoring`. |
+| Critique-score divergence | Critique says A, composite says B. | Not L1: `campaign.evaluator`. |
 
 Parse failures, no-ops, missed anchors and verbatim duplicates: no edit there without `l1_yield` below 1.00.
 
-3. **Round-trace checklist**, beyond what `validators.py` and `overlay_failures()` enforce: `runtime_failures`
+3. **Round-trace checklist**, beyond what `validators.py` and `admission_failures()` enforce: `runtime_failures`
    empty in round 1 while sibling forks failed is broken inheritance; `l1_config_not_in_runtime_failures`
    catches exact `(param, value)` only (flag a near value); standing constraints (PEAKED axes, param axes
    last, numeric envelopes) read off the prompt; Jaccard ≥ 0.5 over a pair's `changes_description` →
@@ -115,15 +120,15 @@ re-prescribed in prose). A new `{{slot}}` is an `@signal` renderer
 ## Authored mode — you are the proposer
 
 `--set config.optimization.arm_gate=author`: every round holds for arms you submit (`review`: the generator
-drafts, you keep drafts by index and/or add arms); answer with `submit-arms --arms arms.yaml`. Under `author`
+drafts, you keep drafts by index and/or add arms); answer with `submit-arms --arms arms.yaml` (bare, it lists the drafts and what each edits; an arm that cannot run refuses the whole file, says why, and the round still holds). Under `author`
 the seat is the whole proposer side (generate, critique, the L2/L3 ladder: none walks), so a round's optimizer
 spend is zero and only the measurement bills; read the round before in their place: `{cycle_dir}/readout.log`,
 `rounds/round_NNNN.json` and `GET …/rounds/{n}/audit`. An arm edits
 the round's parent, one per hypothesis, a combined arm only beside its parts. Before an arm earns a cell:
 
 1. **The lever is in the node's sight**: its `possible` set in `dispatch/layout.py` and its rendered prompt in a banked round.
-   The field is one the round's SPs table lists: `l1_generate.answer_format` is held from the outer, so an arm on it is
-   refused before a cell (`unknown_param`).
+   The field is one the round's SPs table lists. `l1_generate.answer_format` is held from the outer's proposer, not
+   from you: your arm on it is measured in the inner runs (leg `potter/l4-authored`).
 2. **The lever binds**: an axis the inner solver never reaches, or one the inner
    `{dataset}/dataset.yaml::pipeline` does not open, moves nothing; settle headroom with `ab` first.
 3. **The edit changes what the node EMITS**: run it on banked decision points against the parent's output.

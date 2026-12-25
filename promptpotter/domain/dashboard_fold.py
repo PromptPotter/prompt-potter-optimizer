@@ -6,10 +6,9 @@ from typing import get_args
 
 from pydantic import ConfigDict, Field
 
-from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import Concluded, arm_name
 from promptpotter.domain.backend import BackpressureReading
-from promptpotter.domain.bench import BenchReading
+from promptpotter.domain.bench import BenchColumn, BenchReading
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.dashboard_rows import (
@@ -26,7 +25,7 @@ from promptpotter.domain.dashboard_rows import (
     sample_movements,
     sample_status,
 )
-from promptpotter.domain.fitness_fold import FoldBasis, level_band
+from promptpotter.domain.fitness_fold import FoldBasis, role_level
 from promptpotter.domain.l4.proxies import panel_precision
 from promptpotter.domain.narration import Narration, row_basis
 from promptpotter.domain.origin_panel import line_by_individual
@@ -34,7 +33,7 @@ from promptpotter.domain.paired_reading import ArmKey, ArmName
 from promptpotter.domain.phase_acts import MeasureOpened, PassOpened, ProposeOpened, RowsRan, StepOpened
 from promptpotter.domain.phases import CampaignPhase, RunPhase
 from promptpotter.domain.records import CycleRecord
-from promptpotter.domain.records.llm_calls import LLMCallProgressRecord, LLMCallRecord, LLMCallStartRecord
+from promptpotter.domain.records.llm_calls import LLMCallRecord, LLMCallStartRecord
 from promptpotter.domain.records.passes import CellBeatRecord, PassGradedRecord, SampleScoredRecord, SampleStartedRecord
 from promptpotter.domain.records.provider import BackendWarningRecord, FlightRecord, FlightWaiting
 from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord, line_standing
@@ -45,7 +44,15 @@ from promptpotter.domain.round_audit import NodeBlock
 from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.ruler import LevelSeries
 from promptpotter.domain.run_standing import RunStanding
-from promptpotter.domain.scoring import GradedCell, SampleStatus, graded_answer, ground_truth_text, is_verifier_graded
+from promptpotter.domain.scoring import (
+    GradedCell,
+    GradedParts,
+    RoleWord,
+    SampleStatus,
+    graded_answer,
+    ground_truth_text,
+    is_verifier_graded,
+)
 from promptpotter.domain.spend import TokenAccount
 from promptpotter.domain.spend_rollup import SpendRollup
 from promptpotter.domain.strict_model import StrictModel
@@ -58,10 +65,11 @@ def _trim(text: str, n: int) -> str:
     return t if len(t) <= n else t[: n - 1] + "…"
 
 
-def sample_row(position: int, cell: GradedCell) -> DashboardSample:
+def sample_row(position: int, cell: GradedCell, parts: GradedParts) -> DashboardSample:
     facts, grade = cell.facts, cell.grade
     cost_s = facts.cost_s
-    status: SampleStatus = sample_status(facts, grade)
+    status: SampleStatus = sample_status(cell, parts)
+    fitness = grade.parts.get(parts.fitness)
     # A verifier-graded row's `predicted` is the `NO_RESULT` sentinel: served EMPTY, not as an answer.
     ground_truth = _trim(facts.ground_truth, 20)
     graded_by_verifier = is_verifier_graded(ground_truth)
@@ -70,7 +78,7 @@ def sample_row(position: int, cell: GradedCell) -> DashboardSample:
         position=position,
         sample_key=facts.sample_key,
         status=status,
-        fitness=grade.fitness,
+        fitness=fitness if isinstance(fitness, float) else None,
         terminal_node=facts.pipeline.terminal_node,
         cached=facts.cached,
         cost_s=None if cost_s is None else round(cost_s, 2),
@@ -105,11 +113,12 @@ def build_candidate_rows(
             caught=len(narration.caught(round_num, key)),
             election=election,
         ).launches(sends.unreplayed(round_num, key))
+        parts, tape = narration.tape(round_num, key)
         rows.append(
             LiveCandidate(
                 **dict(ServedArm.of(reading, arm, None)),
                 pipeline_overlay=arm.overlay,
-                samples=[sample_row(slot, cell) for slot, cell in narration.tape(round_num, key)],
+                samples=[sample_row(slot, cell, parts) for slot, cell in tape],
                 open_cells=open_cells.get(key, []),
             )
         )
@@ -129,10 +138,12 @@ def served_rounds(
     narration: Narration,
     rows_ran: Mapping[int, RowsRan],
     sends: ArmSends,
+    regraded: Mapping[int, Sequence[RoleWord]],
 ) -> list[ServedRound]:
     """*closes* as a dashboard serves them, each candidate read on the line's origin panel, the
     *bench* reading of its round where its point is the one benched, its leader's precision
-    on the outer cells it and the origin hold (`narration.py::Narration.outer`), and how its rows ran."""
+    on the outer cells it and the origin hold (`narration.py::Narration.outer`), how its rows ran, and
+    where another evaluator (*regraded*, `StandingRounds.regraded`) parts the series."""
     ordered = sorted(closes, key=lambda r: r.round)
     head = ordered[0].election if ordered and ordered[0].round == 0 else None
     origin = () if head is None else narration.outer(0, head.ended_on)
@@ -187,9 +198,18 @@ def served_rounds(
                 hold_withheld=None if series is None or held is None else series.withholding(close.round, held.round),
                 remainder=None,
                 rows_ran=rows_ran.get(close.round),
+                regraded=_regraded_said(close.round, regraded[close.round]) if close.round in regraded else None,
             )
         )
     return served
+
+
+def _regraded_said(cut: int, roles: Sequence[RoleWord]) -> str:
+    said = " and ".join(f"`{role}`" for role in roles)
+    return (
+        f"From round {cut} this line's {said} reads another formula. The rounds before it keep the grades they closed "
+        f"on, so no {said} before it compares with one after."
+    )
 
 
 class WaitingOn(StrictModel):
@@ -238,8 +258,10 @@ class DashboardFacts(StrictModel):
     # Its verify readings and bills are the serving seam's (`ServedRound.served`), as the live round's are.
     rounds: list[ServedRound] = Field(default_factory=list)
 
-    composite_fitness_formula: str | None = None
-    display_metric: DisplayMetric
+    composite_formula: str | None = None
+    # The readers' choice of parts (`CampaignConfig.graded_parts`), off the basis the ledger last filed.
+    graded_parts: GradedParts | None = None
+    display_metric: BenchColumn
 
     recent_backend_warnings: list[BackendWarningRecord] = Field(default_factory=list)
 
@@ -250,7 +272,7 @@ class DashboardFacts(StrictModel):
 
     defaults_drift: DefaultsDrift | None = Field(
         default=None,
-        description="Set where a leaf the bench defaults or the optimizer's manifest laid, or another part of the "
+        description="Set where a leaf the optimizer's manifest laid, or another part of the "
         "treatment the campaign's declaration is a delta over, moved since the launch before, under an unchanged "
         "origin: this launch runs today's values. Filed at the launch it moved alone. `bench` or `manifest` null: "
         "the launch before filed no values, so what moved is unknown.",
@@ -272,7 +294,7 @@ class LiveDashboard(DashboardFacts):
     error: ErrorRecord | None = None
     # The cycle entry serves both (`CycleEntryFacts.standing` / `elects_on`); the file keeps them.
     run_standing: RunStanding | None = None
-    elects_on: DisplayMetric
+    elects_on: str
     # Served only as `ServedDashboard.active`, where the cycle is appending.
     active: ActiveNode | None = None
     # The cell the open call holds; served only as `ServedDashboard.held_call`.
@@ -342,7 +364,6 @@ _Dashboarded = (
     | SampleScoredRecord
     | FlightRecord
     | LLMCallStartRecord
-    | LLMCallProgressRecord
     | CellBeatRecord
     | LLMCallRecord
 )
@@ -444,7 +465,7 @@ class DashboardFold:
                 self._waiting = record.waiting
             case LLMCallStartRecord():
                 self._open_calls[record.call_id] = record.node
-            case LLMCallProgressRecord() | CellBeatRecord():
+            case CellBeatRecord():
                 if record.inner is not None:
                     self._inner = record.inner
             case LLMCallRecord():
@@ -549,7 +570,7 @@ class DashboardFold:
             if held.state == "running" and held.kind == record.role.value and held.arm.key == record.individual_id:
                 self._pass_rows.append(record.result)
                 sheet = row_basis(basis, record).sheet(self._pass_rows)
-                self._mark(held.scored_one(level_band(sheet, "fitness")))
+                self._mark(held.scored_one(role_level("fitness", sheet)))
                 return
 
     def _label(self, key: ArmKey, narration: Narration, live: int) -> str:
@@ -574,13 +595,16 @@ class DashboardFold:
         live: int,
         *,
         formula: str | None,
+        graded_parts: GradedParts | None,
         error: ErrorRecord | None,
         nodes: dict[str, list[NodeBlock]],
         bench: Mapping[int, BenchReading],
+        regraded: Mapping[int, Sequence[RoleWord]],
     ) -> LiveDashboard | None:
         """A snapshot, ``None`` before the first wiring (a check-in still authoring its origin): the
         fold replaces a field, never changes one in place, so what it shares stands. The keywords
-        are what its `CycleState` folds: the live round's node calls and each round's bench."""
+        are what its `CycleState` folds: the live round's node calls, each round's bench and where an
+        evaluator parts the series."""
         if self._unwired is not None:
             return None
         s = self.state
@@ -618,9 +642,12 @@ class DashboardFold:
         return s.model_copy(
             update={
                 "round": live,
-                "composite_fitness_formula": formula,
+                "composite_formula": formula,
+                "graded_parts": graded_parts,
                 "error": error,
-                "rounds": served_rounds(list(rounds.values()), series, bench, narration, self._rows_ran, self._sends),
+                "rounds": served_rounds(
+                    list(rounds.values()), series, bench, narration, self._rows_ran, self._sends, regraded
+                ),
                 "run_standing": line_standing(rounds),
                 "at_offset": at_offset,
                 "current_round": current,

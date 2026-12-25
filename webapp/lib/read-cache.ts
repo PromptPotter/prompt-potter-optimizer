@@ -1,5 +1,6 @@
 import {
   API,
+  door,
   failureKind,
   failurePasses,
   type Conditional,
@@ -15,13 +16,7 @@ import { openLiveStream } from "@/lib/live-stream";
 export const READ_CACHE_MAX_KEYS = 64;
 export const GONE_CONFIRM_LIMIT = 3;
 
-// *subject* is the descriptor's, its prefixes joined on `,`: a loader sends it, and its answer says
-// the versions it stood on.
-export type ReadLoad<T> = (
-  signal: AbortSignal,
-  validator: string | null,
-  subject?: string,
-) => Promise<Conditional<T>>;
+export type ReadLoad<T> = (signal: AbortSignal, validator: string | null) => Promise<Conditional<T>>;
 
 export interface ReadFailure {
   kind: FailureKind;
@@ -42,16 +37,15 @@ export function heldRead<T>(data: T): ReadResult<T> {
 // A read names everything that varies per read; the cache runs each once per id.
 export interface ReadDescriptor<T, B = T> {
   id: string;
+  // Which read it is, as an incident names it.
+  kind: string;
   load: ReadLoad<B>;
   // Idle until the session is confirmed; a 401 re-probes it.
   auth?: boolean;
   // A 404 is this read's ordinary empty answer: it lands as a null body, answered like any other —
   // no incident, no gone verdict.
   expects?: null extends B ? "gone" : never;
-  // The feed subjects whose move re-asks it, each by prefix (`StampedFeedFrame.subject`: `store:` and
-  // the hops above the store it reads, `account` or `machine`); absent, it reads once.
-  subject?: string | readonly string[];
-  // An answer that says it is final: the read stops following its subject (a filed round).
+  // Whether the pane follows what an answer stood on, or is done with it (a filed round, a read-once pane).
   final?: (body: B) => boolean;
   // While this stays the same, a re-keyed read shows the last body the key landed as `kept`.
   keep?: string;
@@ -64,12 +58,14 @@ export interface ReadDescriptor<T, B = T> {
 // The cache stores bodies untyped; each descriptor types its own id's.
 type AnyRead = ReadDescriptor<unknown>;
 
-export function readName(id: string): string {
-  return id.split("\x1f", 1)[0] ?? id;
+export interface Answer<B> {
+  data: B;
+  // The feed versions it stood on; null where none are known.
+  stood: FeedVersions | null;
 }
 
 interface Flight {
-  promise: Promise<unknown>;
+  promise: Promise<Answer<unknown>>;
   abort: AbortController;
   // External `readThrough` callers; a subscriber-driven flight has none.
   waiters: number;
@@ -91,7 +87,7 @@ interface Slot {
   stopped: boolean;
   flight: Flight | null;
   result: ReadResult<unknown>;
-  // The feed versions its last answer stood on; null where none said them.
+  // Its last answer's (`Answer.stood`); null too before it ever answered.
   stood: FeedVersions | null;
   // Each frame that came while it flew: its landing re-asks where it stood behind one.
   owed: Map<string, FeedVersion>;
@@ -100,8 +96,38 @@ interface Slot {
 const IDLE: ReadResult<never> = { status: "idle" };
 
 // A subject's version only moves forward within its serving process; another is a restart, never older.
-function ahead(version: FeedVersion, held: FeedVersion | undefined): boolean {
-  return held === undefined || version.process !== held.process || version.n > held.n;
+function ahead(version: FeedVersion, held: FeedVersion): boolean {
+  return version.process !== held.process || version.n > held.n;
+}
+
+function finished(slot: Slot): boolean {
+  return slot.entry !== null && descriptorOf(slot).final?.(slot.entry.data) === true;
+}
+
+// The one rule of what a move re-asks: an answer that stood on nothing known is behind every move, one that
+// said its versions only behind a subject it named, and a final one behind none.
+function behind(slot: Slot, produced: Iterable<[string, FeedVersion]>): boolean {
+  if (finished(slot)) return false;
+  return [...produced].some(([subject, version]) => {
+    if (slot.stood === null) return true;
+    const held = slot.stood[subject];
+    return held !== undefined && ahead(version, held);
+  });
+}
+
+// What an answer composed of *parts* stood on: each subject at the oldest version a part named it at, and
+// nothing known where one part's is not, or two were served by different processes.
+export function stoodOnAll(parts: readonly (FeedVersions | null)[]): FeedVersions | null {
+  const oldest: Record<string, FeedVersion> = {};
+  for (const part of parts) {
+    if (part === null) return null;
+    for (const [subject, version] of Object.entries(part)) {
+      const held = oldest[subject];
+      if (held && held.process !== version.process) return null;
+      if (!held || version.n < held.n) oldest[subject] = version;
+    }
+  }
+  return oldest;
 }
 
 // Insertion order is recency.
@@ -127,17 +153,6 @@ function resultOf(slot: Slot): ReadResult<unknown> {
   if (slot.failure) return { status: "failed", failure: slot.failure, kept };
   if (own) return heldRead(own.data);
   return { status: "loading", kept };
-}
-
-// The subjects a read still follows: none once its answer says it is final.
-function followed(slot: Slot): readonly string[] | undefined {
-  const read = descriptorOf(slot);
-  if (read.subject === undefined || (slot.entry && read.final?.(slot.entry.data))) return undefined;
-  return typeof read.subject === "string" ? [read.subject] : read.subject;
-}
-
-function said(read: AnyRead): string | undefined {
-  return read.subject === undefined || typeof read.subject === "string" ? read.subject : read.subject.join(",");
 }
 
 function changed(slot: Slot): void {
@@ -211,7 +226,8 @@ function land(slot: Slot, data: unknown, validator: string | null): void {
 function fail(slot: Slot, e: unknown): void {
   const read = descriptorOf(slot);
   const kind = failureKind(e);
-  reportIncident(e, { surface: readName(slot.id), address: slot.id });
+  // A POST read's id goes on with its body, which may hold prompt text.
+  reportIncident(e, { surface: read.kind, address: slot.id.split("\x1f", 1)[0] ?? null });
   if (kind === "gone") {
     // A body for an address that no longer exists must not paint the next mount.
     slot.entry = null;
@@ -229,31 +245,33 @@ function fail(slot: Slot, e: unknown): void {
   changed(slot);
 }
 
-async function fly(slot: Slot, read: AnyRead, flight: Flight): Promise<unknown> {
+async function fly(slot: Slot, read: AnyRead, flight: Flight): Promise<Answer<unknown>> {
   const mine = () => slot.flight === flight && slots.get(slot.id) === slot;
   try {
     const signal = flight.abort.signal;
-    let res = await read.load(signal, slot.entry?.validator ?? null, said(read));
-    if (mine()) slot.stood = res.stood ?? null;
+    let res = await read.load(signal, slot.entry?.validator ?? null);
+    let stood = res.stood ?? null;
+    if (mine()) slot.stood = stood;
     if (res.kind === "not_modified") {
       const held = slot.entry;
       if (held) {
         if (mine()) land(slot, held.data, held.validator);
-        return held.data;
+        return { data: held.data, stood };
       }
       // The body was dropped or cleared mid-flight, so the 304 describes nothing held.
-      res = await read.load(signal, null, said(read));
+      res = await read.load(signal, null);
       if (res.kind === "not_modified") throw new Error(`304 to an unconditional read: ${slot.id}`);
-      if (mine()) slot.stood = res.stood ?? null;
+      stood = res.stood ?? null;
+      if (mine()) slot.stood = stood;
     }
     if (mine()) land(slot, res.data, res.validator);
-    return res.data;
+    return { data: res.data, stood };
   } catch (e) {
     if (flight.abort.signal.aborted) throw e;
     // The read's ordinary empty answer: a null body, to its waiters as to its subscribers.
     if (failureKind(e) === read.expects) {
       if (mine()) land(slot, null, null);
-      return null;
+      return { data: null, stood: null };
     }
     if (mine()) fail(slot, e);
     throw e;
@@ -262,16 +280,18 @@ async function fly(slot: Slot, read: AnyRead, flight: Flight): Promise<unknown> 
       slot.flight = null;
       const owed = [...slot.owed];
       slot.owed.clear();
-      if (slot.subs.size > 0 && followed(slot) !== undefined && owed.some(([subject, version]) => ahead(version, slot.stood?.[subject]))) {
-        ask(slot, true);
-      }
+      if (slot.subs.size > 0 && behind(slot, owed)) ask(slot, true);
     }
     settleReached();
   }
 }
 
 function start(slot: Slot, read: AnyRead): Flight {
-  const flight: Flight = { promise: Promise.resolve(), abort: new AbortController(), waiters: 0 };
+  const flight: Flight = {
+    promise: Promise.resolve({ data: null, stood: null }),
+    abort: new AbortController(),
+    waiters: 0,
+  };
   // Asked after every frame owed so far: its answer stands on them.
   slot.owed.clear();
   slot.flight = flight;
@@ -296,7 +316,7 @@ function ask(slot: Slot, fresh: boolean): void {
 }
 
 // `signal` is the CALLER's: it leaves the flight, and only the last waiter leaving aborts it.
-export function readThrough<T, B>(read: ReadDescriptor<T, B>, signal: AbortSignal): Promise<B> {
+export function answerThrough<T, B>(read: ReadDescriptor<T, B>, signal: AbortSignal): Promise<Answer<B>> {
   const slot = slotFor(read as unknown as AnyRead);
   slot.asker = read as unknown as AnyRead;
   const flight = slot.flight ?? start(slot, slot.asker);
@@ -308,7 +328,11 @@ export function readThrough<T, B>(read: ReadDescriptor<T, B>, signal: AbortSigna
     flight.abort.abort();
   };
   signal.addEventListener("abort", leave, { once: true });
-  return flight.promise.finally(() => signal.removeEventListener("abort", leave)) as Promise<B>;
+  return flight.promise.finally(() => signal.removeEventListener("abort", leave)) as Promise<Answer<B>>;
+}
+
+export async function readThrough<T, B>(read: ReadDescriptor<T, B>, signal: AbortSignal): Promise<B> {
+  return (await answerThrough(read, signal)).data;
 }
 
 export function readResult<T, B>(read: ReadDescriptor<T, B> | null): ReadResult<T> {
@@ -334,7 +358,7 @@ export function dropCachedRead(id: string): void {
 function followFeed(signedIn: boolean): void {
   closeFeedStream?.();
   closeFeedStream =
-    signedIn && typeof EventSource !== "undefined"
+    signedIn && door.streams()
       ? openLiveStream<StampedFeedFrame>(() => `${API}${READ_ROUTES.feed}`, { surface: "feed" }, { frame: moved })
       : null;
 }
@@ -381,7 +405,7 @@ function mounted(): Slot[] {
 }
 
 // A failure that passes (`failurePasses`), and a 404 until `GONE_CONFIRM_LIMIT` confirms it, is
-// re-asked on the reconnect beat; a refusal the server would repeat rests until its subject moves.
+// re-asked on the reconnect beat; a refusal the server would repeat rests until a move it is behind.
 function retrying(slot: Slot): boolean {
   const failed = slot.failure?.kind ?? null;
   return failed !== null && (failed === "gone" || failurePasses(failed));
@@ -399,6 +423,15 @@ function syncRetry(): void {
   if (!wanted && retry !== null) {
     clearInterval(retry);
     retry = null;
+  }
+}
+
+// Where no stream says what moved, the page asks (`api/host-door.ts`): every mounted read whose answer stands on
+// something that moves, joining a flight in the air. A failed one is the retry's, or rests until the reader's *pressed*.
+export function askMounted(pressed: boolean): void {
+  for (const slot of mounted()) {
+    const stands = slot.stood === null || Object.keys(slot.stood).length > 0;
+    if (slot.failure ? pressed : stands && !finished(slot)) ask(slot, false);
   }
 }
 
@@ -422,28 +455,21 @@ export function retireRead(id: string): void {
 }
 
 // The server says what moved (`GET /feed`): each subject at its version, then each move. A frame is
-// a hint, never the body: it re-asks every mounted read whose subject it starts and whose answer
-// stood behind it, and what the read answers is what the cache keeps. Compared with the version
-// each answer stood on, never the frame before: an answer read before the feed's first frame misses
-// no move between them.
+// a hint, never the body: it re-asks every mounted read whose answer is `behind` it, and what the
+// read answers is what the cache keeps. Compared with the version each answer stood on, never the
+// frame before: an answer read before the feed's first frame misses no move between them.
 let closeFeedStream: (() => void) | null = null;
 
 function moved({ subject, version }: Pick<StampedFeedFrame, "subject" | "version">): void {
   for (const slot of mounted()) {
-    const named = followed(slot);
-    if (named === undefined || !named.some((n) => subject.startsWith(n))) continue;
+    // What the answer in the air stands on is known once it lands, so it owes every move until then.
     if (slot.flight) slot.owed.set(subject, version);
-    else if (ahead(version, slot.stood?.[subject])) ask(slot, true);
+    else if (behind(slot, [[subject, version]])) ask(slot, true);
   }
 }
 
 function owes(slot: Slot, produced: FeedVersions): boolean {
-  const named = followed(slot);
-  return (
-    slot.flight !== null &&
-    named !== undefined &&
-    Object.entries(produced).some(([s, v]) => named.some((n) => s.startsWith(n)) && ahead(v, slot.stood?.[s]))
-  );
+  return slot.flight !== null && behind(slot, Object.entries(produced));
 }
 
 const reaching = new Set<() => boolean>();
@@ -466,7 +492,7 @@ export function reached(produced: FeedVersions): Promise<void> {
   });
 }
 
-// `read` is the subscriber's newest descriptor: its subject counts, its effects run. The first
+// `read` is the subscriber's newest descriptor: its `final` counts, its effects run. The first
 // subscriber of an id asks; the others share its flight and body.
 export function subscribe(read: () => AnyRead, notify: () => void): () => void {
   const slot = slotFor(read());

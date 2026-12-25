@@ -4,13 +4,20 @@ from typing import Annotated, Literal, NamedTuple
 
 from pydantic import Field, computed_field
 
-from promptpotter.domain.arm_reading import ArmReading, Crown, DisplayMetric
+from promptpotter.domain.arm_reading import ArmReading, Crown
 from promptpotter.domain.bench import BenchScore, PassAdmission
 from promptpotter.domain.campaign import CampaignRunsWith, LifecycleStatus
-from promptpotter.domain.command_kinds import CommandKind, NextAct, RefusedKinds, RunAction, acts_filed
+from promptpotter.domain.command_kinds import (
+    INNER_LAUNCH_REFUSAL,
+    CommandKind,
+    NextAct,
+    RefusedKinds,
+    RunAction,
+    acts_filed,
+)
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS, ForkCyclePayload
 from promptpotter.domain.cycle_index import CycleIndex, RunStatus
-from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.cycle_paths import CyclePath
 from promptpotter.domain.fork import ForkDirection, ForkSpec, ForkTrigger, lens_overrides
 from promptpotter.domain.opt_search_point import Variation
 from promptpotter.domain.paired_reading import ArmKey, ReadPair, level_text
@@ -19,6 +26,7 @@ from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_standing import RunStanding
 from promptpotter.domain.said import Said, Tone
+from promptpotter.domain.scoring import GradedParts
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.errors import ActValue
 from promptpotter.shared.worded import Worded
@@ -41,7 +49,7 @@ type TagKind = Literal[
     "mint",
     "lifecycle",
     "self_optimization",
-    "arm",
+    "campaign_name",
     "superseded",
     "untaken",
     "verdict",
@@ -203,6 +211,7 @@ class HierarchyState(FrozenModel):
 class CampaignFacts(FrozenModel):
     label: str | None = Field(description="The operator's own name for it; null where none.")
     root: str = Field(description="The root cycle's address.")
+    root_cycle_id: str = Field(description="The root cycle's id: campaigns of one specification share it.")
     root_label: str = Field(description="The root cycle's served `label`.")
     live_cycle: str = Field(description="The cycle holding the line: the root or a supersede.")
     lifecycle: LifecycleStatus
@@ -224,18 +233,17 @@ class CycleSpawn(FrozenModel):
 
     parent: str = Field(description="The address of the cycle it branched from.")
     cut_round: int = Field(description="The first round it ran itself.")
-    said: Said = Field(description="The cut: its glyphs, who steered it, where the line goes on.")
+    said: Said = Field(description="The cut: its glyphs, whether a person steered it, where the line goes on.")
 
     @classmethod
     def of(cls, parent: str, cut_round: int, fork: ForkSpec) -> CycleSpawn:
         steered = fork.trigger is ForkTrigger.OPERATOR_STEERED
         supersede = fork.direction is ForkDirection.SUPERSEDE
-        by = fork.issued_by.display
         said = Said(
             key="spawn",
             tone="quiet",
             label=("✎" if steered else "") + ("↳" if supersede else ""),
-            value=(f"steered by {by}" if by else "steered") if steered else None,
+            value="steered" if steered else None,
             detail="↳ this branch is the line — the parent keeps what it was cut from" if supersede else None,
         )
         return cls(parent=parent, cut_round=cut_round, said=said)
@@ -248,14 +256,25 @@ class CycleEntryFacts(FrozenModel):
     line_live: str = Field(description="The cycle holding its supersede line now: itself until a fork takes its line.")
     standing: RunStanding | None = Field(description="Null before round 0 closes.")
     rounds_closed: int = Field(description="Rounds closed AFTER the origin.")
-    elects_on: DisplayMetric | None = Field(description="The column its newest election elected on; null before one.")
+    elects_on: str | None = Field(
+        description="The campaign part its newest election elected on, by name; null before one."
+    )
+    graded_parts: GradedParts | None = Field(
+        description="Each role's part, as the campaign's knob names it: a column is the elected one where its role's "
+        "part is `elects_on`, and none is where no role's is. Null where the campaign's config is unread."
+    )
+    composite_formula: str | None = Field(
+        description="The text of the part `graded_parts.composite` names, as the cycle scores it; null before it scores."
+    )
     bench: BenchScore | None = Field(description="The bench, on the cycle holding the line; null elsewhere.")
     verify: PassAdmission | None = Field(description="Whether `verify-candidate` is admitted now; null under a moment.")
     deep: CycleDeep | None = Field(description="The subtree read's facts; null in the listing.")
 
 
 class CycleDeep(FrozenModel):
-    lens_criterion: str | None = Field(description="The `per_cell` formula the request's lens reads it under, or null.")
+    lens_criterion: str | None = Field(
+        description="The evaluator part's formula the request's lens reads it under, or null."
+    )
     lens_shift: LensShift | None = Field(description="How the lens reorders its candidates; null without a rank.")
     lens_fork: LensFork | None = Field(
         description="Where a fork applying the lens or sample mask cuts; null without either, and on a line forked "
@@ -269,65 +288,90 @@ class CycleDeep(FrozenModel):
         "root no candidate produced; null where its record names a producer this read does not hold: unknown."
     )
     unreadable_inner: list[UnreadableEntry] = Field(
-        description="Inner campaigns under it whose manifest is unreadable."
+        description="Inner campaigns under it whose manifest or ledger is unreadable."
     )
 
 
 class UnreadableEntry(FrozenModel):
-    """A campaign whose manifest this build cannot read, listed by its directory: nothing else of it is known."""
+    """A campaign whose manifest or ledger this build cannot read, listed by its directory: nothing else of it is
+    known."""
 
     campaign_id: str
-    fault: str = Field(description="Why its manifest is unreadable, and its remedy.")
+    fault: str = Field(description="Why its manifest or ledger is unreadable, and its remedy.")
 
 
 class LensFork(FrozenModel):
     """The round a fork carrying the lens is cut at: where record and re-reading part."""
 
-    round: int = Field(description="The first round re-elected or dimmed, else the next round.")
+    round: int = Field(description="The first round the re-reading decides otherwise, or dims, else the next round.")
     parts: bool = Field(description="The re-reading parts from the record at `round`.")
-    lede: Said = Field(description="What applying the lens keeps and where it continues.")
+    lede: Said = Field(description="Where they part, then what applying the lens keeps, or why no fork applies it.")
     press: ForkCyclePayload | None = Field(
-        description="The `fork-cycle` press applying the lens's `per_cell` criterion from `round` on the full bank, "
-        "posted as served; null where no fork carries this read: the lens names no criterion (an `abort:` lens, a "
-        "bare sample mask), a sample mask chose the cut (the fork scores every sample), or the cycle is an inner "
-        "run's (`FORK_CYCLE.on_inner`)."
+        description="The `fork-cycle` press laying the lens's evaluator part from `round` on the full bank, "
+        "posted as served; null where no fork carries this read, for the reason `lede` gives."
     )
 
     @classmethod
-    def at(cls, round_: int, *, parts: bool, hop: CycleHop | None, criterion: str | None) -> LensFork:
-        """The cut at *round_*, its press applying *criterion* from it on root cycle *hop* (None: none is pressed).
-        A line's own cut is round 1 or later (round 0 has no parent to part from, and a line forked after an
-        ancestor's parting is served no fork), so the press's refusal of a kept round 0 is never met."""
+    def at(
+        cls, round_: int, *, parts: bool, path: CyclePath, lensed: tuple[str, str] | None, sampled: bool, replays: bool
+    ) -> LensFork:
+        """The cut at *round_* of the cycle at *path*, its press laying the *lensed* evaluator part from it, unless no
+        round is kept (its optimizer was edited since round 0) or a `LensForkBar` stands, which the lede then says.
+        *replays*: the rounds were sent under the reply form the part asks (`launching.py::fork_lay`)."""
+        way: LensForkWay = "held" if not parts else "parts" if round_ else "none_kept"
+        bars: dict[LensForkBar, bool] = {
+            "inner": len(path) > 1,
+            "sampled": sampled,
+            "no_part": lensed is None,
+            "other_reply": not replays,
+        }
+        bar = next((why for why, stands in bars.items() if stands), None)
+        *lead, applied = LENS_FORK_WORDS[way]
         kept = f"{round_} measured round" + ("" if round_ == 1 else "s")
-        way: LensForkWay = "parts" if parts else "held"
-        label, value, sub = (w.format(at=round_, last=round_ - 1, kept=kept) for w in LENS_FORK_WORDS[way])
-        lede = Said(key=f"lens_fork_{way}", tone="quiet", label=label, value=value, sub=sub)
+        applied = applied.format(at=round_, kept=kept) if bar is None else LENS_FORK_BAR_WORDS[bar]
+        label, value, sub = (w.format(at=round_, last=round_ - 1, applied=applied) for w in lead)
         press = None
-        if hop is not None and criterion:
-            start = CycleStart(config_overrides=lens_overrides(criterion))
-            press = ForkCyclePayload(
-                campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=round_, start=start, keep_rounds=True
-            )
+        if bar is None and way != "none_kept":
+            start = CycleStart(config_overrides=lens_overrides(lensed))
+            press = ForkCyclePayload(address=path[0].address, round=round_, start=start, keep_rounds=True)
+        lede = Said(key=f"lens_fork_{way}", tone="quiet", label=label, value=value, sub=sub)
         return cls(round=round_, parts=parts, lede=lede, press=press)
 
 
-type LensForkWay = Literal["parts", "held"]
-# Each way's lede as its `Said` reads it: the lead, the part it stresses, and the rest.
-LENS_FORK_WORDS: Worded[LensForkWay, tuple[str, str, str]] = Worded(
+type LensForkWay = Literal["parts", "held", "none_kept"]
+# Each way's lede as its `Said` reads it: the lead, the part it stresses, the rest, and what a press then does.
+LENS_FORK_WORDS: Worded[LensForkWay, tuple[str, str, str, str]] = Worded(
     {
         "parts": (
             "Under this criterion the record and the counterfactual",
             "part at round {at}",
-            "— rounds 0 to {last} are a stretch both readings agree on. Applying it keeps those and "
-            "continues from {at}. Nothing past that point is claimed: the run would have stood on a "
-            "parent it never had, so there is no measurement to read.",
+            "— rounds 0 to {last} are a stretch both readings agree on. {applied} Nothing past that point is claimed: "
+            "the run would have stood on a parent it never had, so there is no measurement to read.",
+            "Applying it keeps those and continues from {at}.",
         ),
         "held": (
             "This criterion",
             "never parts from the record",
-            "— every election it re-decides lands on the winner that was crowned. Applying it keeps "
-            "all {kept} and changes only what happens from round {at}.",
+            "— every decision it re-takes lands where the run took it. {applied}",
+            "Applying it keeps all {kept} and changes only what happens from round {at}.",
         ),
+        "none_kept": (
+            "The optimizer this run loads now",
+            "is not the one that ran round 0",
+            "— no measured round stands under it, so no fork keeps one: a fresh campaign reads this criterion.",
+            "",
+        ),
+    }
+)
+# Why no fork applies the lens, whatever round it parts at.
+type LensForkBar = Literal["inner", "sampled", "no_part", "other_reply"]
+LENS_FORK_BAR_WORDS: Worded[LensForkBar, str] = Worded(
+    {
+        "inner": INNER_LAUNCH_REFUSAL,
+        "sampled": "No fork applies a sample mask: a fork measures every sample.",
+        "no_part": "No fork applies it: it lays no part of the evaluator.",
+        "other_reply": "No fork applies it and keeps these rounds: it asks another reply form than they were sent under, "
+        "so none would replay.",
     }
 )
 
@@ -376,7 +420,9 @@ class MainLineStep(FrozenModel):
 
 class RoundFacts(FrozenModel):
     round: int
-    elects_on: DisplayMetric | None = Field(description="The column its election elected on; null if never elected.")
+    elects_on: str | None = Field(
+        description="The campaign part its election elected on, by name; null if never elected."
+    )
 
 
 class GeneSource(FrozenModel):
@@ -446,7 +492,7 @@ type FigureKey = Literal[
     "time_per_lift",
     "lives",
     "fitness",
-    "fitness_terms",
+    "criterion_reads",
 ]
 
 
@@ -485,6 +531,7 @@ class _RunEntry(_HierarchyEntry):
 
 class HierarchyCycle(_RunEntry):
     entry_kind: Literal["cycle"] = "cycle"
+    owner: str = Field(description="The address of the top-level cycle it ran under: its own where it is one.")
     facts: CycleEntryFacts
     climb: Said | None = Field(description="`RunStanding.climb`; null until lift vs origin reads.")
     said: Said | None = Field(description="The run's pinned line; null where nothing needs one.")
@@ -498,10 +545,6 @@ class HierarchyCampaign(_RunEntry):
 
     entry_kind: Literal["campaign"] = "campaign"
     facts: CampaignFacts
-    delete: DeleteAct | None = Field(
-        DeleteAct.of(CommandKind.DELETE_CAMPAIGN),
-        description="The Delete a listed row offers; null under the subtree read.",
-    )
     children: Sequence[HierarchyCycle] = Field(description="Its cycles, root first, to `?depth=`.")
 
 
@@ -567,6 +610,9 @@ class StepFacts(FrozenModel):
     candidate: str | None = Field(
         description="The candidate its round and arm name on its own cycle, by address; null where either is."
     )
+    host: str | None = Field(
+        description="The outer candidate whose pass asked the inner launch it is a step of, by address; null elsewhere."
+    )
 
 
 class HierarchyStep(_HierarchyNode):
@@ -582,6 +628,7 @@ class HierarchySteps(FrozenModel):
 
     steps: list[HierarchyStep]
     cursor_prev: str | None = Field(description="The cursor of the next older window; null at the family's beginning.")
+    unreadable_inner: list[UnreadableEntry] = Field(description="Inner campaigns whose steps are missing: unreadable.")
 
 
 HierarchyEntry = Annotated[
@@ -601,6 +648,10 @@ def map_entries(entry: HierarchyEntry, fields: Callable[[HierarchyEntry], Mappin
     return entry.model_copy(update={**fields(entry), "children": [map_entries(c, fields) for c in entry.children]})
 
 
+class StartedCampaign(HierarchyCampaign):
+    delete: DeleteAct = Field(DeleteAct.of(CommandKind.DELETE_CAMPAIGN), description="The Delete a listed row offers.")
+
+
 class UnstartedCampaign(_HierarchyEntry):
     """An open check-in listed as a campaign: no Start has minted it; its `address` is the draft id."""
 
@@ -612,7 +663,7 @@ class UnstartedCampaign(_HierarchyEntry):
 # What a listing filter picks: a stored lifecycle, or the open check-ins no manifest holds.
 type ListingLifecycle = Literal["unstarted", "active", "archived", "deleted", "all"]
 
-ListedCampaign = Annotated[HierarchyCampaign | UnstartedCampaign, Field(discriminator="entry_kind")]
+ListedCampaign = Annotated[StartedCampaign | UnstartedCampaign, Field(discriminator="entry_kind")]
 
 
 class HierarchyResponse(StrictModel):
@@ -620,6 +671,6 @@ class HierarchyResponse(StrictModel):
 
     entries: list[ListedCampaign]
     unreadable: list[UnreadableEntry] = Field(
-        description="The campaigns no entry could be built for; under no filter, since theirs is unknown."
+        description="The campaigns no entry could be built for; an unread manifest's under no filter, as its is unknown."
     )
     docked: list[str] = Field(description="The attached cycles' addresses, in dock order.")

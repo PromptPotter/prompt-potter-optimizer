@@ -7,20 +7,19 @@ blind to every outcome:
 | | Question | Function | When |
 |---|---|---|---|
 | **Round draw** | Which samples does the round score? | `AdaptiveQueue.draw`: a seeded uniform draw, stratum-covered | **Between** rounds — ranks on no outcome and no ability; the line's unseen rows first (§ The between-round draw) |
-| **Acquisition score** | Which sample is hardest to call? | `pick_value = decision_information_gain + delta_learning_gain` | the persisted hard-samples ranking alone |
+| **Acquisition score** | Which sample is hardest to call? | `pick_value = decision_information_gain + delta_learning_gain` | the hard-samples ranking alone |
 | **Round order** | In what order do we score the round's samples? | `row_policy.py::send_rows` | **Within** a round — over the draw alone, never a row past it |
 
 **Under `pobb.row_choice: random` there is no online per-sample re-fit** — every walk reads the draw
 in its own order (§ The round order); potter's default, `informative`, reorders it by information,
 and capo-pobb pins `random`, since capo's selector reads the draw in block order.
-Which *candidate* wins is [`candidate-elimination.md`](candidate-elimination.md)'s; both read θ, so
-they never disagree about what "better" means.
+Which *candidate* wins is [`candidate-elimination.md`](candidate-elimination.md)'s.
 
 **Holm corrects across PAIRS and cannot correct across METRICS.** Any surface reporting a pairwise
 comparison must say so: trying several metrics and keeping the tightest is a comparison no column
 prices. `p` is null where nothing was tested (below two shared cells) — not a test that returned 1.00.
 **The floor gates the claim**: `p_value` is `max(p, p_floor)`, `p` the exact two-sided sign test
-(McNemar) on a measurand declared binary (a grade, by its scorer: `scoring.py::Scorer.two_valued`)
+(McNemar) on a measurand declared binary (a part, by its evaluator: `scoring.py::PartFacts.binary`)
 and Student-t on a graded one, and `side` is `spans` wherever
 `p_value` reaches `alpha` (`paired_reading.py::interval_side`). `min_detectable_effect` (the
 head-to-head's at Holm's first step) and `panel_precision` serve reads only. A level's band is
@@ -48,10 +47,10 @@ scale moves under the round it judges. Each δ enters at its SE, its slope scale
 
 `δ_s` selects samples and ranks hardness; `θ_c` is the race's instrument (PoBB's cut) and the level
 L4 reads (`LevelSeries`). **No θ rides the round's statement**: the round is won on paired verdicts
-over the parent on shared cells, which differencing on one cell set makes subset-safe.
+over the adopted on shared cells, which differencing on one cell set makes subset-safe.
 
-**Responses are graded, not Bernoulli.** `Observation.response` is the cell's composite OBJECTIVE
-clamped to [0,1] (`intelligence/rasch.py::graded_response`), never the per-sample fitness; the
+**Responses are graded, not Bernoulli.** `Observation.response` is the cell's composite part
+read on its derived range, so it lies in [0,1] (`intelligence/rasch.py::responses_of`), never the per-sample fitness; the
 cross-entropy MAP is valid for any `y ∈ [0,1]`, so a graded backend (reciprocal rank, the L4 outer
 proxy) keeps its gradient, and a binary dataset whose formula carries a cost term is graded too and
 fits a φ.
@@ -59,9 +58,10 @@ fits a φ.
 **θ's SE is corrected for graded variance.** The logistic information `Σ a²·p(1−p)` assumes coin-flip
 variance and OVERSTATES a graded response's uncertainty — measured against θ̂'s true spread at n=28:
 ×1.02 binary, ×1.51 reciprocal-rank-of-20, ×4.66 on the L4 outer composite (which left the outer
-election unable to crown). `fit_theta` scales the SE by `√φ`, the Pearson dispersion off
-the fit's residuals (Wedderburn 1974) — **an estimate, not a knob**, shrunk toward 1.0 by an
-inverse-gamma prior so `φ→0` cannot report infinite confidence. **A sheet whose scorer declares its objective two-valued takes `φ = 1`** (`scoring.py::CellSheet.two_valued`, never read off the values: a 0.999 for a 1.0 is still Bernoulli): its residuals against a δ fit on the same rows read as
+election unable to crown). Both fits, `fit_theta` and the race's joint `fit_rasch`, scale an arm's SE by `√φ`, the Pearson
+dispersion off that arm's own residuals (Wedderburn 1974) — **an estimate, not a knob**, shrunk toward 1.0 by an
+inverse-gamma prior so `φ→0` cannot report infinite confidence; the joint fit's δ took part of the same residuals, so
+each cell counts for the freedom its δ left it. **A sheet whose evaluator declares its composite part two-valued takes `φ = 1`** (`scoring.py::PartFacts.binary`, never read off the values: a 0.999 for a 1.0 is still Bernoulli): its residuals against a δ fit on the same rows read as
 underdispersion (measured `φ = 0.10`, θ_se 0.28 where the information gives 0.89).
 
 **1PL by default; a dataset graduates to 2PL where it wins held-out CV** (`rasch.py::graduate_ruler_model`).
@@ -79,7 +79,7 @@ interface, only when it clears a BIC gate and beats 1PL on held-out CV log-likel
 parent most of the time. PromptPotter promotes the best it saw and marks the round's
 `RoundAdvance` (`not separated` where the lift interval spans zero) on its round, on screen and on
 disk (`(ns)` beside its `p`). Degenerate candidates (a constant
-answer, a scorer-gaming shape) are caught before they count, and the layer that validates a fix is
+answer, an evaluator-gaming shape) are caught before they count, and the layer that validates a fix is
 never the one that proposed it.
 
 **A promotion that does not hold is served, never inferred** (`dashboard_rows.py::ServedRound`): a
@@ -93,7 +93,7 @@ promoting round's `hold_up` is its pick over the adopted pick its round read it 
   on the prefix its race chose, so a cut arm was graded on a slice, never the draw.
 
 So **a winner with lower fitness than a rival or the previous round is normally correct** — the
-election ranks on what potter's crown reads (`crowning_bar.py::CrowningBar.rank`): the paired
+election ranks on what potter's crown reads (`election.py::RoundWinner.decide`): the paired
 verdict lift over the adopted on the round's draw. When an operator calls the election wrong off the
 fitness column, say which column it used.
 
@@ -147,15 +147,18 @@ carry a pinned arm. In severity order:
   scores an unmeasured cell as easiest and pulls θ down ~2 logits, so θ reads only cells the ruler
   carries.
 
-**"Is the round-N winner better than C0?" has its own answer, and it is not θ.** The overlap reading
-reads C0 and each declared pick on the fixed ORIGIN PANEL — per dataset, the cells the origin
-answered, every member of the line bought the cells of it its walks lack, once, in an `overlap` pass after
-the election (`runner/measure.py::measure_overlap`; `origin_panel_cells: 0` buys and reads nothing), so
+**"Is the round-N winner better than C0?" is answered by the held-out grade**, both prompts on rows the
+search never read, and never by θ. A second reading exists where a campaign turns it on
+(`origin_panel_cells` above 0, shipped 0), or where a pick's own walks held every cell the origin's round
+scored, so it cost nothing: the overlap reading
+reads C0 and each declared pick on the ORIGIN PANEL — per dataset the origin's round sat, cells the origin
+answered, cut and filed once — every member of the line bought the cells of it its walks
+lack, once, in an `overlap` pass after the election (`runner/measure.py::measure_overlap`), so
 every winner reads 1-to-1 on the same cells; a budget cut leaves it `pass_stopped`. No election, crown or
 stop reads it: it is a monitor. It is a rate, needing no ruler —
 readable when θ's scale has collapsed. The line read the panel's rows while it was selected, so the
-reading is optimistic for every pick: **the unbiased headline is the bench.** Every surface renders
-this one reading.
+reading is optimistic for every pick. Where it was not taken, the Lift figure, the round summary and the
+readout say it was not measured.
 
 ## What an arm's lift is read against
 
@@ -171,24 +174,42 @@ Potter crowns on this reading; CAPO on its own objective. The round advance read
 
 **Every decider past the election ranks individuals on the paired-lift ladder**
 (`run_standing.py::lift_levels`), never θ: the origin at 0, each arm at its adopted's level plus its
-`vs_reference` lift; a fork climbs on its parent's, its adopted origin at 0 where that ladder holds
-none. A rung is a pairing the round's election read (`domain/round.py::Election.rungs`): an arm it refused,
+`vs_reference` lift; a fork's line holds its parent's rounds below the cut. A lift read under another
+fitness formula sums onto no level: the ladder starts anew there, that round's adopted at 0 and every
+earlier level unread. A rung is a pairing the round's election read (`domain/round.py::Election.rungs`): an arm it refused,
 or one under its coverage floor, keeps its reading and stands on no rung. Draws are fresh rows from
 one population, so expected lifts telescope and a level estimates a lift over the origin; single
 readings need not order. A rung never read is unknown, never zero. θ stays a reported column.
 
 **The crowning bar** is [`candidate-elimination.md`](candidate-elimination.md) § The θ rule's.
 
+## A head-to-head's verdict: what graded, and what searched
+
+One rule reads two campaigns apart (`evidence/head_to_head.py::pair_guard`), and each fact it names is in one tier:
+
+- **What graded** (`differs_on`: instrument, bank, split, held-out rows, evaluator, target models, one origin read
+  apart): two quantities, so no verdict is served; the mint refuses such an arm before money. The evaluator is the one
+  declared (`pipeline_resolve.py::Resolution.grading_id`): one weighing the objective by each origin's own rows is one
+  evaluator over two origins, whose objectives then stand on two scales and are never read against each other.
+- **What searched** (`uncontrolled_on`): one quantity, so the verdict is served, labelled `not controlled` with its first
+  fact: origin and optimizer both apart, a search not fenced, the ruler version, the budget with its stopping and
+  clamps, `bench_trigger`, `halt_at_fitness`, the defaults, the optimizer models, a human's steer or act, draws unpaired.
+
+A contrast is `controlled` only where nothing is in either and exactly one of origin and optimizer differs. Two campaigns
+alike in origin, treatment, declared run seed and draw are one measurement: the older counts, the other is named.
+
 ## One ruler, one clock
 
 The tenant holds ONE δ ruler, keyed by sample content, versioned by tick: a round's grade-A rows fold
-in after its walks and BEFORE its election. An election reads that version less every row of the
+in AFTER its election, so none moves the scale it is judged on. An election reads that version less every row of the
 parent line — fit on the parent's rows, δ would be its hit pattern and θ would favour it every round.
 
 **The clock is the task's memory scope**: an optimizing run reads the head at each round's open, and
 each close re-reads every round on one stamp, so two levels difference wherever neither level's own
 round caveat withholds. A head-to-head arm reads its head-to-head's frozen version plus its own campaign's lines; an L4
-inner cell reads its outer round's, so `variant − origin` cancels. **Every reading names its scale**,
+inner cell reads its own campaign's lines alone, so no other seat moves its cuts or its critique. Its rows' grade is so scoped too:
+an optimizing run folds an answer on its buyer's grade, an arm or an inner cell on the grade of its own ask, whoever
+bought it. **Every reading names its scale**,
 so resume, replay and `verify` re-fit the scale a reading was taken on.
 
 ## What this is for — separability
@@ -211,7 +232,7 @@ contamination-resistant held-out set** (one year's AIME → the next; not a subs
 split).
 
 **Separability is read against the adopted, on rows the line never read.** A crown on a confidence bar
-(`Election.crowned_on` a `sign_test` or an `e_process`) IS the advance: the round closes `advanced` on the bound
+(`Election.crowned_at`, the admission a `sign_test` or an `e_process` read at) IS the advance: the round closes `advanced` on the bound
 that crowned it, never a second one. A point crown, and a selector that declares no bar, closes
 `advanced` only where the crown's pairing over the adopted (`Election.vs_reference`) clears zero
 (`lift.side == "above"`: `domain/round_ending.py::round_advance`); one inside
@@ -265,17 +286,17 @@ bench would read: a draw ranked on θ or on the origin's headroom buys the paren
 lift is a lift on that slice (measured: a θ-elected winner trailed its parent on the bench while the
 iid panel's best arm went unchosen). **The draw is the line's unseen rows**
 (`potter/members.py::unseen_prefix`): search rows no line member (an individual a round ended on,
-the origin first) holds a cell on, then those read longest ago (`potter/dispatch/facade.py::line_reads`), so no
-crown reads a row the line was selected on while the split holds one it never read; a round's
-`seen_rows` fact counts the rows of its draw the line had read. Once the ruler is warm each
+the origin first, a rebase's discarded rounds' included) holds a cell on, then those read longest ago
+(`bench/line.py::line_reads`), so no crown reads a row the line was selected on while the split holds
+one it never read; a round's `seen_rows` fact counts the rows of its draw the line had read. Once the ruler is warm each
 stratum is shuffled on the round's seed before that order (a resume redraws the same cells);
 `adaptive_queue_mechanism.py::covered_prefix` fronts one cell per `source_pin` level some but not
 all cells of a tier share, and the strata interleave, so a prefix a cut stops at reads each benchmark
 as evenly as the draw allows. Every walk and the election read this draw and no row past it.
 
-**Warm-gated.** `per_round_resubset` (default `True`): while δ is cold the subset stays the
-campaign-start prefix (`bank[:budget]`), which warms the ruler fastest, thawing once it locks. Off →
-that prefix all campaign, so accuracies compare directly.
+**Warm-gated.** `per_round_resubset` (default `True`) is that shuffle alone. While δ is cold, or with
+it off, the draw keeps the bank's order, whose shared cells warm the ruler fastest; the line's unseen
+rows still come first, so the rows move every round until the split holds none.
 
 ---
 
@@ -293,8 +314,8 @@ start, `per_decision` (the default) the survivors' in PoBB's last field fit, lin
 on the cells it carries (`rasch.py::theta_on_ruler`). A cold ruler tells every row alike, so the draw's
 order stands. An arm cut short read the rows its race chose, no blind prefix; the election pairs it
 with the adopted on the rows both answered. Every survivor answers the same next
-row under `pobb.shape: per_candidate`, rows of its own under `per_round` (the default). A row the adopted never answered is caught up as on the draw, so
-PoBB's field always holds the adopted on the rows the arms raced.
+row under `pobb.shape: per_candidate` (the default), rows of its own under `per_round`. The adopted walks the
+draw beside them (`runner/measure.py::measure_population`), so PoBB's field holds it on rows the arms raced.
 
 **PoBB reads every answered cell** (`race.py::PoBBCheck.check`), on the ruler and off it: an
 off-ruler cell enters the field fit, and only the shift onto the ruler's scale reads the cells the

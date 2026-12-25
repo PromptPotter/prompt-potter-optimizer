@@ -1,22 +1,24 @@
 import {
   CANDIDATE_SERIES_WORDS,
-  DISPLAY_METRIC_INFO,
+  BENCH_COLUMN_INFO,
   type CandidateSeries,
   type CandidateSeriesWords,
-  type DisplayMetric,
+  type BenchColumn,
+  type GradedParts,
   type MeasurandUnit,
   type ServedDashboard,
   type VerificationMark,
 } from "@/lib/api/types";
 import type { PlotSeries } from "@/components/ui";
 import { barLevel, type PlotAxis } from "@/lib/derivations";
+import { PLACEHOLDER } from "@/lib/format";
 import { seriesVar } from "@/lib/theme";
 import type { CandidateBar } from "@/lib/types";
 
-type SeriesKey = DisplayMetric | CandidateSeries;
+type SeriesKey = BenchColumn | CandidateSeries;
 
 export interface SeriesCtx {
-  metrics: ReadonlySet<DisplayMetric>;
+  metrics: ReadonlySet<BenchColumn>;
   showMask: boolean;
   showCache: boolean;
   showOverlap: boolean;
@@ -24,13 +26,16 @@ export interface SeriesCtx {
   overlapBasis: number | null;
   // served: `bench_line_n`, the rows the line's bench passes send.
   benchBasis: number | null;
-  displayMetric: DisplayMetric;
+  // `headline-stats.ts::electedColumns`: empty where no column holds the elected part.
+  elected: ReadonlySet<BenchColumn>;
+  // served: the part each metric reads, which names its bar.
+  parts: GradedParts | null;
 }
 
 interface SeriesSpec {
   key: SeriesKey;
-  metric?: DisplayMetric;
-  // served: `CANDIDATE_SERIES_WORDS`, a metric's bar named by its metric instead.
+  metric?: BenchColumn;
+  // served: `CANDIDATE_SERIES_WORDS`, a metric's bar named by its part instead.
   words?: CandidateSeriesWords;
   // The count its legend carries beside its words: the cells an overlap bar was read on, the rows a bench pass sent.
   count?: (ctx: SeriesCtx) => number | null;
@@ -46,14 +51,14 @@ interface SeriesSpec {
   applies: (ctx: SeriesCtx) => boolean;
 }
 
-export function metricInkToken(m: DisplayMetric, elected: DisplayMetric): string {
-  return m === elected ? "--series-elected" : "--series-reading";
+export function metricInkToken(m: BenchColumn, elected: ReadonlySet<BenchColumn>): string {
+  return elected.has(m) ? "--series-elected" : "--series-reading";
 }
 
 const metricInk =
-  (m: DisplayMetric) =>
+  (m: BenchColumn) =>
   (ctx: SeriesCtx): string =>
-    metricInkToken(m, ctx.displayMetric);
+    metricInkToken(m, ctx.elected);
 
 // A cycle bar carries no arm, so no pass of this cycle reads it.
 const verifyOf = (v: CandidateBar) => (v.reading ? v.verify : null);
@@ -68,7 +73,7 @@ export const CANDIDATE_SERIES: readonly SeriesSpec[] = [
     metric: "fitness",
     ink: metricInk("fitness"),
     grain: "slot",
-    unit: DISPLAY_METRIC_INFO.fitness.unit,
+    unit: BENCH_COLUMN_INFO.fitness.unit,
     mark: "bar",
     valueOf: (v) => barLevel("fitness", v),
     applies: (c) => c.metrics.has("fitness"),
@@ -78,7 +83,7 @@ export const CANDIDATE_SERIES: readonly SeriesSpec[] = [
     metric: "composite",
     ink: metricInk("composite"),
     grain: "slot",
-    unit: DISPLAY_METRIC_INFO.composite.unit,
+    unit: BENCH_COLUMN_INFO.composite.unit,
     mark: "bar",
     valueOf: (v) => barLevel("composite", v),
     applies: (c) => c.metrics.has("composite"),
@@ -159,7 +164,7 @@ export function plotSeries(ctx: SeriesCtx): PlotSeries<MeasurandUnit>[] {
     const count = spec.count?.(ctx);
     return {
       key: spec.key,
-      label: `${spec.words?.legend ?? spec.key}${count == null ? "" : ` · ${count}`}`,
+      label: `${spec.words?.legend ?? (spec.metric && ctx.parts?.[spec.metric]) ?? PLACEHOLDER}${count == null ? "" : ` · ${count}`}`,
       // A metric's bar is named by its toggle in the toolbar.
       named: spec.metric == null,
       hint: spec.words?.hint,
@@ -233,8 +238,7 @@ export function costSeries(
       mark: "bar",
       outline: true,
       // The served bill's kinds, stacked into the one mark the round draws.
-      values: rest.map((r) => (r?.spend ? r.spend.billed_usd.reduce((a, b) => a + b, 0) : null)),
-      unknown: rest.map((r) => r !== null && r.spend === null),
+      values: rest.map((r) => (r ? r.billed_usd.reduce((a, b) => a + b, 0) : null)),
     },
   ];
 }

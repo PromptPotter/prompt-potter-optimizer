@@ -1,21 +1,29 @@
+import json
 from collections import Counter
 from collections.abc import Iterable, Sequence
-from typing import Any
+from enum import Enum
+from typing import Any, cast, get_args, get_origin
 
-from promptpotter.domain.arm_reading import ArmReading
+from pydantic import BaseModel
+
+from promptpotter.domain.arm_reading import ArmReading, level_said
+from promptpotter.domain.fitness_fold import ArmFold
+from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.origin_panel import LineRate, OverlapReading, overlap_line, triggered_rates
-from promptpotter.domain.paired_reading import READING_STATE_INFO, Coverage, level_text
+from promptpotter.domain.paired_reading import (
+    READING_STATE_INFO,
+    Coverage,
+    Estimate,
+    PairedReading,
+    level_text,
+    lift_text,
+)
+from promptpotter.domain.phase_acts import CellFormula
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
-from promptpotter.domain.said import Said, pins
+from promptpotter.domain.said import Said, pins, said_text
+from promptpotter.domain.scoring import EvaluatorFacts, GradedParts, SeriesFold
 from promptpotter.shared.terminal_text import strip_terminal
-
-
-def said_text(row: Said) -> str:
-    """A served row as one terminal line: every part it carries, worded as served."""
-    text = row.label if row.value is None else f"{row.label} {row.value}"
-    text = text if row.sub is None else f"{text} ({row.sub})"
-    return text if row.detail is None else f"{text} — {row.detail}"
 
 
 def said_line(row: Said) -> str:
@@ -36,7 +44,7 @@ def fmt_coverage(coverage: Coverage) -> str:
 def overlap_series(overlap: OverlapReading) -> str:
     line = overlap_line(overlap)
     if not line:
-        return f"origin panel of {len(overlap.positions)}: {READING_STATE_INFO[overlap.lead.state].label}"
+        return f"origin panel: {READING_STATE_INFO[overlap.lead.state].label}"
     triggered = triggered_rates(overlap)
 
     def rate(m: LineRate) -> str:
@@ -51,8 +59,124 @@ def overlap_series(overlap: OverlapReading) -> str:
     return f"origin panel of {len(overlap.positions)}{paid}: {arms}{side}"
 
 
-def fmt_field_accuracy(shares: dict[str, float]) -> str:
-    return "fields: " + " · ".join(f"{name} {share:.0%}" for name, share in shares.items())
+def composite_lines(fold: ArmFold | None, formula: CellFormula | None, over: PairedReading | None) -> list[str]:
+    """The `composite` role part's level, *over* its reference's where a pair reads one, and the text reading it."""
+    if fold is None or (own := fold.role("composite")) is None:
+        return []
+    line = f"{fold.graded_parts.composite} = {own.point}"
+    if over is not None and (reference := over.reference_level("composite")) is not None:
+        moved = lift_text(own.value - reference, own.unit)
+        line += f"   reference={level_text(reference, own.unit)}  Δ{moved}"
+    return [line, *([] if formula is None else [f"formula:  {formula.formula}"])]
+
+
+def level_lines(fold: ArmFold, facts: EvaluatorFacts) -> list[str]:
+    """Every level of *fold* no role's part holds, its numbers on one line and a map-valued part on its own; the mean
+    of a binding the `composite` role's part reads is that binding's level, said once."""
+    said = set(facts.graded_parts.model_dump().values())
+    means = [SeriesFold(row="average", of=name) for name in fold.criterion_reads]
+    said |= {name for name, part in facts.parts.items() if part.rows_fold in means}
+    numbers = [level_said(n, held) for n, held in fold.levels.items() if isinstance(held, Estimate) and n not in said]
+    return [*(["  ".join(numbers)] if numbers else []), *(level_said(n, held) for n, held in fold.keyed.items())]
+
+
+_UNKNOWN = "unknown"
+_INDENT = "  "
+_WIDE = 100
+_TITLES = ("label", "key", "subject", "name")
+
+
+def _scalar(name: str, value: object) -> str:
+    if value is None:
+        return _UNKNOWN
+    if isinstance(value, Said):
+        return said_text(value)
+    if isinstance(value, Estimate):
+        n = _UNKNOWN if value.n is None else value.n
+        se = _UNKNOWN if value.se is None else f"{value.se:.4g}"
+        return f"{value.text} (n={n}, se={se})"
+    if isinstance(value, Enum):
+        return str(value.value)
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    if isinstance(value, float):
+        return usd_text(value) if name.endswith("_usd") or "spend" in name else f"{value:.4g}"
+    return str(value)
+
+
+def _leaf(value: object) -> bool:
+    return not isinstance(value, BaseModel | list | tuple | dict) or isinstance(value, Said | Estimate)
+
+
+def _title(model: BaseModel) -> str:
+    named = next((v for k in _TITLES if isinstance(v := getattr(model, k, None), str)), None)
+    first = next((v for _, v in _fields(model) if isinstance(v, str) and v), None)
+    return _key(named or first or type(model).__name__)
+
+
+def _key(key: object) -> str:
+    """A cell's key is its query: one line, clipped; `--json` serves it whole."""
+    text = " ".join(str(key).split())
+    return text if len(text) <= _WIDE // 2 else f"{text[: _WIDE // 2 - 1]}…"
+
+
+def _absent_section(model: BaseModel, name: str) -> bool:
+    """A null section (a model or a list) was not asked or does not apply; a null value is unknown."""
+    field = type(model).model_fields.get(name)
+    return field is not None and any(
+        get_origin(a) in (list, dict) or (isinstance(a, type) and issubclass(a, BaseModel))
+        for a in get_args(field.annotation)
+    )
+
+
+def _field_lines(name: str, value: object, depth: int) -> list[str]:
+    pad = _INDENT * depth
+    if _leaf(value):
+        return [f"{pad}{name}: {_scalar(name, value)}"]
+    if isinstance(value, BaseModel):
+        return [f"{pad}{name}:", *_model_lines(value, depth + 1)]
+    keyed = isinstance(value, dict)
+    items: list[tuple[object, object]] = (
+        list(value.items()) if isinstance(value, dict) else list(enumerate(cast(list[object], value)))
+    )
+    if not items:
+        return [f"{pad}{name}: none"]
+    if all(_leaf(v) for _, v in items):
+        said = ", ".join(f"{k}={_scalar(name, v)}" if keyed else _scalar(name, v) for k, v in items)
+        if not keyed or (len(said) <= _WIDE and "\n" not in said):
+            return [f"{pad}{name}: {said}"]
+    lines = [f"{pad}{name}:"]
+    for k, v in items:
+        title = _key(k) if keyed or not isinstance(v, BaseModel) else _title(v)
+        lines += _field_lines(f"- {title}", v, depth + 1)
+    return lines
+
+
+def _fields(model: BaseModel) -> list[tuple[str, object]]:
+    names = [*type(model).model_fields, *type(model).model_computed_fields]
+    return [
+        (name, value)
+        for name in names
+        if (value := getattr(model, name)) is not None or not _absent_section(model, name)
+    ]
+
+
+def _model_lines(model: BaseModel, depth: int) -> list[str]:
+    return [line for name, value in _fields(model) for line in _field_lines(name, value, depth)]
+
+
+def served_lines(model: BaseModel) -> list[str]:
+    """Every field a read serves: a section per subject, a line per field."""
+    lines: list[str] = []
+    for name, value in _fields(model):
+        if isinstance(value, list) and value and all(isinstance(v, BaseModel) for v in value):
+            for item in value:
+                lines += ["", f"[{name}] {_title(item)}", *_model_lines(item, 1)]
+        elif isinstance(value, BaseModel) and not _leaf(value):
+            lines += ["", f"[{name}]", *_model_lines(value, 1)]
+        else:
+            lines += _field_lines(name, value, 0)
+    return lines
 
 
 def _visible_len(text: str) -> int:
@@ -97,14 +221,12 @@ _W = BOX_WIDTH
 _NW = NODE_FRAME_WIDTH
 
 
-def _h_rule_labeled(
-    lc: str, rc: str, label: str = "", label_right: str = "", *, width: int = _W, fill: str = "─"
-) -> str:
+def _h_rule_labeled(lc: str, rc: str, label: str, label_right: str = "", *, width: int) -> str:
     inner = width - 4
     left = f" {label} " if label else ""
     right = f" {label_right} " if label_right else ""
     pad = inner - _visible_len(left) - _visible_len(right)
-    return f"{lc}{fill}{left}{fill * max(pad, 1)}{right}{fill}{rc}"
+    return f"{lc}─{left}{'─' * max(pad, 1)}{right}─{rc}"
 
 
 def _h_rule(lc: str, rc: str, *, width: int = _W, fill: str = "─") -> str:
@@ -146,12 +268,12 @@ def _table(columns: Sequence[tuple[str, str]], rows: Iterable[Sequence[object]])
     return [line([head for head, _ in columns]), *map(line, rows)]
 
 
-def _node_top(label: str, label_right: str = "", width: int = _NW) -> str:
-    return _h_rule_labeled("├", "┤", label, label_right, width=width)
+def _node_top(label: str, label_right: str = "") -> str:
+    return _h_rule_labeled("├", "┤", label, label_right, width=_NW)
 
 
-def _node_bottom(width: int = _NW) -> str:
-    return _h_rule("├", "┤", width=width)
+def _node_bottom() -> str:
+    return _h_rule("├", "┤", width=_NW)
 
 
 def _node_line(text: str) -> str:
@@ -176,16 +298,21 @@ def _dbox_block(title: str, *lines: str) -> str:
     return "\n".join(parts)
 
 
-def _round_rule(label: str, label_right: str = "", width: int = _NW) -> str:
-    rule = "━" * width
+def _round_rule(label: str, label_right: str = "") -> str:
+    rule = "━" * _NW
     inner = f"  {label}"
     if label_right:
-        pad = width - len(inner) - len(label_right) - 2
+        pad = _NW - len(inner) - len(label_right) - 2
         inner = f"{inner}{' ' * max(pad, 2)}{label_right}"
     return f"{rule}\n{inner}\n{rule}"
 
 
-def _scoreboard(ranked: Sequence[ArmReading]) -> str:
+def part_column(name: str, width: int) -> tuple[str, str]:
+    """A level's column under its part's own name, widened for a longer one."""
+    return name, f">{max(width, len(name) + 2)}"
+
+
+def _scoreboard(ranked: Sequence[ArmReading], parts: GradedParts) -> str:
     """In the round's own rank; Δ is blank where a row has no matched floor."""
     if not ranked:
         return ""
@@ -211,8 +338,8 @@ def _scoreboard(ranked: Sequence[ArmReading]) -> str:
                 else "",
             ]
         )
-    w, spec = 96, [("#", "<4"), ("Label", "<8"), ("Cells", ">7"), ("Fitness", ">11")]
-    spec += [("95% CI", ">19"), ("Composite", ">12"), ("Delta", ">15"), ("", "")]
+    w, spec = 96, [("#", "<4"), ("Label", "<8"), ("Cells", ">7"), part_column(parts.fitness, 11)]
+    spec += [("95% CI", ">19"), part_column(parts.composite, 12), ("Delta", ">15"), ("", "")]
     lines = [f"  {_box_line(line, width=w)}" for line in _table(spec, rows)]
     return "\n".join([f"  {_box_top('SCOREBOARD', width=w)}", *lines, f"  {_box_bottom(width=w)}"])
 
@@ -252,28 +379,14 @@ def render_pipeline_overlay(
     if not pipeline_params:
         return ""
 
-    node_entries: list[tuple[str, dict[str, Any]]] = []
+    overlay: dict[str, dict[str, Any]] = {}
     for key, val in pipeline_params.laid_nodes.items():
-        tunable: dict[str, Any] = {}
-        if pipeline_schema:
-            node = pipeline_schema.get_node(key)
-            if node:
-                tunable = {k: v for k, v in val.items() if k in node.param_keys}
-        if not tunable:
-            tunable = val
+        node = pipeline_schema.get_node(key) if pipeline_schema else None
+        tunable = {k: v for k, v in val.items() if node and k in node.param_keys} or val
         if tunable:
-            node_entries.append((key, tunable))
-
-    if not node_entries:
+            overlay[key] = tunable
+    if not overlay:
         return ""
-
     rule = "─" * 60
-    parts = ["  Copy-paste pipeline_overlay:", f"  {rule}", '  "pipeline_overlay": {']
-    for node_name, params in node_entries:
-        parts.append(f'      "{node_name}": {{')
-        for param, val in params.items():
-            parts.append(f'          "{param}": {val!r},')
-        parts.append("      },")
-    parts.append("  }")
-    parts.append(f"  {rule}")
-    return "\n".join(parts)
+    _, *body, _ = json.dumps({"pipeline_overlay": overlay}, indent=4, ensure_ascii=False).split("\n")
+    return "\n".join(["  Copy-paste pipeline_overlay:", f"  {rule}", *body, f"  {rule}"])

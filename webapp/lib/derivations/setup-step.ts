@@ -7,6 +7,7 @@ export interface FieldSchema {
   title?: string;
   description?: string;
   enum?: string[];
+  examples?: string[];
   minimum?: number;
   exclusiveMinimum?: number;
   maximum?: number;
@@ -15,6 +16,8 @@ export interface FieldSchema {
   pattern?: string;
   writeOnly?: boolean;
   default?: unknown;
+  // What an emptied field states; absent, a blank is null, which drops the value.
+  blank?: string;
   required?: string[];
   properties?: Record<string, FieldSchema>;
 }

@@ -1,7 +1,6 @@
 import { useState } from "react";
 import type { SelectedCandidate } from "@/lib/types";
-import { encodeCyclePath, type CyclePath } from "@/lib/ids";
-import { commands, cycleAddress, mintCommandId, type VerifyStrategy } from "@/lib/api/commands";
+import { commands, mintCommandId, type VerifyStrategy } from "@/lib/api/commands";
 import {
   PASS_REFUSAL_INFO,
   READING_STATE_INFO,
@@ -37,16 +36,15 @@ const STRATEGIES = wordKeys(VERIFY_STRATEGY_LABELS).map((value) => ({
 
 export function VerifyAction({
   candidate,
-  path,
+  address,
 }: {
   candidate: SelectedCandidate;
-  path: CyclePath | null;
+  address: string | null;
 }) {
-  const scope = path && encodeCyclePath(path);
-  const cmd = useCommand<"verify-candidate">("verify-candidate", scope);
-  const stop = useCommand<"cancel">("cancel", scope);
+  const cmd = useCommand<"verify-candidate">("verify-candidate", address);
+  const stop = useCommand<"cancel">("cancel", address);
   // A press is the candidate's it was pressed on: another cycle or candidate paints none of it.
-  const here = `${scope}\n${candidate.arm}`;
+  const here = `${address}\n${candidate.arm}`;
   const [acting, setActing] = useState<{ at: string; id: string } | null>(null);
   const [strategy, setStrategy] = useState<VerifyStrategy>("random");
   const [samples, setSamples] = useState("");
@@ -54,21 +52,24 @@ export function VerifyAction({
   const stopping = acting?.at === here ? acting.id : null;
   const said = saturated?.at === here ? saturated.answer : null;
   const sending = cmd.pending !== null;
-  const { readings, passes, unit } = useVerify(path);
+  const { readings, passes, unit } = useVerify(address);
   // The served admission of the cycle it files on, the one the command is refused by, its reader
   // joined (`read_only`: it reads the passes and presses none); null under a moment.
-  const admission = useCycleAt(path)?.facts.verify ?? null;
+  const facts = useCycleAt(address)?.facts;
+  const admission = facts?.verify ?? null;
   const offered = admission !== null && admission.refusal !== "read_only";
 
-  if (!path || !candidate.label) return null;
+  if (!address || !candidate.label) return null;
 
   const reading = readings.get(candidate.arm) ?? null;
   const last = passes.get(candidate.arm) ?? null;
   const flying = last?.state === "running" ? last : null;
   const busy = sending || flying !== null;
+  // Held as typed, so a count that is none keeps its mark past the menu, and no verify runs under another.
+  const counted = samples === "" || /^[1-9]\d*$/.test(samples);
 
   function run() {
-    if (!path) return;
+    if (!address) return;
     setSaturated(null);
     const commandId = mintCommandId();
     setActing({ at: here, id: commandId });
@@ -76,10 +77,10 @@ export function VerifyAction({
       .run(
         "verify-candidate",
         () =>
-          // `samples` omitted is the server's count (`verify.py::derive_verify_samples`).
+          // `samples` omitted is the server's count (`held_out.py::derive_verify_samples`).
           commands["verify-candidate"](
             {
-              ...cycleAddress(path),
+              address,
               candidate_id: candidate.arm,
               strategy,
               ...(samples === "" ? {} : { samples: Number(samples) }),
@@ -98,10 +99,12 @@ export function VerifyAction({
           content={
             admission.refusal
               ? PASS_REFUSAL_INFO[admission.refusal]
-              : "Re-score this candidate on search cells it has never been measured on."
+              : counted
+                ? "Re-score this candidate on search cells it has never been measured on."
+                : `“${samples}” is no count of cells: give a whole number in the options, or leave it blank.`
           }
         >
-          <Button onClick={run} disabled={busy || !admission.can_run}>
+          <Button onClick={run} disabled={busy || !counted || !admission.can_run}>
             {busy ? "Verifying…" : `Verify ${candidate.label}`}
           </Button>
         </HoverCard>
@@ -147,7 +150,7 @@ export function VerifyAction({
                   value={samples}
                   placeholder="derived"
                   aria-label="Fresh cells to measure; blank lets the round budget decide"
-                  validate={(d) => d === "" || /^[1-9]\d*$/.test(d)}
+                  aria-invalid={!counted}
                   onCommit={setSamples}
                 />
               </label>
@@ -177,7 +180,7 @@ export function VerifyAction({
           The last verify failed: {READING_STATE_INFO[last.failed_as].sentence}
         </p>
       )}
-      {reading && unit && <VerifyReading reading={reading} unit={unit} />}
+      {reading && unit && <VerifyReading reading={reading} unit={unit} parts={facts?.graded_parts ?? null} />}
     </div>
   );
 }

@@ -12,29 +12,30 @@ from promptpotter.application.optimizer_manifest import ManifestSelection
 from promptpotter.application.pipeline_resolve import Resolution, drawn_partition
 from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.scoring.classification import build_degradation_checks
-from promptpotter.application.scoring.evaluators import SampleEvaluator
-from promptpotter.application.scoring.judges.registry import build_evaluators
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.bench import BankPartition
 from promptpotter.domain.campaign import Campaign, CampaignCycle, Purpose, ceiling_meter
 from promptpotter.domain.command_kinds import MINT_FRESH
+from promptpotter.domain.cycle_line import CYCLE, last
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import RESOLVED_RUN, RUN_LIMITS, STANDING_ROSTER
+from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.fitness_fold import FoldBasis
-from promptpotter.domain.l4.cells import InnerCells
+from promptpotter.domain.l4.cells import InnerCells, Seat
 from promptpotter.domain.paired_reading import instrument_of
 from promptpotter.domain.phases import SELF_PAUSE_CAUSE, StopOutcome, StopReason, stop_reason_outcome
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.records.partition import PartitionRecord
+from promptpotter.domain.records.passes import FoldBasisRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
-from promptpotter.domain.records.run_wiring import BackendRevision, PipelineRead
+from promptpotter.domain.records.run_wiring import BackendRevision, EvaluatorBoundRecord, PipelineRead
 from promptpotter.domain.refusal import Refusal
-from promptpotter.domain.scoring import Scorer
+from promptpotter.domain.scoring import MAX_PASS_ROWS, MAX_SEAT_BENCH_ROWS
 from promptpotter.domain.search_point import TaskDecomposition
-from promptpotter.domain.spend import MONEY_AXES, Budget, HeldBudget
+from promptpotter.domain.spend import MONEY_AXES, Budget, HeldBudget, MeterAmount
 from promptpotter.domain.spend_rollup import StopSpend
 from promptpotter.domain.stop import RunEnd
 from promptpotter.domain.strict_model import filed_dump
@@ -44,38 +45,37 @@ from promptpotter.infrastructure.llm.spend_book import spend_counts
 from promptpotter.infrastructure.store.read_model import Projection
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ConflictError, OperatorInputError
+from promptpotter.shared.measurement_context import MeasurementRole
 
 
 @dataclass(frozen=True)
-class ScorerSetup:
-    """What a launch bound to *graded* scores under, built whole once per bind (`Launch.on`); `{}`
-    judges declares none, never "keep"."""
+class EvaluatorSetup:
+    """What a launch bound to *graded* grades under, built whole once per bind (`Launch.on`)."""
 
     graded: Resolution
-    scorer: Scorer
+    evaluator: Evaluator
     degradation_checks: tuple[StopRule, ...]
-    # One per declared term, built at the bind so every judge validation precedes spend.
-    judges: tuple[SampleEvaluator, ...]
-    # What `scorer`'s walks fold under on the session's chain, filed before their first row.
+    # What `evaluator`'s walks fold under on the session's chain, filed before their first row.
     basis: FoldBasis
 
 
-def scorer_setup(graded: Resolution) -> ScorerSetup:
-    """A refused proof or judge raises here."""
-    scorer = graded.proven_scorer()
-    return ScorerSetup(
+def _setup_of(graded: Resolution) -> EvaluatorSetup:
+    """A refused proof raises here."""
+    evaluator = graded.proven_evaluator()
+    return EvaluatorSetup(
         graded=graded,
-        scorer=scorer,
+        evaluator=evaluator,
         degradation_checks=tuple(build_degradation_checks(graded.cycle.config)),
-        judges=build_evaluators(graded.cycle.config.judges, beside=graded.owners),
-        basis=FoldBasis.of(scorer, graded.chain),
+        basis=FoldBasis(evaluator=evaluator.facts, chain=graded.chain),
     )
 
 
 def drawn_bank(stores: Stores, drawn: PartitionRecord, *, held: Bank | None = None) -> Bank:
-    """THE read of the bank a cycle drew, *held* where it is that one: a bank no longer held refuses."""
+    """THE read of the bank a cycle drew, *held* where it is that one, its answers a fixed set as the draw filed them,
+    never as its definition states them since: a bank no longer held refuses."""
+    stated = drawn.closed_labels is not None
     if held is not None and drawn.dataset_hash == held.dataset_hash:
-        return held
+        return held.stating(stated)
     bank = stores.tenant_datasets.bank(drawn.dataset_hash)
     if bank is None:
         raise ConflictError(
@@ -83,7 +83,7 @@ def drawn_bank(stores: Stores, drawn: PartitionRecord, *, held: Bank | None = No
             code="campaign_roster_unreadable",
             next_acts=(MINT_FRESH,),
         )
-    return bank
+    return bank.stating(stated)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -96,33 +96,36 @@ class Launch:
     backend_revision: BackendRevision | None = None
     # The label's bank at init; a bound cycle's is the one it drew, never re-cut.
     bank: Bank = field(default_factory=lambda: Bank.of(()))
+    # What the panel's connector declares 0/1 at init; a bound cycle's is what its draw filed.
+    two_valued_observations: frozenset[str] = frozenset()
     # Ranked beside the bank's ground truths; empty where a connector owns the panel.
     answer_terms: tuple[str, ...] = ()
     dataset_name: str | None = None
     # Where `dataset_name` resolved at init, read; `None` where a launch measures no definition.
     dataset: RunnableDefinition | None = None
-    # What `on` bound (`wiring.py::bind_resolution`, a criterion lock): it owns the schema; `None` until then.
-    bound_scoring: ScorerSetup | None = None
+    # The L4 panel seat this launch runs (`inner/spawn.py::_laid_seat`); `None` for every other run.
+    seat: Seat | None = None
+    # What `on` bound (`wiring.py::bind_resolution`, an origin's bound values): it owns the schema; `None` until then.
+    bound_setup: EvaluatorSetup | None = None
     pipeline_params: PipelineParams = field(default_factory=PipelineParams)
     # Per running node, what keys its cells beside what it sends, never sent (`PipelineParams.keyed_by`).
     cell_identity: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def bound(self, at: CampaignCycle) -> Session:
-        """The bank and partition are what *at*'s chain drew, and the mint's own layers of the read
-        what its mint laid: an account leaving the tier moves no minted run. Its resolution is
-        *at*'s own, which `wiring.py::bind_resolution` binds, and its scorer that one's."""
+        """The bank, its two-valued reading and the partition are what *at*'s chain drew, and the mint's own
+        layers of the read what its mint laid: an account leaving the tier moves no minted run. Its resolution
+        is *at*'s own, which `wiring.py::bind_resolution` binds, and its evaluator that one's."""
         hop = at.hop
         drawn = drawn_partition(self.store.campaigns, hop)
         bank = drawn_bank(self.store, drawn, held=self.bank)
         minted = self.store.campaigns.read(hop, RESOLVED_RUN)
-        launch = {f.name: getattr(self, f.name) for f in fields(Launch) if f.name != "bound_scoring"}
+        launch = {f.name: getattr(self, f.name) for f in fields(Launch) if f.name != "bound_setup"}
         return Session(
             **launch
             | {
                 "bank": bank,
-                "pipeline_read": self.pipeline_read
-                if minted is None
-                else self.pipeline_read.model_copy(update={"laid": minted.read.laid}),
+                "two_valued_observations": drawn.two_valued_observations,
+                "pipeline_read": self.pipeline_read if minted is None else self.pipeline_read.laying(minted.read.laid),
             },
             campaign=at.campaign,
             cycle_id=at.cycle_id,
@@ -130,19 +133,28 @@ class Launch:
         )
 
     def on(self, res: Resolution) -> Self:
-        """THE bind of a launch to *res*: its scorer is proven and its judges are built here, where the
-        resolution meets its connector, so a refused term or judge raises before any spend reads it."""
-        return replace(self, bound_scoring=scorer_setup(res))
+        """THE bind of a launch to *res*: its evaluator is proven here, where the resolution meets its
+        connector, so a refused name raises before any spend reads it."""
+        return replace(self, bound_setup=_setup_of(res))
+
+    def framed(self, framing: TaskDecomposition) -> Self:
+        """What its mint files as its campaign's framing (`MintLaid.framing`)."""
+        laid = self.pipeline_read.laid.model_copy(update={"framing": framing})
+        return replace(self, pipeline_read=self.pipeline_read.laying(laid))
 
     @property
-    def scoring(self) -> ScorerSetup:
-        if self.bound_scoring is None:
+    def framing(self) -> TaskDecomposition:
+        return self.pipeline_read.laid.framing
+
+    @property
+    def evaluator_setup(self) -> EvaluatorSetup:
+        if self.bound_setup is None:
             raise RuntimeError("this session is bound to no resolution: `bind_resolution` binds one.")
-        return self.bound_scoring
+        return self.bound_setup
 
     @property
     def bound_resolution(self) -> Resolution:
-        return self.scoring.graded
+        return self.evaluator_setup.graded
 
     @property
     def optimizer(self) -> ManifestSelection:
@@ -154,6 +166,9 @@ class Launch:
         if not self.dataset_name:
             raise RuntimeError("session.dataset_name is unset — this session measures no dataset.")
         return self.dataset_name
+
+    def max_pass_rows(self, kind: MeasurementRole) -> int:
+        return MAX_SEAT_BENCH_ROWS if self.seat is not None and kind is MeasurementRole.BENCH else MAX_PASS_ROWS
 
     @property
     def instrument_id(self) -> str:
@@ -168,6 +183,13 @@ class Session(Launch):
     cycle_id: str
     # What the bound cycle's chain drew.
     drawn: BankPartition
+
+    def file_bound_origin(self) -> None:
+        """Each ``rows=origin`` value the resolution holds and its ledger does not, filed once (`over_origin`)."""
+        own = self.bound_resolution.cycle.spans[-1].bound
+        if own is not None and own != self.store.campaigns.read(self.hop, last(EvaluatorBoundRecord, CYCLE)):
+            # The basis seated here too, so the round that closes the selection closes on it.
+            self.store.campaigns.append(self.hop, own, FoldBasisRecord(basis=self.evaluator_setup.basis))
 
     def record_resolved_run(self) -> None:
         """The launch's roster, filed whole, and whether it moved off the standing one: equal documents
@@ -217,8 +239,9 @@ class Session(Launch):
         """Derived, never stored: a ``cycle_id`` repeats across inner trees."""
         return CycleHop(campaign_id=self.campaign_id, cycle_id=self.cycle_id)
 
-    def points(self, framing: TaskDecomposition) -> PointContext:
-        return PointContext(schema=self.bound_resolution.chain, framing=framing, demo=self.drawn.demo)
+    @property
+    def points(self) -> PointContext:
+        return PointContext(schema=self.bound_resolution.chain, framing=self.framing, demo=self.drawn.demo)
 
     def run_budget(self) -> Budget:
         """THE budget a running cycle reads: its last declared wiring's (`RUN_LIMITS`), its standing
@@ -237,10 +260,13 @@ class Session(Launch):
         return held.job.granted
 
 
-def run_stop_record(session: Session, end: RunEnd, *, job_id: str | None) -> RunPhaseRecord:
+def run_stop_record(
+    session: Session, end: RunEnd, *, job_id: str | None, resume_holds: MeterAmount | None = None
+) -> RunPhaseRecord:
     """A run's stop as *end* words it on *session*'s books: a pause a ledger asked names its own
-    cause and words; else a self-pause's row (`SELF_PAUSE_CAUSE`), else the end's. *job_id* is the
-    run's job, named by its caller: a cut files its parent's stop once the job moved onto the fork."""
+    cause and words; else a self-pause's row (`SELF_PAUSE_CAUSE`), else the end's, a ceiling's beside the cap that
+    runs another cell. *job_id* is the run's job, named by its caller: a cut files its parent's stop once the job
+    moved onto the fork."""
     limits = session.store.campaigns.run_limits(session.at)
     assert limits is not None, "a run stops on the wiring it declared"
     meter, budget = ceiling_meter(session.purpose), limits.budget
@@ -254,10 +280,11 @@ def run_stop_record(session: Session, end: RunEnd, *, job_id: str | None) -> Run
         campaign=campaign,
         cap=Budget(usd=budget.usd, tokens=budget.tokens),
         share=Budget() if held is None else held.bound.only(MONEY_AXES),
+        resume_holds=resume_holds,
     )
     cause, detail = end.cause, end.detail
-    if end.reason in (StopReason.SPEND_BUDGET, StopReason.TOKEN_BUDGET) and not detail:
-        detail = spend.counted_words()
+    if end.reason in (StopReason.SPEND_BUDGET, StopReason.TOKEN_BUDGET):
+        detail = f"{detail or spend.counted_words()}; {spend.raise_words()}"
     if stop_reason_outcome(end.reason) is StopOutcome.PAUSED:
         asked = run_control().take_pause()
         if asked is None:
@@ -276,15 +303,12 @@ class InnerSpawnContext:
     # The spawner's, so a cell resolves its dataset where the spawner does and its inner tree is built
     # by the one builder (`stores.py::inner_tree`), on the REAL shared root.
     stores: Stores
-    # What the spawner is FOR: each cell declares it, so withholds what the spawner would.
-    purpose: Purpose
-    # The ruler version every cell of the spawner's cycle reads, plus its own lines since: the
-    # scale the cycle's round 0 was read on (`_round_zero_ruler`).
-    ruler: int
     # Resolved ONCE at publish: a per-cell read lets an edit split one run's cells.
     cells: InnerCells | None = None
     # Each seat dataset's definition, read with the cells: a seat's session opens on it.
     definitions: Mapping[str, RunnableDefinition] = field(default_factory=dict)
+    # By seat id, its search split's rows, which an arm may not draw past (`spawn.py::_seat_campaign`).
+    search_rows: Mapping[str, int] = field(default_factory=dict)
 
 
 def inner_spawn_of(session: Session) -> InnerSpawnContext | None:
@@ -293,21 +317,10 @@ def inner_spawn_of(session: Session) -> InnerSpawnContext | None:
         return None
     client = session.backend_client
     panel = client.workload.experiment if client.connector.self_optimization else None
-    cells, definitions = (None, {}) if panel is None else panel.resolved(session.store)
-    return InnerSpawnContext(
-        stores=session.store,
-        purpose=session.purpose,
-        ruler=_round_zero_ruler(session),
-        cells=cells,
-        definitions=definitions,
-    )
-
-
-def _round_zero_ruler(session: Session) -> int:
-    """The version the cycle's round 0 closed on, off its close, so a resume and a replay pin the
-    one the first launch did; until round 0 closes, the clock the origin opens on."""
-    held = session.store.campaigns.standing_rounds(session.hop, moment=None).series.get(0)
-    return session.store.ruler.version() if held is None else held.stamp.version
+    if panel is None:
+        return InnerSpawnContext(stores=session.store)
+    cells, definitions = panel.resolved(session.store)
+    return InnerSpawnContext(session.store, cells, definitions, panel.search_rows)
 
 
 # What every cycle a run enters projects past its dashboard's checkout, in the order its line reaches them, the

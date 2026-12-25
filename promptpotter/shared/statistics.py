@@ -106,10 +106,14 @@ def mean_se(values: Sequence[float]) -> float | None:
     return sd / math.sqrt(len(values))
 
 
-def declared_two_valued(values: Sequence[float]) -> Sequence[float]:
-    """*values*, which a declaration calls 0/1: a value between is a wrong declaration, refused."""
-    if not set(values) <= {0.0, 1.0}:
-        raise ValueError("values declared two-valued are not: the declaration is wrong")
+# The values a 0/1 row or binding takes.
+TWO_VALUES: frozenset[float] = frozenset({0.0, 1.0})
+
+
+def within_value_set(values: Sequence[float], value_set: frozenset[float]) -> Sequence[float]:
+    """*values*, which a declaration says lie in *value_set*: a value outside is a wrong declaration, refused."""
+    if not set(values) <= value_set:
+        raise ValueError(f"values declared within {sorted(value_set)} are not: the declaration is wrong")
     return values
 
 
@@ -136,7 +140,7 @@ def _side_band(values: Sequence[float], *, binary: bool, alpha: float) -> tuple[
     """Wilson's where DECLARED binary, else a graded side's t on its spread, a constant one's `constant_band`."""
     n, z = len(values), NormalDist().inv_cdf(1 - alpha / 2)
     if binary:
-        p, z2 = sum(declared_two_valued(values)) / n, z * z
+        p, z2 = sum(within_value_set(values, TWO_VALUES)) / n, z * z
         center, half = p + z2 / (2 * n), z * math.sqrt(p * (1 - p) / n + z2 / (4 * n * n))
         return (center - half) / (1 + z2 / n), (center + half) / (1 + z2 / n)
     if (se := mean_se(values)) is None:
@@ -151,7 +155,7 @@ def bounded_mean_interval(values: Sequence[float], *, binary: bool, alpha: float
     n, mean = len(values), sum(values) / max(len(values), 1)
     if n < (1 if binary else 2):
         return None
-    k = int(sum(declared_two_valued(values))) if binary else None
+    k = int(sum(within_value_set(values, TWO_VALUES))) if binary else None
     return _band(n, mean, min(0.0, *values), max(1.0, *values), k, alpha)
 
 
@@ -186,13 +190,14 @@ def paired_mean_t(
     `constant_band` on the differences' support and the exact sign test's p, its SE unknown."""
     diffs = [c - p for c, p in zip(candidate_scores, prior_scores, strict=True)]
     n = len(diffs)
-    mean_d = sum(diffs) / n if n else 0.0
+    # The point is the difference of means (`mean_difference`); the spread is the per-cell differences'.
+    mean_d = mean_difference(candidate_scores, prior_scores) if n else 0.0
     if n < 2:
         return (mean_d, None, None, None, None)
     se_d = mean_se(diffs)
     if se_d is None:
         wins, losses = discordant_counts(candidate_scores, prior_scores)
-        lo, hi = constant_band(diffs[0], n, (min(-1.0, diffs[0]), max(1.0, diffs[0])), alpha)
+        lo, hi = constant_band(mean_d, n, (min(-1.0, mean_d), max(1.0, mean_d)), alpha)
         both = min(1.0, 2.0 * sign_test_p(max(wins, losses), min(wins, losses)))
         return (mean_d, lo, hi, sign_test_p(wins, losses) if tail == "greater" else both, None)
     half = t_critical(n - 1, alpha) * se_d
@@ -201,6 +206,12 @@ def paired_mean_t(
     one_sided = beyond if t >= 0.0 else 1.0 - beyond
     p = 2.0 * beyond if tail == "two" else one_sided
     return (mean_d, mean_d - half, mean_d + half, p, se_d)
+
+
+def mean_difference(candidate: Sequence[float], prior: Sequence[float]) -> float:
+    """The candidate's mean minus the prior's, over cells both hold: in floating point ``a - b > 0`` is ``a > b``,
+    which a mean of per-cell differences does not promise. The one lift every paired reading centres on."""
+    return sum(candidate) / len(candidate) - sum(prior) / len(prior)
 
 
 def exact_p_floor(n: int) -> float:
@@ -273,6 +284,23 @@ def holm_adjusted(p_values: list[float]) -> list[float]:
         running = max(running, (m - rank) * p_values[idx])
         out[idx] = min(1.0, running)
     return out
+
+
+def sign_test_clears(counts: Sequence[tuple[int, int]], admission: float, family: int | None = None) -> list[bool]:
+    """Each member's wins and losses over its reference past an exact sign test, Holm-adjusted across the *family*
+    (the members handed where none is named; one counted but not handed holds p = 1), at ``1 - admission``, and
+    winning more cells than it loses."""
+    alpha = 1.0 - admission
+    padded = [sign_test_p(won, lost) for won, lost in counts] + [1.0] * ((family or len(counts)) - len(counts))
+    adjusted = holm_adjusted(padded)[: len(counts)]
+    return [p <= alpha and won > lost for p, (won, lost) in zip(adjusted, counts, strict=True)]
+
+
+def e_process_clears(counts: Sequence[tuple[int, int]], admission: float, family: int | None = None) -> list[bool]:
+    """Each member's anytime-valid e-process over its reference past ``K / (1 - admission)``, K the *family* (the
+    members handed where none is named), and winning more cells than it loses."""
+    alpha, m = 1.0 - admission, len(counts) if family is None else family
+    return [discordance_e_value(won, lost) >= m / alpha and won > lost for won, lost in counts]
 
 
 def bh_adjusted(p_values: list[float]) -> list[float]:

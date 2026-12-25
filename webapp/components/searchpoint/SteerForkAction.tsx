@@ -1,24 +1,21 @@
 import { useState } from "react";
 import type { SelectedCandidate } from "@/lib/types";
-import type { PipelineAt } from "@/lib/hooks/useConnector";
-import type { CyclePath } from "@/lib/ids";
 import { Dialog, HoverCard } from "@/components/ui";
 import { useFiles } from "@/lib/hooks/useFiles";
+import { navigate } from "@/lib/state/workspace";
 import { SteerForkPanel } from "./SteerForkPanel";
 
 export function SteerForkAction({
   candidate,
-  path,
-  pipelineAt = null,
+  address,
 }: {
   candidate: SelectedCandidate;
-  path: CyclePath | null;
-  pipelineAt?: PipelineAt | null;
+  address: string | null;
 }) {
   const [open, setOpen] = useState(false);
-  const files = useFiles(path)("fork-cycle");
+  const files = useFiles(address)("fork-cycle");
 
-  if (!path || path.length === 0 || !files) return null;
+  if (!address || !files) return null;
 
   return (
     <>
@@ -35,9 +32,12 @@ export function SteerForkAction({
         >
           <SteerForkPanel
             candidate={candidate}
-            path={path}
-            pipelineAt={pipelineAt}
-            onDone={() => setOpen(false)}
+            address={address}
+            // The press asked for this fork, so the view opens it.
+            onDone={(fork) => {
+              setOpen(false);
+              navigate({ cycle: fork });
+            }}
             onCancel={() => setOpen(false)}
           />
         </Dialog>

@@ -39,7 +39,6 @@ class ValidationReason(enum.StrEnum):
     SHOT_REPEATED = "shot_repeated"
     SHOTS_OVER_CAP = "shots_over_cap"
     NOT_IN_BLOCK_POOL = "not_in_block_pool"
-    CITATION_NOT_IN_PANEL = "citation_not_in_panel"
     OVER_CEILING = "over_ceiling"
     # A role tag or a fence tag an edit adds: the reply carries markup its prompt quoted.
     INJECTED_MARKUP = "injected_markup"
@@ -55,7 +54,6 @@ class ValidationReason(enum.StrEnum):
     # Invariant-detect: a collapse, counted by `collapse_counts`.
     NO_OP_VARIANT = "no_op_variant"
     DUPLICATE_VARIANT = "duplicate_variant"
-    REPEAT_VARIANT = "repeat_variant"
 
 
 # The collapses and the word for each, on every surface. In `domain/`: `Round` counts them
@@ -63,7 +61,6 @@ class ValidationReason(enum.StrEnum):
 COLLAPSE_WORDS: dict[ValidationReason, str] = {
     ValidationReason.NO_OP_VARIANT: "no-op",
     ValidationReason.DUPLICATE_VARIANT: "duplicate",
-    ValidationReason.REPEAT_VARIANT: "repeat",
 }
 
 
@@ -77,6 +74,13 @@ class ValidationFailure(FrozenModel):
         default_factory=list, description="The accept-set checked against; empty on a mode-based failure."
     )
     reason: ValidationReason
+
+
+def failure_text(failure: ValidationFailure) -> str:
+    """What broke, then what is allowed there, whole; a line that cuts it loses its end first."""
+    at = "" if failure.axis is None else f"{failure.axis}: "
+    allowed = f", allowed: {', '.join(failure.allowed)}" if failure.allowed else ""
+    return f"{at}{failure.reason}{allowed} (got {failure.value!r})"
 
 
 def collapse_reason(failures: Iterable[ValidationFailure]) -> str | None:

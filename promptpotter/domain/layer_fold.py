@@ -32,28 +32,16 @@ class Lay(Enum):
 
 @dataclass(frozen=True)
 class ScopedBy:
-    """Declared on a field whose keys address *sibling*: a layer naming another value clears it."""
+    """Declared on a field whose keys address *sibling*: a layer naming another value than the one laid clears it."""
 
     sibling: str
 
 
 @dataclass(frozen=True)
-class ScalarAs:
-    """Declared on a field holding a scalar or a mapping: a held scalar lays as the mapping's *key*,
-    and a mapping left holding that key alone reads back as its scalar."""
-
-    key: str
-
-
-@dataclass(frozen=True)
 class Laid:
     lay: Lay
-    # The sibling a change of which clears this key, and that sibling's value where the fold holds none.
-    scope: tuple[str, object] | None = None
-    scalar_as: str | None = None
-
-    def as_mapping(self, value: object) -> object:
-        return {self.scalar_as: value} if self.scalar_as and isinstance(value, str) else value
+    # The sibling a change of which clears this key; a fold holding no value of it clears nothing.
+    scope: str | None = None
 
 
 @dataclass(frozen=True)
@@ -108,12 +96,16 @@ def laid_by[N: str](rule: Rule, stamps: Mapping[tuple[str, ...], N], path: tuple
     return None
 
 
-def fold_layers[N: str](rule: Rule, layers: Iterable[Layer[N]], *, under: Folded[N] | None = None) -> Folded[N]:
+def fold_layers[N: str](
+    rule: Rule, layers: Iterable[Layer[N]], *, under: Folded[N] | None = None, as_patch: bool = False
+) -> Folded[N]:
+    """*as_patch*: *layers* are one patch's own, so a key they clear stays a ``null`` for the fold it is laid on, and what
+    one typed under the sibling another leaves (`ScopedBy`) is refused."""
     document = copy.deepcopy(under.document) if under is not None else {}
     stamps = dict(under.stamps) if under is not None else {}
     for layer in layers:
         patch = layer.patch(document) if callable(layer.patch) else layer.patch
-        document = _laid(rule, (), document, patch, layer.name, stamps)
+        document = _laid(rule, (), document, patch, layer.name, stamps, as_patch)
     return Folded(document, stamps)
 
 
@@ -124,11 +116,18 @@ def _laid[N: str](
     patch: Mapping[str, object],
     name: N,
     stamps: dict[tuple[str, ...], N],
+    as_patch: bool,
 ) -> dict[str, object]:
     out = dict(held)
     for key in list(out):
         scope = rule((*at, key)).scope
-        if scope is not None and scope[0] in patch and patch[scope[0]] != held.get(*scope):
+        if scope is not None and scope in patch and scope in held and patch[scope] != held[scope]:
+            if as_patch and isinstance(gone := out[key], Mapping) and gone:
+                raise OperatorInputError(
+                    f"`{'.'.join((*at, key))}` sets {', '.join(gone)} for {scope} {held[scope]!r}, and {patch[scope]!r} "
+                    f"is named beside it. Name one {scope}, and set its own.",
+                    code="campaign_config_invalid",
+                )
             del out[key]
             _unstamp(stamps, (*at, key), itself=True)
     for key, value in patch.items():
@@ -137,9 +136,11 @@ def _laid[N: str](
         if value is None:
             out.pop(key, None)
             _unstamp(stamps, path, itself=True)
+            if as_patch:
+                out[key] = None
             continue
         laid_at = rule(path)
-        current, lay = laid_at.as_mapping(out.get(key)), laid_at.lay
+        current, lay = out.get(key), laid_at.lay
         if lay in (Lay.SUBSET, Lay.UNION) and not isinstance(value, list):
             raise OperatorInputError(
                 f"`{'.'.join(path)}` lays as a {lay.value} and takes a list, not {type(value).__name__}",
@@ -152,7 +153,7 @@ def _laid[N: str](
             base: Mapping[str, object] = current if isinstance(current, Mapping) else {}
             if base is not current:
                 _unstamp(stamps, path, itself=False)
-            laid = _laid(rule, path, base, value, name, stamps)
+            laid = _laid(rule, path, base, value, name, stamps, as_patch)
             if not laid and value and _only_clears(value):
                 out.pop(key, None)
                 _unstamp(stamps, path, itself=True)
@@ -164,11 +165,7 @@ def _laid[N: str](
             ):
                 laid.pop("route_order", None)
                 _unstamp(stamps, (*path, "route_order"), itself=True)
-            if laid_at.scalar_as is not None and laid.keys() == {laid_at.scalar_as}:
-                _unstamp(stamps, path, itself=False)
-                out[key] = laid[laid_at.scalar_as]
-            else:
-                out[key] = laid
+            out[key] = laid
         else:
             _unstamp(stamps, path, itself=False)
             out[key] = copy.deepcopy(value)
@@ -187,15 +184,17 @@ def patch_between(rule: Rule, under: Mapping[str, object], over: Mapping[str, ob
     patch lays (a subset that widens, a union that is not *under*'s plus extras) is refused."""
     out: dict[str, object] = {}
     rescoped = {
-        k for k in under if (scope := rule((*at, k)).scope) is not None and over.get(scope[0]) != under.get(scope[0])
+        k
+        for k in under
+        if (scope := rule((*at, k)).scope) is not None and scope in under and over.get(scope) != under[scope]
     }
     for key in under.keys() - over.keys() - rescoped:
         out[key] = None
     for key, value in over.items():
         path = (*at, key)
         laid_at = rule(path)
-        held = {} if key in rescoped else laid_at.as_mapping(under.get(key))
-        lay, value = laid_at.lay, laid_at.as_mapping(value)
+        held = {} if key in rescoped else under.get(key)
+        lay = laid_at.lay
         if lay in (Lay.KEYS, Lay.CALL) and isinstance(value, Mapping) and isinstance(held, Mapping):
             sub = patch_between(rule, held, value, *path)
             if sub or key not in under or key in rescoped:
@@ -231,7 +230,9 @@ def wire_value(raw: str, *, text: bool) -> Any:
     try:
         return json.loads(raw)
     except ValueError:
-        raise ValueError(f"{raw!r} is no JSON value (a string field keeps the word)") from None
+        raise ValueError(
+            f"{raw!r} is no value it takes: a number, true, false, null, or a JSON list or object"
+        ) from None
 
 
 def _unstamp(stamps: dict[tuple[str, ...], Any], path: tuple[str, ...], *, itself: bool) -> None:
@@ -247,18 +248,17 @@ def rules_of(model: type[BaseModel]) -> Rule:
 def _rule(model: type[BaseModel], at: tuple[str, ...]) -> Laid:
     annotation: Any = model
     metadata: list[object] = []
-    owner: type[BaseModel] | None = None
     for key in at:
         annotation, _ = _unwrapped(annotation)
         if _is_model(annotation):
             info = annotation.model_fields.get(key)
             if info is None:
                 return Laid(Lay.WHOLE)
-            owner, annotation, metadata = annotation, info.annotation, list(info.metadata)
+            annotation, metadata = info.annotation, list(info.metadata)
             if (laid_as := next((m for m in metadata if isinstance(m, LaidAs)), None)) is not None:
                 annotation = laid_as.model
         elif get_origin(annotation) is dict:
-            owner, annotation, metadata = None, get_args(annotation)[1], []
+            annotation, metadata = get_args(annotation)[1], []
         else:
             return Laid(Lay.WHOLE)
     base, more = _unwrapped(annotation)
@@ -266,11 +266,7 @@ def _rule(model: type[BaseModel], at: tuple[str, ...]) -> Laid:
     lay = next((m for m in metadata if isinstance(m, Lay)), None)
     if lay is None:
         lay = Lay.KEYS if _is_model(base) or get_origin(base) is dict else Lay.WHOLE
-    scoped = next((m for m in metadata if isinstance(m, ScopedBy)), None)
-    scalar = next((m.key for m in metadata if isinstance(m, ScalarAs)), None)
-    if scoped is None or owner is None:
-        return Laid(lay, scalar_as=scalar)
-    return Laid(lay, (scoped.sibling, owner.model_fields[scoped.sibling].default), scalar)
+    return Laid(lay, next((m.sibling for m in metadata if isinstance(m, ScopedBy)), None))
 
 
 def _unwrapped(annotation: object) -> tuple[Any, list[object]]:

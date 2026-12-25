@@ -10,7 +10,7 @@ const SHOWN: readonly FigureKey[] = ["state", "rounds", "lift"];
 
 // The stage, read across a room from a phone up to a TV: the run the server says to follow
 // (`cycle_addressing.py::followed_cycle`) under its served name, its served climb leading, then its
-// served figures; the served line where it is not the account's own run, or where none is.
+// served figures; the served line says whose run it is, or why there is none.
 // It holds no control.
 export function Stage() {
   const { read } = useActivePointer();
@@ -19,16 +19,14 @@ export function Stage() {
       <ReadState read={read} subject="the run to follow">
         {(active) => (
           <>
-            {active.said !== null && (
-              <div className="stage-said">
-                <Said
-                  tone={active.said.tone}
-                  label={active.said.label}
-                  detail={active.said.detail}
-                />
-              </div>
-            )}
-            {active.hop !== null && <StageRun />}
+            <div className="stage-said">
+              <Said
+                tone={active.said.tone}
+                label={active.said.label}
+                detail={active.said.detail}
+              />
+            </div>
+            {active.address !== null && <StageRun />}
           </>
         )}
       </ReadState>

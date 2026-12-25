@@ -3,15 +3,14 @@ import { fmtPlotted } from "@/lib/format";
 import { useWidth } from "@/lib/hooks/useWidth";
 import { cx } from "@/lib/cx";
 import { pressable } from "@/components/ui";
-import { pathLeaf, pathOfAddress } from "@/lib/ids";
 import { figureOf, roundLabel, tagLabel } from "@/lib/derivations";
 import {
   CYCLE_MINT_INFO,
   type CycleMint,
   type CycleSpawn,
   type HierarchyCampaign,
-  DISPLAY_METRIC_INFO,
-  type DisplayMetric,
+  BENCH_COLUMN_INFO,
+  type BenchColumn,
 } from "@/lib/api/types";
 import {
   HEADER_H,
@@ -36,8 +35,9 @@ export interface CladogramCtx {
   isPicked: (n: RoundNodePos) => boolean;
   onPickCandidate: (n: RoundNodePos) => void;
   pins: readonly CladogramPin[];
-  clip: CladogramAnchor | null;
   invalidated?: ReadonlySet<string>;
+  // `ViewedLineage.answered`.
+  answered: boolean;
 }
 
 function SpawnGlyph({ kind, spawn }: { kind: CycleMint; spawn: CycleSpawn | null }) {
@@ -53,6 +53,7 @@ const CandidateNode = memo(function CandidateNode({
   n,
   level,
   metric,
+  part,
   selected,
   onPick,
   dimmed,
@@ -64,7 +65,8 @@ const CandidateNode = memo(function CandidateNode({
 }: {
   n: RoundNodePos;
   level: number | null;
-  metric: DisplayMetric;
+  metric: BenchColumn;
+  part: string;
   selected: boolean;
   onPick: (n: RoundNodePos) => void;
   dimmed: boolean;
@@ -92,14 +94,14 @@ const CandidateNode = memo(function CandidateNode({
       )}
       {...pressable(() => onPick(n))}
       aria-pressed={selected}
-      aria-label={`Round ${n.round} candidate ${n.label}, ${invalidated ? "unknown — a setting was changed at or above this point" : `${DISPLAY_METRIC_INFO[metric].label} ${fmtPlotted(DISPLAY_METRIC_INFO[metric].unit,level)}`}${verdict === null ? "" : `, ${verdict}`}${ink ? ", a pin Leader reads" : ""}${retiredBy ? ", retired — the run branched away and continued elsewhere" : ""}${divergence ? ", divergence point under the lens" : ""}${alt ? ", would be elected under the scoring lens" : ""}${dimmed ? ", counterfactual under the scoring lens" : ""}`}
+      aria-label={`Round ${n.round} candidate ${n.label}, ${invalidated ? "unknown — a setting was changed at or above this point" : `${part} ${fmtPlotted(BENCH_COLUMN_INFO[metric].unit,level)}`}${verdict === null ? "" : `, ${verdict}`}${ink ? ", a pin Leader reads" : ""}${retiredBy ? ", retired — the run branched away and continued elsewhere" : ""}${divergence ? ", divergence point under the lens" : ""}${alt ? ", would be elected under the scoring lens" : ""}${dimmed ? ", counterfactual under the scoring lens" : ""}`}
       style={{ cursor: "pointer" }}
     >
       <title>
         {n.label} ·{" "}
         {invalidated
           ? "unknown"
-          : fmtPlotted(DISPLAY_METRIC_INFO[metric].unit,level)}
+          : fmtPlotted(BENCH_COLUMN_INFO[metric].unit,level)}
         {count && !invalidated ? ` (${count.label}: ${count.value})` : ""}
         {n.node.facts.variations
           .map((v) => `\n${v.node} (${v.mode}): ${v.loci.join(", ") || "nothing"}`)
@@ -141,7 +143,7 @@ const CandidateNode = memo(function CandidateNode({
           className={cx("lineage-label", n.isWinner && "winner", selected && "selected")}
           style={ink ? { fill: ink } : undefined}
         >
-          {n.label} {invalidated ? "?" : fmtPlotted(DISPLAY_METRIC_INFO[metric].unit,level)}
+          {n.label} {invalidated ? "?" : fmtPlotted(BENCH_COLUMN_INFO[metric].unit,level)}
         </text>
       )}
       <rect
@@ -159,25 +161,32 @@ export function Forest({
   tree,
   valueByKey,
   metric,
+  part,
   expanded,
   onLaneActivate,
   ctx,
 }: {
   tree: HierarchyCampaign;
   valueByKey: ReadonlyMap<string, number | null>;
-  metric: DisplayMetric;
+  metric: BenchColumn;
+  // The part `metric` reads, by its served name.
+  part: string;
   expanded: ReadonlySet<string>;
   onLaneActivate: (cycleKey: string) => void;
   ctx: CladogramCtx;
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const boxW = useWidth(boxRef);
-  const { viewedKey, isPicked, onPickCandidate, pins, clip } = ctx;
+  const { viewedKey, isPicked, onPickCandidate, pins, answered } = ctx;
   const valOf = (n: RoundNodePos): number | null =>
     valueByKey.get(n.candKey) ?? null;
-  const { laneByKey, ends, width, totalLaneRows, maxCol, d, nodes, segs } = useMemo(
-    () => layout({ freed: tree, expanded, keep: clip && extentKeys(tree, clip), boxW }),
-    [tree, expanded, clip, boxW],
+  const { laneByKey, ends, width, totalLaneRows, maxCol, d, nodes: laid, segs } = useMemo(
+    () => layout({ freed: tree, expanded, boxW }),
+    [tree, expanded, boxW],
+  );
+  const nodes = useMemo(
+    () => (answered ? laid : laid.map((n) => ({ ...n, divergence: null, divergent: false }))),
+    [laid, answered],
   );
   const extents = useMemo(
     () =>
@@ -255,10 +264,10 @@ export function Forest({
           ))}
 
           {laneList.map((l) => {
-            if (l.cyclePathKey !== viewedKey) return null;
+            if (l.cycle.address !== viewedKey) return null;
             return (
               <rect
-                key={`hl-${l.cyclePathKey}`}
+                key={`hl-${l.cycle.address}`}
                 x={0}
                 y={bandTop(l)}
                 width={width}
@@ -278,7 +287,7 @@ export function Forest({
             const verb = l.expanded ? "Collapse" : "Expand";
             return (
               <rect
-                key={`lanehit-${l.cyclePathKey}`}
+                key={`lanehit-${l.cycle.address}`}
                 x={0}
                 y={bandTop(l)}
                 width={width}
@@ -289,7 +298,7 @@ export function Forest({
                 style={{ cursor: "pointer" }}
               >
                 <title>
-                  {pathLeaf(pathOfAddress(cycle.address)).cycleId}
+                  {cycle.label}
                   {`\n${CYCLE_MINT_INFO[cycle.facts.mint].word}`}
                   {cycle.facts.task ? ` · ${cycle.facts.task}` : ""}
                   {spawn?.said.value ? ` · ${spawn.said.value}` : ""}
@@ -307,10 +316,8 @@ export function Forest({
           {nodes
             .filter((n) => !n.isExpanded)
             .map((n) => {
-              const cycleSelected = n.cyclePathKey === viewedKey;
-              const layoutEntry = laneByKey.get(n.cycleKey);
-              const nodeCycleId = pathLeaf(n.cyclePath).cycleId;
-              const cycName = layoutEntry ? layoutEntry.cycle.label : nodeCycleId;
+              const cycleSelected = n.cycleKey === viewedKey;
+              const cycName = laneByKey.get(n.cycleKey)?.cycle.label ?? n.cycleKey;
               const isDivergence = n.divergence !== null;
               const isDivergent = n.divergent;
               const ink = inkOf(n);
@@ -350,11 +357,11 @@ export function Forest({
                       className="family-cladogram-roundlabel"
                       textAnchor="middle"
                     >
-                      {roundLabel(n.round)} {fmtPlotted(DISPLAY_METRIC_INFO[metric].unit,valOf(n))}
+                      {roundLabel(n.round)} {fmtPlotted(BENCH_COLUMN_INFO[metric].unit,valOf(n))}
                     </text>
                   )}
                   <title>
-                    {nodeCycleId} · {roundLabel(n.round)} · {fmtPlotted(DISPLAY_METRIC_INFO[metric].unit,valOf(n))}
+                    {cycName} · {roundLabel(n.round)} · {fmtPlotted(BENCH_COLUMN_INFO[metric].unit,valOf(n))}
                     {n.label ? `\n${n.label}` : ""}
                     {isDivergence ? "\ndivergence under the scoring lens" : ""}
                     {isDivergent ? "\ncounterfactual under the scoring lens" : ""}
@@ -372,6 +379,7 @@ export function Forest({
                 n={n}
                 level={valOf(n)}
                 metric={metric}
+                part={part}
                 selected={isPicked(n)}
                 onPick={onPickCandidate}
                 dimmed={n.divergent}
@@ -383,14 +391,14 @@ export function Forest({
               />
             ))}
 
-          {ends.map(({ lane: { cycle, cyclePathKey }, x, y, name, hearts }) => {
+          {ends.map(({ lane: { cycle }, x, y, name, hearts }) => {
             // Inside an <svg>, so `<Hearts>` can't mount; the served figure is the same pips as text.
             return (
               <text
-                key={`elabel-${cyclePathKey}`}
+                key={`elabel-${cycle.address}`}
                 x={x}
                 y={y + 3}
-                className={cx("family-cladogram-cyclelabel", cyclePathKey === viewedKey && "selected")}
+                className={cx("family-cladogram-cyclelabel", cycle.address === viewedKey && "selected")}
               >
                 <tspan className="family-cladogram-glyph">
                   <SpawnGlyph kind={cycle.facts.mint} spawn={cycle.facts.spawn} />

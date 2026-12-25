@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "promptpotter"
 version = "0.9.2"
-description = "Automatic prompt optimization for LLMs — give it a dataset, it finds a better prompt"
+description = "Automatic prompt optimization for LLMs that you can check: your examples, one grader, one bill"
 readme = "README.md"
 # MIT plus a revocation clause, so not the SPDX "MIT": the text is the LICENSE file.
 license = "LicenseRef-MIT-RG"
@@ -44,10 +44,10 @@ dependencies = [
     "python-dotenv>=1.2.2",    # why kept: nothing imports it — pydantic-settings does, to read
                                # `env_file`, and asks only for >=0.21.0. The direct pin is the
                                # floor past CVE-2026-28684 that the transitive one would not give.
-    "httpx>=0.26.0",           # why kept: every LLM provider's wire (`infrastructure/llm/base.py::post_json`) + BackendClient's
+    "httpx>=0.26.0",           # why kept: every LLM provider's wire (`infrastructure/llm/base.py::wire_client`) + BackendClient's
     "numpy>=1.26",             # why kept: PoBB posterior + Rasch fit
     "json-repair>=0.30,<1.0",  # why kept: structured repair of provider-returned JSON (invalid \X escapes, etc.) at the LLM boundary
-    "pyyaml>=6.0",             # why kept: parse/emit the operator-authored config tier (store/io.py::read_yaml/write_yaml). It used to ride in transitively behind uvicorn[standard]; that is an extra now, so this line is what installs it.
+    "pyyaml>=6.0",             # why kept: parse/emit the operator-authored config tier (store/io.py::read_yaml/write_yaml)
 ]
 
 [project.optional-dependencies]
@@ -133,6 +133,16 @@ benchmarks = [
     # materialized to the tenant's `materialized/` so a run only needs it ONCE.
     "datasets>=2.14.0",
 ]
+observability = [
+    # why kept: a run's trace sent to a viewer the operator already runs (`infrastructure/projections/
+    # trace_viewers.py`), each client imported only once `TRACE_VIEWERS` names it. Deliberately absent from `all`.
+    # Its generated API client alone is used, never the SDK's tracer, which would be a second record of a run.
+    "langfuse>=5.3.0,<6",
+    # The skinny build: the full one brings a server and the data stack. UPPER-BOUNDED to its minor because the
+    # trace's spans go through its private `TracingClient._upload_trace_data`; there is no public door for a
+    # trace that already ran.
+    "mlflow-skinny>=3.19.0,<3.20",
+]
 all = [
     # `benchmarks` is NOT folded in here, and that is the point of it being separate: `all` is
     # what a developer installs by default, so anything listed becomes attack surface nobody
@@ -181,20 +191,14 @@ include = ["promptpotter*"]
 
 # Everything the package READS at runtime but does not import. The list is
 # deliberate and exhaustive: setuptools ships no non-.py file unless it is named
-# here, so an asset that is merely committed to git is NOT installed. Two of these
-# were already correctly placed inside the package and still absent from the wheel
-# — which is how `pip install promptpotter` produced a CLI that starts
-# and then cannot make a single optimizer call.
+# here, so an asset that is merely committed to git is NOT installed.
 #
-# Re-verified 2026-07-30, and verifying it has a trap worth knowing: `*.egg-info/
-# SOURCES.txt` caches the file manifest and SURVIVES `rm -rf build dist`, so a rebuild
-# with this block deleted still ships all 139 files and the list looks inert. Clean room
-# is `rm -rf build dist *.egg-info`; with that, deleting this block drops the wheel to a
-# single non-.py file. Do not conclude anything about packaging without it.
+# Test a change to it in a clean room, `rm -rf build dist *.egg-info`: `*.egg-info/SOURCES.txt`
+# caches the file manifest, so a rebuild without that ships what the old list named.
 #
 # The `assets/datasets` and `assets/webapp` entries are wildcards, so whatever lands
 # there is published verbatim — a credential in a dataset file, or a secret inlined into
-# the Vite bundle, would ship. That script scans the built artifact for
+# the Vite bundle, would ship. `scripts/build_release.py` scans the built artifact for
 # credential-shaped names and contents and refuses to hand you a wheel carrying one.
 [tool.setuptools.package-data]
 promptpotter = [
@@ -203,6 +207,7 @@ promptpotter = [
     "connectors/resources/*.json",  # n8n workflow templates
     "connectors/resources/*.yaml",  # connectors/harbor.py::_DOCKER_OVERLAY
     "connectors/resources/*.Dockerfile",  # connectors/dbllmbench.py runner image
+    "connectors/resources/*.patch",  # + the patches it applies
     "assets/optimizers/*/*.yaml",   # one pipeline manifest per optimizer
     "assets/checkin/*.yaml",        # the bench's check-in node
     "assets/checkin/*.json",        # + its generated schema registry
@@ -231,8 +236,7 @@ pythonpath = ["tests", "scripts"]
 # prefix. A bare run takes the two tiers that need no leg; `tests/journeys/` judges the stored legs, so it
 # runs only when named (its gate check, `journeys`).
 addopts = "-q --tb=short --no-header"
-# A passing test's tree is deleted at its teardown, as a finished run's is: its ledgers' read models
-# then leave the process (`read_model.py::_registered`) instead of riding the rest of the suite.
+# A passing test's tree is deleted at its teardown, as a finished run's is.
 tmp_path_retention_policy = "failed"
 filterwarnings = ["ignore::RuntimeWarning"]
 # A fact phase stuck this long is hung, never slow: every thread's stack prints and the suite exits,
@@ -266,7 +270,6 @@ module = [
     "promptpotter.application.optimizers.*",
     "promptpotter.application.bench.node_context",
     "example_optimizer.*",
-    "edges.test_inner_tasks",
 ]
 disable_error_code = ["type-abstract"]
 
@@ -285,6 +288,8 @@ module = [
     "datasets.*",
     "dspy.*",
     "harbor.*",
+    "langfuse.*",
+    "mlflow.*",
     # Pure transitive (0 first-party imports) — pulled in by the CLI rendering chains; nothing here is in our typed call surface.
     "rich.*",
     "markdown_it.*",
@@ -334,6 +339,8 @@ ignore = [
 
 [tool.ruff.format]
 skip-magic-trailing-comma = true
+# Mostly word lists, which the formatter lays one word to a line: twice the lines, no easier to read.
+exclude = ["research/datasets/unwritten-rules/*/rows.py"]
 
 [tool.ruff.lint.isort]
 split-on-trailing-comma = false
@@ -350,6 +357,8 @@ max-complexity = 23
 ".claude/hooks/**" = ["C901"]
 # It refuses an interpreter below the floor before the first import that needs the floor.
 "scripts/gate.py" = ["E402"]
+# A word list is one text, split.
+"research/datasets/unwritten-rules/**" = ["SIM905"]
 
 [tool.deptry]
 extend_exclude = [
@@ -357,8 +366,11 @@ extend_exclude = [
     "notebooks/bbeh_potter.ipynb",
     "examples/.*",  # each a distribution of its own, with its own dependency list
 ]
-# `scripts/` is a directory of programs, not a package: one imports a sibling by its bare name.
-known_first_party = ["gate_upkeep", "gatehouse", "last_green", "leg_store", "matcher_verdicts", "metering", "offline_world", "processes"]
+# `scripts/` is a directory of programs, not a package: one imports a sibling by its bare name, as a dataset's generator does.
+known_first_party = ["gate_upkeep", "gatehouse", "last_green", "leg_store", "metering", "offline_world", "processes", "unwritten_rules"]
+
+[tool.deptry.package_module_name_map]
+mlflow-skinny = "mlflow"
 
 [tool.deptry.per_rule_ignores]
 # CLI/tool deps — invoked by command, not imported.

@@ -1,21 +1,17 @@
-"""``Cycle``-free by contract: what a renderer reads is the node's own, through ``facade.py::PotterView``."""
+"""What the renderers share, view-free: a panel's items, its caps and its instructions."""
 
-import enum
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, NamedTuple
+from typing import NamedTuple
 
 from promptpotter.application.optimizers.fence import FENCE_CLOSE, FENCE_OPEN_PREFIX, TrustedText, UntrustedText
-from promptpotter.domain.arms import arm_name, is_leader_eligible
+from promptpotter.domain.arms import arm_name, leaves_reading
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.paired_reading import ArmKey, PairedReading, RoundArm
 from promptpotter.domain.pipeline_schema import NodeSearchNarrowing, PipelineSchema
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import RoundEnding
-
-if TYPE_CHECKING:
-    from promptpotter.application.optimizers.potter.dispatch.facade import PotterView
 
 
 def rotated_by_round[T](items: Sequence[T], round_num: int, step: int) -> list[T]:
@@ -82,15 +78,13 @@ JUDGE_REASON_CAP = 200
 # Compressed bytes per char a trace's second half adds to its first; below it the trace loops.
 LOOP_NOVELTY = 0.05
 DEGENERATE_TRACE_CAP = 600
-MISS_QUERY_CAP = 100
 MISS_PREDICTED_CAP = 60
 MISS_GT_CAP = 40
 MISS_NOTE_CAP = 120
 MISS_STEP_CAP = 160
-# The panel is mandatory on the critique, so this is what bounds its prompt on a dataset of any size.
-MISS_ROWS_CAP = 20
-# Rows on a δ the ruler hands several cells carry no order among themselves, so a few stand for all.
-MISS_TIED_CAP = 5
+# The panel is mandatory on the critique, so this is what bounds its prompt on a dataset of any size: a row's
+# query takes `TRANSCRIPT_QUERY_CAP` of it at most, and as many rows show as it holds.
+MISS_PANEL_CHARS = 8000
 MEMORY_ROUND_CAP = 4
 # One loss is a noisy cell's chance flip; from here it is evidence about EDITING.
 LOST_CELL_MIN = 2
@@ -111,7 +105,7 @@ BLOCK_ID_INSTRUCTION = (
     "Each edit replaces its pooled field whole: `text` is the id of a block the PROMPT BLOCK "
     "POOL panel lists for that field."
 )
-# The scorer parses these, so an edit to one scores near 0 however good its reasoning.
+# The evaluator parses these, so an edit to one scores near 0 however good its reasoning.
 L1_HELD_PROMPT_FIELDS: tuple[str, ...] = ("answer_format",)
 # The ELECTIONS panel's reach: its latest rounds, and per round the challengers its pick beat.
 ELECTION_ROUNDS_SHOWN = 8
@@ -145,7 +139,7 @@ def election_table_rows(rounds: Sequence[Round]) -> list[ElectionRow]:
         unelected = tuple(
             key
             for key in ranked
-            if key not in (picked, moved_to) and key in rr.proposed and is_leader_eligible(rr.proposed[key])
+            if key not in (picked, moved_to) and key in rr.proposed and leaves_reading(rr.proposed[key])
         )
         rows.append(ElectionRow(rr, picked, moved_to, unelected[:UNELECTED_SHOWN]))
     return rows[-ELECTION_ROUNDS_SHOWN:]
@@ -181,29 +175,6 @@ def l1_target_schema(schema: PipelineSchema, nodes_ran: frozenset[str] | None) -
             for node in schema.prompt_nodes()
         }
     )
-
-
-class InjectionKind(enum.StrEnum):
-    MEASUREMENT = "measurement"
-    DERIVED = "derived"
-    TRACE = "trace"
-    DIRECTIVE = "directive"
-
-    @property
-    def divisible(self) -> bool:
-        """Evidence thins to a smaller sample of the same story; half a TRACE or DIRECTIVE is a different, wrong thing."""
-        return self in (InjectionKind.MEASUREMENT, InjectionKind.DERIVED)
-
-
-@dataclass(frozen=True)
-class _Injection:
-    """``citable`` is False for value-space menus and the prompt under edit: citing those grounds a mutation in itself."""
-
-    name: str
-    kind: InjectionKind
-    render: Renderer
-    char_cap: int | None
-    citable: bool
 
 
 @dataclass(frozen=True)
@@ -247,23 +218,3 @@ class Item:
 def trusted(text: str) -> list[Item]:
     """A renderer's one trusted item; an empty *text* places nothing."""
     return [Item(TrustedText(text))]
-
-
-Renderer = Callable[["PotterView"], list[Item]]
-
-_REGISTRY: dict[str, _Injection] = {}
-
-
-def signal(name: str, *, kind: InjectionKind, char_cap: int | None, citable: bool) -> Callable[[Renderer], Renderer]:
-    def deco(fn: Renderer) -> Renderer:
-        if name in _REGISTRY:
-            raise ValueError(f"duplicate injection signal {name!r}")
-        _REGISTRY[name] = _Injection(name, kind, fn, char_cap, citable)
-        return fn
-
-    return deco
-
-
-def injection_registry() -> dict[str, _Injection]:
-    """Complete only after every renderer module is imported, which ``registry.injection_table()`` does."""
-    return dict(_REGISTRY)

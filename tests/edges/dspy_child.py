@@ -2,6 +2,8 @@
 imported in."""
 
 import asyncio
+import json
+import sqlite3
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
@@ -26,7 +28,12 @@ from promptpotter.infrastructure.llm import pricing
 from promptpotter.infrastructure.llm.send_failure import FailedSendError
 from promptpotter.infrastructure.llm.spend_book import SendBound
 from promptpotter.infrastructure.run_scope import scoped
-from promptpotter.shared.errors import CellHaltedError, CellInfrastructureError, CellSendRefusedError
+from promptpotter.shared.errors import (
+    CellHaltedError,
+    CellInfrastructureError,
+    CellSendRefusedError,
+    CellUnscoreableError,
+)
 
 
 def _lm_bills(ledger: Path) -> list[TokenUsageRecord]:
@@ -55,14 +62,16 @@ def _scripted_lm(sends: list[int], script: list[Exception]) -> Any:
 
 
 def _dspy_cell(program: dspy_module.DspyProgram, max_calls: int, ledger: Path) -> dict[str, Any]:
+    home = fact_root().home
     client = BackendClient(
         dspy_module.CONNECTOR,
         endpoint=None,
         workload=InProcessWorkload(experiment=None, experiment_dir=None, program=program),
         jobs_dir=ledger.parent,
+        home=home,
     )
     config = {"prompt": "Answer.", "model": "openai/gpt-x", "max_calls": max_calls, "max_tokens": 50}
-    pairs = {dspy_module.PROGRAM_NODE: client.connector.priced_as(NodeCall.model_validate(config))}
+    pairs = {dspy_module.PROGRAM_NODE: client.connector.priced_as(NodeCall.model_validate(config), home)}
 
     async def one_cell() -> Any:
         async with CellEnvelope(600.0, attempts=client.connector.cell_attempts, label="q"):
@@ -82,11 +91,11 @@ def _dspy_cell(program: dspy_module.DspyProgram, max_calls: int, ledger: Path) -
 
 def _priced(offline: Router) -> None:
     offline.rates = {"openai/gpt-x": {"input_cost_per_token": 1e-6, "output_cost_per_token": 2e-6}}
-    assert pricing.refresh_rates(force=True).fault is None, "the world's price list was not fetched"
+    assert pricing.refresh_rates(fact_root().home, force=True).fault is None, "the world's price list was not fetched"
 
 
-def _program(lm: Any, calls: int, metric: Any) -> dspy_module.DspyProgram:
-    """A student of *calls* `Predict` steps, each sending on *lm*, judged by *metric*."""
+def _program(lm: Any, calls: int, metric: Any, tool: Any = lambda: None) -> dspy_module.DspyProgram:
+    """A student of *calls* `Predict` steps, each sending on *lm*, then its *tool*, judged by *metric*."""
     import dspy  # extras: dspy
 
     class _Calls(dspy.Module):  # type: ignore[misc]
@@ -99,6 +108,7 @@ def _program(lm: Any, calls: int, metric: Any) -> dspy_module.DspyProgram:
         def forward(self, question: str) -> Any:
             for step in self.steps:
                 answer = step(question=question)
+            tool()
             return answer
 
     example = dspy.Example(question="2+2?", answer="4").with_inputs("question")
@@ -129,7 +139,27 @@ def dspy_cells(world: Router, out: Path) -> dict[str, Any]:
 
         with dspy.context(lm=judge):
             judged_cell = _dspy_cell(_program(_scripted_lm(judge_sends, []), 1, judged), 2, out / "judged.jsonl")
+
+        def raised(name: str, tool: Any) -> str:
+            try:
+                _dspy_cell(_program(_scripted_lm([], []), 1, lambda _ex, _pred: 1.0, tool), 2, out / f"{name}.jsonl")
+            except CellUnscoreableError as exc:
+                return exc.category
+            return "answered"
+
+        def locked() -> None:
+            raise sqlite3.OperationalError("database is locked")
+
+        def wrapped() -> None:
+            try:
+                locked()
+            except sqlite3.Error as exc:
+                raise ValueError("no passages") from exc
+
+        tools = {"locked": locked, "wrapped": wrapped, "unread": lambda: json.loads("about 40")}
+        ended = {name: raised(name, tool) for name, tool in tools.items()}
     return {
+        "raised": ended,
         "resent": {
             "score": resent[dspy_module.SCORE_KEY],
             "sends": len(resent_sends),
@@ -150,7 +180,7 @@ def dspy_billed(net: Router, out: Path) -> dict[str, Any]:
     from promptpotter.connectors import dspy_module  # extras: dspy
 
     complete_registries()
-    fact_root()  # Opened as every process door opens its home, before its first write.
+    home = fact_root().home  # Opened as every process door opens its home, before its first write.
     _priced_wire(net)
     jobs = out / "jobs"
     sends: list[int] = []
@@ -202,9 +232,10 @@ def dspy_billed(net: Router, out: Path) -> dict[str, Any]:
             endpoint=None,
             workload=InProcessWorkload(experiment=None, experiment_dir=None, program=program),
             jobs_dir=jobs,
+            home=home,
         )
         config = {"prompt": "Answer.", "model": "openai/gpt-x", "max_calls": 2, "max_tokens": 50}
-        pairs = {dspy_module.PROGRAM_NODE: client.connector.priced_as(NodeCall.model_validate(config))}
+        pairs = {dspy_module.PROGRAM_NODE: client.connector.priced_as(NodeCall.model_validate(config), home)}
 
         async def one_cell() -> Any:
             async with CellEnvelope(600.0, attempts=client.connector.cell_attempts, label="q"):
@@ -218,8 +249,8 @@ def dspy_billed(net: Router, out: Path) -> dict[str, Any]:
 
         # A real clock: the student runs in a worker thread, which a jumping clock outruns.
         with _billing_on(dspy_ledger, purse):
-            data, spent, unread_sends = asyncio.run(one_cell())
-        rows.append(replace(spent, unread_sends=unread_sends))
+            data, bill, unread_sends = asyncio.run(one_cell())
+        rows.append(replace(bill.row, unread_sends=unread_sends))
         return cast("dict[str, Any]", data)
 
     def lm_bills() -> list[tuple[int, int, float | None, float | None]]:
@@ -257,10 +288,10 @@ def dspy_billed(net: Router, out: Path) -> dict[str, Any]:
             "score": answered[dspy_module.SCORE_KEY],
             "row_input": answered["step_tokens"][dspy_module.PROGRAM_NODE]["input"],
             "bills": lm_bills(),
-            "sent_usd": purse.spent.sent_usd,
+            "sent_usd": purse.count().billed.usd,
             "row_route": [step.model, step.provider],
             "row_usd": step.rate_priced_usd,
-            "replay_usd": replay_arm.spent.sent_usd,
+            "replay_usd": replay_arm.count().billed.usd,
         }
         paid["halted"] = [ended(3)[0], len(sends), len(lm_bills())]
         paid["holes"] = [

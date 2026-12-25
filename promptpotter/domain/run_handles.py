@@ -6,10 +6,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.paired_reading import MeasuredPass
 from promptpotter.domain.records.lineage import SpawnedBy
-from promptpotter.domain.records.money import CallPrice, ReplayPart, RootFiling
-from promptpotter.domain.spend import Budget, TokenUsageKind
+from promptpotter.domain.records.money import RootFiling
+from promptpotter.domain.spend import TokenUsageKind
 from promptpotter.shared.identity import TenantId
 
 
@@ -18,15 +19,24 @@ class LedgerHandle(Protocol):  # `ledger.py::CycleEventLog`
     def path(self) -> Path: ...
 
 
+class RootHandle(Protocol):  # `store/root.py::Root`
+    @property
+    def home(self) -> Path: ...
+
+    @property
+    def jobs_dir(self) -> Path: ...
+
+
 class AccountHandle(Protocol):  # `stores.py::Stores`: the keys, coupon and rate share sent on
     @property
     def tenant_id(self) -> TenantId: ...
 
+    @property
+    def root(self) -> RootHandle: ...
+
 
 class SpendHandle(Protocol):  # `spend_book.py::SpendBook`
     def root_filing(self) -> RootFiling | None: ...
-
-    def file_replay(self, ledger: Path, replayed: ReplayPart, price: CallPrice, bound: Budget | None) -> None: ...
 
 
 class PauseHandle(Protocol):  # `run_phase_control.py::RunControl`
@@ -49,6 +59,10 @@ class MemoryHandle(Protocol):  # `archive_queries.py::MemoryScope`
     def walks(self) -> object: ...
 
 
+class CellLineHandle(Protocol):  # `sample_measurement.py::CellLine`
+    def hop(self) -> CycleHop | None: ...
+
+
 @dataclass(frozen=True)
 class LaunchClock:
     """A launch's one instant, taken where its scope opens: ISO for the launch's record, monotonic for
@@ -68,7 +82,7 @@ class Spawner:
     book: SpendHandle
     kind: TokenUsageKind
     root_round: int | None
-    root_pass: MeasuredPass | None
+    root_pass: MeasuredPass
     ledger: Path
     task: str
 
@@ -77,9 +91,4 @@ class Spawner:
         """The outer work-item its seat measures: what each launch of the seat files as its asker."""
         assert self.root_round is not None, "a seat is asked inside a round"
         host = self.root_pass
-        return SpawnedBy(
-            round=self.root_round,
-            individual_id=None if host is None else host.individual_id,
-            role=None if host is None else host.role,
-            task=self.task,
-        )
+        return SpawnedBy(round=self.root_round, individual_id=host.arm.key, role=host.role, task=self.task)

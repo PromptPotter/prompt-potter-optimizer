@@ -19,7 +19,7 @@ from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.command_payloads import CancelQueuedRunPayload
 from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.phases import StopReason
-from promptpotter.domain.records.money import BankedSpend, CallPrice, Hold
+from promptpotter.domain.records.money import CallPrice, Hold
 from promptpotter.domain.spend import Budget, KeySource, TokenAccount
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import Billed, CallLabel, SendBound, admitted
@@ -31,7 +31,7 @@ from promptpotter.infrastructure.store.io import read_lines
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.errors import ConflictError, ErrorCategory, HostAllowanceExhaustedError
-from promptpotter.shared.identity import SYSTEM_PRINCIPAL
+from promptpotter.shared.identity import Principal
 
 _CELL = CallLabel("cell", "backend")
 
@@ -41,11 +41,11 @@ def test_a_settle_lands_its_bills_and_its_close_in_one_locked_write(
     built_stores: Stores, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Two writes would let a crash or another writer land between two parts' bills; a refusing ledger takes none back.
-    locked, fsyncs, real_lock, real_fsync = list[Path](), list[int](), io.write_lock, os.fsync
+    locked, fsyncs, real_lock, real_fsync = list[Path](), list[int](), io._locked, os.fsync
 
-    def spied_lock(path: Path) -> contextlib.AbstractContextManager[None]:
+    def spied_lock(path: Path, *file: Any) -> io.HeldLock:
         locked.append(path)
-        return real_lock(path)
+        return real_lock(path, *file)
 
     def spied_fsync(fd: int, *args: Any, **kwargs: Any) -> None:
         fsyncs.append(fd)
@@ -70,7 +70,7 @@ def test_a_settle_lands_its_bills_and_its_close_in_one_locked_write(
             ) as parts,
         ):
             before, locked[:] = len(read_lines(built_stores.charges.path)), []
-            spy.setattr(io, "write_lock", spied_lock)
+            spy.setattr(io, "_locked", spied_lock)
             if ledger_refuses:
                 spy.setattr("promptpotter.infrastructure.ledger.CycleEventLog.append", unappendable)
             parts.close(
@@ -80,15 +80,13 @@ def test_a_settle_lands_its_bills_and_its_close_in_one_locked_write(
         assert landed[before:] == ["bill", "bill"], f"a settle left a bill off (its ledger refusing: {ledger_refuses})"
         assert locked.count(built_stores.charges.path) == 1, "a settle took the book's lock twice"
         assert _room(book).usd == pytest.approx(1.0 - 0.05), "a settle left its book holding another sum than it billed"
-    # A hold or a refund lost to a crash bills less than was spent; a settle lost leaves its hold out.
+    # A hold lost to a crash bills less than was spent; a settle lost leaves its hold out.
     charges, bound = ChargeBook(tmp_path), Budget(usd=0.2, tokens=0)
-    spent = BankedSpend(used_usd=0.1, rate_priced_usd=0.0, used_tokens=5, unpriced_tokens=0)
     price = CallPrice(kind="backend", model=None, provider=None, read="reported", usd=0.1)
     acts: list[tuple[str, Callable[[], object], int]] = [
         ("hold", lambda: charges.file(Hold.account("h1", bound, parent=None)), 1),
         ("settle", lambda: charges.settle("h1", "host", [(price, 5)]), 0),
         ("release", lambda: charges.release("h1"), 0),
-        ("refund", lambda: charges.refund(tmp_path / "unit", spent), 1),
     ]
     for verb, act, synced in acts:
         fsyncs.clear()
@@ -118,8 +116,8 @@ def test_a_duplicate_key_refuses_inside_the_write_under_two_writers(tmp_path: Pa
             payload=CancelQueuedRunPayload(job_id="j1"),
             idempotency_key="k1",
             act_digest="d1",
-            issued_by=SYSTEM_PRINCIPAL,
-            subject="campaign:c1",
+            issued_by=Principal("system", "system"),
+            subject="c1",
             filer=filer,
         )
         for command_id in ("c1", "c2")
@@ -151,7 +149,7 @@ def test_every_level_holds_a_sends_whole_bound_whatever_such_sends_billed_before
     worst = SendBound(input_tokens=0, output_tokens=1000, usd=0.125)
     for reserve in (0.5, None, 1.0):
         own = spend_book(0.5, usd_reserve=reserve)
-        assert own.fits(worst, paid_by="host") == 4, f"reserve {reserve}: the bound holds"
+        assert own.fits(worst, paid_by="host", kind="backend") == 4, f"reserve {reserve}: the bound holds"
         held = [own.hold(worst, _CELL, what="cell", paid_by="host", ledger="cells.jsonl") for _ in range(4)]
         for hold in held:
             booked(own.charges, _bill(hold, worst.usd or 0.0))
@@ -183,7 +181,7 @@ def test_every_level_holds_a_sends_whole_bound_whatever_such_sends_billed_before
             "an own key spent",
             spent_own,
             None,
-            [(sliver, "host", "o", False), (sliver, "host", "o", True), (sliver, "user", "o", False)],
+            [(sliver, "host", "o", False), (half, "host", "o", True), (sliver, "user", "o", False)],
         ),
     )
     for name, book, reservation, sends in books:

@@ -25,8 +25,8 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from promptpotter.application import health, notices, webapp_bundle
 from promptpotter.application.account import record_refusal
 from promptpotter.application.commands.dispatcher import command_answer
-from promptpotter.application.cycle_reads import FEED_SUBJECT_HEADER
 from promptpotter.application.datasets.startability import offer_faults
+from promptpotter.application.jobs.reaper import deaths_swept
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.maintenance.landing import entry_root, land_at_entry
 from promptpotter.application.maintenance.periodic import periodic_sweep
@@ -35,6 +35,7 @@ from promptpotter.config.paths import webapp_static_root
 from promptpotter.config.settings import APP_VERSION, auth_is_open, non_utf8_encoding, settings
 from promptpotter.domain.command_kinds import CommandKind, ReadKind
 from promptpotter.domain.command_payloads import CommandAcceptedBody
+from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.records.workspace import HealthState
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.said import Said
@@ -44,7 +45,7 @@ from promptpotter.infrastructure.identity.grants import IdentityPaths
 from promptpotter.infrastructure.producer_lock import this_producer
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import build_stores
-from promptpotter.presentation.api.deps import mounted_caller, open_caller, resolve_identity, served_root
+from promptpotter.presentation.api.deps import asks_read, mounted_caller, open_caller, resolve_identity, served_root
 from promptpotter.presentation.api.middleware.headers import ResponseHeadersMiddleware
 from promptpotter.presentation.api.middleware.oidc import install_oidc_middleware
 from promptpotter.presentation.api.middleware.visits import OutsideVisitsMiddleware
@@ -105,7 +106,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.identity_bundle = bundle
     app.state.job_registry = registry
     sweep_task = asyncio.create_task(periodic_sweep(root))
-    async with MCP_DOOR.running():
+    async with MCP_DOOR.running(), deaths_swept(root):
         yield
     sweep_task.cancel()
     with contextlib.suppress(asyncio.CancelledError):
@@ -150,8 +151,9 @@ async def scalar_docs() -> Response:
 
 
 def _bank_refusal(request: Request, subject: str, status: int) -> None:
-    """An attempt (a write, or anything that broke) by a signed-in person lands on their trail."""
-    if request.method in ("GET", "HEAD", "OPTIONS") and status < 500:
+    """An attempt by a signed-in person lands on their trail: a write, or what broke outside a read. A read files
+    nothing, however it ends: its line would move the account's feed, whose frame has the page ask it again."""
+    if asks_read(request) or (request.method in ("GET", "HEAD", "OPTIONS") and status < 500):
         return
     try:
         identity = resolve_identity(request)
@@ -374,7 +376,8 @@ def _open_request_objects() -> set[str]:
             for node in (schema, *schema.get("$defs", {}).values())
             if "properties" in node and node.get("additionalProperties") is not False
         }
-    return opened
+    # Open by design: a call's other keys are its backend's.
+    return opened - {NodeCall.__name__}
 
 
 # A request object refuses an unknown key (`StrictModel`), or a misspelled knob runs as its default.
@@ -428,14 +431,14 @@ def _too_large(scope: Scope) -> JSONResponse:
 app.add_middleware(BodyBoundMiddleware)
 
 # Credentialed, so never `*`: the methods the routes serve, and the headers a client sends beyond the CORS-safelisted
-# ones (the command key, the validators a conditional read revalidates with, and the feed subject a read names).
+# ones (the command key, and the validators a conditional read revalidates with).
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
     allow_credentials=True,
     # Starlette types `methods` optional; an `APIRoute` always sets it.
     allow_methods=sorted({method for route in _ROUTES for method in route.methods or ()}),
-    allow_headers=["Idempotency-Key", "If-None-Match", FEED_SUBJECT_HEADER],
+    allow_headers=["Idempotency-Key", "If-None-Match"],
 )
 
 # Tokens never appear past this boundary (decisions.md § 0002): downstream code sees only IdentityContext.

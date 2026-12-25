@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
+import { PHONE, useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import s from "./Details.module.css";
 
 /** One labeled fact: the label names the field, the value is a served word or a `lib/format.ts` number. */
@@ -8,9 +8,6 @@ export interface DetailsFact {
   label: ReactNode;
   value: ReactNode;
 }
-
-// The phone breakpoint the CSS uses.
-const PHONE = "(max-width: 880px)";
 
 /** The one fold of a set of facts: open on a desktop, folded on a phone at mount; a person's toggle stands. */
 export function Details({ summary, facts }: { summary: ReactNode; facts: readonly DetailsFact[] }) {

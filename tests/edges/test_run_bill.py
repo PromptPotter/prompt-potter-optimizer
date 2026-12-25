@@ -33,11 +33,11 @@ from promptpotter.shared.identity import IdentityContext, TenantId, UserId, defa
 
 
 def _replayed(book: SpendBook, ledger: CycleEventLog, usd: float) -> None:
-    """A replay as `telemetry.py::emit_replay_usage` files it: on its run's ledger, its meter on its run's book."""
+    """A replay as `spend_book.py::meter_replay` files it: on its run's ledger, its meter on its run's book."""
     replay = replayed_call(kind="backend", node="n", input_tokens=10, output_tokens=5)
     assert isinstance(replay.money, ReplayPart)
     ledger.append(replay)
-    book.file_replay(ledger.path, replay.money, priced(usd, kind="backend"), None)
+    book.file_replay(ledger.path, (replay.money, priced(usd, kind="backend"), None))
 
 
 @pytest.mark.usefixtures("run_bound")
@@ -92,7 +92,7 @@ def ledger_index(tmp_path: Path) -> CycleEventLog:
     return laid_ledger(tmp_path / "index")
 
 
-def _bill_calls(log: CycleEventLog, n: int, round: int | None = None, *, stores: Stores | None = None) -> None:
+def _bill_calls(log: CycleEventLog, n: int, *, stores: Stores | None = None) -> None:
     """*stores*: the account a thread's sends bill to, which no run scope lends it."""
     for _ in range(n):
         _sent_on(
@@ -105,7 +105,6 @@ def _bill_calls(log: CycleEventLog, n: int, round: int | None = None, *, stores:
             provider="openrouter",
             output_tokens=1,
             duration_s=1.0,
-            round=round,
         )
 
 
@@ -204,7 +203,7 @@ def test_a_cell_one_account_paid_replays_free_to_another_only_from_a_named_home(
         with _billing_on(ledger, book):
             for answer in account("bob-id").archive.population(cell_entry):
                 emit_replayed_step_tokens(answer.cell.pipeline, None, "replayed")
-        return replayed_by_bob(), book.spent.sent_usd
+        return replayed_by_bob(), book.count().billed.usd_amount
 
     assert bank_and_replay("") == ([], 0), "one account replayed a cell another paid for"
     assert bank_and_replay("lab") == (["k"], 0), (

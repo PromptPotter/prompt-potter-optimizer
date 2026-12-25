@@ -7,7 +7,7 @@ import {
   SCHEMA_DESCRIPTION_PREFIX,
   type PipelineViewNode,
 } from "@/lib/api/types";
-import { useNodeSchema, type PipelineAt } from "@/lib/hooks/useConnector";
+import { useNodeSchema } from "@/lib/hooks/useConnector";
 import {
   type CandidateSearchPoint,
   type ConfigMode,
@@ -27,7 +27,7 @@ export function NodeSurface({
   node,
   point,
   overlay,
-  pipelineAt = null,
+  address = null,
   label,
   mode,
   compact,
@@ -47,8 +47,8 @@ export function NodeSurface({
   point: CandidateSearchPoint;
   // The draft's overlay (search-space) or the candidate's values — never `point.pipeline_overlay`.
   overlay: Record<string, unknown>;
-  // Whose pipeline's rows it reads; absent, the viewed one.
-  pipelineAt?: PipelineAt | null;
+  // The cycle whose pipeline's rows it reads; absent, the viewed one.
+  address?: string | null;
   label?: string;
   mode: ConfigMode;
   compact?: boolean | undefined;
@@ -60,7 +60,7 @@ export function NodeSurface({
   writtenIn?: EditSubject | null;
 }) {
   const kind = node?.kind;
-  const schema = useNodeSchema(pipelineAt, promptScope);
+  const schema = useNodeSchema(promptScope, address);
   // A node shows its own prompt; the whole pipeline shows each prompt node's, by its served `prompt` rows.
   const promptNodes = (schema.config ? Object.entries(schema.config) : [])
     .filter(([id]) => node === null || id === node.id)
@@ -124,14 +124,14 @@ export function NodeSurface({
 
       <NodeConfigEditor
         mode={mode}
-        pipelineAt={pipelineAt}
         scope={promptScope}
+        address={address}
         node={node?.id}
         overlay={overlay}
         readOnly={configReadOnly}
         compact={compact}
         modelCapabilities={modelCapabilities}
-        onApply={onApply}
+        onApply={author}
         onChange={onConfigChange}
         onNarrowing={onNarrowing}
         keysAskedElsewhere={onAuthor && authored ? described : undefined}

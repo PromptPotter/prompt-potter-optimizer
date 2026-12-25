@@ -2,23 +2,24 @@ import { useState } from "react";
 import { Badge, DataTable, EstimateText, FailureLine, type Column } from "@/components/ui";
 import { measured } from "@/components/measurements/columns";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
-import { DISPLAY_METRIC_INFO, type ServedArm } from "@/lib/api/types";
-import { fmtSigned, PLACEHOLDER } from "@/lib/format";
+import type { GradedParts, ServedArm } from "@/lib/api/types";
+import { PLACEHOLDER } from "@/lib/format";
 import { failureOf, readyData } from "@/lib/hooks/useRead";
 import { useRound } from "@/lib/hooks/useRound";
-import type { CyclePath } from "@/lib/ids";
+import { useCycleAt } from "@/lib/state/lineage";
 
 // A round FILE is the checkout of a served round: it renders that round, and the file only as raw text.
-const SCOREBOARD: readonly Column<ServedArm>[] = [
+// A level's column is headed by the part its role reads.
+const scoreboard = (parts: GradedParts | null): Column<ServedArm>[] => [
   measured("rank", (r: ServedArm) => r.rank),
   measured("candidate", ({ reading: s }: ServedArm) => ({
     label: s.changes_description || s.arm.label,
     title: s.changes_description,
   })),
-  measured("fitness", ({ reading: s }: ServedArm) => ({ estimate: s.own?.fitness })),
+  measured("fitness", ({ reading: s }: ServedArm) => ({ estimate: s.own?.fitness }), parts?.fitness ?? PLACEHOLDER),
   {
     id: "composite",
-    label: DISPLAY_METRIC_INFO.composite.label,
+    label: parts?.composite ?? PLACEHOLDER,
     width: "6rem",
     cell: ({ reading: s }) => <EstimateText estimate={s.own?.composite} />,
   },
@@ -33,16 +34,17 @@ const SCOREBOARD: readonly Column<ServedArm>[] = [
 ];
 
 export function RoundFileView({
-  path,
+  address,
   round,
   raw,
 }: {
-  path: CyclePath;
+  address: string;
   round: number;
   raw: string;
 }) {
   const [showRaw, setShowRaw] = useState(false);
-  const { read } = useRound(path, round);
+  const { read } = useRound(address, round);
+  const parts = useCycleAt(address)?.facts.graded_parts ?? null;
   const doc = readyData(read);
   const failure = failureOf(read);
   const headline = doc?.headline ?? null;
@@ -57,15 +59,12 @@ export function RoundFileView({
           {own && (
             <>
               <span>
-                fitness <EstimateText estimate={own.fitness} />
+                {parts?.fitness ?? PLACEHOLDER} <EstimateText estimate={own.fitness} />
               </span>
-
-              {Object.entries(headline.fitness_terms).map(([name, value]) => (
-                <span key={name}>
-                  {name} {fmtSigned(value, 3)}
-                </span>
-              ))}
-              <span>composite {own.composite?.point ?? PLACEHOLDER}</span>
+              {headline.criterion_reads && <span>{headline.criterion_reads}</span>}
+              <span>
+                {parts?.composite ?? PLACEHOLDER} {own.composite?.point ?? PLACEHOLDER}
+              </span>
               <span>n {own.n}</span>
             </>
           )}
@@ -93,7 +92,7 @@ export function RoundFileView({
             <Badge>{doc.candidates.length}</Badge>
           </div>
           <DataTable
-            columns={SCOREBOARD}
+            columns={scoreboard(parts)}
             rows={doc.candidates}
             getRowId={(r) => r.reading.arm.key}
             ariaLabel={`Round ${round} scoreboard`}
@@ -103,7 +102,7 @@ export function RoundFileView({
 
       {headline && (
         <MeasurementsPane
-          preset={{ path, round, scope: "cycle", candidateId: headline.arm.key, groupBy: "none" }}
+          preset={{ address, round, scope: "cycle", candidateId: headline.arm.key, groupBy: "none" }}
         />
       )}
 

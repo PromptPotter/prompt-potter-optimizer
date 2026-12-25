@@ -1,28 +1,28 @@
 import {
+  ACT_WORDS,
+  CAP_AXIS_INFO,
   type HierarchyState,
   type NextAct,
   type Refusal,
   type RunPhase,
   type StopReading,
-  type StopReason,
   RUN_PHASE_INFO,
   STOP_REASON_INFO,
 } from "@/lib/api/types";
+import { isCapAxis } from "@/lib/run-limits";
 
 // served: `RUN_PHASE_INFO` is `domain/phases.py`
 export function phaseWalks(runPhase: RunPhase | null | undefined): boolean {
   return runPhase != null && RUN_PHASE_INFO[runPhase].walks;
 }
 
-export function isStopReason(v: unknown): v is StopReason {
-  return typeof v === "string" && v in STOP_REASON_INFO;
-}
-
-/** An act past a stop in the browser's words: its kind and the field it fills, or the file read. */
+/** An act past a stop in the page's words: what pressing its kind does and the field it fills, or the file read. */
 function actText(act: NextAct): string {
   if (act.reads) return `read ${act.reads}`;
-  const field = act.field && (act.value !== "" ? `${act.field} (${act.value})` : act.field);
-  return [act.kind, field].filter(Boolean).join(" ");
+  const leaf = act.field.split(".").at(-1) ?? "";
+  const name = isCapAxis(leaf) ? CAP_AXIS_INFO[leaf].title.toLowerCase() : leaf.replaceAll("_", " ");
+  const field = name && (act.value !== "" ? `${name} (${act.value})` : name);
+  return [act.kind && ACT_WORDS[act.kind], field].filter(Boolean).join(": ");
 }
 
 /** *said*, then the acts past it in the browser's words: a stop's or a refusal's. */

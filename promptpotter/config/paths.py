@@ -81,23 +81,6 @@ def home_from_env() -> Path:
     return Path(long_form(root.resolve()))
 
 
-_entered: Path | None = None
-
-
-def enter_home(home: Path) -> None:
-    """The install's home, one per process, set at its entry (`landing.py::entry_root`, a fact's
-    `factories.py::fact_root`): the install-level files (rates, capabilities, the model catalogue)
-    read it, so an environment changed after the entry moves none of them."""
-    global _entered
-    _entered = home
-
-
-def entered_home() -> Path:
-    if _entered is None:
-        raise RuntimeError("the install's home is read before this process's entry set it (`landing.py::entry_root`)")
-    return _entered
-
-
 INSTALL_CACHE_DIR = ".cache"
 # From the data root: one checkpoint per ledger or line file, its folds at an offset and at each round close it keeps,
 # each value written once (`read_model.py::_Frames`).
@@ -107,7 +90,7 @@ FOLD_CHECKPOINTS_DIR = f"{INSTALL_CACHE_DIR}/fold-checkpoints"
 READOUT_POINTER = "logs/latest-readout-path.txt"
 
 
-# Under the projects root: held while an account opens.
+# Under the projects root: held while an account opens, taken inside the admission gate (`ADMISSION_LOCK`) by who holds both.
 ACCOUNTS_LOCK = ".accounts.lock"
 
 JOBS_DIR = "jobs"
@@ -165,6 +148,6 @@ def webapp_static_root() -> Path:
 
 MEASUREMENTS_DIR = "measurements"
 OPTIMIZER_REUSE_DIR = "optimizer_reuse"
-JUDGE_REUSE_DIR = "judge_reuse"
+EVALUATOR_REUSE_DIR = "evaluator_reuse"
 
-SHARED_CACHE_DIRS: tuple[str, ...] = (MEASUREMENTS_DIR, OPTIMIZER_REUSE_DIR, JUDGE_REUSE_DIR)
+SHARED_CACHE_DIRS: tuple[str, ...] = (MEASUREMENTS_DIR, OPTIMIZER_REUSE_DIR, EVALUATOR_REUSE_DIR)

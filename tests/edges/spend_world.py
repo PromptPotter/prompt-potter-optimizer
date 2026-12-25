@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 import httpx
-from factories import LAUNCHED_DATASET, defaulted_config, ledger_records, pipeline_schema, samples, workspace
+from factories import LAUNCHED_DATASET, defaulted_config, fact_root, ledger_records, pipeline_schema, samples, workspace
 from offline_world import Router, Said, completion
 from pydantic import SecretStr
 from rules.spend_values import _CELLS, _OPENED
@@ -63,7 +63,7 @@ from promptpotter.infrastructure.llm.spend_book import (
     admitted,
 )
 from promptpotter.infrastructure.llm.wallet import account_stores, coupon_terms, keyed_client
-from promptpotter.infrastructure.run_scope import scoped
+from promptpotter.infrastructure.run_scope import held, scoped
 from promptpotter.infrastructure.store.read_model import money_on
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.user_store import User
@@ -105,8 +105,8 @@ def _held(
 
 
 def _room(book: SpendBook) -> Amount:
-    """What *book* still admits, as its account's money stands now."""
-    return book.left(book.charges.money())
+    count = book.count(book.charges.money())
+    return held(book.allotment.less(count.counted, count.out), Amount)
 
 
 def _share_of(stores: Stores, job: Job) -> Budget:
@@ -130,13 +130,9 @@ def _budgeted(budget: Budget) -> CampaignConfig:
     return config.model_copy(update={"optimization": optimization})
 
 
-def _change_run_limits(
-    dispatcher: CommandDispatcher, hop: CycleHop, budget: Budget, *, overshoot: bool | None = None
-) -> Budget:
+def _change_run_limits(dispatcher: CommandDispatcher, hop: CycleHop, budget: Budget) -> Budget:
     """The ceiling the change armed: the campaign's money and the cycle's own axes."""
-    payload = ChangeRunLimitsPayload(
-        campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, budget=budget, overshoot=overshoot
-    )
+    payload = ChangeRunLimitsPayload(address=hop.address, budget=budget)
     at = _at(dispatcher.stores, hop)
     dispatched = DispatchedToCycle(dispatcher, CommandCall(payload, command_id="limits", door=Door.HOST), at)
     change_run_limits(dispatched)
@@ -172,7 +168,7 @@ def _line(world: World, forks: int, ran: Shared | None = None) -> list[CycleHop]
         root = asyncio.run(world.campaign(rounds=0, rows=24)).hop
     else:
         root, world = ran.made, world.adopt(ran)
-    asked = ForkCyclePayload(campaign_id=root.campaign_id, cycle_id=root.cycle_id)
+    asked = ForkCyclePayload(address=root.address)
     read = cut_read(world.stores, world.stores.campaigns.campaign_cycle(root), asked)
     # Offshoots: each mint is its whole fork.
     return [root, *(cut_operator_fork(world.stores, asked, read) for _ in range(forks))]
@@ -204,10 +200,12 @@ def _sent_on(stores: Stores, ledger: CycleEventLog, cost_usd: float | None, **fi
 @dataclasses.dataclass
 class _Provider:
     """What the world's provider does as the journey flips it: an unpriced reply, at a random
-    lag, sometimes timed out, hung, cut by a TLS fault once, unbilled, or down."""
+    lag, flaky (every fifth send cancelled while it is served, some timed out), hung, cut by a TLS
+    fault once, unbilled, or down."""
 
     rng: random.Random = dataclasses.field(default_factory=lambda: random.Random(7))
     flaky: bool = False
+    served: int = 0
     hang: bool = False
     broken_once: bool = False
     unbilled: bool = False
@@ -220,8 +218,13 @@ class _Provider:
             self.broken_once = False
             raise ssl.SSLError("bad record mac")
         await asyncio.sleep(self.rng.random() * 0.02)
-        if self.flaky and self.rng.random() < 0.2:
-            raise httpx.ReadTimeout("late")
+        if self.flaky:
+            self.served += 1
+            if self.served % 5 == 0 and (sender := asyncio.current_task()) is not None:
+                sender.cancel()
+                await asyncio.sleep(0)
+            if self.rng.random() < 0.2:
+                raise httpx.ReadTimeout("late")
         if self.hang:
             await asyncio.Event().wait()
         prompt = self.rng.randint(1, len(body["messages"][0]["content"]))
@@ -236,7 +239,7 @@ _HOLD_USD = 600 * 1e-6 + 1500 * 2e-6
 
 def _priced_wire(offline: Router) -> _Provider:
     offline.rates = {"openai/gpt-x": {"input_cost_per_token": 1e-6, "output_cost_per_token": 2e-6}}
-    assert pricing.refresh_rates(force=True).fault is None, "the world's price list was not fetched"
+    assert pricing.refresh_rates(fact_root().home, force=True).fault is None, "the world's price list was not fetched"
     offline.llm.says = provider = _Provider()
     return provider
 
@@ -268,8 +271,8 @@ class _Sent(NamedTuple):
     replay: bool
 
 
-def _token_bills(ledger: CycleEventLog, charges: ChargeBook | None = None) -> list[_Sent]:
-    book = money_on((charges or _charges()).path)
+def _token_bills(ledger: CycleEventLog) -> list[_Sent]:
+    book = money_on(_charges().path)
     sends = []
     for r in ledger_records(ledger):
         if isinstance(r, TokenUsageRecord):

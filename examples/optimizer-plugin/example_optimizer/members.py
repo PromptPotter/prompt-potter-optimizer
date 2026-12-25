@@ -26,8 +26,8 @@ if TYPE_CHECKING:
         RoundSamples,
         SelectedOptimizer,
     )
-    from promptpotter.domain.arm_reading import DisplayMetric
     from promptpotter.domain.bank import Sample
+    from promptpotter.domain.scoring import GradedParts
 
 
 class ExampleKept(DecisionInputs, kind="example_kept"):
@@ -115,15 +115,18 @@ class Keep(optimizer_contract.RankingSelector):
     name: str = "example_keep"
     kind: ClassVar[NodeKind] = NodeKind.SELECTOR
     sees = frozenset({Lineage, Replay})
-    elects_on: ClassVar[DisplayMetric] = "composite"
+
+    def elects_on(self, _selected: SelectedOptimizer, graded: GradedParts) -> str:
+        """The part the campaign's `graded_parts` names `composite`: the fold `rank` reads."""
+        return graded.composite
 
     def rank(self, ctx: NodeContext, measured: MeasuredRound) -> Ranking:
         folds = measured.folds
         # An arm with no composite is unread, never ranked; a parent with none sets no bar.
-        fitness = {key: value for key in measured.electable if (value := folds[key].composite_fitness) is not None}
+        fitness = {key: value for key in measured.electable if (value := folds[key].value("composite")) is not None}
         ranked = sorted(fitness, key=lambda key: -fitness[key])
         ctx.read(Replay).decide(ExampleKept(ranked=ranked), ranked)
-        bar = folds[measured.adopted.key].composite_fitness
+        bar = folds[measured.adopted.key].value("composite")
         return optimizer_contract.Ranking(
             standing=fitness if bar is None else {measured.adopted.key: bar, **fitness},
             arms=fitness,

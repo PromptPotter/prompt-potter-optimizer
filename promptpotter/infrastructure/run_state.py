@@ -4,6 +4,7 @@ launch's claim, the pause asked of it) and its holder: the job its claim names, 
 import time
 from pathlib import Path
 
+from promptpotter.domain.arms import draft_rows
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import CYCLE_LIVENESS, DECLARED
 from promptpotter.domain.phases import (
@@ -29,12 +30,13 @@ RECENT_STEP_S = 9 * HEARTBEAT_INTERVAL_S
 WEDGED_AFTER_S = 30 * HEARTBEAT_INTERVAL_S
 
 
-def _beating(cycle_dir: Path) -> bool:
+def _beat_edge(cycle_dir: Path) -> float | None:
+    """The instant its ledger's last append goes stale; ``None`` past it, or where none stands."""
     try:
-        beat = file_stat(CycleLayout(cycle_dir).ledger).st_mtime
+        edge = file_stat(CycleLayout(cycle_dir).ledger).st_mtime + RUN_FRESH_S
     except OSError:
-        return False
-    return time.time() < beat + RUN_FRESH_S
+        return None
+    return edge if time.time() < edge else None
 
 
 def read_run_state(
@@ -72,7 +74,8 @@ def read_run_state(
     elif asked is not None or declared is RunPhase.PAUSED:
         run = RunState(RunPhase.PAUSED, producer)
     elif producer.state is ProducerState.HELD and last is not None and isinstance(last.state, ArmsGate):
-        return RunState(RunPhase.GATE, producer, drafts=len(last.state.drafts), held_at=last.timestamp)
+        drafts = draft_rows(last.state.drafts, last.state.ran_at)
+        return RunState(RunPhase.GATE, producer, drafts=drafts, held_at=last.timestamp)
     else:
         return RunState(RunPhase.RUNNING if producer.attached else RunPhase.DETACHED, producer)
     if run.run_phase is not RunPhase.PAUSED:
@@ -93,7 +96,7 @@ def _graded(cycle_dir: Path) -> ProducerReading:
     now = time.time()
     silent = None if progress.progressed_at is None else max(0.0, now - progress.progressed_at)
     open_for = None if progress.waiting_since is None else max(0.0, now - progress.waiting_since)
-    if not _beating(cycle_dir) or (open_for is None and silent is not None and silent > WEDGED_AFTER_S):
+    if _beat_edge(cycle_dir) is None or (open_for is None and silent is not None and silent > WEDGED_AFTER_S):
         state = ProducerState.WEDGED
     elif silent is not None and silent <= RECENT_STEP_S:
         state = ProducerState.LIVE
@@ -129,9 +132,11 @@ def derive_run_state(
     )._replace(refused_with=filed)
 
 
-def producer_stamps(cycle_dir: Path, hop: CycleHop, jobs_dir: Path, claimer: str | None) -> tuple[object, ...]:
-    """What moves `derive_run_state` that no write stamps: its holder's liveness (a producer's death unlinks nothing),
-    which ends with its job's producer, and the beat's edge (a pass that dies writes nothing)."""
+def producer_stamps(
+    cycle_dir: Path, hop: CycleHop, jobs_dir: Path, claimer: str | None
+) -> tuple[tuple[object, ...] | None, float | None]:
+    """What moves `derive_run_state` beside its ledger: its holder, whose every move is a box log line (its death too,
+    once swept: `reaper.py::sweep_deaths`), and the beat's edge, an instant no write marks."""
     holder = holder_of(jobs_dir, hop, claimer)
     held = None if holder is None else (holder.job.job_id, holder.stage, holder.producing)
-    return held, _beating(cycle_dir)
+    return held, _beat_edge(cycle_dir)

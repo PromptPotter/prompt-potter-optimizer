@@ -23,7 +23,7 @@ interface Incident {
   status: number | null;
   path: string | null;
   surface: string;
-  /** The encoded CyclePath, when the failure is address-scoped. */
+  /** The read's address, or the served subject a write or stream names. */
   address: string | null;
 }
 
@@ -84,7 +84,7 @@ export interface IncidentContext {
   address?: string | null;
 }
 
-// Aborts are not incidents: every poll aborts its predecessor.
+// Aborts are not incidents: a fresh ask aborts the flight it replaces.
 export function reportIncident(e: unknown, ctx: IncidentContext): void {
   if (e instanceof DOMException && e.name === "AbortError") return;
   if (e instanceof Error && e.name === "AbortError") return;
@@ -130,10 +130,6 @@ export function getIncidents(): Ring {
 function subscribeIncidents(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
-}
-
-export function clearIncidents(): void {
-  write(EMPTY);
 }
 
 export function useIncidents(): Ring {

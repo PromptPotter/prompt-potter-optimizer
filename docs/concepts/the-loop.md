@@ -20,7 +20,7 @@ potter's loop — another optimizer is its own manifest and inherits none of it.
 The loop exits on a **stopping rule** — `halt_at_fitness`, a budget axis spent, lives exhausted, the
 controller's own exhaustion, or a fault; the set is `domain/phases.py::StopReason` — not on a fixed trial count. Potter's two efficiency mechanisms ride the measurement seam every
 optimizer rides: candidate budget allocation ([`../methods/candidate-elimination.md`](../methods/candidate-elimination.md))
-and hard-sample ordering ([`../methods/verdict-resolution.md`](../methods/verdict-resolution.md) § The round order).
+and ordering by information ([`../methods/verdict-resolution.md`](../methods/verdict-resolution.md) § The round order).
 
 The critique is the only step that reads raw per-sample results; **`l1_critique → l1_generate` is
 performance-driven feedback, not failure-driven healing** (after [PromptWizard](https://arxiv.org/abs/2405.18369)).
@@ -47,8 +47,8 @@ readout), and the operator fixes the backend and `resume`s.
 ## Origin and check-in
 
 **Origin = C0**, resolved to an `OptSearchPoint` — the same type every candidate is; for a fork, the point
-it branches from. Round 0 *is* C0, measured. Each arm's lift is read against its **reference** (its
-lineage parent): [`../methods/verdict-resolution.md`](../methods/verdict-resolution.md) § What an arm's lift is read against.
+it branches from. Round 0 *is* C0, measured. Each arm's lift is read against its **reference** (the
+adopted, the last crowned candidate, which need not be its parent): [`../methods/verdict-resolution.md`](../methods/verdict-resolution.md) § What an arm's lift is read against.
 
 **Check-in completes the origin and gates it**, and it is the bench's, so every optimizer starts from the same
 resolved origin. An upload is not an origin until the pipeline's required inputs resolve, so origin is
@@ -61,7 +61,7 @@ once per dataset framing.
   active LLM node owns a model. No single prompt field is gated.
 - **The round-0 origin gate** — empirical: an origin graded `critical` halts before round 1, and under the
   default `strict` mode `degraded` halts too. Coverage is asked before any rate, and an under-measured origin is graded `critical`
-  (cause `origin_unmeasured`, `domain/results_health.py`) and halts.
+  (cause `origin_unmeasured`, beside it why its cells hold no grade, `domain/results_health.py`) and halts.
 
 ## What one round carries forward
 

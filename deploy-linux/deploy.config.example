@@ -5,7 +5,8 @@
 #
 # All five scripts (bootstrap / install-service / install-tunnel /
 # install-admin-bot / update) source `deploy.config` if present, then fall back
-# to these defaults. Anything you leave commented uses the default shown.
+# to these defaults. Anything you leave commented uses the default shown, but a
+# value marked REQUIRED has none: set it.
 # Every value can also be overridden inline, e.g.
 #   PUBLIC_HOSTNAME=staging.example.com ./install-tunnel.sh
 
@@ -40,12 +41,10 @@ INSTALL_DIR="$HOME/$APP_NAME/your-repo"
 # systemd User= (the account the service runs as).
 RUN_USER="$USER"
 
-# The ONE directory the service may write — campaigns, measurements, the run readout.
-# Leave unset and the service may write INSTALL_DIR itself, which is the repo, the venv and
-# .env: a read-or-exec bug in the app can then rewrite its own code and secrets and outlive a
-# restart. Set it OUTSIDE INSTALL_DIR and the checkout goes read-only to the service.
-# install-service.sh refuses a path inside INSTALL_DIR and warns if the state tree is not there
-# yet — move the tree there before switching, the note in that script has the exact commands.
+# The ONE directory the service may write — campaigns, measurements, the run readout. REQUIRED, and
+# OUTSIDE INSTALL_DIR, so the checkout, the releases and .env stay read-only to the service:
+# install-service.sh refuses it unset, missing or inside INSTALL_DIR, and warns if the state tree is
+# not there yet (the note in that script has the commands that move one).
 #DATA_DIR="/var/lib/$APP_NAME"
 
 # The box key every account's held provider keys are sealed under: root-owned, off the data root,
@@ -74,9 +73,6 @@ PUBLIC_HOSTNAME="app.example.com"
 
 # cloudflared tunnel name (defaults to APP_NAME if left unset).
 TUNNEL_NAME="$APP_NAME"
-
-# OAuth callback path appended to PUBLIC_HOSTNAME for the OIDC redirect URI.
-OIDC_CALLBACK_PATH="/api/v1/auth/callback/google"
 
 # --- brand (whitelabel) — DRAFT ------------------------------------------
 # Wired and gate-green, but no fork has been built from it yet. If you are the

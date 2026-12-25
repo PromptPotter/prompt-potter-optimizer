@@ -18,7 +18,6 @@ from promptpotter.domain.phases import (
 )
 from promptpotter.domain.records.run_phase import ErrorRecord
 from promptpotter.domain.run_standing import declared_selection, pick_line
-from promptpotter.domain.scoring import ROW_GRADES
 from promptpotter.domain.stop import RunEnd, StopLoop
 from promptpotter.infrastructure.llm.spend_book import SpendBook
 from promptpotter.infrastructure.llm.telemetry import current_round
@@ -36,7 +35,7 @@ if TYPE_CHECKING:
     from promptpotter.domain.campaign_config import GateMode, OptimizationConfig
     from promptpotter.domain.round import Round
     from promptpotter.domain.run_standing import LivesReading
-    from promptpotter.domain.scoring import GradedCell
+    from promptpotter.domain.scoring import CellSheet
 
 
 RUN_STOPS = (StopLoop, SendRefusedError)
@@ -68,7 +67,8 @@ def _reason(exc: BaseException) -> StopReason:
 def run_end(exc: BaseException) -> RunEnd:
     """THE reading of the end *exc* raises: its stop, its own words (a `StopLoop`'s, a refused
     send's sentence, a failure's message), its error record where it failed, the cancel
-    still owed, and the refusal it stopped on (a stop's own raise, `RUN_STOPS`, is none). A ceiling stop names no raise: no one hold bounds a round's sends before a cell."""
+    still owed, and the refusal it stopped on (a stop's own raise, `RUN_STOPS`, is none). The cap a ceiling stop
+    names is its record's (`session.py::run_stop_record`)."""
     info = STOP_REASON_INFO[reason := _reason(exc)]
     error = None
     if info.outcome is StopOutcome.FAILED:
@@ -132,15 +132,15 @@ def budget_stop(book: SpendBook) -> StopLoop | None:
     return StopLoop(reason)
 
 
-def panel_gate_tripped(holed_rows: Sequence[GradedCell], cut: StopLoop | None, mode: GateMode) -> StopLoop | None:
-    """A budget's cut stops in its own words; every other hole in its holed rows' category and error:
-    a holed category's own stop (``ErrorCategoryInfo.holes``), else ``PANEL_HOLE``."""
+def panel_gate_tripped(holed: Sequence[CellSheet], cut: StopLoop | None, mode: GateMode) -> StopLoop | None:
+    """A budget's cut stops in its own words; every other hole in its *holed* rows' words (`CellSheet.fault`),
+    an errored one's category before them: that category's own stop (``ErrorCategoryInfo.holes``), else ``PANEL_HOLE``."""
     if mode == "off":
         return None
     if cut is not None:
         return cut
-    facts = [c.facts for c in holed_rows]
-    if not (said := sorted({": ".join(filter(None, (f.error_category, f.error))) for f in facts})):
+    facts = [c.facts for sheet in holed for c in sheet]
+    if not (said := sorted({": ".join(filter(None, (c.facts.error_category, s.fault(c)))) for s in holed for c in s})):
         return None
     # The first three: every door serves it, and an L4 outage holes every cell.
     more = f"; {len(said) - 3} more" if len(said) > 3 else ""
@@ -159,9 +159,8 @@ def ceiling_floor(rounds: Sequence[Round]) -> tuple[float | None, int]:
     selection rode them. ``None`` before a re-read; beside it, how many re-read cells it pools."""
     pick = declared_selection(rounds)
     assert pick.election.selected is not None
-    fitness = ROW_GRADES["fitness"]
     reread = [
-        v for rr in rounds if rr.round > pick.round for v in rr.rows(pick.election.selected).column(fitness).values()
+        v for rr in rounds if rr.round > pick.round for v in rr.rows(pick.election.selected).column("fitness").values()
     ]
     return anytime_level_lower(sum(reread), len(reread), _CEILING_ALPHA), len(reread)
 

@@ -7,17 +7,19 @@ from functools import partial
 from statistics import fmean
 from typing import TYPE_CHECKING, NamedTuple
 
+from promptpotter.application.intelligence.earned_blocks import CampaignSurvey
 from promptpotter.application.jobs.launcher.admission import campaign_refusal
 from promptpotter.application.pipeline_resolve import drawn_partition, resolved
 from promptpotter.application.run_stop import run_end
 from promptpotter.application.scoring.closed_rounds import closed_rounds, walks_sheet
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grade_measurands, mean_lift
+from promptpotter.application.scoring.replies import ask_amount
+from promptpotter.application.scoring.sample_measurement import node_figures, recorded_amount, sized
 from promptpotter.application.scoring.search_point_scorer import DrivenPass, drive_pass, pass_bracket
-from promptpotter.application.scoring.walk import SCORING_ERROR_ABORT, WalkOpening
-from promptpotter.domain.arms import BankedSearchPointError, Concluded, PointContext, candidate_label
+from promptpotter.application.scoring.walk import WalkOpening
+from promptpotter.domain.arms import BankedSearchPointError, Concluded, candidate_label
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import (
-    BENCH_COLUMNS,
     BENCH_HEADLINE,
     BenchCurve,
     BenchLineFacts,
@@ -45,29 +47,32 @@ from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import (
     BENCH_PASSES,
     CYCLE_FACTS,
-    CYCLE_SPEND,
     LAUNCH_CLOCKS,
-    LINE_SPEND,
+    PERSON_CUT,
     TIMELINES,
     wall_clock_of,
 )
-from promptpotter.domain.fitness_fold import cell_channels_of, level_band
-from promptpotter.domain.paired_reading import ArmKey, ArmName, CellSetName, PairedReading, ReadingState
+from promptpotter.domain.evaluator import Evaluator
+from promptpotter.domain.fitness_fold import cell_channels_of, role_level
+from promptpotter.domain.fork import ForkTrigger
+from promptpotter.domain.opt_search_point import OptSearchPoint
+from promptpotter.domain.paired_reading import ArmKey, ArmName, CellSetName, PairedReading, PassArm, ReadingState
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phase_acts import PassOpened
 from promptpotter.domain.phases import STOP_REASON_INFO, StopOutcome, StopReason
 from promptpotter.domain.records.lineage import LaunchClockRecord
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.passes import BenchScoredRecord, OriginBenchPairedRecord, PassGradedRecord
+from promptpotter.domain.records.rounds import RoundWarningRecord
 from promptpotter.domain.records.run_phase import PhaseRecord
 from promptpotter.domain.records.run_wiring import BenchOpenFold
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import Reelection
 from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.run_standing import LineOutlay, declared_selection
-from promptpotter.domain.scoring import ROW_GRADES, CellSheet, Scorer, WalkedCell
+from promptpotter.domain.scoring import CellSheet, WalkedCell
 from promptpotter.domain.search_point import JobSearchPoint
-from promptpotter.domain.spend import Budget, usd_sum
+from promptpotter.domain.spend import NOTHING_METERED, MeterAmount
 from promptpotter.domain.verification import (
     BenchPass,
     BenchPasses,
@@ -105,6 +110,7 @@ def one_pass(
     session: Session,
     kind: MeasurementRole,
     arm: ArmName,
+    measured: PassArm,
     point: JobSearchPoint,
     rows: Sequence[Sample],
     *,
@@ -113,7 +119,9 @@ def one_pass(
     times: int = 1,
 ) -> Iterator[OnePass]:
     """THE procedure of a one-point pass: opened in its bracket on the cycle's ledger, driven
-    *times* over *rows* inside it, filed by its kind (`file_graded`) before the bracket exits."""
+    *times* over *rows* inside it, filed by its kind (`file_graded`) before the bracket exits.
+    *measured* is the arm *arm* names, as its author wrote it."""
+    assert measured.key == arm.key, (measured.key, arm.key)
     enter = PassOpened(
         verification=kind,
         subject=subject,
@@ -124,7 +132,7 @@ def one_pass(
     )
     # No `round=` on the bracket: it would move the dashboard's round back to the one being graded.
     with pass_bracket(PhaseRecord(phase=PASSES[kind].bracket, step="enter", act=enter)):
-        yield OnePass(session, enter, WalkOpening(point, list(rows), arm.key))
+        yield OnePass(session, enter, WalkOpening(point, list(rows), measured))
 
 
 class _ReadPass(NamedTuple):
@@ -189,11 +197,8 @@ class _UnpairedLine(NamedTuple):
 
     @property
     def outcomes(self) -> UnpairedOutcomes:
-        return UnpairedOutcomes(
-            self.origin.outcome,
-            None if self.selected is None else self.selected.outcome,
-            (_level(self.origin), _level(self.selected)),
-        )
+        selected = None if self.selected is None else self.selected.outcome
+        return UnpairedOutcomes(self.origin.outcome, selected, (_level(self.origin), _level(self.selected)))
 
 
 class LineReading(NamedTuple):
@@ -206,7 +211,7 @@ class LineReading(NamedTuple):
 def _read_pass(
     stores: Stores,
     bench_pass: BenchPass,
-    scorer: Scorer,
+    evaluator: Evaluator,
     *,
     reelection: Reelection | None,
     tolerance: int,
@@ -215,7 +220,7 @@ def _read_pass(
     """A pass refused, stopped short, or past *tolerance* unscored rows, reads NOTHING, never a
     level over fewer rows. *reelection* is its arm's round's (`Election.reelection`)."""
     expected = len(bench_pass.sample_keys)
-    sheet = walks_sheet(stores, [bench_pass.walk()], scorer, RoleScope.BENCH)
+    sheet = walks_sheet(stores, [bench_pass.walk()], evaluator, RoleScope.BENCH)
     scored = len(sheet.scoreable)
 
     def unread(state: ReadingState) -> _UnreadPass:
@@ -242,6 +247,9 @@ class LineSpan(NamedTuple):
 
     rounds: list[Round]
     cut_round: int | None
+    cut_by: ForkTrigger | None
+    # The round a person last cut it at, by its fork or in place.
+    asked_from: int | None = None
 
     def spent(self, rnd: int) -> bool:
         """A round its cycle ran itself (from *cut_round* on, a fork's), never the origin it is differenced against."""
@@ -252,21 +260,58 @@ class LineSpan(NamedTuple):
         return [rr for rr in self.rounds if self.spent(rr.round)]
 
 
-def line_spans(stores: Stores, scorer: Scorer, hop: CycleHop) -> list[LineSpan]:
+def line_spans(stores: Stores, evaluator: Evaluator, hop: CycleHop) -> list[LineSpan]:
     """The supersede line ending at *hop*, oldest first: a round a rebase discarded was still spent."""
     listed = {index.cycle_id: index for _, index in stores.campaigns.campaign_cycles(hop.campaign_id)}
     return [
         LineSpan(
-            closed_rounds(stores, CycleHop(campaign_id=hop.campaign_id, cycle_id=cycle_id), scorer, moment=None),
-            listed[cycle_id].cut_round,
+            closed_rounds(stores, at, evaluator, moment=None),
+            index.cut_round,
+            None if index.fork is None else index.fork.trigger,
+            None if (cut := stores.campaigns.read(at, PERSON_CUT)) is None else cut.round,
         )
         for cycle_id in (*supersede_walk(hop.cycle_id, listed.get).behind, hop.cycle_id)
+        for at, index in ((CycleHop(campaign_id=hop.campaign_id, cycle_id=cycle_id), listed[cycle_id]),)
     ]
+
+
+def line_rounds(spans: Sequence[LineSpan]) -> list[Round]:
+    """The rounds the line spent itself, oldest first, a rebase's discarded ones included."""
+    return [rr for span in spans for rr in span.own]
+
+
+def asked_rounds(spans: Sequence[LineSpan]) -> list[Round]:
+    """Those since a person last cut the line, as `ASKED_SPEND` bills it: a run that forked itself is one run to whoever
+    asked it."""
+    at, since = max(((i, s.asked_from) for i, s in enumerate(spans) if s.asked_from is not None), default=(0, 0))
+    return [rr for rr in spans[at].own if rr.round >= since] + line_rounds(spans[at + 1 :])
+
+
+def dropped_rounds(session: Session) -> list[Round]:
+    """The rounds the line spent and a layer's or an operator's cut then left, oldest first: a divergence cuts what no
+    longer reads as filed, so its rounds, and any behind it, are none of them."""
+    dropped: list[Round] = []
+    held: list[Round] = []
+    for span in line_spans(session.store, session.evaluator_setup.evaluator, session.hop):
+        cut = span.cut_round or 0
+        left = [rr for rr in held if rr.round >= cut]
+        dropped = [] if span.cut_by is ForkTrigger.SCORING_DIVERGENCE else [*dropped, *left]
+        held = [*(rr for rr in held if rr.round < cut), *span.own]
+    return dropped
+
+
+def line_reads(session: Session) -> dict[str, int]:
+    """Each search row a line member holds a cell on, by how many rounds the line had walked when one last read it:
+    a member is an individual a round ended on, the origin first, a rebase's discarded rounds' included."""
+    spans = line_spans(session.store, session.evaluator_setup.evaluator, session.hop)
+    line = {rr.election.ended_on for span in spans for rr in span.rounds}
+    walked = [*spans[0].rounds, *line_rounds(spans[1:])]
+    return {cell.key: at for at, rr in enumerate(walked) for key in line for cell in rr.rows(key)}
 
 
 def line_round_budget(spans: Sequence[LineSpan], cap: int | None) -> int:
     """The held-out area's width: uncapped, the rounds the line spent."""
-    spent = sum(len(span.own) for span in spans)
+    spent = len(line_rounds(spans))
     if cap is None:
         return spent
     # The cycle's cap holds what its line had left: the line's adds every round a rebase left.
@@ -301,7 +346,7 @@ def _stood_on(spans: Sequence[LineSpan]) -> list[_Adopted | None]:
 
 
 def read_curve(
-    stores: Stores, passes: BenchPasses | None, scorer: Scorer, spans: Sequence[LineSpan], *, budget: int
+    stores: Stores, passes: BenchPasses | None, evaluator: Evaluator, spans: Sequence[LineSpan], *, budget: int
 ) -> BenchCurve | None:
     """The last standing selection held forward to *budget*; ``None`` where no origin pass banked."""
     if passes is None:
@@ -311,7 +356,7 @@ def read_curve(
     spent = [origin if held is None else held.arm.key for held in stood]
     standing = [*spent, *[spent[-1] if spent else origin] * (budget - len(spent))]
     marks = {held.arm.key: held.reelection for held in stood if held is not None}
-    read = partial(_read_pass, stores, scorer=scorer, tolerance=passes.tolerance, refused=passes.refused)
+    read = partial(_read_pass, stores, evaluator=evaluator, tolerance=passes.tolerance, refused=passes.refused)
     reads = {
         key: None if (taken := passes.pass_of(key)) is None else read(taken, reelection=marks.get(key))
         for key in dict.fromkeys([origin, *standing])
@@ -324,8 +369,7 @@ def read_curve(
         ),
         ReadingState.READ,
     )
-    grade = ROW_GRADES[BENCH_COLUMNS[BENCH_HEADLINE].grade]
-    columns = {key: {} if held is None else held.sheet.column(grade) for key, held in reads.items()}
+    columns = {key: {} if held is None else held.sheet.column(BENCH_HEADLINE) for key, held in reads.items()}
     rows = {row: [columns[key].get(row) for key in (origin, *standing)] for row in passes.origin.sample_keys}
     paired = [
         scored
@@ -338,7 +382,7 @@ def read_curve(
         state = ReadingState.UNDER_TWO_CELLS
     area = (
         mean_lift(
-            grade_measurands(scorer)[0],
+            next(m for m in grade_measurands(evaluator) if m.key == BENCH_HEADLINE),
             [r[0] for r in paired],
             [fmean(r[1:]) for r in paired],
             pooled=len(standing) > 1,
@@ -352,6 +396,11 @@ def read_curve(
         return None if reading is None or reading.level is None else reading.level.value
 
     return BenchCurve(state=state, origin=level(origin), levels=[level(key) for key in standing], area=area, rows=rows)
+
+
+def _bench_pairs(hop: CycleHop, on: PartitionRecord, evaluator: Evaluator) -> RoundPairs:
+    grades = tuple(grade_measurands(evaluator))
+    return RoundPairs(path=(hop,), instrument_id=on.instrument_id, dataset_hash=on.dataset_hash, measurands=grades)
 
 
 def _bench_member(pairs: RoundPairs, read: _ReadPass, bank: str) -> MemberRows:
@@ -375,15 +424,13 @@ def pair_on_bench(pairs: RoundPairs, a: MemberRows, b: MemberRows, *, sample_key
 
 def own_level(sheet: CellSheet) -> OwnLevel:
     return OwnLevel(
-        fitness=level_band(sheet, BENCH_COLUMNS["fitness"].grade),
-        composite=level_band(sheet, BENCH_COLUMNS["composite"].grade),
-        n=len(sheet.scoreable),
+        fitness=role_level("fitness", sheet), composite=role_level("composite", sheet), n=len(sheet.scoreable)
     )
 
 
-def read_bench(stores: Stores, passes: BenchPasses | None, scorer: Scorer, *, line: BenchLine) -> LineReading:
+def read_bench(stores: Stores, passes: BenchPasses | None, evaluator: Evaluator, *, line: BenchLine) -> LineReading:
     """*passes* is ``None`` for a line that banked none and for a cycle beside the line."""
-    graded = None if passes is None else _grade_line(stores, passes, scorer, line)
+    graded = None if passes is None else _grade_line(stores, passes, evaluator, line)
     bench_size = len(line.drawn.bench_ids) if passes is None else len(passes.origin.sample_keys)
     facts = BenchLineFacts(
         trigger=line.trigger,
@@ -397,7 +444,7 @@ def read_bench(stores: Stores, passes: BenchPasses | None, scorer: Scorer, *, li
     )
     score = bench_score(
         None if graded is None else graded.outcomes,
-        scorer_id=scorer.id,
+        evaluator_id=evaluator.id,
         usd=line.run.search_usd,
         cell_set=None if passes is None else bench_split(passes.origin.sample_keys, line.drawn.dataset_hash),
         instrument_id=line.drawn.instrument_id,
@@ -406,16 +453,15 @@ def read_bench(stores: Stores, passes: BenchPasses | None, scorer: Scorer, *, li
     return LineReading(line, score, (None, None) if graded is None else graded.members)
 
 
-def _grade_line(stores: Stores, passes: BenchPasses, scorer: Scorer, line: BenchLine) -> _PairedLine | _UnpairedLine:
-    read = partial(_read_pass, stores, scorer=scorer, tolerance=passes.tolerance, refused=passes.refused)
-    pairs = RoundPairs(
-        path=(line.hop,),
-        instrument_id=line.drawn.instrument_id,
-        dataset_hash=(bank := line.drawn.dataset_hash),
-        measurands=tuple(grade_measurands(scorer)),
-    )
+def _grade_line(
+    stores: Stores, passes: BenchPasses, evaluator: Evaluator, line: BenchLine
+) -> _PairedLine | _UnpairedLine:
+    read = partial(_read_pass, stores, evaluator=evaluator, tolerance=passes.tolerance, refused=passes.refused)
+    pairs, bank = _bench_pairs(line.hop, line.drawn, evaluator), line.drawn.dataset_hash
     origin = read(passes.origin, reelection=None)
-    standing = line.run.selection if line.run.rounds_closed else None
+    # Ended unfailed, a run decided under either purpose: at no round closed it stands on the origin, read as adopted.
+    ended = line.run.ending is not None and STOP_REASON_INFO[line.run.ending].outcome.exit_code == 0
+    standing = line.run.selection if line.run.rounds_closed or ended else None
     selected_pass = None if standing is None else passes.pass_of(standing.key)
     # One pass read twice is one member: the pair says `same_individual`, never a 0.0 lift.
     selected = (
@@ -445,11 +491,7 @@ def pass_stop(driven: DrivenPass[ArmKey]) -> PassStop | None:
     walk, halt = driven.only, driven.stop
     if halt is not None:
         return PassStop(cause=run_end(halt).reason, warning=None)
-    if walk.stopped is None:
-        return None
-    signal = walk.signal
-    aborted = None if signal is None or signal.check_name != SCORING_ERROR_ABORT else signal
-    return PassStop(cause=walk.stopped, warning=None if aborted is None else aborted.check_result["dominant_warning"])
+    return None if walk.stopped is None else PassStop(cause=walk.stopped, warning=walk.failed_on)
 
 
 async def _send_on_bench(
@@ -457,12 +499,13 @@ async def _send_on_bench(
     search_point: JobSearchPoint,
     *,
     arm: ArmName,
+    measured: PassArm,
     subject: BenchSubject,
     reelection: Reelection | None,
-) -> tuple[BenchPass, BaseException | None]:
-    """The pass, and the run stop that cut it: a stopped pass is graded here, a whole one by its caller."""
+) -> tuple[BenchPass, CellSheet, BaseException | None]:
+    """The pass, its rows and the run stop that cut it: a stopped pass is graded here, a whole one by its caller."""
     bench = session.drawn.bench
-    with one_pass(session, MeasurementRole.BENCH, arm, search_point, bench, subject=subject) as one:
+    with one_pass(session, MeasurementRole.BENCH, arm, measured, search_point, bench, subject=subject) as one:
         # Counted before the send, so the pass is never one of its own readers.
         reads_before = _reads_before(session)
         driven = await one.drive()
@@ -471,7 +514,7 @@ async def _send_on_bench(
         taken = _bench_pass(session, one.enter.sp_hash, arm, walk.sheet.addresses(), pass_stop(driven), reads_before)
         if halt is not None:
             graded(session, taken, subject=subject, reelection=reelection)
-        return taken, halt
+        return taken, walk.sheet, halt
 
 
 def _bench_pass(
@@ -484,7 +527,7 @@ def _bench_pass(
         cells=cells,
         sample_keys=[s.key for s in bench],
         stop=stop,
-        scorer_id=session.scoring.scorer.id,
+        evaluator_id=session.evaluator_setup.evaluator.id,
         reads_before=reads_before,
         measured_datasets={s.key: s.measured_dataset for s in bench if s.measured_dataset},
     )
@@ -496,7 +539,7 @@ def graded(
     *,
     subject: BenchSubject,
     reelection: Reelection | None,
-    reserve: Budget | None = None,
+    reserve: MeterAmount | None = None,
     refusal: str | None = None,
 ) -> None:
     """The one write a line's passes are folded from: a pass no call here follows is lost with the
@@ -505,7 +548,7 @@ def graded(
     read = _read_pass(
         session.store,
         bench_pass,
-        session.scoring.scorer,
+        session.evaluator_setup.evaluator,
         reelection=reelection,
         tolerance=tolerance,
         refused=() if refusal is None else (bench_pass.arm.key,),
@@ -519,7 +562,7 @@ def file_graded(
     state: ReadingState,
     *,
     refusal: str | None = None,
-    bench: tuple[BenchSubject, int, Budget | None] | None = None,
+    bench: tuple[BenchSubject, int, MeterAmount | None] | None = None,
 ) -> PassGradedRecord:
     """The one filer of a graded pass: a bench pass's *bench* is its place on the line, its
     tolerance and the reserve set aside for it; a verify or a noise floor has none."""
@@ -528,8 +571,8 @@ def file_graded(
         verification=verification,
         subject=subject,
         tolerance=tolerance,
-        reserve_usd=None if reserve is None else reserve.usd_amount,
-        reserve_tokens=None if reserve is None else reserve.token_amount,
+        reserve_usd=None if reserve is None else reserve.usd,
+        reserve_tokens=None if reserve is None else reserve.tokens,
         reading=reading,
         state=state,
         refusal=refusal,
@@ -542,7 +585,7 @@ def _adoptions(session: Session, rounds: Sequence[Round], *, origin: str, trigge
     """The final selection first, then under `every_adoption` each other one its line stood on, latest first; never the origin."""
     adopting = [_adopted(declared_selection(rounds))]
     if trigger == "every_adoption":
-        spans = line_spans(session.store, session.scoring.scorer, session.hop)
+        spans = line_spans(session.store, session.evaluator_setup.evaluator, session.hop)
         adopting += reversed(_stood_on(spans))
     roster: dict[str, _Adopted] = {}
     for adopted in filter(None, adopting):
@@ -561,7 +604,7 @@ def reserve_selection_pass(cycle: Cycle) -> None:
     """The set-aside opens at the ORIGIN's price; a selection that writes more would end its pass short."""
     book = require_spend_book("the selection's set-aside")
     aside = book.count().set_aside
-    if not aside.usd_amount:
+    if not aside.usd:
         return
     costs = [
         cost
@@ -575,8 +618,8 @@ def reserve_selection_pass(cycle: Cycle) -> None:
         else 1
     )
     usd = selection_set_aside(passes, len(cycle.session.drawn.bench), costs)
-    if usd is not None and usd > aside.usd_amount:
-        tokens = round(aside.token_amount * usd / aside.usd_amount)
+    if usd is not None and usd > aside.usd:
+        tokens = None if aside.tokens is None else round(aside.tokens * usd / aside.usd)
         paid_by = cycle.session.backend_client.cells_paid_by(cycle.session.pipeline_params)
         book.set_aside(usd, tokens, paid_by=paid_by)
 
@@ -595,10 +638,10 @@ def selection_sends[M](
 
 
 async def bench_selection(
-    session: Session, rounds: Sequence[Round], *, points: PointContext, banked: BenchPasses, trigger: BenchTrigger
+    session: Session, rounds: Sequence[Round], *, banked: BenchPasses, trigger: BenchTrigger
 ) -> BenchPasses:
     """Only a pause escapes a pass: any other stop ends it short, banked as a stopped pass, and sends no other."""
-    origin = banked.origin
+    origin, points = banked.origin, session.points
     adopted = _adoptions(session, rounds, origin=origin.arm.key, trigger=trigger)
     # Every member rebuilds before any sends.
     rebuilt: dict[str, JobSearchPoint | str] = {}
@@ -607,13 +650,13 @@ async def bench_selection(
             rebuilt[key] = points.measured(head)
         except BankedSearchPointError as exc:
             rebuilt[key] = str(exc)
-    sp_hash, scorer_id = session.bound_resolution.chain.sp_hash, session.scoring.scorer.id
+    sp_hash, evaluator_id = session.bound_resolution.chain.sp_hash, session.evaluator_setup.evaluator.id
     answered = {
         key
         for key, sp in rebuilt.items()
         if not isinstance(sp, str)
         and (held := banked.pass_of(key)) is not None
-        and held.answers(sp_hash(sp.pipeline_params), origin.sample_keys, scorer_id)
+        and held.answers(sp_hash(sp.pipeline_params), origin.sample_keys, evaluator_id)
     }
     sends, refused = selection_sends(adopted, rebuilt, answered)
     for key, why in refused.items():
@@ -621,8 +664,10 @@ async def bench_selection(
         unsent = _bench_pass(session, head.sp_hash, arm, [], None, _reads_before(session))
         graded(session, unsent, subject="selected", reelection=reelection, refusal=why)
         banked = banked.with_selection(unsent, why)
-    for (arm, _, reelection), sp in sends:
-        taken, stop = await _send_on_bench(session, sp, arm=arm, subject="selected", reelection=reelection)
+    for (arm, head, reelection), sp in sends:
+        taken, _, stop = await _send_on_bench(
+            session, sp, arm=arm, measured=head.individual.pass_arm, subject="selected", reelection=reelection
+        )
         if stop is None:
             graded(session, taken, subject="selected", reelection=reelection)
         elif STOP_REASON_INFO[run_end(stop).reason].outcome is StopOutcome.PAUSED:
@@ -669,56 +714,58 @@ def line_launches(stores: Stores, campaign: Campaign) -> list[LaunchClockRecord]
 
 
 def line_outlay(session: Session, phases: frozenset[str]) -> LineOutlay:
-    """What the line has paid by now: every cycle's spend read whole, and the worked seconds of
-    each ended launch and of this one to now."""
+    """What the line has paid by now, and the worked seconds of each ended launch and of this one to now."""
     stores, clock = session.store, held(run_scope().launch_clock, LaunchClock)
     campaign = session.campaign
     line = stores.campaigns.line(campaign.root_hop)
     closing = launch_clock_record(stores, line, clock, utcnow_iso(), phases)
     return LineOutlay(
-        search_usd=stores.campaigns.spend(campaign.root_hop, LINE_SPEND).spend.search_incurred_usd,
+        search_usd=stores.campaigns.search_incurred_usd(campaign.root_hop),
         worked_s=worked_seconds([*line_launches(stores, campaign), closing]),
     )
 
 
-def _bench_counted(stores: Stores, hop: CycleHop) -> Budget:
-    """The cycle's bench bucket as its own ledger folds it: the run's rollup is a snapshot each
-    bank replaces, so two reads of one never move."""
-    spend = stores.campaigns.spend(hop, CYCLE_SPEND).spend
-    bench = spend.by_kind["bench"]
-    return Budget.amount(bench.incurred_usd, bench.input_tokens + bench.output_tokens)
+async def _to_send_again(session: Session, sheet: CellSheet, point: JobSearchPoint) -> MeterAmount:
+    """What the end's pass over the drawn bench is expected to cost, off what *sheet*'s rows and their graders' replies
+    recorded, never off what this pass paid: a replayed row is priced as a bought one. A content sent twice is billed once."""
+    drawn = session.drawn.bench
+    figures = await node_figures(session, sized(session, point.pipeline_params, drawn))
+    rows = {cell.facts.sample_key: cell.facts for cell in sheet.cells}
+    asks = {one.key: one for row in rows.values() for one in session.evaluator_setup.evaluator.asks(row)}.values()
+    return NOTHING_METERED.plus(
+        *(recorded_amount(rows.get(key), figures) for key in dict.fromkeys(sample.key for sample in drawn)),
+        *[await ask_amount(one) for one in asks],
+    )
 
 
-async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin_id: str) -> BenchPasses | None:
-    stores, hop = session.store, session.hop
+async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin: OptSearchPoint) -> BenchPasses | None:
     if _line(session) is None:
         return None
-    held = line_passes(stores, session.campaign)
+    held = line_passes(session.store, session.campaign)
     if held is not None and held.origin.answers(
         session.bound_resolution.chain.sp_hash(origin_sp.pipeline_params),
         [s.key for s in session.drawn.bench],
-        session.scoring.scorer.id,
+        session.evaluator_setup.evaluator.id,
     ):
         passes = held
     else:
-        # The bench bucket's own delta: a search call landing while this pass is out is not reserve.
-        before = _bench_counted(stores, hop)
         # A run stop escapes once the pass it cut is graded on the cells it held.
-        origin_pass, stop = await _send_on_bench(
+        origin_pass, sheet, stop = await _send_on_bench(
             session,
             origin_sp,
-            arm=ArmName(key=ArmKey(origin_id), round=0, label=candidate_label(0, 0)),
+            arm=ArmName(key=origin.pass_arm.key, round=0, label=candidate_label(0, 0)),
+            measured=origin.pass_arm,
             subject="origin",
             reelection=None,
         )
         if stop is not None:
             raise stop
-        after = _bench_counted(stores, hop)
+        reserve = await _to_send_again(session, sheet, origin_sp)
         passes = BenchPasses(
             tolerance=session.drawn.split.tolerance,
             origin=origin_pass,
-            reserve_usd=usd_sum(after.usd_amount, -before.usd_amount),
-            reserve_tokens=after.token_amount - before.token_amount,
+            reserve_usd=reserve.usd,
+            reserve_tokens=reserve.tokens,
             # A pass sent beside another reference pairs with nothing on this one.
             selections={},
             refused={},
@@ -728,7 +775,7 @@ async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin_id
         passes.origin,
         subject="origin",
         reelection=None,
-        reserve=Budget.amount(passes.reserve_usd, passes.reserve_tokens),
+        reserve=MeterAmount(usd=passes.reserve_usd, tokens=passes.reserve_tokens),
     )
     _pair_origins(session, passes)
     return passes
@@ -736,33 +783,43 @@ async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin_id
 
 def _pair_origins(session: Session, passes: BenchPasses) -> None:
     """As the line's origin bench pass banks, after its own line: its rows over each other campaign's origin pass
-    on the same drawn bench rows and instrument, under this line's scorer, filed once (`OriginBenchPairedRecord`).
-    Of two lines, the one banking second reads the first's pass, so a head-to-head pairs no bench itself."""
-    stores, scorer = session.store, session.scoring.scorer
+    on the same drawn bench rows and instrument, under this line's evaluator, filed once (`OriginBenchPairedRecord`).
+    Of two lines, the one banking second reads the first's pass, so a comparison pairs no bench itself. An L4 seat
+    files none: its siblings on its rows and instrument ran its own origin."""
+    stores, evaluator = session.store, session.evaluator_setup.evaluator
     drawn = drawn_partition(stores.campaigns, session.hop)
-    measurands = tuple(grade_measurands(scorer))
 
     def member(hop: CycleHop, on: PartitionRecord, held: BenchPasses) -> MemberRows | None:
-        read = _read_pass(stores, held.origin, scorer, reelection=None, tolerance=held.tolerance, refused=held.refused)
-        pairs = RoundPairs(
-            path=(hop,), instrument_id=on.instrument_id, dataset_hash=on.dataset_hash, measurands=measurands
+        read = _read_pass(
+            stores, held.origin, evaluator, reelection=None, tolerance=held.tolerance, refused=held.refused
         )
+        pairs = _bench_pairs(hop, on, evaluator)
         return _bench_member(pairs, read, on.dataset_hash) if isinstance(read, _ReadPass) else None
 
     if (own := member(session.hop, drawn, passes)) is None:
         return
-    pairs = RoundPairs(
-        path=(session.hop,), instrument_id=drawn.instrument_id, dataset_hash=drawn.dataset_hash, measurands=measurands
-    )
-    for campaign in stores.campaigns.list_campaigns(lifecycle="all"):
-        if campaign.campaign_id == session.hop.campaign_id or (held := line_passes(stores, campaign)) is None:
+    pairs = _bench_pairs(session.hop, drawn, evaluator)
+    survey = CampaignSurvey(stores.campaigns)
+    for campaign in survey.campaigns:
+        if campaign.campaign_id == session.hop.campaign_id or (theirs := survey.drawn(campaign.root_hop)) is None:
             continue
-        theirs = drawn_partition(stores.campaigns, campaign.root_hop)
         if (theirs.instrument_id, theirs.bench_rows) != (drawn.instrument_id, drawn.bench_rows):
+            continue
+        if (held := survey.walk.read(campaign.campaign_id, partial(line_passes, stores, campaign))) is None:
             continue
         if (other := member(campaign.root_hop, theirs, held)) is not None:
             reading = pair_on_bench(pairs, other, own, sample_keys=passes.origin.sample_keys)
-            append_record(OriginBenchPairedRecord(other=campaign.campaign_id, scorer_id=scorer.id, reading=reading))
+            append_record(
+                OriginBenchPairedRecord(
+                    other=campaign.campaign_id,
+                    part=evaluator.part("fitness"),
+                    part_id=evaluator.role("fitness").id,
+                    reading=reading,
+                )
+            )
+    for campaign_id, fault in survey.walk.unreadable.items():
+        said = f"no origin was paired with {campaign_id}'s, which could not be read"
+        append_record(RoundWarningRecord.handled("origin_unpaired", fault, said=said, round=None))
 
 
 class LaunchWord(NamedTuple):
@@ -809,7 +866,7 @@ def cycle_bench(stores: Stores, at: CampaignCycle, *, launch: LaunchWord | None 
     under = resolved(stores, at)
     line = bench_line(stores, at, under.cycle.config, run=live_cycle_run(stores, at.hop, launch=launch))
     passes = line_passes(stores, at.campaign) if line.on_live_cycle else None
-    return read_bench(stores, passes, under.scorer, line=line).score
+    return read_bench(stores, passes, under.evaluator, line=line).score
 
 
 def bench_line(stores: Stores, at: CampaignCycle, config: CampaignConfig, *, run: LiveCycleRun) -> BenchLine:

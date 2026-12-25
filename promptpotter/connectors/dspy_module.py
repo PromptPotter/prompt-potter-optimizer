@@ -2,9 +2,11 @@
 
 import asyncio
 import contextlib
+import contextvars
 from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from dataclasses import dataclass
-from typing import Any
+from pathlib import Path
+from typing import Any, NoReturn
 
 from promptpotter.connectors.protocol import Connector, cell_envelope_of
 from promptpotter.domain.bank import Sample
@@ -20,9 +22,23 @@ from promptpotter.infrastructure.llm.openai_compat import ReportedUsage
 from promptpotter.infrastructure.llm.registry import openai_compat_spec
 from promptpotter.infrastructure.llm.send_failure import NOT_THE_PROMPT, FailedSendError, failed_send
 from promptpotter.infrastructure.llm.send_pacing import drawn_budget
-from promptpotter.infrastructure.llm.spend_book import Admission, Billed, CallLabel, ReportedSpend, admitted, answered
-from promptpotter.infrastructure.llm.wallet import sending_key
-from promptpotter.shared.errors import CellHaltedError, CellUnscoreableError, SendRefusedError, cell_failure
+from promptpotter.infrastructure.llm.spend_book import (
+    Admission,
+    Billed,
+    CallLabel,
+    HeldOut,
+    ReportedSpend,
+    admitted,
+    answered,
+)
+from promptpotter.infrastructure.llm.wallet import account_stores, sending_key
+from promptpotter.shared.errors import (
+    CellHaltedError,
+    CellUnscoreableError,
+    ErrorCategory,
+    SendRefusedError,
+    cell_failure,
+)
 from promptpotter.shared.extras import Extra
 
 PROGRAM_NODE = "program"
@@ -39,7 +55,7 @@ class DspyProgram:
     """Never mutated: each candidate scores a ``deepcopy``."""
 
     metric: Callable[[Any, Any], Any]
-    """``(example, prediction) -> float``, and it IS the scorer: its number rides ``SCORE_KEY``."""
+    """``(example, prediction) -> float``, and it IS the evaluator: its number rides ``SCORE_KEY``."""
 
     examples: list[Any]
     """In the order its samples were numbered: a sample's ``id`` is its example's position."""
@@ -91,11 +107,15 @@ class _ProgramCalls:
             msg = f"dspy connector: {self.model!r} names {self.provider!r}, no OpenAI-compatible provider."
             raise CellUnscoreableError(msg, spent={})
         self.key = sending_key(self.provider)
-        self.loop = asyncio.get_running_loop()
+        self.home = account_stores("a dspy send").root.home
+        self.loop, self.scope = asyncio.get_running_loop(), contextvars.copy_context()
         self.budget = drawn_budget()
         self.used = TokenAccount()
         # Raised again on every later call: the program may catch a failure or answer around it.
         self.ended: Exception | None = None
+        # Its last send, where the arm's own prompt or params failed it; and whether any was answered.
+        self.refused: FailedSendError | None = None
+        self.replied = False
 
     def __deepcopy__(self, _memo: object) -> _ProgramCalls:
         # DSPy deep-copies an LM to vary a call; the copy's sends are still this cell's.
@@ -135,13 +155,15 @@ class _ProgramCalls:
         hold = contextlib.ExitStack()
         try:
             bound = send_bound(
-                await hold_ceiling(model, provider) if model and provider else None, sent=sent, max_tokens=max_tokens
+                await hold_ceiling(self.home, model, provider) if model and provider else None,
+                sent=sent,
+                max_tokens=max_tokens,
             )
             admission = hold.enter_context(
                 admitted(_SEND, bound, model=model, provider=provider, paid_by=self.key.paid_by)
             )
-        except SendRefusedError as refused:
-            raise self.end(refused) from None
+        except (SendRefusedError, HeldOut) as unsent:
+            raise self.end(unsent) from None
         return hold, admission
 
     async def _settle(
@@ -160,6 +182,7 @@ class _ProgramCalls:
         with hold:
             if failure is None:
                 admission.close(answered(bill))
+                self.refused, self.replied = None, True
                 return
             outcome = failed_send(failure)
             if bill is not None:
@@ -170,14 +193,39 @@ class _ProgramCalls:
         if wait is not None:
             await send_pacing.held_wait(wait, self.what)
             return
+        refused = FailedSendError(outcome)
         if outcome.failure in NOT_THE_PROMPT:
-            raise self.end(
-                cell_failure(f"{self.what}: {outcome.detail[:300]}", outcome.failure, spent=self.step_tokens())
-            ) from failure
-        raise FailedSendError(outcome) from failure
+            said = f"{self.what}: {self.provider}: {refused}"
+            raise self.end(cell_failure(said, outcome.failure, spent=self.step_tokens())) from failure
+        self.refused = refused
+        raise refused from failure
+
+    def program_raised(self, exc: Exception) -> NoReturn:
+        """The arm's miss where a reply came and the program could not use it; any other raise, its own tool's
+        among them, is a hole: no list names every fault of the world's."""
+        from dspy import AdapterParseError
+
+        said, spent = f"{self.what}: its program raised {type(exc).__name__}: {exc}", self.step_tokens()
+        if self.ended is not None:
+            raise self.ended
+        if self.refused is not None:
+            self.refused.spent = spent
+            raise self.refused
+        if isinstance(exc, AdapterParseError) or (self.replied and _of_a_value(exc, AdapterParseError)):
+            raise cell_failure(said, ErrorCategory.REPLY_UNPARSED, spent=spent) from exc
+        raise CellUnscoreableError(said, spent=spent) from exc
+
+    def metric_raised(self, exc: Exception) -> NoReturn:
+        """Never the arm's, a judge the metric asks included: the program had answered."""
+        if self.ended is not None:
+            raise self.ended
+        said = f"{self.what}: its metric raised {type(exc).__name__}: {exc}"
+        raise CellUnscoreableError(said, spent=self.step_tokens()) from exc
 
     def _on_loop(self, step: Coroutine[Any, Any, Any]) -> Any:
-        return asyncio.run_coroutine_threadsafe(step, self.loop).result()
+        # In the cell's own scope: a thread the program opened (`dspy.Parallel`) carries none, and the step takes the
+        # caller's. A copy, since one context runs in one thread at a time.
+        return self.scope.copy().run(asyncio.run_coroutine_threadsafe, step, self.loop).result()
 
     async def asend(
         self, lm: _Metered, call: Callable[[], Awaitable[Any]], args: tuple[Any, ...], kwargs: dict[str, Any]
@@ -227,6 +275,22 @@ class _ProgramCalls:
                 return reply
 
 
+# What Python raises on a value it cannot use: a parser's own errors are among them.
+_VALUE_ERRORS = (ValueError, TypeError, LookupError, AttributeError, ArithmeticError, AssertionError, SyntaxError)
+
+
+def _of_a_value(exc: BaseException, unparsed: type[Exception]) -> bool:
+    """Every link of the raise: a tool's outage worded as a `ValueError` stays the outage."""
+    seen: BaseException | None = exc
+    while seen is not None and not isinstance(seen, unparsed):
+        # `requests` raises its JSON and URL errors as both.
+        if not isinstance(seen, _VALUE_ERRORS) or isinstance(seen, OSError):
+            return False
+        # As a traceback reads it: `json` raises its own `from None`.
+        seen = seen.__cause__ or (None if seen.__suppress_context__ else seen.__context__)
+    return True
+
+
 class _Metered:
     cell_sends: _ProgramCalls
     model: str
@@ -265,11 +329,15 @@ def _metered(lm: Any, sends: _ProgramCalls, changed: dict[str, Any]) -> Any:
     return own
 
 
-def _sent_spend_bound(node: str, cfg: NodeCall, pair: PricedPair, _experiment: object) -> LLMSpendBound | None:
+def _sent_spend_bound(
+    node: str, cfg: NodeCall, pair: PricedPair, home: Path, _experiment: object
+) -> LLMSpendBound | None:
     # `max_calls` is the program's opt-in ceiling: without it each call is admitted on its own.
     if node != PROGRAM_NODE or (calls := (cfg.model_extra or {}).get("max_calls")) is None:
         return None
-    return sent_llm_bound(f"dspy connector: `nodes.{PROGRAM_NODE}.config`", pair, cfg.max_tokens, attempts=int(calls))
+    return sent_llm_bound(
+        home, f"dspy connector: `nodes.{PROGRAM_NODE}.config`", pair, cfg.max_tokens, attempts=int(calls)
+    )
 
 
 async def _acall(student: Any, example: Any) -> Any:
@@ -306,13 +374,15 @@ async def _in_process_run(
     default = dspy.settings.lm
     try:
         with dspy.context(lm=None if default is None else _metered(default, sends, lm_kwargs)):
-            prediction = await _acall(student, example)
-            # Off the loop, and metered: an LLM-judge metric's sends are the cell's.
-            score = float(await dspy.asyncify(program.metric)(example, prediction))
-    except Exception as exc:
-        if sends.ended is not None and sends.ended is not exc:
-            raise sends.ended from exc
-        raise
+            try:
+                prediction = await _acall(student, example)
+            except Exception as exc:  # noqa: BLE001 -- raised again as whose fault it is
+                sends.program_raised(exc)
+            try:
+                # Off the loop, and metered: an LLM-judge metric's sends are the cell's.
+                score = float(await dspy.asyncify(program.metric)(example, prediction))
+            except Exception as exc:  # noqa: BLE001 -- raised again as the metric's
+                sends.metric_raised(exc)
     finally:
         # The student's worker thread outlives a cancelled cell: nothing it calls from here is sent.
         ended = sends.ended
@@ -353,6 +423,7 @@ def dataset_pipeline(
         },
     }
     return {
+        "connector": CONNECTOR.name,
         "available_models": sorted({model, *allowed.get("model", [])}),
         "nodes": {PROGRAM_NODE: node},
         "pipelines": {DEFAULT_PIPELINE: [PROGRAM_NODE]},

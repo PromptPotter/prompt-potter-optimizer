@@ -12,7 +12,10 @@ swap:
     of: potter
     # The race on the draw: capo's selector votes on every arm's draw rows, a block at a time, and
     # `informative` would reverse the round order's measured interleave (`verdict-resolution.md`).
+    # Its ε is its own: potter's was chosen on potter's rounds, at potter's block.
     config:
+      epsilon: 0.05
+      epsilon_floor: 0.05
       row_choice: random
       shape: per_candidate
       dispatch: batch
@@ -21,4 +24,3 @@ main:
   - blocks.block_size
   - mating.offspring
   - pobb.epsilon
-  - capo_init.length_penalty

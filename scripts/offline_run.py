@@ -9,6 +9,7 @@ it: ``docs/developer/offline-run.md``.
 import argparse
 import ast
 import asyncio
+import builtins
 import collections.abc
 import contextlib
 import copy
@@ -17,19 +18,20 @@ import functools
 import gzip
 import hashlib
 import inspect
+import io
 import itertools
 import json
 import os
-import queue
 import random
 import re
 import shutil
 import signal
 import subprocess
 import sys
+import tarfile
+import tempfile
 import threading
 import time
-import traceback
 import types
 from collections import Counter, defaultdict
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -40,6 +42,7 @@ from typing import (
     Annotated,
     Any,
     Literal,
+    NamedTuple,
     NoReturn,
     TypeAliasType,
     Union,
@@ -107,7 +110,9 @@ from offline_world import (
     Router,
     _acted,
     _asker,
+    _never,
     draw,
+    inner_asker,
     inner_cell,
     install_network,
     rendered,
@@ -127,30 +132,35 @@ from pydantic import BaseModel, ValidationError
 
 from promptpotter.application import optimizers
 from promptpotter.application.caller import Caller
+from promptpotter.application.command_reading import campaign_roots, refused_roots
 from promptpotter.application.commands import campaign_acts
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
-from promptpotter.application.commands.launching import fork_cycle, job_act, mint_head_to_head
+from promptpotter.application.commands.launching import fork_cycle, job_act, mint_campaign
 from promptpotter.application.commands.measuring import held_out
 from promptpotter.application.datasets.authored import (
     dataset_campaign_block,
+    defaults_config,
     read_dataset_definition,
     runnable_definition,
 )
 from promptpotter.application.datasets.loaders import cut_identity
-from promptpotter.application.embedded_run import (
-    CycleDashboardParams,
-    answer_read,
-    host_dispatcher,
-    run_campaign,
-    run_head_to_head,
+from promptpotter.application.embedded_run import CycleDashboardParams, answer_read, host_dispatcher, run_campaign
+from promptpotter.application.embedded_run import run_roots as start_roots
+from promptpotter.application.evidence.head_to_head import (
+    ArmContrast,
+    CampaignAnswer,
+    GuardDifference,
+    GuardState,
+    HeadToHead,
+    campaign_answer,
 )
-from promptpotter.application.evidence.head_to_head import GuardState, HeadToHead
 from promptpotter.application.evidence.read import subject_evidence
 from promptpotter.application.host_surface import CallTool, HostSession
 from promptpotter.application.initialization.mint import ConfigDriftError
+from promptpotter.application.initialization.roots import bare_name, stands_in
 from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.maintenance.landing import check_every_treatment, entry_root
+from promptpotter.application.maintenance.landing import check_every_treatment, entry_root, land, land_at_entry
 from promptpotter.application.optimizer_contract import (
     BEHAVIOUR_KEYS_FILE,
     ESTIMATOR_CORPUS_MAX_BYTES,
@@ -159,6 +169,7 @@ from promptpotter.application.optimizer_contract import (
     llm_nodes,
 )
 from promptpotter.application.optimizer_manifest import (
+    base_optimizer_template,
     bench_choice,
     manifest_file,
     optimizer_directory,
@@ -172,38 +183,38 @@ from promptpotter.application.read_params import (
     PARAMS_FOR_READ,
     CampaignPipelineParams,
     CycleEventsParams,
-    DatasetCellsParams,
     ForkPreviewParams,
     ReadParams,
 )
 from promptpotter.application.runner.entry import run_job
 from promptpotter.application.scoring.closed_rounds import closed_round
-from promptpotter.application.scoring.formula.compiler import scoring_revisions
-from promptpotter.application.scoring.judges.simpleqa import SIMPLEQA
+from promptpotter.application.scoring.formula.compiler import knob_part_ids
 from promptpotter.application.served_dashboard import ServedDashboard, current_caps
 from promptpotter.config.paths import PACKAGE_ROOT, install_datasets_root
 from promptpotter.config.prompt_blocks import PackShelf
-from promptpotter.config.settings import Settings, settings
+from promptpotter.config.settings import Settings
+from promptpotter.connectors import termnorm
 from promptpotter.domain.arm_reading import ScoreboardRow
-from promptpotter.domain.arms import candidate_label
+from promptpotter.domain.arms import Measuring, candidate_label
 from promptpotter.domain.bank import Bank, Sample
-from promptpotter.domain.bench import BenchScore, BenchTrigger
+from promptpotter.domain.bench import BenchScore, BenchTrigger, ReadBench
 from promptpotter.domain.campaign import Compare
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_events import WORKSPACE_SUBJECT, CommandRecord
 from promptpotter.domain.command_kinds import CommandKind, Door, ReadKind
 from promptpotter.domain.command_payloads import (
-    ArmRequest,
     ChangeRunLimitsPayload,
     CommandPayload,
+    EditCampaignPayload,
     ForkCyclePayload,
-    HeadToHeadRequest,
     HeldOutPayload,
     LookaheadPress,
     MintCampaignPayload,
-    MintHeadToHeadPayload,
     OpenDatasetDraftPayload,
     PauseCyclePayload,
+    RootPatch,
+    RootsPayload,
+    RootStart,
     SetSampleLookaheadPayload,
     SkipSearchpointPayload,
     StartCheckinPayload,
@@ -223,20 +234,20 @@ from promptpotter.domain.cycle_state import (
     CycleState,
 )
 from promptpotter.domain.draft_edit import CampaignLayer, OptimizationOverrides
-from promptpotter.domain.judges import JudgeSpec, JudgeStage
 from promptpotter.domain.l4.cells import cell_key
+from promptpotter.domain.layer_fold import UNBOUNDED, Layer
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
+from promptpotter.domain.optimizer_template import OptimizerResponseModel
 from promptpotter.domain.phases import RunPhase, StopReason, stop_reason_outcome
 from promptpotter.domain.pipeline_manifest import prompt_key
-from promptpotter.domain.pipeline_params import NodeCall
+from promptpotter.domain.pipeline_params import NodeCall, laid_chain
 from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records import RECORDS
 from promptpotter.domain.records.decision import OriginGatePass
 from promptpotter.domain.records.lineage import ArmAct, CycleStart
 from promptpotter.domain.round import Round
-from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.ruler import RulerOwn
 from promptpotter.domain.run_mode import OnDivergence, RunMode
 from promptpotter.domain.run_standing import round_clocks
@@ -246,7 +257,7 @@ from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
 from promptpotter.infrastructure.llm.telemetry import current_round
-from promptpotter.infrastructure.run_scope import scoped
+from promptpotter.infrastructure.run_scope import run_scope, scoped
 from promptpotter.infrastructure.store.archive_queries import ArmOf, CampaignWalks, list_populations, load_population
 from promptpotter.infrastructure.store.dataset_access import (
     DEFAULTS_FILE,
@@ -256,19 +267,27 @@ from promptpotter.infrastructure.store.dataset_access import (
     install_dataset,
     resolve_dataset,
 )
-from promptpotter.infrastructure.store.io import await_lock, read_yaml, rmtree_robust, rung_until, write_yaml
+from promptpotter.infrastructure.store.io import (
+    Listening,
+    await_lock,
+    iter_files,
+    make_workspace,
+    read_yaml,
+    rmtree_robust,
+    write_yaml,
+)
 from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.read_model import LedgerIndex, read_line, round_audits
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import build_stores, inner_tree
 from promptpotter.presentation.cli import main as cli_main
-from promptpotter.shared.errors import PotterError
+from promptpotter.shared.errors import ConflictError, PotterError
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.identity import default_identity
-from promptpotter.shared.import_walk import imported_files
+from promptpotter.shared.import_walk import imported_files, package_modules
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping, Sequence
+    from collections.abc import Awaitable, Callable, Collection, Iterable, Iterator, Mapping, Sequence
 
     from promptpotter.application.session import Session
     from promptpotter.domain.stop import CycleResult
@@ -290,7 +309,7 @@ BILL = "bill.json"
 ESTIMATOR_CORPUS = "estimator_corpus.json"
 # Each leg files the lines it ran into its own workspace, as `ran-lines-<pid>.json`.
 RAN_LINES = "ran-lines"
-# The controlled comparison's arms: one head-to-head, minted in one act.
+# The controlled comparison's roots, by the optimizer each lays: one start's, minted in one act.
 ARMS = ("potter", "capo", "gepa")
 RESUMED = "resumed"
 DIVERGED = "diverged"
@@ -325,11 +344,11 @@ CELL_USD = 0.002
 # the cells out bill and this many cells more, under what they hold: a stop on what a call out may
 # cost lands that many bills short.
 CAPPED = "capped"
-# The optimizers whose election read no partial round before the pass kind's `keeps` (PANEL now keeps): each gets
-# `CAPPED`'s leg too, to prove what a strict elector does with a cut.
+# The optimizers whose adopted buys cells of its own once a round's arms are decided.
 STRICT_ELECTORS = ("levi", "gepa")
-# A strict elector's run pressed and billed as `CAPPED`'s, its cap lowered once a round's last arm is decided.
-CAPPED_AFTER_ARMS = "capped-after-arms"
+# A strict elector's billed run, its cap spent as `AFTER_ARMS` is answered: round 1's arms are decided and the adopted's
+# read is out, so the round closes on what was measured; the cap then lifted, the resume elects on from that close.
+CAPPED_AFTER_ARMS, AFTER_ARMS = "capped-after-arms", "1:adopted:2"
 # Potter's campaign on a metered account: its OpenRouter sends report tokens and no cost, as a key
 # no rate prices does, beside cells billed at `CELL_USD`, so its bill is a floor.
 UNPRICED = "unpriced"
@@ -340,10 +359,18 @@ CAPPED_UNMEASURED = "capped-unmeasured"
 CAPPED_ROOM = "capped-room"
 # `CAPPED_ROOM`'s twin, its cells landing `CAPPED_LAG` apart: both latencies count the same.
 CAPPED_ROOM_APART = "capped-room-apart"
-# `CAPPED`'s run under one `simpleqa` judge, its grader a row the world answers CORRECT (`ByCallIdentity.grading`),
-# captured as every call is: a judge's send, made in its
-# cell's task while sibling cells hold, is the one node send beside cells' holds, so a lowered cap files its wait.
+# `CAPPED`'s run under one `simpleqa` grader, a row the world answers CORRECT (`ByCallIdentity.grading`), captured as
+# every call is: a grader's send, made while sibling cells hold, is the one node send beside cells' holds, so a
+# lowered cap files its wait.
 CAPPED_GRADED = "capped-graded"
+# The graders `graders.yaml` ships, spelled here so a grader dropped from it under judgement drops from no leg.
+SHIPPED_GRADERS = ("simpleqa", "sealqa", "evidence_retrieval", "answer_grounding")
+# Every shipped grader its own part on one campaign, over every answer and trace form a grader reads apart.
+EVERY_JUDGE = "every-judge"
+# A `simpleqa` verdict as the fitness every decision reads (`--graded-fitness`).
+GRADED_FITNESS = "graded-fitness"
+# What a grader answers under `--varied-grades`: each letter, and one first-match and last-match read apart.
+GRADER_REPLIES = ("A", "B", "C", "not A, so C")
 STEPPED = "stepped"
 CAPPED_CELLS = 2
 CAPPED_LAG = 40
@@ -357,7 +384,7 @@ PRESSED_RESUMED = f"{PRESSED}-{RESUMED}"
 # It sits inside every optimizer's first walk: gepa's eliminator stops its first child on its third cell.
 SKIPPED = "skipped"
 SKIP_AT = 2
-# Each optimizer's warm run graded under `every_adoption`: a pass per selection its line adopted.
+# Potter's warm run graded under `every_adoption`: a pass per selection its line adopted.
 EVERY = "every-adoption"
 # The first optimizer's one-round campaign whose origin is re-scored into a noise band at round 0.
 REPLICATED = "replicated"
@@ -370,7 +397,11 @@ BENCH_PAUSE_AT = 6
 # The crossed pair's origin errs on one row in this many, so the resume replays the parent's bar
 # at the grade its live election charged.
 CHARGED = 8
-ARRIVAL = {"pobb": {"read_order": "arrival"}}
+# The crossed pair's parts folding more than one series of an arm's cells, the first over its errored ones too.
+ROUND_PARTS = {"answered": "1 - average(errored)", "output_share": "average(output_tokens) / average(tokens)"}
+ARRIVAL = {"pobb": {"read_order": "arrival", "dispatch": "rolling", "shape": "per_round"}}
+# L1's transcripts at the two values no manifest ships: the line's last two rounds read, each row shown whole.
+WHOLE_TRANSCRIPTS = {"l1_generate": {"transcript_rounds": 2, "transcript_chars": "unbounded"}}
 INTERRUPTED = {1: "interrupted", 2: "interrupted-twice"}
 # Potter's straight campaign with invalid answers scripted by call, each on the rung that heals it:
 # a re-ask, a repair, a salvaged refusal, a repair salvaged, a repair failing into a re-ask.
@@ -390,6 +421,20 @@ L4_FORKED_ROUNDS = 3
 # An L4 outer whose panel's inner pool draws `SEAT_PACK`, an account pack the operator removes at round 1's open arms
 # gate: each seat's plan after the press refuses `optimizer_overlay`, an input the operator owes, which stops the outer.
 L4_SEAT_REFUSED = f"{L4}-seat-refused"
+# That outer, its panel as shipped, its seats' backend gone once round 1's arm answered one, until the next failed.
+L4_SEAT_UNREACHED = f"{L4}-seat-unreached"
+# The stops a run may end on where a seat measured nothing: the backend's own, else the panel gate's.
+SEAT_HOLED = frozenset({StopReason.BACKEND_UNREACHABLE, StopReason.PANEL_HOLE})
+# Potter's two rounds, the backend failing one arm of round 1 on every cell past its `ARM_ANSWERED`-th until the run
+# ends (`run_arm_unanswered`).
+ARM_UNANSWERED, ARM_ANSWERED = "arm-unanswered", 2
+# Its twin under one grader and `PRESS`, two arms of round 1 failing: their walks end on errors while a later walk's
+# rows are back behind them, no call left to land, so its phase asks their graders or stalls.
+GRADED_UNANSWERED = "graded-unanswered"
+# The stops that run may end on: the server error's own, else the panel gate's.
+ARM_HOLED = frozenset({StopReason.BACKEND_HOLE, StopReason.PANEL_HOLE})
+# Potter's origin and a steered fork of it on an account granted `COUPON_USD`, its dollar cap then raised past it.
+COUPON_CLAMPED, COUPON_USD = "coupon-clamped", 5.0
 SEAT_PACK = "quillfeather"
 SEAT_PACK_TEXT = {
     "works": {},
@@ -416,7 +461,7 @@ HEALS: dict[str, tuple[Heal, ...]] = {
     "L1GenerateOutput_0": (Heal.NONCOMPLIANT,),
     "L1GenerateOutput_1": (Heal.REFUSED,),
     "L1CritiqueOutput_1": (Heal.NONCOMPLIANT, Heal.REFUSED),
-    "L2ContextOutput_0": (Heal.NONCOMPLIANT, Heal.NONCOMPLIANT),
+    "L2ContextOutput_3": (Heal.NONCOMPLIANT, Heal.NONCOMPLIANT),
 }
 # Potter's straight campaign with replies cut at their ceiling or stopped on a provider error: the client
 # asks again and never repairs the prefix (`CUT_STOPS`); the third is a whole answer on an `error` stop.
@@ -434,7 +479,33 @@ BANKED_ARMS = "banked-arms"
 # the operator answers it with an arm of their own that EDITS a prompt field and a node's param, measured as written.
 AUTHORED_ARM = "authored-arm"
 AUTHORED_TEMPERATURE = 0.2
-AUTHORED_TEXT = "Quillfeather rule: close every answer with the single word zephyr."
+# Marked as the world marks its own, so its backend reads the arm as another prompt (`FakeBackend.decided`).
+AUTHORED_TEXT = "Variant quillfeather: close every answer with the single word zephyr."
+# An optimizer whose own arms never race an operator's, under the gate that leaves the operator's alone or beside its
+# drafts (`run_worse_arm`), and the arms pressed a round each, by the skill the world gives each tag
+# (`FakeBackend.SKILL`; the origin's is 3): one better than the origin, then one, then two, worse than it.
+WORSE_ARM = "worse-arm"
+# CAPO's race settles a field no larger than its population after one of the bench's five-cell blocks, so its floor of
+# reads is that block.
+WORSE_ARM_GATES: dict[str, tuple[str, dict[str, Any]]] = {
+    "capo": ("author", {"elimination_n_min": 5}),
+    "gepa": ("review", {}),
+}
+WORSE_PRESSES = (("g0v1",), ("g0v0",), ("g0v0", "g0v2"))
+# A home the last released engine wrote, landed by this tree (`run_upgraded`): the commit v0.9.2 tags.
+UPGRADED, RELEASED = "upgraded", "906c28cbb09af9a2dafdd52112efaa02bf6130d6"
+# The declared knobs an L4 authored leg presses, an arm each: an election knob, a union knob, and that union knob beside
+# L3's layout, so the last two arms' seats send the same requests and whichever asks second replays them. Whatever a
+# race cuts, at any epsilon: only L3's own prompt renders its layout, and L3 fires on `l2_patience` (2) stalled asks of
+# L2, the first of which counts none, so on no boundary of a two-round inner run (`escalation.py::ask_l2_escalation`),
+# or on a layout of L2's it refuses, which the scripted L2 never sends.
+LEVER_ARMS: tuple[dict[str, dict[str, Any]], ...] = (
+    {"paired_election": {"next_parent": "crowned"}},
+    {"l1_generate": {"transcript_rounds": 2}},
+    {"l1_generate": {"transcript_rounds": 2}, "l3_plan": {"layout": {"problem_description": ["task_context"]}}},
+)
+# Its twin pressing them in the other order, so the other arm's seats ask first (`test_resume.py`).
+L4_LEVERS_REVERSED = f"{L4}-levers-reversed"
 # Potter's straight campaign with a reply cut at its ceiling or stopped on a provider error (`CUT_HEALS`).
 HEALED_CUT = "healed-cut"
 # `REPLICATED`'s origin whose second replicate is refused: its noise floor scored cells and reads no band.
@@ -444,11 +515,19 @@ WEB_PRICED = "web-priced"
 WEB_USD = 0.0005
 # The bodies the fork preview and a draft's start preview serve, asked and filed, nothing pressed.
 SERVED_PRESSES = "served-presses"
-# A finished cycle's events read asked with no cursor, then resumed on cursors of its landing and of another.
+# A finished cycle's events read asked with no cursor, then resumed on cursors.
 RESUMED_TAIL = "resumed-tail"
 # The offsets below the head each resumed on, and how long an ask waits for a frame a right answer would serve.
 RESUMED_CURSORS = 10
 TAIL_WAIT_S = 5.0
+# How long a terminal leg's verb may run: a rail far past its wall (a verb ran 3 to 7 s cold), so one
+# whose pause never stands fails by name instead of parking its build until the runner's kill.
+TERMINAL_WAIT_S = 300.0
+# How long any other leg's process may run: the same rail, past a loaded pool's longest leg (`potter/l4-pin`, 291 s).
+LEG_WAIT_S = 1800.0
+# Potter's campaign whose token and round caps are moved inside its rounds, and the round its last cap ends it at.
+LIMITS_MOVED = "limits-moved"
+MOVED_ROUNDS = 3
 # Potter's warm run paused, its dataset's definition then edited to more rounds: the resume runs what it froze.
 RESUMED_EDITED = "resumed-edited"
 # Potter's two rounds forked off round 1's crown, its origin unmodified and edited (`run_forked_origins`).
@@ -499,23 +578,58 @@ ROWS_LAID_LAYOUT = {
     ]
 }
 # The L4 fixture's outer over seats running `RENAMED_OPTIMIZER` (`run_l4_renamed_rows`): at round 1's arms gate the
-# operator lays `TWICE_PLACED` on the inner row `crit`, one panel its member may place, in two of its regions.
+# operator lays `TWICE_PLACED` on the inner row `crit`, one panel its member may place, in two of its regions, then,
+# that arm refused, `ONCE_PLACED`, the same panel in one of them.
 L4_RENAMED_ROWS = f"{L4}-renamed-rows"
 TWICE_PLACED = {"problem_description": ["task_context"], "persona": ["task_context"]}
-# A head-to-head of `UNREAD_ARMS` whose cells report a cost that is no measurement from a host no listing names: the
-# first arm asked alone, the second asked apart under a ceiling of half a cell's hold past what its replays of the
-# first's cells priced, so one replay no rate prices, counted at its bound, stops it (`run_arms`'s *unread*).
+ONCE_PLACED = {"problem_description": ["task_context"]}
+# The L4 fixture's outer over two potter and two CAPO seats (`run_l4_mixed`), CAPO's narrowed by `CAPO_SEAT`: at round
+# 1's arms gate the operator files `SEVERED`, one arm dropping the ports CAPO's rewrite reads and one L1's, then, both
+# refused, an arm adding `CAPO_EDIT` to CAPO's; the potter seat on `STARVED_SEED` reads failed steps past its origin.
+L4_MIXED = f"{L4}-mixed"
+CAPO_BENCHMARK = "justlogic-capo"
+CAPO_SEAT = {
+    "blocks": {"config": {"block_size": 2, "max_blocks": 2}},
+    "survival": {"config": {"size": 2}},
+    "capo_init": {"config": {"size": 2, "k_max": 0}},
+}
+SEVERED = {"capo_mutate": ("instruction",), "l1_generate": ("task_intent", "instruction")}
+CAPO_EDIT = " Keep the rewrite under 80 words."
+STARVED_SEED = 1
+# The roots of `ARMS`, their cells reporting a cost that is no measurement from a host no listing names: the first
+# started alone, the rest as one comparison into another campaign, under a ceiling of half a cell's hold past what the
+# first's cells priced, so one replay no rate prices, counted at its bound, stops each (`run_roots`'s *unread*).
 ARMS_UNREAD = "arms-unread"
-UNREAD_ARMS = ("potter", "capo")
+# Plain campaigns minted apart and joined by edits (`run_joined_verdict`), the same on a dataset holding no rows out
+# (`run_joined_needs_rows`), and a root started into a comparison it is not graded alike (`run_root_refused_alike`).
+JOINED_VERDICT = "joined-verdict"
+JOINED_NEEDS_ROWS = "joined-needs-rows"
+ROOT_REFUSED_ALIKE = "root-refused-alike"
 # The CLI host's one round, its first optimizer send and its first cell POST each dropped before a reply was read and
 # sent again, then a second campaign replaying what the first's sends bought (`run_dropped_replayed`).
 DROPPED_REPLAYED = "dropped-replayed"
 # Two origin-only campaigns of potter on one dataset, each locking its own criterion: a dataset scope's log grades
-# a cell under the campaign that bought it. Each is a (scoring, temperature) pair; the temperature keys its cells,
-# so each buys its own.
+# a cell under the campaign that bought it. Each is a (parts, temperature) pair, its parts laid by name over the
+# config's map; the temperature keys its cells, so each buys its own.
 CRITERIA = "criteria"
-CRITERION_DIALS = ({"per_sample": "1 - label_match(predicted, ground_truth)", "dials": "tokens=0.5"}, 0.1)
-CRITERION_HALVED = ({"per_sample": "label_match(predicted, ground_truth)", "per_cell": "fitness / 2"}, 0.2)
+_KEEP_TOKENS = "keep(tokens, 0.5, median(tokens, rows=origin))"
+CRITERION_DIALS = (
+    {
+        "fitness": "clamp(1 - label_match(predicted, ground_truth))",
+        "objective": (
+            f"clamp(clamp(fitness * {_KEEP_TOKENS})"
+            f" + 0.2 * (clamp(1.0 * {_KEEP_TOKENS}) - clamp(fitness * {_KEEP_TOKENS})))"
+        ),
+    },
+    0.1,
+)
+CRITERION_HALVED = (
+    {
+        "fitness": "clamp(label_match(predicted, ground_truth))",
+        "objective": "clamp(clamp(fitness / 2) + 0.2 * (clamp(1.0 / 2) - clamp(fitness / 2)))",
+    },
+    0.2,
+)
 # The optimizers whose race settles an arm FOR it once the survivors are known (CAPO's `locked_in`):
 # one of its two straight draws must settle one, so the catch-up a locked arm owes is walked by the real loop.
 LOCKS_IN = ("capo",)
@@ -530,20 +644,20 @@ UNHEALED: dict[str, dict[str, tuple[tuple[Heal, ...], str]]] = {
         # An empty answer is the provider's unless the clean re-ask reproduces it.
         "L1GenerateOutput_1": ((Heal.EMPTY, Heal.NONCOMPLIANT), PARSE_FAILURE_TOOLING),
         "L1GenerateOutput_2": ((Heal.EMPTY,) * 2, PARSE_FAILURE_MALFORMED),
-        "L2ContextOutput_0": ((Heal.NONCOMPLIANT,) * 3, "layer_parse_failure"),
+        "L2ContextOutput_1": ((Heal.NONCOMPLIANT,) * 3, "layer_parse_failure"),
     },
     "capo": {
-        "capo_init_164716606.0": ((Heal.NONCOMPLIANT,), PARSE_FAILURE_MALFORMED),
-        "capo_crossover_547430771.0": ((Heal.NONCOMPLIANT,), PARSE_FAILURE_MALFORMED),
-        "capo_crossover_1395829419.0": ((Heal.EMPTY,), PARSE_FAILURE_TOOLING),
+        "capo_init_164716606": ((Heal.NONCOMPLIANT,), PARSE_FAILURE_MALFORMED),
+        "capo_crossover_547430771": ((Heal.NONCOMPLIANT,), PARSE_FAILURE_MALFORMED),
+        "capo_crossover_1395829419": ((Heal.EMPTY,), PARSE_FAILURE_TOOLING),
     },
     "gepa": {
-        "gepa_reflect_1270264589.0": ((Heal.EMPTY,), PARSE_FAILURE_TOOLING),
-        "gepa_reflect_1276920231.0": ((Heal.NONCOMPLIANT,), PARSE_FAILURE_MALFORMED),
+        "gepa_reflect_1270264589": ((Heal.EMPTY,), PARSE_FAILURE_TOOLING),
+        "gepa_reflect_1276920231": ((Heal.NONCOMPLIANT,), PARSE_FAILURE_MALFORMED),
     },
     "levi": {
-        "levi_paradigm_shift_1980294598.0": ((Heal.NONCOMPLIANT,), PARSE_FAILURE_MALFORMED),
-        "levi_refine_1987354733.0": ((Heal.EMPTY,), PARSE_FAILURE_TOOLING),
+        "levi_paradigm_shift_1980294598": ((Heal.NONCOMPLIANT,), PARSE_FAILURE_MALFORMED),
+        "levi_refine_1987354733": ((Heal.EMPTY,), PARSE_FAILURE_TOOLING),
     },
 }
 
@@ -585,7 +699,10 @@ RESUME_APPENDS = ("phases", "run_phases", "arms", "rounds_entered", "standings")
 CELL_ROWS, ROW_SPLIT = ("cells",), ("cached",)
 LABEL = "OFFLINE — fake optimizer LLM and fake backend; every number is synthetic"
 
-BENCH: dict[str, Any] = {"sp_budget_origin": 14, "dataset_split": {"bench": 10, "demo": 10, "tolerance": 0}}
+BENCH: dict[str, Any] = {
+    "sp_budget_origin": 14,
+    "dataset_split": {"bench": 10, "demo": 10, "validation": 0, "tolerance": 0},
+}
 ROUND_CELLS = 20
 # Paper configurations scaled to a few-hundred-row bank, so a race cuts within a few rounds.
 SCALED: dict[str, dict[str, Any]] = {
@@ -605,8 +722,9 @@ SCALED: dict[str, dict[str, Any]] = {
 
 def stand_in_fetch(stores: Stores, samples: list[Sample], datasets: tuple[str, ...] = (DATASET,)) -> None:
     """The synthetic rows as the cut of each definition's own `source:`: no fetch reaches the hub."""
+    make_workspace(stores.base_dir)
     for name in datasets:
-        src = runnable_definition(resolve_dataset(stores, name)).source
+        src = runnable_definition(resolve_dataset(stores.dataset_roots, name)).source
         assert src is not None, f"{name} names a source"
         stores.tenant_datasets.record_cut(cut_identity(src), Bank.of(samples))
 
@@ -760,9 +878,7 @@ async def forked_twice(stores: Stores, fork: CycleHop, rounds: int) -> None:
     """An operator fork off the divergence fork, then one off that: one campaign, four cycles."""
     # Each cut leaves the fork a round of its own to close under the campaign's rounds cap.
     for from_round in (rounds - 2, rounds - 1):
-        asked = ForkCyclePayload(
-            campaign_id=fork.campaign_id, cycle_id=fork.cycle_id, round=from_round, keep_rounds=True
-        )
+        asked = ForkCyclePayload(address=fork.address, round=from_round, keep_rounds=True)
         cut = await CommandDispatcher(stores).answer(fork_cycle, CommandCall(asked, door=Door.TERMINAL, here=True))
         (launch,) = cut.result.launches
         session, result = await run_job(launch.job_id, stores, job_act(), readout_sink=print)
@@ -801,6 +917,36 @@ class Harness:
         )
         install_network(router)
         return cls(llm, router.backend, router)
+
+
+def grader_parts(grader: str, part: str) -> list[tuple[str, str]]:
+    """The two parts of a shipped *grader*, as `graders.yaml` states them, named for *part*, at the legs' reply cap."""
+    shipped = yaml.safe_load((PACKAGE_ROOT / "assets/checkin/graders.yaml").read_text(encoding="utf-8"))[grader]
+    asked = shipped[grader].replace(f"{grader}_rubric", f"{part}_rubric")
+    return [(f"{part}_rubric", shipped[f"{grader}_rubric"]), (part, re.sub(r"max_tokens=\w+", "max_tokens=16", asked))]
+
+
+class CellAt:
+    """A cell named `<round>:<role>:<nth>`: the *nth* the backend answers in that round's walks of that role."""
+
+    def __init__(self, said: str) -> None:
+        at, self.role, nth = said.split(":")
+        self.round, self.nth = int(at), int(nth)
+
+    def acting(self, act: Callable[[], Awaitable[None]]) -> Callable[[], Awaitable[None]]:
+        """*act*, run whole as this cell is answered, before its answer lands: a cut or a press at exactly it."""
+        answered = 0
+
+        async def at_cell() -> None:
+            nonlocal answered
+            measured = run_scope().measured
+            if current_round() != self.round or measured is None or measured.role != self.role:
+                return
+            answered += 1
+            if answered == self.nth:
+                await act()
+
+        return at_cell
 
 
 @dataclass(frozen=True)
@@ -843,7 +989,7 @@ class Knobs:
     arrival: bool = False
     """Lays `ARRIVAL`."""
     charged: bool = False
-    """Answers one in `CHARGED` of the origin's rows as the pipeline's error, a miss its bar is charged."""
+    """Answers one in `CHARGED` of the origin's rows as a refused setting of the call, an error its bar is charged."""
     skip_at: int | None = None
     """Skips the arm walking at that cell of the first walk past the origin (`skipping`)."""
     skip_resumed: bool = False
@@ -858,6 +1004,8 @@ class Knobs:
     """What each cell the backend answers is billed."""
     cap_in_walk: int | None = None
     """Lowers the cap inside a walk of that round on, its cells landing *capped_lag* apart (`capping`)."""
+    cap_at: CellAt | None = None
+    """Lowers the cap to what the book counts and that cell's bill, so the run ends on it; then lifts it and resumes."""
     capped_lag: int = CAPPED_LAG
     """How many ticks apart a lowered cap's cells land."""
     hold_room: bool = False
@@ -877,8 +1025,22 @@ class Knobs:
     """Runs potter's config on its rows renamed (`lay_renamed_rows`), an ending with an exit code filed as its
     `READ`, untraced."""
     graded: bool = False
-    """Lays one `simpleqa` judge on the world's cell model, its grader a row answered CORRECT
+    """Lays one `simpleqa` grader on the world's cell model as the part `graded`, a row answered CORRECT
     (`ByCallIdentity.grading`)."""
+    every_judge: bool = False
+    """Lays each of `SHIPPED_GRADERS` as its own part, named by the grader (`EVERY_JUDGE`)."""
+    round_parts: bool = False
+    """Lays `ROUND_PARTS`, which no role part reads, so no decision does."""
+    varied_grades: bool = False
+    """Its graders answer each of `GRADER_REPLIES`, drawn by the call (`ByCallIdentity.grader_replies`)."""
+    varied_answers: bool = False
+    """A row read apart answers padded, blank or empty (`FakeBackend.read_apart`)."""
+    varied_traces: bool = False
+    """A row read apart answers turns, turns past the grounding pair's tail, or no trace (`FakeBackend.read_apart`)."""
+    graded_fitness: bool = False
+    """Its fitness is the `graded` term's verdict (`GRADED_FITNESS`)."""
+    whole_transcripts: bool = False
+    """Lays `WHOLE_TRANSCRIPTS` on potter's L1."""
 
     def __post_init__(self) -> None:
         if self.heal and self.heal_cut:
@@ -887,6 +1049,8 @@ class Knobs:
             raise SystemExit(
                 "offline run: --edit-definition edits a paused run's definition, so it needs --pause-after"
             )
+        if self.graded_fitness and not self.graded:
+            raise SystemExit("offline run: --graded-fitness reads the `graded` term, so it needs --graded")
 
     @property
     def pauses(self) -> bool:
@@ -895,19 +1059,40 @@ class Knobs:
             self.pause_after is not None or self.pause_in_walk is not None or self.skip_resumed or self.pause_in_bench
         )
 
+    @property
+    def stops(self) -> StopReason | None:
+        """The stop the first run ends on, which `run_one` resumes it past."""
+        return StopReason.SPEND_BUDGET if self.cap_at is not None else StopReason.PAUSED if self.pauses else None
+
+    @property
+    def searches(self) -> bool:
+        """Its cells bill a web search, so its graph declares the node and its definition names it."""
+        return self.unmeasured_cost or bool(self.web_usd)
+
+    @property
+    def graders(self) -> dict[str, str]:
+        """The shipped grader each part it lays is, by the part's name."""
+        return ({"graded": "simpleqa"} if self.graded else {}) | (
+            {name: name for name in SHIPPED_GRADERS} if self.every_judge else {}
+        )
+
     def config(self, optimizer: str, rounds: int) -> CampaignConfig:
-        arrival = ARRIVAL if self.arrival else None
+        knobs = (ARRIVAL if self.arrival else {}) | (WHOLE_TRANSCRIPTS if self.whole_transcripts else {})
         config = campaign_config(
-            optimizer, rounds, bench_trigger=self.bench_trigger, crossover=self.crossover, knobs=arrival
+            optimizer, rounds, bench_trigger=self.bench_trigger, crossover=self.crossover, knobs=knobs
         )
         config = lay_renamed_rows(config) if self.renamed_rows else config
-        # A measurement banked beside the row: the formula reads no `graded` term, so no decision reads it.
-        grade = JudgeStage(role="grade", provider="groq", model="openai/gpt-oss-120b", temperature=0.0, max_tokens=16)
+        # A measurement banked beside the row: unless `--graded-fitness`, no role part reads a grader, so no
+        # decision does.
+        parts = {name: text for part, grader in self.graders.items() for name, text in grader_parts(grader, part)}
+        # One role part laid: every other part of the config's map, a composite among them, stands.
+        parts |= {"fitness": "clamp(graded)"} if self.graded_fitness else {}
+        parts |= ROUND_PARTS if self.round_parts else {}
         laid = {
             "task_framing": None if self.framing else "off",
             "origin_replicates": self.origin_replicates,
             "run_seed": self.run_seed,
-            "judges": {"graded": JudgeSpec(name=SIMPLEQA.name, stages=[grade])} if self.graded else None,
+            "evaluator": {**config.evaluator, **parts} if parts else None,
         }
         return config.model_copy(update={k: v for k, v in laid.items() if v is not None})
 
@@ -921,8 +1106,12 @@ class Knobs:
             hardness=self.hardness,
             cell_usd=self.cell_usd,
         )
-        if self.graded:
-            harness.llm.grading(SIMPLEQA)
+        for part, grader in self.graders.items():
+            harness.llm.grading(grader, ast.literal_eval(config.evaluator[f"{part}_rubric"]))
+        if self.varied_grades:
+            harness.llm.grader_replies = GRADER_REPLIES
+        harness.backend.varied_answers = self.varied_answers
+        harness.backend.varied_traces = self.varied_traces
         harness.router.llm.openrouter_reports = not self.unpriced
         harness.llm.heals = HEALS if self.heal else CUT_HEALS if self.heal_cut else {}
         harness.llm.unhealed = {k: sent for k, (sent, _) in UNHEALED[optimizer].items()} if self.unhealed else {}
@@ -930,13 +1119,20 @@ class Knobs:
         harness.backend.unmeasured_cost = self.unmeasured_cost
         harness.backend.refuse_from_ask = REPLICATES if self.unread_band else None
         harness.backend.web_usd = self.web_usd
+        harness.backend.searches = self.searches
         if self.cap_in_walk is not None:
             harness.backend.lag = self.capped_lag
         return harness
 
     def stores(self, workspace: Path) -> tuple[Stores, Path | None]:
-        """The run's stores, on a leg-owned install tier where the definition is edited (that tier)."""
-        tier = owned_install_tier(workspace) if self.edit_definition else None
+        """The run's stores, on a leg-owned install tier where the definition is edited (that tier), or where it
+        names the search its graph serves: a served node the definition does not name leaves the chain."""
+        tier = owned_install_tier(workspace) if self.edit_definition or self.searches else None
+        if tier is not None and self.searches:
+            family = tier / DATASET.split("/")[0] / FAMILY_FILE
+            held = read_yaml(family)
+            held["pipeline"]["nodes"] = {"web_search": {}, **held["pipeline"]["nodes"]}
+            write_yaml(family, held)
         root = Root.from_env() if tier is None else replace(Root.from_env(), install_datasets_root=tier)
         return build_stores(default_identity(), root=root), tier
 
@@ -948,8 +1144,18 @@ class Knobs:
             *([pausing_in_walk(stores, self.pause_in_walk)] if self.pause_in_walk is not None else []),
             *([skipping(stores, self.skip_at, then_pause=self.skip_resumed)] if self.skip_at is not None else []),
             *([pausing_in_bench(stores, rounds)] if self.pause_in_bench else []),
+            *([self.cap_at.acting(spending(stores, self.cell_usd))] if self.cap_at is not None else []),
             *(
-                [capping(stores, harness.backend, workspace, self.cap_in_walk, hold_room=self.hold_room)]
+                [
+                    capping(
+                        stores,
+                        harness.backend,
+                        workspace,
+                        self.cap_in_walk,
+                        hold_room=self.hold_room,
+                        at_head=self.graded,
+                    )
+                ]
                 if self.cap_in_walk is not None
                 else []
             ),
@@ -1032,9 +1238,11 @@ async def run_one(
         mode=RunMode(),
     )
     await stepped(out)
-    if knobs.pauses:
-        if result.end.reason != StopReason.PAUSED:
-            raise SystemExit(f"offline run: {optimizer} ended {result.end.reason}, never paused")
+    if knobs.stops is not None:
+        if result.end.reason != knobs.stops:
+            raise SystemExit(f"offline run: {optimizer} ended {result.end.reason}, never {knobs.stops}")
+        if knobs.cap_at is not None:
+            await _limited(stores, Budget(usd=UNBOUNDED))
         # The resume reads its rounds off the ledger and the archive: their checkouts are gone.
         shutil.rmtree(stores.campaigns.layout(session.hop).rounds)
         paused = session.hop
@@ -1062,6 +1270,21 @@ async def _pressed(stores: Stores, payload: CommandPayload) -> None:
     await (await host_dispatcher(stores)).dispatch(CommandCall(payload, door=Door.TERMINAL))
 
 
+async def _limited(stores: Stores, budget: Budget) -> None:
+    await _pressed(stores, ChangeRunLimitsPayload(address=_run_hop(stores).address, budget=budget))
+
+
+def spending(stores: Stores, cell_usd: float) -> Callable[[], Awaitable[None]]:
+    """The dollar cap an operator lowers to what the run's book counts and the one cell out bills (*cell_usd*)."""
+
+    async def spend() -> None:
+        # The act runs in the run's context: the book is the run's own.
+        counted = require_spend_book("a spent cap").count().counted.usd_amount
+        await _limited(stores, Budget(usd=counted + cell_usd))
+
+    return spend
+
+
 def _walk_banked(stores: Stores, at: int | None, from_round: int) -> bool:
     """A cell answered in a round from *from_round* on whose walk banked: a cell measured inside a
     walk, or replayed, is none."""
@@ -1070,8 +1293,15 @@ def _walk_banked(stores: Stores, at: int | None, from_round: int) -> bool:
     return stores.campaigns.standing_rounds(_run_hop(stores), moment=None).proposals.get(at) is not None
 
 
+def _skipped(stores: Stores, hop: CycleHop) -> SkipSearchpointPayload:
+    """A skip of the first arm of *hop*'s round with its walk open."""
+    arms = stores.campaigns.standing_rounds(hop, moment=None).arms
+    walking = next(key for (_, key), arm in arms.items() if isinstance(arm.state, Measuring))
+    return SkipSearchpointPayload(address=hop.address, candidate_id=walking)
+
+
 def _paused(hop: CycleHop, reason: str) -> PauseCyclePayload:
-    return PauseCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, reason=reason)
+    return PauseCyclePayload(address=hop.address, reason=reason)
 
 
 def stepping(stores: Stores, between: list[int]) -> Between:
@@ -1094,7 +1324,7 @@ def stepping(stores: Stores, between: list[int]) -> Between:
             return stores.campaigns.run_state(hop).run_phase is not RunPhase.RUNNING
 
         before = scored()
-        await rung_until(lambda: scored() > before or ended() or None, ledger)
+        await Listening().until(lambda: scored() > before or ended() or None, ledger)
         between.append(scored() - before)
 
     return Between(appends, landed)
@@ -1145,7 +1375,7 @@ def skipping(stores: Stores, skip_at: int, *, then_pause: bool) -> Callable[[], 
         answered += 1
         hop = _run_hop(stores)
         if answered == skip_at:
-            await _pressed(stores, SkipSearchpointPayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id))
+            await _pressed(stores, _skipped(stores, hop))
             if then_pause:
                 await _pressed(stores, _paused(hop, "offline: past a skip"))
 
@@ -1162,9 +1392,7 @@ def pressing(stores: Stores) -> Callable[[], Awaitable[None]]:
             return
         pressed = True
         hop = _run_hop(stores)
-        await _pressed(
-            stores, SetSampleLookaheadPayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, **PRESS.model_dump())
-        )
+        await _pressed(stores, SetSampleLookaheadPayload(address=hop.address, **PRESS.model_dump()))
 
     return press
 
@@ -1187,13 +1415,15 @@ def reading_aside(stores: Stores, workspace: Path) -> Callable[[], Awaitable[Non
 
 
 def capping(
-    stores: Stores, backend: FakeBackend, workspace: Path, round_num: int, *, hold_room: bool
+    stores: Stores, backend: FakeBackend, workspace: Path, round_num: int, *, hold_room: bool, at_head: bool
 ) -> Callable[[], Awaitable[None]]:
     """The cap an operator lowers as a cell is answered of a round from *round_num* on whose walk
     banked, two or more of its cells out and every cell it launched sent (one launched and not yet
     held would be refused at its hold): to what the run's book counts, what the cells out bill and
     `CAPPED_CELLS` cells more, under what the cells out hold; where *hold_room*, `HOLD_ROOM` of the mean hold of the
-    cells out more (`CAPPED_ROOM`)."""
+    cells out more (`CAPPED_ROOM`); where *at_head*, as its walk's next row is answered with a cell after it a whole
+    lag from landing, so its graders are asked while that cell holds (`CAPPED_GRADED`): a row's are asked only once every
+    earlier row's cell is back."""
     asked, answered = False, Counter[int | None]()
 
     async def cap() -> None:
@@ -1202,6 +1432,8 @@ def capping(
         sent = sum(asking == at for *_, asking in backend.sent)
         out, answered[at] = sent - answered[at], answered[at] + 1
         if asked or out < 2 or not _walk_banked(stores, at, round_num):
+            return
+        if at_head and not (backend.at_head and max(left for (left,) in backend.out) >= backend.lag):
             return
         ledger = leg_ledger(workspace)
         if sum(r.get("record_type") == "sample_started" and r["round"] == at for r in ledger) > sent:
@@ -1212,9 +1444,49 @@ def capping(
         usd = count.counted.usd_amount + (out + CAPPED_CELLS) * backend.cell_usd
         if hold_room:
             usd += HOLD_ROOM * (count.out.usd or 0.0) / out
-        await _pressed(stores, ChangeRunLimitsPayload(**_run_hop(stores).model_dump(), budget=Budget(usd=usd)))
+        await _limited(stores, Budget(usd=usd))
 
     return cap
+
+
+async def run_limits_moved(workspace: Path, *, rows: int) -> None:
+    """`LIMITS_MOVED`: potter's two declared rounds, its limits moved off a second set of stores, as another process
+    holds them, once a named round's first cell is answered: in round 1 the token cap, to what its book counts, which
+    ends the launch; lifted, the resume has its round cap lifted in round 1 and set to `MOVED_ROUNDS` in that round, past
+    the declared."""
+    config = campaign_config("potter", 2, bench_trigger="at_end")
+    samples = synthetic_rows(rows)
+    harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
+    stores, elsewhere = (build_stores(default_identity(), root=Root.from_env()) for _ in range(2))
+    stand_in_fetch(stores, samples)
+
+    async def move(budget: Budget) -> None:
+        await _pressed(elsewhere, ChangeRunLimitsPayload(address=_run_hop(stores).address, budget=budget))
+
+    def moving(moves: dict[int, Callable[[], Budget]]) -> Callable[[], Awaitable[None]]:
+        async def moved() -> None:
+            if (due := moves.pop(current_round() or 0, None)) is not None:
+                await move(due())
+
+        return moved
+
+    def counted() -> Budget:
+        return Budget(tokens=require_spend_book("a moved limit").count().counted.token_amount)
+
+    harness.backend.before_answer = moving({1: counted})
+    session, result = await run_campaign(
+        DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
+    )
+    if result.end.reason is not StopReason.TOKEN_BUDGET:
+        raise SystemExit(f"offline run: the token cap moved in round 1 ended the launch {result.end.reason}")
+    await move(Budget(tokens=UNBOUNDED))
+    harness.backend.before_answer = moving(
+        {1: lambda: Budget(rounds=UNBOUNDED), MOVED_ROUNDS: lambda: Budget(rounds=MOVED_ROUNDS)}
+    )
+    session, result = await run_campaign(
+        session.hop, stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
+    )
+    await banked(stores, session, result, harness, workspace, name=LIMITS_MOVED, bench_trigger="at_end")
 
 
 async def banked(
@@ -1345,8 +1617,9 @@ def owned_install_tier(workspace: Path) -> Path:
 
 
 async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
-    """Potter resumed with `--from` under an L2 proposing the same fork at every fire: only the
-    first changes something, and the line's forks spend one round budget between them."""
+    """Potter resumed with `--from` under an L2 and an L3 proposing a fork at every fire (`offline_world.py::_fork`):
+    one stands behind its line's tip and drops a round, one at the tip unlocks the rename, one changes nothing and is
+    declined, and the line's forks spend one round budget between them."""
     # L2 fires every round, so the fork owes nothing to whether the fake replies happen to stall;
     # no arm stops short, so the ruler a rewind needs spans the rows whatever PoBB would cut.
     config = campaign_config(
@@ -1356,6 +1629,7 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
     router = Router.idle()
     llm = router.scripted(workspace / "requests", text_templates(config), samples, hardness=REBASE_HARDNESS)
     router.backend.nodes = {"llm_only": RENAMING_NODE}
+    router.backend.reasons_apart = False
     install_network(router)
     # The family as the wheel ships it, its node declaring the graph's rename lever, which its wire withholds.
     tier = owned_install_tier(workspace) / DATASET.split("/")[0]
@@ -1369,7 +1643,6 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
     stores = build_stores(default_identity(), root=replace(Root.from_env(), install_datasets_root=tier.parent))
     stand_in_fetch(stores, samples)
     # The first campaign banks the rows the second's ruler is fit on; the second pauses at 1.
-    banked: list[str] = []
     for step_rounds in (None, 1):
         session, _ = await run_campaign(
             DATASET,
@@ -1380,7 +1653,6 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
             step_rounds=step_rounds,
             mode=RunMode(),
         )
-        banked.append(session.campaign_id)
     llm.rebasing = True
     session, _ = await run_campaign(
         session.hop, stores=stores, readout_sink=print, budget=Budget(), mode=RunMode(from_round=1)
@@ -1419,58 +1691,20 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
         # The L1 sends L2's steer reached, and those offered the lever the node's wire withholds.
         steered=sum(L2_STEER.items() <= request.items() for request in sent),
         offered_rename=sum(SCHEMA_RENAME_PARAM in json.dumps(request) for request in sent),
+        # Those shown an arm of a round a fork dropped (`optimizer_contract.py::Dropped`).
+        shown_dropped=sum("(off the line)" in json.dumps(request) for request in sent),
+        # The critiques shown a run's reply as its transcript, since its solver files no reasoning apart.
+        shown_reply=sum("MODEL REPLY" in p.read_text() for p in (workspace / "requests").glob("L1Crit*")),
         holds=await hold_up_doors(stores, session.hop, list(cycles)),
-        spread=spread_reads_the_selection(
-            stores, [hop for c in banked for hop, _ in stores.campaigns.campaign_cycles(c)]
-        ),
     )
-
-
-def spread_reads_the_selection(stores: Stores, hops: Iterable[CycleHop]) -> list[dict[str, Any]]:
-    """At each election past a pick, the samples only C0 measured, and those of them the spread
-    reads as missed by the selection the line stands on: the spread reads the headline's cells,
-    never every candidate's, so it misses none of them."""
-    read = []
-    for hop in hops:
-        lines = list(_jsonl(stores.campaigns.layout(hop).ledger))
-
-        def crowned(r: dict[str, Any]) -> bool:
-            return (e := r.get("election")) is not None and e["ending"] == RoundEnding.CROWNED
-
-        elections = [at for at, r in enumerate(lines, 1) if r.get("record_type") == "round_closed"]
-        for at in elections:
-            past = lines[:at]
-            if not any(r.get("record_type") == "round_closed" and crowned(r) for r in past):
-                continue
-            log = DatasetCellsParams(
-                name=DATASET, scope="cycle", campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, at=at, limit=1000
-            )
-            logged = log.logged(log.scoped(stores))
-            label = {c.key: c.label for c in logged.candidates}
-            seen: dict[int, set[str]] = {}
-            for cell in logged.cells:
-                if cell.fitness is not None:
-                    seen.setdefault(cell.position, set()).add(label[cell.candidate])
-            c0_only = [s for s in logged.samples if seen.get(s.position) == {"C0"}]
-            read.append(
-                {
-                    "at": at,
-                    "only_c0": [s.position for s in c0_only],
-                    "missed": [s.position for s in c0_only if s.hit_spread == "never"],
-                }
-            )
-    return read
 
 
 async def hold_up_doors(stores: Stores, hop: CycleHop, line: list[CycleHop]) -> dict[str, Any]:
     """What each door reads of a promotion's θ hold, or of its ruler's withholding: the embedded and
     MCP reads of *hop*'s served rounds, and whether the readouts of *line* name every hold the
     promoting rounds serve (a close's round block reads its own) and every caveat that withholds one."""
-    embedded = cast(
-        ServedDashboard,
-        await answer_read(CycleDashboardParams(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id), stores),
-    )
-    asked = {"campaign_id": hop.campaign_id, "cycle_id": hop.cycle_id}
+    embedded = cast(ServedDashboard, await answer_read(CycleDashboardParams(address=hop.address), stores))
+    asked = {"address": hop.address}
     mcp = await HostSession(Caller(stores)).answer(CallTool(ReadKind.CYCLE_DASHBOARD, asked))
     readout = "".join(stores.campaigns.layout(at).readout.read_text("utf-8") for at in line)
     fields = {"hold_up", "hold_withheld"}
@@ -1593,8 +1827,8 @@ asyncio.run(offline_run.lost_launch(*sys.argv[1:]))
 
 
 async def lost_launch(workspace: str, rows: str, parks: str, resumes: str, tells: str) -> NoReturn:
-    """A lost launch, in a process of its own: parked for good, its world's half said on stdout, once the ledger line
-    it just appended satisfies *parks*, a function of this module; where *tells* names one, `told` is said once at the
+    """A lost launch, in a process of its own: parked, its world's half said on stdout, until its leg kills it or
+    ends (its stdin's end), once the ledger line it just appended satisfies *parks*, a function of this module; where *tells* names one, `told` is said once at the
     first line satisfying it, and the run goes on. It resumes the campaign's paused cycle where *resumes* is set, else
     launches it first. A readout sink is called inside the append that fed it
     (`read_model.py::LedgerIndex.land`), before the append returns to the run."""
@@ -1615,6 +1849,12 @@ async def lost_launch(workspace: str, rows: str, parks: str, resumes: str, tells
             sys.stdout.buffer.flush()
             threading.Event().wait()
 
+    def outlived() -> None:
+        os.read(sys.stdin.fileno(), 1)
+        os._exit(1)
+
+    # From its start, so a leg ended before the park leaves no launch behind it.
+    threading.Thread(target=outlived, daemon=True).start()
     launched = _run_hop(stores) if resumes else DATASET
     await run_campaign(
         launched,
@@ -1656,6 +1896,7 @@ async def lost_child(
             ),
             cwd=workspace,
             env=child_env() | leg_env(data_root(workspace)),
+            stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=log,
         )
@@ -1709,7 +1950,7 @@ async def run_gate_lost(workspace: Path, *, rows: int) -> None:
     if not opened.is_set():
         await resume
         raise SystemExit("offline run: the resume ended before it opened the arms gate")
-    await _pressed(stores, SubmitArmsPayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, keep=[0]))
+    await _pressed(stores, SubmitArmsPayload(address=hop.address, keep=[0]))
     session, result = await resume
     if len(gates) != 1:
         raise SystemExit(f"offline run: the resume opened the arms gate {len(gates)} times")
@@ -1738,7 +1979,7 @@ async def run_banked_arms(workspace: Path, *, rows: int) -> None:
     origin = session.hop
 
     async def press() -> None:
-        await _pressed(stores, SubmitArmsPayload(campaign_id=origin.campaign_id, cycle_id=origin.cycle_id, keep=[0]))
+        await _pressed(stores, SubmitArmsPayload(address=origin.address, keep=[0]))
 
     hop = await lost_child(
         workspace, banked_answer, rows=rows, harness=harness, stores=stores, resumes=True, tells=at_gate, on_told=press
@@ -1753,14 +1994,22 @@ async def run_banked_arms(workspace: Path, *, rows: int) -> None:
     await banked(stores, session, result, harness, workspace, name=BANKED_ARMS, bench_trigger="at_end")
 
 
-async def answer_gate(stores: Stores, workspace: Path, origin: CycleHop, arm: SubmittedArm) -> tuple[Any, Any]:
-    """*origin*, paused after its origin, resumed to its end: at round 1's arms gate the operator files *arm*, and
-    keeps the first draft at each gate after; the resume's session and result."""
+async def answer_gate(
+    stores: Stores,
+    workspace: Path,
+    origin: CycleHop,
+    *presses: list[SubmittedArm],
+    before: Callable[[], Awaitable[bool]] | None = None,
+    heard: Callable[[str], None] = print,
+) -> tuple[Any, Any]:
+    """*origin*, paused after its origin, resumed to its end: at each arms gate from round 1's the operator files the
+    next of *presses*, and keeps the first draft at each gate after; the resume's session and result. *before* acts
+    once the first gate opened, and says whether it left that gate open. *heard* takes each line the readout says."""
     gates: asyncio.Queue[int] = asyncio.Queue()
     seen: set[int] = set()
 
     def gate_seen(line: str) -> None:
-        print(line)
+        heard(line)
         ledger = leg_ledger_path(workspace).read_bytes().splitlines()
         if at_gate(json.loads(ledger[-1])) and len(ledger) not in seen:
             seen.add(len(ledger))
@@ -1774,12 +2023,15 @@ async def answer_gate(stores: Stores, workspace: Path, origin: CycleHop, arm: Su
         await asyncio.wait({resume, asyncio.ensure_future(gates.get())}, return_when=asyncio.FIRST_COMPLETED)
         if resume.done() and gates.empty():
             break
-        answer = {"arms": [arm]} if answered == 0 else {"keep": [0]}
-        await _pressed(stores, SubmitArmsPayload(campaign_id=origin.campaign_id, cycle_id=origin.cycle_id, **answer))
+        if before is not None and not answered and not await before():
+            answered += 1
+            continue
+        answer = {"arms": presses[answered]} if answered < len(presses) else {"keep": [0]}
+        await _pressed(stores, SubmitArmsPayload(address=origin.address, **answer))
         answered += 1
-    if not answered:
+    if answered < len(presses):
         await resume
-        raise SystemExit("offline run: the resume ended before it opened the arms gate")
+        raise SystemExit(f"offline run: the resume opened {answered} arms gates, {len(presses)} to answer")
     return await resume
 
 
@@ -1803,18 +2055,172 @@ async def run_authored_arm(workspace: Path, *, rows: int) -> None:
         pipeline_overlay={"llm_only": {"temperature": AUTHORED_TEMPERATURE}},
         changes_description="the operator's arm",
     )
-    session, result = await answer_gate(stores, workspace, origin, arm)
+    session, result = await answer_gate(stores, workspace, origin, [arm])
     await banked(stores, session, result, harness, workspace, name=AUTHORED_ARM, bench_trigger="at_end")
 
 
-async def run_authored_outer(dataset: str, config: CampaignConfig, stores: Stores, workspace: Path) -> tuple[Any, Any]:
+async def run_worse_arm(optimizer: str, workspace: Path, *, rows: int) -> None:
+    """`WORSE_ARM`: *optimizer*'s origin closed and paused here, then one resume whose arms gate the operator answers
+    with `WORSE_PRESSES`, a round each: an arm better than the origin, crowned, then arms worse than it, on which the
+    line holds. Where its proposer drafts too, some round draws its parent apart from the one the operator's arms are
+    made from, whose cells the round then buys for them."""
+    gate, laid = WORSE_ARM_GATES[optimizer]
+    config = campaign_config(optimizer, len(WORSE_PRESSES), bench_trigger="at_end")
+    config = config.model_copy(
+        update={"optimization": config.optimization.model_copy(update={"arm_gate": gate, **laid})}
+    )
+    samples = synthetic_rows(rows)
+    harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
+    stores = build_stores(default_identity(), root=Root.from_env())
+    stand_in_fetch(stores, samples)
+    origin = await paused_origin(DATASET, config, stores)
+    presses = [
+        [
+            SubmittedArm(
+                prompt_fields={"llm_only": {"instruction": f"Variant {tag}: close with word {at}{n}."}},
+                changes_description="the operator's arm",
+            )
+            for n, tag in enumerate(tags)
+        ]
+        for at, tags in enumerate(WORSE_PRESSES)
+    ]
+    session, result = await answer_gate(stores, workspace, origin, *presses)
+    ledger = leg_ledger(workspace)
+    endings = [line["election"]["ending"] for line in ledger if line["record_type"] == "round_closed"]
+    if endings != ["adopted", "crowned", *["held"] * (len(WORSE_PRESSES) - 1)]:
+        raise SystemExit(f"offline run: {optimizer}'s rounds ended {endings}: a worse arm was crowned, or none stood")
+    parents: defaultdict[tuple[int, bool], set[str]] = defaultdict(set)
+    for line in ledger:
+        if line["record_type"] == "round_proposed":
+            made_from = (p for arm in line["proposals"] for p in arm["individual"]["lineage"]["parent_ids"])
+            parents[line["round"], line["submitted"]].update(made_from)
+    pressed = range(1, len(WORSE_PRESSES) + 1)
+    if gate == "review" and not any(parents[at, True].isdisjoint(parents[at, False]) for at in pressed):
+        raise SystemExit(f"offline run: {optimizer} drew every round's parent from the line's, {dict(parents)}")
+    await banked(stores, session, result, harness, workspace, name=WORSE_ARM, bench_trigger="at_end")
+
+
+# What the released engine's process runs, in its own offline world: a billed run, then what its account keeps.
+_RELEASED_RUN = """
+import asyncio, sys
+from pathlib import Path
+import offline_run
+from promptpotter.domain.search_point import TaskDecomposition
+from promptpotter.domain.spend import Budget
+from promptpotter.infrastructure.store.dataset_access import DefinitionDocuments, write_own_definition
+from promptpotter.infrastructure.store.user_store import User, UserStore
+
+here, (optimizer, rows, usd) = Path.cwd(), sys.argv[1:]
+billed = offline_run.Knobs(cell_usd=float(usd))
+asyncio.run(offline_run.run_one(optimizer, here, rounds=1, rows=int(rows), knobs=billed))
+stores, _ = billed.stores(here)
+account = stores.campaigns.workspace
+UserStore(account).save(User(user_id=account.name, tenant_id=account.name, created_at="2026-12-01T00:00:00Z"))
+stores.charges.grant(Budget(usd=5.0), afresh=True, opened_at="2026-12-01T00:00:00Z")
+upload = stores.tenant_datasets.keep_upload(b"query,truth\\nq,t\\n", "csv")
+source = {"recipe": "table", "upload": upload.name, "query": "query", "truth": "truth"}
+own = DefinitionDocuments("kept", source, {"connector": "termnorm"}, {}, "Sort the row.", TaskDecomposition(), {})
+write_own_definition(stores, own)
+"""
+
+
+def released_home(optimizer: str, workspace: Path, *, rows: int) -> None:
+    """The leg's data root as the engine of `RELEASED` wrote it, that engine run from its own tree out of this
+    clone's history."""
+    tar = subprocess.run(
+        ["git", "archive", RELEASED, "promptpotter", "scripts", "pyproject.toml"], cwd=REPO, capture_output=True
+    )
+    if tar.returncode:
+        raise SystemExit(f"offline run: this clone lacks the release {RELEASED}: `git fetch --unshallow --tags`")
+    released = workspace / "released"
+    root = data_root(released)
+    with tempfile.TemporaryDirectory() as tree, (workspace / "released.log").open("w", encoding="utf-8") as log:
+        with tarfile.open(fileobj=io.BytesIO(tar.stdout)) as packed:
+            packed.extractall(tree, filter="data")
+        released.mkdir()
+        world = Path(tree) / "scripts" / "offline_world.py"
+        line = [sys.executable, "-X", "utf8", str(world), _RELEASED_RUN, optimizer, str(rows), str(CELL_USD)]
+        env = child_env() | leg_env(root) | {"BOX_KEY_FILE": os.environ["BOX_KEY_FILE"], "PYTHONPATH": tree}
+        done = subprocess.run(
+            line, cwd=released, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=TERMINAL_WAIT_S
+        )
+        if done.returncode:
+            raise SystemExit(f"offline run: the released engine wrote no home: {log.name}")
+    rmtree_robust(data_root(workspace))
+    root.rename(data_root(workspace))
+    rmtree_robust(released)
+
+
+def reset_released(root: Root, account: str) -> None:
+    """This tree's entry over a released home, a dry reset, then the reset. Refuses a reset unasked, a refusal or a dry
+    run that wrote (the way back from a refused upgrade is the root as it stands), and a survivor moved by a byte."""
+
+    def held() -> dict[str, str]:
+        files = (path for path, _ in iter_files(root.home) if path.suffix != ".lock")
+        return {path.relative_to(root.home).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest() for path in files}
+
+    before = held()
+    runs = {name for name in before if f"/{account}/campaigns/" in name and name.endswith("cycle_events.jsonl")}
+    own = [f"projects/{account}/{kept}" for kept in ("money_book.jsonl", "grant.json", "user.json")]
+    laid = tuple(f"projects/{account}/{kept}/" for kept in ("uploads", "datasets"))
+    own += [name for name in before if name.startswith(laid) and "/." not in name]
+    if not runs or len(own) < 6 or not set(own) <= set(before):
+        raise SystemExit(f"offline run: the released home holds {len(runs)} runs and of its account {own}")
+    try:
+        land_at_entry(root, every_treatment=False)
+    except PotterError as refused:
+        if "land-data --reset" not in str(refused):
+            raise
+        print(f"the entry refused: {refused}")
+    else:
+        raise SystemExit("offline run: an entry landed run data of the released engine's unasked")
+    if (planned := land(root, reset=True, writes=False)).refused is not None or held() != before:
+        raise SystemExit(
+            f"offline run: a refused entry or a dry reset wrote the root, or it refuses: {planned.refusal}"
+        )
+    landed = land(root, reset=True, writes=True)
+    after = held()
+    if landed.refused is not None or runs & set(after):
+        raise SystemExit(f"offline run: the reset kept the released runs: {landed.refusal}")
+    if moved := [name for name in own if after.get(name) != before[name]]:
+        raise SystemExit(f"offline run: the reset moved {moved}")
+    land_at_entry(root, every_treatment=False)
+
+
+async def run_upgraded(optimizer: str, workspace: Path, *, rows: int) -> None:
+    """`UPGRADED`: *optimizer*'s billed round and an account's user, coupon, upload and own dataset, all written by the
+    released engine (`released_home`), landed and reset by this one (`reset_released`), then a campaign of its own."""
+    root, account = Root.from_env(), default_identity().tenant_id
+    await asyncio.to_thread(released_home, optimizer, workspace, rows=rows)
+    await asyncio.to_thread(reset_released, root, account)
+    book = root.projects_root / account / "money_book.jsonl"
+    released_bills = book.read_bytes()
+    await run_one(optimizer, workspace, rounds=1, rows=rows, knobs=Knobs(cell_usd=CELL_USD))
+    if not book.read_bytes().startswith(released_bills):
+        raise SystemExit("offline run: a campaign past the reset rewrote the released engine's bills")
+
+
+async def run_authored_outer(
+    dataset: str, config: CampaignConfig, stores: Stores, workspace: Path, *, reverse: bool
+) -> tuple[Any, Any]:
     """An L4 outer paused after its origin and resumed once to round 1's arms gate, where the operator files an arm of
-    their own that rewrites `l1_generate`'s `answer_format` with `AUTHORED_TEXT`."""
-    origin = await paused_origin(dataset, config, stores)
-    arm = SubmittedArm(
+    their own that rewrites `l1_generate`'s `answer_format` with `AUTHORED_TEXT`; at round 2's, `LEVER_ARMS`, each on
+    the origin: the outer moves on a crown alone, and round 1 crowns nothing. *reverse* (`L4_LEVERS_REVERSED`): one
+    round, its gate answered with `LEVER_ARMS` last first. Its inner runs fire L2 before their second round, so the
+    outer's L1 is offered `l2_context.layout`."""
+    panel = stores.tenant_datasets.materialized_panel_dir(dataset) / MATERIALIZED_PANEL_FILE
+    held = read_yaml(panel)
+    held["inner_nodes"]["potter"]["escalation"] = {"config": {"l1_patience": 0}}
+    write_yaml(panel, held)
+    laid: dict[str, Any] = {"nodes": {"paired_election": {"config": {"next_parent": "crowned"}}}}
+    if reverse:
+        laid["budget"] = {"rounds": 1}
+    origin = await paused_origin(dataset, config.overlaid(Layer("held", {"optimization": laid})), stores)
+    text = SubmittedArm(
         prompt_fields={"l1_generate": {"answer_format": AUTHORED_TEXT}}, changes_description="the operator's arm"
     )
-    return await answer_gate(stores, workspace, origin, arm)
+    levers = [SubmittedArm(pipeline_overlay=lever, changes_description=f"laid {lever}") for lever in LEVER_ARMS]
+    return await answer_gate(stores, workspace, origin, *([levers[::-1]] if reverse else [[text], levers]))
 
 
 async def run_criteria(workspace: Path, *, rows: int) -> None:
@@ -1825,9 +2231,10 @@ async def run_criteria(workspace: Path, *, rows: int) -> None:
     harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
     stores = build_stores(default_identity(), root=Root.from_env())
     stand_in_fetch(stores, samples)
-    for out, (scoring, temperature) in ((workspace, CRITERION_DIALS), (workspace / "halved", CRITERION_HALVED)):
+    for out, (parts, temperature) in ((workspace, CRITERION_DIALS), (workspace / "halved", CRITERION_HALVED)):
+        evaluator = {**config.evaluator, **parts}
         locked = config.model_copy(
-            update={"scoring": scoring, "pipeline_overlay": {"llm_only": NodeCall(temperature=temperature)}}
+            update={"evaluator": evaluator, "pipeline_overlay": {"llm_only": NodeCall(temperature=temperature)}}
         )
         session, result = await run_campaign(
             DATASET,
@@ -1855,7 +2262,7 @@ async def run_forked_origins(workspace: Path, *, rows: int) -> None:
         DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), step_rounds=None, mode=RunMode()
     )
     hop = session.hop
-    branch = closed_round(stores, hop, 1, session.scoring.scorer, moment=None)
+    branch = closed_round(stores, hop, 1, session.evaluator_setup.evaluator, moment=None)
     if branch is None:
         raise SystemExit("offline run: the forked line closed no round 1")
     key = branch.election.ended_on
@@ -1864,12 +2271,7 @@ async def run_forked_origins(workspace: Path, *, rows: int) -> None:
     edited = {node: prompt.model_copy(update={"fields": {**prompt.fields, field: f"{text} Anew."}})}
     for start in (CycleStart(), CycleStart(origin_prompts=edited)):
         asked = ForkCyclePayload(
-            campaign_id=hop.campaign_id,
-            cycle_id=hop.cycle_id,
-            round=1,
-            candidate_id=str(key),
-            start=start,
-            budget=Budget(rounds=0),
+            address=hop.address, round=1, candidate_id=str(key), start=start, budget=Budget(rounds=0)
         )
         forked = await CommandDispatcher(stores).answer(fork_cycle, CommandCall(asked, door=Door.TERMINAL, here=True))
         (launch,) = forked.result.launches
@@ -1894,8 +2296,7 @@ async def run_forked_drifted(workspace: Path, *, rows: int) -> None:
     )
     hop = session.hop
     steer = ForkCyclePayload(
-        campaign_id=hop.campaign_id,
-        cycle_id=hop.cycle_id,
+        address=hop.address,
         start=CycleStart(pipeline_overlay={"llm_only": {"temperature": 0.3}}),
         budget=Budget(rounds=0),
     )
@@ -1930,35 +2331,76 @@ async def run_forked_drifted(workspace: Path, *, rows: int) -> None:
         raise SystemExit(f"offline run: the scripted calls {strayed} were not sent as scripted")
 
 
-def mixed_panel(stores: Stores, dataset: str) -> None:
+async def run_coupon_clamped(workspace: Path, *, rows: int) -> None:
+    """`COUPON_CLAMPED`: on an account that runs no box and holds a coupon of `COUPON_USD`, potter's origin, a fork of it
+    steered onto its own overlay, each buying its own cells, then a set-limits on the fork asking twice the coupon."""
+    config = campaign_config("potter", 0, bench_trigger="at_end")
+    samples = synthetic_rows(rows)
+    harness = Harness.installed(workspace, text_templates(config), samples, crossing=False, cell_usd=CELL_USD)
+    stores = build_stores(replace(default_identity(), host=False), root=Root.from_env())
+    stand_in_fetch(stores, samples)
+    stores.charges.grant(Budget(usd=COUPON_USD), afresh=True, opened_at="")
+    declared = Budget(usd=COUPON_USD / 2)
+    session, result = await run_campaign(
+        DATASET, stated(config), stores=stores, readout_sink=print, budget=declared, mode=RunMode()
+    )
+    await banked(stores, session, result, harness, workspace, name=COUPON_CLAMPED, bench_trigger="at_end")
+    steer = ForkCyclePayload(
+        address=session.hop.address,
+        start=CycleStart(pipeline_overlay={"llm_only": {"temperature": 0.3}}),
+        budget=Budget(rounds=0),
+    )
+    forked = await CommandDispatcher(stores).answer(fork_cycle, CommandCall(steer, door=Door.TERMINAL, here=True))
+    (launch,) = forked.result.launches
+    await run_job(launch.job_id, stores, job_act(), readout_sink=print)
+    steered = JobRegistry.attach(stores.jobs_dir).known(launch.job_id).hop
+    if steered is None or steered == session.hop:
+        raise SystemExit(f"offline run: the steered fork's job held {steered}, no fork of {session.hop}")
+    await _pressed(stores, ChangeRunLimitsPayload(address=steered.address, budget=Budget(usd=2 * COUPON_USD)))
+
+
+def mixed_panel(stores: Stores, dataset: str, benchmarks: tuple[str, ...]) -> None:
     """The fixture's panel as a source recipe would materialize it into the tenant tier, two search
-    seats on each of `L4_BENCHMARKS`: a round's draw spreads over them, its walk interleaves them
+    seats on each of *benchmarks*: a round's draw spreads over them, its walk interleaves them
     (`members.py::AdaptiveQueue.draw`) and the origin panel seats each, as no one-benchmark panel can."""
-    definition = read_dataset_definition(resolve_dataset(stores, dataset))
+    definition = read_dataset_definition(resolve_dataset(stores.dataset_roots, dataset))
     if definition is None or definition.panel is None:
         raise KeyError(f"{dataset} owns no panel")
     search = [
-        {"kind": "seat", "id": f"{name.replace('/', '-')}/seed-{seed}", "inner_dataset": name, "run_seed": seed}
-        for name in L4_BENCHMARKS
+        {"id": f"{name.replace('/', '-')}/seed-{seed}", "inner_dataset": name, "run_seed": seed}
+        for name in benchmarks
         for seed in (0, 1)
     ]
-    held = {"kind": "seat", "id": "justlogic-d234/seed-2", "held_out": True, "run_seed": 2}
+    held = {"id": "justlogic-d234/seed-2", "held_out": True, "run_seed": 2}
     panel = {**definition.panel, "tasks": [*search, held]}
     materialized = stores.tenant_datasets.materialized_panel_dir(dataset)
     write_yaml(materialized / MATERIALIZED_PANEL_FILE, panel)
 
 
 def l4_world(
-    workspace: Path, member: str, *, rows: int, gated: bool, origin_only: bool
+    workspace: Path, member: str, *, rows: int, gated: bool, origin_only: bool, capo_seats: bool = False
 ) -> tuple[str, CampaignConfig, Harness, Stores]:
     """*member*'s dataset, its knobs, its spend cap lifted and its draws seeded, and the world answering its outer and
-    inner runs; the outer holds its arms gate for review where *gated*, and runs its origin alone where *origin_only*."""
+    inner runs; the outer holds its arms gate for review where *gated*, and runs its origin alone where *origin_only*.
+    Where *capo_seats*, two of its search seats run CAPO, on `CAPO_BENCHMARK`: `DATASET` as the account's own, selecting it."""
     dataset = f"{L4_FAMILY}/{member}"
     stores = build_stores(default_identity(), root=Root.from_env())
+    benchmarks, templates = L4_BENCHMARKS, dict[str, Asked]()
+    if capo_seats:
+        shipped, benchmarks = install_datasets_root() / DATASET, (DATASET, CAPO_BENCHMARK)
+        own = stores.tenant_datasets.committed_datasets_root() / CAPO_BENCHMARK
+        shutil.copytree(shipped, own)
+        shutil.copyfile(shipped.parent / "task.md", own / "task.md")
+        held = read_yaml(shipped.parent / FAMILY_FILE)
+        held["source"] |= read_yaml(shipped / DEFINITION_FILE)["source"]
+        held["campaign"]["optimization"] = {"optimizer": "capo", "nodes": CAPO_SEAT}
+        write_yaml(own / DEFINITION_FILE, held)
+        seat = dataset_campaign_block(runnable_definition(resolve_dataset(stores.dataset_roots, benchmarks[1])))
+        templates = text_templates(CampaignConfig.model_validate(seat))
     samples = synthetic_rows(rows)
-    stand_in_fetch(stores, samples, L4_BENCHMARKS)
-    mixed_panel(stores, dataset)
-    raw = dict(dataset_campaign_block(runnable_definition(resolve_dataset(stores, dataset))))
+    stand_in_fetch(stores, samples, benchmarks)
+    mixed_panel(stores, dataset, benchmarks)
+    raw = dict(dataset_campaign_block(runnable_definition(resolve_dataset(stores.dataset_roots, dataset))))
     opt = raw["optimization"]
     opt.update(budget={**opt["budget"], "usd": 1000.0}, determinism={"seed": 0})
     if gated:
@@ -1968,14 +2410,16 @@ def l4_world(
     # A round draws all four search seats, spread by benchmark: its walk interleaves them.
     opt["nodes"]["adaptive_queue"]["config"].update(sp_budget_round=4, strata="dataset")
     config = CampaignConfig.model_validate(raw)
-    harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
+    harness = Harness.installed(workspace, templates | text_templates(config), samples, crossing=False)
     return dataset, config, harness, stores
 
 
-async def run_l4(workspace: Path, member: str, *, rows: int, authored: bool = False, replayed: bool = False) -> None:
+async def run_l4(
+    workspace: Path, member: str, *, rows: int, authored: bool = False, reverse: bool = False, replayed: bool = False
+) -> None:
     """*member*'s knobs, its spend cap lifted and its draws seeded: the inner runs execute the
     optimizer code a change touches, and the outer trace reads what they measured. Where *authored*, the outer holds
-    round 1's arms gate and the operator files an arm of their own that edits `l1_generate`'s `answer_format`. Where
+    each round's arms gate and the operator answers it with arms of their own (`run_authored_outer`, and *reverse*). Where
     *replayed*, its origin alone, then a second campaign on the same dataset and config replaying its outer cells."""
     if authored and replayed:
         raise SystemExit("offline run: --authored-outer and --replayed-outer run different outers")
@@ -1983,7 +2427,7 @@ async def run_l4(workspace: Path, member: str, *, rows: int, authored: bool = Fa
     throttled: list[str] = []
     harness.router.llm.says = throttled_once(harness.router.llm.says, throttled)
     if authored:
-        session, result = await run_authored_outer(dataset, config, stores, workspace)
+        session, result = await run_authored_outer(dataset, config, stores, workspace, reverse=reverse)
     else:
         session, result = await run_campaign(
             dataset, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
@@ -2121,7 +2565,9 @@ def renamed_inner_panel(stores: Stores, dataset: str, config: CampaignConfig) ->
 async def run_l4_renamed_rows(workspace: Path, *, rows: int) -> None:
     """`L4_RENAMED_ROWS`: the `L4_SMOKE` outer, gated, over seats running potter's rows renamed
     (`renamed_inner_panel`), paused after its origin and resumed once: at round 1's arms gate the operator files an arm
-    laying `TWICE_PLACED` on row `crit`. Each name is legal alone, so only its member's own validator refuses it."""
+    laying `TWICE_PLACED` on row `crit`. Each name is legal alone, so only its member's own validator refuses it. The
+    refusal it met is filed (`READ`'s `refused`, null where the press was taken), and at the gate still open they file
+    an arm laying `ONCE_PLACED` there."""
     member = next(name for name, row in ROW_RENAMES.items() if row == "crit")
     spec = llm_nodes()[member].layout_spec  # type: ignore[attr-defined]
     regions = [region for region in TWICE_PLACED if region in spec.regions]
@@ -2132,8 +2578,87 @@ async def run_l4_renamed_rows(workspace: Path, *, rows: int) -> None:
     dataset, config, harness, stores = l4_world(workspace, L4_SMOKE, rows=rows, gated=True, origin_only=False)
     config = renamed_inner_panel(stores, dataset, config)
     origin = await paused_origin(dataset, config, stores)
-    arm = SubmittedArm(pipeline_overlay={"crit": {"layout": TWICE_PLACED}}, changes_description="the operator's arm")
-    session, result = await answer_gate(stores, workspace, origin, arm)
+    twice, once = (
+        SubmittedArm(pipeline_overlay={"crit": {"layout": laid}}, changes_description="the operator's arm")
+        for laid in (TWICE_PLACED, ONCE_PLACED)
+    )
+
+    async def refused() -> bool:
+        said = None
+        try:
+            await _pressed(stores, SubmitArmsPayload(address=origin.address, arms=[twice]))
+        except PotterError as refusal:
+            said = str(refusal)
+        file_read(workspace, refused=said)
+        return said is not None
+
+    session, result = await answer_gate(stores, workspace, origin, [once], before=refused)
+    await banked(stores, session, result, harness, workspace, name=workspace.name, bench_trigger=config.bench_trigger)
+
+
+async def run_l4_mixed(workspace: Path, *, rows: int) -> None:
+    """`L4_MIXED`: the `L4_SMOKE` outer, gated, over potter and CAPO seats, paused after its origin and resumed once. At
+    round 1's gate the operator files `SEVERED`'s arms, then the one adding `CAPO_EDIT`; at round 2's, one editing both
+    optimizers, so every seat sends. As its first seat asks its optimizer the operator presses `PRESS` (only here: two
+    seats landing abreast file on the one ruler in either order), and each seat holds at its first optimizer call, its
+    origin's cells bought. Once all do the operator skips the arm, and its walk's first row, CAPO's on seed 0, alone
+    goes on: a walk reads a skip as a cell of it lands, which cuts the rest in flight. Its `READ` names what refused
+    each severed arm."""
+    dataset, config, harness, stores = l4_world(
+        workspace, L4_SMOKE, rows=rows, gated=True, origin_only=False, capo_seats=True
+    )
+
+    def asked_by(optimizer: str, seed: int) -> bool:
+        if (asking := inner_asker()) is None:
+            return False
+        tree, hop = asking
+        held = cycle_config(tree, tree.campaigns.campaign_cycle(hop)).config
+        return (held.optimization.optimizer, held.run_seed) == (optimizer, seed)
+
+    harness.backend.starves = lambda: bool(current_round()) and asked_by("potter", STARVED_SEED)
+    origin = await paused_origin(dataset, config, stores)
+    abreast = SetSampleLookaheadPayload(address=origin.address, **PRESS.model_dump())
+    capo = select_optimizer(bench_choice(Root.from_env(), "capo"), Root.from_env())
+    whole = base_optimizer_template(capo, "capo_mutate").instruction
+
+    def rewriting(fields: dict[str, dict[str, str]]) -> SubmittedArm:
+        return SubmittedArm(prompt_fields=fields, changes_description="the operator's arm")
+
+    async def refused() -> bool:
+        said: dict[str, str | None] = dict.fromkeys(SEVERED)
+        for node, severed in SEVERED.items():
+            try:
+                arms = [rewriting({node: dict.fromkeys(severed, "Rewrite the prompt.")})]
+                await _pressed(stores, SubmitArmsPayload(address=origin.address, arms=arms))
+            except PotterError as refusal:
+                said[node] = str(refusal)
+        file_read(workspace, refused=said)
+        return None not in said.values()
+
+    says, holding, skipped = harness.router.llm.says, set[str](), asyncio.Event()
+
+    def cutting(body: dict[str, Any]) -> Any:
+        asker = _asker()
+        entered = {r["round"] for r in leg_ledger(workspace) if r["record_type"] == "round_entered"}
+        if not asker or 2 not in entered:
+            return says(body)
+        if not holding:
+            _acted(lambda: _pressed(stores, abreast), None)
+        holding.add(asker)
+        if len(holding) == PRESS.cells and not skipped.is_set():
+            _acted(lambda: _pressed(stores, _skipped(stores, origin)), None)
+            skipped.set()
+        return released(body) if asked_by("capo", 0) else _never()
+
+    async def released(body: dict[str, Any]) -> Any:
+        await skipped.wait()
+        return says(body)
+
+    harness.router.llm.says = cutting
+    edit = {"capo_mutate": {"instruction": whole + CAPO_EDIT}}
+    both = {"capo_mutate": {"instruction": f"{whole} Anew."}, "l1_generate": {"answer_format": "Answer as asked."}}
+    arms = [[rewriting(edit)], [rewriting(both)]]
+    session, result = await answer_gate(stores, workspace, origin, *arms, before=refused)
     await banked(stores, session, result, harness, workspace, name=workspace.name, bench_trigger=config.bench_trigger)
 
 
@@ -2162,7 +2687,7 @@ async def broken_at_gate(
             break
         if answered == 0:
             breaking()
-        await _pressed(stores, SubmitArmsPayload(campaign_id=origin.campaign_id, cycle_id=origin.cycle_id, keep=[0]))
+        await _pressed(stores, SubmitArmsPayload(address=origin.address, keep=[0]))
         answered += 1
     if not answered:
         await resume
@@ -2195,6 +2720,31 @@ async def run_l4_seat_refused(workspace: Path, member: str, *, rows: int) -> Non
         bench_trigger=config.bench_trigger,
         ends=StopReason.INPUT_REFUSED,
     )
+
+
+async def run_l4_seat_unreached(workspace: Path, member: str, *, rows: int) -> None:
+    """`L4_SEAT_UNREACHED`: *member*'s outer under `arm_gate: review`, paused after its origin; resumed, its seats'
+    backend has no address while round 1 holds one cell, so its arm's second seat finds none. Where that ends the run
+    on a hole (`SEAT_HOLED`) it is resumed once, the backend answering. Its `READ` names the first end and the ledger's
+    length there."""
+    dataset, config, harness, stores = l4_world(workspace, member, rows=rows, gated=True, origin_only=False)
+    origin = await paused_origin(dataset, config, stores)
+    held = termnorm.env_block.ENDPOINTS
+
+    def heard(line: str) -> None:
+        print(line)
+        cells = sum(r["record_type"] == "sample_scored" and r["round"] == 1 for r in leg_ledger(workspace))
+        termnorm.env_block.ENDPOINTS = {} if cells == 1 else held
+
+    session, result = await answer_gate(stores, workspace, origin, heard=heard)
+    file_read(workspace, end=result.end.reason, detail=result.end.detail, lines=len(leg_ledger(workspace)))
+    if result.end.reason in SEAT_HOLED:
+        session, result = await answer_gate(stores, workspace, origin)
+    await banked(stores, session, result, harness, workspace, name=workspace.name, bench_trigger=config.bench_trigger)
+
+
+# The legs breaking what an L4 seat reads live, by their flag.
+SEAT_LEGS = {"l4_seat_refused": run_l4_seat_refused, "l4_seat_unreached": run_l4_seat_unreached}
 
 
 def dropped_once(
@@ -2263,6 +2813,53 @@ async def run_dropped_replayed(optimizer: str, workspace: Path, *, rows: int) ->
     file_read(workspace, sends={"first": sent, "replay": len(harness.router.llm.sent)}, drops=drops)
 
 
+async def run_graded_unanswered(optimizer: str, workspace: Path, *, rows: int) -> None:
+    """`GRADED_UNANSWERED`: `ARM_UNANSWERED`'s run graded and pressed, round 1's first two arms unanswered."""
+    knobs = Knobs(graded=True, press=True)
+    await run_arm_unanswered(optimizer, workspace, rows=rows, name=GRADED_UNANSWERED, knobs=knobs, arms=2)
+
+
+async def run_arm_unanswered(
+    optimizer: str, workspace: Path, *, rows: int, name: str = ARM_UNANSWERED, knobs: Knobs = PLAIN, arms: int = 1
+) -> None:
+    """`ARM_UNANSWERED`: from the `ARM_ANSWERED`-th cell each of round 1's first *arms* arms is answered, *optimizer*'s
+    backend answers that arm a 500 until the run ends. An end in `ARM_HOLED` is resumed once, the backend answering.
+    Its `READ` names the first end, the ledger's length there, and each row the backend failed. Refuses a world in
+    which no arm past them was asked."""
+    config = knobs.config(optimizer, 2)
+    samples = synthetic_rows(rows)
+    harness = knobs.world(workspace, config, samples, optimizer)
+    stores, _ = knobs.stores(workspace)
+    stand_in_fetch(stores, samples)
+    knobs.acts(stores, harness, workspace, 2)
+    # Round 1's prompts in the order first asked, each the rows it asked, each once in the order first asked.
+    asked: dict[str, list[str]] = {}
+
+    def fails(prompt: str, query: str) -> bool:
+        if current_round() != 1:
+            return False
+        rows_asked = asked.setdefault(prompt, [])
+        if query not in rows_asked:
+            rows_asked.append(query)
+        return prompt in list(asked)[:arms] and query not in rows_asked[:ARM_ANSWERED]
+
+    harness.backend.fails = fails
+    session, result = await run_campaign(
+        DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
+    )
+    harness.backend.fails, end = None, result.end
+    if len(asked) <= arms:
+        raise SystemExit(f"offline run: {name} asked {len(asked)} arms of round 1, none past the {arms} unanswered")
+    lines = len(leg_ledger(workspace))
+    failed = [query for rows_asked in list(asked.values())[:arms] for query in rows_asked[ARM_ANSWERED:]]
+    file_read(workspace, end=end.reason, detail=end.detail, lines=lines, failed=failed)
+    if end.reason in ARM_HOLED:
+        session, result = await run_campaign(
+            session.hop, stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
+        )
+    await banked(stores, session, result, harness, workspace, name=name, bench_trigger="at_end")
+
+
 def run_terminal(optimizer: str, workspace: Path, verb: str, *, rounds: int, rows: int, interrupts: int) -> None:
     config = campaign_config(optimizer, rounds, bench_trigger="at_end")
     samples = synthetic_rows(rows)
@@ -2325,12 +2922,12 @@ def interrupted(spawn_terminal: Callable[[Path, str, int], int], workspace: Path
             shutil.copytree(data_root(workspace), data_root(workspace / "new"))
 
 
-def asked_arms(
+def asked_roots(
     workspace: Path, names: list[str], *, rounds: int, rows: int, unread: bool = False
-) -> tuple[Stores, Harness, CampaignLayer, HeadToHeadRequest]:
-    """Every arm of one head-to-head asked on one shared declaration, as `head-to-head` asks them,
-    each laying its own optimizer and node knobs over it: its stores, its world, what the arms share. Where
-    *unread*, its cells report a cost that is no measurement from a host no listing names (`ARMS_UNREAD`)."""
+) -> tuple[Stores, Harness, MintCampaignPayload]:
+    """One start's roots on one shared declaration, each labelled by the optimizer it lays with its node knobs over
+    it: its stores, its world, the start. Where *unread*, its cells report a cost that is no measurement from a host
+    no listing names (`ARMS_UNREAD`)."""
     configs = {name: campaign_config(name, rounds, bench_trigger="at_end") for name in names}
     samples = synthetic_rows(rows)
     templates = {node: t for config in configs.values() for node, t in text_templates(config).items()}
@@ -2339,57 +2936,56 @@ def asked_arms(
         harness.backend.unmeasured_cost = harness.backend.unlisted_host = True
     stores = build_stores(default_identity(), root=Root.from_env())
     stand_in_fetch(stores, samples)
-    sent = {name: c.model_dump(mode="json", exclude_unset=True) for name, c in configs.items()}
-    request = HeadToHeadRequest(
-        head_to_head_id="h2h",
-        arms=[
-            ArmRequest(
-                arm_key=name,
-                optimization=OptimizationOverrides.model_validate(
-                    {"optimizer": name, "nodes": sent[name]["optimization"].get("nodes", {})}
-                ),
-            )
-            for name in names
-        ],
-    )
-    # What every arm shares: the first's declaration less what each arm lays over it.
-    shared = sent[names[0]]
+    # What every root shares: the first's declaration less what each root lays over it.
+    shared = configs[names[0]].model_dump(mode="json", exclude_unset=True)
     for knob in ("optimizer", "nodes"):
         shared["optimization"].pop(knob, None)
-    return stores, harness, CampaignLayer.model_validate(shared), request
+    start = MintCampaignPayload(
+        dataset_name=DATASET,
+        roots=[root_of(config) for config in configs.values()],
+        into="h2h",
+        campaign_config=CampaignLayer.model_validate(shared),
+    )
+    return stores, harness, start
 
 
-async def run_arms(
+def root_of(config: CampaignConfig) -> RootStart:
+    """The root labelled by *config*'s optimizer, laying that optimizer and its node knobs."""
+    laid = config.model_dump(mode="json", exclude_unset=True)["optimization"]
+    overrides = OptimizationOverrides.model_validate({"optimizer": laid["optimizer"], "nodes": laid.get("nodes", {})})
+    return RootStart(label=laid["optimizer"], patch=RootPatch(config_overrides=overrides))
+
+
+async def run_roots(
     workspace: Path, names: list[str], *, rounds: int, rows: int, unread: bool = False
 ) -> dict[str, tuple[Path, str]]:
-    """Every arm minted in one act, as `head-to-head` mints them; then run one after another. Where *unread*
-    (`ARMS_UNREAD`), the first arm is asked alone, and the rest apart once it ran, under `unread_ceiling`."""
-    stores, harness, shared, request = asked_arms(workspace, names, rounds=rounds, rows=rows, unread=unread)
+    """Every root minted in one act, then run one after another. Where *unread* (`ARMS_UNREAD`), the first root is
+    started alone, and the rest into another campaign once it ran, under `unread_ceiling`."""
+    stores, harness, start = asked_roots(workspace, names, rounds=rounds, rows=rows, unread=unread)
     if unread:
-        first, *rest = request.arms
-        alone = request.model_copy(update={"arms": [first]})
-        ran = await run_head_to_head(DATASET, shared, alone, stores=stores, readout_sink=print)
+        first, *rest = start.roots
+        ran = await start_roots(start.model_copy(update={"roots": [first]}), stores=stores, readout_sink=print)
         capped = Budget(usd=unread_ceiling(stores))
-        apart = HeadToHeadRequest(head_to_head_id=f"{request.head_to_head_id}-apart", arms=rest, budget=capped)
-        ran += await run_head_to_head(DATASET, shared, apart, stores=stores, readout_sink=print)
+        apart = start.model_copy(update={"roots": rest, "into": f"{start.into}-apart", "budget": capped})
+        ran += await start_roots(apart, stores=stores, readout_sink=print)
     else:
-        ran = await run_head_to_head(DATASET, shared, request, stores=stores, readout_sink=print)
-    arms = {}
-    for name, armed, result in ran:
+        ran = await start_roots(start, stores=stores, readout_sink=print)
+    roots = {}
+    for name, session, result in ran:
         out = workspace / f"arm-{name}"
-        cycle = await banked(stores, armed, result, harness, out, name=name, bench_trigger="at_end")
-        arms[name] = (cycle, armed.campaign_id)
-    return arms
+        cycle = await banked(stores, session, result, harness, out, name=name, bench_trigger="at_end")
+        roots[name] = (cycle, session.campaign_id)
+    return roots
 
 
 def unread_ceiling(stores: Stores) -> float:
-    """What the cells on *stores*' book priced, and half the least hold one of them took: a ceiling a later arm's
+    """What the cells on *stores*' book priced, and half the least hold one of them took: a ceiling a later root's
     replays of them, its replays no rate prices counted at that hold, pass at the first such replay."""
     book = _jsonl(stores.charges.path)
     cells = {
         line["hold_id"]: line
         for line in book
-        if line["record_type"] == "hold" and line["resource"] in ("backend", "bench")
+        if line["record_type"] == "hold" and line["resource"] in ("backend", "bench") and line["ledger"] is not None
     }
     priced: float = sum(
         line["price"]["usd"]
@@ -2400,20 +2996,19 @@ def unread_ceiling(stores: Stores) -> float:
     return priced + least / 2
 
 
-async def run_refused_arm(workspace: Path, *, rows: int) -> None:
-    """A head-to-head's origins asked in two acts, its second arm meeting a dead backend at its mint and
-    a third joining the group after it; the first act retried under its key before any arm minted."""
-    stores, harness, shared, request = asked_arms(workspace, list(ARMS), rounds=0, rows=rows)
+async def run_refused_root(workspace: Path, *, rows: int) -> None:
+    """A comparison's origins started in two acts, its second root meeting a dead backend at its mint and a third
+    started into the campaign after it; the first act retried under its key before any root minted. The refused root
+    reads by its label and stands nowhere."""
+    stores, harness, start = asked_roots(workspace, list(ARMS), rounds=0, rows=rows)
     dispatcher, refused, ran = await host_dispatcher(stores), list[str](), []
-    for taken in (request.arms[:2], request.arms[2:]):
-        ask = MintHeadToHeadPayload(
-            dataset_name=DATASET, head_to_head=request.model_copy(update={"arms": taken}), campaign_config=shared
-        )
-        # The first act retried under its key before any arm minted answers the jobs it asked.
-        first = taken[0] == request.arms[0]
+    for taken in (start.roots[:2], start.roots[2:]):
+        ask = start.model_copy(update={"roots": taken})
+        # The first act retried under its key before any root minted answers the jobs it asked.
+        first = taken[0] == start.roots[0]
         acts = [
             await dispatcher.answer(
-                mint_head_to_head,
+                mint_campaign,
                 CommandCall(ask, f"h2h-{'ask' if first else 'join'}", door=Door.HOST, here=True, slot="host"),
             )
             for _ in range(1 + first)
@@ -2424,20 +3019,26 @@ async def run_refused_arm(workspace: Path, *, rows: int) -> None:
         async with contextlib.AsyncExitStack() as unrun:
             for launch in answer.launches:
                 unrun.push_async_exit(await asyncio.to_thread(Opening.of, stores, launch.job_id))
-            for arm, launch in zip(taken, answer.launches, strict=True):
-                if arm == request.arms[1]:
+            for root, launch in zip(taken, answer.launches, strict=True):
+                if root == start.roots[1]:
                     harness.backend.faults["/pipeline"] = [httpx.ConnectError("offline: the backend is dead")] * 8
                 try:
-                    ran.append((arm.arm_key, *await run_job(launch.job_id, stores, job_act(), readout_sink=print)))
+                    ran.append((root.label, *await run_job(launch.job_id, stores, job_act(), readout_sink=print)))
                 except BackendUnreachableError:
-                    refused.append(arm.arm_key)
+                    refused.append(root.label)
                 finally:
                     harness.backend.faults.clear()
     for name, session, result in ran:
         await banked(stores, session, result, harness, workspace / f"arm-{name}", name=name, bench_trigger="at_end")
-    file_read(workspace, refused_arms=refused)
-    if refused != [request.arms[1].arm_key]:
-        raise SystemExit(f"offline run: the arms refused at their mint were {refused}")
+    file_read(workspace, refused_roots=refused)
+    assert start.into is not None
+    read = [root.label for root in refused_roots(stores, [start.into])]
+    # `banked` renamed each campaign, never what it is called where it stands.
+    standing = set(campaign_roots(stores, start.into))
+    if not refused == read == [start.roots[1].label] or standing != {root.label for root in start.roots} - set(read):
+        raise SystemExit(
+            f"offline run: the roots refused at their mint were {refused}, read {read}; {sorted(standing)} stand"
+        )
 
 
 async def run_controlled(workspace: Path, *, rounds: int, rows: int, foreign: bool) -> None:
@@ -2447,10 +3048,10 @@ async def run_controlled(workspace: Path, *, rounds: int, rows: int, foreign: bo
             "potter", workspace, rounds=rounds, rows=rows, out=workspace / "foreign", knobs=Knobs(framing=False)
         )
         subjects.append(cid)
-    arms = await run_arms(workspace, list(ARMS), rounds=rounds, rows=rows)
-    subjects += [cid for _, cid in arms.values()]
+    roots = await run_roots(workspace, list(ARMS), rounds=rounds, rows=rows)
+    subjects += [cid for _, cid in roots.values()]
     if foreign:
-        # A capo campaign on the arms' origin, outside the head-to-head, minted after it.
+        # A capo campaign on the roots' origin, standing in no campaign, minted after them.
         _, lone = await run_one("capo", workspace, rounds=rounds, rows=rows, out=workspace / "lone")
         subjects.append(lone)
     stores = build_stores(default_identity(), root=Root.from_env())
@@ -2462,7 +3063,7 @@ async def run_controlled(workspace: Path, *, rounds: int, rows: int, foreign: bo
         return walks(campaign_id).read(WALKED_ANSWERS)
 
     bank = stores.tenant_datasets.labelled(DATASET)
-    assert bank is not None, "every arm ran on the labelled bank"
+    assert bank is not None, "every root ran on the labelled bank"
 
     def memory(campaign_id: str) -> set[str]:
         with scoped(memory=ArmOf(walks(campaign_id), ruler_version=0)):
@@ -2472,19 +3073,20 @@ async def run_controlled(workspace: Path, *, rounds: int, rows: int, foreign: bo
                 for answer in load_population(stores, entry, bank)
             }
 
-    foreign_only = set().union(*(filed(c) for c in subjects)) - set().union(*(filed(c) for _, c in arms.values()))
-    # Per arm, the answers its memory reads that it never walked (the filings, never the distinct
+    foreign_only = set().union(*(filed(c) for c in subjects)) - set().union(*(filed(c) for _, c in roots.values()))
+    # Per root, the answers its memory reads that it never walked (the filings, never the distinct
     # cells memory stands: how many twins coalesce in flight is a race), and the elections that read
-    # another ruler reach than its head-to-head's freeze plus its own lines.
+    # another ruler reach than its campaign's freeze plus its own lines.
     read: dict[str, Any] = {"unwalked": {}, "elections": {}, "off_freeze": {}}
-    record = stores.campaigns.load_group("h2h")
-    assert record is not None, "the arms joined no head-to-head"
-    for name, (cycle, cid) in arms.items():
+    fences = [root.declaration.purpose for root in campaign_roots(stores, "h2h").values()]
+    [frozen] = {fence.ruler_version for fence in fences if isinstance(fence, Compare)}
+    assert frozen is not None, "the roots were fenced in no campaign"
+    for name, (cycle, cid) in roots.items():
         seen = memory(cid)
         read["unwalked"][name] = len(seen & foreign_only | seen - filed(cid))
         hop = CycleHop(campaign_id=cid, cycle_id=cycle.name)
         series = stores.campaigns.standing_rounds(hop, moment=None).series.values()
-        own = RulerOwn(campaign=cid, since=record.ruler_version)
+        own = RulerOwn(campaign=cid, since=frozen)
         read["elections"][name] = len(series)
         read["off_freeze"][name] = sum(s.stamp.own != own for s in series)
     ev = subject_evidence(stores, [Subject(c) for c in subjects])
@@ -2492,19 +3094,19 @@ async def run_controlled(workspace: Path, *, rounds: int, rows: int, foreign: bo
     assert table is not None
     (workspace / "head_to_head.json").write_text(table.model_dump_json(indent=1), encoding="utf-8")
     print(
-        f"head-to-head {table.guard.head_to_head_id}: scorer {ev.scorer_id}, differs_on "
+        f"campaign {table.guard.campaign_name}: evaluator {ev.evaluator_id}, differs_on "
         f"{[d.value for d in table.guard.differs_on]}, contrasts "
         f"{[(c.a.optimizer, c.b.optimizer, c.guard.state.value) for c in table.contrasts]}, "
         f"guard {[(r.optimizer, r.guard.state.value) for r in table.rows]}"
     )
     if foreign:
-        read |= one_family(stores, [(cycle.name, cid) for cycle, cid in arms.values()])
-    # An act on an arm is admitted, and takes its campaign out (decisions.md § 0009).
-    name, (cycle, cid) = next(iter(arms.items()))
+        read |= one_family(stores, [(cycle.name, cid) for cycle, cid in roots.values()])
+    # An act on a root is admitted, and takes it out (decisions.md § 0009).
+    name, (cycle, cid) = next(iter(roots.items()))
     forked = await CommandDispatcher(stores).answer(
         fork_cycle,
         CommandCall(
-            ForkCyclePayload(campaign_id=cid, cycle_id=cycle.name, round=1, keep_rounds=True),
+            ForkCyclePayload(address=CycleHop(campaign_id=cid, cycle_id=cycle.name).address, round=1, keep_rounds=True),
             door=Door.TERMINAL,
             here=True,
         ),
@@ -2515,7 +3117,7 @@ async def run_controlled(workspace: Path, *, rounds: int, rows: int, foreign: bo
     assert after is not None
     file_read(workspace, **read, forked=next(r.guard.state for r in after.rows if r.campaign_id == cid))
     if foreign:
-        head_to_head_read(stores, [cid for _, cid in arms.values()], subjects[-1], table)
+        head_to_head_read(stores, [cid for _, cid in roots.values()], subjects[-1], table)
 
 
 def one_family(stores: Stores, arms: list[tuple[str, str]]) -> dict[str, Any]:
@@ -2537,49 +3139,248 @@ def one_family(stores: Stores, arms: list[tuple[str, str]]) -> dict[str, Any]:
     }
 
 
-def head_to_head_read(stores: Stores, arms: list[str], lone: str, beside: HeadToHead) -> None:
-    """What a head-to-head of three arms reads, beside a campaign outside it (*beside*, read
-    before the first arm forked): one family per guard state, each treatment one arm over its
-    replicates, the act that takes an arm out, and the command it was filed as."""
+def head_to_head_read(stores: Stores, roots: list[str], lone: str, beside: HeadToHead) -> None:
+    """What a comparison's three roots read, beside one standing in no campaign (*beside*, read
+    before the first root forked): one family per guard state, each treatment one arm over its
+    replicates, the act that takes a root out, and the command they were filed as."""
 
     def fail(what: str) -> NoReturn:
-        raise SystemExit(f"offline run: the head-to-head {what}")
+        raise SystemExit(f"offline run: campaign {beside.guard.campaign_name} {what}")
 
-    filed = [record.kind for _, record in stores.commands.book().lines()]
-    if filed.count(CommandKind.HEAD_TO_HEAD) != 1:
-        fail(f"was filed as {filed}, never once as its command")
+    filed = [
+        r.kind for _, r in stores.commands.book().lines() if isinstance(r.payload, RootsPayload) and r.payload.roots
+    ]
+    if filed != [CommandKind.MINT_CAMPAIGN]:
+        fail(f"was started as {filed}, never once as `mint-campaign`")
     states = {r.campaign_id: r.guard.state for r in beside.rows}
-    if states[lone] is not GuardState.UNCONTROLLED or {states[c] for c in arms} != {GuardState.CONTROLLED}:
-        fail(f"read its arms and the campaign outside it as {states}")
-    # A controlled and an uncontrolled contrast never share a family; one that differs (the
-    # foreign campaign's origin) is in none (decisions.md § 0009).
-    tested: Counter[GuardState] = Counter(
-        c.guard.state for c in beside.contrasts if c.guard.state is not GuardState.DIFFERS
-    )
+    if states[lone] is not GuardState.UNCONTROLLED or {states[c] for c in roots} != {GuardState.CONTROLLED}:
+        fail(f"read its roots and the one outside it as {states}")
+    # The controlled contrasts are the one family tested: an uncontrolled one and one that differs (the
+    # foreign campaign's origin) claim nothing, so neither is corrected, nor carries a q (decisions.md § 0009).
+    read: Counter[GuardState] = Counter(c.guard.state for c in beside.contrasts)
     for contrast in beside.contrasts:
-        lift = contrast.lift
+        lift, controlled = contrast.lift, contrast.guard.state is GuardState.CONTROLLED
         family = None if lift is None else lift.family
-        if lift is None or (family is None) is not (contrast.guard.state is GuardState.DIFFERS):
-            fail(f"put a contrast reading {contrast.guard.state} in family {family}")
-        if family is not None and family.n_tests != tested[contrast.guard.state]:
-            fail(f"corrected contrasts across guard states as one family: {dict(tested)}")
-    if GuardState.UNCONTROLLED not in tested:
-        fail(f"tested no contrast the campaign outside it joined: {dict(tested)}")
+        if lift is None or (family is not None, contrast.q_value is not None) != (controlled, controlled):
+            fail(f"put a contrast reading {contrast.guard.state} in family {family} at q {contrast.q_value}")
+        if family is not None and family.n_tests != read[GuardState.CONTROLLED]:
+            fail(f"corrected {family.n_tests} contrasts as the controlled ones' family: {dict(read)}")
+    if GuardState.UNCONTROLLED not in read:
+        fail(f"read no contrast the root outside it joined: {dict(read)}")
     [capo] = [c for c in beside.contrasts if {c.a.optimizer, c.b.optimizer} == {"capo", "gepa"}]
-    if capo.a.replicates != [arms[1], lone]:
-        fail(f"read capo's treatment over {capo.a.replicates}, not its arm and the one outside")
-    print(f"head-to-head: the campaign outside it joins capo's arm, families {dict(tested)}")
-    # Only the second and third arms: the first's fork already took it out.
-    for cid, act in zip(arms[1:], (ArmAct.REWIND, ArmAct.SKIP), strict=True):
+    if capo.a.replicates != [roots[1], lone]:
+        fail(f"read capo's treatment over {capo.a.replicates}, not its root and the one outside")
+    print(f"campaign {beside.guard.campaign_name}: the root outside it joins capo's, contrasts {dict(read)}")
+    # Only the second and third roots: the first's fork already took it out.
+    for cid, act in zip(roots[1:], (ArmAct.REWIND, ArmAct.SKIP), strict=True):
         campaign = stores.campaigns.load_campaign(cid)
         assert campaign is not None
         stores.campaigns.act(stores.campaigns.live_cycle(campaign.root_hop), act)
-    after = subject_evidence(stores, [Subject(c) for c in arms]).head_to_head
+    after = subject_evidence(stores, [Subject(c) for c in roots]).head_to_head
     assert after is not None
-    acted = [{r.campaign_id: r.guard.state for r in after.rows}[c] for c in arms[1:]]
-    if acted != [GuardState.UNCONTROLLED, GuardState.DIFFERS]:
-        fail(f"read a rewound and a skipped arm as {acted}")
-    print("head-to-head: a rewind takes an arm out, a skipped step reads as differing")
+    guards = {r.campaign_id: r.guard for r in after.rows}
+    acted = [guards[c].state for c in roots[1:]]
+    if acted != [GuardState.UNCONTROLLED, GuardState.UNCONTROLLED]:
+        fail(f"read a rewound and a skipped root as {acted}")
+    if (apart := guards[roots[2]].uncontrolled_on)[:1] != [GuardDifference.HUMAN_INTERVENED]:
+        fail(f"read a skipped root uncontrolled on {apart}")
+    print(f"campaign {beside.guard.campaign_name}: a rewind takes a root out, a skipped step reads as not controlled")
+
+
+async def run_plain(
+    workspace: Path, configs: Sequence[CampaignConfig], *, rows: int
+) -> tuple[Stores, Harness, list[Session]]:
+    """A campaign of one unnamed root on each of *configs*, run one after another in one world whose cells are
+    billed, each standing in no campaign."""
+    samples = synthetic_rows(rows)
+    templates = {node: t for config in configs for node, t in text_templates(config).items()}
+    harness = Harness.installed(workspace, templates, samples, crossing=False, cell_usd=CELL_USD)
+    stores = build_stores(default_identity(), root=Root.from_env())
+    stand_in_fetch(stores, samples)
+    ran = [
+        await run_campaign(DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode())
+        for config in configs
+    ]
+    return stores, harness, [session for session, _ in ran]
+
+
+async def joined(stores: Stores, harness: Harness, campaign: str, ids: Sequence[str]) -> CampaignAnswer:
+    """Each root of *ids* moved into *campaign* by its own `edit-campaign`, and what the last one answered: an edit
+    writes no file of a root's directory, sends nothing and files no line of the money book."""
+
+    def held() -> tuple[object, ...]:
+        roots = [Path(stores.campaigns.cycle_dir(stores.campaigns.campaign(i).root_hop)).parent.parent for i in ids]
+        files = {path: path.read_bytes() for root in roots for path in sorted(root.rglob("*")) if path.is_file()}
+        return files, harness.backend.cells, len(harness.router.llm.sent), stores.charges.path.read_bytes()
+
+    before, answer = held(), None
+    for campaign_id in ids:
+        call = CommandCall(EditCampaignPayload(campaign_id=campaign_id, into=campaign), door=Door.TERMINAL)
+        answer = (await CommandDispatcher(stores).answer(campaign_acts.edit_campaign, call)).result
+    assert answer is not None, "an edit answers"
+    print(f"campaign {campaign}: {answer.state}\n{answer.said}")
+    if (after := held()) != before:
+        moved = [
+            name
+            for name, a, b in zip(("a root's files", "cells", "sends", "money"), before, after, strict=True)
+            if a != b
+        ]
+        raise SystemExit(f"offline run: joining {campaign} moved {moved}")
+    return answer
+
+
+def campaign_table(stores: Stores, campaign: str) -> HeadToHead:
+    table = subject_evidence(
+        stores, [Subject(root.campaign_id) for root in campaign_roots(stores, campaign).values()]
+    ).head_to_head
+    assert table is not None, f"the roots of {campaign} read side by side"
+    return table
+
+
+def one_contrast(table: HeadToHead, said: str, first: str) -> ArmContrast:
+    """The one contrast *table* serves: with its lift, and not controlled, *first* what its answer *said* first."""
+    [contrast] = table.contrasts
+    if contrast.lift is None or contrast.guard.state is not GuardState.UNCONTROLLED:
+        raise SystemExit(f"offline run: the contrast reads {contrast.guard.state}, its lift {contrast.lift}")
+    if f"Not controlled: {first}" not in said:
+        raise SystemExit(f"offline run: not controlled first on {contrast.guard.uncontrolled_on}: {said}")
+    return contrast
+
+
+async def carried(stores: Stores, answer: CampaignAnswer) -> list[tuple[str, Session, CycleResult]]:
+    """The first command *answer* carries, posted as it is carried and run."""
+    act = answer.next_acts[0]
+    assert act.kind is CommandKind.MINT_CAMPAIGN and act.press is not None, "the answer carries a start whole"
+    return await start_roots(MintCampaignPayload.model_validate(act.press), stores=stores, readout_sink=print)
+
+
+async def run_joined_verdict(workspace: Path, *, rows: int) -> None:
+    """`JOINED_VERDICT`: potter's one round, capo's, then potter's again, each its own campaign on a dataset holding
+    rows out. The first two joined read a verdict neither search was fenced for; the third beside them is the first's
+    draw, counted once. The two alike, joined alone, read `same_draw`; the copy that answer carries mints draw 1, a copy of it draw 2."""
+    [potter, capo] = [campaign_config(name, 1, bench_trigger="at_end") for name in ("potter", "capo")]
+    stores, harness, sessions = await run_plain(workspace, [potter, capo, potter], rows=rows)
+    first, other, alike = (session.campaign_id for session in sessions)
+    states = [(answer := await joined(stores, harness, "pair", [first, other])).state]
+    one_contrast(table := campaign_table(stores, "pair"), answer.said, "neither search was fenced")
+    states.append((beside := await joined(stores, harness, "pair", [alike])).state)
+    one_contrast(campaign_table(stores, "pair"), beside.said, "neither search was fenced")
+    states.append((twins := await joined(stores, harness, "twins", [first, alike])).state)
+    later, older = (bare_name(stores.campaigns.campaign(at)) for at in (alike, first))
+    note = f"Note: {later} is the same draw as {older}; it is counted once."
+    if states != ["verdict", "verdict", "same_draw"] or note not in beside.said:
+        raise SystemExit(f"offline run: the joined campaigns read {states}, the third beside them: {beside.said}")
+    [(label, copy, _)] = await carried(stores, twins)
+    line = stores.campaigns.standing(stores.campaigns.campaign(copy.campaign_id))
+    drawn = await campaign_answer(stores, "twins")
+    print(f"campaign twins: {drawn.state}\n{drawn.said}")
+    if line is None or line.draw != 1 or drawn.state != "one_side":
+        raise SystemExit(f"offline run: the carried copy {label} stands by {line}, its campaign reading {drawn.state}")
+    # A second mint of one origin and treatment, its origin only.
+    again = RootStart(label="again", from_=copy.campaign_id)
+    [(_, second, _)] = await start_roots(
+        MintCampaignPayload(dataset_name=DATASET, into="twins", roots=[again], budget=Budget(rounds=0)),
+        stores=stores,
+        readout_sink=print,
+    )
+    next_line = stores.campaigns.standing(stores.campaigns.campaign(second.campaign_id))
+    if next_line is None or next_line.draw != 2:
+        raise SystemExit(f"offline run: a second copy stands by {next_line}, never as draw 2")
+    file_read(
+        workspace,
+        states=[*states, drawn.state],
+        said=[answer.said, beside.said, twins.said, drawn.said],
+        contrasts=[c.model_dump(mode="json") for c in table.contrasts],
+        draws=[line.draw, next_line.draw],
+    )
+
+
+async def run_joined_needs_rows(workspace: Path, *, rows: int) -> None:
+    """`JOINED_NEEDS_ROWS`: potter's one round and gepa's (whose elected prompt quotes no bank row, so any split takes it), each its own campaign holding no row out, joined: the
+    answer carries a start of both elected candidates on rows a search saw, which posted as carried mints a stand-in
+    for each, each origin's one bench pass, and the campaign then reads the two optimizers."""
+    unheld = [campaign_config(name, 1, bench_trigger="at_end") for name in ("potter", "gepa")]
+    unheld = [c.model_copy(update={"dataset_split": c.dataset_split.model_copy(update={"bench": 0})}) for c in unheld]
+    stores, harness, sessions = await run_plain(workspace, unheld, rows=rows)
+    sources = [session.campaign_id for session in sessions]
+    asked = await joined(stores, harness, "unheld", sources)
+    if asked.state != "needs_rows":
+        raise SystemExit(f"offline run: two campaigns holding no row out read {asked.state}: {asked.said}")
+    before = harness.backend.measured_usd
+    ran = await carried(stores, asked)
+    billed = harness.backend.measured_usd - before
+    price = next(line for line in asked.said.splitlines() if line.startswith("Not comparable yet: "))
+    bound = re.search(r"It costs at most \$([0-9.,]+[0-9])", price)
+    if bound is None and "Unpriced: " not in price:
+        raise SystemExit(f"offline run: the carried start prints neither a bound nor why none: {price}")
+    if bound is not None and billed > float(bound[1].replace(",", "")):
+        raise SystemExit(f"offline run: the carried start billed ${billed}, over the price printed: {price}")
+    stood, stands_for = campaign_roots(stores, "unheld"), stands_in(stores, "unheld")
+    minted = {label: session.campaign_id for label, session, _ in ran}
+    if {stood[label].campaign_id: stands_for.get(stood[label].campaign_id) for label in minted} != dict(
+        zip(minted.values(), sources, strict=True)
+    ):
+        raise SystemExit(f"offline run: {minted} stand for {stands_for}, their sources {sources}")
+    passes = {}
+    for label, session, result in ran:
+        closed = stores.campaigns.standing_rounds(session.hop, moment=None).last_closed
+        if not isinstance(session.purpose, Compare) or closed != 0 or not isinstance(result.bench, ReadBench):
+            raise SystemExit(f"offline run: {label} ended {session.purpose}, round {closed}, bench {result.bench}")
+        lines = _jsonl(CycleLayout(Path(stores.campaigns.cycle_dir(session.hop))).ledger)
+        passes[label] = sum(line["record_type"] == "pass_graded" for line in lines)
+    if set(passes.values()) != {1}:
+        raise SystemExit(f"offline run: the stand-ins read {passes} bench passes, one each asked")
+    table = campaign_table(stores, "unheld")
+    answer = await campaign_answer(stores, "unheld")
+    print(f"campaign unheld: {answer.state}\n{answer.said}")
+    contrast = one_contrast(table, answer.said, "")
+    seen = GuardDifference.BENCH_ROWS_SEEN
+    if (
+        answer.state != "verdict"
+        or {contrast.a.optimizer, contrast.b.optimizer} != {"potter", "gepa"}
+        or contrast.guard.uncontrolled_on[0] is not seen
+        or "held-out rows were seen by" not in answer.said
+        or GuardDifference.ORIGIN_AND_OPTIMIZER in contrast.guard.uncontrolled_on
+    ):
+        raise SystemExit(f"offline run: the stand-ins read {answer.state} on {contrast.guard}: {answer.said}")
+    file_read(workspace, said=[asked.said, answer.said], price=price, billed=billed, passes=passes)
+
+
+async def run_root_refused_alike(workspace: Path, *, rows: int) -> None:
+    """`ROOT_REFUSED_ALIKE`: two origins started as one comparison, then a third started into it under another
+    evaluator: refused `root_off_bench_set` with nothing sent, billed or minted."""
+    stores, harness, start = asked_roots(workspace, list(ARMS[:2]), rounds=0, rows=rows)
+    ran = await start_roots(start, stores=stores, readout_sink=print)
+    shared = start.campaign_config
+    assert shared is not None
+    evaluator = {**campaign_config("gepa", 0, bench_trigger="at_end").evaluator, **CRITERION_HALVED[0]}
+    apart = start.model_copy(
+        update={
+            "roots": [root_of(campaign_config("gepa", 0, bench_trigger="at_end"))],
+            "campaign_config": CampaignLayer.model_validate(
+                shared.model_dump(mode="json", exclude_unset=True) | {"evaluator": evaluator}
+            ),
+        }
+    )
+
+    def spent() -> tuple[int, int, int, list[str]]:
+        bills = [line for line in _jsonl(stores.charges.path) if line["record_type"] == "bill"]
+        minted = stores.campaigns.list_campaign_ids()
+        return len(bills), harness.backend.cells, len(harness.router.llm.sent), sorted(minted)
+
+    before = spent()
+    try:
+        await start_roots(apart, stores=stores, readout_sink=print)
+    except ConflictError as refused:
+        refusal = refused
+        print(f"campaign {start.into}: {refused.code}: {refused}")
+    else:
+        raise SystemExit("offline run: a root graded by another evaluator was minted into the comparison")
+    if refusal.code != "root_off_bench_set" or (after := spent()) != before:
+        raise SystemExit(f"offline run: refused {refusal.code}: {before} became {after}")
+    for name, session, result in ran:
+        await banked(stores, session, result, harness, workspace / f"arm-{name}", name=name, bench_trigger="at_end")
+    file_read(workspace, code=refusal.code, said=str(refusal))
 
 
 START_PREVIEW = "/drafts/{draft_id}/start-preview"
@@ -2601,8 +3402,8 @@ async def served_answer(params_of: type[ReadParams] | None, body: dict[str, Any]
 
 async def run_served_presses(workspace: Path, *, rows: int) -> None:
     """`SERVED_PRESSES`: potter's one round, then the fork preview asked off round 1's crown (its own start whole, two
-    keys moved, no candidate named) and a draft of its dataset asked its start preview (one campaign, two arms, one
-    arm, arms with a look-ahead), each body and what it was served filed; nothing forked or started."""
+    keys moved, no candidate named) and a draft of its dataset asked its start preview (no root named, two
+    roots, one, two with a look-ahead), each body and what it was served filed; nothing forked or started."""
     config = campaign_config("potter", 1, bench_trigger="at_end")
     samples = synthetic_rows(rows)
     harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
@@ -2612,7 +3413,7 @@ async def run_served_presses(workspace: Path, *, rows: int) -> None:
         DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), step_rounds=None, mode=RunMode()
     )
     hop = session.hop
-    branch = closed_round(stores, hop, 1, session.scoring.scorer, moment=None)
+    branch = closed_round(stores, hop, 1, session.evaluator_setup.evaluator, moment=None)
     if branch is None:
         raise SystemExit("offline run: the served presses closed no round 1")
     key = branch.election.ended_on
@@ -2621,7 +3422,7 @@ async def run_served_presses(workspace: Path, *, rows: int) -> None:
     field, text = next(iter(prompt.fields.items()))
     # What the editor is served at the crown and at the root; a null value clears in a start, so it is no value sent.
     caller = Caller(stores)
-    at = f"candidate:{hop.campaign_id}/{hop.cycle_id}/r1/{key}"
+    at = f"{hop.address}/r1/{key}"
     crown, root = [
         {
             n: {r.key: r for r in rs if r.kind != "prompt" and r.value is not None}
@@ -2665,7 +3466,7 @@ async def run_served_presses(workspace: Path, *, rows: int) -> None:
     }
     presses: dict[str, Any] = {}
     for name, asked in forks.items():
-        body = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=1, **asked)
+        body = ForkCyclePayload(address=hop.address, round=1, **asked)
         presses[name] = await served_answer(ForkPreviewParams, body.model_dump(mode="json"), stores)
     # A draft of the dataset, opened as the terminal opens one; its start preview asked, nothing started.
     dispatcher = CommandDispatcher(stores)
@@ -2674,22 +3475,15 @@ async def run_served_presses(workspace: Path, *, rows: int) -> None:
     )
     draft_id = opened.result.draft_id
     start_of = next((p for p in PARAMS_FOR_READ.values() if p.route == START_PREVIEW), None)
-    alone = start_of is not None and start_of.model_fields["head_to_head_id"].is_required()
-    arms = {
-        name: ArmRequest(
-            arm_key=name,
-            optimization=OptimizationOverrides.model_validate(
-                {"optimizer": name, "nodes": campaign_config(name, 1, bench_trigger="at_end").optimization.nodes}
-            ),
-        ).model_dump(mode="json", exclude_unset=True)
+    roots = [
+        root_of(campaign_config(name, 1, bench_trigger="at_end")).model_dump(mode="json", exclude_unset=True)
         for name in ("potter", "capo")
-    }
-    duel = {"head_to_head_id": "duel"}
+    ]
     starts: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
-        "start_alone": ({"lookahead": PRESS}, {"arms": []} | (duel if alone else {})),
-        "start_arms": ({}, duel | {"arms": list(arms.values())}),
-        "start_one_arm": ({}, duel | {"arms": [arms["potter"]]}),
-        "start_arms_ahead": ({"lookahead": PRESS}, duel | {"arms": list(arms.values())}),
+        "start_alone": ({"lookahead": PRESS}, {}),
+        "start_roots": ({}, {"into": "duel", "roots": roots}),
+        "start_one_root": ({}, {"into": "duel", "roots": roots[:1]}),
+        "start_roots_ahead": ({"lookahead": PRESS}, {"into": "duel", "roots": roots}),
     }
     for name, (launch, added) in starts.items():
         half = StartCheckinPayload(draft_id=draft_id, budget=Budget(usd=2.0), **launch)
@@ -2701,14 +3495,7 @@ async def run_served_presses(workspace: Path, *, rows: int) -> None:
         workspace,
         presses=presses,
         moved={"node": node, "field": field, "key": moved_key, "from": served, "to": moved_to},
-        sent_head_to_head_id=alone,
-        addressed={
-            "campaign_id": hop.campaign_id,
-            "cycle_id": hop.cycle_id,
-            "candidate_id": str(key),
-            "draft_id": draft_id,
-            "dataset": DATASET,
-        },
+        addressed={"address": hop.address, "candidate_id": str(key), "draft_id": draft_id, "dataset": DATASET},
     )
 
 
@@ -2736,9 +3523,8 @@ async def tailed_answer(body: dict[str, Any], head: int, stores: Stores) -> dict
 
 async def run_resumed_tail(workspace: Path, *, rows: int) -> None:
     """`RESUMED_TAIL`: potter's one round, then its cycle's events read asked with no cursor, resumed on each of the
-    `RESUMED_CURSORS` offsets below the head under the landing its first frame names, on one with no landing and on
-    one of another landing; each body and its frames or refusal filed beside the ledger's line count. Nothing landed,
-    minted or deleted after the run."""
+    `RESUMED_CURSORS` offsets below the head; each body and its frames or refusal filed beside the ledger's line
+    count. Nothing landed, minted or deleted after the run."""
     config = campaign_config("potter", 1, bench_trigger="at_end")
     samples = synthetic_rows(rows)
     harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
@@ -2751,25 +3537,14 @@ async def run_resumed_tail(workspace: Path, *, rows: int) -> None:
     if strayed := harness.llm.off_script():
         raise SystemExit(f"offline run: the scripted calls {strayed} were not sent as scripted")
     # Asked after the run's every write, so the ledger the facts read raw is the one the asks met.
-    at = {"campaign_id": session.hop.campaign_id, "cycle_id": session.hop.cycle_id}
+    at = {"address": session.hop.address}
     lines = len(leg_ledger(workspace))
     head = lines - 1
     opened = await tailed_answer(at, head, stores)
-    first: list[dict[str, Any]] = opened.get("frames", [])[:1]
-    landing = first[0].get("landing") if first else None
     resumes = [
-        await tailed_answer(at | {"since": k, "landing": landing}, head, stores)
-        for k in range(max(head - RESUMED_CURSORS, 0), head)
+        await tailed_answer(at | {"since": k}, head, stores) for k in range(max(head - RESUMED_CURSORS, 0), head)
     ]
-    file_read(
-        workspace,
-        addressed=at,
-        ledger_lines=lines,
-        opened=opened,
-        resumes=resumes,
-        unlanded=await tailed_answer(at | {"since": head - 1}, head, stores),
-        other_landing=await tailed_answer(at | {"since": head - 3, "landing": f"other-than-{landing}"}, head, stores),
-    )
+    file_read(workspace, addressed=at, ledger_lines=lines, opened=opened, resumes=resumes)
 
 
 FLOAT_DP = 6
@@ -2804,10 +3579,10 @@ class Canon:
         if v in self.ids:
             return self.ids[v]
         if _HEX32.match(v) or _UUID.match(v):
-            return "<id>"
+            return self.whole(v)
         if _HEX16.match(v):
             return self.hash(v)
-        v = _EMBEDDED_HEX32.sub(lambda m: self.ids.get(m.group(0), "<id>"), v)
+        v = _EMBEDDED_HEX32.sub(lambda m: self.ids.get(m.group(0)) or self.whole(m.group(0)), v)
         # An L4 instrument id embeds the cell estimator, which hashes this very trace.
         v = _EMBEDDED_HEX16.sub(lambda m: self.hash(m.group(0)), v)
         v = _SHORT_HEX.sub(lambda m: self.minted(m.group(0), v), v)
@@ -2815,6 +3590,10 @@ class Canon:
         v = _CYCLE.sub(lambda m: self.cycle(m.group(0), v), v)
         v = _SESSION_ID.sub("<session>", v)
         return _WIN_PATH.sub("<path>", v)
+
+    def whole(self, v: str) -> str:  # noqa: ARG002 - `DerivedCanon.whole` reads it
+        """A 32-hex or uuid value no arm key names: the trace keeps none of them apart."""
+        return "<id>"
 
     def hash(self, v: str) -> str:
         """A 16-hex value by its order of first appearance: a content hash (a ruler over fitted δ, a
@@ -2858,12 +3637,20 @@ class Canon:
 
 class DerivedCanon(Canon):
     """`Canon` over the files a cycle derives, compared only on the machine that built both sides
-    (`--against`): a 16-hex value reads by the name its table gives it (`digest_names`), else as
-    itself, never by its order, so a value newly present moves only its own entry."""
+    (`--against`): a hash of either width reads by the name its table gives it (`digest_names`,
+    `seat_names`), else as itself, never by its order, so a value newly present moves only its own
+    entry; an optimizer call id by the call it is (*calls*, `_call_labels`), matched whole only, never
+    cut to the prefixes an `ids` key is, so no random prefix reads as a label."""
 
-    def __init__(self, ids: dict[str, str], cycles: dict[str, str], names: dict[str, str]) -> None:
+    def __init__(
+        self, ids: dict[str, str], cycles: dict[str, str], names: dict[str, str], calls: dict[str, str]
+    ) -> None:
         super().__init__(ids, cycles)
         self.names = names
+        self.calls = calls
+
+    def whole(self, v: str) -> str:
+        return self.calls.get(v) or self.hash(v)
 
     def hash(self, v: str) -> str:
         return self.names.get(v, v)
@@ -2889,6 +3676,25 @@ def _id_map(ledger: list[dict[str, Any]]) -> dict[str, str]:
         for pid in lineage.get("parent_ids") or []:
             ids.setdefault(pid, f"parent@R{r.get('round')}")
     return ids
+
+
+def _call_labels(ledger: list[dict[str, Any]]) -> dict[str, str]:
+    """Each optimizer call *ledger* files by the call it is: its node, round and seed, the world's own
+    key for it (`ByCallIdentity`), never its arrival order, which concurrent arms reorder; a re-ask of
+    one identity (a resume's) by its count in ledger order; a call opened and never closed, unanswered."""
+
+    def at(r: dict[str, Any]) -> str:
+        return f"{r['node']}@R{'-' if r.get('round') is None else r['round']}"
+
+    labels: dict[str, str] = {}
+    asked: Counter[tuple[str, Any]] = Counter()
+    for r in (r for r in ledger if r.get("record_type") == "llm_call"):
+        asked[key := (at(r), r["payload"]["config"]["seed"])] += 1
+        labels[r["call_id"]] = f"<call {key[0]} s{key[1]}{f' #{asked[key]}' if asked[key] > 1 else ''}>"
+    for r in ledger:
+        if r.get("record_type") == "llm_call_start" and r["call_id"] not in labels:
+            labels[r["call_id"]] = f"<call {at(r)} unanswered>"
+    return labels
 
 
 def _cycle_index(cycle: Path) -> CycleIndex:
@@ -2988,7 +3794,7 @@ ELECTION: Pick = {
 # A cell row's `cached` is which of a round's cells a launch paid and which it replayed (`ROW_SPLIT`).
 ROW: Pick = {
     "position": "position", "predicted": "predicted", "ground_truth": "ground_truth",
-    "fitness": "fitness", "objective": "objective", "cached": "cached", "error": "error_category",
+    "fitness": "parts.fitness", "objective": "parts.objective", "cached": "cached", "error": "error_category",
 }  # fmt: skip
 ROUND: Pick = {
     "round": "round",
@@ -3008,7 +3814,8 @@ ROUND: Pick = {
         "failures": Each("validation_failures", "reason"), "prompts": "individual.prompts",
     }),
     "folds": Each("folds", {
-        "fitness": "fitness", "composite": "composite_fitness", "band": One("fitness_band", ESTIMATE),
+        "fitness": "levels.fitness.value", "composite": "levels.objective.value",
+        "band": One("levels.fitness", ESTIMATE),
         "total": "total", "walked": "walked", "degraded": "degraded", "deprecated": "deprecated",
     }),
     "cells": Each("sheets.cells", Each("", ROW, by="position")),
@@ -3165,11 +3972,13 @@ def _ranked(d: dict[str, Any]) -> list[ScoreboardRow]:
 
 def _inner_runs(stores: Stores) -> list[tuple[CycleHop, str, Path]]:
     """Each inner run a cycle of *stores* owns, down the one walk (`stores.py::inner_tree`), by the
-    outer cycle owning it and its cell (`offline_world.py::inner_cell`)."""
-    trees = [(outer, inner_tree(stores, (outer,))) for outer in stores.campaigns.cycle_hops()]
+    outer cycle owning it and its cell (`offline_world.py::inner_cell`), a fork's marked by its cut: a
+    fork asks its round what its parent asked, so both may run one cell, each in its own tree."""
     return [
-        (outer, inner_cell(tree, hop), tree.campaigns.cycle_dir(hop))
-        for outer, tree in trees
+        (outer, f"{inner_cell(tree, hop)}{cut}", tree.campaigns.cycle_dir(hop))
+        for outer in stores.campaigns.cycle_hops()
+        for cut in [_cycle_labels(Path(stores.campaigns.cycle_dir(outer)))[outer.cycle_id].removeprefix("<cycle>")]
+        for tree in [inner_tree(stores, (outer,))]
         for hop in tree.campaigns.cycle_hops()
     ]
 
@@ -3376,8 +4185,17 @@ def digest_names(
             for r, address in zip(ledgers[at], _addresses(ledgers[at]), strict=True)
             if r.get("record_type") == "run_wiring"
         ]
-    named.append({BehaviourKeys.held().cell_estimator: "<estimator>"})
+    named.append({BehaviourKeys.held().estimator: "<estimator>"})
     return {h: name for names in reversed(named) for h, name in names.items()}
+
+
+def _by_name(o: Any, names: Mapping[str, str]) -> Any:
+    """*o* with each string *names* holds read as its name."""
+    if isinstance(o, dict):
+        return {k: _by_name(v, names) for k, v in o.items()}
+    if isinstance(o, list | tuple):
+        return [_by_name(v, names) for v in o]
+    return names.get(o, o) if isinstance(o, str) else o
 
 
 def seat_names(stores: Stores, campaign: str) -> dict[str, str]:
@@ -3386,8 +4204,11 @@ def seat_names(stores: Stores, campaign: str) -> dict[str, str]:
     campaign's root cycle, rounds, mint treatment and revisions, by its cell (`inner_cell`); the bank
     row pinning it (`Sample.key`) by that cell; a `CellSet.id` (`CellSet.of`) by the hash of its members'
     names, recomputed over each key set the outer files: its bank, its held-out and searched rows, each
-    round's sheets and each pair of them, and each arm's over the cycle. A seat is the root's, whichever
-    campaign ran it: one replaying another's cells runs none of its own. Empty in a root running no seat."""
+    round's sheets and each pair of them, and each arm's over the cycle; each bank it drew by the hash of
+    its rows so named; each arm's `config_key` by the hash of its archived chain, the cell estimator named.
+    An arm the archive holds no configuration for, never measured, reads as itself, so an estimator move
+    prints its key as moved. A seat is the root's, whichever campaign ran it: one replaying another's cells
+    runs none of its own. Empty in a root running no seat."""
     seats: dict[str, str] = {}
     for outer, cell, cycle in _inner_runs(stores):
         tree = inner_tree(stores, (outer,))
@@ -3395,10 +4216,11 @@ def seat_names(stores: Stores, campaign: str) -> dict[str, str]:
         laid = cycle_config(tree, at).config
         rounds = laid.optimization.budget.rounds
         assert rounds is not None, "a panel lays its seats' rounds (`resolve_cells`)"
-        key = cell_key(at.campaign.root_cycle_id, rounds, at.campaign.treatment.digest, scoring_revisions(laid))
+        key = cell_key(at.campaign.root_cycle_id, rounds, at.campaign.treatment.digest, knob_part_ids(laid))
         seats.setdefault(key, f"<instrument {cell}>")
     if not seats:
         return {}
+    estimator = {BehaviourKeys.held().estimator: "<estimator>"}
     sets: list[set[str]] = []
     for cycle in stores.campaigns.campaign_cycle_dirs(campaign):
         ledger = _jsonl(cycle / ".runtime" / "cycle_events.jsonl")
@@ -3408,11 +4230,16 @@ def seat_names(stores: Stores, campaign: str) -> dict[str, str]:
             for row in bank.samples:
                 if row.source_pin and (named := seats.get(str(row.source_pin.get("instrument")))):
                     seats[row.key] = named.replace("instrument", "seat")
+            seats[bank.dataset_hash] = f"<bank {stable_hash(_by_name({'rows': bank.banked()}, seats))}>"
             sets += [{r.key for r in bank.samples if r.held_out == held} for held in (True, False)]
             sets.append({r.key for r in bank.samples})
         arms: dict[str, set[str]] = {}
         for path in sorted((cycle / "rounds").glob("*.json")):
-            sheets = json.loads(path.read_text(encoding="utf-8")).get("sheets") or {}
+            closed = json.loads(path.read_text(encoding="utf-8"))
+            for key in {a["config_key"] for a in closed["arms"].values() if "config_key" in a} - seats.keys():
+                if (filed := stores.archive.config(key)) is not None:
+                    seats[key] = f"<config {stable_hash(_by_name(laid_chain(filed.node_configs), estimator))}>"
+            sheets = closed.get("sheets") or {}
             each = [{c["sample_key"] for c in cells} for cells in (sheets.get("cells") or {}).values()]
             sets += [*each, *(a & b for a, b in itertools.combinations(each, 2)), set().union(*each)]
             for arm, cells in (sheets.get("cells") or {}).items():
@@ -3426,23 +4253,32 @@ def seat_names(stores: Stores, campaign: str) -> dict[str, str]:
 
 
 def derived_files(
-    cycles: Path, inner: dict[str, str], seats: dict[str, str], served: dict[str, Any] | None
+    cycles: Path, inner: dict[str, str], calls: dict[str, str], seats: dict[str, str], served: dict[str, Any] | None
 ) -> dict[str, dict[str, Any]]:
     """Per cycle of the campaign of *cycles*, by its fork label, each file it derives
     (`index.json`, `dashboard.json`, `export.json`, each `rounds/*.json`, `readout.log`) and, where a
     trace served it, each cycle's `served.json` reads (*served*, `served_reads`) through `DerivedCanon`,
     each ledger offset by the line it names (`_addressed`); the readout as a sorted set of `_prose` lines,
     as it prints walks in the order they return; *inner* names the ids its inner runs minted
-    (`_inner_ids`), *seats* an L4 outer's hashes over a code digest (`seat_names`)."""
+    (`_inner_ids`) and *calls* the optimizer calls they sent, *seats* an L4 outer's hashes over a code
+    digest (`seat_names`). Each call of the campaign reads by the call it is (`_call_labels`): the
+    cycle's own bare, another cycle's under that cycle's label, so a fork's arm built off its parent's
+    call reads apart from one built off its own re-ask."""
     labels = _cycle_labels(min(cycles.iterdir()))
     ledgers = {c.name: _jsonl(c / ".runtime" / "cycle_events.jsonl") for c in cycles.iterdir()}
     mint = json.loads((cycles.parent / "campaign.json").read_text(encoding="utf-8"))["treatment"]
     out: dict[str, dict[str, Any]] = {}
     # The cycles its trace served: one a leg mints past its trace (a controlled arm's fork) is no part of it.
+    sent = {at: _call_labels(ledger) for at, ledger in ledgers.items()}
     for minted in sorted(c for c in cycles.iterdir() if served is None or c.name in served):
         ledger = ledgers[minted.name]
         names = digest_names(mint, minted, ledgers, labels) | seats
-        canon = DerivedCanon(inner | _id_map(ledger) | _snippet_ids(ledger), labels, names)
+        theirs = {
+            c: f"{labels[at]} {label}" for at, own in sent.items() if at != minted.name for c, label in own.items()
+        }
+        canon = DerivedCanon(
+            inner | _id_map(ledger) | _snippet_ids(ledger), labels, names, calls | theirs | sent[minted.name]
+        )
         parent = sibling_cycle_id(ledger[0].get("parent")) if ledger else None
         own, above = _addresses(ledger), _addresses(ledgers.get(parent or "", []))
         shapes = [minted / "index.json", minted / "dashboard.json", minted / "export.json"]
@@ -3464,11 +4300,11 @@ def derived_files(
 
 def digests() -> dict[str, str]:
     check_every_treatment(root := Root.from_env())
-    out = {"estimator": BehaviourKeys.held().cell_estimator}
+    out = {"estimator": BehaviourKeys.held().estimator}
     for name in optimizer_names(root):
         selected = select_optimizer(bench_choice(root, name), root)
         out[f"treatment:{name}"] = selected.treatment(
-            frozenset(Presumption), PackShelf(install=root.block_packs, account=None)
+            frozenset(Presumption), PackShelf(install=root.block_packs, account=None), defaults_config(root)
         ).digest
     return out
 
@@ -3492,7 +4328,7 @@ def straight_draws(name: str) -> tuple[str, ...]:
     return ("", SEEDED) if name in LOCKS_IN else ("",)
 
 
-def draws_material(draws: Sequence[BehaviourTrace], unvouched: Mapping[str, list[str]]) -> list[Any]:
+def draws_material(draws: Sequence[BehaviourTrace], unvouched: list[Any]) -> list[Any]:
     """What a member's behaviour key hashes: each straight draw's decisions and requests, in the
     order `straight_draws` names them, then the code its straight run cannot vouch for (`unrun`). A
     path only a later draw walks is keyed by that draw's behaviour, so a move of it moves the key."""
@@ -3503,8 +4339,8 @@ def behaviour_keys(homes: Mapping[str, Path], nested: Path) -> KeysVerdict:
     """Regenerates `optimizer_contract.py::BEHAVIOUR_KEYS_FILE` from each built-in's straight draws
     (`straight_draws`, `draws_material`), each one's trace in its full entry's home (*homes*), and the estimator from the nested entry's L4 leg, in its
     workspace (*nested*), as the build's output, naming it on a `wrote` or `unchanged` line (`gatehouse/kit.py::rewrote`); `refused`
-    where a key would hash what the held keys cut (`cut_from_keys`), which it never writes: what a run
-    read off the file vouches for the run under the key it writes, so one run proves it."""
+    where a key would hash what the held keys cut (`cut_from_keys`, which reads every form an id of `unrun` hashes
+    too), which it never writes: what a run read off the file vouches for the run under the key it writes, so one run proves it."""
     root = Root.from_env()
     builtin = {n for n in optimizer_names(root) if optimizer_directory(root, n).is_relative_to(PACKAGE_ROOT)}
     held = BehaviourKeys.held()
@@ -3514,17 +4350,20 @@ def behaviour_keys(homes: Mapping[str, Path], nested: Path) -> KeysVerdict:
         fingerprints = {}
     cut: dict[str, list[str]] = {}
 
-    def keyed(key: str, hashed: list[Any], sent: Mapping[Path, Iterable[str]]) -> str:
+    def keyed(key: str, hashed: list[Any], sent: Mapping[Path, Iterable[str]], behind: Sequence[Any] = ()) -> str:
         texts = [(at / "requests" / n).read_text(encoding="utf-8") for at, names in sent.items() for n in names]
-        if tokens := cut_from_keys([hashed, texts], read):
+        if tokens := cut_from_keys([hashed, texts, behind], read):
             cut[key] = tokens
         return stable_hash(hashed)
 
     for name in sorted(builtin.intersection(homes)):
         legs = (homes[name] / name / leg for leg in straight_draws(name))
         draws = {at: BehaviourTrace.read(at) for at in legs}
-        material = draws_material(list(draws.values()), unrun(name, homes[name]))
-        fingerprints[name] = keyed(name, material, {at: trace.requests for at, trace in draws.items()})
+        code = unrun(name, homes[name])
+        for unnarrowed in code.whole:
+            print(f"{name}: keyed whole: {unnarrowed}")
+        material = draws_material(list(draws.values()), code.material)
+        fingerprints[name] = keyed(name, material, {at: trace.requests for at, trace in draws.items()}, code.behind)
     fingerprint, corpus_file = held.estimator, BEHAVIOUR_KEYS_FILE.parent / ESTIMATOR_CORPUS
     corpus = corpus_file.read_text(encoding="utf-8")
     if (l4_trace := nested / L4 / TRACE).is_file():
@@ -3546,10 +4385,13 @@ def behaviour_keys(homes: Mapping[str, Path], nested: Path) -> KeysVerdict:
         estimator_corpus=ESTIMATOR_CORPUS,
     )
     text = json.dumps(kept.model_dump(mode="json"), indent=1) + "\n"
+    old, new = ({**k.fingerprints, "estimator": k.estimator} for k in (held, kept))
+    moves = [f"{n} {old.get(n)} -> {new.get(n)}" for n in sorted(old | new) if old.get(n) != new.get(n)]
     wrote = False
-    for path, content in ((corpus_file, corpus), (BEHAVIOUR_KEYS_FILE, text)):
+    for path, content, keys in ((corpus_file, corpus, []), (BEHAVIOUR_KEYS_FILE, text, moves)):
         moved = replace_changed(path, content)
-        print(f"{'wrote' if moved else 'unchanged'} {path.relative_to(REPO).as_posix()}")
+        named = f" ({', '.join(keys)})" if keys else ""
+        print(f"{'wrote' if moved else 'unchanged'} {path.relative_to(REPO).as_posix()}{named}")
         wrote |= moved
     return "wrote" if wrote else "unchanged"
 
@@ -3562,11 +4404,22 @@ def _toolkit(path: Path) -> bool:
     return path.parent == _OPTIMIZERS or path.is_relative_to(_OPTIMIZERS / "variation")
 
 
-def unrun(name: str, home: Path) -> dict[str, list[str]]:
-    """Per file declaring *name*'s members (`member_files`) and each toolkit file they import, by
-    package-relative path, the code its straight run cannot vouch for: what the world ran is keyed
-    by its behaviour, the rest by its AST (`_unvouched`). Raises where the run's ran-lines name none of those files,
-    which would read as "nothing ran" (a trace filed by another tree, a leg that filed nothing)."""
+class UnrunCode(NamedTuple):
+    material: list[Any]
+    # Every form an id in *material* hashes, so a literal behind one is read too (`cut_from_keys`).
+    behind: list[Any]
+    # What the source does not narrow, so it is keyed whole: a module read as an object, a class whose bases do
+    # not tell whether a request carries its docstring.
+    whole: list[str]
+
+
+def unrun(name: str, home: Path) -> UnrunCode:
+    """The code *name*'s straight run cannot vouch for, over each file declaring its members
+    (`member_files`) and each toolkit file they import: what the world ran is keyed by its behaviour,
+    the rest by what it means (`_unvouched`, `_by_closure`). One list a file, of its top-level
+    statements' pieces in source order (registration order is behaviour), the files sorted by content:
+    a path keys nothing. Raises where the run's ran-lines name none of those files, which would read as
+    "nothing ran" (a trace filed by another tree, a leg that filed nothing)."""
     ran = ran_lines(home / name, recursive=False)
     root = Root.from_env()
     roster = select_optimizer(bench_choice(root, name), root).members
@@ -3580,62 +4433,453 @@ def unrun(name: str, home: Path) -> dict[str, list[str]]:
                 todo.append(path)
     if not ran.keys() & files.keys():
         raise LookupError(f"{home / name}'s ran-lines name no file declaring {name}'s members")
-    return {
-        rel: _unvouched(ast.parse(path.read_text(encoding="utf-8")).body, ran[rel], "", inside=False)
-        for rel, path in sorted(files.items())
-    }
+    source = _PackageSource(PACKAGE_ROOT.parent)
+    fence = {module: ran[rel] for module, at in source.modules.items() if (rel := at.partition("/")[2]) in files}
+    units = [
+        [
+            _unvouched([node], lines, "", _NormalForm(source, module), (), inside=False)
+            for node in _undocumented(source.tree(module))
+        ]
+        for module, lines in fence.items()
+    ]
+    tokens, behind = _by_closure(source, fence.keys(), units)
+    material = [[_settled(unit, tokens.__getitem__) for unit in kept if unit] for kept in units]
+    whole = {f"module {read.module}" for read in tokens if read.name is None}
+    return UnrunCode(sorted(material, key=json.dumps), behind, sorted(whole | source.untold))
 
+
+class _Referent(NamedTuple):
+    """What a name of the package's own is: a module's top-level binding, or (*name* None) the module as an object."""
+
+    module: str
+    name: str | None
+
+
+_WIRE_MODEL = _Referent(OptimizerResponseModel.__module__, OptimizerResponseModel.__name__)
+
+
+class _Scope(NamedTuple):
+    kind: Literal["function", "class", "types"]
+    tokens: Mapping[str, Any]
+
+
+type _Import = tuple[str, str | None]  # a module's dotted name, and the name taken from it
 
 _BODIES = ("body", "orelse", "finalbody", "handlers", "cases")
+_COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+_IMPORTS = (ast.Import, ast.ImportFrom)
+_BUILTINS = frozenset(dir(builtins)) | {"__file__", "__path__", "__class__"}
 
 
-def _unvouched(nodes: list[Any], ran: set[int], path: str, *, inside: bool) -> list[str]:
-    """Each statement's `ast.dump` (no positions: formatting and comments never key) under its
-    nesting path, its bodies walked apart: every statement outside a function body, which runs at
-    import whatever the run reached, and each one inside that the run never reached. A def keys
-    its decorators and defaults, never its name or parameters: its body's behaviour is the trace.
-    A scope's imports key as one sorted set of the names they bind (`_bound`), never their modules
-    or order, so re-pointing, re-sorting or splitting an import re-keys nothing."""
-    keyed: list[str] = []
-    bound: set[str] = set()
+def _undocumented(node: Any) -> list[ast.stmt]:
+    """A module's, def's or class's body less its docstring, which is prose (a wire model's is not: `_NormalForm.class_body`)."""
+    body: list[ast.stmt] = node.body
+    return body[1:] if ast.get_docstring(node, clean=False) is not None else body
+
+
+def _binds(nodes: Iterable[ast.AST]) -> tuple[list[str], list[tuple[str, ast.stmt, ast.alias]]]:
+    """The names *nodes* bind in their own scope, in source order less its `global` and `nonlocal`
+    ones, and apart from them each name an import binds, with its statement and alias."""
+    at: dict[str, tuple[int, int]] = {}
+    imports: list[tuple[str, ast.stmt, ast.alias]] = []
+    outer: set[str] = set()
+    todo = [(node, False) for node in nodes]
+    while todo:
+        node, comprehended = todo.pop()
+        names: list[str | None] = []
+        inner = list(ast.iter_child_nodes(node))
+        match node:
+            case ast.Import() | ast.ImportFrom():
+                imports += [(a.asname or a.name.split(".")[0], node, a) for a in node.names]
+            case ast.FunctionDef() | ast.AsyncFunctionDef() | ast.ClassDef():
+                names, inner = [node.name], []
+            case ast.Lambda():
+                inner = []
+            case ast.Global() | ast.Nonlocal():
+                outer.update(node.names)
+            case ast.NamedExpr():
+                names, inner = [node.target.id], [node.value]
+            case ast.Name(ctx=ast.Store()) if not comprehended:
+                names = [node.id]
+            case ast.ExceptHandler() | ast.MatchAs() | ast.MatchStar():
+                names = [node.name]
+            case ast.MatchMapping():
+                names = [node.rest]
+        for name in filter(None, names):
+            here = (node.lineno, node.col_offset)  # type: ignore[attr-defined]
+            at[name] = min(at.get(name, here), here)
+        todo += [(child, comprehended or isinstance(node, _COMPREHENSIONS)) for child in inner]
+    imported = {name for name, _, _ in imports}
+    return sorted(at.keys() - outer - imported, key=at.__getitem__), imports
+
+
+class _PackageSource:
+    """The package's bindings and imports, read off its text and never imported."""
+
+    def __init__(self, tree: Path) -> None:
+        self.modules = package_modules(tree)
+        self._root = tree
+        self.tree = functools.cache(self._parsed)
+        self._names = functools.cache(self._top_level)
+        self.untold: set[str] = set()
+
+    def _parsed(self, module: str) -> ast.Module:
+        return ast.parse((self._root / self.modules[module]).read_text(encoding="utf-8"))
+
+    def _top_level(self, module: str) -> tuple[dict[str, list[ast.stmt]], dict[str, _Import]]:
+        """Each name *module* binds with every top-level statement that does, and each it imports."""
+        bindings: defaultdict[str, list[ast.stmt]] = defaultdict(list)
+        imported: dict[str, _Import] = {}
+        for node in self.tree(module).body:
+            names, imports = _binds([node])
+            for name in names:
+                bindings[name].append(node)
+            imported |= {name: self.imported(module, stmt, alias) for name, stmt, alias in imports}
+        return bindings, imported
+
+    def imported(self, module: str, stmt: ast.stmt, alias: ast.alias) -> _Import:
+        if not isinstance(stmt, ast.ImportFrom):
+            return (alias.name if alias.asname else alias.name.split(".")[0]), None
+        up = module.split(".")
+        up = up[: len(up) - stmt.level + self.modules[module].endswith("/__init__.py")] if stmt.level else []
+        return ".".join([*up, *filter(None, [stmt.module])]), alias.name
+
+    def referent(self, taken: _Import) -> Any:
+        """What an import takes: a third-party name by its dotted name, else the package's own
+        binding, through every module that re-exports it; None where the source binds none."""
+        seen: set[_Import] = set()
+        while taken not in seen:
+            seen.add(taken)
+            module, name = taken
+            dotted = f"{module}.{name}" if name else module
+            if dotted in self.modules:
+                return _Referent(dotted, None)
+            if name is None or module not in self.modules:
+                return ["import", dotted]
+            bindings, imported = self._names(module)
+            if name in bindings:
+                return _Referent(module, name)
+            if name not in imported:
+                return None
+            taken = imported[name]
+        return None
+
+    def named(self, module: str, name: str) -> Any:
+        """What *name* means at *module*'s top level, a builtin by its name; None where nothing binds it."""
+        bindings, imported = self._names(module)
+        if name in bindings:
+            return _Referent(module, name)
+        if name in imported:
+            return self.referent(imported[name])
+        return ["builtin", name] if name in _BUILTINS else None
+
+    def on_wire(self, module: str, node: ast.ClassDef, scopes: tuple[_Scope, ...] = ()) -> bool | None:
+        """Whether a request can carry the schema of *module*'s class *node*: it stands under
+        `OptimizerResponseModel`, by its bases. None where one does not tell; a builtin's or another
+        package's class stands under none of ours."""
+        form, told = _NormalForm(self, module), set[bool | None]()
+        for base in node.bases:
+            generic = base.value if isinstance(base, ast.Subscript) else base
+            match form.of(generic, form.typed(node, scopes)):
+                case _Referent() as what if what == _WIRE_MODEL:
+                    return True
+                case _Referent(at, str(name)):
+                    bound = self._names(at)[0][name]
+                    told.add(
+                        self.on_wire(at, bound[0]) if len(bound) == 1 and isinstance(bound[0], ast.ClassDef) else None
+                    )
+                case ["import" | "builtin", str()] | ["Attribute", ["import", str()], str()]:
+                    told.add(False)
+                case _:
+                    told.add(None)
+        return True if True in told else None if None in told else False
+
+    def literal(self, read: _Referent) -> Any:
+        """The form of *read*'s value where its one statement binds it alone to a literal, else None."""
+        match self._names(read.module)[0].get(read.name or "", ()):
+            case [ast.Assign(targets=[ast.Name()], value=value) | ast.AnnAssign(target=ast.Name(), value=value)] if (
+                value
+            ):
+                with contextlib.suppress(ValueError, TypeError, SyntaxError):
+                    ast.literal_eval(value)
+                    return _NormalForm(self, read.module).of(value, ())
+        return None
+
+    def definition(self, read: _Referent) -> list[Any]:
+        """The forms of every top-level statement binding *read*, or of a module's whole body."""
+        body = self._names(read.module)[0][read.name] if read.name else _undocumented(self.tree(read.module))
+        form = _NormalForm(self, read.module, read.name)
+        return [form.of(node, ()) for node in body if not isinstance(node, _IMPORTS)]
+
+
+class _NormalForm:
+    """A piece of *module*'s code as JSON, each name by what it is and never how it is spelled: a
+    local by its place in its scope, the package's own by its `_Referent`. Stays spelled what no
+    static reader resolves (an object's attribute, a keyword, a class body's own names), and a class's
+    name, which its model's schema reads. *own* is the binding whose definition this is."""
+
+    def __init__(self, source: _PackageSource, module: str, own: str | None = None) -> None:
+        self._source, self._module, self._own = source, module, own
+
+    def scoped(self, node: Any, outer: tuple[_Scope, ...]) -> tuple[_Scope, ...]:
+        """The scopes *node*'s body reads, a def's or class's type parameters in one of their own."""
+        params: list[str] = []
+        body: list[ast.AST] = []
+        kind: Literal["function", "class"] = "class" if isinstance(node, ast.ClassDef) else "function"
+        if isinstance(node, _COMPREHENSIONS):
+            body = [g.target for g in node.generators]
+        else:
+            outer = self.typed(node, outer)
+            if kind == "function":
+                a = node.args
+                args = [*a.posonlyargs, *a.args, a.vararg, *a.kwonlyargs, a.kwarg]
+                params = [arg.arg for arg in args if arg]
+            body = node.body if isinstance(node.body, list) else [node.body]
+        names, imports = _binds(body)
+        places = dict.fromkeys([*params, *names])
+        tokens: dict[str, Any] = {
+            name: ["attribute", name] if kind == "class" else ["local", len(outer), at]
+            for at, name in enumerate(places)
+        }
+        taken: defaultdict[str, list[Any]] = defaultdict(list)
+        for name, stmt, alias in imports:
+            if (what := self._source.referent(self._source.imported(self._module, stmt, alias))) is None:
+                raise self._unresolved(stmt, alias.name)
+            taken[name].append(what)
+        return (*outer, _Scope(kind, tokens | taken))
+
+    def typed(self, node: Any, outer: tuple[_Scope, ...]) -> tuple[_Scope, ...]:
+        params = getattr(node, "type_params", ())
+        return (*outer, _Scope("types", {p.name: ["local", len(outer), at] for at, p in enumerate(params)}))
+
+    def _unresolved(self, node: Any, name: str) -> LookupError:
+        return LookupError(f"{self._source.modules[self._module]}:{node.lineno} {name}: the source binds no such name")
+
+    def _name(self, node: Any, name: str, scopes: tuple[_Scope, ...]) -> Any:
+        in_class = True  # a class's names are read from its own body and its type parameters' alone
+        for scope in reversed(scopes):
+            if name in scope.tokens and (in_class or scope.kind != "class"):
+                return scope.tokens[name]
+            in_class = in_class and scope.kind == "types"
+        if (what := self._source.named(self._module, name)) is None:
+            raise self._unresolved(node, name)
+        return what
+
+    def class_body(self, node: ast.ClassDef, scopes: tuple[_Scope, ...]) -> list[ast.stmt]:
+        """*node*'s statements less its docstring, unless its schema can carry it to a request or its bases do not tell."""
+        undocumented = _undocumented(node)
+        if undocumented is node.body or (wire := self._source.on_wire(self._module, node, scopes)) is False:
+            return undocumented
+        if wire is None:
+            self._source.untold.add(f"class {self._module}.{node.name}")
+        return node.body
+
+    def _target(self, node: Any, name: str | None, scopes: tuple[_Scope, ...]) -> Any:
+        """The name a statement binds; at a module's top level only whether it is the one defined."""
+        if name is None or scopes:
+            return name and self._name(node, name, scopes)
+        return ["own" if name == self._own else "target"]
+
+    def of(self, node: Any, scopes: tuple[_Scope, ...]) -> Any:
+        def each(*parts: Any, within: tuple[_Scope, ...] = scopes) -> list[Any]:
+            return [self.of(part, within) for part in parts]
+
+        kind = type(node).__name__
+        match node:
+            case list():
+                return each(*(part for part in node if not isinstance(part, _IMPORTS)))
+            case ast.Constant():
+                return [kind, type(node.value).__name__, repr(node.value)]
+            case ast.Name(ctx=ast.Load()):
+                return self._name(node, node.id, scopes)
+            case ast.Name():
+                return self._target(node, node.id, scopes)
+            case ast.Attribute(ctx=ast.Load()):
+                held = self.of(node.value, scopes)
+                match held:  # off a module object, the binding `from module import name` takes
+                    case _Referent(module, None) | [_Referent(module, None)] if taken := self._source.referent(
+                        (module, node.attr)
+                    ):
+                        return taken
+                return [kind, held, node.attr]
+            case ast.Global() | ast.Nonlocal():
+                return [kind]  # what it names is read where the body binds it
+            case ast.FunctionDef() | ast.AsyncFunctionDef():
+                header = each(node.type_params, node.args, node.returns, within=self.typed(node, scopes))
+                body = self.of(_undocumented(node), self.scoped(node, scopes))
+                return [kind, self._target(node, node.name, scopes), *each(node.decorator_list), *header, body]
+            case ast.ClassDef():
+                header = each(node.type_params, node.bases, node.keywords, within=self.typed(node, scopes))
+                body = self.of(self.class_body(node, scopes), self.scoped(node, scopes))
+                name = [node.name, self._target(node, node.name, scopes)]
+                return [kind, *name, *each(node.decorator_list), *header, body]
+            case ast.TypeAlias():
+                header = each(node.type_params, node.value, within=self.typed(node, scopes))
+                return [kind, self.of(node.name, scopes), *header]
+            case ast.Lambda():
+                return [kind, self.of(node.args, scopes), self.of(node.body, self.scoped(node, scopes))]
+            case ast.ListComp() | ast.SetComp() | ast.DictComp() | ast.GeneratorExp():
+                first, *_ = node.generators
+                parts = [getattr(node, f) for f in node._fields if f != "generators"]
+                inner = [part for g in node.generators for part in (g.target, g is first or g.iter, g.ifs, g.is_async)]
+                return [kind, self.of(first.iter, scopes), *each(*parts, *inner, within=self.scoped(node, scopes))]
+            case ast.arg() | ast.TypeVar() | ast.ParamSpec() | ast.TypeVarTuple():
+                return [
+                    kind,
+                    *each(*(getattr(node, f, None) for f in node._fields if f not in ("arg", "name", "type_comment"))),
+                ]
+            case ast.ExceptHandler() | ast.MatchAs() | ast.MatchStar():
+                rest = (getattr(node, f) for f in node._fields if f != "name")
+                return [kind, self._target(node, node.name, scopes), *each(*rest)]
+            case ast.MatchMapping():
+                return [kind, self._target(node, node.rest, scopes), *each(node.keys, node.patterns)]
+            case ast.AST():
+                return [kind, *each(*(v for f, v in ast.iter_fields(node) if f not in ("ctx", "type_comment")))]
+        return node
+
+
+def _settled(form: Any, token: Callable[[_Referent], Any]) -> Any:
+    if isinstance(form, _Referent):
+        return token(form)
+    return [_settled(part, token) for part in form] if isinstance(form, list) else form
+
+
+def _reads(form: Any) -> set[_Referent]:
+    if isinstance(form, _Referent):
+        return {form}
+    return {read for part in form for read in _reads(part)} if isinstance(form, list) else set()
+
+
+def _words(form: Any) -> set[str]:
+    """Every string *form* spells, a name written as a string literal by that name."""
+    match form:
+        case str():
+            return {form}
+        case ["Constant", "str", str(spelled)]:
+            return {ast.literal_eval(spelled)}
+        case list():
+            return {word for part in form for word in _words(part)}
+    return set()
+
+
+# A method under none but these runs only where something names it; any other decorator may hand it to a framework.
+_CALLED_BY_NAME = (
+    ["builtin", "property"],
+    ["builtin", "classmethod"],
+    ["builtin", "staticmethod"],
+    ["import", "functools.cached_property"],
+    ["import", "abc.abstractmethod"],
+    ["import", "typing.override"],
+)
+
+
+def _named_off(form: Any, words: set[str]) -> Any:
+    """A class's form less each method nothing names: not *words*, not the class's own statements, not a
+    method kept. A field, a special method and a framework's hook run unnamed, so they stay."""
+    match form:
+        case ["ClassDef", *_, list(body)]:
+            pass
+        case _:
+            return form
+    unnamed: dict[int, Any] = {}
+    for at, part in enumerate(body):
+        match part:
+            case ["FunctionDef" | "AsyncFunctionDef", ["attribute", str(name)], decorators, *_]:
+                if not name.startswith(("__", "model_")) and all(d in _CALLED_BY_NAME for d in decorators):
+                    unnamed[at] = part
+    words = words | {w for at, part in enumerate(body) if at not in unnamed for w in _words(part)}
+    while named := [at for at, part in unnamed.items() if part[1][1] in words]:
+        words |= {w for at in named for w in _words(unnamed.pop(at))}
+    return [*form[:-1], [part for at, part in enumerate(body) if at not in unnamed]]
+
+
+def _by_closure(source: _PackageSource, fence: Collection[str], forms: Any) -> tuple[dict[_Referent, Any], list[Any]]:
+    """Each package binding *forms* read, and each those read in turn, to what it is keyed by: a
+    literal by its value; a binding of a *fence* module by the hash of its definition, its own reads
+    keyed alike; any other, the engine's, by the hash of its definition alone, a class's less the methods
+    none of those forms names (`_named_off`), every package read in it one blank hole: past that edge the
+    trace vouches, so which binding stands in a hole is not keyed. Beside them, every form an id hashes."""
+    tokens: dict[_Referent, Any] = {}
+    defined: dict[_Referent, list[Any]] = {}
+    engine: set[_Referent] = set()
+    behind: list[Any] = []
+    todo = _reads(forms)
+    while todo:
+        if (read := todo.pop()) in tokens or read in defined or read in engine:
+            continue
+        if (value := source.literal(read)) is not None:
+            tokens[read] = value
+        elif read.module in fence:
+            defined[read] = source.definition(read)
+            todo |= _reads(defined[read])
+        else:
+            engine.add(read)
+    words = _words([forms, *defined.values()])
+    for read in engine:
+        kept = [_named_off(form, words) for form in source.definition(read)]
+        behind.append(_settled(kept, lambda _: ["hole"]))
+        tokens[read] = ["binding", stable_hash(behind[-1])]
+    direct = {read: _reads(form) & defined.keys() for read, form in defined.items()}
+    reached: dict[_Referent, set[_Referent]] = {}
+    for read in direct:
+        found, todo = {read}, {read}
+        while todo:
+            todo = {past for at in todo for past in direct[at]} - found
+            found |= todo
+        reached[read] = found
+    # What a binding reads outside its own cycle reaches strictly less, so it is keyed before it.
+    for read in sorted(reached, key=lambda r: len(reached[r])):
+        if read in tokens:
+            continue
+        cycle = {at: ["cycle"] for at in reached[read] if read in reached[at]}
+        keyed = tokens | cycle
+        own = {at: _settled(defined[at], keyed.__getitem__) for at in cycle}
+        whole = stable_hash(sorted(own.values(), key=json.dumps))
+        behind += own.values()
+        tokens |= {at: ["binding", stable_hash([whole, form])] for at, form in own.items()}
+    return tokens, behind
+
+
+def _unvouched(
+    nodes: Iterable[Any], ran: set[int], path: str, form: _NormalForm, scopes: tuple[_Scope, ...], *, inside: bool
+) -> list[Any]:
+    """Each statement's `_NormalForm` under its nesting path, its bodies walked apart: every statement
+    outside a function body, which runs at import whatever the run reached, and each one inside that
+    the run never reached. A def keys its decorators and defaults, never its name, parameters or
+    docstring: its body's behaviour is the trace. An error's message an un-run line raises is keyed,
+    no prose: a refusal's words can reach a prompt. An import keys nothing: what it binds is keyed
+    where a piece reads it."""
+    keyed: list[Any] = []
     for node in nodes:
+        if isinstance(node, _IMPORTS):
+            continue
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
             args = node.args
             header = [*node.decorator_list, *args.defaults, *filter(None, args.kw_defaults)]
-            keyed += [f"{path}def {ast.dump(e)}" for e in header]
-            keyed += _unvouched(node.body, ran, f"{path}def/", inside=True)
+            keyed += [[f"{path}def", form.of(e, scopes)] for e in header]
+            keyed += _unvouched(_undocumented(node), ran, f"{path}def/", form, form.scoped(node, scopes), inside=True)
             continue
         bodies = [f for f in _BODIES if isinstance(getattr(node, f, None), list)]
         first = getattr(node, "lineno", None) or node.pattern.lineno
         last = getattr(node, "end_lineno", None) or node.body[-1].end_lineno
-        vouched = inside and any(at in ran for at in range(first, last + 1))
-        if not vouched and isinstance(node, ast.Import | ast.ImportFrom):
-            bound.update(_bound(node))
-        elif not vouched:
+        if not (inside and any(at in ran for at in range(first, last + 1))):
             head = copy.copy(node)
             for field in bodies:
                 setattr(head, field, [])
-            keyed.append(path + ast.dump(head))
+            keyed.append([path, form.of(head, scopes)])
+        within = form.scoped(node, scopes) if isinstance(node, ast.ClassDef) else scopes
         for field in bodies:
-            keyed += _unvouched(getattr(node, field), ran, f"{path}{type(node).__name__}.{field}/", inside=inside)
-    return [f"{path}import {','.join(sorted(bound))}"] * bool(bound) + keyed
-
-
-def _bound(node: ast.Import | ast.ImportFrom) -> list[str]:
-    """Each name an import binds with what it binds: a from-import its alias's name and asname,
-    never its module or level; a plain import its alias's asname, else its dotted name's first
-    component."""
-    if isinstance(node, ast.ImportFrom):
-        return [f"{a.name} as {a.asname}" if a.asname else a.name for a in node.names]
-    return [a.asname or a.name.split(".")[0] for a in node.names]
+            into = f"{path}{type(node).__name__}.{field}/"
+            nested = form.class_body(node, scopes) if isinstance(node, ast.ClassDef) else getattr(node, field)
+            keyed += _unvouched(nested, ran, into, form, within, inside=inside)
+    return keyed
 
 
 @contextlib.contextmanager
 def traced(out: Path) -> Iterator[None]:
     """Files into *out* as the leg ends each package line a function of it ran, as PEP 669 reports
-    it (once a line, then disabled, so the leg pays for each line once; re-enabled as the next leg
-    starts), by package-relative POSIX path, so a trace reads the same from every tree, the lines
-    its producer's retire included. A code object that starts files its first line too: PEP 669
+    it (once a line, then disabled, so the leg pays for each line once), by package-relative
+    POSIX path, so a trace reads the same from every tree, the lines its producer's retire included. A code object that starts files its first line too: PEP 669
     fires no LINE for a body on its RESUME line, so a one-line lambda would file none."""
     package = f"{PACKAGE_ROOT}{os.sep}"
     ran: dict[str, set[int]] = defaultdict(set)
@@ -3654,12 +4898,10 @@ def traced(out: Path) -> Iterator[None]:
     for event, callback in callbacks.items():
         monitoring.register_callback(monitoring.COVERAGE_ID, event, callback)
     monitoring.set_events(monitoring.COVERAGE_ID, sum(callbacks))
-    monitoring.restart_events()
     try:
         yield
     finally:
-        # The leg's producer retires inside its trace, straight or pooled (`serve_legs`), so both
-        # file the same lines and a pooled worker holds no token of a home it served.
+        # The leg's producer retires inside its trace, so its lines are filed too.
         producer_lock.retire_producer(Root.from_env().jobs_dir)
         monitoring.set_events(monitoring.COVERAGE_ID, 0)
         for event in callbacks:
@@ -3801,13 +5043,12 @@ def leg_table(
             Leg(name, PRESSED_RESUMED, (*warmly, "--press", walked), "its warm run pressed and resumed"),
             Leg(name, SKIPPED, skip, "a skip"),
             Leg(name, f"{SKIPPED}-{RESUMED}", (*skip, "--skip-resumed"), "a skip's resumed twin"),
-            Leg(name, EVERY, (*warmly, "--bench-trigger=every_adoption"), "every adoption graded"),
         ]
+        if potter and name in WORSE_ARM_GATES:
+            table.append(Leg(name, WORSE_ARM, ("--worse-arm",), "an operator's arms worse than the line's"))
         if potter and name in STRICT_ELECTORS:
-            capped = (*warmly, "--press", f"--cell-usd={CELL_USD}")
-            table.append(
-                Leg(name, CAPPED, (*capped, f"--cap-in-walk={pause_after + 1}"), "a cap lowered under calls out")
-            )
+            after = (f"--cell-usd={CELL_USD}", f"--cap-at={AFTER_ARMS}")
+            table.append(Leg(name, CAPPED_AFTER_ARMS, after, "a cap spent between a round's arms and its election"))
         if name in LOCKS_IN:
             table.append(Leg(name, SEEDED, ("--run-seed=1",), SEEDED))
         if name in unhealable:
@@ -3849,6 +5090,9 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         Leg("potter", BANKED_ARMS, ("--banked-arms",), "a producer lost between an answer's bank and its ack"),
         Leg("potter", AUTHORED_ARM, ("--authored-arm",), "an arm the operator wrote"),
         Leg("potter", CRITERIA, ("--criteria",), "one dataset, two criteria"),
+        Leg("potter", UPGRADED, ("--upgraded",), "a home the released engine wrote, landed and reset"),
+        # A pass per crowned selection is the bench's, whichever optimizer crowned it, so potter's leg stands for all.
+        Leg("potter", EVERY, (*warmly, "--bench-trigger=every_adoption"), "every adoption graded"),
     ]
     if not potter:
         return table
@@ -3860,11 +5104,11 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
     # reread walk would never read.
     capped = (*warmly, "--press", f"--cell-usd={CELL_USD}", f"--cap-in-walk={pause_after + 1}")
     paused_at = f"--pause-after={pause_after}"
-    paused = (l1_host, "--charged", paused_at)
+    crossed = (l1_host, "--charged", "--round-parts")
     return [
         *table,
-        # Only potter's L2 proposes a fork.
-        Leg("potter", REBASED, ("--rebase",), "a line forking at every L2"),
+        # Only potter's L2 proposes a fork; its sixth round is the first whose fork is declined.
+        Leg("potter", REBASED, ("--rebase", "--rounds=6"), "a line forking at every L2"),
         # Only potter's nodes answer structured, so only its calls climb the client's repair ladder.
         Leg("potter", HEALED, ("--heal",), "scripted heals"),
         # The L4 fixture's outer and inner optimizer are potter's.
@@ -3872,12 +5116,18 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         Leg("potter", f"{L4}-authored", (f"--l4={L4_PIN}", "--authored-outer"), "an L4 outer's authored arm"),
         Leg(
             "potter",
+            L4_LEVERS_REVERSED,
+            (f"--l4={L4_PIN}", "--authored-outer", "--levers-reversed"),
+            "an L4 outer's lever arms asked in the other order",
+        ),
+        Leg(
+            "potter",
             f"{L4}-replayed",
             (f"--l4={L4_PIN}", "--replayed-outer"),
             "a second L4 campaign replaying the first's outer cells",
         ),
-        Leg("potter", CROSSED, (l1_host, "--charged"), "crossover on"),
-        Leg("potter", f"{CROSSED}-{RESUMED}", paused, "crossover resumed"),
+        Leg("potter", CROSSED, crossed, "crossover on"),
+        Leg("potter", f"{CROSSED}-{RESUMED}", (*crossed, paused_at), "crossover resumed"),
         # On a warm ruler, whose block race catches an early arm up past its own walk.
         Leg("potter", f"{CROSSED}-l2", (l2_host, *warmly), "crossover hosted by L2"),
         Leg(
@@ -3921,6 +5171,8 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         Leg("potter", RESUMED_EDITED, (*warmly, paused_at, "--edit-definition"), "a definition edited, paused"),
         Leg("potter", FORKED_ORIGINS, ("--forked-origins",), "forks off a crown, origin unmodified and edited"),
         Leg("potter", FORKED_DRIFTED, ("--forked-drifted",), "a steered fork resumed past a drift"),
+        Leg("potter", COUPON_CLAMPED, ("--coupon-clamped",), "a cap raised past the account's coupon"),
+        Leg("potter", LIMITS_MOVED, ("--limits-moved",), "token and round caps moved inside a round"),
         Leg("potter", RENAMED_ROWS, ("--renamed-rows",), "rows named apart from their members"),
         Leg("potter", CAPPED_GRADED, (*capped, "--graded"), "a graded run under a lowered cap"),
         Leg(
@@ -3935,8 +5187,27 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
             ("--l4-renamed-rows",),
             "an L4 outer over inner rows named apart from their members",
         ),
+        Leg("potter", L4_MIXED, ("--l4-mixed",), "an L4 outer over two optimizers, pressed past its cells and cut"),
         Leg("potter", L4_SEAT_REFUSED, (f"--l4-seat-refused={L4_PIN}",), "an L4 seat's input removed at the gate"),
-        Leg("potter", ARMS_UNREAD, ("--arms-unread",), "a head-to-head arm replaying cells no rate prices, capped"),
+        Leg("potter", L4_SEAT_UNREACHED, (f"--l4-seat-unreached={L4_PIN}",), "an L4 seat's start finding no backend"),
+        Leg("potter", ARM_UNANSWERED, ("--arm-unanswered",), "an arm its backend stops answering"),
+        Leg("potter", GRADED_UNANSWERED, ("--graded-unanswered",), "two graded walks ended before a later one's rows"),
+        Leg("potter", ARMS_UNREAD, ("--arms-unread",), "roots replaying cells no rate prices, capped"),
+        Leg("potter", JOINED_VERDICT, ("--joined-verdict",), "campaigns minted apart, joined by edits"),
+        Leg("potter", JOINED_NEEDS_ROWS, ("--joined-needs-rows",), "joined campaigns holding no rows out"),
+        Leg("potter", ROOT_REFUSED_ALIKE, ("--root-refused-alike",), "a root graded apart from its campaign"),
+        Leg(
+            "potter",
+            EVERY_JUDGE,
+            (*warmly, "--every-judge", "--varied-grades", "--varied-answers", "--varied-traces", "--whole-transcripts"),
+            "every shipped judge, on every answer and trace form, L1 reading each transcript whole",
+        ),
+        Leg(
+            "potter",
+            f"{GRADED_FITNESS}-{RESUMED}",
+            (*warmly, "--graded", "--varied-grades", "--graded-fitness", walked),
+            "a judge's verdict as fitness, paused in a walk and resumed",
+        ),
     ]
 
 
@@ -3944,81 +5215,20 @@ def _wall_name(leg: Leg) -> str:
     return f"{leg.optimizer}/{leg.dir}"
 
 
-class Workers:
-    """The legs' processes but a terminal's: one per pool thread at most, each importing once
-    (`serve_legs`), started as a leg finds none idle; one that died on its leg is not reused. A
-    *cold* leg, one whose ran-lines key a behaviour (`unrun`), runs in a worker that ran nothing:
-    `traced` files a line once per process, so a worker that served an earlier leg would vouch
-    for that leg's memos. An idle worker is closed before its cold successor starts."""
-
-    argv = (sys.executable, __file__, "--worker")
-
-    def __init__(self) -> None:
-        self.idle: queue.SimpleQueue[subprocess.Popen[str]] = queue.SimpleQueue()
-        self.started: list[subprocess.Popen[str]] = []
-
-    def run(self, argv: list[str], workspace: Path, root: Path, *, cold: bool) -> int:
+def run_bounded(what: str, argv: Sequence[str], at: Path, *, root: Path, log: Path, wait_s: float) -> int:
+    """A leg's process, run in *at* on the data root *root*, its output its *log*: its exit code. One still up at
+    *wait_s* is ended, named by that log's last lines, and raises."""
+    child = [sys.executable, __file__, *argv]
+    with log.open("w", encoding="utf-8") as out:
         try:
-            worker: subprocess.Popen[str] | None = self.idle.get_nowait()
-        except queue.Empty:
-            worker = None
-        if worker is not None and cold:
-            worker.communicate()
-            self.started.remove(worker)
-            worker = None
-        if worker is None:
-            worker = subprocess.Popen(
-                self.argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=child_env(), encoding="utf-8"
-            )
-            self.started.append(worker)
-        assert worker.stdin is not None and worker.stdout is not None
-        log = str(workspace / "run.log")
-        leg = {"argv": argv, "cwd": str(workspace), "log": log, "env": leg_env(root)}
-        worker.stdin.write(json.dumps(leg) + "\n")
-        worker.stdin.flush()
-        if not (said := worker.stdout.readline()):
-            return worker.wait() or 1
-        self.idle.put(worker)
-        return int(said)
-
-    def close(self) -> None:
-        for worker in self.started:
-            worker.communicate()
-
-
-def serve_legs(ap: argparse.ArgumentParser) -> None:
-    """A pool worker: it imports once, then runs each leg its parent writes to its stdin, one line
-    of JSON (`Workers.run`), and answers the leg's exit code on the stdout it started with. A leg's
-    output goes to its log, and between legs to nowhere."""
-    answer = os.fdopen(os.dup(1), "w", encoding="utf-8")
-    stderr = os.dup(2)
-    for asked in sys.stdin:
-        leg = json.loads(asked)
-        os.chdir(leg["cwd"])
-        # Re-pointed as `tests/world.py` re-points a world's home; what a fresh process reads off
-        # its env read again (its `Root`, its pacing with it, is each leg's own).
-        os.environ.update(leg["env"])
-        Settings.__init__(settings)
-        with open(leg["log"], "w", encoding="utf-8") as log:
-            os.dup2(log.fileno(), 1)
-            os.dup2(log.fileno(), 2)
-            try:
-                run_child_leg(ap.parse_args(leg["argv"]))
-                rc = 0
-            except SystemExit as stop:
-                rc = stop.code if isinstance(stop.code, int) else int(stop.code is not None)
-                if not isinstance(stop.code, int | None):
-                    print(stop.code, file=sys.stderr)
-            except Exception:  # noqa: BLE001 -- a leg's crash is its exit code, as its process's was
-                traceback.print_exc()
-                rc = 1
-            sys.stdout.flush()
-            sys.stderr.flush()
-        with open(os.devnull, "w", encoding="utf-8") as nowhere:
-            os.dup2(nowhere.fileno(), 1)
-        os.dup2(stderr, 2)
-        answer.write(f"{rc}\n")
-        answer.flush()
+            return subprocess.run(
+                child, cwd=at, env=child_env() | leg_env(root), stdout=out, stderr=subprocess.STDOUT, timeout=wait_s
+            ).returncode
+        except subprocess.TimeoutExpired:
+            lines = log.read_text(encoding="utf-8", errors="replace").splitlines()[-20:]
+            said = "".join(f"\n  | {line}" for line in lines)
+            print(f"{what} FAILED (past {wait_s:.0f}s, ended) -- {log}{said}")
+            raise
 
 
 # A leg's knobs, spelled once, in `Knobs`: but `framing`, which no leg drops, each is a flag a leg's call reads.
@@ -4050,18 +5260,42 @@ def leg_flags() -> list[tuple[str, dict[str, Any]]]:
         ("--banked-arms", {"action": "store_true"}),
         ("--authored-arm", {"action": "store_true"}),
         ("--authored-outer", {"action": "store_true"}),
+        ("--levers-reversed", {"action": "store_true"}),
         ("--replayed-outer", {"action": "store_true"}),
         ("--criteria", {"action": "store_true"}),
-        ("--forked-origins", {"action": "store_true"}),
-        ("--forked-drifted", {"action": "store_true"}),
+        *((f"--{flag.replace('_', '-')}", {"action": "store_true"}) for flag in STEERED_LEGS),
         ("--terminal", {"choices": ("new", "resume")}),
         ("--interrupts", {"type": int, "default": 0}),
-        ("--worker", {"action": "store_true"}),
-        ("--l4-renamed-rows", {"action": "store_true"}),
-        ("--l4-seat-refused", {"choices": (L4_PIN,)}),
+        *((f"--{flag.replace('_', '-')}", {"choices": (L4_PIN,)}) for flag in SEAT_LEGS),
         ("--arms-unread", {"action": "store_true"}),
-        ("--dropped-replayed", {"action": "store_true"}),
+        *((f"--{flag.replace('_', '-')}", {"action": "store_true"}) for flag in MEMBERSHIP_LEGS),
+        *((f"--{flag.replace('_', '-')}", {"action": "store_true"}) for flag in OPTIMIZER_LEGS),
     ]
+
+
+# Potter's line, or an L4 outer's, steered through a door while it runs or stands, each leg by its flag.
+STEERED_LEGS = {
+    "l4_renamed_rows": run_l4_renamed_rows,
+    "l4_mixed": run_l4_mixed,
+    "forked_origins": run_forked_origins,
+    "forked_drifted": run_forked_drifted,
+    "coupon_clamped": run_coupon_clamped,
+    "limits_moved": run_limits_moved,
+}
+# What joins a campaign or is refused it, each leg by its flag.
+MEMBERSHIP_LEGS = {
+    "joined_verdict": run_joined_verdict,
+    "joined_needs_rows": run_joined_needs_rows,
+    "root_refused_alike": run_root_refused_alike,
+}
+# What a leg runs on the optimizer it names, each by its flag.
+OPTIMIZER_LEGS = {
+    "dropped_replayed": run_dropped_replayed,
+    "arm_unanswered": run_arm_unanswered,
+    "graded_unanswered": run_graded_unanswered,
+    "worse_arm": run_worse_arm,
+    "upgraded": run_upgraded,
+}
 
 
 def run_child_leg(args: argparse.Namespace) -> None:
@@ -4080,7 +5314,7 @@ def run_child_leg(args: argparse.Namespace) -> None:
                 return
             file_derived(workspace / "new")
         elif args.child == CONTROLLED[2]:
-            asyncio.run(run_refused_arm(workspace, rows=args.rows))
+            asyncio.run(run_refused_root(workspace, rows=args.rows))
         elif args.child in CONTROLLED:
             asyncio.run(
                 run_controlled(workspace, rounds=args.rounds, rows=args.rows, foreign=args.child == CONTROLLED[0])
@@ -4103,22 +5337,27 @@ def run_child_leg(args: argparse.Namespace) -> None:
             asyncio.run(run_authored_arm(workspace, rows=args.rows))
         elif args.criteria:
             asyncio.run(run_criteria(workspace, rows=args.rows))
-        elif args.forked_origins:
-            asyncio.run(run_forked_origins(workspace, rows=args.rows))
-        elif args.forked_drifted:
-            asyncio.run(run_forked_drifted(workspace, rows=args.rows))
+        elif steered := next((run for flag, run in STEERED_LEGS.items() if getattr(args, flag)), None):
+            asyncio.run(steered(workspace, rows=args.rows))
         elif args.l4:
             asyncio.run(
-                run_l4(workspace, args.l4, rows=args.rows, authored=args.authored_outer, replayed=args.replayed_outer)
+                run_l4(
+                    workspace,
+                    args.l4,
+                    rows=args.rows,
+                    authored=args.authored_outer,
+                    reverse=args.levers_reversed,
+                    replayed=args.replayed_outer,
+                )
             )
-        elif args.l4_renamed_rows:
-            asyncio.run(run_l4_renamed_rows(workspace, rows=args.rows))
-        elif args.l4_seat_refused:
-            asyncio.run(run_l4_seat_refused(workspace, args.l4_seat_refused, rows=args.rows))
+        elif seated := next((flag for flag in SEAT_LEGS if getattr(args, flag)), None):
+            asyncio.run(SEAT_LEGS[seated](workspace, getattr(args, seated), rows=args.rows))
         elif args.arms_unread:
-            asyncio.run(run_arms(workspace, list(UNREAD_ARMS), rounds=1, rows=args.rows, unread=True))
-        elif args.dropped_replayed:
-            asyncio.run(run_dropped_replayed(args.child, workspace, rows=args.rows))
+            asyncio.run(run_roots(workspace, list(ARMS), rounds=1, rows=args.rows, unread=True))
+        elif membership := next((run for flag, run in MEMBERSHIP_LEGS.items() if getattr(args, flag)), None):
+            asyncio.run(membership(workspace, rows=args.rows))
+        elif named := next((run for flag, run in OPTIMIZER_LEGS.items() if getattr(args, flag)), None):
+            asyncio.run(named(args.child, workspace, rows=args.rows))
         else:
             knobs = Knobs(**{knob: getattr(args, knob) for knob in RUN_KNOBS})
             print(asyncio.run(run_one(args.child, workspace, rounds=args.rounds, rows=args.rows, knobs=knobs))[0])
@@ -4174,15 +5413,21 @@ def campaign_derived(leg: Path, campaign: str, served: dict[str, Any] | None) ->
     where no trace did), and each inner campaign it owns by its cell (`_inner_runs`: the key the trace's
     `decisions["inner"]` uses, never its id, which hashes the code), which names it as the world's asker."""
     stores = _stores_at(leg)
+    runs = _inner_runs(stores)
     out = derived_files(
         min(stores.campaigns.campaign_cycle_dirs(campaign)).parent,
         _inner_ids(stores),
+        {
+            call: f"{cell} {label}"
+            for _, cell, cycle in runs
+            for call, label in _call_labels(_jsonl(cycle / ".runtime" / "cycle_events.jsonl")).items()
+        },
         seat_names(stores, campaign),
         served,
     )
-    inner = {cycle.parent: cell for outer, cell, cycle in _inner_runs(stores) if outer.campaign_id == campaign}
+    inner = {cycle.parent: cell for outer, cell, cycle in runs if outer.campaign_id == campaign}
     for cycles, cell in sorted(inner.items(), key=lambda kv: kv[1]):
-        _filed(out, f"cell {cell} ", derived_files(cycles, {cell: cell}, {}, None))
+        _filed(out, f"cell {cell} ", derived_files(cycles, _inner_ids(stores), {}, {}, None))
     return out
 
 
@@ -4231,9 +5476,6 @@ def main() -> int:
     root = entry_root()
     if args.digests:
         print(json.dumps(digests(), indent=1))
-        return 0
-    if args.worker:
-        serve_legs(ap)
         return 0
     if args.child:
         run_child_leg(args)
@@ -4386,13 +5628,11 @@ def run_legs(args: argparse.Namespace, due: Sequence[Stored], plan: Plan, failed
     rest.sort(key=lambda leg: -walls.of(_wall_name(leg)))
     cli = CLI_HOST in asked and asked[CLI_HOST].kind == FULL and asked[CLI_HOST] in due
     pool = ThreadPoolExecutor(RamBudget.read().offline_run_children(at_once(plan, due, OFFLINE_RUN_WIDEST)))
-    workers = Workers()
 
     def timed(leg: Leg, argv: list[str], at: Path, root: Path) -> int:
-        """Its wall filed only where it exited 0: a failed leg's measures no build. A straight run's
-        lines key its optimizer (`unrun`), so it runs cold."""
+        """Its wall filed only where it exited 0: a failed leg's measures no build."""
         started = time.monotonic()
-        if not (rc := workers.run(argv, at, root, cold=not leg.dir)):
+        if not (rc := run_bounded(_wall_name(leg), argv, at, root=root, log=at / "run.log", wait_s=LEG_WAIT_S)):
             walls.ran(_wall_name(leg), time.monotonic() - started)
         return rc
 
@@ -4412,26 +5652,19 @@ def run_legs(args: argparse.Namespace, due: Sequence[Stored], plan: Plan, failed
 
     def ran(legs: Sequence[tuple[Leg, Path, Future[int]]], owner: str | None = None) -> None:
         for leg, at, child in legs:
-            if rc := child.result():
-                print(f"{leg.optimizer}: {leg.names}: FAILED (exit {rc}) -- {at / 'run.log'}")
+            past = isinstance(child.exception(), subprocess.TimeoutExpired)
+            if past or child.result():
+                said = "past its bound" if past else f"exit {child.result()}"
+                print(f"{leg.optimizer}: {leg.names}: FAILED ({said}) -- {at / 'run.log'}")
                 failed[owner or leg.optimizer] += 1
 
     def terminal(at: Path, verb: str, interrupts: int) -> int:
-        """A real CLI under Ctrl+C, in a process of its own."""
+        """A real CLI under Ctrl+C; a verb past `TERMINAL_WAIT_S` files no exit code, and its leg stops there."""
         flags = (f"--terminal={verb}", f"--interrupts={interrupts}")
-        child = [sys.executable, __file__, "--child", CLI_HOST, f"--rounds={TERMINAL_ROUNDS}"]
-        with (at / f"{verb}.log").open("w", encoding="utf-8") as out:
-            return subprocess.run(
-                [*child, *child_args, *flags],
-                cwd=at,
-                env=child_env() | leg_env(data_root(at)),
-                stdout=out,
-                stderr=subprocess.STDOUT,
-            ).returncode
+        argv = ["--child", CLI_HOST, f"--rounds={TERMINAL_ROUNDS}", *child_args, *flags]
+        what, log = f"{CLI_HOST}: {at.name}: {verb}", at / f"{verb}.log"
+        return run_bounded(what, argv, at, root=data_root(at), log=log, wait_s=TERMINAL_WAIT_S)
 
-    # The real CLIs right behind the straight runs, before any other worker: a terminal is a process
-    # of its own, so one queued behind the table runs beside the pool's idle workers, past the width
-    # the check's cap sizes.
     first = [spawn(leg, workspace(leg)) for leg in straights]
     stopped = []
     if cli:
@@ -4457,10 +5690,12 @@ def run_legs(args: argparse.Namespace, due: Sequence[Stored], plan: Plan, failed
     ran(second)
     ran(outers, NESTED)
     for pair in stopped:
-        pair.result()
-    # Each worker exits, retiring what its legs held, before the homes are landed.
+        # A verb past its bound is named by `run_bounded`, and failed here as `ran` fails a pool leg.
+        if isinstance(pair.exception(), subprocess.TimeoutExpired):
+            failed[CLI_HOST] += 1
+        else:
+            pair.result()
     pool.shutdown()
-    workers.close()
     # The gate's `offline-run` wall is the default run's cold build, green: a hit or a part measures less.
     cold = {*plan.entries().values(), *stands.values()} <= set(due)
     if cold and not args.optimizer and not args.straight and not any(failed.values()):

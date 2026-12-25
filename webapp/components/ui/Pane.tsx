@@ -1,10 +1,11 @@
-import { createContext, useContext, useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, useContext, useId, type ReactNode } from "react";
 import { cx } from "@/lib/cx";
 import { readGap } from "@/lib/hooks/useRead";
 import type { ReadResult } from "@/lib/read-cache";
 import { Button } from "./Button";
 import { IconClose } from "./icons";
-import { Empty, ReadState } from "./states";
+import { SideDock, SideLayer, type Step } from "./SideLayer";
+import { Empty, ReadState, Unasked } from "./states";
 import { Toolbar } from "./Toolbar";
 import s from "./Pane.module.css";
 
@@ -18,12 +19,14 @@ export const PaneColumn = createContext<{
   onClose: (() => void) | null;
 } | null>(null);
 
-// The same reading of the picked child subject: beside the body in a wide column, under it in a
-// narrow one, in its place on a phone, where the column's close steps it back first.
+// The same reading of the picked child subject, in the shell's side panel. Where there is none: beside the body in a
+// wide column, under it in a narrow one, in its place in a phone's, where the column's close steps it back first.
 export type PaneDetail = {
+  // What it reads, by identity: another one, and one pressed again, stands on top.
+  subject: unknown;
   label: string;
   actions?: ReactNode;
-  step?: { hasPrev: boolean; hasNext: boolean; onStep: (shift: -1 | 1) => void };
+  step?: Step;
   onClose: () => void;
   children: ReactNode;
 };
@@ -34,16 +37,45 @@ type Read =
 
 const NOTHING_VIEWED = "No run is viewed yet.";
 
-function typing(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName);
-}
-
 function Close({ label, onClose, className }: { label: string; onClose: () => void; className: string | undefined }) {
   return (
     <Button variant="ghost" className={cx(s.close, className)} aria-label={`Close ${label}`} onClick={onClose}>
       <IconClose />
     </Button>
+  );
+}
+
+// A detail under its head: its name, actions, the steps to the rows beside it, its close.
+export function Detail({ subject, label, actions, step, onClose, children }: PaneDetail) {
+  return (
+    <SideLayer subject={subject} label={label} step={step} onClose={onClose} className={s.detail}>
+      <Toolbar className={s.detailHead}>
+        <span className={s.detailTitle}>{label}</span>
+        {actions}
+        {step && (
+          <>
+            <Button
+              variant="ghost"
+              aria-label={`Before ${label} (k)`}
+              disabled={!step.hasPrev}
+              onClick={() => step.onStep(-1)}
+            >
+              ↑
+            </Button>
+            <Button
+              variant="ghost"
+              aria-label={`After ${label} (j)`}
+              disabled={!step.hasNext}
+              onClick={() => step.onStep(1)}
+            >
+              ↓
+            </Button>
+          </>
+        )}
+        <Close label={label} onClose={onClose} className={s.pastPhone} />
+      </Toolbar>
+      {children}
+    </SideLayer>
   );
 }
 
@@ -63,35 +95,14 @@ export function Pane({
 } & Read) {
   const column = useContext(PaneColumn);
   const titleId = useId();
-  const own = useRef<HTMLElement>(null);
-  const opened = useRef<HTMLElement>(null);
-  const isOpen = detail !== null;
-  // A detail opened from inside this pane takes the focus and hands it back on close, as a phone hides
-  // the row that opened it; one opened from elsewhere leaves the focus where it is.
-  useEffect(() => {
-    const el = own.current;
-    const opener = document.activeElement;
-    if (!isOpen || !el || !(opener instanceof HTMLElement) || !el.contains(opener)) return;
-    opened.current?.focus({ preventScroll: true });
-    return () => {
-      const at = document.activeElement;
-      if (at === document.body || el.contains(at)) opener.focus({ preventScroll: true });
-    };
-  }, [isOpen]);
-
-  // React's own event, so a control inside that spends a key (an open menu's Escape) goes first.
-  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
-    if (!detail || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
-    if (e.key === "Escape") detail.onClose();
-    else if (e.key === "j" && detail.step?.hasNext) detail.step.onStep(1);
-    else if (e.key === "k" && detail.step?.hasPrev) detail.step.onStep(-1);
-    else return;
-    e.preventDefault();
-  };
-
+  const inFlow = useContext(SideDock) === undefined ? detail : null;
   const gap = stands.read ? readGap(stands.read) : null;
   const body = gap ? (
-    <ReadState read={gap} subject={stands.subject!} idle={stands.idle ?? <Empty>{NOTHING_VIEWED}</Empty>}>
+    <ReadState
+      read={gap}
+      subject={stands.subject!}
+      idle={<Unasked>{stands.idle ?? <Empty>{NOTHING_VIEWED}</Empty>}</Unasked>}
+    >
       {() => null}
     </ReadState>
   ) : (
@@ -101,15 +112,12 @@ export function Pane({
   return (
     <PaneColumn value={null}>
       {/* A column takes the focus of a press anywhere in it, so its keys reach the detail. */}
-      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the frame hears its detail's keys; its controls stay the controls */}
       <section
-        ref={own}
-        className={cx(s.pane, column && s.column, detail && s.withDetail, className)}
+        className={cx(s.pane, column && s.column, inFlow && s.withDetail, className)}
         aria-labelledby={column ? titleId : undefined}
         tabIndex={column ? -1 : undefined}
-        onKeyDown={onKeyDown}
       >
-        {(column !== null || toolbar !== undefined || detail !== null) && (
+        {(column !== null || toolbar !== undefined || inFlow !== null) && (
           <Toolbar className={s.head}>
             {column && (
               <h2 id={titleId} className={s.title}>
@@ -117,9 +125,9 @@ export function Pane({
               </h2>
             )}
             {toolbar}
-            {detail && <Close label={detail.label} onClose={detail.onClose} className={s.atPhone} />}
+            {inFlow && <Close label={inFlow.label} onClose={inFlow.onClose} className={s.atPhone} />}
             {columnClose && (
-              <Close label={column!.title} onClose={columnClose} className={detail ? s.pastPhone : undefined} />
+              <Close label={column!.title} onClose={columnClose} className={inFlow ? s.pastPhone : undefined} />
             )}
           </Toolbar>
         )}
@@ -127,36 +135,7 @@ export function Pane({
           <div className={cx(s.body, column && "content")}>
             {column && column.reading !== "document" ? <div className="box-grid">{body}</div> : body}
           </div>
-          {detail && (
-            <section ref={opened} className={s.detail} aria-label={detail.label} tabIndex={-1}>
-              <Toolbar className={s.detailHead}>
-                <span className={s.detailTitle}>{detail.label}</span>
-                {detail.actions}
-                {detail.step && (
-                  <>
-                    <Button
-                      variant="ghost"
-                      aria-label={`Before ${detail.label} (k)`}
-                      disabled={!detail.step.hasPrev}
-                      onClick={() => detail.step?.onStep(-1)}
-                    >
-                      ↑
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      aria-label={`After ${detail.label} (j)`}
-                      disabled={!detail.step.hasNext}
-                      onClick={() => detail.step?.onStep(1)}
-                    >
-                      ↓
-                    </Button>
-                  </>
-                )}
-                <Close label={detail.label} onClose={detail.onClose} className={s.pastPhone} />
-              </Toolbar>
-              {detail.children}
-            </section>
-          )}
+          {detail && <Detail {...detail} />}
         </div>
       </section>
     </PaneColumn>

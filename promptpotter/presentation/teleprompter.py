@@ -3,13 +3,12 @@
 import asyncio
 import concurrent.futures
 import contextlib
+import logging
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, override
 
-from promptpotter.application.maintenance.landing import entry_root
-from promptpotter.domain.export import PromptExport
 from promptpotter.shared.extras import Extra, require_extra
 
 try:
@@ -18,7 +17,8 @@ except ModuleNotFoundError:
     require_extra(Extra.DSPY)
     raise
 else:
-    # DSPy parks lazy stand-ins in `sys.modules`; importing a SUBMODULE of an unloaded one fails.
+    # DSPy parks lazy stand-ins in `sys.modules`; importing a SUBMODULE of an unloaded one fails,
+    # as the engine's imports below do.
     for _parked in list(sys.modules.values()):
         if type(_parked).__module__ == "dspy.utils.lazy_import":
             with contextlib.suppress(ImportError):
@@ -27,12 +27,16 @@ else:
 from promptpotter.application.datasets.authored import ConfigLayers
 from promptpotter.application.datasets.loaders import samples_from_dicts
 from promptpotter.application.embedded_run import DefinitionDocuments, run_campaign
+from promptpotter.application.maintenance.landing import entry_root
 from promptpotter.connectors.dspy_module import PROGRAM_NODE, SCORE_KEY, DspyProgram, dataset_pipeline
 from promptpotter.domain.draft_edit import CampaignLayer, OptimizationLayer
-from promptpotter.domain.phases import StopOutcome, stop_reason_outcome
+from promptpotter.domain.export import PromptExport
+from promptpotter.domain.phases import STOP_REASON_INFO, StopOutcome
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import Budget
+
+logger = logging.getLogger(__name__)
 
 
 def compile_loop(**knobs: Any) -> OptimizationLayer:
@@ -64,7 +68,7 @@ class PromptPotterOpt(Teleprompter):  # type: ignore[misc]  # dspy is follow_imp
         loop: OptimizationLayer | None = None,
         node: Node | None = None,
         task_description: str = "",
-        scoring: str = SCORE_KEY,
+        scoring: str = f"clamp({SCORE_KEY})",
     ) -> None:
         super().__init__()
         self.metric = metric
@@ -111,7 +115,7 @@ class PromptPotterOpt(Teleprompter):  # type: ignore[misc]  # dspy is follow_imp
             ),
             campaign={
                 # The caller's metric already graded the sample; the formula carries it through.
-                "scoring": self.scoring,
+                "evaluator": {"fitness": self.scoring},
                 "optimization": self.loop.model_dump(mode="json", exclude_unset=True),
             },
             description=self.task_description,
@@ -120,7 +124,10 @@ class PromptPotterOpt(Teleprompter):  # type: ignore[misc]  # dspy is follow_imp
         )
         session, result = await run_campaign(definition, program=program, budget=Budget(), mode=RunMode())
 
-        if stop_reason_outcome(result.end.reason) is not StopOutcome.SUCCESS:
+        stop = STOP_REASON_INFO[result.end.reason]
+        if stop.outcome is not StopOutcome.SUCCESS:
+            said = ": ".join(filter(None, (stop.label, result.end.detail)))
+            logger.warning("The compile of %s ended early, your program unchanged: %s", self.dataset_name, said)
             return student
         self.export = session.store.campaigns.read_export(session.hop)
         if self.export is None or PROGRAM_NODE not in self.export.prompts:

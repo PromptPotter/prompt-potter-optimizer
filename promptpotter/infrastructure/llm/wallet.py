@@ -66,7 +66,9 @@ def sending_key(provider: str) -> ProviderKey:
     if (key := paying_key(keys, provider)) is None:
         raise provider_send(keys, provider).unpaid()
     book = require_spend_book(what).root()
-    if draws_coupon(key.paid_by) and (left := book.left(host=True)).run_out and not book.reserve_is_own():
+    # Past what settled alone: room the sends out fill is the hold door's to wait for.
+    left = book.reserve.less(book.count(host=True).counted) if draws_coupon(key.paid_by) else None
+    if left is not None and left.run_out and not book.reserve_is_own():
         terms = coupon_terms(host=stores.identity.host)
         coupon = Coupon.of(stores.charges.money(), terms)
         raise AccountWallet(coupon, left.budget, grace_usd=terms.grace_usd).refused(
@@ -77,4 +79,4 @@ def sending_key(provider: str) -> ProviderKey:
 
 def keyed_client(provider: str) -> OpenAICompatibleClient:
     key = sending_key(provider)
-    return get_llm_client(provider, key, account_stores(f"a send on {provider}").root.pacings)
+    return get_llm_client(provider, key, account_stores(f"a send on {provider}").root)

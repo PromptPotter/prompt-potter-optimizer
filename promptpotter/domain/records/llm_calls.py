@@ -7,8 +7,8 @@ from pydantic import BaseModel, Field, GetJsonSchemaHandler, SerializeAsAny, mod
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema
 
-from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.kinds import KindTable
+from promptpotter.domain.optimizer_template import FILED
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.spend import TokenAccount
 from promptpotter.domain.strict_model import FrozenModel
@@ -17,6 +17,8 @@ from promptpotter.domain.strict_model import FrozenModel
 class ReplyKindTable(KindTable[BaseModel]):
     """A reply kind is stated once, as its member registers it: its shape, and the request model whose
     replies it files. A request model built per call files under its base's kind, found by its MRO."""
+
+    context = FILED
 
     def __init__(self) -> None:
         super().__init__("reply")
@@ -45,7 +47,8 @@ def _model_in(annotation: object) -> type[BaseModel] | None:
 def offered_paths(schema: Mapping[str, object], read_as: type[BaseModel] | None) -> list[str]:
     """Every property path a wire schema offers, dotted, through array items, ``anyOf`` and ``$ref``s, each
     property named as *read_as* names the field it validates into: a field renamed on the wire is offered
-    under the name its reply is filed by."""
+    under the name its reply is filed by, and a wire key *read_as* has no field for is the envelope its parse opens,
+    so what it holds is offered in its place."""
     defs = schema.get("$defs")
 
     def walk(node: object, at: str, model: type[BaseModel] | None) -> Iterator[str]:
@@ -59,6 +62,9 @@ def offered_paths(schema: Mapping[str, object], read_as: type[BaseModel] | None)
         fields = {} if model is None else model.model_fields
         for wire, held in (node.get("properties") or {}).items():
             name = next((n for n, f in fields.items() if f.validation_alias == wire), wire)
+            if model is not None and name not in fields:
+                yield from walk(held, at, model)
+                continue
             yield (path := f"{at}.{name}" if at else name)
             yield from walk(held, path, _model_in(fields[name].annotation) if name in fields else None)
 
@@ -83,6 +89,9 @@ class FiledReply(FrozenModel):
     @classmethod
     def __get_pydantic_json_schema__(cls, _core: CoreSchema, handler: GetJsonSchemaHandler) -> JsonSchemaValue:
         """One arm per registered kind, tagged by ``kind``: what `scripts/build_ts_types.py` emits too."""
+        shapes = REPLY_KINDS.registered()
+        for shape in shapes.values():
+            shape.model_rebuild()  # waits out another thread's build, as `StrictModel.model_json_schema` does
         arms = [
             {
                 "type": "object",
@@ -94,7 +103,7 @@ class FiledReply(FrozenModel):
                 "required": ["kind", "offered", "said"],
                 "additionalProperties": False,
             }
-            for kind, shape in REPLY_KINDS.registered().items()
+            for kind, shape in shapes.items()
         ]
         return {"oneOf": arms, "discriminator": {"propertyName": "kind"}}
 
@@ -128,8 +137,6 @@ class LLMCallProgressRecord(CycleRecord):
     round: int | None = None
     elapsed_s: float
     detail: str | None = None
-    # The cycle the waited-on cell runs (`Connector.cell_hop`), in the asking cycle's tree; ``None`` on an ordinary call.
-    inner: CycleHop | None = None
 
 
 class LLMCallRecord(CycleRecord):

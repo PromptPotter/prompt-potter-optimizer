@@ -36,7 +36,7 @@ RowShape = Literal["per_candidate", "per_round"]
 
 class RowKnobs(StrictModel):
     """The row policy's knobs, a group an eliminator's knobs include, so each keeps its path on
-    that node's config. No knob carries a default: the manifest is the one place a number comes from."""
+    that node's config. The manifest is the one place a number comes from."""
 
     row_choice: Annotated[RowChoice, Knob(Estimand.SELECTION)] = Field(
         description=(
@@ -233,7 +233,7 @@ def _settles[K: Hashable](read: FieldRead[K] | None, key: K, depth: int, out: in
     if out == 0 or depth + out < n_min:
         return False
     if read is not None and key in read.p_best and key not in read.bar:
-        # The parent stands no bar: the cut never decides it, so its calls settle nothing.
+        # The adopted stands no bar: the cut never decides it, so its calls settle nothing.
         return False
     if read is None or key not in read.p_best:
         return True

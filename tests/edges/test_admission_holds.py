@@ -1,5 +1,5 @@
-"""Admission's holds (`jobs/launcher/admission.py`, `jobs/registry.py`): a budget change, the served
-cap, and two raises at once."""
+"""Admission's holds (`jobs/launcher/admission.py`, `jobs/registry.py`): a budget change, and two raises
+at once."""
 
 import contextlib
 import threading
@@ -31,7 +31,6 @@ from promptpotter.application.commands.dispatcher import CommandDispatcher
 from promptpotter.application.jobs.launcher import admission
 from promptpotter.application.jobs.launcher.admission import change_budget
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.served_dashboard import current_caps
 from promptpotter.domain import money_admit
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.job import CampaignLaunch
@@ -51,14 +50,12 @@ def _reserve_of(stores: Stores, job_id: str) -> Budget:
 
 # The uncap arms over the round cap and token ceiling the changes before it moved.
 @pytest.mark.usefixtures("run_bound")
-def test_a_budget_change_leaves_the_axis_it_did_not_touch_alone(
-    tmp_path: Path, offline: Router, built_stores: Stores, world: World, ran_24: Shared, shared_ceiling: _SharedCeiling
-) -> None:
+def test_a_budget_change_leaves_the_axis_it_did_not_touch_alone(tmp_path: Path, offline: Router) -> None:
     metered = _web_account("sub-9")
     minted = _minted(metered, offline)
     hop, campaign = minted.hop, minted.campaign
     assert campaign is not None, "a minted session names its campaign"
-    registry = JobRegistry(metered.jobs_dir, capacity=lambda _live: 1)
+    registry = JobRegistry(metered.jobs_dir, capacity=1)
     job = registry.request_slot(
         user_id="sub-9",
         principal_id="sub-9",
@@ -113,7 +110,7 @@ def test_a_budget_change_leaves_the_axis_it_did_not_touch_alone(
     for at, usd in ((root, 0.2), (fork, 0.3)):
         with scoped(account=forker):
             _pay(CycleEventLog.open(CycleDir(forker.campaigns.cycle_dir(at))), usd, input_tokens=1_000, output_tokens=0)
-    forked = JobRegistry(forker.jobs_dir, capacity=lambda _live: 1)
+    forked = JobRegistry(forker.jobs_dir, capacity=1)
     forker.charges.grant(Budget(usd=1.0), afresh=False, opened_at=_OPENED)
     change_budget(Budget(usd=5.0), stores=forker, job_registry=forked, at=_at(forker, fork), sends=_CELLS)
     assert forker.campaigns.read_campaign_ceiling(_at(forker, fork).campaign).usd == pytest.approx(1.0), (
@@ -124,42 +121,12 @@ def test_a_budget_change_leaves_the_axis_it_did_not_touch_alone(
         "a fork armed its own ledger's ceiling, not the campaign's"
     )
 
-    # A raise re-shares over every live cycle, never hands the whole to one: A runs at $1, B is
-    # admitted at $3 beside it ($2), and the raise to $3 leaves A its $1.
-    _, launch, share, _ = shared_ceiling
-    pair = _line(world, 1, ran_24)
-    _, held_a = launch(pair[0], 1.0)
-    book_a = _armed(built_stores, pair[0], held_a)
-    _, held_b = launch(pair[1], 3.0)
-    _change_run_limits(CommandDispatcher(built_stores, shared_ceiling.shared), pair[0], Budget(usd=3.0))
-    assert (book_a.allotment.usd, share(held_a), share(held_b)) == pytest.approx((1.0, 1.0, 2.0)), (
-        "a raised ceiling handed one cycle what its sibling holds: the two may spend past it"
-    )
-
-
-@pytest.mark.usefixtures("run_bound")
-def test_a_clamped_cap_reads_the_campaigns_spend_never_one_cycles(tmp_path: Path, offline: Router) -> None:
-    # A cap raised past the account's coupon is clamped to it; its served `used` is the campaign's spend. The served
-    # cap's parts are held by `journeys/served_leg.py::served_cap_is_its_books_count` on the legs that serve them.
-    clamped = _web_account("sub-6")
-    root, sibling = _line(World(clamped, offline, tmp_path / "clamped"), 1)
-    for at, usd in ((root, 0.2), (sibling, 0.3)):
-        with scoped(account=clamped):
-            on = CycleEventLog.open(CycleDir(clamped.campaigns.cycle_dir(at)))
-            _pay(on, usd, input_tokens=1_000, output_tokens=0)
-    clamped.charges.grant(Budget(usd=1.0), afresh=False, opened_at=_OPENED)
-    _change_run_limits(CommandDispatcher(clamped, JobRegistry(clamped.jobs_dir, capacity=lambda _live: 1)), sibling, Budget(usd=5.0))  # fmt: skip
-    spend = next(cap for cap in current_caps(clamped, sibling).caps if cap.axis == "usd")
-    assert spend.used == pytest.approx(0.5) and spend.fill == pytest.approx(0.5), (
-        "the campaign's cap was read against one cycle's spend, not the campaign's $0.50"
-    )
-
 
 def _two_admitted_runs(offline: Router) -> tuple[Stores, JobRegistry, list[CycleHop]]:
     """Two runs admitted at $0 reserve on one $0.30 coupon: the account, its registry, their hops."""
     racer = _web_account("sub-8")
     racer.charges.grant(Budget(usd=0.30), afresh=False, opened_at=_OPENED)
-    racing = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 2)
+    racing = JobRegistry(fact_root().jobs_dir, capacity=2)
     raced = [_minted(racer, offline).hop for _ in range(2)]
     for racing_hop in raced:
         held_job = racing.request_slot(

@@ -1,21 +1,13 @@
 """What was ASKED: the events of the account's command log (`store/command_log.py`), never a cycle
-ledger's, which keeps what happened. A command is its filing and the status events after it; its
-status is their fold by `COMMAND_TRANSITIONS`."""
+ledger's, which keeps what happened, and which roots each campaign holds. A command is its filing and the
+status events after it; its status is their fold by `COMMAND_TRANSITIONS`."""
 
 from functools import cache
 from typing import Annotated, Any, Literal, Self, get_args
 
-from pydantic import (
-    AfterValidator,
-    Field,
-    SerializeAsAny,
-    TypeAdapter,
-    ValidationInfo,
-    create_model,
-    field_validator,
-    model_validator,
-)
+from pydantic import Field, SerializeAsAny, TypeAdapter, ValidationInfo, create_model, field_validator, model_validator
 
+from promptpotter.domain.campaign import RootName
 from promptpotter.domain.command_effects import DraftOpenedEffect, LaunchedEffect, NoEffect, StandingEffect
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CommandPayload
@@ -23,7 +15,6 @@ from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.clock import utcnow_iso
-from promptpotter.shared.errors import PotterError
 from promptpotter.shared.identity import Principal
 
 CommandAckStatus = Literal["accepted", "applied", "rejected", "voided", "cancelled"]
@@ -32,7 +23,7 @@ COMMAND_ACK_STATUSES: tuple[CommandAckStatus, ...] = get_args(CommandAckStatus)
 CommandStatus = Literal["filed", CommandAckStatus]
 
 # The subject a command is filed on, as the log spells it: the workspace, a draft, or a campaign or
-# cycle in `Subject`'s own encoding (`Subject.key`, its inner-tree chain kept).
+# cycle at its address (`Subject.key`, unmasked).
 WORKSPACE_SUBJECT = ""
 _DRAFT = "draft:"
 
@@ -52,16 +43,10 @@ def subject_of(spelled: str) -> Subject | None:
     return Subject.parse(spelled)
 
 
-def _reads_back(spelled: str) -> str:
-    """A retired spelling refuses on load, so the landing refuses a log every reader would, until a step translates it."""
-    try:
-        subject_of(spelled)
-    except PotterError as refused:
-        raise ValueError(refused.message) from refused
-    return spelled
-
-
-SpelledSubject = Annotated[str, AfterValidator(_reads_back)]
+_ID = "[^:;/~]+"
+# Its grammar is its schema's, so a spelling that moves moves the landing key, and the landing refuses a log every
+# reader would.
+SpelledSubject = Annotated[str, Field(pattern=f"^({_DRAFT}.+|({_ID}::{_ID}~)*{_ID}(::{_ID})?)?$")]
 
 
 @cache
@@ -111,8 +96,8 @@ CommandEffect = Annotated[NoEffect | StandingEffect | DraftOpenedEffect | Launch
 
 class CommandAckRecord(FrozenModel):
     """``applied`` = it HAPPENED; a loop command is ``accepted`` first, for the hold its
-    `StandingEffect` names, and stays so if untaken until the run boundary ``voided`` it. ``cancelled``: its act was interrupted. A ``rejected``
-    act keeps the refusal its door served, and a task kind's applied act its modelled answer
+    `StandingEffect` names, and stays so if untaken until the run boundary ``voided`` it, or until the loop, judging it,
+    ``rejected`` it. ``cancelled``: its act was interrupted. A ``rejected`` act keeps the refusal its door served, and a task kind's applied act its modelled answer
     (`dispatcher.py::keeps_answer`): what its task's result and its retry answer."""
 
     record_type: Literal["command_ack"] = "command_ack"
@@ -141,7 +126,42 @@ class CommandLanded(FrozenModel):
     timestamp: str = Field(default_factory=utcnow_iso)
 
 
-CommandLogRow = Annotated[CommandRecord | CommandAckRecord | CommandLanded, Field(discriminator="record_type")]
+class PressesCarried(FrozenModel):
+    """A run's cut moved its job *hold* from ``subject`` onto ``onto``, the fork it goes on in
+    (`opening.py::land_job`), and the job's presses with it: what stands on ``subject`` for the run, not for a walk or
+    a gate of it (`command_log.py::RUN_PRESSES`), stands on ``onto`` from here, one accepted later for *hold* too."""
+
+    record_type: Literal["presses_carried"] = "presses_carried"
+    subject: SpelledSubject
+    onto: SpelledSubject
+    hold: str
+    timestamp: str = Field(default_factory=utcnow_iso)
+
+
+class CampaignRootRecord(FrozenModel):
+    """A root joins or leaves a campaign: a campaign IS its roots' last lines (`CampaignStore.roots`), so neither act
+    moves a file. Origin, treatment and draw are the manifest's, so a deleted root's draw still counts."""
+
+    record_type: Literal["campaign_root"] = "campaign_root"
+    # The root's own (`Subject.key`).
+    subject: SpelledSubject
+    # The name its campaign's roots are filed under, never the label of a `campaign_id`.
+    campaign_name: RootName
+    # What that campaign calls it, always filed: no other root standing there is called so.
+    name: str = Field(min_length=1)
+    state: Literal["joined", "left"]
+    origin: str
+    treatment: str
+    draw: int | None = Field(ge=1)
+    # The command that asked it; ``None`` only where a landing found none on the log.
+    command_id: str | None
+    timestamp: str = Field(default_factory=utcnow_iso)
+
+
+CommandLogRow = Annotated[
+    CommandRecord | CommandAckRecord | CommandLanded | PressesCarried | CampaignRootRecord,
+    Field(discriminator="record_type"),
+]
 COMMAND_LOG_ADAPTER: TypeAdapter[CommandLogRow] = TypeAdapter(CommandLogRow)
 
 
@@ -152,7 +172,7 @@ def _moves(*to: CommandAckStatus) -> dict[CommandAckStatus, CommandStatus | None
 _ENDED: tuple[CommandAckStatus, ...] = ("applied", "rejected", "voided", "cancelled")
 _ROWS: dict[CommandStatus, dict[CommandAckStatus, CommandStatus | None]] = {
     "filed": _moves("accepted", "applied", "rejected", "cancelled"),
-    "accepted": _moves("applied", "voided", "cancelled"),
+    "accepted": _moves(*_ENDED),
     **{ended: _moves() for ended in _ENDED},
 }
 # EXHAUSTIVE over (status, event): a ``None`` value is a move the fold refuses, so it moves nothing.

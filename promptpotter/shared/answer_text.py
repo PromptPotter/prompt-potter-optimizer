@@ -1,4 +1,5 @@
 import re
+from collections.abc import Callable, Sequence
 from fractions import Fraction
 from typing import Literal, NamedTuple
 
@@ -19,7 +20,8 @@ def tail(text: str, cap: int) -> str:
 
 # One number: an integer, a decimal or a fraction ``p/q`` (a zero ``q`` is no number), commas grouping digits.
 NUMBER_RE = re.compile(r"-?(?:\d[\d,]*\.?\d*|\.\d+)(?:/0*[1-9]\d*)?")
-GSM8K_ANSWER_RE = re.compile(rf"####\s*({NUMBER_RE.pattern})")
+# Its sign, where one stands before the currency's, then its number.
+GSM8K_ANSWER_RE = re.compile(rf"####\s*(?:(-\s*(?!.\s*-))?[$€£¥]\s*)?({NUMBER_RE.pattern})")
 _NUMERAL_MAX = 400  # Past it a numeral denotes no number: `int` refuses to parse one.
 BOXED_RE = re.compile(r"\\boxed\{([^{}]+)\}")
 _BOLD_RE = re.compile(r"\*\*([^*]+?)\*\*")
@@ -43,8 +45,9 @@ def text_list_rank(text: str, item: str) -> int | None:
     return items.index(want) + 1 if want in items else None
 
 
-# How an extractor found its span: where the reply form names it, by a fallback, or not at all.
-AnswerForm = Literal["in_form", "fell_back", "none"]
+# How a reply was read: where its form names the answer, by a fallback, as a span committing none of a closed set's
+# labels (`committed_label`), or no span at all.
+AnswerForm = Literal["in_form", "fell_back", "no_label", "none"]
 
 
 class AnswerSpan(NamedTuple):
@@ -63,6 +66,42 @@ def extract_last_bold(text: str) -> AnswerSpan:
         return AnswerSpan(last.strip(), "in_form")
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     return AnswerSpan(lines[-1], "fell_back") if lines else NO_SPAN
+
+
+# What closes a label standing first in a span, before a space or the span's end; and a list mark before one.
+_LABEL_CLOSE_RE = re.compile(r"[)\].:]+(?=\s|$)")
+_LIST_MARK_RE = re.compile(r"(?:\d+[.)]|[-*•])\s+")
+
+
+def _label_heads(span: str) -> list[str]:
+    """What *span* may open with as a label: its text before each close, the close itself kept (``Sports (US): …``) and
+    a bracket opening it dropped (``(d) …``)."""
+    heads = [span]
+    for close in _LABEL_CLOSE_RE.finditer(span):
+        before = span[: close.start()]
+        heads += [before, span[: close.start() + 1]]
+        if before[:1] in ("(", "["):
+            heads.append(before[1:])
+    return heads
+
+
+def committed_label(span: AnswerSpan, labels: Sequence[str], equates: Callable[[str, str], bool]) -> AnswerSpan:
+    """The one of a closed set's *labels* that *span* commits, in form bold or not: the label it equals whole
+    (*equates*), else the one standing first in it and closed by ``)``, ``.``, ``:`` or a bracket pair, past a list
+    mark. A span opening on two labels, or on none, commits ``no_label``: prose is never searched."""
+    if span.form == "none":
+        return span
+
+    def named(text: str) -> str | None:
+        # Labels *equates* cannot tell apart are one: the longest is the one it finds every such gold in.
+        return max((label for label in labels if equates(text, label)), key=len, default=None)
+
+    if (whole := named(span.text)) is not None:
+        return AnswerSpan(whole, "in_form")
+    marked = _LIST_MARK_RE.match(span.text)
+    heads = [*_label_heads(span.text), *(_label_heads(span.text[marked.end() :]) if marked else ())]
+    found = {label for head in heads if (label := named(head)) is not None}
+    return AnswerSpan(found.pop(), "in_form") if len(found) == 1 else span._replace(form="no_label")
 
 
 def extract_plan_block(text: str) -> AnswerSpan:
@@ -87,7 +126,7 @@ def _last_number(text: str) -> AnswerSpan:
 def extract_gsm8k_number(text: str) -> AnswerSpan:
     """A REPLY's '#### N' field, else its last number; its text is one number unless ``none``."""
     m = GSM8K_ANSWER_RE.search(text)
-    return _numeral(m.group(1), "in_form") if m else _last_number(text)
+    return _numeral(("-" if m.group(1) else "") + m.group(2), "in_form") if m else _last_number(text)
 
 
 def extract_boxed_number(text: str) -> AnswerSpan:
@@ -100,7 +139,7 @@ def extract_boxed_number(text: str) -> AnswerSpan:
 def gold_number(text: str) -> AnswerSpan:
     """A GOLD's number: the '#### N' field ending it, or the text where it is one number whole; never a last number."""
     field = GSM8K_ANSWER_RE.search(text)
-    whole = (text[field.start(1) :] if field else text).strip()
+    whole = (("-" if field.group(1) else "") + text[field.start(2) :] if field else text).strip()
     return _numeral(whole, "in_form") if NUMBER_RE.fullmatch(whole) else NO_SPAN
 
 

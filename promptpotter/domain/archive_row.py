@@ -3,11 +3,10 @@ from dataclasses import dataclass, fields
 from functools import cached_property
 from typing import Required, get_type_hints
 
-from promptpotter.domain.judges import JudgeSpec
 from promptpotter.domain.pipeline_params import NodeChain, PipelineParams
 from promptpotter.domain.pipeline_schema import config_key
 from promptpotter.domain.scoring import CELL_ROW, MeasuredCell
-from promptpotter.domain.strict_model import FrozenModel, filed_dump
+from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.wire_record import typed_record
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -61,18 +60,11 @@ def _output_keys(row: Mapping[str, object]) -> dict[str, tuple[str, ...]]:
     return {node: tuple(keys) for node, keys in value.items()}
 
 
-class Grading(FrozenModel):
-    """What a cell was graded under: a config's ``scoring`` and the ``judges`` its terms name."""
-
-    scoring: str | dict[str, str]
-    judges: dict[str, JudgeSpec]
-
-
 @dataclass(frozen=True, slots=True)
 class FiledAnswer:
     """Filed under ``(config_key, cell.sample_key)``; ``dataset_hash`` is the bank that measured it, ``output_keys``
-    each node's outputs as the pipeline that answered declared them, ``grading`` the scoring it was graded under: a read
-    opens the answer by what was filed, never today's declaration or a dataset's."""
+    each node's outputs as the pipeline that answered declared them: a read opens the answer by what was filed, never
+    today's declaration or a dataset's. It names no grader: a grade is its reader's (`open_cell`)."""
 
     cell: MeasuredCell
     config_key: str
@@ -81,7 +73,6 @@ class FiledAnswer:
     provenance: str
     created_at: str
     output_keys: Mapping[str, tuple[str, ...]]
-    grading: Grading
     compaction: str | None = None
     purged: str | None = None
 
@@ -98,7 +89,6 @@ class FiledAnswer:
             provenance=_stated(row, "provenance"),
             created_at=_stated(row, "created_at"),
             output_keys=_output_keys(row),
-            grading=Grading.model_validate(row.get("grading")),
             compaction=_stamp(row, "compaction"),
             purged=_stamp(row, "purged"),
         )
@@ -112,7 +102,6 @@ class FiledAnswer:
             "provenance": self.provenance,
             "created_at": self.created_at,
             "output_keys": {node: list(keys) for node, keys in self.output_keys.items()},
-            "grading": filed_dump(self.grading),
         }
         if self.compaction is not None:
             out["compaction"] = self.compaction

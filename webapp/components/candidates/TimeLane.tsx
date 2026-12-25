@@ -2,11 +2,11 @@ import { useMemo } from "react";
 import { Button, Loading, ReadState, Said, type PlotLane } from "@/components/ui";
 import { fmtGap } from "@/lib/format";
 import { navigate, setViewKeys, useAt, usePick, useViewed } from "@/lib/state/workspace";
-import { useTimeRay } from "@/lib/state/poll";
+import { useTimeRay } from "@/lib/state/dashboard";
+import { shownData } from "@/lib/hooks/useRead";
 import { useSelectNode } from "@/lib/hooks/useSelectNode";
 import { useViewedLineage } from "@/lib/state/lineage";
 import { candidateAt, placeSteps, raySteps, type LaneBar, type PlotAxis } from "@/lib/derivations";
-import { encodeCyclePath } from "@/lib/ids";
 
 export type TimeLaneModel = ReturnType<typeof useTimeLane>;
 
@@ -18,7 +18,7 @@ export function useTimeLane(bars: readonly LaneBar[], axis: PlotAxis) {
   const viewed = useViewed();
   const candidate = usePick();
   const at = useAt();
-  const rootKey = viewed ? encodeCyclePath(viewed.path) : "";
+  const rootKey = viewed?.address ?? "";
   const { index } = useViewedLineage();
   const ray = useTimeRay();
   const steps = useMemo(() => raySteps(ray.steps, rootKey), [ray.steps, rootKey]);
@@ -26,14 +26,14 @@ export function useTimeLane(bars: readonly LaneBar[], axis: PlotAxis) {
     () => placeSteps(steps, bars, axis.centers, rootKey, (address) => index.byAddress.get(address)?.parent ?? null),
     [steps, bars, axis, rootKey, index],
   );
-  const k = placed.findLastIndex((p) => p.step.pathKey === rootKey && (at === null || p.step.offset <= at));
+  const k = placed.findLastIndex((p) => p.step.cycle === rootKey && (at === null || p.step.offset <= at));
   const pick = (i: number) => {
     const step = placed[i]?.step;
     if (!step || !viewed) return;
-    if (step.pathKey !== rootKey) return navigate({ path: step.path });
+    if (step.cycle !== rootKey) return navigate({ cycle: step.cycle });
     // The latest step is now: the view follows the run again.
-    const now = step.key === steps.findLast((s) => s.pathKey === rootKey)?.key;
-    navigate({ path: viewed.path, pick: candidate, at: now ? null : step.offset });
+    const now = step.key === steps.findLast((s) => s.cycle === rootKey)?.key;
+    navigate({ cycle: rootKey, pick: candidate, at: now ? null : step.offset });
     if (step.round !== null) setViewKeys({ round: step.round, observe: null });
   };
   return { ...ray, steps, rootKey, placed, k, pick, candidate };
@@ -43,6 +43,7 @@ export function useTimeLane(bars: readonly LaneBar[], axis: PlotAxis) {
 // its round's band; a press picks the nearest.
 export function stepsLane(lane: TimeLaneModel): PlotLane {
   const { placed, k, pick, steps, head, earlier, hasMore, rootKey } = lane;
+  const unread = new Set(shownData(head)?.unreadable_inner.map((u) => u.campaign_id)).size;
   const instead =
     steps.length > 0 ? undefined : (
       <ReadState read={head} subject="the steps" className="time-lane-empty" idle={<Loading className="time-lane-empty">Reading the steps…</Loading>}>
@@ -52,14 +53,14 @@ export function stepsLane(lane: TimeLaneModel): PlotLane {
   return {
     key: "timeline",
     label: "Timeline",
-    sub: "every step",
+    sub: unread === 0 ? "every step" : `every step but those of ${unread} unreadable inner run${unread === 1 ? "" : "s"}`,
     instead,
     stops: placed.map(({ step, x, band }) => ({
       key: step.key,
       x,
       band,
       tone: step.activity.tone,
-      quiet: step.pathKey !== rootKey,
+      quiet: step.cycle !== rootKey,
     })),
     // Steps before the loaded window are unread, never absent.
     unreadBefore: hasMore && placed.length > 0 ? Math.min(...placed.map((p) => p.x)) : null,
@@ -84,12 +85,14 @@ function StepReading({ lane, k }: { lane: TimeLaneModel; k: number }) {
   if (!placed || !viewed) return null;
   const { step } = placed;
   const { tone, label, value, sub, detail } = step.activity;
-  const own = step.pathKey === lane.rootKey;
+  const own = step.cycle === lane.rootKey;
+  const ran = index.byAddress.get(step.cycle);
   const node = candidateAt(index, step.candidate);
+  const host = candidateAt(index, step.host);
   const gap = fmtGap(step.gapBeforeS);
   const acts: [string, () => void, unknown][] = [
-    [`Pick ${node?.label}`, () => node && pickNode(node), node],
-    ["Now ›", () => navigate({ path: viewed.path, pick: lane.candidate, at: null }), at !== null],
+    [`Pick ${node?.label}`, () => node && pickNode(node, index.ranOn.get(node.address) ?? step.cycle), node],
+    ["Now ›", () => navigate({ cycle: viewed.address, pick: lane.candidate, at: null }), at !== null],
     ["‹ Earlier", lane.loadOlder, lane.hasMore],
   ];
   return (
@@ -98,7 +101,8 @@ function StepReading({ lane, k }: { lane: TimeLaneModel; k: number }) {
       <span className="time-lane-when">
         {new Date(step.ts).toLocaleString()}
         {step.cluster > 1 && ` · ${step.cluster} steps`}
-        {!own && ` · in ${step.path[step.path.length - 1]?.cycleId ?? ""}`}
+        {host && ` · for ${host.label}`}
+        {!own && ` · in ${ran && "label" in ran ? ran.label : step.cycle}`}
         {gap && ` · after ${gap} silent`}
       </span>
       {acts.map(([name, act, offered]) =>

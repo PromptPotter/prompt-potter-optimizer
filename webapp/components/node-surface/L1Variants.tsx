@@ -61,9 +61,8 @@ function Overrides({ title, map }: { title: string; map: Record<string, unknown>
   );
 }
 
-// The arm(s) one reply item became, by served label; a refused one says why. `null`: not filed for this round.
-function ArmsOf({ built, item }: { built: { arm: ServedArm; item: string }[] | null; item: string }) {
-  if (built === null) return <span className="l1v-count">arm not filed for this round</span>;
+// The arm(s) one reply item became, by served label; a refused one says why.
+function ArmsOf({ built, item }: { built: { arm: ServedArm; item: string }[]; item: string }) {
   const became = built.filter((b) => b.item === item).map((b) => b.arm);
   if (became.length === 0) return <span className="l1v-count">no arm</span>;
   return (
@@ -103,7 +102,8 @@ export function L1Variants({
   const built = armsBuiltBy(arms, callId);
   const item = `variants.${idx}`;
   // The panel is the joined arm's fact, never matched to the variant by its quote.
-  const panel = built?.find((b) => b.item === item)?.arm.evidence_grounding?.field;
+  const arm = built.find((b) => b.item === item)?.arm;
+  const panel = arm?.evidence_grounding?.field;
   const citation = shown.evidence_grounding?.citation;
   const citedRow = shown.evidence_grounding?.row;
   // A path the call did not offer is not "none": nothing is drawn for it.
@@ -134,9 +134,10 @@ export function L1Variants({
       {citation && (
         <div className="l1v-block">
           <span className="l1v-block-head">
-            Grounded in
+            Cites
             {citedRow != null && <code className="l1v-panel">{fmtSampleTag(citedRow)}</code>}
             {panel && <code className="l1v-panel">{panel}</code>}
+            {arm && !panel && <span className="l1v-panel">in no panel</span>}
           </span>
           <blockquote className="l1v-cite">{citation}</blockquote>
         </div>

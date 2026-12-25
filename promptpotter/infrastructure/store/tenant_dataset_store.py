@@ -1,12 +1,12 @@
 import hashlib
 import json
 import logging
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Sequence
 from functools import partial
 from pathlib import Path
 from typing import Any
 
-from promptpotter.domain.bank import Bank, Sample, banked_row
+from promptpotter.domain.bank import Bank
 from promptpotter.domain.cycle_paths import validate_path_component
 from promptpotter.domain.dataset_name import validate_dataset_name
 from promptpotter.domain.pipeline_schema import ANSWER_TERMS_FILE
@@ -15,7 +15,7 @@ from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.store.dataset_access import definition_names
 from promptpotter.infrastructure.store.io import parse_yaml, write_bytes, write_json, write_text, write_yaml
 from promptpotter.infrastructure.store.layout import dataset_id_prefix
-from promptpotter.infrastructure.store.read_model import Log, derived, file_sig, model_line, read_file, read_rows
+from promptpotter.infrastructure.store.read_model import Log, derived, model_line, read_file, read_rows
 from promptpotter.shared.errors import FileKind, FileUnreadableError
 
 logger = logging.getLogger(__name__)
@@ -90,12 +90,6 @@ class TenantDatasetStore:
     def bank(self, digest: str) -> Bank | None:
         return _read_bank_file(self._bank_path(digest), Bank.read)
 
-    def rows(self, digest: str, slots: Iterable[int]) -> dict[int, Sample] | None:
-        """Only *slots* validated: a page of a big bank builds the rows it shows and no others."""
-        return _read_bank_file(
-            self._bank_path(digest), lambda rows: {slot: banked_row(slot, rows[slot]) for slot in slots}
-        )
-
     def labelled(self, label: str) -> Bank | None:
         digest = self.hash_of(label)
         return None if digest is None else self.bank(digest)
@@ -117,7 +111,7 @@ class TenantDatasetStore:
         for path in sorted(root.glob("*.json")) if root.is_dir() else ():
             # A survey: a bank this build cannot read shares no proven rows, and its own read refuses it.
             try:
-                held = derived(("bank_keys", path), sig=file_sig(path), compute=partial(_keys, path))
+                held = derived(("bank_keys", path), of=[path], compute=partial(_keys, path))
             except FileUnreadableError as exc:
                 logger.warning("%s", exc)
                 continue

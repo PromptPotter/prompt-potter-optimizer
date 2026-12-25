@@ -84,7 +84,9 @@ export function HoverCard({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      close();
     };
     const onUp = (e: PointerEvent) => {
       if (!within(e.target as Node)) hide();

@@ -17,9 +17,8 @@ export function useSearchpointRead(
   nodeId?: string | null,
 ): SearchpointRead {
   // From the workspace, NOT the viewed dashboard, which nulls on a unit switch and would starve the round read.
-  const viewed = useViewed();
-  const viewedPath = viewed?.path ?? null;
-  const { cfg: cfgOf, reading: readingOf, read } = useRound(viewedPath, point?.round ?? null);
+  const viewed = useViewed()?.address ?? null;
+  const { cfg: cfgOf, reading: readingOf, read } = useRound(viewed, point?.round ?? null);
   const key = point?.key ?? null;
   const title = point?.title ?? "";
   const cfg = useMemo(() => cfgOf(key, title, nodeId), [cfgOf, key, title, nodeId]);

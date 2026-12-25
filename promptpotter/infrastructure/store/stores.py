@@ -1,4 +1,3 @@
-from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -11,18 +10,16 @@ from promptpotter.infrastructure.store.account import Account, open_account
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.command_log import CommandLog
 from promptpotter.infrastructure.store.draft_store import DraftStore
-from promptpotter.infrastructure.store.io import WORKSPACE_STATE_DIR, refuse_off_workspace, stamp_of
+from promptpotter.infrastructure.store.io import WORKSPACE_STATE_DIR, refuse_off_workspace
 from promptpotter.infrastructure.store.layout import (
     ArchiveHome,
     archive_home,
-    campaign_root_dir_for,
-    campaigns_root_dir_for,
     drafts_root_dir_for,
     inner_tree_dir,
     tenant_workspace,
 )
 from promptpotter.infrastructure.store.measurement_archive import MeasurementArchive
-from promptpotter.infrastructure.store.root import Root
+from promptpotter.infrastructure.store.root import DatasetRoots, Root
 from promptpotter.infrastructure.store.ruler_store import RulerStore
 from promptpotter.infrastructure.store.tenant_dataset_store import TenantDatasetStore
 from promptpotter.infrastructure.store.user_store import UserStore
@@ -46,7 +43,7 @@ class Stores:
     drafts: DraftStore
     archive: MeasurementArchive
     optimizer_reuse: LLMReuseCache
-    judge_reuse: LLMReuseCache
+    evaluator_reuse: LLMReuseCache
     users: UserStore
     grant: GrantStore
     api_keys: TenantApiKeyStore
@@ -76,24 +73,14 @@ class Stores:
         return drafts_root_dir_for(self.account_dir)
 
     @property
+    def dataset_roots(self) -> DatasetRoots:
+        own = self.tenant_datasets.committed_datasets_root()
+        return DatasetRoots(own, self.root.install_datasets_root, self.root.research_datasets_root)
+
+    @property
     def holds_account(self) -> bool:
         """Whether this store holds its account, never only the one campaign it reaches."""
         return self.account.reaches is None
-
-    def stamps(self, campaign_ids: Iterable[str] | None = None) -> tuple[object, ...]:
-        """What this store's writers stamped: its campaigns and ledgers (*campaign_ids*' alone where named), and the
-        account's ruler, datasets and charges and the archive home it reads (`io.py::stamp`); never a walk. A store
-        reaching one campaign stamps it and the archive home alone."""
-        if (reaches := self.account.reaches) is not None and not self.account.inside:
-            campaign_ids = (reaches,)
-        campaigns = (
-            [campaigns_root_dir_for(self.base_dir)]
-            if campaign_ids is None
-            else [campaign_root_dir_for(self.base_dir, c) for c in sorted(set(campaign_ids))]
-        )
-        own = (self.base_dir, self.account_dir) if self.holds_account else ()
-        roots = dict.fromkeys((*campaigns, *own, self.archive_home.root))
-        return tuple(stamp_of(root) for root in roots)
 
     @property
     def block_packs(self) -> PackShelf:
@@ -141,9 +128,9 @@ def build_stores(
         campaigns=CampaignStore(tenant_dir, root.jobs_dir, commands, charges, inside, reaches),
         # An inner run writes no draft and no user: both are the account's.
         drafts=DraftStore(owner_dir),
-        archive=MeasurementArchive.at(home.root),
+        archive=MeasurementArchive(home.root),
         optimizer_reuse=LLMReuseCache(home.root, paths.OPTIMIZER_REUSE_DIR),
-        judge_reuse=LLMReuseCache(home.root, paths.JUDGE_REUSE_DIR),
+        evaluator_reuse=LLMReuseCache(home.root, paths.EVALUATOR_REUSE_DIR),
         users=UserStore(owner_dir),
         grant=GrantStore(owner_dir),
         api_keys=TenantApiKeyStore(owner_dir),

@@ -1,5 +1,5 @@
 """What a run decides with no operator in it: replicating its origin, and what the gate, the rebase
-and the head-to-head legs read of their own live run (`offline_run.py::READ`)."""
+and the comparison legs read of their own live run (`offline_run.py::READ`)."""
 
 from last_green import CONTROLLED_KIND
 from offline_run import CLI_HOST, DIVERGED, GATED, REBASED, REPLICATED, REPLICATES, leg_ledger, leg_read
@@ -51,20 +51,20 @@ def test_a_refused_origin_halts_at_the_gate_and_its_resume_sends_each_cell_once(
 
 def test_a_line_forking_at_every_l2_spends_one_budget_and_steers_l1(legs: Legs) -> None:
     """Potter's rebase: each fork ends on no failure, the line's forks spend one round budget
-    between them, the line ends past its rebase, L2's steer reaches an L1 send and none offers the
-    lever the node's wire withholds."""
+    between them, the line ends past its rebase, L2's steer and an arm a fork dropped reach an L1 send,
+    none offers the lever the wire withholds, and a critique reads a traceless solver's reply."""
     read = leg_read(legs("potter", REBASED))
     assert read["fork_ends"] and None not in read["fork_ends"], read["fork_ends"]
     assert not any(stop_reason_outcome(StopReason(end)).exit_code for end in read["fork_ends"]), read["fork_ends"]
     assert read["rounds_spent"] <= read["rounds"], (read["rounds_spent"], read["rounds"])
     assert read["line_end"] not in (None, StopReason.REBASED)
-    assert read["steered"] and not read["offered_rename"], (read["steered"], read["offered_rename"])
+    assert read["steered"] and read["shown_dropped"] and read["shown_reply"] and not read["offered_rename"], read
 
 
-def test_an_arm_remembers_only_what_it_walked_reads_its_freeze_and_leaves_once_acted_on(legs: Legs) -> None:
-    """Each arm's memory reads no answer it did not walk, each of its elections reads its
-    head-to-head's ruler freeze plus its own lines, and a fork of an arm takes its campaign out of
-    the comparison (decisions.md § 0009)."""
+def test_a_root_remembers_only_what_it_walked_reads_its_freeze_and_leaves_once_acted_on(legs: Legs) -> None:
+    """Each root's memory reads no answer it did not walk, each of its elections reads its
+    campaign's ruler freeze plus its own lines, and a fork of a root takes it out of the
+    comparison (decisions.md § 0009)."""
     read = leg_read(legs(CONTROLLED_KIND, kind=CONTROLLED_KIND))
     assert not any(read["unwalked"].values()), read["unwalked"]
     assert all(read["elections"].values()) and not any(read["off_freeze"].values()), read

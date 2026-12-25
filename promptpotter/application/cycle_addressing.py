@@ -1,12 +1,10 @@
-from typing import Self
-
-from pydantic import Field, model_validator
+from pydantic import Field
 
 from promptpotter.application.exhibit import exhibit_stores
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.origin_listing import no_dataset_hint
 from promptpotter.config.settings import settings
-from promptpotter.domain.command_kinds import MINT_FRESH, NextAct
+from promptpotter.domain.command_kinds import MINT_FRESH
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject
 from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.phases import RunPhase
@@ -69,19 +67,13 @@ def _exhibit_head(stores: Stores) -> CycleHop | None:
 
 
 class ActiveSessionResponse(StrictModel):
-    """The run to follow (`followed_cycle`), and the line saying whose it is where it is not the
-    caller's own (`key` ``exhibit``), or why there is none."""
+    """The run to follow (`followed_cycle`), and the line saying whose it is, or why there is none."""
 
-    hop: CycleHop | None = Field(description="The cycle of the run to follow; null where none is.")
-    said: Said | None = Field(description="Null on the caller's own run.")
-
-    @model_validator(mode="after")
-    def _names_a_cycle_or_why_none(self) -> Self:
-        if self.hop is None and self.said is None:
-            raise ValueError("a followed cycle names its cycle or says why there is none")
-        return self
+    address: str | None = Field(description="The address of the cycle to follow; null where none is.")
+    said: Said = Field(description="Whose the run is, the caller's own or the host's exhibit, or why there is none.")
 
 
+_OWN = Said(key="own", tone="quiet", label="Your run")
 _EXHIBIT = Said(
     key="exhibit",
     tone="quiet",
@@ -95,12 +87,12 @@ def followed_cycle(stores: Stores) -> ActiveSessionResponse:
     launch's first, else the latest launch, else the head of the host's exhibit, else nothing and
     why. A verb naming no cycle acts on `latest_launch`, never on this."""
     if (own := _own_followed(stores)) is not None:
-        hop, said = own, None
+        hop, said = own, _OWN
     elif (shown := _exhibit_head(stores)) is not None:
         hop, said = shown, _EXHIBIT
     else:
         hop, said = None, _nothing_followed()
-    return ActiveSessionResponse(hop=hop, said=said)
+    return ActiveSessionResponse(address=None if hop is None else hop.address, said=said)
 
 
 def _nothing_followed() -> Said:
@@ -113,15 +105,13 @@ def _nothing_followed() -> Said:
     )
 
 
-def _listed(ids: list[str]) -> str:
-    return f"{', '.join(ids[:5])}{'…' if len(ids) > 5 else ''}"
-
-
 def _ambiguity_refused(needle: str, matches: list[str], what: str) -> list[str]:
     """Refuses on ambiguity: picking one of several is worse than resolving none."""
     if len(matches) > 1:
         raise BadRequestError(
-            f"{needle!r} matches {len(matches)} {what}: {_listed(matches)}. Pass the full id.", code="ambiguous_id"
+            f"{needle!r} matches {len(matches)} {what}: {', '.join(matches[:5])}{'…' if len(matches) > 5 else ''}. "
+            "Pass the full id.",
+            code="ambiguous_id",
         )
     return matches
 
@@ -184,13 +174,7 @@ def resolve_cycle_id(stores: Stores, campaign_id: str, hint: str | None) -> str:
     if not hint:
         campaign = stores.campaigns.campaign(campaign_id)
         return stores.campaigns.live_cycle(campaign.root_hop).cycle_id
-    matches = _cycle_matches(stores, campaign_id, hint)
-    if len(matches) == 1:
-        return matches[0]
-    if not matches:
+    cycles = _cycle_matches(stores, campaign_id, hint)
+    if not (matches := _ambiguity_refused(hint, cycles, f"cycles in {campaign_id!r}")):
         raise NotFoundError(f"no cycle in {campaign_id!r} matches {hint!r}.")
-    raise BadRequestError(
-        f"{hint!r} matches {len(matches)} cycles in {campaign_id!r}: {_listed(matches)}.",
-        code="ambiguous_id",
-        next_acts=(NextAct(field="cycle_id", value="an id prefix of one"),),
-    )
+    return matches[0]

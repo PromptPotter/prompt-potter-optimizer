@@ -1,6 +1,7 @@
 export * from "./candidate-search-point";
 export * from "./candidate-views";
 export * from "./connector-state";
+export * from "./criterion-text";
 export * from "./fitness-shade";
 export * from "./headline-stats";
 export * from "./hierarchy";
@@ -19,4 +20,5 @@ export * from "./sample-trajectory";
 export * from "./search-point";
 export * from "./setup-step";
 export * from "./spend";
+export * from "./start-form";
 export * from "./time-ray";

@@ -46,8 +46,13 @@ Then **one line**: `mode · what's live · next action`. Nothing before it. Node
 Who launches is the autonomy mode's call. Never block a foreground shell on a campaign
 (`promptpotter-self` is the exception: `/potter-self`). Verbs and flags:
 [`persistence-and-state.md`](../../../docs/operations/persistence-and-state.md) and `--help`; a dataset's defaults
-are `{dataset}/dataset.yaml::campaign`, never guessed. `head-to-head` mints every arm in one act;
-`price-head-to-head <plan>` prices one at $0. `pause` is the HALT; a queued launch takes
+are `{dataset}/dataset.yaml::campaign`, never guessed. **A start names its roots**: `new <dataset>
+--root LABEL[:from=ADDRESS][,PATH=VALUE…]`, repeated, `--into <campaign>` to join one. One root `from` a
+campaign is a copy of it on the next draw; `from` a candidate starts from that candidate; two or more
+are one comparison, graded on rows held out by `--set config.dataset_split.bench=N`. `--preview` prints
+what a start may cost, an L4 panel's inner runs priced beside its cap, and each root's measured price, or its refusal, at $0. **`edit-campaign <root> --into NAME`** joins a root that already
+ran to a campaign at $0 (`null` takes it out, `--label` renames it) and answers with the campaign's verdict, or the
+one priced command that would give it one. `pause` is the HALT; a queued launch takes
 `cancel-queued <job_id>` (`machine-status` names it).
 
 **Every ending states its next verb** (the readout's `cli:` line). `set-limits` answers the caps as
@@ -66,7 +71,7 @@ node dominating the failure rates, makes the measurement noise: HALT — *"Evide
 is down (failed on {pct}% of samples) — a backend fault, not a prompt problem. Fix the backend and `resume`."*
 
 **A defect visible in the ORIGIN cell is a halt trigger** when it will recur: candidates producing no
-measurement (`repeat_variant`, answer-collapse), optimizer calls blowing `max_tokens`, a drifting panel, a
+measurement (`no_op_variant`, answer-collapse), optimizer calls blowing `max_tokens`, a drifting panel, a
 prompt growing every round. Halt, fix the root, relaunch; wave one through only when it is cell-specific,
 and say which.
 
@@ -85,9 +90,9 @@ and next step come from `STOP_REASON_INFO`; compose no other).
 
 **A held potter round is not proof the candidate failed**
 ([`candidate-elimination.md`](../../../docs/methods/candidate-elimination.md)): a tail of 1s is the difficulty
-ORDER, never a surge; `p_better` (buy more?) and `improved` (adopt?) can disagree, neither broken — on
+ORDER, never a surge; the race (buy more?) and `improved` (adopt?) can disagree, neither broken — on
 `improved: false` read the final `paired_breakdown` in the ledger's `race_standing` records, report both,
-never retune `epsilon`; a `vs_reference` rate where `panel.scored < panel.expected` is not a standing.
+never retune `epsilon`; a `vs_reference` rate on an arm whose `partial_panel` is true is not a standing.
 
 ## Style
 
@@ -98,7 +103,7 @@ never retune `epsilon`; a `vs_reference` rate where `panel.scored < panel.expect
 - **Warn only from this allowlist**: backend `/status` non-200 or refused (`TERMNORM_ENDPOINTS` in `.env`,
   locally `:8000`); the active pointer naming another dataset than requested; recent
   `measurements/cells/{config_key}.jsonl` with empty `predicted` strings.
-- A propagated backend 5xx means halt. **A `⚠ RATE-LIMITED` readout line is told to the operator at
+- A propagated backend 5xx means halt. **A `⚠ rate-limited · <provider>` readout line is told to the operator at
   once**; `✓ … answers again` ends the hold.
 - **Relay a security notice to the operator at once**: the `… has a security flaw …` line `new` and `resume` print
   on entry, with its upgrade line.

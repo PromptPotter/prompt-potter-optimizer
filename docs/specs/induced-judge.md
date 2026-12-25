@@ -17,25 +17,25 @@ stands. That derivation is the feature engineering the operator would otherwise 
 ## The picture: two campaigns, one handing its winner to the other
 
 1. **Induce the judge.** The rated examples are an ordinary labelled dataset. "Would this person rate this item high?"
-   is a classification campaign PromptPotter already runs: `label_match`, or `fields_match` for several criteria. Its
+   is a classification campaign PromptPotter already runs: `label_match`, or the share of right fields (`matchers.py::FIELD_SHARE`) for several criteria. Its
    winning prompt is the judge. Its agreement on held-out rows is the judge's own measured accuracy, stated beside every
    grade it gives.
 2. **Optimize the generator against it.** A generation campaign whose bank carries no truth
-   (`promptpotter/domain/bank.py::Bank.verifier_graded`) is graded by the induced judge, frozen at its crown, as a judge
-   in `promptpotter/application/scoring/judges/registry.py::JUDGES`.
+   (`promptpotter/domain/bank.py::Bank.verifier_graded`) is graded by the induced judge, frozen at its crown, as a grader's two
+   parts ([`../operations/datasets.md`](../operations/datasets.md) § A grader is two parts).
 
 The check-in offers step 1 as a tool when a dataset holds examples and the task asks for new ones.
 
-## Same picture as the scorer presets
+## Same picture as the matcher presets
 
 The task differs from optimizing against a truth: it is open generation, and a reply must be new. The machinery is
-the same. The induced judge is one more scorer member under the contract that `code-debt-cleanup.md` § R28 ("A matcher
-declares its contract and refuses a gold outside it") gives every scorer:
+the same. The induced judge is one more function an evaluator part calls, under the contract that `code-debt-cleanup.md` § R28 ("A matcher
+declares its contract and refuses a gold outside it") gives every matcher:
 - the gold it grades: exemplars, no per-row truth;
 - the reply form it asks;
 - the grader it ports: here, the campaign that induced it, with its held-out accuracy.
 
-Under that contract the check-in picks it as it picks `fields_match` for an object gold.
+Under that contract the check-in picks it as it picks `matchers.py::FIELD_SHARE` for an object gold.
 
 ## Risks the design owes an answer to
 

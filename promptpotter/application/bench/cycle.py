@@ -12,10 +12,11 @@ from promptpotter.application.intelligence.indexes.axis import AxisIndex
 from promptpotter.application.intelligence.indexes.sample import SampleIndex
 from promptpotter.application.optimizer_contract import RoundSamples, Steer
 from promptpotter.application.optimizer_manifest import ManifestSelection, RoundPlan, steered_selection
+from promptpotter.application.scoring.formula.compiler import grader_calls
 from promptpotter.application.scoring.paired import RoundPairs, grade_measurands
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.domain.arms import Broken, Concluded, Cut, PointContext, arm_end
-from promptpotter.domain.campaign import Compare
+from promptpotter.domain.campaign import ceiling_meter
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cycle_state import CYCLE_FACTS, StandingRounds
 from promptpotter.domain.failures import RuntimeFailure, rf_dedup_key
@@ -27,11 +28,12 @@ from promptpotter.domain.phases import StopOutcome, stop_reason_outcome
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.records.decision import DecisionRecord
 from promptpotter.domain.records.rounds import RoundProposedRecord
-from promptpotter.domain.round import Election, InRunCells, Round, RoundRows
+from promptpotter.domain.round import Election, InRunCells, Round, RoundRows, sealed
 from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.run_standing import declared_selection, line_reference, measured_arm
 from promptpotter.domain.scoring import NO_CELLS, CellSheet
-from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
+from promptpotter.domain.search_point import JobSearchPoint
+from promptpotter.domain.spend import METER_KINDS, NOTHING_METERED, MeterAmount
 from promptpotter.domain.verification import BenchPasses
 from promptpotter.infrastructure.store.read_model import Moment
 
@@ -96,7 +98,6 @@ class Cycle:
     # The rounds laid over the seat by number, so ``rounds[0]`` is never absent (`restate_rounds`).
     _rounds: list[Round] = field(default_factory=list)
     population: list[OptSearchPoint] = field(default_factory=list)
-    framing: TaskDecomposition = field(default_factory=TaskDecomposition)
     sample_index: SampleIndex | None = None
     pending_decisions: list[DecisionRecord] = field(default_factory=list)
     bench_passes: BenchPasses | None = None
@@ -110,25 +111,25 @@ class Cycle:
     in_run_cells: InRunCells = field(default_factory=lambda: InRunCells(()))
 
     @classmethod
-    def start(cls, arm: Concluded, *, framing: TaskDecomposition, session: Session, survey: CampaignSurvey) -> Cycle:
-        sp = session.points(framing).job(arm.individual)
+    def start(cls, arm: Concluded, *, session: Session, survey: CampaignSurvey) -> Cycle:
+        sp = session.points.job(arm.individual)
         _assert_overlay_preserved(sp, session.pipeline_params)
         selected = session.optimizer
-        key, rows = ArmKey(arm.individual.id), NO_CELLS
-        scorer, schema = session.scoring.scorer, session.bound_resolution.chain
+        schema = session.bound_resolution.chain
+        key, rows = ArmKey(arm.individual.id), session.evaluator_setup.evaluator.graded(())
         seated = ended_on(
             Election.closed(
                 leading=key,
                 ending=RoundEnding.ADOPTED,
                 adopted=None,
                 electable=[],
-                elects_on=selected.elects_on,
-                crowned_on=None,
+                elects_on=selected.elects_on(session.evaluator_setup.evaluator.graded_parts),
+                crowned_at=None,
                 not_separated=None,
             ),
             round=0,
             arms={key: arm},
-            folds=arm_folds({key: arm}, {key: rows}, scorer, schema),
+            folds=arm_folds({key: arm}, {key: rows}, schema),
             caught={},
             rows=RoundRows(cells={key: rows}),
             priors=(),
@@ -141,7 +142,6 @@ class Cycle:
             survey=survey,
             difficulty=DifficultyView.open(session, origin=arm.config_key),
             _seated=seated,
-            framing=framing,
         )
         selected.refuse_pipeline(schema)
         cycle.restate_rounds([])
@@ -159,7 +159,7 @@ class Cycle:
             path=(session.hop,),
             instrument_id=session.instrument_id,
             dataset_hash=session.bank.dataset_hash,
-            measurands=tuple(grade_measurands(session.scoring.scorer)),
+            measurands=tuple(grade_measurands(session.evaluator_setup.evaluator)),
         )
 
     @property
@@ -168,15 +168,15 @@ class Cycle:
         return self._rounds[0].head.individual
 
     def reopen_difficulty(self) -> None:
-        """Round 0's view again, on the scorer its walk locked."""
+        """Round 0's view again, on the evaluator its walk bound."""
         self.difficulty = DifficultyView.open(self.session, origin=self._rounds[0].head.config_key)
 
     def rng(self, round_num: int, tag: str) -> random.Random:
-        """A function of ``run_seed``, the arm's replicate, *round_num* and *tag* alone, so a resume
-        redraws the same and two replicates of one head-to-head treatment draw apart."""
-        purpose, seed = self.session.purpose, f"{self.config.run_seed}"
-        if isinstance(purpose, Compare):
-            seed = f"{seed}:{purpose.arm.replicate}"
+        """A function of ``run_seed``, the root's draw, *round_num* and *tag* alone, so a resume
+        redraws the same and two roots of one treatment draw apart."""
+        draw, seed = self.session.campaign.draw, f"{self.config.run_seed}"
+        if draw is not None:
+            seed = f"{seed}:{draw}"
         return random.Random(f"{seed}:{round_num}:{tag}")
 
     @property
@@ -196,7 +196,7 @@ class Cycle:
 
     @property
     def points(self) -> PointContext:
-        return self.session.points(self.framing)
+        return self.session.points
 
     def measured(self, individual_id: str) -> Concluded:
         """The individual's latest arm a round of this cycle concluded."""
@@ -228,9 +228,6 @@ class Cycle:
         last = self.rounds[-1]
         self.population = list(last.closed_state.population)
         self.slices.seat(last.closed_state)
-        # The scale the last round opened on, as the live run holds it into the next opening.
-        if (walked := self.banked_walk(last.round)) is not None:
-            self.difficulty.open_round(self.rounds[:-1], walked.opened_on)
 
     @property
     def rounds(self) -> Sequence[Round]:
@@ -258,8 +255,7 @@ class Cycle:
     def sealed_rounds(self) -> tuple[Round, ...]:
         """Every round less its optimizer state, copied once per version of the rounds."""
         if self._sealed is None or self._sealed[0] != self._rounds_version:
-            sealed = tuple(rr.model_copy(update={"optimizer_state": None}) for rr in self._rounds)
-            self._sealed = (self._rounds_version, sealed)
+            self._sealed = (self._rounds_version, sealed(self._rounds))
         return self._sealed[1]
 
     @property
@@ -296,8 +292,27 @@ class Cycle:
 
     def banked_walk(self, round_num: int) -> RoundProposedRecord | None:
         session = self.session
-        held = session.store.campaigns.standing_rounds(session.hop, moment=None).proposals
-        return None if (proposed := held.get(round_num)) is None else proposed.record
+        return session.store.campaigns.standing_rounds(session.hop, moment=None).proposals.get(round_num)
+
+    def resume_holds(self) -> MeterAmount | None:
+        """What a resume's book holds before its first cell: the bench's set-aside again, once round 0 closed
+        (`origin.py::origin_gate`). ``None`` where it may send anything first or its cell is no one send: a round
+        whose walk is not banked, a graded row, a connector holding its own sends; or where another live cycle of
+        the campaign moves what is left."""
+        session, closed = self.session, self.closed_rounds
+        campaigns = session.store.campaigns
+        if (
+            (closed and self.banked_walk(closed[-1].round + 1) is None)
+            or grader_calls(self.config.evaluator)
+            or session.backend_client.connector.holds_own_sends
+            or any(
+                campaigns.holder(at) for at in campaigns.campaign_cycle_hops(session.campaign_id) if at != session.hop
+            )
+        ):
+            return None
+        if self.bench_passes is None or "bench" not in METER_KINDS[ceiling_meter(session.purpose)]:
+            return NOTHING_METERED
+        return MeterAmount(usd=self.bench_passes.reserve_usd, tokens=self.bench_passes.reserve_tokens)
 
     def seat_walk(self, round_num: int, walked: OptimizerState) -> None:
         """A replayed walk runs no proposer: the cycle takes up the state its first walk left."""
@@ -354,7 +369,7 @@ class Cycle:
         if self.sample_index is None:
             return None
         if self._axes is None:
-            unit = self.session.scoring.scorer.fitness_unit
+            unit = self.session.evaluator_setup.evaluator.role("fitness").unit
             self._axes = AxisIndex(self.sample_index, self.session.bound_resolution.chain, unit)
         self._axes.refresh(self.closed_rounds)
         return self._axes
@@ -396,7 +411,7 @@ class SliceMap:
         return dict(self._held)
 
     def seat(self, banked: OptimizerState) -> None:
-        """Take up what *banked* holds: a resume, a fork or a repair re-seats the cycle there."""
+        """Take up what *banked* holds: a resume or a fork re-seats the cycle there."""
         unwritten = {k for k, kind in self._carried.items() if kind.written_first()}
         if not set(self._carried) - unwritten <= set(banked.slices) <= set(self._carried):
             raise ValueError(

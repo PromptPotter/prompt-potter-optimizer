@@ -41,11 +41,11 @@ from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.config import settings as settings_mod
 from promptpotter.domain.campaign import Optimize
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
+from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.layer_fold import UNBOUNDED
 from promptpotter.domain.money_admit import LaunchAsk
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
-from promptpotter.domain.scoring import Scorer
 from promptpotter.domain.spend import Budget, HeldBudget
 from promptpotter.infrastructure.identity.accounts import IdentityBundle
 from promptpotter.infrastructure.identity.grants import IdentityPaths
@@ -59,6 +59,8 @@ from promptpotter.infrastructure.identity.oidc import (
 )
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.run_scope import scoped
+from promptpotter.infrastructure.store.io import make_workspace
+from promptpotter.infrastructure.store.layout import tenant_workspace
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.user_store import User
 from promptpotter.main import app
@@ -77,9 +79,9 @@ def line(tmp_path_factory: pytest.TempPathFactory) -> Shared:
     """Potter's two rounds on 32 rows, run once for the session (~1.7 s): each fact takes
     `world.adopt(line)`, its own copy, at ~25 ms."""
 
-    async def act(world: World) -> tuple[CycleHop, Scorer]:
+    async def act(world: World) -> tuple[CycleHop, Evaluator]:
         ran = await world.campaign(rounds=2, rows=32)
-        return ran.hop, ran.session.scoring.scorer
+        return ran.hop, ran.session.evaluator_setup.evaluator
 
     return shared_run(tmp_path_factory, act)
 
@@ -107,7 +109,7 @@ def run_bound(tmp_path: Path) -> Iterator[None]:
 @pytest.fixture
 def shared_ceiling(built_stores: Stores) -> _SharedCeiling:
     """The jobs dir every reader attaches to, with room for every fork, and launches on it."""
-    shared = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 4)
+    shared = JobRegistry(fact_root().jobs_dir, capacity=4)
     payer = account_of(built_stores)
 
     def bill(at: CycleHop, usd: float) -> None:
@@ -301,8 +303,7 @@ def token_box(sign_up: _SignUp, monkeypatch: pytest.MonkeyPatch) -> _TokenBox:
     _, _, paths, bundle, _ = sign_up
     monkeypatch.setattr(settings_mod.settings, "MAX_ACCOUNTS", 100)
     monkeypatch.setattr(quota, "_rate_buckets", {})
-    monkeypatch.setattr(
-        app.state, "job_registry", JobRegistry(fact_root().jobs_dir, capacity=lambda _: 1), raising=False
-    )
+    monkeypatch.setattr(app.state, "job_registry", JobRegistry(fact_root().jobs_dir, capacity=1), raising=False)
     session_id, writer = _writer(bundle)
+    make_workspace(tenant_workspace(paths.projects_root, writer.user_id))
     return _TokenBox(paths, session_id, writer, TestClient(app, cookies={SESSION_COOKIE_NAME: session_id}))

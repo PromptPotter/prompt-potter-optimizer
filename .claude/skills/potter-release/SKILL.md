@@ -81,9 +81,9 @@ yet: he reads and edits the CHANGELOG and the body there, on the branch his edit
       rebuild's conflicts touch), and CI on the push runs the rest.
 - [ ] A rewrite of an unpushed commit changes its hash: re-check every hash `CHANGELOG.md` cites.
 
-## 3. Push the release branch as a draft PR to `main`, wait for CI green on it, and prove the release wheel
+## 3. Push the release branch, wait for CI green on it, and prove the release wheel
 
-`git push origin <commit>:refs/heads/release/vX.Y.Z`: CI runs on PRs to `main` only, and the branch's
+`git push origin <commit>:refs/heads/release/vX.Y.Z`: CI runs on the push, with no PR, and the branch's
 history stays rewritable until the box has passed.
 
 - [ ] `gh workflow run publish.yml --ref release/vX.Y.Z`, then watch it green: the dispatch runs the
@@ -96,26 +96,25 @@ history stays rewritable until the box has passed.
 
 - [ ] Back up the data root: `tar -C /var/lib -czf ~/backups/promptpotter-data-pre-vX.Y.Z-<stamp>.tar.gz promptpotter`.
 - [ ] `git diff <last tag> -- docs/specs/data-root.generated.json` names every survivor whose shape moved.
-      One that stops loading refuses the landing, so each is the operator's step before the cut (decisions
-      § 0011: the user list, API keys and grants go only in one confirmed step). Run data a BREAKING shape
-      leaves unloadable is the landing's own to drop; its line names each.
+      No data is migrated (decisions § 0011): one that stops loading refuses the landing, or is a dataset that
+      starts nothing, so CHANGELOG's `Upgrading` part gives the operator the hand edit.
 - [ ] Land a copy of that backup on this desk first: unpack it into the scratchpad, then in the release
       worktree `PROMPTPOTTER_HOME=<copy>/promptpotter PROMPTPOTTER_ENV_FILE=<an empty file> python -m
-      promptpotter land-data --dry-run`. Each refusal is a fix on the branch, or a step the operator runs
-      before `update.sh` (a store that left the data root moves out). The copy is account data: delete it
+      promptpotter land-data --dry-run`, with `--reset` where it names run data or a file no row names. Each other refusal is a fix on the branch, or a
+      hand edit the operator makes before `update.sh`. The paid answers it counts are said in the release's text. The copy is account data: delete it
       once it proves.
 - [ ] The release's `update.sh` asks the RUNNING code before the switch, and live runs the last tag while the
       preview runs `release/next`: each verb the handed `update.sh` asks without `RELEASE=` (`grep -n as_unit
       deploy-linux/update.sh`) is in the last tag's verb table (`git show <last tag>:promptpotter/presentation/cli/main.py`)
       or the script asks that tag in its own words. v0.9.2 found it on the box (`deploy-wait`, which 0.9.1 lacks).
-- [ ] A release that wipes run data (only on the operator's word; a landing migrates it otherwise) warns every account FIRST, before
+- [ ] A release that desk landing refuses on run data wipes it (`--reset`, on the operator's word) and warns every account FIRST, before
       `update.sh`, with a bulletin that pops up until each one dismisses it. Its board is a survivor, so
       the warning outlives the wipe. Send `/post-bulletin --pops-up "<text>"` to the admin bot, or on the box
       `deploy-linux/verb.sh post-bulletin "The next deploy, at <HH:MM> UTC, wipes run data: export what
       you keep." --pops-up`. Either way, `deploy-linux/verb.sh bulletins` there reads it back. Give the accounts the time the text names.
 - [ ] Deploy the branch as `/potter-box` says (`$INSTALL_DIR/current/deploy-linux/update.sh release/vX.Y.Z`). Verify: health on 127.0.0.1
       and on the public host, both units active, `offer_faults()` empty for the unit's `DATASET_OFFER`,
-      `update.sh`'s `landed: proven N file(s)` line. The operator tests the UI there.
+      `update.sh`'s `landed: proven N file(s)` line (`nothing to land:` where the root needed none). The operator tests the UI there.
 - [ ] Once the box verifies, post the release note the same way, without `--pops-up`, so it
       waits in the list: `/post-bulletin "vX.Y.Z is live: <the release body's bold intro>"`.
 - [ ] Anything that fails here is fixed on the branch; steps 2 to 4 run again, the gate on the fix's
@@ -131,6 +130,7 @@ history stays rewritable until the box has passed.
 - [ ] `gh release create vX.Y.Z --title "…" --notes-file <the body file>` fires `publish.yml`, which checks
       the tag against `pyproject.toml` and `CITATION.cff` before uploading.
 - [ ] Confirm `https://pypi.org/pypi/promptpotter/X.Y.Z/json` serves the version.
+- [ ] `scripts/offline_run.py::RELEASED` names the released commit: move it to this one in the first landing after.
 
 ## 7. Close out
 

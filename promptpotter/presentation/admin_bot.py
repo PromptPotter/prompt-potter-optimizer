@@ -16,7 +16,6 @@ from promptpotter.application.account import blocked_emails, grants, registered_
 from promptpotter.application.jobs.install_spend import read_install_spend
 from promptpotter.application.maintenance.landing import entry_root, land_at_entry
 from promptpotter.application.read_params import PARAMS_FOR_READ
-from promptpotter.application.views.render.answers import install_spend
 from promptpotter.config.logging import setup_logging
 from promptpotter.config.settings import settings
 from promptpotter.domain.command_kinds import CommandKind
@@ -34,12 +33,11 @@ _RETRY_BACKOFF_S = 5
 
 def relayed(verbs: Iterable[Verb]) -> frozenset[str]:
     """The verbs the bot relays, each spelled and answered as the terminal's is: the host-admin
-    acts, the reads whose row relays them, and the trail, the host's own cross-account read."""
+    acts and the reads whose row relays them."""
     return frozenset(
         {
             *(str(k.cli_verb) for k in CommandKind if k.host_administered),
             *(v.name for v in verbs if v.read is not None and PARAMS_FOR_READ[v.read].relayed),
-            "trail",
         }
     )
 
@@ -72,7 +70,7 @@ def handle_command(root: Root, command: str, argument: str) -> str:
     reads: dict[str, Callable[[], str]] = {
         "blocked": lambda: _blocked(root),
         "grants": lambda: _grants(root),
-        "spend": lambda: install_spend(read_install_spend(root)),
+        "spend": lambda: "\n".join(read_install_spend(root).lines),
     }
     if (read := reads.get(command)) is not None:
         return read()

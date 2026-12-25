@@ -22,6 +22,7 @@ from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_effects import VerifySaturated
 from promptpotter.domain.command_payloads import HeldOutPayload, VerifyCandidatePayload
 from promptpotter.domain.cycle_paths import CycleDir
+from promptpotter.domain.paired_reading import READING_STATE_INFO
 from promptpotter.domain.phases import StopReason, stop_refused
 from promptpotter.domain.records.passes import PassGradedRecord
 from promptpotter.domain.run_handles import LaunchClock
@@ -41,23 +42,27 @@ async def verify_candidate(dispatched: DispatchedToCycle[VerifyCandidatePayload]
     keeps that answer, so a retry and its task's result read this pass, never a later one."""
     stores, at, payload = dispatched.dispatcher.stores, dispatched.at, dispatched.payload
     held_out_pass.refuse_unverifiable(stores, at)
-    # Taken HERE, not inside `verify_candidate`: the loop's saturation check calls that under its book.
-    async with paid_pass(
-        stores=stores,
-        pass_kind=MeasurementRole.VERIFY,
-        at=at,
-        declared=Budget(),
-        sends=campaign_sends(stores, at),
-        acting=dispatched.command_id,
-    ):
-        answered = await held_out_pass.verify_candidate(
+    # Taken and opened HERE, not inside `verify_candidate`: the loop's saturation check calls that under its book, on
+    # its own session.
+    async with (
+        paid_pass(
             stores=stores,
+            pass_kind=MeasurementRole.VERIFY,
             at=at,
-            candidate_id=payload.candidate_id,
-            samples=payload.samples,
-            strategy=payload.strategy,
-            seed=payload.seed,
-        )
+            declared=Budget(),
+            sends=campaign_sends(stores, at),
+            acting=dispatched.command_id,
+        ),
+        open_diagnostic(stores, at) as session,
+    ):
+        with verb_ledger(stores, at.hop):
+            answered = await held_out_pass.verify_candidate(
+                session,
+                candidate_id=payload.candidate_id,
+                samples=payload.samples,
+                strategy=payload.strategy,
+                seed=payload.seed,
+            )
     if isinstance(answered, VerifySaturated):
         return answered
     # Its pass is filed however its walk ended; the verb answers a stop no pause asked, or nothing read, as refused.
@@ -65,7 +70,7 @@ async def verify_candidate(dispatched: DispatchedToCycle[VerifyCandidatePayload]
     if (stop := banked.stop) is not None and stop.cause is not StopReason.PAUSED:
         if isinstance(stop.cause, StopReason):
             raise stop_refused(stop.cause)
-        raise DiagnosticError(f"scoring stopped after {len(banked.cells)} cell(s): {stop.cause}")
+        raise DiagnosticError(f"scoring stopped after {len(banked.cells)} cell(s): {stop.said}.")
     if answered.reading is None:
         raise DiagnosticError(
             f"the fresh cells of {label!r} produced no scoreable sample — there is nothing to read beside the "
@@ -99,9 +104,8 @@ async def grade_line_bench(*, stores: Stores, at: CampaignCycle, acting: str) ->
             raise BenchTriggerError(PASS_REFUSAL_INFO[asked.refusal] + held)
         standing = stores.campaigns.standing_rounds(at.hop, moment=None).rounds
         rounds = [standing[n] for n in sorted(standing)]
-        async with open_diagnostic(stores, at) as opened:
-            session = opened.session
-            origin_sp = opened.points.measured(rounds[0].origin)
+        async with open_diagnostic(stores, at) as session:
+            origin_sp = session.points.measured(rounds[0].origin)
             clock = LaunchClock(started_at=utcnow_iso(), monotonic=time.monotonic())
             readout = ReadoutProjection(session, sink=None)
             banked: BenchPasses | None = None
@@ -114,15 +118,13 @@ async def grade_line_bench(*, stores: Stores, at: CampaignCycle, acting: str) ->
                 projecting.add(DashboardCheckout(CycleDir(stores.campaigns.cycle_dir(at.hop))))
                 readout.open_readout(session)
                 projecting.add(readout)
-                projecting.add(ExportProjection(stores, at, session.dataset))
+                projecting.add(ExportProjection(stores, at))
                 try:
                     try:
-                        banked = await bench_origin(session, origin_sp, origin_id=rounds[0].origin.individual.id)
+                        banked = await bench_origin(session, origin_sp, origin=rounds[0].origin.individual)
                         assert banked is not None, "the line holder holds its origin's pass"
                         trigger = session.bound_resolution.cycle.config.bench_trigger
-                        banked = await bench_selection(
-                            session, rounds, points=opened.points, banked=banked, trigger=trigger
-                        )
+                        banked = await bench_selection(session, rounds, banked=banked, trigger=trigger)
                     except (KeyboardInterrupt, asyncio.CancelledError) as stop:
                         # The pass banked itself stopped, so the line's reading over it is the answer.
                         if not run_control().paused(stop):
@@ -136,4 +138,21 @@ async def grade_line_bench(*, stores: Stores, at: CampaignCycle, acting: str) ->
                     if banked is not None:
                         phases = session.bound_resolution.optimizer.phases
                         bank_campaign_result(session, clock=clock, finished_at=utcnow_iso(), optimizer_phases=phases)
+            _refuse_unread(score)
             return score
+
+
+def _refuse_unread(score: BenchScore) -> None:
+    """RAISES where a pass the line's reading stands on ended with nothing to read, once it is banked: its asker gets
+    a refusal, never an answer with no score in it. A pause's cut pass is owed, not faulted."""
+    info = READING_STATE_INFO[score.state]
+    paused = score.stop is not None and score.stop.cause is StopReason.PAUSED
+    if score.subject is None or paused or not info.fault:
+        return
+    assert score.expected is not None and score.scored is not None, "a pass that decides the line states its rows"
+    if score.stop is not None and isinstance(score.stop.cause, StopReason):
+        raise stop_refused(score.stop.cause, unmeasured=score.expected - score.scored)
+    warned = f" Its backend said: {score.stop.warning}" if score.stop is not None and score.stop.warning else ""
+    raise DiagnosticError(
+        f"The held-out pass of the {score.subject} graded {score.scored} of {score.expected} rows. {info.sentence}{warned}"
+    )

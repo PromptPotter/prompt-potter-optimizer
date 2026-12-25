@@ -48,11 +48,11 @@ export function LeaderRoster({ leader, onRead }: { leader: LeaderEvidence; onRea
           <span className="ev-swatch" style={{ background: r.ink }} aria-hidden="true" />{" "}
           {/* A pin's label opens its Document in Leader's one detail. */}
           {r.pinned && reading ? (
-            <Button variant="ghost" aria-label={`Read ${reading.label}`} onClick={() => onRead(reading.key)}>
+            <Button variant="ghost" className="ev-subject" aria-label={`Read ${reading.label}`} onClick={() => onRead(reading.key)}>
               {reading.label}
             </Button>
           ) : (
-            (reading?.label ?? r.pin.address)
+            <span className="ev-subject">{reading?.label ?? r.label ?? r.pin.address}</span>
           )}{" "}
           <span className="l4-dim">
             {reading ? SUBJECT_KIND_LABELS[reading.kind] : "not read"} · {r.lead}
@@ -63,7 +63,7 @@ export function LeaderRoster({ leader, onRead }: { leader: LeaderEvidence; onRea
       ),
     },
     // `?` under a changed setup: nothing ran at the steer draft's edit.
-    measured("fitness", (r) => ({ estimate: r.withdrawn ? null : (r.reading?.estimate ?? null) })),
+    measured("fitness", (r) => ({ estimate: r.withdrawn ? null : (r.reading?.estimate ?? null) }), evidence?.metric.spec.label ?? PLACEHOLDER),
     measured("lift", (r) => ({ reading: r.withdrawn || r.subject === originKey ? null : vsOrigin(r.subject), reference: null }), "Lift over origin"),
     measured("cells", (r) => (r.withdrawn ? null : (r.reading?.n_cells ?? null))),
     // Its own cycle's facts: what that branch billed up to the round it reads at, how many rounds
@@ -93,6 +93,7 @@ export function LeaderRoster({ leader, onRead }: { leader: LeaderEvidence; onRea
     <section className="ev-roster" aria-label="What Leader reads">
       <DataTable ariaLabel="What Leader reads" columns={columns} rows={rows} getRowId={(r) => pinText(r.pin)} maxHeight="40vh" />
       {evidence?.comparability.roster_note && <p className="note-info">{evidence.comparability.roster_note}</p>}
+      {rows.map((r) => r.refused && <Said key={pinText(r.pin)} tone="warn" label={`${r.pin.address}: ${r.refused}`} />)}
       {rows.map((r) =>
         r.reading && r.reading.comparable !== true && !evidence?.comparability.roster_note ? (
           <Said key={pinText(r.pin)} tone="warn" label={`${r.reading.label}: ${r.reading.comparable_note}`} />

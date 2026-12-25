@@ -7,15 +7,16 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from itertools import count
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any, Literal
+from typing import Annotated, Any, Literal
 
 import yaml
-from pydantic import Field, TypeAdapter, ValidationError
+from pydantic import Field, StrictBool, StringConstraints, TypeAdapter, ValidationError
 
 from promptpotter.domain.dataset_name import validate_dataset_name
 from promptpotter.domain.draft_edit import CampaignLayer
 from promptpotter.domain.pipeline_schema import DEFAULT_PIPELINE
 from promptpotter.domain.search_point import TaskDecomposition
+from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.infrastructure.store.io import (
     parse_yaml,
     rmtree_robust,
@@ -24,8 +25,8 @@ from promptpotter.infrastructure.store.io import (
     write_text,
     write_yaml,
 )
-from promptpotter.infrastructure.store.read_model import derived, file_sig, read_file
-from promptpotter.infrastructure.store.root import Root
+from promptpotter.infrastructure.store.read_model import derived, read_file
+from promptpotter.infrastructure.store.root import DatasetRoots, Root
 from promptpotter.shared.errors import (
     DatasetAccessError,
     FileKind,
@@ -34,9 +35,6 @@ from promptpotter.shared.errors import (
     SlugTakenError,
     validation_reason,
 )
-
-if TYPE_CHECKING:
-    from promptpotter.infrastructure.store.stores import Stores
 
 DEFINITION_FILE = "dataset.yaml"
 FAMILY_FILE = "family.yaml"
@@ -90,9 +88,12 @@ def definition_chain(dataset: ResolvedDataset) -> list[Path]:
     `campaign_defaults`'s one home), every directory strictly between the tier root and the leaf holding ``family.yaml``
     or a ``dataset.yaml``, then the leaf; a plain directory between them is a path segment, never a layer. An account's
     own has no tier root, so it is its leaf over the defaults alone: no family lies under it."""
-    leaf, root = dataset.directory, dataset.tier_root
-    between = [d for d in reversed(leaf.parents) if root and d.is_relative_to(root) and d != root]
-    return [dataset.install_root, *(d for d in between if _holds_definition(d)), leaf]
+    return [dataset.install_root, *(d for d in _between(dataset) if _holds_definition(d)), dataset.directory]
+
+
+def _between(dataset: ResolvedDataset) -> list[Path]:
+    root = dataset.tier_root
+    return [d for d in reversed(dataset.directory.parents) if root and d.is_relative_to(root) and d != root]
 
 
 def _layer_file(directory: Path, leaf: Path) -> Path:
@@ -106,35 +107,50 @@ def definition_files(dataset: ResolvedDataset) -> list[Path]:
     return [_layer_file(d, dataset.directory) for d in definition_chain(dataset)]
 
 
-_SECTIONS = ("pipeline", "campaign", "source", "panel", "card")
+def definition_places(dataset: ResolvedDataset) -> list[Path]:
+    """What a definition's version stands on: each file it reads, and in each directory above it, the install's
+    root included, either file that would be that one's layer, standing or not, so a wait hears a layer appear."""
+    layers = (d / name for d in (dataset.install_root, *_between(dataset)) for name in (FAMILY_FILE, DEFINITION_FILE))
+    return list(dict.fromkeys((*definition_files(dataset), *layers)))
+
+
+class DatasetCard(FrozenModel):
+    """What a listing calls the dataset: product copy the definition declares, each part non-blank text."""
+
+    title: Annotated[str, StringConstraints(pattern=r"\S")]
+    summary: Annotated[str, StringConstraints(pattern=r"\S")]
+
+
+class DefinitionLayer(StrictModel):
+    """One layer of a definition as its reader parses it: ``campaign`` (a retired knob refuses) and ``card`` typed;
+    ``pipeline``, ``source`` and ``panel`` open mappings, typed only on the fold of every layer."""
+
+    campaign: CampaignLayer | None = None
+    card: DatasetCard | None = None
+    pipeline: dict[str, Any] | None = None
+    source: dict[str, Any] | None = None
+    # Every answer is one of a fixed set, whose labels the solver is then shown.
+    fixed_answers: StrictBool = False
+    panel: dict[str, Any] | None = None
 
 
 def definition_layer(raw: bytes) -> dict[str, Any] | None:
-    """One layer of a definition, ``None`` where the file is empty: a mapping of sections, each a mapping where set."""
+    """One layer of a definition, ``None`` where the file is empty; the mapping as written once it reads as one."""
     data = parse_yaml(raw)
     if data is None:
         return None
-    if not isinstance(data, dict):
-        raise ValueError("must be a mapping of sections")
-    for key in _SECTIONS:
-        if not isinstance(data.get(key) or {}, dict):
-            raise ValueError(f"`{key}` must be a mapping")
-    _card(data.get("card") or {})
-    # A knob `CampaignConfig` does not name (a retired one) refuses here, at the landing's read.
     try:
-        CampaignLayer.model_validate(data.get("campaign") or {})
+        DefinitionLayer.model_validate(data)
     except ValidationError as exc:
-        raise ValueError(f"`campaign`: {validation_reason(exc, shown=3)}") from None
-    return data
+        raise ValueError(validation_reason(exc, shown=3)) from None
+    return dict(data)
 
 
 def _read_layer(path: Path) -> dict[str, Any] | None:
     """*path*'s layer, parsed once per file signature (every session open reads its definition): the
     caller's own deep copy, since the parse is shared."""
     layer = derived(
-        ("definition_layer", path),
-        sig=file_sig(path),
-        compute=lambda: read_file(path, definition_layer, FileKind.STORED_CONFIG),
+        ("definition_layer", path), of=[path], compute=lambda: read_file(path, definition_layer, FileKind.STORED_CONFIG)
     )
     return copy.deepcopy(layer)
 
@@ -148,32 +164,17 @@ def definition_section(layer: Mapping[str, Any], key: str) -> dict[str, Any]:
     return dict(layer.get(key) or {})
 
 
-@dataclass(frozen=True)
-class DatasetCard:
-    """What a listing calls the dataset: product copy the definition declares."""
-
-    title: str
-    summary: str
+def _card(section: Mapping[str, str]) -> DatasetCard:
+    """A read card as a listing shows it: its title stripped, its summary on one line."""
+    return DatasetCard(title=section["title"].strip(), summary=" ".join(section["summary"].split()))
 
 
-def _card(section: Mapping[str, Any]) -> DatasetCard | None:
-    if not section:
-        return None
-    title, summary = section.get("title"), section.get("summary")
-    if set(section) != {"title", "summary"} or not all(
-        isinstance(text, str) and text.strip() for text in (title, summary)
-    ):
-        raise ValueError("`card` declares a `title` and a `summary`, each plain text")
-    assert isinstance(title, str) and isinstance(summary, str)
-    return DatasetCard(title.strip(), " ".join(summary.split()))
-
-
-def dataset_card(dataset: ResolvedDataset) -> DatasetCard | None:
+def listing_card(dataset: ResolvedDataset) -> DatasetCard | None:
     """The deepest layer's ``card``, standing whole; ``None`` where none declares one."""
     if not is_dataset_dir(dataset.directory):
         return None
-    cards = [definition_section(layer, "card") for _, layer in definition_layers(dataset) if "card" in layer]
-    return _card(cards[-1] if cards else {})
+    cards = [layer["card"] for _, layer in definition_layers(dataset) if layer.get("card")]
+    return _card(cards[-1]) if cards else None
 
 
 def campaign_defaults(root: Root) -> dict[str, Any]:
@@ -259,18 +260,23 @@ def render_framing_file(description: str, framing: TaskDecomposition) -> str:
     return f"---\n{head}---\n{body}"
 
 
-def origin_layer(raw: bytes) -> dict[str, dict[str, Any]] | None:
+_ORIGIN_LAYER: TypeAdapter[dict[str, dict[str, str]]] = TypeAdapter(dict[str, dict[str, str]])
+
+
+def origin_layer(raw: bytes) -> dict[str, dict[str, str]] | None:
+    """Each node's starting prompt, `{node: {field: text}}`; ``None`` where the file is empty."""
     data = parse_yaml(raw)
     if data is None:
         return None
-    if not isinstance(data, dict) or not all(isinstance(v, dict) for v in data.values()):
-        raise ValueError("must map each node name to its starting prompt")
-    return data
+    try:
+        return _ORIGIN_LAYER.validate_python(data)
+    except ValidationError as exc:
+        raise ValueError(f"maps each node to its prompt's text fields: {validation_reason(exc, shown=3)}") from None
 
 
-def read_dataset_origin(dataset: ResolvedDataset) -> dict[str, dict[str, Any]]:
+def read_dataset_origin(dataset: ResolvedDataset) -> dict[str, dict[str, str]]:
     """Starting prompts keyed by node; a family's entry is the default for a node it names."""
-    out: dict[str, dict[str, Any]] = {}
+    out: dict[str, dict[str, str]] = {}
     for directory in definition_chain(dataset):
         origin = directory / ORIGIN_FILE
         if (layer := read_file(origin, origin_layer, FileKind.STORED_CONFIG)) is not None:
@@ -278,36 +284,34 @@ def read_dataset_origin(dataset: ResolvedDataset) -> dict[str, dict[str, Any]]:
     return out
 
 
-def _holders(stores: Stores, name: str) -> list[ResolvedDataset]:
+def _holders(roots: DatasetRoots, name: str) -> list[ResolvedDataset]:
     """Each tier holding a definition *name*, in reading order: tenant, then install, then
     research; raises ``ValueError`` on a name no tier could hold."""
-    research = stores.root.research_datasets_root
-    tiers = [
-        tenant_dataset(name, stores.tenant_datasets.dataset_dir(name), stores.root.install_datasets_root),
-        install_dataset(stores.root.install_datasets_root, name),
-    ]
+    validate_dataset_name(name)
+    own, install, research = roots
+    tiers = [tenant_dataset(name, own / name, install), install_dataset(install, name)]
     if research is not None:
-        tiers.append(ResolvedDataset(name, research / name, "research", research, stores.root.install_datasets_root))
+        tiers.append(ResolvedDataset(name, research / name, "research", research, install))
     return [dataset for dataset in tiers if is_dataset_dir(dataset.directory)]
 
 
-def own_definition(stores: Stores, slug: str) -> ResolvedDataset | None:
+def own_definition(roots: DatasetRoots, slug: str) -> ResolvedDataset | None:
     """THE read of a name the account holds: its definition, where its own tier is the first
     holding *slug*; ``None`` for a name it does not hold, or no name at all."""
     try:
-        held = _holders(stores, slug)
+        held = _holders(roots, slug)
     except ValueError:
         return None
     return held[0] if held and held[0].tier == "yours" else None
 
 
-def claim_own_definition(stores: Stores, slug: str, *, new: bool) -> None:
+def claim_own_definition(roots: DatasetRoots, slug: str, *, new: bool) -> None:
     """THE claim on the name of an account's definition: refused where the install or research tier holds it, since the
     account's would shadow theirs. A re-write of a name the account holds is admitted; *new* is a draft naming a dataset
     the account does not hold yet, refused where it does. The suggestion is a name no tier holds."""
-    held = _holders(stores, slug)
+    held = _holders(roots, slug)
     if held and (new or held[0].tier != "yours"):
-        free = next(f"{slug}-{n}" for n in count(2) if not _holders(stores, f"{slug}-{n}"))
+        free = next(f"{slug}-{n}" for n in count(2) if not _holders(roots, f"{slug}-{n}"))
         raise SlugTakenError(slug, free)
 
 
@@ -322,19 +326,21 @@ class DefinitionDocuments:
     campaign: dict[str, Any]
     description: str
     framing: TaskDecomposition
-    origin: dict[str, dict[str, Any]]
+    origin: dict[str, dict[str, str]]
+    fixed_answers: bool = False
 
     @property
     def sections(self) -> dict[str, Any]:
         """Its ``dataset.yaml``."""
-        return {"source": self.source, "pipeline": self.pipeline, "campaign": self.campaign}
+        stated = {"fixed_answers": True} if self.fixed_answers else {}
+        return {"source": self.source, **stated, "pipeline": self.pipeline, "campaign": self.campaign}
 
 
-def write_own_definition(stores: Stores, documents: DefinitionDocuments) -> Path:
+def write_own_definition(roots: DatasetRoots, documents: DefinitionDocuments) -> Path:
     """THE writer of an account's definition, claimed over every tier (`claim_own_definition`).
     WHOLE files: no family lies under the tenant tier, only the install's defaults."""
-    claim_own_definition(stores, documents.slug, new=False)
-    dst = stores.tenant_datasets.dataset_dir(documents.slug)
+    claim_own_definition(roots, documents.slug, new=False)
+    dst = roots.own / documents.slug
     staged = dst / _STAGED_DIR
     rmtree_robust(staged)
     write_text(staged / FRAMING_FILE, render_framing_file(documents.description, documents.framing))
@@ -363,31 +369,22 @@ def complete_definition_swap(swap: Path) -> None:
     rmtree_robust(swap)
 
 
-def dataset_not_found(stores: Stores, name: str) -> DatasetAccessError:
+def dataset_not_found(roots: DatasetRoots, name: str) -> DatasetAccessError:
     """The one 404 for a dataset *name* this caller may not start: an unoffered name reads
     exactly as an absent one, so the answer never says which."""
-    return DatasetAccessError(name, research_tier=stores.root.research_datasets_root is not None)
+    return DatasetAccessError(name, research_tier=roots.research is not None)
 
 
-def resolve_dataset(stores: Stores, name: str) -> ResolvedDataset:
+def resolve_dataset(roots: DatasetRoots, name: str) -> ResolvedDataset:
     """The first tier holding *name*, in reading order: an account's own shadows the install's,
     which shadows the research tier's."""
     try:
-        held = _holders(stores, name)
+        held = _holders(roots, name)
     except ValueError as exc:
-        raise dataset_not_found(stores, name) from exc
+        raise dataset_not_found(roots, name) from exc
     if held:
         return held[0]
-    raise dataset_not_found(stores, name)
-
-
-def definition_version(stores: Stores, name: str) -> tuple[object, ...]:
-    """Stats only: which tier *name* resolves to, and every file its definition reads there."""
-    try:
-        dataset = resolve_dataset(stores, name)
-    except DatasetAccessError:
-        return (name, None)
-    return (name, str(dataset.directory), *(file_sig(path) for path in definition_files(dataset)))
+    raise dataset_not_found(roots, name)
 
 
 # What resolving a name to its `authored.py::runnable_definition` raises: each reader that answers it unread.
@@ -415,28 +412,19 @@ class DatasetRef:
     card: DatasetCard | None
 
 
-def list_readable_datasets(stores: Stores) -> list[DatasetRef]:
+def list_readable_datasets(roots: DatasetRoots) -> list[DatasetRef]:
     """An account's own, then the install's named unlike them: each name once, as it resolves.
     The research tier is never listed."""
-    refs: list[DatasetRef] = []
-    own: set[str] = set()
-    for slug in stores.tenant_datasets.list_slugs():
-        own.add(slug)
-        refs.append(
-            _dataset_ref(
-                tenant_dataset(slug, stores.tenant_datasets.dataset_dir(slug), stores.root.install_datasets_root)
-            )
-        )
-
-    if stores.root.install_datasets_root.is_dir():
-        for name in definition_names(stores.root.install_datasets_root):
-            if name not in own:
-                refs.append(_dataset_ref(install_dataset(stores.root.install_datasets_root, name)))
-    return refs
+    own = definition_names(roots.own)
+    shipped = definition_names(roots.install) if roots.install.is_dir() else []
+    return [
+        *(_dataset_ref(tenant_dataset(slug, roots.own / slug, roots.install)) for slug in own),
+        *(_dataset_ref(install_dataset(roots.install, name)) for name in shipped if name not in own),
+    ]
 
 
 def _dataset_ref(dataset: ResolvedDataset) -> DatasetRef:
     try:
-        return DatasetRef(dataset, dataset_card(dataset))
+        return DatasetRef(dataset, listing_card(dataset))
     except FileUnreadableError:
         return DatasetRef(dataset, None)

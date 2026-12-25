@@ -1,0 +1,8 @@
+# Written by ../generate.py from rows.py: edit that and rerun it, never this file.
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: Say on which page the village paper prints this reader's letter.
+  problem_description: ''
+  instruction: Answer with the one word sports, nature, food, traffic, music, puzzle, middle, back or bin and nothing else.
+  thinking_style: ''

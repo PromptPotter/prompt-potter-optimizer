@@ -2,6 +2,8 @@
 a cycle at its share of it, which names the cycle's holder) and the book's other lines; on a
 ledger, one answered send and a cycle's standing budget."""
 
+import uuid
+from fractions import Fraction
 from typing import Annotated, ClassVar, Literal, Self
 
 from pydantic import (
@@ -73,17 +75,17 @@ class CallPrice(FrozenModel):
 
 
 # What a hold is on: the account's money (a run's, a call's, a cell's), a campaign (its ceiling),
-# a cycle (a job's claim of it) or a head-to-head's group (the job minting its arms).
-HeldOn = Literal["account", "campaign", "cycle", "group"]
+# a cycle (a job's claim of it) or a campaign's name (the job minting roots under it).
+HeldOn = Literal["account", "campaign", "cycle", "campaign_name"]
 # A hold naming the job it is that job's claim of: it holds while that job's money does.
-_CLAIMED: frozenset[HeldOn] = frozenset({"cycle", "group"})
+_CLAIMED: frozenset[HeldOn] = frozenset({"cycle", "campaign_name"})
 
 
 class Hold(FrozenModel):
     """A hold, filed on the account's charge book (a later hold of the same id restates it): a run's or a call's money,
-    open until a bill or a release closes it; a campaign's ceiling, which stands; a job's claim of a cycle at its share
-    of that ceiling, held while its job's money is (`Money.leased`), whose last filed names the cycle's holder while
-    that job is in flight (`holders.py::holder_of`)."""
+    open until a bill or a release closes it; a campaign's ceiling, which stands until its delete releases it; a job's
+    claim of a cycle at its share of that ceiling, held while its job's money is (`Money.leased`), whose last filed
+    names the cycle's holder while that job is in flight (`holders.py::holder_of`)."""
 
     record_type: Literal["hold"] = "hold"
     hold_id: str
@@ -100,7 +102,7 @@ class Hold(FrozenModel):
     # The node a call or a cell sends for; ``None`` on a job's (a spawned run's too).
     node: str | None
     # Relative to the account: the ledger a call's sends land on, the one a spawned run's spawner files its sends on,
-    # the cycle's a claim claims, the campaign's directory a ceiling bounds; ``None`` on any other job's or a cell's.
+    # the cycle's a claim claims, the campaign's directory a ceiling bounds, the name a mint holds; ``None`` on any other job's or a cell's.
     ledger: str | None
     # A spawned run's job: every bill under it is filed on its `ledger` at its `resource` too.
     spawned: bool = False
@@ -109,6 +111,9 @@ class Hold(FrozenModel):
     # On a ceiling: what the operator asked of each money axis it names, above it only where the
     # account's allowance clamped it (`money_admit.py::clamped`).
     asked: Budget = Budget()
+    # On a claim an admission shared: the part of the ceiling its run's whole line holds, as the last admission on the
+    # campaign left it, which every move derives its share from (`money_admit.py::reshare`); a run's fork keeps it.
+    part: Budget | None = None
     timestamp: str = Field(default_factory=utcnow_iso)
 
     _money_axes = field_validator("asked")(money_axes_only)
@@ -121,6 +126,8 @@ class Hold(FrozenModel):
             raise ValueError(f"job {self.job}'s claim names no {self.on}")
         if self.asked.named and self.on != "campaign":
             raise ValueError(f"a hold on a {self.on} asks {self.asked}")
+        if self.part is not None and self.on != "cycle":
+            raise ValueError(f"a hold on a {self.on} is no part of a ceiling")
         if self.spawned and None in (self.parent, self.ledger, self.resource):
             raise ValueError("a spawned job's hold names its spawner's hold, ledger and kind")
         return self
@@ -154,25 +161,24 @@ class Hold(FrozenModel):
     @classmethod
     def ceiling(cls, campaign: str, bound: Budget, asked: Budget) -> Hold:
         """The ceiling of the campaign whose directory is *campaign*, relative to the account."""
-        return cls._drawing_none(campaign, "campaign", bound, campaign, None, asked)
+        return cls._drawing_none("campaign", bound, campaign, None, asked)
 
     @classmethod
     def claim(cls, job_id: str, ledger: str, bound: Budget) -> Hold:
         """*job_id*'s claim of the cycle whose ledger is *ledger*, at its share."""
-        return cls._drawing_none(claim_id(job_id, ledger), "cycle", bound, ledger, job_id, Budget())
+        return cls._drawing_none("cycle", bound, ledger, job_id, Budget())
 
     @classmethod
-    def group(cls, job_id: str, group: str) -> Hold:
-        """*job_id*'s hold of the head-to-head whose group file is *group*, relative to the account: the act minting
-        its arms, which no other act passes while it holds."""
-        return cls._drawing_none(claim_id(job_id, group), "group", Budget(), group, job_id, Budget())
+    def campaign_name(cls, job_id: str, campaign_name: str) -> Hold:
+        """*job_id*'s hold of the campaign named *campaign_name*: the act minting its roots, which no other act passes
+        while it holds."""
+        return cls._drawing_none("campaign_name", Budget(), campaign_name, job_id, Budget())
 
     @classmethod
-    def _drawing_none(
-        cls, hold_id: str, on: HeldOn, bound: Budget, ledger: str, job: str | None, asked: Budget
-    ) -> Hold:
+    def _drawing_none(cls, on: HeldOn, bound: Budget, ledger: str, job: str | None, asked: Budget) -> Hold:
+        """Its id minted once, naming nothing: the book finds it by its subject (`money_fold.py::Money.of_subject`)."""
         return cls(
-            hold_id=hold_id,
+            hold_id=uuid.uuid4().hex,
             on=on,
             parent=None,
             key_source="host",
@@ -184,14 +190,9 @@ class Hold(FrozenModel):
             asked=asked,
         )
 
-    def restated(self, bound: Budget) -> Hold:
-        """This hold at *bound*, every other field its own: a set-limits' move of it."""
-        return self.model_copy(update={"bound": bound, "timestamp": utcnow_iso()})
-
-
-def claim_id(job_id: str, ledger: str) -> str:
-    """One claim per job and cycle, so a fork's parent keeps what its run claimed of it."""
-    return f"{job_id}@{ledger}"
+    def restated(self, bound: Budget, part: Budget | None = None) -> Hold:
+        """This hold at *bound*, a claim's *part* beside it, every other field its own: a set-limits' move of it."""
+        return self.model_copy(update={"bound": bound, "part": part, "timestamp": utcnow_iso()})
 
 
 class Bill(FrozenModel):
@@ -210,7 +211,7 @@ class Bill(FrozenModel):
 
 class Release(FrozenModel):
     """A hold closed with nothing more billed on it, at no cost: a send never made, or one that
-    ended with no bill, a run ended."""
+    ended with no bill, a run ended, a campaign name's hold at its act's end, a deleted campaign's ceiling."""
 
     record_type: Literal["release"] = "release"
     hold_id: str
@@ -219,34 +220,24 @@ class Release(FrozenModel):
 
 class BankedSpend(FrozenModel):
     """One wallet's `UserSpend`, as a refund banks it: the parts at no price it gives back netted as its dollars and
-    tokens are. A refund filed before it counted them reads ``None``, not counted."""
+    tokens are."""
 
     used_usd: float
     # What our rate table priced the calls no provider billed (`CallPrice.rate_priced_usd`).
     rate_priced_usd: float
     used_tokens: int
     unpriced_tokens: int
-    unpriced_parts: int | None = None
-
-    @classmethod
-    def of(cls, spent: UserSpend) -> BankedSpend:
-        """Bills alone: an unpriced bill's held bound stays on the account, past any delete."""
-        return cls(
-            used_usd=spent.used_usd,
-            rate_priced_usd=spent.rate_priced_usd,
-            used_tokens=spent.used_tokens,
-            unpriced_tokens=spent.unpriced_tokens,
-            unpriced_parts=spent.unpriced_parts,
-        )
+    unpriced_parts: int
 
     @property
     def spend(self) -> UserSpend:
-        return UserSpend(**self.model_dump())
+        used, rate_priced = Fraction(self.used_usd), Fraction(self.rate_priced_usd)
+        return UserSpend(used, self.used_tokens, self.unpriced_tokens, self.unpriced_parts, rate_priced=rate_priced)
 
 
 class Refund(FrozenModel):
-    """A credit, never a hold's close: what the host's key billed on the holds whose ledger lies
-    under a run a landing dropped, given back to its account (`maintenance/landing.py`)."""
+    """A credit a book holds, never a hold's close: what the host's key billed under a run a v0.9.2 landing dropped,
+    given back to its account. Nothing files one now; the book is a survivor, so each filed still counts."""
 
     record_type: Literal["refund"] = "refund"
     # The dropped run's directory, relative to the account, as `Hold.ledger` is.
@@ -257,7 +248,7 @@ class Refund(FrozenModel):
 
 class Granted(FrozenModel):
     """The coupon's face when the host grants it (`account.py::set_coupon`), drawing on the box's keys' bills from
-    *since* on: the book's copy of `grant.json`, which keeps who holds what. A later one restates it."""
+    *since* on; `grant.json` restates it. A later one replaces it."""
 
     record_type: Literal["granted"] = "granted"
     face: Budget
@@ -292,15 +283,8 @@ class RootFiling(FrozenModel):
     the run measures, at the kind its spawned hold names on the book (`Hold.spawned`)."""
 
     round: int | None
-    # Both ``None`` only on a send filed before host passes were, which is unknown.
-    role: MeasurementRole | None
-    arm: ArmKey | None
-
-    @model_validator(mode="after")
-    def _a_host_is_a_pass(self) -> Self:
-        if (self.role is None) != (self.arm is None):
-            raise ValueError(f"a root filing names role {self.role} and arm {self.arm}")
-        return self
+    role: MeasurementRole
+    arm: ArmKey
 
 
 class SentPart(FrozenModel):
@@ -326,6 +310,9 @@ class TokenUsageRecord(CycleRecord):
     """ONE answered send's part, or a replay; a send that reported no usage writes none."""
 
     record_type: Literal["token_usage"] = "token_usage"
+    # The call it bills: an optimizer call's `LLMCallRecord.call_id`, or its cell's (`passes.py::cell_call_id`), a
+    # grader's send for the cell included; ``None`` on a send neither made.
+    call_id: str | None
     node: str
     # WHICH upstream host answered, where the price's provider is a gateway; ``None`` where it is.
     served_by: str | None = None
@@ -347,15 +334,14 @@ class TokenUsageRecord(CycleRecord):
     round: int | None = None
     # ``None`` outside a candidate's pass; a nested run's copy reads its host's: `by_role` skips it.
     role: MeasurementRole | None = None
-    # The individual its pass measured (`ArmReading.arm.key`); with a role, ``None`` only on a row
-    # filed before arms were, which is unknown.
+    # The individual its pass measured (`ArmReading.arm.key`); ``None`` exactly where `role` is.
     arm: ArmKey | None
     timestamp: str = Field(default_factory=utcnow_iso)
 
     @model_validator(mode="after")
-    def _no_arm_outside_a_pass(self) -> Self:
-        if self.arm is not None and self.role is None:
-            raise ValueError(f"{self.node}: a send outside every pass names arm {self.arm}")
+    def _a_pass_names_its_arm(self) -> Self:
+        if (self.arm is None) != (self.role is None):
+            raise ValueError(f"{self.node}: a send names role {self.role} and arm {self.arm}")
         return self
 
     @property
@@ -394,14 +380,21 @@ class WaitedOn(FrozenModel):
 
 class SendWaiting(CycleRecord):
     """A send its book's settled spend has room for, held out by other sends' holds: it waits, holding no ticket,
-    slot or hold, for the account's book's next write (`spend_book.py::until_moved`). Filed once per wait: a node's
-    send or a cell's resend at its door (`spend_book.py::room`), a scoring phase's stall on its next cell."""
+    slot or hold, for the account's book's next write (`spend_book.py::room`). Filed once per wait, naming the hold
+    it waits to take, which its `SendAdmitted` closes it by."""
 
     record_type: Literal["send_waiting"] = "send_waiting"
-    send_id: str
+    hold_id: str
     node: str
     kind: TokenUsageKind
     waits_on: tuple[WaitedOn, ...]
+
+
+class SendAdmitted(CycleRecord):
+    """A send that waited took the hold its `SendWaiting` named (`spend_book.py::SpendBook.hold`)."""
+
+    record_type: Literal["send_admitted"] = "send_admitted"
+    hold_id: str
 
 
 class PricedKeyRecord(CycleRecord):

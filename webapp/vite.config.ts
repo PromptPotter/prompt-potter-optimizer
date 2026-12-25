@@ -9,6 +9,8 @@ import { STORAGE_KEYS } from "./lib/storage-keys.ts";
 
 const WEBAPP = import.meta.dirname;
 const APP = path.join(WEBAPP, "app");
+// The build environment of the page a host draws.
+const BOXES = "boxes";
 // `vitest.config.ts` resolves through it too.
 export const RESOLVE = { alias: { "@": WEBAPP } };
 
@@ -107,12 +109,51 @@ function webappTree(): string | null {
   }
 }
 
+// The page a host draws (`boxes/index.html`) is one file: its frame loads nothing beside it, so its script
+// and its styles are written into it.
+function oneFile(): Plugin {
+  return {
+    name: "promptpotter-one-file",
+    applyToEnvironment: (env) => env.name === BOXES,
+    generateBundle: {
+      // After Vite's own, which fills the preload placeholder in the script.
+      order: "post",
+      handler(_options, bundle) {
+        const files = Object.values(bundle);
+        const page = files.find((f) => f.type === "asset" && f.fileName.endsWith(".html"));
+        if (page?.type !== "asset") throw new Error("the host's page built no HTML");
+        let html = String(page.source);
+        const put = (tag: RegExp, text: string) => {
+          if (!tag.test(html)) throw new Error(`the host's page names no ${tag}`);
+          // By a function: a `$&` in the text is a pattern to `replace`.
+          html = html.replace(tag, () => text);
+        };
+        for (const file of files) {
+          if (file === page) continue;
+          if (file.type === "chunk") {
+            // `<!--` or `</script` in a string would end the script: a blank page, and no error.
+            const code = file.code.replace(/<(?=!--|\/script)/gi, "\\x3C");
+            put(/<script type="module"[^>]*><\/script>/, `<script type="module">${code}</script>`);
+          } else if (file.fileName.endsWith(".css")) {
+            put(/<link rel="stylesheet"[^>]*>/, `<style>${String(file.source)}</style>`);
+          } else throw new Error(`the host's page would load ${file.fileName}`);
+          delete bundle[file.fileName];
+        }
+        page.source = html;
+      },
+    },
+  };
+}
+
 // What every page shares: the head, the theme script, the manifest, the build's source.
 function shell(brand: Brand): Plugin {
   return {
     name: "promptpotter-shell",
+    applyToEnvironment: (env) => env.name !== BOXES,
     // After the page's own `<meta charset>`, which must open the head.
-    transformIndexHtml: () => head(brand).map((tag) => ({ ...tag, injectTo: "head" as const })),
+    // Vite calls this hook for every environment's page, whatever `applyToEnvironment` says.
+    transformIndexHtml: (_html, { path: page }) =>
+      page === `/${BOXES}/index.html` ? [] : head(brand).map((tag) => ({ ...tag, injectTo: "head" as const })),
     configureServer(server) {
       server.middlewares.use(`/${THEME_INIT}`, (_req, res) => {
         res.setHeader("Content-Type", "text/javascript");
@@ -147,19 +188,41 @@ export default defineConfig(({ mode }) => {
     envDir: WEBAPP,
     resolve: RESOLVE,
     define: defines(brand),
-    plugins: [react(), shell(brand)],
+    plugins: [react(), shell(brand), oneFile()],
     build: {
       outDir: path.join(WEBAPP, "out"),
       emptyOutDir: true,
       sourcemap: true,
-      // Every page FastAPI's `StaticFiles(html=True)` serves: `/`, `/login/`, `/stage/`, and its miss page.
-      rolldownOptions: {
-        input: [
-          path.join(APP, "index.html"),
-          path.join(APP, "login", "index.html"),
-          path.join(APP, "stage", "index.html"),
-          path.join(APP, "404.html"),
-        ],
+    },
+    // Both are built, the browser's first: it empties `out/`.
+    builder: {},
+    environments: {
+      client: {
+        build: {
+          // Every page FastAPI's `StaticFiles(html=True)` serves: `/`, `/login/`, `/stage/`, and its miss page.
+          rolldownOptions: {
+            input: [
+              path.join(APP, "index.html"),
+              path.join(APP, "login", "index.html"),
+              path.join(APP, "stage", "index.html"),
+              path.join(APP, "404.html"),
+            ],
+          },
+        },
+      },
+      [BOXES]: {
+        consumer: "client",
+        build: {
+          emptyOutDir: false,
+          copyPublicDir: false,
+          sourcemap: false,
+          cssCodeSplit: false,
+          assetsInlineLimit: Infinity,
+          rolldownOptions: {
+            input: path.join(APP, "boxes", "index.html"),
+            output: { codeSplitting: false },
+          },
+        },
       },
     },
     // `npm run dev` on :3000; production shares the API's origin.

@@ -36,15 +36,15 @@ class LaunchedJob(FrozenModel):
     job_id: str
     hop: CycleHop | None
     what: str
-    # The seat of a head-to-head's arm; null for every other launch, and on an ack filed before arms named theirs.
-    arm: str | None = None
+    # The label its root was asked under (`CampaignLaunch.label`).
+    label: str | None = None
 
     @classmethod
     def of(cls, job: Job, hop: CycleHop | None = None) -> LaunchedJob:
         """*hop* the cycle its hold took; unsaid, the one the job already knows."""
         hop = hop or job.hop
-        arm = job.holder.arm if isinstance(job.holder, CampaignLaunch) else None
-        return cls(job_id=job.job_id, hop=hop, what=replace(job, hop=hop).what, arm=arm)
+        label = job.holder.label if isinstance(job.holder, CampaignLaunch) else None
+        return cls(job_id=job.job_id, hop=hop, what=replace(job, hop=hop).what, label=label)
 
 
 class LaunchedEffect(FrozenModel):

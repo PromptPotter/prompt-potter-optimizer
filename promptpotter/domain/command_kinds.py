@@ -5,7 +5,7 @@ from collections.abc import Collection, Iterable
 from enum import StrEnum
 from typing import Any, Literal, NamedTuple, Self
 
-from pydantic import model_validator
+from pydantic import Field, JsonValue, model_validator
 
 from promptpotter.domain.said import Said
 from promptpotter.domain.strict_model import FrozenModel
@@ -23,6 +23,7 @@ from promptpotter.shared.identity import (
     IdentityContext,
     has_capability,
 )
+from promptpotter.shared.worded import Worded
 
 # The run verbs a served offer files a kind by (`RunAdmission.offers`); ``resume`` and ``start``
 # both launch: a paused cycle's worker has exited.
@@ -42,9 +43,9 @@ class Press(NamedTuple):
     administered: bool = False
 
 
-def anyone(verb: str, *, no_browser: str = "") -> Press:
-    """The terminal by *verb* and a host's tool call, and the browser unless *no_browser* says why not."""
-    return Press(verb, host=True, no_browser=no_browser)
+def anyone(verb: str) -> Press:
+    """The terminal by *verb*, a host's tool call and the browser."""
+    return Press(verb, host=True)
 
 
 def person(verb: str) -> Press:
@@ -72,7 +73,6 @@ class Door(StrEnum):
     HOST = "host"
 
 
-_MINTS_THROUGH_CHECKIN = "the browser mints through a check-in"
 _DRAFT_OPENED = "Check-in {draft_id} is open: finish it in the browser, or drop it with `discard-draft`."
 
 # What an inner run says of a kind it refuses (`Row.on_inner`), read by its run state and its served offer alike.
@@ -116,6 +116,8 @@ class Row(NamedTuple):
     on_inner: str | None = None
     # False: a retry under its key acts again, never matched to its first act (a secret's text enters no digest).
     retry_keyed: bool = True
+    # What a page calls it where a remedy names it (`NextAct`); a terminal says its verb.
+    act: str = ""
 
 
 class CommandKind(StrEnum):
@@ -134,6 +136,7 @@ class CommandKind(StrEnum):
     cancellable_acting: bool
     on_inner: str | None
     retry_keyed: bool
+    act: str
 
     # A row is a tuple, so the enum hands its columns over unpacked.
     def __new__(cls, *columns: Any) -> Self:
@@ -185,8 +188,10 @@ class CommandKind(StrEnum):
         "cycle_acts:submit_arms",
         CAMPAIGN_STEP_CAP,
         anyone("submit-arms"),
-        follow_up="A cycle holding for them measures them within a second.",
+        replay="cycle_acts:arms_answered",
+        follow_up="The round holding for them measures them now.",
         on_inner=INNER_ARMS_REFUSAL,
+        act="answer with its candidates",
     )
     SKIP_SEARCHPOINT = Row(
         "skip-searchpoint",
@@ -218,6 +223,7 @@ class CommandKind(StrEnum):
         replay="launching:relaunched",
         run_actions=("resume", "start"),
         on_inner=INNER_LAUNCH_REFUSAL,
+        act="start the run again",
     )
     # Its fork supersedes the line's head, which it pauses.
     FORK_CYCLE = Row(
@@ -229,24 +235,17 @@ class CommandKind(StrEnum):
         "task",
         replay="launching:relaunched",
         on_inner=INNER_LAUNCH_REFUSAL,
+        act="fork the run",
     )
     MINT_CAMPAIGN = Row(
         "mint-campaign",
         "launching:mint_campaign",
         CAMPAIGN_CREATE_CAP,
-        anyone("new", no_browser=_MINTS_THROUGH_CHECKIN),
+        anyone("new"),
         False,
         "task",
         replay="launching:relaunched",
-    )
-    HEAD_TO_HEAD = Row(
-        "head-to-head",
-        "launching:mint_head_to_head",
-        CAMPAIGN_CREATE_CAP,
-        anyone("head-to-head", no_browser=_MINTS_THROUGH_CHECKIN),
-        False,
-        "task",
-        replay="launching:relaunched",
+        act="start a fresh campaign",
     )
     # It closes the draft it mints from.
     START_CHECKIN = Row(
@@ -268,6 +267,7 @@ class CommandKind(StrEnum):
         "task",
         cancellable_acting=True,
         on_inner=ACTS_ON_INNER,
+        act="verify the candidate",
     )
     # It restates the line's headline in place. It names a campaign, whose root's live cycle it measures, never an
     # inner hop, so it answers no inner question.
@@ -284,9 +284,10 @@ class CommandKind(StrEnum):
         anyone("set-limits"),
         True,
         replay="cycle_acts:limits_armed",
-        follow_up="`resume` picks it up; an arm of a head-to-head leaves its comparison only when "
-        "a ceiling moved. Armed now:\n{said}",
+        follow_up="A raised ceiling goes to the campaign's live cycles, else to its next resume; a compared root "
+        "leaves its comparison only when a ceiling moved. Armed now:\n{said}",
         on_inner=INNER_LIMITS_REFUSAL,
+        act="change the run's limits",
     )
     # A queued MINT has no cycle to address yet, and WHOSE launch it is `cancel_queued_run` checks.
     CANCEL_QUEUED = Row(
@@ -324,8 +325,14 @@ class CommandKind(StrEnum):
         "delete-campaign", "campaign_acts:campaign_lifecycle", CAMPAIGN_LIFECYCLE_CAP, anyone("delete-campaign"), True
     )
     # The label is how every other surface addresses the campaign to a human.
-    RENAME_CAMPAIGN = Row(
-        "rename-campaign", "campaign_acts:set_campaign_label", CAMPAIGN_LIFECYCLE_CAP, anyone("rename-campaign"), True
+    EDIT_CAMPAIGN = Row(
+        "edit-campaign",
+        "campaign_acts:edit_campaign",
+        CAMPAIGN_LIFECYCLE_CAP,
+        anyone("edit-campaign"),
+        True,
+        replay="campaign_acts:answered",
+        follow_up="{said}",
     )
     # Its purge step destroys paid spend.
     COMPACT_ARCHIVE = Row(
@@ -447,28 +454,42 @@ class CommandKind(StrEnum):
     MINT_API_TOKEN = Row(
         "mint-api-token", "account_acts:mint_api_token", ACCOUNT_TOKENS_CAP, BROWSER, retry_keyed=False
     )
-    REVOKE_API_TOKEN = Row("revoke-api-token", "account_acts:revoke_api_token", ACCOUNT_TOKENS_CAP, BROWSER, True)
+    REVOKE_API_TOKEN = Row(
+        "revoke-api-token", "account_acts:revoke_api_token", ACCOUNT_TOKENS_CAP, BROWSER, True, act="revoke a token"
+    )
+
+
+ACT_WORDS: Worded[CommandKind, str] = Worded({k: k.act for k in CommandKind if k.act})
 
 
 class NextAct(PlainAct):
-    """A remedy past a stop or refusal: a kind and its one payload field, a field, or a file it reads."""
+    """A remedy past a stop or refusal: a kind and its one payload field, a field, or a file it reads; or an answer's
+    command, its payload whole."""
 
     kind: CommandKind | None = None
+    press: dict[str, JsonValue] | None = Field(
+        default=None, description="The whole payload of its `kind`, posted as served; null where the act names a field."
+    )
 
     @model_validator(mode="after")
     def _one_remedy(self) -> Self:
         if self.reads and (self.kind is not None or self.field):
             raise ValueError("an act reads a file or names a field, never both")
+        if self.kind is not None and self.press is None and self.kind not in ACT_WORDS:
+            raise ValueError(f"no page has words for the act {self.kind}")
         if self.kind is None and not (self.field or self.reads):
             raise ValueError("an act with no kind sets a field or reads a file")
+        if self.press is not None and (self.kind is None or self.field):
+            raise ValueError("a whole payload is its kind's, beside no field")
         return self
 
     @property
     def payload(self) -> dict[str, dict[str, ActValue]]:
         """What a press sends beside the cycle's address: a `start-run`'s dotted *field* filled
-        with *value*; any other act's sends none."""
+        with *value*; any other act's sends none, nor a cap in words, which say what number its reader names."""
         head, _, leaf = self.field.partition(".")
-        filled = self.kind is CommandKind.START_RUN and leaf and self.value != ""
+        stated = self.value != "" and not (head == "budget" and isinstance(self.value, str))
+        filled = self.kind is CommandKind.START_RUN and leaf and stated
         return {head: {leaf: self.value}} if filled else {}
 
 
@@ -530,6 +551,7 @@ class ReadKind(StrEnum):
     QUOTA_STATUS = "quota-status"
     COUPON = "coupon"
     ACTIVITY = "activity"
+    TRAIL = "trail"
     ACTIVE_SESSION = "active-session"
     MACHINE_STATUS = "machine-status"
     COMMAND = "command"
@@ -548,11 +570,10 @@ class ReadKind(StrEnum):
     CYCLE_FILES = "cycle-files"
     CYCLE_FILE = "cycle-file"
     EVIDENCE = "evidence"
-    # A read on a POST: no LLM call is made and nothing is minted.
-    HEAD_TO_HEAD_PRICE = "head-to-head-price"
     DRAFT = "draft"
     # A read on a POST: no LLM call is made and nothing is started.
     DRAFT_START_PREVIEW = "draft-start-preview"
+    START_PREVIEW = "start-preview"
     CAMPAIGN_PIPELINE = "campaign-pipeline"
     # A read on a POST: nothing is written.
     CYCLE_FORK_PREVIEW = "cycle-fork-preview"
@@ -560,6 +581,7 @@ class ReadKind(StrEnum):
     CAMPAIGN_STORAGE = "campaign-storage"
     WORKSPACE_STORAGE = "workspace-storage"
     ARCHIVE_DATASETS = "archive-datasets"
+    ARCHIVE_INVENTORY = "archive-inventory"
     DATASETS = "datasets"
     DATASET_PIPELINE = "dataset-pipeline"
     DATASET_CELLS = "dataset-cells"

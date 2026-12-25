@@ -3,6 +3,8 @@
 `bbh-multistep-arithmetic-8b`'s task and solver pin on 1,200 fresh rows: the same generator, the same setting, none of
 BBH's 250.
 
+**Use.** No `promptpotter-self` member seats it; its `../generate_rows.py` writes the rows of `bigbench-multistep-arithmetic-d22x4/8b` too.
+
 ## Data
 
 - **Generator.** BIG-bench `multistep_arithmetic` (Srivastava et al. 2022, *Beyond the Imitation Game*,
@@ -31,5 +33,5 @@ BBH's 250.
   `bbh-multistep-arithmetic-8b`'s (another bank, another δ scale).
 - BBH's task description (its Appendix A) says "addition, subtraction, multiplication, and division"; `task.py`'s
   default and every BBH row use `+ - *` only, and so do these rows.
-- Scored by `gsm8k_match`, the pin's scorer, which reads the `#### N` field (else the last number) as a float, not
+- Scored by `gsm8k_match`, the pin's fitness matcher, which reads the `#### N` field (else the last number) as a float, not
   BIG-bench's first `[-+]?\d+` string match. Every gold is an integer, so no gold is out of reach.

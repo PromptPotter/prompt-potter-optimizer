@@ -1,9 +1,9 @@
 import re
-from collections.abc import Collection, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from typing import Any, ClassVar, Self
 
-from pydantic import BaseModel, ConfigDict, create_model, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, ValidationInfo, create_model, model_validator
 
 from promptpotter.domain.strict_model import StrictModel
 
@@ -91,6 +91,11 @@ def _nullable(schema: dict[str, Any]) -> dict[str, Any]:
 
 
 EDITABLE_TYPES = ("string", "number", "boolean", "object", "array")
+# What `authored_output_schema` holds a filed contract to at its root, as its field's schema states it.
+AUTHORED_ROOT: dict[str, Any] = {
+    "properties": {"type": {"enum": list(EDITABLE_TYPES)}, "additionalProperties": {"const": False}},
+    "required": ["type"],
+}
 
 
 def authored_output_schema(schema: dict[str, Any]) -> dict[str, Any]:
@@ -145,6 +150,19 @@ def unbounded_arrays(node: object, at: str = "") -> list[str]:
         return []
     here = [at] if node.get("type") == "array" and "maxItems" not in node else []
     return here + [found for k, v in node.items() if k != "edits" for found in unbounded_arrays(v, f"{at}/{k}")]
+
+
+# The validation context a filed reply is read under (`records/llm_calls.py::ReplyKindTable`).
+FILED = object()
+
+
+def on_arrival[T](check: Callable[[T], T]) -> AfterValidator:
+    """*check* where a reply comes in, once: no schema states what it refuses, so a filed reply loads by its shape alone."""
+
+    def _v(value: T, info: ValidationInfo) -> T:
+        return value if info.context is FILED else check(value)
+
+    return AfterValidator(_v)
 
 
 def _unsaid(value: object) -> object:

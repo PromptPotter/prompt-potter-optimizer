@@ -8,7 +8,10 @@ from contextlib import AsyncExitStack
 from promptpotter.application.account import registered_or_default_identity
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
-from promptpotter.application.commands.launching import job_act, mint_campaign, mint_head_to_head, start_run
+from promptpotter.application.commands.launching import description_owed, job_act, mint_campaign, start_run
+from promptpotter.application.datasets.authored import ConfigLayers, documents_definition
+from promptpotter.application.initialization.mint import open_source, refuse_untasked, resolve_cycle_plan
+from promptpotter.application.initialization.wiring import laid_session
 from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.reaper import sweep
 from promptpotter.application.maintenance import landing
@@ -20,13 +23,9 @@ from promptpotter.application.session import Session
 from promptpotter.application.views.readout import StatusFn
 from promptpotter.config.logging import setup_logging
 from promptpotter.domain.bank import Sample
+from promptpotter.domain.campaign import Optimize
 from promptpotter.domain.command_kinds import Door
-from promptpotter.domain.command_payloads import (
-    HeadToHeadRequest,
-    MintCampaignPayload,
-    MintHeadToHeadPayload,
-    StartRunPayload,
-)
+from promptpotter.domain.command_payloads import MintCampaignPayload, StartRunPayload
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.draft_edit import CampaignLayer
 from promptpotter.domain.run_mode import RunMode
@@ -50,7 +49,7 @@ __all__ = [
     "host_dispatcher",
     "reindex_measurement_archive",
     "run_campaign",
-    "run_head_to_head",
+    "run_roots",
 ]
 
 
@@ -98,6 +97,23 @@ async def _tell_release(readout_sink: StatusFn | None) -> None:
         readout_sink(line)
 
 
+async def _filed(
+    stores: Stores,
+    documents: DefinitionDocuments,
+    stated: CampaignLayer | None,
+    program: object | None,
+    rows: Sequence[Sample] | None,
+) -> None:
+    """A host's definition, written once its mint's plan passed its refusals, as a check-in's is (`OpenedSource.land`)."""
+    definition = await asyncio.to_thread(documents_definition, stores.dataset_roots, documents)
+    layers = ConfigLayers.of(stores.root, definition, stated)
+    async with open_source(stores, definition, layers, program=program, rows=rows) as opened:
+        laid, config = laid_session(opened.session, layers)
+        plan = resolve_cycle_plan(laid, config, Optimize(), laid.bank.samples)
+        refuse_untasked(plan, owed=description_owed(plan, None))
+    await asyncio.to_thread(write_own_definition, stores.dataset_roots, documents)
+
+
 async def run_campaign(
     target: str | CycleHop | DefinitionDocuments,
     campaign_config: CampaignLayer | None = None,
@@ -119,7 +135,7 @@ async def run_campaign(
     stores = await enter(stores)
     await _tell_release(readout_sink)
     if isinstance(target, DefinitionDocuments):
-        write_own_definition(stores, target)
+        await _filed(stores, target, campaign_config, program, rows)
         target = target.slug
     payload: StartRunPayload | MintCampaignPayload
     if isinstance(target, CycleHop):
@@ -129,43 +145,40 @@ async def run_campaign(
                 "no config and no rows to resume it",
                 code="resume_declared",
             )
-        payload = StartRunPayload(
-            campaign_id=target.campaign_id, cycle_id=target.cycle_id, budget=budget, step_rounds=step_rounds, mode=mode
-        )
+        payload = StartRunPayload(address=target.address, budget=budget, step_rounds=step_rounds, mode=mode)
     else:  # a mint has no record for *mode* to rewind or diverge from
         payload = MintCampaignPayload(
             dataset_name=target, budget=budget, step_rounds=step_rounds, campaign_config=campaign_config
         )
     handler = start_run if isinstance(payload, StartRunPayload) else mint_campaign
-    call = CommandCall(payload, door=Door.HOST, here=True, slot="host")
+    call = CommandCall(payload, door=Door.HOST, here=True, slot="host", program=program, rows=rows)
     (launch,) = (await CommandDispatcher(stores).answer(handler, call)).result.launches
     return await run_job(launch.job_id, stores, job_act(program, rows), readout_sink=readout_sink)
 
 
-async def run_head_to_head(
-    dataset_name: str,
-    campaign_config: CampaignLayer,
-    request: HeadToHeadRequest,
+async def run_roots(
+    start: MintCampaignPayload,
     *,
     stores: Stores | None = None,
+    program: object | None = None,
+    rows: Sequence[Sample] | None = None,
     readout_sink: StatusFn | None = None,
 ) -> list[tuple[str, Session, CycleResult]]:
-    """Arms of one head-to-head on *dataset_name*, each answered by its key: filed as `head-to-head` at the host's door,
-    every arm planned and admitted before any is minted, then run one after another in the host's loop, on the one
-    backend client it closes on every exit. Each arm is a mint, so no mode rewinds or diverges it.
-
-    Raises what ``head-to-head`` refuses the browser's and the terminal's act on.
-    """
+    """The named roots of one *start*, each answered by its label: filed as `mint-campaign` at the host's door, two or
+    more planned and admitted together before any is minted, then run one after another in the host's loop."""
+    if not start.roots:
+        raise OperatorInputError("`run_roots` starts named roots; `run_campaign` starts a dataset's one")
     stores = await enter(stores)
     await _tell_release(readout_sink)
-
-    payload = MintHeadToHeadPayload(dataset_name=dataset_name, head_to_head=request, campaign_config=campaign_config)
-    call = CommandCall(payload, door=Door.HOST, here=True, slot="host")
-    arms = (await CommandDispatcher(stores).answer(mint_head_to_head, call)).result.launches
+    call = CommandCall(start, door=Door.HOST, here=True, slot="host", program=program, rows=rows)
+    asked = (await CommandDispatcher(stores).answer(mint_campaign, call)).result.launches
+    act = job_act(program, rows)
     async with AsyncExitStack() as unrun:
-        # A raise closes every arm after it, whose share no other process would ever hand back; an arm
+        # A raise closes every job after it, whose share no other process would ever hand back; one
         # that ran has ended, and its exit here finds nothing to end.
-        for arm in arms:
-            unrun.push_async_exit(await asyncio.to_thread(Opening.of, stores, arm.job_id))
-        ran = [await run_job(arm.job_id, stores, job_act(), readout_sink=readout_sink) for arm in arms]
-    return [(arm.arm_key, *run) for arm, run in zip(request.arms, ran, strict=True)]
+        for job in asked:
+            unrun.push_async_exit(await asyncio.to_thread(Opening.of, stores, job.job_id))
+        return [
+            (root.label, *await run_job(job.job_id, stores, act, readout_sink=readout_sink))
+            for root, job in zip(start.roots, asked, strict=True)
+        ]

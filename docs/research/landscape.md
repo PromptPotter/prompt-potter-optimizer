@@ -73,7 +73,7 @@ Mid-round abortion is **best-arm identification**; three choices place PoBB:
 Holm is a reporting correction, not the stop rule (`shared/statistics.py::holm_adjusted`). OCBA (Chen
 2000) allocates where this stops; PoBB keeps Top-Two Thompson Sampling's stop rule (Russo 2016, COLT)
 and drops its allocation half. Prior art: Stockfish's fishtest (patch vs master, SPRT) — its
-unbalanced opening book is our seed-misses-first order, and Elo is Bradley–Terry, Rasch's family; not
+unbalanced opening book is our informative row order, and Elo is Bradley–Terry, Rasch's family; not
 theirs: an automated proposer, N-arm identification, measurement reuse across a changed instrument.
 
 ## Comparison to MCTS
@@ -93,12 +93,12 @@ exploration is closer to PUCT than UCT.
 
 "We can wrap their method" is not a differentiator — Opik and agent-opt already expose several
 algorithms behind one API. What makes two algorithms' numbers mean the same thing: **one grader** (one
-compiled formula for both sides — our own head-to-head was bitten when `matchers.py::_label_match`
+compiled formula for both sides — our own head-to-head was bitten when `matchers.py::_bbeh_equates`
 stripped to the last bold span while the peer notebooks compared whole strings); **one budget meter**
 (GEPA's reflective rollouts and MIPROv2's minibatch trials on one ledger, so cost-per-fitness is a
 quantity); **one exam, chosen before anybody proposes**; **ability, not accuracy** (subset-invariant
 Rasch θ, [`../methods/verdict-resolution.md`](../methods/verdict-resolution.md), so drifting onto
-easier samples cannot out-rank an honest method); **a stopping rule** (PoBB, not a fixed trial count);
+easier samples cannot out-rank an honest method); **the same limits for when a run ends** (rounds, dollars and tokens, not a trial count of each method's own);
 **the archive** (measurements content-addressed by configuration and sample, so methods converging on
 overlapping candidates pay for those cells once). Campaigns side by side serve that list first — what
 was held equal, what stays confounded — then the numbers.
@@ -115,7 +115,7 @@ is capability, not a benchmark result.
 | **Tunes the whole pipeline** — model, temperature and node thresholds evolve with the prompt | 🟡 | 🟡 | 🟢 |
 | **Stops losers early** — budget to the questions that separate candidates (PoBB), scores on one scale | 🟡 | 🟡 | 🟢 |
 | **Self-healing** — an invalid proposal is taught back to the layer that owns its fix (L1's own next call; a refused L2 layout fires L3), not discarded ([internals](../architecture.md#errors-heal-upward-tolerantly)) | 🟡 | 🟡 | 🟢 |
-| **Carries knowledge across runs** — parameter impact, query difficulty, failure patterns and a block library survive the campaign | 🟡 | 🟢 | 🟢 |
+| **Carries knowledge across runs** — query difficulty, failure patterns and a block library survive the campaign | 🟡 | 🟢 | 🟢 |
 | **Every measurement is priced** — a cache-served result keeps its full cost on the ledger; GEPA prices its reflection model's calls and can cap their dollars ([gepa.dev, cost tracking](https://gepa.dev/guides/cost-tracking/), read 2026-12-07) | 🟡 | — | 🟢 |
 | **Open & inspectable** — code on GitHub, a browser control plane, a campaign you pause, resume, rewind or fork | 🟡 | 🔴 | 🟢 |
 

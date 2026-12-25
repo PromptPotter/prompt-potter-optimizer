@@ -9,12 +9,12 @@ from promptpotter.application.optimizer_contract import Lineage, NodeContext
 from promptpotter.application.optimizers.potter.dispatch.bundle import StandOn
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
     ForkProposal,
+    LayerControls,
     StandingForkProposal,
-    TerminateProposal,
 )
 from promptpotter.application.optimizers.potter.knobs import EscalationLadder, L1GenerateKnobs
 from promptpotter.application.optimizers.potter.records import L1Layout, Ladder, LayerCounters, Recombination
-from promptpotter.domain.arms import ArmState, Cut
+from promptpotter.domain.arms import ArmState, is_leader_eligible
 from promptpotter.domain.fork import ConfigOverrides, Declined, ForkDecline, ForkSpec, ForkTrigger, RebaseRequest
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.paired_reading import PairedReading, ReadPair
@@ -182,7 +182,8 @@ class TransitionResult:
     # The layer's own, whole; empty where it gave none.
     rationale: str
     steer: dict[str, Any] = field(default_factory=dict)
-    plan: str = ""
+    # None where L3 answered a control alone: the standing plan stays.
+    plan: str | None = None
     l3_note: str = ""
     axis_targeted: str = ""
     l1_layout: L1Layout | None = None
@@ -190,8 +191,7 @@ class TransitionResult:
     l1_layout_refused: bool = False
     l2_guard_breaches: list[ValidatorOutcome] = field(default_factory=list)
     l3_guard_breaches: list[ValidatorOutcome] = field(default_factory=list)
-    fork_proposal: ForkProposal | None = None
-    terminate_proposal: TerminateProposal | None = None
+    controls: LayerControls = field(default_factory=LayerControls)
     # L2's as a recombination host: the children the next round's L1 adds, and that round.
     recombinations: list[Recombination] = field(default_factory=list)
     for_round: int | None = None
@@ -209,9 +209,9 @@ class Fire:
 
 
 def stand_decline(arm: ArmState, reading: PairedReading) -> Declined | None:
-    """A re-election stands on an arm its walk never cut that reads, on the cells it shares with
+    """A re-election stands on an arm that may lead (`is_leader_eligible`) and reads, on the cells it shares with
     the arm the line stands on, no lower than it."""
-    if isinstance(arm, Cut):
+    if not is_leader_eligible(arm):
         return Declined(ForkDecline.CUT)
     if not isinstance(reading, ReadPair):
         return Declined(ForkDecline.UNPAIRED, reading.state.value)
@@ -229,7 +229,6 @@ def rebase_request(
     round_num = lineage.rounds[-1].round
     unlock = proposal.unlock_schema_field_rename and not (ctx.knobs(L1GenerateKnobs).schema_field_rename)
     reason = proposal.reason or f"{layer_id} fork_proposal"
-    issued_by = Principal(f"{layer_id}/round_{round_num}", layer_id)
     hangs_from: RoundClosedRecord | None = None
     # The parse closed `stand_on` on the offer (`schemas.py::fork_proposal_model`).
     stand_on = proposal.stand_on if isinstance(proposal, StandingForkProposal) else ""
@@ -242,7 +241,8 @@ def rebase_request(
             if (declined := stand_decline(held.arms[at.arm], reading)) is not None:
                 return declined
             assert isinstance(reading, ReadPair), "a declined reading never re-elects"
-            stated = Reelection(by=issued_by, reason=reason, displaced=held.election.selector_ending)
+            by = Principal(f"{layer_id}/round_{round_num}", layer_id)
+            stated = Reelection(by=by, reason=reason, displaced=held.election.selector_ending)
             hangs_from = lineage.reelected(at, stated, reading)
     else:
         branch = lineage.branch_round(changing=unlock)
@@ -251,7 +251,7 @@ def rebase_request(
 
     return RebaseRequest(
         fork_from_round=branch + 1,
-        ask=ForkSpec(trigger=ForkTrigger.OPTIMIZER_REBASE, reason=reason, issued_by=issued_by),
+        ask=ForkSpec(trigger=ForkTrigger.OPTIMIZER_REBASE, reason=reason, layer=layer_id),
         config_overrides=(
             ConfigOverrides(nodes={generate: ManifestNodeOverlay(config={"schema_field_rename": True})})
             if unlock

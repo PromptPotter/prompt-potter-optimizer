@@ -4,12 +4,10 @@ import type {
   CycleSpawn,
   HierarchyCandidate,
   LineageDivergence,
-  RoundFacts,
   HierarchyCampaign,
   HierarchyCycle,
 } from "@/lib/api/types";
 import { campaignCandidates, candidatesOf, figureOf, tagLabel } from "@/lib/derivations";
-import { type CyclePath, pathOfAddress } from "@/lib/ids";
 import type { CandidateBar } from "@/lib/types";
 
 // The lineage tree, laid out two ways: PAIRED under the candidates' bars, x-aligned on the bars
@@ -49,14 +47,14 @@ function descentLinks<N>(descent: Descent, nodeAt: (address: string) => N | unde
 
 // ---- PAIRED: one node per bar, on its category center (a fraction of the plot's width).
 
-export const NODE_ROW_Y = 7;
-const PAIRED_NODE_R = 3;
-export const FIRST_ROW_Y = 16;
+// Half a 24px target, the least a finger hits: the lane is a press target its whole height.
+const NODE_ROW_Y = 12;
+export const FIRST_ROW_Y = 21;
 export const ROW_H = 9;
 // A donor or gene link annotates the tree, it is not its shape: its rows pack under the main line's, tighter.
 export const CROSS_ROW_H = 4;
 export const BOTTOM_PAD = 4;
-const FLOOR_H = NODE_ROW_Y + PAIRED_NODE_R + BOTTOM_PAD;
+const FLOOR_H = 2 * NODE_ROW_Y;
 
 // No live value here: the caller content-stabilizes it so a per-sample tick does not re-run packing.
 export interface PairedRow {
@@ -69,6 +67,7 @@ export interface PairedRow {
   crown: ArmElection["crown"];
   // served: its `verdict` tag's label; null on a run bar.
   verdict: string | null;
+  retiredBy: string | null;
   descent: Descent;
 }
 
@@ -88,6 +87,7 @@ export function pairedRow(bar: CandidateBar): PairedRow {
     is_selected: selected,
     crown,
     verdict: bar.reading === null ? null : tagLabel(bar.node, "verdict"),
+    retiredBy: bar.reading === null ? null : retiredBy(bar.node),
     descent: bar.node.entry_kind === "candidate" ? bar.node.facts : null,
   };
 }
@@ -247,10 +247,7 @@ export function expandedLaneSpan(cands: readonly HierarchyCandidate[]): number {
 
 export interface LaneLayout {
   cycle: HierarchyCycle;
-  // The cycle's address, which is its `CyclePath` on the wire.
-  cyclePathKey: string;
   candidates: HierarchyCandidate[];
-  electsOn: ReadonlyMap<number, RoundFacts["elects_on"]>;
   expanded: boolean;
   // In LANE_H units.
   laneOffset: number;
@@ -280,7 +277,6 @@ export function extentKeys(
 function lanes(
   root: HierarchyCampaign,
   expanded: ReadonlySet<string>,
-  keep: ReadonlySet<string> | null,
 ): {
   laneByKey: Map<string, LaneLayout>;
   totalLaneRows: number;
@@ -291,25 +287,17 @@ function lanes(
   let maxCol = 0;
   for (const cycle of root.children) {
     const key = cycle.address;
-    const cands = candidatesOf(cycle).filter((c) => keep === null || keep.has(c.address));
-    // A lane stands while it holds a kept candidate.
-    if (keep !== null && cands.length === 0) continue;
+    const cands = candidatesOf(cycle);
     const isExpanded = expanded.has(key);
     const laneSpan = isExpanded ? expandedLaneSpan(cands) : 1;
     const laneOffset = nextRow;
     nextRow += laneSpan;
     const rightmost = cands.length > 0 ? Math.max(...cands.map(candidateRound)) : 0;
     if (rightmost > maxCol) maxCol = rightmost;
-    const electsOn = new Map<number, RoundFacts["elects_on"]>();
-    for (const rnd of cycle.children) {
-      if (rnd.entry_kind === "round") electsOn.set(rnd.facts.round, rnd.facts.elects_on);
-    }
     const spawn = cycle.facts.spawn;
     laneByKey.set(key, {
       cycle,
-      cyclePathKey: key,
       candidates: cands,
-      electsOn,
       expanded: isExpanded,
       laneOffset,
       laneSpan,
@@ -321,9 +309,8 @@ function lanes(
 }
 
 export interface RoundNodePos {
+  // Its cycle's address.
   cycleKey: string;
-  cyclePath: CyclePath;
-  cyclePathKey: string;
   round: number;
   x: number;
   y: number;
@@ -340,8 +327,6 @@ export interface RoundNodePos {
   divergence: LineageDivergence | null;
   divergent: boolean;
   retiredBy: string | null;
-  // The column the candidate's round elected on.
-  electsOn: RoundFacts["elects_on"];
 }
 
 interface BranchSeg {
@@ -371,8 +356,6 @@ function placedNode(
   const { selected, crown } = cand.facts;
   return {
     cycleKey: laneKey,
-    cyclePath: pathOfAddress(l.cycle.address),
-    cyclePathKey: l.cyclePathKey,
     round,
     x,
     y,
@@ -387,7 +370,6 @@ function placedNode(
     divergence: cand.facts.divergence,
     divergent: cand.facts.divergent,
     retiredBy: retiredBy(cand),
-    electsOn: l.electsOn.get(round) ?? null,
   };
 }
 
@@ -430,10 +412,9 @@ interface FreedLayout {
 function freed(
   root: HierarchyCampaign,
   expanded: ReadonlySet<string>,
-  keep: ReadonlySet<string> | null,
   boxW: number | null,
 ): FreedLayout {
-  const { laneByKey, totalLaneRows, maxCol } = lanes(root, expanded, keep);
+  const { laneByKey, totalLaneRows, maxCol } = lanes(root, expanded);
   // The labelled drawing where it fits the box, its lane names included, else the label-free one;
   // DENSE until the box is measured.
   const roomyEnds = laneEnds(laneByKey, ROOMY);
@@ -541,7 +522,6 @@ export type TreePlacement =
   | {
       freed: HierarchyCampaign;
       expanded: ReadonlySet<string>;
-      keep: ReadonlySet<string> | null;
       boxW: number | null;
     };
 
@@ -550,6 +530,6 @@ type LayoutOf<P extends TreePlacement> = P extends { paired: readonly PairedRow[
   : FreedLayout;
 
 export function layout<P extends TreePlacement>(p: P): LayoutOf<P> {
-  const out = "paired" in p ? paired(p.paired, p.centers) : freed(p.freed, p.expanded, p.keep, p.boxW);
+  const out = "paired" in p ? paired(p.paired, p.centers) : freed(p.freed, p.expanded, p.boxW);
   return out as LayoutOf<P>;
 }

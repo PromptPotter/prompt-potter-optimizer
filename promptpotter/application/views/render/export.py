@@ -8,11 +8,13 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Any, assert_never
 
-from promptpotter.application.views.render.primitives import said_text
+from promptpotter.domain.bench import bench_said
 from promptpotter.domain.connector import MeasuredUnit, unit_count
 from promptpotter.domain.export import ExportTier, PromptExport
 from promptpotter.domain.hierarchy import HierarchyCandidate, HierarchyCycle, HierarchyRound
 from promptpotter.domain.paired_reading import level_text
+from promptpotter.domain.said import said_text
+from promptpotter.domain.scoring import GradedParts
 from promptpotter.domain.treatment import Treatment
 from promptpotter.domain.verification import VERIFY_STRATEGY_LABELS
 from promptpotter.shared.errors import ConflictError
@@ -27,7 +29,8 @@ class ExportProvenance:
     cycle_id: str
     dataset_name: str
     dataset_hash: str
-    treatment: Treatment
+    # What the round that measured the selection ran under; ``None`` where no round closed.
+    treatment: Treatment | None
     # By node, the model the selection runs on.
     models: dict[str, str]
     # The cycle's own ledger line its served state stands at; ``None`` before its wiring.
@@ -118,11 +121,12 @@ def provenance_lines(p: ExportProvenance, kind: str) -> list[str]:
     stamp = json.dumps({"tool": "promptpotter", "kind": kind, "tool_version": p.tool_version})
     models = ", ".join(f"{node}={model}" for node, model in p.models.items()) or "—"
     t = p.treatment
+    ran = "—" if t is None else f"{t.optimizer} {t.version} · manifest {t.manifest} · behaviour {t.behaviour}"
     return [
         stamp,
         f"campaign {p.campaign_id} · cycle {p.cycle_id}",
         f"dataset {p.dataset_name} · dataset_hash {p.dataset_hash}",
-        f"optimizer {t.optimizer} {t.version} · manifest {t.manifest} · behaviour {t.behaviour}",
+        f"optimizer {ran}",
         f"model {models}",
         f"ledger offset {'—' if p.ledger_offset is None else p.ledger_offset}",
     ]
@@ -146,12 +150,14 @@ def chat_text(cycle: HierarchyCycle, unit: MeasuredUnit) -> str:
     lines = [
         f"candidates of {cycle.label} · {len(arms)} rows · elected on {cycle.facts.elects_on or '—'} · in round order"
     ]
+    # Each level under its part's name; under its role's word where the campaign's config is unread.
+    parts = cycle.facts.graded_parts or GradedParts(fitness="fitness", composite="composite", hit="hit")
     for c in arms:
-        lines += ["", *_arm_lines(c, label_of, unit)]
+        lines += ["", *_arm_lines(c, label_of, unit, parts)]
     return "\n".join(lines) + "\n"
 
 
-def _arm_lines(c: HierarchyCandidate, label_of: dict[str, str], unit: MeasuredUnit) -> list[str]:
+def _arm_lines(c: HierarchyCandidate, label_of: dict[str, str], unit: MeasuredUnit, parts: GradedParts) -> list[str]:
     r = c.facts.reading
     # The served descent, by address: a parent off this cycle is named by its address.
     parents = [label_of.get(a, a) for a in (c.facts.descends_from, c.facts.donor) if a is not None]
@@ -170,8 +176,8 @@ def _arm_lines(c: HierarchyCandidate, label_of: dict[str, str], unit: MeasuredUn
     if scored is not None:
         cells = f" {unit_count(scored, unit) if count is None else count.value}"
     own = r.own
-    fitness = "fitness —" if own is None or own.fitness is None else f"fitness {own.fitness.text} n={own.n}"
-    composite = "" if own is None or own.composite is None else f" · composite {own.composite.point}"
+    fitness = f"{parts.fitness} " + ("—" if own is None or own.fitness is None else f"{own.fitness.text} n={own.n}")
+    composite = "" if own is None or own.composite is None else f" · {parts.composite} {own.composite.point}"
     out.append(f"  {walk}{cells} · {fitness}{composite}")
 
     if (pair := r.vs_reference) is not None:
@@ -192,7 +198,7 @@ def _arm_lines(c: HierarchyCandidate, label_of: dict[str, str], unit: MeasuredUn
     if (verify := r.verify) is not None:
         fresh = verify.fresh
         extras.append(
-            f"verify fitness {'—' if fresh.fitness is None else fresh.fitness.point} on "
+            f"verify {parts.fitness} {'—' if fresh.fitness is None else fresh.fitness.point} on "
             f"{unit_count(fresh.n, unit)} fresh, {VERIFY_STRATEGY_LABELS[verify.strategy]}"
         )
     if (line := r.on_origin_panel) is not None:
@@ -265,7 +271,8 @@ def dataset_card(p: ExportProvenance, data_file: str) -> str:
             "campaign and cycle below, so a record carries arm keys and no cycle address. It is keyed by the names the "
             "PromptPotter API serves (`arm.label`, `own.fitness.value`, `vs_reference.headline.estimate.value`, …). A "
             "level is read on the candidate's own round's cells, so two rows of different rounds are compared only on "
-            "`on_origin_panel.rate`, the one set of cells they share. A null is a reading not taken, never a zero.",
+            "`on_origin_panel.rate`, the one set of cells they share, read where the campaign's `origin_panel_cells` is "
+            "above 0 or a pick's rounds held every origin row. A null is a reading not taken, never a zero.",
             "",
             "```",
             *provenance_lines(p, "notebook"),
@@ -278,7 +285,7 @@ def dataset_card(p: ExportProvenance, data_file: str) -> str:
 def skill_md(export: PromptExport, p: ExportProvenance) -> str:
     """Agent Skills' envelope: ``name`` and ``description`` required, the binding in ``metadata``."""
     models = ", ".join(f"{node}={model}" for node, model in p.models.items()) or "—"
-    bench = said_text(export.bench.said)
+    bench = said_text(bench_said(export.bench, export.campaign_id))
     m = export.measurement
     description = (
         f"Run the prompt PromptPotter selected for {export.dataset_name} on {models}. "
@@ -288,7 +295,7 @@ def skill_md(export: PromptExport, p: ExportProvenance) -> str:
         "model": models,
         "dataset": export.dataset_name,
         "dataset_hash": export.dataset_hash,
-        "scorer": export.bench.scorer_id,
+        "evaluator": export.bench.evaluator_id,
         "bench": bench,
         "campaign_id": export.campaign_id,
         "cycle_id": export.cycle_id,

@@ -8,32 +8,29 @@ from pydantic import Field
 from pydantic.json_schema import SkipJsonSchema
 
 from promptpotter.domain.bench import BenchSubject
-from promptpotter.domain.cell_fold import CellFold
+from promptpotter.domain.evaluator import Evaluator
+from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.paired_reading import ArmName, MeasurandUnit
 from promptpotter.domain.run_standing import LivesReading
-from promptpotter.domain.scoring import Scorer
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.verification import VerifyStrategy
-from promptpotter.shared.composite import to_short_formula
 from promptpotter.shared.measurement_context import MeasurementRole
 from promptpotter.shared.worded import Worded
 
 
 class CellFormula(FrozenModel):
-    """What a cell's worth is read by; a short form exists only for the default, never an override."""
+    """What a cell's worth is read by, the text of the `composite` role's part, and whether it says more than the
+    `fitness` role's part."""
 
     formula: str
     overridden: bool
 
     @classmethod
-    def of(cls, scorer: Scorer) -> CellFormula:
-        return cls(formula=scorer.cell_formula, overridden=bool(scorer.per_cell))
-
-    @property
-    def short(self) -> str | None:
-        return None if self.overridden else to_short_formula(self.formula)
+    def of(cls, evaluator: Evaluator) -> CellFormula:
+        formula = evaluator.text("composite")
+        return cls(formula=formula, overridden=formula.strip() != evaluator.part("fitness"))
 
 
 class _Note(FrozenModel):
@@ -293,11 +290,30 @@ class InitOpened(FrozenModel):
     formula: CellFormula
 
 
+class CountFact(FrozenModel):
+    kind: Literal["count"] = "count"
+    value: int
+
+
+class FitnessFact(FrozenModel):
+    """In the grading evaluator's fitness part's unit; a composite fitness has none."""
+
+    kind: Literal["fitness"] = "fitness"
+    value: float
+    unit: MeasurandUnit | None = None
+
+
+def fold_fitness(fold: ArmFold | None) -> FitnessFact | None:
+    """*fold*'s fitness in its fitness part's unit; ``None`` is unmeasured."""
+    fitness = None if fold is None else fold.role("fitness")
+    return None if fitness is None else FitnessFact(value=fitness.value, unit=fitness.unit)
+
+
 class InitClosed(FrozenModel):
     """``resumed_from_round`` is the NEXT L1 round; ``cached_rounds`` counts round artifacts."""
 
     act: Literal["init_closed"] = "init_closed"
-    origin_fitness: float | None
+    origin_fitness: FitnessFact | None
     cycle_id: str
     samples: int
     bench_samples: int
@@ -305,26 +321,6 @@ class InitClosed(FrozenModel):
     cached_rounds: int
     framing_keys: int
     formula: CellFormula
-
-
-class CountFact(FrozenModel):
-    kind: Literal["count"] = "count"
-    value: int
-
-
-class FitnessFact(FrozenModel):
-    """In the grading scorer's unit; a composite fitness has none."""
-
-    kind: Literal["fitness"] = "fitness"
-    value: float
-    unit: MeasurandUnit | None = None
-
-
-def fold_fitness(fold: CellFold | None) -> FitnessFact | None:
-    """*fold*'s fitness in its scorer's unit; ``None`` is unmeasured."""
-    if fold is None or fold.fitness is None:
-        return None
-    return FitnessFact(value=fold.fitness, unit=fold.fitness_unit)
 
 
 class TextFact(FrozenModel):

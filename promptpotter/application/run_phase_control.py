@@ -3,12 +3,13 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from promptpotter.domain.command_payloads import UNARMED, LookaheadPress, SubmitArmsPayload
+from promptpotter.domain.command_payloads import UNARMED, LookaheadPress, SkipSearchpointPayload, SubmitArmsPayload
 from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.phases import CampaignPhase, PauseCause
 from promptpotter.domain.records.provider import FlightRecord, FlightWaiting
 from promptpotter.domain.records.run_phase import PhaseRecord
 from promptpotter.domain.records.run_wiring import BenchOpenFold
+from promptpotter.domain.refusal import Refusal
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.telemetry import bound_round
 from promptpotter.infrastructure.run_scope import held, run_scope
@@ -94,7 +95,7 @@ class RunControl:
 
     @property
     def rung_by(self) -> tuple[Path, ...]:
-        """The log every command it reads is filed on, whose append rings a wait on it."""
+        """The log every command it reads is filed on, whose append wakes a wait on it."""
         return () if self.commands is None else (self.commands.path,)
 
     @property
@@ -153,15 +154,30 @@ class RunControl:
             return PauseCause.ENCLOSING, f"enclosing run {outer.cycle_id} was paused"
         return None
 
-    def skip_requested(self) -> bool:
-        return bool(self._inbox().skips)
+    def _skips(self) -> list[tuple[str, str]]:
+        """Each skip standing and the candidate it names, off one read of the log."""
+        if self.cycle is None:
+            return []
+        book = self._log().book()
+        standing = book.controls(self.cycle).for_holds({self.hold}).skips
+        filed = [record for ask in standing if (record := book.filing(ask.command_id)) is not None]
+        return [
+            (record.command_id, record.payload.candidate_id)
+            for record in filed
+            if isinstance(record.payload, SkipSearchpointPayload)
+        ]
 
-    def spend_skip(self) -> bool:
-        skips = self._inbox().skips
-        if not skips:
-            return False
-        self._log().ack(skips[0].command_id, "applied")
-        return True
+    def skips_asked(self) -> frozenset[str]:
+        """The candidates a skip stands on."""
+        return frozenset(named for _, named in self._skips())
+
+    def spend_skip(self, candidate_id: str) -> None:
+        self._log().ack(next(skip for skip, named in self._skips() if named == candidate_id), "applied")
+
+    def void_skips(self, candidate_id: str) -> None:
+        """*candidate_id*'s walk ended: a skip still naming it waits for no other."""
+        if skips := [skip for skip, named in self._skips() if named == candidate_id]:
+            self._log().void(skips, "its candidate's walk had ended")
 
     def standing_submission(self, opened_at: str) -> tuple[str, SubmitArmsPayload] | None:
         """The first answer to the gate declared at *opened_at*, not taken: the round's arms are banked before
@@ -174,6 +190,9 @@ class RunControl:
 
     def take_submission(self, command_id: str) -> None:
         self._log().ack(command_id, "applied")
+
+    def refuse_submission(self, command_id: str, refusal: Refusal) -> None:
+        self._log().ack(command_id, "rejected", refusal.message, refusal)
 
     def void_submissions(self) -> None:
         """The gate's close (`round.py::operator_arms`): every answer still standing under this run's hold answers no

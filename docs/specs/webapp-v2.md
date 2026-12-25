@@ -182,7 +182,7 @@ Central pieces come first. Each served field lands in the step whose client-side
    - Drawn here: each arm's billed spend, by kind, as the round bill is (the operator's word, 2026-12-04).
      - It is recorded and served ahead of this step, with the terminal door as its first reader.
      - The arm goes on each call's record, and the host arm on an L4 inner run's filing. That is a landing-key
-       move with one migration step, in which an older row's arm reads unknown.
+       move.
 
 Rows, Compare into Leader and the one searchpoint Document have landed (§ Already standing).
 
@@ -225,8 +225,11 @@ As of 2026-12-04:
 - an outer's lineage read outlines each inner campaign (`domain/hierarchy.py::InnerCampaignOutline`, with its
   status and cycles), and every reader of an inner run reads it at its own address;
 - a filed round's rank, served on each arm (`ServedArm.rank`). A place the re-read parent held is a gap;
-- `ui/Pane`, the one frame of every view: the column's title, one toolbar row, one close (an open detail's first),
-  a read's state through `ReadState`, and one detail slot, beside the body or in its place under `--bp-md`;
+- `ui/Pane`, the one frame of every view: the column's title, one toolbar row, one close, a read's state through
+  `ReadState`, and one detail slot;
+- the shell's one side panel (`ui/SideLayer`): a detail, the picked candidate, a node and, beside the chat, the samples
+  (`shell/families.tsx::laidOut`) are layers of it, the newest drawn. A phone and a host's page have none and draw a
+  detail in its column;
 - the family rows as data (`shell/families.tsx`): label, reading, glances and body, with a masthead door for every
   family a column draws;
 - marks on a shared axis have one renderer, `ui/Plot` (SVG), on the axis `plot-axis.ts::plotAxis` derives from

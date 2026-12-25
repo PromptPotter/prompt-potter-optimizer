@@ -3,39 +3,38 @@ import { commands } from "@/lib/api";
 import { useLaunch } from "@/lib/hooks/useLaunch";
 import { useFiles } from "@/lib/hooks/useFiles";
 import { Button, FailureLine, HoverCard, Said } from "@/components/ui";
-import { encodeCyclePath, type CyclePath } from "@/lib/ids";
 import type { LensFork } from "@/lib/api/types";
 
 export function ApplyScenarioPanel({
-  path,
+  address,
   isLive,
   fork,
 }: {
-  path: CyclePath | null;
+  address: string | null;
   isLive: boolean;
   fork: LensFork | null;
 }) {
   const press = fork?.press ?? null;
   // The fork is the cycle's and criterion's it was applied on: another paints its own button. Never the press's
   // round, which a round closing under a held lens moves mid-POST: the answer would drop and the button re-arm.
-  const here = `${path && encodeCyclePath(path)}\n${JSON.stringify(press?.start.config_overrides.scoring ?? null)}`;
+  const here = `${address}\n${JSON.stringify(press?.start.config_overrides.evaluator ?? null)}`;
   // The round the click posted: a round closing moves the served cut, never the round its fork was cut at.
   const [posted, setPosted] = useState(0);
   const [forked, setForked] = useState<{ here: string; round: number } | null>(null);
   // Its ack answers a job: forked once that job's branch runs, else the job's own refusal.
   const launch = useLaunch<"apply-scenario">("apply-scenario", here, () => setForked({ here, round: posted }));
   // The readout is every reader's; the fork is pressed only where its reader files one.
-  const forks = useFiles(path)("fork-cycle");
+  const forks = useFiles(address)("fork-cycle");
 
-  if (!path || !fork || !press) return null;
+  if (!address || !fork) return null;
   const at = fork.round;
   const pending = launch.sending !== null || launch.waiting;
 
-  // served: `LensFork.press`, built where the cut is decided and posted as served.
-  const apply = () => {
+  // served: `LensFork.press`, built where the cut is decided and posted as served; none where the lede says why.
+  const apply = press && (() => {
     setPosted(press.round);
     void launch.send("apply-scenario", () => commands["fork-cycle"](press));
-  };
+  });
 
   return (
     <div className="mask-apply">
@@ -54,7 +53,7 @@ export function ApplyScenarioPanel({
         <p className="note-info">
           Forked at round {forked.round}. The sidebar follows the new branch as it comes up.
         </p>
-      ) : forks ? (
+      ) : apply && forks ? (
         <HoverCard
           content={`Mint a branch at round ${at} carrying this criterion, keeping every round before it. Tagged operator_rewind in lineage.`}
         >

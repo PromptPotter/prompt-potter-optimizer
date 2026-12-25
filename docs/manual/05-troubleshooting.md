@@ -6,13 +6,14 @@ Symptom-first reference. Each entry: what you see → why it happens → what to
 
 ## A provider returns 429 "rate limit"
 
-**What you see:** The campaign crawls and the readout prints `⚠ RATE-LIMITED · <provider> …`, or it stops as **Provider rate-limited**.
+**What you see:** The campaign crawls and the readout prints `⚠ rate-limited · <provider> …`, or it stops as **Provider rate-limited**.
 
-**Why:** The model provider is refusing sends — your key's tier, or a shared upstream host on OpenRouter. PromptPotter waits, sends fewer at once, and stops only on an hourly or daily quota.
+**Why:** The model provider is refusing sends — your key's tier, or a shared upstream host on OpenRouter. PromptPotter waits, sends fewer at once, and stops only on a quota no wait outlasts, or once throttled past the time that line names.
 
 **What to try:**
 - Wait, then `python -m promptpotter resume`. Nothing is lost.
-- Use your own key with that provider, or route the node to another host (`route_order` in its config).
+- Use your own key with that provider.
+- On a dataset whose agent PromptPotter calls itself (Harbor, DB-LLM-Bench), route the node to another host (`route_order` in its config). TermNorm never sends `route_order`, so there it picks no host; `max_price` in the node's config (`{prompt: …, completion: …}`, dollars a million tokens) keeps out every host that costs more.
 - Upgrade to a paid tier.
 
 ---
@@ -33,7 +34,7 @@ Symptom-first reference. Each entry: what you see → why it happens → what to
 
 ## Validation failures on many candidates every round
 
-**What you see:** Many candidates score zero, each under a `⚠ <node>.<param> = <value>  ∉ [<allowed>]` line.
+**What you see:** Many candidates are `never measured; refused before a cell`, each under a `⚠ <node>.<param>: … allowed: … (got <value>)` line.
 
 **Why:** The optimizer proposed a value outside the allowed set for a pipeline node. It is caught before any call runs.
 

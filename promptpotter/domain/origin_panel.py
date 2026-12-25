@@ -1,11 +1,11 @@
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Iterable
 from enum import StrEnum
 from typing import NamedTuple
 
 from pydantic import Field
 
 from promptpotter.domain.arms import ArmState, Measured, walked_short
-from promptpotter.domain.cell_fold import measured_cells
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.paired_reading import (
     ArmName,
     MeasurandUnit,
@@ -14,7 +14,7 @@ from promptpotter.domain.paired_reading import (
     UnreadPair,
     UnreadState,
 )
-from promptpotter.domain.scoring import CellSheet
+from promptpotter.domain.scoring import CellSheet, measured_cells
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.worded import Worded
 
@@ -48,7 +48,7 @@ def panel_trigger(arm: ArmState, rows: CellSheet, n_min: int) -> PanelTrigger | 
         not isinstance(arm, Measured)
         or walked_short(arm)
         or not arm.role.is_proposal
-        or len(measured_cells(rows)) < n_min
+        or len(measured_cells(rows, rows.part("fitness"))) < n_min
     ):
         return None
     return PanelTrigger.N_MIN
@@ -65,7 +65,8 @@ class OverlapReading(FrozenModel):
     """The best-so-far line on the ORIGIN PANEL: each pick paired with C0 on one set of cells, every
     member topped up to the whole set. A monitor: a round's advance is its election's (`Election.advance`)."""
 
-    # :func:`origin_panel`, by sample slot, ascending; empty where the panel holds no cell.
+    # Cut once by the origin's round (:func:`origin_panel`), by sample slot, ascending: every later round files the
+    # same; empty where the panel holds no cell.
     positions: tuple[int, ...]
     lead: PairedReading = Field(description="The standing pick (`b`) over C0 (`a`) on the origin panel.")
     earlier: tuple[PairedReading, ...] = Field(description="Each earlier pick over C0 on the panel, oldest first.")
@@ -74,6 +75,11 @@ class OverlapReading(FrozenModel):
     @classmethod
     def unpaired(cls, state: UnreadState) -> OverlapReading:
         return cls(positions=(), lead=UnreadPair(state=state), earlier=(), triggered=())
+
+    @staticmethod
+    def unasked(panel_cells: int) -> UnreadState:
+        """Why a pick nobody has read on the panel is unread: its pass is off (`origin_panel_cells` 0) or to come."""
+        return ReadingState.NOT_ASKED if panel_cells else ReadingState.NOT_TURNED_ON
 
 
 class LineRate(FrozenModel):
@@ -124,22 +130,11 @@ def line_by_individual(overlap: OverlapReading | None) -> dict[str, LineRate]:
     return {r.arm.key: r for r in rates if r.n == whole}
 
 
-def origin_panel(
-    origin_cells: Sequence[int],
-    *,
-    line_cells: Collection[int],
-    poolable: Collection[int],
-    benchmark_of: Mapping[int, str | None],
-    size: int,
-) -> list[int]:
-    """*origin_cells* are the origin's own ROUND's in walk order, so the next draw walks them first and the panel
-    costs no top-up there; a resumed round rebuilds it off the same banked rows."""
+def origin_panel(origin_cells: Iterable[Sample], *, size: int) -> tuple[int, ...]:
+    """The first *size* of each benchmark's *origin_cells*, which are the origin's own ROUND's in walk order. A draw that
+    walks them again tops up nothing; one that takes unread rows first has each pick buy the whole panel. A benchmark
+    that round did not sit is on no panel: C0 has no reading there to stand a pick against."""
     by_benchmark: dict[str | None, list[int]] = {}
-    pool = set(poolable)
-    for sid in (sid for sid in dict.fromkeys(origin_cells) if sid in pool):
-        by_benchmark.setdefault(benchmark_of[sid], []).append(sid)
-    sat = set(by_benchmark)
-    for sid in sorted(set(line_cells) & set(poolable)):
-        if benchmark_of[sid] not in sat:
-            by_benchmark.setdefault(benchmark_of[sid], []).append(sid)
-    return sorted(sid for cells in by_benchmark.values() for sid in cells[:size])
+    for sample in origin_cells:
+        by_benchmark.setdefault(sample.measured_dataset, []).append(sample.id)
+    return tuple(sorted(sid for cells in by_benchmark.values() for sid in cells[:size]))

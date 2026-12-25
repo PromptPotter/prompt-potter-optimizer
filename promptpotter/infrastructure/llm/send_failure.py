@@ -1,23 +1,40 @@
 """``httpx`` is imported where a failure is READ, never with this module: callers load it unsent."""
 
 import ssl
+from collections.abc import Mapping
+from typing import Any
 
-from promptpotter.infrastructure.llm.spend_book import SendOutcome, replied
+from promptpotter.infrastructure.llm.spend_book import Booked, SendOutcome, replied
 from promptpotter.shared.errors import ErrorCategory, SendRefusedError, UngeneratedRequestError
 
 # What a cell's send ends it on, never a score: the program never saw the provider answer.
 NOT_THE_PROMPT = frozenset(
-    {ErrorCategory.PROVIDER_THROTTLED, ErrorCategory.PROVIDER_CREDIT, ErrorCategory.CONNECTION, ErrorCategory.SERVER}
+    {
+        ErrorCategory.PROVIDER_THROTTLED,
+        ErrorCategory.PROVIDER_CREDIT,
+        ErrorCategory.KEY_REJECTED,
+        ErrorCategory.CONNECTION,
+        ErrorCategory.SERVER,
+    }
 )
 
 
 class FailedSendError(Exception):
     """A send closed failed; ``outcome`` is what its close decided, the category every reader takes."""
 
-    def __init__(self, outcome: SendOutcome) -> None:
+    # The cell's sends that closed unread, set once by its door (`BackendClient.run_query`); ``None``: none counted.
+    unread_sends: int | None = None
+    # What the cell's steps spent before it, as `CellUnscoreableError.spent`.
+    spent: Mapping[str, Mapping[str, object]] | None = None
+    # What the cell cost, as its reply's `data` says it, laid by the same door; ``None``: no reply said.
+    paid: Mapping[str, Any] | None = None
+
+    def __init__(self, outcome: SendOutcome, booked: Booked | None = None) -> None:
         said = outcome.detail[:500]
         super().__init__(said if outcome.status is None else f"HTTP {outcome.status}: {said}")
         self.outcome = outcome
+        # What its attempts booked, as `openai_compat.py::OpenAICompatibleClient._admitted_send` closed each.
+        self.booked = Booked() if booked is None else booked
 
 
 def failed_send(exc: BaseException) -> SendOutcome:

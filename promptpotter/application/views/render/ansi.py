@@ -13,13 +13,14 @@ from promptpotter.application.views.render.primitives import (
     _node_top,
     _round_rule,
     _scoreboard,
+    composite_lines,
     said_line,
 )
 from promptpotter.domain.arm_reading import fold_fitness_text
 from promptpotter.domain.arms import ArmState, Concluded
-from promptpotter.domain.candidate_diff import group_diff_keys, loci_text
+from promptpotter.domain.candidate_diff import group_diff_keys
 from promptpotter.domain.failures import COLLAPSE_WORDS, collapse_counts, collapse_reason
-from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, loci_of
+from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, loci_of, loci_text
 from promptpotter.domain.paired_reading import READING_STATE_INFO, level_text
 from promptpotter.domain.phase_acts import (
     ROWS_RAN_LABELS,
@@ -39,16 +40,17 @@ from promptpotter.domain.phase_acts import (
     TextFact,
     fold_fitness,
 )
+from promptpotter.domain.phases import CampaignPhase
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.records.passes import PassGradedRecord
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading, UnreadAbility
+from promptpotter.domain.scoring import GradedParts
 from promptpotter.domain.spend_rollup import SpendBucket, SpendRollup, StopSpend
 from promptpotter.domain.verification import NoiseBand, VerifyReading
 from promptpotter.shared.answer_text import truncate
-from promptpotter.shared.composite import render_composite_fitness_block
 
 
 def _render_init_enter(v: InitOpened) -> str:
@@ -62,8 +64,9 @@ def _render_init_enter(v: InitOpened) -> str:
 
 
 def _render_init_exit(v: InitClosed) -> str:
+    fitness = "—" if v.origin_fitness is None else _fact_text(v.origin_fitness)
     out = [
-        f"  {GREEN}✓{RESET} Initialized  origin fitness={level_text(v.origin_fitness, 'score')}  "
+        f"  {GREEN}✓{RESET} Initialized  origin fitness={fitness}  "
         f"cycle={v.cycle_id}  samples={v.samples}  bench={v.bench_samples} held out"
     ]
     suffix = f"  (task_context={v.framing_keys} keys)" if v.framing_keys else ""
@@ -157,13 +160,21 @@ def _prompt_flat(individual: OptSearchPoint, schema: PipelineSchema) -> dict[str
     return loci_text(held) | rendered
 
 
-def _render_measure_enter(v: MeasureOpened) -> str:
+def _render_measure_enter(phase: str, v: MeasureOpened) -> str:
     chosen = "" if v.rows == "random" else f", rows {ROWS_RAN_LABELS[v.rows]}"
-    return "\n" + _node_top("MEASURE", f"{v.candidates} candidates on {v.cells} cells{chosen}")
+    # A round that proposed nothing still walks its reference.
+    alone = "the origin" if phase == CampaignPhase.ORIGIN else "no candidate, the parent alone,"
+    walked = f"{v.candidates} candidate{'' if v.candidates == 1 else 's'}" if v.candidates else alone
+    return "\n" + _node_top("MEASURE", f"{walked} on {v.cells} cells{chosen}")
 
 
 def render_round_verdict(
-    v: Round, basis: Sequence[str], level: AbilityReading | UnreadAbility | None, *, cell_formula: CellFormula | None
+    v: Round,
+    basis: Sequence[str],
+    level: AbilityReading | UnreadAbility | None,
+    *,
+    parts: GradedParts,
+    composite_text: CellFormula | None,
 ) -> str:
     """Never re-chosen by a point estimate here, which could name another arm than the one kept."""
     # Less the proposals an invariant collapsed: they burned no call.
@@ -171,19 +182,10 @@ def render_round_verdict(
         row.reading for row in v.ranked() if collapse_reason(v.arms[row.reading.arm.key].validation_failures) is None
     ]
     out: list[str] = [""]
-    if board := _scoreboard(arms):
+    if board := _scoreboard(arms, parts):
         out.append(board)
 
-    short = None if cell_formula is None else cell_formula.short
-    formula = short or (None if cell_formula is None else cell_formula.formula)
-    show_inline = not formula
     fold = v.fold
-    fitness = None if fold is None else fold.fitness
-    composite = None if fold is None else fold.composite_fitness
-    comp_tag = (
-        f"  composite_fitness={composite:.4f}" if show_inline and composite is not None and composite != fitness else ""
-    )
-
     headline = fold_fitness_text(fold)
     detail: list[str] = []
 
@@ -192,18 +194,17 @@ def render_round_verdict(
     pair = v.election.deciding_pair
     ended_on = v.head.label
     if (stated := v.election.reelection) is not None:
-        out.append(f"  {YELLOW}{BOLD}↺ RE-ELECTED {ended_on}{RESET}  by {stated.by.display}: {stated.reason}{comp_tag}")
+        out.append(f"  {YELLOW}{BOLD}↺ RE-ELECTED {ended_on}{RESET}  by {stated.by.display}: {stated.reason}")
     elif v.improved:
         # The reading the round was decided on, never the pick's own draw beside it.
         assert pair is not None, "a selector's crown files the pairing it was decided on"
-        decided = pair.decided_text
-        out.append(f"  {GREEN}{BOLD}✓ SELECTED {ended_on}{RESET}  {decided}{comp_tag}")
+        out.append(f"  {GREEN}{BOLD}✓ SELECTED {ended_on}{RESET}  {pair.decided_text}")
     elif ending is RoundEnding.MOVED:
         detail += ["the pick held", f"n={0 if fold is None else fold.total}"]
-        out.append(f"  {YELLOW}{BOLD}→ MOVED {ended_on}, uncrowned{RESET}  {headline} ({', '.join(detail)}){comp_tag}")
+        out.append(f"  {YELLOW}{BOLD}→ MOVED {ended_on}, uncrowned{RESET}  {headline} ({', '.join(detail)})")
     else:
         detail += ["the best-so-far held", f"n={0 if fold is None else fold.total}"]
-        out.append(f"  {YELLOW}{BOLD}· HELD{RESET}  {headline} ({', '.join(detail)}){comp_tag}")
+        out.append(f"  {YELLOW}{BOLD}· HELD{RESET}  {headline} ({', '.join(detail)})")
     if pair is not None and (not v.improved or ending is RoundEnding.REELECTED):
         out.append(f"  {DIM}decided on: {pair.decided_text}{RESET}")
     # Every number above still renders under a SILENT caveat: this line is the terminal's only notice.
@@ -211,15 +212,7 @@ def render_round_verdict(
         out.append(f"  {YELLOW}⚠ θ caveat: {THETA_CAVEAT_INFO[caveat].label}{RESET} {DIM}[{caveat.value}]{RESET}")
     out.extend(f"  {line}" for line in basis)
 
-    if not show_inline and fold is not None and composite is not None:
-        for line in render_composite_fitness_block(
-            composite,
-            fold.evaluators,
-            formula,
-            reference=selected.reference_level("objective") if selected else None,
-            use_short_names=bool(short),
-        ):
-            out.append(f"  {line}")
+    out.extend(f"  {line}" for line in composite_lines(fold, composite_text, selected))
     return "\n".join(out)
 
 
@@ -269,7 +262,7 @@ def to_text(phase: str, act: InitOpened | InitClosed | MeasureOpened | PassOpene
         case InitClosed():
             return _render_init_exit(act)
         case MeasureOpened():
-            return _render_measure_enter(act)
+            return _render_measure_enter(phase, act)
         case StepOpened():
             return _render_step_enter(phase, act)
         case StepClosed():
@@ -318,28 +311,21 @@ def render_pass_graded(v: PassGradedRecord) -> str:
     if isinstance(reading, VerifyReading):
         return said_line(reading.said)
     if isinstance(reading, NoiseBand):
-        return f"  {DIM}{render_noise_band(v)}{RESET}"
+        recorded = reading.recorded.composite
+        raw = ", ".join(level_text(level, reading.band.unit) for level in reading.raw)
+        return (
+            f"  {DIM}noise floor {v.verification.arm.label}: k={len(reading.raw)} composite "
+            f"{reading.band.text} on {len(v.verification.sample_keys)} rows (raw: {raw}); recorded on "
+            f"the same rows {'—' if recorded is None else recorded.point}{RESET}"
+        )
     if v.refusal is not None:
         return f"  {YELLOW}{v.verification.kind} {v.verification.arm.label}: not sent — {v.refusal}{RESET}"
     if reading is None:
         cut = v.verification.stop
-        stop = "" if cut is None else f": {cut.cause.value}"
+        stop = "" if cut is None else f": {cut.said}"
         return f"  {YELLOW}{v.verification.kind}: no reading — {READING_STATE_INFO[v.state].label}{stop}{RESET}"
-    level = reading.level
-    value = "—" if level is None else f"{level.value:.3f}"
+    value = "—" if reading.level is None else reading.level.point
     return f"  {DIM}bench {reading.graded_text}: {reading.headline} {value} on {reading.n} held-out rows{RESET}"
-
-
-def render_noise_band(v: PassGradedRecord) -> str:
-    band = v.reading
-    assert isinstance(band, NoiseBand), "a noise-floor pass reads a band"
-    recorded = band.recorded.composite
-    raw = ", ".join(f"{c:.4f}" for c in band.raw)
-    return (
-        f"noise floor {v.verification.arm.label}: k={len(band.raw)} composite "
-        f"{band.band.text} on {len(v.verification.sample_keys)} rows (raw: {raw}); recorded on "
-        f"the same rows {'—' if recorded is None else recorded.point}"
-    )
 
 
 _SP_DIFF_ABSENT = "-"

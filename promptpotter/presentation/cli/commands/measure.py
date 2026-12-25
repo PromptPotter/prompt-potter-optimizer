@@ -8,14 +8,16 @@ from promptpotter.application.commands.dispatcher import CommandCall, CommandDis
 from promptpotter.application.cycle_addressing import cycle_target, launched
 from promptpotter.application.evidence.ab_replay import ab_replay_cycle
 from promptpotter.application.initialization.scoring_scope import open_diagnostic
-from promptpotter.application.views.render.primitives import said_text
 from promptpotter.config.logging import setup_logging
+from promptpotter.domain.bench import bench_said
 from promptpotter.domain.command_effects import VERIFY_WORDS, VerifySaturated
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import HeldOutPayload, VerifyCandidatePayload
 from promptpotter.domain.cycle_paths import Subject
+from promptpotter.domain.phases import StopOutcome
+from promptpotter.domain.said import said_text
 from promptpotter.domain.verification import VerifyReading
-from promptpotter.presentation.cli.commands.launch import ctrl_c_stops_pass
+from promptpotter.presentation.cli.commands.launch import ctrl_c_cancels
 from promptpotter.presentation.cli.commands.writes import given_fields
 from promptpotter.shared.command_result import CommandResult
 from promptpotter.shared.errors import BadRequestError, OperatorInputError
@@ -25,20 +27,20 @@ async def cmd_ab(args: argparse.Namespace) -> CommandResult:
     setup_logging(style="full" if args.verbose else "cli")
     stores = args.stores
     hop = cycle_target(stores, args.campaign, args.cycle)
-    async with open_diagnostic(stores, stores.campaigns.campaign_cycle(hop)) as opened:
-        report = ab_replay_cycle(hop, opened.session)
+    async with open_diagnostic(stores, stores.campaigns.campaign_cycle(hop)) as session:
+        report = ab_replay_cycle(hop, session)
 
         scope = f"campaign {report.campaign_id} — {report.n_cycles} cycle(s), {report.n_rounds} round(s)"
         if not report.divergences:
             human = (
-                f"A/B replay: {scope} re-derived IDENTICALLY under the current engine + scorer "
-                f"'{report.scorer_id}'. Nothing departs: every measurement in this lineage still "
+                f"A/B replay: {scope} re-derived IDENTICALLY under the current engine, each cycle on its own "
+                f"evaluator (this one's '{report.evaluator_id}'). Nothing departs: every measurement in this lineage still "
                 "carries over, so a change of this size needs no fork."
             )
         else:
             lines = [
-                f"A/B replay: {scope} under scorer '{report.scorer_id}' — the change departs the "
-                f"record at {len(report.divergences)} point(s), leaving {len(report.divergent)} "
+                f"A/B replay: {scope}, each cycle on its own evaluator (this one's '{report.evaluator_id}') — the "
+                f"change departs the record at {len(report.divergences)} point(s), leaving {len(report.divergent)} "
                 "round(s) counterfactual. Fork at each departure to carry the rest forward:"
             ]
             for d in report.divergences:
@@ -65,11 +67,14 @@ async def cmd_held_out(args: argparse.Namespace) -> CommandResult:
     campaign_id = args.campaign or launched(store).campaign_id
     call = CommandCall(HeldOutPayload(campaign_id=campaign_id), door=Door.TERMINAL)
     dispatcher = CommandDispatcher(store)
-    with ctrl_c_stops_pass(dispatcher, call):
+    with ctrl_c_cancels(dispatcher, call.command_id):
         sent = await dispatcher.answer(measuring.held_out, call)
     score, graded = sent.result, sent.payload.campaign_id
     logger.info("held-out: %s -> graded", graded)
-    return CommandResult(data=score.model_dump(mode="json"), human=f"{graded} -> held-out: {said_text(score.said)}")
+    said = said_text(bench_said(score, graded))
+    # A pass that broke is refused above; one a pause cut answers, and exits as a paused run does.
+    code = 0 if score.stop is None else StopOutcome.PAUSED.exit_code
+    return CommandResult(data=score.model_dump(mode="json"), human=f"{graded} -> held-out: {said}", exit_code=code)
 
 
 async def cmd_verify(args: argparse.Namespace) -> CommandResult:
@@ -77,15 +82,15 @@ async def cmd_verify(args: argparse.Namespace) -> CommandResult:
     spec = Subject.parse(args.subject)
     if spec.kind != "candidate" or spec.lens or spec.samples:
         raise BadRequestError(
-            "verify takes one searchpoint and no mask: "
-            "`candidate:<campaign>/<cycle>/r<round>/<candidate_id>[;in=<c::y~…>]`."
+            "verify takes one searchpoint and no mask: `<campaign>::<cycle>/r<round>/<candidate_id>`."
         )
     stores = args.stores
-    fields = {**given_fields(args, VerifyCandidatePayload), **spec.command_fields, "candidate_id": spec.candidate_id}
+    named = {"address": Subject.of(spec.path).address, "candidate_id": spec.candidate_id}
+    fields = {**given_fields(args, VerifyCandidatePayload), **named}
     payload = OperatorInputError.validating(VerifyCandidatePayload, fields)
     call = CommandCall(payload, door=Door.TERMINAL)
     dispatcher = CommandDispatcher(stores)
-    with ctrl_c_stops_pass(dispatcher, call):
+    with ctrl_c_cancels(dispatcher, call.command_id):
         dispatched = await dispatcher.answer(measuring.verify_candidate, call)
 
     graded = dispatched.result
@@ -93,5 +98,5 @@ async def cmd_verify(args: argparse.Namespace) -> CommandResult:
         said = VERIFY_WORDS["saturated"].format(**graded.model_dump())
         return CommandResult(human=f"{spec.candidate_id}: {said}")
     reading = graded.reading
-    assert isinstance(reading, VerifyReading), "a graded verify pass reads under its scorer"
+    assert isinstance(reading, VerifyReading), "a graded verify pass reads under its evaluator"
     return CommandResult(data=reading.model_dump(mode="json"), human=said_text(reading.said))

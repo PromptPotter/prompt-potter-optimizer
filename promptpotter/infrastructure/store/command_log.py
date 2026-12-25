@@ -5,7 +5,8 @@ A read is its `read_model.py::line_view` fold, fed from the last byte it read: i
 that set it, so a book is that state read at one line and no later line moves what it reads."""
 
 from bisect import bisect_right
-from collections.abc import Iterator, Sequence, Set
+from collections.abc import Callable, Iterator, Sequence, Set
+from functools import partial
 from pathlib import Path
 from typing import Any, ClassVar, Literal, NamedTuple
 
@@ -13,12 +14,14 @@ from promptpotter.domain.command_effects import StandingEffect
 from promptpotter.domain.command_events import (
     COMMAND_LOG_ADAPTER,
     COMMAND_TRANSITIONS,
+    CampaignRootRecord,
     CommandAckRecord,
     CommandAckStatus,
     CommandLanded,
     CommandLogRow,
     CommandRecord,
     CommandStatus,
+    PressesCarried,
 )
 from promptpotter.domain.command_payloads import (
     UNARMED,
@@ -32,12 +35,12 @@ from promptpotter.domain.command_payloads import (
     SubmitArmsPayload,
 )
 from promptpotter.domain.cycle_paths import Subject, WorkspaceDir
+from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.strict_model import filed_json
 from promptpotter.infrastructure.holders import hold_released, producer_alive
 from promptpotter.infrastructure.store.io import WORKSPACE_STATE_DIR
 from promptpotter.infrastructure.store.read_model import Log, line_view
 from promptpotter.shared.errors import ConflictError, FileKind
-from promptpotter.shared.identity import Principal
 
 COMMAND_LOG_FILE = "commands.jsonl"
 
@@ -48,7 +51,6 @@ def command_log_path(account: WorkspaceDir) -> Path:
 
 class PauseAsk(NamedTuple):
     command_id: str
-    issued_by: Principal
     at: str
     # The hold a pause stands for (`StandingEffect`); ``None`` on a `cancel`, which stands on its command.
     hold: str | None
@@ -57,9 +59,9 @@ class PauseAsk(NamedTuple):
 
     @property
     def said(self) -> str:
-        """The stop it asks, in its command's words: its reason, and who asked."""
-        asker = f"{'cancel' if self.cancels else 'pause'} by {self.issued_by.display}"
-        return f"{self.reason} ({asker})" if self.reason else asker
+        """The stop it asks, in its command's words. A stop's readers are its cycle's, a follower of the exhibit among
+        them, so who asked is the command's alone."""
+        return self.reason or ("cancelled" if self.cancels else "no reason given")
 
 
 class LoopAsk(NamedTuple):
@@ -140,6 +142,11 @@ def effective_lookahead(press: LookaheadPress, ceiling: int, *, fixed: bool = Fa
 _Event = CommandRecord | CommandAckRecord
 # Why a press its log still reads accepted reads ``voided`` (`CommandBook.void_cause`); a reader words each.
 type VoidCause = Literal["hold_released", "later_press"]
+# The loop presses that ask something of the run itself, so go where its job goes; a skip names a walk and an arms
+# answer a gate, which end with the cycle that opened them.
+RUN_PRESSES = (PauseCyclePayload, SetSampleLookaheadPayload)
+# What a filing reads ended on once its filer is gone, its end filed yet or not.
+FILER_DIED = "its filer died before it ended"
 
 
 def standing_hold(filed: CommandRecord, effect: StandingEffect) -> str | None:
@@ -150,7 +157,7 @@ def standing_hold(filed: CommandRecord, effect: StandingEffect) -> str | None:
 
 
 class _Inbox:
-    """One subject's loop commands in log order; a ``voided`` or ``cancelled`` one leaves it."""
+    """One subject's loop commands in log order; a ``voided``, ``cancelled`` or ``rejected`` one leaves it."""
 
     def __init__(self) -> None:
         self._held = Controls()
@@ -166,8 +173,6 @@ class _Inbox:
                 if asked := self._asked.pop(command_id, None):
                     assert isinstance(effect, StandingEffect), "a loop command is accepted standing"
                     self._arm(asked, standing_hold(asked, effect))
-            case CommandAckRecord(command_id=command_id, status="rejected"):
-                self._asked.pop(command_id, None)
             case CommandAckRecord(command_id=command_id, status="applied"):
                 if self._asked.pop(command_id, None):
                     # Applied with no accept before it: a look-ahead DISARM, or a one-round press no run held, which
@@ -179,6 +184,12 @@ class _Inbox:
                 self._asked.pop(command_id, None)
                 if kind := self._kinds.pop(command_id, None):
                     self._take(command_id, kind, dropped=True)
+
+    def drop(self, command_id: str) -> None:
+        """*command_id* stands on another subject from here, an `auto` look-ahead already taken too."""
+        if (ask := self._held.lookahead) is not None and ask.command_id == command_id:
+            self._unarm()
+        self.feed(CommandAckRecord(command_id=command_id, status="voided"))
 
     def _unarm(self) -> None:
         if (ask := self._held.lookahead) is not None:
@@ -193,7 +204,7 @@ class _Inbox:
             case PauseCyclePayload():
                 if any(p.hold == hold for p in held.pauses):
                     return
-                ask = PauseAsk(command_id, asked.issued_by, asked.timestamp, hold, payload.reason)
+                ask = PauseAsk(command_id, asked.timestamp, hold, payload.reason)
                 held = held._replace(pauses=(*held.pauses, ask))
             case SkipSearchpointPayload():
                 held = held._replace(skips=(*held.skips, LoopAsk(command_id, hold, asked.timestamp)))
@@ -270,10 +281,19 @@ class _State:
         self.drafts_onto: dict[str, list[str]] = {}
         self.events: dict[str, _Versions[_Event]] = {}
         self.inboxes: dict[str, tuple[_Inbox, _Versions[Controls]]] = {}
+        # Where each job a cut moved goes on, by the subject it left; and where each press it took along stands.
+        self.goes_on: dict[tuple[str, str | None], str] = {}
+        self.carried: dict[str, _Versions[str]] = {}
+        # Each root's membership lines, by its subject.
+        self.roots: dict[str, _Versions[CampaignRootRecord]] = {}
 
     def feed(self, line: int, row: CommandLogRow) -> None:
         if isinstance(row, CommandLanded):
             self._land(line, row.subject, row.onto)
+        elif isinstance(row, PressesCarried):
+            self._cut(line, row)
+        elif isinstance(row, CampaignRootRecord):
+            self.roots.setdefault(row.subject, _Versions()).set(line, row)
         elif isinstance(row, CommandRecord):
             if row.command_id in self.filed:
                 return
@@ -296,19 +316,61 @@ class _State:
                 target = asked.payload.command_id
                 standing = self.moved.get(target)
                 if standing is not None and (now := standing.at(line)) and now.status == "filed":
-                    ask = PauseAsk(row.command_id, asked.issued_by, asked.timestamp, None, cancels=True)
+                    ask = PauseAsk(row.command_id, asked.timestamp, None, cancels=True)
                     self.stopping.setdefault(target, _Versions()).set(line, ask)
             self._add(line, asked.subject, row)
 
     def _add(self, line: int, subject: str, event: _Event) -> None:
-        onto = self.landed.get(subject)
-        spelled = subject if onto is None else onto[1]
-        self.events.setdefault(spelled, _Versions()).set(line, event)
+        landed = self.landed.get(subject)
+        spelled = subject if landed is None else landed[1]
+        stands = self.stands(line, event.command_id, spelled)
+        payload = self.filed[event.command_id][1].payload
+        if isinstance(event, CommandAckRecord) and isinstance(event.effect, StandingEffect):
+            # Accepted for a job a cut moved since its filing.
+            while isinstance(payload, RUN_PRESSES) and (onto := self.goes_on.get((stands, event.effect.hold))):
+                self._carry(line, event.command_id, stands, onto)
+                stands = onto
+        # Its own subject keeps every event of it, which its retry reads.
+        for at in dict.fromkeys((spelled, stands)):
+            self.events.setdefault(at, _Versions()).set(line, event)
+        self._act(line, stands, lambda inbox: inbox.feed(event))
+
+    def _act(self, line: int, spelled: str, act: Callable[[_Inbox], None]) -> None:
         inbox, held = self.inboxes.setdefault(spelled, (_Inbox(), _Versions()))
         was = inbox.value()
-        inbox.feed(event)
+        act(inbox)
         if (now := inbox.value()) is not was or not held:
             held.set(line, now)
+
+    def stands(self, line: int, command_id: str, spelled: str) -> str:
+        """The subject whose loop takes *command_id*, filed on *spelled*."""
+        carried = self.carried.get(command_id)
+        return (None if carried is None else carried.at(line)) or spelled
+
+    def _cut(self, line: int, cut: PressesCarried) -> None:
+        """Each run press *cut* takes along: one not judged yet, a pause for its job, the look-ahead its slot holds."""
+        self.goes_on[cut.subject, cut.hold] = cut.onto
+        events = self.events.get(cut.subject, _Versions[_Event]()).upto(line)
+        for command_id in dict.fromkeys(event.command_id for event in events):
+            payload, moved = self.filed[command_id][1].payload, self.moved[command_id].at(line)
+            assert moved is not None, "a filed command stands somewhere"
+            if not isinstance(payload, RUN_PRESSES) or self.stands(line, command_id, cut.subject) != cut.subject:
+                continue
+            effect = None if moved.end is None else moved.end.effect
+            if isinstance(payload, SetSampleLookaheadPayload):
+                slot = self.inboxes[cut.subject][0].value().lookahead
+                taken = slot is not None and slot.command_id == command_id and slot.hold in (None, cut.hold)
+            else:
+                taken = moved.status == "accepted" and isinstance(effect, StandingEffect) and effect.hold == cut.hold
+            if taken or moved.status == "filed":
+                self._carry(line, command_id, cut.subject, cut.onto)
+
+    def _carry(self, line: int, command_id: str, left: str, onto: str) -> None:
+        self.carried.setdefault(command_id, _Versions()).set(line, onto)
+        self._act(line, left, lambda inbox: inbox.drop(command_id))
+        for event in [e for e in self.events[left].upto(line) if e.command_id == command_id]:
+            self.events.setdefault(onto, _Versions()).set(line, event)
+            self._act(line, onto, partial(_Inbox.feed, event=event))
 
     def _land(self, line: int, draft: str, onto: str) -> None:
         """What was filed on *draft* reads as *onto*'s from here, ahead of its own."""
@@ -361,7 +423,7 @@ class CommandBook:
                 if hold_released(self._jobs_dir, standing_hold(filed, effect)):
                     return "hold_released"
                 if isinstance(filed.payload, SetSampleLookaheadPayload):
-                    held = self._state.inboxes.get(self._spelled(filed.subject))
+                    held = self._state.inboxes.get(self._stands(filed))
                     slot = None if held is None else (held[1].at(self._line) or Controls()).lookahead
                     if slot is None or slot.command_id != command_id:
                         return "later_press"
@@ -415,10 +477,15 @@ class CommandBook:
             if isinstance(record, CommandRecord)
             and isinstance(record.payload, LoopPayload)
             and record.command_id != keep
+            and self._stands(record) == self._spelled(subject)
             and (moved := self._moved(record.command_id)) is not None
             and moved.status == "accepted"
             and (sparing is None or self._standing_for(record.command_id) != sparing)
         ]
+
+    def _stands(self, filed: CommandRecord) -> str:
+        """The subject whose loop takes *filed*: its own, or the fork a run's cut carried it to (`PressesCarried`)."""
+        return self._state.stands(self._line, filed.command_id, self._spelled(filed.subject))
 
     def _standing_for(self, command_id: str) -> str | None:
         end, filed = self.end(command_id), self._state.filed[command_id][1]
@@ -430,12 +497,15 @@ class CommandBook:
     ) -> tuple[CommandRecord, CommandAckRecord | None] | None:
         """The act a retry under *idempotency_key* names on *subject*, matched on (kind, act, key): its accepted end, or
         ``None`` while its filer still acts on it. A key *subject* holds for another act is refused, never replayed. A
-        command never accepted satisfies no key; one accepted answers its retry after a void too."""
+        refused command holds no key, so its correction is taken under it; one accepted answers its retry after a void
+        too."""
         found: tuple[CommandRecord, CommandAckRecord | None] | None = None
         asked: dict[str, CommandRecord] = {}
         for event in self.subject_events(subject):
             if isinstance(event, CommandRecord):
                 if event.idempotency_key != idempotency_key or event.subject != subject:
+                    continue
+                if (status := self.status(event.command_id)) == "rejected":
                     continue
                 if event.kind != kind or event.act_digest != act_digest:
                     raise ConflictError(
@@ -444,7 +514,7 @@ class CommandBook:
                         code="idempotency_key_reused",
                         details={"command_id": event.command_id},
                     )
-                if self.status(event.command_id) == "filed":
+                if status == "filed":
                     found = event, None
                 asked[event.command_id] = event
             elif event.status in ("accepted", "applied") and event.command_id in asked:
@@ -456,6 +526,22 @@ class CommandBook:
         for line, record in list(self._state.filed.values()):
             if line <= self._line:
                 yield self._spelled(record.subject), record
+
+    def root_line(self, root: Subject) -> CampaignRootRecord | None:
+        """*root*'s last membership line; ``None`` until its mint filed the first."""
+        held = self._state.roots.get(root.key)
+        return None if held is None else held.at(self._line)
+
+    def standing_root(self, root: Subject) -> CampaignRootRecord | None:
+        """That line where it joined *root*: the campaign it stands in and its name there."""
+        last = self.root_line(root)
+        return last if last is not None and last.state == "joined" else None
+
+    def last_draw(self, campaign_name: str, origin: str, treatment: str) -> int:
+        """The highest draw a line of *campaign_name* filed on *origin* and *treatment*, a left or deleted root's too."""
+        rows = [row for held in list(self._state.roots.values()) for row in held.upto(self._line)]
+        of = (campaign_name, origin, treatment)
+        return max((row.draw or 0 for row in rows if (row.campaign_name, row.origin, row.treatment) == of), default=0)
 
     def _spelled(self, subject: Subject | str) -> str:
         spelled = subject if isinstance(subject, str) else subject.key
@@ -514,8 +600,8 @@ class CommandLog(Log[CommandLogRow]):
 
         self.append(record, check=check)
 
-    def ack(self, command_id: str, status: CommandAckStatus, detail: str = "") -> None:
-        self.append(CommandAckRecord(command_id=command_id, status=status, detail=detail))
+    def ack(self, command_id: str, status: CommandAckStatus, detail: str = "", refusal: Refusal | None = None) -> None:
+        self.append(CommandAckRecord(command_id=command_id, status=status, detail=detail, refusal=refusal))
 
     def void(self, command_ids: Sequence[str], detail: str) -> None:
         """Ends each of *command_ids* ``voided``: a run boundary's untaken presses (`CommandBook.untaken`) no bank
@@ -524,3 +610,6 @@ class CommandLog(Log[CommandLogRow]):
         (`RunControl.standing_submission`)."""
         if command_ids:
             self.append(*(CommandAckRecord(command_id=c, status="voided", detail=detail) for c in command_ids))
+
+    def carry(self, subject: str, onto: str, hold: str) -> None:
+        self.append(PressesCarried(subject=subject, onto=onto, hold=hold))

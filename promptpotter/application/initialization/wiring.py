@@ -1,7 +1,7 @@
 """Step 1 of run init: stores + LLM client + connector resolution → ``Session``."""
 
 import asyncio
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from typing import Any
@@ -12,8 +12,8 @@ from pydantic import BaseModel
 from promptpotter.application.datasets.authored import (
     ConfigLayers,
     RunnableDefinition,
+    campaign_framing,
     dataset_experiment,
-    default_laid,
 )
 from promptpotter.application.datasets.loaders import build_panel, opened_bank, samples_from_dicts
 from promptpotter.application.pipeline_resolve import (
@@ -25,8 +25,8 @@ from promptpotter.application.pipeline_resolve import (
     pipeline_read,
     served_pipeline,
 )
-from promptpotter.application.scoring.evaluators import connector_report_owner, observation_key_refusals
-from promptpotter.application.scoring.judges.registry import judge_instrument
+from promptpotter.application.scoring.closed_rounds import origin_cells
+from promptpotter.application.scoring.formula.compiler import campaign_bindings
 from promptpotter.application.session import Launch, Session
 from promptpotter.connectors import CONNECTORS
 from promptpotter.connectors.protocol import PACKAGE_CACHE_KEY, Connector
@@ -34,7 +34,6 @@ from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig
 from promptpotter.domain.connector import InProcessWorkload
-from promptpotter.domain.judges import JudgeSpec
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.records.run_wiring import BackendRevision, RunWiringRecord
 from promptpotter.domain.spend import Budget
@@ -75,14 +74,15 @@ def _verify_required_observation_keys(schema: PipelineSchema, connector: Connect
 
 
 def _verify_observation_names(schema: PipelineSchema, connector: Connector, dataset_name: str | None) -> None:
-    """An observation named like another owner's term would give one name two values."""
-    report = connector_report_owner(connector)
-    if refused := observation_key_refusals(schema.observation_keys, report):
+    """An observation named like another binding would give one name two values."""
+    try:
+        campaign_bindings(connector, schema.observation_keys, frozenset())
+    except ValueError as exc:
         raise OperatorInputError(
-            f"map {'; '.join(refused)} under another key: a formula reads one value per name",
+            f"map the observation under another key: a formula reads one value per name — {exc}",
             code="pipeline_config_invalid",
-            details={"dataset_name": dataset_name, "refused_observation_keys": refused},
-        )
+            details={"dataset_name": dataset_name, "refused_observation_keys": [str(exc)]},
+        ) from exc
 
 
 def _verify_package_cache_scope(connector: Connector, experiment: BaseModel | None, dataset_name: str) -> None:
@@ -99,9 +99,14 @@ def _verify_package_cache_scope(connector: Connector, experiment: BaseModel | No
 
 
 async def session_bank(
-    stores: Stores, dataset: RunnableDefinition, *, connector: Connector, experiment: BaseModel | None
+    stores: Stores,
+    dataset: RunnableDefinition,
+    held: Bank | None,
+    *,
+    connector: Connector,
+    experiment: BaseModel | None,
 ) -> tuple[Bank, tuple[str, ...]]:
-    """The bank and its answer terms, empty where the connector owns the panel."""
+    """The bank (*held* where its caller cut it) and its answer terms, empty where the connector owns the panel."""
     # First, never a fallback: rows cached under the same dataset name describe another instrument.
     if connector.extract_experiment is not None:
         if experiment is None:
@@ -115,8 +120,8 @@ async def session_bank(
             raise ValueError(
                 f"Connector {connector.name!r} could not read {dataset.name!r}'s panel: {type(exc).__name__}: {exc}"
             ) from exc
-        return Bank.of(samples_from_dicts(rows)), ()
-    bank = opened_bank(stores, dataset)
+        return Bank.of(samples_from_dicts(rows)).stating(dataset.fixed_answers), ()
+    bank = opened_bank(stores, dataset) if held is None else held
     if not bank.samples:
         raise OperatorInputError(
             f"dataset {dataset.name!r} holds no rows: declare a `source:` to cut them from", code="dataset_not_found"
@@ -127,10 +132,15 @@ async def session_bank(
 
 @asynccontextmanager
 async def init_services(
-    dataset: RunnableDefinition, *, stores: Stores, program: object | None = None, served: ServedPipeline | None = None
+    dataset: RunnableDefinition,
+    *,
+    stores: Stores,
+    program: object | None = None,
+    served: ServedPipeline | None = None,
+    bank: Bank | None = None,
 ) -> AsyncIterator[Launch]:
-    """*stores* relocates the tree (an L4 inner run's inner tree); *served* is a check-in Start's one backend read."""
-    async with _session(stores, dataset, dataset.owner, program=program, served=served) as launch:
+    """*stores* relocates the tree (an L4 inner run's inner tree); *served* and *bank* are what a check-in's Start read."""
+    async with _session(stores, dataset, dataset.owner, program=program, served=served, bank=bank) as launch:
         yield launch
 
 
@@ -142,9 +152,10 @@ async def _session(
     *,
     program: object | None = None,
     served: ServedPipeline | None = None,
+    bank: Bank | None = None,
 ) -> AsyncIterator[Launch]:
     """THE opener of a backend client, and its one closer: every door enters it as a block."""
-    await ensure_model_capabilities()
+    await ensure_model_capabilities(stores.root.home)
     dataset_name = dataset.name
     if connector.owns_panel:
         build_panel(stores, dataset)
@@ -160,6 +171,7 @@ async def _session(
             experiment=experiment, experiment_dir=None if panel is None else panel.directory, program=program
         ),
         jobs_dir=stores.jobs_dir,
+        home=stores.root.home,
     )
     try:
         if served is None:
@@ -168,7 +180,7 @@ async def _session(
         _verify_required_observation_keys(pipeline_schema, connector, dataset_name)
         _verify_observation_names(pipeline_schema, connector, dataset_name)
         backend_revision = await _read_backend_revision(client, connector)
-        bank, answer_terms = await session_bank(stores, dataset, connector=connector, experiment=experiment)
+        bank, answer_terms = await session_bank(stores, dataset, bank, connector=connector, experiment=experiment)
         # By hash, never a label: every answer this session files names a bank the store holds.
         stores.tenant_datasets.put_bank(bank)
         yield Launch(
@@ -177,6 +189,7 @@ async def _session(
             pipeline_read=pipeline_read(declaration, dataset.pipeline, endpoint=dataset.endpoint),
             backend_revision=backend_revision,
             bank=bank,
+            two_valued_observations=served.two_valued_observations,
             answer_terms=answer_terms,
             dataset_name=dataset_name,
             dataset=dataset,
@@ -198,24 +211,23 @@ def declare_run_wiring(session: Session, budget: Budget) -> None:
     """The one writer of ``RunWiringRecord``: a mint's under its declared *budget*, a launch's under its run's."""
     campaign_config, selected = session.bound_resolution.cycle.config, session.bound_resolution.optimizer
     admits = campaign_admits(campaign_config, session.bound_resolution.chain)
-    treatment = selected.treatment(admits, session.store.block_packs)
-    default, manifest = default_laid(session.campaign.declaration.spec, session.store.root), selected.manifest_laid()
+    treatment = selected.treatment(admits, session.store.block_packs, campaign_config)
+    manifest = selected.manifest_laid()
     before = session.store.campaigns.last(session.hop, RunWiringRecord)
     session.store.campaigns.append(
         session.hop,
         RunWiringRecord(
             round_walk_cells_ceiling=selected.round_walk_cells_ceiling(len(session.bank.samples)),
             display_metric=campaign_config.display_metric,
-            elects_on=selected.elects_on,
+            elects_on=selected.elects_on(session.evaluator_setup.evaluator.graded_parts),
             max_cells_in_flight=session.backend_client.connector.max_cells_in_flight,
             measured_unit=session.backend_client.connector.measured_unit,
             measurement_node=selected.plan.measurement,
             budget=budget,
             optimizer_limits=list(selected.limits),
             treatment=treatment,
-            default_laid=default,
             manifest_laid=manifest,
-            defaults_drift=defaults_drift(before, treatment, default, manifest),
+            defaults_drift=defaults_drift(before, treatment, manifest),
             backend_revision=session.backend_revision,
             seated_by=None if (spawner := run_scope().spawner) is None else spawner.seated_by,
         ),
@@ -223,40 +235,26 @@ def declare_run_wiring(session: Session, budget: Budget) -> None:
 
 
 def laid_session[L: Launch](session: L, layers: ConfigLayers) -> tuple[L, CampaignConfig]:
-    """The mint's `laid_config`: *session* records what its mint lays of the read."""
+    """The mint's `laid_config`: *session* records what its mint lays of the read, its dataset's framing as filed now."""
     config, laid = laid_config(
         session.store,
         layers,
         connector=session.backend_client.connector,
         schema=session.pipeline_read.declared_schema(),
     )
-    read = session.pipeline_read.model_copy(update={"laid": laid})
-    return replace(session, pipeline_read=read), config
-
-
-JUDGE_INSTRUMENT_KEY = "judge_instrument"
-"""The judges' fingerprint in measurement identity: which grader read the answer, never a tunable."""
+    framing = campaign_framing(session.store, config, session.dataset)
+    return replace(session, pipeline_read=session.pipeline_read.laying(laid)).framed(framing), config
 
 
 def identity_layer(
-    stores: Stores | None,
-    connector: Connector | None,
-    experiment: BaseModel | None,
-    judges: Mapping[str, JudgeSpec] | None,
-    chain: Sequence[str],
-    *,
-    base_url: str,
+    stores: Stores | None, connector: Connector | None, experiment: BaseModel | None, *, base_url: str
 ) -> dict[str, dict[str, Any]]:
-    """The connector's and the judges' ONE channel into the archive key."""
-    out: dict[str, dict[str, Any]] = {}
-    if connector is not None and connector.identity_config is not None:
-        if stores is None:
-            raise ValueError(f"{connector.name}: its identity needs the stores")
-        out.update(connector.identity_config(stores, experiment, base_url))
-    if judges and chain:
-        # The TERMINAL step: a judge grades the answer that node emits.
-        out.setdefault(chain[-1], {})[JUDGE_INSTRUMENT_KEY] = judge_instrument(judges)
-    return out
+    """The connector's ONE channel into the archive key."""
+    if connector is None or connector.identity_config is None:
+        return {}
+    if stores is None:
+        raise ValueError(f"{connector.name}: its identity needs the stores")
+    return connector.identity_config(stores, experiment, base_url)
 
 
 def bind_resolution[L: Launch](session: L, cycle: CycleConfig) -> L:
@@ -265,27 +263,27 @@ def bind_resolution[L: Launch](session: L, cycle: CycleConfig) -> L:
     ships_prompts = dataset is not None and bool(dataset.origin)
     res = Resolution(
         verifier_graded=session.bank.verifier_graded,
-        two_valued_observations=session.backend_client.connector.two_valued_observations(
-            session.backend_client.workload.experiment
-        ),
+        closed_labels=session.bank.closed_labels,
+        two_valued_observations=session.two_valued_observations,
         recorded=session.pipeline_read,
         cycle=cycle,
         connector=session.backend_client.connector,
         root=session.store.root,
+        replies=session.store.evaluator_reuse.held,
         reads_menu=True,
         bank=session.bank,
         prompted_by=dataset if ships_prompts else None,
     )
+    # A fork's own aggregate, or one a relaunch lays, reads the root's filed origin before any arm of it is ranked.
+    if (
+        isinstance(session, Session)
+        and res.evaluator.pending
+        and (cells := origin_cells(session.store, session.campaign, cold=res.evaluator.reads_cold))
+    ):
+        res = res.over_origin(cells)
     res.refuse_unrunnable(dataset=dataset_name, ships_prompts=ships_prompts)
     schema, params, client = res.schema, res.params, session.backend_client
-    identity = identity_layer(
-        session.store,
-        client.connector,
-        client.workload.experiment,
-        res.cycle.config.judges,
-        schema.active_steps,
-        base_url=client.base_url,
-    )
+    identity = identity_layer(session.store, client.connector, client.workload.experiment, base_url=client.base_url)
     return replace(
         session.on(res),
         pipeline_params=params,

@@ -8,14 +8,6 @@ the old area sections and is superseded by the root it names, or by none.
 
 ## The gate and the suite
 
-- **The step-homes walk is its own check** (r30j link 10, 12-17; R30): `gate.py --only step-homes` · 4-core Linux
-  (cloud) · 8.6 s cold, 0.2 s kept on a second run; peak 184 MB (`wait4`'s max resident set), so `mb=230`; the fact
-  alone 3.5 s at BASE and at the tip. Its reads: the homes and 25 files (`python_tools.py::STEP_HOMES_READS`;
-  `--noconftest` fails it on the install's home). `gate.py --changed` after a one-line engine docstring edit: 99 s at
-  `e18698ae4`, 70 s at r30j's link 10 (step-homes 10.3 s beside pytest 56.4 s), 76.9 s at r30k's tip (step-homes
-  9.8 s beside pytest 57.1 s, the cloud's reading). The walk reruns on an engine edit by design: it proves the walked
-  root loads (12-17), off the wall; what keeps its key the engine's is R18's · owed: the desk's reading.
-
 - **Pytest is the changed gate's wall, and doubles beside the stack** (gate-hubs draft, 12-11; R30): `gate.py --only
   pytest` · desk, 16 cores · 361 s alone, 753–1008 s inside a changed gate; each test file's import closure reaches
   88–91% of the package's 439 modules, so no sound narrowing exists on a product edit · owed: what pytest contends
@@ -92,6 +84,13 @@ the old area sections and is superseded by the root it names, or by none.
   fold) peaked at 298 and 299 MB against the 300 MB cap; the arm fold added ~3 MB (301–302), and the cap went to 375
   · root unmeasured: no commit between the 237 measure and 4664e9b0b is named · owed, **Re-test:** bisect the peak
   between the 237 measure's commit and 4664e9b0b; the cap returns to 1.25× the peak once the rise is named.
+- **A leg's process ends with its leg, and the offline run's peak with it** (12-24; R30): a cold default build of
+  `offline_run.py`, 4-core Linux, resident set shared out (PSS) sampled over its processes: 1,813 → 1,101 MB, the
+  widest process 525 → 284 MB, wall 385.0 → 390.3 s, cpu 1,252 → 1,333 s · owed, **Re-test:** Windows CI's peak at
+  width 4, from which `metering.py::_OFFLINE_RUN_BASE_MB` is re-read.
+- **The journeys judge their roots on three processes** (12-24; R30): `gate.py --only journeys` on a built store,
+  4-core Linux: 222 s at 0.99 cpu/wall inside a full gate → 97.5 s at 2.31 alone; peak 1,598 MB (PSS over its
+  processes) · owed, **Re-test:** Windows CI's peak, unread at this width.
 - **Most caps are Windows commit charge, reserved on Linux as resident set** (g5, 12-10): 17 checks, and
   offline-run's line (`metering.py::_OFFLINE_RUN_CHILD_MB`), were read only on Windows; `journeys` and
   `served-values` only on Linux, so the desk reserves them and names the reading owed
@@ -119,12 +118,12 @@ the old area sections and is superseded by the root it names, or by none.
   hunks in `scripts/gate.py` and `tests/CLAUDE.md` § Budget per test) was taken back out · desk (cProfile, 40 s
   profiled at `f7b60b8a7`): appends 10.4 s, opening a read (now inside `io.py::_retried`) 6.3 s, `read_tail` 5.6 s ·
   stats per write: `_stamped` fstats the handle and `_names_its_file` stats the path (11.4k of the budget-cut test's
-  32.3k stats); an append fstats its file in `write_lock`, `_append_held` and `_landed` (about 9.3k); b8-home-3
-  refuted both one-stat roots: the path stat catches another process's move, and the pre-write fstat decides
-  whether `io.py::_append_held` cuts an unterminated tail · operator, 2026-11-26: close it once the indirections are
+  32.3k stats); an append fstats its handle once, as it locks it, and stats its path once past the
+  close, for every fold fed; b8-home-3 refuted both one-stat roots: the path stat catches another process's move, and
+  the pre-write fstat decides whether `io.py::_whole_end` cuts an unterminated tail · operator, 2026-11-26: close it once the indirections are
   removed, never by adding complexity for seconds; door: a cheaper run, not fewer runs · Linux (r30c, 12-12, cloud,
   4 cores, the whole suite under cProfile at `f57e41520`, 606 s profiled; `line`'s build alone unread): top
-  cumulative a run's job 126.8 s, `read_model.py::Log.append` 94.0, `io.py::rung_until` 87.0, `behaviour_key` 36.5,
+  cumulative a run's job 126.8 s, `read_model.py::Log.append` 94.0, `io.py::Listening.until` 87.0, `behaviour_key` 36.5,
   `io.py::_placed` 27.8 · r30c read each module's code once per text and placed a path by its own parents:
   `gate.py --only pytest` cold 216.8–218.6 s (median 218.0) → 210.5–213.1 s (212.1), three runs each;
   `import_walk.py::import_closure` 9 calls, 36.3 → 10.4 s cumulative (1,749 → 181 `normalized_tree`s); `_placed`
@@ -162,7 +161,7 @@ the old area sections and is superseded by the root it names, or by none.
   state, never a 500.
 - **A re-score under the served formula disagrees with the served tree** (S1, 12-04, PLAUSIBLE, root unmeasured;
   R25): `lens=score:fitness`, the served formula, flipped one candidate's divergent mark in the same measurement.
-  Owner: `mask/tree_lens.py::lensed`. **Re-test:** under `lens=score:<served formula>`, every candidate's value and
+  Owner: `mask/tree_lens.py::lensed`. **Re-test:** under `lens=evaluator:<part>=<its served text>`, every candidate's value and
   divergent mark equal the unlensed read's.
 - **A wiped campaign answers two failure kinds**: after the landing, a still-open tab asked
   `/campaigns/<wiped>/pipeline` (400) beside its `/hierarchy` and `/dashboard` (404). I7's GONE stops on a 404
@@ -174,9 +173,9 @@ the old area sections and is superseded by the root it names, or by none.
   x15-pageui's recon at 390 px (built page, served fixtures, a running cycle) found both the dock dot and the
   state figure's dot on top at their own centre, so it did not reproduce. Next: the operator's own screen, the page
   and width he saw it on. **Re-test:** a running cycle's dot is visible on its own page at 390 px.
-- **A draft's head-to-head price refuses until its dataset lands** (x18-unread, 12-03, a symptom): the draft's slug
+- **An uploaded draft's roots are not priced until its dataset lands** (x18-unread, 12-03, a symptom): the draft's slug
   names no dataset directory yet. Suspected root: the price reads the archive by dataset name, not by the draft's
-  hash. **Re-test:** a draft's arms are priced before it is committed.
+  hash. **Re-test:** an uploaded draft's roots are priced before it is committed.
 - **Unverified, for the next change to each file**: `shell/CriticalAlertBanner` builds `Said` rows in the browser
   from `BACKEND_REACHABILITY_INFO` and orders them by `TONES`; `cycle_files.list_cycle_files` walks all of
   `.runtime/` and filters after; a `/hierarchy` 200 replaces every entry object
@@ -232,7 +231,7 @@ the old area sections and is superseded by the root it names, or by none.
 - **The first verify after a pause started 38 s late (2026-11-06, live)**: the click shows from admission now (the
   pass's slot serves `starting` then `running`, and an unended command reads `working`), so no `accepted` ack is
   owed: that status is a loop's standing command. Between the slot's START and the phase's `enter`,
-  `bench/held_out.py::verify_candidate` opens the session (`open_diagnostic`), scans the archive
+  `commands/measuring.py::verify_candidate` opens the session (`open_diagnostic`), and its pass scans the archive
   (`measurements_for_config`) and fits the ruler (`judging_ruler`); a warm verify entered in 1 s · owed: time those
   three on a cold verify, then cut the one that holds it. **Held:** a live verify on a paused cycle. **Re-test:**
   time `command` → the `verify` phase's `enter` in the ledger.
@@ -246,9 +245,8 @@ the old area sections and is superseded by the root it names, or by none.
   through `Log.append` · owed, **Re-test:** a profile of the first read on the desk-sized home, by fold.
 - **R30's readings on the cloud's 4-core Linux** (r30f, 2026-12-13, tip `4573b82c6`, one after another, nothing else
   running): `python -X utf8 -m pytest tests/rules tests/edges --durations=0 --durations-min=0 -p no:cacheprovider`
-  191 passed in 39.45 s, 573 phases summing 38.71 s (1.88 % apart); the phases at 2 s or more are
-  `test_landing_steps.py`'s `~3.6 s` fact at 3.68 s (1.02×) and `test_fork.py`'s first fact's setup, `line` ~1.7 s +
-  `origin_forks` ~1.0 s, at 2.95 s (1.09×). `gate.py --only offline-run` then `python -X utf8 -m pytest tests/journeys
+  191 passed in 39.45 s, 573 phases summing 38.71 s (1.88 % apart); the phase at 2 s or more that still stands is
+  `test_fork.py`'s first fact's setup, `line` ~1.7 s + `origin_forks` ~1.0 s, at 2.95 s (1.09×). `gate.py --only offline-run` then `python -X utf8 -m pytest tests/journeys
   …` 27 passed in 56.89 s, 81 phases summing 56.85 s (0.07 %); `otherwise_than_filed`'s setup 44.80 s against its stated
   ~53 s, `test_landing.py`'s fact 9.89 s against ~12 s. `rm -rf .gate_cache/legs` then `CI=1 python scripts/gate.py
   --only offline-run` three times: 139.8, 135.8, 137.9 s (median 137.9, spread 4.0). `CI=1 python scripts/gate.py

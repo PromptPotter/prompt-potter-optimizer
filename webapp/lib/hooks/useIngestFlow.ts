@@ -19,6 +19,7 @@ import type {
   Tone,
 } from "@/lib/api/types";
 import { draftRead } from "@/lib/api/reads";
+import { seedForm, type StartForm } from "@/lib/derivations";
 import { checkinThreadKey, useThreads } from "@/lib/state/chat-thread";
 import { useCommand, type CommandFailure } from "@/lib/hooks/useCommand";
 import { useLaunch } from "@/lib/hooks/useLaunch";
@@ -30,7 +31,6 @@ import {
   reaskRead,
   retireRead,
 } from "@/lib/read-cache";
-type OnMinted = (selection: { campaignId: string; cycleId: string }) => void;
 
 type IngestPhase =
   | { stage: "idle" }
@@ -87,6 +87,7 @@ export interface IngestFlow {
   // Never folded into `busy`: disabling Start eats the tap whose mousedown blurred the field.
   saving: boolean;
   awaitingContext: boolean;
+  asksTask: boolean;
   // The refused write, shown beside Start in review: the thread sits above the card, off a phone's screen.
   failure: CommandFailure | null;
   // The held draft's read, failed: a lost one retries on the reconnect beat, a refusal rests here.
@@ -105,6 +106,9 @@ export interface IngestFlow {
   uploadAnswerTerms: (file: File) => void;
   buildAnswerTermsFromColumn: (column: string) => void;
   rerunCheckin: () => void;
+  // What a draft's Start sends beside it, as typed so far: held here, so no view left or closed drops it.
+  startForm: (draft: DraftCampaignWire) => StartForm;
+  editStartForm: (draft: DraftCampaignWire, edit: (form: StartForm) => StartForm) => void;
   startFromReady: (limits: StartCheckinOptions) => void;
   useExistingFromCollision: () => void;
   saveAsNew: () => void;
@@ -121,7 +125,7 @@ export function useIngestFlow({
   onCompose,
 }: {
   subject: CheckinSubject;
-  onMint: OnMinted;
+  onMint: (address: string) => void;
   // A fresh check-in minted its draft: the address moves onto it.
   onDraft: (draftId: string) => void;
   onDiscarded: (draftId: string) => void;
@@ -132,6 +136,8 @@ export function useIngestFlow({
   const [phase, setPhase] = useState<IngestPhase>({ stage: "idle" });
   const [draftId, setDraftId] = useState<string | null>(null);
   const [inputText, setInputText] = useState("");
+  // By draft id, one a draft typed on: another check-in viewed keeps this one's.
+  const [startForms, setStartForms] = useState<ReadonlyMap<string, StartForm>>(new Map());
   const [minting, setMinting] = useState(false);
   // How a Start's job ended unminted, beside Start as its handler's own refusal would be.
   const [unminted, setUnminted] = useState<CommandFailure | null>(null);
@@ -183,6 +189,9 @@ export function useIngestFlow({
     phase.stage === "checkin" ||
     minting;
   const awaitingContext = phase.stage === "awaiting-context";
+  // The task is the chat's to answer (`FieldGap.step` null), so its box stays open in review while none is on file.
+  const asksTask =
+    awaitingContext || (phase.stage === "ready" && phase.draft.held.raw_task_description === null);
 
   const say = (text: string, tone: Tone = "quiet") =>
     threads.append(threadKey.current, { kind: "message", role: "assistant", tone, text });
@@ -233,7 +242,7 @@ export function useIngestFlow({
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setPhase({ stage: "idle" });
       setDraftId(null);
-      onMint({ campaignId: launch.hop.campaign_id, cycleId: launch.hop.cycle_id });
+      onMint(launch.address);
       return;
     }
     // Refused in its job's own process, or withdrawn: the draft is back in review, the refusal beside Start.
@@ -276,9 +285,9 @@ export function useIngestFlow({
     hold(draft.draft_id);
     setInputText("");
     say(
-      draft.raw_task_description !== null
-        ? `Parsed ${draft.n_samples} rows — task already on file.`
-        : `Parsed ${draft.n_samples} rows. Describe the task — what should the model do with each row? The more you give me, the better I set up the prompt and pipeline. Or let me propose it from the rows.`,
+      draft.held.raw_task_description !== null
+        ? `Parsed ${draft.held.n_samples} rows — task already on file.`
+        : `Parsed ${draft.held.n_samples} rows. Describe the task — what should the model do with each row? The more you give me, the better I set up the prompt and pipeline. Or let me propose it from the rows.`,
     );
     setPhase({ stage: "reopening" });
   };
@@ -316,7 +325,7 @@ export function useIngestFlow({
       setPhase({ stage: "idle" });
       return;
     }
-    threads.setFileDetail(threadKey.current, id, `${r.value.n_samples} rows`);
+    threads.setFileDetail(threadKey.current, id, `${r.value.held.n_samples} rows`);
     advance(r.value);
   };
 
@@ -358,8 +367,8 @@ export function useIngestFlow({
   const retell = ({ draft, resolution }: DraftReopenResponse) => {
     // The task on file is the draft card's to show: the thread echoes only what the operator typed.
     say(
-      `Reopened your check-in on “${draft.slug}” — ${draft.n_samples} rows parsed` +
-        (draft.raw_task_description !== null ? ", task already on file." : "."),
+      `Reopened your check-in on “${draft.held.slug}” — ${draft.held.n_samples} rows parsed` +
+        (draft.held.raw_task_description !== null ? ", task already on file." : "."),
     );
     if (resolution.degraded_cause) say(resolution.degraded_cause, "warn");
     const turn = resolution.last_resolution;
@@ -379,8 +388,8 @@ export function useIngestFlow({
       starting.follow(res.start.command_id, draft.draft_id);
       return;
     }
-    // No task on file: asked for first; an empty Send is the ask.
-    if (draft.raw_task_description === null) {
+    // No task on file and a turn still owed: asked for first; an empty Send is the ask.
+    if (draft.held.raw_task_description === null && res.turn_owed) {
       if (told)
         say("Describe the task — what should the model do with each row? Send when ready.");
       setPhase({ stage: "awaiting-context", draft });
@@ -425,7 +434,7 @@ export function useIngestFlow({
   }, [phase.stage, draftNow]);
 
   // Every draft write rides this queue: Start awaits its tail, so no edit escapes the launch. A
-  // write's answer lands nothing: it answers once the draft's read stands on it (`commands.ts::acked`),
+  // write's answer lands nothing: it answers once the draft's read stands on it (`read-cache.ts::reached`),
   // so *send* is built at its turn from the served draft, which then holds every earlier write.
   const mutateDraft = (
     verb: "edit" | "library",
@@ -445,7 +454,7 @@ export function useIngestFlow({
   };
 
   const submitContext = async () => {
-    if (phase.stage !== "awaiting-context") return;
+    if (phase.stage !== "awaiting-context" && phase.stage !== "ready") return;
     const text = inputText.trim();
     // Without one, the owed turn proposes the task from the rows: the one command `new <file>` sends.
     if (!text) return runCheckin(phase.draft);
@@ -573,6 +582,7 @@ export function useIngestFlow({
     busy,
     saving: pendingPatches > 0,
     awaitingContext,
+    asksTask,
     failure:
       opening.failure ?? resolving.failure ?? writing.failure ?? starting.failure ?? unminted,
     readFailure: draftNow.status === "failed" ? draftNow.failure : null,
@@ -586,6 +596,11 @@ export function useIngestFlow({
     uploadAnswerTerms: (file) => void uploadAnswerTerms(file),
     buildAnswerTermsFromColumn: (column) => void buildAnswerTermsFromColumn(column),
     rerunCheckin,
+    startForm: (draft) => startForms.get(draft.draft_id) ?? seedForm(draft),
+    editStartForm: (draft, edit) =>
+      setStartForms((all) =>
+        new Map(all).set(draft.draft_id, edit(all.get(draft.draft_id) ?? seedForm(draft))),
+      ),
     startFromReady: (limits) => void startFromReady(limits),
     useExistingFromCollision,
     saveAsNew,

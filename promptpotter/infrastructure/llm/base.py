@@ -3,18 +3,19 @@ import functools
 import json
 import socket
 from dataclasses import dataclass, field, fields
+from pathlib import Path
 from typing import Any, Literal, NamedTuple, NotRequired, TypedDict, cast
 
 import httpx
 from pydantic import BaseModel, Field, SecretStr
 
-from promptpotter.domain.pipeline_schema import token_bound_of_bytes
+from promptpotter.domain.pipeline_schema import sent_effort
 from promptpotter.domain.round_audit import RepairAttempt
 from promptpotter.domain.spend import KeySource, TokenAccount
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.infrastructure.llm.pricing import PriceListUnreachableError, RateCeiling, rate_ceiling
+from promptpotter.infrastructure.llm.pricing import PriceListUnreachableError, PriceTier, RateCeiling, rate_ceiling
 from promptpotter.infrastructure.llm.send_pacing import Backpressure, RateLimiter
-from promptpotter.infrastructure.llm.spend_book import FRAMING_TOKENS, SendBound, bound_book
+from promptpotter.infrastructure.llm.spend_book import FRAMING_TOKENS, BankedSend, Booked, SendBound, bound_book
 from promptpotter.shared.tls import tls_context
 
 
@@ -64,14 +65,6 @@ class Tool:
     parameters: dict[str, Any]
 
 
-PROVIDER_DEFAULT_EFFORT = "default"
-"""The one rung that OMITS the field; ``none`` is a provider value, reasoning OFF, never absent."""
-
-
-def sent_effort(effort: str | None) -> str | None:
-    return None if effort == PROVIDER_DEFAULT_EFFORT else effort
-
-
 @dataclass(frozen=True)
 class ChatRequest:
     """``None`` = not asked for; a client refuses an asked field it cannot send (``OpenAICompatibleClient.SENDS``)."""
@@ -119,8 +112,7 @@ class LLMResponse(StrictModel):
             "the slot is part of the ask and capturing it is part of the contract. "
             "Strictly ANALYTICAL — it rides the ledger to the audit trail and the "
             "operator's node detail, and must NEVER feed a gate, metric, validator, "
-            "scorer, or cache key. Having no code reader is by design; do not delete "
-            "it as dead surface."
+            "evaluator, or cache key."
         ),
     )
     model: str = Field(..., description="Model used")
@@ -132,22 +124,11 @@ class LLMResponse(StrictModel):
             "``None``: the provider reported no count, never a 0 nor an estimate."
         ),
     )
-    cost_usd: float | None = Field(
-        None,
-        description=(
-            "What the call's admissions BOOKED across every send it made (a resend, a repair "
-            "rung): each send at the bill its provider reported, one that could not have billed "
-            "at nothing. Its own field rather than a ``usage`` key because ``usage`` counts "
-            "tokens and this is money. ``None`` where any send's bill is unknown, never a "
-            "smaller price; our rate prices it in its own field (``telemetry.py::rate_priced_usd``)."
-        ),
-    )
-    unread_sends: int = Field(
+    sends: tuple[BankedSend, ...] = Field(
         ...,
         description=(
-            "How many of the call's sends closed with their bill unread (``SendOutcome.closed_unread``), "
-            "over every rung: a replay of this reply reads ``unread`` where any did, since ``cost_usd`` "
-            "``None`` alone cannot say so."
+            "What the call's admissions BOOKED, one entry for every send it made over every rung (a resend, a "
+            "repair): a replay meters each at its own read price, or at its own bound where its bill was never read."
         ),
     )
     served_by: str | None = Field(
@@ -191,6 +172,15 @@ class LLMResponse(StrictModel):
         ),
     )
 
+    @property
+    def cost_usd(self) -> float | None:
+        """What its sends booked, unknown where one's bill is, never a smaller price."""
+        return Booked(self.sends).usd
+
+    @property
+    def unread_sends(self) -> int:
+        return Booked(self.sends).unread_sends
+
 
 # Per read gap: a reasoning model may think for minutes before its first byte.
 WIRE_TIMEOUT_S = 600.0
@@ -232,21 +222,22 @@ def wire_client(base_url: str, *, timeout_s: float) -> httpx.AsyncClient:
 
 
 def send_bound(ceiling: RateCeiling | None, *, sent: object, max_tokens: int | None) -> SendBound:
-    sent_bytes = len(json.dumps(sent, ensure_ascii=False, default=str).encode())
-    input_tokens = token_bound_of_bytes(sent_bytes) + FRAMING_TOKENS
+    # In bytes: no token is shorter than one.
+    input_tokens = len(json.dumps(sent, ensure_ascii=False, default=str).encode()) + FRAMING_TOKENS
     output = max_tokens
     if output is None and ceiling is not None:
         output = ceiling.max_output
     if ceiling is None or output is None:
         return SendBound(input_tokens=input_tokens, output_tokens=output, usd=None)
-    tier = ceiling.at(input_tokens)
-    usd = ceiling.per_request + input_tokens * tier.input + output * tier.output
+    usd = ceiling.per_request + ceiling.at(input_tokens).usd(input_tokens, output)
     return SendBound(input_tokens=input_tokens, output_tokens=output, usd=usd)
 
 
-async def hold_ceiling(model: str, provider: str, *, hosts: tuple[str, ...] | None = None) -> RateCeiling | None:
+async def hold_ceiling(
+    home: Path, model: str, provider: str, *, hosts: tuple[str, ...] | None = None, cap: PriceTier | None = None
+) -> RateCeiling | None:
     try:
-        return await rate_ceiling(model, provider, hosts=hosts)
+        return await rate_ceiling(home, model, provider, hosts=hosts, cap=cap)
     except PriceListUnreachableError:
         # Under a USD limit an unfetched price list is an OUTAGE, never "a call no rate bounds".
         book = bound_book()

@@ -5,13 +5,13 @@ from collections.abc import Collection, Mapping, Sequence
 from promptpotter.application.intelligence.adaptive_queue_mechanism import pick_value
 from promptpotter.application.intelligence.rasch import Observation
 from promptpotter.domain.cell_rows import HardSampleCell, HardSampleOrder, HardSamples, SampleDifficulty
-from promptpotter.domain.ruler import AbilityReading, DeltaRuler, RulerStanding, UnreadAbility, withheld
+from promptpotter.domain.ruler import AbilityReading, DeltaRuler, RulerLack, RulerStanding, UnreadAbility, withheld
 from promptpotter.shared.clock import utcnow_iso
 
 
 def build_hard_samples(
     observations: Sequence[Observation],
-    ruler: DeltaRuler | None,
+    ruler: DeltaRuler | RulerLack,
     *,
     frontier: AbilityReading | UnreadAbility | None,
     slots: Mapping[str, int],
@@ -21,19 +21,18 @@ def build_hard_samples(
     score reads *frontier*'s θ only where it is ability."""
     theta = frontier if isinstance(frontier, AbilityReading) and not withheld(frontier.caveat) else None
     standing = RulerStanding.of(ruler)
-    carried = (
-        {key: (d, ruler.delta_se[key]) for key, d in ruler.delta.items() if key in slots} if ruler is not None else {}
-    )
+    fitted = ruler if isinstance(ruler, DeltaRuler) else None
+    carried = {} if fitted is None else {k: (d, fitted.delta_se[k]) for k, d in fitted.delta.items() if k in slots}
     measured = {o.key for o in observations if o.key in slots}
 
     def difficulty(key: str) -> SampleDifficulty:
         pick: float | None = None
-        if ruler is None or key not in carried:
+        if fitted is None or key not in carried:
             return SampleDifficulty.on(standing, None, pick_score=pick)
         delta, se = carried[key]
         if theta is not None:
             mu, mu_se = theta.theta, theta.se
-            var = ruler.sigma_theta * ruler.sigma_theta
+            var = fitted.sigma_theta * fitted.sigma_theta
             pick = pick_value(mu, var, mu, mu_se * mu_se, delta, se)
         return SampleDifficulty.on(standing, (delta, se), pick_score=pick)
 

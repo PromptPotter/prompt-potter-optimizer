@@ -5,7 +5,7 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
-from factories import cycle_result, measurement, round_result, scorer_of
+from factories import cycle_result, evaluator_over, measurement, round_result, sheet
 
 from promptpotter.application.bench.line import LineSpan
 from promptpotter.application.inner.spawn import Again, inner_end
@@ -68,7 +68,7 @@ def test_an_inner_cell_scores_its_held_out_curve_and_excludes_what_it_cannot_rea
         return cyc([0.40, 0.40], rounds=[rr for span in spans for rr in span.own])
 
     def aborted(*cells: Any) -> tuple[CycleResult, list[Round]]:
-        rounds = [round_result(1), round_result(2, cells={"x": scorer_of().sheet([cell.facts for cell in cells])})]
+        rounds = [round_result(1), round_result(2, cells={"x": evaluator_over().sheet([cell.facts for cell in cells])})]
         return cyc(
             [0.40, 0.55],
             rounds=rounds,
@@ -98,12 +98,12 @@ def test_an_inner_cell_scores_its_held_out_curve_and_excludes_what_it_cannot_rea
             "a cycle one proposal of which reached a cell floored",
         ),
         (
-            line(LineSpan([round_result(1), spoiled(2)], None), LineSpan([spoiled(1), spoiled(2)], 1)),
+            line(LineSpan([round_result(1), spoiled(2)], None, None), LineSpan([spoiled(1), spoiled(2)], 1, None)),
             False,
             "the round a rebase discarded never judged whether a proposal reached a cell",
         ),
         (
-            line(LineSpan([spoiled(1), spoiled(2)], None), LineSpan([spoiled(1), spoiled(2)], 1)),
+            line(LineSpan([spoiled(1), spoiled(2)], None, None), LineSpan([spoiled(1), spoiled(2)], 1, None)),
             True,
             "a line that spent every round on spoils scored",
         ),
@@ -125,7 +125,7 @@ def test_an_inner_cell_scores_its_held_out_curve_and_excludes_what_it_cannot_rea
     # asked once more, then the cell's to score, never graded on its first ask as the prompt's.
     holed = [measurement(arm, None, error=f"arm {arm}: no evidence", error_category="UNSCOREABLE") for arm in (0, 1)]
     backend = measurement(2, None, error="504: no reply in 164s", error_category="SERVER")
-    hole = panel_gate_tripped([*holed, backend], None, "strict")
+    hole = panel_gate_tripped([sheet([*holed, backend])], None, "strict")
     assert hole is not None and hole.reason is StopReason.BACKEND_HOLE, (
         "a backend's hole lost the stop it is re-asked on"
     )

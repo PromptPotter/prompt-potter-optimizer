@@ -85,10 +85,6 @@ def main() -> int:
     )
     assert ENV_FILE.is_relative_to(home_path), f"ENV_FILE = {ENV_FILE}, expected under {home_path}"
 
-    from promptpotter.infrastructure.llm.pricing import cache_path
-
-    assert cache_path().is_relative_to(home_path), f"rates cache = {cache_path()}, expected under {home_path}"
-
     from promptpotter.application.maintenance.landing import complete_registries
     from promptpotter.application.optimizer_manifest import bench_choice, checkin_manifest, select_optimizer
     from promptpotter.infrastructure.landed import landing_key
@@ -114,7 +110,7 @@ def main() -> int:
     from promptpotter.shared.errors import DatasetAccessError
 
     try:
-        resolve_dataset(store, "promptpotter-self/run")
+        resolve_dataset(store.dataset_roots, "promptpotter-self/debug")
     except DatasetAccessError as refused:
         assert "no research tier" in str(refused), f"the L4 panel refused unexplained: {refused}"
     else:

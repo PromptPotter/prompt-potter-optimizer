@@ -3,7 +3,7 @@ import { pickCandidate, usePick, useViewed } from "@/lib/state/workspace";
 import { useRound } from "@/lib/hooks/useRound";
 import { ARM_END_INFO, type MeasuredUnit, type ServedArm } from "@/lib/api/types";
 import type { CellsPreset } from "@/lib/hooks/useCells";
-import { useViewedDashboard } from "@/lib/state/poll";
+import { useViewedDashboard } from "@/lib/state/dashboard";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
 import { unitPlural } from "@/lib/format";
 import {
@@ -25,7 +25,7 @@ export function MeasurementRun({
   const { read: dashRead, isLive } = useViewedDashboard();
   const viewed = useViewed();
   const pick = usePick();
-  const viewedPath = viewed?.path ?? null;
+  const address = viewed?.address ?? null;
   const onSelectCandidate = (c: ServedArm | null): void => {
     const arm = c?.reading.arm;
     pickCandidate(arm ? { round: arm.round, arm: arm.key } : null);
@@ -35,7 +35,7 @@ export function MeasurementRun({
     read: roundRead,
     arms: candidates,
     start,
-  } = useRound(viewedPath, round);
+  } = useRound(address, round);
 
   const [candFilter, setCandFilter] = useState<string>("all");
   const picked = candidates.find((c) => c.reading.arm.key === candFilter);

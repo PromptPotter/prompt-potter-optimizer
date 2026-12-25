@@ -16,7 +16,7 @@ import { cx } from "@/lib/cx";
 import { useConnector } from "@/lib/hooks/useConnector";
 import { shownData } from "@/lib/hooks/useRead";
 import type { ReadResult } from "@/lib/read-cache";
-import { useViewedDashboard } from "@/lib/state/poll";
+import { useViewedDashboard } from "@/lib/state/dashboard";
 import { useObserveSubject } from "@/lib/hooks/useObserveSubject";
 import { useSearchpointRead, type SearchpointRead } from "@/lib/hooks/useSearchpointRead";
 import { useRound } from "@/lib/hooks/useRound";
@@ -76,7 +76,7 @@ function NodeDetail({ node: selected }: { node: SelectedNode }) {
   const authoring = useMemo<NodeAuthoring | undefined>(
     () =>
       draft && !isOptimizer
-        ? { overlay: served?.params ?? {}, prompts: draftPrompts(draft.origin_prompts) }
+        ? { overlay: served?.params ?? {}, prompts: draftPrompts(draft.held.origin_prompts) }
         : undefined,
     [draft, isOptimizer, served],
   );
@@ -332,7 +332,7 @@ function TargetProgram({
 
 // Dispatch on the served `kind`, never block shape: an unfired LLM node has a measurement node's.
 // Only an LLM call leaves an audit block, so any other kind has no run to show.
-// The round on show is read from its audit; the dashboard's own round (`audit` idle) serves its blocks in `liveBlock`.
+// The round on show is read from its audit; the dashboard's own round (`audit` idle) serves its blocks in `liveCalls`.
 function RunSection({
   id,
   kind,
@@ -428,7 +428,7 @@ function CallRun({
   const l1 = reply?.kind === "potter.l1_generate" ? reply : null;
   const viewed = useViewed();
   // The round's own arms: the server lists no parent it re-read.
-  const { arms } = useRound(block ? (viewed?.path ?? null) : null, round);
+  const { arms } = useRound(block ? (viewed?.address ?? null) : null, round);
   const built = block ? armsBuiltBy(arms, block.call_id) : [];
   const prefix = block?.prefix;
 
@@ -463,11 +463,9 @@ function CallRun({
       label: "arms built this round",
       value: !block
         ? ""
-        : built === null
-          ? "not filed for this round"
-          : built.length === 0
-            ? "none"
-            : [...new Set(built.map((b) => b.arm.reading.arm.label))].join(" "),
+        : built.length === 0
+          ? "none"
+          : [...new Set(built.map((b) => b.arm.reading.arm.label))].join(" "),
     },
     { label: "template", value: block?.input.template_name ?? "" },
     { label: "ts", value: block?.timestamp ?? "" },

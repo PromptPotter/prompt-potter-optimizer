@@ -26,6 +26,7 @@ import tempfile
 import time
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from itertools import takewhile
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from types import ModuleType
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, cast, get_args
@@ -42,7 +43,7 @@ from promptpotter.domain.connector import InProcessWorkload, PricedPair
 from promptpotter.domain.dataset_source import BANK_SEED, Recipe, Source, held_cut, row_value, stratified
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import LLMSpendBound
-from promptpotter.domain.spend import StepUsage, TokenAccount, bill_or_rate_usd, usd_sum
+from promptpotter.domain.spend import StepUsage, TokenAccount, usd_sum
 from promptpotter.domain.value_tree import Delivery
 from promptpotter.infrastructure.backend import CellSends
 from promptpotter.infrastructure.dataset_hub import source_rows
@@ -64,8 +65,7 @@ from promptpotter.infrastructure.llm.registry import host_key_attr, openai_compa
 from promptpotter.infrastructure.llm.send_failure import NOT_THE_PROMPT, FailedSendError
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, drawn_budget
 from promptpotter.infrastructure.llm.spend_book import CallLabel
-from promptpotter.infrastructure.llm.telemetry import rate_priced_usd
-from promptpotter.infrastructure.llm.wallet import keyed_client, sending_key
+from promptpotter.infrastructure.llm.wallet import account_stores, keyed_client, sending_key
 from promptpotter.infrastructure.store.dataset_access import MATERIALIZED_PANEL_FILE
 from promptpotter.infrastructure.store.io import rmtree_robust, write_bytes, yaml_text
 from promptpotter.infrastructure.store.stores import Stores
@@ -430,7 +430,9 @@ def _refuse_send_faults(agent_name: str, cfg: NodeCall) -> None:
         )
 
 
-def _sent_spend_bound(node: str, cfg: NodeCall, pair: PricedPair, experiment: HarborPanel) -> LLMSpendBound | None:
+def _sent_spend_bound(
+    node: str, cfg: NodeCall, pair: PricedPair, home: Path, experiment: HarborPanel
+) -> LLMSpendBound | None:
     if node != AGENT_NODE:
         return None
     # What the adapter SENDS, retries excluded: each of those is admitted at its own bound.
@@ -445,7 +447,7 @@ def _sent_spend_bound(node: str, cfg: NodeCall, pair: PricedPair, experiment: Ha
     # Our client holds each send at the dearest host: its gateway route falls back, capped.
     limit = backend.get(_CONTEXT_LIMIT_KEY)
     return sent_llm_bound(
-        where, pair, cfg.max_tokens,
+        home, where, pair, cfg.max_tokens,
         attempts=int(turns) * (1 + summarized),
         context_limit=None if limit is None else int(limit),
     )  # fmt: skip
@@ -870,18 +872,19 @@ def _trial_tokens(result: TrialResult) -> TokenAccount | None:
     )
 
 
-def _step_tokens(usage: TokenAccount | None, cost_usd: float | None, episode: _Episode) -> dict[str, StepUsage]:
-    if usage is None and cost_usd is None:
+def _step_tokens(
+    usage: TokenAccount | None, cost_usd: float | None, unread_sends: int, episode: _Episode
+) -> dict[str, StepUsage]:
+    """*usage* is the sends' that were read alone."""
+    if usage is None and cost_usd is None and not unread_sends:
         return {}
-    usage = usage or TokenAccount()
-    model, provider = episode.call.model, episode.call.provider
     return {
         AGENT_NODE: StepUsage(
-            usage,
+            usage or TokenAccount(),
             cost_usd=cost_usd,
-            rate_priced_usd=rate_priced_usd(usage, model=model, provider=provider, served_by=None, cost_usd=cost_usd),
-            model=model,
-            provider=provider,
+            model=episode.call.model,
+            provider=episode.call.provider,
+            unreported_attempts=unread_sends,
         )
     }
 
@@ -890,15 +893,12 @@ def _sum_spend(parts: list[dict[str, StepUsage]]) -> dict[str, dict[str, object]
     entries = [p[AGENT_NODE] for p in parts if AGENT_NODE in p]
     if not entries:
         return {}
-    cost = usd_sum(*(e.cost_usd for e in entries))
     total = StepUsage(
         sum((e.tokens for e in entries), TokenAccount()),
-        cost_usd=cost,
-        rate_priced_usd=None
-        if cost is not None
-        else usd_sum(*(bill_or_rate_usd(e.cost_usd, e.rate_priced_usd) for e in entries)),
+        cost_usd=usd_sum(*(e.cost_usd for e in entries)),
         model=entries[-1].model,
         provider=entries[-1].provider,
+        unreported_attempts=sum(e.unreported_attempts for e in entries),
     )
     return {AGENT_NODE: total.wire()}
 
@@ -981,7 +981,7 @@ def _episode(workload: InProcessWorkload, sample: Sample, payload: dict[str, Any
         call=call,
         context_limit=int(limit)
         if (limit := backend.get(_CONTEXT_LIMIT_KEY)) is not None
-        else context_window(call.model, call.provider),
+        else context_window(account_stores("a harbor episode").root.home, call.model, call.provider),
         declared=declared,
         environment=agent_cfg["environment"],
         cached=panel.package_cache in PACKAGE_CACHE_SCOPES,
@@ -1058,7 +1058,11 @@ class _AgentModel:
         self._context_limit = limit
         self.usage: TokenAccount | None = TokenAccount()
         self._answered = 0
+        # Each request the provider counted, and its count.
+        self._counted: list[tuple[Sequence[ChatMessage], int]] = []
         self._cost: float | None = 0.0
+        # The agent's sends that closed with their bill unread.
+        self.unread_sends = 0
         # A refusal, a halt, or a fault its send budget closed, is raised again on every later call:
         # terminus-2 retries a failed query (`_query_llm`) past the one budget, unsent.
         self._ended: SendRefusedError | FailedSendError | CellHaltedError | None = None
@@ -1086,14 +1090,13 @@ class _AgentModel:
             top_p=call.top_p,
             route_order=call.route_order,
         )
-        # Counted as the client's hold counts it (`send_bound`), so the halt and the hold read one number.
-        sized = send_bound(None, sent={"messages": request.messages}, max_tokens=call.max_tokens).input_tokens
+        sized = self._sized(request.messages)
         if sized > self._context_limit:
             self._ended = CellHaltedError(
                 f"harbor task {self._episode.query!r} was stopped: its agent asked to send about {sized} "
                 f"input tokens, past the `{_CONTEXT_LIMIT_KEY}: {self._context_limit}` its spend bound was "
                 f"sized on (nodes.{AGENT_NODE}.config); nothing was sent.",
-                spent=_sum_spend([_step_tokens(self.spent, self.cost_usd, self._episode)]),
+                spent={},
             )
             raise self._ended
         try:
@@ -1104,16 +1107,19 @@ class _AgentModel:
         except (SendRefusedError, FailedSendError) as exc:
             self._ended = exc
             if isinstance(exc, FailedSendError) and exc.outcome.closed_unread:
-                self._cost = None
+                self.unread_sends += 1
             raise
         except Exception as exc:
             # A refusal before generation bills nothing; a fault past the reply may have.
             if not isinstance(exc, UngeneratedRequestError):
-                self._cost = None
+                self.unread_sends += 1
             raise
         self._answered += 1
+        if reply.usage is not None and reply.usage.input:
+            self._counted.append((request.messages, reply.usage.input))
         self.usage = None if self.usage is None or reply.usage is None else self.usage + reply.usage
         self._cost = usd_sum(self._cost, reply.cost_usd)
+        self.unread_sends += reply.unread_sends
         if reply.finish_reason == "length":
             raise OutputLengthExceededError(
                 f"{self._model} stopped at its max_tokens", truncated_response=reply.content
@@ -1131,6 +1137,15 @@ class _AgentModel:
             ),
         )
 
+    def _sized(self, messages: Sequence[ChatMessage]) -> int:
+        """The most tokens *messages* can be: what the provider counted of a request they go on from, any of the
+        agent's histories, and the bytes added since; whole, bytes, as the hold reads them, several to a token."""
+        sizes = [send_bound(None, sent=messages, max_tokens=None).input_tokens]
+        for sent, counted in self._counted:
+            shared = sum(1 for _ in takewhile(lambda pair: pair[0] == pair[1], zip(sent, messages, strict=False)))
+            sizes.append(counted + send_bound(None, sent=messages[shared:], max_tokens=None).input_tokens)
+        return min(sizes)
+
     def get_model_context_limit(self) -> int:
         return self._context_limit
 
@@ -1143,18 +1158,24 @@ class _AgentModel:
 
     @property
     def cost_usd(self) -> float | None:
-        return self._cost if self._answered else None
+        return self._cost if self._answered and not self.unread_sends else None
+
+    @property
+    def refused(self) -> FailedSendError | None:
+        """The send that ended the episode on what the arm asked of its provider, as its close reads it."""
+        ended = self._ended
+        return ended if isinstance(ended, FailedSendError) and ended.outcome.failure not in NOT_THE_PROMPT else None
 
     def failure(self, result: TrialResult) -> tuple[str, ErrorCategory] | None:
-        """What ended the episode that was never the prompt's doing; our own refusal or halt raises."""
+        """What ended the episode that was never the prompt's doing, or our own halt; our own refusal raises."""
         if isinstance(ended := self._ended, CellHaltedError):
-            raise ended
+            return str(ended), ended.category
         if isinstance(ended, SendRefusedError):
             if ended.category not in NOT_THE_PROMPT:
                 raise ended
             return str(ended)[:300], ended.category
-        if ended is not None and (fault := ended.outcome).failure in NOT_THE_PROMPT:
-            return fault.detail[:300], fault.failure
+        if ended is not None and (fault := ended.outcome.failure) in NOT_THE_PROMPT:
+            return f"{self._provider}: {ended}"[:300], fault
         if self._client.pushback(self._model) is not None and any(
             kind == "AgentTimeoutError" for kind, _ in _trial_failures(result)
         ):
@@ -1184,6 +1205,8 @@ class _Ran(NamedTuple):
     usage: TokenAccount | None
     cost_usd: float | None
     failure: tuple[str, ErrorCategory] | None
+    unread_sends: int = 0
+    refused: FailedSendError | None = None
 
 
 async def _attempt(episode: _Episode) -> _Ran:
@@ -1222,7 +1245,8 @@ async def _attempt(episode: _Episode) -> _Ran:
         elapsed = time.monotonic() - start
         if model is None:
             return _Ran(result, elapsed, None, None, None)
-        return _Ran(result, elapsed, model.spent, model.cost_usd, model.failure(result))
+        failure = model.failure(result)
+        return _Ran(result, elapsed, model.spent, model.cost_usd, failure, model.unread_sends, model.refused)
 
 
 async def _run_episode(episode: _Episode) -> tuple[TrialResult, float, dict[str, dict[str, object]]]:
@@ -1242,7 +1266,10 @@ async def _run_episode(episode: _Episode) -> tuple[TrialResult, float, dict[str,
             cause, category = fault
         else:
             result, elapsed = ran.result, ran.elapsed_s
-            attempts.append(_step_tokens(ran.usage, ran.cost_usd, episode))
+            attempts.append(_step_tokens(ran.usage, ran.cost_usd, ran.unread_sends, episode))
+            if ran.refused is not None:
+                ran.refused.spent = _sum_spend(attempts)
+                raise ran.refused
             if (failure := ran.failure or _infrastructure_failure(result)) is None:
                 break
             cause, category = failure
@@ -1252,10 +1279,10 @@ async def _run_episode(episode: _Episode) -> tuple[TrialResult, float, dict[str,
             budget.resend_wait(what, cause, base_s=_INFRA_BACKOFF_S) if category is ErrorCategory.CONNECTION else None
         )
         if wait is None:
+            # A halt is the cell's own end, in its own words: no fault of the infrastructure.
+            blamed = f"{what}, not the agent, on attempt {budget.attempt}/{budget.attempts}: {cause}"
             raise cell_failure(
-                f"{what}, not the agent, on attempt {budget.attempt}/{budget.attempts}: {cause}",
-                category,
-                spent=_sum_spend(attempts),
+                cause if category is ErrorCategory.HALTED else blamed, category, spent=_sum_spend(attempts)
             )
         sends.warn("infrastructure", wait_s=wait, resending=True, detail=cause, error_class=category.value)
         # Never `held_wait`: the machine, not a provider, held this one, so no throttle stall.

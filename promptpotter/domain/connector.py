@@ -6,10 +6,10 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple, NewType, Protocol, g
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
-from promptpotter.domain.pipeline_schema import NodeSpendBound
+from promptpotter.domain.pipeline_schema import NodeSpendBound, PipelineNode
 from promptpotter.domain.said import Tone
 from promptpotter.domain.scoring import PipelineData
-from promptpotter.shared.errors import UnavailableError
+from promptpotter.shared.errors import ErrorCategory, UnavailableError
 from promptpotter.shared.extras import MissingExtraError
 from promptpotter.shared.worded import Worded
 
@@ -35,6 +35,7 @@ def unit_count(n: int, unit: MeasuredUnit) -> str:
 
 class BackendUnreachableError(UnavailableError):
     code = "backend_unreachable"
+    category = ErrorCategory.CONNECTION
 
     def __init__(self, connector: str, backend_url: str, detail: str = "") -> None:
         # A connector that DIAGNOSED the fault leads with it; the URL names a port nothing serves for an in-process one.
@@ -137,15 +138,15 @@ InProcessRun = Callable[
 
 # The NUMBER only; the bound it puts in force is `scoring/sample_measurement.py::CellEnvelope`.
 CellEnvelopeSeconds = Callable[[InProcessWorkload, Sample, PipelineParams], float | None]
-# The cycle one cell in flight runs, in the asking cycle's inner tree; `None`: not yet one.
-CellHop = Callable[[InProcessWorkload, Sample, PipelineParams], CycleHop | None]
 # `(workload, the cycle that bought its answer, its pipeline) -> what the run it ran said`, read where the buyer
 # ran it: `None` buyer where no cycle of the account bought it, `None` said where the cell ran no run of its own.
 CellTranscript = Callable[[InProcessWorkload, CycleHop | None, PipelineData], str | None]
 
-# `(node name, node config, its priced pair, the run's experiment) -> what one run of that node can
-# bill`; an LLM node's is `capabilities.py::sent_llm_bound`'s.
-SentSpendBound = Callable[[str, NodeCall, PricedPair, Any], NodeSpendBound | None]
+# `(node name, node config, its priced pair, the data root pricing it, the run's experiment) -> what one
+# run of that node can bill`; an LLM node's is `capabilities.py::sent_llm_bound`'s.
+SentSpendBound = Callable[[str, NodeCall, PricedPair, Path, Any], NodeSpendBound | None]
+# `(node, its call as sent, sample) -> the most UTF-8 bytes of text one send of it carries`.
+SentInputBytes = Callable[[PipelineNode, NodeCall, Sample], int | None]
 
 
 class CellConnector(Protocol):
@@ -164,6 +165,8 @@ class CellConnector(Protocol):
     @property
     def cell_path(self) -> str: ...
     @property
+    def credential_refusals(self) -> Mapping[int, str]: ...
+    @property
     def round_trip_is_latency(self) -> bool: ...
     @property
     def session_factory(self) -> Callable[[], SessionProtocol]: ...
@@ -177,7 +180,7 @@ class CellConnector(Protocol):
     def max_cells_in_flight(self) -> int: ...
     @property
     def cells_hold_the_machine(self) -> bool: ...
-    def priced_as(self, cfg: NodeCall, /) -> PricedPair: ...
+    def priced_as(self, cfg: NodeCall, home: Path, /) -> PricedPair: ...
     def base_url(self, endpoint: str | None, /) -> str: ...
     def unconfigured(self, endpoint: str | None, /) -> str | None: ...
     def credential_header(self) -> dict[str, str]: ...

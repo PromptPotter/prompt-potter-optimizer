@@ -12,7 +12,7 @@ from typing import ClassVar
 from promptpotter.config.paths import ADMISSION_LOCK, DEPLOY_LOCK
 from promptpotter.config.settings import LOCK_TIMEOUT
 from promptpotter.infrastructure.landed import landed_as_stamped, landing_key
-from promptpotter.infrastructure.store.io import probe_lock, refuse_on_event_loop, take_lock
+from promptpotter.infrastructure.store.io import probe_lock, refuse_on_event_loop, stamp, take_lock
 from promptpotter.shared.errors import UnavailableError
 
 
@@ -47,8 +47,21 @@ def admission_closed(jobs_dir: Path) -> AdmissionClosed | None:
     landed = landed_as_stamped(jobs_dir)
     if landed is not None and landed.key not in (None, landing_key()):
         return AdmissionClosed.OTHER_KEY
+    return AdmissionClosed.DEPLOY if deploying(jobs_dir) else None
+
+
+def deploying(jobs_dir: Path) -> bool:
+    """Whether a deploy holds the lock over *jobs_dir*: the probe alone, never the landed key."""
     with probe_lock(deploy_lock(jobs_dir)) as held:
-        return AdmissionClosed.DEPLOY if held else None
+        return held
+
+
+def stamp_deploy_hold(jobs_dir: Path) -> None:
+    """The running release's answer to a deploy under its lock: the hold closes admission, a move of the machine's
+    version (`hierarchy_listing.py::machine_version`), so it is stamped where its waiters hear it; a free lock
+    stamps nothing."""
+    if deploying(jobs_dir):
+        stamp(jobs_dir)
 
 
 class AdmissionGate:

@@ -7,7 +7,9 @@ from pydantic import Field
 
 from promptpotter.application.evidence.metric_catalogue import CUSTOM_METRIC_KEY, MetricSpec, catalogue_for
 from promptpotter.application.evidence.subjects import SubjectReading
+from promptpotter.application.scoring.formula.compiler import CompiledExpression
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, as_family, flipped_keys, grade_measurands
+from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.paired_reading import (
     CellSetName,
     Measurand,
@@ -17,8 +19,8 @@ from promptpotter.domain.paired_reading import (
     ReadingState,
     level_text,
 )
+from promptpotter.domain.read_inputs import MEASURAND
 from promptpotter.domain.ruler import AbilityReading
-from promptpotter.domain.scoring import Scorer
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.statistics import min_detectable_effect, rank_correlation, two_way_effect_sds
 
@@ -46,15 +48,20 @@ def pair_subjects(a: SubjectMember, b: SubjectMember, measurand: Measurand) -> P
     )
 
 
-def metric_measurand(spec: MetricSpec, scorer: Scorer) -> Measurand:
-    """Only the core `fitness` channel reads its grade's declaration; a connector key of a grade's name, or an
-    expression, is graded."""
+def metric_measurand(spec: MetricSpec, compiled: CompiledExpression, evaluator: Evaluator) -> Measurand:
+    """*compiled* is `resolve_metric`'s, proven against *evaluator*. It pins every part its names hold, and every part
+    where it reads a part's reading (`ground_truth_rank`, whichever part filed it)."""
     kind = MeasurandKind.EXPR if spec.key == CUSTOM_METRIC_KEY else MeasurandKind.CHANNEL
+    parts = {
+        name: facts.id
+        for name, facts in evaluator.facts.parts.items()
+        if name in compiled.names or "ground_truth_rank" in compiled.names
+    }
     return Measurand(
         kind=kind,
         key=spec.expression,
-        scorer_id=scorer.id,
-        binary=kind is MeasurandKind.CHANNEL and spec.expression == "fitness" and "fitness" in scorer.two_valued,
+        parts=parts,
+        binary=spec.key == MEASURAND and evaluator.role("fitness").binary,
         unit=spec.unit,
     )
 
@@ -78,7 +85,8 @@ class ConfigKeys(StrictModel):
 
 
 class PairwiseComparison(StrictModel):
-    """One roster pair, ``a`` older than ``b`` so a lift reads parent-to-descendant; a thin one says so in `state`."""
+    """One roster pair, ``a`` the subject the read is graded by, else the older, so a lift reads over the origin or
+    parent-to-descendant; a thin one says so in `state`."""
 
     subject_a: str
     subject_b: str
@@ -117,8 +125,6 @@ class Comparability(StrictModel):
 class EvidenceVariance(StrictModel):
     """Cell + subject decomposition on shared cells; a subject SD at or below ``null_subject_scatter`` is noise."""
 
-    cell_effect_sd: float
-    subject_effect_sd: float
     residual_sd: float
     # Built: each SD in the evidence's measurand unit, which lives on the read, not here.
     cell_effect_sd_text: str
@@ -163,13 +169,14 @@ def metric_reading(
     *,
     members: Mapping[str, SubjectMember],
     measurand: Measurand,
-    scorer: Scorer,
+    evaluator: Evaluator,
+    graded_by: str | None,
 ) -> MetricReading:
     scored = [r for r in rows if r.values]
-    pairwise = _pairwise(scored, members, measurand, scorer)
+    pairwise = _pairwise(rows, members, measurand, evaluator, graded_by)
     return MetricReading(
         spec=spec,
-        catalogue=list(catalogue_for(available)),
+        catalogue=list(catalogue_for(available, evaluator.part("fitness"))),
         namespace=sorted(available),
         scored_cells=sorted(set.intersection(*(set(r.values) for r in scored))) if scored else [],
         covered_cells=sorted({c for r in rows for c in (*r.values, *r.unscorable_cells)}),
@@ -179,20 +186,24 @@ def metric_reading(
 
 
 def _pairwise(
-    rows: list[SubjectReading], members: Mapping[str, SubjectMember], measurand: Measurand, scorer: Scorer
+    rows: list[SubjectReading],
+    members: Mapping[str, SubjectMember],
+    measurand: Measurand,
+    evaluator: Evaluator,
+    graded_by: str | None,
 ) -> list[PairwiseComparison]:
-    pairs = [(a, b) for i, a in enumerate(rows) for b in rows[i + 1 :]]
+    pairs = [(b, a) if b.key == graded_by else (a, b) for i, a in enumerate(rows) for b in rows[i + 1 :]]
     readings = as_family(
         [pair_subjects(members[a.key], members[b.key], measurand) for a, b in pairs], f"pairwise:{measurand.key}"
     )
-    (hit,) = (m for m in grade_measurands(scorer) if m.key == "hit")
+    (hit,) = (m for m in grade_measurands(evaluator) if m.key == "hit")
     return [
         PairwiseComparison(
             subject_a=a.key,
             subject_b=b.key,
             reading=reading,
             hit=pair_subjects(members[a.key], members[b.key], hit),
-            gained=(flips := flipped_keys(members[a.key].rows.by_key(), members[b.key].rows.by_key())).gained,
+            gained=(flips := flipped_keys(members[a.key].rows.sheet, members[b.key].rows.sheet)).gained,
             lost=flips.lost,
             config_keys=None if not (a.config and b.config) else ConfigKeys.of(a.config, b.config),
         )
@@ -312,8 +323,6 @@ def variance(by_subject: dict[str, dict[str, float]], unit: MeasurandUnit) -> Ev
     n_cells = len(set.intersection(*(set(v) for v in by_subject.values())))
     null_scatter = residual / (n_cells**0.5)
     return EvidenceVariance(
-        cell_effect_sd=cell_sd,
-        subject_effect_sd=subject_sd,
         residual_sd=residual,
         cell_effect_sd_text=level_text(cell_sd, unit),
         subject_effect_sd_text=level_text(subject_sd, unit),

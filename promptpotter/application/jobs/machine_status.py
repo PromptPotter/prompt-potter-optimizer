@@ -2,16 +2,15 @@ from enum import StrEnum
 
 from pydantic import Field
 
-from promptpotter.application.jobs.capacity import SlotBound
 from promptpotter.application.jobs.interlock import ADMISSION_CLOSED_WORDS, AdmissionClosed
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.settings import settings
 from promptpotter.domain.cycle_paths import PROJECTS_DIR, CycleHop
 from promptpotter.domain.job import Job, JobHolder, Slot, SlotStage
 from promptpotter.domain.phases import QUEUE_STARTS_ITSELF, RunPhase
+from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.said import Said, Tone
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.infrastructure.store.io import stamp_of
 from promptpotter.infrastructure.store.layout import tenant_workspace
 from promptpotter.shared.identity import IdentityContext, acting_principal
 
@@ -36,6 +35,11 @@ class MachineJob(StrictModel):
     mine: bool = Field(description="The CALLER's account holds it (a delegate's job is its owner's).")
     stage: SlotStage = Field(description="Where the holder is: still starting, or running.")
     started_at: str | None = Field(description="ISO time the holder started running; null while it is still starting")
+
+    @property
+    def said(self) -> Said:
+        since = "still starting" if self.started_at is None else f"since {self.started_at}"
+        return Said(key="running", tone="quiet", label="running:", value=self.what, sub=self.user, detail=since)
 
     @classmethod
     def of(cls, job: Job, *, account: str) -> MachineJob:
@@ -63,13 +67,22 @@ class MachineQueueEntry(StrictModel):
     created_at: str
     position: int = Field(description="1-based place in the machine-wide drain order now, not a countdown.")
 
+    @property
+    def said(self) -> Said:
+        since = f"since {self.created_at}"
+        label = f"queued #{self.position}:"
+        return Said(key="queued", tone="quiet", label=label, value=self.what, sub=self.job_id, detail=since)
 
-class MachineRefusal(StrictModel):
-    job_id: str
-    what: str = Field(description=_WHAT_DOC)
-    released_at: str | None = Field(description="When the launch was refused; null where no release was stamped")
-    reason: str = Field(
-        description="The refusal, in the words the launch's own error carried, then what its exit could not do"
+
+def _refused(job: Job, refusal: Refusal) -> Said:
+    """A launch the machine refused: the refusal in its own words, then what its exit could not do."""
+    return Said(
+        key="refused",
+        tone="warn",
+        label=f"refused {job.released_at or 'at an unknown time'}:",
+        value=job.what,
+        sub=job.job_id,
+        detail="; ".join(filter(None, [refusal.message, job.undone])),
     )
 
 
@@ -132,9 +145,10 @@ def machine_notice(
 
 
 class MachineStatusResponse(StrictModel):
-    capacity: int = Field(description="Campaigns the machine admits now: `ceiling`, lowered while the throttle stalls.")
-    ceiling: int = Field(description="The operator's `MACHINE_RUN_CAPACITY`, set in the server environment.")
-    bound: SlotBound | None = Field(description="`throttle` while `capacity` is below `ceiling`; else null.")
+    ceiling: int = Field(
+        description="Campaigns the machine admits at once: the operator's `MACHINE_RUN_CAPACITY`, set in the server "
+        "environment."
+    )
     occupied: int = Field(description="Machine slots held machine-wide, whoever holds them; `running` may list fewer.")
     running: list[MachineJob] = Field(
         description="Its own jobs in flight, oldest first; all to the host or scope `all`."
@@ -147,24 +161,24 @@ class MachineStatusResponse(StrictModel):
         default_factory=list,
         description="Launches waiting, in drain order: the caller's; all to the host or scope `all`.",
     )
-    refused: list[MachineRefusal] = Field(default_factory=list, description="Caller's refusals today, newest first.")
-    unloadable: list[str] = Field(
-        default_factory=list, description="Each box log line no fold takes and why: an `occupied` slot while it lives."
+    refused: list[Said] = Field(description="Caller's refusals today, newest first: what, its job and why.")
+    faults: list[Said] = Field(
+        description="Each periodic step whose last pass left a fault (`unswept`), then each box log line no fold takes "
+        "(`unloadable`: an `occupied` slot while it lives)."
     )
-    unswept: list[str] = Field(default_factory=list, description="Each periodic step whose last pass left a fault.")
     notice: Said | None = Field(description="The NEXT launch's fact: a landing, `busy` or the caller's queue place.")
 
-
-def machine_version(jobs: JobRegistry) -> tuple[object, ...]:
-    """The same for every reader of the machine: the jobs dir's stamp (a box log line), why admission is closed and
-    the capacity,
-    beside the producers its live jobs stand on, whose death no write marks."""
-    return (
-        stamp_of(jobs.jobs_dir),
-        *(job.job_id for job in jobs.list_holding_spend()),
-        jobs.admission_closed(),
-        jobs.capacity(jobs.occupied()),
-    )
+    @property
+    def lines(self) -> list[Said]:
+        """The whole read, a line each: the slots, what the next launch meets, then every job and fault named."""
+        slots = Said(
+            key="slots",
+            tone="quiet",
+            label=f"running {self.occupied} of {self.ceiling}, {self.queued} queued",
+            sub="a slot is free" if self.notice is None else None,
+        )
+        jobs = [*(job.said for job in self.running), *(entry.said for entry in self.queue)]
+        return [slots, *([] if self.notice is None else [self.notice]), *jobs, *self.refused, *self.faults]
 
 
 def machine_status(jobs: JobRegistry, *, identity: IdentityContext) -> MachineStatusResponse:
@@ -176,7 +190,6 @@ def machine_status(jobs: JobRegistry, *, identity: IdentityContext) -> MachineSt
     running = [one for one in in_flight if sees_all or one.mine]
     oldest = next((one for one in in_flight if one.slot == "machine"), None)
     occupied = jobs.occupied()
-    capacity = jobs.capacity(occupied)
     # ONE ordering, the drain's own: numbering the caller's slice would read 1, 2, 3 to everyone.
     order = jobs.queue_order()
     busy = jobs.machine_full()
@@ -186,18 +199,18 @@ def machine_status(jobs: JobRegistry, *, identity: IdentityContext) -> MachineSt
         for index, job in enumerate(order, 1)
         if (mine := job.principal_id == principal_id) or sees_all
     ]
-    ceiling = settings.MACHINE_RUN_CAPACITY
     return MachineStatusResponse(
-        capacity=capacity,
-        ceiling=ceiling,
-        bound=SlotBound.THROTTLE if capacity < ceiling else None,
+        ceiling=settings.MACHINE_RUN_CAPACITY,
         occupied=occupied,
         running=running,
         queued=len(order),
         busy=busy,
         queue=queue,
-        unloadable=jobs.unloadable() if sees_all else [],
-        unswept=jobs.unswept() if sees_all else [],
+        faults=[
+            Said(key=key, tone="warn", label=key, value=fault)
+            for key, held in (("unswept", jobs.unswept), ("unloadable", jobs.unloadable))
+            for fault in (held() if sees_all else [])
+        ],
         # Named only where the caller may see the machine's oldest slot.
         notice=machine_notice(
             closed=jobs.admission_closed(),
@@ -207,12 +220,7 @@ def machine_status(jobs: JobRegistry, *, identity: IdentityContext) -> MachineSt
             queue=queue,
         ),
         refused=[
-            MachineRefusal(
-                job_id=job.job_id,
-                what=job.what,
-                released_at=job.released_at,
-                reason="; ".join(filter(None, [refused.message, job.undone])),
-            )
+            _refused(job, refused)
             # `list_launched_today` answers newest first.
             for job in jobs.list_launched_today()
             if job.principal_id == principal_id and (refused := jobs.refusal(job))

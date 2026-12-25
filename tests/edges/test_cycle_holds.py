@@ -33,8 +33,8 @@ async def test_a_taken_cycle_refuses_every_door_that_would_take_or_destroy_it(
     # gate, before it holds the cycle.
     hop, jobs = held_cycle.hop, fact_root().jobs_dir
     stub = _forked(built_stores, hop)
-    queue = JobRegistry(jobs, capacity=lambda _live: 0)
-    passes = JobRegistry(jobs, capacity=lambda _live: 1)
+    queue = JobRegistry(jobs, capacity=0)
+    passes = JobRegistry(jobs, capacity=1)
     launch = functools.partial(
         request_jobs, stores=built_stores, job_registry=queue, holder=CampaignLaunch("ds1", slot="machine"), hop=hop
     )
@@ -53,7 +53,7 @@ async def test_a_taken_cycle_refuses_every_door_that_would_take_or_destroy_it(
             pass
 
     async def deleted(on: CycleHop) -> object:
-        delete = DeleteCyclePayload(campaign_id=hop.campaign_id, cycle_id=on.cycle_id)
+        delete = DeleteCyclePayload(address=on.address)
         return await CommandDispatcher(built_stores, passes).dispatch(CommandCall(delete, door=Door.HOST))
 
     def hidden() -> None:
@@ -90,7 +90,7 @@ async def test_a_taken_cycle_refuses_every_door_that_would_take_or_destroy_it(
         await asyncio.to_thread(let_go, job.job_id)
     # A sweep whose list predates a pass's hold asks again at its act, and leaves the stub.
     (stub_pass,) = await asyncio.to_thread(scored(stub))
-    sweep = CleanupEmptyCyclesPayload(campaign_id=hop.campaign_id, cycle_id=stub.cycle_id)
+    sweep = CleanupEmptyCyclesPayload(address=stub.address)
     with pytest.MonkeyPatch.context() as stale:
         stale.setattr(cycle_acts, "deletable_stubs", lambda *_: [stub])
         await CommandDispatcher(built_stores, passes).dispatch(CommandCall(sweep, door=Door.HOST))

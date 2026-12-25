@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class Pass:
-    """What a pass of one kind walks and files, declared once; every scorer reads its row."""
+    """What a pass of one kind walks and files, declared once; every grading reads its row."""
 
     kind: MeasurementRole
     # The readings that see its cells; two scopes never pair.
@@ -114,6 +114,7 @@ class IndividualWalk[C: tuple[Any, ...]](NamedTuple):
     individual_id: str
     roles: frozenset[MeasurementRole]
     cells: Sequence[C]
+    round: int  # Walked in; a verify's is its arm's.
 
 
 def by_individual[C: tuple[Any, ...]](walks: Iterable[IndividualWalk[C]]) -> dict[str, list[IndividualWalk[C]]]:
