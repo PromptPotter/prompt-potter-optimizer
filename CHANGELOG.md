@@ -55,11 +55,12 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **Fixed labels are read one way**: `label_match` and `em_match` take the one label a reply commits, alone or first and closed by `)`, `.` or `:`. Prompts for `label_match` and `gsm8k_match` no longer show an example answer, which models copied.
 - **A candidate that cannot run is refused as it is proposed**, saying what broke and what is allowed. Where you submitted it, nothing of the submission is taken and the round keeps holding.
 - **A held round shows each draft's title, what it changes** with old and new value, and whether it can run; `submit-arms` with no file lists them.
+- **`skip-searchpoint CANDIDATE_ID` names the candidate it skips**, and is refused once that one has finished.
 - **The lead line of a run states the lift measured against the original**, or why there is none, instead of adding up each round's step.
 - **A winner is no longer asked the original's samples again unless you turn it on**, so a run costs less and its lift against the original reads "not measured". `origin_panel_cells: N` under `campaign:` in `dataset.yaml` turns it on, for about a tenth more cost a run; **Grade held-out** compares both on samples the search never read.
 - **A comparison names each root that was refused or waits**, with its own button.
 - **A call reserves what its prompt can cost**, not the longest its backend takes, and each price at most the `max_price` you lay on an OpenRouter node (a surcharge its host lists, for cache writes or reasoning, stays as listed), so a small cap runs more samples side by side.
-- **A dollar cap stops a run when something it counted has no known price.**
+- **A run stopped by its cap names the cap that would measure one more sample** and the one start that goes on with it, `resume --max-usd` or `resume --max-tokens`, and a dollar cap stops a run when something it counted has no known price.
 - **More is refused before anything is bought**: a prompt longer than its backend takes, a run with no task stated, a race's formula that names one sample's value outside its comparison, a formula whose matchers read a reply in different ways (`label_match` beside `gsm8k_match`), a host or node nothing knows, a `dataset.yaml` with an unknown section, an `origin.yaml` prompt that is not text.
 - **A campaign keeps what it started with**: the defaults, the task description and the seed (`--set config.run_seed=N`) of its launch.
 - **A dataset with a demo pool draws other held-out and demo rows, once**, so a larger bench keeps its examples. The search rows stay the same.
@@ -69,7 +70,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 
 - **A cycle is one `address`**, `<campaign>::<cycle>`, in routes, command bodies, host tools and `measurement-log --address`, for `campaign_id`, `cycle_id` and `descend`; campaign acts still take `campaign_id`. `evidence --subject` and `verify` take it too: `<campaign>` for its origin, `…/r<round>/<candidate>` for a candidate.
 - **Comparisons**: `POST /commands/head-to-head` and `/head-to-head/price` are gone; `start-checkin` and `mint-campaign` take `roots` and `into`, and `POST /start-preview` prices them. A job's `arm` is `label`, `refused_arms` is `refused_roots`, whose rows hold `campaign_name` and `label` for `head_to_head_id` and `arm_key`, and in Python `run_roots(start)` replaces `run_head_to_head`. The guard's `head_to_head_id` is `campaign_name` too, as is the kind `arm` of a campaign list's tag; a comparison's `verdict` is read off `verdict_line`; a price has no `rounds_basis` or `serial_s`, and a null `usd` says a root is unmeasured.
-- **Refusal codes**: `arm_taken` is `root_label_taken`, `arm_off_bench_set` `root_off_bench_set`, `arm_unpriced` `root_unpriced`, `arm_bench_unsplit` `roots_hold_out_none`, `head_to_head_busy` `campaign_busy`, `coupling_refused` `optimizer_overlay`, `search_split_holds_no_round` `search_split_below_round`. New: `campaign_name_taken`, `framing_over_budget`, `host_unlisted`. `provider_unknown` and `provider_not_configured` are gone.
+- **Refusal codes**: `arm_taken` is `root_label_taken`, `arm_off_bench_set` `root_off_bench_set`, `arm_unpriced` `root_unpriced`, `arm_bench_unsplit` `roots_hold_out_none`, `head_to_head_busy` `campaign_busy`, `coupling_refused` `optimizer_overlay`, `search_split_holds_no_round` `search_split_below_round`. New: `campaign_name_taken`, `framing_over_budget`, `host_unlisted`, and `queue_expired` for a launch that waited too long. `provider_unknown` and `provider_not_configured` are gone.
 - **Stop reasons**: `key_rejected` is a new `stop_reason`, for a run whose provider refuses its key.
 - **Fields**: `scorer_id` is `evaluator_id`; `composite_fitness_formula` is `composite_formula`, its weights and anchors gone; `fitness_unit` is `unit`; `fitness_terms` and its numbers are gone, and `criterion_reads` is one display text; `vs_reference_name` says `adopted` for `parent`; a round's `latency`, `cost` and `tokens` are `mean_latency`, `mean_cost` and `mean_tokens`; a check-in draft holds what you uploaded under `held`. An election's `crowned_on`, a statistic's name, is gone, and `crowned_at` is the confidence its crown reads at, or null; an active session's `hop` is `address`. `cell_terms`, `cell_effect_sd`, `subject_effect_sd`, a run standing's `lift`, a comparison row's `spend` and an envelope's `landing` are gone.
 - **`machine-status`** answers `ceiling` and `faults` for `capacity`, `bound`, `unloadable` and `unswept`; a refused row's `what`, `job_id` and `reason` are `value`, `sub` and `detail`, and its `released_at` stands only in the text of `label`.
@@ -89,14 +90,17 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 
 ### Fixed
 
-- **A failure that is not the prompt's no longer counts against the prompt**: a rejected key stops the run with its reason, a backend that stops answering leaves the sample unmeasured, and a resume measures it.
+- **A failure that is not the prompt's no longer counts against the prompt**: a rejected key, a grading model or a backend that stops answering, or a sample nobody could measure stops the run with its reason, and a resume measures what is missing. A run also stops where its grader's replies hold no grade, and says whether the provider, the replies or the formula is at fault. v0.9.2 already stopped when an account ran out of credit; on a grader's rejected key it read as healthy and ran to its end.
 - **An empty reply counts as a wrong answer**, in the shipped graders too, and a single one no longer stops a campaign at its origin. A grading model that reads the trace is asked about an empty one too, where that sample used to go without its grade, so a campaign with such a grader pays for a few more asks.
 - **A search that finds nothing counts as a miss**: where a backend looked for candidates and ranked none, the sample scores 0 on its rank, where it used to have no rank at all.
 - **A candidate stopped early no longer leads a round** on the few samples it ran, and in CAPO and GEPA the current prompt is no longer displaced without being compared.
 - **A race on partial scores stops a losing candidate sooner**, at the scores' real spread.
 - **`gsm8k_match` reads an amount with its currency sign**, and an answer spelled `ERROR` is graded as that answer.
-- **A changed campaign ceiling is shared out once** among its running cycles, in the proportion they started with, or evenly where none started under one. A run keeps its proportion on the fork it makes, and lowering a ceiling and raising it back changes nothing.
+- **A changed campaign ceiling is shared out once** among its running cycles, in the proportion they started with, or evenly where none started under one. A run keeps its proportion on the fork it makes, and lowering a ceiling and raising it back changes nothing. A run its ceiling would refuse is not offered a resume; the page says what was spent.
+- **Limits, pause and Max speed follow a run onto the fork it makes**, and a limit or Max speed set on the cycle it left is refused, naming the fork.
+- **Stopping a start of several roots stops every one of them.**
 - **Costs are counted whole**: a failed answer files what it cost, and a replayed web search counts.
+- **A budget that runs out in a round's last comparison no longer discards the round.**
 - **A self-optimization run no longer stops with its budget unspent**, or because an inner run had to wait for its turn or its backend.
 - **A scoring lens promises only what its fork keeps**, and a fork under another formula shows its own scores and says from which round they hold.
 - **After a rewind or a fork, Potter still knows the candidates it paid for** on the line it left, and tests on samples the new line has not read.
@@ -108,6 +112,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **A run or launch waiting on another starts as soon as that one ends or dies**, and two runs on one dataset no longer stall each other on Linux.
 - **A server that stays up holds less memory**, and an account with many old campaigns no longer reads them all again at each start.
 - **Requests that arrive together right after a server start no longer fail**, an uploaded file's among them, where two needed the same form for the first time.
+- **`cancel-queued` takes every job number it prints**: one in 64 began with a dash and was read as an option.
 - **The check-in and Steer & fork forms send what they show**: a refused field holds Start and is named, a cleared one is cleared, a limit the page cannot read (`0,01`) is marked, a refused limit holds the fork, and a steer you did not touch narrows nothing.
 - **`held-out` fails when its pass scored nothing**, saying what stopped it.
 - **Signing in from a shared link opens that link**, a deleted campaign's page says it is gone, and a run started beside the one you watch no longer takes the screen.
