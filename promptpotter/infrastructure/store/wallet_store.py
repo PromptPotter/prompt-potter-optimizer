@@ -179,12 +179,15 @@ class ChargeBook:
         until its admission shares it, it makes the job the cycle's holder (`holders.py::holder_of`)."""
         self._log.append(self.folded.refiling(Hold.claim(job_id, self.held_on(ledger), share).restated(share, part)))
 
-    def settle(self, hold_id: str, key_source: KeySource, priced: Sequence[tuple[CallPrice, int]]) -> list[Bill]:
+    def settle(
+        self, hold_id: str, key_source: KeySource, priced: Sequence[tuple[CallPrice, int]], *, unanswered: bool = False
+    ) -> list[Bill]:
         """A call's close, in one append: its bills, each naming its part, or its release where nothing billed."""
         bills = [
-            Bill(hold_id=hold_id, part=n, key_source=key_source, price=p, tokens=t) for n, (p, t) in enumerate(priced)
+            Bill(hold_id=hold_id, part=n, key_source=key_source, price=p, tokens=t, unanswered=unanswered)
+            for n, (p, t) in enumerate(priced)
         ]
-        closing: list[ChargeLine] = [*bills] if bills else [Release(hold_id=hold_id)]
+        closing: list[ChargeLine] = [*bills] if bills else [Release(hold_id=hold_id, unanswered=unanswered)]
         self._log.append(*closing)
         return bills
 

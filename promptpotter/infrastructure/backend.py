@@ -4,7 +4,7 @@ import logging
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -137,22 +137,11 @@ def _clock(data: dict[str, Any], spent_s: float) -> None:
 
 
 @dataclass
-class UnreadSends:
-    """A cell's sends that left and closed with their bill unread, the one that answered aside."""
-
-    count: int = 0
-
-    def closed(self, admission: Admission) -> None:
-        self.count += admission.booked.unread_sends
-
-
-@dataclass
 class CellSends:
     """One cell's resends, each warned on its ledger: a run the API server hosts has no console."""
 
     query: str
     budget: SendBudget
-    unread: UnreadSends = field(default_factory=UnreadSends)
     recovered: bool = False
     down_since: float | None = None
 
@@ -366,36 +355,28 @@ class BackendClient[C: CellConnector]:
         bound: SendBound | None,
         pairs: Mapping[str, PricedPair],
         billed: CellBilling,
-    ) -> tuple[dict[str, Any], int]:
-        """The answer, and how many of the cell's sends closed unread before it, which a raise carries too. Never
-        resends a request the backend may still be working: a read timeout is terminal."""
+    ) -> dict[str, Any]:
+        """Never resends a request the backend may still be working: a read timeout is terminal."""
         payload = self._connector.wire_adapter(sample, pipeline_params)
         paid_by = self.cells_paid_by(pipeline_params)
-        unread = UnreadSends()
-        try:
-            if self._connector.execution != "remote_http":
-                data = await self._in_process_until_admitted(
-                    sample, payload, unread, bound=bound, pairs=pairs, billed=billed, paid_by=paid_by
-                )
-                return data, unread.count
-            if bound is None:
-                raise RuntimeError("a remote cell is held whole, so it needs the bound its nodes serve")
-            sends = CellSends(sample.query, drawn_budget(), unread)
-            answer = await self._post_until_answered(payload, sends, bound=bound, billed=billed, paid_by=paid_by)
-            if answer.outcome.failure is not None:
-                raise FailedSendError(answer.outcome)
-        except (FailedSendError, CellUnscoreableError) as exc:
-            exc.unread_sends = unread.count
-            raise
+        if self._connector.execution != "remote_http":
+            return await self._in_process_until_admitted(
+                sample, payload, bound=bound, pairs=pairs, billed=billed, paid_by=paid_by
+            )
+        if bound is None:
+            raise RuntimeError("a remote cell is held whole, so it needs the bound its nodes serve")
+        sends = CellSends(sample.query, drawn_budget())
+        answer = await self._post_until_answered(payload, sends, bound=bound, billed=billed, paid_by=paid_by)
+        if answer.outcome.failure is not None:
+            raise FailedSendError(answer.outcome)
         if answer.data is None:
             raise ValueError(f"backend answered HTTP {answer.outcome.status} with no answer to read")
-        return answer.data, unread.count
+        return answer.data
 
     async def _in_process_until_admitted(
         self,
         sample: Sample,
         payload: dict[str, Any],
-        unread: UnreadSends,
         *,
         bound: SendBound | None,
         pairs: Mapping[str, PricedPair],
@@ -412,7 +393,7 @@ class BackendClient[C: CellConnector]:
             async with self.backpressure.send() as ticket, machine:
                 try:
                     data = await self._in_process_cell(
-                        run, sample, payload, unread, bound=bound, pairs=pairs, billed=billed, paid_by=paid_by
+                        run, sample, payload, bound=bound, pairs=pairs, billed=billed, paid_by=paid_by
                     )
                 except CellThrottledError as exc:
                     self.backpressure.throttled(ticket, headers=None, body=str(exc))
@@ -468,7 +449,6 @@ class BackendClient[C: CellConnector]:
                 except httpx.TransportError as exc:
                     outcome = failed_send(exc)
                     admission.close(outcome)
-                    sends.unread.closed(admission)
                     if not outcome.sent:
                         return _Unreachable(exc, outcome)
                     error_class = exc.__class__.__name__
@@ -494,8 +474,6 @@ class BackendClient[C: CellConnector]:
                     _clock(data, lap())
                 outcome = outcome._replace(reported=billed(data or {}))
                 admission.close(outcome)
-                if not resp.is_success and resp.status_code not in _ANSWERED_STATUSES:
-                    sends.unread.closed(admission)
                 if outcome.failure is ErrorCategory.PROVIDER_THROTTLED:
                     self.backpressure.throttled(ticket, headers=outcome.headers, body=outcome.detail)
                     return _Resend(0.0)
@@ -536,7 +514,6 @@ class BackendClient[C: CellConnector]:
         run: InProcessRun,
         sample: Sample,
         payload: dict[str, Any],
-        unread: UnreadSends,
         *,
         bound: SendBound | None,
         pairs: Mapping[str, PricedPair],
@@ -562,11 +539,10 @@ class BackendClient[C: CellConnector]:
                 if admission is not None:
                     failure = exc.outcome.failure if isinstance(exc, FailedSendError) else exc.category
                     admission.close(SendOutcome(sent=True, may_have_billed=True, reported=reported, failure=failure))
-                    unread.closed(admission)
                 raise
             data: dict[str, Any] = result["data"]
             _clock(data, lap())
             reported = billed(data)
             if admission is not None:
-                admission.close(SendOutcome(sent=True, may_have_billed=True, reported=reported))
+                admission.close(SendOutcome(sent=True, may_have_billed=True, reported=reported, answered=True))
             return data
