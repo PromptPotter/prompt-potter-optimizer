@@ -1499,7 +1499,7 @@ def served_reads(root: Path) -> dict[str, list[Any]]:
 
             campaign = read("hierarchy")["entries"][0]
             line = campaign["facts"]["live_cycle"]
-            cycle = {"campaign_id": campaign["address"], "cycle_id": line.rpartition("::")[2]}
+            cycle = {"address": line}
             for address in (campaign["address"], line):
                 read("hierarchy-subtree", address=address)
             read("hierarchy-steps", address=line)

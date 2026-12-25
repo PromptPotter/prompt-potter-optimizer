@@ -48,7 +48,8 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 
 ### Changed for API clients, plugins and scripts
 
-- **Fields**: `scorer_id` is `evaluator_id`; `composite_fitness_formula` is `composite_formula`, its weights and anchors gone; `fitness_unit` is `unit`; `fitness_terms` is `criterion_reads`; a round's `latency`, `cost` and `tokens` are `mean_latency`, `mean_cost` and `mean_tokens`. `cell_terms`, a comparison row's `spend` and an envelope's `landing` are gone.
+- **A cycle is one `address`**, `<campaign>::<cycle>`, in routes, command bodies, host tools and `measurement-log --address`, for `campaign_id`, `cycle_id` and `descend`; campaign acts still take `campaign_id`. `evidence --subject` and `verify` take it too: `<campaign>` for its origin, `…/r<round>/<candidate>` for a candidate.
+- **Fields**: `scorer_id` is `evaluator_id`; `composite_fitness_formula` is `composite_formula`, its weights and anchors gone; `fitness_unit` is `unit`; `fitness_terms` is `criterion_reads`; a round's `latency`, `cost` and `tokens` are `mean_latency`, `mean_cost` and `mean_tokens`. An active session's `hop` is `address`. `cell_terms`, a comparison row's `spend` and an envelope's `landing` are gone.
 - **Events**: `scoring_locked` is gone, `evaluator_bound` is new, and a stream resumes on `since` alone.
 - **`export.json` is version 11.**
 - **A plugin on a group PromptPotter does not read stops every start**, which names it and where its entry goes now.
