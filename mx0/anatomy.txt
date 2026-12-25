@@ -1,0 +1,55 @@
+                                                                            public   own small (d)    own rule (g)             own
+hidden rows, start                                                      45.1 ± 5.5      37.2 ± 3.5      42.2 ± 1.3      41.2 ± 1.3
+hidden rows, shipped                                                    53.0 ± 3.9      67.4 ± 4.3      69.5 ± 3.5      69.1 ± 2.9
+truth of the start                                                      45.8 ± 5.2      36.2 ± 3.6      43.0 ± 1.1      41.7 ± 1.3
+truth of the shipped prompt                                             53.8 ± 3.7      67.3 ± 4.3      69.7 ± 3.5      69.2 ± 2.9
+g_ runs whose filed end differs: from the last crowned 0, from the last graded arm 67, of 168; own rule sets by last graded arm   62.6 ± 2.7
+runs whose shipped prompt is not the last crowned: 0
+best prompt any run ever made on the set, over the shipped              12.1 ± 1.6      18.3 ± 2.9      16.5 ± 1.7      16.9 ± 1.5
+PERFECT LAST PICK over every prompt of the run                           5.8 ± 0.7       5.1 ± 0.9       2.4 ± 0.3       2.9 ± 0.4
+   ... over the prompts asked every row of their round                   5.5 ± 0.7       4.7 ± 0.9       2.3 ± 0.3       2.8 ± 0.4
+   ... over the prompts that were once crowned                           2.5 ± 0.6       0.8 ± 0.5       0.0 ± 0.0       0.2 ± 0.1
+
+-- one round's choice, summed over a run's closed rounds (own next step, no knock-on)
+what the best proposal of each round offered over the standing          19.4 ± 4.8      40.9 ± 3.7      32.0 ± 3.4      33.8 ± 2.9
+what the crowns truly brought                                            7.9 ± 4.1      31.1 ± 3.3      26.7 ± 3.5      27.6 ± 2.8
+lost in the choice                                                      11.5 ± 1.7       9.9 ± 1.5       5.3 ± 0.8       6.2 ± 0.8
+   crowned a prompt truly worse than the standing                        4.2 ± 1.0       1.2 ± 0.5       0.0 ± 0.0       0.3 ± 0.1
+   crowned none though one was truly better                              2.7 ± 0.5       2.2 ± 1.1       4.6 ± 0.8       4.1 ± 0.7
+   crowned one, a better one stood beside it                             4.7 ± 0.9       6.5 ± 1.3       0.7 ± 0.2       1.8 ± 0.5
+   best was stopped by the race (inside the lines above)                 1.0 ± 0.3       1.0 ± 0.4       0.2 ± 0.1       0.4 ± 0.1
+
+-- restarts (public, ships of p_ship and p_old)
+p_ship runs restarted 25 of 33 | lost at the restart (standing before - after)   -0.0 ± 1.1 | shipped - standing before the restart    0.4 ± 1.3 | spread over a run    0.0 ± 0.8
+p_old runs restarted 15 of 33 | lost at the restart (standing before - after)    0.7 ± 1.2 | shipped - standing before the restart    0.7 ± 1.6 | spread over a run    0.3 ± 0.5
+
+-- the proposals of each round against the standing prompt
+public
+  round 1 (n  98) level   45.8 ± 5.2 | mean    0.6 ± 2.2 | sd inside    5.9 ± 1.0 | P(one beats)   56.4 ± 10.1 | best-standing    7.5 ± 2.6 | crowns bring    4.8 ± 2.7 | crowned 0.85 truly better 0.75
+  round 2 (n  86) level   50.6 ± 4.4 | mean   -2.5 ± 1.1 | sd inside    6.5 ± 1.2 | P(one beats)   41.7 ± 6.2 | best-standing    5.0 ± 1.1 | crowns bring    2.3 ± 1.1 | crowned 0.78 truly better 0.68
+  round 3 (n  93) level   53.6 ± 4.5 | mean   -3.8 ± 1.2 | sd inside    6.3 ± 1.2 | P(one beats)   32.8 ± 6.1 | best-standing    3.6 ± 1.0 | crowns bring    0.5 ± 1.0 | crowned 0.73 truly better 0.53
+  round 4 (n  70) level   53.9 ± 4.0 | mean   -3.7 ± 1.4 | sd inside    6.4 ± 1.2 | P(one beats)   36.5 ± 7.0 | best-standing    3.9 ± 0.8 | crowns bring    1.1 ± 0.6 | crowned 0.66 truly better 0.62
+  round 5 (n  52) level   54.6 ± 4.2 | mean   -4.3 ± 1.6 | sd inside    5.9 ± 1.2 | P(one beats)   31.0 ± 8.1 | best-standing    3.0 ± 0.8 | crowns bring   -0.0 ± 0.9 | crowned 0.67 truly better 0.51
+own small (d)
+  round 1 (n  48) level   36.2 ± 3.6 | mean   16.2 ± 3.7 | sd inside    5.5 ± 0.7 | P(one beats)   87.6 ± 9.2 | best-standing   23.2 ± 3.5 | crowns bring   20.4 ± 3.4 | crowned 0.90 truly better 0.99
+  round 2 (n  48) level   56.6 ± 4.7 | mean    5.4 ± 1.3 | sd inside    4.6 ± 0.6 | P(one beats)   74.8 ± 5.9 | best-standing   11.2 ± 1.3 | crowns bring    7.7 ± 1.2 | crowned 0.90 truly better 0.87
+  round 3 (n  46) level   64.0 ± 4.5 | mean    0.4 ± 1.6 | sd inside    4.1 ± 0.6 | P(one beats)   55.4 ± 7.9 | best-standing    6.7 ± 1.3 | crowns bring    3.0 ± 1.2 | crowned 0.63 truly better 0.74
+own rule (g)
+  round 1 (n 168) level   43.0 ± 1.1 | mean    5.9 ± 2.6 | sd inside   10.5 ± 1.1 | P(one beats)   58.3 ± 6.3 | best-standing   18.0 ± 2.8 | crowns bring   16.3 ± 3.0 | crowned 0.57 truly better 1.00
+  round 2 (n 168) level   59.3 ± 2.9 | mean    0.8 ± 1.6 | sd inside    6.4 ± 0.7 | P(one beats)   54.8 ± 6.0 | best-standing    8.8 ± 1.2 | crowns bring    7.0 ± 1.2 | crowned 0.42 truly better 0.97
+  round 3 (n 168) level   66.3 ± 3.4 | mean   -1.3 ± 1.3 | sd inside    5.5 ± 0.7 | P(one beats)   50.7 ± 5.6 | best-standing    5.2 ± 0.7 | crowns bring    3.4 ± 0.6 | crowned 0.26 truly better 0.98
+own
+  round 1 (n 216) level   41.7 ± 1.3 | mean    7.9 ± 2.3 | sd inside    9.5 ± 1.0 | P(one beats)   64.2 ± 5.7 | best-standing   19.0 ± 2.4 | crowns bring   17.1 ± 2.5 | crowned 0.64 truly better 1.00
+  round 2 (n 216) level   58.8 ± 2.5 | mean    1.8 ± 1.3 | sd inside    6.0 ± 0.6 | P(one beats)   58.8 ± 5.1 | best-standing    9.3 ± 1.0 | crowns bring    7.1 ± 1.0 | crowned 0.53 truly better 0.93
+  round 3 (n 214) level   65.9 ± 2.8 | mean   -1.0 ± 1.1 | sd inside    5.2 ± 0.6 | P(one beats)   51.6 ± 4.8 | best-standing    5.5 ± 0.7 | crowns bring    3.3 ± 0.6 | crowned 0.34 truly better 0.88
+
+-- by the level the standing prompt has reached
+  public  level 0.00-0.30 rounds  27 | mean    7.4 ± 6.0 | sd    8.0 ± 2.7 | P(one beats)   66.3 ± 16.5 | best-standing   17.9 ± 9.5 | crowns bring   15.8 ± 9.7
+  public  level 0.30-0.50 rounds 133 | mean   -1.4 ± 1.5 | sd    5.6 ± 1.2 | P(one beats)   50.8 ± 9.1 | best-standing    5.2 ± 1.2 | crowns bring    1.9 ± 1.4
+  public  level 0.50-0.70 rounds 193 | mean   -4.1 ± 1.6 | sd    7.2 ± 1.3 | P(one beats)   36.5 ± 6.7 | best-standing    4.4 ± 1.1 | crowns bring    1.3 ± 1.3
+  public  level 0.70-0.85 rounds  45 | mean   -5.5 ± 2.5 | sd    8.2 ± 1.4 | P(one beats)   30.9 ± 9.9 | best-standing    3.8 ± 1.1 | crowns bring    0.3 ± 1.3
+  own     level 0.00-0.30 rounds  11 | mean   21.1 ± 3.4 | sd    5.1 ± 1.2 | P(one beats)   98.7 ± 2.1 | best-standing   26.6 ± 2.9 | crowns bring   23.9 ± 2.8
+  own     level 0.30-0.50 rounds 354 | mean    7.6 ± 2.3 | sd   10.0 ± 1.0 | P(one beats)   63.2 ± 5.4 | best-standing   19.2 ± 2.4 | crowns bring   17.6 ± 2.6
+  own     level 0.50-0.70 rounds 136 | mean    5.0 ± 2.0 | sd    6.6 ± 0.8 | P(one beats)   65.1 ± 6.2 | best-standing   12.4 ± 2.0 | crowns bring    9.7 ± 2.1
+  own     level 0.70-0.85 rounds  61 | mean    0.4 ± 1.6 | sd    7.5 ± 1.8 | P(one beats)   59.9 ± 7.5 | best-standing    7.8 ± 1.1 | crowns bring    5.5 ± 1.2
+  own     level 0.85-1.01 rounds  84 | mean    0.8 ± 0.6 | sd    2.9 ± 0.7 | P(one beats)   64.1 ± 7.6 | best-standing    3.5 ± 0.6 | crowns bring    1.2 ± 0.5
