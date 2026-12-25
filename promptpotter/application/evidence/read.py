@@ -134,8 +134,8 @@ class Evidence(StrictModel):
     head_to_head: HeadToHead | None = None
     metric: MetricReading
     unread_subjects: list[str] = Field(
-        description="Asked and absent from every number under the metric: nothing scored, another evaluator grades "
-        "them, or no cell of theirs reads under it."
+        description="Asked and absent from every number under the metric: nothing scored, another evaluator or two "
+        "grade them, or no cell of theirs reads under it."
     )
     factors: list[FactorReading] = Field(default_factory=list)
     grid: FactorGridReading | None = None
@@ -150,7 +150,7 @@ class Evidence(StrictModel):
 
 
 def _said(
-    e: Evidence, unit: MeasurandUnit, ungraded: Sequence[str], chain_points: int | None, oc: OrderConfound | None
+    e: Evidence, unit: MeasurandUnit, ungraded: Mapping[str, str], chain_points: int | None, oc: OrderConfound | None
 ) -> list[Said]:
     """Every sentence a surface prints about this read, worded once beside the numbers it states."""
     m, v, p, g, at = e.metric, e.variance, e.power, e.grid, partial(level_text, unit=unit)
@@ -162,11 +162,8 @@ def _said(
     if e.unread_subjects:
         # A subject with a row was read, and none of its cells evaluates under the metric.
         labels = {r.key: r.label for r in e.subjects}
-        other = f"another evaluator than {e.evaluator_id} grades it"
         why = [
-            f"{labels[k]} (no cell reads under it)"
-            if k in labels
-            else f"{k} ({other if k in ungraded else 'nothing scored'})"
+            f"{labels[k]} (no cell reads under it)" if k in labels else f"{k} ({ungraded.get(k, 'nothing scored')})"
             for k in e.unread_subjects
         ]
         say("unread", f"Not read under {m.spec.label}: {'; '.join(why)}.", "Absent from every number, never low.")
@@ -380,8 +377,8 @@ def subject_evidence(
     if graded_by is not None and named is None:
         raise BadRequestError(f"`graded_by` {graded_by.key!r} names no campaign to read an evaluator off.")
     grader = comparison_grader(owners, named and (named.stores, named.cycle)) if owners else None
-    # Another evaluator's subject is unread beside the rest, never a refusal of the read.
-    ungraded = [] if grader is None else [k for k, at in answering.items() if at.cycle_dir not in grader.grades]
+    # A subject the grader leaves apart is unread beside the rest, never a refusal of the read.
+    ungraded = {k: grader.apart[at.cycle_dir] for k, at in answering.items() if grader and at.cycle_dir in grader.apart}
     reads: dict[str, _SubjectRead] = {}
     for key, at in answering.items():
         if key in ungraded:
@@ -406,11 +403,7 @@ def subject_evidence(
         reads[key] = found
 
     if grader is None or not reads:
-        other = (
-            f" Another evaluator than {grader.evaluator.id} grades {', '.join(ungraded)}."
-            if grader and ungraded
-            else ""
-        )
+        other = "".join(f" {key}: {why}." for key, why in ungraded.items())
         raise BadRequestError(
             f"None of {', '.join(sorted(wanted)) or 'the subjects named'} has scored rows to read.{other} "
             "A campaign answers here once its origin has run, a cycle once its branch has, a "
