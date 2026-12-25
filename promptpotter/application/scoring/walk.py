@@ -31,6 +31,7 @@ from promptpotter.domain.records.passes import (
     SampleScoredRecord,
     SampleStartedRecord,
     UntakenBoughtRecord,
+    cell_call_id,
 )
 from promptpotter.domain.scoring import CellSheet, GradedCell, MeasuredCell
 from promptpotter.domain.search_point import JobSearchPoint
@@ -146,6 +147,12 @@ class WalkState:
             output_keys={n.name: tuple(n.output_keys) for n in session.bound_resolution.chain.running_nodes},
         )
         return replace(cell, answer=answer)
+
+    def call_id(self, position: int) -> str | None:
+        """What the sends of the cell at *position* bill, as its lines name it; ``None`` where the walk files none."""
+        if (recorded := self.recorded) is None:
+            return None
+        return cell_call_id(bound_round(), recorded.arm.key, recorded.role, self.walk, position)
 
     def sample_scored(self, cell: GradedCell, sample: Sample, idx: int, total: int) -> None:
         if (recorded := self.recorded) is None:
@@ -366,10 +373,14 @@ class Walk:
                 self._started(event)
             self.launched_at[sample.id] = time.time()
         cell = asyncio.create_task(
-            _acquire(sample, self.ctx, self.claiming), name=f"scoring:{sample.id}", context=self.context.copy()
+            _acquire(sample, self.ctx, self.claiming), name=f"scoring:{sample.id}", context=self._for_cell(sample.id)
         )
         self.running[sample.id] = cell
         return sample, cell
+
+    def _for_cell(self, sid: int) -> contextvars.Context:
+        """A copy of the walk's context, its sends billed to cell *sid*."""
+        return self.context.run(scope_context, call_id=self.ctx.call_id(sid))
 
     def release(self) -> None:
         held, self.held = self.held or [], None
@@ -429,7 +440,7 @@ class Walk:
         row = _returned_row(cell)
         asks = () if row is None else self.ctx.evaluator.asks(row)
         asking = self.asking[sid] = asyncio.create_task(
-            ask(asks, entry), name=f"asking:{sid}", context=self.context.copy()
+            ask(asks, entry), name=f"asking:{sid}", context=self._for_cell(sid)
         )
         return asking
 
@@ -448,7 +459,8 @@ class Walk:
             ctx.claim_price(acq.sample)
         else:
             assert ctx.feed is not None, "a replay is fed"
-            emit_replayed_step_tokens(acq.cell.pipeline, figures, ctx.feed.cell_key(acq.sample.key))
+            replayed = (acq.cell.pipeline, figures, ctx.feed.cell_key(acq.sample.key))
+            self._for_cell(acq.sample.id).run(emit_replayed_step_tokens, *replayed)
 
         # Before the snapshot below, which names the cell by its answer's address.
         facts = ctx.file(acq.cell)
