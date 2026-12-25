@@ -347,7 +347,8 @@ def _door(entries: type[Any], *, own: bool) -> tuple[Callable[..., Any], Callabl
         metered = _metered(lm, sends)
         return await sends.send(metered, lambda: acall(metered, *args, **kwargs), args, kwargs, blocks=False, own=own)
 
-    setattr(sent, _CELL, True)
+    for entry in (sent, asent):
+        setattr(entry, _CELL, True)
     return sent, asent
 
 
@@ -359,12 +360,9 @@ def _lay_door() -> None:
         dspy.BaseLM.__call__, dspy.BaseLM.acall = _door(dspy.BaseLM, own=False)
 
 
-@functools.cache
 def _with_door(lm_class: type[Any]) -> type[Any]:
     """*lm_class*, or where it answers in an entry of its own, which never need reach `BaseLM`'s, one with the door there."""
-    import dspy
-
-    if (lm_class.__call__, lm_class.acall) == (dspy.BaseLM.__call__, dspy.BaseLM.acall):
+    if hasattr(lm_class.__call__, _CELL) and hasattr(lm_class.acall, _CELL):
         return lm_class
     call, acall = _door(lm_class, own=True)
     return type(lm_class.__name__, (lm_class,), {"__call__": call, "acall": acall})
