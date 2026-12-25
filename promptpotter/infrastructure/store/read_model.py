@@ -1621,6 +1621,34 @@ def derived[T](key: Hashable, *, sig: Hashable, compute: Callable[[], T]) -> T:
     return value
 
 
+def derived_awaiting[T](
+    key: Hashable,
+    *,
+    sig: Hashable,
+    compute: Callable[[], T],
+    awaits: Callable[[T], bool],
+    replies: Callable[[], Hashable],
+) -> T:
+    """`derived` for a value that may await a reply: one that *awaits* nothing is kept under *sig* alone, any
+    other under *sig* and the reply store's (*replies*), the one thing that moves when its reply lands."""
+    with _DERIVED_LOCK:
+        hit = _DERIVED.get(key)
+    signed = cast("tuple[Hashable, Hashable] | None", None if hit is None else hit[0])
+    if hit is not None and signed is not None and signed[0] == sig and (signed[1] is None or signed[1] == replies()):
+        with _DERIVED_LOCK:
+            if key in _DERIVED:
+                _DERIVED.move_to_end(key)
+        return cast("T", hit[1])
+    held = replies()
+    value = compute()
+    with _DERIVED_LOCK:
+        _DERIVED[key] = ((sig, held if awaits(value) else None), value)
+        _DERIVED.move_to_end(key)
+        while len(_DERIVED) > DERIVED_MAX:
+            _DERIVED.popitem(last=False)
+    return value
+
+
 LedgerIndex.readers(*SCREENED, MoneyFold, Claimants)
 
 

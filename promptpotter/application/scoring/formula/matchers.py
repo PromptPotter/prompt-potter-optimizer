@@ -12,6 +12,7 @@ from promptpotter.application.scoring.formula.functions import (
     ARITHMETIC,
     PAIR_ROWS,
     SERIES_ROWS,
+    TEXT_ROWS,
     AnswerContract,
     Function,
     two_valued,
@@ -611,7 +612,7 @@ def _validate(f: object, origin: str) -> Function:
 FUNCTIONS = Registry(
     ENTRY_POINT_GROUP,
     lambda: (
-        *((Function.__module__, f) for f in (*ARITHMETIC, *SERIES_ROWS, *PAIR_ROWS)),
+        *((Function.__module__, f) for f in (*ARITHMETIC, *SERIES_ROWS, *PAIR_ROWS, *TEXT_ROWS)),
         *((__name__, f) for f in (*_BUILTIN, *_FIELD_ROWS)),
     ),
     _validate,

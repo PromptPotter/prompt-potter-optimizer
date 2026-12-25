@@ -42,7 +42,6 @@ from promptpotter.config.paths import home_from_env
 from promptpotter.config.settings import settings
 from promptpotter.connectors import termnorm
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.judges import Judge
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
 from promptpotter.domain.pipeline_overlay import normalize_model_id
 from promptpotter.domain.pipeline_params import NodeCall
@@ -527,9 +526,9 @@ class ByCallIdentity:
         self.rebasing = rebasing
         self.crossing = crossing
         self.prefixes = {node: asked.template.split("{{")[0] for node, asked in templates.items()}
-        # Each judge's grader laid as a row (`grading`), by node.
+        # Each grader laid as a row (`grading`), by node.
         self.graders: set[str] = set()
-        # What a grader answers, drawn by its call: a rubric's letter (`simpleqa.py::_LETTER_TO_LABEL`), "A" being
+        # What a grader answers, drawn by its call: a rubric's letter (`graders.yaml`), "A" being
         # CORRECT, or a reply naming two letters, which first-match and last-match read apart.
         self.grader_replies: tuple[str, ...] = ("A",)
         # A structured call's node, by the reply model its member declares: its wire names that model alone,
@@ -553,13 +552,12 @@ class ByCallIdentity:
             raise KeyError(f"offline run: no llm node's template opens {prompt[:80]!r}")
         return max(opened, key=lambda node: len(self.prefixes[node]))
 
-    def grading(self, judge: Judge) -> None:
-        """*judge*'s grader laid as a row: its call told by its rubric's head, as a node's by its template's
-        (`simpleqa.py::_rater`'s `rubric.format`), and named by what it grades (question, gold and answer: a
-        row an arm and its sibling both answer is graded twice), since a judge sends no seed and its turn
-        counts arrivals. Answered a reply of `grader_replies`, drawn by its call."""
-        self.prefixes[judge.name] = judge.rubric.split("{question}")[0]
-        self.graders.add(judge.name)
+    def grading(self, grader: str, rubric: str) -> None:
+        """*grader* laid as a row: its call told by its *rubric*'s head, as a node's by its template's, and named by
+        what it grades (question, gold and answer: a row an arm and its sibling both answer is graded twice), since a
+        grader sends no seed and its turn counts arrivals. Answered a reply of `grader_replies`, drawn by its call."""
+        self.prefixes[grader] = rubric.split("{question}")[0]
+        self.graders.add(grader)
 
     def __call__(self, body: dict[str, Any]) -> Said:
         # A retry re-sends the call's own turns, then the failed answer and the ask to mend it.
@@ -1030,7 +1028,7 @@ class FakeBackend:
     def read_apart(self, query: str, said: str, k: int) -> dict[str, Any]:
         """The keys a row read apart lays over its cell's `data`, by its query's draw, so every arm answers it
         alike: under `varied_answers` *said* padded with whitespace, blank or empty; under `varied_traces` three
-        turns, three whose rendering passes the grounding pair's tail (`grounding.py::_TRACE_CAP`), or no trace.
+        turns, three whose rendering passes the grounding pair's tail (`graders.yaml`'s `tail`), or no trace.
         A turn is a pure function of the draw and the cell's skill *k*, and quotes no query. `{}` on any other
         row."""
         apart: dict[str, Any] = {}

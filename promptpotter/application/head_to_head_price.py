@@ -107,7 +107,7 @@ _PRICED_CAMPAIGNS = 8
 
 def arm_treatment(stores: Stores, res: Resolution) -> Treatment:
     """*res*'s selection as its mint hashes it into `Campaign.treatment` (`CyclePlan.treatment`)."""
-    return res.optimizer.treatment(campaign_admits(res.cycle.config, res.chain), stores.block_packs, res.grading)
+    return res.optimizer.treatment(campaign_admits(res.cycle.config, res.chain), stores.block_packs, res.cycle.config)
 
 
 def optimizer_round_price(stores: Stores, treatment: str) -> OptimizerRoundPrice | None:

@@ -6,7 +6,7 @@ from typing import Any, Literal, Protocol, runtime_checkable
 
 from promptpotter.domain.arms import DegradationContext
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.scoring import GradedCell
+from promptpotter.domain.scoring import GradedCell, MeasuredCell
 
 
 @dataclass(frozen=True)
@@ -42,7 +42,7 @@ class StopRule(Protocol):
     def check(self, results: Sequence[GradedCell]) -> StopSignal | None: ...
 
     def earliest_stop(
-        self, results: Sequence[GradedCell], upcoming: Sequence[tuple[Sample, GradedCell | None]]
+        self, results: Sequence[GradedCell], upcoming: Sequence[tuple[Sample, MeasuredCell | None]]
     ) -> int | None:
         """May answer EARLY but never late: the walk launches one cell past it, so a late answer is paid in discarded calls."""
         ...

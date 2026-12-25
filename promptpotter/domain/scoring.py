@@ -109,28 +109,6 @@ _DIAGNOSTICS = WireRecord.of(
 
 
 @dataclass(frozen=True, slots=True)
-class JudgeReading:
-    """Beside the term's score, never in place of it; a failed grading has a reason and no label."""
-
-    label: str | None = None
-    why: str | None = None
-
-    @classmethod
-    def from_wire(cls, reading: Mapping[str, object]) -> JudgeReading:
-        return _JUDGE_READING.read(reading)
-
-    def wire(self) -> dict[str, object]:
-        return _JUDGE_READING.write(self)
-
-
-_JUDGE_READING = WireRecord.of(
-    JudgeReading,
-    "JudgeReadingRecord",
-    "A :class:`JudgeReading` on the wire; a key is absent where the judge said nothing.",
-)
-
-
-@dataclass(frozen=True, slots=True)
 class PipelineData:
     """``None`` is a key the record did not carry; ``0.0`` is a reading."""
 
@@ -156,18 +134,16 @@ class PipelineData:
     outcome_note: str | None = None
     # Sub-node structure beside ``step_timings``, summed by nobody. ``None``, never ``{}``.
     step_phases: Mapping[str, float] | None = None
-    # By the TERM each judge graded, in declaration order.
-    judge_readings: Mapping[str, JudgeReading] = field(default_factory=dict)
     # Chars of the prompt TEMPLATE, before a sample is interpolated: one number per candidate.
     target_prompt_chars: int | None = None
     # The JSON slot its scored node was asked to answer in alone (`pipeline_schema.py::reply_slot`);
     # ``""`` where it was asked otherwise, in text or on several slots.
     reply_slot: str | None = field(default=None, metadata=BY_HAND)
-    # The bare question, where the dataset declared one distinct from `query` — what a judge reads.
+    # The bare question, where the dataset declared one distinct from `query` — what a grader reads.
     question: str | None = None
     # What the CONNECTOR reports of its cell, under the keys its declaration names.
     cell_report: Mapping[str, Any] = field(default_factory=dict)
-    # What only the DATASET names: observation keys, turn scalars, banked evaluator and judge terms.
+    # What only the DATASET names: observation keys, turn scalars, banked evaluator terms.
     observations: Mapping[str, Any] = field(default_factory=dict, metadata=REST)
 
     @classmethod
@@ -337,7 +313,6 @@ _SAYS_EVERYTHING = MeasuredCell(
         result_ranking=(),
         turns=({"index": 0},),
         step_phases={},
-        judge_readings={"t": JudgeReading(), "u": JudgeReading("label", "why")},
         target_prompt_chars=0,
         reply_slot="",
         observations={"final_ranking": [1], "reward": 0.0, "opened": False},
@@ -352,9 +327,9 @@ assert all(
 
 # What `archive_maintenance.py` may move to the cold store.
 # No ranking may join: a row cannot tell a MOVED ranking from an empty one, so it grades a miss.
-UNREAD_PIPELINE_KEYS: frozenset[str] = frozenset({"reasoning_trace", "total_time", "turns", "step_phases"})
+COLD_PIPELINE_KEYS: frozenset[str] = frozenset({"reasoning_trace", "total_time", "turns", "step_phases"})
 
-assert UNREAD_PIPELINE_KEYS <= PIPELINE_KEYS, "an unread key must be one PipelineData declares"
+assert COLD_PIPELINE_KEYS <= PIPELINE_KEYS, "an unread key must be one PipelineData declares"
 
 
 # ``(sample_key, answer, replayed)``: walks pair on the key.
@@ -368,6 +343,14 @@ class ScoringFormulaError(BadRequestError):
 class BindingAbsentError(ScoringFormulaError):
     """PER-CELL, unlike its parent: a name the cell's record lacks leaves the part reading it absent on that cell
     (`Grade.unscored`), and the cell's other parts stand."""
+
+
+class ReplyAbsentError(BindingAbsentError):
+    """No reply is held under a grader's request *key*: its part awaits it (`Grade.awaits`), never a 0."""
+
+    def __init__(self, words: str, key: str) -> None:
+        super().__init__(words)
+        self.key = key
 
 
 # One part's value on one cell: a number, or a map-valued part's number per key (`(E for k in I)`).
@@ -450,6 +433,8 @@ class Grade:
     parts: Mapping[str, PartValue] = field(default_factory=dict)
     unscored: Mapping[str, str] = field(default_factory=dict)
     readings: Mapping[str, Mapping[str, object]] = field(default_factory=dict)
+    # Each part absent for want of a grader's reply, its own or one it reads, by that request's key: never filed (`wire`).
+    awaits: Mapping[str, str] = field(default_factory=dict)
 
     @classmethod
     def from_wire(cls, row: Mapping[str, object]) -> Grade:
@@ -574,6 +559,14 @@ class CellSheet:
 
     def wire(self) -> list[dict[str, object]]:
         return [cell.wire() for cell in self.cells]
+
+    def awaits(self) -> bool:
+        """Whether a row awaits a grader's reply, so a reply landing can move this sheet."""
+        return any(cell.grade.awaits for cell in self.cells)
+
+    def unanswered(self) -> list[str]:
+        """The grader requests its rows were graded without a reply to."""
+        return sorted({key for cell in self.cells for key in cell.grade.awaits.values()})
 
     def part(self, role: RoleWord) -> str:
         """The part the campaign's knob names for *role*."""

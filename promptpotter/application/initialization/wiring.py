@@ -1,7 +1,7 @@
 """Step 1 of run init: stores + LLM client + connector resolution → ``Session``."""
 
 import asyncio
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from typing import Any
@@ -27,7 +27,6 @@ from promptpotter.application.pipeline_resolve import (
 )
 from promptpotter.application.scoring.closed_rounds import origin_cells
 from promptpotter.application.scoring.formula.compiler import campaign_bindings
-from promptpotter.application.scoring.judges.registry import judge_instrument
 from promptpotter.application.session import Launch, Session
 from promptpotter.connectors import CONNECTORS
 from promptpotter.connectors.protocol import PACKAGE_CACHE_KEY, Connector
@@ -35,7 +34,6 @@ from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig
 from promptpotter.domain.connector import InProcessWorkload
-from promptpotter.domain.judges import JudgeSpec
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.records.run_wiring import BackendRevision, RunWiringRecord
 from promptpotter.domain.spend import Budget
@@ -78,7 +76,7 @@ def _verify_required_observation_keys(schema: PipelineSchema, connector: Connect
 def _verify_observation_names(schema: PipelineSchema, connector: Connector, dataset_name: str | None) -> None:
     """An observation named like another binding would give one name two values."""
     try:
-        campaign_bindings(connector, schema.observation_keys, (), frozenset())
+        campaign_bindings(connector, schema.observation_keys, frozenset())
     except ValueError as exc:
         raise OperatorInputError(
             f"map the observation under another key: a formula reads one value per name — {exc}",
@@ -201,7 +199,7 @@ def declare_run_wiring(session: Session, budget: Budget) -> None:
     """The one writer of ``RunWiringRecord``: a mint's under its declared *budget*, a launch's under its run's."""
     campaign_config, selected = session.bound_resolution.cycle.config, session.bound_resolution.optimizer
     admits = campaign_admits(campaign_config, session.bound_resolution.chain)
-    treatment = selected.treatment(admits, session.store.block_packs, session.bound_resolution.grading)
+    treatment = selected.treatment(admits, session.store.block_packs, campaign_config)
     default, manifest = default_laid(session.campaign.declaration.spec, session.store.root), selected.manifest_laid()
     before = session.store.campaigns.last(session.hop, RunWiringRecord)
     session.store.campaigns.append(
@@ -237,29 +235,15 @@ def laid_session[L: Launch](session: L, layers: ConfigLayers) -> tuple[L, Campai
     return replace(session, pipeline_read=read), config
 
 
-JUDGE_INSTRUMENT_KEY = "judge_instrument"
-"""The judges' fingerprint in measurement identity: which grader read the answer, never a tunable."""
-
-
 def identity_layer(
-    stores: Stores | None,
-    connector: Connector | None,
-    experiment: BaseModel | None,
-    judges: Mapping[str, JudgeSpec] | None,
-    chain: Sequence[str],
-    *,
-    base_url: str,
+    stores: Stores | None, connector: Connector | None, experiment: BaseModel | None, *, base_url: str
 ) -> dict[str, dict[str, Any]]:
-    """The connector's and the judges' ONE channel into the archive key."""
-    out: dict[str, dict[str, Any]] = {}
-    if connector is not None and connector.identity_config is not None:
-        if stores is None:
-            raise ValueError(f"{connector.name}: its identity needs the stores")
-        out.update(connector.identity_config(stores, experiment, base_url))
-    if judges and chain:
-        # The TERMINAL step: a judge grades the answer that node emits.
-        out.setdefault(chain[-1], {})[JUDGE_INSTRUMENT_KEY] = judge_instrument(judges)
-    return out
+    """The connector's ONE channel into the archive key."""
+    if connector is None or connector.identity_config is None:
+        return {}
+    if stores is None:
+        raise ValueError(f"{connector.name}: its identity needs the stores")
+    return connector.identity_config(stores, experiment, base_url)
 
 
 def bind_resolution[L: Launch](session: L, cycle: CycleConfig) -> L:
@@ -275,6 +259,7 @@ def bind_resolution[L: Launch](session: L, cycle: CycleConfig) -> L:
         cycle=cycle,
         connector=session.backend_client.connector,
         root=session.store.root,
+        replies=session.store.evaluator_reuse.held,
         reads_menu=True,
         bank=session.bank,
         prompted_by=dataset if ships_prompts else None,
@@ -283,19 +268,12 @@ def bind_resolution[L: Launch](session: L, cycle: CycleConfig) -> L:
     if (
         isinstance(session, Session)
         and res.evaluator.pending
-        and (cells := origin_cells(session.store, session.campaign))
+        and (cells := origin_cells(session.store, session.campaign, cold=res.evaluator.reads_cold))
     ):
         res = res.over_origin(cells)
     res.refuse_unrunnable(dataset=dataset_name, ships_prompts=ships_prompts)
     schema, params, client = res.schema, res.params, session.backend_client
-    identity = identity_layer(
-        session.store,
-        client.connector,
-        client.workload.experiment,
-        res.cycle.config.judges,
-        schema.active_steps,
-        base_url=client.base_url,
-    )
+    identity = identity_layer(session.store, client.connector, client.workload.experiment, base_url=client.base_url)
     return replace(
         session.on(res),
         pipeline_params=params,

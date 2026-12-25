@@ -483,8 +483,8 @@ def compute_round_health(
         grade=grade,
         cause=cause,
         **counted._asdict(),
-        # An errored cell's grade carries no `unscored`: only a measured row can lack a verdict.
-        unscored=sum(1 for r in results if r.grade.unscored),
+        # An errored cell's grade carries no `unscored`: only a measured row can lack a verdict, its fitness's (J14).
+        unscored=sum(1 for r in results if sheet.part("fitness") in r.grade.unscored),
         # From the END: `Walk.take` appends the row of the cell that aborts the round before returning.
         last_error=next((msg for r in reversed(results) if r.facts.errored and (msg := r.facts.error or "")), None),
         dominant_node=dominant,

@@ -339,8 +339,9 @@ def test_start_refuses_on_the_free_tier_what_its_fence_leaves_outside(free_fence
         overlay = {"optimization": {"nodes": {"l1_generate": {"config": luna}}}}
         return layered.overlaid(Layer("campaign", overlay))
 
-    grade = {"role": "grade", "model": "openai/dear", "provider": "openrouter", "temperature": 0.0}
-    judged = layered.overlaid(Layer("campaign", {"judges": {"j": {"name": "j", "stages": [grade]}}}))
+    sent = 'model("openai/dear", render(j_rubric), provider="openrouter", temperature=0.0, max_tokens=16)'
+    grader = {"j_rubric": repr("Grade."), "j": f'score_of({sent}, {{"A": 1.0}}, pick="first")'}
+    judged = layered.overlaid(Layer("campaign", {"evaluator": grader}))
     user = User(user_id="nodes-keyed", tenant_id="nodes-keyed", created_at="2026-01-01")
     own = _account_stores(issuer=_WEB, user=user, spent=None, own_key="openrouter")
 
@@ -360,7 +361,7 @@ def test_start_refuses_on_the_free_tier_what_its_fence_leaves_outside(free_fence
         (optimizer_on("medium"), "low", ["llm_only"], boxed, 0),
         (optimizer_on("high"), "low", ["llm_only"], boxed, 1),
         (optimizer_on("high"), "low", ["llm_only"], keyed, 0),
-        # The fence walks every call a run sends, a judge's model included.
+        # The fence walks every call a run sends, a grader's model included.
         (judged, "low", ["llm_only"], boxed, 1),
         # An own key frees a task whose every node it keys; one node on the box's key, or none
         # bound, fences it.
@@ -371,7 +372,7 @@ def test_start_refuses_on_the_free_tier_what_its_fence_leaves_outside(free_fence
     ):
         params = {"steps": steps, "llm_only": {"model": oss, "reasoning_effort": effort}}
         off = free_tier.outside_free_tier(
-            select_optimizer(run.optimization, fact_root()).model_calls(run.judges),
+            select_optimizer(run.optimization, fact_root()).model_calls(run.evaluator),
             PipelineParams.model_validate(params),
             schema.narrow(run.optimizer_narrowing),
             fence,
