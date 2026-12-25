@@ -142,8 +142,8 @@ def build_stores(
         # An inner run writes no draft and no user: both are the account's.
         drafts=DraftStore(owner_dir),
         archive=MeasurementArchive.at(home.root),
-        optimizer_reuse=LLMReuseCache(home.root, paths.OPTIMIZER_REUSE_DIR, home=root.home),
-        evaluator_reuse=LLMReuseCache(home.root, paths.EVALUATOR_REUSE_DIR, home=root.home),
+        optimizer_reuse=LLMReuseCache(home.root, paths.OPTIMIZER_REUSE_DIR),
+        evaluator_reuse=LLMReuseCache(home.root, paths.EVALUATOR_REUSE_DIR),
         users=UserStore(owner_dir),
         grant=GrantStore(owner_dir),
         api_keys=TenantApiKeyStore(owner_dir),

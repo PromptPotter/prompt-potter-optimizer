@@ -342,6 +342,14 @@ LLM_ONLY_NODE: dict[str, Any] = {
     },
     "spend_bound": {"kind": "llm", "attempts": 3, "input_bytes": 31000, "max_tokens": 8192},
 }
+# The web search a world whose cells bill one declares (`FakeBackend.searches`), first on the chain: a promptless
+# tool no draw reads, so `llm_only` stays the last node a cell runs, the one scoring reads.
+WEB_SEARCH_NODE: dict[str, Any] = {
+    "type": "tool",
+    "runtime": "backend",
+    "description": "Web search (offline TermNorm).",
+    "spend_bound": {"kind": "web", "queries": 1, "usd_per_query": 0.01},
+}
 
 
 def prompt_node(name: str, start: Mapping[str, str]) -> dict[str, Any]:
@@ -865,7 +873,7 @@ class FakeBackend:
         self.lag = 1
         # Each cell reports, by its draw of six, a cost that is no measurement on one of five doors (the sixth as
         # any cell): a step's negative cost, its negative rate price alone, a zero-token step's negative cost, a
-        # web search's negative cost or its NaN.
+        # web search's negative cost or its NaN (those two where it `searches`).
         self.unmeasured_cost = False
         # Whether a cell reporting a cost that is no measurement names a host OpenRouter's listing does not: no
         # rate prices its bill, while its hold, priced at the dearest listed host, stays in dollars.
@@ -875,7 +883,10 @@ class FakeBackend:
         # A cell asked this many times already is refused as a client error (None: none is).
         self.refuse_from_ask: int | None = None
         self.asks: Counter[tuple[str, str]] = Counter()
-        # A web search's cost each cell bills beside its step, a second part of its send (0.0: none).
+        # Whether the graph declares `WEB_SEARCH_NODE` and each cell states the search's cost beside its step.
+        self.searches = False
+        # A web search's cost each cell bills beside its step, a second part of its send (0.0: a search that cost
+        # nothing).
         self.web_usd = 0.0
         # A test's own answers: whether the cell of (prompt, query) is right, in place of the skill.
         self.answers: Callable[[str, str], bool] | None = None
@@ -896,11 +907,12 @@ class FakeBackend:
 
     def declared(self, *_: Any) -> dict[str, Any]:
         """The graph `/pipeline` serves: an in-process connector's `pipeline_declaration`."""
+        nodes = ({"web_search": WEB_SEARCH_NODE} if self.searches else {}) | self.nodes
         return {
             "name": "TermNorm",
             "version": "offline",
-            "nodes": self.nodes,
-            "pipelines": {next(iter(self.nodes)): list(self.nodes)},
+            "nodes": nodes,
+            "pipelines": {next(iter(self.nodes)): list(nodes)},
         }
 
     def respond(self, request: httpx.Request, body: bytes) -> httpx.Response | Awaitable[httpx.Response] | None:
@@ -1009,8 +1021,12 @@ class FakeBackend:
             "reasoning": 0,
             "cache_write": 0,
         }
-        web = {3: {"web_cost": {"usd": -0.5}}, 4: {"web_cost": {"usd": float("nan")}}}.get(
-            row, {"web_cost": {"usd": self.web_usd}} if self.web_usd else {}
+        web = (
+            {3: {"web_cost": {"usd": -0.5}}, 4: {"web_cost": {"usd": float("nan")}}}.get(
+                row, {"web_cost": {"usd": self.web_usd}}
+            )
+            if self.searches
+            else {}
         )
         return {
             "status": "success",

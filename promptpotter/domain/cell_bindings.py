@@ -196,7 +196,7 @@ CELL_BINDINGS: Worded[str, CellBinding] = Worded(
             _row("terminal_node", "pipeline", "The node that answered.", kind="text"),
             _row("total_time", "pipeline", "Seconds the backend took over the cell.", cold=True),
             _row("turns", "pipeline", "The cell's agent turns.", kind="many", cold=True),
-            _row("unread_sends", "pipeline", "Sends the backend made and never read."),
+            _row("unread_sends", "pipeline", "Sends the backend made and never read.", on_error=True),
             _row("unworked_s", "pipeline", "Seconds the cell sat blocked, as filed."),
             _row("n_turns", "turn", "Agent turns the cell took."),
             _row("n_tool_calls", "turn", "Tool calls the cell's turns made."),
@@ -204,8 +204,8 @@ CELL_BINDINGS: Worded[str, CellBinding] = Worded(
             _row(
                 "retrieval_shortfall",
                 "observation",
-                "Per-sample min(observed/target, 1.0) across nodes with max_*/num_* limits "
-                "on list-valued outputs. 1.0 = target met or exceeded.",
+                "Items found over the most a node may find (`num_results`, `max_sites`, `max_token_candidates`), at most "
+                "1, averaged over the nodes with such a limit; unbound where none has one.",
             ),
         )
     )
