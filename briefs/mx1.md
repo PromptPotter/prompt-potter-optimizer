@@ -1,0 +1,5 @@
+# mx1: which prompt stands after a round, and which one is handed over
+
+You are chain **mx1**. Your whole instruction is `git show origin/brief/wave-5:briefs/mech-study.md` with this question:
+
+**Choosing on few rows.** Today the highest mean on the round's rows is crowned if it is above the standing prompt's and wins more rows than it loses, and the last crowned prompt is what the user gets. Test on the table, for the crown: shrinking each candidate toward the standing prompt or toward the round's mean (empirical Bayes, James-Stein), a margin, using the standing prompt's whole record of earlier rounds, adjusting for how hard the rows were, a posterior probability of being better, carrying two prompts on instead of one. For the end: a last look over every prompt that was ever crowned or came close, on evidence pooled over the rounds, with or without a few extra rows spent there; going back when the crowned prompt later looks worse; how often the final prompt is worse than the start, and the cheapest guard against that. How large is the winner's curse here, and does it cost anything?

@@ -1,0 +1,5 @@
+# mx3: when to stop: a candidate, a round, a run
+
+You are chain **mx3**. Your whole instruction is `git show origin/brief/wave-5:briefs/mech-study.md` with this question:
+
+**Early abortion, on all three levels.** Candidate: today's race (probability of being the round's best, decisions in blocks) against successive or sequential halving, a race on the paired differences alone, always-valid tests (e-values), 'stop when it cannot catch up any more', a first screening block on rows the standing prompt fails. Round: stop asking once the winner is clear or once nobody can beat the standing prompt; one candidate after another until one wins instead of five at a time. Run: when does another round no longer pay for itself, judged by what is seen so far (level reached, rounds without a crown, size of the last gains, what the critique still finds), so that easy runs end after one round and the money goes to the others? For each rule the curve of cents saved against points lost, the best point on it, and today's rule on the same picture.

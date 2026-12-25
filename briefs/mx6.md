@@ -1,0 +1,5 @@
+# mx6: the same points for less: the price of an answer
+
+You are chain **mx6**. Your whole instruction is `git show origin/brief/wave-5:briefs/mech-study.md` with this question:
+
+**Tokens.** Two thirds to nine tenths of a run's bill are answers of the cheap solver, and the prompts found now make it write a third more than before (139 against 102 tokens a row). Test on the table: electing the cheaper of two candidates that are about equally good (how equal? a tie-break, a weight as in `keep(tokens, w, …)`, a floor on points), stopping a candidate that writes three times as much for no gain, counting the tokens of the prompt itself (asked again with every row, for as long as the user uses it), asking dear candidates fewer rows. How strongly do points and tokens go together inside a round, over a run, by kind of dataset? For each rule: points and cents of the rest of the run AND of the prompt the user goes home with (tokens an answer in use). And how the optimizer's own two calls a round could shrink: which share of their tokens is input, how much of the input is the same every round, what a cached prefix would save at the listed prices.

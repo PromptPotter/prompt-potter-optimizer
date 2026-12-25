@@ -1,0 +1,5 @@
+# mx4: where a run's money goes best
+
+You are chain **mx4**. Your whole instruction is `git show origin/brief/wave-5:briefs/mech-study.md` with this question:
+
+**Candidates, rows, rounds.** At equal money: more candidates or more rows, one large round or five small ones, all rounds alike or the first one large, a first look at many candidates on few rows and a second at few on many? Fit the simplest honest model of the proposals to the table (true effect of a candidate by round and by the level reached, noise by rows, how alike the candidates of one round are) and of the bill (answers by their tokens, one critique and one proposal call a round, whatever the number of candidates), check it against the runs' real curves of hidden-row score over money, then search the allocations at half, one and two times today's bill. **What is the cheapest shape that ends as high as today's, and what is the best one at today's bill?** Say how flat the optimum is: a flat one means the simplest shape wins. Separate what the table shows from what the model claims.

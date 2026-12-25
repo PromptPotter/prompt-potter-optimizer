@@ -1,0 +1,5 @@
+# mx2: which rows a round asks
+
+You are chain **mx2**. Your whole instruction is `git show origin/brief/wave-5:briefs/mech-study.md` with this question:
+
+**Hard samples.** Today a round draws its rows blind; inside the race the order is by information (`pobb.row_choice: informative`). Could the rows be chosen so that the same number tells more? Test on the complete rounds, choosing k of the rows by what was known before the round: rows the standing prompt fails against rows it gets right in other shares than nature's (then weighted back, so that the estimate stays unbiased: where do gains and losses actually happen, and what is the best split?), rows on which earlier candidates disagreed, rows that separate good from bad prompts (item response models), never asking again what every prompt gets right or none ever did, a panel that stays the same over the rounds against fresh rows. For each: how many rows it needs to choose as well as today's 20 (or 80) do, so what it saves; and whether it bends the choice toward prompts that only suit the hard rows, seen on the hidden rows.
