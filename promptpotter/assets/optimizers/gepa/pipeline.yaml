@@ -75,13 +75,14 @@ pipelines:
     - score
     - pareto
 resolved_prompts:
-  # App. C: "GEPA's Meta Prompt", paragraphed as the reference implementation's template is.
+  # App. C: "GEPA's Meta Prompt", paragraphed as the reference implementation's template is, and
+  # `reply_form`: what the solver is sent beside the instruction, empty where the instruction holds it.
   gepa_reflect/1:
     instruction: |-
       I provided an assistant with the following instructions to perform a task for me:
       ```
       {{current_instruction}}
-      ```
+      ```{{reply_form}}
 
       The following are examples of different task inputs provided to the assistant along with the assistant's response for each of them, and some feedback on how the assistant's response could be better:
       ```

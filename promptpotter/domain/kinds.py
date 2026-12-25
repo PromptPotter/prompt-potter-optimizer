@@ -15,6 +15,8 @@ class KindTable[M: BaseModel]:
     (`scripts/build_specs.py::kind_tables`)."""
 
     every: ClassVar[list[KindTable[Any]]] = []
+    # What this table's reads tell a model's validators, pydantic's validation context.
+    context: ClassVar[object] = None
 
     def __init__(self, what: str) -> None:
         self._what = what
@@ -44,4 +46,6 @@ class KindTable[M: BaseModel]:
                     "registries (`land_at_entry`)"
                 )
             raise ValueError(f"no installed package declares the {self._what} kind {kind!r}")
-        return held.model_validate_json(raw) if isinstance(raw, bytes) else held.model_validate(raw)
+        if isinstance(raw, bytes):
+            return held.model_validate_json(raw, context=self.context)
+        return held.model_validate(raw, context=self.context)

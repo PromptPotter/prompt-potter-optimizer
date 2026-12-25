@@ -58,10 +58,10 @@ from promptpotter.application.optimizers.potter.dispatch.schemas import (
     L2ContextOutput,
     L2RecombiningOutput,
     L3PlanOutput,
+    LayerControls,
     build_l2_response_model,
     build_l3_response_model,
-    proposed_fork,
-    proposed_terminate,
+    control_alone,
 )
 from promptpotter.application.optimizers.potter.election import elect_on_pairings
 from promptpotter.application.optimizers.potter.escalation import (
@@ -423,8 +423,7 @@ class L2Context(LayoutNode):
             l1_layout=accepted,
             l1_layout_refused=not layout_result.is_valid,
             l2_guard_breaches=list(layout_result.outcomes),
-            fork_proposal=proposed_fork(raw),
-            terminate_proposal=proposed_terminate(raw),
+            controls=LayerControls.of(raw),
             recombinations=[
                 Recombination.model_validate({**spec.model_dump(), "source": replied.item(f"recombinations.{i}")})
                 for i, spec in enumerate(named[: ctx.knobs(L1GenerateKnobs).recombine])
@@ -519,18 +518,18 @@ class L3Plan(LayoutNode):
 
     def parse(self, ctx: NodeContext, replied: Replied[L3PlanOutput]) -> TransitionResult:
         raw = replied.said
-        failures = l3_plan_breaches(raw.plan, prior_plan=ctx.slice(L3Memory).plan)
+        alone = control_alone(raw)
         return TransitionResult(
             rationale=raw.rationale,
-            plan=raw.plan,
+            plan=None if alone else raw.plan,
             l3_note=raw.note,
-            l3_guard_breaches=failures,
-            fork_proposal=proposed_fork(raw),
-            terminate_proposal=proposed_terminate(raw),
+            l3_guard_breaches=[] if alone else l3_plan_breaches(raw.plan, prior_plan=ctx.slice(L3Memory).plan),
+            controls=LayerControls.of(raw),
         )
 
     def land(self, ctx: NodeContext, result: TransitionResult) -> None:
-        ctx.put(L3Memory(plan=result.plan, note=result.l3_note, guard_breaches=list(result.l3_guard_breaches)))
+        if result.plan is not None:
+            ctx.put(L3Memory(plan=result.plan, note=result.l3_note, guard_breaches=list(result.l3_guard_breaches)))
 
     def record(self, _ladder: Ladder, fire: Fire) -> Ladder:
         return l3_fired(fire.ask.l3)
@@ -549,7 +548,11 @@ class L3Plan(LayoutNode):
 
     def exit_act(self, _ctx: NodeContext, result: TransitionResult) -> StepClosed:
         return StepClosed(
-            facts={"plan": TextFact(value=result.plan), "decided": TextFact(value=result.rationale)}, audit=None
+            facts={
+                "plan": None if result.plan is None else TextFact(value=result.plan),
+                "decided": TextFact(value=result.rationale),
+            },
+            audit=None,
         )
 
 
@@ -585,7 +588,7 @@ async def _run_transition[L: (L2Context, L3Plan)](
         return None
 
     layer.land(ctx, result)
-    proposal = result.fork_proposal
+    proposal = result.controls.fork_proposal
     fork = None if proposal is None else rebase_request(ctx, layer.layer_id, proposal, view.reelect_offer, generate)
     closed = layer.exit_act(ctx, result)
     if isinstance(fork, Declined):
@@ -608,7 +611,7 @@ async def _fire_layer[L: (L2Context, L3Plan)](ctx: NodeContext, fired: type[L], 
     ctx.put(layer.record(ctx.slice(Ladder), fire))
     # Present only where the reply schema offered it (`PotterView.terminate_offer`); never a
     # stand-in reason: a blank stop is not a decision.
-    if result.terminate_proposal is not None and (reason := result.terminate_proposal.reason.strip()):
+    if (stop := result.controls.terminate_proposal) is not None and (reason := stop.reason.strip()):
         raise StopLoop(StopReason.OPTIMIZER_ABORT, detail=f"{layer.layer_id}: {reason}")
     if isinstance(fork, RebaseRequest):
         # The runner words its stop once the fork is cut (`bench/fork.py::rebased_detail`).
