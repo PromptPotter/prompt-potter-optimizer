@@ -1,5 +1,6 @@
 """Only the cycle holding the campaign's LINE banks or grades; one beside it does neither."""
 
+import math
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -411,7 +412,7 @@ def _bench_member(pairs: RoundPairs, read: _ReadPass, bank: str) -> MemberRows:
         name=None,
         role=MeasurementRole.BENCH,
         cut=False,
-        report=sum(1 for *_, replayed in bench_pass.cells if not replayed),
+        report=sum(not cell.replayed for cell in bench_pass.cells),
         cell_set_id=bench_split(bench_pass.sample_keys, bank).id,
     )
 
@@ -727,15 +728,17 @@ def line_outlay(session: Session, phases: frozenset[str]) -> LineOutlay:
 
 async def _to_send_again(session: Session, sheet: CellSheet, point: JobSearchPoint) -> MeterAmount:
     """What the end's pass over the drawn bench is expected to cost, off what *sheet*'s rows and their graders' replies
-    recorded, never off what this pass paid: a replayed row is priced as a bought one. A content sent twice is billed once."""
+    recorded, never off what this pass paid: a replayed row is priced as a bought one, and one that sent nothing at the
+    mean of those that did, unknown where none did. A content sent twice is billed once."""
     drawn = session.drawn.bench
     figures = await node_figures(session, sized(session, point.pipeline_params, drawn))
     rows = {cell.facts.sample_key: cell.facts for cell in sheet.cells}
     asks = {one.key: one for row in rows.values() for one in session.evaluator_setup.evaluator.asks(row)}.values()
-    return NOTHING_METERED.plus(
-        *(recorded_amount(rows.get(key), figures) for key in dict.fromkeys(sample.key for sample in drawn)),
-        *[await ask_amount(one) for one in asks],
-    )
+    amounts = [recorded_amount(rows.get(key), figures) for key in dict.fromkeys(sample.key for sample in drawn)]
+    sent = [one for one in amounts if one is not None]
+    paid = NOTHING_METERED.plus(*sent) if sent else MeterAmount()
+    mean = MeterAmount(usd=paid.usd and paid.usd / len(sent), tokens=paid.tokens and math.ceil(paid.tokens / len(sent)))
+    return NOTHING_METERED.plus(*(one or mean for one in amounts), *[await ask_amount(one) for one in asks])
 
 
 async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin: OptSearchPoint) -> BenchPasses | None:

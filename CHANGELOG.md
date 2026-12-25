@@ -69,6 +69,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **A formula is proven when you press Start**: on a silent reply, on replies of other shapes, and on every answer of your bank it compares, one field at a time included. One that cannot tell an answer from another, reads a field some answers lack, or breaks on an answer (`n/a` read as a number) is refused, naming the rows.
 - **A run stops on its original for replies out of form only where clearly most of its misses are**: one blank reply among right answers does not stop it.
 - **The check-in offers the per-field part** (`fields`) beside the fitness where your answers are objects, so the optimizer sees which fields were missed.
+- **Near a spend cap, a row's graders are paid for together**, each by the key it runs on, so the order replies come back in never changes which rows are graded.
 - **A small field of candidates is never settled before the race's floor of reads** (`elimination_n_min`, or the whole panel where that is smaller).
 - **CAPO is refused at Start where its race could cut nothing**: under `arm_gate: author` its `beaten_on` may not read `rows=initial`; state another text there.
 - **What you press in the webapp opens in a panel at the right**, and the chat or chart you pressed it in stays: a node, a sample, a candidate, the Leader's evidence or a file. ✕ or Escape closes it, `j` and `k` step through the samples, and its left edge drags it wider. A phone keeps its columns and has no panel. In the sidebar every run now opens into its candidates with their scores, a crown on each winner, so the setting for that is gone.
@@ -128,6 +129,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **The storage page counts the saved working copies of your runs' logs**, which it left out, and says they can be deleted; they also take less room.
 - **A plain model's answer no longer shows a retrieval shortfall**, which was read off the limit on its reply's length.
 - **Signing in from a shared link opens that link**, a deleted campaign's page says it is gone, and a run started beside the one you watch no longer takes the screen.
+- **A row costs what every call it made was billed**, a node that did not run costs nothing, and a resumed run asks for no more room than a new one with the same rows left.
 
 ## [0.9.2] — 2026-12-18
 

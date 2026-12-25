@@ -62,8 +62,8 @@ class RunScope:
     spawner: Spawner | None = None
     # The run's flight gauge, bound where its book arms; a pass outside a run has none.
     flight: FlightHandle | None = None
-    # The inner campaign an in-process cell runs, laid by its seat's door once resolved; its beat
-    # names that campaign's live cycle.
+    # The cell being measured, which each of its sends' holds names (`Hold.cell`); and the inner campaign it runs,
+    # laid by its seat's door once resolved, whose live cycle its beat names.
     cell_line: CellLineHandle | None = None
 
 

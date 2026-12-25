@@ -64,7 +64,7 @@ from promptpotter.infrastructure.llm.capabilities import context_window, sent_ll
 from promptpotter.infrastructure.llm.registry import host_key_attr, openai_compat_spec
 from promptpotter.infrastructure.llm.send_failure import NOT_THE_PROMPT, FailedSendError
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, drawn_budget
-from promptpotter.infrastructure.llm.spend_book import CallLabel
+from promptpotter.infrastructure.llm.spend_book import CallLabel, cell_unread_sends
 from promptpotter.infrastructure.llm.wallet import account_stores, keyed_client, sending_key
 from promptpotter.infrastructure.store.dataset_access import MATERIALIZED_PANEL_FILE
 from promptpotter.infrastructure.store.io import rmtree_robust, write_bytes, yaml_text
@@ -1061,8 +1061,8 @@ class _AgentModel:
         # Each request the provider counted, and its count.
         self._counted: list[tuple[Sequence[ChatMessage], int]] = []
         self._cost: float | None = 0.0
-        # The agent's sends that closed with their bill unread.
-        self.unread_sends = 0
+        # The answered calls whose usage `usage` lacks; and the cell's lost sends before this attempt.
+        self._uncounted, self._lost_before = 0, cell_unread_sends()
         # A refusal, a halt, or a fault its send budget closed, is raised again on every later call:
         # terminus-2 retries a failed query (`_query_llm`) past the one budget, unsent.
         self._ended: SendRefusedError | FailedSendError | CellHaltedError | None = None
@@ -1099,6 +1099,7 @@ class _AgentModel:
                 spent={},
             )
             raise self._ended
+        lost = cell_unread_sends()
         try:
             reply = await self._client.chat(request, label=_AGENT_SEND)
         except ContextOverflowError as exc:
@@ -1106,20 +1107,17 @@ class _AgentModel:
             raise ContextLengthExceededError(str(exc)) from exc
         except (SendRefusedError, FailedSendError) as exc:
             self._ended = exc
-            if isinstance(exc, FailedSendError) and exc.outcome.closed_unread:
-                self.unread_sends += 1
             raise
         except Exception as exc:
-            # A refusal before generation bills nothing; a fault past the reply may have.
-            if not isinstance(exc, UngeneratedRequestError):
-                self.unread_sends += 1
+            # A refusal before generation bills nothing; a fault past the reply may have, where its send was not lost.
+            self._uncounted += not isinstance(exc, UngeneratedRequestError) and cell_unread_sends() == lost
             raise
         self._answered += 1
         if reply.usage is not None and reply.usage.input:
             self._counted.append((request.messages, reply.usage.input))
         self.usage = None if self.usage is None or reply.usage is None else self.usage + reply.usage
         self._cost = usd_sum(self._cost, reply.cost_usd)
-        self.unread_sends += reply.unread_sends
+        self._uncounted += reply.sends[-1].closed_unread
         if reply.finish_reason == "length":
             raise OutputLengthExceededError(
                 f"{self._model} stopped at its max_tokens", truncated_response=reply.content
@@ -1155,6 +1153,11 @@ class _AgentModel:
     @property
     def spent(self) -> TokenAccount | None:
         return self.usage if self._answered else None
+
+    @property
+    def unread_sends(self) -> int:
+        """This attempt's sends whose usage is not in `usage`: those the account's book holds unanswered, and `_uncounted`."""
+        return self._uncounted + cell_unread_sends() - self._lost_before
 
     @property
     def cost_usd(self) -> float | None:

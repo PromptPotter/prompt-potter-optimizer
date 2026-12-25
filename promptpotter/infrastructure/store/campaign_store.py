@@ -188,7 +188,7 @@ class RoundEarned(NamedTuple):
             and reading.state is ReadingState.READ
             and (lift := _credible_lift(reading)) is not None
         )
-        walked = {cell[0]: cell for cells in closed.cells.values() for cell in cells} if lifts else {}
+        walked = {cell.key: cell for cells in closed.cells.values() for cell in cells} if lifts else {}
         texts = {
             arm.individual.id: {
                 Locus(node, field): text
@@ -451,10 +451,11 @@ class CampaignStore:
         """What each send and replay filed under the campaign meters, a deleted cycle's too (`Money.filed`)."""
         return self.metered_under(self.campaign_root_dir(campaign_id), meter)
 
-    def filed_nothing(self, campaign_id: str) -> bool:
-        """No send was held and no replay filed under the campaign, one never minted included."""
-        held = self._charges.held_on(self.campaign_root_dir(campaign_id))
-        return not any(ledger.startswith(f"{held}/") for ledger in money_on(self._charges.path).filed)
+    def unanswered_sends(self, campaign_id: str) -> int | None:
+        """How many of the campaign's sends left and no answer came back to (`Money.unanswered_under`); ``None`` where
+        no send was held and no replay filed there, one never minted included."""
+        held, money = self._charges.held_on(self.campaign_root_dir(campaign_id)), money_on(self._charges.path)
+        return money.unanswered_under(held) if any(on.startswith(f"{held}/") for on in money.filed) else None
 
     def metered_under(self, root: Path, meter: CeilingMeter) -> FiledMeter:
         """What the sends and replays filed under *root* meter, its L4 inner runs' by their spawner."""

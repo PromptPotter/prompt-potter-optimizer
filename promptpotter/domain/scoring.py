@@ -124,9 +124,9 @@ class PipelineData:
     step_timings: Mapping[str, float] = field(default_factory=dict)
     # The ONLY place a row's token counts live (`TokenAccount.from_step_tokens`): declare no twin.
     step_tokens: Mapping[str, StepUsage] = field(default_factory=dict)
-    # The cell's own sends that closed with their bill unread, the one that answered aside: OUR resend of the whole
-    # cell, which names no step, beside a step's `unreported_attempts`, the backend's re-ask inside a node. A cell a
-    # raise ended files the count it carried. ``None`` is one no door counted: unknown, never none.
+    # The cell's sends that left and no answer came back to, whoever admitted them (`Money.unanswered_under`): which step
+    # each was for is unknown, beside a step's `unreported_attempts`, the backend's re-ask inside a node. ``None`` is a
+    # row that cannot say what it sent: unknown, never none.
     unread_sends: int | None = None
     diagnostics: Diagnostics = field(default_factory=Diagnostics)
     # Seconds BLOCKED, not working. ABSENT, never 0.0, on a row no cell send measured.
@@ -357,8 +357,14 @@ COLD_PIPELINE_KEYS: frozenset[str] = frozenset({"reasoning_trace", "total_time",
 assert COLD_PIPELINE_KEYS <= PIPELINE_KEYS, "an unread key must be one PipelineData declares"
 
 
-# ``(sample_key, answer, replayed)``: walks pair on the key.
-WalkedCell = tuple[str, str, bool]
+class WalkedCell(NamedTuple):
+    """A cell a walk took, as every re-read reads it: walks pair on ``key``."""
+
+    key: str
+    answer: str
+    replayed: bool
+    # The grader requests its grade held no reply to (`Grade.awaits`): one landing later re-grades no taken cell.
+    awaited: tuple[str, ...]
 
 
 class ScoringFormulaError(BadRequestError):
@@ -489,7 +495,8 @@ class Grade:
     parts: Mapping[str, PartValue] = field(default_factory=dict)
     unscored: Mapping[str, str] = field(default_factory=dict)
     readings: Mapping[str, Mapping[str, object]] = field(default_factory=dict)
-    # Each part absent for want of a grader's reply, its own or one it reads, by that request's key: never filed (`wire`).
+    # Each part absent for want of a grader's reply, its own or one it reads, by that request's key: filed on its
+    # scored line alone (`GradedCell.ledger_wire`).
     awaits: Mapping[str, str] = field(default_factory=dict)
     # Each part absent because a grader's reply, its own or one it reads, held no grade: never filed.
     ungraded: frozenset[str] = frozenset()
@@ -497,12 +504,14 @@ class Grade:
     @classmethod
     def from_wire(cls, row: Mapping[str, object]) -> Grade:
         parts, unscored, readings = row.get("parts") or {}, row.get("unscored") or {}, row.get("readings") or {}
-        if not isinstance(parts, Mapping) or not isinstance(unscored, Mapping):
-            raise TypeError(f"Grade.parts {parts!r} / Grade.unscored {unscored!r}: an object each")
+        awaits = row.get("awaits") or {}
+        if not (isinstance(parts, Mapping) and isinstance(unscored, Mapping) and isinstance(awaits, Mapping)):
+            raise TypeError(f"Grade.parts {parts!r}, .unscored {unscored!r}, .awaits {awaits!r}: an object each")
         return cls(
             {str(k): _part_value(v, str(k)) for k, v in parts.items()},
             {str(k): text(v, "Grade.unscored") for k, v in unscored.items()},
             _readings(readings),
+            {str(k): text(v, "Grade.awaits") for k, v in awaits.items()},
         )
 
     def wire(self) -> dict[str, object]:
@@ -569,9 +578,10 @@ class GradedCell:
 
     @property
     def address(self) -> WalkedCell | None:
-        """Where the archive holds it; ``None`` for a cell never filed."""
-        answer = self.facts.answer
-        return None if answer is None else (self.key, answer, self.facts.cached)
+        """Where the archive holds it and what its grade awaited; ``None`` for a cell never filed."""
+        if (answer := self.facts.answer) is None:
+            return None
+        return WalkedCell(self.key, answer, self.facts.cached, tuple(sorted(set(self.grade.awaits.values()))))
 
     def filed(self, facts: MeasuredCell) -> GradedCell:
         """Only a field no formula reads may differ from the facts this grade was read off."""
@@ -581,7 +591,8 @@ class GradedCell:
         return {**self.facts.wire(), **self.grade.wire()}
 
     def ledger_wire(self) -> dict[str, object]:
-        return {**self.facts.ledger_wire(), **self.grade.wire()}
+        awaits = {"awaits": dict(self.grade.awaits)} if self.grade.awaits else {}
+        return {**self.facts.ledger_wire(), **self.grade.wire(), **awaits}
 
 
 def measured_cells(rows: Iterable[GradedCell], part: str) -> set[str]:
@@ -626,10 +637,6 @@ class CellSheet:
     def awaits(self) -> bool:
         """Whether a row awaits a grader's reply, so a reply landing can move this sheet."""
         return any(cell.grade.awaits for cell in self.cells)
-
-    def unanswered(self) -> list[str]:
-        """The grader requests its rows were graded without a reply to."""
-        return sorted({key for cell in self.cells for key in cell.grade.awaits.values()})
 
     def said_by(self, lines: CellSheet) -> CellSheet:
         """Its rows, each reply they await in the words *lines* hold of its failed ask: a read off the archive finds

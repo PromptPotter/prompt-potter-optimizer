@@ -55,6 +55,7 @@ from promptpotter.infrastructure.llm.spend_book import (
     SendBound,
     admitted,
     answered,
+    asked_of,
     replied,
     room,
 )
@@ -442,14 +443,21 @@ class OpenAICompatibleClient:
         waited = None
         while True:
             # The spend book's room first, then the window: a send waiting on either holds nothing.
-            waited = await room(label, bound, model=model, paid_by=self._key.paid_by, waited=waited)
+            asked = asked_of(label, bound)
+            waited = await room(label, [(asked, self._key.paid_by)], model=model, waited=waited)
             try:
                 async with (
                     backpressure.send() as ticket,
                     window_slot(self._rate_limiter, messages, max_tokens, provider_name=self._provider_name) as slot,
                 ):
                     with admitted(
-                        label, bound, model=model, provider=self._provider, paid_by=self._key.paid_by, waited=waited
+                        label,
+                        bound,
+                        model=model,
+                        provider=self._provider,
+                        paid_by=self._key.paid_by,
+                        asked=asked,
+                        waited=waited,
                     ) as admission:
                         waited = None
                         slot.leaves()

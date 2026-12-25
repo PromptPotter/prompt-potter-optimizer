@@ -532,8 +532,7 @@ def _cycle_cells(
         if round_no == round:
             closed = standing.rounds.get(round_no)
             filed = arm.rows.addresses() if closed is None else closed.cells.get(arm_key, [])
-            unanswered = () if closed is None else closed.unanswered.get(arm_key, ())
-            sheet = walked_rows(stores, filed, walked.evaluator, unanswered).standing()
+            sheet = walked_rows(stores, filed, walked.evaluator).standing()
             own += _scope_cells(sheet, walked.facts, f"{walked.at.cycle_id}/{individual_id}", wanted)
         live = isinstance(state, Proposed | Measuring)
         for grader in sorted(graders.values(), key=lambda g: g is not walked):

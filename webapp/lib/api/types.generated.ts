@@ -5191,7 +5191,7 @@ export interface PassGradedRecord {
 export interface VerifyPass {
   arm: ArmName;
   sp_hash: string;
-  cells: [string, string, boolean][];
+  cells: unknown[];
   sample_keys: string[];
   stop: PassStop | null;
   evaluator_id: string;
@@ -5204,7 +5204,7 @@ export interface VerifyPass {
 export interface BenchPass {
   arm: ArmName;
   sp_hash: string;
-  cells: [string, string, boolean][];
+  cells: unknown[];
   sample_keys: string[];
   stop: PassStop | null;
   evaluator_id: string;
@@ -5216,7 +5216,7 @@ export interface BenchPass {
 export interface NoiseFloorPass {
   arm: ArmName;
   sp_hash: string;
-  cells: [string, string, boolean][];
+  cells: unknown[];
   sample_keys: string[];
   stop: PassStop | null;
   evaluator_id: string;
@@ -5848,7 +5848,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "9c4030230c9901e4";
+export const SERVED_CONTRACT = "a0824d98ea5e118d";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6645,7 +6645,7 @@ export const CELL_BINDINGS: Record<string, CellBinding> = {
   "terminal_node": { name: "terminal_node", source: "pipeline", description: "The node that answered.", kind: "text", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false, factor: null, primary: false },
   "total_time": { name: "total_time", source: "pipeline", description: "Seconds the backend took over the cell.", kind: "number", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: true, factor: null, primary: false },
   "turns": { name: "turns", source: "pipeline", description: "The cell's agent turns.", kind: "many", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: true, factor: null, primary: false },
-  "unread_sends": { name: "unread_sends", source: "pipeline", description: "Sends the backend made and never read.", kind: "number", tells: null, on_error: true, value_set: null, suffix: false, unit: null, cold: false, factor: null, primary: false },
+  "unread_sends": { name: "unread_sends", source: "pipeline", description: "The cell's sends that left and were never answered.", kind: "number", tells: null, on_error: true, value_set: null, suffix: false, unit: null, cold: false, factor: null, primary: false },
   "unworked_s": { name: "unworked_s", source: "pipeline", description: "Seconds the cell sat blocked, as filed.", kind: "number", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false, factor: null, primary: false },
   "n_turns": { name: "n_turns", source: "turn", description: "Agent turns the cell took.", kind: "number", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false, factor: null, primary: false },
   "n_tool_calls": { name: "n_tool_calls", source: "turn", description: "Tool calls the cell's turns made.", kind: "number", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false, factor: null, primary: false },

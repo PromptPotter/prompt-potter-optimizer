@@ -15,7 +15,12 @@ from pydantic import SecretStr
 from edges.factories import spend_book
 from edges.spend_world import _billing_on, _priced_wire, _token_bills
 from promptpotter.application.maintenance.landing import complete_registries
-from promptpotter.application.scoring.sample_measurement import CellEnvelope, cell_billing, emit_replayed_step_tokens
+from promptpotter.application.scoring.sample_measurement import (
+    CellBill,
+    CellEnvelope,
+    CellLine,
+    emit_replayed_step_tokens,
+)
 from promptpotter.connectors import dspy_module
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.connector import InProcessWorkload
@@ -80,13 +85,12 @@ def _dspy_cell(program: dspy_module.DspyProgram, max_calls: int, ledger: Path) -
                 PipelineParams().with_nodes({dspy_module.PROGRAM_NODE: config}),
                 bound=SendBound(input_tokens=20_000, output_tokens=2_000, usd=0.5),
                 pairs=pairs,
-                billed=cell_billing(pipeline_schema([]), pairs),
+                billed=CellBill(pipeline_schema([]), pairs),
             )
 
     # A real clock: the student runs in a worker thread, which a jumping clock outruns.
     with scoped(ledger=CycleEventLog(ledger)), scoped(book=spend_book(1.0)):
-        data, _, _ = asyncio.run(one_cell())
-    return dict(data)
+        return dict(asyncio.run(one_cell()))
 
 
 def _priced(offline: Router) -> None:
@@ -187,26 +191,12 @@ def dspy_billed(net: Router, out: Path) -> dict[str, Any]:
     script: list[Exception] = []
     keys: list[str | None] = []
 
-    class _Engine:
-        def complete(self, _request: Any) -> Any:
-            sends.append(1)
-            if script:
-                raise script.pop(0)
-            said = lm15.TextPart("[[ ## answer ## ]]\n4\n\n[[ ## completed ## ]]")
-            return lm15.Response(
-                id=None,
-                model="gpt-x",
-                message=lm15.Message.assistant([said]),
-                finish_reason="stop",
-                usage=lm15.Usage(input_tokens=11, output_tokens=3),
-            )
-
     class _Calls(dspy.Module):  # type: ignore[misc]
         def __init__(self, calls: int) -> None:
             super().__init__()
             self.steps = [dspy.Predict("question -> answer") for _ in range(calls)]
             for step in self.steps:
-                step.lm = dspy.LM("openai/gpt-x", engine=_Engine(), cache=False)
+                step.lm = _scripted_lm(sends, script)
             # Never called: DSPy connects it, so the cell hands it the wallet's key.
             self.connected = dspy.Predict("question -> answer")
             self.connected.lm = dspy.LM("openai/gpt-x", cache=False)
@@ -236,6 +226,7 @@ def dspy_billed(net: Router, out: Path) -> dict[str, Any]:
         )
         config = {"prompt": "Answer.", "model": "openai/gpt-x", "max_calls": 2, "max_tokens": 50}
         pairs = {dspy_module.PROGRAM_NODE: client.connector.priced_as(NodeCall.model_validate(config), home)}
+        bill = CellBill(pipeline_schema([]), pairs)
 
         async def one_cell() -> Any:
             async with CellEnvelope(600.0, attempts=client.connector.cell_attempts, label="q"):
@@ -244,13 +235,14 @@ def dspy_billed(net: Router, out: Path) -> dict[str, Any]:
                     PipelineParams().with_nodes({dspy_module.PROGRAM_NODE: config}),
                     bound=SendBound(input_tokens=20_000, output_tokens=2_000, usd=0.5),
                     pairs=pairs,
-                    billed=cell_billing(pipeline_schema([]), pairs),
+                    billed=bill,
                 )
 
         # A real clock: the student runs in a worker thread, which a jumping clock outruns.
-        with _billing_on(dspy_ledger, purse):
-            data, bill, unread_sends = asyncio.run(one_cell())
-        rows.append(replace(bill.row, unread_sends=unread_sends))
+        line = CellLine()
+        with _billing_on(dspy_ledger, purse), scoped(cell_line=line):
+            data = asyncio.run(one_cell())
+            rows.append(replace(bill.row, unread_sends=line.unread_sends()))
         return cast("dict[str, Any]", data)
 
     def lm_bills() -> list[tuple[int, int, float | None, float | None]]:

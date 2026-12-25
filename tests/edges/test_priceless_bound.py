@@ -1,7 +1,6 @@
 """A bill no rate prices (`infrastructure/llm/send_pacing.py`, `spend_book.py`): its bound held on
 the charge book."""
 
-import uuid
 from pathlib import Path
 from typing import Any
 
@@ -33,7 +32,6 @@ from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.send_failure import FailedSendError
 from promptpotter.infrastructure.llm.spend_book import Admission, Billed, CallLabel, SendBound
 from promptpotter.infrastructure.store.account_spend import spent_under
-from promptpotter.infrastructure.store.read_model import money_on
 from promptpotter.shared.errors import CellSendRefusedError, ErrorCategory
 
 
@@ -100,34 +98,6 @@ def test_a_send_that_named_no_price_stays_held_at_its_bound_and_one_with_no_bill
     after = spent_under(charges, held_ledger.path).host
     assert _unpriced_sends(held_ledger) == sends_before + 1, "a priceless bill's hold went unread"
     assert after.unreported_usd == pytest.approx(before.unreported_usd + _HOLD_USD), "a priceless hold left its bound"
-
-
-@pytest.mark.usefixtures("run_bound")
-def test_a_cycles_book_holds_an_unpriced_send_of_its_job_or_its_cycle_alone(tmp_path: Path) -> None:
-    # A send its kept holds trace to no job of the book's is the cycle's only where it billed there.
-    cycle, elsewhere = tmp_path / "cycle.jsonl", tmp_path / "elsewhere.jsonl"
-    book = spend_book(1.0, metered_on=cycle)
-
-    def unpriced(parent: str | None, ledger: Path) -> str:
-        call = Hold(
-            hold_id=uuid.uuid4().hex,
-            on="account",
-            parent=parent,
-            key_source="host",
-            bound=Budget(usd=0.01, tokens=0),
-            resource="backend",
-            node="cell",
-            ledger=book.charges.held_on(ledger),
-        )
-        booked(book.charges, call, _bill(call.hold_id, None))
-        return call.hold_id
-
-    held = {unpriced(book.hold_id, elsewhere), unpriced(None, cycle)}
-    # Another job's, and one under a hold the book let go, each billed elsewhere.
-    unpriced(None, elsewhere)
-    unpriced(uuid.uuid4().hex, elsewhere)
-    read = {hold.hold_id for hold in book.unpriced(money_on(book.charges.path), host=False)}
-    assert read == held, "a cycle's book held an unpriced send of no job of its own or its cycle"
 
 
 def _restarting_backend_faults() -> dict[str, list[Any]]:

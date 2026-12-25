@@ -59,7 +59,7 @@ def test_a_landing_drops_each_archived_answer_its_one_reader_refuses_by_name_and
     facts = inner_cell_facts(cycle_result([0.4], 0.3, []))
     report = inner_cell_report(facts, OuterSampleProxies(floored=0, held_out_lift=0.05, held_out_lift_se=0.02))
     cell = archive_row("seat", pipeline_data={"cell_report": report})
-    [(_key, ref, _cached)] = filed(built_stores.archive, [cell], output_keys={"n": ("answer",)})
+    ref = filed(built_stores.archive, [cell], output_keys={"n": ("answer",)})[0].answer
     cells = built_stores.archive.cell_path(ref.rpartition(".")[0])
     now = json.loads(cells.read_text(encoding="utf-8"))
 
