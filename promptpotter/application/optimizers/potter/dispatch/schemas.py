@@ -101,7 +101,10 @@ CLUSTER_CLAIM_MAX = 320
 CRITIQUE_SENTENCE_WORDS = 35
 # A cluster is a MECHANISM, and one row shows no mechanism: the next generator rewrites around that row.
 CLUSTER_ROWS_MIN = 2
-CLUSTERS_MAX = 3
+CLUSTERS_MAX = 8
+# The wire's own `maxLength`: nobody reads the notes, so a host's grammar may cut them where it stands, and the reply goes
+# on to its clusters; without it one reply in 36 worked on to `max_tokens` and named none.
+CRITIQUE_NOTES_MAX = 8000
 
 
 class VariantEvidenceGrounding(OptimizerResponseModel):
@@ -149,10 +152,7 @@ class L1Variant(OptimizerResponseModel):
     targets_rows: list[int] = Field(
         default_factory=list,
         json_schema_extra={"minItems": CLUSTER_ROWS_MIN},
-        description=(
-            "The rows this edit must hold for, by their `[#id]` marks — at least two, and all "
-            "inside ONE critique cluster where the CRITIQUE panel lists clusters."
-        ),
+        description="The rows this edit must hold for, by their `[#id]` marks — at least two.",
     )
     # A field left unedited is no key, so nothing restates the parent.
     edits: list[L1Edit] = Field(default_factory=list)
@@ -291,12 +291,16 @@ class FailureCluster(OptimizerResponseModel):
 
 
 class L1CritiqueOutput(OptimizerResponseModel):
-    # FIRST on purpose: the tail truncates first, and the clusters are what the generator targets.
+    # FIRST on purpose: room to work in before a cluster is named. `distil_critique` leaves it out of the readout.
+    notes: str = Field(
+        json_schema_extra={"maxLength": CRITIQUE_NOTES_MAX},
+        description="Your working, before any cluster: each condition with its answer, tested on the rows shown.",
+    )
     # A host may ignore `maxItems`: the cap is `_capped`'s, after the drop.
     failure_highlights: list[FailureCluster] = Field(
         default_factory=list,
         json_schema_extra={"maxItems": CLUSTERS_MAX},
-        description="One per DISTINCT failure cluster, ≤3, largest first.",
+        description="One per DISTINCT failure cluster, largest first.",
     )
     fix_axis: Annotated[str, BeforeValidator(_truncate_marked(VARIANT_PROSE_MAX)), _PROSE] = Field(
         description=(

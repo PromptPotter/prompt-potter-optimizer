@@ -34,7 +34,7 @@ L3_PLAN_MAX_CHARS = 800
 L3_NOTE_MAX_CHARS = 150
 # Above the critique distiller's whole quota (`schemas.py::L1CritiqueOutput`): `CLUSTERS_MAX`
 # clusters (mechanism, `CLUSTER_IDS_SHOWN` ids, claim) + priority_fix + axes; a runaway backstop.
-CRITIQUE_MAX_CHARS = 2400
+CRITIQUE_MAX_CHARS = 6000
 # The rebut a PEAKED axis is mutated under, which the escalation panel tells L1 to write and the
 # behaviour score reads back (`behavior_checks.py::_has_peaked_rebut`).
 WIDE_REBUT = "exploration_budget=wide"
@@ -82,7 +82,7 @@ MISS_PREDICTED_CAP = 60
 MISS_GT_CAP = 40
 MISS_NOTE_CAP = 120
 MISS_STEP_CAP = 160
-# The panel is mandatory on the critique, so this is what bounds its prompt on a dataset of any size: a row's
+# The panel is mandatory on `l1_generate`, so this is what bounds its prompt on a dataset of any size: a row's
 # query takes `TRANSCRIPT_QUERY_CAP` of it at most, and as many rows show as it holds.
 MISS_PANEL_CHARS = 8000
 MEMORY_ROUND_CAP = 4
@@ -207,7 +207,8 @@ class Item:
     """An ``UntrustedText`` is dataset-derived; the fence around it is the composition's to emit."""
 
     text: TrustedText | UntrustedText
-    # The `[#id]` row this item is about: a grounding citing that row is searched in it.
+    # The `[#id]` row this item is about: a grounding citing that row is searched in it, and a critique's cluster
+    # may name it, so an item on a row its arm gets right states none.
     row: int | None = None
     # It quotes its row whole.
     whole: bool = False

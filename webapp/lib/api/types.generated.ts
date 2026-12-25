@@ -2188,7 +2188,10 @@ export interface OriginQuestion {
 }
 
 export interface L1CritiqueOutput {
-  /** One per DISTINCT failure cluster, ≤3, largest first. */
+  /** Your working, before any cluster: each condition with its answer, tested on
+   * the rows shown. */
+  notes: string;
+  /** One per DISTINCT failure cluster, largest first. */
   failure_highlights: FailureCluster[];
   /** The axis `priority_fix` changes, VERBATIM from the axis list this node's
    * prompt states. One you invent is dropped downstream, so the next round
@@ -2228,8 +2231,7 @@ export interface L1Variant {
   /** The change this variant makes, FIRST, then the failure mechanism it tests: at
    * most 320 characters, the rest is cut. */
   mechanism: string;
-  /** The rows this edit must hold for, by their `[#id]` marks — at least two, and
-   * all inside ONE critique cluster where the CRITIQUE panel lists clusters. */
+  /** The rows this edit must hold for, by their `[#id]` marks — at least two. */
   targets_rows: number[];
   edits: L1Edit[];
   /** Nested {node: {param: value}} — scalar backend tunables and
@@ -3556,9 +3558,9 @@ export interface OptimizationConfig {
    * An optimizer's knobs and a paper's configuration ride here; each node
    * validates its own knobs when the optimizer is selected. */
   nodes: Record<string, ManifestNodeOverlay>;
-  /** The provider and model every llm node of the optimizer calls, laid under each
-   * node's own ``config``: a node its manifest or ``nodes`` routes elsewhere
-   * keeps it. */
+  /** The provider, model and reasoning effort every llm node of the optimizer
+   * calls, laid under each node's own ``config``: a node its manifest or
+   * ``nodes`` routes elsewhere keeps it, its effort too. */
   call_target: CallTarget;
   /** Hold every round, before any arm is measured, until the operator answers with
    * the arms it measures (`submit-arms`). ``off`` (default) never holds.
@@ -3642,10 +3644,12 @@ export interface OptimizationConfig {
   determinism: DeterminismClamp | null;
 }
 
-/** Where an optimizer's llm calls go: the provider and the model it serves. */
+/** Where an optimizer's llm calls go: the provider, the model it serves and the
+ * effort it answers at. */
 export interface CallTarget {
   provider: string;
   model: string;
+  reasoning_effort: string;
 }
 
 /** Improvement-banked round budget: banks a life each round that promotes an arm,
@@ -4534,9 +4538,9 @@ export interface OptimizationLayer {
    * An optimizer's knobs and a paper's configuration ride here; each node
    * validates its own knobs when the optimizer is selected. */
   nodes: Record<string, ManifestNodeOverlay> | null;
-  /** The provider and model every llm node of the optimizer calls, laid under each
-   * node's own ``config``: a node its manifest or ``nodes`` routes elsewhere
-   * keeps it. */
+  /** The provider, model and reasoning effort every llm node of the optimizer
+   * calls, laid under each node's own ``config``: a node its manifest or
+   * ``nodes`` routes elsewhere keeps it, its effort too. */
   call_target: _CallTargetFields | null;
   /** Hold every round, before any arm is measured, until the operator answers with
    * the arms it measures (`submit-arms`). ``off`` (default) never holds.
@@ -4623,6 +4627,7 @@ export interface OptimizationLayer {
 export interface _CallTargetFields {
   provider: string | null;
   model: string | null;
+  reasoning_effort: string | null;
 }
 
 export interface _LivesConfigFields {
@@ -5828,7 +5833,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "5fc4e2622d32426e";
+export const SERVED_CONTRACT = "ce069cc7d1bf7205";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

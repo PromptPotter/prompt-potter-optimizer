@@ -90,10 +90,11 @@ class LivesConfig(StrictModel):
 
 
 class CallTarget(FrozenModel):
-    """Where an optimizer's llm calls go: the provider and the model it serves."""
+    """Where an optimizer's llm calls go: the provider, the model it serves and the effort it answers at."""
 
     provider: str = Field(min_length=1)
     model: str = Field(min_length=1)
+    reasoning_effort: str = Field(min_length=1)
 
 
 class OptimizationConfig(StrictModel):
@@ -117,8 +118,8 @@ class OptimizationConfig(StrictModel):
     )
     call_target: Annotated[CallTarget, Knob(Estimand.SEARCH)] = Field(
         description=(
-            "The provider and model every llm node of the optimizer calls, laid under each "
-            "node's own ``config``: a node its manifest or ``nodes`` routes elsewhere keeps it."
+            "The provider, model and reasoning effort every llm node of the optimizer calls, laid under each "
+            "node's own ``config``: a node its manifest or ``nodes`` routes elsewhere keeps it, its effort too."
         )
     )
 

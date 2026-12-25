@@ -1965,7 +1965,7 @@
       },
       "CallTarget": {
         "additionalProperties": false,
-        "description": "Where an optimizer's llm calls go: the provider and the model it serves.",
+        "description": "Where an optimizer's llm calls go: the provider, the model it serves and the effort it answers at.",
         "properties": {
           "model": {
             "minLength": 1,
@@ -1976,11 +1976,17 @@
             "minLength": 1,
             "title": "Provider",
             "type": "string"
+          },
+          "reasoning_effort": {
+            "minLength": 1,
+            "title": "Reasoning Effort",
+            "type": "string"
           }
         },
         "required": [
           "provider",
-          "model"
+          "model",
+          "reasoning_effort"
         ],
         "title": "CallTarget",
         "type": "object"
@@ -7805,17 +7811,23 @@
                 "additionalProperties": false,
                 "properties": {
                   "failure_highlights": {
-                    "description": "One per DISTINCT failure cluster, ≤3, largest first.",
+                    "description": "One per DISTINCT failure cluster, largest first.",
                     "items": {
                       "$ref": "#/components/schemas/FailureCluster"
                     },
-                    "maxItems": 3,
+                    "maxItems": 8,
                     "title": "Failure Highlights",
                     "type": "array"
                   },
                   "fix_axis": {
                     "description": "The axis `priority_fix` changes, VERBATIM from the axis list this node's prompt states. One you invent is dropped downstream, so the next round reads a fix naming no lever it can pull.",
                     "title": "Fix Axis",
+                    "type": "string"
+                  },
+                  "notes": {
+                    "description": "Your working, before any cluster: each condition with its answer, tested on the rows shown.",
+                    "maxLength": 8000,
+                    "title": "Notes",
                     "type": "string"
                   },
                   "priority_fix": {
@@ -7834,6 +7846,7 @@
                   }
                 },
                 "required": [
+                  "notes",
                   "fix_axis",
                   "priority_fix"
                 ],
@@ -10054,7 +10067,7 @@
             "type": "object"
           },
           "targets_rows": {
-            "description": "The rows this edit must hold for, by their `[#id]` marks — at least two, and all inside ONE critique cluster where the CRITIQUE panel lists clusters.",
+            "description": "The rows this edit must hold for, by their `[#id]` marks — at least two.",
             "items": {
               "type": "integer"
             },
@@ -13634,7 +13647,7 @@
           },
           "call_target": {
             "$ref": "#/components/schemas/CallTarget",
-            "description": "The provider and model every llm node of the optimizer calls, laid under each node's own ``config``: a node its manifest or ``nodes`` routes elsewhere keeps it."
+            "description": "The provider, model and reasoning effort every llm node of the optimizer calls, laid under each node's own ``config``: a node its manifest or ``nodes`` routes elsewhere keeps it, its effort too."
           },
           "degradation_fatal_fastpath": {
             "description": "End a candidate at the first FATAL sample (a backend 4xx, content-filtered, structurally broken) without spending the rest of its budget. Active while the degradation check runs (`degradation_threshold` > 0); the rate-based check stays governed by that threshold. The bench's, run on every optimizer's arms.",
@@ -13787,7 +13800,7 @@
                 "type": "null"
               }
             ],
-            "description": "The provider and model every llm node of the optimizer calls, laid under each node's own ``config``: a node its manifest or ``nodes`` routes elsewhere keeps it."
+            "description": "The provider, model and reasoning effort every llm node of the optimizer calls, laid under each node's own ``config``: a node its manifest or ``nodes`` routes elsewhere keeps it, its effort too."
           },
           "degradation_fatal_fastpath": {
             "anyOf": [
@@ -22331,6 +22344,18 @@
               }
             ],
             "title": "Provider"
+          },
+          "reasoning_effort": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning Effort"
           }
         },
         "title": "_CallTargetFields",

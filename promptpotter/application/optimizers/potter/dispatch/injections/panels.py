@@ -48,6 +48,7 @@ from promptpotter.domain.fitness_fold import role_level
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.opt_search_point import Locus
+from promptpotter.domain.optimizer_template import FilledPrompt
 from promptpotter.domain.paired_reading import ArmKey, LiftSide, PairedReading, ReadingState, ReadPair
 from promptpotter.domain.results_health import evidence_starved_node, ran_to_output_ceiling
 from promptpotter.domain.round import Round
@@ -432,13 +433,34 @@ def _judge_verdict(cell: GradedCell, cap: int) -> str:
     return f"JUDGE ({name}): {label} — {truncate(why, cap)}"
 
 
-def clustered_sample_ids(b: PotterView) -> list[int]:
-    """The rows a critique cluster may span, and the only ones a panel marks ``[#id]``: the misses shown, the cells
-    edits keep losing and the rows whose transcript is shown."""
-    plan = _transcript_plan(b)
-    rows = (*(r for r, _ in _shown_misses(b)), *(() if plan is None else plan.shown))
-    keys = dict.fromkeys((*(r.key for r in rows), *(key for key, _ in _repeatedly_lost(b))))
-    return [b.ruler.position_of[key] for key in keys]
+def _line_of(b: PotterView, r: GradedCell, *, hit: bool) -> Item:
+    at, query = b.ruler.position_of[r.key], re.sub(r"\s+", " ", _edges_at_line(r.facts.query, TRANSCRIPT_QUERY_CAP))
+    scored, reply = _answer_read(r, MISS_PREDICTED_CAP, None)
+    said = "" if hit else f"answered: {scored or reply or 'nothing'} | "
+    line = f"  [{sample_tag(at)}] {query} | {said}true: {truncate(r.facts.ground_truth, MISS_GT_CAP)}"
+    return Item(UntrustedText(line), row=None if hit else at)
+
+
+@signal("every_row", kind=InjectionKind.MEASUREMENT, char_cap=None, citable=True)
+def _r_every_row(b: PotterView) -> list[Item]:
+    """Silent where the layout lays both panels showing a row with its run: its misses would stand twice."""
+    if {"sample_transcripts", "failing_samples"} <= set(b.layout.all_placeholders()):
+        return []
+    misses, rows, name = _misses(b), b.parent_rows, _parent_name(b)
+    right = [r for r in rows if rows.hit(r)]
+    out = trusted(f"EVERY ROW {name.upper()} MISSES ({len(misses)}):")
+    out.extend(_line_of(b, r, hit=False) for r in misses)
+    out += trusted(
+        f"EVERY ROW IT GETS RIGHT ({len(right)}; no cluster lists one, but a cluster's claim must hold on them too):"
+    )
+    out.extend(_line_of(b, r, hit=True) for r in right)
+    return out
+
+
+def marked_rows(b: PotterView, shown: FilledPrompt) -> frozenset[int]:
+    """The rows a critique cluster may span: each with an entry of its own in the prompt *shown*, and the cells edits
+    keep losing, which MUTATION MEMORY marks in one line that is no row's own."""
+    return frozenset(shown.rows) | {b.ruler.position_of[key] for key, _ in _repeatedly_lost(b)}
 
 
 @view_fact

@@ -1884,17 +1884,23 @@
                 "additionalProperties": false,
                 "properties": {
                   "failure_highlights": {
-                    "description": "One per DISTINCT failure cluster, ≤3, largest first.",
+                    "description": "One per DISTINCT failure cluster, largest first.",
                     "items": {
                       "$ref": "#/components/schemas/FailureCluster"
                     },
-                    "maxItems": 3,
+                    "maxItems": 8,
                     "title": "Failure Highlights",
                     "type": "array"
                   },
                   "fix_axis": {
                     "description": "The axis `priority_fix` changes, VERBATIM from the axis list this node's prompt states. One you invent is dropped downstream, so the next round reads a fix naming no lever it can pull.",
                     "title": "Fix Axis",
+                    "type": "string"
+                  },
+                  "notes": {
+                    "description": "Your working, before any cluster: each condition with its answer, tested on the rows shown.",
+                    "maxLength": 8000,
+                    "title": "Notes",
                     "type": "string"
                   },
                   "priority_fix": {
@@ -1913,6 +1919,7 @@
                   }
                 },
                 "required": [
+                  "notes",
                   "fix_axis",
                   "priority_fix"
                 ],
@@ -2599,7 +2606,7 @@
             "type": "object"
           },
           "targets_rows": {
-            "description": "The rows this edit must hold for, by their `[#id]` marks — at least two, and all inside ONE critique cluster where the CRITIQUE panel lists clusters.",
+            "description": "The rows this edit must hold for, by their `[#id]` marks — at least two.",
             "items": {
               "type": "integer"
             },

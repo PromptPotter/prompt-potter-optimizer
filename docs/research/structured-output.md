@@ -68,7 +68,7 @@ Some providers implement structured output as constrained decoding; others valid
 Some hosts drop a model's thinking once a reply schema is asked for: Together with MiniMax, PrimaLabs with
 DeepSeek, Fireworks' spot tier with GLM in part (seen by 2026-12-24). The schema **teaches** more reliably
 than it **compels**, so the bench re-checks the grafted enum
-(`bench/children.py::carried_writes`). Two rules for every optimizer wire: **no prose field carries a `maxLength`** —
+(`bench/children.py::carried_writes`). Two rules for every optimizer wire: **no prose field anyone reads carries a `maxLength`** (the critique's `notes` does) —
 where the grammar binds, every answer ends mid-sentence at the cap, unmarked; the prompt asks for the short
 form and the parse boundary cuts with a visible mark (`schemas.py::_truncate_marked`) or rejects
 (`validators.py::l1_prose_within_ceiling`). **A value the loop must be able to refuse or score is one a check can read

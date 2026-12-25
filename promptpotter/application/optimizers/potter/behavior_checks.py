@@ -72,7 +72,7 @@ def _shown_l1_prompt(audit: RoundAudit, row: str) -> str:
     return " ".join(str(v) for v in fields.values() if isinstance(v, str))
 
 
-# The mark `panels.py::clustered_sample_ids` rosters: a row a cluster, and so a variant, may name.
+# The mark `panels.py::marked_rows` rosters: a row a cluster, and so a variant, may name.
 _ROW_MARK_RE = re.compile(r"\[#(\d+)\]")
 
 # Alphabetic-start, 3+ chars: it seeds substring matches, not set overlap.
