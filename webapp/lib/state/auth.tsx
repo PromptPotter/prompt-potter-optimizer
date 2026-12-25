@@ -128,7 +128,7 @@ export function useAuth(): AuthCtx {
   return ctx;
 }
 
-// `onAuthError` re-probes on a 401, so a session that died mid-run halts the polls.
+// `onAuthError` re-probes on a 401, so a session that died mid-run stops its reads.
 export function useAuthGate(): {
   authed: boolean;
   onAuthError: (err: unknown) => void;

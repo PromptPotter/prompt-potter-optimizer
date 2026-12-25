@@ -10,7 +10,7 @@ import {
 import { nodeKey, type NodeScope } from "@/lib/address";
 import { shownData } from "@/lib/hooks/useRead";
 import type { ReadResult } from "@/lib/read-cache";
-import { useViewedDashboard } from "@/lib/state/poll";
+import { useViewedDashboard } from "@/lib/state/dashboard";
 import { closeView, openView, useViewedNode } from "@/lib/state/workspace";
 import { useConnector } from "@/lib/hooks/useConnector";
 import { interiorNodes, layoutGrid, nodeModel, rowHopD, wrapAt } from "@/lib/derivations";

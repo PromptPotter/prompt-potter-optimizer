@@ -18,6 +18,7 @@ from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign import Optimize
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.infrastructure.store.dataset_access import resolve_dataset
+from promptpotter.infrastructure.store.io import make_workspace
 from promptpotter.infrastructure.store.stores import Stores, build_stores, inner_tree
 from promptpotter.shared.identity import default_identity
 
@@ -75,6 +76,7 @@ def test_an_inner_treeed_mint_moves_no_account_label(built_stores: Stores, decla
     assert "decl" in labelled, "a campaign's mint named no bank"
     stores.campaigns.mint_cycle(owner := CycleHop(campaign_id="outer__000000", cycle_id="cycle_outer"))
     in_tree = inner_tree(stores, (owner,))
+    make_workspace(in_tree.base_dir)
     inner_rows = rows_30[:-1]
     inner, _ = _opened(in_tree, "decl", inner_rows)
     inner_declared = declaration_of(inner, door, Optimize())
