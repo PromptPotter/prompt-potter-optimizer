@@ -5,7 +5,6 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
 from itertools import groupby
-from pathlib import Path
 from typing import Any, NamedTuple
 
 from promptpotter.application.bench.difficulty import judging_ruler, restamped
@@ -13,7 +12,7 @@ from promptpotter.application.datasets.authored import RunnableDefinition, runna
 from promptpotter.application.datasets.loaders import held_bank
 from promptpotter.application.intelligence.hard_sample_sorter import build_hard_samples, rank_hard_samples
 from promptpotter.application.intelligence.rasch import Observation, build_observations
-from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, filed_evaluator, resolved
+from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
 from promptpotter.application.scoring.closed_rounds import LineCells, closed_rounds, cycle_bank
 from promptpotter.application.scoring.sample_measurement import interpolate_prompt
 from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
@@ -44,6 +43,7 @@ from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import RulerReach, RulerScope
 from promptpotter.domain.scoring import (
     NO_CELLS,
+    CellSheet,
     EvaluatorFacts,
     GradedCell,
     PipelineData,
@@ -53,10 +53,10 @@ from promptpotter.domain.scoring import (
 )
 from promptpotter.domain.search_point import split_rendered_prompt
 from promptpotter.infrastructure.run_scope import scoped
-from promptpotter.infrastructure.store.archive_queries import OpenAt, list_populations, load_population
+from promptpotter.infrastructure.store.archive_queries import OpenAt, buying_cycle, list_populations, load_population
 from promptpotter.infrastructure.store.dataset_access import definition_version, resolve_dataset
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
-from promptpotter.infrastructure.store.read_model import Moment, derived, line_walks, read_line
+from promptpotter.infrastructure.store.read_model import Moment, derived, derived_awaiting, line_walks, read_line
 from promptpotter.infrastructure.store.stores import Stores, resolve_cycle_path
 from promptpotter.shared.errors import (
     BadRequestError,
@@ -130,11 +130,13 @@ def _span(
 
 
 def _assemble(
-    described: ArchiveEntry, filed: FiledAnswer, cell: GradedCell, sid: int, evaluator: EvaluatorFacts
+    described: ArchiveEntry, filed: FiledAnswer, sid: int, graded: tuple[GradedCell, EvaluatorFacts] | str
 ) -> Cell:
-    """Spans are READ-TIME assembly: outputs attribute through the outputs filed with the answer."""
-    facts = cell.facts
-    fitness = _fitness(cell, evaluator)
+    """Spans are READ-TIME assembly: outputs attribute through the outputs filed with the answer. *graded* is the
+    cell under its buyer's evaluator, or why none reads it."""
+    facts = filed.cell
+    cell, under = (None, None) if isinstance(graded, str) else graded
+    fitness = None if cell is None or under is None else _fitness(cell, under)
     pd = facts.pipeline
     recorded = pd.wire()
     variables = {"id": sid, "query": facts.query, "ground_truth": facts.ground_truth or None, "question": pd.question}
@@ -154,9 +156,10 @@ def _assemble(
         ground_truth=None if is_verifier_graded(facts.ground_truth) else facts.ground_truth,
         ground_truth_text=ground_truth_text(facts.ground_truth),
         predicted=facts.predicted,
-        status=sample_status(cell, evaluator.graded_parts),
+        status="UNSC" if cell is None or under is None else sample_status(cell, under.graded_parts),
+        ungraded=graded if isinstance(graded, str) else None,
         fitness=fitness,
-        fitness_text=None if fitness is None else level_text(fitness, evaluator.role("fitness").unit),
+        fitness_text=None if fitness is None or under is None else level_text(fitness, under.role("fitness").unit),
         error=facts.error,
         terminal_node=pd.terminal_node,
         seconds=facts.cost_s,
@@ -167,8 +170,9 @@ def _assemble(
 
 
 def open_cell(stores: Stores, answer: str) -> Cell:
-    """Read off the answer alone: its position is its own bank's, its grade the grading it was filed
-    under, so no dataset label (which a re-cut may have moved) is resolved."""
+    """Read off the answer alone: its position is its own bank's, its grade the evaluator of the campaign whose walk
+    bought it (`buying_cycle`, its root's), so no dataset label (which a re-cut may have moved) is resolved; where no
+    held campaign bought it, it reads ungraded, with the reason."""
     filed = stores.archive.answer(answer)
     if filed is None:
         raise NotFoundError(f"Answer '{answer}' not found")
@@ -180,8 +184,12 @@ def open_cell(stores: Stores, answer: str) -> Cell:
         raise NotFoundError(f"Answer '{answer}' is filed under a bank no longer held")
     position = bank.position_of[filed.cell.sample_key]
     filed = stores.archive.whole(filed)
-    evaluator = filed_evaluator(filed.grading, verifier_graded=bank.verifier_graded)
-    return _assemble(described, filed, evaluator.grade(filed.cell), position, evaluator.facts)
+    buyer = buying_cycle(stores, answer)
+    if buyer is None:
+        return _assemble(described, filed, position, "no campaign this account holds bought it, so none grades it")
+    campaigns = stores.campaigns
+    evaluator = resolved(stores, campaigns.campaign(buyer.campaign_id).root_cycle).evaluator
+    return _assemble(described, filed, position, (evaluator.grade(filed.cell), evaluator.facts))
 
 
 def campaign_scope_cycle(stores: Stores, campaign_id: str) -> CycleHop:
@@ -441,7 +449,7 @@ def _leaderboard_page(
         selected = _selected(view, range(len(bank.samples)), max_unmeasured, limit)
         shown = {sid: bank.samples[sid] for sid in selected}
         wanted = {shown[sid].key: sid for sid in selected}
-        candidates, rows, ungraded = _dataset_cells(art_store.base_dir, populations, makers, wanted)
+        candidates, rows, ungraded = _dataset_cells(art_store, populations, makers, wanted)
         headline = None
         # A scope with no stamped ability is ranked by difficulty, whatever any campaign's display config says.
         order = order or "difficulty"
@@ -516,7 +524,10 @@ def _cycle_cells(
 
 
 def _dataset_cells(
-    home: Path, populations: list[tuple[ArchiveEntry, list[FiledAnswer]]], makers: _Makers, wanted: Mapping[str, int]
+    stores: Stores,
+    populations: list[tuple[ArchiveEntry, list[FiledAnswer]]],
+    makers: _Makers,
+    wanted: Mapping[str, int],
 ) -> tuple[list[CellCandidate], list[ScopeCell], int]:
     """A column is a CONFIGURATION's population: the archive names no individual or walk, so no ``RoleScope``.
     Beside the columns, how many filed cells of the page no criterion grades. A population's sheet is graded once
@@ -531,10 +542,15 @@ def _dataset_cells(
         made = [a for a in answers if a.answer in makers.graded]
         if evaluator is None or not made:
             continue
-        sheet = derived(
-            ("dataset_sheet", home, key, evaluator.id),
+        sheet = derived_awaiting(
+            ("dataset_sheet", stores.base_dir, key, evaluator.id),
             sig=frozenset(a.answer for a in made),
-            compute=partial(evaluator.sheet, [a.cell for a in made]),
+            # Rejoined where a part reads what a compaction moved (`Evaluator.reads_cold`): only such a grade pays.
+            compute=partial(
+                evaluator.sheet, ((stores.archive.whole(a) if evaluator.reads_cold else a).cell for a in made)
+            ),
+            awaits=CellSheet.awaits,
+            replies=stores.evaluator_reuse.signature,
         )
         if not sheet:
             continue

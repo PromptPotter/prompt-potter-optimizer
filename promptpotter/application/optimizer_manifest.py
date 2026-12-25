@@ -31,15 +31,13 @@ from promptpotter.application.optimizer_contract import (
     Steer,
     Survivor,
 )
-from promptpotter.application.scoring.formula.compiler import knob_text_reads
+from promptpotter.application.scoring.formula.compiler import grader_calls, knob_text_reads
 from promptpotter.config.paths import PACKAGE_ROOT, checkin_assets_root, optimizers_root
 from promptpotter.config.prompt_blocks import PackShelf
-from promptpotter.domain.archive_row import Grading
 from promptpotter.domain.arms import ArmRole
-from promptpotter.domain.campaign_config import ArmGateMode, CallTarget, OptimizationConfig
+from promptpotter.domain.campaign_config import ArmGateMode, CallTarget, CampaignConfig, OptimizationConfig
 from promptpotter.domain.dashboard_rows import OptimizerLimit
-from promptpotter.domain.evaluator import PartText
-from promptpotter.domain.judges import JudgeSpec, JudgeStage
+from promptpotter.domain.evaluator import GraderCall, PartText
 from promptpotter.domain.opt_search_point import node_source
 from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
 from promptpotter.domain.optimizer_template import OptimizerPromptTemplate
@@ -595,12 +593,12 @@ class ManifestSelection:
         """In declared order: `node_configs` holds each llm node's, and only theirs."""
         return tuple(self.node_configs)
 
-    def model_calls(self, judges: Mapping[str, JudgeSpec]) -> list[tuple[str, NodeCall | JudgeStage]]:
-        """THE roster of what a run calls beside its connector's cells, by role, its *judges*
-        included: admission prices it and the free tier fences it, so a new kind of call is both."""
+    def model_calls(self, evaluator: Mapping[str, str]) -> list[tuple[str, NodeCall | GraderCall]]:
+        """THE roster of what a run calls beside its connector's cells, by role, its *evaluator*'s graders included (`compiler.py::grader_calls`): admission prices it and the free tier fences it, so a new kind
+        of call is both."""
         return [
             *(("optimizer", self.node_config(node)) for node in self.llm_nodes),
-            *(("judge", stage) for spec in judges.values() for stage in spec.stages),
+            *(("judge", call) for call in grader_calls(evaluator)),
         ]
 
     def declared_node_configs(self) -> list[tuple[str, NodeCall]]:
@@ -664,12 +662,12 @@ class ManifestSelection:
         rows, knobs = self.manifest_values()
         return _leaves("", rows) | _leaves("knobs", knobs)
 
-    def treatment(self, admits: frozenset[Presumption], shelf: PackShelf, grading: Grading) -> Treatment:
+    def treatment(self, admits: frozenset[Presumption], shelf: PackShelf, cfg: CampaignConfig) -> Treatment:
         """Under the bound L4 edit too: two inner cells under two arms are two treatments; *admits* is the run's
-        admission (`matchers.py::admits`), *shelf* its account's packs, *grading* the campaign's, whose parts a knob's
+        admission (`matchers.py::admits`), *shelf* its account's packs, *cfg* the campaign's, whose parts a knob's
         text reads (`compiler.py::knob_text_reads`)."""
         values: list[Any] = self.manifest_values()
-        if reads := knob_text_reads((held.text for held in self.knob_texts), grading):
+        if reads := knob_text_reads((held.text for held in self.knob_texts), cfg):
             values = [*values, reads]
         return Treatment(
             optimizer=self.name,

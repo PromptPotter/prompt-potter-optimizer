@@ -136,7 +136,6 @@ def load_mask_record(
 
     part = lens_part(lens.body) if lens is not None and lens.kind == "evaluator" else None
     overrides = lens_overrides(part)
-    origin = [] if part is None else origin_cells(stores, campaign)
 
     cycles: list[MaskCycle] = []
     for cid, index in indexes.items():
@@ -152,6 +151,7 @@ def load_mask_record(
                     f"a lens lays a part this run's evaluator names, {sorted(held)}: not {part[0]!r}"
                 )
             res = res.overlaid(start_layer(overrides))
+            origin = origin_cells(stores, campaign, cold=res.evaluator.reads_cold)
             res = res.over_origin(origin) if origin else res
         evaluator = res.evaluator
         # The mask names slots in the bank the cycle drew; its rows pair on keys.
