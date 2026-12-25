@@ -162,15 +162,20 @@ def answer_line(answer: FiledAnswer) -> str:
     return json.dumps(answer.wire(), separators=(",", ":"), ensure_ascii=False) + "\n"
 
 
+def standing_rank(answer: FiledAnswer) -> tuple[bool, str, str]:
+    """A cell's filed answers rank by one key: a live answer (neither errored nor deprecated) first, then the
+    higher provenance grade, then the oldest; so a later answer never displaces what a closed round read."""
+    cell = answer.cell
+    return (cell.errored or is_deprecated(cell), answer.provenance, answer.created_at)
+
+
 def standing(answers: Iterable[FiledAnswer]) -> dict[str, FiledAnswer]:
-    taken: dict[str, tuple[bool, FiledAnswer]] = {}
+    taken: dict[str, FiledAnswer] = {}
     for answer in answers:
         key = answer.cell.sample_key
-        live = not (answer.cell.errored or is_deprecated(answer.cell))
-        held = taken.get(key)
-        if held is None or live or not held[0]:
-            taken[key] = (live, answer)
-    return {key: answer for key, (_, answer) in taken.items()}
+        if (held := taken.get(key)) is None or standing_rank(answer) < standing_rank(held):
+            taken[key] = answer
+    return taken
 
 
 class MovedFields(NamedTuple):
@@ -551,8 +556,7 @@ class ReplayFeed:
         self._served: dict[str, tuple[bool, str, str]] = {}
 
     def advance(self) -> dict[str, FiledAnswer]:
-        """Each cell's answer where it changed: a live row before a deprecated one, then A before
-        B, then the oldest, so a later diagnostic rescore never displaces what a run measured."""
+        """Each cell's answer where it changed, by `standing_rank`, among the reusable ones."""
         banked: list[FiledAnswer] = []
         for tail in self._tails:
             if (read := tail.past()) is not None:
@@ -563,7 +567,7 @@ class ReplayFeed:
             key = cell.sample_key
             if not key or cell.hole or not meets_grade(answer.provenance, REUSABLE_MIN_GRADE):
                 continue
-            rank = (is_deprecated(cell), answer.provenance, answer.created_at)
+            rank = standing_rank(answer)
             if (served := self._served.get(key)) is None or rank < served:
                 self._served[key] = rank
                 fresh[key] = answer
@@ -572,12 +576,12 @@ class ReplayFeed:
     def claim(self, sample_key: str) -> KeyHold | None:
         """An OS lock the kernel drops with its holder, so none can time a live holder out; its
         holder files the cell's answer before it releases the lock, which a waiter then replays,
-        woken by `claim_rung`."""
+        handed the claim by `claim_once_free`."""
         return self._claims().take(self.cell_key(sample_key))
 
-    def claim_rung(self, sample_key: str) -> Path:
-        """The bell its claim's release or its holder's death rings (`KeyedLocks.watched`), and no other write."""
-        return self._claims().watched(self.cell_key(sample_key))
+    async def claim_once_free(self, sample_key: str) -> KeyHold:
+        """The claim, handed over as its holder lets go or dies (`KeyedLocks.once_free`)."""
+        return await self._claims().once_free(self.cell_key(sample_key))
 
     def _claims(self) -> KeyedLocks:
         return archive_locks(self._archive.path(ArchiveFile.LOCKS).parent)
