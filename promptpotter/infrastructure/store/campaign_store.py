@@ -5,9 +5,9 @@ from collections.abc import Callable, Sequence
 from contextlib import suppress
 from functools import partial
 from pathlib import Path, PurePosixPath
-from typing import Any, ClassVar, NamedTuple, Unpack
+from typing import Any, ClassVar, Literal, NamedTuple, Unpack
 
-from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignEdit, LifecycleFilter
+from promptpotter.domain.campaign import CAMPAIGN_UNREAD, Campaign, CampaignCycle, CampaignEdit, LifecycleFilter
 from promptpotter.domain.campaign_config import LaidSpan
 from promptpotter.domain.command_events import CampaignRootRecord
 from promptpotter.domain.command_kinds import CommandKind, NextAct
@@ -92,7 +92,14 @@ from promptpotter.infrastructure.store.read_model import (
     supersede_line,
 )
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
-from promptpotter.shared.errors import BadRequestError, ConflictError, FileKind, FileUnreadableError, NotFoundError
+from promptpotter.shared.errors import (
+    BadRequestError,
+    ConflictError,
+    FileKind,
+    FileUnreadableError,
+    NotFoundError,
+    PotterError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -102,15 +109,15 @@ class CampaignWalk(NamedTuple):
     (an unread manifest's dataset and lifecycle are unknown, so no filter drops it), by its directory's id."""
 
     readable: list[Campaign]
-    unreadable: dict[str, FileUnreadableError]
+    unreadable: dict[str, PotterError]
 
     def read[V](self, campaign_id: str, read: Callable[[], V]) -> V | None:
-        """*read* of one campaign's records: one ledger that does not fold joins `unreadable` and hides no other."""
+        """*read* of one campaign's records: one that refuses it (`CAMPAIGN_UNREAD`) joins `unreadable`, hiding no other."""
         if campaign_id in self.unreadable:
             return None
         try:
             return read()
-        except FileUnreadableError as exc:
+        except CAMPAIGN_UNREAD as exc:
             self.unreadable[campaign_id] = exc
             return None
 
@@ -533,19 +540,10 @@ class CampaignStore:
                     self.last(hop, PartitionRecord)
                     self.read(hop, EARNED)
 
-    def archive_campaign(self, campaign_id: str) -> bool:
-        if self.load_campaign(campaign_id) is None:
-            return False
-        self.update_campaign(campaign_id, lifecycle_status="archived")
-        return True
-
-    def unarchive_campaign(self, campaign_id: str) -> bool:
-        campaign = self.load_campaign(campaign_id)
-        # Never a `deleted` one: its spend is already banked, so what it spent next reaches no ledger.
-        if campaign is None or campaign.lifecycle_status != "archived":
-            return False
-        self.update_campaign(campaign_id, lifecycle_status="active")
-        return True
+    def move_lifecycle(self, campaign_id: str, status: Literal["active", "archived"]) -> None:
+        """Never a deleted one's: its spend is already banked, so what it spent next reaches no ledger."""
+        if self.campaign(campaign_id).lifecycle_status != status:
+            self.update_campaign(campaign_id, lifecycle_status=status)
 
     def _bank(self, store: CampaignStore, hops: list[CycleHop], *, subject: Subject) -> None:
         bank_before_removal(workspace=self._base_dir, ledgers={hop: store.ledger(hop) for hop in hops}, subject=subject)

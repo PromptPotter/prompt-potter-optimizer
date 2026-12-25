@@ -110,13 +110,13 @@ class Opening:
 def land_job(
     stores: Stores, job_registry: JobRegistry, job_id: str, hop: CycleHop, share: Budget, part: Budget | None
 ) -> None:
-    """THE LAND of a running launch onto its fork: its job's hop and its claim of the cycle at its
-    *share* and its line's *part*, which makes it the cycle's holder, under the gate its caller holds,
-    so no sibling reads the job on its campaign unshared; then its presses, a pause pressed as it was cut among them."""
+    """THE LAND of a running launch onto its fork: its claim of the cycle at its *share* and its
+    line's *part*, which makes it the cycle's holder, then its job's hop, under the gate its caller holds, so no read
+    finds the job on its campaign unshared; then its presses, a pause pressed as it was cut among them."""
     left = job_registry.known(job_id).hop
     assert left is not None, "a run lands from the cycle it holds"
-    job_registry.move(job_id, LaunchMove.LAND, hop=hop)
     stores.charges.file_claim(job_id, stores.campaigns.ledger(hop), share, part)
+    job_registry.move(job_id, LaunchMove.LAND, hop=hop)
     here, onto = stores.campaigns.subject(left).key, stores.campaigns.subject(hop).key
     stores.commands.carry(here, onto, job_id)
 

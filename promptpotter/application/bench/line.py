@@ -56,6 +56,7 @@ from promptpotter.domain.phases import STOP_REASON_INFO, StopOutcome, StopReason
 from promptpotter.domain.records.lineage import LaunchClockRecord
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.passes import BenchScoredRecord, OriginBenchPairedRecord, PassGradedRecord
+from promptpotter.domain.records.rounds import RoundWarningRecord
 from promptpotter.domain.records.run_phase import PhaseRecord
 from promptpotter.domain.records.run_wiring import BenchOpenFold
 from promptpotter.domain.round import Round
@@ -799,6 +800,9 @@ def _pair_origins(session: Session, passes: BenchPasses) -> None:
                     reading=reading,
                 )
             )
+    for campaign_id, fault in survey.walk.unreadable.items():
+        said = f"no origin was paired with {campaign_id}'s, which could not be read"
+        append_record(RoundWarningRecord.handled("origin_unpaired", fault, said=said, round=None))
 
 
 class LaunchWord(NamedTuple):

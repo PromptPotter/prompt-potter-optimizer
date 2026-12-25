@@ -160,6 +160,8 @@ RoundWarningKind = Literal[
     "derived_file_stale",
     # A stopped walk whose returned cells could not be banked: a resume re-measures them.
     "cells_unbanked",
+    # A campaign that could not be read as a line's origin pass banked: every other's was paired with it.
+    "origin_unpaired",
 ]
 
 
