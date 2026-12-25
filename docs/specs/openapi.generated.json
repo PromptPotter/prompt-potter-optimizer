@@ -22426,7 +22426,7 @@
             "type": "integer"
           },
           "total_bytes": {
-            "description": "What this account holds on disk — campaigns (each with the inner trees it owns) + other, + the archive home when the account owns it",
+            "description": "What this account holds on disk — campaigns (each with the inner trees it owns) + saved working copies + other, + the archive home when the account owns it",
             "title": "Total Bytes",
             "type": "integer"
           },
@@ -22444,6 +22444,11 @@
             ],
             "description": "Inner trees whose name spells no owner, counted in no account's total: the host's report lists them; null on any other account's, which cannot see them",
             "title": "Unowned Inner Trees"
+          },
+          "working_copy_bytes": {
+            "description": "A cache of the account's logs and its inner trees', which can be deleted and is rebuilt from them",
+            "title": "Working Copy Bytes",
+            "type": "integer"
           }
         },
         "required": [
@@ -22451,6 +22456,7 @@
           "archive_home_id",
           "archive_home_owner",
           "archive_home_bytes",
+          "working_copy_bytes",
           "other_bytes",
           "campaigns",
           "unowned_inner_trees"

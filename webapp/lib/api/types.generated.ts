@@ -4799,7 +4799,8 @@ export interface LeafShare {
 
 export interface WorkspaceStorageResponse {
   /** What this account holds on disk — campaigns (each with the inner trees it
-   * owns) + other, + the archive home when the account owns it */
+   * owns) + saved working copies + other, + the archive home when the account
+   * owns it */
   total_bytes: number;
   /** The archive home this account files into and replays from: its own tenant id,
    * or the install's shared archive */
@@ -4811,6 +4812,9 @@ export interface WorkspaceStorageResponse {
    * evaluator_reuse/) — survive delete; under an install-owned home, every
    * account's */
   archive_home_bytes: number;
+  /** A cache of the account's logs and its inner trees', which can be deleted and
+   * is rebuilt from them */
+  working_copy_bytes: number;
   /** Everything else under the tenant: sessions, workspace ledger, dataset/backend
    * stores, and its part of an inner tree whose root campaign it does not
    * list */
@@ -5845,7 +5849,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "cc4f2cda024b93b1";
+export const SERVED_CONTRACT = "a72fa47986a4728f";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
