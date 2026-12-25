@@ -59,7 +59,7 @@ export function useRead<T, B = T>(read: ReadDescriptor<T, B> | null): ReadResult
   const flying = live !== null && result.status === "loading";
   useEffect(() => (flying ? mark() : undefined), [flying, mark]);
 
-  // A 401 re-probes the session, so one that died mid-run halts the polls.
+  // A 401 re-probes the session, so one that died mid-run stops its reads.
   const lapsed = live?.auth === true && result.status === "failed" && result.failure.kind === "auth";
   useEffect(() => {
     if (lapsed) refresh();

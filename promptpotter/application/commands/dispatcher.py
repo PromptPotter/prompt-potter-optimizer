@@ -42,7 +42,7 @@ from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.strict_model import filed_dump
 from promptpotter.infrastructure.producer_lock import this_producer
 from promptpotter.infrastructure.store.draft_store import DraftClaim
-from promptpotter.infrastructure.store.io import rung_until
+from promptpotter.infrastructure.store.io import Listening
 from promptpotter.infrastructure.store.stores import Stores, resolve_cycle_path
 from promptpotter.shared.errors import (
     BadRequestError,
@@ -403,7 +403,7 @@ class CommandDispatcher:
                 return (None,)
             return None if (end := found[1]) is None else ((found[0], end),)
 
-        return (await rung_until(ended, commands.path))[0]
+        return (await Listening().until(ended, commands.path))[0]
 
     async def _replayed(
         self, payload: CommandPayload, accepted: CommandAcceptedBody, end: CommandAckRecord

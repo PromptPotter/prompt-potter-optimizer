@@ -74,7 +74,8 @@ def test_the_hosts_first_sign_in_takes_the_terminals_account_in_one_act_or_asks_
     (projects / "owner-9").mkdir(parents=True)
 
     def claim() -> str | None:
-        return claim_box(fact_root(), user_id="owner-9", email="owner-9@x.com")
+        with claim_box(fact_root(), user_id="owner-9", email="owner-9@x.com") as refused:
+            return refused
 
     assert claim() is not None and (projects / "default").is_dir(), "a claim merged two accounts"
     (projects / "owner-9").rmdir()
@@ -83,13 +84,11 @@ def test_the_hosts_first_sign_in_takes_the_terminals_account_in_one_act_or_asks_
     minted_dataset(terminal, terminal.campaigns.campaign(live.campaign_id))
     scoring = request_jobs(
         stores=terminal,
-        job_registry=JobRegistry(terminal.jobs_dir, capacity=lambda _live: 1),
+        job_registry=JobRegistry(terminal.jobs_dir, capacity=1),
         holder=ScoringPass(MeasurementRole.BENCH),
         hop=live,
     )
-    assert claim() is not None and (projects / "default").is_dir(), (
-        "the host's claim moved a tree a registered pass scores"
-    )
+    assert claim() is not None and (projects / "default").is_dir(), "a claim moved a tree a pass scores"
     JobRegistry.attach(terminal.jobs_dir).release(scoring.jobs[0].job_id)
     assert host_user_id(projects) is None, "a refused claim named a host"
     assert claim() is None and (projects / "owner-9" / "campaigns" / live.campaign_id).is_dir()
