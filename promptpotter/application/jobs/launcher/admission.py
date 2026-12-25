@@ -63,10 +63,10 @@ from promptpotter.domain.spend import CYCLE_AXES, MONEY_AXES, Budget, CeilingMet
 from promptpotter.infrastructure.llm.spend_book import SpendBook, draws_on
 from promptpotter.infrastructure.llm.wallet import cells_paid_by, coupon_terms, paying_key, provider_send
 from promptpotter.infrastructure.run_scope import held, run_scope, scoped
-from promptpotter.infrastructure.store.dataset_access import DEFINITION_READ_ERRORS, definition_version, resolve_dataset
+from promptpotter.infrastructure.store.dataset_access import DEFINITION_READ_ERRORS, definition_files, resolve_dataset
 from promptpotter.infrastructure.store.read_model import derived
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import ConflictError, NotFoundError, PotterError, SendRefusedError
+from promptpotter.shared.errors import ConflictError, DatasetAccessError, NotFoundError, PotterError, SendRefusedError
 from promptpotter.shared.identity import acting_principal
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -81,11 +81,11 @@ def _definition_read(stores: Stores, name: str) -> tuple[str, str | None]:
         except DEFINITION_READ_ERRORS as unread:
             return "", str(unread)
 
-    return derived(
-        ("definition_read", str(stores.identity.tenant_id), name, stores.root.research_datasets_root),
-        sig=definition_version(stores, name),
-        compute=read,
-    )
+    try:
+        files = definition_files(resolve_dataset(stores, name))
+    except DatasetAccessError as unread:
+        return "", str(unread)
+    return derived(("definition_read", *files), of=files, compute=read)
 
 
 def campaign_refusal(stores: Stores, campaign: Campaign) -> CampaignRefusedError | None:
@@ -203,6 +203,8 @@ def request_jobs(
     assert not asks or len(asks) == len(holders), "each job asked with its money is asked its own"
     assert len({one.slot for one in holders}) == 1, "jobs asked together run on one slot"
     holder = holders[0]
+    # Before the gate, which waits on no account's age (`admit_alone`).
+    stores.charges.ready()
     # ONE gate: the quota count, the slot count and the money come off the same on-disk jobs and book.
     with job_registry.admission_gate(launching=True), ExitStack() as refused:
         asked = Asked.of(stores, job_registry, _slots(stores, job_registry, holders, hop, command))
@@ -326,10 +328,11 @@ def land_admitted(opening: Opening, at: CampaignCycle) -> None:
 
 async def admit_alone(ask: LaunchAsk, opening: Opening) -> None:
     """A lone job's money admission, in the process its run holds in: under the one gate, which a sibling admitted
-    after it reads, off the loop (the wallet read scans every cycle ledger) and to its end whatever cancels its asker,
-    so its exit never closes what it is still filing."""
+    after it reads, off the loop and to its end whatever cancels its asker, so its exit never closes what it is still
+    filing. The book is read before the gate, which waits on no account's age, and decided on as it stands under it."""
 
     def admitted() -> None:
+        opening.stores.charges.ready()
         with opening.job_registry.admission_gate():
             admit_job(ask, opening)
 

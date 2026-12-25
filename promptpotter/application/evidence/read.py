@@ -368,7 +368,10 @@ def subject_evidence(
         for key, spec in wanted.items()
         if (at := held[key]) is not None
         and derived(
-            ("evidence_answers", at.campaign_dir, key), sig=_folded(at).version, compute=partial(_answers, at, spec)
+            ("evidence_answers", at.campaign_dir, key),
+            of=[at.root_ledger],
+            sig=_folded(at).version,
+            compute=partial(_answers, at, spec),
         )
     }
     campaign_of = {key: spec.campaign_id for key, spec in wanted.items()}
@@ -393,6 +396,7 @@ def subject_evidence(
             if spec.lens
             else derived(
                 ("evidence_subject", at.campaign_dir, spec.key),
+                of=[at.root_ledger],
                 sig=(_folded(at).version, at.name),
                 compute=read,
                 awaits=lambda found: found is not None and found.awaits(),
@@ -507,6 +511,10 @@ class _Located(NamedTuple):
     campaign: Campaign
     campaign_dir: Path
     cycle_dir: Path
+
+    @property
+    def root_ledger(self) -> Path:
+        return self.stores.campaigns.ledger(self.campaign.root_hop)
 
     @property
     def name(self) -> str:
