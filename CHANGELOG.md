@@ -17,6 +17,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **CAPO is refused at Start where its race could cut nothing**: under `arm_gate: author` its `beaten_on` may not read `rows=initial`; state another text there.
 - **Near a spend cap, a row's graders are paid for together**, each by the key it runs on, so the order replies come back in never changes which rows are graded.
 - **A row costs what every call it made was billed**, a node that did not run costs nothing, and a resumed run asks for no more room than a new one with the same rows left.
+- **DSPy: async programs run**, and a judge your metric asks itself, through `dspy.context` or by calling the model directly, is billed at its own rate and counts to `max_calls`. It needs a provider key the app holds and, under a dollar cap, a `max_tokens`.
 
 > **0.9.2 → this release.** A campaign's grading is one text, `evaluator:`, written by you or by the sliders and the matcher list, and every number a run decides on is a formula over it. A comparison is one start with several roots, priced before you press Start and answered with a verdict or the command that would give one. Upgrading resets run data and cached answers; accounts, money and datasets stay, and a dataset that says `scoring:` needs one edit. The commits since `v0.9.2` carry the detail.
 
