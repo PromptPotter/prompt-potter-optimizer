@@ -1,19 +1,16 @@
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable
+from functools import partial
 from typing import Any, assert_never
 
 from promptpotter.application.pipeline_resolve import drawn_partition
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_state import StandingRounds
-from promptpotter.domain.opt_search_point import OptSearchPoint, candidate_delta
-from promptpotter.domain.optimizer_template import PROMPT_FIELDS
-from promptpotter.domain.paired_reading import MemberAddress, ReadingState, ReadPair
+from promptpotter.domain.paired_reading import MemberAddress
 from promptpotter.domain.records.partition import PartitionRecord
-from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.scoring import ANSWER_SPACE_CAP
 from promptpotter.infrastructure.store.archive_queries import ArmOf, OpenAt, memory_scope, walked_answers
-from promptpotter.infrastructure.store.campaign_store import CampaignStore
+from promptpotter.infrastructure.store.campaign_store import EARNED, CampaignStore, RoundsEarned
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import FileUnreadableError
 
@@ -27,9 +24,6 @@ class CampaignSurvey:
         self.campaigns = walk.readable
         # A campaign whose manifest is unreadable faulted before any ledger of it was asked.
         self.faulted: dict[str, FileUnreadableError] = {u.campaign_id: u.fault for u in walk.unreadable}
-
-    def standing(self, hop: CycleHop) -> StandingRounds | None:
-        return self._read(hop, lambda: self._store.standing_rounds(hop, moment=None))
 
     def drawn(self, hop: CycleHop) -> PartitionRecord | None:
         """What *hop*'s chain measured on and was graded under; ``None`` where its ledger faulted."""
@@ -45,15 +39,11 @@ class CampaignSurvey:
             self.faulted[hop.campaign_id] = exc
             return None
 
-    def cycles(self, campaign: Campaign) -> Iterable[StandingRounds]:
+    def cycles(self, campaign: Campaign) -> Iterable[RoundsEarned]:
         for hop in self._store.campaign_cycle_hops(campaign.campaign_id):
-            if (standing := self.standing(hop)) is not None:
-                yield standing
+            if (rounds := self._read(hop, partial(self._store.read, hop, EARNED))) is not None:
+                yield rounds
 
-
-# instruction/problem_description are task-specific; the reply form is its evaluator's (`matchers.py::reply_form`).
-_REUSABLE_FIELDS: frozenset[str] = frozenset({"persona", "task_intent", "thinking_style"})
-assert set(PROMPT_FIELDS) >= _REUSABLE_FIELDS
 
 # An open answer space is the ABSENCE of a shape: keyed by its dataset, it transfers nowhere else.
 OPEN_ANSWER_SPACE = "OPEN"
@@ -76,51 +66,30 @@ def answer_space_signature(labels: Iterable[Any], *, dataset: str) -> str:
     return "|".join(sorted(distinct))
 
 
-def _answer_space_signature(stores: Stores, closed: RoundClosedRecord, dataset: str) -> str:
-    walked = {cell[0]: cell for cells in closed.cells.values() for cell in cells}
-    return answer_space_signature(
-        (cell.ground_truth for cell in walked_answers(stores, walked.values(), cold=False)), dataset=dataset
-    )
-
-
-def _credible_lift(reading: ReadPair) -> float | None:
-    """Fitness, never the composite: blocks pool across campaigns, each pricing cells its own way."""
-    lift = reading.on_whole_set
-    if lift is None or lift.estimate.ci_lo is None or lift.estimate.ci_lo <= 0:
-        return None
-    return lift.estimate.value
-
-
 def _accumulate(
     stores: Stores,
-    closed: RoundClosedRecord,
+    rounds: RoundsEarned,
     dataset: str,
     acc: dict[tuple[str, str, str], list[float]],
-    individuals: Mapping[str, OptSearchPoint],
     counted: set[MemberAddress],
 ) -> None:
-    earned: list[tuple[OptSearchPoint, str, float]] = []
-    for key, arm in closed.proposed.items():
-        reading = closed.vs_reference(key)
-        if reading is None or reading.state is not ReadingState.READ or (lift := _credible_lift(reading)) is None:
-            continue
+    texts = {individual_id: held for closed in rounds.values() for individual_id, held in closed.texts.items()}
+    for _, closed in sorted(rounds.items()):
         # A reading is its address: a fork's chain and a repair's re-close each carry it again.
-        if reading.b.address not in counted:
-            counted.add(reading.b.address)
-            earned.append((arm.individual, reading.a.address.individual_id, lift))
-    if not earned:
-        return
-    answer_space = _answer_space_signature(stores, closed, dataset)
-    # Diffed against the individual the lift was READ against: a round's arms may have several parents.
-    for individual, reference_id, lift in earned:
-        reference = individuals.get(reference_id)
-        if reference is None:
+        earned = [one for one in closed.lifts if one.arm not in counted]
+        if not earned:
             continue
-        delta = candidate_delta(individual, reference)
-        # By field name, across nodes: a block earned on one node's `persona` is a `persona`.
-        for locus, text in delta.prompt.items():
-            if locus.key in _REUSABLE_FIELDS and (block := text.strip()):
-                acc[(answer_space, locus.key, block)].append(lift)
+        counted.update(one.arm for one in earned)
+        answers = walked_answers(stores, closed.walked, cold=False)
+        answer_space = answer_space_signature((cell.ground_truth for cell in answers), dataset=dataset)
+        for arm, reference_id, lift in earned:
+            if (reference := texts.get(reference_id)) is None:
+                continue
+            own = texts[arm.individual_id]
+            # By field name, across nodes: a block earned on one node's `persona` is a `persona`.
+            for locus in dict.fromkeys((*reference, *own)):
+                if own.get(locus) != reference.get(locus) and (block := own.get(locus, "").strip()):
+                    acc[(answer_space, locus.key, block)].append(lift)
 
 
 def mine_earned_blocks(stores: Stores, survey: CampaignSurvey) -> dict[str, list[EarnedBlock]]:
@@ -136,12 +105,8 @@ def mine_earned_blocks(stores: Stores, survey: CampaignSurvey) -> dict[str, list
     acc: dict[tuple[str, str, str], list[float]] = defaultdict(list)
     counted: set[MemberAddress] = set()
     for campaign in survey.campaigns:
-        for standing in survey.cycles(campaign):
-            individuals = {
-                arm.individual.id: arm.individual for held in standing.rounds.values() for arm in held.arms.values()
-            }
-            for held in standing.rounds.values():
-                _accumulate(stores, held, campaign.dataset_name, acc, individuals, counted)
+        for rounds in survey.cycles(campaign):
+            _accumulate(stores, rounds, campaign.dataset_name, acc, counted)
 
     by_fit: dict[str, list[EarnedBlock]] = defaultdict(list)
     for (fit, field, block), lifts in acc.items():

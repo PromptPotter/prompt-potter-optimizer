@@ -63,7 +63,7 @@ from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.round import Election
 from promptpotter.domain.said import Said
 from promptpotter.infrastructure.store.lineage_queries import MAX_CYCLE_DEPTH, CycleArm, CycleRoundsRead, read_cycle
-from promptpotter.infrastructure.store.read_model import LedgerIndex, LedgerSpan, Moment, derived
+from promptpotter.infrastructure.store.read_model import LedgerSpan, Moment, derived, read_fold
 from promptpotter.infrastructure.store.stores import Stores, inner_tree, resolve_cycle_path
 from promptpotter.shared.errors import NotFoundError
 
@@ -785,8 +785,8 @@ def line_retired(stores: Stores, hop: CycleHop, moment: Moment | None) -> frozen
             a for a, c in _place_lines(stores, _listed(held, inside), moment).items() if c.status != "live"
         )
 
-    sig = tuple(LedgerIndex.of(span.path).view(CycleState, span.until, read=_placing) for span in spans)
-    return derived(("line_retired", *spans), sig=sig, compute=placed)
+    sig = tuple(read_fold(span, CycleState, _placing) for span in spans)
+    return derived(("line_retired", *spans), of=[span.path for span in spans], sig=sig, compute=placed)
 
 
 def subtree_cycle(stores: Stores, path: CyclePath) -> HierarchyCycle:
