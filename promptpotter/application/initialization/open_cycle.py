@@ -56,7 +56,7 @@ async def open_launch(session: Session) -> tuple[Concluded, TaskDecomposition]:
     arm_run_controls(session)
 
     if (book := bound_book()) is not None and (cell := await cell_bound(session, session.pipeline_params)) is not None:
-        # After the scorer, which the stop this raises is finalized with.
+        # After the evaluator, which the stop this raises is finalized with.
         book.refuse_unpriced(
             cell, filed(CELL).kind, NEXT_CELL, session.backend_client.cells_paid_by(session.pipeline_params)
         )
@@ -189,6 +189,7 @@ def _init_cycle(session: Session) -> None:
     """A present-but-BROKEN cycle propagates: swallowing it re-spends the campaign from scratch."""
     # Restated on every launch: the backend may have moved its axes since.
     session.record_resolved_run()
+    session.file_bound_origin()
     session.store.campaigns.write_optimized_surface(
         session.hop,
         session.bound_resolution.chain.value_tree(
@@ -245,7 +246,7 @@ async def _enter_init(
         PhaseRecord(
             phase=CampaignPhase.INIT,
             step="enter",
-            act=InitOpened(warnings=warnings, formula=CellFormula.of(session.scoring.scorer)),
+            act=InitOpened(warnings=warnings, formula=CellFormula.of(session.evaluator_setup.evaluator)),
         )
     )
 
@@ -270,16 +271,19 @@ def close_init(cycle: Cycle) -> None:
     """On the scope's ledger, which a fork rescoped: INIT exits on the cycle the loop runs."""
     session = cycle.session
     cycle.sample_index = SampleIndex.ensure_for(
-        session.store, scorer=session.scoring.scorer, bank=session.bank, sample_ids=session.drawn.admitted_ids
+        session.store,
+        evaluator=session.evaluator_setup.evaluator,
+        bank=session.bank,
+        sample_ids=session.drawn.admitted_ids,
     )
     partition = session.drawn
-    # A RUNNING cycle's readout reads its formula off this bracket (`scorer_cell_formula`).
+    # A RUNNING cycle's readout reads its formula off this bracket (`composite_formula`).
     append_record(
         PhaseRecord(
             phase=CampaignPhase.INIT,
             step="exit",
             act=InitClosed(
-                origin_fitness=None if (fold := cycle.rounds[0].fold) is None else fold.fitness,
+                origin_fitness=None if (fold := cycle.rounds[0].fold) is None else fold.value("fitness"),
                 cycle_id=session.cycle_id,
                 samples=len(partition.search),
                 bench_samples=len(partition.bench),
@@ -287,7 +291,7 @@ def close_init(cycle: Cycle) -> None:
                 # Round 0 is built fresh by `Cycle.start`, so only later rounds count as cached.
                 cached_rounds=sum(1 for rr in cycle.rounds if rr.round > 0),
                 framing_keys=len(cycle.framing),
-                formula=CellFormula.of(session.scoring.scorer),
+                formula=CellFormula.of(session.evaluator_setup.evaluator),
             ),
         )
     )

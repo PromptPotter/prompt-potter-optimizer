@@ -28,7 +28,6 @@ from promptpotter.application.pipeline_resolve import (
     resolved_output_schemas,
     source_served,
 )
-from promptpotter.application.scoring.formula.compiler import split_scoring_block
 from promptpotter.config.paths import optimizers_root
 from promptpotter.domain.arms import Concluded
 from promptpotter.domain.bench import partition_bank
@@ -708,12 +707,9 @@ def config_map(res: Resolution) -> ConfigMapResponse:
 
 
 def line_config(stores: Stores, at: CampaignCycle) -> Unread[CampaignConfig]:
-    """Compiles no scorer: a formula's own refusal is the bench's, the one reading that grades. A
-    config naming no formula grades nothing, so it is ``None`` with nothing unread."""
+    """Compiles no evaluator: a part's own refusal is the bench's, the one reading that grades."""
     try:
         config = cycle_config(stores, at).config
-        if not split_scoring_block(config.scoring, judge_instrument=None).per_sample:
-            return Unread(None, None)
     except ROOT_UNRESOLVED as exc:
         return Unread(None, str(exc))
     return Unread(config, None)

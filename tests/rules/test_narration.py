@@ -1,7 +1,7 @@
 """Rules of the ledger's narration (`domain/narration.py::Narration`): what a re-entered round's arm folds."""
 
 import pytest
-from factories import arm_state, pipeline_schema, scorer_of
+from factories import arm_state, evaluator_over, pipeline_schema
 
 from promptpotter.domain.arms import ArmPosition
 from promptpotter.domain.fitness_fold import FoldBasis
@@ -28,7 +28,7 @@ def test_a_reentered_rounds_arm_folds_only_its_new_walk() -> None:
         position=0,
         result=GradedCell.from_wire({"sample_key": "k0", "answer": "a"}),
     )
-    basis = FoldBasis.of(scorer_of(), pipeline_schema([]))
+    basis = FoldBasis(evaluator=evaluator_over().facts, chain=pipeline_schema([]))
     folds = Narration()
     folds.announce(walk)
     folds.take(cell, basis)

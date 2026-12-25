@@ -97,13 +97,13 @@ asked (`PipelineData.reply_slot`, by the rule `reply_at` reads, `pipeline_schema
 ## Several graded fields — one item per call
 
 A node is optimized as a whole when `answer_fields` names several slots and the per-sample formula is
-`fields_match(predicted, ground_truth)`: the gold is `{field: [accepted, …]}` (`""` "not stated", `null` a field
+`average(same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))`: the gold is `{field: [accepted, …]}` (`""` "not stated", `null` a field
 the row does not grade), each field matched alone under one normalization, the cell's fitness the share of its
 graded fields right. **The share, never one item per field**: θ is fit on graded responses in [0, 1] with a
 Pearson dispersion (`intelligence/rasch.py::_dispersion`); splitting a sample into (sample × field) items would
 treat K verdicts from ONE generation as independent, understating every θ SE and firing PoBB's cuts early.
-`hit` stays all-fields-right (`HIT_THRESHOLD` is 1.0); per-field verdicts ride `Grade.field_hits` into
-`CellFold.field_accuracy`, which the readout prints per arm and per round.
+`hit` stays all-fields-right (`HIT_THRESHOLD` is 1.0); per-field verdicts ride the map-valued `fields` part into
+the arm fold's `levels.fields`, which the readout prints per arm and per round.
 
 ## Shape-determinism ≠ content-determinism
 

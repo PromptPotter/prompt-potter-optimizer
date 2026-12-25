@@ -18,6 +18,11 @@ From v0.9.2, in this order. From v0.9.1, upgrade to v0.9.2 first, which carries 
    - Dropped: campaigns, cycles, drafts, the command log, the queue and today's launch counts, and every banked answer and cached reply, each bought again when next needed.
    - Kept: accounts, accepted terms, API keys, tokens, grants, coupons, bills, uploads and your own datasets.
    - Set aside, never deleted: a file this release has no use for, in the account's `.unnamed/` or in `<data root>.unnamed/`.
+8. **Now edit your own datasets, not before.** One that says `scoring:` or `judges:` under `campaign:` is kept, is named in the dataset list and starts nothing until its `dataset.yaml` says `evaluator:` instead:
+   - `scoring: X` or `per_sample: X` becomes `evaluator: {fitness: "X"}`, and `matcher: em_match` becomes `evaluator: {fitness: "em_match(predicted, ground_truth)"}`. A fitness is 0 to 1: write one on another scale as its place on it, a 1 to 5 grade `X` as `(X - 1) / 4`, and `clamp(X)` only where a penalty or a bonus can leave 0 to 1. A formula that can leave it is refused, naming its range.
+   - `matcher: fields_match` becomes `evaluator: {fitness: "average(same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))", fields: "(same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))"}`. A reply with one of three fields right scores a third, as before; the optimizer sees which fields were missed only where the second part, `fields`, is there.
+   - `dials: tokens=0.08` becomes a second part, `objective: "fitness * keep(tokens, 0.08, median(tokens, rows=origin))"`, which takes the usual length from the original's own answers. `errored=0.1` is the factor `(1 - 0.1 * errored)`, and `per_cell: Y` is `objective: "clamp(Y)"`.
+9. **Expect other scores where length or cost counts.** A wrong answer used to keep a fifth of what the row would have scored if right; now it scores what the formula says, 0 for `fitness * …`. For the old numbers, write `(0.2 + 0.8 * fitness)` in the place of `fitness` where the formula multiplies by it. For any other formula `Y`, such as one that subtracts a cost, write `0.8 * clamp(Y) + 0.2 * clamp(Y with 1 in the place of fitness)`.
 10. **An old `export.json` is refused** by this release's reader (it is version 10, this one reads 11). Its prompts still stand in the file under `prompts`.
 To go back on a server, use the command `update.sh` prints when an upgrade ends badly: it needs the copy (`<data root>.before-update-<release>`) and the release it names, both together. What was written since is lost.
 
@@ -28,7 +33,12 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 
 ### Changed
 
+- **Grading is one map of named parts, `evaluator:`**, where `scoring:`, `judges:`, matchers and weight dials stood. You edit the text, and screens and terminal head each figure with its part's name.
 - **A dataset with a demo pool draws other held-out and demo rows, once**, so a larger bench keeps its examples. The search rows stay the same.
+
+### Removed
+
+- **`fields_match`**, and the webapp's matcher picker and weight dials.
 
 ### Fixed
 

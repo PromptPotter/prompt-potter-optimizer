@@ -2,8 +2,6 @@
 
 
 export const TERMS = {
-  criterion_fitness: "Whether the answer is right, as the matcher grades it. Every dial below scales this — a dial at 0 is off.",
-
   brand_live_preview: "This page re-reads dashboard.json whenever the server says the run moved.",
 
   masthead_best: "The run's selection against its origin: both levels on the ORIGIN's panel, over the cells the two both answered — the one pair the two may be compared on. Where the run stands as of its last closed round, never a high-water mark; a round's own fitness is read on the subset that round bought, so this can sit above or below every round on the chart. '—' while the selection is the origin, or until it has been read against it.",

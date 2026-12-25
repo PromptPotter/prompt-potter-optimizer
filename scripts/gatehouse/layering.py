@@ -243,7 +243,7 @@ _PIECES: tuple[tuple[str, tuple[str, ...]], ...] = (
             *_modules(
                 "domain/",
                 *("pipeline_manifest", "pipeline_overlay", "pipeline_params", "pipeline_parsing", "pipeline_schema"),
-                *("optimizer_template", "opt_search_point", "search_point", "prompt_block", "scoring", "scoring_spec"),
+                *("optimizer_template", "opt_search_point", "search_point", "prompt_block", "scoring", "evaluator"),
                 *("judges", "validators", "connector", "backend", "crowning_bar", "treatment", "value_tree", "kinds"),
                 *("round", "arms", "paired_reading", "pool", "optimizer_state", "campaign_config", "layer_fold"),
                 *("phase_acts", "failures", "bank", "dataset_source", "dataset_start", "checkin_draft", "draft_edit"),
@@ -265,7 +265,7 @@ _PIECES: tuple[tuple[str, tuple[str, ...]], ...] = (
             *_modules(
                 "domain/",
                 *("round_audit", "round_diagnostics", "round_health", "cycle_line", "cycle_result", "cycle_state"),
-                *("cycle_index", "cell_fold", "cell_rows", "arm_reading", "bench", "phases", "stop"),
+                *("cycle_index", "cell_rows", "arm_reading", "bench", "phases", "stop"),
                 *("pass_kinds", "run_mode", "run_standing", "fork", "fitness_fold", "origin_panel", "ruler"),
                 *("origin_provenance", "verification", "results_health", "campaign", "hierarchy"),
                 *("records/decision", "records/lineage", "records/partition", "records/passes", "records/rounds"),

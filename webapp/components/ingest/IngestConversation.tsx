@@ -11,7 +11,7 @@ import { wordKeys } from "@/lib/api/words";
 import { ELAPSED_TICK_MS } from "@/lib/cadence";
 import { stepAnswer, type FieldSchema } from "@/lib/derivations";
 import { useMachineStatus } from "@/lib/hooks/useMachineStatus";
-import { useCellBindings, useConnector } from "@/lib/hooks/useConnector";
+import { useConnector } from "@/lib/hooks/useConnector";
 import { readyData, shownData, useRead } from "@/lib/hooks/useRead";
 import type { IngestFlow } from "@/lib/hooks/useIngestFlow";
 import { useRegistry } from "@/lib/hooks/useRegistry";
@@ -23,9 +23,7 @@ import { arrange, navigate, useViews } from "@/lib/state/workspace";
 import { familiesNamed } from "@/components/shell/families";
 import { Composer } from "@/components/chat/Composer";
 import { useThreadFollow } from "@/components/chat/Thread";
-import { Criterion } from "@/components/criterion/Criterion";
 import { Button, FailureLine, Loading, Said } from "@/components/ui";
-import { dialsOf, dialsText } from "@/lib/state/scoring-mask";
 import { DatasetPreview } from "./DatasetPreview";
 import { SchemaFields, setIn, writeOnlyDefaults, type Commit } from "./SchemaFields";
 import { ComposerTools } from "./ComposerTools";
@@ -250,7 +248,6 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
       Object.assign({}, ...stepSchemas.map((s) => writeOnlyDefaults(s))) as StartCheckinOptions,
     );
   });
-  const cellBindings = useCellBindings();
   // Start sits right below the refusal, so scrolling to it shows both.
   const startRef = useRef<HTMLButtonElement>(null);
   const failure = flow.failure;
@@ -269,7 +266,6 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
   const gapped = new Set<Step | null>(gaps.map((g) => g.step));
   const steps = (draft.setup_schema as FieldSchema).properties ?? {};
   const runValues = { ...draft, ...launch };
-  const { criterion } = draft;
   const commit: Commit = (path, value, writeOnly) => {
     if (writeOnly) setLaunch((l) => setIn(l, path, value));
     else flow.applyPatch(setIn({}, path, value));
@@ -306,24 +302,13 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
         <DatasetPreview draft={draft} />
       </SetupStep>
 
-      <SetupStep step="scoring" answer={criterion.matcher} gapped={gapped}>
-        <Criterion
-          startRung={1}
-          dialsOnly
-          mask={{ kind: "dials", weights: dialsOf(criterion.dials) }}
-          onMask={(mask) => {
-            // The server folds an edit into the criterion it runs: no scoring block is built here.
-            if (mask.kind === "dials") {
-              flow.applyPatch({ config: { scoring: { dials: dialsText(mask.weights, cellBindings) } } });
-            }
-          }}
-          matcher={{
-            value: criterion.matcher ?? "",
-            options: draft.scoring_matchers,
-            onPick: (matcher) => flow.applyPatch({ config: { scoring: { matcher } } }),
-          }}
-          note="What this campaign optimizes for. Fitness always counts; pull a dial up to also reward a faster, shorter or cheaper prompt. Each anchor is measured on the origin and locked there."
-        />
+      {/* One text field per part the knob names; a new part or a moved knob is `--set`'s and REST's. */}
+      <SetupStep
+        step="scoring"
+        answer={steps.scoring ? stepAnswer(steps.scoring, draft) : null}
+        gapped={gapped}
+      >
+        {steps.scoring ? <SchemaFields schema={steps.scoring} values={draft} onCommit={commit} /> : null}
       </SetupStep>
 
       <SetupStep step="pipeline" answer={pipelineLabel(draft)} gapped={gapped}>

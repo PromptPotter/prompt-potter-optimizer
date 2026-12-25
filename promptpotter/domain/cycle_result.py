@@ -33,8 +33,8 @@ class CycleFinal(StrictModel):
     (`cycle_state.py::CycleFacts`), which `stop.py::CycleResult` reads back with its bench."""
 
     result_fitness: float | None
-    # The cycle scorer's: `result_fitness` and every fold read in it.
-    fitness_unit: MeasurandUnit
+    # The cycle evaluator's `fitness` role's: `result_fitness` and every fold read in it.
+    result_unit: MeasurandUnit
     # The round the optimizer's DECLARED pick was selected in.
     result_round: int
     # On its OWN round-0 rows. `None`, not a 0.0 level, on a cycle that never started.
@@ -46,7 +46,7 @@ class CycleFinal(StrictModel):
     result_pipeline_params: PipelineParams | None = None
     wall_clock: WallClock
     prompt_hashes: dict[str, str]
-    scorer_id: str
+    evaluator_id: str
     cycle_id: str | None = None
     resumed_from_round: int = 1
     # ``None`` where the line banked no origin pass: `bench.state` says why.

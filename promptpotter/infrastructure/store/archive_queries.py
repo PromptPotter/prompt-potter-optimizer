@@ -188,7 +188,8 @@ def signed_populations(stores: Stores, bank: Bank) -> list[tuple[ArchiveEntry, l
 
 class SampleFoldRow(FrozenModel):
     config_key: str
-    fk: str
+    # The part the fold reads (the `hit` role's), by name: its closure id. Another id refolds.
+    parts: dict[str, str]
     sig: list[list[Any]]
     # ``(slot, hit, failure_mode)`` per cell, in walk order; a slot in the fold's own bank.
     cells: list[tuple[int, bool, str | None]] = Field(default_factory=list)

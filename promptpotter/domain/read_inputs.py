@@ -86,8 +86,8 @@ class EvidenceInput(CliSpelled):
     graded_by: str = Field(
         default="",
         description=(
-            "The subject, in `subject`'s grammar, whose campaign's scorer grades the read; unset, the oldest "
-            "campaign's. A subject another scorer grades is not read: it is named in `unread_subjects` and said why, "
+            "The subject, in `subject`'s grammar, whose campaign's evaluator grades the read; unset, the oldest "
+            "campaign's. A subject another evaluator grades is not read: it is named in `unread_subjects` and said why, "
             "never a refusal of the read."
         ),
     )
