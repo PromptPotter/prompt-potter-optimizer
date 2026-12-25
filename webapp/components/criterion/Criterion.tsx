@@ -18,14 +18,14 @@ import {
   Term,
   ValueList,
 } from "@/components/ui";
-import type { CellBinding } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
+import { readWeights, writeWeights, type Weighable, type Weights } from "@/lib/derivations";
+import { useWeighables } from "@/lib/hooks/useConnector";
 import type { ReadFailure } from "@/lib/read-cache";
-import { useCellBindings } from "@/lib/hooks/useConnector";
-import { NO_DIALS, dialTerms, type ScoringMask } from "@/lib/state/scoring-mask";
+import { partLens, partText } from "@/lib/state/scoring-mask";
 import { TERMS } from "@/lib/terms";
 
-const TERM_GLYPHS: Record<string, ComponentType> = {
+const GLYPHS: Record<string, ComponentType> = {
   errored: IconWarning,
   degraded: IconPulse,
   latency: IconBolt,
@@ -46,91 +46,106 @@ const KINDS = [
 
 type CriterionRung = 0 | 1 | 2;
 
-interface CriterionMatcher {
+interface Matcher {
   value: string;
-  options?: readonly string[];
-  onPick?: (matcher: string) => void;
+  options: readonly string[];
+  note: string;
+  onPick: (matcher: string) => void;
 }
 
-const pct = (weight: number) => String(Math.round(weight * 1000) / 10);
-
-function lineParts(
-  mask: ScoringMask,
-  matcher: CriterionMatcher | undefined,
-  terms: readonly CellBinding[],
-): string[] {
-  if (mask.kind === "expression") return [mask.lens.trim() || "no expression yet"];
-  return [
-    matcher?.value || "fitness",
-    ...terms.flatMap((m) => {
-      const w = mask.weights[m.name];
-      return w !== undefined && w > 0 ? [`${m.name} ${pct(w)}%`] : [];
-    }),
-  ];
+// The typed mode: the whole lens, any lens the server reads.
+interface TypedLens {
+  value: string;
+  example: string | undefined;
+  onType: (lens: string) => void;
+  // Back to the sliders from a text they cannot spell; none where no part's text is theirs to write.
+  onDials: (() => void) | undefined;
 }
 
+const pct = (weight: number) => String(Number((weight * 100).toPrecision(4)));
+
+// The weights a part's text spells: none where it is unwritten, null where no slider wrote it or no part is named.
+function spelled(text: string, fitness: string | null, terms: readonly Weighable[]): Weights | null {
+  if (fitness === null) return null;
+  return text === "" ? {} : readWeights(text, fitness, terms);
+}
+
+// What a run is scored by, in one line: each weight by its name, a text no slider wrote as itself.
 export function CriterionLine({
-  mask,
-  matcher,
+  text,
+  fitness,
+  lead = fitness,
 }: {
-  mask: ScoringMask;
-  matcher?: CriterionMatcher | undefined;
+  text: string;
+  fitness: string | null;
+  lead?: string | null;
 }) {
+  const terms = useWeighables();
+  const weights = spelled(text, fitness, terms);
+  const dials = terms.flatMap(({ name }) => {
+    const weight = weights?.[name];
+    return weight === undefined ? [] : [`${name} ${pct(weight)}%`];
+  });
   return (
     <span className="criterion-line">
       <span className="criterion-glyph" aria-hidden="true">
         <IconTarget />
       </span>
-      {lineParts(mask, matcher, dialTerms(useCellBindings())).join(" · ")}
+      {weights === null ? text || "the run's own criterion" : [lead, ...dials].join(" · ")}
     </span>
   );
 }
 
+// *text*: the text of the part elections read, which its sliders read and write; empty, it is unwritten and reads
+// as *fitness*, the part its factors scale. A null *fitness* names no part a slider could write.
 export function Criterion({
-  mask,
-  onMask,
-  dialsOnly = false,
+  text,
+  fitness,
+  onText,
   matcher,
-  anchors,
+  typed,
   formula,
   samples,
   onSamples,
   invalid = null,
   summary,
   note,
+  fields,
   startRung = 0,
   className,
 }: {
-  mask: ScoringMask;
-  onMask?: (mask: ScoringMask) => void;
-  dialsOnly?: boolean;
-  matcher?: CriterionMatcher;
-  // Served level per anchored dial; a term absent from it is not yet measured.
-  anchors?: Readonly<Record<string, number>> | null;
+  text: string;
+  fitness: string | null;
+  // An edit of the text as it stands when it is sent, so a second slider never undoes the first.
+  onText: (edit: (text: string) => string) => void;
+  matcher?: Matcher;
+  typed?: TypedLens;
   formula?: string | null;
   samples?: string;
   onSamples?: (raw: string) => void;
   invalid?: ReadFailure | null;
   summary?: ReactNode;
   note?: ReactNode;
+  // Each part's own text field, under "Formula and more".
+  fields?: ReactNode;
   startRung?: CriterionRung;
   className?: string;
 }) {
   const [rung, setRung] = useState<CriterionRung>(startRung);
-  // A dial at 0 has no other way to stay on screen.
+  // A slider at 0 has no other way to stay on screen.
   const [added, setAdded] = useState<readonly string[]>([]);
+  const [typing, setTyping] = useState(false);
 
-  const terms = dialTerms(useCellBindings());
-  const weights = mask.kind === "dials" ? mask.weights : NO_WEIGHTS;
-  const shown = terms.filter((m) => {
-    const w = weights[m.name];
-    const on = w !== undefined && w > 0;
-    return onMask ? m.primary || on || added.includes(m.name) : on;
-  });
-  const addable = terms.filter((m) => !shown.includes(m));
+  const terms = useWeighables();
+  const weights = spelled(text, fitness, terms);
+  const inType = typed !== undefined && (typing || weights === null);
+  const shown = terms.filter((t) => t.primary || weights?.[t.name] !== undefined || added.includes(t.name));
+  const addable = terms.filter((t) => !shown.includes(t));
 
-  const setWeight = (name: string, weight: number) =>
-    onMask?.({ kind: "dials", weights: { ...weights, [name]: weight } });
+  const setWeight = (name: string, weight: number) => {
+    if (fitness === null) return;
+    onText((now) => writeWeights(fitness, { ...spelled(now, fitness, terms), [name]: weight }, terms));
+  };
 
   return (
     <div className={cx("criterion", className)}>
@@ -140,7 +155,11 @@ export function Criterion({
         aria-expanded={rung > 0}
         onClick={() => setRung(rung === 0 ? 1 : 0)}
       >
-        <CriterionLine mask={mask} matcher={matcher} />
+        <CriterionLine
+          text={weights === null ? typed?.value.trim() || text : text}
+          fitness={weights === null ? null : fitness}
+          lead={matcher?.value ?? fitness}
+        />
         <span className="criterion-caret" aria-hidden="true">
           {rung === 0 ? "▸" : "▾"}
         </span>
@@ -151,60 +170,65 @@ export function Criterion({
           {note ? <p className="l4-subtle">{note}</p> : null}
 
           <div className="criterion-rows">
-            <div className="criterion-row">
-              <span className="criterion-glyph" aria-hidden="true">
-                <IconTarget />
-              </span>
-              <Term className="criterion-name" content={TERMS.criterion_fitness}>
-                fitness
-              </Term>
-              {matcher?.onPick ? (
-                <ValueList
-                  name="Matcher"
-                  values={[
-                    matcher.value,
-                    ...(matcher.options ?? []).filter((m) => m !== matcher.value),
-                  ]}
-                  onPick={matcher.onPick}
-                />
-              ) : (
-                <span className="criterion-anchor">{matcher?.value ?? "the run's own matcher"}</span>
-              )}
-            </div>
+            {fitness === null ? null : (
+              <div className="criterion-row">
+                <span className="criterion-glyph" aria-hidden="true">
+                  <IconTarget />
+                </span>
+                <Term className="criterion-name" content={TERMS.criterion_fitness}>
+                  {fitness}
+                </Term>
+                {matcher ? (
+                  <ValueList
+                    name="Matcher"
+                    values={[matcher.value, ...matcher.options.filter((m) => m !== matcher.value)]}
+                    note={matcher.note}
+                    onPick={matcher.onPick}
+                  />
+                ) : (
+                  <span className="criterion-anchor">the run&rsquo;s own matcher</span>
+                )}
+              </div>
+            )}
 
-            {mask.kind === "dials" ? (
+            {inType ? (
+              <label className="criterion-field">
+                <span className="criterion-label">Score it as…</span>
+                <CommitInput
+                  className="criterion-input"
+                  value={typed.value}
+                  aria-invalid={invalid ? true : undefined}
+                  onCommit={typed.onType}
+                />
+                {typed.example ? (
+                  <span className="criterion-label">
+                    e.g. <code className="criterion-formula">{typed.example}</code>
+                  </span>
+                ) : null}
+              </label>
+            ) : weights === null ? (
+              <code className="criterion-formula">{text}</code>
+            ) : (
               shown.map((term) => (
                 <DialRow
                   key={term.name}
                   term={term}
                   weight={weights[term.name]}
-                  anchor={anchors?.[term.name]}
-                  onWeight={onMask ? (w) => setWeight(term.name, w) : undefined}
+                  onWeight={(weight) => setWeight(term.name, weight)}
                   onRemove={
-                    onMask && !term.primary
-                      ? () => {
+                    term.primary
+                      ? undefined
+                      : () => {
                           setAdded(added.filter((name) => name !== term.name));
-                          setWeight(term.name, 0);
+                          if (weights[term.name] !== undefined) setWeight(term.name, 0);
                         }
-                      : undefined
                   }
                 />
               ))
-            ) : onMask ? (
-              <label className="criterion-field">
-                <span className="criterion-label">Score it as…</span>
-                <CommitInput
-                  className="criterion-input"
-                  value={mask.lens}
-                  placeholder="score:fitness * (1 - 0.1 * degraded)"
-                  aria-invalid={invalid ? true : undefined}
-                  onCommit={(lens) => onMask({ kind: "expression", lens })}
-                />
-              </label>
-            ) : null}
+            )}
           </div>
 
-          {onMask && mask.kind === "dials" && addable.length > 0 && (
+          {!inType && weights !== null && addable.length > 0 && (
             <Menu
               align="left"
               renderTrigger={({ open, toggle }) => (
@@ -241,13 +265,14 @@ export function Criterion({
 
           {rung === 2 && (
             <div className="criterion-full">
-              {onMask && !dialsOnly && (
+              {typed?.onDials && (
                 <SegmentedControl
                   options={KINDS}
-                  value={mask.kind}
-                  onChange={(kind) =>
-                    onMask(kind === "dials" ? NO_DIALS : { kind: "expression", lens: "" })
-                  }
+                  value={inType ? "expression" : "dials"}
+                  onChange={(kind) => {
+                    setTyping(kind === "expression");
+                    if (kind === "dials" && weights === null) typed.onDials?.();
+                  }}
                   ariaLabel="How to say the criterion"
                 />
               )}
@@ -257,6 +282,7 @@ export function Criterion({
                   <code className="criterion-formula">{formula}</code>
                 </div>
               ) : null}
+              {fields}
               {onSamples && (
                 <label className="criterion-field">
                   <span className="criterion-label">…over these samples only</span>
@@ -271,7 +297,7 @@ export function Criterion({
             </div>
           )}
 
-          {(!!formula || !!onSamples || (!!onMask && !dialsOnly)) && (
+          {(!!formula || !!onSamples || !!fields || !!typed?.onDials) && (
             <Button variant="ghost" aria-expanded={rung === 2} onClick={() => setRung(rung === 2 ? 1 : 2)}>
               {rung === 2 ? "Less" : "Formula and more"}
             </Button>
@@ -282,26 +308,63 @@ export function Criterion({
   );
 }
 
-const NO_WEIGHTS: Readonly<Record<string, number>> = {};
+// The criterion of a lens (`evaluator:<name>=<expression>`), edited by the sliders or typed; an empty lens reads
+// under *own*, the text the subject was scored by, empty where the host holds none.
+export function LensEditor({
+  lens,
+  onLens,
+  parts,
+  own = "",
+  ...rest
+}: {
+  lens: string;
+  onLens: (lens: string) => void;
+  // The served role words; none served, a lens is only typed.
+  parts: { fitness: string | null; composite: string | null } | null;
+  own?: string;
+} & Omit<Parameters<typeof Criterion>[0], "text" | "fitness" | "onText" | "matcher" | "typed" | "fields">) {
+  const terms = useWeighables();
+  const composite = parts?.composite ?? null;
+  // One part in both roles scales nothing but itself.
+  const fitness = parts === null || parts.fitness === composite ? null : parts.fitness;
+  const text = lens.trim() === "" ? own : composite === null ? null : partText(lens.trim(), composite);
+  const lay = (next: string) => {
+    // The subject's own criterion is no lens.
+    if (composite !== null) onLens(next === (own || fitness) ? "" : partLens(composite, next));
+  };
+  return (
+    <Criterion
+      {...rest}
+      text={text ?? lens}
+      fitness={text === null ? null : fitness}
+      onText={(edit) => lay(edit(text ?? ""))}
+      typed={{
+        value: lens,
+        example:
+          fitness === null || composite === null ? undefined : partLens(composite, `${fitness} * (1 - 0.1 * degraded)`),
+        onType: onLens,
+        onDials: fitness === null ? undefined : () => lay(spelled(own, fitness, terms) === null ? fitness : own || fitness),
+      }}
+    />
+  );
+}
 
 function DialRow({
   term,
   weight,
-  anchor,
   onWeight,
   onRemove,
 }: {
-  term: CellBinding;
-  // `undefined`: the mask holds no weight for this dial, which reads blank, never 0.
+  term: Weighable;
+  // `undefined`: the text holds no factor of it, which is weight 0.
   weight: number | undefined;
-  anchor: number | undefined;
-  onWeight: ((weight: number) => void) | undefined;
+  onWeight: (weight: number) => void;
   onRemove: (() => void) | undefined;
 }) {
-  const Glyph = TERM_GLYPHS[term.name];
+  const Glyph = GLYPHS[term.name];
 
   return (
-    <div className={cx("criterion-row", !weight && "off")}>
+    <div className={cx("criterion-row", weight === undefined && "off")}>
       <span className="criterion-glyph" aria-hidden="true">
         {Glyph ? <Glyph /> : null}
       </span>
@@ -315,38 +378,22 @@ function DialRow({
         min={0}
         max={1}
         step={0.01}
-        value={weight === undefined ? "" : String(weight)}
-        disabled={!onWeight}
+        value={weight === undefined ? "0" : String(weight)}
         aria-label={`${term.name} importance`}
-        onCommit={(raw) => onWeight?.(Number(raw))}
+        onCommit={(raw) => onWeight(Number(raw))}
       />
-      {onWeight ? (
-        <CommitInput
-          className="criterion-pct"
-          inputMode="decimal"
-          value={weight === undefined ? "" : pct(weight)}
-          aria-label={`${term.name} importance, percent`}
-          validate={(raw) => raw.trim() !== "" && Number(raw) >= 0 && Number(raw) <= 100}
-          onCommit={(raw) => onWeight(Number(raw) / 100)}
-        />
-      ) : (
-        <span className="criterion-pct">{weight === undefined ? "" : pct(weight)}</span>
-      )}
+      <CommitInput
+        className="criterion-pct"
+        inputMode="decimal"
+        value={weight === undefined ? "0" : pct(weight)}
+        aria-label={`${term.name} importance, percent`}
+        validate={(raw) => raw.trim() !== "" && Number(raw) >= 0 && Number(raw) <= 100}
+        onCommit={(raw) => onWeight(Number((Number(raw) / 100).toPrecision(6)))}
+      />
       <span className="criterion-unit">%</span>
-      <span className="criterion-anchor">
-        {term.dial !== "anchored"
-          ? ""
-          : anchor !== undefined
-            ? `anchor ${Number(anchor.toPrecision(4))}`
-            : "anchor measured at origin"}
-      </span>
+      <span className="criterion-anchor">{term.factor.includes("rows=origin") ? "anchor measured at origin" : ""}</span>
       {onRemove ? (
-        <button
-          type="button"
-          className="criterion-remove"
-          aria-label={`Remove ${term.name}`}
-          onClick={onRemove}
-        >
+        <button type="button" className="criterion-remove" aria-label={`Remove ${term.name}`} onClick={onRemove}>
           <IconClose size={12} />
         </button>
       ) : (

@@ -36,7 +36,6 @@ from promptpotter.application.session import Session
 from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import ArmState, Measured, Proposal, gene_sources, is_leader_eligible, joined_items
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.cell_fold import repairable_holes
 from promptpotter.domain.command_payloads import SubmittedArm
 from promptpotter.domain.failures import ValidationFailure, ValidationReason
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, loci_of
@@ -245,7 +244,8 @@ def panel_gate_on(round_result: Round, cut: StopLoop | None, mode: GateMode) -> 
     among them, so a round the budget cut stops in the cut's words only where it left an arm short."""
     proposed = round_result.proposed
     unbought = {key: _unbought_cells(arm, round_result.rows(key), cut) for key, arm in proposed.items()}
-    holes = {key: repairable_holes(round_result.rows(key)) + unbought[key] for key in proposed}
+    # A cell a re-walk can fill (`MeasuredCell.hole`): a charged error is none, never ``walked - total``.
+    holes = {key: sum(1 for cell in round_result.rows(key) if cell.facts.hole) + unbought[key] for key in proposed}
     holed = sorted(key for key, arm in proposed.items() if is_leader_eligible(arm) and holes[key])
     tripped = panel_gate_tripped(
         [cell for key in holed for cell in round_result.rows(key) if cell.facts.hole],
@@ -475,7 +475,7 @@ async def _verify_saturation(cycle: Cycle, closed: Round) -> None:
         stores=session.store,
         at=session.at,
         round_num=closed.round,
-        fitness=None if fold is None else fold.fitness,
+        fitness=None if fold is None else fold.value("fitness"),
         winner_id=election.selected,
         seed=cycle.rng(closed.round, "verify").getrandbits(31),
     )
@@ -513,7 +513,7 @@ async def close_round(cycle: Cycle, round_result: Round, round_num: int, session
     append_record(line_series(closing, cycle.rounds, cycle.difficulty))
     round_result = cycle.lay(closing.model_copy(update={"at_offset": append_record(close)}))
     if cycle.sample_index is not None:
-        cycle.sample_index.refresh(session.store, scorer=session.scoring.scorer)
+        cycle.sample_index.refresh(session.store, evaluator=session.evaluator_setup.evaluator)
     return round_result
 
 

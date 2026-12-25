@@ -4,7 +4,7 @@ from promptpotter.domain.dashboard_rows import sample_status
 from promptpotter.domain.l4.inner_facts import series_reason_head
 from promptpotter.domain.l4.proxies import inner_facts_of, outer_proxies_of
 from promptpotter.domain.results_health import is_deprecated
-from promptpotter.domain.scoring import Grade, MeasuredCell, graded_answer
+from promptpotter.domain.scoring import Grade, GradedCell, GradedParts, graded_answer
 
 
 def _ellide(s: str, n: int) -> str:
@@ -20,18 +20,17 @@ def _one_line(text: str) -> str:
 
 
 def _miss_tag(grade: Grade) -> str:
-    if grade.field_hits is not None:
-        return "MISS " + ",".join(name for name, hit in grade.field_hits if not hit)
-    gt_rank = grade.ground_truth_rank
-    n_cand = grade.n_candidates or 0
+    gt_rank = grade.reading("ground_truth_rank")
+    n_cand = grade.reading("n_candidates") or 0
     if gt_rank is not None:
         return f"MISS {gt_rank}/{n_cand}"
     return f"MISS --/{n_cand}" if n_cand else "MISS"
 
 
 def fmt_query_result(
-    position: int, facts: MeasuredCell, grade: Grade, *, prefix: str = "", display_tags: dict[str, str]
+    position: int, cell: GradedCell, graded_parts: GradedParts, *, prefix: str = "", display_tags: dict[str, str]
 ) -> str:
+    facts, grade = cell.facts, cell.grade
     cached = facts.cached
     # One line is the CONTRACT: a multi-line answer splits the row of every one-line readout.
     pred = _ellide(_one_line(graded_answer(facts, grade) or ""), 30)
@@ -42,7 +41,7 @@ def fmt_query_result(
 
     tt = facts.shown_s
 
-    status = sample_status(facts, grade)
+    status = sample_status(cell, graded_parts)
     if status == "ERR":
         tag: str = status
     elif is_deprecated(facts):
@@ -84,7 +83,7 @@ def fmt_query_result(
     # An L4 outer sample never reaches the HIT threshold and its ground truth is a placeholder.
     # The connector's report rides the ledger, so a live tape and its replay read one line.
     if (scored := outer_proxies_of(pd)) is not None and (inner := inner_facts_of(pd)) is not None:
-        fit_col = f" fit {grade.fitness:.2f}" if grade.fitness is not None else ""
+        fit_col = f" fit {cell.value(fitness):.2f}" if cell.scored(fitness := graded_parts.fitness) else ""
         lift = inner.mean_round_delta
         delta_col = " θ Δ —" if lift is None else f" θ Δ {lift:+.3f} logits"
         held, se = scored.held_out_lift, scored.held_out_lift_se

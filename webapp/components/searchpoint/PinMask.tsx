@@ -1,12 +1,12 @@
 import { useState } from "react";
 import type { Pin } from "@/lib/address";
-import { Criterion } from "@/components/criterion/Criterion";
+import { LensEditor } from "@/components/criterion/Criterion";
 import { Button } from "@/components/ui";
+import { useServedCriterion } from "@/lib/hooks/useServedCriterion";
 import type { ReadFailure } from "@/lib/read-cache";
-import { useCellBindings } from "@/lib/hooks/useConnector";
-import { NO_DIALS, lensOf, maskOf, type ScoringMask } from "@/lib/state/scoring-mask";
+import { lensOf } from "@/lib/state/scoring-mask";
 
-// Opens on the pin's own mask: its lens (a `dials:` one as its dials) and its samples.
+// Opens on the pin's own mask: its lens and its samples.
 export function PinMask({
   pin,
   label,
@@ -20,14 +20,14 @@ export function PinMask({
   onApply: (mask: { lens: string | null; samples: number[] | null }) => void;
   onClose: () => void;
 }) {
-  const [mask, setMask] = useState<ScoringMask>(() => (pin.lens ? maskOf(pin.lens) : NO_DIALS));
+  const parts = useServedCriterion();
+  const [lens, setLens] = useState(pin.lens ?? "");
   const [samples, setSamples] = useState((pin.samples ?? []).join(","));
 
-  const cellBindings = useCellBindings();
-  const commit = (next: ScoringMask, nextSamples: string) => {
+  const commit = (nextLens: string, nextSamples: string) => {
     const listed = nextSamples.trim();
     const samples = /^\d+(,\d+)*$/.test(listed) ? listed.split(",").map(Number) : null;
-    onApply({ lens: lensOf(next, cellBindings, null), samples });
+    onApply({ lens: lensOf(nextLens, null), samples });
   };
 
   return (
@@ -35,17 +35,18 @@ export function PinMask({
       <p className="ev-expr-label">
         What if <code>{label}</code> had been scored differently?
       </p>
-      <Criterion
+      <LensEditor
         startRung={1}
-        mask={mask}
-        onMask={(next) => {
-          setMask(next);
+        parts={parts}
+        lens={lens}
+        onLens={(next) => {
+          setLens(next);
           commit(next, samples);
         }}
         samples={samples}
         onSamples={(raw) => {
           setSamples(raw);
-          commit(mask, raw);
+          commit(lens, raw);
         }}
         invalid={invalid}
       />

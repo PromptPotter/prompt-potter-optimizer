@@ -58,10 +58,10 @@ served status every door reads.
 **The archive holds no score at all.** Its write seam strips every grade a row carries, so a banked row is what
 was measured — answer, tokens, latency, the backend's observations, a judge's banked verdict.
 
-Every read grades under a scorer it names, through ONE derivation (facts → graded cells → population → folds →
+Every read grades under an evaluator it names, through ONE derivation (facts → graded cells → population → folds →
 readings). Fresh samples, cache hits, the δ ruler, cross-campaign reads, every mask and the bench headline take
-that step, so rows banked under one formula read under another exactly as a fresh run would. **A lens is a
-scorer, not a formula over aggregates**: `score:F` is the campaign's scoring block with `per_cell` set to `F`
+that step, so rows banked under one formula read under another exactly as a fresh run would. **A lens is an
+evaluator, not a formula over aggregates**: `evaluator:<name>=F` is the campaign's evaluator with part `<name>` set to `F`
 ([`../operations/mask-projection.md`](../operations/mask-projection.md)). A formula that cannot be evaluated
 halts the run; it is never written into a row. A formula CHANGE on a running cycle is
 [`../operations/persistence-and-state.md`](../operations/persistence-and-state.md) § Changing the composite
@@ -124,7 +124,7 @@ wherever a label defines one. A bench pass that ends with more rows lacking a ve
 ## Decision replay + fork
 
 Optimizer choices derive from scored numbers, so they replay: on resume the optimizer rescores under the
-current scorer and re-runs each recorded decision — match → the round stands, mismatch → halt at the
+current evaluator and re-runs each recorded decision — match → the round stands, mismatch → halt at the
 divergence point, then a fork ([`../operations/persistence-and-state.md`](../operations/persistence-and-state.md)
 § Recovery: resume, rewind, fork). Full LLM outputs are archival, never read by replay.
 
@@ -136,24 +136,23 @@ the parent line's rows, so candidates scored on different adaptive subsets stay 
 on the composite, not on fitness**: each cell carries what it was WORTH (`objective`) beside whether it was
 RIGHT (`fitness`), so a campaign that prices latency or cost elects on that price; a cost penalty folded into
 `fitness` would render a correct-but-slow answer a MISS and send L1 to repair reasoning that was right.
-Declare one under `{dataset}/dataset.yaml::campaign.scoring.per_cell`; absent, the two are one number.
+Declare one as the part `campaign.graded_parts.composite` names in `{dataset}/dataset.yaml::campaign.evaluator`; where
+it names the fitness part, the two are one number.
 
-**A miss is charged its cost too.** Each cell's `objective` is `(1 − s)·per_cell(row) + s·per_cell(row with
-fitness 1)`, `s` = `formula/compiler.py::MISS_COST_SHARE`: a solved cell scores its composite, a miss keeps
-`s` of what the same cell would have scored solved. The share enters the scorer id, as do the campaign's
-judges. A charged error is a miss at the floor; an episode that ran out of turns and was graded is a scored
-miss.
+**A charged error is a miss at the floor**: each role's part reads its derived bottom (`PartFacts.lo`). An
+episode that ran out of turns and was graded is a scored miss. Each part's closure id, and so the evaluator id,
+carries the campaign's judges it reads.
 
-**A length charge is BOUNDED, so fitness dominates it.** Every shipped token-charged template declares
-`fitness * ((1 − λ) + λ · B / max(B, tokens))`, `λ = 0.08`, `B` the origin's median tokens: 1.0 up to `B`,
-never below `1 − λ`. The guarantee: **no miss beats a hit**, and **no fitness gap above `λ / (1 − s)` can be
-overturned by length** — per arm the mean composite lies in `[(1 − λ)·E(a), E(a)]`, `E(a) = s + (1 − s)·a`.
+**A length charge is BOUNDED, so fitness dominates it.** A token-charged composite declares
+`fitness * keep(tokens, λ, median(tokens, rows=origin))` = `fitness * ((1 − λ) + λ · B / max(B, tokens))`, `λ = 0.08`,
+`B` the origin's median tokens: 1.0 up to `B`, never below `1 − λ`. The guarantee: **no miss beats a hit**, and
+**no fitness gap above `λ` can be overturned by length** — per arm the mean composite lies in `[(1 − λ)·a, a]`.
+The compile derives its range from the rows (`keep` answers [0, 1]), so the text needs no `clamp`: its derived
+bottom, the charged error's value, is 0.
 
-**That shape is declared as DIALS, and the anchor is measured.** `scoring.dials: tokens=0.08,latency=0.05`
-beside `per_sample` (exclusive with `per_cell`) names a weight per term; once the origin is scored, it is
-realized — `B` is the origin's median of that term — and the resulting `per_cell` is appended to the ledger as a
-`ScoringLockedRecord` by the read that closes the origin (`application/bench/node_context.py::measure_reference`), once,
-before its Measured line, which states the locked fold: a resume, a fork and every served read take the plain formula.
-Until then no cell grades an `objective`, so the origin's level is absent, never its correctness.
+**The anchor is measured.** A `rows=origin` aggregate is bound once, by the read that closes the origin
+(`application/bench/node_context.py::measure_reference`), and appended to the ledger as an
+`EvaluatorBoundRecord`: a resume, a fork and every served read compile the evaluator with the filed value.
+Until then no part reading it grades a cell, so the origin's level is absent, never its correctness.
 **Fitness** displays alongside as the subset-relative correctness, so a win with hidden costs is visible
 as a gap between the two.
