@@ -15,7 +15,7 @@ from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.store.dataset_access import definition_names
 from promptpotter.infrastructure.store.io import parse_yaml, write_bytes, write_json, write_text, write_yaml
 from promptpotter.infrastructure.store.layout import dataset_id_prefix
-from promptpotter.infrastructure.store.read_model import Log, derived, file_sig, model_line, read_file, read_rows
+from promptpotter.infrastructure.store.read_model import Log, derived, model_line, read_file, read_rows
 from promptpotter.shared.errors import FileKind, FileUnreadableError
 
 logger = logging.getLogger(__name__)
@@ -117,7 +117,7 @@ class TenantDatasetStore:
         for path in sorted(root.glob("*.json")) if root.is_dir() else ():
             # A survey: a bank this build cannot read shares no proven rows, and its own read refuses it.
             try:
-                held = derived(("bank_keys", path), sig=file_sig(path), compute=partial(_keys, path))
+                held = derived(("bank_keys", path), of=[path], compute=partial(_keys, path))
             except FileUnreadableError as exc:
                 logger.warning("%s", exc)
                 continue

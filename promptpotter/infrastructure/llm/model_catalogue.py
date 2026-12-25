@@ -14,7 +14,7 @@ from promptpotter.domain.pipeline_overlay import normalize_model_id
 from promptpotter.domain.pipeline_params import SAMPLING_KEYS
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.store.io import read_yaml_optional
-from promptpotter.infrastructure.store.read_model import Signature, derived, file_sig
+from promptpotter.infrastructure.store.read_model import derived
 from promptpotter.shared.errors import FileKind, FileUnreadableError, validation_reason
 
 CATALOGUE_FILE = "model_catalogue.yaml"
@@ -80,9 +80,9 @@ def host_catalogue(home: Path) -> Path:
     return home / CATALOGUE_FILE
 
 
-def catalogue_sig(home: Path) -> tuple[Signature | None, Signature | None]:
-    """What every table derived from the catalogue is kept by: a host edit re-reads it."""
-    return file_sig(SHIPPED_CATALOGUE), file_sig(host_catalogue(home))
+def catalogue_files(home: Path) -> tuple[Path, Path]:
+    """What every table derived from the catalogue stands on: a host edit re-reads it."""
+    return SHIPPED_CATALOGUE, host_catalogue(home)
 
 
 def _rows(path: Path) -> dict[str, CatalogueRow]:
@@ -113,7 +113,7 @@ def _laid(home: Path) -> dict[str, CatalogueRow]:
 
 def catalogue(home: Path) -> dict[str, CatalogueRow]:
     """Keyed by the normalized ``org/model`` id, as laid under `home`'s host file."""
-    return derived(("model catalogue", host_catalogue(home)), sig=catalogue_sig(home), compute=lambda: _laid(home))
+    return derived(("model catalogue", host_catalogue(home)), of=catalogue_files(home), compute=lambda: _laid(home))
 
 
 def model_row(home: Path, model: str) -> CatalogueRow | None:

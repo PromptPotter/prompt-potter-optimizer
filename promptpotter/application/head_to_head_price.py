@@ -3,8 +3,7 @@ read through the config each arm's mint declares, so the price and the mint cann
 
 import math
 from collections.abc import Iterable, Mapping, Sequence
-from typing import Literal
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 from pydantic import Field, computed_field
 

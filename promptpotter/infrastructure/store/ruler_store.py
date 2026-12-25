@@ -52,10 +52,11 @@ class RulerStore:
 
     def fold(self, scope: RulerScope, rows: Iterable[RulerRow], *, campaign: str, own: RulerOwn | None) -> None:
         """Only what moves the ruler the folding run reads: a re-closed round or a re-measured
-        parent ticks no version."""
-        reach = RulerReach(version=self.version(), own=own)
-        now = {(a, key): y for a, key, y in self.rows(scope, reach)}
-        held = list({(a, key): (a, key, y) for a, key, y in rows if now.get((a, key)) != y}.values())
-        if not held:
-            return
-        self._log.append(RulerFold(scope=scope, rows=held, campaign=campaign))
+        parent ticks no version. Read under the write, so two runs folding at once never file one row twice."""
+
+        def moved() -> list[RulerFold]:
+            now = {(a, key): y for a, key, y in self.rows(scope, RulerReach(version=self.version(), own=own))}
+            held = list({(a, key): (a, key, y) for a, key, y in rows if now.get((a, key)) != y}.values())
+            return [RulerFold(scope=scope, rows=held, campaign=campaign)] if held else []
+
+        self._log.append_made(moved)

@@ -736,9 +736,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   callers (`inner/tasks.py`, `spend_book.py`) call `bound_ledger`
 - `promptpotter/infrastructure/store/user_store.py` · `git grep -c "_base_dir / CONSENT_FILE" --
   promptpotter/infrastructure/store/user_store.py` 1 → 0: `consent_trail` reads `self._consent.path` (R07)
-- `promptpotter/infrastructure/store/ruler_store.py` · `fold` files its delta outside the lock → the delta is computed
-  under the write, `Log.append` taking rows made under its lock; two concurrent folds on one tenant file
-  consecutive versions
 - `promptpotter/domain/fitness_fold.py`, `promptpotter/application/scoring/paired.py` · `pooled_band` and
   `grade_measurands` each resolve `column.unit` → one def reads `GradeColumn.unit`, resolved under a fitness unit
 - `promptpotter/domain/results_health.py` · `origin_said` checks `none_right` before `out_of_form` → ordered by
