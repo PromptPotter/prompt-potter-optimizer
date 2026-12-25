@@ -13,6 +13,7 @@ export type FollowedLaunch =
   | { stage: "started"; address: string }
   | { stage: "ended"; failure: CommandFailure };
 
+const ENDED: ReadonlySet<CommandReading["status"]> = new Set(["completed", "failed", "cancelled"]);
 const WAITING: FollowedLaunch = { stage: "waiting" };
 
 /** The address a job STARTed on first (served null until it did), else the STATUS, then its job's END refusal. */
@@ -60,6 +61,8 @@ export function useLaunch<V extends string>(
   /** A launch this surface did not send (a reopened draft's Start), followed on *at*. */
   const follow = (commandId: string, at: string | null = scope) => setSent({ scope: at, commandId });
   return {
+    /** Every job of it has ended, one that STARTed included. */
+    ended: reading !== null && ENDED.has(reading.status),
     /** Its POST in flight. */
     sending: cmd.pending,
     /** Acked, no job of it STARTed or ended yet. */

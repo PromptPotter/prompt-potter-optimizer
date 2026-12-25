@@ -2,12 +2,14 @@
 and the listing that serves it."""
 
 import re
+from functools import partial
 
 from promptpotter.application.bench.line import live_cycle_run
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.records.lineage import CycleStart
+from promptpotter.infrastructure.store.campaign_store import CampaignWalk
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.hashing import stable_hash
 
@@ -54,22 +56,25 @@ def stands_in(stores: Stores, campaign_name: str) -> dict[str, str]:
     source's: it reads in its source's place. It started from a candidate of it, or, where its source elected none, from
     its origin with nothing edited and no round to search."""
     standing = {root.campaign_id: root for root in stores.campaigns.roots(campaign_name).values()}
-    placed = {}
+    # One root's fault is its own row's: here it is placed nowhere, and none in its place, beside every other.
+    placed, walk = {}, CampaignWalk([], {})
     for campaign_id, root in standing.items():
-        start = start_of(stores, root)
+        start = walk.read(campaign_id, partial(start_of, stores, root))
         if start is None or start.came_from is None:
             continue
         subject = Subject.parse_address(start.came_from)
         if (source := standing.get(subject.campaign_id)) is None:
             continue
-        spec, own = root.declaration.spec, start_of(stores, source) or CycleStart()
+        spec, own = root.declaration.spec, walk.read(source.campaign_id, partial(start_of, stores, source))
         regrades = (
             spec.budget.rounds == 0
             and spec != source.declaration.spec
             and root.treatment.digest == source.treatment.digest
-            and start.model_dump(exclude={"came_from"}) == own.model_dump(exclude={"came_from"})
+            and start.model_dump(exclude={"came_from"}) == (own or CycleStart()).model_dump(exclude={"came_from"})
         )
-        if subject.candidate_id or (regrades and not elected(stores, source)):
+        if subject.candidate_id or (
+            regrades and walk.read(source.campaign_id, partial(elected, stores, source)) is False
+        ):
             placed[campaign_id] = source.campaign_id
     return placed
 

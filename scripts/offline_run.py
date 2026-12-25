@@ -176,7 +176,6 @@ from promptpotter.application.read_params import (
     PARAMS_FOR_READ,
     CampaignPipelineParams,
     CycleEventsParams,
-    DatasetCellsParams,
     ForkPreviewParams,
     ReadParams,
 )
@@ -242,7 +241,6 @@ from promptpotter.domain.records import RECORDS
 from promptpotter.domain.records.decision import OriginGatePass
 from promptpotter.domain.records.lineage import ArmAct, CycleStart
 from promptpotter.domain.round import Round
-from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.ruler import RulerOwn
 from promptpotter.domain.run_mode import OnDivergence, RunMode
 from promptpotter.domain.run_standing import round_clocks
@@ -1506,7 +1504,6 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
     stores = build_stores(default_identity(), root=replace(Root.from_env(), install_datasets_root=tier.parent))
     stand_in_fetch(stores, samples)
     # The first campaign banks the rows the second's ruler is fit on; the second pauses at 1.
-    banked: list[str] = []
     for step_rounds in (None, 1):
         session, _ = await run_campaign(
             DATASET,
@@ -1517,7 +1514,6 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
             step_rounds=step_rounds,
             mode=RunMode(),
         )
-        banked.append(session.campaign_id)
     llm.rebasing = True
     session, _ = await run_campaign(
         session.hop, stores=stores, readout_sink=print, budget=Budget(), mode=RunMode(from_round=1)
@@ -1561,44 +1557,7 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
         # The critiques shown a run's reply as its transcript, since its solver files no reasoning apart.
         shown_reply=sum("MODEL REPLY" in p.read_text() for p in (workspace / "requests").glob("L1Crit*")),
         holds=await hold_up_doors(stores, session.hop, list(cycles)),
-        spread=spread_reads_the_selection(
-            stores, [hop for c in banked for hop, _ in stores.campaigns.campaign_cycles(c)]
-        ),
     )
-
-
-def spread_reads_the_selection(stores: Stores, hops: Iterable[CycleHop]) -> list[dict[str, Any]]:
-    """At each election past a pick, the samples only C0 measured, and those of them the spread
-    reads as missed by the selection the line stands on: the spread reads the headline's cells,
-    never every candidate's, so it misses none of them."""
-    read = []
-    for hop in hops:
-        lines = list(_jsonl(stores.campaigns.layout(hop).ledger))
-
-        def crowned(r: dict[str, Any]) -> bool:
-            return (e := r.get("election")) is not None and e["ending"] == RoundEnding.CROWNED
-
-        elections = [at for at, r in enumerate(lines, 1) if r.get("record_type") == "round_closed"]
-        for at in elections:
-            past = lines[:at]
-            if not any(r.get("record_type") == "round_closed" and crowned(r) for r in past):
-                continue
-            log = DatasetCellsParams(name=DATASET, scope="cycle", address=hop.address, at=at, limit=1000)
-            logged = log.logged(log.scoped(stores))
-            label = {c.key: c.label for c in logged.candidates}
-            seen: dict[int, set[str]] = {}
-            for cell in logged.cells:
-                if cell.fitness is not None:
-                    seen.setdefault(cell.position, set()).add(label[cell.candidate])
-            c0_only = [s for s in logged.samples if seen.get(s.position) == {"C0"}]
-            read.append(
-                {
-                    "at": at,
-                    "only_c0": [s.position for s in c0_only],
-                    "missed": [s.position for s in c0_only if s.hit_spread == "never"],
-                }
-            )
-    return read
 
 
 async def hold_up_doors(stores: Stores, hop: CycleHop, line: list[CycleHop]) -> dict[str, Any]:

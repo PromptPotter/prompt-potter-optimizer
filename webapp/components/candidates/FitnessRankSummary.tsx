@@ -4,25 +4,33 @@ import { cx } from "@/lib/cx";
 import { PLACEHOLDER } from "@/lib/format";
 
 export function FitnessRankSummary({
+  part,
   views,
   shift,
+  laid,
   criterion,
 }: {
+  // The part each level here is read under, by its served name.
+  part: string | null;
   views: CandidateBar[];
-  // served: `CycleEntryFacts.lens_shift` — the top by composite, not the arm its round elected on θ.
+  // served: `CycleEntryFacts.lens_shift` — the top by that part, not the arm its round elected.
   shift: LensShift | null;
-  // The address carries a lens, not "are tiles ticked": Expression mode builds a criterion with no tiles.
-  criterion: boolean;
+  // The address carries a lens.
+  laid: boolean;
+  // served: `CycleDeep.lens_criterion`: null under a lens naming no part (`abort:`), which re-scores nothing.
+  criterion: string | null;
 }) {
   if (views.length === 0) {
     return (
       <span className="empty">{CANDIDATES_EMPTY_WORDS.no_registry}</span>
     );
   }
-  if (!criterion) {
+  if (criterion === null) {
     return (
       <span className="empty">
-        No criterion yet: pull a dial above, or type one in Expression mode.
+        {laid
+          ? "This lens re-scores no candidate: it re-decides the elections alone."
+          : "No criterion yet: pull a dial above, or type one in Expression mode."}
       </span>
     );
   }
@@ -44,7 +52,7 @@ export function FitnessRankSummary({
         </>
       )}
       <div className="rank-candidates">
-        candidates: {views.map((b, i) => {
+        {part ?? PLACEHOLDER} by candidate: {views.map((b, i) => {
           const move = b.reading ? b.node.facts.lens_rank_move : null;
 
           return (

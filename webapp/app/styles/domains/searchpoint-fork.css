@@ -1,4 +1,4 @@
-.inspector-body{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--space-4) var(--space-16);padding:var(--space-8) var(--space-12);font-family:var(--font-mono);font-size:var(--text-base)}
+.inspector-body{display:grid;grid-template-columns:fit-content(45%) minmax(0,1fr);gap:var(--space-4) var(--space-16);padding:var(--space-8) var(--space-12);font-family:var(--font-mono);font-size:var(--text-base)}
 .inspector-row{display:contents}
 .inspector-key{color:var(--color-text-secondary)}
 .inspector-val{min-width:0;overflow-wrap:anywhere;color:var(--color-text-primary)}

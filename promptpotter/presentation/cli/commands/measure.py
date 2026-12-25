@@ -33,14 +33,14 @@ async def cmd_ab(args: argparse.Namespace) -> CommandResult:
         scope = f"campaign {report.campaign_id} — {report.n_cycles} cycle(s), {report.n_rounds} round(s)"
         if not report.divergences:
             human = (
-                f"A/B replay: {scope} re-derived IDENTICALLY under the current engine + evaluator "
-                f"'{report.evaluator_id}'. Nothing departs: every measurement in this lineage still "
+                f"A/B replay: {scope} re-derived IDENTICALLY under the current engine, each cycle on its own "
+                f"evaluator (this one's '{report.evaluator_id}'). Nothing departs: every measurement in this lineage still "
                 "carries over, so a change of this size needs no fork."
             )
         else:
             lines = [
-                f"A/B replay: {scope} under evaluator '{report.evaluator_id}' — the change departs the "
-                f"record at {len(report.divergences)} point(s), leaving {len(report.divergent)} "
+                f"A/B replay: {scope}, each cycle on its own evaluator (this one's '{report.evaluator_id}') — the "
+                f"change departs the record at {len(report.divergences)} point(s), leaving {len(report.divergent)} "
                 "round(s) counterfactual. Fork at each departure to carry the rest forward:"
             ]
             for d in report.divergences:

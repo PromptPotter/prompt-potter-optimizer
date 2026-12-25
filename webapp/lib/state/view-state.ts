@@ -80,7 +80,7 @@ const FIELDS: Fields<SubjectView> = {
   expandedForLane: { initial: null, stored: key },
   maskOpen: { initial: false, stored: flag },
   paging: { initial: { anchor: null, pages: 0 }, stored: null },
-  cells: { initial: { scope: "campaign", rankedBy: null }, stored: null },
+  cells: { initial: { scope: "cycle", rankedBy: null }, stored: null },
   samples: { initial: { by: "sample", status: null, hideUnmeasured: false }, stored: null },
   beforeMaxSpeed: { initial: null, stored: null },
   filePick: { initial: null, stored: null },

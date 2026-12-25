@@ -1,16 +1,16 @@
 import { DataTable, Term, type Column } from "@/components/ui";
-import type { DraftCampaignWire } from "@/lib/api/types";
+import type { HeldDraft } from "@/lib/api/types";
 import { PLACEHOLDER } from "@/lib/format";
 
-type PreviewRow = DraftCampaignWire["sample_preview"][number];
+type PreviewRow = HeldDraft["sample_preview"][number];
 
 // A check-in has no `datasets/{slug}/` until Start, so `/cells` cannot answer.
-export function DatasetPreview({ draft }: { draft: DraftCampaignWire }) {
-  const { sample_preview: rows, headers } = draft;
+export function DatasetPreview({ held }: { held: HeldDraft }) {
+  const { sample_preview: rows, headers } = held;
   if (rows.length === 0 || headers.length === 0) return null;
 
   const roleOf = (h: string) =>
-    h === draft.column_query ? " (input)" : h === draft.column_ground_truth ? " (target)" : "";
+    h === held.column_query ? " (input)" : h === held.column_ground_truth ? " (target)" : "";
 
   // Keyed by position: an unnamed header is `""`, and two can be.
   const columns: Column<PreviewRow>[] = headers.map((h, i) => ({
@@ -31,7 +31,7 @@ export function DatasetPreview({ draft }: { draft: DraftCampaignWire }) {
   return (
     <div className="ds-preview">
       <p className="ds-preview-caption">
-        First {rows.length} of {draft.n_samples.toLocaleString()} rows
+        First {rows.length} of {held.n_samples.toLocaleString()} rows
       </p>
       <DataTable
         ariaLabel="Dataset preview"

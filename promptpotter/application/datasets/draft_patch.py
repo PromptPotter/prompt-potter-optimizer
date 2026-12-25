@@ -71,8 +71,9 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
     config = draft.config
     sent = {} if patch.config is None else patch.config.model_dump(mode="json", exclude_unset=True)
     if patch.config is not None:
-        # A part the operator lays is theirs: an upload's columns never re-draft it (`_drafted_evaluator`).
-        provenance |= {f"evaluator.{name}": Provenance.CONFIRMED for name in sent.get("evaluator") or {}}
+        # A part the operator lays is theirs, until dropped: an upload's columns never re-draft it (`_drafted_evaluator`).
+        for name, text in (sent.get("evaluator") or {}).items():
+            provenance[f"evaluator.{name}"] = Provenance.UNSET if text is None else Provenance.CONFIRMED
         config = fold_layers(CAMPAIGN_RULE, [Layer("draft", config), Layer("edit", sent)]).document
         # Filed naming it, so a basis that runs another drops them (`ScopedBy`).
         config = draft_source(stores, draft).layers._replace(campaign=config).addressed()
@@ -84,10 +85,12 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
         config = _authored_contract(config, was.params, patch.node_output, declared)
     if patch.node_narrowing is not None:
         narrowed = _block(config.get("optimizer_narrowing"))
-        declared_rows = was.declared.node_config_schema(steer_bound=False, laid=Folded())
+        # Stated against what every other layer permits, so a list a layer below narrowed widens back.
+        unnarrowed = draft.patch(config={k: v for k, v in draft.config.items() if k != "optimizer_narrowing"})
+        below = draft_pipeline(stores, unnarrowed, held).schema.node_config_schema(steer_bound=False, laid=Folded())
         for node, intents in patch.node_narrowing.items():
             try:
-                narrowed[node] = narrowing_of(declared_rows.get(node, []), intents).model_dump()
+                narrowed[node] = narrowing_of(below.get(node, []), intents).model_dump()
             except ValueError as exc:
                 raise OperatorInputError(f"patch.node_narrowing.{node}: {exc}") from exc
         config["optimizer_narrowing"] = narrowed

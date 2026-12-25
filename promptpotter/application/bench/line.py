@@ -7,6 +7,7 @@ from functools import partial
 from statistics import fmean
 from typing import TYPE_CHECKING, NamedTuple
 
+from promptpotter.application.intelligence.earned_blocks import CampaignSurvey
 from promptpotter.application.jobs.launcher.admission import campaign_refusal
 from promptpotter.application.pipeline_resolve import drawn_partition, resolved
 from promptpotter.application.run_stop import run_end
@@ -55,6 +56,7 @@ from promptpotter.domain.phases import STOP_REASON_INFO, StopOutcome, StopReason
 from promptpotter.domain.records.lineage import LaunchClockRecord
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.passes import BenchScoredRecord, OriginBenchPairedRecord, PassGradedRecord
+from promptpotter.domain.records.rounds import RoundWarningRecord
 from promptpotter.domain.records.run_phase import PhaseRecord
 from promptpotter.domain.records.run_wiring import BenchOpenFold
 from promptpotter.domain.round import Round
@@ -764,8 +766,7 @@ async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin: O
         reelection=None,
         reserve=MeterAmount(usd=passes.reserve_usd, tokens=passes.reserve_tokens),
     )
-    if not session.store.campaigns.inner:
-        _pair_origins(session, passes)
+    _pair_origins(session, passes)
     return passes
 
 
@@ -787,13 +788,13 @@ def _pair_origins(session: Session, passes: BenchPasses) -> None:
     if (own := member(session.hop, drawn, passes)) is None:
         return
     pairs = _bench_pairs(session.hop, drawn, evaluator)
-    for campaign in stores.campaigns.list_campaigns(lifecycle="all"):
-        if campaign.campaign_id == session.hop.campaign_id:
+    survey = CampaignSurvey(stores.campaigns)
+    for campaign in survey.campaigns:
+        if campaign.campaign_id == session.hop.campaign_id or (theirs := survey.drawn(campaign.root_hop)) is None:
             continue
-        theirs = drawn_partition(stores.campaigns, campaign.root_hop)
         if (theirs.instrument_id, theirs.bench_rows) != (drawn.instrument_id, drawn.bench_rows):
             continue
-        if (held := line_passes(stores, campaign)) is None:
+        if (held := survey.walk.read(campaign.campaign_id, partial(line_passes, stores, campaign))) is None:
             continue
         if (other := member(campaign.root_hop, theirs, held)) is not None:
             reading = pair_on_bench(pairs, other, own, sample_keys=passes.origin.sample_keys)
@@ -805,6 +806,9 @@ def _pair_origins(session: Session, passes: BenchPasses) -> None:
                     reading=reading,
                 )
             )
+    for campaign_id, fault in survey.walk.unreadable.items():
+        said = f"no origin was paired with {campaign_id}'s, which could not be read"
+        append_record(RoundWarningRecord.handled("origin_unpaired", fault, said=said, round=None))
 
 
 class LaunchWord(NamedTuple):

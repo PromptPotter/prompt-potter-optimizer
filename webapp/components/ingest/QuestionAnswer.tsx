@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { CheckinQuestion, DraftPatch } from "@/lib/api/types";
 import { Select } from "@/components/ui";
-import { setIn } from "./SchemaFields";
+import { patchAt } from "./SchemaFields";
 
 // A served question carries the patch path its answer is written at, and the answers it takes.
 export function QuestionAnswer({
@@ -15,7 +15,7 @@ export function QuestionAnswer({
 
   const submit = (answer: string) => {
     const value = answer.trim();
-    if (value) onApply(setIn({}, question.path, value));
+    if (value) onApply(patchAt(question.path, value));
   };
 
   return (

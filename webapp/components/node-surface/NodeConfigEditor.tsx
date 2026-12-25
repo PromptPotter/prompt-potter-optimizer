@@ -28,6 +28,7 @@ import type { NodeScope } from "@/lib/address";
 export function NodeConfigEditor(props: {
   mode: ConfigMode;
   scope: NodeScope;
+  address: string | null;
   overlay: Record<string, unknown>;
   node: string | undefined;
   readOnly: boolean;
@@ -42,6 +43,7 @@ export function NodeConfigEditor(props: {
   const {
     mode,
     scope,
+    address,
     overlay,
     node,
     readOnly,
@@ -52,7 +54,7 @@ export function NodeConfigEditor(props: {
     onChange,
     keysAskedElsewhere,
   } = props;
-  const { read, config: declared, reach, isSingleNode } = useNodeSchema(scope);
+  const { read, config: declared, reach, isSingleNode } = useNodeSchema(scope, address);
   const nodeId = node ?? "";
   // Keyed on its content: an answer whose base holds the same values keeps an edit in flight.
   const base = useStableContent(useMemo(() => configRows(declared, overlay, mode, node), [declared, overlay, mode, node]));
@@ -279,7 +281,9 @@ function axisNote(
   pickedModel: string,
 ): string {
   const grant =
-    row.movable_by.length > 0
+    row.kind === "model" && row.allowed.length === 0
+      ? "No model list is stated: no steer may pick one, and a search draws on the whole menu. Tick to state it."
+      : row.movable_by.length > 0
       ? `Searched by ${row.movable_by.map((a) => MOVABLE_AGENT_LABELS[a]).join(", ")} — ticks are what it may pick.`
       : "Nothing searches this axis today — ticks sanction a human fork.";
   if (row.role !== "effort" || !pickedModel || !caps) return grant;
@@ -470,9 +474,9 @@ function lockReason(row: ConfigRow, readOnly: boolean): string {
       : `${held} You can still set it on this fork (a babysit edit).`;
   }
   if (row.held) {
-    return "The dataset offers this as a search axis and this campaign closed it at mint. Reopen it on a fork.";
+    return "The dataset offers this as a search axis and this campaign closed it. A fork cannot reopen it; a new campaign can search it.";
   }
-  return "Nothing searches this. It COULD be opened: an axis is a key in the node's `param_keys`. Open it on a fork.";
+  return "Nothing searches this, and no fork can open it: an axis is a key in the dataset's own `param_keys` for this node.";
 }
 
 export function LockButton({

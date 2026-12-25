@@ -428,11 +428,11 @@ Lane C, beside R33 · **DONE** (op1, 12-23) · probe: `git grep -cE "CLAIM_CAP|_
 promptpotter/application/inner/transcript.py` 0; no row stands · keys: none · R33 says which settings an outer arm may
 write; this says what the outer reads of the run they made.
 
-## R22 · A bench read is one type; the origin panel is a monitor that prices and keys nothing
+## R22 · A bench read is one type; the origin panel is a monitor that keys nothing
 
-Lane C, after R19 · **PARTLY** (a row by the overlap top-up, 12-17) · probe: `git grep -cE "session\.bound_resolution, launch=|COLUMN_GRADE" -- promptpotter` is 0;
-1 row stands · keys: L (`bench_scored`), moved once; the standing holds the pick's ladder level (`RunStanding.lift`)
-and serves the origin panel's pair as a monitor that prices nothing. Operator, 12-17: every best-line member is
+Lane C, after R19 · **DONE** (bn1, 12-24: the origin's round files the panel) · probe: `git grep -cE "session\.bound_resolution, launch=|COLUMN_GRADE" -- promptpotter` is 0;
+no row stands · keys: L (`bench_scored`), moved once; the standing serves the origin panel's pair,
+which prices the climb (`run_standing.py::_climb`). Operator, 12-17: every best-line member is
 bought the panel cells it lacks, billed to the run, so winners read 1-to-1 (`runner/measure.py::measure_overlap`).
 
 ## R27 · Potter's wire is declared: every list bounded, every dataset- or reply-derived string fenced, one vocabulary in code and prompt
@@ -579,8 +579,8 @@ Lane D · **DONE** · probe: `git grep -cE 'install_datasets_root\(\)|research_d
 
 Lane D · **DONE** · probe: `git grep -cE "self\._file\(\)|version = stable_hash\(|line_retired\(|iter_family_cycles\(|rmtree_robust\(kept\)"
 -- promptpotter/infrastructure/store/read_model.py promptpotter/application/served_dashboard.py
-promptpotter/application/read_params.py promptpotter/infrastructure/store/io.py` 3 lines (`LedgerIndex.land`'s, an
-append; the one kept read of `line_retired`; a nested address's walk of its own family); 0 rows stand · keys: none · files: `domain/cycle_state.py`, `family_ray_queries.py`. Its readings (a re-score that
+promptpotter/application/read_params.py promptpotter/infrastructure/store/io.py` 2 lines (`LedgerIndex.land`'s, an
+append; a nested address's walk of its own family); 0 rows stand · keys: none · files: `domain/cycle_state.py`, `family_ray_queries.py`. Its readings (a re-score that
 disagrees, a cold dashboard read's race, a cold read's unpickling): [`gate-readings.md`](../operations/gate-readings.md).
 The heading stands while R24 cites it.
 
@@ -600,88 +600,16 @@ the install print served lines, a check-in's among them) · probe: `complexity_l
 `p_unread_fields` 0; `git ls-files webapp/lib/derivations` 25 files ·
 keys: none · files: `views/`, `read_params.py`, `evidence/subjects.py`, `webapp/components/{candidates,ingest}` ·
 needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left to the operator).
-- **An inner row names its outer arm by its id** (r02b, 12-16): `domain/narration.py::on_enclosing_ray` words
-  `arm {by.individual_id}`, a 16-hex id a reader cannot place. Root: a surface words nothing; the row serves the arm
-  and the browser labels it. **Re-test:** `git grep -n "arm {by.individual_id}" -- promptpotter/domain/narration.py`
-  prints nothing.
-- **An operator-added enum value is not marked `user_added`** (r24h, 12-17): `pipeline_schema.py::_axis` reads only
-  the served row, whose enum `options` folds the laid set into the declaration's menu (`node_config_schema`,
-  `options = [*menu, *permitted]`), so `AxisValue.user_added` is false for a value only the operator stated;
-  unfolding `options` would drop it from values mode (`webapp/lib/derivations/node-config.ts:94`). Root: the row
-  serves the declaration's menu apart from the laid set. Chain r24i. **Re-test:** an operator-added enum value
-  serves `user_added: true` and values mode still offers it.
-- **The steer fork sends the whole menu as untouched ticks** (r24h, 12-17): values mode ticks the menu
-  (`node-config.ts::configRows`), which is a stated difference wherever the menu differs from what the row permits,
-  so a fork changing one row narrows the node's model to a price-filtered menu and widens a line-narrowed enum to its
-  declared menu; `launching.py::_narrows`' `own` cuts only an all-untouched node. Never edit `_narrows`'
-  `own=row.options` until this closes. Root: an editor's untouched axis states nothing; values mode ticks
-  `permitted`, and the press's `own` reads `allowed=row.permitted`. Chain r24i. **Re-test:** a fork changing one row
-  files no narrowing on the others.
-- **The model row serves the catalogue as `permitted` while the verdict permits nothing** (r24h, 12-17): on a node
-  with no model list the row's `permitted` is the catalogue (`model_options` fallback), offered as clean picks to a
-  steer-bound reader (`NodeConfigEditor.tsx`), while `permitted_models_from_narrowing` permits none there, so the
-  preview babysits or refuses the pick; and an account whose tier admits no model is served `options == []` beside
-  four `permitted` (the draft-door probe). Root: one served reading of what a steer may pick; the search's draw stays
-  `model_options`. **Decided (the operator, 12-17):** on a node with no model list, a steer may pick nothing until a
-  list is stated. Chain r24i. **Re-test:** the row serves exactly what the verdict permits, and on a node with no
-  model list it serves nothing.
-- **A draft cannot widen past a narrowing laid below it** (r24h, 12-17): restoring a draft's `reasoning_effort` to the
-  declaration clears the draft's block, yet the node stays `[low]` because the upload's defaults narrow it below
-  the draft (same at BASE). Root: what a layer's narrowing may widen is the fold's rule per layer author
-  (`layer_fold.py::fold_layers`), decided once. Chain r24i. **Re-test:** a draft restoring a declared list resolves
-  it, or the editor says which layer holds the narrowing.
-- **Hand words with no served table** (r24h, 12-17): `OpenedCell.tsx`'s `Input tokens`, `Output tokens`,
-  `Provider cache`; `SpendBuckets.tsx`'s `By bucket`, `Line total`. Root: a surface words nothing; each heading is
-  a served word, as `METERED_FIGURE_WORDS` is. Chain r24i. **Re-test:** `git grep -nE "Input tokens|Line total" --
-  webapp/components` prints nothing.
-
-- **A derivation the browser runs holds a fact that serving it would delete** (the suite cut, 12-12).
-  - Root: the server serves the number, word or body, and the client reads it through the generated contract
-    ([`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § When a test exists, rung 2). The fact pinning it goes when it
-    is served.
-  - **Numbers and words:**
-    - The `lib/ids.ts` parsers: split to r24g (the route takes the served address).
-  - The command bodies went with r24e (12-16: the fork and start previews serve the press). Unjudged: the
-    terminal door's own wiring (`cmd_resume` dispatching the press it was handed), and the narrowing half of the
-    webapp fact r24e deleted.
-  - **Re-test:** each one served, and its webapp fact gone.
-- **The served contract is generated and the browser derives nothing (root E)**: re-measured at r24's
-  last landing (`fate`). `webapp/lib/derivations` has 25 files: 23 sources, 1,734 lines, and 2 test files, 136
-  lines (the suite cut took the rest). Its sources read served facts (`facts.stands`, `facts.standing`, `main_line`,
-  `origin`, `rests_on`, `RUN_PHASE_INFO.walks`) and recompute none. 19 are presentation (`compare-items.ts` went,
-  `plot-axis.ts` came) and 4 are mixed, and the mixed share is a surface's own:
-  - `run-phase.ts::withActs` and `refusalText` word served acts "in the browser's words", as the terminal's
-    `views/render/*::acts_line` does;
-  - `node-config.ts::configRows` (`ConfigMode`) and `parseParam` lay and check an editor's rows over the served
-    schema and bounds;
-  - `wonOnTheta` and the run-phase act copy are gone.
-  What the root still owns is the rows that ride with it: the Candidates card and charts below, **Adapters over a
-  flat served shape** (with `candidate-search-point.ts::nodeConfigs`, which filters non-dict nodes out of
-  `resolved_params`), and **Served fields the browser never reads**. Its Python twin, `tests/factories.py`, was
-  measured and its row dropped (`.scratch/wave-10/recon-factories.md`): 5 of its 69 names build a served type, all as
-  in-memory engine inputs with hand-bent fields that no served read varies. **Run data:** none. **Rides with:**
-  webd. **Re-test:** the rows riding with root E are closed.
-- **A leaf's kind is declared but never served** (n100, 12-09): `domain/value_tree.py::ValueLeaf.kind` (`LeafKind`)
-  reaches only `optimized.txt`, and `SubjectDiff.tsx` infers the keyspace from the key's spelling. Gym-general already:
-  `candidates/`, `dashboard/`, `criterion/`, most of `searchpoint/`. Prompt-bound: `node-surface/`,
-  `pipeline/NodeKnobsPanel`, `SubjectDiff`, `SteerForkPanel`, `OpenedCell`'s body. Root: one served `kind` on
-  `CampaignPipelineResponse` and one `kind → view` map, so a domain view is one `LeafKind` member and one row.
-  **Re-test:** `git grep -c LeafKind -- webapp` > 0, and `SubjectDiff` reads the served kind.
 - **A prompt still formats fitness by hand** (x20-onetext, 12-03; the terminal's half closed by ev4, 12-24):
   `shared/composite.py` (read by potter's `panels.py` alone) and `optimizers/levi/members.py` print it at `:.4f`,
   where every surface prints `level_text(.., "score")`. Root: the score unit's format sits below `domain/`. It is
   text a model is sent, so it waits for a tested prompt. **Re-test:** `git grep -nE ':\.4f' -- promptpotter` names
   neither file.
-- **The draft wire restates the draft** (x21-draft, 12-03): `DraftCampaignWire` repeats ten `DraftFile` fields.
-  Root: serve the held part as one nested object; `useIngestFlow` and the `ingest/` readers move with it.
-  **Re-test:** `git grep -c "draft\.\(slug\|headers\)" webapp/` 4 → 0.
 
 ## Nits
 
 `file` · grep or symbol, today's count → target. No prose; the chain that owns the file empties its lines.
 
-- `webapp/lib/hooks/useNestedPipelines.ts` · a throw inside `collect` leaves `reads.ts`'s placeholder layers
-  "loading" → the throw reads `failed`, as a per-level failure does
 - `promptpotter/infrastructure/store/user_store.py` · `git grep -c "_base_dir / CONSENT_FILE" --
   promptpotter/infrastructure/store/user_store.py` 1 → 0: `consent_trail` reads `self._consent.path` (R07)
 - `promptpotter/domain/results_health.py` · `origin_said` checks `none_right` before `out_of_form` → ordered by
