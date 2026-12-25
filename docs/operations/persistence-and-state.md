@@ -24,7 +24,7 @@ cycle   := campaign "::" cycle_id                   bbeh__7c2e9a::cycle_7f3a
 round    := cycle "/r" round_n                      bbeh__7c2e9a::cycle_7f3a/r2
 candidate:= round "/" arm_key                        bbeh__7c2e9a::cycle_7f3a/r2/<ArmKey>
 step     := cycle "/@" offset                       bbeh__7c2e9a::cycle_7f3a/@418
-inside   := cycle ("~" cycle)*                     the L4 inner-tree chain, the `?descend=` wire byte-exact
+inside   := cycle ("~" cycle)*                     the L4 inner-tree chain, its owner cycle's address
 ```
 
 A step's offset is the line index in its cycle's own ledger. A fork is stored as a sibling cycle, served as a child cycle.

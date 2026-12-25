@@ -18,7 +18,6 @@ import {
   ToolbarSpacer,
 } from "@/components/ui";
 import { exportText, exportUrl } from "@/lib/api/reads";
-import type { CyclePath } from "@/lib/ids";
 import {
   ABORT_LENS_LABELS,
   BENCH_COLUMN_INFO,
@@ -67,7 +66,7 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
   const maskOpen = useViewState(tree?.address ?? null, "maskOpen");
   const showCache = useDevice("showCache");
   const every = useDevice("everyCandidate");
-  const viewedPath = useViewed()?.path ?? null;
+  const address = useViewed()?.address ?? null;
   const metrics = shownMetrics(keys.metrics, dash.display_metric);
   const elected = electedColumns(useViewedCycle()?.facts);
   const replayed = dash.line_replayed;
@@ -94,7 +93,7 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
 
   return (
     <>
-      {drilled && viewedPath && (
+      {drilled && address && (
         <button
           type="button"
           className="cand-crumb"
@@ -154,7 +153,7 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
         label="More candidate options"
         hint="Lens, scoring mask, replayed answers, every candidate, and the θ explainer"
         lit={lens !== null || maskOpen || showCache || !every}
-        actions={viewedPath && <RunExports viewedPath={viewedPath} />}
+        actions={address && <RunExports address={address} />}
         menu={
           <>
             <MenuRadioGroup
@@ -210,7 +209,7 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
 }
 
 // The run's export doors: copy a pasted tier, download a filed one.
-function RunExports({ viewedPath }: { viewedPath: CyclePath }) {
+function RunExports({ address }: { address: string }) {
   return (
     <>
       <CopyButton
@@ -218,7 +217,7 @@ function RunExports({ viewedPath }: { viewedPath: CyclePath }) {
         choices={wordRows(EXPORT_TIER_INFO).filter(([, t]) => t.pasted).map(([id, t]) => ({
           key: id,
           label: t.label,
-          data: () => exportText(viewedPath, id),
+          data: () => exportText(address, id),
         }))}
       />
       <Menu
@@ -242,7 +241,7 @@ function RunExports({ viewedPath }: { viewedPath: CyclePath }) {
               key={id}
               onClick={() => {
                 close();
-                window.location.assign(exportUrl(viewedPath, id));
+                window.location.assign(exportUrl(address, id));
               }}
             >
               {t.label}
