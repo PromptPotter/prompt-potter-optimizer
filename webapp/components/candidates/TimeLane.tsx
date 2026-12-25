@@ -5,7 +5,7 @@ import { navigate, pressCandidate, setViewKeys, useAt, usePick, useViewed } from
 import { useTimeRay } from "@/lib/state/dashboard";
 import { shownData } from "@/lib/hooks/useRead";
 import { useViewedLineage } from "@/lib/state/lineage";
-import { candidateAt, pickOf, placeSteps, raySteps, type LaneBar, type PlotAxis } from "@/lib/derivations";
+import { candidateAt, pickOf, placeSteps, raySteps, type PlotAxis } from "@/lib/derivations";
 
 export type TimeLaneModel = ReturnType<typeof useTimeLane>;
 
@@ -13,7 +13,7 @@ export type TimeLaneModel = ReturnType<typeof useTimeLane>;
 // a slot drawn ahead. The playhead is the address's `at`: it stands on the last own step at or before
 // it (-1: none loaded there), and picking a step moves the viewed moment there. An inner run's step is
 // no stop here: picking it opens that run.
-export function useTimeLane(bars: readonly LaneBar[], axis: PlotAxis) {
+export function useTimeLane(axis: PlotAxis) {
   const viewed = useViewed();
   const candidate = usePick();
   const at = useAt();
@@ -22,18 +22,19 @@ export function useTimeLane(bars: readonly LaneBar[], axis: PlotAxis) {
   const ray = useTimeRay();
   const steps = useMemo(() => raySteps(ray.steps, rootKey), [ray.steps, rootKey]);
   const placed = useMemo(
-    () => placeSteps(steps, bars, axis.centers, rootKey, (address) => index.byAddress.get(address)?.parent ?? null),
-    [steps, bars, axis, rootKey, index],
+    () => placeSteps(steps, axis, rootKey, (address) => index.byAddress.get(address)?.parent ?? null),
+    [steps, axis, rootKey, index],
   );
-  const k = placed.findLastIndex((p) => p.step.cycle === rootKey && (at === null || p.step.offset <= at));
+  const k = placed.findLastIndex(({ step: { last } }) => last.parent === rootKey && (at === null || last.facts.offset <= at));
   const pick = (i: number) => {
     const step = placed[i]?.step;
     if (!step || !viewed) return;
-    if (step.cycle !== rootKey) return navigate({ cycle: step.cycle });
+    const { parent, facts } = step.last;
+    if (parent !== rootKey) return navigate({ cycle: parent });
     // The latest step is now: the view follows the run again.
-    const now = step.key === steps.findLast((s) => s.cycle === rootKey)?.key;
-    navigate({ cycle: rootKey, pick: candidate, at: now ? null : step.offset });
-    if (step.round !== null) setViewKeys({ round: step.round, observe: null });
+    const now = step.first.address === steps.findLast((s) => s.last.parent === rootKey)?.first.address;
+    navigate({ cycle: rootKey, pick: candidate, at: now ? null : facts.offset });
+    if (facts.round !== null) setViewKeys({ round: facts.round, observe: null });
   };
   return { ...ray, steps, rootKey, placed, k, pick, candidate };
 }
@@ -54,18 +55,18 @@ export function stepsLane(lane: TimeLaneModel): PlotLane {
     label: "Timeline",
     sub: unread === 0 ? "every step" : `every step but those of ${unread} unreadable inner run${unread === 1 ? "" : "s"}`,
     instead,
-    stops: placed.map(({ step, x, band }) => ({
-      key: step.key,
+    stops: placed.map(({ step: { first, last }, x, band }) => ({
+      key: first.address,
       x,
       band,
-      tone: step.activity.tone,
-      quiet: step.cycle !== rootKey,
+      tone: last.facts.activity.tone,
+      quiet: last.parent !== rootKey,
     })),
     // Steps before the loaded window are unread, never absent.
     unreadBefore: hasMore && placed.length > 0 ? Math.min(...placed.map((p) => p.x)) : null,
     current: k < 0 ? null : k,
     onPick: pick,
-    said: (i) => placed[i]?.step.activity.label ?? "",
+    said: (i) => placed[i]?.step.last.facts.activity.label ?? "",
     reading: (i) => (
       <>
         <ReadState read={earlier} subject="the earlier steps" gone={<></>}>{() => null}</ReadState>
@@ -81,15 +82,15 @@ function StepReading({ lane, k }: { lane: TimeLaneModel; k: number }) {
   const { index } = useViewedLineage();
   const placed = lane.placed[k];
   if (!placed || !viewed) return null;
-  const { step } = placed;
-  const { tone, label, value, sub, detail } = step.activity;
-  const own = step.cycle === lane.rootKey;
-  const ran = index.byAddress.get(step.cycle);
-  const node = candidateAt(index, step.candidate);
-  const host = candidateAt(index, step.host);
-  const gap = fmtGap(step.gapBeforeS);
+  const { first, last: { parent, facts }, cluster } = placed.step;
+  const { tone, label, value, sub, detail } = facts.activity;
+  const own = parent === lane.rootKey;
+  const ran = index.byAddress.get(parent);
+  const node = candidateAt(index, facts.candidate);
+  const host = candidateAt(index, facts.host);
+  const gap = fmtGap(first.facts.gap_before_s);
   const acts: [string, () => void, unknown][] = [
-    [`Pick ${node?.label}`, () => node && pressCandidate(pickOf(node), index.ranOn.get(node.address) ?? step.cycle), node],
+    [`Pick ${node?.label}`, () => node && pressCandidate(pickOf(node), index.ranOn.get(node.address) ?? parent), node],
     ["Now ›", () => navigate({ cycle: viewed.address, pick: lane.candidate, at: null }), at !== null],
     ["‹ Earlier", lane.loadOlder, lane.hasMore],
   ];
@@ -97,10 +98,10 @@ function StepReading({ lane, k }: { lane: TimeLaneModel; k: number }) {
     <div className="time-lane-reading">
       <Said tone={tone} label={label} value={value} sub={sub} detail={detail} />
       <span className="time-lane-when">
-        {new Date(step.ts).toLocaleString()}
-        {step.cluster > 1 && ` · ${step.cluster} steps`}
+        {new Date(facts.ts).toLocaleString()}
+        {cluster > 1 && ` · ${cluster} steps`}
         {host && ` · for ${host.label}`}
-        {!own && ` · in ${ran && "label" in ran ? ran.label : step.cycle}`}
+        {!own && ` · in ${ran && "label" in ran ? ran.label : parent}`}
         {gap && ` · after ${gap} silent`}
       </span>
       {acts.map(([name, act, offered]) =>
