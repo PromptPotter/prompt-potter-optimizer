@@ -84,7 +84,7 @@ Its served sentences are the cell coverage and `human_intervened`; none names a 
 
 ## Claims tested and true
 - Every shipped definition passes the start's proof: 51 on their own rows, 14 on made golds (their source host is unreachable here), 0 refused.
-- Every matcher text the pick list offers starts, over 13 kinds of bank (labels, integers, decimals, spans, LaTeX, objects, lists of lines, closing full stops, negatives and others). Every slider factor at weights 0.05 and 1 starts (7 names).
+- Every matcher text the pick list offers starts, over 13 kinds of bank (labels, integers, decimals, spans, LaTeX, objects, lists of lines, closing full stops, negatives and others). Every slider factor at weights 0.05 and 1 starts (8 names).
 - A misspelled, missing, null, blank or list-valued field handed to `label_match` is refused with its row ids (`76516aad4`).
 - A gain, an error reduction and a ratio over `rows=origin` start; a gain over a part named elsewhere binds and runs a round (`e86b507c3`).
 - At `--set`, a null over a shipped default gives that default at all three keys tried (`ba2275320`; the base leaves it absent).
