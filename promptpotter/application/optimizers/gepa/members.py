@@ -218,14 +218,20 @@ class Pareto(optimizer_contract.RankingSelector):
     def elects_on(self, selected: SelectedOptimizer, _graded: GradedParts) -> str:
         return selected.knobs_of(self.name, ElectsOnKnobs).elects_on
 
-    def round_facts(self, _selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
-        banked = closing.round.closed_state
-        if not (scores := banked.slice(ParetoScores).scores):
+    def round_facts(self, selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
+        banked, adopted = closing.round.closed_state, closing.round.election.adopted
+        scores, pareto_set = banked.slice(ParetoScores).scores, banked.slice(ParetoSet).keys
+        if closing.round.round > 0 and adopted is not None and adopted.arm not in scores:
+            part = compile_expression(selected.knobs_of(self.name, ElectsOnKnobs).elects_on, source="pareto.elects_on")
+            short = len(set(pareto_set) - part.cells(closing.round.rows(adopted.arm)).keys())
+            said = f"held: {short} of the incumbent's {len(pareto_set)} Pareto cells ungraded"
+            return [stat_fact("pareto_front", "Pareto front", said, None)]
+        if not scores:
             return []
         arms = closing.round.proposed.values()
         accepted = sum(1 for arm in arms if isinstance(arm, Measured))
         rejected = optimizer_contract.eliminated_arms(closing.round)
-        leading = len(pareto_frequencies(scores, banked.slice(ParetoSet).keys))
+        leading = len(pareto_frequencies(scores, pareto_set))
         return [
             stat_fact("minibatch", "Minibatch", f"{accepted} accepted · {rejected} rejected", accepted),
             stat_fact("pareto_front", "Pareto front", f"{leading} of {len(scores)} scored", leading),
@@ -243,9 +249,10 @@ class Pareto(optimizer_contract.RankingSelector):
         lineage, replay = ctx.read(Lineage), ctx.read(Replay)
         kept = [ind for ind in lineage.population if ind.id in candidates]
         offered = [(measured.arms[key].individual, measured.rows[key]) for key in measured.electable]
-        if not candidates:
-            offered.insert(0, (measured.adopted.individual, measured.adopted.rows))
-        admitted: list[str] = []
+        incumbent = measured.adopted.individual
+        if incumbent.id not in candidates:
+            offered.insert(0, (incumbent, measured.adopted.rows))
+        arms: dict[ArmKey, float] = {}
         part = compile_expression(ctx.knobs(ElectsOnKnobs).elects_on, source="pareto.elects_on")
         for ind, sheet in offered:
             graded = part.cells(sheet)
@@ -253,20 +260,21 @@ class Pareto(optimizer_contract.RankingSelector):
             if ungraded := [key for key in pareto_set if key not in graded]:
                 replay.decide(CandidateRefused(arm=ind.id, ungraded=ungraded), False)
                 continue
-            if ind.id != measured.adopted.individual.id:
-                admitted.append(ind.id)
+            scores = {key: graded[key] for key in pareto_set}
+            if ind.id != incumbent.id:
+                arms[ArmKey(ind.id)] = mean_on(scores)
+                # No child enters the pool ahead of the incumbent it would be crowned over.
+                if incumbent.id not in candidates:
+                    continue
             if ind.id not in candidates:
                 kept.append(ind)
-            candidates[ind.id] = {key: graded[key] for key in pareto_set}
-        if not candidates:
-            ctx.put(ParetoScores())
-            return Ranking(standing={}, arms={}, ranked=kept)
-        aggregates = {cid: mean_on(scores) for cid, scores in candidates.items()}
-        parent_id = draw_parent(candidates, pareto_set, replay.rng())
+            candidates[ind.id] = scores
+        parent_id = draw_parent(candidates, pareto_set, replay.rng()) if candidates else None
         ctx.put(ParetoScores(scores=candidates, parent_id=parent_id))
+        seated = incumbent.id in candidates
         return Ranking(
-            standing={ArmKey(cid): aggregate for cid, aggregate in aggregates.items()},
-            arms={ArmKey(cid): aggregates[cid] for cid in admitted},
+            standing={ArmKey(cid): mean_on(scores) for cid, scores in candidates.items()} if seated else {},
+            arms=arms,
             ranked=kept,
         )
 
