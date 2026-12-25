@@ -885,9 +885,8 @@ def upload_documents(stores: Stores, draft: DraftFile, pipeline: Resolution) -> 
         source=upload_source(draft, basis),
         fixed_answers=bool(draft.fixed_answers),
         pipeline=drafted.local,
-        # The draft's layers laid (`ConfigLayers.block`): the dataset's block from here on, as a
-        # shipped dataset's `dataset.yaml::campaign` is.
-        campaign=drafted.layers.block(),
+        # What the draft states and no default, as a shipped dataset's `dataset.yaml::campaign` does.
+        campaign=dict(drafted.layers.campaign),
         description=draft.confirmed_task(),
         framing=draft_task_context(draft),
         origin=draft.committed_prompts(pipeline.chain),

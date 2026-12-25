@@ -141,8 +141,8 @@ class OuterArm(NamedTuple):
 class ConfigLayers(NamedTuple):
     """A run's config as a door hands it to the mint: its basis, the layers it is laid over (`defaults.yaml`'s, then the
     dataset's), the door's edit, the keys it SETS, and an L4 seat's arm over them (`pipeline_resolve.py::laid_config`
-    lays each). `folded`, `block` and `config` are the door's own two layers, arm-free: only a seat lays an arm
-    (`inner/spawn.py::_laid_seat`), and its layers reach `laid_config` alone, never a draft's block (`mint.py`), a
+    lays each). `folded` and `config` are the door's own two layers, arm-free: only a seat lays an arm
+    (`inner/spawn.py::_laid_seat`), and its layers reach `laid_config` alone, never a draft's definition (`mint.py`), a
     draft's halves (`pipeline_resolve.py::DraftSource`) or a loop's config (`presentation/teleprompter.py`)."""
 
     basis: tuple[Layer[ParamLayer], ...]
@@ -178,11 +178,6 @@ class ConfigLayers(NamedTuple):
 
     def folded(self) -> Folded[ParamLayer]:
         return fold_layers(CAMPAIGN_RULE, [*self.basis, Layer("campaign", self.campaign)])
-
-    def block(self) -> dict[str, Any]:
-        """Both layers' keys, the edit last: what an upload's Start records as its definition's
-        ``campaign``, so a later campaign on it starts where this one did."""
-        return self.folded().document
 
     def config(self, root: Root) -> CampaignConfig:
         """Both layers laid; the optimizer it names must select under *root*."""
