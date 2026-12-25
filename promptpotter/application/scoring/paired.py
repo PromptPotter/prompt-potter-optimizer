@@ -261,16 +261,16 @@ def as_family(readings: Sequence[PairedReading], family_id: str) -> list[PairedR
 
 
 def in_family(lifts: Sequence[MeasuredLift | None], family_id: str) -> list[MeasuredLift | None]:
+    """Each lift under one Holm correction, its verdict read off the corrected p."""
     tested = [lift for lift in lifts if lift is not None]
     adjusted = iter(holm_adjusted([lift.p_value for lift in tested]))
-    return [
-        None
-        if lift is None
-        else lift.model_copy(
-            update={"family": TestFamily(id=family_id, n_tests=len(tested), method="holm", p_adjusted=next(adjusted))}
-        )
-        for lift in lifts
-    ]
+
+    def corrected(lift: MeasuredLift) -> MeasuredLift:
+        family = TestFamily(id=family_id, n_tests=len(tested), method="holm", p_adjusted=next(adjusted))
+        side = interval_side(lift.estimate.value, family.p_adjusted, ROUND_LIFT_SPEC.alpha)
+        return lift.model_copy(update={"family": family, "side": side})
+
+    return [None if lift is None else corrected(lift) for lift in lifts]
 
 
 class ArmsReading(NamedTuple):
