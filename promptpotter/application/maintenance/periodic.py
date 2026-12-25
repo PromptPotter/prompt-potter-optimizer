@@ -29,15 +29,16 @@ _PRICES: tuple[tuple[str, Callable[[Path], list[str]]], ...] = (
 
 
 def warm(root: Root) -> list[str]:
-    """The listing the webapp opens on, answered once per account, then every checkpoint this process holds filed:
-    what a code move voided is refolded here, off the first reader, who meanwhile joins the fold in flight.
+    """The listing the webapp opens on and what a start surveys, answered once per account, then every checkpoint this
+    process holds filed: what a code move voided is refolded here, off the first reader, who meanwhile joins the fold in
+    flight.
     An account it cannot read is a fault it returns, as `reaper.py::_reap` does."""
     faults: list[str] = []
     for tenant in tenants(root):
         try:
-            HierarchyParams(depth=1, lifecycle="all").answer(
-                Caller(build_stores(default_identity(tenant.name), root=root))
-            )
+            stores = build_stores(default_identity(tenant.name), root=root)
+            HierarchyParams(depth=1, lifecycle="all").answer(Caller(stores))
+            stores.campaigns.fold_surveyed()
         except Exception as fault:  # noqa: BLE001
             faults.append(fault_said(fault)[0])
     file_checkpoints()
