@@ -77,7 +77,7 @@ class RoundClosedRecord(Round, CycleRecord):
         )
 
     def walks(self) -> list[IndividualWalk[WalkedCell]]:
-        return round_walks(self.cells)
+        return round_walks(self.cells, self.round)
 
     def restated(self, optimizer_state: OptimizerState) -> RoundClosedRecord:
         """This round as a fork's branch states it on the child's ledger: holding what the line

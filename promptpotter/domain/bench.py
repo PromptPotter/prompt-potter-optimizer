@@ -23,7 +23,14 @@ from promptpotter.domain.paired_reading import (
     UnreadState,
     lift_text,
 )
-from promptpotter.domain.phases import StopOutcome, StopReason, WalkEnd, stop_reason_outcome
+from promptpotter.domain.phases import (
+    STOP_REASON_INFO,
+    WALK_END_WORDS,
+    StopOutcome,
+    StopReason,
+    WalkEnd,
+    stop_reason_outcome,
+)
 from promptpotter.domain.round_ending import Reelection
 from promptpotter.domain.said import Said, Tone
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
@@ -150,6 +157,11 @@ class PassStop(FrozenModel):
         """A pause leaves the pass owed, never faulted: a `start-run` sends it again."""
         paused = isinstance(self.cause, StopReason) and stop_reason_outcome(self.cause) is StopOutcome.PAUSED
         return ReadingState.PENDING if paused else ReadingState.PASS_STOPPED
+
+    @property
+    def said(self) -> str:
+        cause = self.cause
+        return WALK_END_WORDS[cause] if isinstance(cause, WalkEnd) else STOP_REASON_INFO[cause].label
 
 
 # The roles a level is shown in, each its part of the campaign's evaluator (`scoring.py::GradedParts`).
@@ -462,8 +474,7 @@ class ReadBench(_BenchScore):
 
     @property
     def said(self) -> Said:
-        """THE headline's text on every surface: both levels, each column's lift (`—` where the
-        selection is the origin: one pass read twice compares nothing), whom and on how many rows."""
+        """THE headline's text on every surface: both levels, each column's lift, whom and on how many rows."""
         lifts = [
             f"{' '.join(lift.measurand.parts)} {lift.estimate.text}"
             for role in get_args(BenchColumn.__value__)
@@ -490,7 +501,14 @@ type BenchScore = Annotated[ReadBench | UnreadBench, Field(discriminator="state"
 
 def bench_said(bench: BenchScore, campaign_id: str) -> Said:
     """*campaign_id*'s bench in words, every surface's. One waited on says who sends its pass: one runs now, the run's
-    end does, or nobody until it is asked for by its command, named wherever its reader may type it."""
+    end does, or nobody until it is asked for by its command, named wherever its reader may type it. An origin no other
+    prompt stands beside says it stands alone."""
+    own = bench.origin
+    alone = bench.state is ReadingState.NO_SELECTION or bench.selected == own
+    if alone and own is not None and own.level is not None:
+        label, sub = f"origin's bench {bench.headline}", "no other prompt is selected to compare"
+        detail = f"{own.graded_text}, {own.n} of {bench.bench_size} held-out rows"
+        return Said(key="bench", tone="quiet", label=label, value=own.level.point, sub=sub, detail=detail)
     if isinstance(bench, ReadBench):
         return bench.said
     refused = "" if bench.refusal is None else PASS_REFUSAL_INFO[bench.refusal]

@@ -11,6 +11,8 @@ class MaskReading(FrozenModel):
     # The level of the part the `composite` role names.
     composite: float
     fitness: float | None
+    # The level of the part the round's election was read on (`Election.elects_on`).
+    elected: float | None
     # `fitness` is the mean over exactly these.
     n_scored: int
 
@@ -33,9 +35,16 @@ class MaskRound(FrozenModel):
     round: int
     candidates: list[MaskCandidate] = Field(default_factory=list)
     parent: MaskReading | None = None
-    # Carried only under ``with_replay``.
-    round_data: Round | None = None
-    decisions: list[DecisionRecord] = Field(default_factory=list)
+    # Its rows graded as the record reads its cycle.
+    round_data: Round
+    decisions: list[DecisionRecord]
+
+
+class ReplayedUnder(FrozenModel):
+    """What the optimizer a cycle loads answers a replay (`ManifestSelection.prompt_hashes`, `.initial_sources`)."""
+
+    prompt_hashes: dict[str, str]
+    made_initial: frozenset[str]
 
 
 class MaskCycle(FrozenModel):
@@ -46,6 +55,8 @@ class MaskCycle(FrozenModel):
     parent_cycle_id: str | None = None
     cut_round: int | None = None
     rounds: list[MaskRound] = Field(default_factory=list)
+    # Carried only under ``with_replay``.
+    replay: ReplayedUnder | None = None
 
 
 class MaskRecord(FrozenModel):
@@ -61,7 +72,7 @@ class SpineCycle(FrozenModel):
     parent_cycle_id: str | None = None
     cut_round: int | None = None
     # Each node's pick in fitness over the origin: its paired lifts over each adopted, summed up the line.
-    # Every round the cycle closed is a node; ``None`` where a rung of its ladder was never read.
+    # Every round the cycle closed is a node; ``None`` where a rung of its ladder was never read (`LiftLevels`).
     level_by_round: dict[int, float | None]
     # The arm each node's line stands on once it closed: a held round's is its parent.
     pick_by_round: dict[int, Concluded]

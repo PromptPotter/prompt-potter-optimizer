@@ -2,7 +2,8 @@ import { useMemo } from "react";
 import { Button, Loading, ReadState, Said, type PlotLane } from "@/components/ui";
 import { fmtGap } from "@/lib/format";
 import { navigate, setViewKeys, useAt, usePick, useViewed } from "@/lib/state/workspace";
-import { useTimeRay } from "@/lib/state/poll";
+import { useTimeRay } from "@/lib/state/dashboard";
+import { shownData } from "@/lib/hooks/useRead";
 import { useSelectNode } from "@/lib/hooks/useSelectNode";
 import { useViewedLineage } from "@/lib/state/lineage";
 import { candidateAt, placeSteps, raySteps, type LaneBar, type PlotAxis } from "@/lib/derivations";
@@ -42,6 +43,7 @@ export function useTimeLane(bars: readonly LaneBar[], axis: PlotAxis) {
 // its round's band; a press picks the nearest.
 export function stepsLane(lane: TimeLaneModel): PlotLane {
   const { placed, k, pick, steps, head, earlier, hasMore, rootKey } = lane;
+  const unread = new Set(shownData(head)?.unreadable_inner.map((u) => u.campaign_id)).size;
   const instead =
     steps.length > 0 ? undefined : (
       <ReadState read={head} subject="the steps" className="time-lane-empty" idle={<Loading className="time-lane-empty">Reading the steps…</Loading>}>
@@ -51,7 +53,7 @@ export function stepsLane(lane: TimeLaneModel): PlotLane {
   return {
     key: "timeline",
     label: "Timeline",
-    sub: "every step",
+    sub: unread === 0 ? "every step" : `every step but those of ${unread} unreadable inner run${unread === 1 ? "" : "s"}`,
     instead,
     stops: placed.map(({ step, x, band }) => ({
       key: step.key,
@@ -86,6 +88,7 @@ function StepReading({ lane, k }: { lane: TimeLaneModel; k: number }) {
   const own = step.cycle === lane.rootKey;
   const ran = index.byAddress.get(step.cycle);
   const node = candidateAt(index, step.candidate);
+  const host = candidateAt(index, step.host);
   const gap = fmtGap(step.gapBeforeS);
   const acts: [string, () => void, unknown][] = [
     [`Pick ${node?.label}`, () => node && pickNode(node, index.ranOn.get(node.address) ?? step.cycle), node],
@@ -98,6 +101,7 @@ function StepReading({ lane, k }: { lane: TimeLaneModel; k: number }) {
       <span className="time-lane-when">
         {new Date(step.ts).toLocaleString()}
         {step.cluster > 1 && ` · ${step.cluster} steps`}
+        {host && ` · for ${host.label}`}
         {!own && ` · in ${ran && "label" in ran ? ran.label : step.cycle}`}
         {gap && ` · after ${gap} silent`}
       </span>

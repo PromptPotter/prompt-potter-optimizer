@@ -1,4 +1,4 @@
-import { useViewedDashboard } from "@/lib/state/poll";
+import { useViewedDashboard } from "@/lib/state/dashboard";
 
 // Served, never refused: this launch measures on the backend as it is.
 export function BackendRevisionDrift() {

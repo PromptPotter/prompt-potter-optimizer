@@ -76,7 +76,6 @@
 .toggle-row .row-icon{flex-shrink:0;color:var(--color-text-secondary);display:flex;align-items:center;justify-content:center;width:20px;height:20px}
 .toggle-row .row-body{min-width:0}
 .toggle-row .name{font-size:var(--text-md);color:var(--color-text-primary);font-weight:500}
-.toggle-row .desc{font-size:var(--text-sm);color:var(--color-text-secondary);margin-top:2px}
 .toggle{width:34px;height:20px;background:var(--color-border);border-radius:999px;position:relative;cursor:pointer;flex-shrink:0;transition:background .15s;border:0;padding:0}
 .toggle::after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--color-text-secondary);transition:left .15s,background .15s}
 .toggle.on{background:var(--color-accent)}

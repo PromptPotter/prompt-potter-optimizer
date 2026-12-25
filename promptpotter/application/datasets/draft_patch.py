@@ -71,8 +71,9 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
     config = draft.config
     sent = {} if patch.config is None else patch.config.model_dump(mode="json", exclude_unset=True)
     if patch.config is not None:
-        # A part the operator lays is theirs: an upload's columns never re-draft it (`_drafted_evaluator`).
-        provenance |= {f"evaluator.{name}": Provenance.CONFIRMED for name in sent.get("evaluator") or {}}
+        # A part the operator lays is theirs, until dropped: an upload's columns never re-draft it (`_drafted_evaluator`).
+        for name, text in (sent.get("evaluator") or {}).items():
+            provenance[f"evaluator.{name}"] = Provenance.UNSET if text is None else Provenance.CONFIRMED
         config = fold_layers(CAMPAIGN_RULE, [Layer("draft", config), Layer("edit", sent)]).document
         # An edit's `nodes` naming no optimizer addressed the one the draft ran: a connector switch
         # moves the basis's optimizer, and drops the nodes it addressed (`ScopedBy`).

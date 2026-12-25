@@ -1,41 +1,18 @@
-import { optimizerRosterRead, startPreviewRead, type StartCheckinOptions } from "@/lib/api";
-import type { ManifestNodeOverlay, OptimizerSetup, RootsPrice } from "@/lib/api/types";
-import { fmtDuration } from "@/lib/format";
+import { optimizerRosterRead } from "@/lib/api";
+import type { ManifestNodeOverlay, OptimizerSetup, RootsPrice, StartPreview } from "@/lib/api/types";
+import type { RootDraft, RootsDraft } from "@/lib/derivations";
+import { fmtDuration, fmtValue } from "@/lib/format";
 import { useRead } from "@/lib/hooks/useRead";
+import type { ReadResult } from "@/lib/read-cache";
 import { Button, CommitInput, ReadState, Said, SegmentedControl } from "@/components/ui";
 import { KnobItem, knobGroups } from "@/components/pipeline/NodeKnobsPanel";
 
-/** One root as declared: what it runs unlike the setup above, and nothing else. */
-export interface RootDraft {
-  label: string;
-  optimizer: string;
-  // Sparse: a knob sits here only while this root runs it unlike the setup.
-  nodes: Record<string, ManifestNodeOverlay>;
-}
-
-export interface RootsDraft {
-  // The campaign the roots join, by name.
-  into: string;
-  roots: RootDraft[];
-}
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-const overridesOf = (r: RootDraft) => ({
-  optimizer: r.optimizer,
-  ...(Object.keys(r.nodes).length > 0 ? { nodes: r.nodes } : {}),
-});
-
-// The form as it stands, asked of the draft's start preview, whose `press` is what Start posts.
-export function startAsk(launch: StartCheckinOptions, { into, roots }: RootsDraft): StartCheckinOptions {
-  if (roots.length === 0) return launch;
-  const asked = roots.map((r) => ({ label: r.label, patch: { config_overrides: overridesOf(r) } }));
-  return { ...launch, into, roots: asked };
-}
-
-// What the draft's Start would post for this form, served: its refusal, what it leaves unsent, its price.
-function StartPreviewLines({ draftId, ask }: { draftId: string; ask: StartCheckinOptions }) {
-  const previewed = useRead(startPreviewRead(draftId, ask));
+// What the draft's Start would post for this form, served: its refusal, what it leaves unsent, its price. Idle
+// (nothing drawn) while the origin has gaps.
+function StartPreviewLines({ previewed }: { previewed: ReadResult<StartPreview> }) {
   return (
     <ReadState read={previewed} subject="what Start would send" className="mech-empty">
       {(preview) => (
@@ -73,6 +50,12 @@ function nextLabel(base: string, roots: RootDraft[]): string {
   return label;
 }
 
+// Every knob the root sends, by `node.knob`.
+const movesOf = (root: RootDraft): [string, unknown][] =>
+  Object.entries(root.nodes).flatMap(([node, { config }]) =>
+    Object.entries(config).map(([key, to]): [string, unknown] => [`${node}.${key}`, to]),
+  );
+
 // *patch* laid on the root, kept sparse: a knob set back to the setup's value leaves the root.
 function moved(
   root: RootDraft,
@@ -103,7 +86,7 @@ function RootKnobs({
   setup: OptimizerSetup;
   onRoot: (root: RootDraft) => void;
 }) {
-  const count = Object.values(root.nodes).reduce((n, o) => n + Object.keys(o.config).length, 0);
+  const count = movesOf(root).length;
   const groups = knobGroups(setup);
   return (
     <details className="mech-all">
@@ -196,9 +179,26 @@ function RootList({
             {root.optimizer === base ? (
               <RootKnobs root={root} setup={setup} onRoot={(next) => setRoot(i, next)} />
             ) : (
-              <p className="mech-row-desc">
-                Knobs move here on {base} alone, the optimizer the setup above runs.
-              </p>
+              <>
+                <p className="mech-row-desc">
+                  Knobs move here on {base} alone, the optimizer the setup above runs.
+                </p>
+                {movesOf(root).length > 0 ? (
+                  // Moved while the setup ran this root's optimizer, and still sent: said, never dropped.
+                  <p className="mech-row-default">
+                    <span>
+                      Starts with {movesOf(root).map(([name, to]) => `${name} = ${fmtValue(to)}`).join(", ")}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      className="mech-reset"
+                      onClick={() => setRoot(i, { ...root, nodes: {} })}
+                    >
+                      Reset
+                    </Button>
+                  </p>
+                ) : null}
+              </>
             )}
           </li>
         ))}
@@ -218,20 +218,16 @@ function RootList({
 }
 
 export function RootsEditor({
-  draftId,
-  launch,
+  previewed,
   ...props
-}: Omit<Parameters<typeof RootList>[0], "optimizers"> & {
-  draftId: string;
-  launch: StartCheckinOptions;
-}) {
+}: Omit<Parameters<typeof RootList>[0], "optimizers"> & { previewed: ReadResult<StartPreview> }) {
   const rosterRead = useRead(optimizerRosterRead());
   return (
     <ReadState read={rosterRead} subject="the optimizers this install runs" className="mech-empty">
       {(roster) => (
         <>
           <RootList {...props} optimizers={roster.optimizers.map((o) => o.name)} />
-          <StartPreviewLines draftId={draftId} ask={startAsk(launch, props.value)} />
+          <StartPreviewLines previewed={previewed} />
         </>
       )}
     </ReadState>

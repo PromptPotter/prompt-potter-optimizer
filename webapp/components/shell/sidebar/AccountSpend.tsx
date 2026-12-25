@@ -8,7 +8,7 @@ import { useRead } from "@/lib/hooks/useRead";
 // An anon reads no spend: its read stays idle, and idle draws nothing (I4).
 export function AccountSpend() {
   return (
-    <ReadState read={useRead(couponRead())} subject="your spend" className="account-spend-muted">
+    <ReadState read={useRead(couponRead())} subject="your spend" className="account-spend-muted" idle={null}>
       {(data) => <Spend data={data} />}
     </ReadState>
   );

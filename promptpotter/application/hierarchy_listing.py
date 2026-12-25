@@ -10,7 +10,7 @@ from promptpotter.application.initialization.roots import stands_in
 from promptpotter.application.jobs.launcher.admission import admitted
 from promptpotter.application.jobs.launcher.opening import untaken_fork
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.pipeline_responses import Unread, campaign_runs_with, line_config
+from promptpotter.application.pipeline_responses import ROOT_UNRESOLVED, Unread, campaign_runs_with, line_config
 from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.arm_reading import ArmReading
@@ -64,7 +64,6 @@ from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.records.run_wiring import RunWiringRecord
 from promptpotter.domain.run_standing import LivesReading
 from promptpotter.domain.said import Said
-from promptpotter.domain.scoring import ScoringFormulaError
 from promptpotter.domain.spend import UserSpend
 from promptpotter.infrastructure.run_state import producer_stamps
 from promptpotter.infrastructure.store.account_spend import campaign_spend, spent_under
@@ -88,9 +87,11 @@ def _cycle_label(mint: CycleMint, cycle_id: str) -> str:
     return f"{CYCLE_MINT_INFO[mint].word} ·{cycle_id.rpartition('_')[2][:6]}"
 
 
-def campaign_short_label(campaign: Campaign) -> str:
-    """Two runs of one dataset never share it: the id's suffix is what was minted to part them."""
-    return campaign.label or f"{campaign.dataset_name} ·{campaign.campaign_id.rpartition('__')[2]}"
+def root_name(stores: Stores, root: Campaign) -> str:
+    """What the campaign *root* stands in calls it, else its label, else its dataset and id suffix, no two alike."""
+    if (line := stores.campaigns.standing(root)) is not None:
+        return line.name
+    return root.label or f"{root.dataset_name} ·{root.campaign_id.rpartition('__')[2]}"
 
 
 def _figure(key: FigureKey, label: str, value: str, sub: str | None = None) -> Figure:
@@ -122,8 +123,8 @@ def _spend_figure(key: FigureKey, label: str, spent: UserSpend) -> Figure:
     )
 
 
-def _lift_row(pair: PairedReading, over: str) -> Figure:
-    label = f"Lift {lift_versus(over, pair.cell_set)}"
+def _lift_row(pair: PairedReading, versus: str) -> Figure:
+    label = f"Lift {versus}"
     if pair.state is not ReadingState.READ:
         info = READING_STATE_INFO[pair.state]
         return _figure("lift", label, info.label, info.sentence)
@@ -133,7 +134,7 @@ def _lift_row(pair: PairedReading, over: str) -> Figure:
         "lift",
         label,
         lift.estimate.text,
-        f"{1 - pair.spec.alpha:.0%} band · {over} {level_text(lift.rate_a, unit)} → {level_text(lift.rate_b, unit)}",
+        f"{1 - pair.spec.alpha:.0%} band · {level_text(lift.rate_a, unit)} → {level_text(lift.rate_b, unit)}",
     )
 
 
@@ -159,7 +160,7 @@ def _cycle_figures(
     rows = [_state_row(status)]
     if runs_with is not None:
         models = [model for vendor in runs_with.vendors for model in vendor.models]
-        rows.append(_figure("optimizer", "Optimizer", runs_with.optimizer, " · ".join(models)))
+        rows.append(_figure("optimizer", "Optimizer", runs_with.optimizer, " · ".join(models) or None))
     rows.append(
         _figure("spend", "Spend", "—", "a replay reads no bill")
         if spent is None
@@ -171,9 +172,9 @@ def _cycle_figures(
     rows.append(_rounds_row(facts.rounds_closed, cap))
     if (standing := facts.standing) is None:
         unread = UnreadPair(state=ReadingState.PENDING)
-        return [*rows, _lift_row(unread, "origin")]
+        return [*rows, _lift_row(unread, lift_versus("origin", unread.cell_set))]
     rows.append(_figure("selection", "Leader", standing.selection_name))
-    rows.append(_lift_row(standing.vs_origin, "origin"))
+    rows.append(_lift_row(standing.vs_origin, lift_versus("origin", standing.vs_origin.cell_set)))
     if lives is not None:
         rows.append(_figure("lives", "Lives", lives.bar, lives.label))
     return rows
@@ -215,8 +216,8 @@ def candidate_figures(reading: ArmReading) -> list[Figure]:
     ]
     if reading.criterion_reads:
         rows.append(_figure("criterion_reads", "Criterion reads", reading.criterion_reads))
-    if reading.vs_reference is not None:
-        rows.append(_lift_row(reading.vs_reference, "adopted"))
+    if reading.vs_reference is not None and reading.vs_reference_name is not None:
+        rows.append(_lift_row(reading.vs_reference, reading.vs_reference_name))
     return rows
 
 
@@ -369,8 +370,8 @@ def _campaign_tags(stores: Stores, campaign: Campaign, runs_with: CampaignRunsWi
         tags.append(HierarchyTag(kind="campaign_name", value=name, label=f"{line.name} of {name}"))
         # The root reading in its place, whose row it stands under.
         if stand_in := next((by for by, at in stands_in(stores, name).items() if at == campaign.campaign_id), None):
-            named = {root.campaign_id: called for called, root in stores.campaigns.roots(name).items()}
-            tags.append(HierarchyTag(kind="superseded", value=stand_in, label=f"read through {named[stand_in]}"))
+            named = root_name(stores, stores.campaigns.campaign(stand_in))
+            tags.append(HierarchyTag(kind="superseded", value=stand_in, label=f"read through {named}"))
     return tags
 
 
@@ -395,10 +396,6 @@ def campaign_cycle_reads(stores: Stores, campaign: Campaign, *, moment: Moment |
             key=lambda entry: (entry[0].cycle_id != campaign.root_cycle_id, entry[1].created_at),
         ),
     )
-
-
-def campaign_label(campaign: Campaign) -> str:
-    return campaign.label or campaign.dataset_name
 
 
 def campaign_span(campaign: Campaign, held: CycleReads) -> HierarchySpan:
@@ -428,7 +425,7 @@ def campaign_entry(
     if moment is None and held_line.value is not None and held.cycles:
         try:
             bench = cycle_bench(stores, live_at)
-        except ScoringFormulaError as exc:
+        except ROOT_UNRESOLVED as exc:
             held_line = Unread(None, str(exc))
     cycles: dict[str, HierarchyCycle] = {}
     for hop, index, now in held.cycles:
@@ -455,8 +452,7 @@ def campaign_entry(
     return HierarchyCampaign(
         address=Subject(campaign.campaign_id, inside=inside).address,
         parent=Subject.of(inside).address if inside else None,
-        # A root is called what the campaign it stands in calls it.
-        label=campaign_label(campaign) if (line := stores.campaigns.standing(campaign)) is None else line.name,
+        label=root_name(stores, campaign),
         tags=_campaign_tags(stores, campaign, runs_with),
         # The campaign's row reads its live cycle's as its own, its bill the campaign's whole life.
         figures=[_state_row(state.status), _spend_figure("spend_lifetime", "Spent", lifetime)]
@@ -674,15 +670,18 @@ def list_hierarchy(
     leaf = inner_tree(stores, inside)
     # No manifest holds an open check-in, so the store is asked only after a stored lifecycle.
     stored: LifecycleFilter | None = None if lifecycle == "unstarted" else lifecycle
-    walk = CampaignWalk([], []) if stored is None else leaf.campaigns.walk_campaigns(dataset, lifecycle=stored)
-    built = [
-        (
-            campaign.root_cycle_id,
-            campaign_entry(leaf, inside, campaign, campaign_cycle_reads(leaf, campaign, moment=None), depth=depth),
-        )
-        for campaign in walk.readable
-        if campaign_id in (None, campaign.campaign_id)
-    ]
+    walk = CampaignWalk([], {}) if stored is None else leaf.campaigns.walk_campaigns(dataset, lifecycle=stored)
+    built: list[tuple[str, HierarchyCampaign]] = []
+    for campaign in walk.readable:
+        if campaign_id not in (None, campaign.campaign_id):
+            continue
+
+        def entered(campaign: Campaign = campaign) -> HierarchyCampaign:
+            held = campaign_cycle_reads(leaf, campaign, moment=None)
+            return campaign_entry(leaf, inside, campaign, held, depth=depth)
+
+        if (listed := walk.read(campaign.campaign_id, entered)) is not None:
+            built.append((campaign.root_cycle_id, listed))
     rooted: dict[str, list[HierarchyCampaign]] = {}
     for root, entry in sorted(built, key=lambda pair: pair[1].span.last_at, reverse=True):
         if attached_only:
@@ -707,5 +706,5 @@ def list_hierarchy(
     return HierarchyResponse(
         entries=[*unstarted, *(StartedCampaign(**dict(entry)) for entry in started)],
         docked=[cycle.address for cycle in attached],
-        unreadable=[u.entry() for u in walk.unreadable if campaign_id in (None, u.campaign_id)],
+        unreadable=[u for u in walk.entries() if campaign_id in (None, u.campaign_id)],
     )

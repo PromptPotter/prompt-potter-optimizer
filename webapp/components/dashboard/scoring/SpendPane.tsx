@@ -4,7 +4,7 @@ import type { ServedDashboard } from "@/lib/api/types";
 import type { CostSlot } from "@/components/candidates/series";
 import { costLane } from "@/components/candidates/CostLane";
 import { plotAxis, roundLabel, type AxisSlot, type PlotAxis } from "@/lib/derivations";
-import { useViewedDashboard } from "@/lib/state/poll";
+import { useViewedDashboard } from "@/lib/state/dashboard";
 import { setViewKeys, useKeys } from "@/lib/state/workspace";
 
 const GRAINS = [
@@ -40,6 +40,8 @@ export const SpendPane = memo(function SpendPane() {
   const laid = useMemo(() => (dash ? costAxis(dash) : null), [dash]);
   return (
     <Pane
+      read={read}
+      subject="this run’s spend"
       toolbar={
         <SegmentedControl
           ariaLabel="Spend grain"

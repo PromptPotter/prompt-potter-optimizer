@@ -1,7 +1,9 @@
 import { ReadState, Said } from "@/components/ui";
-import type { Evidence } from "@/lib/api/types";
+import type { CampaignPipelineResponse, Evidence } from "@/lib/api/types";
 import { type ObserveConfig, promptFieldLabel } from "@/lib/derivations";
+import { useConnector } from "@/lib/hooks/useConnector";
 import type { OriginChanges } from "@/lib/hooks/useLeaderEvidence";
+import { shownData } from "@/lib/hooks/useRead";
 import type { ReadResult } from "@/lib/read-cache";
 import { NodeSurface } from "@/components/node-surface/NodeSurface";
 
@@ -46,47 +48,53 @@ function Changes({ changes, read }: { changes: OriginChanges; read: ReadResult<E
         "identical to the origin you submitted"
       ) : (
         <>
-          {chips(changes.keys).map((c) => (
-            <DiffChip key={c.node ?? ""} chip={c} />
-          ))}
+          <ChangedLeaves keys={changes.keys} />
           <span className="l4-dim">{changes.same} keys the same</span>
         </>
       );
   }
 }
 
-// The served key names its keyspace: a bare name is a prompt field, `node.param` a node's config.
-interface Chip {
-  node: string | null;
-  names: string[];
-}
+type LeafKind = CampaignPipelineResponse["leaves"][string][string];
 
-function chips(keys: readonly string[]): Chip[] {
-  const byNode = new Map<string | null, string[]>();
-  for (const key of keys) {
-    const dot = key.indexOf(".");
-    const node = dot < 0 ? null : key.slice(0, dot);
-    const name = dot < 0 ? promptFieldLabel(key) : key.slice(dot + 1);
-    byNode.set(node, [...(byNode.get(node) ?? []), name]);
+const verbatim = (key: string) => key;
+
+// How each served kind of leaf is drawn: its mark, and its key as a person reads it.
+const LEAF_VIEW: Record<LeafKind, { mark: string; named: (key: string) => string }> = {
+  prompt: { mark: "✎", named: promptFieldLabel },
+  shots: { mark: "✎", named: verbatim },
+  config: { mark: "⚙", named: verbatim },
+};
+
+// The changed keys by node and kind, each as the pipeline serves it; one it does not serve is its bare key.
+function ChangedLeaves({ keys }: { keys: readonly string[] }) {
+  const nodes = Object.entries(shownData(useConnector())?.leaves ?? {});
+  const changed = nodes.flatMap(([node, kinds]) =>
+    Object.entries(kinds)
+      .filter(([key]) => keys.includes(`${node}.${key}`))
+      .map(([key, kind]) => ({ id: `${node}.${key}`, node, mark: LEAF_VIEW[kind].mark, name: LEAF_VIEW[kind].named(key) })),
+  );
+  const served = new Set(changed.map((leaf) => leaf.id));
+  const unserved = keys.filter((key) => !served.has(key));
+  const groups = new Map<string, { node: string; mark: string; names: string[] }>();
+  for (const { node, mark, name } of changed) {
+    const id = `${node} ${mark}`;
+    groups.set(id, { node, mark, names: [...(groups.get(id)?.names ?? []), name] });
   }
-  return [...byNode].map(([node, names]) => ({ node, names }));
-}
-
-function DiffChip({ chip }: { chip: Chip }) {
   return (
-    <span
-      className="subject-diff-group"
-      aria-label={`${chip.node ?? "prompt"} changed: ${chip.names.join(", ")}`}
-    >
-      <span className="subject-diff-key" aria-hidden="true">
-        {chip.node === null ? "✎" : "⚙"}
-      </span>
-      {chip.node ? (
-        <span className="subject-diff-node" aria-hidden="true">
-          {chip.node}
+    <>
+      {[...groups].map(([id, { node, mark, names }]) => (
+        <span key={id} className="subject-diff-group" aria-label={`${node} changed: ${names.join(", ")}`}>
+          <span className="subject-diff-key" aria-hidden="true">
+            {mark}
+          </span>
+          <span className="subject-diff-node" aria-hidden="true">
+            {node}
+          </span>
+          <span aria-hidden="true">{names.join(", ")}</span>
         </span>
-      ) : null}
-      <span aria-hidden="true">{chip.names.join(", ")}</span>
-    </span>
+      ))}
+      {unserved.length > 0 && <span className="subject-diff-group">{unserved.join(", ")}</span>}
+    </>
   );
 }

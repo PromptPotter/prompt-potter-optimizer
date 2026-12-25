@@ -210,8 +210,8 @@ class DatasetCellsInput(ReadInput):
     address: str | None = Field(
         default=None,
         max_length=CYCLE_ADDRESS_CHARS,
-        description="The hierarchy address the scope is read at: a cycle's for `cycle`; a campaign's, or that of a "
-        "cycle of it, for `campaign`. Below an L4 inner chain, every scope is read from that inner tree.",
+        description="The hierarchy address the scope is read at: a cycle's for `cycle`, a "
+        "campaign's for `campaign`. Below an L4 inner chain, every scope is read from that inner tree.",
     )
     order: HardSampleOrder | None = Field(
         default=None,

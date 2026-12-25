@@ -1,5 +1,5 @@
 import { type CellsResponse, type DatasetItem, HIT_SPREAD_LABELS, WALK_PLACE_LABELS, type WalkPlace } from "@/lib/api/types";
-import { useViewedDashboard } from "@/lib/state/poll";
+import { useViewedDashboard } from "@/lib/state/dashboard";
 import { openView } from "@/lib/state/workspace";
 import { measured } from "@/components/measurements/columns";
 import { Roster } from "@/components/measurements/Roster";

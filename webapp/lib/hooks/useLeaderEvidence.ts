@@ -4,7 +4,7 @@ import { pinnedRead, pinSubject, servedSubject } from "@/lib/api/reads";
 import type { Evidence, PairwiseComparison, Said, SubjectReading } from "@/lib/api/types";
 import { candidateAt, originAt, originOf, type ObservePoint } from "@/lib/derivations";
 import { useViewedLineage } from "@/lib/state/lineage";
-import { useViewedDashboard } from "@/lib/state/poll";
+import { useViewedDashboard } from "@/lib/state/dashboard";
 import { usePins, useViewed } from "@/lib/state/workspace";
 import { useRegistry } from "./useRegistry";
 import { seriesVar } from "@/lib/theme";
@@ -42,7 +42,6 @@ export interface LeaderEvidence {
   // The read's refusal of the ask's expression or mask, said where it was typed.
   invalid: ReadFailure | null;
   changes: OriginChanges;
-  originLabel: string | null;
   // ORIGIN first, then the point, then every pin not already one of them, in pin order.
   roster: readonly RosterEntry[];
 }
@@ -115,7 +114,7 @@ export function useLeaderRoster(point: ObservePoint | null) {
         pinned: pins.some((p) => samePin(p, pin)),
       };
     });
-    return { roster, placed, lead: lead.length, originLabel: origin?.label ?? null, attached: dash?.producer.attached === true };
+    return { roster, placed, lead: lead.length, attached: dash?.producer.attached === true };
   }, [index, viewedCycle, address, pins, subjectAt, pinned, dash?.producer.attached]);
 }
 
@@ -126,7 +125,7 @@ export function usePinMarks(): readonly { address: string; ink: string }[] {
 }
 
 export function useLeaderEvidence(point: ObservePoint | null, ask: EvidenceAsk): LeaderEvidence {
-  const { roster, placed, lead, originLabel, attached } = useLeaderRoster(point);
+  const { roster, placed, lead, attached } = useLeaderRoster(point);
   const subjects = useMemo(() => roster.flatMap((r) => (r.subject === null ? [] : [r.subject])), [roster]);
   // The origin's evaluator grades the read: a pin under another formula reads unread beside it.
   const originKey = lead > 0 ? (roster[0]?.subject ?? undefined) : undefined;
@@ -148,7 +147,6 @@ export function useLeaderEvidence(point: ObservePoint | null, ask: EvidenceAsk):
     vsOrigin: vsOrigin ?? null,
     read,
     invalid: failureOf(read)?.kind === "invalid" ? failureOf(read) : null,
-    originLabel,
     roster,
     // A point the tree has not placed reads the origin alone, which is no comparison yet.
     changes:

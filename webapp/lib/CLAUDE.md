@@ -8,7 +8,7 @@ A module lives by what it IS: `api/` the wire, `state/` one provider or store pe
 
 | Surface | Reached by | Sole source for |
 |---|---|---|
-| `dashboard.json` | `lib/state/poll.tsx` → `useViewedDashboard()` | in-flight `current_round` + `rounds[]`: the candidates' bars and the SPEND breakdown |
+| `dashboard.json` | `lib/state/dashboard.tsx` → `useViewedDashboard()` | in-flight `current_round` + `rounds[]`: the candidates' bars and the SPEND breakdown |
 | `/hierarchy` | `lib/hooks/useRegistry.ts` | every surface that lists, switches, docks or heads a run |
 | `/hierarchy/{address}` | `lib/state/lineage.tsx` | the genealogy at any depth, a campaign's at its own address (a cycle entry's `parent`), an inner run's never carved from its outer's; a moment moves the viewed campaign's read alone, every other campaign's is read at its head |
 | `/cycles/{address}/rounds/{n}` | `lib/hooks/useRound.ts` | the round, filed or not yet (`RoundView.unfiled`); `round_NNNN.json` only as raw text in Files |
