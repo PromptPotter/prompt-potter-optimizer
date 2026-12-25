@@ -29,7 +29,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A 1 | R04 | a launch is its job's lines | DONE | `LaunchRequest`, `Launched` 0 · 0 rows | L (moved once) | — |
 | A 2 | R05 | a fork's ask is its start | DONE | `class ForkStart` 0 · 0 rows | L (moved once), P (labels) | — |
 | A 3 | R01 | a command is decided by its handler | DONE (ag2, cl1, pe1, 12-24: the round's own verdict on an authored arm is its door's answer) | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 · 0 rows | L (moved by r01c, r01f, cl1) | — |
-| A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 534/78 (st1, 12-24) · `type_cycles` 0 | none | R01; alone, last |
+| A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 534/79 (st1, 12-24) · `type_cycles` 0 | none | R01; alone, last |
 | A | R03 | every holder is a job; one gate per jobs dir | DONE (r03b, 12-21: the kernel tells a waiter; a death files its END) | `hold_cycle`, `hold_pass` 0 · 0 rows | none | — |
 | A | R02 | an inner run differs in values | DONE (r02c, 12-17) | five retired names 0 · 0 rows | L (moved by r02b) | — |
 | B 1 | R13 | a fact is filed once; state is its fold | DONE (b2 link 1, 12-23; mc1, 12-24) | `not phase.cancels` 0 · 0 rows | L (moved) | - |
@@ -38,7 +38,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R37 | a scored cell costs the loop its own work | DONE (sp2, 12-23; sp3, mo1, rs2, cp1, 12-24) | 0 rows | P, T (moved) | what one process a seat needs, under its heading |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 1 row | none (moved none) | its last row waits on the backend's repo shipping its schema |
-| C 2 | R21 | one typed node document | DONE (r21e, 12-21; r21b, 12-17; r21c links 1–3, r21d, 12-18) | `dict[str, Any]` 461/122 · 0 rows | L, P | — |
+| C 2 | R21 | one typed node document | DONE (r21e, 12-21; r21b, 12-17; r21c links 1–3, r21d, 12-18) | `dict[str, Any]` 460/123 · 0 rows | L, P | — |
 | C 3 | R10 | an optimizer is a manifest of library members | PARTLY (r10f, 12-17; ld1, lg2, 12-24) | `Proposer` subclasses 7/4 · 1 row | L, T, P, B | — |
 | C 4 | R19 | an identity names what was measured | DONE (r19d, l4w1b, r19f, 12-23; wd1, 12-24) | shuffle, mtime, module digest 0 · 0 rows | T (moved by r19, r19b, r19c), L (r19c, r19e, l4w1b), P and B (every built-in re-keyed once by r19d, once by r19f, once by wd1) | — |
 | C 4 | R33 | an outer run varies declared levers | PARTLY (lv1, lv1c, lv2, 12-23) | `outer_levers` 0 · 6 rows | L (moved), T, P, B (moved) | next w97c |
@@ -50,7 +50,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 7 | R38 | a cut compares arms on the same rows, and the prompt they must beat is one of them | DONE (rc1, 12-23) | `PhaseEnd` 0 · 0 rows | P, T (moved) | `rolling` as the default waits on the ablation (`roadmap.md`) |
 | B 5 | R39 | what leaves the machine is switched on by name | PARTLY (tv1, 12-24) | `def configured` 0 · 1 row | none | which datasets' rows may be passed on |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY (lg1, lg2, 12-24) | hand-seated records 0 · 1 row | B | — |
-| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18; gt1, gt2, 12-24) | `test_lines` 16,841 · `test_facts` 230 · 2 rows | none | first: every chain pays it |
+| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18; gt1, gt2, 12-24) | `test_lines` 16,907 · `test_facts` 232 · 2 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, r24k, r24i, r24l, ln10, h1d-2, 12-23; wm1, wr1, wr2, 12-24) | `p_served` 3 · `p_unread_fields` 0 · 2 rows | none | R01; decided 12-11: show the acted-on fields, drop the rest |
@@ -73,7 +73,7 @@ Ruled (cl1, 12-24): past START a refusal's sentence stands in the cycle's stop a
 
 ## R06 · `Stores` is the opened account; each part is handed the part it reads
 
-Lane A, after R01, alone and last · **OPEN** · probe: `git grep -cE "\bStores\b" -- promptpotter` 534 / 78 files;
+Lane A, after R01, alone and last · **OPEN** · probe: `git grep -cE "\bStores\b" -- promptpotter` 534 / 79 files;
 `complexity_ledger.py`'s `type_cycles` 0 · keys: none (the embedding API changes) · files: the 79 · needs: R01.
 
 No row stands beside the rename (nt1, 12-24: a follower's `Account` reaches the exhibit's campaign alone, its descent
@@ -241,7 +241,7 @@ Lane C, first · **PARTLY** · probe: the check's probe, run directly in an empt
 ## R21 · One typed node document, parsed layer by layer; knobs are a view on it
 
 Lane C, after R23 · **DONE** (r21e, 12-21; the read half, `10ea7c5f6`; the typed node document, r21) · probe:
-`git grep -c "dict\[str, Any\]" -- promptpotter` 461 / 122 files; the nested bags (`git grep -hE
+`git grep -c "dict\[str, Any\]" -- promptpotter` 460 / 123 files; the nested bags (`git grep -hE
 "(dict|Mapping)\[str, (dict|Mapping)\[str, (Any|object)\]\]" -- promptpotter`) 93 lines · keys: L + P ·
 files: `optimizer_manifest.py`, `llm/model_catalogue.py`, `potter/dispatch/schemas.py` · r21b (12-17): an arm is
 its own layer (`outer_arm`), the selection refuses it as the optimizer's, an operator's refusal at a seat stops the
@@ -458,7 +458,7 @@ read is a row that names what it folds, asked at its address, and its answer say
 leaf's kind and each heading are served, an untouched menu narrows nothing; wr2, 12-24: the terminal, the machine and
 the install print served lines, a check-in's among them) · probe: `complexity_ledger.py`'s `p_served` 3 (survivors
 `BenchPass`/`NoiseFloorPass`/`VerifyPass.measured_datasets`: no owner; a decision reads them) and
-`p_unread_fields` 0; `git ls-files webapp/lib/derivations` 25 files ·
+`p_unread_fields` 0; `git ls-files webapp/lib/derivations` 26 files ·
 keys: none · files: `views/`, `read_params.py`, `evidence/subjects.py`, `webapp/components/{candidates,ingest}` ·
 needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left to the operator).
 - **A prompt still formats fitness by hand** (x20-onetext, 12-03; the terminal's half closed by ev4, 12-24):

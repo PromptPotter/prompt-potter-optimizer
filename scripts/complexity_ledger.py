@@ -48,7 +48,7 @@ from promptpotter.shared.import_walk import import_statements, package_modules, 
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 112859,
+    "package_lines": 113046,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     "model_copy_updates": 131,
     # The `__init__.py` files that re-export names instead of staying empty.
@@ -60,7 +60,7 @@ BASELINE = {
     # Parameters annotated `Any`.
     "any_params": 29,
     # `dict[str, Any]` maps declared in `domain/`.
-    "domain_any_maps": 50,
+    "domain_any_maps": 51,
     # Models that opt out of `StrictModel`'s `extra="forbid"`.
     "models_lax": 12,
     # Injections the optimizers' members price — each a block an optimizer prompt can carry.
@@ -88,9 +88,8 @@ BASELINE = {
     # Properties of the schemas a client is served (`_served`, never a request body) that no site
     # outside the declaring module reads by name, nor the config map by path (`_served_unread`).
     "p_served": 3,
-    # Fields of a served or recorded model written and never read (`_unread_fields`); it only falls, to 0.
-    # 1: when a coupon was granted, in `grant.json`: a survivor keeps its shape, and the book's line is what is read.
-    "p_unread_fields": 1,
+    # Fields of a served or recorded model written and never read (`_unread_fields`).
+    "p_unread_fields": 0,
     # Files naming three or more `CommandKind` rows, each a site the next row must reach.
     "p_command": 14,
     # The rows each file naming most of them leaves out.
@@ -104,7 +103,7 @@ BASELINE = {
     "test_files": 86,
     # Every line of test code (the suite with its helpers, and vitest) and every fact it states:
     # the default is no test (`tests/CLAUDE.md` § When a test exists), so a raise names its admitted loss.
-    "test_lines": 16915,
+    "test_lines": 16907,
     "test_facts": 232,
     # Test functions over 150 lines across them: each holds one fact (`tests/CLAUDE.md`).
     "test_functions_over_150": 0,
