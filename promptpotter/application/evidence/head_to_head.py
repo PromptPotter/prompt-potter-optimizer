@@ -393,7 +393,8 @@ class ArmContrast(StrictModel):
     guard: PairGuard
     differences: dict[str, float] = Field(description="Per-row differences by `Sample.key`; every figure reads them.")
     lift: MeasuredLift | None = Field(
-        description="Their mean and t-test, SE clustered by row; `family.p_adjusted` is Holm's. Null under two rows."
+        description="Their mean and t-test, SE clustered by row; `family.p_adjusted` is Holm's over the `controlled` "
+        "contrasts, no other carries a family. Null under two rows."
     )
     q_value: float | None = Field(description="Benjamini-Hochberg's q over `lift.family`, never gating; null if none.")
     design_effect: float | None = Field(
@@ -814,16 +815,14 @@ def _contrasts(
             arms.setdefault(g.member.side, []).append(g)
     headline = next(m for m in grade_measurands(evaluator) if m.key == BENCH_HEADLINE)
     read = [_contrast(a, b, headline, _guard([*a, *b], record, origins)) for a, b in _pairs(list(arms.values()))]
-    # decisions.md § 0009: a controlled and an uncontrolled reading never share a family; one that differs is in none.
-    for state in (GuardState.CONTROLLED, GuardState.UNCONTROLLED):
-        at = [i for i, c in enumerate(read) if c.guard.state is state]
-        lifts = in_family(
-            [read[i].lift for i in at],
-            record.name if record is not None and state is GuardState.CONTROLLED else "bench",
-        )
-        q_values = iter(bh_adjusted([lift.p_value for lift in lifts if lift is not None]))
-        for i, lift in zip(at, lifts, strict=True):
-            read[i] = read[i].model_copy(update={"lift": lift, "q_value": None if lift is None else next(q_values)})
+    if record is None:
+        return read
+    # decisions.md § 0009: the controlled contrasts are the campaign's one family; any other claims nothing.
+    at = [i for i, c in enumerate(read) if c.guard.state is GuardState.CONTROLLED]
+    lifts = in_family([read[i].lift for i in at], record.name)
+    q_values = iter(bh_adjusted([lift.p_value for lift in lifts if lift is not None]))
+    for i, lift in zip(at, lifts, strict=True):
+        read[i] = read[i].model_copy(update={"lift": lift, "q_value": None if lift is None else next(q_values)})
     return read
 
 
@@ -1237,6 +1236,8 @@ def _contrast_line(
         read = f"{b} over {a} reads on under two held-out rows, no verdict"
     else:
         verdict = LIFT_SIDE_INFO[lift.side].verdict
+        if lift.family is not None and lift.family.n_tests > 1:
+            verdict += f" once Holm-corrected across {lift.family.n_tests} pairs"
         read = f"{b} over {a} {lift.estimate.text} on {lift.estimate.n} held-out rows, {verdict}"
     members = [g.member for group in groups for g in group]
     controlled = contrast.guard.state is GuardState.CONTROLLED

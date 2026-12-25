@@ -476,7 +476,13 @@ def subject_evidence(
     scored = {r.key: r.values for r in rows if r.values}
     decomposition = variance(scored, measurand.unit)
     reading = metric_reading(
-        spec_metric, rows, available, members=members, measurand=measurand, evaluator=grader.evaluator
+        spec_metric,
+        rows,
+        available,
+        members=members,
+        measurand=measurand,
+        evaluator=grader.evaluator,
+        graded_by=graded_by and graded_by.key,
     )
     arms = [
         HeadToHeadEntry(r.key, r.human_intervened, answering[r.key].stores, campaign_of[r.key])
