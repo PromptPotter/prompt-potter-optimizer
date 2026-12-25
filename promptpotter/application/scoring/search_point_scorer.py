@@ -3,17 +3,16 @@ opened, taken and kept here, and every pass's bracket on its cycle's ledger is `
 A pass is its `DrivenPass`, and each walk answers its own facts (`Walk.sheet`, `.signal`, `.stopped`)."""
 
 import asyncio
-from collections.abc import Callable, Hashable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Hashable, Iterator, Mapping
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, NamedTuple
 
 from promptpotter.application.scoring.turns import CatchUps, Turn, run_walks
 from promptpotter.application.scoring.walk import Walk, WalkOpening, open_walk
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.records.run_phase import PhaseRecord
-from promptpotter.domain.scoring import CellSheet, GradedCell
+from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.ledger import append_record
@@ -27,10 +26,9 @@ if TYPE_CHECKING:
 
 
 class DrivenPass[K: Hashable](NamedTuple):
-    """Its walks, the cells its race caught, and the stop it ended on: a kept cut, or one it ended short on."""
+    """Its walks and the stop it ended on: a kept cut, or one it ended short on."""
 
     walks: dict[K, Walk | None]
-    caught: Mapping[ArmKey, Sequence[GradedCell]]
     stop: BaseException | None
 
     @property
@@ -66,11 +64,11 @@ async def drive_pass[K: Hashable](
     row = PASSES[kind]
     with scoped(filed_as=row.spend or run_scope().filed_as):
         walks = {
-            key: None if opening is None else open_walk(opening, session, kind=kind)
+            key: None if opening is None else open_walk(opening, session, kind=opening.role or kind)
             for key, opening in openings.items()
         }
         try:
-            end = await run_walks(
+            stop = await run_walks(
                 walks,
                 session,
                 keep_cut=row.keeps,
@@ -82,8 +80,8 @@ async def drive_pass[K: Hashable](
         except (KeyboardInterrupt, asyncio.CancelledError, StopLoop, SendRefusedError) as halt:
             if not row.keeps:
                 raise
-            return DrivenPass(walks, {}, halt)
-    return DrivenPass(walks, end.caught, end.stop)
+            return DrivenPass(walks, halt)
+    return DrivenPass(walks, stop)
 
 
 def reread_cells(
