@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, SecretStr
 from promptpotter.domain.round_audit import RepairAttempt
 from promptpotter.domain.spend import KeySource, TokenAccount
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.infrastructure.llm.pricing import PriceListUnreachableError, RateCeiling, rate_ceiling
+from promptpotter.infrastructure.llm.pricing import PriceListUnreachableError, PriceTier, RateCeiling, rate_ceiling
 from promptpotter.infrastructure.llm.send_pacing import Backpressure, RateLimiter
 from promptpotter.infrastructure.llm.spend_book import FRAMING_TOKENS, BankedSend, Booked, SendBound, bound_book
 from promptpotter.shared.tls import tls_context
@@ -237,16 +237,15 @@ def send_bound(ceiling: RateCeiling | None, *, sent: object, max_tokens: int | N
         output = ceiling.max_output
     if ceiling is None or output is None:
         return SendBound(input_tokens=input_tokens, output_tokens=output, usd=None)
-    tier = ceiling.at(input_tokens)
-    usd = ceiling.per_request + input_tokens * tier.input + output * tier.output
+    usd = ceiling.per_request + ceiling.at(input_tokens).usd(input_tokens, output)
     return SendBound(input_tokens=input_tokens, output_tokens=output, usd=usd)
 
 
 async def hold_ceiling(
-    home: Path, model: str, provider: str, *, hosts: tuple[str, ...] | None = None
+    home: Path, model: str, provider: str, *, hosts: tuple[str, ...] | None = None, cap: PriceTier | None = None
 ) -> RateCeiling | None:
     try:
-        return await rate_ceiling(home, model, provider, hosts=hosts)
+        return await rate_ceiling(home, model, provider, hosts=hosts, cap=cap)
     except PriceListUnreachableError:
         # Under a USD limit an unfetched price list is an OUTAGE, never "a call no rate bounds".
         book = bound_book()

@@ -50,7 +50,7 @@ from promptpotter.application.preflight import (
     refuse_unfit_pipeline,
     route_refusal,
 )
-from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price
+from promptpotter.application.scoring.sample_measurement import measured_cell_price, point_bound, refuse_unsendable
 from promptpotter.application.session import Launch, Session
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bank import Bank, Sample
@@ -83,6 +83,7 @@ from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records.lineage import CutRead, CycleMintedRecord, CycleStart
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.run_wiring import BackendRevision, DefaultsDrift
+from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.store.dataset_access import (
     DatasetFraming,
@@ -155,12 +156,16 @@ class CyclePlan:
         return self.session.bound_resolution.cycle
 
     @functools.cached_property
+    def origin_point(self) -> JobSearchPoint:
+        """The origin as it is SENT, its reply form and labels rendered: what a price or a cap reads."""
+        points = PointContext(schema=self.schema, framing=self.session.framing, demo=self.partition.demo)
+        return points.job(self.origin)
+
+    @functools.cached_property
     def origin_hash(self) -> str:
         """What the origin SENDS over its search rows, which two declarations on one origin share; a cell's identity
         is checked beside it (`CampaignSurvey.drawn`)."""
-        points = PointContext(schema=self.schema, framing=self.session.framing, demo=self.partition.demo)
-        job = points.job(self.origin)
-        return job.content_hash(list(self.partition.search), answer_terms=self.session.answer_terms)[:12]
+        return self.origin_point.content_hash(list(self.partition.search), answer_terms=self.session.answer_terms)[:12]
 
     @property
     def declaration(self) -> RunDeclaration:
@@ -239,7 +244,7 @@ def _planned(
             "where they may be graded: start it on the split it was found on",
             code="pipeline_config_invalid",
         )
-    return CyclePlan(
+    plan = CyclePlan(
         spec=spec,
         purpose=purpose,
         schema=schema,
@@ -259,6 +264,8 @@ def _planned(
         ),
         session=configured,
     )
+    refuse_unsendable(configured, plan.origin_point, partition.search)
+    return plan
 
 
 def refuse_untasked(plan: CyclePlan, *, owed: str | None) -> None:
@@ -671,7 +678,7 @@ async def refuse_unjoinable(plans: Sequence[CyclePlan]) -> None:
         if not isinstance(plan.purpose, Compare):
             continue
         assert plan.campaign_name is not None
-        bound = await cell_bound(plan.session, plan.pipeline_params)
+        bound = await point_bound(plan.session, plan.origin_point, plan.partition.search)
         measured = measured_cell_price(plan.session.store, plan.session.bank.dataset_hash, plan.pipeline_params)
         refuse_root_below_round(
             f"{plan.label} of {plan.campaign_name}",

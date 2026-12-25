@@ -42,7 +42,7 @@ class ResetPlan:
 
 def is_run_data(rel: PurePath, found: Found | None) -> bool:
     """A row files it so, or it lies in a campaign or a draft (`run_owner`), which goes whole, its stamp and a file an
-    older release named with it: a stamp left behind reads as a torn mint, refunded."""
+    older release named with it: a stamp left behind reads as a torn mint."""
     return run_owner(rel) is not None or (found is not None and found.kind.fate is Fate.RUN)
 
 
