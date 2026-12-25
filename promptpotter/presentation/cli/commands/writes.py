@@ -1,6 +1,5 @@
 import argparse
 import asyncio
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -15,20 +14,8 @@ from promptpotter.application.maintenance.archive_maintenance import (
     inventory_measurement_archive,
     reindex_measurement_archive,
 )
-from promptpotter.application.maintenance.landing import (
-    Landing,
-    holding_landing,
-    land,
-    landed_on_another_key,
-    last_landing,
-)
-from promptpotter.application.maintenance.reset import apply_reset, plan_reset
-from promptpotter.application.views.render.maintenance import (
-    render_compaction,
-    render_inventory,
-    render_landing,
-    render_reset,
-)
+from promptpotter.application.maintenance.landing import Landing, holding_landing, land, last_landing
+from promptpotter.application.views.render.maintenance import render_compaction, render_inventory, render_landing
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CompactArchivePayload, CyclePayload
@@ -89,47 +76,6 @@ async def cmd_command(args: argparse.Namespace) -> CommandResult:
 
 # A plan that ran and refused, having written nothing; a crash exits 1, an argument error 2.
 REFUSED = 3
-
-
-async def cmd_reset(args: argparse.Namespace) -> CommandResult:
-    # It plans by today's rows and drops every file none names, a survivor under another release's name among them.
-    if landed_on_another_key(args.stores.root):
-        said = "this code has not landed the root: `land-data --reset` drops its run data"
-        return CommandResult(data={"refusal": said}, human=f"reset refused: {said}", exit_code=REFUSED)
-    plan = plan_reset(args.stores.root.projects_root, tenant_id=None if args.all_tenants else args.stores.tenant_id)
-    roots = [str(root) for root in plan.roots]
-    drops = [str(drop.path) for drop in plan.drops]
-    summary = render_reset(plan)
-
-    if plan.refusal is not None:
-        return CommandResult(
-            data={"roots": roots, "would_drop": drops, "refusal": plan.refusal}, human=summary, exit_code=REFUSED
-        )
-    if args.dry_run:
-        return CommandResult(
-            data={"roots": roots, "would_drop": drops, "kept": plan.kept, "dry_run": True},
-            human="reset --dry-run:\n" + summary,
-        )
-    if not drops:
-        return CommandResult(
-            data={"roots": roots, "dropped": [], "kept": plan.kept}, human=summary + "\n\nnothing to drop."
-        )
-    if not args.yes:
-        sys.stdout.write(summary + "\n\nproceed? [y/N]: ")
-        sys.stdout.flush()
-        reply = sys.stdin.readline().strip().lower()
-        if reply not in ("y", "yes"):
-            return CommandResult(data={"roots": roots, "dropped": [], "aborted": True}, human="aborted.")
-
-    # Off the loop: its act waits on the admission gate.
-    await asyncio.to_thread(apply_reset, plan)
-    return CommandResult(
-        data={"roots": roots, "dropped": drops, "kept": plan.kept},
-        human=(
-            f"{summary}\n\nreset: dropped {len(drops):,} file(s).\n"
-            "next: `python -m promptpotter new <name>` (from datasets/<name>/)."
-        ),
-    )
 
 
 async def cmd_land_data(args: argparse.Namespace) -> CommandResult:
