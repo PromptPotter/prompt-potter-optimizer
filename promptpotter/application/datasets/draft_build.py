@@ -371,7 +371,7 @@ def setup_schema(
     )
     rounds = declared.rounds
     over = "with no rounds cap" if rounds is None else f"over {'1 round' if rounds == 1 else f'up to {rounds} rounds'}"
-    said = "Stop once a candidate's fitness surely reaches this; blank never stops on fitness."
+    said = "Stop once the adopted prompt, measured again, surely reaches this; blank never stops on fitness."
     halt = _field(OptimizationConfig.model_json_schema(), "halt_at_fitness", "Halt at fitness", said)
     # What its blank states, over a halt the dataset declares: a null would let that one show through.
     halt["blank"] = UNBOUNDED
