@@ -55,8 +55,9 @@ blocked root is asked before any free chain is picked):
 - **R16β — a hold is what the node's declared caps can spend (DECIDED 2026-12-16: all as recommended)** (r16,
   12-15): R16 splits; R16α, a money sum is never rounded, landed with r16. **D1:** holds stay worst-case, and a send
   blocked only by others' holds waits. **D2:** an agent episode's context limit is declared in its node config,
-  enforced by its adapter, and its hold is sized on it. **D3:** an L4 outer row carries its inner run's bill as
-  `step_tokens`; older banked rows replay unread. **D5:** a replay of unknown price under a Compare campaign's cap
+  enforced by its adapter, and its hold is sized on it. **D3:** an L4 outer row carries as
+  `step_tokens` what its inner run read, wrote and incurred, replays included; older banked rows keep the bill they
+  were filed with. **D5:** a replay of unknown price under a Compare campaign's cap
   meters at the most its node's caps allow, served unpriced. **D6:** a banked reply records its sends that closed
   unread, and the reuse cache's older entries are cleared at that landing (the operator's word). **D6 for a cell row
   (DECIDED 12-16, as recommended):** a dropped cell POST is resent (h16c), so a resent cell's cost reads unknown as a
@@ -345,8 +346,8 @@ round.
    strikes an unmarked id.
 6. **What moves the L4 signal next, ranked** (2026-11-18, nothing bought). The knobs that can bias a
    reading come before the knobs that sharpen it.
-   - *Validity.* One ruler per outer cycle (landed with `l4-valid`, which also re-asks a 504's
-     hole). Optimizer-prompt arms compared as a COMPARE run, every arm on every seat on one frozen ruler,
+   - *Validity.* One ruler per seat: each reads its own campaign's lines from 0 and no other's (sg2, 12-23;
+     until then one per outer cycle, by `l4-valid`, which also re-asks a 504's hole). Optimizer-prompt arms compared as a COMPARE run, every arm on every seat on one frozen ruler,
      not through an optimize round's race (PoBB cuts, send-ahead order, uneven n). **Decided
      2026-11-27:** yes, a compare campaign may seat optimizer-prompt arms, riding `RunDeclaration.purpose`.
    - *Seats are the amplitude, the largest lever.* Screen dataset × solver × rung on 100 held-out

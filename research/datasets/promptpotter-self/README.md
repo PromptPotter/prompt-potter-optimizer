@@ -4,7 +4,7 @@ A self-referential dataset: outer PromptPotter optimizes the **optimizer prompts
 inner PromptPotter cycle. Connector boundary: `promptpotter/application/inner/spawn.py`. What is true of L4:
 [`docs/concepts/l4.md`](../../../docs/concepts/l4.md).
 
-Three members share one geometry, `family.yaml::panel`, and differ in their seats alone: `run/` is
+The members share one geometry, `family.yaml::panel`, and differ in their seats alone: `run/` is
 the instrument, six search seats and one held-out seat per benchmark, its outer crown graded on those
 three; `wide/` searches twelve seats, `run`'s six and two more seeds per benchmark, graded on `run`'s
 held-out three; `dev/` is the same six search seats with nothing held out, for code and pilots;
