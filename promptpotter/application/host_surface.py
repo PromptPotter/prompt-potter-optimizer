@@ -40,6 +40,7 @@ from promptpotter.application.commands.dispatcher import (
     CommandCall,
     CommandDispatcher,
     command_answer,
+    filer_outlived,
     kept_answer,
     launches,
 )
@@ -520,17 +521,18 @@ class HostSession:
         at one round's gate holds afresh at the next."""
         stores, jobs = self.caller.stores, self.caller.jobs
         read = await self._read(task_id)
-        while read.status not in TERMINAL:
-            for held in HostTask.of(read).holds:
-                if held.key not in asked:
-                    return held
-            folded, _ = await off_loop(CommandParams(command_id=task_id).folds, self.caller)
+        async with filer_outlived(stores, task_id):
+            while read.status not in TERMINAL:
+                for held in HostTask.of(read).holds:
+                    if held.key not in asked:
+                        return held
+                folded, _ = await off_loop(CommandParams(command_id=task_id).folds, self.caller)
 
-            def moved(standing: CommandReading = read) -> CommandReading | None:
-                fresh = read_command(stores, jobs, task_id)
-                return None if fresh == standing else fresh
+                def moved(standing: CommandReading = read) -> CommandReading | None:
+                    fresh = read_command(stores, jobs, task_id)
+                    return None if fresh == standing else fresh
 
-            read = await Listening().until(moved, *folded.logs)
+                read = await Listening().until(moved, *folded.logs)
         tool = host_tool(read.kind)
         if (refusal := await off_loop(ended_refusal, stores, jobs, task_id)) is not None:
             raise refusal

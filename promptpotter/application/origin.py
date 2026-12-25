@@ -125,8 +125,7 @@ async def origin_gate(ctx: RoundContext, result: Round, _cut: StopLoop | None) -
     if config.optimization.origin_gate == "strict" and words and not origin_gate_passed(session, ctx.round_num):
         halt = StopReason.ORIGIN_GATE
         if session.store.campaigns.read(session.hop, CYCLE_FACTS).resumed_ending is not halt:
-            error = f" Last error: {health.last_error}" if health.last_error else ""
-            raise StopLoop(halt, detail=" ".join(words) + error)
+            raise StopLoop(halt, detail=" ".join(words))
         append_record(decision(OriginGatePass(by="resume"), "proceed", node=None, round=ctx.round_num))
     # Approved: the origin's bench pass, priced aside under the search's ceiling; the bench declared.
     if config.bench_trigger != "manual" and session.drawn.bench:

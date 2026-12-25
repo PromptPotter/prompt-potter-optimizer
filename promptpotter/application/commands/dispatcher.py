@@ -3,7 +3,7 @@ import contextlib
 import inspect
 import types
 import uuid
-from collections.abc import Awaitable, Callable, Coroutine, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Annotated, Any, Literal, TypeAliasType, Union, cast, get_args, get_origin, overload
 
@@ -40,9 +40,10 @@ from promptpotter.domain.command_payloads import (
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.strict_model import filed_dump
-from promptpotter.infrastructure.producer_lock import this_producer
+from promptpotter.infrastructure.producer_lock import minted_producer, producer_path, this_producer
+from promptpotter.infrastructure.store.command_log import FILER_DIED
 from promptpotter.infrastructure.store.draft_store import DraftClaim
-from promptpotter.infrastructure.store.io import Listening
+from promptpotter.infrastructure.store.io import Listening, await_free
 from promptpotter.infrastructure.store.stores import Stores, resolve_cycle_path
 from promptpotter.shared.errors import (
     BadRequestError,
@@ -297,6 +298,31 @@ def replay_of(kind: CommandKind) -> Replay[Any]:
     raise TypeError(f"{kind} answers a retry with nothing its end keeps; its row names no replay")
 
 
+@contextlib.asynccontextmanager
+async def filer_outlived(stores: Stores, command_id: str) -> AsyncIterator[None]:
+    """For the block's span: a command its filer died acting on is ended `cancelled` at that death, the write a wait on
+    the log hears. This process ends its own filings itself (`CommandDispatcher._applied`)."""
+    commands = stores.commands
+    filed = (await asyncio.to_thread(commands.book)).filing(command_id)
+    if filed is None or filed.filer == minted_producer(commands.jobs_dir):
+        yield
+        return
+
+    async def outlive() -> None:
+        await await_free(producer_path(commands.jobs_dir, filed.filer))
+        if (await asyncio.to_thread(commands.book)).end(command_id) is None:
+            with contextlib.suppress(NotFoundError):  # The account went with its log.
+                await asyncio.to_thread(commands.ack, command_id, "cancelled", FILER_DIED)
+
+    outliving = asyncio.create_task(outlive())
+    try:
+        yield
+    finally:
+        outliving.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await outliving
+
+
 class CommandDispatcher:
     def __init__(self, stores: Stores, job_registry: JobRegistry | None = None) -> None:
         self.stores = stores
@@ -384,13 +410,17 @@ class CommandDispatcher:
         """The act a retry under *idempotency_key* answers, once a first call still acting on it
         ended, woken by the end's append on the log: a key acts once."""
         commands = self.stores.commands
+        asked = await asyncio.to_thread(lambda: commands.book().keyed(subject, kind, act_digest, idempotency_key))
+        if asked is None:
+            return None
 
         def ended() -> tuple[tuple[CommandRecord, CommandAckRecord] | None] | None:
             if (found := commands.book().keyed(subject, kind, act_digest, idempotency_key)) is None:
                 return (None,)
             return None if (end := found[1]) is None else ((found[0], end),)
 
-        return (await Listening().until(ended, commands.path))[0]
+        async with filer_outlived(self.stores, asked[0].command_id):
+            return (await Listening().until(ended, commands.path))[0]
 
     async def _replayed(
         self, payload: CommandPayload, accepted: CommandAcceptedBody, end: CommandAckRecord

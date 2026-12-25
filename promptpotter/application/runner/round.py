@@ -281,14 +281,14 @@ def panel_gate_on(round_result: Round, cut: StopLoop | None, mode: GateMode) -> 
     """The panel gate's decision on a round's election: each arm's holes, a cut's unbought cells
     among them, so a round the budget cut stops in the cut's words only where it left an arm short."""
     proposed = round_result.proposed
-    unbought = {key: _unbought_cells(arm, round_result.rows(key), cut) for key, arm in proposed.items()}
-    # A cell a re-walk can fill (`MeasuredCell.hole`): a charged error is none, never ``walked - total``.
-    holes = {key: sum(1 for cell in round_result.rows(key) if cell.facts.hole) + unbought[key] for key in proposed}
+    sheets = {key: round_result.rows(key) for key in proposed}
+    unbought = {key: _unbought_cells(arm, sheets[key], cut) for key, arm in proposed.items()}
+    # A cell a re-walk can fill (`CellSheet.hole`): a charged error is none, never ``walked - total``.
+    held = {key: sheet.where(sheet.hole) for key, sheet in sheets.items()}
+    holes = {key: len(held[key]) + unbought[key] for key in proposed}
     holed = sorted(key for key, arm in proposed.items() if leaves_reading(arm) and holes[key])
     tripped = panel_gate_tripped(
-        [cell for key in holed for cell in round_result.rows(key) if cell.facts.hole],
-        cut if any(unbought[cid] for cid in holed) else None,
-        mode,
+        [held[key] for key in holed], cut if any(unbought[cid] for cid in holed) else None, mode
     )
     return PanelGate(holes, holed, tripped)
 

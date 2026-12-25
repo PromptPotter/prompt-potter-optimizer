@@ -571,7 +571,9 @@ class CommandParams(
 ):
     def folds(self, caller: Caller) -> Folds:
         """Its command's log, the box log its jobs move on and each launched cycle's ledger; and, unmarked, a filer's
-        death (its status), each job's, and what holds each cycle (`hierarchy_listing.py::producer_of`)."""
+        death (its status) and each job's, which a waiter turns into a write on those logs
+        (`dispatcher.py::filer_outlived`, `reaper.py::deaths_swept`), and what holds each cycle
+        (`hierarchy_listing.py::producer_of`)."""
         stores, jobs = caller.stores, caller.jobs
         owned = owned_command(stores, self.command_id)
         launched = launched_jobs(jobs, owned) or []
