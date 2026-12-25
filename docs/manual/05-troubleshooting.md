@@ -13,7 +13,7 @@ Symptom-first reference. Each entry: what you see → why it happens → what to
 **What to try:**
 - Wait, then `python -m promptpotter resume`. Nothing is lost.
 - Use your own key with that provider.
-- On a dataset whose agent PromptPotter calls itself (Harbor, DB-LLM-Bench), route the node to another host (`route_order` in its config). TermNorm never sends `route_order`, so there it picks no host; `max_price` in the node's config (`{prompt: …, completion: …}`, dollars a million tokens) keeps out every host that costs more.
+- On a dataset whose agent PromptPotter calls itself (Harbor, DB-LLM-Bench), route the node to another host (`route_order` in its config). TermNorm never sends `route_order`, so a start with it there is refused; `max_price` in the node's config (`{prompt: …, completion: …}`, dollars a million tokens) keeps out every host that costs more.
 - Upgrade to a paid tier.
 
 ---

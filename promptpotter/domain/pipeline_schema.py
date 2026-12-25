@@ -11,10 +11,12 @@ from promptpotter.domain.optimizer_template import EDITABLE_TYPES
 from promptpotter.domain.paired_reading import level_text
 from promptpotter.domain.pipeline_params import (
     PARAM_FORBIDDEN_KEYS,
+    PROVIDER_CALL_KEYS,
     RESERVED_NODE_NAMES,
     NodeCall,
     NodeChain,
     PipelineParams,
+    SentKeys,
     laid_chain,
 )
 from promptpotter.domain.search_point import SHOTS_KEY
@@ -1125,6 +1127,14 @@ class PipelineSchema(FrozenModel):
     # Per gateway provider, each model's default host order — written into a node naming no
     # `route_order` before its config is keyed (`pipeline_overlay.py::pin_default_routes`).
     default_routes: dict[str, dict[str, list[str]]] = Field(default_factory=dict)
+    # Per node, its `Connector.sent_keys`, laid with them; a node absent here is sent by no connector.
+    sent_keys: dict[str, SentKeys] = Field(default_factory=dict)
+
+    def sends(self, node: str, key: str, provider: object) -> bool:
+        """Whether *key* laid on *node* reaches *provider*; a key no provider's request carries is its backend's own."""
+        if key not in PROVIDER_CALL_KEYS or (sent := self.sent_keys.get(node)) is None:
+            return True
+        return key in sent and ((to := sent[key]) is None or provider in to)
 
     @model_validator(mode="after")
     def _names_the_chain_a_round_runs(self) -> PipelineSchema:
@@ -1299,6 +1309,9 @@ class PipelineSchema(FrozenModel):
             ordered = [*n.prompt_fields, *sorted(keys - set(n.prompt_fields) - {OUTPUT_SCHEMA_KEY})]
             for key in ordered:
                 row = n.param_row(key)
+                # No control for a key no request carries; an axis open on it is shown, to be closed.
+                if not row.open and not self.sends(n.name, key, runs_at(n, "provider", resolved)):
+                    continue
                 # What THIS CAMPAIGN states, as a steer's verdict reads it, never the model-resolved space nor
                 # `model_options`, a search's draw where no list is stated: the editor emits it back.
                 permitted = list((row.allowed if row.kind in ("model", "enum") else row.words) or ())

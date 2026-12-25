@@ -37,7 +37,7 @@ from promptpotter.infrastructure.docker_host import (
 )
 from promptpotter.infrastructure.llm.capabilities import sent_llm_bound
 from promptpotter.infrastructure.llm.openai_compat import gateway_body
-from promptpotter.infrastructure.llm.registry import openai_compat_spec
+from promptpotter.infrastructure.llm.registry import COMPAT_PROVIDERS, GATEWAYS, openai_compat_spec
 from promptpotter.infrastructure.llm.send_failure import NOT_THE_PROMPT, FailedSendError
 from promptpotter.infrastructure.llm.spend_book import CallLabel, replied
 from promptpotter.infrastructure.llm.wallet import sending_key
@@ -486,6 +486,12 @@ CONNECTOR = Connector(
     cell_envelope_s=cell_envelope_of(_CELL_ENVELOPE_S),
     sent_spend_bound=_sent_spend_bound,
     cells_priced=True,
+    # `_model_entry`'s: a Claude entry carries no temperature.
+    sent_keys=lambda _node: {
+        **dict.fromkeys(("provider", "model", "max_tokens", "reasoning_effort")),
+        "temperature": COMPAT_PROVIDERS,
+        "route_order": GATEWAYS,
+    },
     extract_experiment=_extract_experiment,
     experiment_model=DbllmbenchPanel,
     panel_entry=_upstream_question,

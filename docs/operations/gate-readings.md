@@ -261,7 +261,7 @@ the old area sections and is superseded by the root it names, or by none.
 ## Trials and decided leads
 
 - **The default host pin is a trial with no verdict**: `domain/pipeline_overlay.py::pin_default_routes` writes each
-  model's default host into every node config, and `bench/llm_call.py:231` pins the optimizer's own calls too.
+  model's default host into every node config whose connector sends one (`Connector.sent_keys`), and `bench/llm_call.py:231` pins the optimizer's own calls too.
   Decided: a model keeps its pin only where its realized cache share and effective $/M beat running uncached.
   **Rides with:** tune 3. **Re-test:** the `spend by node:` block at each twin's `readout.log` stop
   (`render/ansi.py::render_spend_breakdown`).
