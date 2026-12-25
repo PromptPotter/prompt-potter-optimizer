@@ -10,17 +10,18 @@ from promptpotter.domain.paired_reading import MemberAddress
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.scoring import ANSWER_SPACE_CAP
 from promptpotter.infrastructure.store.archive_queries import ArmOf, OpenAt, memory_scope, walked_answers
-from promptpotter.infrastructure.store.campaign_store import EARNED, CampaignStore, RoundsEarned
+from promptpotter.infrastructure.store.campaign_store import EARNED, CampaignStore, CampaignWalk, RoundsEarned
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import FileUnreadableError
 
 
 class CampaignSurvey:
-    """THE cross-campaign survey; a campaign whose ledger this build cannot read is a faulted row, never a crash."""
+    """THE cross-campaign survey; a campaign whose ledger this build cannot read is a faulted row, never a crash. An L4
+    seat's is empty: its siblings run its origin by design, and it mines none of them."""
 
     def __init__(self, campaigns: CampaignStore) -> None:
         self._store = campaigns
-        walk = campaigns.walk_campaigns(lifecycle="all")
+        walk = CampaignWalk([], []) if campaigns.inner else campaigns.walk_campaigns(lifecycle="all")
         self.campaigns = walk.foldable
         # A campaign whose manifest is unreadable faulted before any ledger of it was asked.
         self.faulted: dict[str, FileUnreadableError] = {u.campaign_id: u.fault for u in walk.unreadable}
