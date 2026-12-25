@@ -44,6 +44,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 2 | R21 | one typed node document | PARTLY (r21b, 12-17) | `dict[str, Any]` 540/125 | L, P | three rows open, chain r21c: a seat's arm resolved outside its door, an operator's arm typed at the seat (after r16c), a steer's model range |
 | C 3 | R10 | an optimizer is a manifest of library members | DONE (r10f, 12-17) | `Proposer` subclasses 7/4 · 0 rows (1 nit: `is NodeKind.LLM` 3 → 1) | L, T, P, B | — |
 | C 4 | R19 | an identity names what was measured | PARTLY (r19c, 12-16; a row by r30k, 12-17) | shuffle, mtime, module digest 0 · 1 row (a cycle's export names its campaign's treatment) | T (moved by r19, r19b, r19c), L (r19c) | — |
+| C 4 | R33 | an outer run varies declared levers | PARTLY (lv1, lv1c, lv2, 12-23) | `outer_levers` 0 · 6 rows | L (moved), T, P, B (moved) | next w97c |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY (overlap top-up, 12-17) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 1 row | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
@@ -458,6 +459,21 @@ package. Closed at base: `origin_panel_cells` keys only the panel's addresses (`
 origin's C0 did not replay because each seat's `source_pin.instrument` moved (the two cycles' banks `d5a16f9c…` and
 `bddf487e…` differ in that one field on all 13 seats), and the seat pins `arm_gate: off` (`inner/tasks.py:148`).
 
+## R33 · What an outer run varies is a lever its manifest row declares
+
+Lane C, after R10 · **PARTLY** (lv1, 12-23: a row's `optimizer.param_keys` lists its levers; lv2, 12-23: its menu is one read, served and enforced; ln12, 12-23: a narrowing names a declared node; a treatment leaves out a knob
+at its code default; potter's row levers are
+`paired_election.{crown, next_parent}`, `pobb.{epsilon, stops_on}` and
+`l1_generate.{transcript_rounds, transcript_chars}`) · next: w97c · probe: `git grep -c "outer_levers" --
+promptpotter` 0 · 6 rows · keys: L (moved), T, P, B (moved) · A root of its own: R10 owns which members run and R19 what an
+identity hashes; neither says which settings an outer arm may write, nor what an arm that writes one must still prove.
+
+- **No spend knob is a lever** (`adaptive_queue.sp_budget_round`, `l1_generate.{n_variants, recombine}`,
+  `mating.offspring`). Not until L4 is read per dollar. **Re-test:** no shipped row's `param_keys` names one.
+- **The behaviour key has two halves**: a knob's field, and the branch that reads it at a new value. Root: new
+  behaviour ships as a new member, picked by the row, in a file the roster does not reach (R19's successor, its own
+  chain). **Re-test:** a new value on a potter knob, with its branch, moves potter's fingerprint in
+  `behaviour_keys.json`.
 - **A cycle's export names its campaign's mint treatment, not the one its launches ran** (r30k, 12-17):
   `application/bench/export.py:62` files `at.campaign.treatment` for every cycle, so a fork or a rebase that ran
   another selection exports its root's: nine cycles of the stored legs mismatch (capo/diverged 4, potter/rebased

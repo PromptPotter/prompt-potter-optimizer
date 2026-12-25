@@ -1,4 +1,4 @@
-"""No knob carries a default here: the manifest is the one place a number comes from."""
+"""The manifest is the one place a number comes from; an `Omittable` knob's is its code default."""
 
 from enum import StrEnum
 from typing import Annotated, ClassVar, Literal

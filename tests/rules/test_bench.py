@@ -60,7 +60,7 @@ def test_no_held_out_row_sits_on_the_search_side_or_in_a_shot() -> None:
         )
     assert not index.records(), "a held-out row reached the index the optimizer's panels read"
     # An L4 panel's held-out seat is a bench row, never a searched one.
-    task = {"kind": "seat", "id": "gsm_hard/8b", "inner_dataset": "gsm_hard", "inner_model": "m"}
+    task = {"id": "gsm_hard/8b", "inner_dataset": "gsm_hard", "inner_model": "m"}
     other = {**task, "id": "hotpotqa/8b", "inner_dataset": "hotpotqa"}
     seats = {"inner_benchmark": "gsm_hard", "inner_campaign": _GEOMETRY, "tasks": [{**task, "held_out": True}, other]}
     panel = ResolvedInnerPanel(inner_panel=InnerTasks.model_validate(seats))
