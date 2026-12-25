@@ -108,8 +108,9 @@ class Kind(NamedTuple):
 
     @property
     def lock_patterns(self) -> tuple[str, ...]:
-        """`io.py`'s write lock beside each file the row names; a subtree's rows name their own, and an archive file
-        locks in its archive's `keys.lock` (`io.py::keyed_hold`)."""
+        """The lock file beside each file the row names, of one replaced whole or pruned: a log is its own lock
+        (`io.py::append_lines`), and one beside it is an older build's. A subtree's rows name their own, and an archive
+        file locks in its archive's `keys.lock` (`io.py::keyed_hold`)."""
         return tuple(
             f"{head}/{write_lock_name(tail)}" if head else write_lock_name(tail)
             for p in self.patterns

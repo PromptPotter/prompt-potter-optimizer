@@ -663,14 +663,17 @@ def file_stat(path: Path) -> os.stat_result:
 Signature = tuple[int, int, int]
 
 
+def _signed(st: os.stat_result) -> Signature:
+    return st.st_ino, st.st_size, st.st_mtime_ns
+
+
 def file_sig(path: Path) -> Signature | None:
     """THE validator of a file a read stands on: its size moves on every append, where its mtime can
     stand within one tick of a coarse clock (Windows') and serve a spurious 304."""
     try:
-        st = file_stat(path)
+        return _signed(file_stat(path))
     except FileNotFoundError:
         return None
-    return st.st_ino, st.st_size, st.st_mtime_ns
 
 
 def read_bytes_optional(path: Path) -> bytes | None:
@@ -1507,22 +1510,20 @@ def append_lines(
                 written += os.write(fd, data[written:])
             if durable:
                 os.fsync(fd)
+            if len(_APPENDED) >= _APPENDED_HELD:
+                _APPENDED.clear()
+            sig = _APPENDED[name] = _signed(os.fstat(fd))  # under the lock: the thread waiting on it finds a whole end
         finally:
             held.release()  # before the stamp: who it wakes reads these lines
             stamp(path)
-    at, sig = range(size, size + len(data)), file_sig(path)  # past the close, where Windows settles a write time
-    if sig is not None and sig[1] == at.stop:
-        if len(_APPENDED) >= _APPENDED_HELD:
-            _APPENDED.clear()
-        _APPENDED[name] = sig
-    return Appended(lines, at, sig)
+    return Appended(lines, range(size, size + len(data)), sig)
 
 
 def _whole_end(name: str, st: os.stat_result) -> int:
     """Where the file's last whole line ends, under its lock: no append is in flight, so an unterminated last line is a
     crashed one, cut here. No reader counted those bytes (`complete_lines`, `FileMark.end`), and the append that wrote
     them never returned. A file still ending where this process's last append left it is not read: it ends whole."""
-    if not (size := st.st_size) or _APPENDED.get(name) == (st.st_ino, size, st.st_mtime_ns):
+    if not (size := st.st_size) or _APPENDED.get(name) == _signed(st):
         return size
     with _created(Path(name), lambda: open(name, "r+b")) as f:
         f.seek(size - 1)
