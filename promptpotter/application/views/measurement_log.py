@@ -363,7 +363,7 @@ def _dataset_view(stores: Stores, name: str, bank: Bank, makers: _Makers) -> Har
         return build_hard_samples(observations, ruler, frontier=None, slots=bank.position_of, cycle_id=None)
 
     key = ("dataset_hard_samples", stores.ruler.path, scope, bank.dataset_hash, thresholds)
-    return derived(key, sig=reach.version, compute=build)
+    return derived(key, of=[stores.ruler.path], sig=reach.version, compute=build)
 
 
 def _trim_unmeasured(order: list[int], measured: set[int], cap: int | None) -> list[int]:
@@ -516,6 +516,7 @@ def _dataset_cells(
             continue
         sheet = derived(
             ("dataset_sheet", stores.base_dir, key, evaluator.id),
+            of=stores.archive.cell_paths(a.answer for a in made),
             sig=frozenset(a.answer for a in made),
             # Rejoined where a part reads what a compaction moved (`Evaluator.reads_cold`): only such a grade pays.
             compute=partial(

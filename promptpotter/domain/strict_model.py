@@ -1,15 +1,30 @@
 """Ruff resolves ``BaseModel`` per file, so a subclass loses RUF012's exemption: write ``Field(default_factory=list)``."""
 
 import copy
+import threading
 from collections.abc import Mapping
 from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, JsonValue
 
+_BUILDING = threading.RLock()
+
 
 class StrictModel(BaseModel):
     # A validator builds on first use, so an import pays for no model the process never reads.
     model_config = ConfigDict(extra="forbid", defer_build=True)
+
+    @classmethod
+    def model_rebuild(cls, *, _parent_namespace_depth: int = 2, **asked: Any) -> bool | None:
+        """One build at a time: pydantic empties a class while it builds it, and a second thread's use meanwhile
+        reads its parent's schema."""
+        with _BUILDING:
+            return super().model_rebuild(_parent_namespace_depth=_parent_namespace_depth + 1, **asked)
+
+    @classmethod
+    def model_json_schema(cls, *args: Any, **asked: Any) -> dict[str, Any]:
+        cls.model_rebuild()  # waits out another thread's build, which this reads past
+        return super().model_json_schema(*args, **asked)
 
     def model_copy(self, *, update: Mapping[str, object] | None = None, deep: bool = False) -> Self:
         """A copy with *update* is VALIDATED, as a read is: an unknown key or a state a validator

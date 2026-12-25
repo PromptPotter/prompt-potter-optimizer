@@ -1,4 +1,5 @@
 import asyncio
+import copyreg
 import enum
 import logging
 import re
@@ -224,6 +225,11 @@ class PotterError[C: ServedCode = ServedCode](Exception):
             self.code = code
         self.details: dict[str, Any] = details or {}
         self.next_acts = next_acts
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        """Its class, sentence and fields as raised: a subclass words its own arguments, which its `args` never hold,
+        and a fold's checkpoint keeps the refusal it ended on."""
+        return copyreg.__newobj__, (type(self), *self.args), self.__dict__  # type: ignore[attr-defined]
 
     @property
     def http_status(self) -> int:

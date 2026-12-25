@@ -80,8 +80,7 @@ from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.llm.capabilities import resolve_menu
 from promptpotter.infrastructure.llm.model_catalogue import model_row, stated_range_breaches
 from promptpotter.infrastructure.store.dataset_access import campaign_defaults
-from promptpotter.infrastructure.store.io import read_yaml
-from promptpotter.infrastructure.store.read_model import Signature, file_sig
+from promptpotter.infrastructure.store.io import Signature, file_sig, read_yaml
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.shared.errors import (
     REFUSED_BY,
