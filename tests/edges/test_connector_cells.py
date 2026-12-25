@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from factories import ledger_records, pipeline_schema, workspace
+from factories import fact_root, ledger_records, pipeline_schema, workspace
 from pydantic import SecretStr
 
 from edges.factories import jumping_clock, spend_book
@@ -102,16 +102,18 @@ def _dbllmbench_cell(provider: str, ledger: Path, monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(dbllmbench, "_check_image", built)
     docker_host.claim_machine(docker_host.cell_jobs_dir())
     panel = dbllmbench.DbllmbenchPanel(questions=[{"question": "q"}])
+    home = fact_root().home
     client = BackendClient(
         dbllmbench.CONNECTOR,
         endpoint=None,
         workload=InProcessWorkload(experiment=panel, experiment_dir=None, program=None),
         jobs_dir=ledger.parent,
+        home=home,
     )
     config = {"model": "m", "provider": provider, "max_tokens": 8, "runner_image": "i"}
     config |= {"template": "t", "schema": "s", "db": "postgres", "examples": 0}
     config |= {"retry_levels": [0], "repetitions": 1}
-    pairs = {dbllmbench.WRITER_NODE: client.connector.priced_as(NodeCall.model_validate(config))}
+    pairs = {dbllmbench.WRITER_NODE: client.connector.priced_as(NodeCall.model_validate(config), home)}
     jumping_clock(
         client.run_query(
             Sample(id=0, query="q", ground_truth=None),

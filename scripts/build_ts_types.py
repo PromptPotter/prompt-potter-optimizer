@@ -720,11 +720,17 @@ def _first_values(annotation: typing.Any, value: object, into: dict[str, object]
 
 
 class _Held:
-    """The run's clock and minted ids, each held at one spelling of its own shape, in the order
-    first met: an id keeps its length and its short form (`root ·4b32c6`), a stamp its order."""
+    """The run's clock and minted ids, each held at one spelling of its own shape: an id in the order first
+    met, keeping its length and its short form (`root ·4b32c6`); a stamp by the first root a value holding
+    it was read off (*rooted*), then by its time, so one entry's build time never ranks another's stamps."""
 
-    def __init__(self, text: str) -> None:
-        stamps = sorted(set(_STAMP.findall(text)))
+    def __init__(self, picked: dict[str, object], rooted: dict[str, int]) -> None:
+        text = json.dumps(picked, ensure_ascii=False)
+        root_of: dict[str, int] = {}
+        for name, value in picked.items():
+            for stamp in _STAMP.findall(json.dumps(value, ensure_ascii=False)):
+                root_of[stamp] = min(root_of.get(stamp, rooted[name]), rooted[name])
+        stamps = sorted(root_of, key=lambda s: (root_of[s], s))
         self.stamps = {s: f"2026-01-01T00:{i // 60:02d}:{i % 60:02d}Z" for i, s in enumerate(stamps)}
         minted = dict.fromkeys(_MINTED.findall(text))
         self.ids = {m: f"{i + 1:0{len(m)}x}" for i, m in enumerate(minted)}
@@ -757,14 +763,17 @@ def served_values(roots: list[Path]) -> int:
 
     answer = {kind.value: returned(model.answer) for kind, model in PARAMS_FOR_READ.items()}
     found: dict[str, object] = {}
-    for root in roots:
+    # The root each value was first read off, which ranks its stamps (`_Held`).
+    rooted: dict[str, int] = {}
+    for at, root in enumerate(roots):
         for kind, answers in served_reads(root).items():
             for value in answers:
                 _first_values(answer[kind], value, found)
+        rooted |= {name: at for name in found if name not in rooted}
     if missing := [name for name in _SERVED_TYPES if name not in found]:
         raise SystemExit(f"the offline world's served run holds no {missing}")
     picked = {name: found[name] for name in _SERVED_TYPES}
-    held = _Held(json.dumps(picked, ensure_ascii=False))
+    held = _Held(picked, rooted)
     values = typing.cast("dict[str, object]", held(picked))
     rows = "".join(f"  {name}: {name};\n" for name in _SERVED_TYPES)
     body = ",\n".join(

@@ -79,7 +79,7 @@ def built_stores() -> Stores:
 @pytest.fixture
 def offline(monkeypatch: pytest.MonkeyPatch) -> Iterator[Router]:
     """The offline run's world; a journey sets what its edges answer (`llm.says`, `backend.faults`,
-    `rates` — then `pricing.refresh_rates(force=True)` fetches them)."""
+    `rates` — then `pricing.refresh_rates(fact_root().home, force=True)` fetches them)."""
     with offline_network(monkeypatch) as world:
         yield world
 
