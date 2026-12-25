@@ -2,6 +2,7 @@
 and the listing that serves it."""
 
 import re
+import unicodedata
 from functools import partial
 
 from promptpotter.application.bench.line import live_cycle_run
@@ -26,10 +27,16 @@ def campaign_asked(stores: Stores, into: str | None, command_id: str, copied: Ca
     held = stores.campaigns
     if (standing := held.standing(copied)) is not None:
         return standing.campaign_name
-    # In the letters a campaign's name takes (`RootName`), and never one another campaign or a root's id holds.
-    spelled = (re.sub(r"[^A-Za-z0-9_-]+", "-", name).strip("-") for name in (root_name(stores, copied), "campaign"))
-    name = next(filter(None, spelled))[:64]
+    name = (_spelled(root_name(stores, copied)) or _spelled(bare_name(copied)))[:64]
+    # Never one another campaign or a root's id holds.
     return f"{name[:55]}-{act}" if held.roots(name) or name in held.list_campaign_ids() else name
+
+
+def _spelled(name: str) -> str:
+    """*name* in the letters a campaign's takes (`RootName`), an accented one by its base letter; empty where it holds
+    none of them."""
+    letters = "".join(c for c in unicodedata.normalize("NFKD", name) if not unicodedata.combining(c))
+    return re.sub(r"[^A-Za-z0-9_-]+", "-", letters).strip("-")
 
 
 def row_name(stores: Stores, root: Campaign) -> str:
@@ -39,11 +46,14 @@ def row_name(stores: Stores, root: Campaign) -> str:
 
 
 def root_name(stores: Stores, root: Campaign) -> str:
-    """What a text with no row beside it calls *root*, no two alike: its row's name, a bare dataset's with its id's
-    suffix."""
-    named = row_name(stores, root)
-    bare = not root.label and stores.campaigns.standing(root) is None
-    return f"{named} ·{root.campaign_id.rpartition('__')[2]}" if bare else named
+    """What a text with no row beside it calls *root*, no two alike: its row's name, else its `bare_name`."""
+    line = stores.campaigns.standing(root)
+    return (root.label or bare_name(root)) if line is None else line.name
+
+
+def bare_name(root: Campaign) -> str:
+    """What *root* is called where nobody named it: its dataset with its id's suffix."""
+    return f"{root.dataset_name} ·{root.campaign_id.rpartition('__')[2]}"
 
 
 def start_of(stores: Stores, root: Campaign) -> CycleStart | None:

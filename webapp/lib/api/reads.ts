@@ -474,8 +474,8 @@ export function pinSubject(subject: string, { lens, samples }: Pin): string {
   return [subject, ...mask.filter(Boolean)].join(";");
 }
 
-// What a pinned address serves as its subject, or the sentence its read refused it with.
-export type PinnedEntry = { subject: string | null; refused: string | null };
+// What a pinned address serves as its subject and is called, or the sentence its read refused it with.
+export type PinnedEntry = { subject: string | null; label: string | null; refused: string | null };
 
 // The pinned entries no tree on screen holds, by address: a line's follows its leader, any other never moves.
 export function pinnedRead(addresses: readonly string[]): ReadDescriptor<ReadonlyMap<string, PinnedEntry>> {
@@ -491,12 +491,12 @@ export function pinnedRead(addresses: readonly string[]): ReadDescriptor<Readonl
       const load = async (address: string): Promise<Answer<[string, PinnedEntry]>> => {
         try {
           const { data, stood } = await answerThrough(entryAt(address, new URLSearchParams(), isPinned), signal);
-          return { data: [address, { subject: servedSubject(data), refused: null }], stood };
+          return { data: [address, { subject: servedSubject(data), label: data.label, refused: null }], stood };
         } catch (e) {
           const kind = failureKind(e);
           if (signal.aborted || failurePasses(kind)) throw e;
           reportIncident(e, { surface: "pinned", address });
-          return { data: [address, { subject: null, refused: operatorMessage(e, kind) }], stood: null };
+          return { data: [address, { subject: null, label: null, refused: operatorMessage(e, kind) }], stood: null };
         }
       };
       const parts = await Promise.all(sorted.map(load));
