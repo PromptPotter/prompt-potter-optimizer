@@ -25,6 +25,7 @@ from promptpotter.application.datasets.draft_build import reopen_draft
 from promptpotter.application.datasets.origin_readiness import checklist_field
 from promptpotter.application.initialization.mint import ConfigDriftError, OriginIncompleteError
 from promptpotter.application.jobs.machine_status import machine_status
+from promptpotter.application.jobs.reaper import deaths_swept
 from promptpotter.application.origin_listing import no_dataset_hint
 from promptpotter.application.path_patch import arm_request, path_patch, set_pairs
 from promptpotter.application.read_params import CommandParams
@@ -332,7 +333,8 @@ async def cmd_head_to_head(args: argparse.Namespace, dispatcher: CommandDispatch
         return arms if all(arm.released for arm in arms) else None
 
     with _ctrl_c(dispatcher, pauses):
-        ended = await jobs.until(every_end)
+        async with deaths_swept(stores.root):
+            ended = await jobs.until(every_end)
     hops = [arm.hop for arm in ended if arm.hop is not None]
     stops = [stores.campaigns.run_state(hop).stop for hop in hops]
     params = CommandParams(command_id=answer.command_id)

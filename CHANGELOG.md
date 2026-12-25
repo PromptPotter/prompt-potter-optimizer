@@ -37,6 +37,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 ### Fixed
 
 - **`gsm8k_match` reads an amount with its currency sign.**
+- **A run or launch waiting on another starts as soon as that one ends or dies**, and two runs on one dataset no longer stall each other on Linux.
 
 ## [0.9.2] — 2026-12-18
 
