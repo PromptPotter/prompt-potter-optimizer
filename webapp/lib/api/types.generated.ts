@@ -4924,17 +4924,17 @@ export interface CellsResponse {
   /** Graded cells of all that was asked for, whatever samples the page holds, as
    * every count and mean beside it. */
   total_measurements: number;
-  /** Of those, the cells an earlier evaluator of the line graded, which
-   * `mean_fitness` leaves out. */
+  /** Of those, the cells an earlier evaluator of the line graded on another fitness
+   * part, which every mean here leaves out. */
   parted_measurements: number;
-  /** Filed cells no criterion grades, so no row or level holds them: their campaign
-   * locked none yet, no campaign this account holds made them, or their
-   * campaign's ledger is unreadable (`unreadable_campaigns`). A dataset
-   * scope's alone; a cycle's are 0. */
+  /** Filed cells no criterion grades, so no level holds them: their campaign locked
+   * none yet, no campaign this account holds made them, or their campaign is
+   * in `unreadable_campaigns`. A cycle scope's are rows (`UNSC`), of a round
+   * it kept whose own evaluator no longer compiles. */
   ungraded_measurements: number;
-  /** Each campaign whose records this dataset scope could not read, by id, to the
-   * refusal code (`ledger_unreadable`): what it bought is counted in
-   * `ungraded_measurements`, graded under no criterion. */
+  /** Each campaign with a record or an evaluator this scope could not read, by id,
+   * to the refusal code (`ledger_unreadable`): what it left unread is counted
+   * in `ungraded_measurements`. */
   unreadable_campaigns: Record<string, string>;
   /** Each `elimination_n_min` a cycle that bought answers graded here runs on, a
    * fork's start override beside its root's. A dataset scope holding more
@@ -4952,7 +4952,7 @@ export interface CellsResponse {
   partly_hit: number;
   /** Samples asked for whose `hit_spread` is `always`. */
   always_hit: number;
-  /** Samples asked for holding a graded cell in scope. */
+  /** Samples asked for whose `hit_spread` is any other. */
   measured_samples: number;
   /** Samples asked for whose `hit_spread` is `unmeasured`. */
   unmeasured_samples: number;
@@ -4984,7 +4984,8 @@ export interface DatasetItem {
   delta: number | null;
   /** SE of that δ (large = barely measured). */
   delta_se: number | null;
-  /** Graded cells of this sample in scope: the denominator of `mean_fitness`. */
+  /** This sample's cells graded as the newest evaluator of what was asked for
+   * grades: the denominator of `mean_fitness`. */
   n_measured: number;
   /** Mean graded fitness over those cells; null when none. */
   mean_fitness: number | null;
@@ -5839,7 +5840,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "57d137cf8fc2aaa1";
+export const SERVED_CONTRACT = "de91dccf9931fb7e";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

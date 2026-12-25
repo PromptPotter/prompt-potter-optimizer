@@ -230,7 +230,9 @@ class DatasetItem(StrictModel):
     delta: float | None = Field(description="The ruler's difficulty δ for this sample (higher = harder).")
     delta_se: float | None = Field(description="SE of that δ (large = barely measured).")
     n_measured: int = Field(
-        default=0, description="Graded cells of this sample in scope: the denominator of `mean_fitness`."
+        default=0,
+        description="This sample's cells graded as the newest evaluator of what was asked for grades: the "
+        "denominator of `mean_fitness`.",
     )
     mean_fitness: float | None = Field(
         default=None, description="Mean graded fitness over those cells; null when none."
@@ -253,16 +255,17 @@ class CellsResponse(StrictModel):
         description="Graded cells of all that was asked for, whatever samples the page holds, as every count and mean beside it."
     )
     parted_measurements: int = Field(
-        description="Of those, the cells an earlier evaluator of the line graded, which `mean_fitness` leaves out."
+        description="Of those, the cells an earlier evaluator of the line graded on another fitness part, which every "
+        "mean here leaves out."
     )
     ungraded_measurements: int = Field(
-        description="Filed cells no criterion grades, so no row or level holds them: their campaign "
-        "locked none yet, no campaign this account holds made them, or their campaign's ledger is unreadable "
-        "(`unreadable_campaigns`). A dataset scope's alone; a cycle's are 0."
+        description="Filed cells no criterion grades, so no level holds them: their campaign locked none yet, no "
+        "campaign this account holds made them, or their campaign is in `unreadable_campaigns`. A cycle scope's are "
+        "rows (`UNSC`), of a round it kept whose own evaluator no longer compiles."
     )
     unreadable_campaigns: dict[str, str] = Field(
-        description="Each campaign whose records this dataset scope could not read, by id, to the refusal code "
-        "(`ledger_unreadable`): what it bought is counted in `ungraded_measurements`, graded under no criterion."
+        description="Each campaign with a record or an evaluator this scope could not read, by id, to the refusal "
+        "code (`ledger_unreadable`): what it left unread is counted in `ungraded_measurements`."
     )
     scale_thresholds: list[int] = Field(
         description="Each `elimination_n_min` a cycle that bought answers graded here runs on, a fork's start "
@@ -277,7 +280,7 @@ class CellsResponse(StrictModel):
     never_hit: int = Field(description="Samples asked for whose `hit_spread` is `never`.")
     partly_hit: int = Field(description="Samples asked for whose `hit_spread` is `partly`.")
     always_hit: int = Field(description="Samples asked for whose `hit_spread` is `always`.")
-    measured_samples: int = Field(description="Samples asked for holding a graded cell in scope.")
+    measured_samples: int = Field(description="Samples asked for whose `hit_spread` is any other.")
     unmeasured_samples: int = Field(description="Samples asked for whose `hit_spread` is `unmeasured`.")
 
     @computed_field(description="SERVED: `mean_fitness` in `unit`; null beside either.")  # type: ignore[prop-decorator]
