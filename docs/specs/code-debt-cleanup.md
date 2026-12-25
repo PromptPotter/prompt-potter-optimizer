@@ -374,7 +374,8 @@ origin's C0 did not replay because each seat's `source_pin.instrument` moved (th
 
 Lane C, after R10 · **PARTLY** (lv1, 12-23: a row's `optimizer.param_keys` lists its levers; lv2, 12-23: its menu is one read, served and enforced; a treatment leaves out a knob
 at its code default; potter's row levers are
-`paired_election.next_parent` and `pobb.{epsilon, stops_on}`) · next: w97c · probe: `git grep -c "outer_levers" --
+`paired_election.next_parent`, `pobb.{epsilon, stops_on}` and
+`l1_generate.{transcript_rounds, transcript_chars}`) · next: w97c · probe: `git grep -c "outer_levers" --
 promptpotter` 0 · 6 rows · keys: L (moved), T, P, B (moved) · A root of its own: R10 owns which members run and R19 what an
 identity hashes; neither says which settings an outer arm may write, nor what an arm that writes one must still prove.
 
@@ -385,6 +386,14 @@ identity hashes; neither says which settings an outer arm may write, nor what an
   chain). **Re-test:** a new value on a potter knob, with its branch, moves potter's fingerprint in
   `behaviour_keys.json`.
 - **Structure with no lever:** NPO's point has no knob. **Re-test:** no row of a shipped manifest states one.
+- **L2 cannot steer the window or the fidelity within a run** (w97, 12-23; chain w97c). Root: a layer's steer reaches the
+  transcript knobs. Re-keys all five built-ins, owes a clause of `l2_context/1`. **Re-test:** an L2 reply
+  laying `transcript_rounds` reaches the next round's L1.
+- **No read says how far a candidate overlaps the gold answers** (w97, 12-23; chain ov1): owed for every optimizer
+  before the paid comparison of curated and raw transcripts. Root: a served reading. **Re-test:** a round serves it.
+- **Two transcript windows no knob reads** (w97, 12-23): an ancestor's run on a row the parent also misses (needs
+  `compose.py::select`'s row text keyed by run), and a hit's run at any window. Root: the window names whose runs it
+  reads. **Re-test:** a value of the window shows each.
 
 ## R22 · A bench read is one type; the origin panel is a monitor that prices and keys nothing
 
