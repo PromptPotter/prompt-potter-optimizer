@@ -16155,12 +16155,12 @@
                 "type": "null"
               }
             ],
-            "description": "Its place among the read edits, 1 first; null where its pair was not read.",
+            "description": "Its place by lift over the origin, 1 first: under the fitness its elections read, their lifts over each adopted, summed; under any other metric, `reading`'s. Null, and last, where neither was read.",
             "title": "Rank"
           },
           "reading": {
             "$ref": "#/components/schemas/PairedReading",
-            "description": "Over its campaign's origin under the metric; `family` is Holm across edits; unread ones last."
+            "description": "Over its campaign's origin under the metric, on the cells both read; `family` is Holm across edits."
           },
           "sp_hash": {
             "title": "Sp Hash",

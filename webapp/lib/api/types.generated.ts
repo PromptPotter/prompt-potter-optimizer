@@ -3335,10 +3335,12 @@ export interface RankedEdit {
   campaign_label: string;
   label: string;
   provenance: EffectProvenance[];
-  /** Over its campaign's origin under the metric; `family` is Holm across edits;
-   * unread ones last. */
+  /** Over its campaign's origin under the metric, on the cells both read; `family`
+   * is Holm across edits. */
   reading: ReadPair | UnreadPair;
-  /** Its place among the read edits, 1 first; null where its pair was not read. */
+  /** Its place by lift over the origin, 1 first: under the fitness its elections
+   * read, their lifts over each adopted, summed; under any other metric,
+   * `reading`'s. Null, and last, where neither was read. */
   rank: number | null;
 }
 
@@ -5849,7 +5851,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "ea9084d1f9e22e28";
+export const SERVED_CONTRACT = "2beb41dd8cfb1de0";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

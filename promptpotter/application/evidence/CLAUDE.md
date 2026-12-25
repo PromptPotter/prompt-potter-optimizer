@@ -9,6 +9,6 @@
 - **The matrix is arm by arm**: an arm is an ORIGIN and TREATMENT over its replicate campaigns (one draw filed twice is one, `head_to_head.py::_measured`), each bench row's replicate means differenced and the row the cluster (`scoring/paired.py::read_arms`); Holm gates on the lift's `TestFamily`, BH's q rides the contrast, both over the `controlled` contrasts alone; a pick's election column never enters this matrix.
 - **A row carries who authored the point, `cached_samples` and `human_intervened`**: a babysat cycle reads `uncontrolled` in every pair.
 - **`scored_cells` is the intersection, `covered_cells` the union; every pair is keyed on `Sample.key`**, Holm-corrected across pairs, never across metrics.
-- **A ranked edit is a searchpoint against its own campaign's origin, keyed on `sp_hash`; never pool across campaigns.**
+- **A ranked edit is a searchpoint against its own campaign's origin, keyed on `sp_hash`; never pool across campaigns.** Under the fitness it is placed by its level on its line's ladder (`run_standing.py::lift_levels`), never by which of the origin's rows its round happened to draw.
 - Noise is `comparison.py::ArmReplicate`'s over a replicate ARM (one arm, bank and target models).
 - **Subjects compare on the bank they measured** (`SubjectCycle.dataset_hash`, the cycle's draw), never its name, which only labels it: `datasets_differ`, a grid's dataset level and its pooling all key on the bank.

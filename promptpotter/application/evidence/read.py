@@ -119,9 +119,12 @@ class RankedEdit(StrictModel):
     label: str
     provenance: list[EffectProvenance]
     reading: PairedReading = Field(
-        description="Over its campaign's origin under the metric; `family` is Holm across edits; unread ones last."
+        description="Over its campaign's origin under the metric, on the cells both read; `family` is Holm across edits."
     )
-    rank: int | None = Field(description="Its place among the read edits, 1 first; null where its pair was not read.")
+    rank: int | None = Field(
+        description="Its place by lift over the origin, 1 first: under the fitness its elections read, their lifts over "
+        "each adopted, summed; under any other metric, `reading`'s. Null, and last, where neither was read."
+    )
 
 
 class Evidence(StrictModel):
@@ -466,7 +469,7 @@ def subject_evidence(
     rows = [r.model_copy(update={"levels": levels[r.key]}) for r in rows]
 
     members = {key: _member(answering[key].at.hop, wanted[key], found) for key, found in reads.items()}
-    unranked: list[RankedEdit] = []
+    unranked: list[tuple[float | None, RankedEdit]] = []
     if include_ranking:
         for row in (r for r in rows if r.kind == "campaign"):
             anchor = "" if (report := reads[row.key].head.point.concluded) is None else report.sp_hash
@@ -882,43 +885,43 @@ def _reading_row(
     )
 
 
-def _lift(edit: RankedEdit) -> float | None:
-    return edit.reading.headline.estimate.value if edit.reading.state is ReadingState.READ else None
-
-
-def _ranked(edits: list[RankedEdit], family_id: str) -> list[RankedEdit]:
-    def rank(edit: RankedEdit) -> tuple[bool, float, str]:
-        lift = _lift(edit)
-        return (lift is None, 0.0 if lift is None else -lift, edit.label)
-
-    ordered = sorted(edits, key=rank)
-    stamped = as_family([r.reading for r in ordered], family_id)
-    # Unread edits sort last, so a read one's place in the served order is its rank.
+def _ranked(edits: list[tuple[float | None, RankedEdit]], family_id: str) -> list[RankedEdit]:
+    """Each edit beside the lift it is placed by; one with none sorts last, so a place in the served order is a rank."""
+    ordered = sorted(edits, key=lambda e: (e[0] is None, -(e[0] or 0.0), e[1].label))
+    stamped = as_family([edit.reading for _, edit in ordered], family_id)
     return [
-        r.model_copy(update={"reading": reading, "rank": n if _lift(r) is not None else None})
-        for n, (r, reading) in enumerate(zip(ordered, stamped, strict=True), 1)
+        edit.model_copy(update={"reading": reading, "rank": None if lift is None else n})
+        for n, ((lift, edit), reading) in enumerate(zip(ordered, stamped, strict=True), 1)
     ]
 
 
 def _campaign_edits(
     cycle: _Cycle, origin: SubjectMember, measurand: Measurand, *, anchor_hash: str, campaign_label: str
-) -> list[RankedEdit]:
+) -> list[tuple[float | None, RankedEdit]]:
+    """Each edit beside its lift over the origin: its level on the elections' ladder, since a round draws rows the origin
+    never read; its own pair's where that ladder answers another read (another metric, a mask, another foot)."""
     address = origin.rows.address
     hop = address.path[-1]
     accums: dict[str, _Accum] = {}
-    pooled: set[str] = set()
     for (round_num, cand_id), arm in cycle.walked.arms.items():
         state = arm.state
         if not isinstance(state, Concluded) or state.sp_hash == anchor_hash:
             continue
         acc = accums.setdefault(state.sp_hash, _Accum(arm_name(cand_id, state, round_num)))
+        if all(p.candidate_id != cand_id for p in acc.provenance):
+            acc.sheet = acc.sheet.merged(cycle.sheet(cand_id))
         acc.provenance.append(
             EffectProvenance(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=round_num, candidate_id=cand_id)
         )
-        if cand_id not in pooled:
-            pooled.add(cand_id)
-            acc.sheet = acc.sheet.merged(cycle.sheet(cand_id))
-    return [
+    levels, _, parts = ladder = cycle.stores.campaigns.lift_levels(hop)
+    on_ladder = (ladder.foot, parts) == (address.individual_id, measurand.parts) and measurand.key in parts
+
+    def lift(edit: RankedEdit) -> float | None:
+        if on_ladder and not origin.masked:
+            return next((levels[p.candidate_id] for p in reversed(edit.provenance) if p.candidate_id in levels), None)
+        return edit.reading.headline.estimate.value if edit.reading.state is ReadingState.READ else None
+
+    edits = [
         RankedEdit(
             sp_hash=sp_hash,
             campaign_id=hop.campaign_id,
@@ -937,3 +940,4 @@ def _campaign_edits(
         )
         for sp_hash, acc in accums.items()
     ]
+    return [(lift(edit), edit) for edit in edits]
