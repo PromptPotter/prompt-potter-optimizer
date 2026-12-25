@@ -21,8 +21,8 @@ stands. That derivation is the feature engineering the operator would otherwise 
    winning prompt is the judge. Its agreement on held-out rows is the judge's own measured accuracy, stated beside every
    grade it gives.
 2. **Optimize the generator against it.** A generation campaign whose bank carries no truth
-   (`promptpotter/domain/bank.py::Bank.verifier_graded`) is graded by the induced judge, frozen at its crown, as a judge
-   in `promptpotter/application/scoring/judges/registry.py::JUDGES`.
+   (`promptpotter/domain/bank.py::Bank.verifier_graded`) is graded by the induced judge, frozen at its crown, as a grader's two
+   parts ([`../operations/datasets.md`](../operations/datasets.md) § A grader is two parts).
 
 The check-in offers step 1 as a tool when a dataset holds examples and the task asks for new ones.
 

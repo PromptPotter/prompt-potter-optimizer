@@ -10,6 +10,7 @@ from promptpotter.domain.paired_reading import ArmKey, Estimate, MeasurandUnit
 from promptpotter.domain.pipeline_schema import NodeRole, PipelineNode, PipelineSchema
 from promptpotter.domain.results_health import is_degraded, is_deprecated
 from promptpotter.domain.scoring import (
+    NO_RESULT,
     CellSheet,
     EvaluatorFacts,
     Grade,
@@ -17,8 +18,10 @@ from promptpotter.domain.scoring import (
     GradedParts,
     MeasuredCell,
     PartFacts,
+    PipelineData,
     RoleWord,
     RowsFold,
+    TurnRecord,
     is_verifier_graded,
 )
 from promptpotter.domain.spend import StepUsage, TokenAccount, bill_or_rate_usd, usd_sum
@@ -99,6 +102,28 @@ _ON_ERROR = frozenset(name for name, row in CELL_BINDINGS.items() if row.on_erro
 _RANKING_ROLES = frozenset({NodeRole.CANDIDATE_SOURCE, NodeRole.RANKER})
 
 
+def _rendered(turns: Sequence[TurnRecord]) -> str:
+    """The turns as a grader reads them: one head line a turn, then what it thought, said and saw."""
+    out: list[str] = []
+    for turn in turns:
+        head = f"[{turn.get('index', '?')}] {turn.get('source') or 'agent'}"
+        if step := turn.get("step"):
+            head += f" | step={step}"
+        if tools := turn.get("tools"):
+            head += f" | used {', '.join(str(t) for t in tools)}"
+        out.append(head)
+        for label, key in (("thought", "reasoning"), ("say", "message"), ("saw", "observation")):
+            if text := str(turn.get(key) or "").strip():
+                out.append(f"  {label}: {text}")
+    return "\n".join(out)
+
+
+def _trace(pipeline: PipelineData, answer: str) -> str | None:
+    """``None`` where the backend files none beside an *answer*; a reply that brought none back left an empty one."""
+    trace = _rendered(pipeline.turns) if pipeline.turns else pipeline.reasoning_trace
+    return (None if answer else "") if trace is None else trace.strip()
+
+
 def cell_record(
     facts: MeasuredCell, rank: tuple[int | None, int] | None, nodes: Sequence[PipelineNode]
 ) -> dict[str, object]:
@@ -108,6 +133,12 @@ def cell_record(
     where the cell has a label. An errored cell binds only what was measured on it; an absent binding stays unbound,
     never a 0."""
     record: dict[str, object] = {"error": facts.error, "predicted": facts.predicted, "ground_truth": facts.ground_truth}
+    record["question"] = facts.pipeline.question or facts.query
+    # A reply that says nothing is the configuration's answer, labelled or not; a connector whose cells carry none
+    # binds neither name (`compiler.py::campaign_bindings`).
+    record["answer"] = answer = "" if (said := facts.predicted.strip()) == NO_RESULT else said
+    if (trace := _trace(facts.pipeline, answer)) is not None:
+        record["trace"] = trace
     if rank is not None:
         record["ground_truth_rank"], record["n_candidates"] = rank
     if account := TokenAccount.from_step_tokens(facts.pipeline.step_tokens):

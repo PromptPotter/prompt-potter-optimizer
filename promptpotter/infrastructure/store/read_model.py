@@ -1600,21 +1600,32 @@ class Moment(NamedTuple):
         return out
 
 
-_DERIVED: OrderedDict[Hashable, tuple[Hashable, Any]] = OrderedDict()
+# By key: its signature, the reply store's where it awaits a reply, and the answer.
+_DERIVED: OrderedDict[Hashable, tuple[Hashable, Hashable, Any]] = OrderedDict()
 _DERIVED_LOCK = threading.Lock()
 
 
-def derived[T](key: Hashable, *, sig: Hashable, compute: Callable[[], T]) -> T:
+def derived[T](
+    key: Hashable,
+    *,
+    sig: Hashable,
+    compute: Callable[[], T],
+    awaits: Callable[[T], bool] = lambda _: False,
+    replies: Callable[[], Hashable] = lambda: None,
+) -> T:
     """The answer is shared between callers, so read-only; *compute* runs outside the lock and may run twice.
-    An absent file's ``None`` is a signature like any other: its compute answers what absent reads as."""
+    An absent file's ``None`` is a signature like any other: its compute answers what absent reads as. One that
+    *awaits* a reply is kept under the reply store's signature too (*replies*), the one thing that moves when its
+    reply lands."""
     with _DERIVED_LOCK:
-        hit = _DERIVED.get(key)
-        if hit is not None and hit[0] == sig:
+        if (hit := _DERIVED.get(key)) is not None:
             _DERIVED.move_to_end(key)
-            return cast("T", hit[1])
+    if hit is not None and hit[0] == sig and (hit[1] is None or hit[1] == replies()):
+        return cast("T", hit[2])
+    asked = replies()
     value = compute()
     with _DERIVED_LOCK:
-        _DERIVED[key] = (sig, value)
+        _DERIVED[key] = (sig, asked if awaits(value) else None, value)
         _DERIVED.move_to_end(key)
         while len(_DERIVED) > DERIVED_MAX:
             _DERIVED.popitem(last=False)
