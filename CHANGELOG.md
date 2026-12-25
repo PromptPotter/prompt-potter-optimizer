@@ -27,6 +27,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 
 ### Changed
 
+- **A file you upload keeps a fifth of its rows for the final check**, at most 100, from 100 different rows up. The search never reads them; `held-out`, or the button on the run's page, grades the winner on them. Change the number in the start form under Run bounds, or set it to 0.
 - **A dataset with a demo pool draws other held-out and demo rows, once**, so a larger bench keeps its examples. The search rows stay the same.
 - **`update.sh`** copies the data root before each upgrade that changes it, removes an older copy once a later release is healthy, and refuses with nothing stopped where there is no room. It checks that the backend admits the app, and exits 3 where it leaves the app stopped. `install-service.sh` restarts nothing on a data root its release cannot load.
 
