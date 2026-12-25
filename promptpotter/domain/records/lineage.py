@@ -13,7 +13,6 @@ from promptpotter.domain.cycle_result import CycleFinal, WallClock
 from promptpotter.domain.fork import ConfigOverrides, ForkSpec
 from promptpotter.domain.opt_search_point import CarriesSnippetVersions, NodePrompt
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
-from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.pipeline_schema import NodeConfigParam, ParamIntent
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
@@ -92,7 +91,7 @@ class SpawnedBy(StrictModel):
     individual_id: str | None = Field(
         default=None,
         description="The outer individual's `OptSearchPoint.id` — stable across rounds, and the "
-        "outer ARM's key where `role` is an arm's. Null outside a measured pass.",
+        "outer ARM's key, whichever pass asked. Null outside a measured pass.",
     )
     role: MeasurementRole | None = Field(
         default=None,
@@ -104,12 +103,8 @@ class SpawnedBy(StrictModel):
 
     @property
     def arm(self) -> RoundArm | None:
-        """The outer arm that asked, where an arm's pass did; any other pass names none."""
-        if self.role is None or not PASSES[self.role].arm:
-            return None
-        if self.individual_id is None:
-            return None
-        return RoundArm(round=self.round, arm=ArmKey(self.individual_id))
+        """The outer arm its seat measures, whichever pass asked; None outside a measured pass."""
+        return None if self.individual_id is None else RoundArm(round=self.round, arm=ArmKey(self.individual_id))
 
 
 class CycleMintedRecord(CycleRecord):

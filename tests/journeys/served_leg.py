@@ -1296,12 +1296,10 @@ def outline_of(entry: HierarchyCampaign | HierarchyCycle) -> InnerCampaignOutlin
     and any unplaced inner campaign); its rounds and candidates come only on expand, at the inner campaign's own
     address, and an outline is stamped by no lens."""
     kind = InnerCampaignOutline if isinstance(entry, HierarchyCampaign) else InnerCycleOutline
-    fields = {
-        name: getattr(entry, name) for name in kind.model_fields if name not in ("entry_kind", "status", "caveat")
-    }
+    fields = {name: getattr(entry, name) for name in kind.model_fields if name not in ("entry_kind", "status", "note")}
     if isinstance(entry, HierarchyCampaign):
         fields["status"] = entry.state.status
-        fields["caveat"] = next((line for line in entry.lines if line.key == "unplaced"), None)
+        fields["note"] = next((line for line in entry.lines if line.key in ("unplaced", "beside_arms")), None)
     else:
         facts = {name: getattr(entry.facts, name) for name in InnerCycleFacts.model_fields}
         facts["deep"] = facts["deep"].model_copy(update={"lens_criterion": None, "lens_shift": None, "lens_fork": None})

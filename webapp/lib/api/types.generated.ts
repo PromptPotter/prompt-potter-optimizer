@@ -1293,8 +1293,8 @@ export interface RoundFacts {
   elects_on: string | null;
 }
 
-/** One candidate a round proposed; its children are the inner campaigns it
- * spawned. */
+/** One candidate a round proposed; its children are the inner campaigns that
+ * measured it, its round's own first. */
 export interface HierarchyCandidate {
   /** Server-minted and stable: the key of every row and open set. */
   address: string;
@@ -1570,8 +1570,9 @@ export interface InnerCampaignOutline {
   /** Its line cycle's, as `HierarchyState.status`; no admission is read. */
   status: RunStatus;
   span: HierarchySpan;
-  /** Why no host candidate holds it; None where one does. */
-  caveat: Said | null;
+  /** The pass beside its round's arms that asked for it, or that no candidate holds
+   * it; None where neither. */
+  note: Said | null;
   /** Its cycles, root first. */
   children: InnerCycleOutline[];
 }
@@ -5793,7 +5794,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "2a62747a86ab20ab";
+export const SERVED_CONTRACT = "19926496b4782226";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

@@ -9066,7 +9066,7 @@
       },
       "HierarchyCandidate": {
         "additionalProperties": false,
-        "description": "One candidate a round proposed; its children are the inner campaigns it spawned.",
+        "description": "One candidate a round proposed; its children are the inner campaigns that measured it, its round's own first.",
         "properties": {
           "address": {
             "description": "Server-minted and stable: the key of every row and open set.",
@@ -9548,17 +9548,6 @@
             "title": "Address",
             "type": "string"
           },
-          "caveat": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Said"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Why no host candidate holds it; None where one does."
-          },
           "children": {
             "description": "Its cycles, root first.",
             "items": {
@@ -9577,6 +9566,17 @@
             "description": "The display name.",
             "title": "Label",
             "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Said"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The pass beside its round's arms that asked for it, or that no candidate holds it; None where neither."
           },
           "parent": {
             "anyOf": [
@@ -9604,7 +9604,7 @@
           "label",
           "status",
           "span",
-          "caveat",
+          "note",
           "children"
         ],
         "title": "InnerCampaignOutline",

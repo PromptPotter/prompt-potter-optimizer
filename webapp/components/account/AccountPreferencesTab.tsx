@@ -4,8 +4,8 @@ import { ACCOUNT, patchUserSettings, userSettingsRead } from "@/lib/api";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useFiles } from "@/lib/hooks/useFiles";
 import { useRead } from "@/lib/hooks/useRead";
-import { applyTheme, readStoredTheme, useThemeVersion } from "@/lib/theme";
 import { setDevice, useDevice } from "@/lib/state/view-state";
+import { applyTheme, readStoredTheme, useThemeVersion } from "@/lib/theme";
 
 export function AccountPreferencesTab() {
   const read = useRead(userSettingsRead());
@@ -41,8 +41,8 @@ export function AccountPreferencesTab() {
       >
         <FailureLine failure={cmd.failure} />
       </AccountSection>
-      <CampaignTreeSection />
       <StageViewSection />
+      <InnermostRunsSection />
       <ThemeSection />
     </>
   );
@@ -68,17 +68,17 @@ function StageViewSection() {
   );
 }
 
-function CampaignTreeSection() {
-  const show = useDevice("treeShowCandidates");
+function InnermostRunsSection() {
+  const expands = useDevice("innermostExpands");
   return (
     <AccountSection
-      title="Campaign tree"
-      lede="Off by default, so a campaign is the last row of its branch — no ▶, and its candidates are read on the dashboard, where the chart plots them against each other. A self-optimization run still opens into its candidates, since each contains inner runs, and stops at those runs. Turn this on to open every campaign, inner runs included, into C0, C1.1, C1.2 … in the sidebar. Kept on this device only."
+      title="Expandable innermost runs"
+      lede="Off, the innermost runs are plain rows in the sidebar: press one and the main view shows its candidates. On, they also expand in the sidebar, into those same candidates. In a self-optimization campaign the innermost runs are the ones inside it, so the campaign itself always expands. Kept on this device only."
       aside={
         <Switch
-          label="Open campaigns into their candidates"
-          checked={show}
-          onChange={() => setDevice({ treeShowCandidates: !show })}
+          label="Expandable innermost runs"
+          checked={expands}
+          onChange={() => setDevice({ innermostExpands: !expands })}
         />
       }
     />

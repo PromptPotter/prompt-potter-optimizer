@@ -21,6 +21,8 @@ export function useDialogA11y(open: boolean, onClose: (() => void) | undefined) 
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        // Spent here, whatever stands open under the dialog.
+        e.preventDefault();
         onCloseRef.current?.();
         return;
       }

@@ -1,19 +1,18 @@
-import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { memo, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { CANDIDATES_EMPTY_WORDS, HEALTH_GRADE_INFO, type ServedDashboard } from "@/lib/api/types";
 import { MASK_LENS_DEBOUNCE_MS } from "@/lib/cadence";
-import { usePickedCandidate } from "@/lib/hooks/usePickedCandidate";
 import { DendrogramStrip, usePairedTree } from "./DendrogramStrip";
 import { plotSeries } from "./series";
 import { CandidatesToolbar } from "./CandidatesToolbar";
 import { FreedForest } from "./FreedForest";
 import { useCandidateBars } from "./useCandidateBars";
-import { Empty, Loading, Pane, Plot, ReadState, Said } from "@/components/ui";
+import { Empty, Loading, Pane, Plot, ReadState, Said, SideDock } from "@/components/ui";
 import { barValueLabel, cycleAt, electedColumns, overlapRung, plotAxis, shownMetrics, type AxisSlot } from "@/lib/derivations";
 import { fmtPlotted, PLACEHOLDER } from "@/lib/format";
 import { LensEditor } from "@/components/criterion/Criterion";
 import { ApplyScenarioPanel } from "@/components/candidates/ApplyScenarioPanel";
 import { TopStrip } from "@/components/dashboard/layout/TopStrip";
-import { ScoringInspector } from "@/components/dashboard/scoring/ScoringInspector";
+import { usePickedDetail } from "@/components/dashboard/scoring/ScoringInspector";
 import { lensOf } from "@/lib/state/scoring-mask";
 import { useDevice, useViewState } from "@/lib/state/view-state";
 import { useCampaignForest } from "@/lib/hooks/useCampaignForest";
@@ -280,7 +279,8 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
         : [],
     [dash, axis, lay, views, ahead, keys, areCycles],
   );
-  const picked = usePickedCandidate();
+  const picked = usePickedDetail();
+  const shellDraws = useContext(SideDock) !== undefined;
   const pickedSlot = lay.slotOf(views.findIndex((v) => v.key === selectedKey));
   const standing = lay.slotOf(views.findIndex((v) => v.reading !== null && v.node.facts.stands));
   const viewAt = (i: number) => views[lay.viewOf(i)];
@@ -297,13 +297,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
   return (
     <Pane
       toolbar={<CandidatesToolbar dash={dash} bars={bars} drilled={drilled} />}
-      detail={
-        picked && {
-          label: `Scoring · ${picked.label}`,
-          onClose: () => pickCandidate(null),
-          children: <ScoringInspector selected={picked} />,
-        }
-      }
+      detail={shellDraws ? null : picked}
     >
       <Health dash={dash}>
       {/* Freed, the tree leaves the bars a row of their own: they take the row's width. */}

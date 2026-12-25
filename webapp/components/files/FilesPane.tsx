@@ -8,6 +8,7 @@ export function FilesPane() {
   const root = useViewed()?.root ?? null;
   const [selected, setSelected] = useFilePick();
   const detail = root !== null && selected !== null ? {
+    subject: selected,
     label: `${selected.scope}: ${selected.path}`,
     onClose: () => setSelected(null),
     children: <FileViewer address={root} selected={selected} />,

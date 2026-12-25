@@ -2,6 +2,9 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 
+// The phone breakpoint the CSS uses.
+export const PHONE = "(max-width: 880px)";
+
 function getMatch(query: string): boolean {
   return window.matchMedia(query).matches;
 }
