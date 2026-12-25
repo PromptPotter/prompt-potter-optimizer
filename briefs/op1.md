@@ -1,52 +1,31 @@
-# op1: an L4 cell shows the optimizer's run, not its talk about the benchmark
+# op1: the pass that asks every winner the start's rows again is off unless somebody turns it on, and the page says what turning it on costs
 
-You are chain **op1**. Root: **an outer cell's transcript is its solver's trace, and that solver is an optimizer** (file it in the ledger beside R33, closed by you). Read `common.md` and `wave-6.md`
-(`git show origin/brief/wave-5:briefs/<file>`), `docs/concepts/l4.md`, and `research/datasets/promptpotter-self/`. This stub wins over all.
+You are chain **op1**. Read `common.md` and `wave-9.md` (`git show origin/brief/wave-5:briefs/<file>`). This stub wins over both.
 
-- **Model: Opus. BASE: `470f3ca17`** (`origin/arc/ln10`): `git fetch origin arc/ln10 && git checkout -B arc/op1 470f3ca17`.
-- **Seen (12-23, the first round an outer proposed for itself):** all three edits to `l1_generate.instruction` told the inner SOLVER how to answer the benchmark (name the answer slot first, discard the
-  topic's code). Two cited, word for word, an inner arm's mechanism line. 70% of the transcript text the outer critique reads is the inner optimizer's prose about its own task model
-  (`application/inner/transcript.py::_steer`, `_arm_line`); a row's "last step" (`panels.py`, the last 160 characters) is such a line too. `task.md` already says "never about one task's answers": prose alone lost.
-- **Never:** an outer-only branch, a prompt edit, a word filter, an edit under `application/optimizers/`. Those re-buy every seat. **No treatment, behaviour, estimator or cell key may move; if one does, stop.**
+- **Model: Opus. BASE: `77e99645546f` in full (`origin/arc/ck19c`):** `git fetch origin arc/ck19c && git checkout -B arc/op1 FETCH_HEAD`, and check that `git rev-parse HEAD` starts with `77e996455`. It is the base and the `--against` everywhere. **You land BEFORE the release.**
+- **Decided by the operator:** after each election the `overlap` pass (`promptpotter/application/runner/measure.py::measure_overlap`, sized by `CampaignConfig.origin_panel_cells`) buys C0 and every pick the start's rows. No election, crown, cut or stop reads it. Over 33 recorded runs on ordinary datasets it was 9 to 10% of the bill, about 4% on small ones with long rounds. It goes OFF by default for everybody, the setting stays, and where its number stood a sentence says that it was not measured, what turning it on costs, and which check answers the question without it.
 
-## Commits, one a link
-1. **`application/inner/transcript.py`: the optimizer's run.** `Connector.cell_transcript` stays the one door.
-   - Walk the whole line (`campaigns.line(root)`, each cycle from its `cut_round`), so a rebase prints: what it stands on, which rounds it discarded. Today `spawn.py::_ran_where` hands over the live fork alone.
-   - Round line: the filed ending (`crowned C2.3` / `moved to C1.3, uncrowned` / `held`), the served stall count, the optimizer calls made. Today "elected nothing" covers a move too.
-   - Critique line: the axis of its fix and its cluster count. Its claims go.
-   - Arm line, behaviour first: label, the loci changed against its own parent, characters added or cut, outcome or refusal reason; then its mechanism at 100 characters, labelled as speech: `of its task model: "…"`.
-   - Last line, the account, counted from filed records alone, e.g. `THE OPTIMIZER'S RUN: 4 rounds spent, 0 crowned; 12 proposals, 3 refused (edit_anchor_not_one_span), 2 cut short, 7 read whole; 8 of 9 edits
-     in llm_only.instruction, 9 of them growth (+101 to +411 chars)`. What is not filed is left out, never guessed. No "restates an earlier idea" count.
-2. **`research/datasets/promptpotter-self/task.md`**, whole. The front matter:
-   ```yaml
-   domain: Optimizers that rewrite another model's prompt from its measured failures
-   pipeline_purpose: >-
-     Each cell runs one whole optimizer, the prompts below, on one benchmark. The optimizer is the
-     pipeline under edit. The task model it tunes never reads these prompts: it reads only what the
-     optimizer writes for it.
-   data_characteristics: >-
-     A cell's transcript is an optimizer's run: what it proposed, which proposals were refused, cut or
-     crowned, and what it did when nothing won. A claim it quotes about the task model is the
-     optimizer's output, never the cell's failure. The score is a noisy lift on few held-out rows.
-   optimization_goals: >-
-     Maximize held_out_lift: the mean, over the round budget, of the held-out fitness of the prompt
-     adopted by each round, minus the origin's. A crown in round 1 counts in every later round; one
-     that won only on its own search rows earns nothing. A spoiled run scores 0.
-   key_challenges: >-
-     Cells on one benchmark share its vocabulary, so its difficulty is the easiest thing to name and
-     the wrong one: advice on answering it raises that benchmark alone, and an optimizer is used on
-     benchmarks nobody here has seen.
-   ```
-   The body: two models one level apart (the optimizer is what CURRENT PROMPTS makes; the task model is what its prompts call "the solver"; here the roles shift by one, so the solver whose failures a cell
-   shows is the optimizer, and its reasoning steps are its critiques, proposals and elections); what a failure is here (rounds spent without a lift that held: how many proposals reached a reading, how
-   far apart in field and idea, whether built on what an earlier round measured, how an edit was refused, what changed after a round that crowned nothing, whether a crown held out); a mechanism is the
-   optimizer's when it could be stated of a run on another benchmark with no word of this one; fitness is `held_out_lift` alone. The list of benchmarks (false for every one-benchmark member) and
-   "Mutation surface" (it contradicts the served levers) go.
-3. **A member `mixed`**: search `bigbench-multistep-arithmetic-d22x4/8b` seeds 1 and 2, `trec-fine-8b` seeds 1 and 2; held out one `hotpotqa-distractor` seat, a family the search never draws. Its row count must
-   pass `overrun_split`; if it does not, say so and hold out `trec-coarse-8b` instead. `docs/concepts/l4.md` § Invariants says why a panel spans families and that the held-out one is unseen.
-4. Wording: `l4.md`, `dispatch-hub.md`, the family README, the ledger row.
+## Commit 1 · off by default
+1. `origin_panel_cells: int`, default `0`: `0` buys and reads nothing, a number turns the reading on. **`None` goes, and with it both `if size is None` branches** (`runner/measure.py::line_origin_panel`, `application/head_to_head_price.py::_Passes.of`) and every reader's case for it. Its description says in plain words what it is for, that nothing the run decides reads it, and what it costs. The bound against `sp_budget_origin` stays.
+2. What repeats the old default goes: `research/datasets/promptpotter-self/{family.yaml's comment, screen, confirm, debug}` lay `origin_panel_cells: 0` for nothing now.
+3. With `0` a round files the unread state alone: no positions, no member read, no arm "triggered", nothing repeated from an earlier close. Look whether `panel_triggers` and the readings still run there; if so the one guard belongs at the pass, not at its readers.
 
-- **Beside you:** `ln11`, `lv2` (`inner/` where an arm is laid), `sr1` (ruler), `pl1` (potter's race, L1's shown fields, a fork's reads). Your files are `inner/transcript.py`, `inner/spawn.py::_ran_where`, the family.
-- **Proof:** the full gate `--py --web --against 470f3ca17` at the tip: only the L4 legs' OUTER requests may move, and what follows from them. Print in the report one whole transcript of an offline L4 seat whose
-  inner run rebased, before and after. No paid call, no xdist, no WSL gate, never `--no-verify`. No migration code.
-- **Push:** `wip/op1` after every commit, then `arc/op1`, `out/op1-report`, under 90 lines.
+## Commit 2 · the sentence where the number stood
+1. A state of its own in `domain/paired_reading.py::ReadingState` for a reading nobody turned on (today `NOT_HELD`, "The cell set this reading is taken on holds no cell.", which stays for its other use in `scoring/paired.py`). `READING_STATE_INFO`: label "not measured"; the sentence, plain and short, holds three facts: the winner was not asked the start's rows again; `origin_panel_cells` turns that on for up to a tenth more cost a run; **Grade held-out** compares both on rows the search never read. Shape it so it reads well as the detail of the **Lift** figure (`application/hierarchy_listing.py::_lift_row`), as the line under a round's summary in the terminal (`RunStanding.score_line`) and in the export.
+2. Walk each surface once with the pass off and once on, on the offline world, and look at what a person reads: the figures row and the stage page (`webapp/components/stage/Stage.tsx`), the candidates pane (its "overlap" series and `OverlapTriggers` show nothing when nothing was read), `readout.log`, `evidence`, the export, the MCP answers (`views/render/answers.py`). No empty label, no "null", no sentence that promises the reading. No layout, colour or component changes.
+3. The start's price estimate follows by itself (`_Passes.panel`); check that turning it on raises the quoted price.
+
+## Commit 3 · texts that were not true
+- `docs/methods/verdict-resolution.md` (about lines 150 to 160) and `candidate-elimination.md:36`: the reading exists only where it is turned on. The unbiased answer to "is it better than the start?" is the held-out grade.
+- `docs/methods/candidate-elimination.md`: a 20-row race looks at 4, 8, 12 and 16 rows (257 of 257 recorded races), not first at 6. Check it against today's `potter` manifest and say what the code does.
+- `OptimizationConfig.halt_at_fitness`'s description says it reads the pick's level over the origin on the origin's panel; `application/run_stop.py` reads the adopted prompt's re-reads (`ceiling_floor`). Say what the code reads. The start form shows this text: regenerate what is generated from it.
+- `domain/origin_panel.py::origin_panel`: "the panel costs no top-up there" does not hold for an optimizer that draws unread rows first.
+- `CHANGELOG.md`, the release's own section: one line in a user's words.
+
+## How
+- **Three commits, each one subject, each green on its own**; they are folded into the commits of the release that own them. Shortest root fix, no new concept, no second switch. The package comes out smaller or even. Tests: those that need the reading turn it on in their own config; none is added unless the charter (`tests/CLAUDE.md`) admits it.
+- **Beside you: `fx12`** holds `application/evidence/*`, `application/command_reading.py`, `infrastructure/store/campaign_store.py`, `application/commands/launching.py`, `application/mask/tree_lens.py`, `application/initialization/mint.py`, `application/maintenance/landing.py`, `application/runner/entry.py`, `application/views/measurement_log.py`, `MeasurementsPane.tsx`. Touch none of them.
+- **Digests will move** (the default run buys fewer cells): name each leg and why; behaviour keys only where a decision path's code really changed. The landing key may not need to move; say if it does.
+- Public repository: messages and report say what a change does for a person; nothing about any running installation.
+- **Proof:** `python scripts/gate.py --changed` a commit; at the tip once the full gate `--py --web --against <base sha>`. Mypy also as linux.
+- **Push** `wip/op1` after every commit, then `arc/op1` and `out/op1-report` (under 40 lines: what a person now reads on each surface, word for word; net lines by kind; which commit of `git log 906c28cbb..77e996455` each hunk belongs to; **and one paragraph: what would go if the reading were removed altogether after the release**, files and lines, not done here). No pull request, no paid call. Trailer: `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`.
