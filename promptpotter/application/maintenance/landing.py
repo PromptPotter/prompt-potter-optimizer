@@ -21,7 +21,7 @@ from promptpotter import connectors
 from promptpotter.application import health
 from promptpotter.application.bench.export import ExportProjection
 from promptpotter.application.commands.dispatcher import kept_answer_shape
-from promptpotter.application.datasets.authored import read_dataset_definition, runnable_definition
+from promptpotter.application.datasets.authored import defaults_config, read_dataset_definition, runnable_definition
 from promptpotter.application.datasets.loaders import CORE_PANEL_RECIPES
 from promptpotter.application.datasets.prompts import proven_origin
 from promptpotter.application.inner import spawn
@@ -164,10 +164,10 @@ def complete_registries() -> None:
 
 
 def check_treatment(name: str, root: Root) -> None:
-    """An optimizer as every launch reads it, an install shadow included; its source digest raises
-    on a prompt-shaping helper nothing hashes."""
+    """An optimizer as every launch reads it, an install shadow included, under the defaults' grading; its source
+    digest raises on a prompt-shaping helper nothing hashes."""
     select_optimizer(bench_choice(root, name), root).treatment(
-        frozenset(Presumption), PackShelf(install=root.block_packs, account=None)
+        frozenset(Presumption), PackShelf(install=root.block_packs, account=None), defaults_config(root)
     )
 
 

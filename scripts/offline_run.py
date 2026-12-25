@@ -133,6 +133,7 @@ from promptpotter.application.commands.launching import fork_cycle, job_act, min
 from promptpotter.application.commands.measuring import held_out
 from promptpotter.application.datasets.authored import (
     dataset_campaign_block,
+    defaults_config,
     read_dataset_definition,
     runnable_definition,
 )
@@ -3507,7 +3508,7 @@ def digests() -> dict[str, str]:
     for name in optimizer_names(root):
         selected = select_optimizer(bench_choice(root, name), root)
         out[f"treatment:{name}"] = selected.treatment(
-            frozenset(Presumption), PackShelf(install=root.block_packs, account=None)
+            frozenset(Presumption), PackShelf(install=root.block_packs, account=None), defaults_config(root)
         ).digest
     return out
 

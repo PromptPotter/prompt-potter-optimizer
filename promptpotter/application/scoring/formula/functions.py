@@ -1,5 +1,6 @@
 """The row every formula calls by name, the answer contract a row reading a reply states, and the rows reading
-none: arithmetic, ``math``, ``clamp`` and ``keep`` (`ARITHMETIC`), and the rows folding a run (`SERIES_ROWS`)."""
+none: arithmetic, ``math``, ``clamp`` and ``keep`` (`ARITHMETIC`), the rows folding a run (`SERIES_ROWS`), and the rows
+reading an arm against a reference (`PAIR_ROWS`)."""
 
 import itertools
 import math
@@ -12,7 +13,7 @@ from promptpotter.domain.paired_reading import MeasurandUnit
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.scoring import BindingAbsentError, MeasuredCell, ScoringFormulaError
 from promptpotter.shared.answer_text import AnswerSpan
-from promptpotter.shared.statistics import TWO_VALUES
+from promptpotter.shared.statistics import TWO_VALUES, paired_mean_t
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -157,6 +158,11 @@ class Function:
     # It may answer many values: a series row handed one folds the cell's own run.
     many: bool = False
     contract: AnswerContract | None = None
+    # It reads an arm against a reference (`over=`), on the cells both hold: `call` takes the arm's values and the
+    # reference's, paired, in the arm's order.
+    pair: bool = False
+    # The fewest cells a pair row reads: on fewer it is absent (`BindingAbsentError`), never 0.
+    least: int = 1
 
 
 class _Absent:
@@ -249,4 +255,32 @@ ARITHMETIC: tuple[Function, ...] = (
 SERIES_ROWS: tuple[Function, ...] = (
     Function(name="average", call=_average, series=True, answers=_hull, revision=1),
     Function(name="median", call=_median, series=True, answers=_median_of, revision=1),
+)
+
+
+def _lift(arm: list[float], reference: list[float]) -> float:
+    """The arm's mean minus the reference's, over the cells both hold: in floating point ``a - b > 0`` is ``a > b``,
+    which a mean of per-cell differences does not promise."""
+    if not arm:
+        raise BindingAbsentError("lift over no shared cell")
+    return sum(arm) / len(arm) - sum(reference) / len(reference)
+
+
+def _difference(*args: Range) -> Range:
+    """A difference of two values in one hull."""
+    held = _hull(*args)
+    return Range(None, held.lo - held.hi, held.hi - held.lo)
+
+
+def _outscored_p(arm: list[float], reference: list[float]) -> float:
+    """The one-sided p that the reference scores above the arm, on the cells both hold (a paired t-test)."""
+    if (p := paired_mean_t(reference, arm, tail="greater")[3]) is None:
+        raise BindingAbsentError("outscored_p over fewer than two shared cells")
+    return p
+
+
+# The rows reading an arm against a reference (`over=`), each over the cells both hold.
+PAIR_ROWS: tuple[Function, ...] = (
+    Function(name="lift", call=_lift, answers=_difference, revision=1, pair=True),
+    Function(name="outscored_p", call=_outscored_p, answers=unit_interval, revision=1, pair=True, least=2),
 )

@@ -522,6 +522,10 @@ finished run, read once with its error (`bench/line.py::read_curve`) and handed 
 The closed-set reading takes 6 of 8,051 hits wrongly (rt1, 12-24: four replies cut at their ceiling, two that list
 every option and end on the right one) and stands by design: a rule for either would read prose.
 
+- **A connector's terms have no `on_error` statement of their own** (E1 landing, 12-23): an errored cell's measured
+  report is read where the optimizer grades it. Root: it is read where the connector measures it. **Re-test:** a
+  connector term on an errored cell states its own error value.
+
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
 Lane D, first (every other chain pays its price per link) · **PARTLY** (`32ca7e080`, `16fc042db`, `b3dc65bf3`,
