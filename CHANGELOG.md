@@ -35,7 +35,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 ### Added
 
 - **Comparisons of any roots in one start**: `new <dataset> --root a --root b:config_overrides.optimizer=capo --into NAME`, from a dataset, an earlier campaign or one of its candidates. Add, move, remove or rename roots at any time with `edit-campaign`; Duplicate in the campaign menu runs the same setup on the next draw.
-- **`new … --preview` prices a start without starting it.**
+- **`new … --preview` prices a start without starting it**, and for a self-optimization run says how many inner runs there are and what they come to.
 - **Your runs in Langfuse or MLflow**: name them in `TRACE_VIEWERS`, set their address and keys, and install `promptpotter[observability]`. It is off until named and sends the host account's runs alone; `send-traces` sends finished ones.
 - **Claude draws a run's live views in the chat**, where the app shows a server's pages.
 - **Formulas read more**: lists of constants, one generator, and the functions `field`, `keys`, `same`, `average`, `median` and `keep`. A model call is a function too, so a changed grader buys only its own calls.
@@ -43,7 +43,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **A split can hold rows back for validation** (`dataset_split.validation`, default 0). Nothing reads them yet.
 - **Your model catalogue can state the range a sampling setting takes**; a value outside it is refused before any call.
 - **`promptpotter read ADDRESS`** answers any read by the address the browser asks, and `trail` and `archive-inventory` answer at the API and to a host's tools too.
-- **Self-optimization** (source checkout): an outer run can also vary how candidates are elected and when a race stops, not only an optimizer's prompts and their layout. Eight more research datasets come with the checkout.
+- **Self-optimization** (source checkout): an outer run can also vary how candidates are elected and when a race stops, not only an optimizer's prompts and their layout; an inner run may hold out up to 400 rows. Eight more research datasets come with the checkout.
 
 ### Changed
 
