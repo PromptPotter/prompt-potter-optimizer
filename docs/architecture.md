@@ -225,7 +225,7 @@ Surface whose work is invisible to a sweep that counts readers. A PR touching on
 - **`infrastructure/producer_lock.py` and `jobs/interlock.py`** — the OS locks are the only box
   facts that outlive a process; a heartbeat has a window where the answer is wrong.
 - **An optimizer's behaviour key** — L4 identity is a built-in's fingerprint on the offline world
-  and the world's version (generated `behaviour_keys`, re-derived by the gate): what the world ran
+  (generated `behaviour_keys`, re-derived by the gate), never the world's version: what the world ran
   is keyed by its behaviour, what it never ran by its source (a scope's imports by the set of names they
   bind, never their module paths or order), so a rename on a run line or of a module re-keys no cell; the whole-tree hash is recorded beside it, never keyed on.
 - **The core/extra split** — moving a package into core charges every embedder.
