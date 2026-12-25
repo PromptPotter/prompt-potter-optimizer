@@ -350,7 +350,7 @@ never a binomial SE; the Agentic Benchmark Checklist is filled and published as 
 ([`external-constraints.md`](external-constraints.md) § The preprint).
 
 Beside it, two round counts folded from the cycle's closes (`run_standing.py::round_clocks`): **`rounds_to_separable`** (first round whose
-pick separates from the origin on the shared panel) — quote this — and **`rounds_to_improved`** (first
+crown separates from the adopted on that round's draw) — quote this — and **`rounds_to_improved`** (first
 round that crowned a winner on `lift > 0.0`, no interval). A claim not naming which it rests on is not
 a result.
 
