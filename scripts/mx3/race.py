@@ -253,6 +253,9 @@ def rules(n, A):
     out = {"no race": lambda W: in_step(W, lambda Y, l, k, n: np.zeros_like(l), n)}
     for e in (0.02, 0.05, 0.10, 0.15):
         out[f"today p_best {e}" + (" (shipped)" if e == 0.05 else "")] = lambda W, e=e: in_step(W, today(e), b)
+    if n == 20:
+        out["today p_best 0.05, blocks of 6"] = lambda W: in_step(W, today(0.05), 6)
+        out["catch up 0.2, blocks of 6"] = lambda W: in_step(W, catch_up(0.2), 6)
     for t in (0.0, 0.02, 0.05, 0.10, 0.15, 0.2, 0.3):
         out[f"catch up {t}"] = lambda W, t=t: in_step(W, catch_up(t), b)
     for t in (0.0, 0.1, 0.2):

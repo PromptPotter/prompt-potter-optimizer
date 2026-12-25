@@ -5,7 +5,7 @@ saw, so the stopping is ignorable for a likelihood: a cut arm is simply less wel
   logit P(right) = b_rs + [a is a candidate] * (c_rs + u_r + e_ra)
   b_rs ~ N(mu_r, sb_dataset^2)   row difficulty for the adopted prompt
   c_rs ~ N(0, w^2)               what all candidates of a round share on a row (they come from one critique)
-  u_r  ~ N(x_r . m + s_dataset, tu^2)   the round's proposals as a group; x = 1, round 1, level reached
+  u_r  ~ N(x_r . m + s_dataset, tu^2)   the round's proposals as a group; x = 1, round 1, level reached, rounds past the second
   e_ra ~ t4 * te                 one candidate against its siblings
 """
 import hashlib
@@ -45,7 +45,7 @@ def round_table(group):
     return [r for e in GROUPS[group] for r in rounds(e) if len(r.arms) > 1]
 
 
-def fit(rs, sweeps=3000, burn=1000, keep=40, seed=0):
+def fit(rs, sweeps=1400, burn=600, keep=40, seed=0):
     """Metropolis within Gibbs, all rounds at once. Returns posterior draws of what a replay needs."""
     rng = np.random.default_rng(seed)
     R, A, S = len(rs), max(len(r.arms) for r in rs), max(len(r.rows) for r in rs)
@@ -63,7 +63,8 @@ def fit(rs, sweeps=3000, burn=1000, keep=40, seed=0):
     mu, b, c = np.zeros(R), np.zeros((R, S)), np.zeros((R, S))
     u, e = np.zeros(R), np.zeros((R, A - 1))
     sb, w, tu, te, ss = np.full(len(sets), 1.5), 0.7, 0.5, 0.5, 0.3
-    lam, m, sd = np.ones((R, A - 1)), np.zeros(3), np.zeros(len(sets))
+    lam, m, sd = np.ones((R, A - 1)), np.zeros(4), np.zeros(len(sets))
+    late = np.maximum(0.0, np.array([r.round for r in rs]) - 2.0)
     step = {k: 1.0 for k in "bcue"}
 
     def ll(b, c, u, e):
@@ -86,7 +87,7 @@ def fit(rs, sweeps=3000, burn=1000, keep=40, seed=0):
             elif k == "c":
                 la = diff.sum(1) - (new**2 - old**2) / (2 * w * w)
             elif k == "u":
-                mean = m[0] + m[1] * r1 + m[2] * mu + sd[D]
+                mean = m[0] + m[1] * r1 + m[2] * mu + m[3] * late + sd[D]
                 la = diff.sum((1, 2)) - ((new - mean) ** 2 - (old - mean) ** 2) / (2 * tu * tu)
             else:
                 la = diff.sum(2)[:, 1:] - (new**2 - old**2) * lam / (2 * te * te)
@@ -108,16 +109,16 @@ def fit(rs, sweeps=3000, burn=1000, keep=40, seed=0):
         s2 = sb[D] ** 2
         # mu enters the rows and the regression of u on the level
         prec = n / s2 + 1 / 9 + m[2] ** 2 / tu**2
-        mean = ((b * rowr).sum(1) / s2 + m[2] * (u - m[0] - m[1] * r1 - sd[D]) / tu**2) / prec
+        mean = ((b * rowr).sum(1) / s2 + m[2] * (u - m[0] - m[1] * r1 - m[3] * late - sd[D]) / tu**2) / prec
         mu = mean + rng.standard_normal(R) / np.sqrt(prec)
         for d in range(len(sets)):
             at = D == d
             sb[d] = ig((((b - mu[:, None]) ** 2) * rowr)[at].sum(), rowr[at].sum(), 2.0, 2.0)
         b = np.where(rowr, b, mu[:, None] + sb[D][:, None] * rng.standard_normal(b.shape))
         w = ig(((c**2) * rowr).sum(), rowr.sum())
-        X = np.c_[np.ones(R), r1, mu]
-        P = X.T @ X / tu**2 + np.eye(3)
-        m = np.linalg.solve(P, X.T @ (u - sd[D]) / tu**2) + np.linalg.solve(np.linalg.cholesky(P).T, rng.standard_normal(3))
+        X = np.c_[np.ones(R), r1, mu, late]
+        P = X.T @ X / tu**2 + np.eye(4)
+        m = np.linalg.solve(P, X.T @ (u - sd[D]) / tu**2) + np.linalg.solve(np.linalg.cholesky(P).T, rng.standard_normal(4))
         res = u - X @ m
         for d in range(len(sets)):
             p = (D == d).sum() / tu**2 + 1 / ss**2
