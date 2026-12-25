@@ -391,8 +391,13 @@ def setup_schema(
         }
     caps = {"usd": cap("usd", launch.usd), "tokens": cap("tokens", launch.tokens)}
     caps |= {"rounds": cap("rounds"), "wall_clock_s": cap("wall_clock_s")}
+    campaign = {"optimization": _object({"halt_at_fitness": halt})}
+    if isinstance(draft.basis, UploadBasis):
+        said = "The search never reads them, and grading on them is a press of its own, so a start costs nothing more."
+        bench = _field(config.dataset_split.model_json_schema(), "bench", "Rows kept for the final check", said)
+        campaign["dataset_split"] = _object({"bench": bench})
     run = {
-        "config": _object({"optimization": _object({"halt_at_fitness": halt})}, title="This campaign"),
+        "config": _object(campaign, title="This campaign"),
         "budget": _object(
             caps,
             title="This launch only",

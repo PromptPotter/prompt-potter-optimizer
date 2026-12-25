@@ -45,3 +45,19 @@ def test_the_check_in_model_reads_no_held_out_row_and_inits_on_the_pipeline_chec
     assert asyncio.run(opened_schema()) == pipeline.read.declared_schema(), (
         "the run inits on another pipeline than the one its Start was checked against"
     )
+
+
+@pytest.mark.usefixtures("offline")
+def test_the_check_in_model_reads_no_row_an_upload_keeps_back(built_stores: Stores) -> None:
+    table = "query,ground_truth\n" + "".join(f"claim {i},{i % 2 == 0}\n" for i in range(150))
+    cut = asyncio.run(ingest.ingest_draft(stores=built_stores, blob=table.encode(), filename="claims.csv"))
+    draft = owned_draft(built_stores, cut.draft_id)
+    pipeline = draft_pipeline(
+        built_stores, draft, asyncio.run(source_served(built_stores, draft_source(built_stores, draft)))
+    )
+    assert pipeline.bank is not None
+    config = pipeline.cycle.config
+    bench_rows = partition_bank(pipeline.bank.samples, config.dataset_split, seed=config.run_seed).bench
+    assert len(bench_rows) == 30, "an upload keeps a fifth of its rows back"
+    content = build_origin_consultation(draft, pipeline).user_content
+    assert not [s.id for s in bench_rows if f'"{s.query}"' in content], "a kept-back row reached the resolver"

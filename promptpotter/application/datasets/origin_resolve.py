@@ -1,3 +1,4 @@
+import asyncio
 import json
 from typing import Any, NamedTuple
 
@@ -11,6 +12,7 @@ from promptpotter.application.datasets.draft_build import (
     proposed_labels,
 )
 from promptpotter.application.datasets.draft_campaign import PREVIEW_ROWS, draft_ledger
+from promptpotter.application.datasets.draft_patch import drafted_split
 from promptpotter.application.datasets.origin_readiness import checklist_field
 from promptpotter.application.jobs.launcher.admission import paid_call
 from promptpotter.application.pipeline_resolve import Resolution
@@ -101,6 +103,9 @@ async def resolve_origin_turn(*, stores: Stores, draft: DraftFile, pipeline: Res
             )
     raised, refused = raised_commands(draft, raw, pipeline)
     updated = _apply_findings(draft, raw, raised, pipeline)
+    degraded = _degraded_cause(raw, updated is not draft, repair_attempts, refused)
+    # The columns this turn found cut the bank its split ranks.
+    updated = await asyncio.to_thread(drafted_split, stores, updated)
     questions = []
     for asked in raw.next_action.questions:
         if (row := checklist_field(asked.field)) is not None:
@@ -120,7 +125,7 @@ async def resolve_origin_turn(*, stores: Stores, draft: DraftFile, pipeline: Res
             for proposal in raised
             if updated.field_provenance.get(proposal.field) is not Provenance.CONFIRMED
         ],
-        degraded_cause=_degraded_cause(raw, updated is not draft, repair_attempts, refused),
+        degraded_cause=degraded,
     )
     return updated.patch(resolver_ran=True, resolution=resolution)
 
