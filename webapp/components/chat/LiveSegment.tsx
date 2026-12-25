@@ -52,6 +52,20 @@ export function LiveSegment({
         <div className="chat-msg ai chat-decision" role="group" aria-label={decision.title}>
           <div className="chat-decision-title">{decision.title}</div>
           <p className="chat-decision-lead">{decision.lead}</p>
+          <div className="chat-decision-actions">
+            {decision.actions.map((a) => (
+              <button
+                key={a.label}
+                type="button"
+                className={cx("chat-decision-btn", `btn-${a.variant}`)}
+                disabled={busy}
+                onClick={() => address && decide(address, a)}
+              >
+                {cmd.pending === a.label ? "…" : a.label}
+              </button>
+            ))}
+          </div>
+          <FailureLine failure={cmd.failure} />
           {decision.facts.length > 0 ? (
             <ul className="chat-decision-verdict">
               {decision.facts.map((f) => (
@@ -68,20 +82,6 @@ export function LiveSegment({
               ))}
             </ul>
           ) : null}
-          <div className="chat-decision-actions">
-            {decision.actions.map((a) => (
-              <button
-                key={a.label}
-                type="button"
-                className={cx("chat-decision-btn", `btn-${a.variant}`)}
-                disabled={busy}
-                onClick={() => address && decide(address, a)}
-              >
-                {cmd.pending === a.label ? "…" : a.label}
-              </button>
-            ))}
-          </div>
-          <FailureLine failure={cmd.failure} />
         </div>
       ) : null}
     </div>

@@ -4,11 +4,10 @@ from typing import Any
 from promptpotter.application.views.render.primitives import CYAN, DIM, GREEN, RESET, YELLOW, fmt_keyed_level
 from promptpotter.domain.arm_reading import ArmSamples
 from promptpotter.domain.arms import Broken, Concluded, Cut, Refused, arm_elimination, arm_end
-from promptpotter.domain.candidate_diff import loci_text
 from promptpotter.domain.connector import MeasuredUnit, unit_count
+from promptpotter.domain.failures import failure_text
 from promptpotter.domain.fitness_fold import ArmFold
-from promptpotter.domain.opt_search_point import loci_of
-from promptpotter.shared.answer_text import truncate
+from promptpotter.domain.opt_search_point import OptSearchPoint, edits_text, loci_of, loci_text
 from promptpotter.shared.composite import render_composite_oneliner
 
 
@@ -16,17 +15,12 @@ def fmt_pipeline_overlay(pp: dict[str, Any] | None) -> str:
     return "  ".join(f"{k}: {v}" for k, v in loci_text(loci_of(pp or {})).items())
 
 
-_HEADER_BODY_MAX = 120
-
-
-def fmt_individual_header(
-    label: str, total: int, changes_description: str, pipeline_overlay: dict[str, dict[str, Any]] | None
-) -> str:
-    body = fmt_pipeline_overlay(pipeline_overlay)
-    if not body and changes_description:
-        body = truncate(changes_description.strip(), _HEADER_BODY_MAX)
-    body = f"{DIM}no change described{RESET}" if not body else f"{CYAN}{body}{RESET}"
-    return f"  {label}/{total}  {body}"
+def fmt_individual_header(label: str, total: int, individual: OptSearchPoint) -> str:
+    """Its title, then what it edits: each whole, neither standing for the other."""
+    title = " ".join(individual.lineage.changes_description.split())
+    title = f"{CYAN}{title}{RESET}" if title else f"{DIM}no change described{RESET}"
+    edits = edits_text(individual)
+    return f"  {label}/{total}  {title}" + (f"  {DIM}(edits {edits}){RESET}" if edits else "")
 
 
 @dataclass(frozen=True)
@@ -45,11 +39,7 @@ def individual_summary(
     mutations_chunk = f"{CYAN}{mutations}{RESET}  " if mutations else ""
 
     if report.invalid:
-        out: list[str] = []
-        for vf in report.validation_failures:
-            allowed_str = ", ".join(vf.allowed[:3]) + (f" (+{len(vf.allowed) - 3})" if len(vf.allowed) > 3 else "")
-            at = "" if vf.axis is None else f"{vf.axis} = "
-            out.append(f"{YELLOW}⚠{RESET} {at}{vf.value!r}  ∉ [{allowed_str}]")
+        out = [f"{YELLOW}⚠{RESET} {failure_text(vf)}" for vf in report.validation_failures]
         reasons = ", ".join(dict.fromkeys(vf.reason for vf in report.validation_failures))
         out.append(f"  ↳ never measured; refused before a cell ({reasons})")
         return IndividualSummary(tag=f"{YELLOW}INVALID{RESET}", body_line="", detail_lines=tuple(out))
@@ -85,7 +75,7 @@ def individual_summary(
             f" ({degrad['dominant_warning']})"
         )
     elif isinstance(cut, Refused):
-        detail_lines.append(f"{YELLOW}✂ refused: the endpoint refused {cut.parameter}{RESET}")
+        detail_lines.append(f"{YELLOW}✂ refused: {cut.parameter}{RESET}")
 
     if (comp := fold.value("composite")) is not None:
         detail_lines.append(render_composite_oneliner(fold.graded_parts.composite, comp))
