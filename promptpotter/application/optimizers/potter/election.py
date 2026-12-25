@@ -1,28 +1,19 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import NamedTuple, cast
 
-from promptpotter.application.optimizer_contract import Lineage, MeasuredRound, NodeContext, Replay, Selection
-from promptpotter.application.optimizers.potter.knobs import ElectionKnobs
+from promptpotter.application.optimizer_contract import Lineage, MeasuredRound, NodeContext, Parts, Replay, Selection
+from promptpotter.application.optimizers.potter.knobs import ElectionKnobs, NextParent
+from promptpotter.application.scoring.formula.compiler import compile_expression
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs
 from promptpotter.domain.arms import arm_name, walked_short
-from promptpotter.domain.crowning_bar import BarSubject, CrowningBar, NextParent
 from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadingState, ReadPair
 from promptpotter.domain.records.decision import ReplayContext, Replayed
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import Decided, RoundEnding
-from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.domain.scoring import CellSheet, ScoringFormulaError
 
-
-def ranked_first(bar: CrowningBar, subjects: Mapping[ArmKey, BarSubject], cells: Mapping[ArmKey, int]) -> ArmKey | None:
-    """The subject *bar* ranks first (`CrowningBar.rank`), more cells read holding a tie, then the
-    first walked: the crown among the arms that clear, the lead among all."""
-    return max(subjects, key=lambda k: (bar.rank(subjects[k]), cells[k]), default=None)
-
-
-def crowned(bar: CrowningBar, subjects: Mapping[ArmKey, BarSubject], cells: Mapping[ArmKey, int]) -> ArmKey | None:
-    """The arm *bar* ranks first among those it clears, read over every readable arm at once."""
-    clears = bar.clears(subjects)
-    return ranked_first(bar, {k: s for k, s in subjects.items() if clears[k]}, cells)
+# What a text reads of each subject over the adopted, by arm: absent where it reads none.
+type SubjectRead = Callable[[str], Mapping[ArmKey, float | None]]
 
 
 class RoundDecision(NamedTuple):
@@ -32,32 +23,27 @@ class RoundDecision(NamedTuple):
     ending: Decided
 
 
-class PooledParent(FrozenModel):
-    """The line's uncrowned parent as a round re-read it, and what it carried in: the cells it won and lost over
-    this adopted on the draws of the rounds it stood before, filed so the round's replay pools what its call did."""
-
-    arm: ArmKey
-    wins: int
-    losses: int
-
-    @classmethod
-    def carried(cls, arm: ArmKey, adopted: ArmKey, rounds: Sequence[Round]) -> PooledParent:
-        earlier = [
-            pair.headline.flips
-            for rr in rounds
-            if isinstance(pair := rr.election.vs_reference.get(arm), ReadPair)
-            and pair.a.address.individual_id == adopted
-        ]
-        return cls(arm=arm, wins=sum(f.gained for f in earlier), losses=sum(f.lost for f in earlier))
+def earlier_blocks(arm: ArmKey, adopted: ArmKey, rounds: Sequence[Round]) -> list[tuple[CellSheet, CellSheet]]:
+    """What the line's uncrowned parent *arm* carries into a round: its rows beside this *adopted*'s in each of the
+    earlier *rounds* that paired them, fresh draws each. A round whose pairing did not read adds nothing."""
+    return [
+        (rr.rows(arm), rr.rows(adopted))
+        for rr in rounds
+        if isinstance(pair := rr.election.vs_reference.get(arm), ReadPair) and pair.a.address.individual_id == adopted
+    ]
 
 
 class RoundWinner(Replayed, kind="round_winner"):
     # Of `MeasuredRound.electable`, each read against the adopted pick on the round's draw.
     arms: list[ArmKey]
-    # One more subject of the bar where the round re-read it (`ElectionKnobs.pool_parent`): never its leader.
-    parent: PooledParent | None
+    # The line's uncrowned parent where the round re-read it (`ElectionKnobs.pool_parent`), one more subject of the
+    # crown on this round's block and `earlier_blocks`: never the round's leader.
+    parent: ArmKey | None
     coverage_floor: int
-    bar: CrowningBar
+    # The text an arm is crowned on, read at `admission`, and the part its lift over the adopted ranks on.
+    crown: str
+    admission: float
+    elects_on: str
     next_parent: NextParent
     # Names which of the round's banked arms the adopted pick's re-read was; its rows are the close's.
     adopted: ArmKey
@@ -74,46 +60,67 @@ class RoundWinner(Replayed, kind="round_winner"):
             return self.pairs.member(key, rr.rows(key), name=name, role=arm.role, cut=walked_short(arm))
 
         against = member(self.adopted)
-        read = self.arms if self.parent is None else [*self.arms, self.parent.arm]
+        read = self.arms if self.parent is None else [*self.arms, self.parent]
         return {key: self.pairs.over_reference(against, member(key)) for key in read}
 
-    def subjects(self, pairings: Mapping[ArmKey, PairedReading]) -> dict[ArmKey, BarSubject]:
-        """Every arm its pairing read on two cells or more and the coverage floor reads, on its scored cells."""
-        subjects: dict[ArmKey, BarSubject] = {}
-        for key, pair in pairings.items():
-            if pair.state is not ReadingState.READ:
-                continue
-            carried = (
-                (self.parent.wins, self.parent.losses) if self.parent is not None and key == self.parent.arm else (0, 0)
-            )
-            subject = BarSubject.of(pair.headline, carried)
-            if subject.cells >= self.coverage_floor:
-                subjects[key] = subject
-        return subjects
+    def subjects(self, pairings: Mapping[ArmKey, PairedReading]) -> dict[ArmKey, int]:
+        """The crown's field: every arm its pairing read on two cells or more and the coverage floor reads, by the
+        cells it read."""
+        return {
+            key: cells
+            for key, pair in pairings.items()
+            if pair.state is ReadingState.READ and (cells := pair.headline.estimate.n or 0) >= self.coverage_floor
+        }
 
-    def decide(self, subjects: Mapping[ArmKey, BarSubject]) -> RoundDecision:
-        """The crown ends the round on itself; a round crowning none moves on to its leader where
-        ``next_parent`` lets the line move to it uncrowned, else holds: the line stays on its parent."""
-        cells = {key: s.cells for key, s in subjects.items()}
-        crown = crowned(self.bar, subjects, cells)
-        if crown is not None:
+    def decide(self, subjects: Mapping[ArmKey, int], read: SubjectRead) -> RoundDecision:
+        """The crown, the arm ranked first of those `crown` reads true for, ends the round on itself; a round
+        crowning none moves on to its leader where ``next_parent`` lets the line move to it uncrowned, else holds:
+        the line stays on its parent. An arm ranks by its lift on `elects_on` over the adopted, more cells read
+        holding a tie, then the first walked."""
+        rank = {k: lift for k, lift in read(f"lift({self.elects_on}, over=adopted)").items() if lift is not None}
+
+        def first(of: list[ArmKey]) -> ArmKey | None:
+            return max((key for key in of if key in rank), key=lambda k: (rank[k], subjects[k]), default=None)
+
+        clears = read(self.crown)
+        if (crown := first([key for key in subjects if clears.get(key)])) is not None:
             return RoundDecision(crown, RoundEnding.CROWNED)
         # The line already stands on its parent: only an arm is a leader it can move to.
-        arms = {key: s for key, s in subjects.items() if self.parent is None or key != self.parent.arm}
-        leader = ranked_first(self.bar, arms, cells)
+        leader = first([key for key in subjects if key != self.parent])
         match self.next_parent:
             case "crowned":
                 moves = False
             case "not_lost":
-                moves = leader is not None and not self.bar.lost(subjects[leader])
+                # Each round reads a fresh draw from one row population, so expected lifts telescope
+                # (`run_standing.py::lift_levels`) but single readings may not order: the line may step onto a child
+                # its own parent beats.
+                moves = leader is not None and rank[leader] >= 0.0
             case "leading":
                 moves = leader is not None
         return RoundDecision(leader, RoundEnding.MOVED if moves else RoundEnding.HELD)
 
     def replay(self, ctx: ReplayContext) -> list[str | None]:
         """The adopted is the reference the round BANKED: its pairings are the round's own."""
-        decided = self.decide(self.subjects(self.pairings(ctx.round_data)))
+        rr = ctx.round_data
+        subjects = self.subjects(self.pairings(rr))
+        field = {key: rr.rows(key) for key in subjects}
+        adopted = rr.rows(self.adopted)
+        carried = self.carried([held for held in ctx.line if held.round < rr.round])
+
+        def read(text: str) -> dict[ArmKey, float | None]:
+            try:
+                compiled = compile_expression(text, source="paired_election's text")
+                readings = compiled.read_field(field, {"adopted": adopted}, admission=self.admission, earlier=carried)
+            except ScoringFormulaError:
+                return {}
+            return {key: reading.value for key, reading in readings.items()}
+
+        decided = self.decide(subjects, read)
         return [decided.ending, decided.leading]
+
+    def carried(self, rounds: Sequence[Round]) -> dict[ArmKey, list[tuple[CellSheet, CellSheet]]]:
+        """The pooled parent's `earlier_blocks` over *rounds*, the line's before this one."""
+        return {} if self.parent is None else {self.parent: earlier_blocks(self.parent, self.adopted, rounds)}
 
     def stands_on(self, outcome: object) -> str | None:
         """``[ending, leading]``'s arm, ``None`` where the parent stands."""
@@ -126,24 +133,39 @@ def elect_on_pairings(ctx: NodeContext, measured: MeasuredRound) -> Selection:
     electable, parent, adopted = measured.electable, measured.parent, measured.adopted.key
     inputs = RoundWinner(
         arms=electable,
-        parent=None if parent is None else PooledParent.carried(parent.key, adopted, ctx.read(Lineage).rounds),
+        parent=None if parent is None else parent.key,
         coverage_floor=measured.coverage_floor,
-        bar=CrowningBar(statistic=knobs.crown, admission=knobs.admission),
+        crown=knobs.crown,
+        admission=knobs.admission,
+        elects_on=knobs.elects_on,
         next_parent=knobs.next_parent,
         adopted=adopted,
         pairs=measured.pairs,
     )
     pairings = {key: measured.vs_reference[key] for key in (electable if parent is None else [*electable, parent.key])}
     subjects = inputs.subjects(pairings)
-    decided = inputs.decide(subjects)
+    rows = measured.rows if parent is None else {**measured.rows, parent.key: parent.rows}
+    carried = inputs.carried(ctx.read(Lineage).rounds)
+
+    def read(text: str) -> dict[ArmKey, float | None]:
+        readings = ctx.read(Parts).read_field(
+            text,
+            {key: rows[key] for key in subjects},
+            measured.adopted.rows,
+            admission=knobs.admission,
+            earlier=carried,
+        )
+        return {key: reading.value for key, reading in readings.items()}
+
+    decided = inputs.decide(subjects, read)
     ctx.read(Replay).decide(inputs, [decided.ending, decided.leading])
     leading = decided.leading
-    # Evidence is bought in the round's race alone: a leader short of the bar there is never
+    # Evidence is bought in the round's race alone: a leader short of the crown there is never
     # crowned, whatever `next_parent` moves the line to.
     return Selection(
         leading=leading,
         ending=decided.ending,
-        # The arms alone: a pooled parent is a reference the bar read, never an arm the round proposed.
+        # The arms alone: a pooled parent is a reference the crown read, never an arm the round proposed.
         electable=[key for key in subjects if key in measured.arms],
         ranked=[
             measured.filed[leading].individual
@@ -152,5 +174,5 @@ def elect_on_pairings(ctx: NodeContext, measured: MeasuredRound) -> Selection:
         ],
         # The leader's pairing, read or not: an unread one names why; a round naming no leader has none.
         deciding_pair=None if leading is None else pairings[leading],
-        crowned_on=knobs.crown,
+        crowned_at=knobs.crowned_at,
     )
