@@ -221,7 +221,7 @@ def test_every_paid_door_admits_its_declared_ceiling_and_holds_what_the_coupon_h
             home.setenv("PROMPTPOTTER_HOME", str(tmp_path / f"door-{n}"))
             user = User(user_id="sub-9", tenant_id="sub-9", created_at="2026-01-01T00:00:00Z")
             stores = _account_stores(issuer=door.issuer, user=user, spent=door.spent, face=door.face)
-            registry = JobRegistry(stores.jobs_dir, capacity=lambda _live: 1)
+            registry = JobRegistry(stores.jobs_dir, capacity=1)
             if door.coupon is not None:
                 _coupon_set(stores, user, door.coupon)
             if door.running is not None:

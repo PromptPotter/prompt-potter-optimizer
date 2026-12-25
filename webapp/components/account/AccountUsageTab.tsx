@@ -169,16 +169,13 @@ function RunsSection({
                 total={machine.ceiling}
                 running={machine.occupied}
                 queued={0}
-                open={machine.capacity}
+                open={machine.ceiling}
                 label={`${machine.occupied} of ${machine.ceiling} slots running`}
               />
               <span className="account-runs-text">
                 <strong>{machine.occupied}</strong> running ·{" "}
                 <strong>{machine.queued}</strong>{" "}
                 waiting · <strong>{machine.ceiling}</strong> slots
-                {machine.bound !== null ? (
-                  <span className="account-warn"> — {filled(SLOT_BOUND_WORDS[machine.bound], machine)}</span>
-                ) : null}
               </span>
             </>
           )}
