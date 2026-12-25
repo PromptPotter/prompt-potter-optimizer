@@ -448,7 +448,9 @@ class CouponStatus(StrictModel):
     used_share: float | None = Field(
         description="Drawn over face on the nearest-drawn unit, at most 1; null: unbounded"
     )
-    host_key_spend: LifetimeSpend = Field(description="What the box's keys paid for this account.")
+    host_key_spend: LifetimeSpend = Field(
+        description="What the box's keys paid for this account, and what the allowance had paid on its sign-in before it."
+    )
     own_key_spend: LifetimeSpend = Field(description="What this account's own keys paid.")
     routes: list[ProviderRoute] = Field(description="Every provider a node may name.")
 

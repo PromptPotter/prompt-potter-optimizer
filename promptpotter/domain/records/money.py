@@ -220,19 +220,34 @@ class Release(FrozenModel):
 
 class BankedSpend(FrozenModel):
     """One wallet's `UserSpend`, as a refund banks it: the parts at no price it gives back netted as its dollars and
-    tokens are."""
+    tokens are. Bills alone: an unpriced bill's held bound stays on the account, past any campaign's delete."""
 
-    used_usd: float
+    used_usd: NonNegativeWireFloat
     # What our rate table priced the calls no provider billed (`CallPrice.rate_priced_usd`).
-    rate_priced_usd: float
-    used_tokens: int
-    unpriced_tokens: int
-    unpriced_parts: int
+    rate_priced_usd: NonNegativeWireFloat
+    used_tokens: int = Field(ge=0)
+    unpriced_tokens: int = Field(ge=0)
+    unpriced_parts: int = Field(ge=0)
 
     @property
     def spend(self) -> UserSpend:
         used, rate_priced = Fraction(self.used_usd), Fraction(self.rate_priced_usd)
         return UserSpend(used, self.used_tokens, self.unpriced_tokens, self.unpriced_parts, rate_priced=rate_priced)
+
+
+class CouponSpend(BankedSpend):
+    """What a coupon paid (`Money.coupon_spent`)."""
+
+    # What its unpriced bills held of their bound.
+    unreported_usd: NonNegativeWireFloat
+
+    @classmethod
+    def of(cls, spent: UserSpend) -> Self:
+        return cls(**{figure: getattr(spent, figure) for figure in cls.model_fields})
+
+    @property
+    def spend(self) -> UserSpend:
+        return super().spend._replace(unreported=Fraction(self.unreported_usd))
 
 
 class Refund(FrozenModel):
@@ -256,6 +271,16 @@ class Granted(FrozenModel):
     timestamp: str = Field(default_factory=utcnow_iso)
 
 
+class SpentBefore(FrozenModel):
+    """What the coupon had paid when its sign-in's last account was deleted: the first line of the next one's book, which
+    draws on its coupon as a bill does."""
+
+    record_type: Literal["spent_before"] = "spent_before"
+    spent: CouponSpend
+    # The new account's opening.
+    timestamp: str
+
+
 class ReplayMetered(FrozenModel):
     """A replay's price, filed once: no wallet paid it, and a replay-pricing ceiling is charged it
     (`METER_PRICES_REPLAYS`), on its *ledger* at its kind and on each spawned job's spawner's above
@@ -275,7 +300,9 @@ class ReplayMetered(FrozenModel):
 
 
 # One line of the account's charge book (`store/wallet_store.py::ChargeBook`).
-ChargeLine = Annotated[Hold | Bill | Release | Refund | Granted | ReplayMetered, Field(discriminator="record_type")]
+ChargeLine = Annotated[
+    Hold | Bill | Release | Refund | Granted | SpentBefore | ReplayMetered, Field(discriminator="record_type")
+]
 
 
 class RootFiling(FrozenModel):

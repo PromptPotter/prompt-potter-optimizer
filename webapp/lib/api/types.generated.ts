@@ -153,7 +153,8 @@ export interface CouponStatus {
   headline: Said;
   /** Drawn over face on the nearest-drawn unit, at most 1; null: unbounded */
   used_share: number | null;
-  /** What the box's keys paid for this account. */
+  /** What the box's keys paid for this account, and what the allowance had paid on
+   * its sign-in before it. */
   host_key_spend: LifetimeSpend;
   /** What this account's own keys paid. */
   own_key_spend: LifetimeSpend;
@@ -5220,6 +5221,12 @@ export interface TermsConsent {
   terms_accepted_version: string | null;
 }
 
+export interface AccountDeleted {
+  user_id: string;
+  /** What is kept of it, or why nothing new is, as a person is told it. */
+  kept: string;
+}
+
 /** What a removal answers, its retry too: the slot it emptied, whose key is gone
  * for good. */
 export interface RemovedKey {
@@ -5297,7 +5304,9 @@ export interface CompactArchivePayload {
 }
 
 /** Delete an account: its tree, its tokens, grants, sign-ins and bulletin
- * dismissals; refused while it runs anything. Only the host may. */
+ * dismissals; refused while it runs anything. If it used the free allowance,
+ * a scrambled fingerprint of it and how much it used are kept. The host may,
+ * and an account itself at the API. */
 export interface DeleteAccountPayload {
   user_id: string;
 }
@@ -5708,7 +5717,7 @@ export interface CommandResponses {
   "cancel-queued": CommandAcceptedBody;
   "cleanup-empty-cycles": CommandAcceptedBody;
   "compact-archive": ArchiveReport;
-  "delete-account": CommandAcceptedBody;
+  "delete-account": AccountDeleted;
   "delete-campaign": CommandAcceptedBody;
   "delete-cycle": CommandAcceptedBody;
   "discard-draft": CommandAcceptedBody;
@@ -5794,7 +5803,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "7ced1e5e18b82e4c";
+export const SERVED_CONTRACT = "aef7f553d3ed3199";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

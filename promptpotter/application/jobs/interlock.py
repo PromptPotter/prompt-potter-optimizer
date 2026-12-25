@@ -87,7 +87,8 @@ class AdmissionGate:
 
     @contextlib.contextmanager
     def held(self, *, launching: bool) -> Iterator[None]:
-        """A *launching* ask refuses past `LOCK_TIMEOUT`; work already admitted waits its turn."""
+        """A *launching* ask, and an account's opening or deletion, refuses past `LOCK_TIMEOUT`; work already admitted
+        waits its turn."""
         refuse_on_event_loop("the admission gate")
         stuck = UnavailableError(
             "The machine's admission gate is held by another process that has not "

@@ -161,6 +161,26 @@
         "title": "AccountBulletins",
         "type": "object"
       },
+      "AccountDeleted": {
+        "additionalProperties": false,
+        "properties": {
+          "kept": {
+            "description": "What is kept of it, or why nothing new is, as a person is told it.",
+            "title": "Kept",
+            "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "kept"
+        ],
+        "title": "AccountDeleted",
+        "type": "object"
+      },
       "AccountKey": {
         "additionalProperties": false,
         "properties": {
@@ -5029,7 +5049,7 @@
           },
           "host_key_spend": {
             "$ref": "#/components/schemas/LifetimeSpend",
-            "description": "What the box's keys paid for this account."
+            "description": "What the box's keys paid for this account, and what the allowance had paid on its sign-in before it."
           },
           "own_key_spend": {
             "$ref": "#/components/schemas/LifetimeSpend",
@@ -6030,7 +6050,7 @@
       },
       "DeleteAccountPayload": {
         "additionalProperties": false,
-        "description": "Delete an account: its tree, its tokens, grants, sign-ins and bulletin dismissals; refused while it runs anything. Only the host may.",
+        "description": "Delete an account: its tree, its tokens, grants, sign-ins and bulletin dismissals; refused while it runs\nanything. If it used the free allowance, a scrambled fingerprint of it and how much it used are kept. The host may,\nand an account itself at the API.",
         "properties": {
           "user_id": {
             "maxLength": 128,
@@ -23751,11 +23771,11 @@
           "required": true
         },
         "responses": {
-          "202": {
+          "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CommandAcceptedBody"
+                  "$ref": "#/components/schemas/AccountDeleted"
                 }
               }
             },

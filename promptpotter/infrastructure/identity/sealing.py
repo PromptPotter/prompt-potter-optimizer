@@ -1,9 +1,10 @@
-"""The box key, and the seal an account's provider keys wear at rest (`wallet_store.py::TenantApiKeyStore`).
+"""The box key, the seal an account's provider keys wear at rest (`wallet_store.py::TenantApiKeyStore`), and the
+fingerprint of an id (`wallet_store.py::SpentCouponStore`).
 
 The key is 32 random bytes kept OFF the data root, so a backup or a copied data root carries the
-sealed keys without what opens them: at `settings.BOX_KEY_FILE` (on the box, the unit's systemd
-credential), else a per-user config file; a path inside the data root refuses. Only the landing
-makes it, or a first seal on an install holding no sealed file: a lost key refuses, never replaced.
+sealed keys without what opens them, and fingerprints without what makes them: at `settings.BOX_KEY_FILE` (on the box,
+the unit's systemd credential), else a per-user config file; a path inside the data root refuses. Only the installer
+makes it, or a first seal or opening where nothing rests under one: a lost key refuses, never replaced.
 
 A seal is encrypt-then-MAC with HMAC-SHA256 as both the counter-mode keystream and the tag, under subkeys derived from
 the box key: the stdlib alone, since core reads a key on every send and carries no cipher package (decisions § 0006).
@@ -32,12 +33,15 @@ _HEAD = 1 + _ID_BYTES + _NONCE_BYTES
 
 
 class SealError(ValueError):
-    """The box key is gone, short or not this seal's, or the sealed bytes changed."""
+    """The box key is gone, short, in no place or not this seal's, or the sealed bytes changed."""
 
 
 def key_path(data_root: Path) -> Path:
     named = settings.BOX_KEY_FILE
-    path = Path(short_form((Path(named).expanduser() if named else desk_key_file()).resolve()))
+    try:
+        path = Path(short_form((Path(named).expanduser() if named else desk_key_file()).resolve()))
+    except RuntimeError as exc:  # `~`, or the per-user file, where the user holds no home directory
+        raise SealError(f"no place for the box key: {exc}") from exc
     if path.is_relative_to(short_form(data_root)):
         raise SealError(f"BOX_KEY_FILE={path} is inside the data root, which a backup carries")
     return path
@@ -57,7 +61,7 @@ def held_key(path: Path) -> bytes | None:
 
 def made_key(path: Path) -> bytes:
     """The held key, else one made under its write lock (two first seals make one). Its caller
-    owns the right to make one: the landing, or a seal on an install that holds no sealed file."""
+    owns the right to make one (`wallet_store.py::_held_or_first_key`)."""
     if (key := held_key(path)) is not None:
         return key
     with write_lock(path):
@@ -71,8 +75,12 @@ def _sub(key: bytes, purpose: bytes) -> bytes:
     return hmac.digest(key, purpose, "sha256")
 
 
-def _key_id(key: bytes) -> bytes:
+def key_id(key: bytes) -> bytes:
     return _sub(key, b"seal:id")[:_ID_BYTES]
+
+
+def fingerprint(key: bytes, user_id: str) -> str:
+    return hmac.digest(_sub(_valid(key, "fingerprinting"), b"fingerprint"), user_id.encode(), "sha256").hex()
 
 
 def _framed(fields: Sequence[str]) -> bytes:
@@ -93,7 +101,7 @@ def _tag(key: bytes, bound: Sequence[str], head: bytes, body: bytes) -> bytes:
 
 def seal(key: bytes, plaintext: str, *, bound: Sequence[str]) -> str:
     """*plaintext* sealed under *key*, opened only by the same *bound* fields."""
-    head = _FORMAT.to_bytes(1, "big") + _key_id(_valid(key, "sealing")) + secrets.token_bytes(_NONCE_BYTES)
+    head = _FORMAT.to_bytes(1, "big") + key_id(_valid(key, "sealing")) + secrets.token_bytes(_NONCE_BYTES)
     body = _stream(key, head[-_NONCE_BYTES:], plaintext.encode())
     return base64.urlsafe_b64encode(head + body + _tag(key, bound, head, body)).decode()
 
@@ -106,7 +114,7 @@ def unseal(key: bytes, sealed: str, *, bound: Sequence[str]) -> str:
     if len(raw) < _HEAD + _TAG_BYTES or raw[0] != _FORMAT:
         raise SealError(f"the seal is not format {_FORMAT}")
     head, body, tag = raw[:_HEAD], raw[_HEAD:-_TAG_BYTES], raw[-_TAG_BYTES:]
-    if head[1 : 1 + _ID_BYTES] != _key_id(_valid(key, "opening")):
+    if head[1 : 1 + _ID_BYTES] != key_id(_valid(key, "opening")):
         raise SealError("sealed under another box key")
     if not hmac.compare_digest(tag, _tag(key, bound, head, body)):
         raise SealError("the seal does not open for this slot")

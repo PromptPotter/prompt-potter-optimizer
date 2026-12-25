@@ -61,6 +61,10 @@ class IdentityPaths:
     def bulletins(self) -> Path:
         return self.root / "bulletins.json"
 
+    @property
+    def spent_coupons(self) -> Path:
+        return self.root / "spent_coupons.json"
+
 
 logger = logging.getLogger(__name__)
 

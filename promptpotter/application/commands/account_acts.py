@@ -3,7 +3,7 @@
 import shlex
 
 from promptpotter.application import account, bulletins
-from promptpotter.application.account import AccountKey, MintedToken, RemovedKey
+from promptpotter.application.account import AccountDeleted, AccountKey, MintedToken, RemovedKey
 from promptpotter.application.commands.dispatcher import Dispatched, Replaying
 from promptpotter.config.settings import TERMS_VERSION
 from promptpotter.domain.command_kinds import Door
@@ -108,25 +108,26 @@ def revoke_delegation(dispatched: Dispatched[RevokeDelegationPayload]) -> None:
     account.revoke_grant(dispatched.dispatcher.stores.root, dispatched.payload.user_id, actor=actor)
 
 
-def delete_account(dispatched: Dispatched[DeleteAccountPayload]) -> None:
-    """The host's act on any account, or an account's own at the API on itself alone."""
+def delete_account(dispatched: Dispatched[DeleteAccountPayload]) -> AccountDeleted:
+    """The host's act on any account, or an account's own at the API on itself alone. Its row is not `retry_keyed`: a
+    retry finds no account."""
     user_id = dispatched.payload.user_id
     stores = dispatched.dispatcher.stores
     own = acting_principal(stores.identity).id
     if dispatched.door is not Door.API or user_id != own:
-        account.delete_account(stores.root, user_id, actor=_host_acts(dispatched))
-        return
-    account.delete_account(stores.root, user_id, actor=f"self:{own}")
+        return account.delete_account(stores.root, user_id, actor=_host_acts(dispatched))
+    deleted = account.delete_account(stores.root, user_id, actor=f"self:{own}")
     # Its own trail went with it, so the box's log is where the erasure is read. The copies `deploy-linux/update.sh` takes
     # (`COPY`) stand beside the data root, where the app writes nothing.
     notify_operator(
-        f"Account {user_id} deleted itself.\n"
+        f"Account {user_id} deleted itself. Kept: {deleted.kept}\n"
         "Copies `update.sh` took of the data root may still hold its files, until later updates remove them. This takes "
         f"the files out of every copy now:\nsudo find {shlex.quote(str(stores.root.home))}.before-update* "
         f"-type d -name {user_id} -prune -exec rm -rf {{}} +",
         ring=False,
         root=stores.root,
     )
+    return deleted
 
 
 def set_coupon(dispatched: Dispatched[SetCouponPayload]) -> None:

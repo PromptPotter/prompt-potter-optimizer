@@ -67,11 +67,11 @@ fi
 [[ -d "$DATA_DIR/projects" ]] || warn "no projects/ under $DATA_DIR — the service will start on an EMPTY workspace. If this box has campaigns, stop here and move the CONTENTS of $INSTALL_DIR/.promptpotter into $DATA_DIR first."
 say "hardened write surface: $DATA_DIR (checkout, releases and .env read-only to the service)"
 
-# Made only where no account holds a sealed key: a lost key is restored from its backup, never made
-# anew, or every account's keys stay sealed under the lost one.
+# Made only where nothing rests under one: a lost key is restored from its backup, never made anew, or every
+# account's keys stay sealed under the lost one, no deleted account's fingerprint is matched again and no account opens.
 if ! sudo test -f "$BOX_KEY"; then
-    grep -qs '"tag"' "$DATA_DIR"/projects/*/api_keys.json \
-        && die "no box key at $BOX_KEY while accounts hold keys sealed under one — restore it from its backup"
+    grep -qsE '"(tag|key_id)"' "$DATA_DIR"/projects/*/api_keys.json "$DATA_DIR/identity/spent_coupons.json" \
+        && die "no box key at $BOX_KEY while accounts' keys or identity/spent_coupons.json rest under one — restore it from its backup"
     say "making the box key at $BOX_KEY — back it up apart from the data root"
     sudo install -d -m 700 "$(dirname "$BOX_KEY")"
     sudo sh -c "umask 077 && head -c 32 /dev/urandom > '$BOX_KEY'"

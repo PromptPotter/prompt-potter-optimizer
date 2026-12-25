@@ -27,7 +27,8 @@ function Spend({ data }: { data: CouponStatus }) {
         {host.billed_tokens_text}) billed on the host&rsquo;s keys and{" "}
         <strong>{own.bill}</strong> (
         {own.billed_tokens_text}) on your own, across every campaign this account
-        has run, deleted ones included.
+        has run, deleted ones included; the host&rsquo;s figure also holds what the
+        allowance had paid on this sign-in before this account.
       </p>
       {said.detail ? <p>{said.detail}</p> : null}
       {said.sub ? <p>{said.sub}</p> : null}

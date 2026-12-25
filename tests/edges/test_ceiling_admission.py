@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from factories import workspace
 from offline_world import Router
-from rules.spend_values import _CELLS, _OPENED
+from rules.spend_values import _CELLS
 from world import Shared, World
 
 from edges.spend_world import _armed, _at, _budgeted, _line, _sent_on, _share_of, _SharedCeiling
@@ -122,7 +122,7 @@ def test_forks_launched_side_by_side_hold_one_ceiling_between_them(
         )
     )
     spender, claimed = _line(World(delegate, offline, tmp_path / "delegate"), 1)
-    delegate.charges.grant(Budget(usd=50.0, tokens=50_000), afresh=False, opened_at=_OPENED)
+    delegate.charges.grant(Budget(usd=50.0, tokens=50_000), afresh=False)
     _sent_on(delegate, CycleEventLog.open(CycleDir(delegate.campaigns.cycle_dir(spender))), 3.0)
     at = _at(delegate, claimed)
     ask = LaunchAsk(at, at.campaign, Budget(usd=10.0), _CELLS, requested=Budget(usd=10.0))

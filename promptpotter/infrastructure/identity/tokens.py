@@ -144,8 +144,8 @@ def revoke_token(path: Path, *, user_id: str, token_id: str) -> bool:
     return True
 
 
-def drop_account(path: Path, user_id: str) -> int:
-    """How many rows of *user_id*'s went, live and revoked: a deleted account's bearer reads unknown."""
+def drop_account(path: Path, user_id: str) -> None:
+    """*user_id*'s rows gone, live and revoked: a deleted account's bearer reads unknown."""
     doc = Doc(path, TokensFile)
     with doc.editing() as rows:
         held = _held(rows)
@@ -153,10 +153,8 @@ def drop_account(path: Path, user_id: str) -> int:
             {digest: t for digest, t in held.tokens.items() if t.user_id != user_id},
             {digest: row for digest, row in held.torn.items() if row.get("user_id") != user_id},
         )
-        gone = len(held.tokens) + len(held.torn) - len(kept.tokens) - len(kept.torn)
-        if gone:
+        if kept != held:
             doc.save(_file(kept))
-    return gone
 
 
 def token_of(path: Path, plaintext: str) -> ApiToken | None:

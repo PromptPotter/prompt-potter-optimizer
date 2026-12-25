@@ -196,9 +196,11 @@ function DeletionSection({ me }: { me: MeResponse }) {
       }
     >
       <p className="account-note">
-        The host&apos;s own message and job logs, its record of delegations and blocks and, where it keeps one, its
-        sign-up contact list can still name it. A copy of the server&apos;s data from before an update can still hold
-        it, until a later update removes that copy.
+        If it used the free allowance, a scrambled fingerprint of this account and how much of the allowance it used are
+        kept, so a new account goes on from there. If the host set it a limit of its own, that goes with it: a new
+        account has this server&apos;s standard allowance. The host&apos;s own message and job logs, its record of
+        delegations and blocks and, where it keeps one, its sign-up contact list can still name it. A copy of the
+        server&apos;s data from before an update can still hold it, until a later update removes that copy.
       </p>
       <input
         className="account-key-input"

@@ -19,6 +19,7 @@ from promptpotter.domain.records.money import (
     ReplayMetered,
     ReplayPart,
     SentPart,
+    SpentBefore,
     TokenUsageRecord,
 )
 from promptpotter.domain.spend import (
@@ -66,7 +67,7 @@ def unpriced_usd(unpriced: Iterable[Hold]) -> float | None:
     return usd_sum(*(hold.bound.usd for hold in unpriced))
 
 
-MoneyRecord = Hold | Bill | Release | Refund | Granted | ReplayMetered | TokenUsageRecord
+MoneyRecord = Hold | Bill | Release | Refund | Granted | SpentBefore | ReplayMetered | TokenUsageRecord
 
 
 class BookedPrice(NamedTuple):
@@ -135,7 +136,7 @@ NO_CALLS = NodeCalls(0, 0.0, 0)
 class Money(NamedTuple):
     """One subject's money: the account's charge book, or one ledger's OWN lines."""
 
-    # Every answered send it holds, each filed once.
+    # Every answered send it holds, each filed once, and its `SpentBefore`.
     spent: PaidSpend
     # Each hold no bill or release closed yet: a claim closes with its job's hold.
     open: dict[str, Hold]
@@ -373,6 +374,8 @@ class MoneyFold:
                 self._refund(record)
             case Granted():
                 self._grant(record)
+            case SpentBefore():
+                self._pay(record.timestamp, PaidSpend.of("host", record.spent.spend))
             case ReplayMetered():
                 self._replayed(record)
             case TokenUsageRecord():
@@ -460,13 +463,16 @@ class MoneyFold:
             nested = was.nesting(kind, price.usd) if above else was.nested
             self._filed[ledger] = was._replace(metered=metered_now, nested=nested)
 
-    def _bill(self, bill: Bill) -> None:
-        paid = bill_paid(bill)
+    def _pay(self, timestamp: str, paid: PaidSpend) -> None:
         self._spent = self._spent.plus(paid)
-        at = datetime.fromisoformat(bill.timestamp)
+        at = datetime.fromisoformat(timestamp)
         self._host_billed.append((at, paid.host))
         if self._in_window(at):
             self._coupon_billed = UserSpend.sum((self._coupon_billed, paid.host))
+
+    def _bill(self, bill: Bill) -> None:
+        paid = bill_paid(bill)
+        self._pay(bill.timestamp, paid)
         if (held := self._holds.get(bill.hold_id)) is None:
             self._parts[(bill.hold_id, bill.part)] = BookedPrice(bill.price, None, None)
             return

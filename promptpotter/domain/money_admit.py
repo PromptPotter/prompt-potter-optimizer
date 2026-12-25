@@ -56,7 +56,7 @@ class CouponTerms(NamedTuple):
 
 class Coupon(NamedTuple):
     face: Budget
-    # What the box's keys paid for this account; its own keys' bills never draw the coupon.
+    # `Money.coupon_spent`: the account's own keys' bills never draw the coupon.
     spent: UserSpend
 
     @classmethod
@@ -148,8 +148,8 @@ ALLOWANCE_STATE_INFO: dict[AllowanceState, AllowanceStateInfo] = {
     AllowanceState.USED_UP: AllowanceStateInfo(
         "Allowance used up",
         "used up",
-        "Used up: the host's keys send nothing more for this account. A provider your own key "
-        "pays still sends, and every result stays readable.",
+        "Used up, over every account opened with this sign-in: the host's keys send nothing more for it. A provider "
+        "your own key pays still sends, and every result stays readable.",
         tone="warn",
     ),
     AllowanceState.HELD: AllowanceStateInfo(
@@ -161,8 +161,8 @@ ALLOWANCE_STATE_INFO: dict[AllowanceState, AllowanceStateInfo] = {
     AllowanceState.OPEN: AllowanceStateInfo(
         "Allowance",
         "left",
-        "What the host's provider keys may pay for this account over its life. A key of your own "
-        "pays every send on its provider instead, billed to you, and never draws it.",
+        "What the host's provider keys may pay for this sign-in, for life: deleting the account does not refill it. A "
+        "key of your own pays every send on its provider instead, billed to you, and never draws it.",
         tone="quiet",
     ),
 }

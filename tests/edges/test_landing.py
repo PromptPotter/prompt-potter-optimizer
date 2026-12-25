@@ -313,7 +313,7 @@ def test_a_wipe_keeps_the_accounts_charges_coupon_and_own_dataset_byte_for_byte(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     stores, book = built_stores, built_stores.charges
-    book.grant(Budget(usd=5.0), afresh=True, opened_at="2026-12-11T00:00:00Z")
+    book.grant(Budget(usd=5.0), afresh=True)
     upload = stores.tenant_datasets.keep_upload(b"query,truth\nq,t\n", "csv")
     source = {"recipe": "table", "upload": upload.name, "query": "query", "truth": "truth"}
     authored = DefinitionDocuments(

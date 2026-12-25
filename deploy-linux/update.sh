@@ -332,6 +332,10 @@ fi
 
 # --- health: it and the start above decide the EXIT CODE, and nothing else does ---
 healthy || down=1
+# No deploy rewrites the bot's unit, so one written before it was handed the box key is told here.
+if has_bot && ! grep -q '^LoadCredential=box\.key:' <<< "$(systemctl cat "$BOT_SERVICE_NAME.service")"; then
+  bad "the admin bot holds no box key, so its /delete-account keeps nothing — run $CURRENT/deploy-linux/install-admin-bot.sh"
+fi
 # A deploy that took the lock since owns the root, and settled this release itself.
 if take_lock 5 && read_root && [[ "$live" == "$(basename "$release")" ]]; then
   if (( down )); then way_back; else settle; fi

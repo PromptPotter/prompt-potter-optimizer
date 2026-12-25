@@ -18,8 +18,8 @@ N8N_WEBHOOK_HEADER = "X-Webhook-Secret"
 
 
 class HostCoupon(BaseModel):
-    """What each account may send on THIS box's keys over its whole life, never per day; the box's
-    operator is exempt, and an account's `grant.json` replaces the face."""
+    """What each sign-in (one Google or GitHub account) may send on THIS box's keys for life, never per day: deleting
+    the account does not refill it. The box's operator is exempt, and an account's own grant replaces the face."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -63,7 +63,7 @@ def release_order(release: str) -> tuple[tuple[int, ...], tuple[int, int], tuple
 
 
 # Bumping it re-prompts every user for consent; keep in sync with the site's /terms + /privacy.
-TERMS_VERSION: str = "2026-10-11"
+TERMS_VERSION: str = "2026-12-27"
 
 # Seconds a writer waits on a held file lock before raising; an OS lock dies with its holder.
 LOCK_TIMEOUT: float = 5.0
@@ -157,8 +157,9 @@ class Settings(EnvBlock):
     # Secret, since an address may carry its user and password.
     MLFLOW_TRACKING_URI: SecretStr = SecretStr("")
 
-    # The box key's file, which seals every account's held keys (`identity/sealing.py`): never
-    # under the data root. On the box, the unit's credential (`%d/box.key`); unset, a per-user one.
+    # The box key's file, which seals every account's held keys and makes each deleted one's fingerprint
+    # (`identity/sealing.py`): never under the data root. On the box, the unit's credential (`%d/box.key`); unset, a
+    # per-user one.
     BOX_KEY_FILE: str = ""
 
     # Once a day per process, one GET to pypi.org naming this version: is a security fix or a newer
@@ -191,8 +192,8 @@ class Settings(EnvBlock):
     # and follows while it has nothing running (`application/exhibit.py`). Unset: no exhibit.
     EXHIBIT_CAMPAIGN: str = ""
 
-    # Accounts on disk, the host's included, past which no new sign-in opens one; 0 closes sign-up.
-    # The host's worst-case exposure to strangers is this times the coupon's face.
+    # Accounts on disk at one time, the host's included, past which no new sign-in opens one; 0 closes sign-up.
+    # Times the coupon's face, the most those may spend of the host's: a deletion frees a place for the next stranger.
     MAX_ACCOUNTS: int = 100
 
     # Declared here, never read from `os.environ`: a bare environ read ignores `env_file_path()`.

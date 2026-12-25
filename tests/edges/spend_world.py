@@ -16,7 +16,7 @@ import httpx
 from factories import LAUNCHED_DATASET, defaulted_config, fact_root, ledger_records, pipeline_schema, samples, workspace
 from offline_world import Router, Said, completion
 from pydantic import SecretStr
-from rules.spend_values import _CELLS, _OPENED
+from rules.spend_values import _CELLS
 from world import Shared, World, mint_now
 
 from edges import identity_world
@@ -392,7 +392,7 @@ def _account_stores(
     )
     stores.users.save(user)
     if face is not None:
-        stores.charges.grant(face, afresh=False, opened_at=_OPENED)
+        stores.charges.grant(face, afresh=False)
     if own_key is not None:
         stores.api_keys.put(own_key, SecretStr("sk-own"))
     if spent is not None:

@@ -435,6 +435,8 @@ class CommandKind(StrEnum):
         ACCOUNT_SELF_CAP,
         administered("delete-account", no_browser=""),
         True,
+        follow_up="Kept: {kept}",
+        retry_keyed=False,
     )
     # Browser-only ON PURPOSE: a key on a terminal's argv lands in its shell history, and the
     # terminal sends on the box's own keys.

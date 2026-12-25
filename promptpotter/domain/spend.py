@@ -612,8 +612,9 @@ class UserSpend(NamedTuple):
         return cls(sum(used), sum(tokens), sum(unpriced), sum(parts), sum(unreported), sum(rated))
 
     def less(self, other: UserSpend) -> UserSpend:
-        """Each figure netted."""
-        return UserSpend.sum((self, UserSpend._make(-part for part in other)))
+        """Each figure netted, float noise none (`usd_room`): *other* may be filed in floats."""
+        netted = UserSpend.sum((self, UserSpend._make(-part for part in other)))
+        return UserSpend._make(part if usd_room(float(part)) else type(part)() for part in netted)
 
 
 ZERO_SPEND = UserSpend()

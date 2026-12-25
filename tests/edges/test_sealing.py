@@ -9,7 +9,7 @@ from pydantic import SecretStr
 from rules.security_values import _seal_refuses
 
 from edges.security_world import _who
-from promptpotter.application.account import put_account_key, remove_account_key
+from promptpotter.application.account import put_account_key, remove_account_key, sign_in
 from promptpotter.config.settings import settings
 from promptpotter.infrastructure.identity import sealing
 from promptpotter.infrastructure.store.io import write_bytes, write_json
@@ -62,3 +62,7 @@ def test_a_lost_box_key_is_never_replaced_while_a_seal_waits_and_an_account_can_
     assert newcomer.api_keys.load()["groq"].secret.get_secret_value() == "sk-groq-0123456789ab"
     monkeypatch.setattr(settings, "BOX_KEY_FILE", str(fact_root().home / "identity" / "box.key"))
     assert _seal_refuses(newcomer.api_keys.load), "a box key inside the data root was read"
+    unknown = workspace(_who("new-2"))
+    assert _seal_refuses(lambda: sign_in(unknown, device=None)), (
+        "an account opened that no later one could be told from"
+    )

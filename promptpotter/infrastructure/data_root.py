@@ -125,6 +125,7 @@ from promptpotter.infrastructure.store.wallet_store import (
     GRANT_FILE,
     CouponGrant,
     SealedKeys,
+    SpentCoupons,
 )
 
 _AUDIT = Opaque("an audit trail its writer appends and no reader parses")
@@ -153,6 +154,7 @@ INSTALL_KINDS: tuple[Kind, ...] = (
         ("api tokens", _IDENTITY.tokens.as_posix(), _SURVIVOR, TypeAdapter(TokensFile)),
         # What the host told every account, and what each dismissed: a wipe it warns of must not take it.
         ("bulletins", _IDENTITY.bulletins.as_posix(), _SURVIVOR, TypeAdapter(BulletinBoard)),
+        ("spent coupons", _IDENTITY.spent_coupons.as_posix(), _SURVIVOR, TypeAdapter(SpentCoupons)),
         ("session", (_IDENTITY.sessions_dir / "*.json").as_posix(), _CACHE, TypeAdapter(SessionData)),
         # The app's perimeter log, 90 days deep: no account is in it, so a reset takes it.
         ("app visits", f"{VISIT_RECORDS_DIR}/*.jsonl", _RUN, Parsed(visit_record, VisitRecord)),

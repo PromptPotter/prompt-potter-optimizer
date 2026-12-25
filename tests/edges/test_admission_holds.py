@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from factories import fact_root
 from offline_world import Router
-from rules.spend_values import _CELLS, _OPENED
+from rules.spend_values import _CELLS
 from world import Shared, World
 
 from edges.factories import claimed
@@ -111,7 +111,7 @@ def test_a_budget_change_leaves_the_axis_it_did_not_touch_alone(tmp_path: Path, 
         with scoped(account=forker):
             _pay(CycleEventLog.open(CycleDir(forker.campaigns.cycle_dir(at))), usd, input_tokens=1_000, output_tokens=0)
     forked = JobRegistry(forker.jobs_dir, capacity=1)
-    forker.charges.grant(Budget(usd=1.0), afresh=False, opened_at=_OPENED)
+    forker.charges.grant(Budget(usd=1.0), afresh=False)
     change_budget(Budget(usd=5.0), stores=forker, job_registry=forked, at=_at(forker, fork), sends=_CELLS)
     assert forker.campaigns.read_campaign_ceiling(_at(forker, fork).campaign).usd == pytest.approx(1.0), (
         "$1.00 allowance, $0.50 of it the campaign's own: its ceiling is the whole $1.00, which "
@@ -125,7 +125,7 @@ def test_a_budget_change_leaves_the_axis_it_did_not_touch_alone(tmp_path: Path, 
 def _two_admitted_runs(offline: Router) -> tuple[Stores, JobRegistry, list[CycleHop]]:
     """Two runs admitted at $0 reserve on one $0.30 coupon: the account, its registry, their hops."""
     racer = _web_account("sub-8")
-    racer.charges.grant(Budget(usd=0.30), afresh=False, opened_at=_OPENED)
+    racer.charges.grant(Budget(usd=0.30), afresh=False)
     racing = JobRegistry(fact_root().jobs_dir, capacity=2)
     raced = [_minted(racer, offline).hop for _ in range(2)]
     for racing_hop in raced:

@@ -237,9 +237,9 @@ plus the backend when `BACKEND_DIR` is set. Re-runnable. Worth knowing:
     service, `promptpotter-web`, `records/`) into `$DATA_DIR.unnamed/<time>/`. One inside a campaign's folder
     is that campaign's, and goes with its run.
   - **It keeps**, byte for byte, each account's user, terms, API keys, coupon, bills, uploads and own
-    datasets, and the box's tokens, grants, blocklist and bulletins. A dataset the release cannot read is named,
-    and starts nothing until it is edited; any other of these that does not load refuses, `--reset` or not. The
-    hand edits are under `Upgrading` in the release's own changelog,
+    datasets, and the box's tokens, grants, blocklist, bulletins and deleted accounts' spent coupons. A dataset
+    the release cannot read is named, and starts nothing until it is edited; any other of these that does not
+    load refuses, `--reset` or not. The hand edits are under `Upgrading` in the release's own changelog,
     `https://github.com/PromptPotter/prompt-potter-optimizer/blob/<tag or commit>/CHANGELOG.md`: a box holds no
     copy, and the refusal prints the address.
   - From v0.9.1, update to v0.9.2 first: its bills lie in a file only v0.9.2 carries over, so a later release
@@ -267,7 +267,7 @@ plus the backend when `BACKEND_DIR` is set. Re-runnable. Worth knowing:
   spend**: a run reads its release's files to its last round. What stays is `current`'s, the root's owner and each
   copy's. The venv a pre-release box ran from is never deleted by a script: remove it by hand after a healthy deploy.
 - **It restarts the admin bot but never rewrites its unit.** A change to that unit — its data root,
-  its env file — needs `./install-admin-bot.sh`.
+  its env file, its box key — needs `./install-admin-bot.sh`; the closing lines name a bot holding no box key.
 - **The closing health line polls for up to 30s** (`health.sh::wait_healthy`) rather than probing
   once, since uvicorn takes a few seconds to bind. A red cross there means it really did not come up.
 - **`Permission denied`?** The exec bit didn't survive the clone — run `bash update.sh` once.
@@ -350,9 +350,11 @@ From then on, `$INSTALL_DIR/current/deploy-linux/update.sh` of the preview deplo
   logs a warning.
 - **Don't stack Cloudflare Access in front of the OIDC gate** — a double-gate; pick one.
 - **Back up the box key apart from the data root.** `install-service.sh` makes `/etc/$APP_NAME/box.key`
-  (`BOX_KEY` in `deploy.config`) and hands it to the unit as its credential (`BOX_KEY_FILE=%d/box.key`);
-  every account's held provider keys are sealed under it, so a data-root backup restores none
-  without it, and the script refuses to make a new one while a sealed key waits.
+  (`BOX_KEY` in `deploy.config`) and hands it to the unit as its credential (`BOX_KEY_FILE=%d/box.key`),
+  as `install-admin-bot.sh` hands it to the bot's; every account's held provider keys are sealed under it and
+  each deleted account's fingerprint is made by it, so a data-root backup restores neither without it. No new
+  account opens without the key, nor under another than the first one opened under, which
+  `identity/spent_coupons.json` names; while that file or a sealed key stands, the script makes no new one.
 - **Run a verb by hand through `current/deploy-linux/verb.sh <verb> …`**, never `current/venv/bin/python -m promptpotter`: it runs
   as the unit does (its data root, its hardening, the box key as the same credential), so a verb
   reading an account's keys opens them; `update.sh` runs every verb through it.
@@ -457,7 +459,7 @@ usage, and any other message the list of commands.
 | `/block-email <email>` · `/unblock-email <email>` · `/blocked` | Withdraw access (every command refused from the next request), give it back, list. |
 | `/grant-delegation <sub_user_id> step,create` · `/revoke-delegation <sub_user_id>` · `/grants` | Delegate an attenuated sub-principal into your workspace, remove it, list. The id is the delegate's own account modal's (`/auth/me`). |
 | `/set-coupon <user_id> --max-usd <usd\|unbounded> --max-tokens <n\|unbounded> [--afresh]` | Set that account's coupon; `--afresh` starts its draw now, so nothing charged before counts. The bill is never moved. |
-| `/delete-account <user_id>` | Delete that account: its tree (campaigns, keys, bill), tokens, grants, sign-ins and bulletin dismissals. Refused for the host's and while it runs anything. The notices, the job log, your own command log (`projects/<your id>/.workspace/commands.jsonl`), the record of delegations and blocks (`identity/grants_audit.jsonl`, `identity/blocklist.json`, `identity/blocklist_audit.jsonl`), the app's journal and, where `N8N_SIGNUP_WEBHOOK_URL` is set, your CRM can still name the account. Copies `update.sh` took of the data root may still hold its files, until later updates remove them: `sudo find $DATA_DIR.before-update* -type d -name <user_id> -prune -exec rm -rf {} +` takes the files out now (an account that deletes itself sends you that line filled in), and what else names it in a copy goes with that copy. |
+| `/delete-account <user_id>` | Delete that account: its tree (campaigns, keys, bill), tokens, grants, sign-ins and bulletin dismissals. Refused for the host's and while it runs anything. If it used the free allowance, one row stays in `identity/spent_coupons.json`: a scrambled fingerprint of the account and how much of the allowance it used, which the next account on that sign-in opens on. A limit you set goes with the account: the next one has this server's standard allowance. The row names nobody; taking it out (leave the file's `key_id`) refills that sign-in's allowance. To leave none for one account, send `/set-coupon <user_id> … --afresh` before you delete it. The notices, the job log, your own command log (`projects/<your id>/.workspace/commands.jsonl`), the record of delegations and blocks (`identity/grants_audit.jsonl`, `identity/blocklist.json`, `identity/blocklist_audit.jsonl`), the app's journal and, where `N8N_SIGNUP_WEBHOOK_URL` is set, your CRM can still name the account. Copies `update.sh` took of the data root may still hold its files, until later updates remove them: `sudo find $DATA_DIR.before-update* -type d -name <user_id> -prune -exec rm -rf {} +` takes the files out now (an account that deletes itself sends you that line filled in), and what else names it in a copy goes with that copy. |
 | `/trail <email>` · `/trail` | What that account did, oldest first, across every workspace it owns or acts in, with each notice about it and whether it reached you; bare, the host's own and every notice about no account (a refused sign-up, a health change, a landing), each `sent`, `refused` or `skipped` (`notices.jsonl`, `promptpotter/infrastructure/outbound.py::notify_operator`). |
 | `/spend` | Every account's spend and output. |
 | `/post-bulletin [--pops-up] "<text>"` · `/bulletins` · `/withdraw-bulletin <id>` | Post a bulletin to every account (`--pops-up` opens it on every page load until each account dismisses it), list what stands with each id, take one back. |

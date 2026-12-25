@@ -5,7 +5,7 @@ import asyncio
 import dataclasses
 
 import pytest
-from factories import fact_root, workspace
+from factories import fact_root, priced, workspace
 from pydantic import SecretStr
 
 from edges.factories import minted_inner_tree
@@ -25,6 +25,8 @@ from promptpotter.domain.command_payloads import (
     SetApiKeyPayload,
     SetUserSettingsPayload,
 )
+from promptpotter.domain.records.money import Hold
+from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.shared.errors import BadRequestError, NotFoundError, PayloadInvalidError
 from promptpotter.shared.identity import CAMPAIGN_RUN_CAP, OWNER_COMMAND_CAPABILITIES
@@ -83,3 +85,18 @@ async def test_a_call_in_flight_across_its_accounts_erase_re_makes_nothing() -> 
         await asyncio.to_thread(account_of, stores)
     assert not stores.base_dir.exists(), "an erased account stands again"
     assert not inner.projects_root.exists(), "an erased account's inner runs stayed"
+
+
+def test_a_sign_ins_next_account_opens_on_what_the_coupon_had_paid_for_its_last() -> None:
+    # Money nobody gets back: the coupon read full again, or the first deletion's draw counted twice by the second.
+    stores = build_stores(_who("person-1"), root=fact_root())
+    sign_in(stores, device=None)
+    for call, cost in (("billed", 0.2), ("unpriced", None)):
+        stores.charges.file(Hold.account(call, Budget(usd=0.1, tokens=5), parent=None))
+        stores.charges.settle(call, "host", [(priced(cost), 5)])
+    paid = stores.charges.folded.coupon_spent
+    assert (paid.used_usd, paid.unreported_usd, paid.used_tokens) == (0.2, 0.1, 10)
+    for _ in range(2):
+        delete_account(stores.root, "person-1", actor="host")
+        sign_in(stores, device=None)
+        assert stores.charges.folded.coupon_spent == paid, "a deletion moved what the coupon paid"

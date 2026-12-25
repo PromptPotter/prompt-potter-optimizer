@@ -48,7 +48,7 @@ RUN_USER="$USER"
 #DATA_DIR="/var/lib/$APP_NAME"
 
 # The box key every account's held provider keys are sealed under: root-owned, off the data root,
-# the unit's systemd credential. Back it up apart from the data root.
+# both units' systemd credential. Back it up apart from the data root.
 #BOX_KEY="/etc/$APP_NAME/box.key"
 
 # --- runtime ------------------------------------------------------------

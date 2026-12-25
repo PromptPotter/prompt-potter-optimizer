@@ -816,7 +816,9 @@ class SetCouponPayload(CommandPayload, kind=CommandKind.SET_COUPON):
 
 
 class DeleteAccountPayload(CommandPayload, kind=CommandKind.DELETE_ACCOUNT):
-    """Delete an account: its tree, its tokens, grants, sign-ins and bulletin dismissals; refused while it runs anything. Only the host may."""
+    """Delete an account: its tree, its tokens, grants, sign-ins and bulletin dismissals; refused while it runs
+    anything. If it used the free allowance, a scrambled fingerprint of it and how much it used are kept. The host may,
+    and an account itself at the API."""
 
     user_id: str = Field(min_length=1, max_length=128)
 

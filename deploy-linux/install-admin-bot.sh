@@ -21,6 +21,9 @@ RUN_USER="${RUN_USER:-$USER}"
 DATA_DIR="${DATA_DIR:-}"
 # The app's ONE env file, which the bot reads itself as the app does (install-service.sh).
 ENV_FILE="$INSTALL_DIR/.env"
+# The box key install-service.sh makes, handed as the app's unit has it: `/delete-account` keeps what the
+# free allowance paid under a fingerprint only this key makes, and without it keeps nothing.
+BOX_KEY="${BOX_KEY:-/etc/$SERVICE_NAME/box.key}"
 # THE BOT'S OWN env file, for what only the bot reads: the passphrase that authorizes inbound
 # commands, and the briefing feed's URL and secret. Unset, the bot reads the app's file alone. The
 # token and chat id stay in the app's file alone, because the API sends on the same bot; the unit
@@ -37,6 +40,7 @@ CURRENT="$INSTALL_DIR/current"
 [[ -x "$CURRENT/venv/bin/python" ]] || die "no release at $CURRENT — run install-service.sh first"
 [[ -n "$DATA_DIR" ]] || die "DATA_DIR unset — the release layout needs a data root outside $INSTALL_DIR: set DATA_DIR in deploy.config"
 [[ -f "$ENV_FILE" ]] || die "no env file at $ENV_FILE — run bootstrap.sh first"
+sudo test -f "$BOX_KEY" || die "no box key at $BOX_KEY — run install-service.sh first"
 [[ -z "$BOT_ENV_FILE" || -f "$BOT_ENV_FILE" ]] || die "no env file at $BOT_ENV_FILE — set BOT_ENV_FILE in deploy.config, or unset it"
 
 # `=.` and not `=`: a key present but empty reads exactly like a key that was never set, and the
@@ -83,6 +87,8 @@ WorkingDirectory=$DATA_DIR
 ${BOT_ENV_FILE:+EnvironmentFile=$BOT_ENV_FILE}
 Environment=PROMPTPOTTER_HOME=$DATA_DIR
 Environment=PROMPTPOTTER_ENV_FILE=$ENV_FILE
+LoadCredential=box.key:$BOX_KEY
+Environment=BOX_KEY_FILE=%d/box.key
 ExecStart=$CURRENT/venv/bin/python -m $ADMIN_BOT_MODULE
 Restart=on-failure
 RestartSec=5s

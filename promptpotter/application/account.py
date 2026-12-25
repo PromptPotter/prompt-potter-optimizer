@@ -6,7 +6,7 @@ never as one missing. A terms acceptance is its consent line alone (`user_store.
 """
 
 from collections.abc import Collection, Iterable, Iterator, Mapping
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import Literal, NamedTuple
 
@@ -20,7 +20,7 @@ from promptpotter.config.settings import LOCK_TIMEOUT, TERMS_VERSION, settings
 from promptpotter.domain.command_kinds import CommandKind, Door, NextAct, RefusedKinds, filable, refused_kinds
 from promptpotter.domain.records.workspace import AccountEvent, AccountEventRecord
 from promptpotter.domain.said import Tone
-from promptpotter.domain.spend import Budget
+from promptpotter.domain.spend import ZERO_SPEND, Budget
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.visit_device import Device
 from promptpotter.infrastructure.identity import accounts, bulletin_board, tokens
@@ -60,7 +60,7 @@ from promptpotter.infrastructure.store.user_store import (
     read_accounts,
     remove_account,
 )
-from promptpotter.infrastructure.store.wallet_store import ChargeBook, CouponGrant
+from promptpotter.infrastructure.store.wallet_store import ChargeBook, CouponGrant, SpentCouponStore
 from promptpotter.shared.clock import epoch_seconds, utcnow_iso
 from promptpotter.shared.errors import (
     ConflictError,
@@ -69,6 +69,7 @@ from promptpotter.shared.errors import (
     NotFoundError,
     OperatorInputError,
     UnauthorizedError,
+    graceful,
 )
 from promptpotter.shared.identity import (
     ACCOUNT_TOKENS_CAP,
@@ -152,6 +153,15 @@ class AccountCeilingError(ForbiddenError):
     code = "accounts_full"
 
 
+@contextmanager
+def _opening_held(projects_root: Path) -> Iterator[JobRegistry]:
+    """What an account opens and goes under: the admission gate, so no paid call is admitted meanwhile, then the accounts
+    lock, each given up on past `LOCK_TIMEOUT`."""
+    registry = JobRegistry.attach(jobs_dir(projects_root))
+    with registry.admission_gate(launching=True), held_lock(projects_root / ACCOUNTS_LOCK, wait_s=LOCK_TIMEOUT):
+        yield registry
+
+
 def arrive(stores: Stores, *, device: Device | None, signing_in: bool = False, claiming: bool = False) -> Arrival:
     """The ONE place an account comes into being, whichever request reaches it first; its workspace too, but for a
     sign-in alone, so no act in flight re-makes an erased one. *claiming*: `browser_sign_in.py::claim_box` holds the lock."""
@@ -159,7 +169,7 @@ def arrive(stores: Stores, *, device: Device | None, signing_in: bool = False, c
     if existing is not None:
         return Arrival(existing, opened=False)
     # Held from the count to the write, or two first sign-ins at the ceiling both read room for one.
-    with nullcontext() if claiming else held_lock(stores.projects_root / ACCOUNTS_LOCK, wait_s=LOCK_TIMEOUT):
+    with nullcontext() if claiming else _opening_held(stores.projects_root):
         # A concurrent first request of this same person may have opened it while this one waited.
         existing = stores.users.load()
         if existing is not None:
@@ -170,10 +180,14 @@ def arrive(stores: Stores, *, device: Device | None, signing_in: bool = False, c
                 f"This box holds its ceiling of {settings.MAX_ACCOUNTS} accounts ({held} now), so it opens no new one.",
                 details={"accounts": held, "ceiling": settings.MAX_ACCOUNTS},
             )
+        user = _opening(stores.identity)
+        # Read before a write, so a row no key opens leaves nothing half opened. No coupon binds the host.
+        before = None if stores.identity.host else SpentCouponStore(stores.projects_root).of(user.user_id)
         if signing_in:
             make_workspace(stores.base_dir)
-        user = _opening(stores.identity)
         _consent(stores, "account_created", at=user.created_at, device=device)
+        if before is not None:
+            stores.charges.begin(before, at=user.created_at)
         stores.users.save(user)
     return Arrival(user, opened=True)
 
@@ -552,17 +566,32 @@ def set_coupon(projects_root: Path, user_id: str, face: Budget, *, afresh: bool)
     nothing it holds moves, and `/auth/coupon` serves what the coupon has left of the new face, which the account's
     book files (`ChargeBook.grant`)."""
     workspace = tenant_workspace(projects_root, user_id)
-    user = UserStore(workspace).load()
-    if user is None:
+    if UserStore(workspace).load() is None:
         raise NotFoundError(f"No account {user_id!r} on this install.")
-    return ChargeBook(workspace).grant(face, afresh=afresh, opened_at=user.created_at)
+    return ChargeBook(workspace).grant(face, afresh=afresh)
 
 
 class AccountDeleted(StrictModel):
     user_id: str
-    tokens: int = Field(description="Its API token rows dropped, live and revoked.")
-    grants: list[str] = Field(description="The sub-principals whose grant went with it.")
-    sign_ins: int = Field(description="Its browser sessions ended.")
+    kept: str = Field(description="What is kept of it, or why nothing new is, as a person is told it.")
+
+
+def _keep_spent(account_dir: Path, user_id: str) -> str:
+    """What was kept and so what its sign-in's next account opens on, as `AccountDeleted.kept` says it: a fault stops no
+    deletion, and the host's log alone names it."""
+    kept, limit = "nothing new: this server could not make the fingerprint.", ""
+    with graceful(f"what account {user_id} used of the free allowance is not kept"):
+        money = ChargeBook(account_dir).folded
+        if money.granted is not None:
+            limit = " The limit the host set goes with it: a new account has this server's standard allowance."
+        SpentCouponStore(account_dir.parent).keep(user_id, money.coupon_spent)
+        kept = (
+            "nothing, as nothing counts against its free allowance."
+            if money.coupon_spent == ZERO_SPEND
+            else "a scrambled fingerprint of this account and how much of the free allowance it used, so a new account "
+            "goes on from there."
+        )
+    return kept + limit
 
 
 def delete_account(root: Root, user_id: str, *, actor: str) -> AccountDeleted:
@@ -571,16 +600,17 @@ def delete_account(root: Root, user_id: str, *, actor: str) -> AccountDeleted:
     its sign-ins), then its bulletin dismissals, then its parts of the inner trees and its own tree (its user, consent
     trail, held keys, charges book, coupon and own datasets with their uploads, and its run data), each in one rename,
     so one cut short leaves an account the next try deletes, or none; its sign-ins' streams end before them, since
-    Windows moves no directory one listens below. Held under the admission gate and the accounts lock, so no sign-in
-    reopens it and no launch admits meanwhile, and its files go after (`reaper.py::sweep_deleted`); refused for the
-    host's and while it runs anything."""
+    Windows moves no directory one listens below. Held under the gate and the lock an opening takes (`_opening_held`),
+    so no sign-in reopens it and no launch admits meanwhile, and its files go after (`reaper.py::sweep_deleted`); refused
+    for the host's and while it runs anything."""
     account_dir, paths = tenant_workspace(root.projects_root, user_id), IdentityPaths(root.projects_root)
-    registry = JobRegistry.attach(jobs_dir(root.projects_root))
-    with registry.admission_gate(), held_lock(root.projects_root / ACCOUNTS_LOCK, wait_s=LOCK_TIMEOUT):
+    with _opening_held(root.projects_root) as registry:
         user = UserStore(account_dir).load()
         if user is None:
             raise NotFoundError(f"No account {user_id!r} on this install.")
-        if accounts.is_host_account(user.user_id, user.email):
+        # As it is filed, never as it was typed: a file system may match an id in any case.
+        user_id = user.user_id
+        if accounts.is_host_account(user_id, user.email):
             raise ConflictError("The host's account is never deleted.", code="host_undeletable")
         if live := [*registry.list_holding_spend(user_id=user_id), *registry.list_queued(user_id=user_id)]:
             raise ConflictError(
@@ -588,18 +618,16 @@ def delete_account(root: Root, user_id: str, *, actor: str) -> AccountDeleted:
                 code="account_running",
                 details={"jobs": [job.job_id for job in live]},
             )
-        dropped = tokens.drop_account(paths.tokens, user_id)
-        granted = [
-            sub
-            for sub, held in list_grants(paths.grants).items()
-            if user_id in (sub, held.delegated_by)
-            and revoke_principal(paths.grants, sub_principal_user_id=sub, actor=actor, audit_path=paths.grants_audit)
-        ]
-        ended = OIDCSessionStore(paths.sessions_dir).end_account(user_id)
+        kept = _keep_spent(account_dir, user_id)
+        tokens.drop_account(paths.tokens, user_id)
+        for sub, held in list_grants(paths.grants).items():
+            if user_id in (sub, held.delegated_by):
+                revoke_principal(paths.grants, sub_principal_user_id=sub, actor=actor, audit_path=paths.grants_audit)
+        OIDCSessionStore(paths.sessions_dir).end_account(user_id)
         bulletin_board.rekey(paths.bulletins, old_id=user_id, new_id=None)
         remove_account(account_dir)
     sweep_deleted(root)
-    return AccountDeleted(user_id=user_id, tokens=dropped, grants=granted, sign_ins=ended)
+    return AccountDeleted(user_id=user_id, kept=kept)
 
 
 # An account's own provider keys; who pays a send is `infrastructure/llm/wallet.py::paying_key`'s.

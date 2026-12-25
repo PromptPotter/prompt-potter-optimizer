@@ -2326,7 +2326,7 @@ async def run_coupon_clamped(workspace: Path, *, rows: int) -> None:
     harness = Harness.installed(workspace, text_templates(config), samples, crossing=False, cell_usd=CELL_USD)
     stores = build_stores(replace(default_identity(), host=False), root=Root.from_env())
     stand_in_fetch(stores, samples)
-    stores.charges.grant(Budget(usd=COUPON_USD), afresh=True, opened_at="")
+    stores.charges.grant(Budget(usd=COUPON_USD), afresh=True)
     declared = Budget(usd=COUPON_USD / 2)
     session, result = await run_campaign(
         DATASET, stated(config), stores=stores, readout_sink=print, budget=declared, mode=RunMode()

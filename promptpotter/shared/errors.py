@@ -645,10 +645,11 @@ class FileKind(enum.Enum):
     RULER = _FileRow("ruler_unreadable", *_LANDED)
     # 500, not 422: the request was fine and the caller cannot fix a file the server persisted.
     STORED_CONFIG = _FileRow("stored_config_invalid", "Fix the file. An upgrade's edits: CHANGELOG.md, `Upgrading`.")
-    # An account's sealed keys (`wallet_store.py::TenantApiKeyStore`): no edit opens a seal.
+    # What rests under the box key (`wallet_store.py::_held_or_first_key`): no edit opens a seal.
     SEALED_KEYS = _FileRow(
         "sealed_keys_unopened",
-        "Restore the box key (`BOX_KEY_FILE`), or delete the account's api_keys.json and re-add its keys.",
+        "Restore the box key (`BOX_KEY_FILE`), or delete what rests under it: the account's api_keys.json, its keys "
+        "then re-added, or identity/spent_coupons.json, each deleted account's free allowance then full again.",
     )
     # An optimizer prompt's manifest, the install's or the operator's copy shadowing it.
     OPTIMIZER_PROMPT = _FileRow(

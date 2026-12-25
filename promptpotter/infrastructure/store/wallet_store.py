@@ -1,10 +1,11 @@
 """An account's three wallet files: what the host grants it on the box's keys, the keys it holds,
-and what its sends were charged.
+and what its sends were charged; and the install's one, `SpentCouponStore`'s.
 
 None holds a balance: what the coupon has left is a fold of the charges
 (`store/account_spend.py::account_bill`), never a counter beside them.
 """
 
+import json
 import os
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -13,13 +14,24 @@ from pydantic import Field, SecretStr
 
 from promptpotter.config.paths import jobs_dir, short_form
 from promptpotter.domain.money_fold import Claimants, Money
-from promptpotter.domain.records.money import Bill, CallPrice, ChargeLine, Granted, Hold, Release, ReplayMetered
-from promptpotter.domain.spend import Budget, KeySource
+from promptpotter.domain.records.money import (
+    Bill,
+    CallPrice,
+    ChargeLine,
+    CouponSpend,
+    Granted,
+    Hold,
+    Release,
+    ReplayMetered,
+    SpentBefore,
+)
+from promptpotter.domain.spend import ZERO_SPEND, Budget, KeySource, UserSpend
 from promptpotter.domain.strict_model import FrozenModel, filed_dump, filed_json
 from promptpotter.infrastructure.holders import hold_released
 from promptpotter.infrastructure.identity import sealing
+from promptpotter.infrastructure.identity.grants import IdentityPaths
 from promptpotter.infrastructure.store.doc import Doc
-from promptpotter.infrastructure.store.io import unlink_robust, write_json, write_lock
+from promptpotter.infrastructure.store.io import read_lines, unlink_robust, write_json, write_lock
 from promptpotter.infrastructure.store.read_model import LedgerIndex, Log, money_on, read_file
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import FileKind, FileUnreadableError
@@ -92,6 +104,62 @@ def opened_keys(key: bytes, tenant: str, file: SealedKeys) -> dict[str, HeldKey]
     }
 
 
+class SpentCoupons(FrozenModel):
+    """`identity/spent_coupons.json`: a row per account id's fingerprint, sorted by it, so a row's place never says when
+    it was filed."""
+
+    # Of the box key every fingerprint here is made under (`sealing.key_id`), stated from the first opening on.
+    key_id: str
+    spent: dict[str, CouponSpend]
+
+
+class SpentCouponStore(Doc[SpentCoupons]):
+    """What a deleted account's coupon had paid, kept past it (`account.py::delete_account`): the next account of its
+    sign-in opens on it (`account.py::arrive`), and only that one's own deletion moves the row."""
+
+    def __init__(self, projects_root: Path) -> None:
+        super().__init__(IdentityPaths(projects_root).spent_coupons, SpentCoupons)
+        self._projects_root = projects_root
+
+    def of(self, user_id: str) -> CouponSpend | None:
+        """Asks the box key at every opening, a row or none, so an install that can hold none opens no account; the first
+        opening files which key it is, and every later one, and every deletion, is held to that."""
+        if (held := self.load()) is None:
+            self.keep(user_id, ZERO_SPEND)
+            return None
+        return held.spent.get(sealing.fingerprint(self._key(held), user_id))
+
+    def keep(self, user_id: str, spent: UserSpend) -> None:
+        """*spent* laid over the account's row; none stands where it is nothing."""
+        with self.editing() as held:
+            key = self._key(held)
+            rows = {} if held is None else {**held.spent}
+            rows.pop(account := sealing.fingerprint(key, user_id), None)
+            if spent != ZERO_SPEND:
+                rows[account] = CouponSpend.of(spent)
+            self.save(SpentCoupons(key_id=sealing.key_id(key).hex(), spent=dict(sorted(rows.items()))))
+
+    def _key(self, held: SpentCoupons | None) -> bytes:
+        """The box key; another than *held* names is refused as a lost one is."""
+        key = _held_or_first_key(self._projects_root)
+        if held is not None and held.key_id != sealing.key_id(key).hex():
+            reason = "it was opened under another box key"
+            raise FileUnreadableError(FileKind.SEALED_KEYS, path=str(self.path), reason=reason)
+        return key
+
+
+def _held_or_first_key(projects_root: Path) -> bytes:
+    """The box key; made only on an install where no file rests under one: else it was lost."""
+    path = sealing.key_path(projects_root.parent)
+    if (key := sealing.held_key(path)) is not None:
+        return key
+    under = (*projects_root.glob(f"*/{API_KEYS_FILE}"), IdentityPaths(projects_root).spent_coupons)
+    if resting := sum(file.exists() for file in under):
+        reason = f"no box key, while {resting} file(s) rest under one"
+        raise FileUnreadableError(FileKind.SEALED_KEYS, path=str(path), reason=reason)
+    return sealing.made_key(path)
+
+
 class TenantApiKeyStore:
     """One key per provider; read on every send's resolution, so a removal binds the next send.
     An account holding none has no file."""
@@ -125,15 +193,7 @@ class TenantApiKeyStore:
         if not keys:
             unlink_robust(self.path)
             return
-        key = sealing.held_key(self.box_key) or self._first_key()
-        write_json(self.path, filed_dump(sealed_keys(key, self.tenant, keys)))
-
-    def _first_key(self) -> bytes:
-        """A key is made only on an install no sealed file is on: else the key was lost."""
-        if held := list(self.path.parent.parent.glob(f"*/{API_KEYS_FILE}")):
-            reason = f"no box key, while {len(held)} account(s) hold keys sealed under one"
-            raise FileUnreadableError(FileKind.SEALED_KEYS, path=str(self.box_key), reason=reason)
-        return sealing.made_key(self.box_key)
+        write_json(self.path, filed_dump(sealed_keys(_held_or_first_key(self.path.parents[1]), self.tenant, keys)))
 
     def remove(self, provider: str) -> bool:
         """Re-sealed without *provider*; a file no box key opens is deleted by removing any key it
@@ -207,18 +267,25 @@ class ChargeBook:
         self._log.append(*closing)
         return bills
 
-    def grant(self, face: Budget, *, afresh: bool, opened_at: str) -> CouponGrant:
+    def grant(self, face: Budget, *, afresh: bool) -> CouponGrant:
         """THE door that moves the coupon: its face filed on the book, which every coupon read takes it off
         (`Money.granted`), then restated in `grant.json`, so a crash between leaves the file stale, never the book. It
-        keeps the window the book draws from (from *opened_at*, the account's opening, where no grant stands); *afresh*
+        keeps the window the book draws from (its whole life, so from its first line, where no grant stands); *afresh*
         starts it now, so nothing the account was charged before counts against *face*."""
         kept = GrantStore(self.account_dir)
         with kept.editing():
-            standing = self.folded.granted
-            since = utcnow_iso() if afresh else opened_at if standing is None else standing.since
+            standing, lines = self.folded.granted, read_lines(self.path)
+            ever = json.loads(lines[0])["timestamp"] if lines else utcnow_iso()
+            since = utcnow_iso() if afresh else ever if standing is None else standing.since
             self._log.append(Granted(face=face, since=since))
             kept.save(grant := CouponGrant(face=face, granted_at=since))
         return grant
+
+    def begin(self, before: CouponSpend, *, at: str) -> None:
+        """An account opening *at*'s first line, laid once: a book that holds a line is an opening's cut short, or one
+        whose user file was lost, and stands."""
+        line = SpentBefore(spent=before, timestamp=at)
+        self._log.append_made(lambda: () if read_lines(self.path) else (line,), durable=True)
 
     def release(self, hold_id: str) -> None:
         self._log.append(Release(hold_id=hold_id))
