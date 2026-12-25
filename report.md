@@ -7,7 +7,7 @@ Checked on `origin/regroup/2026-12-25-check3` (`9259b9007`) with `check_range.py
 
 | commit | what | cause | change of the plan |
 |---|---|---|---|
-| 16 `d550b6241` | ruff takes out `from itertools import count` in `promptpotter/application/jobs/registry.py` (F401, unused) | The hunks that make `JobRegistry`'s capacity a plain number moved from 20 to 9 (`eeaf15156`) in this laying. With them went the import's last use, `next(i for i in count() …)`; the hunk that drops the import stayed in 20 (`794bc368f`). | Move that one line's removal, `-from itertools import count`, from 20 to 9. |
+| 16 `d550b6241` | ruff takes out `from itertools import count` in `promptpotter/application/jobs/registry.py` (F401, unused) | The hunks that make `JobRegistry`'s capacity a plain number moved from 20 to 9 (`eeaf151de`) in this laying. With them went the import's last use, `next(i for i in count() …)`; the hunk that drops the import stayed in 20 (`794bc368f`). | Move that one line's removal, `-from itertools import count`, from 20 to 9. |
 | 17 `c6cf38d9c`, 18 `90bb8f807`, 19 `1f33733ed` | the same line | follows from the above | none of its own |
 
 The line stands unused from 9 on, so the ranges holding 9 to 15 should show the same fault. `Callable` in that file keeps two other uses: only this import moves.
