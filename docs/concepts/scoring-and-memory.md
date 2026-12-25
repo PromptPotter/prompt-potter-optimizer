@@ -56,7 +56,7 @@ served status every door reads.
 ## Rescore-on-load
 
 **The archive holds no score at all.** Its write seam strips every grade a row carries, so a banked row is what
-was measured — answer, tokens, latency, the backend's observations, a judge's banked verdict.
+was measured — answer, tokens, latency, the backend's observations; a grader's reply is kept beside the answer, never on it.
 
 Every read grades under an evaluator it names, through ONE derivation (facts → graded cells → population → folds →
 readings). Fresh samples, cache hits, the δ ruler, cross-campaign reads, every mask and the bench headline take
@@ -141,7 +141,8 @@ it names the fitness part, the two are one number.
 
 **A charged error is a miss at the floor**: each role's part reads its derived bottom (`PartFacts.lo`). An
 episode that ran out of turns and was graded is a scored miss. Each part's closure id, and so the evaluator id,
-carries the campaign's judges it reads.
+carries the rubric and model of each grader it reads, so a changed grader re-reads the stored answers and buys only its
+own calls: the answer is filed once, and no grader keys it.
 
 **A length charge is BOUNDED, so fitness dominates it.** A token-charged composite declares
 `fitness * keep(tokens, λ, median(tokens, rows=origin))` = `fitness * ((1 − λ) + λ · B / max(B, tokens))`, `λ = 0.08`,

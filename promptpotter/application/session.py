@@ -12,7 +12,6 @@ from promptpotter.application.optimizer_manifest import ManifestSelection
 from promptpotter.application.pipeline_resolve import Resolution, drawn_partition
 from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.scoring.classification import build_degradation_checks
-from promptpotter.application.scoring.judges.registry import JudgeSend, judge_sends
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bank import Bank
@@ -50,26 +49,22 @@ from promptpotter.shared.errors import ConflictError, OperatorInputError
 
 @dataclass(frozen=True)
 class EvaluatorSetup:
-    """What a launch bound to *graded* grades under, built whole once per bind (`Launch.on`); `{}`
-    judges declares none, never "keep"."""
+    """What a launch bound to *graded* grades under, built whole once per bind (`Launch.on`)."""
 
     graded: Resolution
     evaluator: Evaluator
     degradation_checks: tuple[StopRule, ...]
-    # One per judge binding, built at the bind so every judge validation precedes spend.
-    judge_sends: tuple[JudgeSend, ...]
     # What `evaluator`'s walks fold under on the session's chain, filed before their first row.
     basis: FoldBasis
 
 
 def _setup_of(graded: Resolution) -> EvaluatorSetup:
-    """A refused proof or judge raises here."""
+    """A refused proof raises here."""
     evaluator = graded.proven_evaluator()
     return EvaluatorSetup(
         graded=graded,
         evaluator=evaluator,
         degradation_checks=tuple(build_degradation_checks(graded.cycle.config)),
-        judge_sends=judge_sends(graded.cycle.config.judges),
         basis=FoldBasis(evaluator=evaluator.facts, chain=graded.chain),
     )
 
@@ -132,8 +127,8 @@ class Launch:
         )
 
     def on(self, res: Resolution) -> Self:
-        """THE bind of a launch to *res*: its evaluator is proven and its judges are built here, where the
-        resolution meets its connector, so a refused name or judge raises before any spend reads it."""
+        """THE bind of a launch to *res*: its evaluator is proven here, where the resolution meets its
+        connector, so a refused name raises before any spend reads it."""
         return replace(self, bound_setup=_setup_of(res))
 
     @property
