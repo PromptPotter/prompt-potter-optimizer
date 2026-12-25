@@ -94,7 +94,11 @@ def judging_ruler(
     held = [Observation(a, key, y) for a, key, y in rows if a not in excluded]
     key = ("judging_ruler", store.path, scope, reach, excluded, n_min)
     # A version is a prefix of an append-only file, so its fit never moves under the key.
-    ruler = derived(key, sig=reach.version, compute=lambda: calibrate_delta_ruler(held, n_min)) if held else None
+    ruler = (
+        derived(key, of=[store.path], sig=reach.version, compute=lambda: calibrate_delta_ruler(held, n_min))
+        if held
+        else None
+    )
     stamp = RulerStamp(
         id=ruler.anchor_id if ruler is not None else flat_ruler_id(scope),
         version=reach.version,

@@ -25,7 +25,7 @@ function WorkspaceStorage({ data }: { data: WorkspaceStorageResponse }) {
     <>
       <AccountSection
         title="On disk"
-        lede="Campaign trees, fattest first — open one for where its bytes went — then the archive home and everything else. The parts you own sum to the total."
+        lede="Campaign trees, fattest first — open one for where its bytes went — then the archive home, the saved working copies and everything else. The parts you own sum to the total."
         aside={
           <span className="account-figure">
             {fmtBytes(data.total_bytes)}
@@ -82,6 +82,15 @@ function WorkspaceStorage({ data }: { data: WorkspaceStorageResponse }) {
                 </span>
               </span>
               <span className="wstorage-bytes">{fmtBytes(data.archive_home_bytes)}</span>
+            </div>
+          </li>
+          <li className="wstorage-item wstorage-aux">
+            <div className="wstorage-item-head">
+              <span className="wstorage-name">
+                Saved working copies
+                <span className="account-note"> — a cache: can be deleted, and is rebuilt from your runs&rsquo; logs</span>
+              </span>
+              <span className="wstorage-bytes">{fmtBytes(data.working_copy_bytes)}</span>
             </div>
           </li>
           <li className="wstorage-item wstorage-aux">
