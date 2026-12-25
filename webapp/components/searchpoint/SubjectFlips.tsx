@@ -78,7 +78,7 @@ interface Flip {
 // "∅" is an answer read empty; a cell not read, its read loading or failed, is the placeholder.
 const answered = (cell: CellRow | undefined) => (cell === undefined ? PLACEHOLDER : cell.predicted || "∅");
 
-const FLIP_COLUMNS:readonly Column<Flip>[] = [
+const FLIP_COLUMNS: readonly Column<Flip>[] = [
   { id: "sample", label: "sample", width: "6ch", cell: (f) => (f.item === undefined ? "#—" : fmtSampleTag(f.item.position)) },
   { id: "was", label: "origin", width: "minmax(8ch, 1fr)", wrap: true, cell: (f) => answered(f.was) },
   { id: "now", label: "now", width: "minmax(8ch, 1fr)", wrap: true, cell: (f) => answered(f.now) },

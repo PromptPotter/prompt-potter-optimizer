@@ -89,10 +89,8 @@ if [[ ! -e "$CURRENT" ]]; then
     "$release/venv/bin/python" -m promptpotter --help >/dev/null && "$release/venv/bin/python" -c "import uvicorn" \
         || { rm -rf "$release"; die "the first release does not run — the unit is untouched"; }
 fi
-# The app lands its data root as it starts, or does not start, which it never does over a paid answer it would drop:
-# asked here, writing nothing, while the old one serves.
-if ! dry_out="$(RELEASE="$release" as_unit land-data --dry-run)" || grep -qE '^drop [0-9,]+ paid ' <<< "$dry_out"; then
-    printf '%s\n' "$dry_out"
+# The app lands its data root as it starts, or does not start: asked here of its own entry, while the old one serves.
+if ! RELEASE="$release" as_unit deploy-starts; then
     [[ -e "$CURRENT" ]] || rm -rf "$release"
     die "this code does not start on $DATA_DIR — the unit is untouched and nothing restarted. A box from v0.9.1 or older goes to v0.9.2 first:
    git -C $INSTALL_DIR reset --hard v0.9.2 && $INSTALL_DIR/deploy-linux/install-service.sh"

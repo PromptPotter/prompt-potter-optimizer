@@ -748,22 +748,30 @@ def entry_root() -> Root:
     return root
 
 
+def entry_landing(root: Root) -> Landing | None:
+    """What an entry applies to *root*, asked under `holding_landing` and writing nothing: none where this code landed
+    it already, whatever stands there since. A landing that refuses, or would drop an answer somebody paid for
+    (`Landing.unasked`), raises."""
+    if _landed(root):
+        return None
+    landing = plan_landing(root, reset=False)
+    if (refused := landing.refused or landing.unasked) is not None:
+        raise _refusal(root.home, refused)
+    return landing
+
+
 def land_at_entry(root: Root, *, every_treatment: bool) -> None:
     """Every process's first step, before it reads the data root (its registries completed as this
     module imported; *every_treatment* reads each one, for a process serving any campaign): the
     root lands under this code's record schema, once per schema. What it wrote and dropped is
-    said here as one tally to the operator, for every entry alike; the stamp keeps its lines. A landing that refuses, or
-    would drop an answer somebody paid for (`Landing.unasked`), raises, having written nothing. The box's own workspace
-    is opened here, read and made in one hold of the accounts lock, so no host's first claim falls between the two and
+    said here as one tally to the operator, for every entry alike; the stamp keeps its lines. The box's own workspace is
+    opened here, read and made in one hold of the accounts lock, so no host's first claim falls between the two and
     leaves a second, empty one."""
     if every_treatment:
         check_every_treatment(root)
     if not _landed(root):
         with holding_landing(root.projects_root):
-            landing = None if _landed(root) else plan_landing(root, reset=False)
-            if landing is not None:
-                if (refused := landing.refused or landing.unasked) is not None:
-                    raise _refusal(root.home, refused)
+            if (landing := entry_landing(root)) is not None:
                 landing = apply_landing(root, landing)
         if landing is not None:
             tell_landed(root, landing.tally)

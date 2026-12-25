@@ -5842,7 +5842,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "a39a3248a8d6bb42";
+export const SERVED_CONTRACT = "3b950636c3dedf41";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5946,7 +5946,7 @@ export interface ReadQueries {
     subject?: string[];
     /** Expand to one subject per campaign measuring the bank this dataset name labels
      * now, in addition to any named by `subject`; an inner tree's opens on its
-     * owner cycle's address and a `~`.Matched on the bank hash each manifest
+     * owner cycle's address and a `~`. Matched on the bank hash each manifest
      * declares, so it catches an A/B arm, a fork and a rename, and two banks
      * under one name never pool. */
     dataset?: string;

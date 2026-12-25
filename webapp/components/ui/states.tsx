@@ -114,7 +114,7 @@ export function Unasked({ children }: { children?: ReactNode }) {
   return status === "unauthed" ? <SignInPrompt message="This opens to a signed-in account." /> : children;
 }
 
-// `/login/`, with its slash:the page is `app/login/index.html`, and `StaticFiles` redirects the bare path.
+// `/login/`, with its slash: the page is `app/login/index.html`, and `StaticFiles` redirects the bare path.
 export function SignInPrompt({ message, className }: { message: ReactNode; className?: string }) {
   return (
     <p className={cx("note-empty", className)}>
