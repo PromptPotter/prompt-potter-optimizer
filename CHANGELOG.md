@@ -92,7 +92,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 ### Fixed
 
 - **A failure that is not the prompt's no longer counts against the prompt**: a rejected key, a grading model or a backend that stops answering, or a sample nobody could measure stops the run with its reason, and a resume measures what is missing. A run also stops where its grader's replies hold no grade, and says whether the provider, the replies or the formula is at fault. v0.9.2 already stopped when an account ran out of credit; on a grader's rejected key it read as healthy and ran to its end.
-- **An empty reply counts as a wrong answer**, in the shipped graders too, and a single one no longer stops a campaign at its origin.
+- **An empty reply counts as a wrong answer**, in the shipped graders too, and a single one no longer stops a campaign at its origin. A grading model that reads the trace is asked about an empty one too, where that sample used to go without its grade, so a campaign with such a grader pays for a few more asks.
 - **A search that finds nothing counts as a miss**: where a backend looked for candidates and ranked none, the sample scores 0 on its rank, where it used to have no rank at all.
 - **A candidate stopped early no longer leads a round** on the few samples it ran, and in CAPO and GEPA the current prompt is no longer displaced without being compared.
 - **A race on partial scores stops a losing candidate sooner**, at the scores' real spread.
