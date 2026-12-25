@@ -46,10 +46,8 @@ panel:
       adaptive_queue: {config: {sp_budget_round: 8, per_round_resubset: false}}
       l1_generate: {config: {n_variants: 3}}
   tasks:
-    - kind: seat
-      id: justlogic-d234/seed-0
+    - id: justlogic-d234/seed-0
       run_seed: 0
-    - kind: seat
-      id: justlogic-d234/seed-1
+    - id: justlogic-d234/seed-1
       held_out: true
       run_seed: 1

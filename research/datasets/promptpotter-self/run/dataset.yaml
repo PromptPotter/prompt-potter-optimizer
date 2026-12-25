@@ -7,39 +7,30 @@ pipeline:
 panel:
   # `dev`'s six seats searched, and one held-out seat per benchmark: the outer's bench.
   tasks:
-    - kind: seat
-      id: justlogic-d234/seed-20
+    - id: justlogic-d234/seed-20
       run_seed: 20
-    - kind: seat
-      id: justlogic-d234/seed-3
+    - id: justlogic-d234/seed-3
       run_seed: 3
-    - kind: seat
-      id: hotpotqa-distractor/seed-1
+    - id: hotpotqa-distractor/seed-1
       inner_dataset: hotpotqa-distractor
       run_seed: 1
-    - kind: seat
-      id: hotpotqa-distractor/seed-0
+    - id: hotpotqa-distractor/seed-0
       inner_dataset: hotpotqa-distractor
       run_seed: 0
-    - kind: seat
-      id: legalbench-fods/seed-0
+    - id: legalbench-fods/seed-0
       inner_dataset: legalbench-fods
       run_seed: 0
-    - kind: seat
-      id: legalbench-fods/seed-1
+    - id: legalbench-fods/seed-1
       inner_dataset: legalbench-fods
       run_seed: 1
-    - kind: seat
-      id: justlogic-d234/seed-2
+    - id: justlogic-d234/seed-2
       held_out: true
       run_seed: 2
-    - kind: seat
-      id: hotpotqa-distractor/seed-2
+    - id: hotpotqa-distractor/seed-2
       held_out: true
       inner_dataset: hotpotqa-distractor
       run_seed: 2
-    - kind: seat
-      id: legalbench-fods/seed-2
+    - id: legalbench-fods/seed-2
       held_out: true
       inner_dataset: legalbench-fods
       run_seed: 2

@@ -36,7 +36,7 @@ RowShape = Literal["per_candidate", "per_round"]
 
 class RowKnobs(StrictModel):
     """The row policy's knobs, a group an eliminator's knobs include, so each keeps its path on
-    that node's config. No knob carries a default: the manifest is the one place a number comes from."""
+    that node's config. The manifest is the one place a number comes from."""
 
     row_choice: Annotated[RowChoice, Knob(Estimand.SELECTION)] = Field(
         description=(

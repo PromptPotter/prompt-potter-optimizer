@@ -305,9 +305,7 @@ def l4_panel(stores: Stores, world: Router, scratch: Path) -> None:
     for layer in (FAMILY_FILE, f"smoke/{DEFINITION_FILE}"):
         held = read_yaml(research / layer)
         if layer != FAMILY_FILE:
-            held["panel"]["tasks"] = [
-                {"kind": "seat", "id": name, "inner_dataset": dataset} for name, dataset in seats.items()
-            ]
+            held["panel"]["tasks"] = [{"id": name, "inner_dataset": dataset} for name, dataset in seats.items()]
         write_yaml(outer / layer.replace("smoke/", "mixed/"), held)
     world.answering(scratch, templates)
 
