@@ -9,6 +9,8 @@ campaign shows only because it exists. The install's `defaults.yaml` lays under 
 `family.yaml` here reads as one under `assets/datasets/` does. The gate opens each one to its first row read
 (`scripts/gatehouse/definitions_open.py`): an L4 one whole, less its seats' banks; a served backend's to its config.
 
+**The PROOF half of [`public-tasks/`](public-tasks/README.md) stays unread**: no row, no score and no search seat before a campaign's winner is graded on it.
+
 ## L4 — `promptpotter-self`
 
 Its `pipeline` declares no nodes: the connector serves the graph from the manifest the panel's cells run, so any preset can be an inner. The inner instruments are the members' seats over `research/datasets/promptpotter-self/family.yaml::panel`'s one geometry, each dataset its own δ scale, so a new cut is a new definition (`justlogic/dNNN/`). Three members are paid runs, by size: `debug/` (does the machinery work), `screen/` (is an idea promising) and `confirm/` (is it really better), described in [its README](promptpotter-self/README.md). They seat the small tasks of [`unwritten-rules/`](unwritten-rules/README.md): **only `debug`'s runs may be read row by row**. Two are fixtures: `smoke/` the offline run's degenerate L4 fixture (`offline_run.py --l4`, the nested entry `served-values` reads), `pin/` the offline run's L4 leg at the pinned inner geometry (`offline_run.py --l4=pin`).

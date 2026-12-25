@@ -77,6 +77,8 @@ did is the campaign tree's `readout.log` and `evidence`; earlier rows are
 | `medqa-usmle4` · `2wikimultihopqa` · `bigbench-matrixshapes` · `knights-knaves-p78` / `-p23` · `stepgame` · `bigbench-logic_grid_puzzle` · `iris` · `bigbench-presuppositions_as_nli` · `folio` | 60–100% bar · at or under the floor on the 8B | ❌ |
 | MMLU-ProX Swahili · JustLogic d≥4 / d6–7 · PopQA · BoardgameQA d2/3 · ExploreToM · AR-LSAT · FOLIO · MuSR · SATBench · GSM8K | 36% · 52% / 44% · 44% · 60% · 68% · 72% · 80% · 81% · 100% · 90–100% | ❌ wrong axis · label-bias coast / `Uncertain` floor · memorization coast · class collapse · ceiling · saturated |
 | IFBench · CRUXEval-O · MuSR (2-subtask) | — | ❌ not measurable |
+| [`public-tasks/`](../../research/datasets/public-tasks/README.md), SEARCH: `vehicle-part` · `bill-area` · `question-type` (reserve `news-section`) | not measured | 🟡 defined 2026-12-25, banks not loaded yet; may seat a campaign once loaded |
+| `public-tasks/`, PROOF: `assistant-intent` · `clause-type` · `wiki-class` · `cve-severity` · `answer-grade` · `symptom` · `defined-term` (reserves in order `policy-answer`, `study-answer`, `finance-topic`) | not measured | 🟡 as above; kept unread for a campaign's winner, never seated in a search |
 
 **Rejected without trial** — [`../operations/datasets.md`](../operations/datasets.md) § Rejected
 without trial. An agent episode is a measured cell and an LLM-judge grade a banked observation, so a
