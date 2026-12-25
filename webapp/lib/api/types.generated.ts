@@ -890,6 +890,8 @@ export interface MeasuredLift {
   rate_a: number;
   rate_b: number;
   estimate: Estimate;
+  /** The one verdict, off its test's p: its family's corrected one where it has
+   * one. */
   side: 'above' | 'below' | 'spans';
   /** The Student-t p, never below `p_floor`. */
   p_value: number;
@@ -3159,8 +3161,9 @@ export interface ArmContrast {
   guard: PairGuard;
   /** Per-row differences by `Sample.key`; every figure reads them. */
   differences: Record<string, number>;
-  /** Their mean and t-test, SE clustered by row; `family.p_adjusted` is Holm's.
-   * Null under two rows. */
+  /** Their mean and t-test, SE clustered by row; `family.p_adjusted` is Holm's over
+   * the `controlled` contrasts, no other carries a family. Null under two
+   * rows. */
   lift: MeasuredLift | null;
   /** Benjamini-Hochberg's q over `lift.family`, never gating; null if none. */
   q_value: number | null;
@@ -3226,8 +3229,9 @@ export interface MetricSpec {
   axis_label: string;
 }
 
-/** One roster pair, ``a`` older than ``b`` so a lift reads parent-to-descendant;
- * a thin one says so in `state`. */
+/** One roster pair, ``a`` the subject the read is graded by, else the older, so a
+ * lift reads over the origin or parent-to-descendant; a thin one says so in
+ * `state`. */
 export interface PairwiseComparison {
   subject_a: string;
   subject_b: string;
@@ -5841,7 +5845,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "48d2e17626e0241c";
+export const SERVED_CONTRACT = "cc4f2cda024b93b1";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5978,7 +5982,8 @@ export interface ReadQueries {
     /** The subject, in `subject`'s grammar, whose campaign's evaluator grades the
      * read; unset, the oldest campaign's. A subject another evaluator grades is
      * not read: it is named in `unread_subjects` and said why, never a refusal
-     * of the read. */
+     * of the read. It is `subject_a` of every pair holding it, so each lift
+     * there is over it. */
     graded_by?: string;
     /** Cross two of the factors in `factors` and serve the POOLED value at each
      * coordinate — `dataset,llm_only.model`. Answers 'which combination', where
