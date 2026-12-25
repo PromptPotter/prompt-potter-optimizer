@@ -1,35 +1,18 @@
 import { useRef, useState } from "react";
-import type { DraftDependency } from "@/lib/api/types";
+import type { DraftCampaignWire, DraftDependency } from "@/lib/api/types";
+import { useIngest } from "@/lib/state/ingest-flow";
 import { Select } from "@/components/ui";
 
-interface DependencyProps {
-  answerTermsSize: number;
-  headers: string[];
-  targetColumn: string | null;
-  onUpload: (file: File) => void;
-  onBuildFromColumn: (column: string) => void;
-  busy: boolean;
-}
-
 // Soft: the answers already in the data are a runnable pool, so it never gates Start.
-export function PipelineDependencies({
-  dependencies,
-  ...props
-}: DependencyProps & { dependencies: DraftDependency[] }) {
-  return dependencies.map((dep) => (
-    <DependencyRow key={`${dep.kind}:${dep.node}`} dep={dep} {...props} />
+export function PipelineDependencies({ draft }: { draft: DraftCampaignWire }) {
+  return draft.dependencies.map((dep) => (
+    <DependencyRow key={`${dep.kind}:${dep.node}`} dep={dep} draft={draft} />
   ));
 }
 
-function DependencyRow({
-  dep,
-  answerTermsSize,
-  headers,
-  targetColumn,
-  onUpload,
-  onBuildFromColumn,
-  busy,
-}: DependencyProps & { dep: DraftDependency }) {
+function DependencyRow({ dep, draft }: { dep: DraftDependency; draft: DraftCampaignWire }) {
+  const { busy, uploadAnswerTerms, buildAnswerTermsFromColumn } = useIngest();
+  const { headers, column_ground_truth: targetColumn } = draft.held;
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [column, setColumn] = useState(
     targetColumn !== null && headers.includes(targetColumn) ? targetColumn : (headers[0] ?? ""),
@@ -37,7 +20,7 @@ function DependencyRow({
   return (
     <fieldset>
       <legend>
-        {dep.title} — {dep.fulfilled ? `✓ ${answerTermsSize} targets` : "missing"}
+        {dep.title} — {dep.fulfilled ? `✓ ${draft.answer_terms_size} targets` : "missing"}
       </legend>
       <p>{dep.hint}</p>
       {headers.length > 0 ? (
@@ -49,7 +32,7 @@ function DependencyRow({
             onChange={setColumn}
             aria-label="Dataset column to build the library from"
           />{" "}
-          <button type="button" disabled={busy || !column} onClick={() => onBuildFromColumn(column)}>
+          <button type="button" disabled={busy || !column} onClick={() => buildAnswerTermsFromColumn(column)}>
             Build from this column
           </button>
         </p>
@@ -61,7 +44,7 @@ function DependencyRow({
         accept=".txt,.csv,.tsv,.json,.jsonl,.ndjson,.xlsx"
         onChange={(e) => {
           const f = e.target.files?.[0];
-          if (f) onUpload(f);
+          if (f) uploadAnswerTerms(f);
           e.target.value = "";
         }}
       />

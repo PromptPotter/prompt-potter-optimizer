@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
-import type { DraftCampaignWire, DraftPatch } from "@/lib/api/types";
+import type { DraftCampaignWire } from "@/lib/api/types";
 import { CopyButton, ReadState, Select } from "@/components/ui";
 import { PipelineFlow } from "@/components/pipeline/PipelineFlow";
 import { NodeSurface } from "@/components/node-surface/NodeSurface";
 import { draftPrompts, interiorNodes, searchPoint } from "@/lib/derivations";
 import { useConnector } from "@/lib/hooks/useConnector";
+import { useIngest } from "@/lib/state/ingest-flow";
 
 function stepCount(n: number): string {
   return n === 1 ? "1 step" : `${n} steps`;
@@ -17,14 +18,13 @@ export function pipelineLabel(draft: DraftCampaignWire): string {
 // A node picked here opens the `node` view; a Mode sends its name, which the server maps to the chain.
 export function PipelineSetupSection({
   draft,
-  onApply,
   children,
 }: {
   draft: DraftCampaignWire;
-  onApply: (patch: DraftPatch) => void;
   // What the chosen mode needs, shown under its description and above the node editor.
   children: ReactNode;
 }) {
+  const { applyPatch } = useIngest();
   const read = useConnector();
   const single = draft.active_steps.length === 1;
 
@@ -48,7 +48,7 @@ export function PipelineSetupSection({
                       label: `${m.name} · ${stepCount(m.steps.length)}`,
                       disabled: !m.pickable,
                     }))}
-                    onChange={(name) => onApply({ mode: name })}
+                    onChange={(name) => applyPatch({ mode: name })}
                   />
                 </label>
               ) : null}{" "}
@@ -72,7 +72,7 @@ export function PipelineSetupSection({
                   overlay={overlay}
                   mode="search-space"
                   modelCapabilities={pipeline.model_capabilities}
-                  onApply={onApply}
+                  onApply={applyPatch}
                   writtenIn={{ checkin: draft.draft_id }}
                 />
               ) : (

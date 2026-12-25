@@ -6,14 +6,13 @@ import type {
   DraftPatch,
   DraftReopenResponse,
   OriginEntry,
-  OriginLastResolution,
-  RaisedCommand,
   Refusal,
   Tone,
 } from "@/lib/api/types";
 import { draftRead } from "@/lib/api/reads";
 import { seedForm, type StartForm } from "@/lib/derivations";
 import * as threads from "@/lib/state/chat-thread";
+import { navigate } from "@/lib/state/workspace";
 import { useCommand, type CommandFailure } from "@/lib/hooks/useCommand";
 import { useLaunch } from "@/lib/hooks/useLaunch";
 import { readyData, shownData, useRead } from "@/lib/hooks/useRead";
@@ -31,7 +30,7 @@ type IngestPhase =
   // A draft waiting on its read's first answer: one this flow did not hold, or one it just opened.
   | { stage: "reopening" }
   | { stage: "awaiting-context"; draft: DraftCampaignWire }
-  | { stage: "checkin"; model: string }
+  | { stage: "checkin" }
   | {
       stage: "collision";
       file: File;
@@ -42,10 +41,8 @@ type IngestPhase =
   | {
       stage: "ready";
       draft: DraftCampaignWire;
-      resolution: OriginLastResolution | null;
-      // Offered, never fired: only the operator's click sends `edit-draft-campaign`.
-      raised: RaisedCommand[];
-      degradedCause: string | null;
+      // Its `raised` are offered, never fired: only the operator's click sends `edit-draft-campaign`.
+      turn: DraftReopenResponse["resolution"];
     }
   // The served `DraftReopenResponse.start`: a Start holds the draft, queued on a slot or minting it.
   | { stage: NonNullable<DraftReopenResponse["start"]>["stage"] };
@@ -62,9 +59,7 @@ export const NEW_CHECKIN = "";
 const review = (res: DraftReopenResponse): IngestPhase => ({
   stage: "ready",
   draft: res.draft,
-  resolution: res.resolution.last_resolution,
-  raised: res.resolution.raised,
-  degradedCause: res.resolution.degraded_cause,
+  turn: res.resolution,
 });
 
 // A JSON body carries bytes base64 (`EditDraftPatch.answer_terms_file`).
@@ -119,21 +114,12 @@ export interface IngestFlow {
 
 // Instantiate ONCE, in `lib/state/ingest-flow.tsx`. It holds the check-in of `subject`: moving to another
 // check-in resets it, and every continuation of the one left behind is dropped (`alive`).
-export function useIngestFlow({
-  subject,
-  onMint,
-  onDraft,
-  onDiscarded,
-  onCompose,
-}: {
-  subject: CheckinSubject;
-  onMint: (address: string) => void;
-  // A fresh check-in minted its draft: the address moves onto it.
-  onDraft: (draftId: string) => void;
-  onDiscarded: (draftId: string) => void;
-  // The address moves to a fresh check-in.
-  onCompose: () => void;
-}): IngestFlow {
+export function useIngestFlow(subject: CheckinSubject): IngestFlow {
+  // The subject on screen NOW, for the continuations that outlive the render that started them.
+  const subjectRef = useRef(subject);
+  useEffect(() => {
+    subjectRef.current = subject;
+  });
   const [phase, setPhase] = useState<IngestPhase>({ stage: "idle" });
   const [draftId, setDraftId] = useState<string | null>(null);
   const [inputText, setInputText] = useState("");
@@ -206,7 +192,8 @@ export function useIngestFlow({
       threadKey.current = key;
     }
     setDraftId(id);
-    onDraft(id);
+    // Only a fresh check-in still on screen follows its draft: a run viewed meanwhile stays viewed.
+    if (subjectRef.current === NEW_CHECKIN) navigate({ draftId: id });
   };
 
   // The served draft's one landing; functional, so a stage moved meanwhile keeps its own.
@@ -242,7 +229,7 @@ export function useIngestFlow({
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setPhase({ stage: "idle" });
       setDraftId(null);
-      onMint(launch.address);
+      navigate({ cycle: launch.address });
       return;
     }
     // Refused in its job's own process, or withdrawn: the draft is back in review, the refusal beside Start.
@@ -264,7 +251,7 @@ export function useIngestFlow({
       }
     }
     const alive = begin();
-    setPhase({ stage: "checkin", model: "the check-in model" });
+    setPhase({ stage: "checkin" });
     const r = await resolving.run("resolve", () =>
       commands["resolve-origin"]({ draft_id: draft.draft_id, rerun }),
     );
@@ -549,7 +536,7 @@ export function useIngestFlow({
       setDraftId(null);
       threadKey.current = threads.checkinThreadKey(null);
     }
-    onDiscarded(id);
+    if (subjectRef.current === id) navigate({ draftId: null });
   };
 
   const useExistingFromCollision = () => {
@@ -572,7 +559,7 @@ export function useIngestFlow({
       return;
     }
     setPendingFile(file);
-    onCompose();
+    navigate({ draftId: null });
   };
   useEffect(() => {
     if (pendingFile === null || subject !== NEW_CHECKIN) return;
