@@ -3,7 +3,7 @@ import type { Pin } from "@/lib/address";
 import { Criterion } from "@/components/criterion/Criterion";
 import { Button } from "@/components/ui";
 import type { ReadFailure } from "@/lib/read-cache";
-import { useCellTerms } from "@/lib/hooks/useConnector";
+import { useCellBindings } from "@/lib/hooks/useConnector";
 import { NO_DIALS, lensOf, maskOf, type ScoringMask } from "@/lib/state/scoring-mask";
 
 // Opens on the pin's own mask: its lens (a `dials:` one as its dials) and its samples.
@@ -23,11 +23,11 @@ export function PinMask({
   const [mask, setMask] = useState<ScoringMask>(() => (pin.lens ? maskOf(pin.lens) : NO_DIALS));
   const [samples, setSamples] = useState((pin.samples ?? []).join(","));
 
-  const cellTerms = useCellTerms();
+  const cellBindings = useCellBindings();
   const commit = (next: ScoringMask, nextSamples: string) => {
     const listed = nextSamples.trim();
     const samples = /^\d+(,\d+)*$/.test(listed) ? listed.split(",").map(Number) : null;
-    onApply({ lens: lensOf(next, cellTerms, null), samples });
+    onApply({ lens: lensOf(next, cellBindings, null), samples });
   };
 
   return (
