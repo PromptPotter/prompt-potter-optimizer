@@ -23,10 +23,10 @@ The sentence "the part elections read" is corrected in all five files. `justlogi
 ## Proof
 - Full gate `--py --web --against e6aa9a9d`: 32 checks green, 6 unchanged since green; every offline leg UNMOVED. `offline_run.py --digests`: identical at both ends, no digest moved.
 - New fact in `tests/edges/test_draft_campaign.py`: no kept-back row reaches the check-in's model on an upload (red at base).
-- `same.mjs`: `ask`, `ask-price` and `ask-draft` differ by the Run bounds line. `live` differs run by run. `compare` differed by scroll position; retaken, its page is equal and only the sidebar's run list differs. The rest that differ do so by 4 to 165 pixels at 1440, or in the dark phone header of `self`; base against base differs in the same places.
+- `same.mjs`: `ask`, `ask-price` and `ask-draft` differ by the Run bounds line. `live` differs run by run. `compare` differed by scroll position; retaken, its page is equal and only the sidebar's run list differs. The rest that differ do so by 5 to 165 pixels at 1440, or in the dark phone header of `self`; base against base differs in the same places.
 
 ## Size
-`promptpotter/` +87/-32. Ledger: `package_lines` 113164 → 113220 (base stood at 113167), `test_lines` 16915 → 16938 (base 16922), `test_facts` 232 → 233.
+`promptpotter/` +85/-32. Ledger: `package_lines` 113164 → 113220 (base stood at 113167), `test_lines` 16915 → 16938 (base 16922), `test_facts` 232 → 233.
 Shared defs touched: `setup_schema`, `draft_wire`, `patched_draft`, `resolve_origin_turn`, `ingest_draft`, `draft_from_dataset`, `cycle_entry`, `CycleEntryFacts` (+`composite_formula`). New: `upload_bench`, `drafted_split`, `_operator_laid`. A dataset's preview now leaves out rows with no answer.
 
 ## For the two pages you are editing
