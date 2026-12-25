@@ -736,9 +736,12 @@ class Resolution:
         """THE roster of every route the run may send on: its task nodes', then its optimizer's llm nodes', then its
         graders' (J18)."""
         routes = dict.fromkeys(task_routes(self.params, self.chain))
+        clamp = self.cycle.config.optimization.determinism
+        clamped = (clamp and clamp.route_order) or {}
         for cfg in map(self.optimizer.node_config, self.optimizer.llm_nodes):
             provider, model = cfg.answered_by()
-            routes[model, provider, tuple(cfg.route_order) if cfg.route_order else None] = None
+            hosts = clamped.get(model) or cfg.route_order
+            routes[model, provider, tuple(hosts) if hosts else None] = None
         for call in grader_calls(self.cycle.config.evaluator):
             routes[call.model, call.provider, None] = None
         return tuple(routes)

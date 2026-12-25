@@ -323,7 +323,7 @@ def land_admitted(opening: Opening, at: CampaignCycle) -> None:
     share = campaign_share(stores, at.campaign, running)
     on = _landed(stores, job, at.hop)
     claim = money.refiling(Hold.claim(job.job_id, on.ledger, held.share))
-    stores.charges.file(claim, *reshare(money, share, held.standing, asked=held.standing, pending=(claim, on)))
+    stores.charges.file(*reshare(money, share, held.standing, asked=held.standing, pending=(claim, on)))
     job_registry.move(job.job_id, LaunchMove.LAND, hop=at.hop, granted=held)
 
 
@@ -591,8 +591,10 @@ def change_budget(
 
 def _account_read(stores: Stores, job_registry: JobRegistry) -> tuple[Money, list[Job]]:
     """THE read of the account's money every door admits on, and the jobs in flight on it: it reads, never opens, the
-    account (only a launch's slot door opens one, `request_jobs`)."""
-    return stores.charges.money(), job_registry.list_holding_spend(user_id=str(stores.identity.user_id))
+    account (only a launch's slot door opens one, `request_jobs`). The jobs first: a landing files its claim before its
+    job's move, so one read as landed has its claim in the money, past the gate too."""
+    running = job_registry.list_holding_spend(user_id=str(stores.identity.user_id))
+    return stores.charges.money(), running
 
 
 def spawned_of(stores: Stores, spawner: Spawner, money: Money) -> Spawned:

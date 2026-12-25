@@ -149,7 +149,7 @@ def test_every_level_holds_a_sends_whole_bound_whatever_such_sends_billed_before
     worst = SendBound(input_tokens=0, output_tokens=1000, usd=0.125)
     for reserve in (0.5, None, 1.0):
         own = spend_book(0.5, usd_reserve=reserve)
-        assert own.fits(worst, paid_by="host") == 4, f"reserve {reserve}: the bound holds"
+        assert own.fits(worst, paid_by="host", kind="backend") == 4, f"reserve {reserve}: the bound holds"
         held = [own.hold(worst, _CELL, what="cell", paid_by="host", ledger="cells.jsonl") for _ in range(4)]
         for hold in held:
             booked(own.charges, _bill(hold, worst.usd or 0.0))
@@ -181,7 +181,7 @@ def test_every_level_holds_a_sends_whole_bound_whatever_such_sends_billed_before
             "an own key spent",
             spent_own,
             None,
-            [(sliver, "host", "o", False), (sliver, "host", "o", True), (sliver, "user", "o", False)],
+            [(sliver, "host", "o", False), (half, "host", "o", True), (sliver, "user", "o", False)],
         ),
     )
     for name, book, reservation, sends in books:
