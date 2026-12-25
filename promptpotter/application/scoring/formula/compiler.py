@@ -56,6 +56,7 @@ from promptpotter.domain.fitness_fold import ROW_HEALTH, cell_channels_of, cell_
 from promptpotter.domain.pipeline_schema import NodeRole, PipelineNode
 from promptpotter.domain.scoring import (
     FOLD_OPS,
+    NO_CELLS,
     PIPELINE_KEYS,
     SERIES_FOLDS,
     TURN_SCALAR_KEYS,
@@ -454,7 +455,7 @@ class CompiledExpression(NamedTuple):
         """The text over *rows* with each term of *calls* at its value in *terms*: absent where any is."""
         if len(terms) < len(calls):
             return PartReading(value=None, terms=dict(terms))
-        records = [filed_record(cell, ()) for cell in rows.cells]
+        records = [filed_record(cell, rows.evaluator) for cell in rows.cells]
         folds = {name: facts.rows_fold for name, facts in rows.evaluator.parts.items() if facts.rows_fold is not None}
         record = {
             name: fold[0]
@@ -527,7 +528,7 @@ class CompiledExpression(NamedTuple):
         out: dict[str, float] = {}
         for key, cell in rows.by_key().items():
             # A text of parts alone reads the grade; the record is built only for a binding.
-            record = cell.grade.parts if self.names <= cell.grade.parts.keys() else filed_record(cell, ())
+            record = cell.grade.parts if self.names <= cell.grade.parts.keys() else filed_record(cell, rows.evaluator)
             try:
                 out[key] = read.number(record, f"sample {key}")
             except ScoringFormulaError:
@@ -761,7 +762,7 @@ _INTRINSIC_PROBE = MeasuredCell.from_wire(
     }
 )
 _RECORD_PROBE = (
-    set(cell_record(_INTRINSIC_PROBE, (None, 0), _PROBE_NODES))
+    set(cell_record(_INTRINSIC_PROBE, (None, 0), _PROBE_NODES, NO_CELLS.evaluator))
     - set(ROW_HEALTH)
     - set(cell_channels_of(_INTRINSIC_PROBE))
 )
@@ -1094,7 +1095,7 @@ def compile_evaluator(
     filed = frozenset().union(
         *(closures[n] for n in {*knob, elected} - {None}), (n for n in numbered if sending & set(closures[n]))
     )
-    facts = {
+    part_facts = {
         name: PartFacts(
             id=closure_id(said[name]),
             rows_fold=folds.get(name),
@@ -1107,6 +1108,16 @@ def compile_evaluator(
         )
         for name in numbered
     }
+    facts = EvaluatorFacts(
+        id=evaluator_id({n: f.id for n, f in part_facts.items()}, graded_parts),
+        parts=part_facts,
+        graded_parts=graded_parts,
+        value_sets={name: row.value_set for name, row in bindings.items() if row.value_set is not None},
+        units={n: r.unit or "rate" for n, r in bindings.items() if r.unit or (r.value_set and r.value_set <= TWO_VALUES)},
+        on_error=frozenset(name for name, row in bindings.items() if row.on_error),
+        has_verdict=any(row.tells == "verdict" for row in bindings.values()),
+        elected=elected,
+    )
     graded = frozenset().union(*(closures[n] for n in knob))
     pending = {
         text: frozenset(n for n in order if any(text in parts[p].closed for p in closures[n]))
@@ -1128,19 +1139,11 @@ def compile_evaluator(
         else contracts((ranking,))[0].ranking,
         next((n for n in (graded_parts.fitness, *order) if ranking in parts[n].calls), graded_parts.fitness),
         filed,
-        frozenset(knob),
         tuple(nodes),
         labels,
-        bindings,
     )
     return Evaluator(
-        facts=EvaluatorFacts(
-            id=evaluator_id({n: f.id for n, f in facts.items()}, graded_parts),
-            parts=facts,
-            graded_parts=graded_parts,
-            value_sets={name: row.value_set for name, row in bindings.items() if row.value_set is not None},
-            elected=elected,
-        ),
+        facts=facts,
         labels=labels,
         texts={name: part.text for name, part in parts.items()},
         contract_rows=_reply_rows(parts[p] for p in graded),
@@ -1542,15 +1545,13 @@ def _cell_reader(
     texts: Mapping[str, str],
     replies: ReplyRead | None,
     models: Mapping[str, str],
-    facts: Mapping[str, PartFacts],
+    facts: EvaluatorFacts,
     awaited: frozenset[str],
     rank_of: Callable[[MeasuredCell], tuple[int | None, int] | None] | None,
     rank_under: str,
     filed: frozenset[str],
-    knob: frozenset[str],
     nodes: tuple[PipelineNode, ...],
     labels: tuple[str, ...] | None,
-    bindings: Mapping[str, CellBinding],
 ) -> Callable[[MeasuredCell, Mapping[str, str]], _CellRead]:
     """Each cell-scope part on one cell, the record its parts were read off, and the calls its graders made. *awaited*
     are the parts over a selection not yet closed, *filed* every part a decision's part reads, every grader and every part
@@ -1561,7 +1562,7 @@ def _cell_reader(
 
     def read_cell(cell: MeasuredCell, failed: Mapping[str, str]) -> _CellRead:
         rank = None if cell.errored or rank_of is None else rank_of(cell)
-        record = {**cell_record(cell, rank, nodes, bindings), **texts}
+        record = {**cell_record(cell, rank, nodes, facts), **texts}
         values: dict[str, PartValue] = {}
         unscored: dict[str, str] = {}
         readings: dict[str, dict[str, object]] = {}
@@ -1571,10 +1572,10 @@ def _cell_reader(
         for name, part in parts.items():
             if name in awaited:
                 continue
-            if cell.errored and not facts[name].reads <= record.keys():
+            if cell.errored and not facts.parts[name].reads <= record.keys():
                 # A charged error is the configuration's answer: a role's part reads its bottom.
-                if cell.charged and name in knob:
-                    values[name] = cast("float", facts[name].lo)
+                if cell.charged and name in facts.graded_parts.model_dump().values():
+                    values[name] = cast("float", facts.parts[name].lo)
                 continue
             if (lost := next((r for r in sorted(part.names & unscored.keys())), None)) is not None:
                 unscored[name] = unscored[lost]
