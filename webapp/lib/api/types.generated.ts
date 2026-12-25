@@ -966,7 +966,7 @@ export interface TestFamily {
 export interface UnreadPair {
   scope: 'decision' | 'report' | 'bench';
   spec: EstimatorSpec;
-  state: 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
+  state: 'not_asked' | 'pending' | 'not_held' | 'not_turned_on' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
   a: PairMember | null;
   b: PairMember | null;
   cell_set: CellSet | null;
@@ -1076,7 +1076,7 @@ export interface UnreadBench {
   /** `selected` over `origin`, paired on the bench rows both scored. */
   vs_origin: ReadPair | UnreadPair;
   cost: LiftCost;
-  state: 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
+  state: 'not_asked' | 'pending' | 'not_held' | 'not_turned_on' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
   /** The origin's own level; `None` where its pass read nothing. */
   origin: BenchReading | null;
   /** The selection's level; `None` where its pass read nothing. */
@@ -2640,7 +2640,7 @@ export interface VerificationMark {
   /** Fitness over the rows scored; null before a row and on a failed pass. */
   level: Estimate | null;
   /** How a `failed` pass reads; null otherwise. */
-  failed_as: 'read' | 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs' | null;
+  failed_as: 'read' | 'not_asked' | 'pending' | 'not_held' | 'not_turned_on' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs' | null;
 }
 
 /** A candidate the head holds that a past moment does not: where it sits on the
@@ -5178,7 +5178,7 @@ export interface PassGradedRecord {
   reserve_usd: number | null;
   reserve_tokens: number | null;
   reading: VerifyReading | BenchReading | NoiseBand | null;
-  state: 'read' | 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
+  state: 'read' | 'not_asked' | 'pending' | 'not_held' | 'not_turned_on' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
   refusal: string | null;
 }
 
@@ -5842,7 +5842,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "d2607fc6f6e6d825";
+export const SERVED_CONTRACT = "42c9159a3baffc90";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6153,7 +6153,7 @@ export type PanelTrigger = 'n_min';
 export type CellSetName = 'origin_panel' | 'reference_cells' | 'bench_split' | 'measured_by_both';
 
 // promptpotter.domain.paired_reading::ReadingState
-export type ReadingState = 'read' | 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
+export type ReadingState = 'read' | 'not_asked' | 'pending' | 'not_held' | 'not_turned_on' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
 
 // promptpotter.domain.phases::CampaignPhase
 export type CampaignPhase = 'init' | 'origin' | 'propose' | 'measure' | 'select' | 'adapt' | 'bench' | 'verify';
@@ -6882,6 +6882,7 @@ export const READING_STATE_INFO: Record<ReadingState, ReadingStateInfo> = {
   "not_asked": { label: "not asked", sentence: "Nobody has asked for the pass this reading is taken on yet.", fault: false },
   "pending": { label: "pending", sentence: "The pass this reading waits on has not finished.", fault: false },
   "not_held": { label: "no cells held", sentence: "The cell set this reading is taken on holds no cell.", fault: false },
+  "not_turned_on": { label: "not measured", sentence: "The winner was not asked the origin's rows again. `origin_panel_cells` turns that on, for up to a tenth more cost a run. Where the campaign keeps rows back, Grade held-out compares both on rows the search never read.", fault: false },
   "no_holdout": { label: "no rows held out", sentence: "The campaign's dataset_split holds no rows out, so the bench has none to grade.", fault: false },
   "held_elsewhere": { label: "held elsewhere", sentence: "The cycle holding this line takes the reading, not this one.", fault: false },
   "pass_stopped": { label: "pass stopped", sentence: "The pass that measures a member stopped before its last cell, so it reads nothing.", fault: true },
@@ -7220,7 +7221,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [PANEL_TRIGGER_INFO, ["n_min"]],
   [CELL_SET_NAME_WORDS, ["origin_panel", "reference_cells", "bench_split", "measured_by_both"]],
   [LIFT_SIDE_INFO, ["above", "below", "spans"]],
-  [READING_STATE_INFO, ["read", "not_asked", "pending", "not_held", "no_holdout", "held_elsewhere", "pass_stopped", "past_tolerance", "member_unscoreable", "under_two_cells", "no_selection", "same_individual", "ranked", "run_failed", "scope_differs", "measurand_differs", "dataset_differs", "cell_set_differs", "instrument_differs"]],
+  [READING_STATE_INFO, ["read", "not_asked", "pending", "not_held", "not_turned_on", "no_holdout", "held_elsewhere", "pass_stopped", "past_tolerance", "member_unscoreable", "under_two_cells", "no_selection", "same_individual", "ranked", "run_failed", "scope_differs", "measurand_differs", "dataset_differs", "cell_set_differs", "instrument_differs"]],
   [UNIT_FORMATS, ["rate", "score", "theta", "seconds", "usd", "tokens", "rank", "rounds"]],
   [ROWS_RAN_LABELS, ["random", "informative", "cold"]],
   [PHASE_PAUSE_WORDS, ["init", "origin", "propose", "measure", "select", "adapt", "bench", "verify"]],

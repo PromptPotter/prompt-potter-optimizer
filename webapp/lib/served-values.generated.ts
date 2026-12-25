@@ -1172,7 +1172,7 @@ export const SERVED: ServedValues = {
         "spec": {
          "alpha": 0.05
         },
-        "state": "not_held",
+        "state": "not_turned_on",
         "a": null,
         "b": null,
         "cell_set": null,
@@ -1735,7 +1735,7 @@ export const SERVED: ServedValues = {
       "spec": {
        "alpha": 0.05
       },
-      "state": "not_held",
+      "state": "not_turned_on",
       "a": null,
       "b": null,
       "cell_set": null,
@@ -3395,7 +3395,7 @@ export const SERVED: ServedValues = {
     "spec": {
      "alpha": 0.05
     },
-    "state": "not_held",
+    "state": "not_turned_on",
     "a": null,
     "b": null,
     "cell_set": null,
@@ -4408,7 +4408,7 @@ export const SERVED: ServedValues = {
      "spec": {
       "alpha": 0.05
      },
-     "state": "not_held",
+     "state": "not_turned_on",
      "a": null,
      "b": null,
      "cell_set": null,
