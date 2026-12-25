@@ -12,7 +12,7 @@ from operator import attrgetter, methodcaller
 from typing import Any, ClassVar, NamedTuple, assert_never, cast, get_args
 
 from promptpotter.domain.activity import ActivityAt
-from promptpotter.domain.arms import ArmState, Cut, GeneMatch, Measured, Proposed, Skipped
+from promptpotter.domain.arms import ArmState, Cut, GeneMatch, Measured, Measuring, Proposed, Skipped
 from promptpotter.domain.bench import BenchReading, BenchScore
 from promptpotter.domain.campaign_config import LivesConfig
 from promptpotter.domain.cycle_index import CycleIndex, IndexRound
@@ -298,6 +298,14 @@ class StandingRounds(NamedTuple):
 
     def skip_at(self, rnd: int, key: ArmKey, walk: int) -> int | None:
         return self.skipped.get((rnd, key, walk))
+
+    def walks_on(self, candidate_id: str) -> bool:
+        """The round in flight has a walk of *candidate_id* open or to come: what a skip naming it cuts."""
+        return any(
+            key == candidate_id and rnd not in self.rounds and isinstance(arm.state, Proposed | Measuring)
+            for (rnd, key), arm in self.arms.items()
+            if not arm.state.invalid
+        )
 
     def within(self, own: set[int], entered: int | None) -> StandingRounds:
         """The rounds in *own* alone: what one ledger of the chain ran or restated."""
