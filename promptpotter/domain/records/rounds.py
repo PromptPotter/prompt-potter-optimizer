@@ -5,7 +5,8 @@ from typing import Any, Literal, Self
 
 from pydantic import ConfigDict, Field, model_validator
 
-from promptpotter.domain.arms import ArmRole, ArmState, Proposal
+from promptpotter.domain.arms import ArmRole, ArmState, Measuring, Proposal, Proposed
+from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.optimizer_state import OptimizerState
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pass_kinds import IndividualWalk
@@ -127,7 +128,9 @@ class RoundProposedRecord(CycleRecord):
 
 
 class ArmRecord(CycleRecord):
-    """One arm's transition, LAST wins: proposed, walking, then cut or measured."""
+    """One arm's transition, LAST wins: proposed, walking, then cut or measured. *fold* is stated only by the
+    read that closes a selection (the origin's, which locks the criterion): its rows' fold under what it closed;
+    every other line files none, its fold being what its filed lines fold to."""
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -135,6 +138,13 @@ class ArmRecord(CycleRecord):
     round: int
     arm: ArmKey
     state: ArmState
+    fold: ScoreSummary | None
+
+    @model_validator(mode="after")
+    def _only_a_concluded_arm_states_a_fold(self) -> Self:
+        if self.fold is not None and isinstance(self.state, Proposed | Measuring):
+            raise ValueError("an arm states its fold only once concluded")
+        return self
 
 
 # A halt is its `StopReason`, and an outcome the loop decided is a field of the record of its step.

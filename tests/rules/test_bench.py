@@ -54,7 +54,6 @@ def test_no_held_out_row_sits_on_the_search_side_or_in_a_shot() -> None:
                 config_key=f"bench_{n}",
                 fk="formula",
                 sig=[],
-                graded=[],
                 cells=[(sid, True, None) for sid in held],
                 new_samples=[(sid, f"claim {sid}", "TRUE") for sid in held],
             )

@@ -9,18 +9,12 @@ from promptpotter.application.bench.line import LaunchWord, bench_origin, declar
 from promptpotter.application.datasets.authored import DatasetDefinition, campaign_framing
 from promptpotter.application.datasets.loaders import sample_dataset
 from promptpotter.application.datasets.prompts import StartLayer, starting_prompts
-from promptpotter.application.optimizer_contract import NodeContext, ReadArm
+from promptpotter.application.optimizer_contract import NodeContext
 from promptpotter.application.optimizer_manifest import ReferenceRead, RoundPlan
 from promptpotter.application.pipeline_resolve import configured
 from promptpotter.application.scoring.arm_states import conclude, measuring
 from promptpotter.application.scoring.closed_rounds import closed_round
-from promptpotter.application.scoring.formula.compiler import (
-    DIALS_KEY,
-    campaign_terms,
-    origin_anchors,
-    parse_dials,
-    realize_dials,
-)
+from promptpotter.application.scoring.formula.compiler import DIALS_KEY
 from promptpotter.application.scoring.walk import filed_entry
 from promptpotter.application.session import Session
 from promptpotter.domain.arm_reading import DisplayMetric
@@ -35,7 +29,6 @@ from promptpotter.domain.pipeline_overlay import overlay_is_locked_axis_only
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
 from promptpotter.domain.records.decision import OriginGatePass, decision
-from promptpotter.domain.records.run_wiring import ScoringLockedRecord
 from promptpotter.domain.results_health import health_reading, origin_said
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import RoundEnding
@@ -157,26 +150,6 @@ async def noise_floor(cycle: Cycle, result: Round) -> None:
     if replicates is None or origin_gate_passed(cycle.session, result.round):
         return
     await measure_noise_floor(cycle.session, cycle.points.job(cycle.origin), replicates)
-
-
-def lock_criterion(ctx: RoundContext, read: ReadArm) -> ReadArm:
-    """Locked once, on the seat's read; *read* is re-GRADED under it and re-seated, nothing
-    re-measured. ``pipeline_resolve.py::cycle_config`` reads the record back."""
-    cycle, session = ctx.cycle, ctx.cycle.session
-    block = cycle.config.scoring
-    if not isinstance(block, dict) or DIALS_KEY not in block:
-        return read
-    terms = campaign_terms(session.backend_client.connector)
-    formula = realize_dials(parse_dials(block[DIALS_KEY], terms), origin_anchors(read.rows, terms), terms)
-    locked = {k: v for k, v in block.items() if k != DIALS_KEY} | {"per_cell": formula}
-    append_record(ScoringLockedRecord(declared=dict(block), locked=locked))
-    # The lock is the cycle's resolution from here, as `cycle_config` reads the record back.
-    res = session.bound_resolution.configured_as(cycle.config.model_copy(update={"scoring": locked}))
-    cycle.session = session = session.on(res)
-    # The scorer's id keys the difficulty ruler, so round 0 is read on the locked one's.
-    cycle.reopen_difficulty()
-    sheet = session.scoring.scorer.sheet(cell.facts for cell in read.rows)
-    return ReadArm(read.key, read.state, sheet)
 
 
 def edge_cells(session: Session, origin: OptSearchPoint) -> frozenset[str] | None:

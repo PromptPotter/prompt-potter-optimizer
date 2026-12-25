@@ -2,6 +2,7 @@
 
 import ast
 import functools
+import itertools
 import math
 import statistics
 from collections.abc import Callable, Iterable, Mapping
@@ -10,16 +11,17 @@ from typing import Any, NamedTuple, NoReturn
 from promptpotter.application.scoring.formula.functions import bounded, numeric
 from promptpotter.application.scoring.formula.matchers import (
     FUNCTIONS,
-    _matcher,
     backend_rank,
     contract_revisions,
-    fitness_scale_of,
-    matcher_of,
+    contract_rows,
+    one_reading,
+    parsed_formula,
 )
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.campaign_config import CampaignConfig
-from promptpotter.domain.cell_terms import CELL_BOUND_NAMES, CELL_TERMS, CellTerm
+from promptpotter.domain.cell_bindings import CELL_BINDINGS, CellBinding, bound, one_table
 from promptpotter.domain.fitness_fold import ROW_HEALTH, cell_channels_of
+from promptpotter.domain.paired_reading import MeasurandUnit
 from promptpotter.domain.scoring import (
     DEFAULT_SCORER_ID,
     PIPELINE_KEYS,
@@ -31,17 +33,23 @@ from promptpotter.domain.scoring import (
     Scorer,
     ScoringFormulaError,
     ScoringTermMissingError,
+    pending_objective,
 )
 from promptpotter.domain.scoring_spec import Dial, ScoringSpec, anchored_criterion
 from promptpotter.domain.spend import TokenAccount
 from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError
 from promptpotter.shared.hashing import stable_hash
+from promptpotter.shared.statistics import TWO_VALUES
 
 # The eval's own helpers beside the rows; no formula writes one (the compiler's rewrite does).
 _NUMERIC, _BOUNDED = "__numeric__", "__bounded__"
 _HELPERS: dict[str, Any] = {_NUMERIC: numeric, _BOUNDED: bounded}
-# Every name the eval binds beneath the namespace: a term named like one is never read.
+# Every name the eval binds beneath the namespace: a binding named like one is never read.
 EVAL_BUILTIN_NAMES: frozenset[str] = frozenset(FUNCTIONS.table) | frozenset(_HELPERS)
+assert not (EVAL_BUILTIN_NAMES & CELL_BINDINGS.keys()), "a cell binding is named like a function every formula calls"
+# What the namespace binds off the cell itself (`cell_namespace`).
+_CELL_NAMES = frozenset(name for name, row in CELL_BINDINGS.items() if row.source == "cell")
+_PIPELINE_NAMES = frozenset(name for name, row in CELL_BINDINGS.items() if row.source == "pipeline")
 
 
 # No Attribute (kills ``().__class__...``), dict, lambda, walrus, subscript, starred or f-string; one generator.
@@ -112,7 +120,7 @@ def _refuse_generator(node: ast.GeneratorExp, runs: set[int], *, source: str) ->
         _refused(f"the generator in {source} is no sole argument of {folds}")
     if len(node.generators) > 1 or loop.ifs or loop.is_async:
         _refused(f"the generator in {source} takes one plain `for`")
-    if not isinstance(loop.target, ast.Name) or loop.target.id in EVAL_BUILTIN_NAMES | CELL_BOUND_NAMES:
+    if not isinstance(loop.target, ast.Name) or loop.target.id in EVAL_BUILTIN_NAMES | _CELL_NAMES:
         _refused(f"the generator in {source} loops over {ast.unparse(loop.target)!r}, a name already bound")
 
 
@@ -173,18 +181,108 @@ class _NumericOperands(ast.NodeTransformer):
         return node
 
 
-def _terms(tree: ast.AST) -> frozenset[str]:
-    """Every name a formula reads off the record: a generator's loop name, read inside its body, is none."""
+def _terms(tree: ast.AST) -> tuple[frozenset[str], frozenset[str]]:
+    """The names a formula reads off the record, and the rows it calls: a generator's loop name, read inside its
+    body, is neither."""
     loops = [(ast.unparse(g.generators[0].target), g.elt) for g in ast.walk(tree) if isinstance(g, ast.GeneratorExp)]
     looped = {id(n) for target, body in loops for n in ast.walk(body) if isinstance(n, ast.Name) and n.id == target}
-    return frozenset(
-        n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and id(n) not in looped
-    )
+    callees = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}
+    read = [
+        n for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and id(n) not in looped
+    ]
+    return frozenset(n.id for n in read if id(n) not in callees), frozenset(n.id for n in read if id(n) in callees)
 
 
 class CompiledExpression(NamedTuple):
+    # The names it reads off the record.
     names: frozenset[str]
+    # The rows it calls.
+    calls: frozenset[str]
     evaluate: Callable[[dict[str, Any], str], float]
+
+
+class Range(NamedTuple):
+    """What an expression evaluates to (`derived_range`): its closed value set and its bounds, ``None`` where not
+    derived."""
+
+    value_set: frozenset[float] | None
+    lo: float | None
+    hi: float | None
+
+    @property
+    def two_valued(self) -> bool:
+        return self.value_set is not None and self.value_set <= TWO_VALUES
+
+
+def _of(values: frozenset[float] | None) -> Range:
+    return Range(values, min(values), max(values)) if values else Range(None, None, None)
+
+
+# The widest finite set the walk carries through an operator; past it, bounds alone.
+_SET_CAP = 64
+_OPERATORS: dict[type, Callable[..., float]] = {ast.Add: float.__add__, ast.Sub: float.__sub__, ast.Mult: float.__mul__}
+
+
+def _combined(ranges: list[Range], op: Callable[..., float]) -> Range:
+    """*op*, monotone in each argument, over *ranges*: their sets combined where each is closed and small, else
+    their bounds' corners where each is bounded."""
+    sets = [r.value_set or frozenset() for r in ranges]
+    if all(sets) and math.prod(map(len, sets)) <= _SET_CAP:
+        return _of(frozenset(op(*combo) for combo in itertools.product(*sets)))
+    if any(r.lo is None or r.hi is None for r in ranges):
+        return _of(None)
+    corners = [op(*combo) for combo in itertools.product(*((r.lo, r.hi) for r in ranges))]
+    return Range(None, min(corners), max(corners))
+
+
+def _either(ranges: list[Range]) -> Range:
+    """One of *ranges*' values: their sets' union, else their bounds' hull."""
+    if all(r.value_set for r in ranges):
+        return _of(frozenset().union(*(r.value_set or () for r in ranges)))
+    los, his = [r.lo for r in ranges], [r.hi for r in ranges]
+    return Range(None, *((None, None) if None in los or None in his else (min(los), max(his))))  # type: ignore[type-var]
+
+
+def _range(node: ast.expr, value_sets: Mapping[str, frozenset[float] | None]) -> Range:
+    if isinstance(node, ast.Constant):
+        return _of(frozenset({float(node.value)}) if isinstance(node.value, int | float) else None)
+    if isinstance(node, ast.Name):
+        return _of(value_sets.get(node.id))
+    if isinstance(node, ast.Compare) or (isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not)):
+        return _of(TWO_VALUES)
+    if isinstance(node, ast.UnaryOp):
+        return _combined([_range(node.operand, value_sets)], float.__neg__ if isinstance(node.op, ast.USub) else float)
+    if isinstance(node, ast.BinOp) and (op := _OPERATORS.get(type(node.op))) is not None:
+        return _combined([_range(node.left, value_sets), _range(node.right, value_sets)], op)
+    if isinstance(node, ast.IfExp | ast.BoolOp):
+        branches = [node.body, node.orelse] if isinstance(node, ast.IfExp) else node.values
+        return _either([_range(b, value_sets) for b in branches])
+    row = FUNCTIONS.table.get(node.func.id) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) else None
+    if row is None or not isinstance(node, ast.Call) or node.keywords or not node.args:
+        return _of(None)
+    if row.value_set is not None:
+        return _of(row.value_set)
+    args = [_range(a.elt if isinstance(a, ast.GeneratorExp) else a, value_sets) for a in node.args]
+    if row.name in ("min", "max"):
+        return args[0] if len(args) == 1 else _combined(args, min if row.name == "min" else max)
+    # A mean lies within its values' hull, and takes none of their set: two-valued values average to a share.
+    return Range(None, *_either(args)[1:]) if row.name == "average" else _of(None)
+
+
+def derived_range(formula: str, value_sets: Mapping[str, frozenset[float] | None]) -> Range:
+    """THE walk of what *formula* evaluates to, over each name's declared *value_sets* (a binding's, a judge's) and
+    each row's (`Function.value_set`): it carries a closed set through arithmetic and bounds by intervals otherwise."""
+    return _range(parsed_formula(formula).body, value_sets)
+
+
+def unit_of(formula: str, value_sets: Mapping[str, frozenset[float] | None]) -> MeasurandUnit:
+    """THE unit rule for every expression's mean: a ``rate`` where its value set is within 0 and 1, or where it is an
+    `average` of one value whose set is; else a ``score``."""
+    body = parsed_formula(formula).body
+    averaged = body.args if isinstance(body, ast.Call) and ast.unparse(body.func) == "average" else []
+    run = [a.elt if isinstance(a, ast.GeneratorExp) else a for a in averaged]
+    shared = len(run) == 1 and _range(run[0], value_sets).two_valued
+    return "rate" if shared or _range(body, value_sets).two_valued else "score"
 
 
 # Pure over its two strings, and every read of a campaign's bench or rows compiles its formula.
@@ -196,7 +294,7 @@ def compile_expression(formula: str, *, source: str) -> CompiledExpression:
     try:
         tree = ast.parse(formula, f"<{source}>", "eval")
         validate_ast(tree, source=source)
-        names = _terms(tree)
+        names, calls = _terms(tree)
         numeric = ast.fix_missing_locations(_NumericOperands().visit(tree))
         code = compile(numeric, f"<{source}>", "eval")
     except (SyntaxError, ValueError) as exc:  # ValueError: a null byte
@@ -238,7 +336,7 @@ def compile_expression(formula: str, *, source: str) -> CompiledExpression:
             )
         return value
 
-    return CompiledExpression(names=names, evaluate=_evaluate)
+    return CompiledExpression(names=names, calls=calls, evaluate=_evaluate)
 
 
 def _unit(value: float) -> float:
@@ -246,9 +344,45 @@ def _unit(value: float) -> float:
     return max(0.0, min(1.0, value))
 
 
-def campaign_terms(connector: Connector) -> dict[str, CellTerm]:
-    """What a campaign's criterion, dial or anchor may name: the core's terms, then its connector's own."""
-    return {**CELL_TERMS, **{term.name: term for term in connector.cell_terms}}
+_TWO_VALUED = frozenset({0.0, 1.0})
+
+
+def campaign_bindings(
+    connector: Connector,
+    observation_keys: Iterable[str],
+    judged: Iterable[CellBinding],
+    two_valued_observations: frozenset[str],
+) -> dict[str, CellBinding]:
+    """Every name a campaign's cells bind: the core's rows, its connector's, its pipeline's observations, its judges'.
+    A dial reader with no chain passes its connector alone: only the core and a connector declare a dial. Refuses
+    (``ValueError``) a name declared twice, one a suffix row or a function holds, and an anchored dial not low. An
+    observation named like a `pipeline` row lands on that `PipelineData` field (`_observations`): that row binds it."""
+    observed = tuple(
+        CellBinding(
+            name=key,
+            source="observation",
+            description="An observation the pipeline's schema maps.",
+            value_set=_TWO_VALUED if key in two_valued_observations else None,
+        )
+        for key in observation_keys
+        if key not in _PIPELINE_NAMES
+    )
+    own = (*connector.cell_bindings, *observed, *judged)
+    suffixed = [row for row in CELL_BINDINGS.values() if row.suffix]
+    refused = [
+        f"{row.name!r} ({row.source}) is a function a formula calls" for row in own if row.name in EVAL_BUILTIN_NAMES
+    ]
+    refused += [
+        f"{row.name!r} ({row.source}) is a {held.source} binding" for row in own if (held := bound(suffixed, row.name))
+    ]
+    refused += [
+        f"{row.name!r} is anchored but not lower-is-better: a dial reads it against its origin level"
+        for row in own
+        if row.dial == "anchored" and row.direction != "low"
+    ]
+    if refused:
+        raise ValueError(f"connector {connector.name!r}: {'; '.join(refused)}.")
+    return one_table((*CELL_BINDINGS.values(), *own))
 
 
 def cell_namespace(facts: MeasuredCell, grade: Grade) -> dict[str, Any]:
@@ -272,20 +406,17 @@ def cell_namespace(facts: MeasuredCell, grade: Grade) -> dict[str, Any]:
     return ns
 
 
-# What the namespace binds off `PipelineData`: its keys the cell's own binding does not take
-# (`error` is the cell's message; the backend's `PipelineData.error` reaches no formula).
-PIPELINE_BOUND_NAMES: frozenset[str] = PIPELINE_KEYS - CELL_BOUND_NAMES
-
 # Maximal: a thinner probe would under-report and let a real collision through.
 _INTRINSIC_PROBE = MeasuredCell.from_wire({"sample_key": "_", "pipeline_data": {"step_tokens": {"_": {}}}})
 _RANKED_PROBE = Grade(None, None, None, None, None, None, 0)
 
-assert (
-    set(cell_namespace(_INTRINSIC_PROBE, _RANKED_PROBE)) - set(_INTRINSIC_PROBE.pipeline.terms()) == CELL_BOUND_NAMES
-), "CELL_BOUND_NAMES drifted from what cell_namespace binds: a `pipeline_data` key colliding is dropped silently"
-assert not (TURN_SCALAR_KEYS & CELL_BOUND_NAMES), (
-    "a projected turn scalar colliding with an intrinsic is dropped by cell_namespace's splat, "
-    "silently, leaving a key no formula can reach"
+assert set(cell_namespace(_INTRINSIC_PROBE, _RANKED_PROBE)) - set(_INTRINSIC_PROBE.pipeline.terms()) == _CELL_NAMES, (
+    "the `cell` rows drifted from what cell_namespace binds: a `pipeline_data` key colliding is dropped silently"
+)
+# `error` is the cell's message; the backend's `PipelineData.error` reaches no formula.
+assert _PIPELINE_NAMES == PIPELINE_KEYS - _CELL_NAMES, "the `pipeline` rows drifted from `PipelineData`'s keys"
+assert {n for n, row in CELL_BINDINGS.items() if row.source == "turn" and not row.suffix} == TURN_SCALAR_KEYS, (
+    "the `turn` rows drifted from the projected turn scalars"
 )
 
 
@@ -317,10 +448,12 @@ def compile_scorer(
     *,
     verifier_graded: bool,
     judge_instrument: str | None = None,
-    two_valued_terms: frozenset[str],
+    two_valued_names: frozenset[str],
+    pending_dials: str | None,
 ) -> Scorer:
     """``verifier_graded`` has no default: ``False`` would read as armed wherever a caller forgot it.
-    ``two_valued_terms``: the terms a judge declares 0/1 (`fitness_scale_of`)."""
+    ``two_valued_names``: the bindings that take 0 and 1 alone (`derived_range`). Over *pending_dials* (a criterion
+    the origin's read has not locked) no cell grades an ``objective``: the criterion is absent, never its base."""
     if not per_sample:
         said = "a scoring formula is required: set ``campaign_config.scoring``"
         raise ScoringFormulaError(f"compile_scorer: {said}; the formula IS the verdict.")
@@ -330,9 +463,10 @@ def compile_scorer(
         _refuse_label_formula(per_sample, compiled.names, source="per_sample scoring formula")
 
     scorer_id = auto_scorer_id(per_sample, per_cell, judge_instrument=judge_instrument)
-    matcher = matcher_of(per_sample)
-    member = None if matcher is None else FUNCTIONS.get(matcher)
-    span, own, fields = (None, None, None) if member is None else (member.answer, member.ranking, member.fields)
+    rows = contract_rows(per_sample)
+    span = one_reading(rows, lambda c: c.answer, "answer span")
+    own = one_reading(rows, lambda c: c.ranking, "ranking")
+    fields = one_reading(rows, lambda c: c.fields, "field grading")
     # A rank is a position against a LABEL: a labelless cell sits in no ranking.
     ranking = None if verifier_graded else backend_rank if own is None else own
 
@@ -341,7 +475,8 @@ def compile_scorer(
         value = compiled.evaluate(cell_namespace(facts, grade), f"query {query!r}")
         return _unit(value)
 
-    unit, two_valued = fitness_scale_of(per_sample, two_valued_terms)
+    value_sets = dict.fromkeys(two_valued_names, TWO_VALUES)
+    unit, two_valued = unit_of(per_sample, value_sets), derived_range(per_sample, value_sets).two_valued
     declared: frozenset[RowGrade] = frozenset({"hit", "fitness"} if two_valued else {"hit"})
     composite = None
     if per_cell:
@@ -363,14 +498,14 @@ def compile_scorer(
         per_cell=per_cell or None,
         fitness_unit=unit,
         # A composite charges a hit its costs: the objective is graded whatever the matcher.
-        two_valued=declared | {"objective"} if two_valued and composite is None else declared,
-        terms=compiled.names if composite is None else compiled.names | composite.names,
-        matcher=matcher,
+        two_valued=declared | {"objective"} if two_valued and composite is None and not pending_dials else declared,
+        terms=frozenset().union(*(c.names | c.calls for c in (compiled, composite) if c is not None)),
+        contract_rows=rows,
         span=span,
         ranking=ranking,
         fields=fields,
         fitness=_fitness,
-        objective=None if composite is None else _objective,
+        objective=pending_objective if pending_dials else None if composite is None else _objective,
     )
 
 
@@ -390,14 +525,14 @@ def auto_scorer_id(per_sample: str | None, per_cell: str | None, *, judge_instru
     return f"auto_{stable_hash(formula, length=8)}"
 
 
-# Becomes ``per_cell`` once the origin is measured (`application/origin.py::lock_criterion`).
+# Becomes ``per_cell`` on the read that closes the origin (`application/bench/node_context.py::measure_reference`).
 DIALS_KEY = "dials"
 # The pick a check-in makes: the per-sample formula is that matcher on the answer and its label.
 MATCHER_KEY = "matcher"
 SCORING_BLOCK_KEYS = frozenset({"per_sample", "per_cell", DIALS_KEY, MATCHER_KEY})
 
 
-def _refuse_dials(text: str, why: str, terms: Mapping[str, CellTerm]) -> PayloadInvalidError:
+def _refuse_dials(text: str, why: str, terms: Mapping[str, CellBinding]) -> PayloadInvalidError:
     dialable = sorted(name for name, term in terms.items() if term.dial is not None)
     return OperatorInputError(
         f"the dials {text!r} cannot be read: {why}. Dials are spelled 'term=weight' joined by "
@@ -407,7 +542,7 @@ def _refuse_dials(text: str, why: str, terms: Mapping[str, CellTerm]) -> Payload
     )
 
 
-def parse_dials(text: str, terms: Mapping[str, CellTerm]) -> dict[str, float]:
+def parse_dials(text: str, terms: Mapping[str, CellBinding]) -> dict[str, float]:
     """Refuses a term no dial can weigh: read as weight 0 it would score an undeclared criterion."""
     weights: dict[str, float] = {}
     for part in filter(None, (p.strip() for p in text.split(","))):
@@ -427,12 +562,12 @@ def parse_dials(text: str, terms: Mapping[str, CellTerm]) -> dict[str, float]:
     return weights
 
 
-def spell_dials(weights: Mapping[str, float], terms: Mapping[str, CellTerm]) -> str:
+def spell_dials(weights: Mapping[str, float], terms: Mapping[str, CellBinding]) -> str:
     """Vocabulary order, a zero dial dropped: two declarations of one criterion are one string."""
     return ",".join(f"{name}={weights[name]}" for name in terms if weights.get(name))
 
 
-def origin_anchors(rows: Iterable[GradedCell], terms: Mapping[str, CellTerm]) -> dict[str, float]:
+def origin_anchors(rows: Iterable[GradedCell], terms: Mapping[str, CellBinding]) -> dict[str, float]:
     """The MEDIAN, so one runaway cell cannot lift the anchor out of reach of every other."""
     carried: dict[str, list[float]] = {}
     for cell in rows:
@@ -445,7 +580,7 @@ def origin_anchors(rows: Iterable[GradedCell], terms: Mapping[str, CellTerm]) ->
     return {name: round(level, 6) for name, level in levels.items() if level > 0.0}
 
 
-def realize_dials(weights: Mapping[str, float], anchors: Mapping[str, float], terms: Mapping[str, CellTerm]) -> str:
+def realize_dials(weights: Mapping[str, float], anchors: Mapping[str, float], terms: Mapping[str, CellBinding]) -> str:
     dials: dict[str, Dial] = {}
     for name, weight in weights.items():
         if not weight:
@@ -470,22 +605,24 @@ def split_scoring_block(block: str | dict[str, str] | None, *, judge_instrument:
             said = f"the scoring block carries both '{DIALS_KEY}' and 'per_cell'"
             raise ScoringFormulaError(f"{said}: dials declare the composite, so two criteria.")
         if (matcher := block.get(MATCHER_KEY)) is not None:
-            if "per_sample" in block or not _matcher(matcher):
-                said = f"campaign scoring block's matcher {matcher!r} is none of {sorted(filter(_matcher, FUNCTIONS.table))}"
+            stated = sorted(name for name, row in FUNCTIONS.table.items() if row.contract is not None)
+            if "per_sample" in block or matcher not in stated:
+                said = f"campaign scoring block's matcher {matcher!r} is none of {stated}"
                 raise ScoringFormulaError(f"{said}, beside no 'per_sample'.")
             block = {**block, "per_sample": f"{matcher}(predicted, ground_truth)"}
         per_sample = block.get("per_sample")
-        # Dials not yet locked grade on correctness alone, which is all an unmeasured origin has.
+        # Dials not yet locked grade correctness alone, which is all an unmeasured origin has, and no objective.
         per_cell = block.get("per_cell")
         scorer_id = auto_scorer_id(per_sample, per_cell, judge_instrument=judge_instrument)
-        return ScoringSpec(per_sample, per_cell, scorer_id)
+        return ScoringSpec(per_sample, per_cell, scorer_id, block.get(DIALS_KEY))
     if isinstance(block, str) and block:
-        return ScoringSpec(block, None, auto_scorer_id(block, None, judge_instrument=judge_instrument))
-    return ScoringSpec(None, None, DEFAULT_SCORER_ID)
+        return ScoringSpec(block, None, auto_scorer_id(block, None, judge_instrument=judge_instrument), None)
+    return ScoringSpec(None, None, DEFAULT_SCORER_ID, None)
 
 
-def scoring_matcher(cfg: CampaignConfig) -> str | None:
-    return matcher_of(split_scoring_block(cfg.scoring, judge_instrument=None).per_sample)
+def scoring_contract_rows(cfg: CampaignConfig) -> tuple[str, ...]:
+    """The contract rows *cfg*'s per-sample formula calls (`contract_rows`)."""
+    return contract_rows(split_scoring_block(cfg.scoring, judge_instrument=None).per_sample)
 
 
 def scoring_revisions(cfg: CampaignConfig) -> dict[str, int]:

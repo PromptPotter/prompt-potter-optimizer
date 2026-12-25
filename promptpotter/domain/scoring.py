@@ -43,7 +43,7 @@ class TurnRecord(TypedDict, total=False):
     observation: str
 
 
-# Disjoint from `CELL_BOUND_NAMES` (`domain/cell_terms.py`): the splat drops a collision silently.
+# Disjoint from the `cell` rows (`domain/cell_bindings.py`): the splat drops a collision silently.
 TURN_SCALAR_KEYS: frozenset[str] = frozenset({"n_turns", "n_tool_calls"})
 # A step's own count, ``{step}_step_turns``: no step name can spell a total.
 TURN_STEP_SUFFIX = "_step_turns"
@@ -453,7 +453,12 @@ class GradedCell:
 
     @classmethod
     def of(cls, facts: MeasuredCell, grade: Grade) -> GradedCell:
-        return cls(facts, _ERRORED if facts.errored else grade)
+        """An errored cell grades ``_ERRORED``, its ``objective`` absent where *grade* is graded and holds none
+        (a pending criterion's); a row carrying no grade at all takes ``_ERRORED`` whole."""
+        if not facts.errored:
+            return cls(facts, grade)
+        pending = grade.fitness is not None and grade.objective is None
+        return cls(facts, _ERRORED._replace(objective=None) if pending else _ERRORED)
 
     @classmethod
     def from_wire(cls, row: Mapping[str, object]) -> GradedCell:
@@ -614,29 +619,30 @@ class Scorer:
 
     id: str
     per_cell: str | None
-    # What the mean per-cell fitness reads in: a rate where ``per_sample`` IS one matcher's call.
+    # What the mean per-cell fitness reads in (`compiler.py::unit_of`).
     fitness_unit: MeasurandUnit
     # The grades this scorer DECLARES two-valued, never read off the values it graded: ``hit``
-    # always, and each grade its formulas emit 0/1 on (`matchers.py::fitness_scale_of`).
+    # always, and each grade its formulas take 0/1 alone on (`compiler.py::derived_range`).
     two_valued: frozenset[RowGrade]
     # Every name either formula reads: the round means each one a cell answers.
     terms: frozenset[str]
-    # The one matcher ``per_sample`` calls, which decides what a prediction's answer is.
-    matcher: str | None
-    # That matcher's span: what its score reads off a reply, and how it found it.
+    # The rows stating an answer contract ``per_sample`` calls, which decide what a prediction's answer is.
+    contract_rows: tuple[str, ...]
+    # Their span: what their score reads off a reply, and how it found it.
     span: Callable[[str], AnswerSpan] | None
     # Where the truth sits in the ranking the formula reads, and its width; `None` on a cell in none.
     ranking: Callable[[MeasuredCell], tuple[int | None, int] | None] | None
-    # That matcher's per-field verdicts over ``(predicted, ground_truth)``; `None` where it has none.
+    # Their per-field verdicts over ``(predicted, ground_truth)``; `None` where none has them.
     fields: Callable[[str, str], dict[str, bool]] | None
     fitness: Callable[[MeasuredCell, Grade], float]
-    # Reads the cell WITH its fitness: every shipped composite names it.
-    objective: Callable[[MeasuredCell, Grade], float] | None
+    # Reads the cell WITH its fitness: every shipped composite names it. `pending_objective` grades none.
+    objective: Callable[[MeasuredCell, Grade], float | None] | None
 
     def grade(self, facts: MeasuredCell) -> GradedCell:
         """Only ``ScoringTermMissingError`` resolves to UNSCORED; its parent halts loud."""
         if facts.errored:
-            return GradedCell.of(facts, _ERRORED)
+            pending = self.objective is pending_objective
+            return GradedCell.of(facts, _ERRORED._replace(objective=None) if pending else _ERRORED)
         ranked = None if self.ranking is None else self.ranking(facts)
         rank, width = (None, None) if ranked is None else ranked
         read = Grade(None, None, None, None, None, rank, width)
@@ -669,6 +675,11 @@ class Scorer:
     def cell_formula(self) -> str:
         """What a cell's worth is read by: ``per_cell``, else its correctness alone."""
         return self.per_cell or CRITERION_BASE
+
+
+def pending_objective(_facts: MeasuredCell, _grade: Grade) -> None:
+    """A criterion its dials declare and no read has locked: no cell grades its worth until the origin's does."""
+    return None
 
 
 def _carried_form(facts: MeasuredCell, span: AnswerSpan) -> AnswerForm | None:
