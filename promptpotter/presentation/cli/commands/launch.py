@@ -256,10 +256,17 @@ async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> L
             await dispatcher.answer(campaign_acts.edit_draft_campaign, CommandCall(edit, door=Door.TERMINAL))
         # The draft's read decides whether a turn is owed; one turn, and a residual gap surfaces
         # below with --set instructions.
-        turn = None
-        if (await reopen_draft(dispatcher.stores, draft_id)).turn_owed:
+        turn, opened = None, await reopen_draft(dispatcher.stores, draft_id)
+        draft = opened.draft
+        if opened.turn_owed:
             resolve = CommandCall(ResolveOriginPayload(draft_id=draft_id), door=Door.TERMINAL)
-            turn = (await dispatcher.answer(campaign_acts.resolve_origin, resolve)).result.resolution
+            resolved = (await dispatcher.answer(campaign_acts.resolve_origin, resolve)).result
+            turn, draft = resolved.resolution, resolved.draft
+        # No one is asked here, so what the rows propose is laid and said; `--set` says otherwise.
+        for proposal in draft.proposals:
+            laid = CommandCall(proposal.payload, door=Door.TERMINAL)
+            await dispatcher.answer(campaign_acts.edit_draft_campaign, laid)
+            logger.info("Check-in laid: %s (%s)", proposal.label, proposal.evidence)
         try:
             return await _started(args, dispatcher, payload)
         except OriginIncompleteError as refused:

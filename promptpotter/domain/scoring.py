@@ -453,8 +453,11 @@ class EvaluatorFacts(FrozenModel):
     parts: dict[str, PartFacts]
     graded_parts: GradedParts
 
+    def part(self, role: RoleWord) -> str:
+        return self.graded_parts.part(role)
+
     def role(self, role: RoleWord) -> PartFacts:
-        return self.parts[self.graded_parts.part(role)]
+        return self.parts[self.part(role)]
 
 
 def _readings(value: object) -> dict[str, dict[str, object]]:
@@ -503,6 +506,11 @@ class Grade:
     def reading(self, key: str) -> Any:
         """The one reading *key* a part filed; ``None`` where none did."""
         return next((read[key] for read in self.readings.values() if key in read), None)
+
+    @property
+    def out_of_form(self) -> bool:
+        """Its matcher read the reply by a fallback, as no label of the bank's closed set, or as no answer at all."""
+        return self.reading("answer_form") not in (None, "in_form")
 
 
 GRADE_KEYS: frozenset[str] = frozenset(Grade.__dataclass_fields__)
@@ -615,7 +623,7 @@ class CellSheet:
 
     def part(self, role: RoleWord) -> str:
         """The part the campaign's knob names for *role*."""
-        return self.evaluator.graded_parts.part(role)
+        return self.evaluator.part(role)
 
     def scored(self, cell: GradedCell) -> bool:
         """Whether *cell* holds the `fitness` role's part."""

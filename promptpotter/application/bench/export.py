@@ -1,7 +1,5 @@
 """A cycle's registry export: the one ``ExportProjection``."""
 
-from dataclasses import replace
-
 from promptpotter.application.bench.line import own_level
 from promptpotter.application.datasets.authored import DatasetDefinition, campaign_framing
 from promptpotter.application.pipeline_resolve import drawn_partition, resolved
@@ -47,8 +45,7 @@ class ExportProjection(Projection):
         # Off the records, as every reader grades it: the cycle's resolution and the bank it drew.
         drawn = drawn_partition(stores.campaigns, hop)
         bank = drawn_bank(stores, drawn)
-        # Holding its bank, its schema lays the reply form a winner rendered with.
-        res = replace(resolved(stores, at), bank=bank)
+        res = resolved(stores, at)
         rounds = closed_rounds(stores, hop, res.evaluator, moment=None)
         winner = declared_selection(rounds)
         export = build_prompt_export(
