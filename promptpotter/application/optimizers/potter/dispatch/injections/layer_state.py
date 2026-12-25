@@ -8,13 +8,11 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     L3_NOTE_MAX_CHARS,
     L3_PLAN_MAX_CHARS,
     ElectionRow,
-    InjectionKind,
     Item,
     election_table_rows,
-    signal,
     trusted,
 )
-from promptpotter.application.optimizers.potter.dispatch.facade import PotterView, l1_overrides
+from promptpotter.application.optimizers.potter.dispatch.facade import InjectionKind, PotterView, l1_overrides, signal
 from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import offers_param, param_offers
 from promptpotter.application.optimizers.potter.dispatch.layout import (
     L1_GENERATE_LAYOUT,

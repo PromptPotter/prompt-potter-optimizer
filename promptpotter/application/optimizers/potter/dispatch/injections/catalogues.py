@@ -8,13 +8,11 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     DEMO_QUERY_STEM,
     RECOMBINATION_VALUE_STEM,
     SCHEMA_DESCRIPTION_MAX_CHARS,
-    InjectionKind,
     Item,
     rotated_by_round,
-    signal,
     trusted,
 )
-from promptpotter.application.optimizers.potter.dispatch.facade import PotterView
+from promptpotter.application.optimizers.potter.dispatch.facade import InjectionKind, PotterView, signal
 from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import param_offers
 from promptpotter.application.optimizers.potter.dispatch.layout import L1_GENERATE_LAYOUT
 from promptpotter.application.scoring.formula.matchers import reads_said
