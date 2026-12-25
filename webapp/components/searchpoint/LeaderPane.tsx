@@ -7,7 +7,7 @@ import { useLeaderEvidence } from "@/lib/hooks/useLeaderEvidence";
 import { useObserveSubject } from "@/lib/hooks/useObserveSubject";
 import { useEntry } from "@/lib/hooks/useRegistry";
 import { useViewedCycle } from "@/lib/state/lineage";
-import { useViewedDashboard } from "@/lib/state/poll";
+import { useViewedDashboard } from "@/lib/state/dashboard";
 import { setViewKeys, useViewed } from "@/lib/state/workspace";
 import { readyData } from "@/lib/hooks/useRead";
 import { OuterSignalPanel } from "@/components/dashboard/scoring/OuterSignalPanel";

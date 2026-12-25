@@ -10,7 +10,6 @@ from promptpotter.application import health
 from promptpotter.application.account import trails_since
 from promptpotter.application.app_visits import due_digest, mark_told
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.views.trail import trail_fields
 from promptpotter.config.settings import settings
 from promptpotter.infrastructure.outbound import n8n_webhook_headers, notify_operator, post_json
 from promptpotter.infrastructure.power import Power, read_power
@@ -134,7 +133,7 @@ def forward_trail_to_briefing(root: Root) -> bool:
         {
             "as_of": utcnow_iso(),
             "window_hours": _TRAIL_WINDOW_H,
-            "accounts": [{"who": account.who, "lines": trail_fields(account)} for account in trails],
+            "accounts": [{"who": who, "lines": trail.model_dump(mode="json")["lines"]} for who, trail in trails],
             "unreadable": unreadable,
             # The box's standing, which the receiver prints: an arrival says only that the box talks.
             "verdict": health.verdict(root)._asdict(),
