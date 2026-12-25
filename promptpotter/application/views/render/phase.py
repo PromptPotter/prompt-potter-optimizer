@@ -257,6 +257,8 @@ def render_completion(
         headline,
         f"Spend        {result.spend.billed_beside_incurred}",
     ]
+    if result.asked_from is not None:
+        fields.append(f"Counted      both since the rewind, from round {result.asked_from} on")
     if dataset_name:
         fields.append(f"Dataset      {dataset_name}")
     fields.append(f"Campaign     {campaign_dir.name}")

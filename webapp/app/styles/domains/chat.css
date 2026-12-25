@@ -125,6 +125,7 @@
 .hsp-b{display:flex;align-items:baseline;gap:var(--space-4);font-size:var(--text-xs);line-height:1.7;color:var(--color-text-secondary)}
 .hsp-b strong{font-family:var(--font-mono);color:var(--color-text-primary)}
 .hsp-dot{width:6px;height:6px;border-radius:50%;align-self:center;flex:0 0 auto}
+.hsp-b.is-parted .hsp-dot{background:var(--color-text-secondary)}
 .hsp-b.is-never .hsp-dot{background:var(--color-danger)}
 .hsp-b.is-partly .hsp-dot{background:var(--color-warn)}
 .hsp-b.is-always .hsp-dot{background:var(--color-success)}

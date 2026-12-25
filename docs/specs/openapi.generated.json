@@ -3967,11 +3967,6 @@
         "additionalProperties": false,
         "description": "The measurement log of one scope, in served order: a client never re-sorts it.",
         "properties": {
-          "always_hit": {
-            "description": "Samples asked for whose `hit_spread` is `always`.",
-            "title": "Always Hit",
-            "type": "integer"
-          },
           "candidates": {
             "items": {
               "$ref": "#/components/schemas/CellCandidate"
@@ -3984,6 +3979,14 @@
               "$ref": "#/components/schemas/CellRow"
             },
             "title": "Cells",
+            "type": "array"
+          },
+          "hit_spreads": {
+            "description": "`measured_samples` by `hit_spread`, each that holds a sample, in `HIT_SPREAD_LABELS` order.",
+            "items": {
+              "$ref": "#/components/schemas/SpreadCount"
+            },
+            "title": "Hit Spreads",
             "type": "array"
           },
           "mean_fitness": {
@@ -4012,18 +4015,13 @@
             "title": "Mean Fitness Text"
           },
           "measured_samples": {
-            "description": "Samples asked for whose `hit_spread` is any other.",
+            "description": "Samples asked for whose `hit_spread` is any but `unmeasured`.",
             "title": "Measured Samples",
             "type": "integer"
           },
           "name": {
             "title": "Name",
             "type": "string"
-          },
-          "never_hit": {
-            "description": "Samples asked for whose `hit_spread` is `never`.",
-            "title": "Never Hit",
-            "type": "integer"
           },
           "order": {
             "description": "The key `samples` are ranked by, echoed so a client labels it.",
@@ -4039,28 +4037,15 @@
             "title": "Parted Measurements",
             "type": "integer"
           },
-          "partly_hit": {
-            "description": "Samples asked for whose `hit_spread` is `partly`.",
-            "title": "Partly Hit",
-            "type": "integer"
-          },
           "ruler": {
             "$ref": "#/components/schemas/RulerStanding",
-            "description": "The one δ ruler every `delta` and `pick_score` below is read on."
+            "description": "The one δ ruler every `delta` and `pick_score` below is read on, or why none: a dataset scope whose cycles score different composite parts, or set different `elimination_n_min`, fits none."
           },
           "samples": {
             "items": {
               "$ref": "#/components/schemas/DatasetItem"
             },
             "title": "Samples",
-            "type": "array"
-          },
-          "scale_thresholds": {
-            "description": "Each `elimination_n_min` a cycle that bought answers graded here runs on, a fork's start override beside its root's. A dataset scope holding more than one, or none, or whose cycles score different composite parts, fits no ruler (`ruler.state` reads `not_fitted`): no rule picks among them.",
-            "items": {
-              "type": "integer"
-            },
-            "title": "Scale Thresholds",
             "type": "array"
           },
           "scope": {
@@ -4119,12 +4104,9 @@
           "parted_measurements",
           "ungraded_measurements",
           "unreadable_campaigns",
-          "scale_thresholds",
           "unit",
           "mean_fitness",
-          "never_hit",
-          "partly_hit",
-          "always_hit",
+          "hit_spreads",
           "measured_samples",
           "unmeasured_samples",
           "mean_fitness_text"
@@ -5948,6 +5930,11 @@
             "description": "`mean_fitness` in its fitness part's unit.",
             "title": "Mean Fitness Text"
           },
+          "n_asked": {
+            "description": "The individuals asked this sample, each once however many evaluators graded its answer: what `n_measured` is out of.",
+            "title": "N Asked",
+            "type": "integer"
+          },
           "n_measured": {
             "default": 0,
             "description": "This sample's cells graded as the newest evaluator of what was asked for grades, one an individual: the denominator of `mean_fitness`.",
@@ -5989,6 +5976,7 @@
           "pick_score",
           "delta",
           "delta_se",
+          "n_asked",
           "hit_spread"
         ],
         "title": "DatasetItem",
@@ -17590,7 +17578,7 @@
       },
       "RulerStanding": {
         "additionalProperties": false,
-        "description": "Whether a scope has a δ ruler, and on what model.",
+        "description": "Whether a scope has a δ ruler, and on what model, or why none.",
         "properties": {
           "calibration_model": {
             "anyOf": [
@@ -17609,12 +17597,21 @@
             "title": "Calibration Model"
           },
           "state": {
-            "enum": [
-              "fitted",
-              "not_fitted"
+            "anyOf": [
+              {
+                "const": "fitted",
+                "type": "string"
+              },
+              {
+                "enum": [
+                  "not_fitted",
+                  "composites_differ",
+                  "thresholds_differ"
+                ],
+                "type": "string"
+              }
             ],
-            "title": "State",
-            "type": "string"
+            "title": "State"
           }
         },
         "required": [
@@ -19706,6 +19703,25 @@
           }
         },
         "title": "SplitLayer",
+        "type": "object"
+      },
+      "SpreadCount": {
+        "additionalProperties": false,
+        "properties": {
+          "n": {
+            "description": "Samples asked for whose `hit_spread` is this one.",
+            "title": "N",
+            "type": "integer"
+          },
+          "spread": {
+            "$ref": "#/components/schemas/HitSpread"
+          }
+        },
+        "required": [
+          "spread",
+          "n"
+        ],
+        "title": "SpreadCount",
         "type": "object"
       },
       "StallEffect": {

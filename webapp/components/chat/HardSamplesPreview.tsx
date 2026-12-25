@@ -6,8 +6,6 @@ import { Roster } from "@/components/measurements/Roster";
 import { DataTable, Said, type Column } from "@/components/ui";
 import { cx } from "@/lib/cx";
 
-type SampleBucket = Exclude<DatasetItem["hit_spread"], "unmeasured" | "parted">;
-
 // A row of the walk (or, at rest, of the served ranking), its served place in the walk, and the
 // roster's sample there, if it lists one.
 type Place = { at: number; id: number; place: WalkPlace | null; item: DatasetItem | undefined };
@@ -88,9 +86,12 @@ function Walk({ roster }: { roster: CellsResponse }) {
       >
         {measuredSamples > 0 ? (
           <>
-            <SpreadLine bucket="never" n={roster.never_hit} />
-            <SpreadLine bucket="partly" n={roster.partly_hit} />
-            <SpreadLine bucket="always" n={roster.always_hit} />
+            {roster.hit_spreads.map(({ spread, n }) => (
+              <span key={spread} className={cx("hsp-b", `is-${spread}`)}>
+                <span className="hsp-dot" aria-hidden="true" />
+                <strong>{n}</strong> {HIT_SPREAD_LABELS[spread]}
+              </span>
+            ))}
           </>
         ) : (
           <span className="hsp-of">
@@ -116,12 +117,3 @@ const MARKS: Record<WalkPlace, { glyph: string; cls: string }> = {
   next: { glyph: "·", cls: "is-next" },
   queued: { glyph: "·", cls: "is-next" },
 };
-
-function SpreadLine({ bucket, n }: { bucket: SampleBucket; n: number }) {
-  return (
-    <span className={cx("hsp-b", `is-${bucket}`)}>
-      <span className="hsp-dot" aria-hidden="true" />
-      <strong>{n}</strong> {HIT_SPREAD_LABELS[bucket]}
-    </span>
-  );
-}

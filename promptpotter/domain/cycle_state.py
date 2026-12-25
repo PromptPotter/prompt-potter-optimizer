@@ -1354,7 +1354,11 @@ class _PersonCutFold:
         return self._cut
 
 
-PERSON_CUT: Line[PersonCut | None, PersonCut | None] = Line(_PersonCutFold, lambda: None, _own, CYCLE)
+PERSON_CUT: Line[PersonCut | None, PersonCut | None] = Line(
+    _PersonCutFold, lambda: None, lambda held, own, _: own or held, CYCLE
+)
+# The last a person cut the line at, which `ASKED_SPEND` bills it since.
+ASKED_CUT = replace(PERSON_CUT, over=CHAIN)
 
 
 class SpentSpan(NamedTuple):

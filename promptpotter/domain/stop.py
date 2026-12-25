@@ -59,6 +59,8 @@ class CycleResult:
     # person last cut it, which `spend` is the bill of.
     n_rounds_after_origin: int
     n_asked_rounds: int
+    # The round the line ran on from at that cut (`PersonCut.round`); `None` where no person cut it.
+    asked_from: int | None
     # `run_standing.py::round_clocks` over the cycle's own rounds past the origin.
     clocks: RoundClocks
     bench: BenchScore

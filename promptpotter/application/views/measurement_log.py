@@ -22,6 +22,7 @@ from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign import CAMPAIGN_UNREAD
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cell_rows import (
+    HIT_SPREAD_LABELS,
     Cell,
     CellCandidate,
     CellRow,
@@ -31,6 +32,7 @@ from promptpotter.domain.cell_rows import (
     HardSampleOrder,
     HardSamples,
     HeatmapScope,
+    SpreadCount,
     hit_spread,
 )
 from promptpotter.domain.cycle_paths import CycleHop, Subject, decode_cycle_path, encode_cycle_path
@@ -41,7 +43,7 @@ from promptpotter.domain.fitness_fold import role_level
 from promptpotter.domain.paired_reading import level_text
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.round import Round
-from promptpotter.domain.ruler import RulerReach, RulerScope
+from promptpotter.domain.ruler import DeltaRuler, RulerLack, RulerReach, RulerScope
 from promptpotter.domain.scoring import (
     NO_CELLS,
     CellSheet,
@@ -272,7 +274,7 @@ def cycle_hard_samples(stores: Stores, hop: CycleHop, rounds: list[Round], confi
         cells = cells.merged(rr.results)
     return build_hard_samples(
         build_observations(rounds),
-        None if judging is None else judging.ruler,
+        (judging and judging.ruler) or "not_fitted",
         frontier=None if judging is None else judging.frontier(cells),
         slots=bank.position_of,
         cycle_id=hop.cycle_id,
@@ -414,7 +416,8 @@ def _dataset_view(stores: Stores, name: str, bank: Bank, scales: list[tuple[str,
     """The scale of the campaigns' one composite part, fitted only where they share its threshold too."""
     composites, thresholds = {part for part, _ in scales}, tuple(n_min for _, n_min in scales)
     if len(composites) != 1:
-        return build_hard_samples((), None, frontier=None, slots=bank.position_of, cycle_id=None)
+        lack: RulerLack = "composites_differ" if composites else "not_fitted"
+        return build_hard_samples((), lack, frontier=None, slots=bank.position_of, cycle_id=None)
     scope = RulerScope(part=composites.pop(), dataset=name)
     reach = RulerReach(version=stores.ruler.version(), own=None)
 
@@ -424,10 +427,10 @@ def _dataset_view(stores: Stores, name: str, bank: Bank, scales: list[tuple[str,
             for address, key, y in stores.ruler.rows(scope, reach)
             if key in bank.position_of
         ]
-        ruler = None
+        ruler: DeltaRuler | RulerLack = "thresholds_differ"
         if len(thresholds) == 1:
             # No election reads this scale, so it judges no one.
-            ruler = judging_ruler(stores.ruler, scope, reach, (), n_min=thresholds[0]).ruler
+            ruler = judging_ruler(stores.ruler, scope, reach, (), n_min=thresholds[0]).ruler or "not_fitted"
         return build_hard_samples(observations, ruler, frontier=None, slots=bank.position_of, cycle_id=None)
 
     key = ("dataset_hard_samples", stores.ruler.path, scope, bank.dataset_hash, thresholds)
@@ -449,10 +452,14 @@ class _ScopeRead:
     order: HardSampleOrder
     # Each evaluator the cells were graded under, by its `CellCandidate.graded_at`, newest first.
     graders: dict[str, _Grader]
-    scale_thresholds: list[int]
     # A dataset's cells no maker grades, which no row shows, and the campaigns it could not read.
     unclaimed: int
     unreadable: dict[str, str]
+
+    def individual(self, row: CellRow) -> str:
+        """Who was asked, whichever of its columns *row* stands in."""
+        column = self.columns[row.candidate]
+        return column.candidate_id or column.key
 
 
 def _scope_read(cells: CellsScope, *, order: HardSampleOrder | None, round: int | None) -> _ScopeRead:
@@ -466,7 +473,7 @@ def _scope_read(cells: CellsScope, *, order: HardSampleOrder | None, round: int 
                 (entry, load_population(art_store, entry, bank)) for entry in list_populations(art_store, bank)
             ]
         makers = _dataset_makers(art_store, cells.name, {a.answer for _, answers in populations for a in answers})
-        thresholds, positions = sorted({n_min for _, n_min in makers.scales}), bank.position_of
+        positions = bank.position_of
         graders = {} if makers.grader is None else {makers.grader.address: makers.grader}
         view = _dataset_view(art_store, cells.name, bank, makers.scales)
         unreadable = makers.unreadable
@@ -486,7 +493,7 @@ def _scope_read(cells: CellsScope, *, order: HardSampleOrder | None, round: int 
         positions = {bank.samples[slot].key: slot for slot in drawn.bank_ids}
         view = cycle_hard_samples(art_store, hop, closed_rounds(art_store, hop, reader.evaluator, moment=None), config)
         graders, columns, held, rows = _cycle_cells(art_store, reader, positions, moment, round)
-        thresholds, unclaimed, unreadable = [config.optimization.elimination_n_min], 0, {}
+        unclaimed, unreadable = 0, {}
         order = order or config.hard_sample_order
     return _ScopeRead(
         bank=bank,
@@ -497,7 +504,6 @@ def _scope_read(cells: CellsScope, *, order: HardSampleOrder | None, round: int 
         measured={cell.key for c, cell in held if c.fitness is not None},
         order=order,
         graders=graders,
-        scale_thresholds=thresholds,
         unclaimed=unclaimed,
         unreadable=unreadable,
     )
@@ -609,8 +615,7 @@ def _sorted_by(
             earlier += held
             continue
         for c in held:
-            column = scope.columns[c[0].candidate]
-            page.setdefault(c[1].key, {}).setdefault(column.candidate_id or column.key, c)
+            page.setdefault(c[1].key, {}).setdefault(scope.individual(c[0]), c)
     return {key: [*cells.values()] for key, cells in page.items()}, earlier
 
 
@@ -663,6 +668,8 @@ def measurement_log(
     levelled, parted = _sorted_by("fitness", reader, graded, scope)
     hits, earlier = _sorted_by("hit", reader, graded, scope)
     marked_earlier = {cell.key for _, cell in earlier}
+    # One an individual, as the sort above counts: the grades of two evaluators are two rows of one ask.
+    asked_of = Counter(key for key, _ in {(cell.key, scope.individual(c)) for c, cell in kept})
     # A cell its campaign's gone evaluator left ungraded is a row.
     faults = [
         (g.at.campaign_id, g.fault) for c, _ in kept if (g := scope.graders[scope.columns[c.candidate].graded_at]).fault
@@ -687,6 +694,7 @@ def measurement_log(
             delta_se=on_ruler.delta_se,
             pick_score=on_ruler.pick_score,
             n_measured=len(levelled.get(key, [])),
+            n_asked=asked_of[key],
             mean_fitness=value,
             mean_fitness_text=None if value is None or unit is None else level_text(value, unit),
             hit_spread="parted" if not spread and key in marked_earlier else hit_spread(spread),
@@ -706,9 +714,9 @@ def measurement_log(
         ruler=scope.view.ruler,
         unit=unit,
         samples=samples,
-        never_hit=spreads["never"],
-        partly_hit=spreads["partly"],
-        always_hit=spreads["always"],
+        hit_spreads=[
+            SpreadCount(spread=s, n=spreads[s]) for s in HIT_SPREAD_LABELS if s != "unmeasured" and spreads[s]
+        ],
         measured_samples=len(items) - spreads["unmeasured"],
         unmeasured_samples=spreads["unmeasured"],
         candidates=candidates,
@@ -717,6 +725,5 @@ def measurement_log(
         parted_measurements=len(parted),
         ungraded_measurements=scope.unclaimed + len(faults),
         unreadable_campaigns=scope.unreadable | {campaign_id: fault.code for campaign_id, fault in faults},
-        scale_thresholds=scope.scale_thresholds,
         mean_fitness=_level(pooled, reader),
     )

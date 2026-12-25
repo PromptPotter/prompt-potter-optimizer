@@ -241,6 +241,10 @@ class DatasetItem(StrictModel):
         description="This sample's cells graded as the newest evaluator of what was asked for grades, one an "
         "individual: the denominator of `mean_fitness`.",
     )
+    n_asked: int = Field(
+        description="The individuals asked this sample, each once however many evaluators graded its answer: what "
+        "`n_measured` is out of."
+    )
     mean_fitness: float | None = Field(
         default=None, description="Mean graded fitness over those cells; null when none."
     )
@@ -251,13 +255,21 @@ class DatasetItem(StrictModel):
     )
 
 
+class SpreadCount(StrictModel):
+    spread: HitSpread
+    n: int = Field(description="Samples asked for whose `hit_spread` is this one.")
+
+
 class CellsResponse(StrictModel):
     """The measurement log of one scope, in served order: a client never re-sorts it."""
 
     name: str
     scope: HeatmapScope
     order: HardSampleOrder = Field(description="The key `samples` are ranked by, echoed so a client labels it.")
-    ruler: RulerStanding = Field(description="The one δ ruler every `delta` and `pick_score` below is read on.")
+    ruler: RulerStanding = Field(
+        description="The one δ ruler every `delta` and `pick_score` below is read on, or why none: a dataset scope "
+        "whose cycles score different composite parts, or set different `elimination_n_min`, fits none."
+    )
     samples: list[DatasetItem]
     candidates: list[CellCandidate]
     cells: list[CellRow]
@@ -277,20 +289,15 @@ class CellsResponse(StrictModel):
         description="Each campaign with a record or an evaluator this scope could not read, by id, to the refusal "
         "code (`ledger_unreadable`): what it left unread is counted in `ungraded_measurements`."
     )
-    scale_thresholds: list[int] = Field(
-        description="Each `elimination_n_min` a cycle that bought answers graded here runs on, a fork's start "
-        "override beside its root's. A dataset scope holding more than one, or none, or whose cycles score "
-        "different composite parts, fits no ruler (`ruler.state` reads `not_fitted`): no rule picks among them."
-    )
     unit: MeasurandUnit | None = Field(
         description="What every `fitness` here reads in: its `fitness` role part's. Null where no criterion grades a "
         "cell."
     )
     mean_fitness: float | None = Field(description="Mean graded fitness across those cells; null when none.")
-    never_hit: int = Field(description="Samples asked for whose `hit_spread` is `never`.")
-    partly_hit: int = Field(description="Samples asked for whose `hit_spread` is `partly`.")
-    always_hit: int = Field(description="Samples asked for whose `hit_spread` is `always`.")
-    measured_samples: int = Field(description="Samples asked for whose `hit_spread` is any other.")
+    hit_spreads: list[SpreadCount] = Field(
+        description="`measured_samples` by `hit_spread`, each that holds a sample, in `HIT_SPREAD_LABELS` order."
+    )
+    measured_samples: int = Field(description="Samples asked for whose `hit_spread` is any but `unmeasured`.")
     unmeasured_samples: int = Field(description="Samples asked for whose `hit_spread` is `unmeasured`.")
 
     @computed_field(description="SERVED: `mean_fitness` in `unit`; null beside either.")  # type: ignore[prop-decorator]

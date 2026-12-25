@@ -4916,7 +4916,9 @@ export interface CellsResponse {
   scope: 'cycle' | 'campaign' | 'dataset';
   /** The key `samples` are ranked by, echoed so a client labels it. */
   order: 'info_gain' | 'difficulty';
-  /** The one δ ruler every `delta` and `pick_score` below is read on. */
+  /** The one δ ruler every `delta` and `pick_score` below is read on, or why none:
+   * a dataset scope whose cycles score different composite parts, or set
+   * different `elimination_n_min`, fits none. */
   ruler: RulerStanding;
   samples: DatasetItem[];
   candidates: CellCandidate[];
@@ -4936,23 +4938,15 @@ export interface CellsResponse {
    * to the refusal code (`ledger_unreadable`): what it left unread is counted
    * in `ungraded_measurements`. */
   unreadable_campaigns: Record<string, string>;
-  /** Each `elimination_n_min` a cycle that bought answers graded here runs on, a
-   * fork's start override beside its root's. A dataset scope holding more
-   * than one, or none, or whose cycles score different composite parts, fits
-   * no ruler (`ruler.state` reads `not_fitted`): no rule picks among them. */
-  scale_thresholds: number[];
   /** What every `fitness` here reads in: its `fitness` role part's. Null where no
    * criterion grades a cell. */
   unit: 'rate' | 'score' | 'theta' | 'seconds' | 'usd' | 'tokens' | 'rank' | 'rounds' | null;
   /** Mean graded fitness across those cells; null when none. */
   mean_fitness: number | null;
-  /** Samples asked for whose `hit_spread` is `never`. */
-  never_hit: number;
-  /** Samples asked for whose `hit_spread` is `partly`. */
-  partly_hit: number;
-  /** Samples asked for whose `hit_spread` is `always`. */
-  always_hit: number;
-  /** Samples asked for whose `hit_spread` is any other. */
+  /** `measured_samples` by `hit_spread`, each that holds a sample, in
+   * `HIT_SPREAD_LABELS` order. */
+  hit_spreads: SpreadCount[];
+  /** Samples asked for whose `hit_spread` is any but `unmeasured`. */
   measured_samples: number;
   /** Samples asked for whose `hit_spread` is `unmeasured`. */
   unmeasured_samples: number;
@@ -4960,9 +4954,9 @@ export interface CellsResponse {
   mean_fitness_text: string | null;
 }
 
-/** Whether a scope has a δ ruler, and on what model. */
+/** Whether a scope has a δ ruler, and on what model, or why none. */
 export interface RulerStanding {
-  state: 'fitted' | 'not_fitted';
+  state: 'fitted' | 'not_fitted' | 'composites_differ' | 'thresholds_differ';
   /** Null while not fitted. */
   calibration_model: '1PL' | '2PL' | null;
 }
@@ -4987,6 +4981,9 @@ export interface DatasetItem {
   /** This sample's cells graded as the newest evaluator of what was asked for
    * grades, one an individual: the denominator of `mean_fitness`. */
   n_measured: number;
+  /** The individuals asked this sample, each once however many evaluators graded
+   * its answer: what `n_measured` is out of. */
+  n_asked: number;
   /** Mean graded fitness over those cells; null when none. */
   mean_fitness: number | null;
   /** `mean_fitness` in its fitness part's unit. */
@@ -5034,6 +5031,12 @@ export interface CellRow {
   cached: boolean;
   /** Trimmed for display. */
   predicted: string;
+}
+
+export interface SpreadCount {
+  spread: 'unmeasured' | 'parted' | 'never' | 'partly' | 'always';
+  /** Samples asked for whose `hit_spread` is this one. */
+  n: number;
 }
 
 /** One answer opened — the detail panel's whole read. */
@@ -5842,7 +5845,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "253ff63b73d225ae";
+export const SERVED_CONTRACT = "6ba33d04da6bf420";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6183,7 +6186,7 @@ export type PoolSource = 'packs' | 'partition';
 export type RoundAdvance = 'origin' | 'advanced' | 'advanced_unpaired' | 'not_separated' | 'moved_uncrowned' | 'reelected' | 'held' | 'unread';
 
 // promptpotter.domain.ruler::DeltaState
-export type DeltaState = 'linked' | 'unlinked' | 'not_fitted';
+export type DeltaState = 'linked' | 'unlinked' | 'not_fitted' | 'composites_differ' | 'thresholds_differ';
 
 // promptpotter.domain.ruler::ThetaCaveat
 export type ThetaCaveat = 'no_carried_cell' | 'prior_dominated' | 'cold_ruler' | 'flat_ruler' | 'collapsed_band' | 'prior_pinned' | 'unmeasured_delta';
@@ -7090,6 +7093,8 @@ export const DELTA_STATE_LABEL: Record<DeltaState, string | null> = {
   "linked": null,
   "unlinked": "not on the ruler yet",
   "not_fitted": "ruler not fitted yet",
+  "composites_differ": "no ruler: its runs score different objectives",
+  "thresholds_differ": "no ruler: its runs set different elimination thresholds",
 };
 
 // Mirror of domain/ruler.py::THETA_CAVEAT_INFO, in display order.
@@ -7249,7 +7254,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [ROUND_ADVANCE_INFO, ["origin", "advanced", "advanced_unpaired", "not_separated", "moved_uncrowned", "reelected", "held", "unread"]],
   [HEALTH_CAUSE_INFO, ["origin_unmeasured", "origin_incomplete", "structural", "unscoreable", "holed", "asks_failed", "replies_ungraded", "terms_absent", "evidence_starved", "structural_untested", "persistent", "degraded", "transient"]],
   [HEALTH_GRADE_INFO, ["healthy", "degraded", "critical", "unmeasured"]],
-  [DELTA_STATE_LABEL, ["linked", "unlinked", "not_fitted"]],
+  [DELTA_STATE_LABEL, ["linked", "unlinked", "not_fitted", "composites_differ", "thresholds_differ"]],
   [THETA_CAVEAT_INFO, ["no_carried_cell", "cold_ruler", "flat_ruler", "collapsed_band", "prior_pinned", "unmeasured_delta", "prior_dominated"]],
   [LIVES_WORDS, ["banked", "spent_pip", "empty", "empty_sentence", "life", "lives"]],
   [SAMPLE_STATUS_LABELS, ["HIT", "MISS", "ERR", "UNSC"]],

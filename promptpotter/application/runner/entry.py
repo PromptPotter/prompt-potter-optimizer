@@ -45,7 +45,7 @@ from promptpotter.domain.bench import BenchCurve
 from promptpotter.domain.command_payloads import ForkCyclePayload, StartRunPayload
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.cycle_result import CycleFinal
-from promptpotter.domain.cycle_state import ASKED_SPEND, CYCLE_TIMELINES, RESUMED_FROM_ROUND, wall_clock_of
+from promptpotter.domain.cycle_state import ASKED_CUT, ASKED_SPEND, CYCLE_TIMELINES, RESUMED_FROM_ROUND, wall_clock_of
 from promptpotter.domain.fork import ConfigOverrides, RebaseRequest
 from promptpotter.domain.job import Job
 from promptpotter.domain.optimizer_state import StateSlice
@@ -117,6 +117,7 @@ def close_cycle(
             final=final,
             n_rounds_after_origin=spent,
             n_asked_rounds=asked,
+            asked_from=None if (cut := store.read(session.hop, ASKED_CUT)) is None else cut.round,
             # Round 0 is the reference the result is differenced against, never a search result.
             clocks=round_clocks([] if cycle is None else [r for r in cycle.rounds if r.round > 0]),
             bench=bench,

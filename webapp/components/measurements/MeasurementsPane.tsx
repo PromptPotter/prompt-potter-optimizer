@@ -79,7 +79,7 @@ const NO_CELLS: CellRow[] = [];
 
 const cellId = (c: CellRow) => `${c.candidate}\u001f${c.position}`;
 
-function SampleHeader({ it, n }: { it: DatasetItem; n: number }) {
+function SampleHeader({ it }: { it: DatasetItem }) {
   return (
     <span className="ms-group-line">
       <span className="ms-rank">#{it.hard_sample_rank}</span>
@@ -88,7 +88,7 @@ function SampleHeader({ it, n }: { it: DatasetItem; n: number }) {
         {it.query}
       </span>
       <span className="ms-dim">
-        {it.hit_spread === "parted" && it.n_measured === 0 ? HIT_SPREAD_LABELS.parted : `${it.n_measured}/${n} graded`}
+        {it.hit_spread === "parted" && it.n_measured === 0 ? HIT_SPREAD_LABELS.parted : `${it.n_measured}/${it.n_asked} graded`}
       </span>
       <Fitness value={it.mean_fitness} text={it.mean_fitness_text} />
       <span className="ms-dim" title="Difficulty δ on the ruler (higher = harder)">
@@ -156,10 +156,11 @@ export function MeasurementsPane({
     if (unit === null) return null;
     if (by === "sample") {
       const rows = under((c) => String(c.position));
-      return samples.map((it) => {
-        const own = rows.get(String(it.position)) ?? [];
-        return { key: `sample:${it.position}`, header: <SampleHeader it={it} n={own.length} />, rows: own };
-      });
+      return samples.map((it) => ({
+        key: `sample:${it.position}`,
+        header: <SampleHeader it={it} />,
+        rows: rows.get(String(it.position)) ?? [],
+      }));
     }
     if (by !== "candidate") return null;
     const rows = under((c) => c.candidate);
@@ -196,8 +197,7 @@ export function MeasurementsPane({
     body?.ungraded_measurements ? `${body.ungraded_measurements} ungraded cells` : null,
     // A campaign whose records could not be read: its cells are among the ungraded.
     ...Object.entries(body?.unreadable_campaigns ?? {}).map(([id, why]) => `${id} unreadable (${why})`),
-    body && body.scale_thresholds.length > 1 ? `no ruler: thresholds ${body.scale_thresholds.join(" vs ")}` : null,
-    body ? (body.ruler.state === "fitted" ? `δ ruler ${body.ruler.calibration_model}` : DELTA_STATE_LABEL.not_fitted) : null,
+    body ? (body.ruler.state === "fitted" ? `δ ruler ${body.ruler.calibration_model}` : DELTA_STATE_LABEL[body.ruler.state]) : null,
     body?.mean_fitness_text != null
       ? `${body.mean_fitness_text} mean fitness`
       : null,
