@@ -8,25 +8,29 @@ Shown as JSON, the wire form; authored as YAML.
 
 ```json
 {
-  "name": "Pipeline Name",
+  "name": "Ticket triage",
   "version": "v1.0",
   "connector": "termnorm",
   "nodes": {
-    "node_name": {
+    "triage": {
       "type": "llm",
-      "node_role": "cache | candidate_source | enricher | ranker",
-      "config": {"prompt_family": "node_name", "prompt_version": 1,
-                 "schema_family": "node_name", "schema_version": 1},
+      "node_role": "ranker",
+      "config": {"model": "openai/gpt-oss-20b", "temperature": 0.0,
+                 "prompt_family": "triage", "prompt_version": 1,
+                 "schema_family": "triage", "schema_version": 1},
       "optimizer": {
-        "observation_mappings": [{"pipeline_key": "output_key_name", "output_field": "field_in_response"}]
+        "param_keys": ["temperature"],
+        "observation_mappings": [{"pipeline_key": "final_ranking", "output_field": "final_ranking"}]
       }
     }
   },
-  "pipelines": {"pipeline_name": ["node1", "node2", "node3"]},
-  "resolved_prompts": {"node_name/1": {"persona": "...", "task_intent": "..."}},
-  "resolved_schemas": {"node_name/1": {"fields": ["..."], "json_schema": {}}}
+  "pipelines": {"default": ["triage"]},
+  "resolved_prompts": {"triage/1": {"fields": ["persona", "task_intent"], "template_variables": []}},
+  "resolved_schemas": {"triage/1": {"fields": ["urgency"], "json_schema": {}}}
 }
 ```
+
+`node_role` is `cache`, `candidate_source`, `enricher` or `ranker`.
 
 A node may appear in several `pipelines`. An optimizer manifest's `resolved_schemas` is built at selection from the `response_model` each row's member declares (`optimizer_manifest.py::reply_schema`); a row binding a `schema_family` its member declares no model for is refused there.
 

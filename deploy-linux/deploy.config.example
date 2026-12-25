@@ -5,7 +5,8 @@
 #
 # All five scripts (bootstrap / install-service / install-tunnel /
 # install-admin-bot / update) source `deploy.config` if present, then fall back
-# to these defaults. Anything you leave commented uses the default shown.
+# to these defaults. Anything you leave commented uses the default shown, but a
+# value marked REQUIRED has none: set it.
 # Every value can also be overridden inline, e.g.
 #   PUBLIC_HOSTNAME=staging.example.com ./install-tunnel.sh
 

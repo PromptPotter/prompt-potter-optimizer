@@ -29,7 +29,7 @@ MEMORY_MAX="${MEMORY_MAX:-}"
 ENV_FILE="$INSTALL_DIR/.env"
 # The ONE directory the service may write, REQUIRED: the checkout and every release are read-only to the
 # unit, and the data root (`PROMPTPOTTER_HOME`) and the working directory are it. `PROMPTPOTTER_HOME` IS
-# the data root (`config/paths.py::user_data_root` returns it verbatim), so the tree that lived at
+# the data root (`config/paths.py::home_from_env` returns it), so the tree that lived at
 # `$INSTALL_DIR/.promptpotter/` moves to `$DATA_DIR` ITSELF, its CONTENTS: nesting it one level deeper
 # (`$DATA_DIR/.promptpotter/`) starts an empty workspace that looks exactly like a healthy first boot:
 #     sudo systemctl stop $SERVICE_NAME
