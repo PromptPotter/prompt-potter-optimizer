@@ -56,7 +56,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **A held round shows each draft's title, what it changes** with old and new value, and whether it can run; `submit-arms` with no file lists them.
 - **`skip-searchpoint CANDIDATE_ID` names the candidate it skips**, and is refused once that one has finished.
 - **The lead line of a run states the lift measured against the original**, or why there is none, instead of adding up each round's step.
-- **A comparison names each root that was refused or waits**, with its own button.
+- **A comparison that is not controlled says why and still gives its verdict**, without a corrected p-value, and names each root that was refused or waits, with its own button.
 - **A call reserves what its prompt can cost**, not the longest its backend takes, and each price at most the `max_price` you lay on an OpenRouter node (a surcharge its host lists, for cache writes or reasoning, stays as listed), so a small cap runs more samples side by side.
 - **A run stopped by its cap names the cap that would measure one more sample** and the one start that goes on with it, `resume --max-usd` or `resume --max-tokens`, and a dollar cap stops a run when something it counted has no known price.
 - **More is refused before anything is bought**: a prompt longer than its backend takes, a run with no task stated, a race's formula that names one sample's value outside its comparison, a host or node nothing knows, a `dataset.yaml` with an unknown or empty section, an `origin.yaml` prompt that is not text.
@@ -92,7 +92,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **A failure that is not the prompt's no longer counts against the prompt**: a rejected key, a grading model or a backend that stops answering, or a sample nobody could measure stops the run with its reason, and a resume measures what is missing. A run also stops where its grader's replies hold no grade, and says whether the provider, the replies or the formula is at fault. v0.9.2 already stopped when an account ran out of credit; on a grader's rejected key it read as healthy and ran to its end.
 - **An empty reply counts as a wrong answer**, in the shipped graders too, and a single one no longer stops a campaign at its origin. A grading model that reads the trace is asked about an empty one too, where that sample used to go without its grade, so a campaign with such a grader pays for a few more asks.
 - **A search that finds nothing counts as a miss**: where a backend looked for candidates and ranked none, the sample scores 0 on its rank, where it used to have no rank at all.
-- **In CAPO and GEPA the current prompt is no longer displaced without being compared.**
+- **A candidate stopped early no longer leads a round** on the few samples it ran, and in CAPO and GEPA the current prompt is no longer displaced without being compared.
 - **A race on partial scores stops a losing candidate sooner**, at the scores' real spread.
 - **`gsm8k_match` reads an amount with its currency sign**, and an answer spelled `ERROR` is graded as that answer.
 - **A changed campaign ceiling is shared out once** among its running cycles, in the proportion they started with, or evenly where none started under one. A run keeps its proportion on the fork it makes, and lowering a ceiling and raising it back changes nothing. A run its ceiling would refuse is not offered a resume; the page says what was spent.
