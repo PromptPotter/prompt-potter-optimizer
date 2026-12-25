@@ -7,6 +7,7 @@ from typing import NamedTuple
 from pydantic import Field
 
 from promptpotter.application.bench.difficulty import JudgingRuler, restamped
+from promptpotter.application.command_reading import RefusedRoot, roots_read, unminted_roots
 from promptpotter.application.evidence.comparison import (
     ArmReplicate,
     Comparability,
@@ -32,7 +33,13 @@ from promptpotter.application.evidence.grid import (
     grid_reading,
     levels_by_subject,
 )
-from promptpotter.application.evidence.head_to_head import HeadToHead, HeadToHeadEntry, comparison_grader, head_to_head
+from promptpotter.application.evidence.head_to_head import (
+    HeadToHead,
+    HeadToHeadEntry,
+    comparison_grader,
+    head_to_head,
+    unseen_campaign,
+)
 from promptpotter.application.evidence.metric_catalogue import (
     MetricSpec,
     available_channels,
@@ -48,7 +55,8 @@ from promptpotter.application.evidence.subjects import (
     WinnerChainPoint,
     scenario_said,
 )
-from promptpotter.application.hierarchy_listing import FoldedLogs, campaign_short_label, spend_logs, store_logs
+from promptpotter.application.hierarchy_listing import FoldedLogs, account_version, producer_of, spend_logs, store_logs
+from promptpotter.application.initialization.roots import root_name
 from promptpotter.application.mask.divergence import scenario_spine
 from promptpotter.application.mask.load import load_mask_record
 from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
@@ -104,7 +112,7 @@ class RankedEdit(StrictModel):
 
     sp_hash: str
     campaign_id: str
-    # Its campaign subject's `label` (`hierarchy_listing.py::campaign_short_label`).
+    # Its campaign subject's `label` (`roots.py::root_name`).
     campaign_label: str
     label: str
     provenance: list[EffectProvenance]
@@ -186,7 +194,7 @@ def _said(
         rho = f"Run-order confound: value vs order \N{GREEK SMALL LETTER RHO} {oc.level_vs_order:+.2f}."
         chronology = "The order is also the chronology: subject and run time cannot be told apart."
         say("order_confound", rho, chronology if oc.order_confounded else None, warn=oc.order_confounded)
-    if m.pairwise:
+    if m.n_tests:
         say("pairs", f"Holm corrects across the {m.n_tests} pair(s) read here,", "never across metrics.")
     axes = () if g is None else (g.row_key, g.col_key)
     if aliases := [f for f in e.factors if f.key in axes and f.confounded_with]:
@@ -393,7 +401,7 @@ def subject_evidence(
             if spec.lens
             else derived(
                 ("evidence_subject", at.campaign_dir, spec.key),
-                sig=_folded(at).version,
+                sig=(_folded(at).version, at.name),
                 compute=read,
                 awaits=lambda found: found is not None and found.awaits(),
                 replies=at.stores.evaluator_reuse.signature,
@@ -456,7 +464,10 @@ def subject_evidence(
     reading = metric_reading(
         spec_metric, rows, available, members=members, measurand=measurand, evaluator=grader.evaluator
     )
-    arms = [HeadToHeadEntry(r, leaves[r.key], campaign_of[r.key]) for r in _campaign_channels(rows, campaign_at)]
+    arms = [
+        HeadToHeadEntry(r.key, r.human_intervened, leaves[r.key], campaign_of[r.key])
+        for r in _campaign_channels(rows, campaign_at)
+    ]
     answer = Evidence(
         evaluator_id=grader.evaluator.id,
         subjects=rows,
@@ -500,6 +511,10 @@ class _Located(NamedTuple):
     campaign_dir: Path
     cycle_dir: Path
 
+    @property
+    def name(self) -> str:
+        return root_name(self.stores, self.campaign)
+
 
 # Each subject by its key, `None` for an address naming nothing.
 type Locations = Mapping[str, _Located | None]
@@ -529,11 +544,33 @@ def located(stores: Stores, subjects: Iterable[Subject]) -> Locations:
     return {spec.key: _at(stores, spec) for spec in subjects}
 
 
+def _beside(at: _Located) -> FoldedLogs:
+    """Its campaign's, and those of every root it stands beside, as the campaign's one reading holds them
+    (`command_reading.py::roots_read`): what holds each standing one, and each unminted one's place, off the box log; and
+    the unminted ones of the campaign its answer starts them again in."""
+    own = {at.campaign.campaign_id}
+    if (line := at.stores.campaigns.standing(at.campaign)) is None:
+        return spend_logs(at.stores, own)
+    standing = roots_read(at.stores, line.campaign_name).standing.values()
+    unminted = unminted_roots(at.stores, [line.campaign_name, unseen_campaign(line.campaign_name)])
+    places = ((seat, root.command_id if isinstance(root, RefusedRoot) else root) for seat, root in unminted.items())
+    return FoldedLogs.of(
+        (
+            spend_logs(at.stores, own | {one.root.campaign_id for one in standing}),
+            FoldedLogs((), unmarked=tuple(places)),
+            # The box log marks both: *at* stands here, so one of these names it.
+            *(producer_of(at.stores, one.live) for one in standing),
+        )
+    )
+
+
 def evidence_logs(stores: Stores, held: Locations, dataset: str) -> FoldedLogs:
-    """What a read of the subjects *held* folds: each one's campaign, a subject naming none yet its
-    store, whose mint may make it, and a pool's store, every manifest of which picks its members."""
+    """What a read of the subjects *held* folds: each one's campaign and the roots it stands beside, a subject naming
+    none yet its store, whose mint may make it, a pool's store, every manifest of which picks its members, and the
+    account, whose log says which root stands where and whose datasets price the answer's commands."""
     pool = () if not dataset else (spend_logs(inner_tree(stores, parse_pool(dataset)[1])),)
-    return FoldedLogs.of((*(store_logs(stores) if at is None else _folded(at) for at in held.values()), *pool))
+    each = (store_logs(stores) if at is None else _beside(at) for at in held.values())
+    return FoldedLogs.of((*each, account_version(stores), *pool))
 
 
 def _answers(at: _Located, spec: Subject) -> bool:
@@ -593,7 +630,7 @@ def _resolve_head(at: _Located, spec: Subject) -> _Head | None:
     origin = spec.kind == "campaign"
     return _Head(
         cycle_dir=cycle_dir,
-        label=campaign_short_label(at.campaign) if origin else spec.cycle_id if spec.kind == "cycle" else point.label,
+        label=at.name if origin else spec.cycle_id if spec.kind == "cycle" else point.label,
         created_at=at.campaign.created_at if origin else "" if index is None else index.created_at,
         point=masked,
         authorship=masked.arm.state.individual.lineage.source,
