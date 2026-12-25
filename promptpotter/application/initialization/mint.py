@@ -111,7 +111,7 @@ def runnable_partition(res: Resolution, dataset: Sequence[Sample], *, stores: St
     mint = MintFacts(partition.demo, campaign_admits(campaign_config, schema), stores.block_packs)
     if pools := selected.pool_refusals(mint=mint):
         raise OperatorInputError("; ".join(pools), code="optimizer_overlay")
-    refuse_below_reasoning_floor([*res.params.nodes.items(), *selected.declared_node_configs()])
+    refuse_below_reasoning_floor(res.root.home, [*res.params.nodes.items(), *selected.declared_node_configs()])
     if (refused := route_refusal(res, stores=stores)) is not None:
         raise refused
     return partition
@@ -219,7 +219,11 @@ def _planned(
         schema=schema,
         pipeline_params=pipeline_params,
         origin=resolve_origin_opt_search_point(
-            dataset=session.dataset, start=cycle.origin, pipeline_params=pipeline_params, schema=schema
+            session.store.root.home,
+            dataset=session.dataset,
+            start=cycle.origin,
+            pipeline_params=pipeline_params,
+            schema=schema,
         ),
         framing=campaign_framing(session.store, cycle.config, session.dataset),
         admits=campaign_admits(cycle.config, res.chain),

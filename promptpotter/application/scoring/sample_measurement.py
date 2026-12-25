@@ -4,6 +4,7 @@ import json
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
+from pathlib import Path
 from statistics import fmean
 from types import TracebackType
 from typing import Any
@@ -256,11 +257,11 @@ def cell_billing(pipeline_schema: PipelineSchema, pairs: Mapping[str, PricedPair
     return billed
 
 
-async def _attempt_bound(spend: LLMSpendBound, cfg: NodeCall, priced_as: PricedPair) -> SendBound:
+async def _attempt_bound(home: Path, spend: LLMSpendBound, cfg: NodeCall, priced_as: PricedPair) -> SendBound:
     reply = cfg.max_tokens or spend.max_tokens
     reads = spend.input_tokens + FRAMING_TOKENS
     model, provider = priced_as
-    ceiling = await hold_ceiling(model, provider, hosts=spend.hosts) if model and provider else None
+    ceiling = await hold_ceiling(home, model, provider, hosts=spend.hosts) if model and provider else None
     if ceiling is None:
         return SendBound(
             input_tokens=reads,
@@ -335,7 +336,7 @@ _NOT_SERVED = SendBound(input_tokens=0, output_tokens=None, usd=None)
 
 async def node_figures(session: Launch, params: PipelineParams) -> NodeFigures | None:
     """``None`` where the backend's own sends are each admitted (an L4 outer cell)."""
-    client = session.backend_client
+    client, home = session.backend_client, session.store.root.home
     if client.connector.holds_own_sends and client.connector.sent_spend_bound is None:
         return None
     by_node: dict[str, SendBound] = {}
@@ -347,7 +348,7 @@ async def node_figures(session: Launch, params: PipelineParams) -> NodeFigures |
         elif isinstance(spend, WebSpendBound):
             by_node[node.name] = SendBound(input_tokens=0, output_tokens=0, usd=spend.queries * spend.usd_per_query)
         else:
-            each = await _attempt_bound(spend, cfg, client.connector.priced_as(cfg))
+            each = await _attempt_bound(home, spend, cfg, client.connector.priced_as(cfg, home))
             by_node[node.name] = SendBound(
                 input_tokens=spend.attempts * each.input_tokens,
                 output_tokens=spend.attempts * (each.output_tokens or 0),
@@ -481,7 +482,7 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
     try:
         wire_params = interpolate_pipeline_params(pipeline_params, sample.model_dump())
         connector = session.backend_client.connector
-        pairs = {name: connector.priced_as(cfg) for name, cfg in wire_params.nodes.items()}
+        pairs = {name: connector.priced_as(cfg, session.store.root.home) for name, cfg in wire_params.nodes.items()}
         data, spent, unread_sends, envelope = await _send_cell(sample, session, wire_params, pairs)
 
         ranked = terminal_ranking(data, pipeline_schema)

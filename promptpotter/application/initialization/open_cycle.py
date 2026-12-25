@@ -32,10 +32,9 @@ from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.infrastructure.backend import CELL
-from promptpotter.infrastructure.ledger import CycleEventLog, append_record
+from promptpotter.infrastructure.ledger import CycleEventLog, append_record, bound_ledger
 from promptpotter.infrastructure.llm.pricing import refresh_rates
 from promptpotter.infrastructure.llm.spend_book import SpendBook, bound_book, filed
-from promptpotter.infrastructure.llm.telemetry import billing_ledger
 from promptpotter.infrastructure.projections.live_dashboard import DashboardCheckout
 from promptpotter.infrastructure.run_scope import held, rescope, run_scope
 from promptpotter.infrastructure.store.read_model import LedgerIndex, Projecting, Projection
@@ -46,7 +45,7 @@ async def open_launch(session: Session) -> tuple[Concluded, TaskDecomposition]:
     # Before this launch takes a cell: a re-read of a cell the campaign priced prices nothing.
     campaigns = session.store.campaigns
     rescope(priced=campaigns.campaign_root_dir(session.campaign_id))
-    await asyncio.to_thread(refresh_rates)
+    await asyncio.to_thread(refresh_rates, session.store.root.home)
     # Admission already layered seed and standing: the run reads this, its config what it declared.
     granted = session.run_grant()
     # Declared before origin scoring; the record is the readout, the arming below the enforcement.
@@ -77,7 +76,7 @@ def arm_run_controls(session: Session) -> None:
         opened=held(scope.launch_clock, LaunchClock).monotonic,
         live=True,
     )
-    book.ledger = billing_ledger("the run's book")
+    book.ledger = bound_ledger("the run's book")
     # A nested run (an L4 inner cell) arms in its spawner's book, which admits it too.
     if (spawner := scope.spawner) is not None:
         book.enclosing = held(spawner.book, SpendBook)

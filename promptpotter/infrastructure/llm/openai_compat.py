@@ -2,6 +2,7 @@ import json
 import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Annotated, Any, TypedDict, TypeVar
 
 import httpx
@@ -359,10 +360,10 @@ def _sent_bound(spec: ProviderSpec, request_params: Mapping[str, Any], ceiling: 
     return send_bound(ceiling, sent=sent, max_tokens=request_params.get(spec.max_tokens_key))
 
 
-async def request_bound(spec: ProviderSpec, provider: str, request: ChatRequest) -> SendBound:
+async def request_bound(home: Path, spec: ProviderSpec, provider: str, request: ChatRequest) -> SendBound:
     """THE bound of one send of *request*, unsent and keyless: its body as `_chat` builds it, held as its door
     holds it. A replay of its reply is metered at it."""
-    ceiling = await hold_ceiling(request.model, provider)
+    ceiling = await hold_ceiling(home, request.model, provider)
     return _sent_bound(spec, _request_params(spec, provider, request, ceiling), ceiling)
 
 
@@ -383,9 +384,11 @@ class OpenAICompatibleClient:
         }
     )
 
-    def __init__(self, key: ProviderKey, pacing: SendPacing, *, provider: str, spec: ProviderSpec):
-        """Lives as long as its caller's key resolution: the key is never held past it."""
+    def __init__(self, key: ProviderKey, pacing: SendPacing, *, provider: str, spec: ProviderSpec, home: Path):
+        """Lives as long as its caller's key resolution: the key is never held past it; *home*'s price
+        lists bound its sends."""
         self._provider = provider
+        self._home = home
         self._provider_name = spec.display_name
         self._key = key
         self._rate_limiter = pacing.rate_limiter
@@ -498,7 +501,7 @@ class OpenAICompatibleClient:
 
     async def _chat(self, request: ChatRequest, label: CallLabel) -> LLMResponse:
         # One read per call: the price its body caps a host at is the one each send is admitted on.
-        ceiling = await hold_ceiling(request.model, self._provider)
+        ceiling = await hold_ceiling(self._home, request.model, self._provider)
         request_params = _request_params(self._spec, self._provider, request, ceiling)
         response, content, validation_err, parsed, booked = await self._one_attempt(
             request_params, request.response_model, label, ceiling

@@ -20,7 +20,7 @@ from promptpotter.application.optimizers.potter.records import L1Readout, L2Memo
 from promptpotter.application.optimizers.race import PoBBKnobs
 from promptpotter.application.scoring.formula.compiler import compile_scorer
 from promptpotter.application.scoring.paired import grade_measurands, mean_lift
-from promptpotter.config.paths import enter_home, install_datasets_root
+from promptpotter.config.paths import install_datasets_root
 from promptpotter.config.settings import EnvBlock
 from promptpotter.connectors.protocol import Connector, Endpoint, cell_envelope_of
 from promptpotter.connectors.termnorm import termnorm_wire_adapter
@@ -238,10 +238,8 @@ def fake_connector(name: str = "fake", **declared: Any) -> Connector:
 
 
 def fact_root() -> Root:
-    """This fact's data root, the suite's one door to it: the home `conftest.py::own_home` set,
-    entered as a process's entry enters its own (`landing.py::entry_root`)."""
-    enter_home((root := Root.from_env()).home)
-    return root
+    """This fact's data root, the suite's one door to it: read off the home `conftest.py::own_home` set."""
+    return Root.from_env()
 
 
 def workspace(identity: IdentityContext | None = None) -> Stores:

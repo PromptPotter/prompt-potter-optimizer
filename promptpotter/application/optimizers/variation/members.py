@@ -119,14 +119,16 @@ class Mating(optimizer_contract.Proposer):
 
 def crossable(cross: Cross, schema: PipelineSchema) -> list[Locus]:
     """The loci the donor can give the main: each the two differ on, shots left to
-    `shot_crossover`, a config locus the donor does not set having no value to give."""
+    `shot_crossover`, and of the config loci those the donor sets and a search may move: a key the
+    fold laid (a model's route) follows its model."""
     first, second = cross.main.loci(), cross.donor.loci()
+    movable = schema.node_param_keys()
     return [
         locus
         for locus in dict.fromkeys((*first, *second))
         if (kind := schema.locus_kind(*locus)) != "shots"
         and first.get(locus) != second.get(locus)
-        and (kind != "config" or locus in second)
+        and (kind != "config" or (locus in second and locus.key in movable.get(locus.node, ())))
     ]
 
 
