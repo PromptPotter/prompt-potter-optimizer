@@ -528,16 +528,21 @@ def inner_cell(stores: Stores, hop: CycleHop) -> str:
     return hashlib.sha256(held.encode()).hexdigest()[:8]
 
 
-def _asker() -> str:
-    """Empty for the run's own call; an L4 cell's inner campaign by its `inner_cell`, at the cycle
-    whose ledger its run binds (`<cycle dir>/.runtime/cycle_events.jsonl`)."""
-    scope = run_scope()
+def inner_asker() -> tuple[Stores, CycleHop] | None:
+    """The L4 cell's inner cycle asking now, the one whose ledger its run binds
+    (`<cycle dir>/.runtime/cycle_events.jsonl`); ``None`` for the run's own call."""
     if (book := bound_book()) is None or book.enclosing is None:
-        return ""
-    ledger, stores = scope.ledger, account_stores("an inner run's cell")
+        return None
+    ledger, stores = run_scope().ledger, account_stores("an inner run's cell")
     assert isinstance(ledger, CycleEventLog), "an inner run binds its ledger"
     cycle = ledger.path.parents[1]
-    return inner_cell(stores, CycleHop(campaign_id=cycle.parents[1].name, cycle_id=cycle.name))
+    return stores, CycleHop(campaign_id=cycle.parents[1].name, cycle_id=cycle.name)
+
+
+def _asker() -> str:
+    """Empty for the run's own call; an L4 cell's inner campaign by its `inner_cell`."""
+    asking = inner_asker()
+    return "" if asking is None else inner_cell(*asking)
 
 
 class ByCallIdentity:
@@ -682,6 +687,10 @@ class ByCallIdentity:
         """*obj* with what *layer* (its member's name; none: a reply no layer makes) scripts over the filler's, in
         the envelope its wire asks where a control is offered."""
         if obj.keys() == {"reply"}:
+            moves = filler.resolve(filler.resolve(schema)["properties"]["reply"]).get("anyOf", ())
+            # Offered only where its evidence starved: a model told so stops the run.
+            if any("terminate_proposal" in filler.resolve(move)["properties"] for move in moves):
+                return {"reply": {"terminate_proposal": {"reason": f"{layer} {call}: the evidence starved."}}}
             if self.rebasing and layer == "l2_context":
                 return {"reply": {"fork_proposal": _fork(f"L2 fire {call}", prompt)}}
             held = filler.said(filler.resolve(schema)["properties"]["reply"])
@@ -881,6 +890,8 @@ class FakeBackend:
         self.down = False
         # Whether the cell of (prompt, query) is refused so alone.
         self.fails: Callable[[str, str], bool] | None = None
+        # Whether the step answering now names itself failed beside its answer: evidence starved, no hole.
+        self.starves: Callable[[], bool] = lambda: False
         # One in this many of the origin's rows refused for one of the call's settings, a charged error, on every
         # ask of that row (0: none).
         self.origin_errors = 0
@@ -1077,7 +1088,7 @@ class FakeBackend:
                 "final_ranking": [{"candidate": said, "relevance_score": 1.0}],
                 "reasoning_trace": trace,
                 **web,
-                "diagnostics": {"step_statuses": {terminal: "success"}, "warnings": []},
+                "diagnostics": {"step_statuses": {terminal: "failed" if self.starves() else "success"}, "warnings": []},
                 "step_timings": {terminal: CELL_SECONDS},
                 "step_tokens": {terminal: step},
                 "total_time": 1.0,
