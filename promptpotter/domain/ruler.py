@@ -283,6 +283,8 @@ class DeltaState(StrEnum):
     LINKED = "linked"
     UNLINKED = "unlinked"
     NOT_FITTED = "not_fitted"
+    COMPOSITES_DIFFER = "composites_differ"
+    THRESHOLDS_DIFFER = "thresholds_differ"
 
 
 DELTA_STATE_LABEL: Worded[DeltaState, str | None] = Worded(
@@ -290,22 +292,27 @@ DELTA_STATE_LABEL: Worded[DeltaState, str | None] = Worded(
         DeltaState.LINKED: None,
         DeltaState.UNLINKED: "not on the ruler yet",
         DeltaState.NOT_FITTED: "ruler not fitted yet",
+        DeltaState.COMPOSITES_DIFFER: "no ruler: its runs score different objectives",
+        DeltaState.THRESHOLDS_DIFFER: "no ruler: its runs set different elimination thresholds",
     },
     covers=DeltaState,
 )
 
+# Why a scope has no ruler: none fitted yet, or its runs share no one scale to fit.
+RulerLack = Literal["not_fitted", "composites_differ", "thresholds_differ"]
+
 
 class RulerStanding(FrozenModel):
-    """Whether a scope has a δ ruler, and on what model."""
+    """Whether a scope has a δ ruler, and on what model, or why none."""
 
-    state: Literal["fitted", "not_fitted"]
+    state: Literal["fitted"] | RulerLack
     calibration_model: CalibrationModel | None = Field(description="Null while not fitted.")
 
     @classmethod
-    def of(cls, ruler: DeltaRuler | None) -> RulerStanding:
-        if ruler is None:
-            return cls(state="not_fitted", calibration_model=None)
-        return cls(state="fitted", calibration_model=ruler.calibration_model)
+    def of(cls, ruler: DeltaRuler | RulerLack) -> RulerStanding:
+        if isinstance(ruler, DeltaRuler):
+            return cls(state="fitted", calibration_model=ruler.calibration_model)
+        return cls(state=ruler, calibration_model=None)
 
     @property
     def label(self) -> str | None:
@@ -313,8 +320,8 @@ class RulerStanding(FrozenModel):
         return DELTA_STATE_LABEL[self.delta_state(True)]
 
     def delta_state(self, carried: bool) -> DeltaState:
-        if self.state == "not_fitted":
-            return DeltaState.NOT_FITTED
+        if self.state != "fitted":
+            return DeltaState(self.state)
         return DeltaState.LINKED if carried else DeltaState.UNLINKED
 
 

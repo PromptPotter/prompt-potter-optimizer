@@ -6,6 +6,7 @@
 .auth-link{color:var(--color-link);text-decoration:underline}
 .auth-link:hover{color:var(--color-link-hover)}
 .auth-legal-row{display:flex;justify-content:center;align-items:center;gap:var(--space-8);font-size:var(--text-sm);color:var(--color-text-secondary)}
+.auth-legal-row .auth-link{display:inline-flex;align-items:center;justify-content:center;min-block-size:var(--touch-target-min);min-inline-size:var(--touch-target-min)}
 
 .auth-core,.auth-prompt{display:flex;flex-direction:column;gap:var(--space-14);width:100%;text-align:left}
 .auth-note{margin:0;color:var(--color-text-secondary);line-height:1.55}

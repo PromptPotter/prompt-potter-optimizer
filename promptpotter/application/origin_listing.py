@@ -1,3 +1,5 @@
+from functools import partial
+
 from pydantic import Field, computed_field
 
 from promptpotter.application.datasets.startability import dataset_reading, offered
@@ -71,7 +73,7 @@ class OriginListResponse(StrictModel):
     origins: list[OriginEntry] = Field(description="Runnable origins, newest first")
     total: int = Field(description="Number of origins")
     unreadable: list[UnreadableEntry] = Field(
-        description="Campaigns whose manifest is unreadable: the origin each was minted from is unknown, so `origins` counts none."
+        description="Campaigns whose manifest or ledger is unreadable: `origins` counts none of the first and scores none."
     )
 
 
@@ -107,7 +109,7 @@ def list_origins(stores: Stores) -> OriginListResponse:
         scores = [
             origin.fitness
             for c in group
-            if (index := stores.campaigns.load(c.root_hop, moment=None)) is not None
+            if (index := walk.read(c.campaign_id, partial(stores.campaigns.load, c.root_hop, moment=None))) is not None
             for origin in index.rounds[:1]
             if origin.round == 0 and origin.fitness is not None
         ]
@@ -123,9 +125,7 @@ def list_origins(stores: Stores) -> OriginListResponse:
             )
         )
     return OriginListResponse(
-        origins=sorted(out, key=lambda o: o.created_at, reverse=True),
-        total=len(out),
-        unreadable=[u.entry() for u in walk.unreadable],
+        origins=sorted(out, key=lambda o: o.created_at, reverse=True), total=len(out), unreadable=walk.entries()
     )
 
 

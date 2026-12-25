@@ -76,7 +76,7 @@ function NodeDetail({ node: selected }: { node: SelectedNode }) {
   const authoring = useMemo<NodeAuthoring | undefined>(
     () =>
       draft && !isOptimizer
-        ? { overlay: served?.params ?? {}, prompts: draftPrompts(draft.origin_prompts) }
+        ? { overlay: served?.params ?? {}, prompts: draftPrompts(draft.held.origin_prompts) }
         : undefined,
     [draft, isOptimizer, served],
   );
@@ -332,7 +332,7 @@ function TargetProgram({
 
 // Dispatch on the served `kind`, never block shape: an unfired LLM node has a measurement node's.
 // Only an LLM call leaves an audit block, so any other kind has no run to show.
-// The round on show is read from its audit; the dashboard's own round (`audit` idle) serves its blocks in `liveBlock`.
+// The round on show is read from its audit; the dashboard's own round (`audit` idle) serves its blocks in `liveCalls`.
 function RunSection({
   id,
   kind,

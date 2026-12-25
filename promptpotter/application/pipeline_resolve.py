@@ -653,6 +653,10 @@ class Resolution:
         form = reply_form(fitness_rows(self.cycle.config), self.labels)
         return laid_reply_form(self.read.declared_schema(), form)
 
+    def asks_as(self, ran: Resolution) -> bool:
+        """Whether its scored node asks the reply form *ran*'s was sent under: one that does not replays no round of it."""
+        return self.declared == ran.declared
+
     @functools.cached_property
     def schema(self) -> PipelineSchema:
         """The running chain, narrowed and excluded as the config declares, keyed with the route pins."""

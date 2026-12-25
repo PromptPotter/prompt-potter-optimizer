@@ -22,7 +22,7 @@ export function Sidebar() {
   const onNewCycle = () => navigate({ draftId: null });
   const collapsed = useDevice("sidebarCollapsed");
 
-  const { status, openAuthPrompt } = useAuth();
+  const { status, me, openAuthPrompt } = useAuth();
   // Nothing polls the session; the navigation below is the read-back.
   const logout = useCommand<"logout">("sidebar-session", ACCOUNT);
   const handleSignOut = () =>
@@ -135,7 +135,8 @@ export function Sidebar() {
         >
           Support
         </a>
-        {status === "authed" && (
+        {/* No provider is sign-in off, where there is no session to end. */}
+        {status === "authed" && me?.provider != null && (
           <button
             type="button"
             className="sidebar-footer-item"

@@ -31,6 +31,14 @@ export function fitnessLens(served: ServedScoring): string | null {
   return fitness === null || composite === null || fitness === composite ? null : partLens(composite, fitness);
 }
 
+// A typed sample list, read as the server reads one (`cycle_paths.py::parse_sample_ids`): split on commas, each
+// part trimmed, an empty one skipped. Null is every sample; undefined is a text that names no list.
+export function sampleList(text: string): number[] | null | undefined {
+  const ids = text.split(",").map((t) => t.trim()).filter(Boolean);
+  if (!ids.every((t) => /^\d+$/.test(t))) return undefined;
+  return ids.length > 0 ? ids.map(Number) : null;
+}
+
 // The one minter of a lens; null asks nothing. The *served* criterion never goes out as a lens:
 // sent as one, it re-scores the whole tree.
 export function lensOf(text: string, served: ServedScoring | null): string | null {

@@ -65,11 +65,11 @@ def campaign_lifecycle(dispatched: Dispatched[LifecyclePayload]) -> None:
     stores, campaign_id = dispatcher.stores, payload.campaign_id
     if isinstance(payload, UnarchiveCampaignPayload):
         # It destroys nothing, so it takes no destroyer's guard.
-        stores.campaigns.unarchive_campaign(campaign_id)
+        stores.campaigns.move_lifecycle(campaign_id, "active")
         return
     with destroying(stores, dispatcher.job_registry, campaign_id):
         if isinstance(payload, ArchiveCampaignPayload):
-            stores.campaigns.archive_campaign(campaign_id)
+            stores.campaigns.move_lifecycle(campaign_id, "archived")
             return
         stores.campaigns.delete_campaign(campaign_id, keep_results=payload.keep_results)
         if payload.keep_results:
@@ -86,14 +86,14 @@ async def edit_campaign(dispatched: Dispatched[EditCampaignPayload]) -> Campaign
 async def answered(replaying: Replaying[EditCampaignPayload]) -> CampaignAnswer:
     """The campaign the root stands in as it reads now."""
     campaigns = replaying.stores.campaigns
-    line = campaigns.standing(campaigns.campaign(replaying.payload.campaign_id))
+    line = campaigns.standing(campaigns.kept_campaign(replaying.payload.campaign_id))
     return await campaign_answer(replaying.stores, None if line is None else line.campaign_name)
 
 
 def _edited_membership(dispatched: Dispatched[EditCampaignPayload]) -> str | None:
     """Files what the edit moves, every refusal first, and answers the campaign its root stands in after."""
     stores, sent = dispatched.dispatcher.stores, dispatched.payload
-    root = stores.campaigns.campaign(sent.campaign_id)
+    root = stores.campaigns.kept_campaign(sent.campaign_id)
     if stores.campaigns.inner:
         raise ConflictError(
             f"{root.campaign_id} is an inner run's: it belongs to the run that spawned it", code="inner"
@@ -118,16 +118,16 @@ def _edited_membership(dispatched: Dispatched[EditCampaignPayload]) -> str | Non
 
 def _refuse_membership(stores: Stores, root: Campaign, campaign_name: str, name: str) -> None:
     refuse_root_named(stores, campaign_name)
-    others = {at: r for at, r in stores.campaigns.roots(campaign_name).items() if r.campaign_id != root.campaign_id}
-    if any(other.dataset_name != root.dataset_name for other in others.values()):
+    roots = stores.campaigns.roots(campaign_name)
+    if any(other.dataset_name != root.dataset_name for other in roots.held.values()):
         raise ConflictError(
             f"{root.campaign_id} cannot join {campaign_name}: these measured different datasets; nothing in them reads "
             "side by side",
             code="root_off_bench_set",
         )
-    if name in others:
+    if (holder_id := roots.ids.get(name, root.campaign_id)) != root.campaign_id:
         raise ConflictError(
-            f"{name} of {campaign_name} is root {others[name].campaign_id} already; nothing was changed: send a "
+            f"{name} of {campaign_name} is root {holder_id} already; nothing was changed: send a "
             "`label` no root there holds",
             code="root_label_taken",
         )

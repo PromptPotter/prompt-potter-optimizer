@@ -241,7 +241,7 @@ function RulerFacts({ ability: a }: { ability: AbilityReading }) {
     <Details
       summary={`ruler ${ruler.id} v${ruler.version}`}
       facts={[
-        { key: "part", label: <>composite part</>, value: ruler.scope.part },
+        { key: "part", label: <>part</>, value: ruler.scope.part },
         { key: "dataset", label: <>dataset</>, value: ruler.scope.dataset },
         { key: "own", label: <>own campaign</>, value: ruler.own?.campaign ?? PLACEHOLDER },
         { key: "since", label: <>since</>, value: ruler.own ? fmtCompact(ruler.own.since) : PLACEHOLDER },

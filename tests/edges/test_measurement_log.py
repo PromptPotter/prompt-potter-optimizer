@@ -55,11 +55,10 @@ def test_each_campaign_scope_reads_and_a_deleted_campaigns_cells_are_served_ungr
     whole, halved = _log(world, ours), _log(world, theirs)
     assert whole.total_measurements == halved.total_measurements > 0
     # A deleted campaign's cells outlive it in the archive, and no record says what graded them: each is served
-    # ungraded and counted. What stands reads under the map its campaign laid, never the definition's live one (a
-    # level no campaign ran on). A dataset scope holds the bench's cells beside the
-    # search's, a campaign's its search alone.
+    # ungraded and counted. What stands reads under the map its campaign laid, never the definition's live one. A
+    # dataset scope holds the bench's cells beside the search's, a campaign's its search alone.
     assert world.stores.campaigns.delete_campaign(theirs, keep_results=False)
     own, log = _log(world, ours), _log(world)
     assert {(c.position, c.fitness) for c in own.cells} <= {(c.position, c.fitness) for c in log.cells}
     assert log.ungraded_measurements == log.total_measurements > 0, "an unclaimed cell was graded or went uncounted"
-    assert log.scale_thresholds == own.scale_thresholds
+    assert log.ruler == own.ruler

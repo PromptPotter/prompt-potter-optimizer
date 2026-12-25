@@ -7,6 +7,7 @@ from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
 from functools import partial
+from itertools import pairwise
 from operator import attrgetter, methodcaller
 from typing import Any, ClassVar, NamedTuple, assert_never, cast, get_args
 
@@ -37,10 +38,11 @@ from promptpotter.domain.cycle_line import (
 from promptpotter.domain.cycle_result import WallClock
 from promptpotter.domain.dashboard_fold import DashboardFold, LiveDashboard
 from promptpotter.domain.dashboard_rows import RoundHealth, RunLimits
+from promptpotter.domain.evaluator import role_ids
 from promptpotter.domain.fitness_fold import ArmFold, FoldBasis
 from promptpotter.domain.money_fold import Money, MoneyFold, filed, priced_by_round
 from promptpotter.domain.narration import Narrated, NarratedRecord, Narration, on_enclosing_ray, row_basis
-from promptpotter.domain.paired_reading import ArmKey, PairedReading
+from promptpotter.domain.paired_reading import ArmKey, PairedReading, RoundArm
 from promptpotter.domain.phase_acts import CellFormula, InitClosed, InitOpened
 from promptpotter.domain.phases import CampaignPhase, StopReason
 from promptpotter.domain.record_kinds import RECORDS
@@ -89,7 +91,7 @@ from promptpotter.domain.round import Election
 from promptpotter.domain.round_audit import NodeBlock, RoundAudit, build_node_block
 from promptpotter.domain.ruler import LevelSeries
 from promptpotter.domain.run_standing import LivesReading, RunStanding, stalls_left
-from promptpotter.domain.scoring import NO_CELLS, CellSheet, WalkedCell
+from promptpotter.domain.scoring import CellSheet, RoleWord, WalkedCell
 from promptpotter.domain.spend import spend_slot
 from promptpotter.domain.spend_rollup import SpendRollup
 from promptpotter.domain.treatment import Treatment
@@ -262,6 +264,8 @@ class StandingRounds(NamedTuple):
     gene_sources: dict[tuple[int, ArmKey], list[GeneMatch]]
     # The treatment each round closed under: its launch's, kept as its first close filed it.
     treatments: dict[int, Treatment]
+    # The closure id of the part each role read as the round closed, an earlier close's kept past a fork's cut.
+    graded_under: dict[int, dict[RoleWord, str]]
     # The first round the chain entered: its root's, or on an own read, the ledger's own first.
     entered: int | None = None
 
@@ -331,6 +335,13 @@ class StandingRounds(NamedTuple):
         return {n: key for n, election in held if (key := election.selected) is not None}
 
     @property
+    def regraded(self) -> dict[int, list[RoleWord]]:
+        """Each round closed with a role reading another part than the round before it, with those roles."""
+        line = sorted(self.graded_under.items())
+        parted = {n: [role for role in ids if ids[role] != was[role]] for (_, was), (n, ids) in pairwise(line)}
+        return {n: roles for n, roles in parted.items() if roles}
+
+    @property
     def treatment(self) -> Treatment | None:
         """The treatment the round that crowned the line's prompt closed under (`declared_selection`'s round)."""
         return self.treatments.get(max(self.crowns, default=-1))
@@ -369,6 +380,8 @@ class RayRow(NamedTuple):
     row: Narrated
     # This ledger's previous step or heartbeat: what ends a silence, on this cycle or any after it.
     heard: float | None
+    # The outer arm whose pass asked the launch it was written in, on a page an enclosing cycle's ray asked.
+    host: RoundArm | None = None
 
 
 class _Shared[T]:
@@ -668,6 +681,8 @@ class CycleState:
                 held.reads.pop(rnd, None)
                 if self._ran_under is not None:
                     held.treatments.setdefault(rnd, self._ran_under)
+                if self.filed_basis is not None and not self.told.restated:
+                    held.graded_under[rnd] = role_ids(self.filed_basis.evaluator)
             case RoundProposedRecord():
                 (held.submitted if record.submitted else held.proposals)[rnd] = record
             case ArmRecord():
@@ -683,7 +698,11 @@ class CycleState:
                 elif _walked_cell(record) is not None:
                     pass_ = (rnd, record.individual_id, record.role)
                     line = row_basis(self.filed_basis, record).sheet([record.result])
-                    held.passes[pass_] = held.passes.get(pass_, NO_CELLS).filled_from(line)
+                    stood = held.passes.get(pass_)
+                    # A fork grades its parent's pass again under its own evaluator: its sheet starts anew.
+                    if stood is not None and stood.evaluator.id == line.evaluator.id:
+                        line = stood.filled_from(line)
+                    held.passes[pass_] = line
             case _:
                 assert_never(record)
 
@@ -782,6 +801,7 @@ class CycleState:
             error=self.facts.error,
             nodes={node: list(calls) for node, calls in self._calls.get(live, {}).items()},
             bench=self._benched,
+            regraded=held.regraded,
         )
 
     def lines_past(self, line: int) -> tuple[ActivityAt, list[tuple[int, str]]]:
@@ -797,7 +817,9 @@ class CycleState:
             at = [offset for offset, _ in self._seats]
             asked = [self._seats[max(bisect_right(at, row.offset) - 1, 0)][1] for row in rows]
             rows = [
-                row if by is None else row._replace(row=row.row._replace(said=on_enclosing_ray(row.row, by)))
+                row
+                if by is None
+                else row._replace(row=row.row._replace(said=on_enclosing_ray(row.row, by)), host=by.arm)
                 for row, by in zip(rows, asked, strict=True)
             ]
         return rows, dropped

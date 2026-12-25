@@ -1,7 +1,14 @@
 from collections import Counter
+from collections.abc import Callable
 from typing import cast
 
-from promptpotter.application.mask.divergence import Verdict, find_divergences, make_abort_verdict, make_scoring_verdict
+from promptpotter.application.mask.divergence import (
+    Verdict,
+    find_divergences,
+    make_abort_verdict,
+    replay_verdict,
+    reranked,
+)
 from promptpotter.application.mask.load import load_mask_record
 from promptpotter.application.mask.record import MaskReading, MaskRecord
 from promptpotter.application.optimizer_contract import NODE_MEMBERS, Eliminator
@@ -47,7 +54,7 @@ def _abort_suppress(variant: str) -> frozenset[str]:
 
 
 def _mask_records(
-    stores: Stores, root: HierarchyCampaign, samples: frozenset[int] | None, lens: Lens | None
+    stores: Stores, root: HierarchyCampaign, samples: frozenset[int] | None, lens: Lens | None, *, with_replay: bool
 ) -> dict[CyclePath, MaskRecord]:
     """One per campaign, keyed by a cycle's PATH: one inner campaign id sits in several sibling inner trees."""
     out: dict[CyclePath, MaskRecord] = {}
@@ -60,7 +67,7 @@ def _mask_records(
             continue
         seen.add(campaign)
         leaf_store, leaf = resolve_cycle_path(stores, path)
-        out[path] = load_mask_record(leaf_store, leaf.campaign_id, samples, lens=lens)
+        out[path] = load_mask_record(leaf_store, leaf.campaign_id, samples, lens=lens, with_replay=with_replay)
     return out
 
 
@@ -70,17 +77,24 @@ def _composite(c: HierarchyCandidate) -> float | None:
 
 
 def _ranks(values: dict[str, float]) -> dict[str, int]:
-    return {address: i + 1 for i, (address, _) in enumerate(sorted(values.items(), key=lambda kv: (-kv[1], kv[0])))}
+    """Each value's place from the top; equal values share one, so a tie puts nobody under another."""
+    descending = sorted(values.values(), reverse=True)
+    return {address: descending.index(v) + 1 for address, v in values.items()}
 
 
-def _rank_moves(kids: list[HierarchyCandidate]) -> tuple[dict[str, RankMove | None], LensShift | None]:
+def _rank_moves(
+    kids: list[HierarchyCandidate], electable: set[str]
+) -> tuple[dict[str, RankMove | None], LensShift | None]:
+    """Each candidate's own move, and the shift's two firsts, each among the *electable* a fork may name."""
     by_composite = _ranks({k.address: v for k in kids if (v := _composite(k)) is not None})
     by_lens = _ranks({k.address: v for k in kids if (v := k.facts.lens_value) is not None})
     moves = {k.address: _move(by_composite.get(k.address), by_lens.get(k.address)) for k in kids}
     if not by_lens:
         return moves, None
     live = {k.address: k.label for k in kids if k.tag("superseded") is None}
-    top_composite, top_lens = (min(r, key=r.__getitem__, default=None) for r in (by_composite, by_lens))
+    top_composite = min((a for a in by_composite if a in electable), key=by_composite.__getitem__, default=None)
+    # The top by its own composite keeps its place while the lens ranks nobody above it.
+    top_lens = min((a for a in by_lens if a in electable), key=lambda a: (by_lens[a], a != top_composite), default=None)
     changed = None not in (top_composite, top_lens) and top_composite != top_lens
     tally = Counter(moves[a] for a in live)
     return moves, LensShift(
@@ -96,17 +110,21 @@ def _move(before: int | None, after: int | None) -> RankMove | None:
 
 
 class _Overlay:
-    def __init__(self, records: dict[CyclePath, MaskRecord], verdict: Verdict, *, sampled: bool):
+    def __init__(
+        self, records: dict[CyclePath, MaskRecord], verdict_on: Callable[[MaskRecord], Verdict], *, sampled: bool
+    ):
         self.sampled = sampled
         self.diverged: dict[tuple[CyclePath, int], LineageDivergence] = {}
         self.readings: dict[tuple[CyclePath, int, str], MaskReading | None] = {}
+        self.electable: set[tuple[CyclePath, int, str]] = set()
         # Presence is what serves a `lens_value`: an `abort:` lens and a bare sample mask name none.
         self.criteria = {path: record.criterion for path, record in records.items()}
+        self.kept: set[CyclePath] = set()
         dimmed: set[tuple[CyclePath, int]] = set()
         forked_after: set[CyclePath] = set()
         for path, record in records.items():
             owner, campaign_id = path[:-1], path[-1].campaign_id
-            result = find_divergences(record, verdict)
+            result = find_divergences(record, verdict_on(record))
             for d in result.divergences:
                 cycle = (*owner, CycleHop(campaign_id=campaign_id, cycle_id=d.cycle_id))
                 alt = d.alternative_candidate_id
@@ -121,9 +139,13 @@ class _Overlay:
             for cyc in record.cycles:
                 cycle = (*owner, CycleHop(campaign_id=campaign_id, cycle_id=cyc.cycle_id))
                 self.criteria.setdefault(cycle, record.criterion)
+                if cyc.kept:
+                    self.kept.add(cycle)
                 for rnd_rec in cyc.rounds:
                     for cand in rnd_rec.candidates:
                         self.readings[(cycle, rnd_rec.round, cand.key)] = cand.reading
+                        if cand.is_eligible:
+                            self.electable.add((cycle, rnd_rec.round, cand.key))
         self.dimmed: frozenset[tuple[CyclePath, int]] = frozenset(dimmed)
         # A line forked after an ancestor's parting parts on no round of its own: its fork is that ancestor's.
         self.forked_after: frozenset[CyclePath] = frozenset(forked_after)
@@ -146,15 +168,17 @@ class _Overlay:
             for c in rnd.children
         }
         # Ranked here, not in the build: the lens values exist only once this fold stamps them.
-        moves, shift = _rank_moves(list(read.values()))
+        arms = {a: c.facts.reading.arm for a, c in read.items()}
+        electable = {a for a, arm in arms.items() if (path, arm.round, arm.key) in self.electable}
+        moves, shift = _rank_moves(list(read.values()), electable)
         parted = [r for p, r in (*self.diverged, *self.dimmed) if p == path]
         cut = min(parted) if parted else entry.facts.rounds_closed + 1
         criterion = self.criteria.get(path)
-        # The press forks a root cycle on the full bank: none on an inner run's (never pressed) or under a sample
-        # mask (the subset chose the cut).
-        hop = path[0] if len(path) == 1 and not self.sampled else None
         part = None if criterion is None else lens_part(criterion)
-        fork = None if path in self.forked_after else LensFork.at(cut, parts=bool(parted), hop=hop, lensed=part)
+        replays = path in self.kept
+        fork = None
+        if path not in self.forked_after:
+            fork = LensFork.at(cut, parts=bool(parted), path=path, lensed=part, sampled=self.sampled, replays=replays)
         self._stamped |= {a: c.facts.model_copy(update={"lens_rank_move": moves[a]}) for a, c in read.items()}
         return {
             "facts": entry.facts.model_copy(
@@ -208,11 +232,14 @@ def lensed(
 ) -> HierarchyCampaign:
     """The subtree as the request's lens and sample mask read it."""
     samples = read_samples(lens, samples)
-    verdict = (
-        make_abort_verdict(_abort_suppress(lens.body))
-        if lens is not None and lens.kind == "abort"
-        else make_scoring_verdict()
-    )
-    out = map_entries(root, _Overlay(_mask_records(stores, root, samples, lens), verdict, sampled=samples is not None))
+    aborts = make_abort_verdict(_abort_suppress(lens.body)) if lens is not None and lens.kind == "abort" else None
+    # An evaluator lens over every sample is asked what the launch laying it is asked.
+    replays = aborts is None and samples is None
+
+    def verdict_on(record: MaskRecord) -> Verdict:
+        return aborts or (replay_verdict(record, []) if replays else reranked)
+
+    records = _mask_records(stores, root, samples, lens, with_replay=replays)
+    out = map_entries(root, _Overlay(records, verdict_on, sampled=samples is not None))
     assert isinstance(out, HierarchyCampaign)
     return out

@@ -1,12 +1,13 @@
 import logging
 import os
 import secrets
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextlib import suppress
+from functools import partial
 from pathlib import Path, PurePosixPath
-from typing import Any, ClassVar, NamedTuple, Unpack
+from typing import Any, ClassVar, Literal, NamedTuple, Unpack
 
-from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignEdit, LifecycleFilter
+from promptpotter.domain.campaign import CAMPAIGN_UNREAD, Campaign, CampaignCycle, CampaignEdit, LifecycleFilter
 from promptpotter.domain.campaign_config import LaidSpan
 from promptpotter.domain.command_events import CampaignRootRecord
 from promptpotter.domain.command_kinds import CommandKind, NextAct
@@ -91,32 +92,61 @@ from promptpotter.infrastructure.store.read_model import (
     supersede_line,
 )
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
-from promptpotter.shared.errors import BadRequestError, ConflictError, FileKind, FileUnreadableError, NotFoundError
+from promptpotter.shared.errors import (
+    BadRequestError,
+    ConflictError,
+    FileKind,
+    FileUnreadableError,
+    NotFoundError,
+    PotterError,
+)
 
 logger = logging.getLogger(__name__)
 
 
-class UnreadableCampaign(NamedTuple):
-    """A campaign directory whose manifest this build cannot read: its id is its directory's, and nothing else is known."""
-
-    campaign_id: str
-    fault: FileUnreadableError
-
-    def entry(self) -> UnreadableEntry:
-        return UnreadableEntry(campaign_id=self.campaign_id, fault=str(self.fault))
-
-
 class CampaignWalk(NamedTuple):
     """THE walk of a store's campaigns: those it read, as asked, and every one it could not, whatever was asked
-    (an unread manifest's dataset and lifecycle are unknown, so no filter drops it)."""
+    (an unread manifest's dataset and lifecycle are unknown, so no filter drops it), by its directory's id."""
 
     readable: list[Campaign]
-    unreadable: list[UnreadableCampaign]
+    unreadable: dict[str, PotterError]
+
+    def read[V](self, campaign_id: str, read: Callable[[], V]) -> V | None:
+        """*read* of one campaign's records: one that refuses it (`CAMPAIGN_UNREAD`) joins `unreadable`, hiding no other."""
+        if campaign_id in self.unreadable:
+            return None
+        try:
+            return read()
+        except CAMPAIGN_UNREAD as exc:
+            self.unreadable[campaign_id] = exc
+            return None
+
+    def entries(self) -> list[UnreadableEntry]:
+        return [UnreadableEntry(campaign_id=cid, fault=str(fault)) for cid, fault in self.unreadable.items()]
 
     @property
     def foldable(self) -> list[Campaign]:
         """Those whose ledgers stand: a deleted one kept its results alone."""
         return [campaign for campaign in self.readable if campaign.lifecycle_status != "deleted"]
+
+
+class UnreadRoot(NamedTuple):
+    campaign_id: str
+    fault: PotterError
+
+
+class StandingRoots(NamedTuple):
+    """A campaign's roots by their name in it: those whose manifest reads, oldest first, and those whose does not, which
+    the account's log still names."""
+
+    held: dict[str, Campaign]
+    unread: dict[str, UnreadRoot]
+
+    @property
+    def ids(self) -> dict[str, str]:
+        """Each name taken in it, and the campaign id that holds it."""
+        held = {name: root.campaign_id for name, root in self.held.items()}
+        return held | {name: root.campaign_id for name, root in self.unread.items()}
 
 
 # instruction/problem_description are task-specific; the reply form is its evaluator's (`matchers.py::reply_form`).
@@ -383,7 +413,13 @@ class CampaignStore:
         return campaign.model_copy(update={"lifecycle_status": "deleted"})
 
     def campaign(self, campaign_id: str) -> Campaign:
-        """THE read of a campaign a caller acts on. The tenant directory is the owner: another
+        """THE read of a campaign a caller acts on or reads the records of: a deleted one kept its results alone."""
+        if (campaign := self.kept_campaign(campaign_id)).lifecycle_status == "deleted":
+            raise NotFoundError(f"campaign {campaign_id} is deleted")
+        return campaign
+
+    def kept_campaign(self, campaign_id: str) -> Campaign:
+        """A campaign as a listing names it, a deleted one's row too. The tenant directory is the owner: another
         account's campaign is in another directory, so it is NOT FOUND, never forbidden."""
         if (campaign := self.load_campaign(campaign_id)) is None:
             raise NotFoundError(f"campaign not found: {campaign_id}")
@@ -469,12 +505,28 @@ class CampaignStore:
         """The line *root* stands in a campaign by, off the account's log; ``None`` where it stands in none."""
         return self._commands.book().standing_root(self.root_subject(root.campaign_id))
 
-    def roots(self, campaign_name: str) -> dict[str, Campaign]:
-        """The roots standing in *campaign_name* by name, oldest first: one its log names and no manifest does (its
-        mint cut short, or its delete done) stands in none."""
-        listed = sorted(self.list_campaigns(lifecycle="all"), key=lambda root: root.created_at)
-        lines = [(line, root) for root in listed if (line := self.standing(root)) is not None]
-        return {line.name: root for line, root in lines if line.campaign_name == campaign_name}
+    def roots(self, campaign_name: str) -> StandingRoots:
+        """The roots standing in *campaign_name*: one its log names and no manifest does (its mint cut short, or its
+        delete done) stands in none."""
+        book, walk, deleted = (
+            self._commands.book(),
+            self.walk_campaigns(lifecycle="all"),
+            workspace_bank(self._base_dir),
+        )
+
+        def named(campaign_id: str) -> str | None:
+            line = book.standing_root(self.root_subject(campaign_id))
+            return line.name if line is not None and line.campaign_name == campaign_name else None
+
+        listed = sorted(walk.foldable, key=lambda root: root.created_at)
+        return StandingRoots(
+            {name: root for root in listed if (name := named(root.campaign_id)) is not None},
+            {
+                name: UnreadRoot(at, fault)
+                for at, fault in walk.unreadable.items()
+                if (name := named(at)) is not None and not deleted.deleted(at)
+            },
+        )
 
     def hold_campaign(self, campaign_name: str, job_id: str) -> str:
         """*job_id*'s hold of the name *campaign_name* on the account's book, under the admission gate its caller holds:
@@ -497,21 +549,15 @@ class CampaignStore:
         """Read and replaced under the manifest's write lock: a label rename racing an archive loses neither."""
         path = self._manifest_path(campaign_id)
         with write_lock(path):
-            write_json(path, filed_dump(self.campaign(campaign_id).model_copy(update=changes)))
+            write_json(path, filed_dump(self.kept_campaign(campaign_id).model_copy(update=changes)))
 
     def list_campaign_ids(self) -> list[str]:
         return sorted(p.name for p in self.iter_campaign_dirs())
 
     def walk_campaigns(self, dataset_name: str | None = None, *, lifecycle: LifecycleFilter = "active") -> CampaignWalk:
-        walk = CampaignWalk([], [])
+        walk = CampaignWalk([], {})
         for cid in self.list_campaign_ids():
-            # One manifest this build cannot read hides none of the account's others, and is a row of its own.
-            try:
-                campaign = self.load_campaign(cid)
-            except FileUnreadableError as exc:
-                walk.unreadable.append(UnreadableCampaign(cid, exc))
-                continue
-            if campaign is None:
+            if (campaign := walk.read(cid, partial(self.load_campaign, cid))) is None:
                 continue
             if dataset_name and campaign.dataset_name != dataset_name:
                 continue
@@ -536,19 +582,10 @@ class CampaignStore:
                     self.last(hop, PartitionRecord)
                     self.read(hop, EARNED)
 
-    def archive_campaign(self, campaign_id: str) -> bool:
-        if self.load_campaign(campaign_id) is None:
-            return False
-        self.update_campaign(campaign_id, lifecycle_status="archived")
-        return True
-
-    def unarchive_campaign(self, campaign_id: str) -> bool:
-        campaign = self.load_campaign(campaign_id)
-        # Never a `deleted` one: its spend is already banked, so what it spent next reaches no ledger.
-        if campaign is None or campaign.lifecycle_status != "archived":
-            return False
-        self.update_campaign(campaign_id, lifecycle_status="active")
-        return True
+    def move_lifecycle(self, campaign_id: str, status: Literal["active", "archived"]) -> None:
+        """Never a deleted one's: its spend is already banked, so what it spent next reaches no ledger."""
+        if self.campaign(campaign_id).lifecycle_status != status:
+            self.update_campaign(campaign_id, lifecycle_status=status)
 
     def _bank(self, store: CampaignStore, hops: list[CycleHop], *, subject: Subject) -> None:
         bank_before_removal(workspace=self._base_dir, ledgers={hop: store.ledger(hop) for hop in hops}, subject=subject)
@@ -598,17 +635,11 @@ class CampaignStore:
     def load(self, hop: CycleHop, *, moment: Moment | None) -> CycleIndex | None:
         return self.read(hop, CYCLE_INDEX, moment=moment)
 
-    def lift_levels(self, hop: CycleHop, *, below: int | None = None) -> LiftLevels:
-        """The line's paired-lift ladder, its one reader: its closes before round *below* (`run_standing.py::lift_levels`),
-        a fork's on its parent's as it stood at its cut (`CycleIndex.cut_round`): no later parent round moves a level."""
-        index = self.load(hop, moment=None)
-        on = None
-        if index is not None and (up := index.parent_cycle_id) is not None:
-            on = self.lift_levels(
-                CycleHop(campaign_id=hop.campaign_id, cycle_id=up), below=index.cut_round
-            ).fitness_lift
+    def lift_levels(self, hop: CycleHop) -> LiftLevels:
+        """The line's paired-lift ladder, its one reader, off its closes: a fork's hold its parent's below its cut, so no
+        later parent round moves a level."""
         closes = self.standing_rounds(hop, moment=None).rounds
-        return lift_levels((closes[n] for n in sorted(closes) if below is None or n < below), on=on)
+        return lift_levels(closes[n] for n in sorted(closes))
 
     def mint_cycle(self, hop: CycleHop, minted: CycleMintedRecord | None = None) -> None:
         """THE mint, idempotent by content: a re-mint of what stands is a no-op, another refuses.
@@ -671,9 +702,9 @@ class CampaignStore:
     def holder(self, hop: CycleHop) -> CycleHolder | None:
         return holder_of(self._jobs_dir, hop, self.claimer(hop))
 
-    def campaign_cycles(self, campaign_id: str | None = None) -> list[tuple[CycleHop, CycleIndex]]:
-        """Each cycle (of *campaign_id*, where named) whose ledger folds to an index."""
-        hops = self.cycle_hops() if campaign_id is None else self.campaign_cycle_hops(campaign_id)
+    def campaign_cycles(self, campaign_id: str) -> list[tuple[CycleHop, CycleIndex]]:
+        """Each cycle of *campaign_id* whose ledger folds to an index."""
+        hops = self.campaign_cycle_hops(campaign_id)
         return [(hop, index) for hop in hops if (index := self.load(hop, moment=None)) is not None]
 
     def _stub_deletion_blocked(self, hop: CycleHop) -> str | None:
@@ -698,7 +729,7 @@ class CampaignStore:
     def stub_forks(self, hop: CycleHop) -> list[CycleHop]:
         """*hop*'s root's stub forks, never the latest launch's cycle (`records/box.py::Box.latest_launch`); which of
         them a run or a pass holds is the application's to ask (`opening.py::deletable_stubs`)."""
-        root_id = self.campaign(hop.campaign_id).root_cycle_id
+        root_id = self.kept_campaign(hop.campaign_id).root_cycle_id
         latest = read_box(self._jobs_dir).latest_launch(self.workspace)
         return [
             fork
