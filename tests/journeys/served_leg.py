@@ -2271,7 +2271,7 @@ def _frames(filed: dict[str, Any], name: str, wrong: list[str]) -> list[dict[str
 
 def a_resume_is_the_lines_past_its_cursor(leg: ServedLeg) -> Iterator[str]:
     """A resumed chat that skips a frame keeps a stale activity no later frame corrects
-    (`application/cycle_reads.py::cycle_event_frames`): asked with no cursor the read answers one snapshot at the
+    (`application/cycle_reads.py::feed_frames`): asked with no cursor the read answers one snapshot at the
     head, resumed on a cursor exactly the record frames past it."""
     if leg.workspace.name != RESUMED_TAIL:
         return
