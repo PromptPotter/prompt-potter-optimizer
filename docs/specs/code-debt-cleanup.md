@@ -41,7 +41,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY (r16c, r18e, 12-17) | fates decided 5 · 2 rows (two kinds hash a shape they do not store; a step reads today's path constants) | L (moved r18c, r18d, r16c, r18e) | next r18f |
 | B 5 | R37 | a scored cell costs the loop its own work | PARTLY (sp2, 12-23; sp3, mo1, rs2, 12-24) | 2 rows | P, T (moved) | what one process a seat needs, under its heading |
-| C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 4 rows | none (moved none) | next r23f; its first row waits on the backend's repo shipping its schema |
+| C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 1 row | none (moved none) | its last row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | PARTLY (r21b, 12-17) | `dict[str, Any]` 540/125 | L, P | three rows open, chain r21c: a seat's arm resolved outside its door, an operator's arm typed at the seat (after r16c), a steer's model range |
 | C 3 | R10 | an optimizer is a manifest of library members | DONE (r10f, 12-17) | `Proposer` subclasses 7/4 · 0 rows (1 nit: `is NodeKind.LLM` 3 → 1) | L, T, P, B | — |
 | C 4 | R19 | an identity names what was measured | DONE (r19d, l4w1b, r19f, 12-23; wd1, 12-24) | shuffle, mtime, module digest 0 · 0 rows | T (moved by r19, r19b, r19c), L (r19c, r19e, l4w1b), P and B (every built-in re-keyed once by r19d, once by r19f, once by wd1) | — |
@@ -332,7 +332,7 @@ stands · keys: none · files: `infrastructure/projections/trace_sender.py`, `ru
 ## R23 · One `Resolution` reads a run: its scorer's proof, its route roster, its served graph, its laid leaves
 
 Lane C, first · **PARTLY** · probe: the check's probe, run directly in an empty home, prints 9 `short` lines (all
-`termnorm`); 4 rows stand · next: r23f · keys: none (moved none) · files: `connectors/protocol.py::serves_pipeline`,
+`termnorm`); 1 row stands · next: the backend's repo ships its schema · keys: none (moved none) · files: `connectors/protocol.py::serves_pipeline`,
 `pipeline_resolve.py::served_pipeline`, `scripts/gatehouse/definitions_open.py`.
 
 - **A shipped definition whose graph is not its own opens only to its config** (#100 desk proof, 12-09; its L4 half
@@ -342,25 +342,6 @@ Lane C, first · **PARTLY** · probe: the check's probe, run directly in an empt
   backend's repo, so this tree cannot close it alone. **Re-test:** the check's probe
   (`definitions_open.py::_PROBE`, run directly in an empty home: `gate.py --only` answers from the leg store and
   prints nothing) prints no `short` line.
-- **A resume binds today's two-valued reading beside the draw's** (r22 lander, 12-13): `wiring.py::bind_resolution`
-  reads `two_valued_observations` from the connector live at each launch, while the bench, since r22, reads it under
-  the draw's (`partition.py`). After a panel change the run's cells and its bench grade under two readings. Root: a
-  resume binds the reading its draw filed, so one `Resolution` holds one. **Rides with:** chain r23f.
-  **Re-test:** `git grep -n "two_valued_observations=session" -- promptpotter/application/initialization/wiring.py`
-  prints nothing.
-- **The loop's saturation verify opens its own cycle a second time** (r02c, 12-17):
-  `held_out.py::verify_on_saturation` → `verify_candidate` → `scoring_scope.py::open_diagnostic` →
-  `wiring.py::bind_cycle_session` and `bind_resolution` open a second backend session and bind a second `Resolution`
-  of the run's own cycle inside the run, where `held_out.py::measure_noise_floor` scores on the run's session. Root:
-  one `Resolution` reads a run, and the loop's passes score on it. Chain r23f, with **A resume binds today's
-  two-valued reading beside the draw's**. **Re-test:** the controlled entry's `controlled` leg's ran lines
-  (`offline_run.py::ran_lines`) count no line inside `scoring_scope.py::open_diagnostic` (9 at `2edb72be8`).
-- **A door's task text re-frames the whole dataset** (mint-race lander, 12-17): `launching.py::framing_paid` files
-  a launch's own `task_text` decomposition as its dataset's framing, and `origin.py` reads `campaign_framing` live
-  from that file, so a later launch with another task text (in turn or racing; the claim only orders them) moves
-  every campaign's origin on that dataset and its next resume refuses `config_drift`. Root: a campaign's framing is
-  filed at its mint, and its `Resolution` reads it from there. **Re-test:** two launches on one dataset with two
-  task texts, then `resume` of the first: no `config_drift`.
 
 ## R21 · One typed node document, parsed layer by layer; knobs are a view on it
 
