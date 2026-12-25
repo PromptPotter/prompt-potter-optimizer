@@ -24,7 +24,7 @@ from promptpotter.application.scoring.walk import (
 from promptpotter.application.session import Session
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.command_payloads import MAX_SPEED
-from promptpotter.domain.paired_reading import ArmKey
+from promptpotter.domain.paired_reading import ArmKey, PassArm
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phases import WalkEnd
 from promptpotter.domain.records.lineage import ArmAct
@@ -100,6 +100,15 @@ class Turn:
         return ids != was
 
 
+class PriorPass(NamedTuple):
+    """A prior's own pass: its point, the arm it measures, why it ran and its walk."""
+
+    point: JobSearchPoint
+    arm: PassArm
+    role: MeasurementRole
+    walk: int
+
+
 @dataclass(frozen=True)
 class CatchUps:
     """A race's priors, each caught up on a cell a later arm takes that it lacks: every comparison
@@ -107,7 +116,7 @@ class CatchUps:
     prior's own pass and walk (*passes*, by every key the race may admit)."""
 
     race: RoundRace
-    passes: Mapping[ArmKey, tuple[JobSearchPoint, MeasurementRole, int]]
+    passes: Mapping[ArmKey, PriorPass]
 
 
 class PhaseEnd(NamedTuple):
@@ -128,8 +137,8 @@ def _catch_up(
     session: Session, catch: CatchUps, sample: Sample, prior: ArmKey, figures: NodeFigures | None
 ) -> _CatchUp:
     # The PRIOR's own pass, never the triggering arm's, at its own figures. No stop rule: it recurses into the eliminator.
-    sp, role, ordinal = catch.passes[prior]
-    opening = WalkOpening(sp, [sample], prior, walk=ordinal, draw="catch_up")
+    sp, arm, role, ordinal = catch.passes[prior]
+    opening = WalkOpening(sp, [sample], arm, walk=ordinal, draw="catch_up")
     walk = open_walk(opening, session, kind=role)
     walk.release()
 
@@ -170,7 +179,7 @@ async def run_walks[K: Hashable](
     assert all(w is None or w.budget <= MAX_PASS_ROWS for w in walks.values()), "pass_too_large"
     # Each point's figures read once: its walk's replays are metered at them, and the phase's unit is their dearest.
     turns = {i: walk.ctx.search_point for i, walk in enumerate(walks.values()) if walk is not None}
-    priors = {} if catch_ups is None else {key: sp for key, (sp, _, _) in catch_ups.passes.items()}
+    priors = {} if catch_ups is None else {key: prior.point for key, prior in catch_ups.passes.items()}
     figures = PhaseFigures(
         turns={i: await node_figures(session, sp.pipeline_params) for i, sp in turns.items()},
         priors={key: await node_figures(session, sp.pipeline_params) for key, sp in priors.items()},
@@ -314,7 +323,7 @@ class _ScoringPhase[K: Hashable]:
         """The rows, by walk and sample id, its arms' walks read this round before a pause, as
         the ledger stands them (`StandingRounds.reads`): an ``arrival`` resume reads them so."""
         arms = {
-            walk.ctx.recorded.individual_id: i
+            walk.ctx.recorded.arm.key: i
             for i, walk in enumerate(self.walks)
             if walk is not None and walk.ctx.recorded is not None and PASSES[walk.ctx.kind].arm
         }
@@ -798,7 +807,7 @@ class _ScoringPhase[K: Hashable]:
             # A walk writing no sample record holds no cell a reader can name.
             if held is not None and (recorded := holder.ctx.recorded) is not None:
                 since = holder.launched_at[held.id]
-                waiting = FlightWaiting(individual_id=recorded.individual_id, position=held.id, since=since)
+                waiting = FlightWaiting(individual_id=recorded.arm.key, position=held.id, since=since)
         # The machine's calls out, every run's on it: what its ceiling bounds.
         others = self.others()
         return Flight(

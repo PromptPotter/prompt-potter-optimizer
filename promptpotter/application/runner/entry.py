@@ -15,6 +15,7 @@ from promptpotter.application.bench.line import (
     bench_selection,
     declare_line_bench,
     line_round_budget,
+    line_rounds,
     line_spans,
     own_level,
     read_curve,
@@ -84,7 +85,7 @@ def close_cycle(
         curve: BenchCurve | None = None
         if cycle is not None:
             spans = line_spans(session.store, scorer, session.hop)
-            spent = sum(len(span.own) for span in spans)
+            spent = len(line_rounds(spans))
             round_budget = line_round_budget(spans, session.run_budget().rounds)
             curve = read_curve(session.store, cycle.bench_passes, scorer, spans, budget=round_budget)
         clock = held(run_scope().launch_clock, LaunchClock)

@@ -20,7 +20,7 @@ from promptpotter.domain.bank import Sample
 from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.measurement_provenance import grade_answer
-from promptpotter.domain.paired_reading import ArmKey, MeasuredPass
+from promptpotter.domain.paired_reading import MeasuredPass, PassArm
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phases import ERROR_CATEGORY_INFO, WalkEnd
 from promptpotter.domain.records.passes import (
@@ -146,7 +146,7 @@ class WalkState:
             return
         scored = SampleScoredRecord(
             round=bound_round(),
-            individual_id=recorded.individual_id,
+            individual_id=recorded.arm.key,
             role=recorded.role,
             walk=self.walk,
             draw=self.draw,
@@ -383,7 +383,7 @@ class Walk:
             append_record(
                 SampleStartedRecord(
                     round=bound_round(),
-                    individual_id=recorded.individual_id,
+                    individual_id=recorded.arm.key,
                     role=recorded.role,
                     walk=self.ctx.walk,
                     draw=self.ctx.draw,
@@ -569,7 +569,7 @@ class WalkOpening(NamedTuple):
 
     search_point: JobSearchPoint
     rows: list[Sample]
-    measured: str | None
+    measured: PassArm | None
     skip_at: int | None = None
     walk: int | None = None
     draw: Draw = "own"
@@ -585,7 +585,7 @@ def open_walk(opening: WalkOpening, session: Session, *, kind: MeasurementRole) 
     node_configs = [] if row.fresh else entry.node_configs
     # No node configs, no cell identity: every such searchpoint would share one claim per sample.
     feed = ReplayFeed(store.archive, node_configs) if node_configs else None
-    measuring = None if measured is None else MeasuredPass(individual_id=ArmKey(measured), role=kind)
+    measuring = None if measured is None else MeasuredPass(arm=measured, role=kind)
     ctx = WalkState(
         search_point=search_point,
         session=session,
