@@ -1,8 +1,10 @@
 import {
+  FAILURE_KINDS,
   FEED_SUBJECT_HEADER,
   FEED_VERSIONS_HEADER,
   SERVED_CONTRACT,
   type ErrorEnvelope,
+  type FailureKind,
   type FeedVersion,
   type NextAct,
 } from "@/lib/api/types";
@@ -46,14 +48,7 @@ export class ApiError extends Error {
   }
 }
 
-export type FailureKind =
-  | "transient"
-  | "throttled"
-  | "auth"
-  | "gone"
-  | "denied"
-  | "invalid"
-  | "refused";
+export type { FailureKind };
 
 // A read refused client-side because the answer is not the kind it serves: no server said it.
 export class InvalidInputError extends Error {
@@ -65,17 +60,13 @@ export class InvalidInputError extends Error {
 
 export function failureKind(e: unknown): FailureKind {
   if (e instanceof InvalidInputError) return "invalid";
-  if (!(e instanceof ApiError)) return "transient";
-  if (e.status === 401) return "auth";
-  if (e.status === 403) return "denied";
-  if (e.status === 404) return "gone";
-  if (e.status === 400 || e.status === 422) return "invalid";
-  // The request rate's throttle (`quota.py::RateLimitedError`), the one 429: it passes, and the
-  // act never ran.
-  if (e.status === 429) return "throttled";
-  // The server answered and said no (a conflict, a spend cap): its sentence is the remedy.
-  if (e.status >= 400 && e.status < 500) return "refused";
-  return "transient";
+  // An answer carrying no code is no answer of this server (`toApiError`): a proxy's, unreachable.
+  if (!(e instanceof ApiError) || e.code === null) return "transient";
+  const kind = FAILURE_KINDS[e.code];
+  // A code this bundle was not built with: the server moved on (`buildIsStale`), and its no passes
+  // to the reload that knows it.
+  if (kind === undefined) return "transient";
+  return kind;
 }
 
 // The failures that pass, saying nothing of the address or the session: the server unreachable,
