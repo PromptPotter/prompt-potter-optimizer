@@ -383,7 +383,7 @@ class _LineTail:
         for raw, at in appended.each():
             self._feed(raw)
             self._lines += 1
-            self._mark = FileMark(at.stop, sig[0], raw + b"\n")
+            self._mark = FileMark.at(at.stop, sig[0], raw + b"\n")
         # Another process may have appended past ours already: a stale signature has the next view read it.
         if sig[1] == appended.at.stop:
             self._sig = sig
@@ -745,8 +745,8 @@ class _CheckpointedTail(_LineTail):
     """A line file's tail, each of whose *kept* folds a cold process resumes from that fold's OWN checkpoint when the
     fold is asked (`_open`), filed by the subject alone (its directory's path under its home, `io.py::checkpoints_of`,
     which its delete takes, its name and the fold's, `_named`): the fold at a `FileMark`, which the file proves it still
-    holds at the read (`io.py::holds_mark`: the line ending at that offset, never an inode, which a copy of the home does
-    not keep, or a clock), or it is read whole. A WRITER files it, never a read: the process that appends, as
+    holds at the read (`io.py::holds_mark`: the digest of the line ending at that offset, never an inode, which a copy of
+    the home does not keep, or a clock), or it is read whole. A WRITER files it, never a read: the process that appends, as
     `CHECKPOINT_EVERY_LINES` says and at each round close, and the sweep and a tail's own leaving, for a file this
     process read and no process appends to (`file_checkpoints`, `_parting`). The next head replaces the last in place, so a
     cold read folds fewer lines than that past it; no line of the file is cut. Before the head, the file keeps the fold
@@ -829,7 +829,7 @@ class _CheckpointedTail(_LineTail):
                 fh.seek(mark.end)
                 for raw in complete_lines(fh):
                     joiner.line(lines, raw)
-                    mark, lines = FileMark(mark.end + len(raw), None, raw), lines + 1
+                    mark, lines = FileMark.at(mark.end + len(raw), None, raw), lines + 1
         except FileNotFoundError:
             if lines:
                 return None
