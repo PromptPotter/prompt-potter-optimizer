@@ -39,10 +39,10 @@ def mask_reading(sheet: CellSheet, elects_on: str) -> MaskReading | None:
 
 
 def load_lineage_spine(stores: Stores, at: CycleHop) -> list[SpineCycle]:
-    """Every cycle of *at*'s campaign valued off its closes, a fork on its parent's levels: those whose ladder reads
-    the fitness part *at*'s does, since no level of another compares with its own."""
+    """Every cycle of *at*'s campaign valued off its closes, a fork on its parent's levels: those whose ladder stands
+    on *at*'s foot and reads the fitness part its does, since no level of another compares with its own."""
     listed = stores.campaigns.campaign_cycles(at.campaign_id)
-    under = stores.campaigns.lift_levels(at).parts
+    under = stores.campaigns.lift_levels(at)
     parents = {hop.cycle_id: index.parent_cycle_id for hop, index in listed}
 
     def depth(cid: str) -> int:
@@ -53,7 +53,9 @@ def load_lineage_spine(stores: Stores, at: CycleHop) -> list[SpineCycle]:
         parent = index.parent_cycle_id
         line = stores.campaigns.standing_rounds(hop, moment=None).rounds
         climbed = stores.campaigns.lift_levels(hop)
-        if not climbed.picks or (climbed.parts and under and climbed.parts != under):
+        if not climbed.picks or climbed.foot != under.foot:
+            continue
+        if climbed.parts and under.parts and climbed.parts != under.parts:
             continue
         # The cycle's OWN closes: a fork's lifted rounds are its parent's simulations.
         own = frozenset(stores.campaigns.read(hop, OWN_ROUNDS).rounds)

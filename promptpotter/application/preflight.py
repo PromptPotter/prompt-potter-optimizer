@@ -70,9 +70,9 @@ def check_cap_funds_round(
     res: Resolution, budget: Budget, search: int, cell_usd: float | None, measured_cell_usd: float | None
 ) -> CapUnderRound | None:
     """Whether *budget*'s cap, a run's own (`Session.run_budget`) else *res*'s, funds not even the round's arm walks, at
-    what a cell BILLED where the archive says; ``cell_usd`` alone warns. Capped at no round, it opens none."""
+    what a cell BILLED where the archive says; ``cell_usd`` alone warns. Asked only of a run that opens a round."""
     price = cell_usd if measured_cell_usd is None else measured_cell_usd
-    if (cap := budget.usd) is None or budget.rounds == 0 or price is None:
+    if (cap := budget.usd) is None or price is None:
         return None
     selected = res.optimizer
     cells = selected.round_walk_cells_ceiling(search)
@@ -140,9 +140,12 @@ def run_preflight_checks(
     novel = instrument is not None and bool(banked_instruments) and instrument not in banked_instruments
     # Only the PER-ROUND draw: an origin budget above the bank is fine (`sample_dataset` slices).
     bank, asked = len(dataset), selected.round_cells_asked(len(dataset))
-    found = [
+    of_a_round = [
         RoundOverBank(asked=asked, bank=bank) if 0 < bank < asked else None,
         check_cap_funds_round(res, budget, len(dataset), cell_usd, measured_cell_usd),
+    ]
+    found = [
+        *(of_a_round if budget.rounds != 0 else ()),
         _check_optimizer_below_target(selected.model(), target_models),
         _check_task_context_present(config, session.framing),
         # The roots of a comparison share their origin by design.

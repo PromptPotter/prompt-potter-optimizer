@@ -77,8 +77,8 @@ class EvidenceInput(ReadInput):
         default="",
         description=(
             "Expand to one subject per campaign measuring the bank this dataset name labels now, in "
-            "addition to any named by `subject`; an inner tree's opens on its owner cycle's address and a `~`.Matched on the bank hash each manifest declares, so it catches an A/B "
-            "arm, a fork and a rename, and two banks under one name never pool."
+            "addition to any named by `subject`; an inner tree's opens on its owner cycle's address and a `~`. Matched "
+            "on the bank hash each manifest declares, so it catches an A/B arm, a fork and a rename, and two banks under one name never pool."
         ),
     )
     ranking: bool = Field(

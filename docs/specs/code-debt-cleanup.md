@@ -28,14 +28,14 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 |---|---|---|---|---|---|---|
 | A 1 | R04 | a launch is its job's lines | DONE | `LaunchRequest`, `Launched` 0 · 0 rows | L (moved once) | — |
 | A 2 | R05 | a fork's ask is its start | DONE | `class ForkStart` 0 · 0 rows | L (moved once), P (labels) | — |
-| A 3 | R01 | a command is decided by its handler | PARTLY (ag2, cl1, 12-24: the round's own verdict on an authored arm is its door's answer) | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 · 1 row | L (moved by r01c, r01f, cl1) | — |
+| A 3 | R01 | a command is decided by its handler | PARTLY (ag2, cl1, 12-24: the round's own verdict on an authored arm is its door's answer) | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 · 2 rows | L (moved by r01c, r01f, cl1) | — |
 | A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 534/78 (st1, 12-24) · `type_cycles` 0 | none | R01; alone, last |
 | A | R03 | every holder is a job; one gate per jobs dir | DONE (r03b, 12-21: the kernel tells a waiter; a death files its END) | `hold_cycle`, `hold_pass` 0 · 0 rows | none | — |
 | A | R02 | an inner run differs in values | DONE (r02c, 12-17) | five retired names 0 · 0 rows | L (moved by r02b) | — |
 | A 5 | R07 | who an account is, is a log | PARTLY (ac1, 12-24) | `_append_audit` 5/1 · 1 row | L | — |
 | B 1 | R13 | a fact is filed once; state is its fold | DONE (b2 link 1, 12-23; mc1, 12-24) | `not phase.cancels` 0 · 0 rows | L (moved) | - |
 | B | R14 | a fault is a filed fact | PARTLY (r14b, r14c, 12-17; hz2, jk1, 12-24) | 4 rows | L (moved) | — |
-| B 2 | R15 | a stop is declared at one door | PARTLY (bn1, lg1, 12-24) | none yet · 1 row | L, B unv. | decided 12-11: a budget raise binds at once |
+| B 2 | R15 | a stop is declared at one door | PARTLY (bn1, lg1, 12-24; fx11, 12-25) | none yet · 0 rows | L, B unv. | decided 12-11: a budget raise binds at once |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, sr1, 12-23; mc1, hb1, gt1, ln19, mo1, rm1, pa1, hp1, cl1, jm1, lc1, fx5, 12-24) | none yet · 11 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; no data is migrated | PARTLY (nm1, ln10, ln11, 12-23; bl1, rl1, ld1, jl1, 12-24) | fates decided 5 · 1 row | L (moved) | — |
@@ -70,7 +70,7 @@ stands · keys: L moved once.
 
 ## R01 · A command is decided by its handler; an offer is the same function run dry
 
-Lane A, after R05 · **PARTLY** (cl1, 12-24; 1 row stands) · probe: `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 · keys: L (the command log) ·
+Lane A, after R05 · **PARTLY** (cl1, 12-24; 2 rows stand) · probe: `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 · keys: L (the command log) ·
 files: `commands/`, `command_kinds.py`, `command_payloads.py`, `phases.py`.
 
 Ruled (cl1, 12-24): past START a refusal's sentence stands in the cycle's stop and on its job's END line, since a command's read outlives its cycle and one holder would cost every reader a join of two logs.
@@ -78,6 +78,11 @@ Ruled (cl1, 12-24): past START a refusal's sentence stands in the cycle's stop a
 - **A fork to an optimizer that needs the task is refused late** (jf1, 12-24): one to levi or capo on a campaign that says
   no task is refused as it opens, its cut standing. Root: the fork's handler asks what its opening will. **Re-test:** such a
   fork ends `rejected` at its ask and leaves no cycle.
+- **Host's refusal imports Accounts' and Control's words** (r01e lander, 12-13; re-measured by fx11, 12-25):
+  `domain/job.py`, `domain/records/box.py` and `infrastructure/holders.py` type a job's refusal by `domain/refusal.py`,
+  which imports `account_words.py` (Accounts) and `command_kinds.py` (Control), 2 of `piece_edges`. Root: the refusal
+  value takes its sentence and acts from the door that builds it and imports neither. **Re-test:**
+  `git grep -nE "domain\.(account_words|command_kinds) import" -- promptpotter/domain/refusal.py` is empty.
 
 ## R06 · `Stores` is the opened account; each part is handed the part it reads
 
@@ -158,14 +163,9 @@ nothing; 4 rows stand (hz2, 12-24: only an error its arm answers for breaks an a
 
 ## R15 · A stop is declared at one door and owns its cut
 
-Lane B, after R13 · **PARTLY** (r15a; bn1, lg1, 12-24) · probe: none yet; 1 row stands · keys: L; B unv. (a stop is a traced decision) ·
+Lane B, after R13 · **PARTLY** (r15a; bn1, lg1, 12-24; fx11, 12-25) · probe: none yet; 0 rows stand · keys: L; B unv. (a stop is a traced decision) ·
 files: `scoring/turns.py`, `run_stop.py`, `bench/held_out.py`, `phases.py` · decided 12-11: a budget raised
 mid-round binds at once, read live ([`roadmap.md`](roadmap.md) § Forks left to the operator).
-
-- **A Ctrl+C can be lost** (jd1, 12-24): `infrastructure/heartbeat.py::_ended` swallows a cancel aimed at its caller
-  beside the awaited task's own, so a stop landing in that instant is dropped. The same shape by reading, not reproduced:
-  `jobs/reaper.py`, `commands/dispatcher.py` (`filer_outlived`), `jobs/launcher/admission.py`. Root: one def ends an awaited
-  task and tells its cancel from the caller's. **Re-test:** a cancel sent as the beat ends is raised.
 
 ## R16 · One book; a hold is what the node's declared caps can spend; a door reads money once
 
@@ -488,8 +488,7 @@ P-scorer `"\bScorer\b|compile_scorer|ScoringSpec|split_scoring_block|parse_dials
 P-grade `"fitness_unit|two_valued|\bRowGrade\b|\bCellGrade\b|ROW_GRADES\b|cell_formula|is_hit\b"` 41, all `two_valued` (B2, C2) ·
 P-kinds `"\bMATCHERS\b|\bMatcher\b|matcher_of|\bJUDGES\b|\bJudge\b|JudgeSpec|judge_instrument|JUDGE_INSTRUMENT_KEY|CELL_TERMS|cell_terms\b"` 3, each the word `Judge` (a grader's line, a usage kind's label) ·
 P-readers `"graded_response|class CrowningBar|BENCH_COLUMNS|scoreboard_rank_key"` 0 ·
-keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizers/race.py`
-· plan: `.scratch/sequence-2026-12-09/sequence-v5.md` · next: C1, C2.
+keys: L, T, P, B · files: `domain/evaluator.py`, `scoring/formula/`, `optimizers/race.py` · next: C1, C2.
 The language holds no area under a curve and no spread over a family of lifts (ev4, 12-24): a curve is a fact of a
 finished run, read once with its error (`bench/line.py::read_curve`) and handed to a text as the term `held_out_lift`.
 The closed-set reading takes 6 of 8,051 hits wrongly (rt1, 12-24: four replies cut at their ceiling, two that list
@@ -618,7 +617,8 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
 
 `file` · grep or symbol, today's count → target. No prose; the chain that owns the file empties its lines.
 
-None open.
+- `promptpotter/application/commands/cycle_acts.py` · `git grep -c "def read_payload_file" -- promptpotter/application/commands`
+  1 → 0: only `presentation/cli/commands/writes.py` calls it, and `layering` keeps the store's YAML reader from there
 
 ## Elsewhere
 

@@ -1020,6 +1020,14 @@ async def await_free(path: Path) -> None:
     await _first_handed({path.name: freed}, lambda _: None)
 
 
+async def cancelled_out(beside: asyncio.Task[None]) -> BaseException | None:
+    """*beside* cancelled and awaited out: the fault that ended it first, if any. A cancel of the caller stays its own,
+    which awaiting the task itself could not tell from the task's."""
+    beside.cancel()
+    await asyncio.wait([beside])
+    return None if beside.cancelled() else beside.exception()
+
+
 async def handed_unless[T: HeldLock | KeyHold](
     handed: Coroutine[Any, Any, T], stopped: Callable[[], object], *subjects: Path
 ) -> T | None:

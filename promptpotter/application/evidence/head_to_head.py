@@ -1089,8 +1089,7 @@ def _resumed(stores: Stores, name: str, one: StandingRoot) -> str | _Ask:
         return _refused(need, offered.refusal.message)
     budget = next_launch_budget(cycle_config(stores, at).config, stores=stores, at=at)
     if budget.usd is not None:
-        money = stores.charges.money()
-        spent = campaign_share(stores, at.campaign, (), money).spent(money).admitted
+        spent = campaign_share(stores, at.campaign, ()).spent(stores.charges.money()).admitted
         budget = budget.over(Budget(usd=max(0.0, budget.usd - spent.usd)))
     press = StartRunPayload.model_validate({"address": one.live.address, **offered.payload})
     return _Ask(need, press, costs_text([capped_cost(at.campaign.declaration.purpose, budget)]))

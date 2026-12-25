@@ -11,6 +11,7 @@ from promptpotter.domain.records.llm_calls import LLMCallProgressRecord
 from promptpotter.domain.records.passes import CellBeatRecord
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.run_scope import run_scope
+from promptpotter.infrastructure.store.io import cancelled_out
 from promptpotter.shared.clock import SUSPEND_GRACE_S, sleep_measuring_suspend
 from promptpotter.shared.errors import FileUnreadableError
 
@@ -88,22 +89,11 @@ async def heartbeat(
     try:
         yield
     except BaseException as raised:
-        if (fault := await _ended(task)) is not None:
+        if (fault := await cancelled_out(task)) is not None:
             raised.add_note(f"heartbeat {beat} failed a beat: {fault!r}")
         raise
-    if (fault := await _ended(task)) is not None:
+    if (fault := await cancelled_out(task)) is not None:
         raise fault
-
-
-async def _ended(task: asyncio.Task[None]) -> Exception | None:
-    """*task* cancelled and awaited out: the fault that ended it first, if any."""
-    task.cancel()
-    with contextlib.suppress(asyncio.CancelledError):
-        try:
-            await task
-        except Exception as fault:  # noqa: BLE001 - its owner decides where the fault lands
-            return fault
-    return None
 
 
 def _safe_read[T](read: Callable[[], T | None] | None) -> T | None:

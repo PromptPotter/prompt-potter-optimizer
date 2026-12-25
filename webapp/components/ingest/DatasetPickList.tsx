@@ -85,7 +85,7 @@ export function DatasetPickList({
         {({ origins, unreadable }) => (
           <ReadState read={datasetsRead} subject="your datasets">
             {({ datasets }) =>
-              drafts.length === 0 && origins.length === 0 && datasets.length === 0 ? (
+              [drafts, origins, unreadable, datasets].every((listed) => listed.length === 0) ? (
                 <p>
                   Drop a table below to start — CSV or TSV in any separator or encoding, JSON, JSONL,
                   Excel or OpenDocument. Any column names work.
