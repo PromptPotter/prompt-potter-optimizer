@@ -1,0 +1,38 @@
+{
+ "29 6abcb4c46": {
+  "ruff moved": "promptpotter/application/commands/launching.py promptpotter/application/views/render/answers.py",
+  "mypy": "promptpotter/infrastructure/store/dataset_access.py:28: error: Module \"promptpotter.infrastructure.store.read_model\" does not explicitly export attribute \"file_sig\"  [attr-defined]\npromptpotter/infrastructure/store/lineage_queries.py:44: error: Missing positional argument \"campaign_id\" in call to \"campaign_cycles\" of \"CampaignStore\"  [call-arg]\nFound 2 errors in 2 files (checked 586 source files)\n"
+ },
+ "30 de28846e0": {
+  "ruff moved": "promptpotter/application/commands/launching.py promptpotter/application/views/render/answers.py",
+  "mypy": "promptpotter/infrastructure/store/dataset_access.py:28: error: Module \"promptpotter.infrastructure.store.read_model\" does not explicitly export attribute \"file_sig\"  [attr-defined]\npromptpotter/infrastructure/store/lineage_queries.py:44: error: Missing positional argument \"campaign_id\" in call to \"campaign_cycles\" of \"CampaignStore\"  [call-arg]\nscripts/offline_world.py:667: error: Missing positional argument \"obj\" in call to \"_shape\" of \"ByCallIdentity\"  [call-arg]\nFound 3 errors in 3 files (checked 586 source files)\n"
+ },
+ "31 508aaecb3": {
+  "ruff moved": "promptpotter/application/commands/launching.py promptpotter/application/views/render/answers.py",
+  "mypy": "promptpotter/infrastructure/store/dataset_access.py:28: error: Module \"promptpotter.infrastructure.store.read_model\" does not explicitly export attribute \"file_sig\"  [attr-defined]\npromptpotter/infrastructure/store/lineage_queries.py:44: error: Missing positional argument \"campaign_id\" in call to \"campaign_cycles\" of \"CampaignStore\"  [call-arg]\nscripts/offline_world.py:667: error: Missing positional argument \"obj\" in call to \"_shape\" of \"ByCallIdentity\"  [call-arg]\nFound 3 errors in 3 files (checked 586 source files)\n"
+ },
+ "32 f8551ca04": {
+  "ruff moved": "promptpotter/application/commands/launching.py promptpotter/application/views/render/answers.py",
+  "mypy": "promptpotter/infrastructure/store/dataset_access.py:28: error: Module \"promptpotter.infrastructure.store.read_model\" does not explicitly export attribute \"file_sig\"  [attr-defined]\npromptpotter/infrastructure/store/lineage_queries.py:44: error: Missing positional argument \"campaign_id\" in call to \"campaign_cycles\" of \"CampaignStore\"  [call-arg]\nscripts/offline_world.py:667: error: Missing positional argument \"obj\" in call to \"_shape\" of \"ByCallIdentity\"  [call-arg]\nFound 3 errors in 3 files (checked 586 source files)\n"
+ },
+ "33 bca0f47e9": {
+  "ruff moved": "promptpotter/application/commands/launching.py promptpotter/application/views/render/answers.py",
+  "mypy": "promptpotter/infrastructure/store/dataset_access.py:28: error: Module \"promptpotter.infrastructure.store.read_model\" does not explicitly export attribute \"file_sig\"  [attr-defined]\npromptpotter/infrastructure/store/lineage_queries.py:44: error: Missing positional argument \"campaign_id\" in call to \"campaign_cycles\" of \"CampaignStore\"  [call-arg]\nscripts/offline_world.py:667: error: Missing positional argument \"obj\" in call to \"_shape\" of \"ByCallIdentity\"  [call-arg]\nFound 3 errors in 3 files (checked 586 source files)\n"
+ },
+ "34 03d1e8286": {
+  "ruff moved": "promptpotter/application/commands/launching.py promptpotter/application/views/render/answers.py",
+  "mypy": "promptpotter/infrastructure/store/dataset_access.py:28: error: Module \"promptpotter.infrastructure.store.read_model\" does not explicitly export attribute \"file_sig\"  [attr-defined]\npromptpotter/infrastructure/store/lineage_queries.py:44: error: Missing positional argument \"campaign_id\" in call to \"campaign_cycles\" of \"CampaignStore\"  [call-arg]\nscripts/offline_world.py:667: error: Missing positional argument \"obj\" in call to \"_shape\" of \"ByCallIdentity\"  [call-arg]\nFound 3 errors in 3 files (checked 586 source files)\n"
+ },
+ "35 a8f35991b": {
+  "ruff moved": "promptpotter/application/commands/launching.py promptpotter/application/views/render/answers.py",
+  "mypy": "promptpotter/infrastructure/store/dataset_access.py:28: error: Module \"promptpotter.infrastructure.store.read_model\" does not explicitly export attribute \"file_sig\"  [attr-defined]\npromptpotter/infrastructure/store/lineage_queries.py:44: error: Missing positional argument \"campaign_id\" in call to \"campaign_cycles\" of \"CampaignStore\"  [call-arg]\nFound 2 errors in 2 files (checked 586 source files)\n"
+ },
+ "36 82dda67c5": {
+  "ruff moved": "promptpotter/application/commands/launching.py promptpotter/application/views/render/answers.py",
+  "mypy": "promptpotter/infrastructure/store/dataset_access.py:28: error: Module \"promptpotter.infrastructure.store.read_model\" does not explicitly export attribute \"file_sig\"  [attr-defined]\npromptpotter/infrastructure/store/lineage_queries.py:44: error: Missing positional argument \"campaign_id\" in call to \"campaign_cycles\" of \"CampaignStore\"  [call-arg]\nFound 2 errors in 2 files (checked 586 source files)\n"
+ },
+ "37 8758f07b3": {
+  "ruff moved": "promptpotter/application/commands/launching.py promptpotter/application/views/render/answers.py",
+  "mypy": "promptpotter/infrastructure/store/lineage_queries.py:44: error: Missing positional argument \"campaign_id\" in call to \"campaign_cycles\" of \"CampaignStore\"  [call-arg]\nFound 1 error in 1 file (checked 586 source files)\n"
+ }
+}
