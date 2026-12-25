@@ -1,9 +1,9 @@
 import {
   CANDIDATE_SERIES_WORDS,
-  DISPLAY_METRIC_INFO,
+  BENCH_COLUMN_INFO,
   type CandidateSeries,
   type CandidateSeriesWords,
-  type DisplayMetric,
+  type BenchColumn,
   type MeasurandUnit,
   type ServedDashboard,
   type VerificationMark,
@@ -13,10 +13,10 @@ import { barLevel, type PlotAxis } from "@/lib/derivations";
 import { seriesVar } from "@/lib/theme";
 import type { CandidateBar } from "@/lib/types";
 
-type SeriesKey = DisplayMetric | CandidateSeries;
+type SeriesKey = BenchColumn | CandidateSeries;
 
 export interface SeriesCtx {
-  metrics: ReadonlySet<DisplayMetric>;
+  metrics: ReadonlySet<BenchColumn>;
   showMask: boolean;
   showCache: boolean;
   showOverlap: boolean;
@@ -24,12 +24,13 @@ export interface SeriesCtx {
   overlapBasis: number | null;
   // served: `bench_line_n`, the rows the line's bench passes send.
   benchBasis: number | null;
-  displayMetric: DisplayMetric;
+  // `headline-stats.ts::electedColumns`: empty where no column holds the elected part.
+  elected: ReadonlySet<BenchColumn>;
 }
 
 interface SeriesSpec {
   key: SeriesKey;
-  metric?: DisplayMetric;
+  metric?: BenchColumn;
   // served: `CANDIDATE_SERIES_WORDS`, a metric's bar named by its metric instead.
   words?: CandidateSeriesWords;
   // The count its legend carries beside its words: the cells an overlap bar was read on, the rows a bench pass sent.
@@ -46,14 +47,14 @@ interface SeriesSpec {
   applies: (ctx: SeriesCtx) => boolean;
 }
 
-export function metricInkToken(m: DisplayMetric, elected: DisplayMetric): string {
-  return m === elected ? "--series-elected" : "--series-reading";
+export function metricInkToken(m: BenchColumn, elected: ReadonlySet<BenchColumn>): string {
+  return elected.has(m) ? "--series-elected" : "--series-reading";
 }
 
 const metricInk =
-  (m: DisplayMetric) =>
+  (m: BenchColumn) =>
   (ctx: SeriesCtx): string =>
-    metricInkToken(m, ctx.displayMetric);
+    metricInkToken(m, ctx.elected);
 
 // A cycle bar carries no arm, so no pass of this cycle reads it.
 const verifyOf = (v: CandidateBar) => (v.reading ? v.verify : null);
@@ -68,7 +69,7 @@ export const CANDIDATE_SERIES: readonly SeriesSpec[] = [
     metric: "fitness",
     ink: metricInk("fitness"),
     grain: "slot",
-    unit: DISPLAY_METRIC_INFO.fitness.unit,
+    unit: BENCH_COLUMN_INFO.fitness.unit,
     mark: "bar",
     valueOf: (v) => barLevel("fitness", v),
     applies: (c) => c.metrics.has("fitness"),
@@ -78,7 +79,7 @@ export const CANDIDATE_SERIES: readonly SeriesSpec[] = [
     metric: "composite",
     ink: metricInk("composite"),
     grain: "slot",
-    unit: DISPLAY_METRIC_INFO.composite.unit,
+    unit: BENCH_COLUMN_INFO.composite.unit,
     mark: "bar",
     valueOf: (v) => barLevel("composite", v),
     applies: (c) => c.metrics.has("composite"),

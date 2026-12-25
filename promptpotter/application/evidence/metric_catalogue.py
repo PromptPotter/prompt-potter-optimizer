@@ -40,9 +40,8 @@ _UNNAMED_UNITS: frozenset[MeasurandUnit] = frozenset({"rate", "score", "theta"})
 def cell_channels(sheet: CellSheet) -> dict[str, dict[str, float]]:
     """Keyed by the row's `query`: a per-campaign `position` names a different cell across campaigns."""
     sums: dict[str, dict[str, list[float]]] = {}
-    fitness = sheet.part("fitness")
     for row in sheet:
-        answered = cell_channels_of(row.facts, row.grade, fitness=fitness)
+        answered = cell_channels_of(row.facts, row.grade)
         # No key for a row that answered nothing: an empty map reads as unscorable, not unmeasured.
         if not answered:
             continue
@@ -126,27 +125,29 @@ _ENTRIES: tuple[MetricSpec, ...] = tuple(
 )
 
 
-def catalogue_for(available: frozenset[str]) -> tuple[MetricSpec, ...]:
-    out = [_FITNESS] if "fitness" in available else []
+def catalogue_for(available: frozenset[str], fitness: str) -> tuple[MetricSpec, ...]:
+    """*fitness* is the part the grader's `graded_parts` gives the role: the Fitness row reads that part."""
+    out = [_fitness(fitness)] if fitness in available else []
     out.extend(m for m in _ENTRIES if m.expression in available)
     return tuple(out)
 
 
-_FITNESS = _row(
-    MEASURAND,
-    "Fitness",
-    "score",
-    "level",
-    True,
-    "fitness",
-    description="The value each cell was scored at, under the one formula every campaign here declares. A cell here "
-    "is a sample, which has no origin of its own to lift over.",
-)
+def _fitness(part: str) -> MetricSpec:
+    return _row(
+        MEASURAND,
+        "Fitness",
+        "score",
+        "level",
+        True,
+        part,
+        description="The value each cell was scored at, under the one formula every campaign here declares. A cell "
+        "here is a sample, which has no origin of its own to lift over.",
+    )
 
 
 def compile_metric(expression: str, available: frozenset[str]) -> CompiledExpression:
-    """Checked against every core channel and the selection's own: a core one no row answers is
-    unscorable, never refused."""
+    """Checked against every core channel and the namespace (the selection's channels and the grader's parts): a core
+    one no row answers is unscorable, never refused."""
     compiled = compile_expression(expression, source="compare metric expression")
     known = set(CELL_CHANNELS) | available
     if unknown := compiled.names - known:
@@ -157,7 +158,7 @@ def compile_metric(expression: str, available: frozenset[str]) -> CompiledExpres
     return compiled
 
 
-def resolve_metric(selector: str, available: frozenset[str]) -> tuple[MetricSpec, CompiledExpression]:
+def resolve_metric(selector: str, available: frozenset[str], fitness: str) -> tuple[MetricSpec, CompiledExpression]:
     if selector.startswith(CUSTOM_METRIC_PREFIX):
         expression = selector[len(CUSTOM_METRIC_PREFIX) :].strip()
         if not expression:
@@ -175,7 +176,7 @@ def resolve_metric(selector: str, available: frozenset[str]) -> tuple[MetricSpec
             compile_metric(expression, available),
         )
 
-    catalogue = catalogue_for(available)
+    catalogue = catalogue_for(available, fitness)
     named = next((m for m in catalogue if m.key == selector), None)
     if named is None:
         offered = sorted(m.key for m in catalogue)

@@ -16,7 +16,6 @@ from promptpotter.application.scoring.arm_states import conclude, measuring
 from promptpotter.application.scoring.closed_rounds import closed_round
 from promptpotter.application.scoring.walk import filed_entry
 from promptpotter.application.session import Session
-from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import ArmPosition, Concluded, Proposed
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import LaidSpan
@@ -31,6 +30,7 @@ from promptpotter.domain.records.decision import OriginGatePass, decision
 from promptpotter.domain.results_health import health_reading, origin_said
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import RoundEnding
+from promptpotter.domain.scoring import GradedParts
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.ledger import append_record
@@ -54,7 +54,9 @@ class CheckInSeat(contract.Sampler, contract.Proposer, contract.Selector):
     size_knob: ClassVar[None] = None
     proposes: ClassVar[contract.Proposing] = "opens"
     variation_mode: ClassVar[VariationMode] = "operator"
-    elects_on: ClassVar[DisplayMetric] = "fitness"
+
+    def elects_on(self, _selected: contract.SelectedOptimizer, graded: GradedParts) -> str:
+        return graded.fitness
 
     def drawn(self, _knobs: object, search: int, _pipeline: str) -> contract.DrawSize:
         return contract.DrawSize(cells=min(len(self.cells), search), block_size=1)
