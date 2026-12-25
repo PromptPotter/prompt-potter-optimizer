@@ -16,7 +16,7 @@ from promptpotter.application.scoring.arm_states import conclude, measuring
 from promptpotter.application.scoring.closed_rounds import closed_round
 from promptpotter.application.scoring.formula.compiler import (
     DIALS_KEY,
-    campaign_terms,
+    campaign_bindings,
     origin_anchors,
     parse_dials,
     realize_dials,
@@ -166,7 +166,7 @@ def lock_criterion(ctx: RoundContext, read: ReadArm) -> ReadArm:
     block = cycle.config.scoring
     if not isinstance(block, dict) or DIALS_KEY not in block:
         return read
-    terms = campaign_terms(session.backend_client.connector)
+    terms = campaign_bindings(session.backend_client.connector, (), (), frozenset())
     formula = realize_dials(parse_dials(block[DIALS_KEY], terms), origin_anchors(read.rows, terms), terms)
     locked = {k: v for k, v in block.items() if k != DIALS_KEY} | {"per_cell": formula}
     append_record(ScoringLockedRecord(declared=dict(block), locked=locked))
