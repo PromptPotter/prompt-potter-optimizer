@@ -91,6 +91,9 @@ def cycles(params: HierarchyParams, listing: HierarchyResponse, caller: Caller) 
     for campaign in listing.entries:
         if not isinstance(campaign, HierarchyCampaign):
             continue
+        # A deleted one kept its results, and no cycle a line below would name.
+        if campaign.facts.lifecycle == "deleted":
+            lines += [campaign.address, "    " + " · ".join(said_text(r) for r in campaign.figures)]
         for cycle in campaign.children:
             lines.append(_cycle_line(cycle, active=cycle.address == active))
             if (refused := cycle.state.admission.refused_with) is not None:
