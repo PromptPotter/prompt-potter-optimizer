@@ -457,18 +457,6 @@ Lane C, after R23 · **PARTLY** (the read half, `10ea7c5f6`; the typed node docu
 (`outer_arm`), the selection refuses it as the optimizer's, an operator's refusal at a seat stops the outer and
 its job's END line files it · next: r21c, 3 rows.
 
-- **A seat's arm is resolved outside its door** (r21b, 12-17): `inner/spawn.py::_resolve_inner_cell` selects the
-  unarmed inner and resolves the arm (`inner_campaign_id` → `resolved_overrides`) in the outer task, read by the
-  read doors `cell_hop` and `_seated` too, so a raising `resolved_levers` goes unbanked there. Root: the seat's
-  door resolves its arm once, and the read doors read what it filed. Chain r21c. **Re-test:** a `resolved_levers`
-  that raises on a read door is a filed fault naming the seat.
-- **An operator's arm is typed the optimizer's at the seat** (r21b, 12-17): the door marks the author
-  (`runner/round.py::author_arm`, `variation_mode = "operator"` on the child's lineage), but the seat holds the measured
-  arm by id alone (`run_scope().measured: MeasuredPass(individual_id, role)`, built at `scoring/walk.py::open_walk`
-  from `WalkOpening.measured: str` at four openers: `runner/measure.py`, `bench/line.py`, `bench/node_context.py`,
-  `scoring/turns.py`), so `arm_edit` selects with the optimizer as author. Root: the measured pass carries its
-  arm's author from its door, never a join back off the ledger by id. Chain r21c, WAITS-ON r16c landed (it owns
-  `walk.py` and `turns.py`). **Re-test:** an operator-authored arm a seat refuses is typed `OperatorInputError`.
 - **L2's `temperature` steer is bounded by nothing its model declares** (h21b's report, 12-17):
   `potter/dispatch/schemas.py::L1Overrides.temperature` checks `ge=0` alone, `bounded_steer` caps `n_variants` alone
   and `NodeCall.temperature` states no range, so `steered_selection` admits `1e300` and a provider's refusal is the
@@ -815,8 +803,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
 - `promptpotter/infrastructure/store/ruler_store.py` · `fold` files its delta outside the lock → the delta is computed
   under the write, `Log.append` taking rows made under its lock; two concurrent folds on one tenant file
   consecutive versions
-- `promptpotter/application/bench/line.py`, `runner/entry.py`, `inner/spawn.py` · `git grep -c "span.own" --
-  promptpotter` 3 → 1: one function of the line's spans (`line_round_budget`)
 - `promptpotter/domain/fitness_fold.py`, `promptpotter/application/scoring/paired.py` · `pooled_band` and
   `grade_measurands` each resolve `column.unit` → one def reads `GradeColumn.unit`, resolved under a fitness unit
 - `promptpotter/domain/results_health.py` · `origin_said` checks `none_right` before `out_of_form` → ordered by
@@ -829,8 +815,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   owns an `llm_nodes` read (`optimizer_contract.py` ×2, `optimizer_manifest.py`) (R10; r10f took one)
 - `promptpotter/domain/pipeline_schema.py` · `git grep -c "def token_bound_of_bytes" --
   promptpotter/domain/pipeline_schema.py` 1 → gone, or it bounds (R16, chain r16f)
-- `promptpotter/application/pipeline_resolve.py` · `git grep -c "_folded\[" --
-  promptpotter/application/pipeline_resolve.py` 2 → 0: `ParamLayers.fold` returns a named pair (R23)
 - `promptpotter/application/optimizer_manifest.py` · `_walk` counts `selected.member_nodes` as reached → the round's
   walk (`_round_plan`); under `arm_gate: author` it holds no escalation layer (a row in
   `tests/rules/test_optimizer_manifest.py`'s author table)
