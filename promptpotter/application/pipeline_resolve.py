@@ -31,11 +31,13 @@ from promptpotter.application.scoring.formula.compiler import (
     campaign_bindings,
     compile_evaluator,
     fitness_rows,
+    gold_may_break,
     grader_calls,
     proven_text,
+    reads_closed_set,
     refuse_gold_outside_contract,
 )
-from promptpotter.application.scoring.formula.matchers import admits, contracts, gold_shape, reply_form
+from promptpotter.application.scoring.formula.matchers import admits, reply_form
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign import Campaign, CampaignCycle
@@ -109,6 +111,7 @@ from promptpotter.infrastructure.store.dataset_access import declared_pipelines,
 from promptpotter.infrastructure.store.layout import CampaignLayout
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
+from promptpotter.shared.answer_text import truncate
 from promptpotter.shared.errors import FileKind, FileUnreadableError, InputAuthor, OperatorInputError, validation_reason
 from promptpotter.shared.identity import CAMPAIGN_BABYSIT_CAP, has_capability
 
@@ -532,14 +535,16 @@ class Resolution:
 
     def _refuse_reply_raises(self) -> None:
         """A target may answer anything, and a role's part that raises on a reply ends the run at that cell: each part
-        is read here on *_PROBE_REPLIES* beside one gold of each shape its bank holds (`gold_shape`), refused where it
-        raises beside any, or where no bank is held beside *_MADE_GOLDS*, refused where it raises beside them all. An
-        origin's value not yet measured is unknown: read twice, the values apart and in the other order, a raise one
-        reading spares is theirs, never the reply's."""
+        is read here on *_PROBE_REPLIES* beside each gold its bank holds, or one where none may break it
+        (`gold_may_break`), refused where it raises beside any, or where no bank is held beside *_MADE_GOLDS*, refused
+        where it raises beside them all. A gold it raises beside whatever the reply, the gold itself and a number too,
+        is that row's fault, never the reply's. An origin's value not yet measured is unknown: read twice, the values
+        apart and in the other order, a raise one reading spares is theirs."""
+        held: dict[str, list[int]] = {}
         rows = () if self.bank is None else self.bank.samples
-        # Each shape's first row speaks for it.
-        held = {gold_shape(row.ground_truth or ""): row for row in reversed(rows)}
-        golds = {row.ground_truth or "": f" beside row {row.id}'s gold" for row in held.values()}
+        for row in rows if gold_may_break(self.cycle.config) else rows[:1]:
+            held.setdefault(row.ground_truth or "", []).append(row.id)
+        golds = {gold: f" beside row {ids[0]}'s gold" for gold, ids in held.items()}
         golds = golds or dict.fromkeys(_MADE_GOLDS, "")
         known = {text: held.value for text, held in self.cycle.bound.items()}
         unknown = sorted({held.reads for held in self.evaluator.pending.values()})
@@ -549,12 +554,23 @@ class Resolution:
         )
         evaluators = [self._compiled(known | stand) for stand in stands] if unknown else [self.evaluator]
         sent = PipelineData.from_wire({"step_tokens": {"_": {"input": 100, "output": 100}}})
+
+        def raises(gold: str, reply: str) -> ScoringFormulaError | None:
+            cell = MeasuredCell(sample_key="_", query="_", ground_truth=gold, predicted=reply, pipeline=sent)
+            exc = _raised(evaluators[0], cell)
+            return exc if exc is not None and _raised(evaluators[-1], cell) is not None else None
+
         for kind, reply in _PROBE_REPLIES.items():
-            raised: dict[str, ScoringFormulaError] = {}
-            for gold in golds:
-                cell = MeasuredCell(sample_key="_", query="_", ground_truth=gold, predicted=reply, pipeline=sent)
-                if (exc := _raised(evaluators[0], cell)) is not None and _raised(evaluators[-1], cell) is not None:
-                    raised[gold] = exc
+            raised = {gold: exc for gold in golds if (exc := raises(gold, reply)) is not None}
+            if held and (broken := [g for g in raised if raises(g, g) is not None and raises(g, "1") is not None]):
+                gold, at = broken[0], sorted(i for g in broken for i in held[g])
+                raise OperatorInputError(
+                    f"{raised[gold]} That is row {held[gold][0]}'s answer {truncate(gold, 80)!r}, whatever the reply, and it would "
+                    f"end the run: {len(at)} of this bank's answers break it (row ids {at[:5]}), so correct those rows, "
+                    "or read them by a formula they fit",
+                    code="gold_outside_contract",
+                    details={"rows": at[:5], "count": len(at)},
+                ) from raised[gold]
             if raised and (held or len(raised) == len(golds)):
                 gold, first = next(iter(raised.items()))
                 raise OperatorInputError(
@@ -713,9 +729,8 @@ class Resolution:
 
     @functools.cached_property
     def labels(self) -> tuple[str, ...] | None:
-        """The bank's closed label set, where its `fitness` reads one (`AnswerContract.equates`)."""
-        read = contracts(fitness_rows(self.cycle.config))
-        return self.closed_labels if any(c.equates for c in read) else None
+        """The bank's closed label set, where its `fitness` reads one."""
+        return self.closed_labels if reads_closed_set(self.cycle.config) else None
 
     @functools.cached_property
     def _laid(self) -> LaidParams:

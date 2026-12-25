@@ -153,10 +153,15 @@ class Evidence(StrictModel):
 
 
 def _said(
-    e: Evidence, unit: MeasurandUnit, why: Mapping[str, str], chain_points: int | None, oc: OrderConfound | None
+    e: Evidence,
+    unit: MeasurandUnit,
+    why: Mapping[str, str],
+    split: str | None,
+    chain_points: int | None,
+    oc: OrderConfound | None,
 ) -> list[Said]:
     """Every sentence a surface prints about this read, worded once beside the numbers it states; *why* each unread
-    subject whose cells were not looked for is absent."""
+    subject whose cells were not looked for is absent; *split* the campaign read alone that two evaluators grade."""
     m, v, p, g, at = e.metric, e.variance, e.power, e.grid, partial(level_text, unit=unit)
     out: list[Said] = []
 
@@ -171,6 +176,9 @@ def _said(
             for k in e.unread_subjects
         ]
         say("unread", f"Not read under {m.spec.label}: {'; '.join(absent)}.", "Absent from every number, never low.")
+    if split is not None:
+        under = f"Two evaluators grade {split}, its origin's and its live line's: every number here reads under"
+        say("evaluators", f"{under} {e.evaluator_id}.", "The live line's own numbers are its cycle's read.", warn=True)
     if missing := [f"{r.label} ({len(r.unscorable_cells)})" for r in e.subjects if r.unscorable_cells]:
         say("unreadable", f"Cells measured but unreadable: {', '.join(missing)}.", "Absent, never zero.")
     shared = f"{len(m.covered_cells)} cell(s) any subject reached; {len(m.scored_cells)} shared by all of them,"
@@ -516,7 +524,17 @@ def subject_evidence(
         edits=edits,
     )
     chain_points = sum(len(r.winner_chain or ()) for r in rows) if include_winner_chain else None
-    answer.said += _said(answer, spec_metric.unit, why, chain_points, order_confound(rows))
+    # Beside another campaign such a one is apart (`comparison_grader`).
+    whole = next((r for r in rows if alone and r.kind == "campaign"), None)
+    graders = (
+        None
+        if whole is None
+        else walk.read(
+            campaign_at[whole.key], partial(evaluator_ids, answering[whole.key].stores, answering[whole.key].campaign)
+        )
+    )
+    split = whole.label if whole is not None and graders is not None and len(graders) > 1 else None
+    answer.said += _said(answer, spec_metric.unit, why, split, chain_points, order_confound(rows))
     return answer
 
 

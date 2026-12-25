@@ -8,7 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### After this release
 
-- **A formula is proven when you press Start**: on a silent reply, on replies of other shapes, and on every answer of your bank it compares, one field at a time included. One that cannot tell an answer from another, or reads a field some answers lack, is refused, naming the rows.
+- **A formula is proven when you press Start**: on a silent reply, on replies of other shapes, and on every answer of your bank it compares, one field at a time included. One that cannot tell an answer from another, reads a field some answers lack, or breaks on an answer (`n/a` read as a number) is refused, naming the rows.
 - **A setting your backend never sends is refused at Start**, naming the node and what does its job: on TermNorm `route_order` is refused for `max_price`. TermNorm cells are no longer filed under a host nobody asked for, so those answers are bought once more.
 - **A silent reply is graded**, with a label or without: it scores what your formula gives an empty answer.
 - **A run stops on its original for replies out of form only where clearly most of its misses are**: one blank reply among right answers does not stop it.
@@ -24,7 +24,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A fork that needs a task description is refused when you ask for it**, before anything is made.
 - **A comparison is graded by one formula**: a campaign whose original and fork are graded by two is left out beside another campaign, named with the reason, and the rest is compared.
 - **A pass over held-out rows reads the same when you open it again**, and each of its lines names the part its numbers are of.
-- **`null` over a dataset's value takes it off**, in a start's overrides and in one root's; where the app ships a default, that stands again.
+- **`null` over a dataset's value takes it off**, in a start's overrides and in one root's; where the app ships a default, that stands again. In a check-in it drops your own edit, and the dataset's value stands again.
 - **An account's free allowance is read off its bills alone**, the same at every door; `/set-coupon` changes it.
 
 > **0.9.2 → this release.** A campaign's grading is one text, `evaluator:`, written by you or by the sliders and the matcher list, and every number a run decides on is a formula over it. A comparison is one start with several roots, priced before you press Start and answered with a verdict or the command that would give one. Upgrading resets run data and cached answers; accounts, money and datasets stay, and a dataset that says `scoring:` needs one edit. The commits since `v0.9.2` carry the detail.

@@ -420,8 +420,9 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 "campaign knobs — `--set config.optimization.optimizer=capo`, `--set "
                 "config.optimization.nodes.<node>.config.<knob>=VALUE` — the split — `--set "
                 "config.dataset_split.bench=N`, rows held out of every search — and the seed that draws it, `--set "
-                "config.run_seed=N`; a launch's bound is `--max-*`'s. The file form also confirms an origin field or an "
-                "evaluator part, e.g. `--set raw_task_description='map names to codes'`, `--set column_query=input` or `--set "
+                "config.run_seed=N`; a launch's bound is `--max-*`'s. `null` takes a dataset's value off "
+                "a NAME's start; on a check-in it drops the check-in's own, so the dataset's stands again. The file form "
+                "also confirms an origin field or an evaluator part, e.g. `--set raw_task_description='map names to codes'`, `--set column_query=input` or `--set "
                 "config.evaluator.fitness='clamp(em_match(predicted, ground_truth))'`, applied before the resolver runs.",
             ),
             Arg(

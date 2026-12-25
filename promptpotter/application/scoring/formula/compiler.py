@@ -6,7 +6,7 @@ import keyword
 import math
 import operator
 import types
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import suppress
 from typing import Any, Literal, NamedTuple, NoReturn, cast, get_args
 
@@ -16,6 +16,7 @@ from promptpotter.application.scoring.formula.functions import (
     AnswerContract,
     FieldArgs,
     FieldPair,
+    Function,
     MemberReads,
     Range,
     bounded,
@@ -920,32 +921,47 @@ class ContractCall(NamedTuple):
     contract: AnswerContract
     text: CompiledExpression | None
     gold: CompiledExpression | None
-    # Whether a condition may leave the call unread on a row.
+
+
+class _Called(NamedTuple):
+    """One call a part writes, and what compiles an expression of it, over its generator where that names the loop's
+    item."""
+
+    row: Function
+    node: ast.Call
     conditional: bool
+    told: Callable[[ast.expr], CompiledExpression]
+
+
+def _calls_of(parts: Iterable[CompiledExpression]) -> Iterator[_Called]:
+    for part in parts:
+        # A text holds one generator at most (`validate_ast`), whose item no other name spells.
+        loop = next((n.generators for n in ast.walk(part.tree) if isinstance(n, ast.GeneratorExp)), None)
+        chosen = {id(n) for c in ast.walk(part.tree) if isinstance(c, ast.IfExp | ast.BoolOp) for n in ast.walk(c)}
+
+        def told(
+            arg: ast.expr, loop: list[ast.comprehension] | None = loop, source: str = part.source
+        ) -> CompiledExpression:
+            if loop is not None and _terms(arg)[0] & {ast.unparse(loop[0].target)}:
+                arg = ast.GeneratorExp(elt=arg, generators=loop)
+            return compile_expression(ast.unparse(arg), source=source, sends=True)
+
+        for node in (n for n in ast.walk(part.tree) if isinstance(n, ast.Call)):
+            yield _Called(FUNCTIONS.get(ast.unparse(node.func)), node, id(node) in chosen, told)
 
 
 def _contract_calls(parts: Iterable[CompiledExpression]) -> list[ContractCall]:
     """THE reading of what each contract row *parts* call is handed: the gold a bank is held to, the form asked of a
     reply and the span a cell files each read it."""
     out: list[ContractCall] = []
-    for part in parts:
-        # A text holds one generator at most (`validate_ast`), whose item no other name spells.
-        loop = next((n.generators for n in ast.walk(part.tree) if isinstance(n, ast.GeneratorExp)), None)
-        chosen = {id(n) for c in ast.walk(part.tree) if isinstance(c, ast.IfExp | ast.BoolOp) for n in ast.walk(c)}
-        for node in (n for n in ast.walk(part.tree) if isinstance(n, ast.Call)):
-            if (contract := (row := FUNCTIONS.get(ast.unparse(node.func))).contract) is None:
-                continue
-            # A row answering many values reads a gold alone (`keys`).
-            sides = ("ground_truth",) if row.many else ("predicted", "ground_truth")
-            held = {k.arg: k.value for k in node.keywords} | dict(zip(sides, node.args, strict=False))
-            told: list[CompiledExpression | None] = []
-            for arg in (held.get("predicted"), held.get("ground_truth")):
-                if arg is not None and loop and _terms(arg)[0] & {ast.unparse(loop[0].target)}:
-                    arg = ast.GeneratorExp(elt=arg, generators=loop)
-                said = None if arg is None else compile_expression(ast.unparse(arg), source=part.source, sends=True)
-                told.append(said)
-            text, gold = told
-            out.append(ContractCall(row.name, contract, text, gold, id(node) in chosen))
+    for row, node, _, told in _calls_of(parts):
+        if (contract := row.contract) is None:
+            continue
+        # A row answering many values reads a gold alone (`keys`).
+        sides = ("ground_truth",) if row.many else ("predicted", "ground_truth")
+        held = {k.arg: k.value for k in node.keywords} | dict(zip(sides, node.args, strict=False))
+        text, gold = (None if arg is None else told(arg) for arg in (held.get("predicted"), held.get("ground_truth")))
+        out.append(ContractCall(row.name, contract, text, gold))
     return out
 
 
@@ -960,26 +976,29 @@ def _reply_rows(parts: Iterable[CompiledExpression]) -> tuple[str, ...]:
 
 
 def refuse_gold_outside_contract(config: CampaignConfig, bank: Bank | None) -> None:
-    """RAISES where a contract row a role's part of *config* calls is handed a gold of *bank* it does not grade
-    (`AnswerContract.grades`), or, called on every row, one the row does not hold, named by bank row: asked where a run
-    is bound and where a dataset is listed, so no such gold is ever compared. A gold read off more than the truth is
-    its cell's to judge."""
+    """RAISES where a role's part of *config* reads, on every row, a field of the gold some row of *bank* does not hold,
+    or a contract row it calls is handed a gold it does not grade (`AnswerContract.grades`), named by bank row: asked
+    where a run is bound and where a dataset is listed, so no such gold is ever compared. A gold read off more than the
+    truth is its cell's to judge."""
     truths = [] if bank is None else [(s.id, s.ground_truth) for s in bank.samples if s.ground_truth is not None]
-    for call in _contract_calls(_role_closure(config, *get_args(RoleWord))):
+    parts = _role_closure(config, *get_args(RoleWord))
+    for row, node, conditional, told in _calls_of(parts):
+        # A condition may pick the field a row holds.
+        if row.name != "field" or conditional or (field := told(node)).sends or not field.names <= {"ground_truth"}:
+            continue
+        if lacking := [r for r, truth in truths if None in map(as_text, _golds(field, truth))]:
+            raise OperatorInputError(
+                f"`{field.text}` reads a value {len(lacking)} of this bank's {len(truths)} answers do not hold (row ids "
+                f"{lacking[:5]}), so none of those rows can be graded: name a field every answer holds, or fill it in "
+                "on those rows.",
+                code="gold_outside_contract",
+                details={"reads": field.text, "rows": lacking[:5], "count": len(lacking)},
+            )
+    for call in _contract_calls(parts):
         gold, grades = call.gold, call.contract.grades
-        if gold is None or gold.sends or not gold.names <= {"ground_truth"}:
+        if gold is None or grades is None or gold.sends or not gold.names <= {"ground_truth"}:
             continue
         read = {row: _golds(gold, truth) for row, truth in truths}
-        if not call.conditional and (lacking := [r for r, held in read.items() if None in map(as_text, held)]):
-            raise OperatorInputError(
-                f"`{call.row}` is handed `{gold.text}`, and {len(lacking)} of this bank's {len(truths)} answers hold no "
-                f"such value (row ids {lacking[:5]}), so none of those rows can be graded: name a field every answer "
-                "holds, or fill it in on those rows.",
-                code="gold_outside_contract",
-                details={"matcher": call.row, "rows": lacking[:5], "count": len(lacking)},
-            )
-        if grades is None:
-            continue
         if outside := [row for row, held in read.items() if not all(_graded(v, grades) for v in held)]:
             raise OperatorInputError(
                 f"`{call.row}` grades {call.contract.gold}, and {len(outside)} of this bank's rows hold a gold it "
@@ -988,6 +1007,22 @@ def refuse_gold_outside_contract(config: CampaignConfig, bank: Bank | None) -> N
                 code="gold_outside_contract",
                 details={"matcher": call.row, "rows": outside[:5], "count": len(outside)},
             )
+
+
+def gold_may_break(config: CampaignConfig) -> bool:
+    """Whether a role's part of *config* reads the gold by more than `field`, `same` and the rows
+    `refuse_gold_outside_contract` held it to, none of which raises on a gold that passed there."""
+
+    def loose(node: ast.AST, held: bool) -> bool:
+        if isinstance(node, ast.Name):
+            return node.id == "ground_truth" and not held
+        inside = isinstance(node, ast.keyword) and held
+        if isinstance(node, ast.Call) and (name := ast.unparse(node.func)) in FUNCTIONS.table:
+            contract = FUNCTIONS.get(name).contract
+            inside = held if name == "field" else name == "same" or (contract is not None and bool(contract.grades))
+        return any(loose(child, inside) for child in ast.iter_child_nodes(node))
+
+    return any(loose(part.tree, False) for part in _role_closure(config, *get_args(RoleWord)))
 
 
 def _golds(gold: CompiledExpression, truth: str) -> list[object]:
@@ -1678,6 +1713,13 @@ def _role_closure(config: CampaignConfig, *roles: RoleWord) -> list[CompiledExpr
 def fitness_rows(config: CampaignConfig) -> tuple[str, ...]:
     """The contract rows the `fitness` role's part and its closure call on the whole reply (`_reply_rows`)."""
     return _reply_rows(_role_closure(config, "fitness"))
+
+
+def reads_closed_set(config: CampaignConfig) -> bool:
+    """Whether the `fitness` role's part or its closure hands a row that reads a closed set (`AnswerContract.equates`)
+    the whole reply and the whole label: the set is of the bank's golds whole, none of one field of theirs."""
+    calls = _contract_calls(_role_closure(config, "fitness"))
+    return any(c.contract.equates and _whole(c.text, "answer") and _whole(c.gold, "label") for c in calls)
 
 
 def _unbound(texts: Mapping[str, str], graded_parts: GradedParts, bindings: Iterable[CellBinding] = ()) -> Evaluator:
