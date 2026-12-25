@@ -40,6 +40,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17) | none yet · 20 rows | B unv. | R15; next r16f |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY (r16c, r18e, 12-17) | fates decided 5 · 2 rows (two kinds hash a shape they do not store; a step reads today's path constants) | L (moved r18c, r18d, r16c, r18e) | next r18f |
+| B 5 | R37 | a scored cell costs the loop its own work | PARTLY (sp2, 12-23; sp3, mo1, rs2, 12-24) | 2 rows | P, T (moved) | what one process a seat needs, under its heading |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 4 rows | none (moved none) | next r23f; its first row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | PARTLY (r21b, 12-17) | `dict[str, Any]` 540/125 | L, P | three rows open, chain r21c: a seat's arm resolved outside its door, an operator's arm typed at the seat (after r16c), a steer's model range |
 | C 3 | R10 | an optimizer is a manifest of library members | DONE (r10f, 12-17) | `Proposer` subclasses 7/4 · 0 rows (1 nit: `is NodeKind.LLM` 3 → 1) | L, T, P, B | — |
@@ -50,6 +51,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 6 | R27 | potter's wire is declared | DONE | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | PARTLY | hostile-gold rule 0 · 3 rows | T (moved once) | `induced-judge.md` cites its heading |
 | C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, lb1, 12-23; ev2, ev3, gt2, 12-24) | P-scorer 0 · P-grade 41 (`two_valued`) · P-kinds 3 · P-readers 0 · 9 rows | L, T, P, B | next C2's `two_valued`, and C1's label in potter's prompt |
+| B 5 | R39 | what leaves the machine is switched on by name | PARTLY (tv1, 12-24) | `def configured` 0 · 1 row | none | which datasets' rows may be passed on |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 7 rows | B | first: every chain pays it; next r29c |
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17) | `test_lines` 18,014 · `test_facts` 246 · 2 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
@@ -297,6 +299,33 @@ empty step) · files: `data_root.py`, `maintenance/`, `deploy-linux/`. Run on th
 built, `land-data --reset` landed under the held lock (70 steps), and the `current` link's SELinux `bin_t` label
 failed once (203/EXEC) and is now made at every switch (`ce4c5d902`, held on the next update). Unobserved:
 `update.sh`'s `flock -w` riding out a probe's shared lock.
+
+## R37 · What a scored cell costs the one event loop is its own work, never a recomputation of what already stood
+
+Lane B, beside R18 · **PARTLY** (mo1, 12-24: the book files an inner run's spend on its spawner's ledger as each bill
+lands, so an outer round's close folds no inner ledger; sp3, 12-24: an L4 seat pairs no origin and walks no sibling; sp2, 12-23: a key's lock byte is its own hash, so `keys.lock` is never written; a book
+reads its own hold tree with no job's liveness asked, and its room once per line landed; a read's bank files no
+checkpoint of its own; one decision fits its field once) · 2 rows stand · keys: P, T (moved once) · files: `store/io.py`,
+`store/read_model.py`, `store/wallet_store.py`, `llm/spend_book.py`, `intelligence/rasch.py`.
+
+One process a seat, not planned, would need:
+
+- a seat's pause, spawner and hold handed over by its job's lines: today its task's copied `RunScope` carries them.
+
+## R39 · What leaves the machine is switched on by name, never by a leftover
+
+Lane B, beside R18 · **PARTLY** (tv1, 12-24: `Settings.TRACE_VIEWERS` alone sends a trace, a key or an address nothing)
+· probe: `git grep -c "def configured" -- promptpotter/infrastructure/projections/trace_viewers.py` is nothing; one row
+stands · keys: none · files: `infrastructure/projections/trace_sender.py`, `run_trace.py`, `domain/dataset_source.py`.
+
+- **A trace carries the rows of a dataset that may not be passed on** (tv1, 12-24). `run_trace.py::trace_of` puts a
+  cell's query, expected answer and reply, and every rendered optimizer prompt, on its spans whatever dataset they are
+  of, and no field of a definition states a licence: only prose in some `research/datasets/*/README.md` does, and
+  `trec-coarse-8b`'s says none is given. Root: a definition declares whether its rows may be passed on, unstated
+  meaning no, and `trace_of` leaves row text out by it. Needs: the operator's word on the field and on each shipped
+  dataset; the declaration read per ledger, so an L4 inner run's rows follow the inner dataset's; which prompts embed
+  rows (a cell's query, an optimizer call's `messages` and `template_fields`); and the trace saying what was left out.
+  **Re-test:** `git grep -niE "licen[cs]e" -- promptpotter/domain/dataset_source.py` names a field.
 
 ## R23 · One `Resolution` reads a run: its scorer's proof, its route roster, its served graph, its laid leaves
 
