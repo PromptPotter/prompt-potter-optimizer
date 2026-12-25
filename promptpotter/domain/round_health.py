@@ -167,6 +167,5 @@ class DegradationHealth(FrozenModel):
 
     @property
     def scored_cells(self) -> int:
-        """Sent cells that answered a label and carry a verdict: a ``NO_RESULT`` row (a schema
-        with no answer field, an output failure) is as unscoreable as a hole."""
-        return max(0, self.samples - self.hole_count - self.no_result_count - self.unscored)
+        """Sent cells that carry a verdict, a blank reply's miss among them."""
+        return self.samples - self.hole_count - self.unscored
