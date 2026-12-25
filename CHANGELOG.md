@@ -119,6 +119,8 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **`cancel-queued` takes every job number it prints**: one in 64 began with a dash and was read as an option.
 - **The check-in and Steer & fork forms send what they show**: a refused field holds Start and is named, a cleared one is cleared, a limit the page cannot read (`0,01`) is marked, a refused limit holds the fork, and a steer you did not touch narrows nothing.
 - **`held-out` fails when its pass scored nothing**, saying what stopped it.
+- **The storage page counts the saved working copies of your runs' logs**, which it left out, and says they can be deleted; they also take less room.
+- **A plain model's answer no longer shows a retrieval shortfall**, which was read off the limit on its reply's length.
 - **Signing in from a shared link opens that link**, a deleted campaign's page says it is gone, and a run started beside the one you watch no longer takes the screen.
 
 ## [0.9.2] — 2026-12-18
