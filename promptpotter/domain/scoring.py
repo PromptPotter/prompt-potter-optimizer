@@ -43,7 +43,7 @@ class TurnRecord(TypedDict, total=False):
     observation: str
 
 
-# Disjoint from `CELL_INTRINSIC_NAMES` (`formula/compiler.py`): the splat drops a collision silently.
+# Disjoint from `CELL_BOUND_NAMES` (`domain/cell_terms.py`): the splat drops a collision silently.
 TURN_SCALAR_KEYS: frozenset[str] = frozenset({"n_turns", "n_tool_calls"})
 # A step's own count, ``{step}_step_turns``: no step name can spell a total.
 TURN_STEP_SUFFIX = "_step_turns"

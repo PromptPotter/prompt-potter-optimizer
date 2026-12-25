@@ -34,7 +34,7 @@ from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.runner.entry import JobAct, launch_scope, open_line
 from promptpotter.application.runner.loop import enter_round
 from promptpotter.application.runner.round import round_context, run_init
-from promptpotter.application.scoring.formula.matchers import MATCHERS
+from promptpotter.application.scoring.formula.matchers import FUNCTIONS
 from promptpotter.application.session import Launch, Session
 from promptpotter.config.paths import install_datasets_root, research_datasets_root
 from promptpotter.connectors.protocol import Connector
@@ -410,7 +410,7 @@ def seat_definitions(stores: Stores, seats: InnerCells) -> dict[str, RunnableDef
 
 
 def revise_matcher(monkeypatch: pytest.MonkeyPatch, name: str, **declared: Any) -> None:
-    """The registered matcher *name* declaring another contract (its ``revision``, its ``score``) for one fact."""
-    table, origins = MATCHERS._loaded
+    """The registered matcher *name* declaring another contract (its ``revision``, its ``call``) for one fact."""
+    table, origins = FUNCTIONS._loaded
     revised = MappingProxyType({**table, name: replace(table[name], **declared)})
-    monkeypatch.setitem(vars(MATCHERS), "_loaded", (revised, origins))
+    monkeypatch.setitem(vars(FUNCTIONS), "_loaded", (revised, origins))
