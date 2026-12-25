@@ -21,6 +21,7 @@ import inspect
 import io
 import itertools
 import json
+import math
 import os
 import random
 import re
@@ -97,9 +98,11 @@ from metering import OFFLINE_RUN_WIDEST, RamBudget
 from offline_world import (
     L2_STEER,
     LABELS,
+    LLM_ONLY_NODE,
     NOT_A_KEY,
     PROVIDER_KEYS,
     RENAMING_NODE,
+    WEB_SEARCH_NODE,
     WORDS,
     WORLD,
     Asked,
@@ -540,6 +543,9 @@ REPLICATED_UNREAD = "replicated-unread"
 # Potter's one-round campaign whose cells each bill a web search beside their step: a send of two parts.
 WEB_PRICED = "web-priced"
 WEB_USD = 0.0005
+# The price that campaign's definition lays on its solver, in dollars a million tokens: half of what each host the world
+# lists asks (`offline_world.py::OPENROUTER_RATE`), so a cell held at a listed price holds more than its cap admits.
+MAX_PRICE = {"prompt": 0.05, "completion": 0.2}
 # The bodies the fork preview and a draft's start preview serve, asked and filed, nothing pressed.
 SERVED_PRESSES = "served-presses"
 # A finished cycle's events read asked with no cursor, then resumed on cursors.
@@ -1041,6 +1047,8 @@ class Knobs:
     """Its OpenRouter sends report no cost (`UNPRICED`)."""
     web_usd: float = 0.0
     """A web search's cost each cell bills beside its step (`WEB_PRICED`)."""
+    max_price: bool = False
+    """Its definition lays `MAX_PRICE` on the solver, and each of its cells is held at that price."""
     edit_definition: bool = False
     """Runs on a leg-owned install tier whose dataset definition, paused, is edited to more rounds
     (`RESUMED_EDITED`)."""
@@ -1173,13 +1181,15 @@ class Knobs:
         return harness
 
     def stores(self, workspace: Path) -> tuple[Stores, Path | None]:
-        """The run's stores, on a leg-owned install tier where the definition is edited (that tier), or where it
+        """The run's stores, on a leg-owned install tier where the definition is edited (that tier), lays a price, or
         names the search its graph serves: a served node the definition does not name leaves the chain."""
-        tier = owned_install_tier(workspace) if self.edit_definition or self.searches else None
-        if tier is not None and self.searches:
+        tier = owned_install_tier(workspace) if self.edit_definition or self.searches or self.max_price else None
+        if tier is not None and (self.searches or self.max_price):
             family = tier / DATASET.split("/")[0] / FAMILY_FILE
             held = read_yaml(family)
-            held["pipeline"]["nodes"] = {"web_search": {}, **held["pipeline"]["nodes"]}
+            nodes = held["pipeline"]["nodes"]
+            nodes["llm_only"]["config"] |= {"max_price": MAX_PRICE} if self.max_price else {}
+            held["pipeline"]["nodes"] = ({"web_search": {}} if self.searches else {}) | nodes
             write_yaml(family, held)
         root = Root.from_env() if tier is None else replace(Root.from_env(), install_datasets_root=tier)
         return build_stores(default_identity(), root=root), tier
@@ -1222,6 +1232,8 @@ class Knobs:
             harness.backend.before_answer = None
             if self.read_aside and "aside" not in (leg_read(workspace) if (workspace / READ).is_file() else {}):
                 raise SystemExit("offline run: --read-aside never read the served cap in round 1")
+            if self.max_price:
+                held_at_the_laid_price(stores, searches=self.searches)
             if not self.step:
                 return
             if harness.backend.acting is not None:
@@ -1460,6 +1472,24 @@ def reading_aside(stores: Stores, workspace: Path) -> Callable[[], Awaitable[Non
         file_read(workspace, aside={"cap": cap.model_dump(mode="json"), "lines": len(_jsonl(stores.charges.path))})
 
     return files
+
+
+def held_at_the_laid_price(stores: Stores, *, searches: bool) -> None:
+    """Refuses a leg one of whose cells is held at another price than `MAX_PRICE`, its search's own beside it."""
+    solver, search = LLM_ONLY_NODE["spend_bound"], WEB_SEARCH_NODE["spend_bound"]
+    replied = solver["attempts"] * solver["max_tokens"]
+    beside = search["queries"] * search["usd_per_query"] if searches else 0.0
+    held = {
+        (line["bound"]["tokens"], line["bound"]["usd"])
+        for line in _jsonl(stores.charges.path)
+        if line["record_type"] == "hold" and line["node"] == "backend_cell"
+    }
+    for tokens, usd in held:
+        laid = ((tokens - replied) * MAX_PRICE["prompt"] + replied * MAX_PRICE["completion"]) / 1_000_000 + beside
+        if not math.isclose(usd, laid):
+            raise SystemExit(f"offline run: a cell of {tokens} tokens is held at ${usd}, its laid price at ${laid}")
+    if not held:
+        raise SystemExit("offline run: no cell was held at the laid price")
 
 
 def capping(
@@ -5263,7 +5293,12 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
             ("--heal-cut", "--bench-trigger=manual"),
             "a cut or errored reply re-asked, launched manual, its bench graded by the held-out ask",
         ),
-        Leg("potter", WEB_PRICED, ("--rounds=1", f"--web-usd={WEB_USD}"), "cells billing a web search"),
+        Leg(
+            "potter",
+            WEB_PRICED,
+            ("--rounds=1", f"--web-usd={WEB_USD}", "--max-price"),
+            "cells billing a web search, their solver's price capped",
+        ),
         Leg("potter", RESUMED_EDITED, (*warmly, paused_at, "--edit-definition"), "a definition edited, paused"),
         Leg("potter", FORKED_ORIGINS, ("--forked-origins",), "forks off a crown, origin unmodified and edited"),
         Leg("potter", FORKED_DRIFTED, ("--forked-drifted",), "a steered fork resumed past a drift"),
