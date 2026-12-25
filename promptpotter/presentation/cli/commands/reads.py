@@ -129,7 +129,8 @@ async def cmd_deploy_starts(args: argparse.Namespace) -> CommandResult:
 
     def asked() -> Landing | None:
         with holding_landing(root.projects_root):
-            return entry_landing(root)
+            # The server's own entry (`main.py`), which serves any campaign.
+            return entry_landing(root, every_treatment=True)
 
     # Off the loop: the hold waits on a landing another entry has in flight.
     landing = await asyncio.to_thread(asked)

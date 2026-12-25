@@ -467,7 +467,7 @@ class CampaignStore:
         banks it as it is read (`LedgerIndex.bank`), so what is kept of a ledger is its rounds' sums."""
         spans = line.start()
         for span, own in read_spans(self._line_at(hop, line), line, moment=moment):
-            if (book := money_on(self._charges.path)).prices(own):
+            if not span.since and (book := money_on(self._charges.path)).prices(own):
                 LedgerIndex.of(span.path).bank(span.until, book)
                 own = read_fold(span, line.fold, line.read)
             spans = line.then(spans, own, span.named)

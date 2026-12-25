@@ -17,6 +17,7 @@ from promptpotter.domain.bench import BenchReading, BenchScore
 from promptpotter.domain.campaign_config import LivesConfig
 from promptpotter.domain.cycle_index import CycleIndex, IndexRound
 from promptpotter.domain.cycle_line import (
+    ASKED_CHAIN,
     CAMPAIGN,
     CAMPAIGN_WALKS,
     CHAIN,
@@ -1325,6 +1326,37 @@ BOUGHT_ANSWERS = replace(line_union(_Answers, CYCLE), read=methodcaller("bought"
 PRICED_KEYS = line_union(_PricedKeys, CAMPAIGN)
 
 
+class PersonCut(NamedTuple):
+    """Where a person last cut a cycle: the round it runs from, and its ledger's line there."""
+
+    round: int
+    offset: int
+
+
+class _PersonCutFold:
+    records: ClassVar[RecordClasses] = (CycleMintedRecord, RoundEnteredRecord)
+
+    def __init__(self) -> None:
+        self.at_offset = 0
+        self._cut: PersonCut | None = None
+
+    def feed(self, record: CycleMintedRecord | RoundEnteredRecord) -> None:
+        if isinstance(record, RoundEnteredRecord):
+            # In place: a resume's `--from`, which a person alone sends.
+            cut = record.round if record.rewound else None
+        else:
+            by_person = record.fork is not None and record.fork.trigger.by_person
+            cut = record.cut_round if by_person else None
+        if cut is not None:
+            self._cut = PersonCut(cut, self.at_offset)
+
+    def value(self) -> PersonCut | None:
+        return self._cut
+
+
+PERSON_CUT: Line[PersonCut | None, PersonCut | None] = Line(_PersonCutFold, lambda: None, _own, CYCLE)
+
+
 class SpentSpan(NamedTuple):
     """One ledger's money as a line files it, and whether it is an L4 inner one its root files."""
 
@@ -1337,6 +1369,8 @@ class SpentSpan(NamedTuple):
 LEDGER_SPEND: Line[Money, list[SpentSpan]] = Line(
     MoneyFold, list, lambda held, own, span: [*held, SpentSpan(filed(own, span), span.enclosed)], enclosing(CHAIN)
 )
+# That since a person last cut the line: what the run they asked for has paid.
+ASKED_SPEND = replace(LEDGER_SPEND, over=enclosing(ASKED_CHAIN))
 # Every cycle's spend read whole: what the line has paid.
 LINE_SPEND = replace(LEDGER_SPEND, over=enclosing(SUPERSEDE_LINE))
 # That but its L4 inner runs', which the account's book files on it as each bill lands (`Filed.nested`).

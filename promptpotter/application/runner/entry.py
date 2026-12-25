@@ -45,7 +45,7 @@ from promptpotter.domain.bench import BenchCurve
 from promptpotter.domain.command_payloads import ForkCyclePayload, StartRunPayload
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.cycle_result import CycleFinal
-from promptpotter.domain.cycle_state import CYCLE_TIMELINES, LEDGER_SPEND, RESUMED_FROM_ROUND, wall_clock_of
+from promptpotter.domain.cycle_state import ASKED_SPEND, CYCLE_TIMELINES, RESUMED_FROM_ROUND, wall_clock_of
 from promptpotter.domain.fork import ConfigOverrides, RebaseRequest
 from promptpotter.domain.job import Job
 from promptpotter.domain.optimizer_state import StateSlice
@@ -83,11 +83,11 @@ def close_cycle(
         bench = declare_line_bench(session.store, session.at, launch=LaunchWord(ending=end.reason))
         picked = None if cycle is None else cycle.selection
         picked_sp = None if cycle is None else cycle.adopted_point
-        spent = own = round_budget = 0
+        spent = asked = round_budget = 0
         curve: BenchCurve | None = None
         if cycle is not None:
             spans = line_spans(session.store, evaluator, session.hop)
-            spent, own = len(line_rounds(spans)), len(asked_rounds(spans))
+            spent, asked = len(line_rounds(spans)), len(asked_rounds(spans))
             round_budget = line_round_budget(spans, session.run_budget().rounds)
             curve = read_curve(session.store, cycle.bench_passes, evaluator, spans, budget=round_budget)
         clock = held(run_scope().launch_clock, LaunchClock)
@@ -116,13 +116,13 @@ def close_cycle(
             end=end,
             final=final,
             n_rounds_after_origin=spent,
-            n_own_rounds=own,
+            n_asked_rounds=asked,
             # Round 0 is the reference the result is differenced against, never a search result.
             clocks=round_clocks([] if cycle is None else [r for r in cycle.rounds if r.round > 0]),
             bench=bench,
             level_series=None if standing is None else standing.level_series,
             lift_levels=None if standing is None else store.lift_levels(session.hop),
-            spend=store.spend(session.hop, LEDGER_SPEND).spend,
+            spend=store.spend(session.hop, ASKED_SPEND).spend,
         )
         if stops is not None:
             # Before either declaration: a reader seeing the run stopped finds its clock banked.

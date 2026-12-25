@@ -119,6 +119,7 @@ class _Overlay:
         self.electable: set[tuple[CyclePath, int, str]] = set()
         # Presence is what serves a `lens_value`: an `abort:` lens and a bare sample mask name none.
         self.criteria = {path: record.criterion for path, record in records.items()}
+        self.kept: set[CyclePath] = set()
         dimmed: set[tuple[CyclePath, int]] = set()
         forked_after: set[CyclePath] = set()
         for path, record in records.items():
@@ -138,6 +139,8 @@ class _Overlay:
             for cyc in record.cycles:
                 cycle = (*owner, CycleHop(campaign_id=campaign_id, cycle_id=cyc.cycle_id))
                 self.criteria.setdefault(cycle, record.criterion)
+                if cyc.kept:
+                    self.kept.add(cycle)
                 for rnd_rec in cyc.rounds:
                     for cand in rnd_rec.candidates:
                         self.readings[(cycle, rnd_rec.round, cand.key)] = cand.reading
@@ -171,9 +174,9 @@ class _Overlay:
         parted = [r for p, r in (*self.diverged, *self.dimmed) if p == path]
         cut = min(parted) if parted else entry.facts.rounds_closed + 1
         criterion = self.criteria.get(path)
-        # The press forks a root cycle on the full bank: none on an inner run's (never pressed) or under a sample
-        # mask (the subset chose the cut).
-        hop = path[0] if len(path) == 1 and not self.sampled else None
+        # The press forks a root cycle on the full bank: none on an inner run's (never pressed), under a sample
+        # mask (the subset chose the cut) or where the fork is refused the rounds it keeps (`launching.py::fork_lay`).
+        hop = path[0] if len(path) == 1 and path in self.kept and not self.sampled else None
         part = None if criterion is None else lens_part(criterion)
         fork = None if path in self.forked_after else LensFork.at(cut, parts=bool(parted), hop=hop, lensed=part)
         self._stamped |= {a: c.facts.model_copy(update={"lens_rank_move": moves[a]}) for a, c in read.items()}

@@ -24,6 +24,7 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 from promptpotter.config.paths import short_form
 from promptpotter.domain.cycle_index import LineOwners, line_owners, supersede_walk
 from promptpotter.domain.cycle_line import (
+    ASKED_CHAIN,
     CAMPAIGN,
     CAMPAIGN_WALKS,
     CHAIN,
@@ -45,6 +46,7 @@ from promptpotter.domain.cycle_state import (
     DECLARED,
     GRADED_PASSES,
     OWN_ROUNDS,
+    PERSON_CUT,
     SCREENED,
     STANDING_ROUNDS,
     CycleState,
@@ -96,6 +98,8 @@ class LedgerSpan(NamedTuple):
     until: int | None = None
     # An L4 inner cycle's ledger, read as the cycle whose run spawned it files its sends.
     enclosed: bool = False
+    # The line it is read from.
+    since: int = 0
 
     @property
     def named(self) -> NamedSpan:
@@ -1562,7 +1566,9 @@ def read_spans[V](at: Path, line: Line[V, Any], *, moment: Moment | None = None)
 
 def read_fold[F, T](span: LedgerSpan, fold: Callable[[], F], read: Callable[[F], T]) -> T:
     """THE read of a ledger's part, by a *fold* and a *read* that are the same objects at every ask: the answer its
-    tail left while the file has not moved since, else its tail's."""
+    tail left while the file has not moved since, else its tail's; a part past its first line is folded for this ask."""
+    if span.since:
+        return read(cast("F", folded(span.path, cast("_Make", fold), start=None, until=span.until, since=span.since)))
     ask = _FoldRead(fold, span.until, read)
     with _KEPT_LOCK:
         if (left := _KEPT.get(key := (span.path, ask))) is not None:
@@ -1589,6 +1595,14 @@ def fork_chain(cycle_dir: Path) -> list[LedgerSpan]:
     return chain
 
 
+def _asked_chain(cycle_dir: Path) -> list[LedgerSpan]:
+    chain = fork_chain(cycle_dir)
+    for i, span in reversed([*enumerate(chain)]):
+        if (cut := read_fold(span, PERSON_CUT.fold, PERSON_CUT.read)) is not None:
+            return [span._replace(since=cut.offset), *chain[i + 1 :]]
+    return chain
+
+
 def _own_ledger(cycle_dir: Path) -> list[LedgerSpan]:
     return [LedgerSpan(CycleLayout(cycle_dir).ledger)]
 
@@ -1596,7 +1610,7 @@ def _own_ledger(cycle_dir: Path) -> list[LedgerSpan]:
 def _widest_walks(campaign_root: Path) -> list[LedgerSpan]:
     widest: dict[Path, int | None] = {}
     for cycle_dir in campaign_cycle_dirs(campaign_root):
-        for path, until, _ in fork_chain(cycle_dir):
+        for path, until, *_ in fork_chain(cycle_dir):
             if path.is_file():
                 held = widest.get(path, 0)
                 widest[path] = None if until is None or held is None else max(held, until)
@@ -1618,6 +1632,7 @@ def _own_record(cycle_dir: Path) -> list[LedgerSpan]:
 _SCOPES: dict[str, Callable[[Path], list[LedgerSpan]]] = {
     CYCLE.name: _own_ledger,
     CHAIN.name: fork_chain,
+    ASKED_CHAIN.name: _asked_chain,
     CAMPAIGN.name: lambda root: [LedgerSpan(p) for p in cycle_ledgers(root)],
     CAMPAIGN_WALKS.name: _widest_walks,
     SUPERSEDE_LINE.name: lambda d: [LedgerSpan(CycleLayout(p).ledger) for p in supersede_line(d)],
@@ -1626,14 +1641,15 @@ _SCOPES: dict[str, Callable[[Path], list[LedgerSpan]]] = {
 
 
 def enclosed_spans(span: LedgerSpan) -> list[LedgerSpan]:
-    """The L4 inner cycles' ledgers of *span*'s cycle, each cut at the instant *span* is."""
-    inner = inner_cycle_ledgers(span.path)
-    if span.until is None or not inner:
-        return [LedgerSpan(ledger, enclosed=True) for ledger in inner]
-    if span.until == 0:
-        return [LedgerSpan(ledger, 0, enclosed=True) for ledger in inner]
-    cut = Moment(span.path, span.until - 1)
-    return [cut.span(ledger)._replace(enclosed=True) for ledger in inner]
+    """The L4 inner cycles' ledgers of *span*'s cycle, each cut at the instants *span* is."""
+
+    def at(ledger: Path, line: int | None) -> int | None:
+        return Moment(span.path, line - 1).span(ledger).until if line else line
+
+    return [
+        LedgerSpan(ledger, at(ledger, span.until), enclosed=True, since=at(ledger, span.since) or 0)
+        for ledger in inner_cycle_ledgers(span.path)
+    ]
 
 
 def scope_spans(scope: LineScope, at: Path) -> list[LedgerSpan]:
