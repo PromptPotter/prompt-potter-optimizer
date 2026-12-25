@@ -1022,7 +1022,7 @@
                 "type": "null"
               }
             ],
-            "description": "The parameter the endpoint refused, where `end` is `refused`.",
+            "description": "What it sent that its endpoint or L4 seat refused, where `end` is `refused`.",
             "title": "Refused Parameter"
           },
           "role": {
@@ -1308,8 +1308,11 @@
         "description": "A launched job's cycle holding at its arms gate, the hold `submit-arms` answers: named by\nits declaration's stamp, since each round holds afresh, with the drafts it offers to keep.",
         "properties": {
           "drafts": {
+            "items": {
+              "$ref": "#/components/schemas/Said"
+            },
             "title": "Drafts",
-            "type": "integer"
+            "type": "array"
           },
           "held_at": {
             "title": "Held At",
@@ -10116,7 +10119,7 @@
           },
           "pipeline_overlay": {
             "additionalProperties": false,
-            "description": "Nested {node: {param: value}} — scalar backend tunables and `output_schema_descriptions.<path>` prose, each a param under ITS NODE, NEVER a top-level key beside the nodes. Scalar params (temperature, tokens, effort) are a last resort: at most one, and only where a panel or a runtime failure points there.",
+            "description": "Nested {node: {param: value}} — scalar backend tunables and `output_schema_descriptions.<path>` prose, each a param under ITS NODE, NEVER a top-level key beside the nodes. Scalar params (temperature, tokens, effort) are a last resort: at most one, and only where a panel or a runtime failure points there. Name each param you move in `mechanism`, as `node.param`; one set to the value it already runs at is no change.",
             "properties": {},
             "title": "Pipeline Overlay",
             "type": "object"
@@ -18428,7 +18431,6 @@
           "bulletin_posted_by_host",
           "campaign_config_invalid",
           "cell_unpriced",
-          "coupling_refused",
           "dataset_not_found",
           "dataset_panel_invalid",
           "dataset_unstartable",
@@ -20757,7 +20759,7 @@
       },
       "SubmitArmsPayload": {
         "additionalProperties": false,
-        "description": "Answer a cycle holding for a round's arms (`optimization.arm_gate`) with arms of its own,\ndrafts kept, or both.",
+        "description": "Answer a cycle holding for a round's arms (`optimization.arm_gate`) with arms of its own,\ndrafts kept, or both. One naming no arm is answered with the drafts the hold offers.",
         "properties": {
           "address": {
             "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",

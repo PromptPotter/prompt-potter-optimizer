@@ -17,7 +17,6 @@ from promptpotter.application.views.render.primitives import (
     fmt_keyed_level,
     overlap_series,
     render_pipeline_overlay,
-    said_text,
 )
 from promptpotter.domain.arm_reading import criterion_reads_text, fold_fitness_text
 from promptpotter.domain.bench import BenchScore
@@ -37,6 +36,7 @@ from promptpotter.domain.round import Election, Round
 from promptpotter.domain.round_ending import ROUND_ADVANCE_INFO, StallEffect
 from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading, LevelSeries, UnreadAbility
 from promptpotter.domain.run_standing import RoundClocks
+from promptpotter.domain.said import said_text
 from promptpotter.domain.stop import CycleResult
 from promptpotter.shared.clock import duration_words
 
