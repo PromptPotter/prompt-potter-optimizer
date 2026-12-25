@@ -1,5 +1,5 @@
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
 from types import MappingProxyType
@@ -92,6 +92,7 @@ from promptpotter.domain.said import Said
 from promptpotter.domain.scoring import NO_CELLS, CellSheet
 from promptpotter.domain.spend_rollup import BilledSpend, SpendRollup
 from promptpotter.domain.strict_model import StrictModel
+from promptpotter.infrastructure.store.campaign_store import CampaignWalk
 from promptpotter.infrastructure.store.layout import campaign_cycles_dir
 from promptpotter.infrastructure.store.read_model import derived, line_walks
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
@@ -135,7 +136,7 @@ class Evidence(StrictModel):
     metric: MetricReading
     unread_subjects: list[str] = Field(
         description="Asked and absent from every number under the metric: nothing scored, another evaluator grades "
-        "them, or no cell of theirs reads under it."
+        "them, no cell of theirs reads under it, or their campaign could not be read (a pool names each it could not)."
     )
     factors: list[FactorReading] = Field(default_factory=list)
     grid: FactorGridReading | None = None
@@ -150,9 +151,10 @@ class Evidence(StrictModel):
 
 
 def _said(
-    e: Evidence, unit: MeasurandUnit, ungraded: Sequence[str], chain_points: int | None, oc: OrderConfound | None
+    e: Evidence, unit: MeasurandUnit, why: Mapping[str, str], chain_points: int | None, oc: OrderConfound | None
 ) -> list[Said]:
-    """Every sentence a surface prints about this read, worded once beside the numbers it states."""
+    """Every sentence a surface prints about this read, worded once beside the numbers it states; *why* each unread
+    subject whose cells were not looked for is absent."""
     m, v, p, g, at = e.metric, e.variance, e.power, e.grid, partial(level_text, unit=unit)
     out: list[Said] = []
 
@@ -162,14 +164,11 @@ def _said(
     if e.unread_subjects:
         # A subject with a row was read, and none of its cells evaluates under the metric.
         labels = {r.key: r.label for r in e.subjects}
-        other = f"another evaluator than {e.evaluator_id} grades it"
-        why = [
-            f"{labels[k]} (no cell reads under it)"
-            if k in labels
-            else f"{k} ({other if k in ungraded else 'nothing scored'})"
+        absent = [
+            f"{labels[k]} (no cell reads under it)" if k in labels else f"{k} ({why.get(k, 'nothing scored')})"
             for k in e.unread_subjects
         ]
-        say("unread", f"Not read under {m.spec.label}: {'; '.join(why)}.", "Absent from every number, never low.")
+        say("unread", f"Not read under {m.spec.label}: {'; '.join(absent)}.", "Absent from every number, never low.")
     if missing := [f"{r.label} ({len(r.unscorable_cells)})" for r in e.subjects if r.unscorable_cells]:
         say("unreadable", f"Cells measured but unreadable: {', '.join(missing)}.", "Absent, never zero.")
     shared = f"{len(m.covered_cells)} cell(s) any subject reached; {len(m.scored_cells)} shared by all of them,"
@@ -214,9 +213,9 @@ class _Accum:
         self.sheet = NO_CELLS
 
 
-def campaigns_on_dataset(stores: Stores, dataset_name: str) -> list[str]:
-    """The campaigns measuring the bank *dataset_name* labels now, matched on the bank each drew; refused, naming
-    which absence holds, where it answers none: no bank by that name, or a bank no campaign measures."""
+def campaigns_on_dataset(stores: Stores, walk: CampaignWalk, dataset_name: str) -> list[str]:
+    """The campaigns of *walk* measuring the bank *dataset_name* labels now, matched on the bank each drew; refused, naming
+    which absence holds, where it answers none: no bank by that name, or a bank no campaign it reads measures."""
     digest = stores.tenant_datasets.hash_of(dataset_name)
     if digest is None:
         refusal = NotFoundError(f"No dataset is named {dataset_name!r} here.")
@@ -228,11 +227,13 @@ def campaigns_on_dataset(stores: Stores, dataset_name: str) -> list[str]:
         raise refusal
     measured = [
         c.campaign_id
-        for c in stores.campaigns.list_campaigns(lifecycle="all")
-        if drawn_partition(stores.campaigns, c.root_hop).dataset_hash == digest
+        for c in walk.foldable
+        if (drawn := walk.read(c.campaign_id, partial(drawn_partition, stores.campaigns, c.root_hop))) is not None
+        and drawn.dataset_hash == digest
     ]
     if not measured:
-        raise NotFoundError(f"No campaign measures the bank {dataset_name!r} labels.")
+        unread = f" Could not be read: {', '.join(walk.unreadable)}." if walk.unreadable else ""
+        raise NotFoundError(f"No campaign measures the bank {dataset_name!r} labels.{unread}")
     return measured
 
 
@@ -249,14 +250,14 @@ def select_evidence(
     graded_by: Subject | None = None,
     held: Locations = MappingProxyType({}),
 ) -> Evidence:
-    specs = list(subjects)
+    specs, walk = list(subjects), CampaignWalk([], {})
     if dataset:
         name, inside = parse_pool(dataset)
         leaf = inner_tree(stores, inside)
-        named = {s.key for s in specs}
-        specs += [
-            spec for cid in campaigns_on_dataset(leaf, name) if (spec := Subject(cid, inside=inside)).key not in named
-        ]
+        pool = leaf.campaigns.walk_campaigns(lifecycle="all")
+        named, members = {s.key for s in specs}, campaigns_on_dataset(leaf, pool, name)
+        specs += [spec for cid in members if (spec := Subject(cid, inside=inside)).key not in named]
+        walk.unreadable.update({Subject(cid, inside=inside).address: why for cid, why in pool.unreadable.items()})
     axes = [a.strip() for a in grid.split(",") if a.strip()]
     if grid and len(axes) != 2:
         raise BadRequestError(
@@ -266,6 +267,7 @@ def select_evidence(
     return subject_evidence(
         stores,
         specs,
+        walk=walk,
         include_ranking=include_ranking,
         include_winner_chain=include_winner_chain,
         include_config=include_config,
@@ -350,6 +352,7 @@ def subject_evidence(
     stores: Stores,
     specs: list[Subject],
     *,
+    walk: CampaignWalk | None = None,
     include_ranking: bool = False,
     include_winner_chain: bool = False,
     include_config: bool = False,
@@ -358,30 +361,42 @@ def subject_evidence(
     graded_by: Subject | None = None,
     held: Locations = MappingProxyType({}),
 ) -> Evidence:
-    """*held* are the subjects its caller already located (`located`): the rest are located here."""
+    """*held* are the subjects its caller already located (`located`): the rest are located here. *walk* holds, by
+    address, each campaign its caller could not read, and joins each this could not: out of every number, and said."""
+    walk = walk or CampaignWalk([], {})
     wanted: dict[str, Subject] = {s.key: s for s in specs}
+    asked_for = {*wanted, *walk.unreadable}
     asked = wanted if graded_by is None else wanted | {graded_by.key: graded_by}
     held = {**held, **located(stores, (s for key, s in asked.items() if key not in held))}
-    answering = {
-        key: at
-        for key, spec in wanted.items()
-        if (at := held[key]) is not None
-        and derived(
-            ("evidence_answers", at.campaign_dir, key),
+    campaign_of = {key: spec.campaign_id for key, spec in wanted.items()}
+    campaign_at = {key: Subject(spec.campaign_id, inside=spec.inside).address for key, spec in wanted.items()}
+
+    def read_in[V](spec: Subject, read: Callable[[], V]) -> V | None:
+        # A lens is its asker's: what it refuses is theirs to read, never its campaign's fault.
+        return read() if spec.lens else walk.read(campaign_at[spec.key], read)
+
+    def answers(at: _Located, spec: Subject) -> bool:
+        return derived(
+            ("evidence_answers", at.campaign_dir, spec.key),
             of=[at.root_ledger],
             sig=_folded(at).version,
             compute=partial(_answers, at, spec),
         )
+
+    answering = {
+        key: at
+        for key, spec in wanted.items()
+        if (at := held[key]) is not None and read_in(spec, partial(answers, at, spec))
     }
-    campaign_of = {key: spec.campaign_id for key, spec in wanted.items()}
-    campaign_at = {key: Subject(spec.campaign_id, inside=spec.inside).address for key, spec in wanted.items()}
     owners = {campaign_at[key]: (at.stores, at.campaign) for key, at in answering.items()}
     named = None if graded_by is None else held[graded_by.key]
     if graded_by is not None and named is None:
         raise BadRequestError(f"`graded_by` {graded_by.key!r} names no campaign to read an evaluator off.")
-    grader = comparison_grader(owners, named and (named.stores, named.campaign)) if owners else None
+    grader = comparison_grader(walk, owners, named and (named.stores, named.campaign))
     # Another evaluator's subject is unread beside the rest, never a refusal of the read.
-    ungraded = [] if grader is None else [key for key in answering if campaign_at[key] not in grader.grades]
+    ungraded = [
+        key for key in answering if grader is not None and campaign_at[key] not in {*grader.grades, *walk.unreadable}
+    ]
     reads: dict[str, _SubjectRead] = {}
     for key, at in answering.items():
         if key in ungraded:
@@ -389,10 +404,9 @@ def subject_evidence(
         spec = wanted[key]
         read = partial(_read_subject, at, spec)
         # A lens grades through the campaign's resolved config, which no signature here covers.
-        found = (
-            read()
-            if spec.lens
-            else derived(
+        if not spec.lens:
+            read = partial(
+                derived,
                 ("evidence_subject", at.campaign_dir, spec.key),
                 of=[at.root_ledger],
                 sig=(_folded(at).version, at.name),
@@ -400,17 +414,16 @@ def subject_evidence(
                 awaits=lambda found: found is not None and found.awaits(),
                 replies=at.stores.evaluator_reuse.signature,
             )
-        )
-        if found is None:
+        if (found := read_in(spec, read)) is None:
             continue
         reads[key] = found
 
     if grader is None or not reads:
-        other = (
-            f" Another evaluator than {grader.evaluator.id} grades {', '.join(ungraded)}."
-            if grader and ungraded
-            else ""
-        )
+        if len(wanted) == 1 and walk.unreadable.keys() & set(campaign_at.values()):
+            raise walk.unreadable[next(iter(campaign_at.values()))]
+        other = "".join(f" {address} could not be read: {fault}" for address, fault in walk.unreadable.items())
+        if grader and ungraded:
+            other += f" Another evaluator than {grader.evaluator.id} grades {', '.join(ungraded)}."
         raise BadRequestError(
             f"None of {', '.join(sorted(wanted)) or 'the subjects named'} has scored rows to read.{other} "
             "A campaign answers here once its origin has run, a cycle once its branch has, a "
@@ -480,7 +493,7 @@ def subject_evidence(
         comparability=comparability(rows),
         head_to_head=head_to_head(arms, grader),
         metric=reading,
-        unread_subjects=sorted(set(wanted) - {r.key for r in rows if r.values}),
+        unread_subjects=sorted(asked_for - {r.key for r in rows if r.values}),
         factors=factors(rows, levels, spec_metric),
         grid=grid_reading(rows, levels, spec_metric, grid) if grid else None,
         replicates=replicates(rows, campaign_of),
@@ -490,7 +503,13 @@ def subject_evidence(
         edits=edits,
     )
     chain_points = sum(len(r.winner_chain or ()) for r in rows) if include_winner_chain else None
-    answer.said += _said(answer, spec_metric.unit, ungraded, chain_points, order_confound(rows))
+    why = {
+        key: f"could not be read: {fault}"
+        for key in asked_for
+        if (fault := walk.unreadable.get(campaign_at.get(key, key))) is not None
+    }
+    why |= dict.fromkeys(ungraded, f"another evaluator than {grader.evaluator.id} grades it")
+    answer.said += _said(answer, spec_metric.unit, why, chain_points, order_confound(rows))
     return answer
 
 
@@ -570,12 +589,13 @@ def _beside(at: _Located) -> FoldedLogs:
     own = {at.campaign.campaign_id}
     if (line := at.stores.campaigns.standing(at.campaign)) is None:
         return spend_logs(at.stores, own)
-    standing = roots_read(at.stores, line.campaign_name).standing.values()
+    roots = roots_read(at.stores, line.campaign_name)
+    standing = roots.standing.values()
     unminted = unminted_roots(at.stores, [line.campaign_name, unseen_campaign(line.campaign_name)])
     places = ((seat, root.command_id if isinstance(root, RefusedRoot) else root) for seat, root in unminted.items())
     return FoldedLogs.of(
         (
-            spend_logs(at.stores, own | {one.root.campaign_id for one in standing}),
+            spend_logs(at.stores, own | roots.unread.keys() | {one.root.campaign_id for one in standing}),
             FoldedLogs((), unmarked=tuple(places)),
             # The box log marks both: *at* stands here, so one of these names it.
             *(producer_of(at.stores, one.live) for one in standing),

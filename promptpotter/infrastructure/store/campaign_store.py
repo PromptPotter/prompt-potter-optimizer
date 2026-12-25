@@ -5,7 +5,7 @@ from collections.abc import Callable, Sequence
 from contextlib import suppress
 from functools import partial
 from pathlib import Path, PurePosixPath
-from typing import Any, ClassVar, NamedTuple, Unpack
+from typing import Any, ClassVar, Literal, NamedTuple, Unpack
 
 from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignEdit, LifecycleFilter
 from promptpotter.domain.campaign_config import LaidSpan
@@ -48,7 +48,7 @@ from promptpotter.domain.records.run_phase import ErrorRecord, RunPhaseRecord
 from promptpotter.domain.records.run_wiring import EvaluatorBoundRecord, PipelineRead, ResolvedRunRecord
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_standing import LiftLevels, lift_levels
-from promptpotter.domain.scoring import WalkedCell
+from promptpotter.domain.scoring import ScoringFormulaError, WalkedCell
 from promptpotter.domain.spend import Budget, CeilingMeter
 from promptpotter.domain.spend_rollup import FiledMeter
 from promptpotter.domain.strict_model import filed_dump
@@ -60,6 +60,7 @@ from promptpotter.infrastructure.run_state import derive_run_state
 from promptpotter.infrastructure.store.account_spend import workspace_bank
 from promptpotter.infrastructure.store.account_trail import bank_before_removal
 from promptpotter.infrastructure.store.command_log import CommandLog
+from promptpotter.infrastructure.store.dataset_access import DEFINITION_READ_ERRORS
 from promptpotter.infrastructure.store.io import (
     claim_dir,
     make_dirs,
@@ -92,9 +93,20 @@ from promptpotter.infrastructure.store.read_model import (
     supersede_line,
 )
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
-from promptpotter.shared.errors import BadRequestError, ConflictError, FileKind, FileUnreadableError, NotFoundError
+from promptpotter.shared.errors import (
+    BadRequestError,
+    ConflictError,
+    FileKind,
+    FileUnreadableError,
+    NotFoundError,
+    PotterError,
+)
 
 logger = logging.getLogger(__name__)
+
+# What one campaign's own data refuses its read with: a file or a definition unread, an evaluator that no longer
+# compiles, an optimizer this install no longer holds. Any other exception is a defect and propagates.
+CAMPAIGN_UNREAD = (*DEFINITION_READ_ERRORS, ScoringFormulaError, NotFoundError)
 
 
 class CampaignWalk(NamedTuple):
@@ -102,15 +114,15 @@ class CampaignWalk(NamedTuple):
     (an unread manifest's dataset and lifecycle are unknown, so no filter drops it), by its directory's id."""
 
     readable: list[Campaign]
-    unreadable: dict[str, FileUnreadableError]
+    unreadable: dict[str, PotterError]
 
     def read[V](self, campaign_id: str, read: Callable[[], V]) -> V | None:
-        """*read* of one campaign's records: one ledger that does not fold joins `unreadable` and hides no other."""
+        """*read* of one campaign's records: one that refuses it (`CAMPAIGN_UNREAD`) joins `unreadable`, hiding no other."""
         if campaign_id in self.unreadable:
             return None
         try:
             return read()
-        except FileUnreadableError as exc:
+        except CAMPAIGN_UNREAD as exc:
             self.unreadable[campaign_id] = exc
             return None
 
@@ -533,19 +545,10 @@ class CampaignStore:
                     self.last(hop, PartitionRecord)
                     self.read(hop, EARNED)
 
-    def archive_campaign(self, campaign_id: str) -> bool:
-        if self.load_campaign(campaign_id) is None:
-            return False
-        self.update_campaign(campaign_id, lifecycle_status="archived")
-        return True
-
-    def unarchive_campaign(self, campaign_id: str) -> bool:
-        campaign = self.load_campaign(campaign_id)
-        # Never a `deleted` one: its spend is already banked, so what it spent next reaches no ledger.
-        if campaign is None or campaign.lifecycle_status != "archived":
-            return False
-        self.update_campaign(campaign_id, lifecycle_status="active")
-        return True
+    def move_lifecycle(self, campaign_id: str, status: Literal["active", "archived"]) -> None:
+        """Never a deleted one's: its spend is already banked, so what it spent next reaches no ledger."""
+        if self.campaign(campaign_id).lifecycle_status != status:
+            self.update_campaign(campaign_id, lifecycle_status=status)
 
     def _bank(self, store: CampaignStore, hops: list[CycleHop], *, subject: Subject) -> None:
         bank_before_removal(workspace=self._base_dir, ledgers={hop: store.ledger(hop) for hop in hops}, subject=subject)

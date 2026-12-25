@@ -10,7 +10,7 @@ from promptpotter.application.initialization.roots import root_name, stands_in
 from promptpotter.application.jobs.launcher.admission import admitted
 from promptpotter.application.jobs.launcher.opening import untaken_fork
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.pipeline_responses import ROOT_UNRESOLVED, Unread, campaign_runs_with, line_config
+from promptpotter.application.pipeline_responses import Unread, campaign_runs_with, line_config
 from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.arm_reading import ArmReading
@@ -67,7 +67,7 @@ from promptpotter.domain.said import Said
 from promptpotter.domain.spend import UserSpend
 from promptpotter.infrastructure.run_state import producer_stamps
 from promptpotter.infrastructure.store.account_spend import campaign_spend, spent_under
-from promptpotter.infrastructure.store.campaign_store import CampaignWalk
+from promptpotter.infrastructure.store.campaign_store import CAMPAIGN_UNREAD, CampaignWalk
 from promptpotter.infrastructure.store.dataset_access import definition_names, definition_places, resolve_dataset
 from promptpotter.infrastructure.store.io import file_sig, stamp_files, stamp_of
 from promptpotter.infrastructure.store.layout import (
@@ -377,7 +377,10 @@ class CycleReads:
 
 
 def campaign_cycle_reads(stores: Stores, campaign: Campaign, *, moment: Moment | None) -> CycleReads:
-    """Each cycle's index read once: a cycle minted after the moment is not among them."""
+    """Each cycle's index read once: a cycle minted after the moment is not among them, nor any of a deleted campaign's,
+    which kept its results alone."""
+    if campaign.lifecycle_status == "deleted":
+        return CycleReads(moment, [])
     return CycleReads(
         moment,
         sorted(
@@ -405,20 +408,20 @@ def campaign_status(stores: Stores, campaign: Campaign, *, moment: Moment | None
 def campaign_entry(
     stores: Stores, inside: CyclePath, campaign: Campaign, held: CycleReads, *, depth: int
 ) -> HierarchyCampaign:
-    moment = held.moment
+    moment, kept = held.moment, campaign.lifecycle_status != "deleted"
     indexes = {hop.cycle_id: index for hop, index, _ in held.cycles}
     live_at = CampaignCycle(campaign, supersede_walk(campaign.root_cycle_id, indexes.get).live)
     holder = live_at.hop
-    root = campaign_runs_with(stores, campaign)
+    # What a delete removed is read by nothing, and missed by no caveat: the row says it is deleted.
+    root = campaign_runs_with(stores, campaign) if kept else Unread(None, None)
     runs_with = root.value
-    held_line = line_config(stores, live_at)
+    held_line = line_config(stores, live_at) if kept else Unread(None, None)
     bench: BenchScore | None = None
-    # The bench passes are read whole, so a replayed moment has no bench reading, as on the dashboard; a deleted
-    # campaign holds no cycle to read one off.
+    # The bench passes are read whole, so a replayed moment has no bench reading, as on the dashboard.
     if moment is None and held_line.value is not None and held.cycles:
         try:
             bench = cycle_bench(stores, live_at)
-        except ROOT_UNRESOLVED as exc:
+        except CAMPAIGN_UNREAD as exc:
             held_line = Unread(None, str(exc))
     cycles: dict[str, HierarchyCycle] = {}
     for hop, index, now in held.cycles:
@@ -442,6 +445,7 @@ def campaign_entry(
     state = _run(stores, live_at, None)[1] if live is None else live.state
     spent = campaign_spend(stores.base_dir, stores.charges, campaign.campaign_id)
     lifetime = spent.total
+    unminted = [caveat_row("unminted", _UNMINTED), *_unresolved_lines(root)]
     return HierarchyCampaign(
         address=Subject(campaign.campaign_id, inside=inside).address,
         parent=Subject.of(inside).address if inside else None,
@@ -453,7 +457,7 @@ def campaign_entry(
         else [
             _spend_figure("spend_lifetime", "Spent", lifetime) if row.key == "spend" else row for row in live.figures
         ],
-        lines=[caveat_row("unminted", _UNMINTED), *_unresolved_lines(root)] if live is None else live.lines,
+        lines=live.lines if live is not None else unminted if kept else [],
         state=state,
         span=campaign_span(campaign, held),
         children=list(cycles.values()) if depth > 0 else [],

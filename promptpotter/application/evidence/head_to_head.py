@@ -2,6 +2,7 @@ import asyncio
 import re
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from enum import StrEnum
+from functools import partial
 from typing import Any, Literal, NamedTuple
 
 from pydantic import Field
@@ -67,6 +68,7 @@ from promptpotter.domain.said import Said
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.spend_rollup import MeteredSpend
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.infrastructure.store.campaign_store import CampaignWalk
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import epoch_seconds
 from promptpotter.shared.errors import PotterError
@@ -495,15 +497,24 @@ def _read_against(roots: list[tuple[Stores, Campaign]]) -> ReadCampaign | None:
 
 
 def comparison_grader(
-    campaigns: Mapping[str, tuple[Stores, Campaign]], graded_by: tuple[Stores, Campaign] | None
-) -> Grader:
+    walk: CampaignWalk, campaigns: Mapping[str, tuple[Stores, Campaign]], graded_by: tuple[Stores, Campaign] | None
+) -> Grader | None:
     """One evaluator grades a read, so its columns are one quantity: *graded_by*'s campaign's, else the oldest's of
-    *campaigns* (by address). A campaign another evaluator grades is outside it, never a refusal of the read."""
-    evaluators = {address: resolved(stores, c.root_cycle).evaluator for address, (stores, c) in campaigns.items()}
-    oldest = sorted(campaigns, key=lambda address: campaigns[address][1].created_at)
-    evaluator = (
-        evaluators[oldest[0]] if graded_by is None else resolved(graded_by[0], graded_by[1].root_cycle).evaluator
-    )
+    *campaigns* (by address). A campaign another evaluator grades is outside it, never a refusal of the read, and so is
+    one whose own does not compile or whose optimizer is gone, which joins *walk*; ``None`` where none of them has one."""
+
+    def own(stores: Stores, campaign: Campaign) -> Evaluator:
+        res = resolved(stores, campaign.root_cycle)
+        # The table reads each arm's line and its installed optimizer's nodes (`_read`), so one short of either is out here.
+        _ = res.optimizer, stores.campaigns.live_cycle(campaign.root_hop)
+        return res.evaluator
+
+    read = {address: walk.read(address, partial(own, *campaign)) for address, campaign in campaigns.items()}
+    evaluators = {address: evaluator for address, evaluator in read.items() if evaluator is not None}
+    if not evaluators:
+        return None
+    oldest = sorted(evaluators, key=lambda address: campaigns[address][1].created_at)
+    evaluator = evaluators[oldest[0]] if graded_by is None else own(*graded_by)
     grades = [address for address in oldest if evaluators[address].id == evaluator.id]
     return Grader(evaluator, _read_against([campaigns[address] for address in grades]), frozenset(grades))
 
@@ -526,7 +537,7 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead |
     reference = max(graded, key=agreeing, default=None) if record is None else None
     guard = _guard(graded, record, origins)
     stores = entries[0].stores
-    roots = CampaignRoots({}, {}, []) if record is None else roots_read(stores, record.name)
+    roots = CampaignRoots({}, {}, [], {}) if record is None else roots_read(stores, record.name)
     # A root running beside those asked for is read too: it is waited for while no bench grades it.
     asked = replaced | {g.row.campaign_id for g in read}
     running = [one.root for one in roots.standing.values() if one.in_flight and one.root.campaign_id not in asked]
@@ -548,6 +559,10 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead |
     alike, absent = guard.state is not GuardState.DIFFERS, None
     if len(graded) < 2:
         absent = f"No verdict: a head-to-head needs two campaigns with a graded bench set. {len(graded)} here."
+    elif alike and roots.unread:
+        absent = (
+            f"No verdict: {', '.join(roots.unread)} could not be read, so the graded rows are not the whole comparison."
+        )
     elif alike and waited:
         absent = (
             "No verdict yet: a root of this campaign has no bench headline, so the graded rows are not the whole "
@@ -970,7 +985,7 @@ def _campaign_fold(stores: Stores, campaign_name: str | None) -> tuple[AnswerSta
     if campaign_name is None:
         return None, ["It stands in no campaign."]
     try:
-        roots = roots_read(stores, campaign_name)
+        roots = roots_read(stores, campaign_name).whole()
         placed = stands_in(stores, campaign_name).values()
         unended = {n: one for n, one in roots.standing.items() if one.unended and one.root.campaign_id not in placed}
         state, lines = _standing_fold(stores, campaign_name, roots, unended.keys())
@@ -1074,7 +1089,8 @@ def _resumed(stores: Stores, name: str, one: StandingRoot) -> str | _Ask:
         return _refused(need, offered.refusal.message)
     budget = next_launch_budget(cycle_config(stores, at).config, stores=stores, at=at)
     if budget.usd is not None:
-        spent = campaign_share(stores, at.campaign, ()).spent(stores.charges.money()).admitted
+        money = stores.charges.money()
+        spent = campaign_share(stores, at.campaign, (), money).spent(money).admitted
         budget = budget.over(Budget(usd=max(0.0, budget.usd - spent.usd)))
     press = StartRunPayload.model_validate({"address": one.live.address, **offered.payload})
     return _Ask(need, press, costs_text([capped_cost(at.campaign.declaration.purpose, budget)]))
@@ -1149,7 +1165,7 @@ def _rows_asks(
     )
     two = len(measured) == 2
     unseen = f"For rows {'neither' if two else 'no'} search saw, {'both' if two else 'all'}"
-    begun = roots_read(stores, into := unseen_campaign(campaign_name))
+    begun = roots_read(stores, into := unseen_campaign(campaign_name)).whole()
     second: str | _Ask
     if begun.standing:
         second = f"{unseen} started again. Read them: {evidence_command(r.root.campaign_id for r in begun.standing.values())}"

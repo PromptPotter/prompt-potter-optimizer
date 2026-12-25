@@ -74,6 +74,7 @@ from promptpotter.domain.spend import (
 from promptpotter.infrastructure.llm.spend_book import SpendBook, draws_on
 from promptpotter.infrastructure.llm.wallet import cells_paid_by, coupon_terms, paying_key, provider_send
 from promptpotter.infrastructure.run_scope import held, run_scope, scoped
+from promptpotter.infrastructure.store.campaign_store import CAMPAIGN_UNREAD
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_READ_ERRORS, definition_files, resolve_dataset
 from promptpotter.infrastructure.store.read_model import derived
 from promptpotter.infrastructure.store.stores import Stores
@@ -104,10 +105,11 @@ def campaign_refusal(stores: Stores, campaign: Campaign) -> CampaignRefusedError
     mint read it), answered, never raised: admission raises it (`refuse_campaign`), and a served
     can-run answer serves its `refusal` (`bench/line.py::BenchLine.refused`)."""
     if not campaign.active:
+        restored = "restore it, or " if campaign.lifecycle_status == "archived" else ""
         return CampaignRefusedError(
             "campaign_not_active",
             f"campaign {campaign.campaign_id} is {campaign.lifecycle_status}, so nothing runs on "
-            "it: restore it, or start a fresh campaign",
+            f"it: {restored}start a fresh campaign",
         )
     named, unread = _definition_read(stores, campaign.dataset_name)
     if unread is not None:
@@ -128,12 +130,16 @@ def campaign_refusal(stores: Stores, campaign: Campaign) -> CampaignRefusedError
 
 
 def cycle_launch_refusal(stores: Stores, at: CampaignCycle, requested: Budget) -> PotterError | None:
-    """THE refusal a launch of *at* asking *requested* meets at its ask, answered, never raised: its campaign's, then
-    its money's (`ask_refusal`). Its handler raises it (`launching.py::_start_refused`), its offer serves it."""
+    """THE refusal a launch of *at* asking *requested* meets at its ask, answered, never raised: its campaign's, one its
+    evaluator or its optimizer raises with it, then its money's (`ask_refusal`). Its handler raises it (`launching.py::_start_refused`), its offer serves it."""
     if (refused := campaign_refusal(stores, at.campaign)) is not None:
         return refused
-    declared = next_launch_budget(cycle_config(stores, at).config, stores=stores, at=at, requested=requested)
-    return ask_refusal(stores, LaunchAsk(at, at.campaign, declared, campaign_sends(stores, at)))
+    try:
+        declared = next_launch_budget(cycle_config(stores, at).config, stores=stores, at=at, requested=requested)
+        ask = LaunchAsk(at, at.campaign, declared, campaign_sends(stores, at))
+    except CAMPAIGN_UNREAD as unread:
+        return unread
+    return ask_refusal(stores, ask)
 
 
 def ask_refusal(stores: Stores, *asks: LaunchAsk) -> PotterError | None:
@@ -141,7 +147,9 @@ def ask_refusal(stores: Stores, *asks: LaunchAsk) -> PotterError | None:
     before it leave: a start's, a fork's, a draft's, raised by its handler and served by its preview. One on a campaign is
     asked alone: of its wallet past what the campaign spent, then of the campaign's ceiling, as `admit` reads both."""
     (money, running), tier = _account_read(stores, JobRegistry.attach(stores.jobs_dir)), tier_ceiling(stores)
-    share = next((campaign_share(stores, ask.campaign, running) for ask in asks if ask.campaign is not None), None)
+    share = next(
+        (campaign_share(stores, ask.campaign, running, money) for ask in asks if ask.campaign is not None), None
+    )
     terms, on = coupon_terms(host=stores.identity.host), None if share is None else share.directory
     wallet = wallet_on(money, terms, running, excluding=None, campaign=on)
     for ask in asks:
@@ -314,7 +322,7 @@ def admit_job(ask: LaunchAsk, opening: Opening) -> HeldBudget:
     stores, job_registry = opening.stores, opening.job_registry
     job = job_registry.known(opening.job_id)
     money, running = _account_read(stores, job_registry)
-    share = None if ask.campaign is None else campaign_share(stores, ask.campaign, running)
+    share = None if ask.campaign is None else campaign_share(stores, ask.campaign, running, money)
     on = None if ask.at is None else _landed(stores, job, ask.at.hop)
     drawn: Launching | Spawned
     if ask.spawner is None:
@@ -336,7 +344,7 @@ def land_admitted(opening: Opening, at: CampaignCycle) -> None:
     if job.state is not LaunchState.ADMITTED or (held := job.granted) is None:
         raise RuntimeError(f"job {job.job_id} lands with no admission waiting on its cycle: it is {job.state}")
     money, running = _account_read(stores, job_registry)
-    share = campaign_share(stores, at.campaign, running)
+    share = campaign_share(stores, at.campaign, running, money)
     on = _landed(stores, job, at.hop)
     claim = money.refiling(Hold.claim(job.job_id, on.ledger, held.share))
     stores.charges.file(*reshare(money, share, held.standing, asked=held.standing, pending=(claim, on)))
@@ -519,18 +527,19 @@ def _pass_started(opening: Opening, at: CampaignCycle | None) -> SpendBook:
 # `money_admit.py::admit` decides it off one read of the account's money), and a set-limits move.
 
 
-def campaign_share(stores: Stores, campaign: Campaign, running: Sequence[Job]) -> CampaignShare:
-    """*campaign*'s ceiling as an admission shares it: its directory and meter, and each cycle a job of *running*
-    landed on and still runs: one whose run declared its stop sends no more, so what it left unspent is its campaign's
-    again before its exit closes its hold."""
+def campaign_share(stores: Stores, campaign: Campaign, running: Sequence[Job], money: Money) -> CampaignShare:
+    """*campaign*'s ceiling as *money* divides it: its directory and meter, and each cycle a job of *running* landed on,
+    its claim of it on *money* (a read past the gate may see a job land first), and still runs: one whose run declared
+    its stop sends no more, so what it left unspent is its campaign's again before its exit closes its hold."""
     return CampaignShare(
         directory=_campaign_directory(stores, campaign.campaign_id),
         meter=ceiling_meter(campaign.declaration.purpose),
         landed=tuple(
-            _landed(stores, job, on)
+            on
             for job in running
-            if (on := job.landed_on(stores.campaigns.workspace, campaign.campaign_id)) is not None
-            and ((stop := stores.campaigns.run_state(on).stop) is None or (job.started_at or stop.at) >= stop.at)
+            if (hop := job.landed_on(stores.campaigns.workspace, campaign.campaign_id)) is not None
+            and money.of_subject("cycle", (on := _landed(stores, job, hop)).ledger, job.job_id) is not None
+            and ((stop := stores.campaigns.run_state(hop).stop) is None or (job.started_at or stop.at) >= stop.at)
         ),
     )
 
@@ -539,10 +548,10 @@ def _campaign_directory(stores: Stores, campaign_id: str) -> str:
     """The directory, relative to the account, of a campaign that still stands (a mint's before its manifest; never a
     deleted one, whose delete released its ceiling): its ceiling's subject on the book (`Hold.ceiling`), read under
     the admission gate every destroyer takes."""
-    if not (root := stores.campaigns.campaign_root_dir(campaign_id)).is_dir() or (
-        (manifest := stores.campaigns.load_campaign(campaign_id)) is not None and manifest.lifecycle_status == "deleted"
-    ):
+    if not (root := stores.campaigns.campaign_root_dir(campaign_id)).is_dir():
         raise NotFoundError(f"campaign not found: {campaign_id}")
+    if (manifest := stores.campaigns.load_campaign(campaign_id)) is not None and manifest.lifecycle_status == "deleted":
+        raise NotFoundError(f"campaign {campaign_id} is deleted")
     return stores.charges.held_on(root)
 
 
@@ -575,7 +584,7 @@ def change_budget(
         # Rounds and a clock are no money: a change naming neither money axis reads no wallet.
         if requested.named & MONEY_AXES:
             money, running = _account_read(stores, job_registry)
-            share = campaign_share(stores, campaign, running)
+            share = campaign_share(stores, campaign, running, money)
             own = {on.job.job_id for on in share.landed}
             wallet = wallet_on(
                 # The campaign's own reserves are what this move restates, so none of them bounds it.

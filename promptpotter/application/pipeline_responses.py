@@ -58,13 +58,13 @@ from promptpotter.domain.pipeline_schema import (
 from promptpotter.domain.pool import Access, Pool, PoolEntry, PoolOffer, PoolSource, kept, offers
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.said import Tone
-from promptpotter.domain.scoring import ScoringFormulaError
 from promptpotter.domain.search_point import SHOTS_KEY, strip_rendered_prompt
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.value_tree import LeafKind
 from promptpotter.infrastructure.llm.capabilities import resolve_schema_menu
 from promptpotter.infrastructure.llm.pricing import remembered_priced
-from promptpotter.infrastructure.store.dataset_access import DEFINITION_READ_ERRORS, campaign_defaults
+from promptpotter.infrastructure.store.campaign_store import CAMPAIGN_UNREAD
+from promptpotter.infrastructure.store.dataset_access import campaign_defaults
 from promptpotter.infrastructure.store.read_model import derived
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
@@ -554,10 +554,6 @@ async def _nested(stores: Stores, ref: NestedPipelineRef, above: frozenset[str])
 _RUNS_WITH_KINDS = frozenset({"model", "enum", "number", "bool", "string"})
 
 
-# The typed refusals a root's own data raises; any other exception is a defect and propagates.
-ROOT_UNRESOLVED = (*DEFINITION_READ_ERRORS, ScoringFormulaError)
-
-
 class Unread[T](NamedTuple):
     """``value`` ``None`` serves the readings bound to it null, never a failed list: a broken
     dataset drops its own row only, and the row serves the refusal it raised."""
@@ -570,13 +566,13 @@ class Unread[T](NamedTuple):
 def campaign_runs_with(stores: Stores, campaign: Campaign) -> Unread[CampaignRunsWith]:
     try:
         key = _root_key(stores, campaign)
-    except ROOT_UNRESOLVED as exc:
+    except CAMPAIGN_UNREAD as exc:
         return Unread(None, str(exc))
 
     def resolved() -> Unread[CampaignRunsWith]:
         try:
             return Unread(_runs_with(stores, campaign), None)
-        except ROOT_UNRESOLVED as exc:
+        except CAMPAIGN_UNREAD as exc:
             return Unread(None, str(exc))
 
     ledger = stores.campaigns.ledger(campaign.root_hop)
@@ -724,6 +720,6 @@ def line_config(stores: Stores, at: CampaignCycle) -> Unread[CampaignConfig]:
     """Compiles no evaluator: a part's own refusal is the bench's, the one reading that grades."""
     try:
         config = cycle_config(stores, at).config
-    except ROOT_UNRESOLVED as exc:
+    except CAMPAIGN_UNREAD as exc:
         return Unread(None, str(exc))
     return Unread(config, None)

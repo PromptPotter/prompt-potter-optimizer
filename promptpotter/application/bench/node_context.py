@@ -451,7 +451,8 @@ class BenchTarget(_BenchRead, Target):
             if seen not in self._inner_runs:
                 # Read off the ledgers, never memory: Optimize and Compare read a replay's buyer alike.
                 answer, store = cell.facts.answer, self._cycle.session.store
-                buyer = None if answer is None else buying_cycle(store, answer)
+                walk = store.campaigns.walk_campaigns(lifecycle="all")
+                buyer = None if answer is None else buying_cycle(store, walk, answer)
                 self._inner_runs[seen] = read(client.workload, buyer, pipeline)
             said = self._inner_runs[seen]
             return None if said is None else Transcript("INNER RUN", said)

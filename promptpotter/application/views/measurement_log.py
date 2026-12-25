@@ -54,6 +54,7 @@ from promptpotter.domain.scoring import (
 from promptpotter.domain.search_point import split_rendered_prompt
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.archive_queries import OpenAt, buying_cycle, list_populations, load_population
+from promptpotter.infrastructure.store.campaign_store import CAMPAIGN_UNREAD
 from promptpotter.infrastructure.store.dataset_access import resolve_dataset
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
 from promptpotter.infrastructure.store.read_model import Moment, derived, line_walks, read_line
@@ -172,7 +173,7 @@ def _assemble(
 def open_cell(stores: Stores, answer: str, *, graded_at: str | None = None) -> Cell:
     """Its position is its own bank's, so no dataset label (which a re-cut may have moved) is resolved; its grade the
     evaluator of the cycle at *graded_at*, the address its row's log names. Opened with none, the cycle of the account's
-    own campaigns whose walk bought it (`buying_cycle`); where none did, it reads ungraded, with the reason."""
+    own campaigns whose walk bought it (`buying_cycle`); where none did, or its evaluator is unread, it reads ungraded, with the reason."""
     filed = stores.archive.answer(answer)
     if filed is None:
         raise NotFoundError(f"Answer '{answer}' not found")
@@ -186,12 +187,18 @@ def open_cell(stores: Stores, answer: str, *, graded_at: str | None = None) -> C
     filed = stores.archive.whole(filed)
     if graded_at is not None:
         leaf, hop = resolve_cycle_path(stores, decode_cycle_path(graded_at))
-    elif (buyer := buying_cycle(stores, answer)) is not None:
+    elif (buyer := buying_cycle(stores, walk := stores.campaigns.walk_campaigns(lifecycle="all"), answer)) is not None:
         leaf, hop = stores, buyer
     else:
         why = "it was opened with no run named, and no campaign of this account's own list bought it"
+        if walk.unreadable:
+            why += f", {', '.join(walk.unreadable)} aside, which could not be read"
         return _assemble(described, filed, position, why)
-    evaluator = resolved(leaf, leaf.campaigns.campaign_cycle(hop)).evaluator
+    at = leaf.campaigns.campaign_cycle(hop)
+    try:
+        evaluator = resolved(leaf, at).evaluator
+    except CAMPAIGN_UNREAD as unread:
+        return _assemble(described, filed, position, f"the evaluator of {hop.campaign_id} is unread: {unread}")
     return _assemble(described, filed, position, (evaluator.grade(filed.cell), evaluator.facts))
 
 

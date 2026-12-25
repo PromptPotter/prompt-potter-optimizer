@@ -733,6 +733,8 @@ def hierarchy_subtree(
     tree = _read_under(tree, lens, samples, moment)
     found = next((entry for entry in entries_under(tree) if entry.address == address), None)
     if found is None:
+        subject = Subject.parse_address(address)
+        inner_tree(stores, subject.inside).campaigns.campaign(subject.campaign_id)
         raise NotFoundError(f"No hierarchy entry at {address!r}")
     return found
 
@@ -760,7 +762,7 @@ def subtree_moment(stores: Stores, address: str, at: int | None, at_cycle: Cycle
 
 def subtree_cycle(stores: Stores, path: CyclePath) -> HierarchyCycle:
     """One cycle and its rounds, unlensed and at the head: only its own campaign is built."""
-    stores.campaigns.kept_campaign(path[0].campaign_id)
+    stores.campaigns.campaign(path[0].campaign_id)
     inside, hop = path[:-1], path[-1]
     leaf = inner_tree(stores, inside)
     campaign = leaf.campaigns.load_campaign(hop.campaign_id)

@@ -64,11 +64,11 @@ def campaign_lifecycle(dispatched: Dispatched[LifecyclePayload]) -> None:
     stores, campaign_id = dispatcher.stores, payload.campaign_id
     if isinstance(payload, UnarchiveCampaignPayload):
         # It destroys nothing, so it takes no destroyer's guard.
-        stores.campaigns.unarchive_campaign(campaign_id)
+        stores.campaigns.move_lifecycle(campaign_id, "active")
         return
     with destroying(stores, dispatcher.job_registry, campaign_id):
         if isinstance(payload, ArchiveCampaignPayload):
-            stores.campaigns.archive_campaign(campaign_id)
+            stores.campaigns.move_lifecycle(campaign_id, "archived")
             return
         stores.campaigns.delete_campaign(campaign_id, keep_results=payload.keep_results)
         if payload.keep_results:
