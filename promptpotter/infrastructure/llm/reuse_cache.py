@@ -99,9 +99,10 @@ class LLMReuseCache:
     """A reply banked by its request's `hash_call` key, kept once its kind accepts it: the cache wraps
     the send, so the reuse protocol — read, replay, meter, keep — is spelled here once."""
 
-    def __init__(self, base_dir: Path, namespace: str):
+    def __init__(self, base_dir: Path, namespace: str, *, home: Path):
         self._namespace = namespace
         self._dir = base_dir / namespace
+        self._home = home
 
     def _path(self, key: str) -> Path:
         return self._dir / f"{key}.json"
@@ -173,7 +174,7 @@ class LLMReuseCache:
             bound = None
             if price.read == "unread" and bound_book() is not None:
                 spec = openai_compat_spec(provider)
-                each = None if spec is None else (await request_bound(spec, provider, request)).budget
+                each = None if spec is None else (await request_bound(self._home, spec, provider, request)).budget
                 bound = replay_bound(each, banked.unread_sends)
                 refuse_unbounded_replay(price.kind, bound, f"the replay of {node}'s call {key}, its bill never read")
             if claim_call_price(key):

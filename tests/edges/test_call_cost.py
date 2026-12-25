@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from factories import fake_connector
+from factories import fact_root, fake_connector
 from offline_world import Router
 from world import World
 
@@ -51,7 +51,9 @@ def listed_rates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, offline: Route
     (tmp_path / "floor.json").write_text('{"models": {}}', encoding="utf-8")
     with monkeypatch.context() as patched:
         patched.setattr(pricing, "BUNDLED_PATH", tmp_path / "floor.json")
-        assert pricing.refresh_rates(force=True).fault is None, "the world's price list was not fetched"
+        assert pricing.refresh_rates(fact_root().home, force=True).fault is None, (
+            "the world's price list was not fetched"
+        )
         yield
 
 
@@ -69,7 +71,7 @@ def test_a_rate_belongs_to_its_provider_model_pair_never_the_model_alone() -> No
         # A row listing one side is unpriced, never zero on the other.
         ("half-listed", "openai", None),
     ):
-        assert _priced(pricing.lookup_rate(model, provider)) == rate, (
+        assert _priced(pricing.lookup_rate(fact_root().home, model, provider)) == rate, (
             f"{provider}/{model}: a rate belongs to the provider-model pair, not the model alone"
         )
     # A send's dollars: a key prices on the route it names inline, and a cache read on a row with no
@@ -78,8 +80,10 @@ def test_a_rate_belongs_to_its_provider_model_pair_never_the_model_alone() -> No
         ("deepseek/deepseek-v4-flash", None, (10, 10, 0), 10 * 0.00000014 + 10 * 0.00000028),
         ("openai/gpt-oss-20b", "openrouter", (1000, 0, 800), 1000 * 0.00000004),
     ):
-        sent_model, host = pricing.priced_pair(key, route, names_provider=True)
-        priced = pricing.compute_usd(sent_model, sent, out, provider=host, cache_read_tokens=cache_read)
+        sent_model, host = pricing.priced_pair(fact_root().home, key, route, names_provider=True)
+        priced = pricing.compute_usd(
+            fact_root().home, sent_model, sent, out, provider=host, cache_read_tokens=cache_read
+        )
         assert priced == pytest.approx(usd), f"{route}/{key}: a send priced off another route or cache rate"
 
 

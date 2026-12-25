@@ -10,12 +10,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 import yaml
-from pydantic import Field, TypeAdapter, ValidationError
+from pydantic import Field, StringConstraints, TypeAdapter, ValidationError
 
 from promptpotter.domain.dataset_name import validate_dataset_name
 from promptpotter.domain.draft_edit import CampaignLayer
 from promptpotter.domain.pipeline_schema import DEFAULT_PIPELINE
 from promptpotter.domain.search_point import TaskDecomposition
+from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.infrastructure.store.io import (
     parse_yaml,
     rmtree_robust,
@@ -106,26 +107,34 @@ def definition_files(dataset: ResolvedDataset) -> list[Path]:
     return [_layer_file(d, dataset.directory) for d in definition_chain(dataset)]
 
 
-_SECTIONS = ("pipeline", "campaign", "source", "panel", "card")
+class DatasetCard(FrozenModel):
+    """What a listing calls the dataset: product copy the definition declares, each part non-blank text."""
+
+    title: Annotated[str, StringConstraints(pattern=r"\S")]
+    summary: Annotated[str, StringConstraints(pattern=r"\S")]
+
+
+class DefinitionLayer(StrictModel):
+    """One layer of a definition as its reader parses it: ``campaign`` (a retired knob refuses) and ``card`` typed;
+    ``pipeline``, ``source`` and ``panel`` open mappings, typed only on the fold of every layer."""
+
+    campaign: CampaignLayer | None = None
+    card: DatasetCard | None = None
+    pipeline: dict[str, Any] | None = None
+    source: dict[str, Any] | None = None
+    panel: dict[str, Any] | None = None
 
 
 def definition_layer(raw: bytes) -> dict[str, Any] | None:
-    """One layer of a definition, ``None`` where the file is empty: a mapping of sections, each a mapping where set."""
+    """One layer of a definition, ``None`` where the file is empty; the mapping as written once it reads as one."""
     data = parse_yaml(raw)
     if data is None:
         return None
-    if not isinstance(data, dict):
-        raise ValueError("must be a mapping of sections")
-    for key in _SECTIONS:
-        if not isinstance(data.get(key) or {}, dict):
-            raise ValueError(f"`{key}` must be a mapping")
-    _card(data.get("card") or {})
-    # A knob `CampaignConfig` does not name (a retired one) refuses here, at the landing's read.
     try:
-        CampaignLayer.model_validate(data.get("campaign") or {})
+        DefinitionLayer.model_validate(data)
     except ValidationError as exc:
-        raise ValueError(f"`campaign`: {validation_reason(exc, shown=3)}") from None
-    return data
+        raise ValueError(validation_reason(exc, shown=3)) from None
+    return dict(data)
 
 
 def _read_layer(path: Path) -> dict[str, Any] | None:
@@ -148,32 +157,17 @@ def definition_section(layer: Mapping[str, Any], key: str) -> dict[str, Any]:
     return dict(layer.get(key) or {})
 
 
-@dataclass(frozen=True)
-class DatasetCard:
-    """What a listing calls the dataset: product copy the definition declares."""
-
-    title: str
-    summary: str
+def _card(section: Mapping[str, str]) -> DatasetCard:
+    """A read card as a listing shows it: its title stripped, its summary on one line."""
+    return DatasetCard(title=section["title"].strip(), summary=" ".join(section["summary"].split()))
 
 
-def _card(section: Mapping[str, Any]) -> DatasetCard | None:
-    if not section:
-        return None
-    title, summary = section.get("title"), section.get("summary")
-    if set(section) != {"title", "summary"} or not all(
-        isinstance(text, str) and text.strip() for text in (title, summary)
-    ):
-        raise ValueError("`card` declares a `title` and a `summary`, each plain text")
-    assert isinstance(title, str) and isinstance(summary, str)
-    return DatasetCard(title.strip(), " ".join(summary.split()))
-
-
-def dataset_card(dataset: ResolvedDataset) -> DatasetCard | None:
+def listing_card(dataset: ResolvedDataset) -> DatasetCard | None:
     """The deepest layer's ``card``, standing whole; ``None`` where none declares one."""
     if not is_dataset_dir(dataset.directory):
         return None
-    cards = [definition_section(layer, "card") for _, layer in definition_layers(dataset) if "card" in layer]
-    return _card(cards[-1] if cards else {})
+    cards = [layer["card"] for _, layer in definition_layers(dataset) if layer.get("card")]
+    return _card(cards[-1]) if cards else None
 
 
 def campaign_defaults(root: Root) -> dict[str, Any]:
@@ -259,18 +253,23 @@ def render_framing_file(description: str, framing: TaskDecomposition) -> str:
     return f"---\n{head}---\n{body}"
 
 
-def origin_layer(raw: bytes) -> dict[str, dict[str, Any]] | None:
+_ORIGIN_LAYER: TypeAdapter[dict[str, dict[str, str]]] = TypeAdapter(dict[str, dict[str, str]])
+
+
+def origin_layer(raw: bytes) -> dict[str, dict[str, str]] | None:
+    """Each node's starting prompt, `{node: {field: text}}`; ``None`` where the file is empty."""
     data = parse_yaml(raw)
     if data is None:
         return None
-    if not isinstance(data, dict) or not all(isinstance(v, dict) for v in data.values()):
-        raise ValueError("must map each node name to its starting prompt")
-    return data
+    try:
+        return _ORIGIN_LAYER.validate_python(data)
+    except ValidationError as exc:
+        raise ValueError(f"maps each node to its prompt's text fields: {validation_reason(exc, shown=3)}") from None
 
 
-def read_dataset_origin(dataset: ResolvedDataset) -> dict[str, dict[str, Any]]:
+def read_dataset_origin(dataset: ResolvedDataset) -> dict[str, dict[str, str]]:
     """Starting prompts keyed by node; a family's entry is the default for a node it names."""
-    out: dict[str, dict[str, Any]] = {}
+    out: dict[str, dict[str, str]] = {}
     for directory in definition_chain(dataset):
         origin = directory / ORIGIN_FILE
         if (layer := read_file(origin, origin_layer, FileKind.STORED_CONFIG)) is not None:
@@ -322,7 +321,7 @@ class DefinitionDocuments:
     campaign: dict[str, Any]
     description: str
     framing: TaskDecomposition
-    origin: dict[str, dict[str, Any]]
+    origin: dict[str, dict[str, str]]
 
     @property
     def sections(self) -> dict[str, Any]:
@@ -437,6 +436,6 @@ def list_readable_datasets(stores: Stores) -> list[DatasetRef]:
 
 def _dataset_ref(dataset: ResolvedDataset) -> DatasetRef:
     try:
-        return DatasetRef(dataset, dataset_card(dataset))
+        return DatasetRef(dataset, listing_card(dataset))
     except FileUnreadableError:
         return DatasetRef(dataset, None)
