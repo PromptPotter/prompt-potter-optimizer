@@ -17,7 +17,7 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
 from promptpotter.application.optimizers.potter.dispatch.facade import PotterView
 from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import param_offers
 from promptpotter.application.optimizers.potter.dispatch.layout import L1_GENERATE_LAYOUT
-from promptpotter.application.scoring.formula.matchers import FUNCTIONS
+from promptpotter.application.scoring.formula.matchers import contracts
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.pipeline_schema import (
     ANSWER_AS_JSON,
@@ -47,9 +47,9 @@ def _schema_description_block(node: PipelineNode, keys: list[str], current: dict
     ]
 
 
-def _schema_toggle_block(matcher: str | None) -> list[Item]:
+def _schema_toggle_block(rows: tuple[str, ...]) -> list[Item]:
     """The only channel a precondition on an axis WITH a menu reaches L1."""
-    note = "" if matcher is None else FUNCTIONS.get(matcher).note
+    note = " ".join(c.note for c in contracts(rows))
     lines = [
         f"    {SCHEMA_TOGGLE_PARAM}={ANSWER_AS_TEXT} REMOVES the output schema from the call: "
         f"{SCHEMA_DESCRIPTION_PREFIX}* then reach nothing, and answer_format alone places the answer."
@@ -99,7 +99,7 @@ def _r_pipeline_param_catalogue(b: PotterView) -> list[Item]:
             items += _schema_description_block(node, described, current)
         # Only where the other arm is reachable: the cost of a move nobody can make is prompt mass.
         if ANSWER_AS_JSON in (schema.param_options(node, SCHEMA_TOGGLE_PARAM) or ()):
-            items += _schema_toggle_block(b.target.matcher)
+            items += _schema_toggle_block(b.target.contract_rows)
     return [*trusted("PIPELINE PARAM CATALOGUE:"), *items] if items else []
 
 

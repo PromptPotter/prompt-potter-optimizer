@@ -2,7 +2,7 @@ from collections.abc import Collection, Mapping, Sequence
 from typing import Any, Literal, NamedTuple
 
 from promptpotter.application.datasets.authored import DatasetDefinition, load_dataset_campaign_config
-from promptpotter.application.scoring.formula.compiler import scoring_matcher
+from promptpotter.application.scoring.formula.compiler import scoring_contract_rows
 from promptpotter.application.scoring.formula.matchers import reply_form
 from promptpotter.domain.layer_fold import Layer, fold_layers, untyped_rule
 from promptpotter.domain.opt_search_point import NodePrompt
@@ -50,7 +50,7 @@ def held_form(dataset: DatasetDefinition) -> HeldForm | None:
     if not any(REPLY_FORM_FIELD in fields for fields in dataset.origin.values()):
         return None
     config = load_dataset_campaign_config(dataset)
-    if (form := reply_form(scoring_matcher(config), None)) is None:
+    if (form := reply_form(scoring_contract_rows(config), None)) is None:
         return None
     scored = _scored_node(dataset.pipeline)
     return None if scored in config.exclude_nodes else HeldForm(form, scored)

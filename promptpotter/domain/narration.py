@@ -164,6 +164,9 @@ class _Announced(NamedTuple):
     slots: dict[str, int]
     # The close's statement; ``None`` while the arm walks.
     stated: _Stated | None
+    # The fold its last arm line stated (the read that closed a selection), which no cell line resets and the
+    # close's statement replaces; ``None`` where its fold is what its lines fold to.
+    told: ScoreSummary | None
 
     @property
     def rows(self) -> CellSheet:
@@ -356,10 +359,10 @@ class Narration:
 
     def announce(self, record: ArmRecord) -> None:
         held = self._arms.get((record.round, record.arm))
-        held = held or _Announced(record.state, NO_CELLS, NO_CELLS, None, None, (), (), {}, None)
+        held = held or _Announced(record.state, NO_CELLS, NO_CELLS, None, None, (), (), {}, None, None)
         if isinstance(state := record.state, Measuring):
             held = held._replace(asked=tuple(dict.fromkeys([*held.asked, *state.sample_order])))
-        self._arms[record.round, record.arm] = held._replace(state=state)
+        self._arms[record.round, record.arm] = held._replace(state=state, told=record.fold)
         self._labels[record.arm] = record.state.label
 
     def take(self, record: SampleScoredRecord, basis: FoldBasis) -> ArmKey | None:
@@ -388,11 +391,13 @@ class Narration:
         to the next entry, its live caches go."""
         for key in keys:
             held = self._arms.get((record.round, key))
-            held = held or _Announced(record.arms[key], NO_CELLS, NO_CELLS, None, None, (), (), {}, None)
+            held = held or _Announced(record.arms[key], NO_CELLS, NO_CELLS, None, None, (), (), {}, None, None)
             rows = held.rows
             outer = outer_cells(rows.cells) if rows else () if held.stated is None else held.stated.outer
             stated = _Stated(record.arms[key], record.folds.get(key), tuple(record.caught.get(key, ())), outer)
-            self._arms[record.round, key] = held._replace(basis=None, fold=None, caught=(), asked=(), stated=stated)
+            self._arms[record.round, key] = held._replace(
+                basis=None, fold=None, caught=(), asked=(), stated=stated, told=None
+            )
 
     def enter(self, round_num: int, live: int | None) -> None:
         """Every launch re-enters ``origin`` at round 0 to replay it; an entry reopens its round and
@@ -415,6 +420,8 @@ class Narration:
             return None if isinstance(held.stated.state, Proposed) else held.stated.fold
         if isinstance(held.state, Proposed):
             return None
+        if held.told is not None:
+            return held.told
         if held.fold is None and held.basis is not None and (rows := held.rows):
             held = self._arms[round_num, key] = held._replace(fold=held.basis.fold(rows.cells))
         return held.fold
