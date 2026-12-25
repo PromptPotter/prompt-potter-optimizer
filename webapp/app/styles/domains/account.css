@@ -125,9 +125,6 @@
 .about-unit-disclosure-inner strong{color:var(--color-text-primary);font-weight:600}
 .about-unit-manifest-controls{display:flex;align-items:center;gap:var(--space-14)}
 .about-unit-code{margin:var(--space-10) 0 0;padding:var(--space-12) var(--space-14);border:0.5px solid var(--color-border);border-radius:var(--border-radius-md);background:var(--color-background-secondary);font-family:var(--font-mono);font-size:var(--text-xs);line-height:1.55;color:var(--color-text-primary);max-height:280px;overflow:auto;white-space:pre;user-select:text}
-@media (prefers-reduced-motion: reduce){
-  .about-unit-caret,.about-unit-disclosure{transition:none}
-}
 
 .wstorage-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--space-10)}
 .wstorage-item{display:flex;flex-direction:column;gap:var(--space-4)}

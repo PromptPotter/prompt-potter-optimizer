@@ -18,7 +18,6 @@
 /* A grid summary drops its marker, so the fold draws its own. */
 .prompt-field-fold > summary .prompt-field-label::before{content:"▸";display:inline-block;width:1em;color:var(--color-text-secondary);transition:transform .15s}
 .prompt-field-fold[open] > summary .prompt-field-label::before{transform:rotate(90deg)}
-@media (prefers-reduced-motion:reduce){.prompt-field-fold > summary .prompt-field-label::before{transition:none}}
 .prompt-field-fold > summary .prompt-field-label{justify-content:flex-start;padding-top:0}
 .prompt-field-first{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--text-sm);color:var(--color-text-secondary)}
 .prompt-field-first.is-empty{font-style:italic;opacity:.7}
