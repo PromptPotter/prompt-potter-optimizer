@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Upgrading
+
+From v0.9.2, in this order. From v0.9.1, upgrade to v0.9.2 first, which carries your bills over; this release refuses them.
+
+1. **Pause or end every run**, then stop the app. This release refuses to start while a run of the old one still writes the data.
+
+### Removed
+
+- **`reset`** (now `land-data --reset`).
+
 ## [0.9.2] — 2026-12-18
 
 > **0.9.1 → 0.9.2.** Mostly cleanup: code debt was worked down so each fact is computed in one place and worded once by the server, and the webapp loads what a page shows, so it opens faster. New on top: scorers are registered members a plugin can add, NeMo Gym environments run as panels, a launch past its account's run limit waits in line instead of being refused, every winner is measured on the whole origin panel, and a box deploy builds the new release beside the running one. Upgrading resets run data; accounts, money and datasets are kept. Needs Python 3.14. 144 commits since `v0.9.1`; the commits carry the detail.

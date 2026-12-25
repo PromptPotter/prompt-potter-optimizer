@@ -1,29 +1,10 @@
-"""The maintenance verbs' reports: reset, landing and the measurement archive's compaction."""
-
-from collections import Counter
+"""The maintenance verbs' reports: the landing and the measurement archive's compaction."""
 
 from promptpotter.application.maintenance.archive_maintenance import ArchiveInventory, ArchiveReport
 from promptpotter.application.maintenance.landing import LandedStamp, Landing
-from promptpotter.application.maintenance.reset import ResetPlan
 from promptpotter.domain.command_payloads import ARCHIVE_MODE_INFO, ArchiveMode
 
 _MB = 1024 * 1024
-
-
-def render_reset(plan: ResetPlan) -> str:
-    lines = [f"reset under: {', '.join(str(root) for root in plan.roots)}"]
-    counts: Counter[str] = Counter()
-    sizes: Counter[str] = Counter()
-    for drop in plan.drops:
-        if drop.kind is not None:
-            counts[drop.kind.name] += 1
-            sizes[drop.kind.name] += drop.size
-    lines += [f"  - {counts[name]:,} {name} file(s), {sizes[name] / _MB:.1f} MiB" for name in sorted(counts)]
-    lines += [f"  ? unknown {drop.path}" for drop in plan.drops if drop.kind is None]
-    lines.append(f"  kept: {plan.kept:,} survivor, cache and machine file(s)")
-    if plan.refusal is not None:
-        lines.append(f"  refused: {plan.refusal}")
-    return "\n".join(lines)
 
 
 def render_landing(landing: Landing, *, written: bool, last: LandedStamp | None) -> str:
@@ -31,23 +12,18 @@ def render_landing(landing: Landing, *, written: bool, last: LandedStamp | None)
     # The last landing's lines only where this one has none, so no total reads as a count of them.
     if last is not None and not landing.said:
         lines += [f"  {one}" for one in last.said]
-    # A reset's line is among them: `reset --dry-run` breaks it down by kind.
     lines += landing.said
     lines += [f"unknown {path}" for path in landing.unknown]
     lines += [f"unloadable {one.said}" for one in landing.unloadable]
     lines += [f"unproven {one.said}" for one in landing.unproven]
-    if landing.steps_refused is not None:
-        lines += [f"refusing {path}" for path in landing.steps_refused.paths]
     if landing.tally:
         lines.append(f"in all: {landing.tally}")
-    clone = " on a clone of the root" if landing.on_clone else ""
     if landing.refusal is None:
-        lines.append(f"{'landed' if written else 'would land'}: proven {landing.proven:,} file(s){clone}")
+        lines.append(f"{'landed' if written else 'would land'}: proven {landing.proven:,} file(s)")
         if landing.held_by is not None:
-            lines.append(f"the landing itself refuses while the live process holding {landing.held_by} runs")
+            lines.append(f"the landing itself would refuse now: {landing.held_by}")
     else:
-        written_so_far = "the steps written, nothing else" if landing.walked_root else "nothing written"
-        lines.append(f"refused{clone}, {written_so_far}: {landing.refusal}")
+        lines.append(f"refused, nothing written: {landing.refusal}")
     return "\n".join(lines)
 
 

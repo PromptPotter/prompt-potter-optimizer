@@ -173,9 +173,6 @@ def _destroyed(stores: Stores, jobs: JobRegistry, campaign_id: str) -> None:
         pass
 
 
-_V091_KEY = "f61d4c9329e8295a"
-
-
 def _stamped(root: Root, key: str) -> None:
     stamp = {"key": key, "version": "0.9.1", "at": "2026-12-01T00:00:00Z", "said": []}
     jobs = jobs_dir(root.projects_root)
