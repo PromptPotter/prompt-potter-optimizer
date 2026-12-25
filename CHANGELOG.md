@@ -6,7 +6,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-> **0.9.2 → this release.** A campaign's grading is one text you write, `evaluator:`, and every number a run decides on is a formula over it. A comparison is one start with several roots, priced before you press Start and answered with a verdict or the command that would give one. Upgrading resets run data and cached answers; accounts, money and datasets stay, and a dataset that says `scoring:` needs one edit. 494 commits since `v0.9.2`; the commits carry the detail.
+> **0.9.2 → this release.** A campaign's grading is one text, `evaluator:`, written by you or by the sliders and the matcher list, and every number a run decides on is a formula over it. A comparison is one start with several roots, priced before you press Start and answered with a verdict or the command that would give one. Upgrading resets run data and cached answers; accounts, money and datasets stay, and a dataset that says `scoring:` needs one edit. 494 commits since `v0.9.2`; the commits carry the detail.
 
 ### Upgrading
 
@@ -49,7 +49,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 
 ### Changed
 
-- **Grading is one map of named parts, `evaluator:`**, where `scoring:`, `judges:`, matchers and weight dials stood. You edit the text, and screens and terminal head each figure with its part's name.
+- **Grading is one map of named parts, `evaluator:`**, where `scoring:`, `judges:`, matchers and weight dials stood. You edit the text, or let the webapp's sliders and matcher list write it, and screens and terminal head each figure with its part's name.
 - **What an optimizer elects and stops on is a text of that map.** Potter's `crown: paired_point` is `lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness, over=adopted)`, and its `elects_on`, `cuts_on` and `bound_on` are new. CAPO's `length_penalty` is now in `beaten_on`, GEPA's `bar` and `thresholds` in `stages`, LEVI's `descriptors` are formulas, and Potter's `earlier_runs` is `transcript_rounds`, a count.
 - **Potter races its candidates in step**: all answer the same samples before any is cut. On 57 recorded draws the best candidate was wrongly cut half as often (2.3% against 4.6%) for about as many samples. `shape: per_round` with `dispatch: rolling` is the old order.
 - **Potter sees more of what happened**: up to 1,200 characters of a failing sample instead of 100, and the reply form your model is asked for. It no longer refuses a candidate for sharing words with one that lost, or for a quote it cannot find.
@@ -85,7 +85,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 ### Removed
 
 - **`head-to-head` and `price-head-to-head`** (now `new --root … --root …`, with `--preview`), **`rename-campaign`** (now `edit-campaign`), **`reset`** (now `land-data --reset`) and **`compact-archive inventory`** (now `archive-inventory`).
-- **`fields_match`**, and the webapp's matcher picker and weight dials.
+- **`fields_match`**.
 - **The `promptpotter://hierarchy/` resources of the host door**: a host reads with its tools.
 
 ### Fixed

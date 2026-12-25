@@ -6,6 +6,7 @@ import string
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
+from typing import NamedTuple
 
 from promptpotter.application.scoring.formula.functions import (
     ABSENT,
@@ -46,6 +47,7 @@ from promptpotter.shared.answer_text import (
 )
 from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.plugin_registry import Registry
+from promptpotter.shared.worded import Worded
 
 
 def _number_match(reply: Callable[[str], AnswerSpan]) -> Callable[[str, str], float]:
@@ -590,6 +592,22 @@ _BUILTIN: tuple[Function, ...] = (
         ),
     ),
 )
+
+
+class MatcherInfo(NamedTuple):
+    text: str
+    gold: str
+
+
+def fitness_text(name: str, contract: AnswerContract) -> str:
+    """The `fitness` text naming one row alone."""
+    return f"clamp({name}({'ground_truth_rank' if contract.grades is None else 'predicted, ground_truth'}))"
+
+
+# The shipped matchers as a pick list words them; a plugin's reads as its text.
+MATCHER_INFO: Worded[str, MatcherInfo] = Worded(
+    {f.name: MatcherInfo(fitness_text(f.name, f.contract), f.contract.gold) for f in _BUILTIN if f.contract}
+)
 # The cell-time rows over a JSON reply and gold: each reads a value off a record, and `keys` alone needs a gold's shape.
 _FIELD_ROWS: tuple[Function, ...] = (
     Function(name="field", call=_field, answers=lambda held, *_: held, many=True, revision=1),  # type: ignore[arg-type]
@@ -635,6 +653,11 @@ def fitting_rows(truths: Sequence[str]) -> list[str]:
     truth is, and each reading no gold text (`AnswerContract.grades`); one answering many values scores none."""
     stated = ((name, f.contract) for name, f in FUNCTIONS.table.items() if f.contract is not None and not f.many)
     return [name for name, c in stated if c.grades is None or all(c.grades(truth) for truth in truths)]
+
+
+def fitting_texts(truths: Sequence[str]) -> list[str]:
+    """Each fitting row (`fitting_rows`) as the `fitness` text naming it alone."""
+    return [fitness_text(name, c) for name in fitting_rows(truths) if (c := FUNCTIONS.get(name).contract)]
 
 
 def refuse_gold_outside_contract(rows: Sequence[str], bank: Bank | None) -> None:

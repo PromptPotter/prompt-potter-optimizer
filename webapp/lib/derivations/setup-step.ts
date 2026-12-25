@@ -7,6 +7,7 @@ export interface FieldSchema {
   title?: string;
   description?: string;
   enum?: string[];
+  examples?: string[];
   minimum?: number;
   exclusiveMinimum?: number;
   maximum?: number;

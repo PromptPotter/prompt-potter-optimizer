@@ -30,7 +30,14 @@ from promptpotter.application.pipeline_responses import CampaignPipelineResponse
 from promptpotter.application.preflight import route_refusal
 from promptpotter.application.read_workers import off_loop
 from promptpotter.application.scoring.formula.compiler import fitness_rows, own_parts
-from promptpotter.application.scoring.formula.matchers import FIELD_SHARE, contracts, fitting_rows, is_object_gold
+from promptpotter.application.scoring.formula.matchers import (
+    FIELD_SHARE,
+    contracts,
+    fitness_text,
+    fitting_rows,
+    fitting_texts,
+    is_object_gold,
+)
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign_config import CampaignConfig, OptimizationConfig
 from promptpotter.domain.checkin_draft import (
@@ -182,7 +189,7 @@ def drafted_part(draft: DraftFile, config: CampaignConfig, bank: Bank | None) ->
         return None
     if not fit and not all(is_object_gold(truth) for truth in truths):
         return None
-    return f"clamp({f'{fit[0]}(predicted, ground_truth)' if fit else FIELD_SHARE})"
+    return fitness_text(fit[0], contracts(fit[:1])[0]) if fit else f"clamp({FIELD_SHARE})"
 
 
 def row_proposals(draft: DraftFile, pipeline: Resolution) -> list[RaisedCommand]:
@@ -295,7 +302,14 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
         proposals=row_proposals(draft, pipeline),
         launch_refusal=None if refused is None else Refusal.of(refused),
         recap=_recap(draft, served.connector.name, config),
-        setup_schema=setup_schema(draft, config, launch=launch_bound(wallet, sends)),
+        setup_schema=setup_schema(
+            draft,
+            config,
+            launch=launch_bound(wallet, sends),
+            graders=fitting_texts(
+                [] if (bank := pipeline.bank) is None else [s.ground_truth or "" for s in bank.samples]
+            ),
+        ),
     )
 
 
@@ -328,8 +342,9 @@ def _field(schema: dict[str, Any], name: str, title: str, said: str | None = Non
     return {**prop, "title": title, **({} if said is None else {"description": said})}
 
 
-def setup_schema(draft: DraftFile, config: CampaignConfig, *, launch: Budget) -> dict[str, Any]:
-    """*config*: what the draft resolves to; its budget is the declared ceiling a blank launch cap leaves binding."""
+def setup_schema(draft: DraftFile, config: CampaignConfig, *, launch: Budget, graders: list[str]) -> dict[str, Any]:
+    """*config*: what the draft resolves to; its budget is the declared ceiling a blank launch cap leaves binding.
+    *graders*: the texts its rows may be graded by (`fitting_texts`), the `fitness` part's `examples`."""
     patch, budget, declared = EditDraftPatch.model_json_schema(), Budget.model_json_schema(), config.optimization.budget
 
     def column(key: str, title: str) -> dict[str, Any]:
@@ -386,6 +401,7 @@ def setup_schema(draft: DraftFile, config: CampaignConfig, *, launch: Budget) ->
         name: {"type": "string", "minLength": 1, "title": f"{name} ({', '.join(words)})"}
         for name, words in roles.items()
     }
+    parts[config.graded_parts.fitness]["examples"] = graders
     # A part the dataset declares would show through its clear: only the draft's own text is dropped.
     clears = own_parts(config.graded_parts) - (config.evaluator.keys() - (draft.config.get("evaluator") or {}).keys())
     required = [name for name in parts if name not in clears]

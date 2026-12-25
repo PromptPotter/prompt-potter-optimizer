@@ -13,7 +13,7 @@ import { usePlaceAt } from "@/lib/state/lineage";
 import { heldRead, type ReadResult } from "@/lib/read-cache";
 import { useViewed } from "@/lib/state/workspace";
 import type { NodeScope } from "@/lib/address";
-import { nodeSchemaReading } from "@/lib/derivations";
+import { nodeSchemaReading, weighables, type Weighable } from "@/lib/derivations";
 import type { NodeSchemaReading } from "@/lib/types";
 
 // The registered backends beside the one the viewed pipeline runs on.
@@ -54,6 +54,12 @@ export function useConnector(address: string | null = null): ReadResult<Campaign
 export function useNodeSchema(scope: NodeScope, address: string | null): NodeSchemaReading {
   const read = useConnector(address);
   return useMemo(() => ({ read, ...nodeSchemaReading(shownData(read), scope) }), [read, scope]);
+}
+
+// The names a criterion's sliders weigh: the core's, then those the connector at `useConnector`'s address binds.
+export function useWeighables(address: string | null = null): readonly Weighable[] {
+  const own = shownData(useConnector(address))?.cell_bindings;
+  return useMemo(() => weighables(own ?? []), [own]);
 }
 
 export function useBackend(): BackendReading {

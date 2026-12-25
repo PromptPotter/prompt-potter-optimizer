@@ -1,8 +1,11 @@
 import { useState } from "react";
 import type { Pin } from "@/lib/address";
-import { Criterion } from "@/components/criterion/Criterion";
+import { LensEditor } from "@/components/criterion/Criterion";
 import { Button } from "@/components/ui";
+import { servedSubject } from "@/lib/api/reads";
+import { useEntry } from "@/lib/hooks/useRegistry";
 import type { ReadFailure } from "@/lib/read-cache";
+import { useCycleAt } from "@/lib/state/lineage";
 import { lensOf, sampleList } from "@/lib/state/scoring-mask";
 
 // Opens on the pin's own mask: its lens and its samples.
@@ -19,6 +22,9 @@ export function PinMask({
   onApply: (mask: { lens: string | null; samples: number[] | null }) => void;
   onClose: () => void;
 }) {
+  // The cycle a line's pin reads: its leader's.
+  const cycle = servedSubject(useEntry(pin.address) ?? undefined) ?? pin.address;
+  const parts = useCycleAt(cycle)?.facts.graded_parts ?? null;
   const [lens, setLens] = useState(pin.lens ?? "");
   const [samples, setSamples] = useState((pin.samples ?? []).join(","));
 
@@ -32,8 +38,10 @@ export function PinMask({
       <p className="ev-expr-label">
         What if <code>{label}</code> had been scored differently?
       </p>
-      <Criterion
+      <LensEditor
         startRung={1}
+        address={cycle}
+        parts={parts}
         lens={lens}
         onLens={(next) => {
           setLens(next);

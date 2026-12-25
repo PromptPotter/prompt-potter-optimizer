@@ -7,7 +7,7 @@ from typing import Any, Literal, Self, get_args
 from pydantic import BaseModel, Field, create_model, model_validator
 from pydantic.fields import FieldInfo
 
-from promptpotter.domain.cell_bindings import CellBinding
+from promptpotter.domain.cell_bindings import CellBinding, at_origin
 from promptpotter.domain.l4.inner_facts import InnerCellFacts, SeriesGap
 from promptpotter.domain.paired_reading import READING_STATE_INFO
 from promptpotter.domain.phases import StopOutcome, StopReason, stop_reason_outcome
@@ -55,8 +55,10 @@ BENCH_ROWS_KEY = "bench_rows"
 INNER_CAMPAIGN_KEY = "inner_campaign"
 
 
-def _term(name: str, description: str, kind: Literal["number", "text", "many"] = "number") -> CellBinding:
-    return CellBinding(name=name, source="connector", description=description, kind=kind)
+def _term(
+    name: str, description: str, kind: Literal["number", "text", "many"] = "number", factor: str | None = None
+) -> CellBinding:
+    return CellBinding(name=name, source="connector", description=description, kind=kind, factor=factor)
 
 
 # The `promptpotter` connector's cell bindings (`Connector.cell_bindings`): its ranked terms, then what it reports.
@@ -67,7 +69,7 @@ INNER_CELL_BINDINGS: tuple[CellBinding, ...] = (
     _term("held_out_final_lift", "The held-out lift the inner campaign ended on."),
     _term("final_lift", "The paired fitness lift over its origin the inner campaign ended on."),
     _term("peak_lift", "The best paired fitness lift over its origin the inner campaign reached."),
-    _term("rounds", "Rounds the inner campaign ran."),
+    _term("rounds", "Rounds the inner campaign ran.", factor=at_origin("rounds")),
     _term("round_budget", "Rounds the inner campaign was allowed."),
     _term(INNER_FACTS_KEY, "The inner campaign's facts no ranked term names: its θ series and its reason.", "many"),
     _term(BENCH_ROWS_KEY, "The per-row matrix the held-out area reads, banked whole.", "many"),

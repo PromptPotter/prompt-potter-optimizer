@@ -13,6 +13,12 @@ export function partLens(part: string, expression: string): string {
   return `${EVALUATOR_LENS}${part}=${expression}`;
 }
 
+// The text *lens* lays over *part*; null where it lays none.
+export function partText(lens: string, part: string): string | null {
+  const head = partLens(part, "");
+  return lens.startsWith(head) ? lens.slice(head.length) : null;
+}
+
 // Whether *lens* IS the served criterion: it lays the composite part's own text.
 export function spellsServed(lens: string, served: ServedScoring): boolean {
   return served.composite !== null && served.formula !== null && lens === partLens(served.composite, served.formula);

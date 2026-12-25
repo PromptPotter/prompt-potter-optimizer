@@ -40,6 +40,7 @@ import { PipelineDependencies } from "./PipelineDependencies";
 import { OriginCheckinPanel } from "./OriginCheckinPanel";
 import { DatasetPickList } from "./DatasetPickList";
 import { RootsEditor } from "./RootsEditor";
+import { ScoringSection, scoringAnswer } from "./ScoringSection";
 
 function CheckinLoadingWindow({ model }: { model: string }) {
   const [secs, setSecs] = useState(0);
@@ -323,13 +324,10 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
         <DatasetPreview held={draft.held} />
       </SetupStep>
 
-      {/* One text field per part the knob names; a new part or a moved knob is `--set`'s and REST's. */}
-      <SetupStep
-        step="scoring"
-        answer={steps.scoring ? stepAnswer(steps.scoring, draft) : null}
-        gapped={gapped}
-      >
-        {steps.scoring ? <SchemaFields schema={steps.scoring} values={draft} onCommit={commit} /> : null}
+      <SetupStep step="scoring" answer={scoringAnswer(draft)} gapped={gapped}>
+        {steps.scoring ? (
+          <ScoringSection draft={draft} schema={steps.scoring} onApply={flow.applyPatch} onCommit={commit} />
+        ) : null}
       </SetupStep>
 
       <SetupStep step="pipeline" answer={pipelineLabel(draft)} gapped={gapped}>

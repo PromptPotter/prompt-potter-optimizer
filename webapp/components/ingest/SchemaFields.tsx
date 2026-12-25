@@ -48,11 +48,14 @@ export function SchemaFields({
   values,
   onCommit,
   writeOnly = false,
+  wide = false,
 }: {
   schema: FieldSchema;
   values: unknown;
   onCommit: Commit;
   writeOnly?: boolean;
+  // Text fields as tall as what they hold: an expression, read whole.
+  wide?: boolean;
 }) {
   return Object.entries(schema.properties ?? {}).map(([key, field]) => (
     <SchemaField
@@ -62,6 +65,7 @@ export function SchemaFields({
       value={child(values, key)}
       required={schema.required?.includes(key) ?? false}
       writeOnly={writeOnly || field.writeOnly === true}
+      wide={wide}
       onCommit={(path, v, w) => onCommit([key, ...path], v, w)}
     />
   ));
@@ -73,6 +77,7 @@ function SchemaField({
   value,
   required,
   writeOnly,
+  wide,
   onCommit,
 }: {
   name: string;
@@ -80,12 +85,13 @@ function SchemaField({
   value: unknown;
   required: boolean;
   writeOnly: boolean;
+  wide: boolean;
   onCommit: Commit;
 }) {
   const note = field.description ? <small> {field.description}</small> : null;
 
   if (field.type === "object") {
-    const inner = <SchemaFields schema={field} values={value} writeOnly={writeOnly} onCommit={onCommit} />;
+    const inner = <SchemaFields schema={field} values={value} writeOnly={writeOnly} wide={wide} onCommit={onCommit} />;
     // An untitled object only nests the patch; it draws no box of its own.
     return field.title ? (
       <fieldset>
@@ -120,22 +126,34 @@ function SchemaField({
   // A run cap is typed in its served unit; the wire carries `scale` times it.
   const cap = isCapAxis(name) ? CAP_AXIS_INFO[name] : null;
   const scale = cap ? cap.scale : 1;
+  const input = {
+    value: typeof value === "number" ? String(value / scale) : text,
+    minLength: field.minLength,
+    maxLength: field.maxLength,
+    required,
+    called: field.title,
+    validate: (draft: string) => parse(field, draft, required, scale) !== INVALID,
+    onCommit: (draft: string) => onCommit([], parse(field, draft, required, scale), writeOnly),
+  };
   return (
     <p>
       <label>
         {field.title}
         {cap ? ` (${cap.unit})` : null}
         {note}{" "}
-        <CommitInput
-          value={typeof value === "number" ? String(value / scale) : text}
-          {...(integer || field.type === "number" ? numberInput({ integer }) : { type: "text" })}
-          minLength={field.minLength}
-          maxLength={field.maxLength}
-          required={required}
-          called={field.title}
-          validate={(draft) => parse(field, draft, required, scale) !== INVALID}
-          onCommit={(draft) => onCommit([], parse(field, draft, required, scale), writeOnly)}
-        />
+        {wide && field.type === "string" ? (
+          // One line of text, however many it is drawn on.
+          <CommitInput
+            {...input}
+            rows={Math.max(1, Math.ceil(text.length / 60))}
+            onCommit={(draft) => input.onCommit(draft.replace(/\s*\n\s*/g, " "))}
+          />
+        ) : (
+          <CommitInput
+            {...input}
+            {...(integer || field.type === "number" ? numberInput({ integer }) : { type: "text" })}
+          />
+        )}
       </label>
     </p>
   );

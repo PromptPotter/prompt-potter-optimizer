@@ -2636,6 +2636,14 @@
             "title": "Campaign Id",
             "type": "string"
           },
+          "cell_bindings": {
+            "description": "The names its connector's cells bind beside the core's",
+            "items": {
+              "$ref": "#/components/schemas/CellBinding"
+            },
+            "title": "Cell Bindings",
+            "type": "array"
+          },
           "connector": {
             "description": "The connector the cycle runs on, the id `GET /backends` lists",
             "title": "Connector",
@@ -2764,6 +2772,7 @@
           "node_output_schema",
           "model_capabilities",
           "nests",
+          "cell_bindings",
           "is_single_node",
           "reach"
         ],
@@ -3376,6 +3385,121 @@
           "seconds_text"
         ],
         "title": "Cell",
+        "type": "object"
+      },
+      "CellBinding": {
+        "additionalProperties": false,
+        "properties": {
+          "cold": {
+            "default": false,
+            "title": "Cold",
+            "type": "boolean"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "factor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factor"
+          },
+          "kind": {
+            "default": "number",
+            "enum": [
+              "number",
+              "text",
+              "many"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "on_error": {
+            "default": false,
+            "title": "On Error",
+            "type": "boolean"
+          },
+          "primary": {
+            "default": false,
+            "title": "Primary",
+            "type": "boolean"
+          },
+          "source": {
+            "enum": [
+              "cell",
+              "channel",
+              "row health",
+              "pipeline",
+              "turn",
+              "observation",
+              "connector"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "suffix": {
+            "default": false,
+            "title": "Suffix",
+            "type": "boolean"
+          },
+          "tells": {
+            "anyOf": [
+              {
+                "enum": [
+                  "answer",
+                  "label",
+                  "rank"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tells"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MeasurandUnit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "value_set": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Set"
+          }
+        },
+        "required": [
+          "name",
+          "source",
+          "description"
+        ],
+        "title": "CellBinding",
         "type": "object"
       },
       "CellCandidate": {

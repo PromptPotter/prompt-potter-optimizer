@@ -163,7 +163,7 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
               onChange={(next) => setViewKeys({ lens: lensOf(next, served) })}
             />
             <MenuSep />
-            <HoverCard content="Lay one evaluator part's expression to re-read every score under a criterion you choose.">
+            <HoverCard content="Pick per-cell terms and reweight them to re-read every score under a criterion you choose.">
               <MenuCheck on={maskOpen} onClick={() => setViewState(tree?.address ?? null, { maskOpen: !maskOpen })}>
                 Scoring mask
               </MenuCheck>

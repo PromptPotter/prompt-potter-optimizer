@@ -30,7 +30,7 @@ export function FitnessRankSummary({
       <span className="empty">
         {laid
           ? "This lens re-scores no candidate: it re-decides the elections alone."
-          : "No criterion yet: type one in “Score it as…” above."}
+          : "No criterion yet: pull a dial above, or type one in Expression mode."}
       </span>
     );
   }

@@ -10,7 +10,7 @@ import { useCandidateBars } from "./useCandidateBars";
 import { Empty, Loading, Pane, Plot, ReadState, Said } from "@/components/ui";
 import { barValueLabel, cycleAt, electedColumns, overlapRung, plotAxis, shownMetrics, type AxisSlot } from "@/lib/derivations";
 import { fmtPlotted, PLACEHOLDER } from "@/lib/format";
-import { Criterion } from "@/components/criterion/Criterion";
+import { LensEditor } from "@/components/criterion/Criterion";
 import { ApplyScenarioPanel } from "@/components/candidates/ApplyScenarioPanel";
 import { TopStrip } from "@/components/dashboard/layout/TopStrip";
 import { ScoringInspector } from "@/components/dashboard/scoring/ScoringInspector";
@@ -438,12 +438,12 @@ function LensCriterion({
   const answers = !draft.edited && (lens === null || answered);
   return (
     <>
-      <Criterion
+      <LensEditor
         className="fitness-mask"
         startRung={1}
         lens={draft.text}
         onLens={(text) => setDraft((d) => ({ ...d, text, edited: true }))}
-        served={served.formula}
+        own={served.formula ?? ""}
         parts={served}
         formula={lensCriterion}
         failure={failure}

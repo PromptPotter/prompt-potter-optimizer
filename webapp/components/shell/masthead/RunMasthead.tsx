@@ -177,7 +177,7 @@ function RunFacts({ viewed, campaign }: { viewed: ViewedCycle; campaign: Hierarc
               {fmtAgo(campaign.span.last_at)}
             </>
           )}
-          {served.formula ? <CriterionLine text={served.formula} /> : null}
+          {served.formula ? <CriterionLine text={served.formula} fitness={served.fitness} /> : null}
           {cycle?.lines.map((row) => (
             <Said
               key={row.key}
