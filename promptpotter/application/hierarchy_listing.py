@@ -305,6 +305,7 @@ def cycle_entry(
         rounds_closed=index.rounds_closed,
         elects_on=index.elects_on,
         graded_parts=None if line.value is None else line.value.graded_parts,
+        composite_formula=index.composite_formula,
         bench=bench,
         verify=None if moment is not None else cycle_verify(stores, at),
         deep=None,

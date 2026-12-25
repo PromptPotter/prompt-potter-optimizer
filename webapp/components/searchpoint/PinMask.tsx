@@ -24,7 +24,7 @@ export function PinMask({
 }) {
   // The cycle a line's pin reads: its leader's.
   const cycle = servedSubject(useEntry(pin.address) ?? undefined) ?? pin.address;
-  const parts = useCycleAt(cycle)?.facts.graded_parts ?? null;
+  const facts = useCycleAt(cycle)?.facts;
   const [lens, setLens] = useState(pin.lens ?? "");
   const [samples, setSamples] = useState((pin.samples ?? []).join(","));
 
@@ -41,7 +41,8 @@ export function PinMask({
       <LensEditor
         startRung={1}
         address={cycle}
-        parts={parts}
+        parts={facts?.graded_parts ?? null}
+        own={facts?.composite_formula ?? ""}
         lens={lens}
         onLens={(next) => {
           setLens(next);

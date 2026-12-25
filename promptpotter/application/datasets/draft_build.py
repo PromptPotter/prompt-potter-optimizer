@@ -1,5 +1,6 @@
 import asyncio
 import re
+from collections.abc import Container
 from dataclasses import replace
 from typing import Any, get_args
 
@@ -271,7 +272,7 @@ def turn_refusal(
 
 
 def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> DraftCampaignWire:
-    pipeline = draft_pipeline(stores, draft, served)
+    pipeline, source = draft_pipeline(stores, draft, served), draft_source(stores, draft)
     config = pipeline.cycle.config
     active = list(pipeline.chain.active_steps)
     upload = isinstance(draft.basis, UploadBasis)
@@ -283,7 +284,7 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
     # What its Start is refused for, off the draft alone: its money, run init's, then its mint's routes'.
     refused = (
         ask_refusal(stores, LaunchAsk(None, None, config.optimization.budget, sends))
-        or unrunnable_refusal(pipeline, draft.dataset_name, draft_source(stores, draft).dataset)
+        or unrunnable_refusal(pipeline, draft.dataset_name, source.dataset)
         or route_refusal(pipeline, stores=stores)
     )
     roles = {n.name: n.role for n in pipeline.chain.running_nodes if n.role is not None}
@@ -307,6 +308,7 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
         setup_schema=setup_schema(
             draft,
             config,
+            below=source.layers._replace(campaign={}).folded().document.get("evaluator") or {},
             launch=launch_bound(wallet, sends),
             graders=fitting_texts(
                 [] if (bank := pipeline.bank) is None else [s.ground_truth or "" for s in bank.samples]
@@ -344,8 +346,11 @@ def _field(schema: dict[str, Any], name: str, title: str, said: str | None = Non
     return {**prop, "title": title, **({} if said is None else {"description": said})}
 
 
-def setup_schema(draft: DraftFile, config: CampaignConfig, *, launch: Budget, graders: list[str]) -> dict[str, Any]:
+def setup_schema(
+    draft: DraftFile, config: CampaignConfig, *, below: Container[str], launch: Budget, graders: list[str]
+) -> dict[str, Any]:
     """*config*: what the draft resolves to; its budget is the declared ceiling a blank launch cap leaves binding.
+    *below*: the evaluator parts a layer under the draft writes, which show through where the draft's own text drops.
     *graders*: the texts its rows may be graded by (`fitting_texts`), the `fitness` part's `examples`."""
     patch, budget, declared = EditDraftPatch.model_json_schema(), Budget.model_json_schema(), config.optimization.budget
 
@@ -403,10 +408,13 @@ def setup_schema(draft: DraftFile, config: CampaignConfig, *, launch: Budget, gr
         name: {"type": "string", "minLength": 1, "title": f"{name} ({', '.join(words)})"}
         for name, words in roles.items()
     }
-    parts[config.graded_parts.fitness]["examples"] = graders
-    # A part the dataset declares would show through its clear: only the draft's own text is dropped.
-    clears = own_parts(config.graded_parts) - (config.evaluator.keys() - (draft.config.get("evaluator") or {}).keys())
-    required = [name for name in parts if name not in clears]
+    fitness, composite = config.graded_parts.fitness, config.graded_parts.composite
+    parts[fitness]["examples"] = graders
+    required = [name for name in parts if name in below or name not in own_parts(config.graded_parts)]
+    if composite != fitness and composite in required:
+        # Its blank weighs nothing: the `fitness` part by its name.
+        parts[composite]["blank"] = fitness
+        required.remove(composite)
     scoring = {"config": _object({"evaluator": _object(parts, required=required)}, title="This campaign")}
     steps: dict[str, Any] = {
         SetupStep.DATA: _object(data, title=SETUP_STEP_TITLES[SetupStep.DATA], required=["slug"]),

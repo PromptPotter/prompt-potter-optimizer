@@ -12,8 +12,8 @@ const matcherOf = (text: string) => wordRows(MATCHER_INFO).find(([, m]) => m.tex
 // A `fitness` text as the pick list names it: its matcher where it is one alone, else the text itself.
 const graderName = (text: string): string => matcherOf(text)?.[0] ?? text;
 
-// The draft's two texts by the hand that writes them: the pick list `fitness`, the sliders the part elections
-// read. Every part's own field stands under "Formula and more"; a new part or a moved knob is `--set`'s and REST's.
+// The draft's two texts by the hand that writes them: the pick list `fitness`, the sliders the composite
+// part (`graded_parts.composite`). Every part's own field stands under "Formula and more"; a new part or a moved knob is `--set`'s and REST's.
 export function ScoringSection({
   draft,
   schema,
@@ -31,21 +31,22 @@ export function ScoringSection({
   const grader = evaluator[fitness] ?? "";
   const graders = parts?.properties?.[fitness]?.examples ?? [];
   const gold = matcherOf(grader)?.[1].gold;
-  // A part that may stand unwritten then reads `fitness`; one the dataset writes must say so.
-  const unweighed = parts?.required?.includes(composite) ? fitness : null;
+  // One part in both roles scales nothing but itself.
+  const scaled = fitness === composite ? null : fitness;
+  // The scaled part named alone weighs nothing, which is what the composite's served blank says.
+  const weigh = (edit: (text: string) => string) =>
+    onApply((served) => {
+      const next = edit(served.config.evaluator[composite] ?? "");
+      return patchAt([...PARTS, composite], next === fitness ? (parts?.properties?.[composite]?.blank ?? null) : next);
+    });
 
   return (
     <Criterion
       startRung={1}
       text={evaluator[composite] ?? ""}
-      // One part in both roles scales nothing but itself.
-      fitness={fitness === composite ? null : fitness}
-      onText={(edit) =>
-        onApply((served) => {
-          const next = edit(served.config.evaluator[composite] ?? "");
-          return patchAt([...PARTS, composite], next === fitness ? unweighed : next);
-        })
-      }
+      fitness={scaled}
+      onText={weigh}
+      onDials={scaled === null ? undefined : () => weigh(() => scaled)}
       matcher={{
         value: graderName(grader),
         options: graders.map(graderName),

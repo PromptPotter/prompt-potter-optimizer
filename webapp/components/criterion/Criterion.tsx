@@ -58,8 +58,6 @@ interface TypedLens {
   value: string;
   example: string | undefined;
   onType: (lens: string) => void;
-  // Back to the sliders from a text they cannot spell; none where no part's text is theirs to write.
-  onDials: (() => void) | undefined;
 }
 
 const pct = (weight: number) => String(Number((weight * 100).toPrecision(4)));
@@ -96,14 +94,15 @@ export function CriterionLine({
   );
 }
 
-// *text*: the text of the part elections read, which its sliders read and write; empty, it is unwritten and reads
-// as *fitness*, the part its factors scale. A null *fitness* names no part a slider could write.
+// *text*: the text of the composite part (`graded_parts.composite`), which its sliders read and write; empty, it is
+// unwritten and reads as *fitness*, the part its factors scale. A null *fitness* names no part a slider could write.
 export function Criterion({
   text,
   fitness,
   onText,
   matcher,
   typed,
+  onDials,
   address = null,
   formula,
   samples,
@@ -121,6 +120,8 @@ export function Criterion({
   onText: (edit: (text: string) => string) => void;
   matcher?: Matcher;
   typed?: TypedLens;
+  // Back to the sliders from a text they cannot spell; none where no part's text is theirs to write.
+  onDials?: (() => void) | undefined;
   // The cycle whose connector's names it weighs; null is the viewed one.
   address?: string | null;
   formula?: string | null;
@@ -145,10 +146,16 @@ export function Criterion({
   const inType = typed !== undefined && (typing || weights === null);
   const shown = terms.filter((t) => t.primary || weights?.[t.name] !== undefined || added.includes(t.name));
   const addable = terms.filter((t) => !shown.includes(t));
+  // Where no lens is typed, the way back stands only beside a text to leave.
+  const switches = onDials !== undefined && (typed !== undefined || weights === null);
 
   const setWeight = (name: string, weight: number) => {
     if (fitness === null) return;
-    onText((now) => writeWeights(fitness, { ...spelled(now, fitness, terms), [name]: weight }, terms));
+    onText((now) => {
+      const held = spelled(now, fitness, terms);
+      // A text no slider wrote, landed since this slider was drawn, stands.
+      return held === null ? now : writeWeights(fitness, { ...held, [name]: weight }, terms);
+    });
   };
 
   return (
@@ -269,13 +276,13 @@ export function Criterion({
 
           {rung === 2 && (
             <div className="criterion-full">
-              {typed?.onDials && (
+              {switches && (
                 <SegmentedControl
                   options={KINDS}
-                  value={inType ? "expression" : "dials"}
+                  value={inType || weights === null ? "expression" : "dials"}
                   onChange={(kind) => {
                     setTyping(kind === "expression");
-                    if (kind === "dials" && weights === null) typed.onDials?.();
+                    if (kind === "dials" && weights === null) onDials();
                   }}
                   ariaLabel="How to say the criterion"
                 />
@@ -302,7 +309,7 @@ export function Criterion({
             </div>
           )}
 
-          {(!!formula || !!onSamples || !!fields || !!typed?.onDials) && (
+          {(!!formula || !!onSamples || !!fields || switches) && (
             <Button variant="ghost" aria-expanded={rung === 2} onClick={() => setRung(rung === 2 ? 1 : 2)}>
               {rung === 2 ? "Less" : "Formula and more"}
             </Button>
@@ -327,7 +334,7 @@ export function LensEditor({
   // The served role words; none served, a lens is only typed.
   parts: { fitness: string | null; composite: string | null } | null;
   own?: string;
-} & Omit<Parameters<typeof Criterion>[0], "text" | "fitness" | "onText" | "matcher" | "typed" | "fields">) {
+} & Omit<Parameters<typeof Criterion>[0], "text" | "fitness" | "onText" | "matcher" | "typed" | "onDials" | "fields">) {
   const terms = useWeighables(rest.address);
   const composite = parts?.composite ?? null;
   // One part in both roles scales nothing but itself.
@@ -348,8 +355,8 @@ export function LensEditor({
         example:
           fitness === null || composite === null ? undefined : partLens(composite, `${fitness} * (1 - 0.1 * degraded)`),
         onType: onLens,
-        onDials: fitness === null ? undefined : () => lay(spelled(own, fitness, terms) === null ? fitness : own || fitness),
       }}
+      onDials={fitness === null ? undefined : () => lay(spelled(own, fitness, terms) === null ? fitness : own || fitness)}
     />
   );
 }
