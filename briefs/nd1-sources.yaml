@@ -1,0 +1,33 @@
+# Source blocks of the NEW ordinary sets, ready for `source:` in a dataset.yaml. half: by a coin (sha256 of the hub id, alternating inside each kind of work), drawn before any model answered a row; reserves are taken in this order.
+# licence as the card states it; distinct: texts seen / rows seen through the viewer. fixed_answers false only for defined-term.
+assistant-intent: {half: proof, licence: Apache-2.0, distinct: 800/800, job: which of 59 things a user asks an assistant for,
+  source: {hub: mteb/amazon_massive_intent, rev: 940fd47a81eaa7f2cc7b129674d945d618ac38c2, recipe: columns, shuffled: true, config: en, split: test, query: text, truth: label, cap: 1000}}
+clause-type: {half: proof, licence: CC-BY-4.0, distinct: 500/500, job: which kind of contract clause a paragraph is (25 commonest of 100),
+  source: {hub: coastalcph/lex_glue, rev: c23fdff1a6bf74e0e1a71cb86f1e781d37da888c, recipe: columns, shuffled: true, config: ledgar, split: test, query: text, truth: label, stratum: label, per_stratum: 40,
+    strata: [Governing Laws, Counterparts, Notices, Severability, Entire Agreements, Amendments, Survival, Headings, Compliance With Laws, General, Assignments, Taxes, Expenses, Terms, Confidentiality, Waivers, Further Assurances, Indemnifications, Insurances, Litigations, Binding Effects, Payments, Use Of Proceeds, Definitions, Remedies]}}
+wiki-class: {half: proof, licence: CC0-1.0, distinct: 800/800, job: which class the thing an article describes belongs to (61 classes seen in 800 rows),
+  source: {hub: DeveloperOats/DBPedia_Classes, rev: 4d0aa96069f24063697e4df63b95be78d3f7fb7d, recipe: columns, shuffled: true, split: validation, query: text, truth: l2, cap: 1000}}
+cve-severity: {half: proof, licence: CC0-1.0, distinct: 792/800, job: how severe a software weakness is from its description,
+  source: {hub: stasvinokur/cve-and-cwe-dataset-1999-2025, rev: f19a95aa845d7b6d05b0f372ba6201bb4dfe4813, recipe: columns, shuffled: true, split: train, query: DESCRIPTION, truth: SEVERITY, stratum: SEVERITY, strata: [LOW, MEDIUM, HIGH, CRITICAL], per_stratum: 200}}
+answer-grade: {half: proof, licence: CC-BY-4.0, distinct: 788/800, job: grade a pupil's answer against the reference answer,
+  source: {hub: nkazi/SciEntsBank, rev: abaadf77345c5d68b73b630131a8ae164a45f3ab, recipe: columns, shuffled: true, split: train, query: "Question: {question}\n\nReference answer: {reference_answer}\n\nStudent answer: {student_answer}", truth: label, stratum: label, strata: [correct, contradictory, partially_correct_incomplete, irrelevant], per_stratum: 200}}
+symptom: {half: proof, licence: Apache-2.0, distinct: 849/853, job: which of 22 illnesses a patient's words describe,
+  source: {hub: gretelai/symptom_to_diagnosis, rev: 722cfb0e11f8ae37339c7f573b5e10429b94df49, recipe: columns, shuffled: true, split: train, query: input_text, truth: output_text}}
+defined-term: {half: proof, licence: CC-BY-SA-4.0, distinct: 687/687, job: take the defined term out of a sentence from a judgment,
+  source: {hub: nguha/legalbench, rev: daec8237410aa23e3faf4bc41ad8b3a7e1696826, recipe: columns, shuffled: true, config: definition_extraction, split: test, query: text, truth: answer}}
+policy-answer: {half: proof reserve 1, licence: MIT, distinct: 800/800, job: does a privacy policy's sentence answer a user's question,
+  source: {hub: nguha/legalbench, rev: daec8237410aa23e3faf4bc41ad8b3a7e1696826, recipe: columns, shuffled: true, config: privacy_policy_qa, split: test, query: "Question: {question}\n\nPolicy text: {text}", truth: answer, cap: 1000}}
+study-answer: {half: proof reserve 2, licence: MIT, distinct: 400/400, job: does a study's abstract answer its question yes / no / maybe,
+  source: {hub: qiaojin/PubMedQA, rev: 9001f2853fb87cab8d220904e0de81ac6973b318, recipe: columns, shuffled: true, config: pqa_labeled, split: train, query: "Question: {question}\n\n{context}", truth: final_decision, paragraphs: {column: context, title: labels, text: contexts}}}
+finance-topic: {half: proof reserve 3, licence: MIT, distinct: 600/600, job: which of 20 numbered topics a finance tweet is about,
+  source: {hub: zeroshot/twitter-financial-news-topic, rev: acbc8af2a35ccf0916124efcbe9e6cf25f191012, recipe: columns, shuffled: true, split: validation, query: text, truth: label, cap: 1000}}
+vehicle-part: {half: search, licence: Apache-2.0, distinct: 800/800, job: which part of a car a complaint is about,
+  source: {hub: vic35get/nhtsa_complaints_dataset, rev: 943738a6baf3e04027da6c199605782342f819b3, recipe: columns, shuffled: true, split: train, query: summary, truth: components, stratum: components, per_stratum: 90,
+    strata: [ELECTRICAL SYSTEM, SERVICE BRAKES, AIR BAGS, STRUCTURE, ENGINE, POWER TRAIN, STEERING, FUEL/PROPULSION SYSTEM, UNKNOWN OR OTHER]}}
+bill-area: {half: search, licence: MIT, distinct: 300/300, job: which policy area a bill title belongs to (31 areas seen in 300 rows),
+  source: {hub: hheiden/us-congress-117-bills, rev: 9ed940e66d1df4b7bed8342265beccd41c50f44d, recipe: columns, shuffled: true, split: test, query: titles_official, truth: policy_areas, cap: 1000}}
+question-type: {half: search, licence: CC-BY-4.0, distinct: 800/800, job: which of 10 kinds an open question is,
+  source: {hub: launch/open_question_type, rev: 1cf33ab60b1855c636eed32ca381dbac55116571, recipe: columns, shuffled: true, split: train, query: question, truth: resolve_type, stratum: resolve_type, per_stratum: 100}}
+news-section: {half: search reserve, licence: CC-BY-4.0, distinct: 799/800, job: which section a news item ran in,
+  source: {hub: heegyu/news-category-dataset, rev: 304a05a55bc6abc0446d8fae0d0771716b6a271a, recipe: columns, shuffled: true, split: train, query: "{headline}\n\n{short_description}", truth: category, stratum: category, per_stratum: 60,
+    strata: [POLITICS, WELLNESS, ENTERTAINMENT, TRAVEL, STYLE & BEAUTY, PARENTING, FOOD & DRINK, BUSINESS, COMEDY, SPORTS, HOME & LIVING, WEDDINGS, CRIME, DIVORCE, RELIGION]}}
