@@ -50,7 +50,7 @@ A containerized agent episode costs 14–48× an `llm_only` call. Latency surviv
 
 ### Reading a model A/B
 
-`evidence --metric latency` names which factors are ALIASED — an `agent.model` split that `dataset` aliases is a slow bank read as a slow model; a panel declaring `axes:` (`application/inner/tasks.py::InnerTasks`) generates the full product, which cannot alias. Rank speed, then cost, then quality. `:nitro` changes PRICE, not only speed — price an arm off the wire `cost_usd`, never the listing. `GLM-5.2` is excluded by operator decision.
+`evidence --subject <campaign> --subject <campaign> --metric latency` names which factors are ALIASED — an `agent.model` split that `dataset` aliases is a slow bank read as a slow model; a panel declaring `axes:` (`application/inner/tasks.py::InnerTasks`) generates the full product, which cannot alias. Rank speed, then cost, then quality. `:nitro` changes PRICE, not only speed — price an arm off the wire `cost_usd`, never the listing. `GLM-5.2` is excluded by operator decision.
 
 ### The agent model on a Harbor dataset
 
