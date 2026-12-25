@@ -443,8 +443,9 @@ def _reported_usage(reported: Mapping[str, StepUsage], pairs: Mapping[str, Price
                 usage,
                 estimated=False,
                 model=usage.model or pairs.get(node_name, _UNROUTED)[0],
-                # The provider we configured billed us, never the wire's, which may answer a slug.
-                provider=pairs.get(node_name, _UNROUTED)[1],
+                # The provider we configured billed us, never the wire's, which may answer a slug; a step the pipeline
+                # declares no node for (a metric's own judge) has only its own word.
+                provider=pairs[node_name][1] if node_name in pairs else usage.provider,
             )
         )
         for node_name, usage in reported.items()

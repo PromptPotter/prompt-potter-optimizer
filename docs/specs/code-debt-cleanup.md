@@ -158,9 +158,6 @@ nothing; 4 rows stand (hz2, 12-24: only an error its arm answers for breaks an a
 - **A long terminal output just before Harbor's own summary step can end an episode early** (jk1, 12-24): up to 10,000 bytes
   that no count has read yet. Root: what was added since the last count is measured before the step. **Re-test:** an episode
   one such output short of its limit summarizes and goes on.
-- **A DSPy program with an `aforward` that asks through `dspy.Parallel` never returns** (jk1, 12-24): the call waits on the
-  event loop it holds. Root: a program's threads never wait on the loop that runs it. **Re-test:** such a program answers.
-
 ## R15 · A stop is declared at one door and owns its cut
 
 Lane B, after R13 · **PARTLY** (r15a; bn1, lg1, 12-24; fx11, 12-25) · probe: none yet; 0 rows stand · keys: L; B unv. (a stop is a traced decision) ·
@@ -220,30 +217,14 @@ it asks past its own cell's reservation.
   $Y" from `spend_used_usd`, the cap's own count, which holds the final check's reserve: on `potter/crossed` nearly all of
   X is reserve. Root: the line says what is billed apart from what is set aside. It is prompt text, so it moves with a
   paid read (key P). **Re-test:** the `budget_state` block names the reserve, or counts none.
-- **A grader's second ask near a cap depends on timing** (rg1, 12-24; by reading): an ask behind a condition enters the
-  book as the first reply lands (`scoring/replies.py`), so near a ceiling which one is refused is the replies' order; and
-  the mean bill can rise between a grader's hold and its call's admission. Root: an ask is held whole, once, in the
-  reads' order. **Re-test:** two graders near a cap, replies landing in either order, refuse the same ask.
-- **A relaunch reserves too little on a cycle with earlier spend** (cl1, 12-24): `money_admit.py::_reserve` holds at most
-  the coupon's room, while the cycle's book counts its earlier draw against that hold: $1 coupon, $0.30 drawn, relaunched
-  at $0.90 can send $0.40 where $0.60 is left. Root: the reserve is laid past what the cycle drew, as
-  `admission.py::_reserves` does. **Re-test:** the same relaunch reserves $0.90 or more.
-- **A cell sent again after a billed 5xx files its last answer's tokens alone** (jk1, 12-24), where the book has both. Root:
-  a row's spend is what its sends booked. **Re-test:** such a row's cost is the book's.
-- **A judge a DSPy metric sets by its own `dspy.context` is not metered** (jk1, 12-24). Root: a metric's calls leave through
-  the door the program's do. **Re-test:** such a judge's call is a line of the book.
-- **After a 422 an LLM node that never ran is filed at an estimate no price bounds** (jk1, 12-24), so its cell's cost reads
-  unknown. Root: a node its reply does not name spent nothing. **Re-test:** a two-node 422 at the first files one cost.
-- **The closing pass is set aside at zero for a held-out row that never went out** (jm1, 12-24): `bench/line.py::_to_send_again`
-  prices a row at what it recorded, so one with no send counts $0 while the end's pass sends it; the campaign's ceiling still
-  holds. Root: a row with no send is set aside at what its send would cost. **Re-test:** one held-out seat whose mint failed
-  once: `reserve_usd` reads the sent seat's price, not 0.0.
-- **A dbllmbench cell sent again after a stall files its last send's bill alone** (fx1, 12-24; by reading), so what the
-  stalled send cost is in no row. Root: a bill is the cell's, over every send it took. **Re-test:** a cell that stalls once
-  and then answers files the tokens of both sends.
-- **An outer cell whose inner run's sends went unread, and that ends on a typed failure, files 0 unread sends** (fx5, 12-24):
-  `infrastructure/backend.py` counts the sends it made itself, never a seat's inner ones; the book reads that seat unknown.
-  Root: a cell's unread sends are its ledger's. **Re-test:** such a seat's error row states its inner run's count.
+- **A send dropped with no bill is not told from one never sent** (ms1, 12-25): `spend_book.py::Admission.close` settles
+  both as a `Release`, so an inner run's timed-out sends are in no count its outer cell can read. Root: the book's close
+  says whether the send left. It changes a filed line (key L). **Re-test:** an outer cell whose inner send timed out and
+  that ends typed states 1.
+- **A cell that holds its own sends files 0 for one of them that closed unread** (ms1, 12-25):
+  `infrastructure/backend.py::BackendClient.run_query` counts the sends it admits, and a DSPy program's are admitted at the connector's
+  door. Root: a cell's unread sends are its ledger's. **Re-test:** a DSPy cell whose first ask times out and whose second
+  answers files 1.
 
 ## R17 · A served code is a type; a filed code outlives its row
 
