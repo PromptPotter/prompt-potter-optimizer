@@ -26,6 +26,7 @@ from promptpotter.application.optimizer_contract import (
     Lineage,
     NodeContext,
     Parent,
+    Parts,
     Progress,
     ReadArm,
     Replay,
@@ -37,6 +38,7 @@ from promptpotter.application.optimizer_contract import (
 from promptpotter.application.optimizer_manifest import running_prompt
 from promptpotter.application.pipeline_resolve import configured
 from promptpotter.application.scoring.arm_states import conclude, measuring
+from promptpotter.application.scoring.formula.compiler import CompiledExpression, Selected, compile_expression
 from promptpotter.application.scoring.formula.matchers import admits
 from promptpotter.application.scoring.paired import MemberRows
 from promptpotter.application.scoring.round_analysis import ended_on
@@ -55,6 +57,8 @@ from promptpotter.domain.arms import (
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import run_clamp
 from promptpotter.domain.connector import MeasuredUnit
+from promptpotter.domain.cycle_state import StandingRounds
+from promptpotter.domain.evaluator import PartReading
 from promptpotter.domain.failures import RuntimeFailure, ValidationFailure, ValidationReason
 from promptpotter.domain.fork import ForkDecline
 from promptpotter.domain.l4.proxies import nodes_banked
@@ -85,7 +89,7 @@ from promptpotter.domain.records.rounds import (
     WalkRead,
 )
 from promptpotter.domain.records.run_phase import PhaseRecord
-from promptpotter.domain.round import Election, Round
+from promptpotter.domain.round import Election, Round, initial_arms, initial_round, initial_rows
 from promptpotter.domain.round_ending import Reelection, RoundEnding
 from promptpotter.domain.ruler import AbilityReading, DeltaRuler, UnreadAbility
 from promptpotter.domain.run_standing import walked_position
@@ -726,7 +730,67 @@ class BenchRoundPanel(_BenchRead, RoundPanel):
         return panel.order[: panel.block_size]
 
 
+class BenchParts(_BenchRead, Parts):
+    """A knob's text read on the round's filed rows, graded by the session's evaluator."""
+
+    def _compiled(self, text: str) -> CompiledExpression:
+        return compile_expression(text, source=f"{self._member.name}'s text")
+
+    def references(self, text: str, arm: ArmKey) -> dict[str, ArmKey]:
+        session = self._cycle.session
+        standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
+        out: dict[str, ArmKey] = {}
+        for name in self._compiled(text).aggregates:
+            if name == "parent":
+                lineage = standing.arms[(self._round.round_num, arm)].state.individual.lineage
+                if len(lineage.parent_ids) != 1:
+                    raise ValueError(f"{text!r} reads arm {arm[:8]}'s parent, and it has {len(lineage.parent_ids)}")
+                out[name] = ArmKey(lineage.parent_ids[0])
+        return out
+
+    def read(
+        self,
+        text: str,
+        arm: ArmKey,
+        cells: Iterable[GradedCell],
+        *,
+        rival: Iterable[GradedCell] | None = None,
+        walked: Mapping[ArmKey, Sequence[GradedCell]] | None = None,
+    ) -> PartReading:
+        session, rnd = self._cycle.session, self._round.round_num
+        evaluator = session.evaluator_setup.evaluator
+        standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
+        compiled = self._compiled(text)
+        held: dict[str, Selected] = {}
+        for name, reference in self.references(text, arm).items():
+            if (filed := standing.arms.get((rnd, reference))) is None or not filed.rows:
+                raise LookupError(
+                    f"{text!r} reads arm {arm[:8]} against its {name} {reference[:8]}, which filed no cell in round {rnd}"
+                )
+            held[name] = evaluator.graded(filed.rows.cells)
+        if rival is not None:
+            held["rival"] = evaluator.graded(rival)
+        if "initial" in compiled.aggregates:
+            held["initial"] = self._initial(standing, walked or {})
+        return compiled.read(evaluator.graded(cells), **held)
+
+    def _initial(
+        self, standing: StandingRounds, walked: Mapping[ArmKey, Sequence[GradedCell]]
+    ) -> tuple[CellSheet, ...]:
+        """`initial`'s rows: a closed round's off the line, else the live round's as its race walked them (the
+        ledger's lines state no length), each arm a node of `initial_population` made."""
+        cycle, rnd = self._cycle, self._round.round_num
+        evaluator = cycle.session.evaluator_setup.evaluator
+        made_by = cycle.session.optimizer.initial_sources
+        if initial_round(cycle.closed_rounds, rnd) != rnd:
+            sheets = initial_rows(cycle.closed_rounds, cycle.closed_rounds[-1], made_by)
+            return tuple(evaluator.graded(sheet.cells) for sheet in sheets)
+        live = {key: arm.state for (at, key), arm in standing.arms.items() if at == rnd}
+        return tuple(evaluator.graded(walked[key]) for key in initial_arms(live, made_by) if key in walked)
+
+
 _IMPLEMENTED: dict[type[CycleRead], type[_BenchRead]] = {
+    Parts: BenchParts,
     Lineage: BenchLineage,
     Parent: BenchParent,
     Ruler: BenchRuler,

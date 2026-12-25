@@ -188,8 +188,9 @@ class PipelineData:
 
     @property
     def carried_nothing(self) -> bool:
-        """The backend's answer said nothing: its count of our sends is ours, never the answer's."""
-        return replace(self, unread_sends=None) == PipelineData()
+        """The backend's answer said nothing: its count of our sends and the prompt length we sent are ours, never
+        the answer's."""
+        return replace(self, unread_sends=None, target_prompt_chars=None) == PipelineData()
 
     def step_closed_unread(self, step: StepUsage) -> bool:
         """THE reading of whether *step*, one of this row's, may have billed with its bill unread: a send of the
