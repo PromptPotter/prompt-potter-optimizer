@@ -110,6 +110,7 @@ def verify_reading(
     return VerifyReading(
         label=banked.arm.label,
         evaluator_id=evaluator_id,
+        part=fresh.evaluator.graded_parts.fitness,
         strategy=strategy,
         fresh=fresh_level,
         recorded=recorded_level,

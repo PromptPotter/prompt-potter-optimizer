@@ -116,6 +116,7 @@ class VerifyReading(FrozenModel):
 
     label: str
     evaluator_id: str = Field(description="The grader every number here was read under; another grader re-reads.")
+    part: str = Field(description="The part of it each level's `fitness` reads.")
     strategy: VerifyStrategy = Field(description="`random` from the unmeasured split, or `hard`: highest-δ first.")
     fresh: OwnLevel = Field(description="The level on the fresh cells alone, with its band.")
     recorded: OwnLevel = Field(description="The level on every cell a round's decision read it on, re-read here.")
@@ -141,7 +142,7 @@ class VerifyReading(FrozenModel):
             key="verify",
             tone="warn" if self.held is False else "quiet",
             label=f"verify {self.label}",
-            value="fitness "
+            value=f"{self.part} "
             + " → ".join("—" if s.fitness is None else s.fitness.point for s in (self.recorded, self.fresh)),
             sub=f"{self.fresh.n} unseen cells, {VERIFY_STRATEGY_LABELS[self.strategy]}",
             detail="; ".join(part for part in (held, over) if part is not None),
