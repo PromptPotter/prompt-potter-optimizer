@@ -2818,24 +2818,22 @@ def head_to_head_read(stores: Stores, roots: list[str], lone: str, beside: HeadT
     states = {r.campaign_id: r.guard.state for r in beside.rows}
     if states[lone] is not GuardState.UNCONTROLLED or {states[c] for c in roots} != {GuardState.CONTROLLED}:
         fail(f"read its roots and the one outside it as {states}")
-    # A controlled and an uncontrolled contrast never share a family; one that differs (the
-    # foreign campaign's origin) is in none (decisions.md § 0009).
-    tested: Counter[GuardState] = Counter(
-        c.guard.state for c in beside.contrasts if c.guard.state is not GuardState.DIFFERS
-    )
+    # The controlled contrasts are the one family tested: an uncontrolled one and one that differs (the
+    # foreign campaign's origin) claim nothing, so neither is corrected, nor carries a q (decisions.md § 0009).
+    read: Counter[GuardState] = Counter(c.guard.state for c in beside.contrasts)
     for contrast in beside.contrasts:
-        lift = contrast.lift
+        lift, controlled = contrast.lift, contrast.guard.state is GuardState.CONTROLLED
         family = None if lift is None else lift.family
-        if lift is None or (family is None) is not (contrast.guard.state is GuardState.DIFFERS):
-            fail(f"put a contrast reading {contrast.guard.state} in family {family}")
-        if family is not None and family.n_tests != tested[contrast.guard.state]:
-            fail(f"corrected contrasts across guard states as one family: {dict(tested)}")
-    if GuardState.UNCONTROLLED not in tested:
-        fail(f"tested no contrast the root outside it joined: {dict(tested)}")
+        if lift is None or (family is not None, contrast.q_value is not None) != (controlled, controlled):
+            fail(f"put a contrast reading {contrast.guard.state} in family {family} at q {contrast.q_value}")
+        if family is not None and family.n_tests != read[GuardState.CONTROLLED]:
+            fail(f"corrected {family.n_tests} contrasts as the controlled ones' family: {dict(read)}")
+    if GuardState.UNCONTROLLED not in read:
+        fail(f"read no contrast the root outside it joined: {dict(read)}")
     [capo] = [c for c in beside.contrasts if {c.a.optimizer, c.b.optimizer} == {"capo", "gepa"}]
     if capo.a.replicates != [roots[1], lone]:
         fail(f"read capo's treatment over {capo.a.replicates}, not its root and the one outside")
-    print(f"campaign {beside.guard.campaign_name}: the root outside it joins capo's, families {dict(tested)}")
+    print(f"campaign {beside.guard.campaign_name}: the root outside it joins capo's, contrasts {dict(read)}")
     # Only the second and third roots: the first's fork already took it out.
     for cid, act in zip(roots[1:], (ArmAct.REWIND, ArmAct.SKIP), strict=True):
         campaign = stores.campaigns.load_campaign(cid)

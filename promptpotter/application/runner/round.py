@@ -16,6 +16,7 @@ from promptpotter.application.bench.line import line_outlay, line_reads, reserve
 from promptpotter.application.bench.node_context import (
     BenchChildren,
     BenchContext,
+    BenchParent,
     bank_proposals,
     line_series,
     reread_walk,
@@ -423,11 +424,24 @@ async def _walked(ctx: RoundContext, walk: RoundWalk) -> Proposals:
     return population
 
 
+async def _parent_blocks(ctx: RoundContext, arms: Sequence[Proposal]) -> None:
+    """The round's block of each arm's parent, which a text over `parent` reads the arm against: a proposer buys the
+    parent it drew alone, and an operator's arm is made from the line's."""
+    campaigns, hop, block = ctx.cycle.session.store.campaigns, ctx.cycle.session.hop, ctx.panel.order
+    block = block[: ctx.panel.block_size]
+    for parent in dict.fromkeys(p for arm in arms if not arm.invalid for p in arm.individual.lineage.parent_ids):
+        held = campaigns.standing_rounds(hop, moment=None).arms.get((ctx.round_num, ArmKey(parent)))
+        if held is None or any(sample.key not in held.rows.by_key() for sample in block):
+            await BenchParent(ctx, OPERATOR_SEAT).measure(parent, block)
+
+
 async def propose_population(ctx: RoundContext, walk: RoundWalk) -> Proposals:
     population = await _walked(ctx, walk)
     arms = _one_arm_each(ctx, population.proposals)
     if walk.walked.seated:
         arms = _one_arm_each(ctx, await operator_arms(ctx, arms))
+        if ctx.optimizer.tests_parent:
+            await _parent_blocks(ctx, arms)
     return replace(population, proposals=arms)
 
 
