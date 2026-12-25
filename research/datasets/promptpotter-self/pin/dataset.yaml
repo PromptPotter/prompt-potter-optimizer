@@ -15,7 +15,6 @@ campaign:
     l1_critique: *pin_models
     l2_context: *pin_models
     l3_plan: *pin_models
-    checkin: *pin_models
   optimization:
     # The outer stays `smoke/`'s size: depth is the inner's, which is what this fixture measures.
     budget: {usd: 0.05, rounds: 2}
