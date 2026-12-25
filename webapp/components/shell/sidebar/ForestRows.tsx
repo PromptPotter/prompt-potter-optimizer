@@ -235,20 +235,20 @@ function Family({
   row,
   press,
   current,
-  disabled,
+  withheld,
   className,
   children,
 }: {
   row: TreeRowAt;
   press?: (() => void) | undefined;
   current?: boolean;
-  disabled?: boolean;
+  withheld?: boolean;
   className?: string | false | undefined;
   children: ReactNode;
 }) {
-  const classes = cx("sidebar-tree-family", current && "selected", (press !== undefined || disabled) && "pressable", className);
+  const classes = cx("sidebar-tree-family", current && "selected", (press !== undefined || withheld) && "pressable", className);
   return (
-    <TreeRow row={row} press={press} current={current} disabled={disabled} className={classes}>
+    <TreeRow row={row} press={press} current={current} withheld={withheld} className={classes}>
       {children}
     </TreeRow>
   );
@@ -313,7 +313,7 @@ function RunRow({ node, row }: RowProps<"run">) {
   const press = archived ? undefined : () => navigate({ campaign: campaign.address }, { resume: true });
   return (
     <RowHoverCard card={campaign}>
-      <Family row={row} press={press} current={selected} disabled={archived} className={archived && "archived"}>
+      <Family row={row} press={press} current={selected} withheld={archived} className={archived && "archived"}>
         <span className="sidebar-tree-item">
           <CampaignRowLabel campaign={campaign} />
         </span>

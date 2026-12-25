@@ -113,7 +113,7 @@ export function TreeRow({
   row,
   press,
   current,
-  disabled,
+  withheld,
   className,
   children,
 }: {
@@ -121,8 +121,9 @@ export function TreeRow({
   press?: (() => void) | undefined;
   // The row is the one its pane shows.
   current?: boolean | undefined;
-  // The row's own act is withheld; one with a branch still folds.
-  disabled?: boolean | undefined;
+  // The row's own act is withheld; one with a branch still folds. Never `aria-disabled`, which would say it of every
+  // control the row holds.
+  withheld?: boolean | undefined;
   className?: string | undefined;
   children: ReactNode;
 }) {
@@ -135,7 +136,7 @@ export function TreeRow({
       aria-level={row.level}
       aria-expanded={row.open}
       aria-selected={current === true}
-      aria-disabled={disabled}
+      data-withheld={withheld ? "" : undefined}
       className={cx(rowsItem, s.row, className)}
       onClick={(e) => {
         if (act && ownPress(e.currentTarget, e.target)) act();
