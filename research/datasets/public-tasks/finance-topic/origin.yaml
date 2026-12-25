@@ -1,0 +1,7 @@
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: 'Say which topic this finance tweet is about.'
+  problem_description: ''
+  instruction: 'Answer with the one topic number and nothing else.'
+  thinking_style: ''

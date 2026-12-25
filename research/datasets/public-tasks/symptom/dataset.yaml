@@ -1,0 +1,12 @@
+card:
+  title: 'Which illness a patient describes'
+  summary: 'Read a patient''s own description of their symptoms and say which of 22 illnesses it fits.'
+fixed_answers: true
+source:
+  hub: gretelai/symptom_to_diagnosis
+  rev: 722cfb0e11f8ae37339c7f573b5e10429b94df49
+  split: train
+  query: input_text
+  truth: output_text
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}

@@ -1,0 +1,20 @@
+card:
+  title: 'Grade a pupil''s answer in science'
+  summary: 'Compare a pupil''s short answer with the reference answer and grade it in one of four ways.'
+fixed_answers: true
+source:
+  hub: nkazi/SciEntsBank
+  rev: abaadf77345c5d68b73b630131a8ae164a45f3ab
+  split: train
+  query: |-
+    Question: {question}
+
+    Reference answer: {reference_answer}
+
+    Student answer: {student_answer}
+  truth: label
+  stratum: label
+  per_stratum: 200
+  strata: [correct, contradictory, partially_correct_incomplete, irrelevant]
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}

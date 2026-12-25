@@ -1,0 +1,14 @@
+card:
+  title: 'What a user asks an assistant for'
+  summary: 'Read one request to a voice assistant and say which of 59 things the user wants.'
+fixed_answers: true
+source:
+  hub: mteb/amazon_massive_intent
+  rev: 940fd47a81eaa7f2cc7b129674d945d618ac38c2
+  config: en
+  split: test
+  query: text
+  truth: label
+  cap: 1000
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}

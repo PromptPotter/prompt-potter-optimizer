@@ -1,0 +1,7 @@
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: 'Answer the study''s question from its abstract.'
+  problem_description: ''
+  instruction: 'Answer yes, no or maybe and nothing else.'
+  thinking_style: ''

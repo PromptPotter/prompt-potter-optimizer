@@ -1,0 +1,13 @@
+card:
+  title: 'Which policy area a bill belongs to'
+  summary: 'Read the official title of a bill in the US Congress and say which policy area it belongs to.'
+fixed_answers: true
+source:
+  hub: hheiden/us-congress-117-bills
+  rev: 9ed940e66d1df4b7bed8342265beccd41c50f44d
+  split: test
+  query: titles_official
+  truth: policy_areas
+  cap: 1000
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}

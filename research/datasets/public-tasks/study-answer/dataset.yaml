@@ -1,0 +1,17 @@
+card:
+  title: 'What a study answers to its own question'
+  summary: 'Read a study''s question and its abstract without the conclusion and say yes, no or maybe.'
+fixed_answers: true
+source:
+  hub: qiaojin/PubMedQA
+  rev: 9001f2853fb87cab8d220904e0de81ac6973b318
+  config: pqa_labeled
+  split: train
+  query: |-
+    Question: {question}
+
+    {context}
+  truth: final_decision
+  paragraphs: {column: context, title: labels, text: contexts}
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}

@@ -1,0 +1,18 @@
+card:
+  title: 'Which kind of contract clause this is'
+  summary: 'Read a paragraph of a contract and say which of 25 kinds of clause it is.'
+fixed_answers: true
+source:
+  hub: coastalcph/lex_glue
+  rev: c23fdff1a6bf74e0e1a71cb86f1e781d37da888c
+  config: ledgar
+  split: test
+  query: text
+  truth: label
+  stratum: label
+  per_stratum: 40
+  strata: [Governing Laws, Counterparts, Notices, Severability, Entire Agreements, Amendments, Survival, Headings,
+    Compliance With Laws, General, Assignments, Taxes, Expenses, Terms, Confidentiality, Waivers, Further Assurances,
+    Indemnifications, Insurances, Litigations, Binding Effects, Payments, Use Of Proceeds, Definitions, Remedies]
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}

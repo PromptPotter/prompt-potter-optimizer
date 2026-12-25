@@ -1,0 +1,16 @@
+card:
+  title: 'Which part of a car a complaint is about'
+  summary: 'Read a car owner''s complaint and say which of nine parts of the car it is about.'
+fixed_answers: true
+source:
+  hub: vic35get/nhtsa_complaints_dataset
+  rev: 943738a6baf3e04027da6c199605782342f819b3
+  split: train
+  query: summary
+  truth: components
+  stratum: components
+  per_stratum: 90
+  strata: [ELECTRICAL SYSTEM, SERVICE BRAKES, AIR BAGS, STRUCTURE, ENGINE, POWER TRAIN, STEERING, FUEL/PROPULSION SYSTEM,
+    UNKNOWN OR OTHER]
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}

@@ -1,0 +1,7 @@
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: 'Say which class the thing this article describes belongs to.'
+  problem_description: ''
+  instruction: 'Answer with the one class name and nothing else.'
+  thinking_style: ''

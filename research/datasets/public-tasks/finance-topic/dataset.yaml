@@ -1,0 +1,13 @@
+card:
+  title: 'Which topic a finance tweet is about'
+  summary: 'Read a tweet about finance and say which of 20 numbered topics it belongs to.'
+fixed_answers: true
+source:
+  hub: zeroshot/twitter-financial-news-topic
+  rev: acbc8af2a35ccf0916124efcbe9e6cf25f191012
+  split: validation
+  query: text
+  truth: label
+  cap: 1000
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}

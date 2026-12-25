@@ -1,0 +1,7 @@
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: 'Say whether the policy text is relevant to the question.'
+  problem_description: ''
+  instruction: 'Answer with the one label and nothing else.'
+  thinking_style: ''

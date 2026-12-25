@@ -1,0 +1,7 @@
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: 'Say which kind of contract clause this paragraph is.'
+  problem_description: ''
+  instruction: 'Answer with the one clause type and nothing else.'
+  thinking_style: ''

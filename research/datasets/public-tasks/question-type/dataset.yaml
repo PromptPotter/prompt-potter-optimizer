@@ -1,0 +1,14 @@
+card:
+  title: 'Which kind of question this is'
+  summary: 'Read an open question and say which of ten kinds it is, by the answer it asks for.'
+fixed_answers: true
+source:
+  hub: launch/open_question_type
+  rev: 1cf33ab60b1855c636eed32ca381dbac55116571
+  split: train
+  query: question
+  truth: resolve_type
+  stratum: resolve_type
+  per_stratum: 100
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}
