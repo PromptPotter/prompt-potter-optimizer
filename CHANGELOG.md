@@ -43,6 +43,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **A split can hold rows back for validation** (`dataset_split.validation`, default 0). Nothing reads them yet.
 - **Your model catalogue can state the range a sampling setting takes**; a value outside it is refused before any call.
 - **`promptpotter read ADDRESS`** answers any read by the address the browser asks, and `trail` and `archive-inventory` answer at the API and to a host's tools too.
+- **Self-optimization** (source checkout): an outer run can vary an optimizer's settings, not only its prompts; an inner run may hold out up to 400 rows; the sizes `debug`, `screen` and `confirm` (at most $0.25, $2.50 and $5) replace nine members, `run` and `dev` among them. Eight more research datasets come with the checkout, and 39 small made-up tasks whose rule no prompt states.
 
 ### Changed
 

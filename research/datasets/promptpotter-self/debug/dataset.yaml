@@ -1,0 +1,31 @@
+pipeline:
+  description: >-
+    Self-optimization, debug: does the machinery work. Two small inner runs on tasks with unwritten rules
+    and one held out, two arms a round, each round held for review. Its numbers are never a result: a
+    20-row inner run reads noise.
+
+campaign:
+  optimization:
+    arm_gate: review
+    budget: {usd: 0.25}
+    elimination_n_min: 2
+    nodes:
+      adaptive_queue: {config: {sp_budget_round: 2}}
+      l1_generate: {config: {n_variants: 2}}
+
+panel:
+  inner_campaign:
+    sp_budget_origin: 20
+    origin_panel_cells: 0
+    dataset_split: {bench: 20, tolerance: 2}
+    optimization:
+      budget: {rounds: 2}
+  inner_nodes:
+    potter:
+      adaptive_queue: {config: {sp_budget_round: 20}}
+      l1_generate: {config: {n_variants: 2}}
+      escalation: {config: {l1_patience: 1, l2_patience: 1}}
+  tasks:
+    - {id: house-commit-type/seed-1, inner_dataset: unwritten-rules/house-commit-type, run_seed: 1}
+    - {id: house-meeting-triage/seed-1, inner_dataset: unwritten-rules/house-meeting-triage, run_seed: 1}
+    - {id: house-expense-routing/seed-1, held_out: true, inner_dataset: unwritten-rules/house-expense-routing, run_seed: 1}

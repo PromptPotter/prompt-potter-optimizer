@@ -65,8 +65,10 @@ free levers explicitly.
 
 ## Enforcement is provider-dependent
 
-Some providers implement structured output as constrained decoding; others validate afterward, or not at
-all. The schema **teaches** more reliably than it **compels**, so the bench re-checks the grafted enum
+Some providers implement structured output as constrained decoding; others validate afterward, or not at all.
+Some hosts drop a model's thinking once a reply schema is asked for: Together with MiniMax, PrimaLabs with
+DeepSeek, Fireworks' spot tier with GLM in part (seen by 2026-12-24). The schema **teaches** more reliably
+than it **compels**, so the bench re-checks the grafted enum
 (`bench/children.py::carried_writes`). Two rules for every optimizer wire: **no prose field carries a `maxLength`** —
 where the grammar binds, every answer ends mid-sentence at the cap, unmarked; the prompt asks for the short
 form and the parse boundary cuts with a visible mark (`schemas.py::_truncate_marked`) or rejects

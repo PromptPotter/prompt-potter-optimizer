@@ -336,7 +336,7 @@ round.
 4. **An inner run that elects in two rounds is read, not excluded**: a seat benches
    `every_adoption`, the end pass grading every selection its line adopted (one 20-row pass per extra
    election), and `bench/line.py::read_curve` reads the area over them all. C0 re-measured
-   (2026-11-15, `promptpotter-self/panel`, now `dev`, $0.335, 85 min one cell at a time): the six seats read
+   (2026-11-15, `promptpotter-self/panel`, $0.335, 85 min one cell at a time): the six seats read
    +7.5, 0, 0, 0, −5 and +10 held-out points, mean +2.1, fitness 0.52. Two inner runs adopted
    nothing; the four that did claimed +7.5 to +17.5 on their origin panels and read +7.5, +10, 0
    and −5 held out.
@@ -346,8 +346,8 @@ round.
    strikes an unmarked id.
 6. **What moves the L4 signal next, ranked** (2026-11-18, nothing bought). The knobs that can bias a
    reading come before the knobs that sharpen it.
-   - *Validity.* One ruler per outer cycle (landed with `l4-valid`, which also re-asks a 504's
-     hole). Optimizer-prompt arms compared as a COMPARE run, every arm on every seat on one frozen ruler,
+   - *Validity.* One ruler per seat: each reads its own campaign's lines from 0 and no other's (sg2, 12-23;
+     until then one per outer cycle, by `l4-valid`, which also re-asks a 504's hole). Optimizer-prompt arms compared as a COMPARE run, every arm on every seat on one frozen ruler,
      not through an optimize round's race (PoBB cuts, send-ahead order, uneven n). **Decided
      2026-11-27:** yes, a compare campaign may seat optimizer-prompt arms, riding `RunDeclaration.purpose`.
    - *Seats are the amplitude, the largest lever.* Screen dataset × solver × rung on 100 held-out
@@ -355,9 +355,9 @@ round.
      is delivered). Keep seats where delivered/reachable is mid-range: near 1 every arm finds it,
      near 0 none does. The disqualifiers are already paid for: a search gain that vanishes held out,
      misses that `answer_format` owns, a thin margin over the constant floor, a seed shared with a
-     bigger-bench warmer. Re-sweep the roster's rows that are above band on one solver and floored
-     on the other at other solvers and rungs before adding datasets. The panel is task family ×
-     solver band, and its held-out seats are families the search never draws (§ L4 closure, item 8).
+     bigger-bench warmer. The seats are small tasks with unwritten rules, screened to *reachable* on
+     fourteen solvers (benchmarks § What the roster decided); the held-out ones are tasks the search
+     never draws (§ L4 closure, item 8).
    - *A validated fast proxy.* Each arm's generator on frozen inner decision points, with its
      candidates scored held out. It is valid once it ranks dyck's known-sign pair as the full cells
      do (+17.2 pts, 3 of 4 on the matched ruler: benchmarks § What the roster decided), at the arm
@@ -370,7 +370,7 @@ round.
    - *Noise knobs: one `inner_campaign` edit, re-measured once.* Bench 20→100, the inner adoption
      bar (scored offline first), rounds × variants. The outer clip (±0.5) ties dyck's best arms at
      1.00, and widening it re-keys.
-   - *Free first:* `evidence --subject campaign:<id>` on a finished control sizes all of the above.
+   - *Free first:* `evidence --subject <campaign>` on a finished control sizes all of the above.
 
 **Leads** (moved from the debt ledger, 2026-12-11; each enters it again only under a named root):
 
