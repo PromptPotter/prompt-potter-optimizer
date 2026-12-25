@@ -16,8 +16,8 @@ from promptpotter.application.datasets.authored import (
     draft_definition,
     effective_config,
 )
-from promptpotter.application.datasets.draft_build import draft_task_context
-from promptpotter.application.datasets.origin_readiness import FieldGap, origin_readiness
+from promptpotter.application.datasets.draft_build import draft_task_context, origin_readiness
+from promptpotter.application.datasets.origin_readiness import FieldGap
 from promptpotter.application.datasets.startability import upload_source
 from promptpotter.application.initialization.roots import bare_name, elected, root_name, stands_in, start_of
 from promptpotter.application.initialization.wiring import (
@@ -251,6 +251,7 @@ def _planned(
             partition,
             dataset_hash=session.bank.dataset_hash,
             verifier_graded=session.bank.verifier_graded,
+            closed_labels=session.bank.closed_labels,
             two_valued_observations=res.two_valued_observations,
             instrument_id=configured.instrument_id,
             cell_identity=configured.cell_identity,
@@ -864,6 +865,7 @@ def upload_documents(stores: Stores, draft: DraftFile, pipeline: Resolution) -> 
     return DefinitionDocuments(
         draft.slug,
         source=upload_source(draft, basis),
+        fixed_answers=bool(draft.fixed_answers),
         pipeline=drafted.local,
         # The draft's layers laid (`ConfigLayers.block`): the dataset's block from here on, as a
         # shipped dataset's `dataset.yaml::campaign` is.
@@ -908,7 +910,7 @@ async def open_source(
     """A definition's, on a host's own *program* and *rows* where its run is one (`embedded_run.py`)."""
     async with init_services(dataset, stores=stores, program=program) as session:
         if rows is not None:
-            bank = Bank.of(rows)
+            bank = Bank.of(rows).stating(dataset.fixed_answers)
             stores.tenant_datasets.put_bank(bank)
             session = replace(session, bank=bank)
         yield OpenedSource(session, layers)

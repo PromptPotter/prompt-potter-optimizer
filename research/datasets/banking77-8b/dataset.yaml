@@ -1,6 +1,7 @@
 card:
   title: BANKING77 intent choice
   summary: Name which of 77 banking intents a customer's message states, answered by Llama 3.1 8B.
+fixed_answers: true
 source:
   hub: PolyAI/banking77
   rev: 1846984189f2bc0ac51c6fc3a600fa9e1714e0c6
