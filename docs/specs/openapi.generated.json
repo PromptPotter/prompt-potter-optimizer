@@ -10387,7 +10387,7 @@
         "properties": {
           "lede": {
             "$ref": "#/components/schemas/Said",
-            "description": "What applying the lens keeps and where it continues."
+            "description": "Where they part, then what applying the lens keeps, or why no fork applies it."
           },
           "parts": {
             "description": "The re-reading parts from the record at `round`.",
@@ -10403,7 +10403,7 @@
                 "type": "null"
               }
             ],
-            "description": "The `fork-cycle` press laying the lens's evaluator part from `round` on the full bank, posted as served; null where no fork carries this read: the lens names no part (an `abort:` lens, a bare sample mask), a sample mask chose the cut (the fork scores every sample), no round is kept, its part asks another reply than the rounds were sent under, or the cycle is an inner run's (`FORK_CYCLE.on_inner`)."
+            "description": "The `fork-cycle` press laying the lens's evaluator part from `round` on the full bank, posted as served; null where no fork carries this read, for the reason `lede` gives."
           },
           "round": {
             "description": "The first round the re-reading decides otherwise, or dims, else the next round.",
