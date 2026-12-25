@@ -6,10 +6,9 @@ from typing import cast, get_args, get_origin
 from pydantic import BaseModel
 
 from promptpotter.application.evidence.read import Evidence
-from promptpotter.application.views.render.primitives import said_text
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.paired_reading import Estimate
-from promptpotter.domain.said import Said
+from promptpotter.domain.said import Said, said_text
 
 _UNKNOWN = "unknown"
 _INDENT = "  "
