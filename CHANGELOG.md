@@ -35,6 +35,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **Formulas read more**: lists of constants, one generator, and the functions `field`, `keys`, `same`, `average`, `median` and `keep`. A model call is a function too, so a changed grader buys only its own calls.
 - **A split can hold rows back for validation** (`dataset_split.validation`, default 0). Nothing reads them yet.
 - **Your model catalogue can state the range a sampling setting takes**; a value outside it is refused before any call.
+- **Self-optimization** (source checkout): an outer run can also vary how candidates are elected and when a race stops, not only an optimizer's prompts and their layout.
 
 ### Changed
 

@@ -1,5 +1,6 @@
 """EMISSION, not validation; the parse twin is ``schemas.py::build_l1_response_model``, and a rename map the two disagree on fails every parse."""
 
+import json
 from collections.abc import Collection, Mapping, Sequence
 from typing import Any, NamedTuple, cast
 
@@ -76,8 +77,17 @@ class ParamOffer(NamedTuple):
 
     row: NodeParam
     options: list[str] | None  # its menu (`PipelineSchema.param_options`); `None` on a described key
-    prop: dict[str, Any] | None  # its wire property: a nested key's is the schema its node states
+    prop: dict[str, Any] | None  # its wire property: the schema its node states, else its menu or its type
     described: bool  # an output-schema description, rendered beside the schema it describes
+
+
+def _stated(schema: dict[str, Any]) -> dict[str, Any]:
+    """A stated schema as the wire says it: its start in its description, since `wire_closed` drops the `default`
+    of a key a proposal may leave unsaid."""
+    prop = {k: v for k, v in schema.items() if k != "default"}
+    if "default" in schema:
+        prop["description"] = f"Starts at {json.dumps(schema['default'])}. {prop.get('description', '')}".rstrip()
+    return prop
 
 
 def param_offers(schema: PipelineSchema, *, schema_field_rename: bool) -> dict[str, list[ParamOffer]]:
@@ -102,7 +112,7 @@ def param_offers(schema: PipelineSchema, *, schema_field_rename: bool) -> dict[s
             else:
                 options = schema.param_options(node, key)
                 plain = {"type": "string", "enum": list(options)} if options else {"type": rows[key].json_type}
-                prop = rows[key].value_schema if key in nested else plain
+                prop = plain if (stated := rows[key].value_schema) is None else _stated(stated)
             out[name].append(ParamOffer(rows[key], options, prop, described=key in described))
     return out
 
@@ -158,11 +168,10 @@ def build_l1_response_schema(
 
     pp_properties = _arm(variant_props["pipeline_overlay"])["properties"]
 
-    # The nodes the GRAPH reaches, never the chain alone: an off-chain escalation node is what L4 tunes.
-    # No view means no projection to narrow by, never "narrow to nothing".
-    reachable = {n.id for n in pipeline_schema.view.nodes} if pipeline_schema.view else None
+    # The nodes a run REACHES, walked or fired, never the chain alone: an off-chain node is what L4 tunes.
+    reachable = set(pipeline_schema.running)
     for node_name, offered in param_offers(pipeline_schema, schema_field_rename=schema_field_rename).items():
-        if reachable is not None and node_name not in reachable:
+        if node_name not in reachable:
             continue
         # Field ORDER is what this schema teaches, so the groups emit in `param_offers`' sequence, never one sort.
         param_props = {o.row.key: o.prop for o in offered if o.prop is not None}
