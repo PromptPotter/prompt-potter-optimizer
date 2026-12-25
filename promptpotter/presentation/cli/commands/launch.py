@@ -169,6 +169,8 @@ async def _watch(dispatcher: CommandDispatcher, answer: LaunchAnswer) -> Command
             "bench": ended.bench.model_dump(),
             "level_series": ended.level_series and ended.level_series.model_dump(),
             "spend": MeteredSpend.of(ended.spend, ceiling_meter(session.purpose)).model_dump(),
+            # What `spend` counts from: the round the line ran on from at a person's last cut, null where none cut it.
+            "asked_from": ended.asked_from,
         },
         human=render_completion(
             ended,
