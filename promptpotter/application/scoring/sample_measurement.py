@@ -2,6 +2,7 @@ import asyncio
 import contextlib
 import json
 import re
+import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -107,8 +108,8 @@ class CellEnvelope:
             raise CellHaltedError(
                 f"cell {self.label} ran past its {self.budget_s:.0f}s wall-clock envelope and was cancelled "
                 f"({self.unworked:.0f}s of it already given back as time the cell was not allowed to spend)",
-                # A cancelled call hands back no bill: an agent spending outside our client is lost.
-                spent={},
+                # A cancelled call hands back no bill: what its last send cost nobody learned.
+                spent=None,
             )
         return False
 
@@ -503,11 +504,11 @@ def _error_result(
     *,
     category: ErrorCategory,
     refused_parameter: str | None = None,
-    unread_sends: int | None = None,
-    spent: PipelineData | None = None,
+    unread_sends: int | None,
+    spent: PipelineData | None,
 ) -> MeasuredCell:
     """An errored row, stating the prompt length it was sent with (*chars*), known at the send, whatever came back,
-    how many of its sends closed unread (``None``: no door counted them) and what its steps say they *spent*."""
+    how many of its sends closed unread (``None``: unknown) and what its steps say they *spent*."""
     return MeasuredCell(
         sample_key=sample.key,
         query=sample.query,
@@ -555,13 +556,12 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
     pipeline_schema = session.bound_resolution.chain
     chars = _prompt_chars(pipeline_schema, pipeline_params)
     bill = CellBill(pipeline_schema, {})
-    # Only a seat's door lays it, so any other connector's cell beats naming no inner run.
     line = CellLine()
     try:
         wire_params = interpolate_pipeline_params(pipeline_params, sample.model_dump())
         connector = session.backend_client.connector
         bill.pairs = {n: connector.priced_as(cfg, session.store.root.home) for n, cfg in wire_params.nodes.items()}
-        data, unread_sends, envelope = await _send_cell(sample, session, wire_params, bill, line)
+        data, envelope = await _send_cell(sample, session, wire_params, bill, line)
 
         ranked = terminal_ranking(data, pipeline_schema)
         predicted = _predicted(data, ranked, connector.answer_key)
@@ -579,7 +579,7 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
                 PipelineData.from_wire(pd),
                 step_timings=bill.row.step_timings,
                 step_tokens=_compute_step_tokens(bill, data, pipeline_schema, wire_params),
-                unread_sends=unread_sends,
+                unread_sends=line.unread_sends(),
             ),
         )
 
@@ -613,10 +613,12 @@ def cell_budget_s(own_s: float | None, sample: Sample) -> float | None:
 
 
 class CellLine:
-    """The inner campaign one in-process cell runs, laid once by its seat's door (`inner/spawn.py`) the moment
-    the door resolves it; its beat names that campaign's live cycle, so a rebase moves it."""
+    """One measurement of a cell: the id each send it makes is held under (`Hold.cell`), and where it is an L4 seat the
+    inner campaign it runs, laid once by the seat's door (`inner/spawn.py`) the moment the door resolves it; its beat
+    names that campaign's live cycle, so a rebase moves it."""
 
     def __init__(self) -> None:
+        self.id = uuid.uuid4().hex
         self._laid: tuple[CampaignStore, str] | None = None
 
     def lay(self, store: CampaignStore, campaign_id: str) -> None:
@@ -633,21 +635,28 @@ class CellLine:
         campaign = store.load_campaign(campaign_id)
         return None if campaign is None else store.live_cycle(campaign.root_hop)
 
-    def unread_sends(self, counted: int | None) -> int | None:
-        """What a failed cell whose row files no step says of its sends: those its door *counted* (``None``: none did)
-        and those its inner run left unread on the account's book. 0 where that run sent nothing; where it sent and the
-        book holds none unread, the door's word stands, since a send dropped with no bill leaves the book no count."""
+    def unread_sends(self) -> int:
+        """THE count of the cell's sends that left and no answer came back to, off the account's book, whoever admitted
+        them: its own, or its inner campaign's, every attempt's at it."""
         if self._laid is None:
-            return counted
-        filed = self._laid[0].filings(self._laid[1])
-        return counted or 0 if filed is None else (counted or 0) + len(filed.unpriced) or counted
+            return require_spend_book(f"cell {self.id}").charges.folded.unanswered_under(self.id)
+        return self._inner_unread() or 0
+
+    def sent_nothing(self) -> bool:
+        """Known of an L4 seat alone, whose inner campaign's ledgers name every send."""
+        return self._laid is not None and self._inner_unread() is None
+
+    def _inner_unread(self) -> int | None:
+        assert self._laid is not None
+        store, campaign_id = self._laid
+        return store.unanswered_sends(campaign_id)
 
 
 async def _send_cell(
     sample: Sample, session: Session, wire_params: PipelineParams, bill: CellBill, line: CellLine
-) -> tuple[dict[str, Any], int | None, CellEnvelope]:
-    """The answer, how many of the cell's sends closed unread before it, and the envelope that timed it. A search billed
-    on a graph that declares none would bill every cell past its hold: the backend's breach, raised once booked."""
+) -> tuple[dict[str, Any], CellEnvelope]:
+    """The answer, and the envelope that timed it. A search billed on a graph that declares none would bill every cell
+    past its hold: the backend's breach, raised once booked."""
     client = session.backend_client
     # Its own size, sent as its cap: on the wire alone, so no cell's key reads it.
     wire_params = sized(session, wire_params, [sample])
@@ -662,16 +671,15 @@ async def _send_cell(
         heartbeat(CellBeat(sample.id), round_num=current_round(), inner_fn=line.hop, on_suspend=envelope.on_suspend),
         envelope,
     ):
-        unread_sends: int | None
         try:
             with scoped(cell_line=line):
-                data, unread_sends = await client.run_query(
+                data = await client.run_query(
                     sample, pipeline_params=wire_params, bound=bound, pairs=bill.pairs, billed=bill
                 )
         except FailedSendError as exc:
             if not _answered_nothing(exc.outcome.detail):
                 raise
-            data, unread_sends = {}, exc.unread_sends
+            data = {}
         if (usd := bill.undeclared_search) is not None:
             raise BackendAnswerError(
                 f"The backend billed a web search (`web_cost: {{usd: {usd!r}}}`) on a pipeline whose graph declares no "
@@ -679,7 +687,7 @@ async def _send_cell(
                 code="pipeline_config_invalid",
                 details={"web_cost_usd": repr(usd)},
             )
-    return data, unread_sends, envelope
+    return data, envelope
 
 
 def _predicted(data: Mapping[str, Any], ranked: list[Any], answer_key: str | None) -> str:
@@ -749,16 +757,16 @@ def _candidate_and_sample_facts(
 
 
 def _failed_row(sample: Sample, exc: Exception, chars: int | None, bill: CellBill, line: CellLine) -> MeasuredCell:
+    # A cut cell's last send has no bill, so the sum of those before it is no cost of the cell; nor is what an untyped
+    # fault left. A row stating neither a bill nor an unread send says it sent nothing (`recorded_amount`), which is
+    # known of a seat alone.
+    stated = isinstance(exc, FailedSendError) or (isinstance(exc, CellUnscoreableError) and exc.spent is not None)
+    spent = bill.row if stated else None
+    unread = line.unread_sends() or (0 if stated or line.sent_nothing() else None)
     if not isinstance(exc, CellUnscoreableError | FailedSendError):
-        # A send fails typed at its adapter's door; this is the cell's own, named by TYPE. A seat that failed before
-        # its inner run sent anything is a measured zero; any other states what the book holds unread.
-        named = exc.category if isinstance(exc, PotterError) else ErrorCategory.UNKNOWN
-        unread = line.unread_sends(None)
-        return _error_result(sample, f"{type(exc).__name__}: {exc}", chars, category=named, unread_sends=unread)
-    # A cut cell's last send has no bill, so the sum of those before it is no cost of the cell.
-    spent = None if exc.unread_sends is None else bill.row
-    # A step states its own unread sends (`StepUsage.closed_unread`), and the row's count would read every step unread.
-    unread = exc.unread_sends if bill.row.step_tokens else line.unread_sends(exc.unread_sends)
+        # A send fails typed at its adapter's door; this is the cell's own, named by TYPE.
+        named, said = exc.category if isinstance(exc, PotterError) else ErrorCategory.UNKNOWN, type(exc).__name__
+        return _error_result(sample, f"{said}: {exc}", chars, category=named, unread_sends=unread, spent=spent)
     if isinstance(exc, CellUnscoreableError):
         return _error_result(sample, str(exc), chars, category=exc.category, unread_sends=unread, spent=spent)
     # Never a backend 429: `BackendClient.run_query` answers each with the run's backpressure.

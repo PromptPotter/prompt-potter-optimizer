@@ -135,6 +135,13 @@ class SendOutcome(NamedTuple):
     # Said with ``PARAMETER_REFUSED`` alone: the request parameter whose value the endpoint refused.
     refused_parameter: str | None = None
     status: int | None = None
+    # A reply carrying the answer came back, whatever it reported.
+    answered: bool = False
+
+    @property
+    def unanswered(self) -> bool:
+        """It left and may have billed, its bill unread, and no answer came back: what its cell counts."""
+        return self.closed_unread and not self.answered
 
     @property
     def closed_unread(self) -> bool:
@@ -160,10 +167,6 @@ class Booked(NamedTuple):
     def usd(self) -> float | None:
         """Their sum, unknown where one send's is."""
         return usd_sum(*(send.usd for send in self.sends))
-
-    @property
-    def unread_sends(self) -> int:
-        return sum(send.closed_unread for send in self.sends)
 
     @property
     def bound(self) -> Budget | None:
@@ -206,7 +209,8 @@ def _status_failure(status: int, said: str) -> tuple[ErrorCategory | None, str |
 
 
 def answered(bill: Billed | None) -> SendOutcome:
-    return SendOutcome(sent=True, may_have_billed=True, reported=None if bill is None else ReportedSpend((bill,)))
+    reported = None if bill is None else ReportedSpend((bill,))
+    return SendOutcome(sent=True, may_have_billed=True, reported=reported, answered=True)
 
 
 def replied(
@@ -230,6 +234,7 @@ def replied(
         headers=headers,
         refused_parameter=parameter,
         status=status,
+        answered=200 <= status < 300 or status in answered_on,
     )
 
 
@@ -574,7 +579,7 @@ class SpendBook:
         """`hold` for several sends at once, admitted on their sum, of the coupon on what the box's key pays of it, and
         filed in one write, a hold for each: what one of them bills past its own takes no room another was admitted at.
         *waited* names the first."""
-        parent = draws_on(self, money := self.money)
+        parent, line = draws_on(self, money := self.money), run_scope().cell_line
         if self._reading(money, parent, sends, label, what):
             raise HeldOut(what)
         ids = [uuid.uuid4().hex for _ in sends]
@@ -590,6 +595,7 @@ class SpendBook:
                     resource=label.kind,
                     node=label.node,
                     ledger=ledger,
+                    cell=None if ledger is None or line is None else line.id,
                 )
                 for hold_id, (bound, paid_by) in zip(ids, sends, strict=True)
             )
@@ -985,26 +991,21 @@ class Admission:
     def close(self, outcome: SendOutcome) -> None:
         """Each part its reply billed; a bill it says no one read (`ReportedSpend.unread`) closes
         at unknown, its hold kept at its bound. A send whose reply reports nothing closes at no
-        cost on the book, and books unknown where it may have billed (`SendOutcome.closed_unread`)."""
+        cost on the book, and books unknown where it may have billed (`SendOutcome.closed_unread`); its
+        close says whether it left and no answer came back (`SendOutcome.unanswered`)."""
         reported = outcome.reported
         parts = [] if reported is None else [self._price(part) for part in reported.parts]
         priced = (*parts, *self._unread()) if reported and reported.unread else parts
         unread = outcome.closed_unread
         usd = None if unread else usd_sum(*(one.price.cost_usd for one in priced))
-        self._settled(priced, Booked((BankedSend(usd=usd, closed_unread=unread, bound=self._bound),)))
-
-    def _unread(self) -> tuple[_Part]:
-        unread = CallPrice(kind=self._label.kind, model=self._model, provider=self._provider, read="unread", usd=None)
-        return (_Part(Billed(TokenAccount(), None), unread, 0),)
-
-    def _settled(self, priced: Sequence[_Part], booked: Booked) -> None:
-        # Every part is on the account, in one append, before any ledger write can raise.
         if self.closed:
             # A second close would close the hold twice and file a release nobody sent.
             raise RuntimeError(f"{self._label.node}: an admission is closed once")
         self.closed = True
-        self.booked = booked
-        bills = self._charges.settle(self._hold_id, self._paid_by, [(one.price, one.tokens) for one in priced])
+        self.booked = Booked((BankedSend(usd=usd, closed_unread=unread, bound=self._bound),))
+        # Every part is on the account, in one append, before any ledger write can raise.
+        billed = [(one.price, one.tokens) for one in priced]
+        bills = self._charges.settle(self._hold_id, self._paid_by, billed, unanswered=outcome.unanswered)
         took = time.monotonic() - self._started
         usage = [
             token_usage_record(
@@ -1019,6 +1020,10 @@ class Admission:
         ]
         if usage:
             self._ledger.append(*usage)
+
+    def _unread(self) -> tuple[_Part]:
+        unread = CallPrice(kind=self._label.kind, model=self._model, provider=self._provider, read="unread", usd=None)
+        return (_Part(Billed(TokenAccount(), None), unread, 0),)
 
 
 @contextmanager

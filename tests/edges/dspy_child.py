@@ -15,7 +15,12 @@ from pydantic import SecretStr
 from edges.factories import spend_book
 from edges.spend_world import _billing_on, _priced_wire, _token_bills
 from promptpotter.application.maintenance.landing import complete_registries
-from promptpotter.application.scoring.sample_measurement import CellBill, CellEnvelope, emit_replayed_step_tokens
+from promptpotter.application.scoring.sample_measurement import (
+    CellBill,
+    CellEnvelope,
+    CellLine,
+    emit_replayed_step_tokens,
+)
 from promptpotter.connectors import dspy_module
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.connector import InProcessWorkload
@@ -85,7 +90,7 @@ def _dspy_cell(program: dspy_module.DspyProgram, max_calls: int, ledger: Path) -
 
     # A real clock: the student runs in a worker thread, which a jumping clock outruns.
     with scoped(ledger=CycleEventLog(ledger)), scoped(book=spend_book(1.0)):
-        return dict(asyncio.run(one_cell())[0])
+        return dict(asyncio.run(one_cell()))
 
 
 def _priced(offline: Router) -> None:
@@ -247,9 +252,10 @@ def dspy_billed(net: Router, out: Path) -> dict[str, Any]:
                 )
 
         # A real clock: the student runs in a worker thread, which a jumping clock outruns.
-        with _billing_on(dspy_ledger, purse):
-            data, unread_sends = asyncio.run(one_cell())
-        rows.append(replace(bill.row, unread_sends=unread_sends))
+        line = CellLine()
+        with _billing_on(dspy_ledger, purse), scoped(cell_line=line):
+            data = asyncio.run(one_cell())
+            rows.append(replace(bill.row, unread_sends=line.unread_sends()))
         return cast("dict[str, Any]", data)
 
     def lm_bills() -> list[tuple[int, int, float | None, float | None]]:

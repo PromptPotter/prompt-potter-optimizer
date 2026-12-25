@@ -156,6 +156,9 @@ class Money(NamedTuple):
     # On the book, by `Hold.ledger`, there from its first call's hold on: each bill on its call's own, and on each
     # spawned job's spawner's above it at that job's kind (`Hold.spawned`). No delete reaches it.
     filed: dict[str, Filed]
+    # On the book, how many sends left and no answer came back to, one still out among them, by the cell that made
+    # them (`Hold.cell`) and by each ledger `filed` files them on; no key where none (`unanswered_under`).
+    unanswered: dict[str, int]
     # On the book, each bill by its call and part, and each replay by its id; only grow, so a view shares them.
     parts: dict[tuple[str, int], BookedPrice]
     replays: dict[str, BookedPrice]
@@ -223,6 +226,11 @@ class Money(NamedTuple):
             if ledger_of.startswith(f"{under}/"):
                 total = total.plus(filed)
         return total
+
+    def unanswered_under(self, under: str) -> int:
+        """THE count of sends that closed unread with no answer (`unanswered`) of *under*: a cell, or a campaign's
+        directory, relative to the account."""
+        return sum(n for of, n in self.unanswered.items() if of == under or of.startswith(f"{under}/"))
 
     def spent_under(self, under: str) -> PaidSpend:
         """What the sends filed under *under* cost (`filings_under`), and what its unpriced bills still hold: no
@@ -373,6 +381,7 @@ class MoneyFold:
         self._unpriced: tuple[Hold, ...] = ()
         self._ledgers: frozenset[str] = frozenset()
         self._filed: dict[str, Filed] = {}
+        self._unanswered: dict[str, int] = {}
         self._parts = Grown[tuple[str, int], BookedPrice]()
         self._replays = Grown[str, BookedPrice]()
         # Rounds' rollups each replaced, never mutated, once a view holds them; and the lines past them.
@@ -407,6 +416,7 @@ class MoneyFold:
             case Bill():
                 self._bill(record)
             case Release():
+                self._answered(record)
                 self._close(record.hold_id)
             case Refund():
                 self._refund(record)
@@ -433,6 +443,18 @@ class MoneyFold:
         # A send's, however it closes: one that left is never read as none.
         if hold.node is not None and hold.ledger is not None:
             self._filed.setdefault(hold.ledger, NOTHING_FILED)
+            self._count_unanswered(hold, 1)
+
+    def _answered(self, close: Bill | Release) -> None:
+        """A send is out from its hold on, so unanswered until a close says otherwise: one whose process died stays."""
+        send = self._open.get(close.hold_id)
+        if send is not None and send.node is not None and send.ledger is not None and not close.unanswered:
+            self._count_unanswered(send, -1)
+
+    def _count_unanswered(self, send: Hold, by: int) -> None:
+        for of in {send.cell, *(ledger for ledger, _ in self._filings(send.ledger, send.resource, send.parent))}:
+            if of is not None and (left := self._unanswered.pop(of, 0) + by):
+                self._unanswered[of] = left
 
     def _settled(self) -> None:
         settled, self._settling = self._settling, None
@@ -502,6 +524,7 @@ class MoneyFold:
             self._filed[ledger] = was._replace(metered=metered_now, nested=nested)
 
     def _bill(self, bill: Bill) -> None:
+        self._answered(bill)
         paid = bill_paid(bill)
         self._spent = self._spent.plus(paid)
         at = datetime.fromisoformat(bill.timestamp)
@@ -603,6 +626,7 @@ class MoneyFold:
                 self._unpriced,
                 self._ledgers,
                 dict(self._filed),
+                dict(self._unanswered),
                 self._parts.held,
                 self._replays.held,
                 self._granted,

@@ -104,6 +104,8 @@ class Hold(FrozenModel):
     # Relative to the account: the ledger a call's sends land on, the one a spawned run's spawner files its sends on,
     # the cycle's a claim claims, the campaign's directory a ceiling bounds, the name a mint holds; ``None`` on any other job's or a cell's.
     ledger: str | None
+    # On a send made inside a cell: that measurement's own id (`run_handles.py::CellLineHandle`).
+    cell: str | None = None
     # A spawned run's job: every bill under it is filed on its `ledger` at its `resource` too.
     spawned: bool = False
     # The job claiming a cycle, on a hold on one alone.
@@ -143,10 +145,12 @@ class Hold(FrozenModel):
         resource: TokenUsageKind | None = None,
         node: str | None = None,
         ledger: str | None = None,
+        cell: str | None = None,
         spawned: bool = False,
     ) -> Hold:
         """A hold on the account's money: a job's, a call's, a cell's, the bench's set-aside."""
         return cls(
+            cell=cell,
             hold_id=hold_id,
             on="account",
             parent=parent,
@@ -206,6 +210,8 @@ class Bill(FrozenModel):
     # Unread: unpriced, and its hold stays counted at its bound.
     price: CallPrice
     tokens: int
+    # `Release.unanswered`, on each part of its call.
+    unanswered: bool = False
     timestamp: str = Field(default_factory=utcnow_iso)
 
 
@@ -215,6 +221,8 @@ class Release(FrozenModel):
 
     record_type: Literal["release"] = "release"
     hold_id: str
+    # Its send left the machine and may have billed, and no answer came back (`spend_book.py::SendOutcome.unanswered`).
+    unanswered: bool = False
     timestamp: str = Field(default_factory=utcnow_iso)
 
 
