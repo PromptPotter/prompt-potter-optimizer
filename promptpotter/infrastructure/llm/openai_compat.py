@@ -1,7 +1,7 @@
 import json
 import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated, Any, TypedDict, TypeVar
 
@@ -354,14 +354,12 @@ def _request_params(
 
 
 async def _sent_ceiling(home: Path, provider: str, request: ChatRequest) -> RateCeiling | None:
-    """What *request*'s send is priced at most: a pinned `route_order`'s dearest host, which its body's ``max_price``
-    holds a fallback to; the fee a request takes and the longest reply stay every host's, since no body caps them."""
-    every = await hold_ceiling(home, request.model, provider)
-    if every is None or not request.route_order:
-        return every
-    if (pinned := await hold_ceiling(home, request.model, provider, hosts=tuple(request.route_order))) is None:
-        return every
-    return replace(every, tiers=(replace(pinned.dearest(), from_input_tokens=0),))
+    """What *request*'s send is priced at most: the dearest host that may answer it, a fallback off its pinned
+    `route_order` only within the pinned hosts' price, which its body's ``max_price`` lays; the surcharge, the fee and
+    the longest reply are every such host's, since no body caps them."""
+    order = tuple(request.route_order or ())
+    pinned = await hold_ceiling(home, request.model, provider, hosts=order) if order else None
+    return await hold_ceiling(home, request.model, provider, cap=None if pinned is None else pinned.dearest())
 
 
 def _sent_bound(spec: ProviderSpec, request_params: Mapping[str, Any], ceiling: RateCeiling | None) -> SendBound:

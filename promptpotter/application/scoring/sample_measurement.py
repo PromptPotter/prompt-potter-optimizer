@@ -1,6 +1,7 @@
 import asyncio
 import contextlib
 import json
+import math
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -38,6 +39,7 @@ from promptpotter.domain.spend import NOTHING_METERED, Budget, CellPrice, MeterA
 from promptpotter.infrastructure.backend import CellBilling
 from promptpotter.infrastructure.heartbeat import CellBeat, heartbeat
 from promptpotter.infrastructure.llm.base import hold_ceiling
+from promptpotter.infrastructure.llm.pricing import PriceTier
 from promptpotter.infrastructure.llm.send_failure import FailedSendError
 from promptpotter.infrastructure.llm.send_pacing import SendBudget
 from promptpotter.infrastructure.llm.spend_book import (
@@ -303,21 +305,24 @@ def refuse_unsendable(session: Launch, point: JobSearchPoint, samples: Sequence[
             )
 
 
-def _price_cap(cfg: NodeCall) -> dict[str, float]:
-    """The ``max_price`` *cfg* lays, in USD a token by side, each side that states a price."""
+def _price_cap(cfg: NodeCall) -> PriceTier:
+    """The ``max_price`` *cfg* lays, in USD a token; a side it states no price for is uncapped."""
     laid = cfg.laid_keys().get("max_price")
-    sides = laid.items() if isinstance(laid, Mapping) else ()
-    return {side: usd / 1_000_000 for side, usd in sides if isinstance(usd, int | float) and usd >= 0}
+    sides = [laid.get(side) if isinstance(laid, Mapping) else None for side in ("prompt", "completion")]
+    prompt, completion = (v / 1_000_000 if isinstance(v, int | float) and v >= 0 else math.inf for v in sides)
+    return PriceTier(0, prompt, completion, 0.0, 0.0)
 
 
 async def _attempt_bound(
-    home: Path, spend: LLMSpendBound, cfg: NodeCall, priced_as: PricedPair, *, price_cap: Mapping[str, float]
+    home: Path, spend: LLMSpendBound, cfg: NodeCall, priced_as: PricedPair, *, price_cap: PriceTier | None
 ) -> SendBound:
-    """At the dearest host that may answer, each side's price, but no surcharge, held to *price_cap*."""
+    """At the dearest host that may answer: one *price_cap* does not price out."""
     reply = cfg.max_tokens or spend.max_tokens
     reads = _input_cap(cfg, spend) + FRAMING_TOKENS
     model, provider = priced_as
-    ceiling = await hold_ceiling(home, model, provider, hosts=spend.hosts) if model and provider else None
+    ceiling = (
+        await hold_ceiling(home, model, provider, hosts=spend.hosts, cap=price_cap) if model and provider else None
+    )
     if ceiling is None:
         return SendBound(
             input_tokens=reads,
@@ -325,15 +330,7 @@ async def _attempt_bound(
             usd=None,
             unpriced=(f"{model or 'no model'} ({provider or 'no provider'})",),
         )
-    tier = ceiling.at(reads)
-    read_usd, written_usd = (
-        max(min(listed, price_cap.get(side, listed)), surcharge)
-        for side, listed, surcharge in (
-            ("prompt", tier.input, tier.cache_write),
-            ("completion", tier.output, tier.reasoning),
-        )
-    )
-    usd = ceiling.per_request + reads * read_usd + reply * written_usd
+    usd = ceiling.per_request + ceiling.at(reads).usd(reads, reply)
     return SendBound(input_tokens=reads, output_tokens=reply, usd=usd)
 
 
@@ -414,7 +411,7 @@ async def node_figures(session: Launch, params: PipelineParams) -> NodeFigures |
         else:
             pair = client.connector.priced_as(cfg, home)
             capped = pair[1] in client.connector.price_capped_on and node.reads("max_price")
-            each = await _attempt_bound(home, spend, cfg, pair, price_cap=_price_cap(cfg) if capped else {})
+            each = await _attempt_bound(home, spend, cfg, pair, price_cap=_price_cap(cfg) if capped else None)
             by_node[node.name] = SendBound(
                 input_tokens=spend.attempts * each.input_tokens,
                 output_tokens=spend.attempts * (each.output_tokens or 0),
