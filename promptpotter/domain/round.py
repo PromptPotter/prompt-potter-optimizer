@@ -4,13 +4,7 @@ from typing import Any, Literal, Self
 
 from pydantic import ConfigDict, Field, model_validator
 
-from promptpotter.domain.arm_reading import (
-    ArmElection,
-    ArmReading,
-    ScoreboardRankKey,
-    ScoreboardRow,
-    scoreboard_rank_key,
-)
+from promptpotter.domain.arm_reading import ArmElection, ArmReading, ScoreboardRow, order_floor
 from promptpotter.domain.arms import ArmState, Concluded, arm_name, leaves_reading
 from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.optimizer_state import OptimizerState
@@ -261,17 +255,18 @@ class Round(FrozenModel):
         ]
 
     def ranked(self) -> list[ScoreboardRow]:
-        """THE rank: the leading arm first, then composite, then fitness."""
+        """THE rank: the leading arm first, then a whole walk, then the `composite` role's level, then `fitness`'s."""
         leading = self.election.leading
 
-        def rank(reading: ArmReading) -> ScoreboardRankKey:
+        def rank(reading: ArmReading) -> tuple[bool, bool, float, float]:
             own = reading.own
-            return scoreboard_rank_key(
-                None if own is None or own.composite is None else own.composite.value,
-                None if own is None or own.fitness is None else own.fitness.value,
-                is_leading=reading.arm.key == leading,
-                # A winner that stopped by winning is never partial.
-                is_partial=reading.samples.short and reading.end != "locked_in",
+            composite, fitness = (None, None) if own is None else (own.composite, own.fitness)
+            return (
+                reading.arm.key == leading,
+                # A walk cut short read the prefix its race chose, a biased slice; one that stopped by winning did not.
+                not reading.samples.short or reading.end == "locked_in",
+                order_floor(None if composite is None else composite.value),
+                order_floor(None if fitness is None else fitness.value),
             )
 
         ranked = sorted(self.arm_readings(), key=rank, reverse=True)

@@ -951,7 +951,8 @@
                   "broken",
                   "refused",
                   "eliminated",
-                  "locked_in"
+                  "locked_in",
+                  "halted"
                 ],
                 "type": "string"
               },
@@ -8770,6 +8771,10 @@
           "bench": {
             "$ref": "#/components/schemas/BenchScore"
           },
+          "bench_said": {
+            "$ref": "#/components/schemas/Said",
+            "description": "SERVED: `bench` in words, read or why not."
+          },
           "bench_set": {
             "anyOf": [
               {
@@ -8903,6 +8908,7 @@
           "status",
           "elects_on",
           "bench",
+          "bench_said",
           "calls",
           "worked_s",
           "rounds"
@@ -11229,45 +11235,6 @@
         "title": "MachineQueueEntry",
         "type": "object"
       },
-      "MachineRefusal": {
-        "additionalProperties": false,
-        "properties": {
-          "job_id": {
-            "title": "Job Id",
-            "type": "string"
-          },
-          "reason": {
-            "description": "The refusal, in the words the launch's own error carried, then what its exit could not do",
-            "title": "Reason",
-            "type": "string"
-          },
-          "released_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "When the launch was refused; null where no release was stamped",
-            "title": "Released At"
-          },
-          "what": {
-            "description": "The job in words (`Job.what`): a run's `campaign/cycle`, a mint's dataset, a fork's campaign, or a pass's verb and target.",
-            "title": "What",
-            "type": "string"
-          }
-        },
-        "required": [
-          "job_id",
-          "what",
-          "released_at",
-          "reason"
-        ],
-        "title": "MachineRefusal",
-        "type": "object"
-      },
       "MachineStatusResponse": {
         "additionalProperties": false,
         "properties": {
@@ -11280,6 +11247,14 @@
             "description": "Campaigns the machine admits at once: the operator's `MACHINE_RUN_CAPACITY`, set in the server environment.",
             "title": "Ceiling",
             "type": "integer"
+          },
+          "faults": {
+            "description": "Each periodic step whose last pass left a fault (`unswept`), then each box log line no fold takes (`unloadable`: an `occupied` slot while it lives).",
+            "items": {
+              "$ref": "#/components/schemas/Said"
+            },
+            "title": "Faults",
+            "type": "array"
           },
           "notice": {
             "anyOf": [
@@ -11311,9 +11286,9 @@
             "type": "integer"
           },
           "refused": {
-            "description": "Caller's refusals today, newest first.",
+            "description": "Caller's refusals today, newest first: what, its job and why.",
             "items": {
-              "$ref": "#/components/schemas/MachineRefusal"
+              "$ref": "#/components/schemas/Said"
             },
             "title": "Refused",
             "type": "array"
@@ -11325,22 +11300,6 @@
             },
             "title": "Running",
             "type": "array"
-          },
-          "unloadable": {
-            "description": "Each box log line no fold takes and why: an `occupied` slot while it lives.",
-            "items": {
-              "type": "string"
-            },
-            "title": "Unloadable",
-            "type": "array"
-          },
-          "unswept": {
-            "description": "Each periodic step whose last pass left a fault.",
-            "items": {
-              "type": "string"
-            },
-            "title": "Unswept",
-            "type": "array"
           }
         },
         "required": [
@@ -11349,6 +11308,8 @@
           "running",
           "queued",
           "busy",
+          "refused",
+          "faults",
           "notice"
         ],
         "title": "MachineStatusResponse",
@@ -11843,9 +11804,16 @@
             "type": "string"
           },
           "replay_line": {
-            "description": "What share of the search a replay served free.",
-            "title": "Replay Line",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What share of the search a replay served free, as `billed_beside_incurred` says it; null where the search incurred nothing.",
+            "title": "Replay Line"
           }
         },
         "required": [
@@ -17750,17 +17718,6 @@
             "title": "Improved",
             "type": "integer"
           },
-          "lift": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/StandingLift"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "`selection`'s level on the line's paired-lift ladder, in the measurand its rung read; null where no rung of these closes read it (the origin, or a fork's pick whose rung sits in its parent's cut)."
-          },
           "reelection": {
             "anyOf": [
               {
@@ -17840,7 +17797,6 @@
           "reelection",
           "changes",
           "vs_origin",
-          "lift",
           "rounds_closed",
           "improved",
           "advanced",
@@ -19820,26 +19776,6 @@
           }
         },
         "title": "StandingForkProposal",
-        "type": "object"
-      },
-      "StandingLift": {
-        "additionalProperties": false,
-        "properties": {
-          "level": {
-            "description": "The declared pick's level on the paired-lift ladder, origin 0.",
-            "title": "Level",
-            "type": "number"
-          },
-          "measurand": {
-            "$ref": "#/components/schemas/Measurand",
-            "description": "The measurand the rung it sits on read."
-          }
-        },
-        "required": [
-          "level",
-          "measurand"
-        ],
-        "title": "StandingLift",
         "type": "object"
       },
       "StartBlock": {

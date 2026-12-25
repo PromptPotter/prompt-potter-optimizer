@@ -269,12 +269,11 @@ export interface MachineStatusResponse {
   /** Launches waiting, in drain order: the caller's; all to the host or scope
    * `all`. */
   queue: MachineQueueEntry[];
-  /** Caller's refusals today, newest first. */
-  refused: MachineRefusal[];
-  /** Each box log line no fold takes and why: an `occupied` slot while it lives. */
-  unloadable: string[];
-  /** Each periodic step whose last pass left a fault. */
-  unswept: string[];
+  /** Caller's refusals today, newest first: what, its job and why. */
+  refused: Said[];
+  /** Each periodic step whose last pass left a fault (`unswept`), then each box log
+   * line no fold takes (`unloadable`: an `occupied` slot while it lives). */
+  faults: Said[];
   /** The NEXT launch's fact: a landing, `busy` or the caller's queue place. */
   notice: Said | null;
 }
@@ -346,18 +345,6 @@ export interface MachineQueueEntry {
   created_at: string;
   /** 1-based place in the machine-wide drain order now, not a countdown. */
   position: number;
-}
-
-export interface MachineRefusal {
-  job_id: string;
-  /** The job in words (`Job.what`): a run's `campaign/cycle`, a mint's dataset, a
-   * fork's campaign, or a pass's verb and target. */
-  what: string;
-  /** When the launch was refused; null where no release was stamped */
-  released_at: string | null;
-  /** The refusal, in the words the launch's own error carried, then what its exit
-   * could not do */
-  reason: string;
 }
 
 /** A command read afresh off the account's log: where it stands, in the words of
@@ -777,10 +764,6 @@ export interface RunStanding {
   changes: string;
   /** `selection` (`b`) over C0 (`a`): the newest origin-panel reading. */
   vs_origin: ReadPair | UnreadPair;
-  /** `selection`'s level on the line's paired-lift ladder, in the measurand its
-   * rung read; null where no rung of these closes read it (the origin, or a
-   * fork's pick whose rung sits in its parent's cut). */
-  lift: StandingLift | null;
   /** Rounds closed AFTER the origin — the unit a rounds cap counts. */
   rounds_closed: number;
   /** Of those, how many PROMOTED an arm: a bare point estimate, never a result. */
@@ -983,13 +966,6 @@ export interface UnreadPair {
   instrument_id: string | null;
   /** The selector whose rule ranked the round's arms, where `state` is `ranked`. */
   ranked_by: string | null;
-}
-
-export interface StandingLift {
-  /** The declared pick's level on the paired-lift ladder, origin 0. */
-  level: number;
-  /** The measurand the rung it sits on read. */
-  measurand: Measurand;
 }
 
 /** The readers' one choice of parts, role word to part name
@@ -1404,7 +1380,7 @@ export interface ArmReading {
   /** Where the arm's walk stands: proposed, being measured, or ended. */
   state: 'proposed' | 'measuring' | 'cut' | 'measured';
   /** How its walk ended short of its panel; null while running or run whole. */
-  end: 'invalid' | 'skipped' | 'broken' | 'refused' | 'eliminated' | 'locked_in' | null;
+  end: 'invalid' | 'skipped' | 'broken' | 'refused' | 'eliminated' | 'locked_in' | 'halted' | null;
   /** `end` names a stop of its walk; false on `invalid`, which never started. */
   walked_short: boolean;
   /** What it sent that its endpoint or L4 seat refused, where `end` is `refused`. */
@@ -2486,8 +2462,9 @@ export interface MeteredSpend {
   kinds: Record<string, KindSpend>;
   /** THE spend sentence, as `SpendRollup` words it. */
   billed_beside_incurred: string;
-  /** What share of the search a replay served free. */
-  replay_line: string;
+  /** What share of the search a replay served free, as `billed_beside_incurred`
+   * says it; null where the search incurred nothing. */
+  replay_line: string | null;
   /** Each kind in the meter's units: those inside the caps, then those beside. */
   buckets_line: string;
   /** `billed_usd` in dollars, `≥` where a part nothing priced is left out. */
@@ -3070,6 +3047,8 @@ export interface HeadToHeadRow {
   /** The campaign part its electing round chose on, by name; null before one. */
   elects_on: string | null;
   bench: ReadBench | UnreadBench;
+  /** SERVED: `bench` in words, read or why not. */
+  bench_said: Said;
   calls: number | null;
   worked_s: number | null;
   rounds: number;
@@ -5816,7 +5795,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "ea8b03dcdc76c9e9";
+export const SERVED_CONTRACT = "5007979cd58163bc";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6079,6 +6058,9 @@ export type LifecycleStatus = 'active' | 'archived' | 'deleted';
 // promptpotter.domain.cell_rows::HitSpread
 export type HitSpread = 'unmeasured' | 'never' | 'partly' | 'always';
 
+// promptpotter.domain.command_kinds::CommandKind
+export type CommandKind = 'pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'edit-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'revoke-api-token';
+
 // promptpotter.domain.command_payloads::ArchiveMode
 export type ArchiveMode = 'compact' | 'restore' | 'purge-cold' | 'reclaim';
 
@@ -6126,6 +6108,9 @@ export type StopOutcome = 'success' | 'halted' | 'failed' | 'paused';
 
 // promptpotter.domain.phases::StopCategory
 export type StopCategory = 'search' | 'limit' | 'budget' | 'operator' | 'external' | 'failure';
+
+// promptpotter.domain.phases::WalkEnd
+export type WalkEnd = 'skip' | 'stop_rule' | 'budget' | 'client_error' | 'parameter_refused' | 'pipeline_error' | 'consecutive_errors' | 'cells_unmeasured';
 
 // promptpotter.domain.pipeline_schema::MovableAgent
 export type MovableAgent = 'proposer' | 'optimizer';
@@ -6512,13 +6497,14 @@ export const ARM_VERDICT_LABELS: Record<'retired' | 'invalid' | 'origin' | 'elec
 };
 
 // Mirror of domain/arms.py::ARM_END_INFO, in display order.
-export const ARM_END_INFO: Record<'invalid' | 'skipped' | 'broken' | 'refused' | 'eliminated' | 'locked_in', ArmEndInfo> = {
+export const ARM_END_INFO: Record<'invalid' | 'skipped' | 'broken' | 'refused' | 'eliminated' | 'locked_in' | 'halted', ArmEndInfo> = {
   "invalid": { label: "invalid", tone: "danger", sentence: "Refused before its first cell: its own validation failed fatally, so nothing was measured." },
   "skipped": { label: "skipped", tone: "quiet", sentence: "An operator cut it short." },
   "broken": { label: "broken", tone: "danger", sentence: "Its measurements kept failing, so the bench stopped it. That is the candidate's own fault, and it is charged to it." },
   "refused": { label: "refused", tone: "warn", sentence: "What it calls refused a value it sent: one this model does not serve, or an edit the inner optimizer does not take, so its cells measure nothing about the prompt." },
   "eliminated": { label: "eliminated", tone: "quiet", sentence: "The optimizer's eliminator stopped buying it: a budget call, not a verdict on the idea." },
   "locked_in": { label: "locked in", tone: "quiet", sentence: "The optimizer's eliminator stopped it far enough ahead to call." },
+  "halted": { label: "halted", tone: "attention", sentence: "Its run stopped buying its cells, at a cap or a backend that left them unanswered: the run's stop says which, and it is no verdict on the idea." },
 };
 
 // Mirror of domain/bench.py::BENCH_COLUMN_INFO, in display order.
@@ -6624,6 +6610,17 @@ export const HIT_SPREAD_LABELS: Record<HitSpread, string> = {
 // Mirror of domain/command_effects.py::VERIFY_WORDS, in display order.
 export const VERIFY_WORDS: Record<'saturated', string> = {
   "saturated": "Every sample in the {dataset_name} search split is already measured for this config ({already_measured} total). Nothing to add.",
+};
+
+// Mirror of domain/command_kinds.py::ACT_WORDS, in display order.
+export const ACT_WORDS: Partial<Record<CommandKind, string>> = {
+  "submit-arms": "answer with its candidates",
+  "start-run": "start the run again",
+  "fork-cycle": "fork the run",
+  "mint-campaign": "start a fresh campaign",
+  "verify-candidate": "verify the candidate",
+  "set-limits": "change the run's limits",
+  "revoke-api-token": "revoke a token",
 };
 
 // Mirror of domain/command_payloads.py::ARCHIVE_MODE_INFO, in display order.
@@ -6914,6 +6911,18 @@ export const STOP_REASON_INFO: Record<StopReason, StopReasonInfo> = {
   "optimizer_timeout": { label: "Optimizer timeout", outcome: "failed", category: "failure", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
 };
 
+// Mirror of domain/phases.py::WALK_END_WORDS, in display order.
+export const WALK_END_WORDS: Record<WalkEnd, string> = {
+  "skip": "it was skipped, its cells so far accepted",
+  "stop_rule": "the stop rule had read enough",
+  "budget": "the run's cap was reached",
+  "client_error": "the model's provider refused the request",
+  "parameter_refused": "the model's provider refused one of its settings",
+  "pipeline_error": "the pipeline failed on it",
+  "consecutive_errors": "it failed on several cells in a row",
+  "cells_unmeasured": "several cells in a row got no answer, by no fault of the prompt",
+};
+
 // Mirror of domain/pipeline_schema.py::MOVABLE_AGENT_LABELS, in display order.
 export const MOVABLE_AGENT_LABELS: Record<MovableAgent, string> = {
   "proposer": "the optimizer's proposer, every round",
@@ -7097,7 +7106,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [WALK_PLACE_LABELS, ["measured", "just_measured", "now", "next", "queued"]],
   [ACCOUNT_TAB_INFO, ["profile", "usage", "keys", "activity", "preferences", "storage", "about"]],
   [ARM_VERDICT_LABELS, ["retired", "invalid", "origin", "elected", "uncontested", "selected", "not_elected", "unmeasured", "awaiting"]],
-  [ARM_END_INFO, ["invalid", "skipped", "broken", "refused", "eliminated", "locked_in"]],
+  [ARM_END_INFO, ["invalid", "skipped", "broken", "refused", "eliminated", "locked_in", "halted"]],
   [BENCH_COLUMN_INFO, ["fitness", "composite"]],
   [COST_ABSENCE_WORDS, ["no_lift", "search_parts_unpriced", "zero_spend"]],
   [PASS_REFUSAL_INFO, ["inner", "no_manifest", "held_elsewhere", "campaign_not_active", "definition_unread", "connector_moved", "no_holdout", "in_flight", "selecting", "origin_unscored", "graded", "no_selection", "read_only"]],
@@ -7107,6 +7116,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [HEATMAP_SCOPE_LABELS, ["cycle", "campaign", "dataset"]],
   [HIT_SPREAD_LABELS, ["unmeasured", "never", "partly", "always"]],
   [VERIFY_WORDS, ["saturated"]],
+  [ACT_WORDS, ["submit-arms", "start-run", "fork-cycle", "mint-campaign", "verify-candidate", "set-limits", "revoke-api-token"]],
   [ARCHIVE_MODE_INFO, ["compact", "restore", "purge-cold", "reclaim"]],
   [BACKEND_REACHABILITY_INFO, ["live", "unreachable", "missing_extra"]],
   [AHEAD_LABELS, ["ahead"]],
@@ -7135,6 +7145,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [PRODUCER_STATE_INFO, ["live", "idle", "wedged", "held", "silent", "claimed", "absent"]],
   [RUN_PHASE_INFO, ["queued", "starting", "running", "scoring", "paused", "gate", "detached", "terminal"]],
   [STOP_REASON_INFO, ["rounds_budget", "target_hit", "lives_exhausted", "hard_cap_reached", "optimizer_exhausted", "nothing_kept", "rebased_to_fork", "paused", "panel_hole", "adapter_output_owed", "optimizer_abort", "spend_budget", "token_budget", "host_allowance", "wall_clock", "origin_gate", "backend_unreachable", "backend_hole", "provider_credit_exhausted", "provider_throttled", "key_rejected", "price_list_unreachable", "no_rate", "crashed", "input_refused", "optimizer_output_refused", "backend_answer_refused", "producer_vanished", "render_error", "diverged", "optimizer_timeout"]],
+  [WALK_END_WORDS, ["skip", "stop_rule", "budget", "client_error", "parameter_refused", "pipeline_error", "consecutive_errors", "cells_unmeasured"]],
   [MOVABLE_AGENT_LABELS, ["proposer", "optimizer"]],
   [NODE_KIND_INFO, ["io", "llm", "tool", "retriever", "cache", "measurement", "member"]],
   [POOL_SOURCE_INFO, ["packs", "partition"]],

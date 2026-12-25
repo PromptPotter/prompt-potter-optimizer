@@ -24,7 +24,7 @@ from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.cycle_state import RESUMED_FROM_ROUND, RUN_LIMITS
 from promptpotter.domain.l4.inner_origin import inner_origin_of
-from promptpotter.domain.phase_acts import CellFormula, InitClosed, InitOpened
+from promptpotter.domain.phase_acts import CellFormula, InitClosed, InitOpened, fold_fitness
 from promptpotter.domain.phases import CampaignPhase
 from promptpotter.domain.records.run_phase import PhaseRecord, Running, RunPhaseRecord
 from promptpotter.domain.run_handles import LaunchClock
@@ -275,7 +275,7 @@ def close_init(cycle: Cycle) -> None:
             phase=CampaignPhase.INIT,
             step="exit",
             act=InitClosed(
-                origin_fitness=None if (fold := cycle.rounds[0].fold) is None else fold.value("fitness"),
+                origin_fitness=fold_fitness(cycle.rounds[0].fold),
                 cycle_id=session.cycle_id,
                 samples=len(partition.search),
                 bench_samples=len(partition.bench),

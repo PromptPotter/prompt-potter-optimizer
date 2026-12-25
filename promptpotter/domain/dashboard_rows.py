@@ -9,13 +9,7 @@ from promptpotter.domain.arms import ArmState, Proposed, ReplyItem
 from promptpotter.domain.failures import ValidationFailure
 from promptpotter.domain.l4.proxies import PanelPrecision
 from promptpotter.domain.layer_fold import Unbounded
-from promptpotter.domain.money_text import (
-    CEILING_METER_LABELS,
-    count_text,
-    counted_tokens_text,
-    counted_usd_text,
-    usd_text,
-)
+from promptpotter.domain.money_text import counted_tokens_text, counted_usd_text, meter_text, usd_text
 from promptpotter.domain.opt_search_point import EvidenceGrounding, NodePrompt
 from promptpotter.domain.origin_panel import LineRate, OverlapReading
 from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, PairedReading, ReadingState
@@ -296,10 +290,8 @@ class CapReading(FrozenModel):
             rows.append(Said(key="used", tone="quiet", label=f"{unknown} {info.used}"))
         book = [CAP_BOOK_WORDS[info.book]]
         if self.meter is not None:
-            label = CEILING_METER_LABELS[self.meter]
-            face = {"usd": Budget(usd=0.0), "tokens": Budget(tokens=0)}.get(self.axis)
-            parts = None if self.count is None or face is None else count_text(self.count, label, on=face)
-            book.append(parts or label)
+            face = Budget(usd=0.0) if self.axis == "usd" else Budget(tokens=0)
+            book.append(meter_text(self.meter, self.count, on=face))
         rows.append(Said(key="book", tone="quiet", label=" · ".join(book)))
         return rows
 
