@@ -1,4 +1,3 @@
-export * from "./candidate-search-point";
 export * from "./candidate-views";
 export * from "./connector-state";
 export * from "./fitness-shade";

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { commands, forkPreviewRead, type ForkAsk, type RunLimitOverrides } from "@/lib/api";
 import { readyData, useRead } from "@/lib/hooks/useRead";
 import { useLaunch } from "@/lib/hooks/useLaunch";
@@ -13,7 +13,7 @@ import { pickedAddressOf } from "@/lib/address";
 import { setViewState, viewStateOf } from "@/lib/state/view-state";
 import { usePlaceAt } from "@/lib/state/lineage";
 import { useEntry } from "@/lib/hooks/useRegistry";
-import { phaseWalks, refusalText, searchPoint } from "@/lib/derivations";
+import { phaseWalks, refusalText, servedArm } from "@/lib/derivations";
 import type { DocumentAt } from "@/lib/types";
 import { NodeSurface } from "@/components/node-surface/NodeSurface";
 import {
@@ -30,7 +30,6 @@ import { LimitReconcile } from "./LimitReconcile";
 
 // One empty seed: a fresh `{}` per render would re-seed `NodeConfigEditor` and drop an edit.
 const NO_OVERLAY: Record<string, Record<string, unknown>> = {};
-const NO_PROMPTS: Record<string, NodePrompt> = {};
 
 export function SteerForkPanel({
   at,
@@ -47,13 +46,10 @@ export function SteerForkPanel({
   const rootCampaign = rootCycle?.parent ?? null;
   const isLive = phaseWalks(rootCycle?.entry_kind === "cycle" ? rootCycle.state.status.run_phase : undefined);
   const round = useRound(address, at.round);
-  const start = round.start(at.arm);
-  const startPrompts = start?.origin_prompts ?? NO_PROMPTS;
-  const overlay = start?.pipeline_overlay ?? NO_OVERLAY;
+  const start = servedArm(round.arms, at.arm);
   // The editor is seeded from the panel's own edit, so a second node's patch carries the first's.
   const [prompts, setPrompts] = useState<Record<string, NodePrompt> | null>(null);
-  const seeded = prompts ?? startPrompts;
-  const point = useMemo(() => searchPoint(seeded, overlay), [seeded, overlay]);
+  const seeded = prompts ?? start?.prompts ?? {};
   // What the editor holds, whole: the server cuts the press to what moved off the candidate's own start.
   const [edited, setEdited] = useState<Record<string, Record<string, unknown>>>(NO_OVERLAY);
   // Each node's snippet versions, as its last patch typed them, banked by the fork as a draft's edit banks its own.
@@ -139,8 +135,8 @@ export function SteerForkPanel({
       <RefusedProvider value={setRefusedField}>
       <NodeSurface
         node={null}
-        point={point}
-        overlay={overlay}
+        prompts={seeded}
+        overlay={start?.resolved_params ?? NO_OVERLAY}
         address={address}
         mode="values"
         writtenIn={{ address }}
