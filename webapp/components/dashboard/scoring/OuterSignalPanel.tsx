@@ -1,5 +1,5 @@
 import { memo, useId, useMemo } from "react";
-import { useViewedDashboard } from "@/lib/state/poll";
+import { useViewedDashboard } from "@/lib/state/dashboard";
 import {
   type MeasuredLift,
   type RoundAdvance,
