@@ -243,9 +243,10 @@ class _ProgramCalls:
         return await (asyncio.shield(waited) if kept else waited)
 
     async def send(
-        self, lm: Any, call: Callable[[], Any], args: tuple[Any, ...], kwargs: dict[str, Any], *, blocks: bool
+        self, lm: Any, call: Callable[[], Any], args: tuple[Any, ...], kwargs: dict[str, Any], *, blocks: bool, own: bool
     ) -> Any:
-        """On the program's thread; *blocks*: it waits there, so nothing in here suspends (`_lay_door`)."""
+        """On the program's thread; *blocks*: it waits there, so nothing in here suspends; *own*: the model answers in
+        its own entry (`_door`)."""
         import dspy
         from dspy.utils.usage_tracker import track_usage
 
@@ -255,7 +256,7 @@ class _ProgramCalls:
             try:
                 admission = await self._on_loop(self._admit(hold, lm, args, kwargs), blocks=blocks)
                 # A model that asks another inside its own call is this one send.
-                with dspy.context(**{_CELL: None}), track_usage() as used:
+                with dspy.context(**{_CELL: _FirstSend(self) if own else None}), track_usage() as used:
                     try:
                         reply = call() if blocks else await call()
                     except Exception as exc:  # noqa: BLE001 -- its settling raises it typed, or sends again
@@ -286,46 +287,80 @@ def _of_a_value(exc: BaseException, unparsed: type[Exception]) -> bool:
     return True
 
 
-# The `dspy.settings` key naming the cell a call is made in, ``None`` inside a send; a thread the program opened by
-# hand carries no settings, and there the cell's own models name it (`_metered`).
+# The `dspy.settings` key naming the cell a call is made in, ``None`` inside a send (a `_FirstSend` inside a model's
+# own entry); a thread the program opened by hand carries no settings, and there the cell's own models name it
+# (`_metered`).
 _CELL = "promptpotter_cell"
 
 
-def _lay_door() -> None:
-    """`BaseLM`'s two entries, under every call whoever built the model and whatever adapter asks: a call in a cell is
-    its send, any other (a host's own DSPy beside us) goes straight through. Laid once a process."""
+class _FirstSend:
+    """What names the cell inside a model's own entry: its first call of a model is the send that entry was admitted
+    as, each later one a send of its own."""
+
+    def __init__(self, sends: _ProgramCalls) -> None:
+        self.sends, self.asked = sends, False
+
+
+def _door(entries: type[Any], *, own: bool) -> tuple[Callable[..., Any], Callable[..., Any]]:
+    """The two entries of *entries*, a call in a cell its send and any other (a host's own DSPy beside us) straight
+    through. *own*: the class answers there itself, so what it asks inside is read by `_FirstSend`."""
     import dspy
 
-    base = dspy.BaseLM
-    call, acall = base.__call__, base.acall
-    if hasattr(call, _CELL):
-        return
+    call, acall = entries.__call__, entries.acall
 
-    def cell_of(lm: object) -> _ProgramCalls | None:
-        sends: _ProgramCalls | None = dspy.settings.get(_CELL, getattr(lm, "cell_sends", None))
-        return sends
+    def cell_of(lm: object) -> tuple[_ProgramCalls | None, contextlib.AbstractContextManager[object]]:
+        held = dspy.settings.get(_CELL, getattr(lm, "cell_sends", None))
+        if not isinstance(held, _FirstSend):
+            return held, contextlib.nullcontext()
+        if held.asked:
+            return held.sends, contextlib.nullcontext()
+        held.asked = True
+        return None, dspy.context(**{_CELL: None})
 
     @functools.wraps(call)
     def sent(lm: object, *args: Any, **kwargs: Any) -> Any:
-        if (sends := cell_of(lm)) is None:
-            return call(lm, *args, **kwargs)
-        own = _metered(lm, sends)
+        sends, inside = cell_of(lm)
+        if sends is None:
+            with inside:
+                return call(lm, *args, **kwargs)
+        metered = _metered(lm, sends)
         try:
             # Driven by hand: a program's own loop may be running in this thread, and nothing here suspends.
-            sends.send(own, lambda: call(own, *args, **kwargs), args, kwargs, blocks=True).send(None)
+            sends.send(metered, lambda: call(metered, *args, **kwargs), args, kwargs, blocks=True, own=own).send(None)
         except StopIteration as answered_by:
             return answered_by.value
         raise RuntimeError(f"{sends.what}: a blocking send suspended")
 
     @functools.wraps(acall)
     async def asent(lm: object, *args: Any, **kwargs: Any) -> Any:
-        if (sends := cell_of(lm)) is None:
-            return await acall(lm, *args, **kwargs)
-        own = _metered(lm, sends)
-        return await sends.send(own, lambda: acall(own, *args, **kwargs), args, kwargs, blocks=False)
+        sends, inside = cell_of(lm)
+        if sends is None:
+            with inside:
+                return await acall(lm, *args, **kwargs)
+        metered = _metered(lm, sends)
+        return await sends.send(metered, lambda: acall(metered, *args, **kwargs), args, kwargs, blocks=False, own=own)
 
     setattr(sent, _CELL, True)
-    base.__call__, base.acall = sent, asent
+    return sent, asent
+
+
+def _lay_door() -> None:
+    """On `BaseLM`, under every call whoever built the model and whatever adapter asks. Laid once a process."""
+    import dspy
+
+    if not hasattr(dspy.BaseLM.__call__, _CELL):
+        dspy.BaseLM.__call__, dspy.BaseLM.acall = _door(dspy.BaseLM, own=False)
+
+
+@functools.cache
+def _with_door(lm_class: type[Any]) -> type[Any]:
+    """*lm_class*, or where it answers in an entry of its own, which never need reach `BaseLM`'s, one with the door there."""
+    import dspy
+
+    if (lm_class.__call__, lm_class.acall) == (dspy.BaseLM.__call__, dspy.BaseLM.acall):
+        return lm_class
+    call, acall = _door(lm_class, own=True)
+    return type(lm_class.__name__, (lm_class,), {"__call__": call, "acall": acall})
 
 
 def _metered(lm: Any, sends: _ProgramCalls, laid: dict[str, Any] | None = None) -> Any:
@@ -341,6 +376,7 @@ def _metered(lm: Any, sends: _ProgramCalls, laid: dict[str, Any] | None = None) 
         changed = {**changed, "api_key": key.secret.get_secret_value()}
     # `copy`, not `dspy.LM(...)`: reconstructing swaps the caller's LM subclass for a generic one.
     own = lm.copy(**changed)
+    own.__class__ = _with_door(type(own))
     own.cell_sends, own.pair, own.paid_by = sends, pair, key.paid_by
     if laid is None:
         # The caller's own model: what it said is read off the model that was asked.
