@@ -3445,7 +3445,8 @@
                 "enum": [
                   "answer",
                   "label",
-                  "rank"
+                  "rank",
+                  "verdict"
                 ],
                 "type": "string"
               },
