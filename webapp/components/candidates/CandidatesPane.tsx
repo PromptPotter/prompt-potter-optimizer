@@ -301,7 +301,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
         picked && {
           label: `Scoring · ${picked.label}`,
           onClose: () => pickCandidate(null),
-          children: <ScoringInspector selected={picked} />,
+          children: <ScoringInspector at={picked} />,
         }
       }
     >

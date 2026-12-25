@@ -17,8 +17,8 @@ assistant" host is open —
 The core imports nothing from an optimizer module; each file's import list is the proof.
 
 - **The thread model** — `lib/state/chat-thread.ts`: one ordered item list per subject (a `ThreadKey`:
-  a run's address or a check-in's), all kept in one book behind `ThreadProvider` /
-  `useThreads`, so nothing filed under one subject reaches another. `message` and `file` are what the operator and the assistant write, `run` is the
+  a run's address or a check-in's), all kept in one module store read by `useThread` and written by
+  its functions, with no provider to mount, so nothing filed under one subject reaches another. `message` and `file` are what the operator and the assistant write, `run` is the
   frozen values of a task that ended (generic in its payload), and a `block` is an
   always-current region a host mounts into the list and the store never keeps.
 - **The renderer** — `components/chat/Thread.tsx` draws that list and follows its tail;
@@ -38,7 +38,7 @@ The core imports nothing from an optimizer module; each file's import list is th
   notices and the button-gated agency over the existing `/commands/{kind}` set, mounted as one
   `block` at the thread's tail.
 - **The live-then-frozen shape** — an always-current `block` at the tail while the task runs,
-  snapshotted into the list as a `run` item when it ends (`useThreads().appendRun`, idempotent
+  snapshotted into the list as a `run` item when it ends (`chat-thread.ts::appendRun`, idempotent
   per key). The *shape* is reusable for any long task; what fills it here is not.
 
 ## Delete to de-PromptPotter
@@ -48,8 +48,7 @@ To strip this down to a generic chat + tool-activity app, remove:
 - **The optimizer panes:** `components/dashboard/`, `components/files/`, and the ingest setup
   flow — `components/ingest/` whole, `lib/hooks/useIngestFlow.ts` and `lib/state/ingest-flow.tsx`.
   Ingest is a contributor: it appends messages and mounts two blocks
-  (`IngestConversation.tsx::useIngestItems`), so removing it leaves the thread intact:
-  `ThreadProvider` is mounted by the shell (`shell/AppShell.tsx`), above `IngestFlowProvider`.
+  (`IngestConversation.tsx::useIngestItems`), so removing it leaves the thread intact.
 - **The host** — `components/chat/ChatPane.tsx` is PromptPotter's composition: the pipeline
   hero, ingest's items, the live tail and the run card. Replace it with a host that hands
   `Thread` your own items.
