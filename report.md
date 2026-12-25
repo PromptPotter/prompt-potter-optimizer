@@ -1,12 +1,12 @@
 # sc18: commits 29 to 35 of the third laying (`check3`, `9259b9007`)
 
 **One fault, in 34: two lines stand in 38 that belong in 34.** The checker saw nothing (`faults.json` is empty, every column
-below is ok); the offline run found it, which neither the checker nor `--only pytest` runs. The end state is sound.
+below is ok); the offline run found it, which neither the checker nor `--only pytest` runs. Commit 48 passes that leg; nothing else was run there.
 `arc/sc18` = `3444bf50b`, laid by the checker, differs from the pushed series in eight written files alone. The script ran as fetched.
 
 | commit | what | cause | change of the plan |
 |---|---|---|---|
-| 34 `9128f4ad1` (so 35, 36, 37 too) | leg `potter/graded-unanswered` ends `crashed`: "scoring phase stalled: nothing out or to take at query 18/20", so `offline-run` is red and no journey can be judged | 34 brings the leg and the walks that end on holes; what asks the graders of the rows behind such a walk comes only in 38 `0fc6b8279` | the hunk of `promptpotter/application/scoring/turns.py`, the comment "An ended walk's reads left the calls out ..." and `self.ask_ready()` after `self.seat(self.sent[0][0])`, goes from 38 to 34 |
+| 34 `9128f4ad1` (so 35 to 37 too; 36 not run) | leg `potter/graded-unanswered` ends `crashed`: "scoring phase stalled: nothing out or to take at query 18/20", so `offline-run` is red and no journey can be judged | 34 brings the leg and the walks that end on holes; what asks the graders of the rows behind such a walk comes only in 38 `0fc6b8261` | the hunk of `promptpotter/application/scoring/turns.py`, the comment "An ended walk's reads left the calls out ..." and `self.ask_ready()` after `self.seat(self.sent[0][0])`, goes from 38 to 34 |
 
 Proof, the leg alone in a clean tree: red at 34 and 35 (twice each) and 37; green at 38 and 48; green at 34 and 35 with those two lines
 (twice each). A user at 34 to 37 whose backend fails two arms of a graded, pressed round would lose the run the same way.
