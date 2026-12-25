@@ -23,7 +23,7 @@ from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import RESOLVED_RUN, RUN_LIMITS, STANDING_ROSTER
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.fitness_fold import FoldBasis
-from promptpotter.domain.l4.cells import InnerCells
+from promptpotter.domain.l4.cells import InnerCells, Seat
 from promptpotter.domain.paired_reading import instrument_of
 from promptpotter.domain.phases import SELF_PAUSE_CAUSE, StopOutcome, StopReason, stop_reason_outcome
 from promptpotter.domain.pipeline_params import PipelineParams
@@ -32,6 +32,7 @@ from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.records.run_wiring import BackendRevision, EvaluatorBoundRecord, PipelineRead
 from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.scoring import MAX_PASS_ROWS, MAX_SEAT_BENCH_ROWS
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import MONEY_AXES, Budget, HeldBudget
 from promptpotter.domain.spend_rollup import StopSpend
@@ -43,6 +44,7 @@ from promptpotter.infrastructure.llm.spend_book import spend_counts
 from promptpotter.infrastructure.store.read_model import Projection
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ConflictError, OperatorInputError
+from promptpotter.shared.measurement_context import MeasurementRole
 
 
 @dataclass(frozen=True)
@@ -100,6 +102,8 @@ class Launch:
     dataset_name: str | None = None
     # Where `dataset_name` resolved at init, read; `None` where a launch measures no definition.
     dataset: RunnableDefinition | None = None
+    # The L4 panel seat this launch runs (`inner/spawn.py::_laid_seat`); `None` for every other run.
+    seat: Seat | None = None
     # What `on` bound (`wiring.py::bind_resolution`, an origin's bound values): it owns the schema; `None` until then.
     bound_setup: EvaluatorSetup | None = None
     pipeline_params: PipelineParams = field(default_factory=PipelineParams)
@@ -161,6 +165,9 @@ class Launch:
         if not self.dataset_name:
             raise RuntimeError("session.dataset_name is unset — this session measures no dataset.")
         return self.dataset_name
+
+    def max_pass_rows(self, kind: MeasurementRole) -> int:
+        return MAX_SEAT_BENCH_ROWS if self.seat is not None and kind is MeasurementRole.BENCH else MAX_PASS_ROWS
 
     @property
     def instrument_id(self) -> str:

@@ -522,7 +522,7 @@ export const SERVED: ServedValues = {
        "reading": "$0.00 · connector $0.00"
       },
       "on_origin_panel": null,
-      "vs_reference_name": "vs adopted on the round's cells",
+      "vs_reference_name": "vs parent on the round's cells",
       "partial_panel": false
      },
      "rank": null,
@@ -2582,7 +2582,7 @@ export const SERVED: ServedValues = {
    "address": "promptpotter-self.smoke__000029::cycle_00000000002a~justlogic.d234-held__00000000002b",
    "parent": "promptpotter-self.smoke__000029::cycle_00000000002a/r0/000000000000002c",
    "entry_kind": "inner_campaign",
-   "label": "justlogic/d234-held ·00000000002b",
+   "label": "justlogic/d234-held",
    "status": {
     "run_phase": "terminal",
     "stop_reason": "nothing_kept",
@@ -3013,7 +3013,7 @@ export const SERVED: ServedValues = {
      "reading": "$0.00 · connector $0.00"
     },
     "on_origin_panel": null,
-    "vs_reference_name": "vs adopted on the round's cells",
+    "vs_reference_name": "vs parent on the round's cells",
     "partial_panel": false
    },
    "rank": null,
@@ -4537,7 +4537,7 @@ export const SERVED: ServedValues = {
         "reading": "$0.00 · connector $0.00"
        },
        "on_origin_panel": null,
-       "vs_reference_name": "vs adopted on the round's cells",
+       "vs_reference_name": "vs parent on the round's cells",
        "partial_panel": false
       },
       "rank": null,
@@ -5554,7 +5554,7 @@ export const SERVED: ServedValues = {
     "key": "candidates",
     "tone": "quiet",
     "label": "Candidates",
-    "value": "11",
+    "value": "12",
     "sub": null,
     "detail": null
    },
