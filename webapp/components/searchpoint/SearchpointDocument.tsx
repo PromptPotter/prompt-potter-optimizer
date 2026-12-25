@@ -16,6 +16,7 @@ import type { OriginChanges } from "@/lib/hooks/useLeaderEvidence";
 import { useRound } from "@/lib/hooks/useRound";
 import { useSearchpointCopy } from "@/lib/hooks/useSearchpointCopy";
 import type { ReadResult } from "@/lib/read-cache";
+import { useCycleAt } from "@/lib/state/lineage";
 import { useViewedDashboard } from "@/lib/state/dashboard";
 import { useViewed } from "@/lib/state/workspace";
 import { Button, CopyButton, Empty, EstimateText, FailureLine, ReadState, Said, Term } from "@/components/ui";
@@ -83,14 +84,13 @@ export function SearchpointDocument({
     round: at?.round ?? null,
     arm,
     label,
-    datasetName: null,
   });
   const [cells, setCells] = useState(false);
   if (at === null) return nothing;
-  // Its held-out pass in flight or failed: the viewed run's line serves it, a read one is `reading.bench`.
+  // Its held-out pass, whole, in flight or failed: the viewed run's line alone serves it.
   const onViewed = viewed?.address === at.address;
   const lineArm = onViewed ? dash?.line.find((a) => a.reading.arm.key === at.arm && a.reading.arm.round === at.round) : undefined;
-  const benchPass = lineArm?.bench?.state === "done" ? null : (lineArm?.bench ?? null);
+  const benchPass = lineArm?.bench ?? null;
   const shown = beside?.shown ?? null;
   const pending = round.unfiled
     ? "Scoring in progress — the spec and its numbers appear as this searchpoint's samples land."
@@ -120,13 +120,14 @@ export function SearchpointDocument({
               node={null}
               point={{ origin_prompts: cfg.prompts, pipeline_overlay: {} }}
               overlay={cfg.config}
+              address={at.address}
               mode="values"
               compact
             />
           ))
         }
       </ReadState>
-      <ArmFacts reading={reading} benchPass={benchPass} />
+      <ArmFacts address={at.address} reading={reading} benchPass={benchPass} />
       {beside && (
         <SubjectFlips
           vsOrigin={beside.vsOrigin}
@@ -158,20 +159,28 @@ export function SearchpointDocument({
   );
 }
 
-function ArmFacts({ reading, benchPass }: { reading: ArmReading | null; benchPass: VerificationMark | null }) {
+function ArmFacts({
+  address,
+  reading,
+  benchPass,
+}: {
+  address: string;
+  reading: ArmReading | null;
+  benchPass: VerificationMark | null;
+}) {
+  const parts = useCycleAt(address)?.facts.graded_parts;
   if (reading === null) return null;
   const own = reading.own;
   const fitness = own?.fitness ?? null;
   const composite = own?.composite?.point ?? null;
-  const bench = reading.bench;
   const paired = liftOf(reading.vs_reference);
-  const overParent = reading.vs_reference_name;
+  const overAdopted = reading.vs_reference_name;
   return (
     <div className="inspector-body">
       <Fact k="label" v={reading.arm.label} />
       {fitness != null && (
         <Fact
-          k="fitness"
+          k={parts?.fitness ?? PLACEHOLDER}
           v={
             <>
               <EstimateText estimate={fitness} />
@@ -180,36 +189,34 @@ function ArmFacts({ reading, benchPass }: { reading: ArmReading | null; benchPas
           }
         />
       )}
-      {(benchPass != null || bench != null) && (
+      {benchPass != null && (
         <Fact
           k="bench · held out"
-          hint="This same searchpoint on the held-out bench set: questions no round of the search ever read, so no candidate was chosen on them. A different set of questions from the fitness above, so the two are not differenced. Any bench lift is against the ORIGIN, not the parent."
+          hint="This same searchpoint on the held-out bench set: questions no round of the search ever read, so no candidate was chosen on them. A different set of questions from the level above, so the two are not differenced. Any bench lift is against the ORIGIN, not the adopted."
           v={
-            benchPass?.failed_as != null ? (
+            benchPass.failed_as != null ? (
               <FailedPass state={benchPass.failed_as} />
-            ) : benchPass != null ? (
+            ) : benchPass.state === "running" ? (
               `${benchPass.level?.point ?? PLACEHOLDER} so far · ${benchPass.scored} of ${benchPass.rows} in flight`
-            ) : bench?.level == null ? (
-              `${PLACEHOLDER} of ${bench?.n}`
             ) : (
               <>
-                <EstimateText estimate={bench.level} /> of {bench.n}
+                {benchPass.level === null ? PLACEHOLDER : <EstimateText estimate={benchPass.level} />} of {benchPass.scored}
               </>
             )
           }
         />
       )}
-      {paired != null && overParent != null && (
+      {paired != null && overAdopted != null && (
         <Fact
-          k={overParent}
+          k={overAdopted}
           v={paired.rate_a_text}
-          hint="The candidate's PARENT — the origin at round 0, the prior round's winner after — re-scored on the samples THIS candidate measured, and the floor the promotion gate compared it against. Under elimination a candidate may run only part of the round's samples, so the parent's full-set rate is the wrong comparison and would read as a phantom lift."
+          hint="The ADOPTED — the last crowned candidate, the origin until one is — re-scored on the samples THIS candidate measured, and the floor the promotion gate compared it against. It need not be the candidate's parent. Under elimination a candidate may run only part of the round's samples, so the adopted's full-set rate is the wrong comparison and would read as a phantom lift."
         />
       )}
-      {paired != null && overParent != null && (
+      {paired != null && overAdopted != null && (
         <Fact
-          k={`lift ${overParent}`}
-          hint="Mean per-cell (candidate − parent) across the cells both measured, Student-t bracketed. Pairing removes the parent's cell-to-cell variation, so this is sharper than the candidate's own mean band."
+          k={`lift ${overAdopted}`}
+          hint="Mean per-cell (candidate − adopted) across the cells both measured, Student-t bracketed. Pairing removes the adopted's cell-to-cell variation, so this is sharper than the candidate's own mean band."
           v={
             <>
               <EstimateText estimate={paired.estimate} />
@@ -218,7 +225,7 @@ function ArmFacts({ reading, benchPass }: { reading: ArmReading | null; benchPas
           }
         />
       )}
-      {composite != null && <Fact k="composite" v={composite} />}
+      {composite != null && <Fact k={parts?.composite ?? PLACEHOLDER} v={composite} />}
       <Fact
         k="winner"
         v={

@@ -5,6 +5,7 @@ expected to."""
 import math
 from collections.abc import Iterable, Sequence
 from contextlib import aclosing
+from functools import partial
 from statistics import fmean
 from typing import NamedTuple
 
@@ -17,7 +18,7 @@ from promptpotter.application.initialization.mint import CyclePlan
 from promptpotter.application.inner.spawn import seat_plans
 from promptpotter.application.inner.tasks import ResolvedInnerPanel
 from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price, point_bound
-from promptpotter.domain.campaign import Purpose, ceiling_meter
+from promptpotter.domain.campaign import Campaign, Purpose, ceiling_meter
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.command_payloads import MintCampaignPayload, StartCheckinPayload
 from promptpotter.domain.cycle_state import LINE_CELLS_BY_ROUND, LINE_SPEND
@@ -27,8 +28,10 @@ from promptpotter.domain.origin_panel import origin_panel
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.said import Said
 from promptpotter.domain.spend import Budget, CellPrice
+from promptpotter.domain.spend_rollup import SpendBucket
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.infrastructure.llm.spend_book import SendBound
+from promptpotter.infrastructure.store.campaign_store import CampaignWalk
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError
 
@@ -76,57 +79,62 @@ class RootsPrice(StrictModel):
     optimizers: dict[str, OptimizerRoundPrice | None] = Field(description="By `Treatment.digest`; null: unpriced.")
     cells_in_flight: int = Field(description="`Connector.max_cells_in_flight`, which `wall_clock_s` is read at.")
     roots: list[RootPrice]
+    unread: list[str] = Field(
+        description="The rounds of each campaign that could not be read, which no figure is over."
+    )
     usd: float | None = Field(description="Null where any root's is.")
     wall_clock_s: float | None = Field(description="Every root run after the last, in turn.")
 
-    @computed_field(description="SERVED: `usd` in dollars, `≥` and what it leaves out; null beside it.")  # type: ignore[prop-decorator]
+    @computed_field(description="SERVED: `usd` in dollars, `≥` and what it leaves out, and `unread`; null beside it.")  # type: ignore[prop-decorator]
     @property
     def usd_text(self) -> str | None:
         if self.usd is None:
             return None
         left = list(dict.fromkeys(what for root in self.roots for what in root.left_out))
-        return bill_text(self.usd, floor=bool(left)) + (f", not counting {', '.join(left)}" if left else "")
+        return bill_text(self.usd, floor=bool(left)) + (
+            f", not counting {', '.join([*left, *self.unread])}" if left or self.unread else ""
+        )
 
 
 _PRICED_CAMPAIGNS = 8
 
 
-def optimizer_round_price(stores: Stores, treatment: str) -> OptimizerRoundPrice | None:
-    """Over the newest campaigns whose `Treatment.digest` is *treatment*: a near treatment's
+def _called_rounds(stores: Stores, campaign: Campaign) -> tuple[list[SpendBucket], list[int], float]:
+    """*campaign*'s optimizer calls in each round that paid for one, the cells each of those bought as it closed, and
+    the calls' seconds."""
+    by_round = stores.campaigns.spend(campaign.root_hop, LINE_SPEND).by_round
+    # The origin opens no round: what its init sent is no round's price. A floor round is kept: dropping it
+    # prices the treatment low and hides the round.
+    called = {n: rollup.by_kind["optimizer"] for n, rollup in by_round.items() if n > 0}
+    paid = {n: b for n, b in called.items() if b.incurred_usd > 0 or b.incurred_floor}
+    closed = stores.campaigns.read(campaign.root_hop, LINE_CELLS_BY_ROUND)
+    clocks = (launch.clock.worked_s.get("optimizer", {}) for launch in line_launches(stores, campaign))
+    return [*paid.values()], [closed[n] for n in paid if n in closed], sum(sum(clock.values()) for clock in clocks)
+
+
+def optimizer_round_price(stores: Stores, walk: CampaignWalk, treatment: str) -> OptimizerRoundPrice | None:
+    """Over the newest of *walk*'s campaigns whose `Treatment.digest` is *treatment*: a near treatment's
     rounds are never this one's."""
-    ran = [c for c in stores.campaigns.list_campaigns(lifecycle="all") if c.treatment.digest == treatment]
+    ran = [c for c in walk.foldable if c.treatment.digest == treatment]
     ran.sort(key=lambda campaign: campaign.created_at, reverse=True)
-    usd = seconds = 0.0
-    rounds = campaigns = 0
-    floor = False
-    bought: list[int] = []
-    for campaign in ran[:_PRICED_CAMPAIGNS]:
-        by_round = stores.campaigns.spend(campaign.root_hop, LINE_SPEND).by_round
-        # The origin opens no round: what its init sent is no round's price. A floor round is kept: dropping it
-        # prices the treatment low and hides the round.
-        called = {n: rollup.by_kind["optimizer"] for n, rollup in by_round.items() if n > 0}
-        paid = {n: b.incurred_usd for n, b in called.items() if b.incurred_usd > 0 or b.incurred_floor}
-        if not paid:
-            continue
-        floor = floor or any(called[n].incurred_floor for n in paid)
-        closed = stores.campaigns.read(campaign.root_hop, LINE_CELLS_BY_ROUND)
-        bought += [closed[n] for n in paid if n in closed]
-        usd += sum(paid.values())
-        rounds += len(paid)
-        campaigns += 1
-        seconds += sum(
-            sum(launch.clock.worked_s.get("optimizer", {}).values()) for launch in line_launches(stores, campaign)
-        )
-    if not rounds:
+    each = (walk.read(c.campaign_id, partial(_called_rounds, stores, c)) for c in ran[:_PRICED_CAMPAIGNS])
+    called = [read for read in each if read is not None and read[0]]
+    if not called:
         return None
+    paid, bought = [b for rounds, _, _ in called for b in rounds], [n for _, cells, _ in called for n in cells]
     return OptimizerRoundPrice(
-        usd=usd / rounds,
-        floor=floor,
-        seconds=seconds / rounds,
+        usd=sum(b.incurred_usd for b in paid) / len(paid),
+        floor=any(b.incurred_floor for b in paid),
+        seconds=sum(seconds for _, _, seconds in called) / len(paid),
         cells=sum(bought) / len(bought) if bought else None,
-        rounds=rounds,
-        campaigns=campaigns,
+        rounds=len(paid),
+        campaigns=len(called),
     )
+
+
+def _unread_rounds(walk: CampaignWalk) -> list[str]:
+    """What no round price is over: each campaign *walk* could not read, whose rounds may be of any treatment."""
+    return [f"the rounds of {campaign_id}, which could not be read" for campaign_id in walk.unreadable]
 
 
 class StartPreview(StrictModel):
@@ -236,9 +244,10 @@ def _seat_run(plan: CyclePlan) -> _SeatRun:
     walked = session.optimizer.round_walk_cells_ceiling(len(plan.partition.search)) + sent.panel
     cells = sent.origin + sent.replicates + sent.origin_bench + rounds * walked + (sent.elected_bench or 0)
     measured = measured_cell_price(session.store, session.bank.dataset_hash, plan.pipeline_params)
-    calls = optimizer_round_price(session.store, plan.treatment.digest)
+    walk = session.store.campaigns.walk_campaigns(lifecycle="all")
+    calls = optimizer_round_price(session.store, walk, plan.treatment.digest)
     usd = None if measured is None else cells * measured.usd + (0.0 if calls is None else rounds * calls.usd)
-    return _SeatRun(cells, usd, _left_out(plan, sent, calls))
+    return _SeatRun(cells, usd, [*_left_out(plan, sent, calls), *_unread_rounds(walk)])
 
 
 class _Passes(NamedTuple):
@@ -334,7 +343,8 @@ def price_roots(plans: Sequence[CyclePlan], requested: Budget, *, on: str | None
     first, stores = plans[0], plans[0].session.store
     refused = refused_roots(stores, {plan.campaign_name for plan in plans if plan.campaign_name is not None})
     ended = {root.label: root for root in refused}
-    optimizers = {held: optimizer_round_price(stores, held) for held in sorted({p.treatment.digest for p in plans})}
+    walk, treatments = stores.campaigns.walk_campaigns(lifecycle="all"), sorted({p.treatment.digest for p in plans})
+    optimizers = {held: optimizer_round_price(stores, walk, held) for held in treatments}
     in_flight = first.session.backend_client.connector.max_cells_in_flight
     roots = []
     for plan in plans:
@@ -398,6 +408,7 @@ def price_roots(plans: Sequence[CyclePlan], requested: Budget, *, on: str | None
         optimizers=optimizers,
         cells_in_flight=in_flight,
         roots=roots,
+        unread=_unread_rounds(walk),
         usd=_in_turn(root.usd for root in roots),
         wall_clock_s=_in_turn(root.wall_clock_s for root in roots),
     )

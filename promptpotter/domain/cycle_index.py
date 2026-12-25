@@ -135,7 +135,9 @@ class RunStatus(FrozenModel):
 
     run_phase: RunPhase
     stop_reason: StopReason | None = Field(description="Null while the run has not stopped.")
-    glyph: str = Field(description="A live phase's `RUN_PHASE_INFO` glyph, a stopped run's outcome's, or archived.")
+    glyph: str = Field(
+        description="A live phase's `RUN_PHASE_INFO` glyph, a stopped run's outcome's, or an archived or deleted one's."
+    )
     tone: Tone
     label: str
 
@@ -147,8 +149,8 @@ class RunStatus(FrozenModel):
         stop_reason = run.stop.stop_reason if ended and run.stop is not None else None
         info = RUN_PHASE_INFO[run_phase]
         glyph, tone, label = info.glyph, info.tone, run_phase_label(run_phase, stop_reason)
-        if lifecycle == "archived":
-            glyph, tone, label = "▫", "quiet", LIFECYCLE_STATUS_LABELS["archived"]
+        if lifecycle != "active":
+            glyph, tone, label = "▫", "quiet", LIFECYCLE_STATUS_LABELS[lifecycle]
         elif stop_reason is not None:
             glyph, tone = stop_mark(stop_reason)
         return cls(run_phase=run_phase, stop_reason=stop_reason, glyph=glyph, tone=tone, label=label)

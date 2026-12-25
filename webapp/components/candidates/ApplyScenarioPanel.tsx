@@ -26,15 +26,15 @@ export function ApplyScenarioPanel({
   // The readout is every reader's; the fork is pressed only where its reader files one.
   const forks = useFiles(address)("fork-cycle");
 
-  if (!address || !fork || !press) return null;
+  if (!address || !fork) return null;
   const at = fork.round;
   const pending = launch.sending !== null || launch.waiting;
 
-  // served: `LensFork.press`, built where the cut is decided and posted as served.
-  const apply = () => {
+  // served: `LensFork.press`, built where the cut is decided and posted as served; none where the lede says why.
+  const apply = press && (() => {
     setPosted(press.round);
     void launch.send("apply-scenario", () => commands["fork-cycle"](press));
-  };
+  });
 
   return (
     <div className="mask-apply">
@@ -53,7 +53,7 @@ export function ApplyScenarioPanel({
         <p className="note-info">
           Forked at round {forked.round}. The sidebar follows the new branch as it comes up.
         </p>
-      ) : forks ? (
+      ) : apply && forks ? (
         <HoverCard
           content={`Mint a branch at round ${at} carrying this criterion, keeping every round before it. Tagged operator_rewind in lineage.`}
         >

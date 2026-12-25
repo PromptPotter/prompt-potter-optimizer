@@ -25,41 +25,28 @@ export function Menu({
 
 export function MenuItem({
   onClick,
-  disabled,
   children,
 }: {
   onClick: () => void;
-  disabled?: boolean;
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      role="menuitem"
-      className={s.item}
-      disabled={disabled}
-      onClick={onClick}
-    >
+    <button type="button" role="menuitem" className={s.item} onClick={onClick}>
       <span className={s.check} aria-hidden="true" />
       <span className={s.label}>{children}</span>
     </button>
   );
 }
 
-// `discloses`: checking it shows content under it in the menu, so it reads as expanded.
 export function MenuCheck({
   on,
   onClick,
   disabled,
-  discloses = false,
-  title,
   children,
 }: {
   on: boolean;
   onClick: () => void;
   disabled?: boolean;
-  discloses?: boolean;
-  title?: string;
   children: ReactNode;
 }) {
   return (
@@ -67,10 +54,8 @@ export function MenuCheck({
       type="button"
       role="menuitemcheckbox"
       aria-checked={on}
-      aria-expanded={discloses ? on : undefined}
       className={cx(s.item, on && s.on)}
       disabled={disabled}
-      title={title}
       onClick={onClick}
     >
       <span className={s.check} aria-hidden="true">{on ? "✓" : ""}</span>

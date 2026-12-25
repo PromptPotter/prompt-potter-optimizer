@@ -4,7 +4,7 @@ reads the closure ids of the parts its reader names."""
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal, NamedTuple
+from typing import Literal, NamedTuple, get_args
 
 from promptpotter.domain.scoring import (
     CellSheet,
@@ -160,6 +160,11 @@ def evaluator_id(closures: Mapping[str, str], graded_parts: GradedParts) -> str:
     """The whole map's: each part's closure id by name, and the knob."""
     said = {"parts": dict(sorted(closures.items())), "graded_parts": graded_parts.model_dump(mode="json")}
     return f"evaluator_{stable_hash(said, length=8)}"
+
+
+def role_ids(facts: EvaluatorFacts) -> dict[RoleWord, str]:
+    """The closure id of the part each role reads: the numbers of two evaluators join only where these are equal."""
+    return {role: facts.role(role).id for role in get_args(RoleWord)}
 
 
 @dataclass(frozen=True)

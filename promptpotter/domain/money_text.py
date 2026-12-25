@@ -21,6 +21,9 @@ METERED_FIGURE_WORDS: Worded[MeteredFigure, str] = Worded(
     {"billed": "billed", "rate_priced": "priced at our rate", "incurred": "incurred"}
 )
 
+type SpendHeading = Literal["bucket", "total"]
+SPEND_HEADING_WORDS: Worded[SpendHeading, str] = Worded({"bucket": "By bucket", "total": "Line total"})
+
 CEILING_METER_LABELS: Worded[CeilingMeter, str] = Worded(
     {
         "bill": f"{METERED_FIGURE_WORDS['billed']} + {METERED_FIGURE_WORDS['rate_priced']}",

@@ -1669,11 +1669,11 @@ def line_walks(cycle_dir: Path, *, moment: Moment | None) -> dict[str, list[Indi
     for (round_num, key), fold in standing.arms.items():
         if round_num not in closed and (cells := fold.rows.addresses()):
             open_rounds.setdefault(round_num, {})[key] = cells
-    walks += [walk for arms in open_rounds.values() for walk in round_walks(arms)]
+    walks += [walk for n, arms in open_rounds.items() for walk in round_walks(arms, n)]
     # A close files its arms' rows alone: every pass beside them stands on its own records.
     walks += [
-        IndividualWalk(individual_id, frozenset({role}), taken.addresses())
-        for (_, individual_id, role), taken in standing.passes.items()
+        IndividualWalk(individual_id, frozenset({role}), taken.addresses(), n)
+        for (n, individual_id, role), taken in standing.passes.items()
     ]
     # The whole chain: a fork inherits its parent's verify CELLS, though not its assurance.
     walks += [

@@ -20,7 +20,7 @@ from promptpotter.application.served_dashboard import ServedDashboard, WarmingDa
 from promptpotter.application.views.render.export import ExportFiles
 from promptpotter.application.views.render.phase import acts_line
 from promptpotter.application.views.render.primitives import _table, served_lines
-from promptpotter.domain.cell_rows import CellsResponse
+from promptpotter.domain.cell_rows import HIT_SPREAD_LABELS, CellsResponse
 from promptpotter.domain.command_kinds import CommandKind, RunAction
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.dashboard_rows import AHEAD_LABELS
@@ -91,6 +91,9 @@ def cycles(params: HierarchyParams, listing: HierarchyResponse, caller: Caller) 
     for campaign in listing.entries:
         if not isinstance(campaign, HierarchyCampaign):
             continue
+        # A deleted one kept its results, and no cycle a line below would name.
+        if campaign.facts.lifecycle == "deleted":
+            lines += [campaign.address, "    " + " · ".join(said_text(r) for r in campaign.figures)]
         for cycle in campaign.children:
             lines.append(_cycle_line(cycle, active=cycle.address == active))
             if (refused := cycle.state.admission.refused_with) is not None:
@@ -169,13 +172,17 @@ def dashboard(
 
 def measurement_log(_params: ReadParams, log: CellsResponse, _caller: Caller) -> CommandResult:
     level = "ungraded" if log.mean_fitness_text is None else f"mean fitness {log.mean_fitness_text}"
+    spreads = ", ".join(f"{held.n} {HIT_SPREAD_LABELS[held.spread]}" for held in log.hit_spreads)
     lines = [
         f"{log.name} ({log.scope}, by {log.order}): {log.total_measurements} graded measurement(s), {level}; "
-        f"{log.ungraded_measurements} ungraded",
-        f"samples: {log.measured_samples} measured ({log.never_hit} never hit, {log.partly_hit} partly, "
-        f"{log.always_hit} always), {log.unmeasured_samples} unmeasured; ruler {log.ruler.state}",
+        f"{log.ungraded_measurements} ungraded, {log.parted_measurements} graded by an earlier evaluator, in no mean",
+        f"samples: {log.measured_samples} measured{spreads and f' ({spreads})'}, {log.unmeasured_samples} unmeasured; "
+        f"{log.ruler.label or f'δ ruler {log.ruler.calibration_model}'}",
         *(f"unreadable campaign {campaign}: {reason}" for campaign, reason in log.unreadable_campaigns.items()),
-        *(f"{s.hard_sample_rank}. #{s.position} {s.hit_spread} n={s.n_measured} {s.query[:60]!r}" for s in log.samples),
+        *(
+            f"{s.hard_sample_rank}. #{s.position} {HIT_SPREAD_LABELS[s.hit_spread]} n={s.n_measured} {s.query[:60]!r}"
+            for s in log.samples
+        ),
     ]
     return CommandResult(data=log.model_dump(mode="json"), human="\n".join(lines))
 

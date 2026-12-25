@@ -19,7 +19,12 @@ from promptpotter.application.cycle_addressing import followed_cycle
 from promptpotter.application.datasets.draft_campaign import new_draft
 from promptpotter.application.exhibit import exhibit_stores
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.read_params import CampaignPipelineParams, CycleDashboardParams, HierarchySubtreeParams
+from promptpotter.application.read_params import (
+    CampaignPipelineParams,
+    CycleDashboardParams,
+    CycleFilesParams,
+    HierarchySubtreeParams,
+)
 from promptpotter.config import settings as settings_mod
 from promptpotter.domain.checkin_draft import DatasetBasis
 from promptpotter.domain.command_kinds import Door
@@ -127,7 +132,7 @@ def test_a_followers_exhibit_reads_the_exhibit_and_nothing_else_of_the_host(
         inner_tree(host, (outer,)).campaigns.mint_cycle(inner)
 
     def viewed(*below: CycleHop) -> object:
-        return CycleDashboardParams(address=encode_cycle_path((hop, *below))).viewed(Caller(follower))
+        return CycleFilesParams(address=encode_cycle_path((hop, *below))).viewed(Caller(follower))
 
     assert viewed(inner), "guard: a follower could not open the exhibit's own inner run"
     with pytest.raises(NotFoundError):

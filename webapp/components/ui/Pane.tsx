@@ -4,7 +4,7 @@ import { readGap } from "@/lib/hooks/useRead";
 import type { ReadResult } from "@/lib/read-cache";
 import { Button } from "./Button";
 import { IconClose } from "./icons";
-import { Empty, ReadState } from "./states";
+import { Empty, ReadState, Unasked } from "./states";
 import { Toolbar } from "./Toolbar";
 import s from "./Pane.module.css";
 
@@ -91,7 +91,11 @@ export function Pane({
 
   const gap = stands.read ? readGap(stands.read) : null;
   const body = gap ? (
-    <ReadState read={gap} subject={stands.subject!} idle={stands.idle ?? <Empty>{NOTHING_VIEWED}</Empty>}>
+    <ReadState
+      read={gap}
+      subject={stands.subject!}
+      idle={<Unasked>{stands.idle ?? <Empty>{NOTHING_VIEWED}</Empty>}</Unasked>}
+    >
       {() => null}
     </ReadState>
   ) : (

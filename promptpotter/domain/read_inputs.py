@@ -204,14 +204,14 @@ class DatasetCellsInput(ReadInput):
     scope: HeatmapScope = Field(
         default="dataset",
         description="dataset=cross-campaign, each measurement graded under its own campaign's criterion and "
-        "refused (`log_criteria_differ`) where those differ; campaign=the cycle holding the campaign's line; "
+        "refused (`log_criteria_differ`) where those differ in the fitness or hit a row shows; campaign=the cycle holding the campaign's line; "
         "cycle=the one cycle addressed.",
     )
     address: str | None = Field(
         default=None,
         max_length=CYCLE_ADDRESS_CHARS,
-        description="The hierarchy address the scope is read at: a cycle's for `cycle`; a campaign's, or that of a "
-        "cycle of it, for `campaign`. Below an L4 inner chain, every scope is read from that inner tree.",
+        description="The hierarchy address the scope is read at: a cycle's for `cycle`, a "
+        "campaign's for `campaign`. Below an L4 inner chain, every scope is read from that inner tree.",
     )
     order: HardSampleOrder | None = Field(
         default=None,
