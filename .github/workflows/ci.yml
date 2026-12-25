@@ -59,7 +59,7 @@ jobs:
           restore-keys: legs-${{ runner.os }}-
 
       # The surface ledger's kept facts, by blob id, and the merge-base's counts
-      # (`complexity_ledger.py::Facts`, `::_counted_at`): restored as the legs are, so a PR's
+      # (`complexity_ledger.py::Facts`, `::_counted_at`): restored as the legs are, so a branch's
       # `surface-ledger` reads only the files its diff changed.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         if: github.ref != 'refs/heads/main'

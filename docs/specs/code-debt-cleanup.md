@@ -580,8 +580,8 @@ Lane D · **DONE** · probe: `git grep -cE 'install_datasets_root\(\)|research_d
 
 Lane D · **DONE** · probe: `git grep -cE "self\._file\(\)|version = stable_hash\(|line_retired\(|iter_family_cycles\(|rmtree_robust\(kept\)"
 -- promptpotter/infrastructure/store/read_model.py promptpotter/application/served_dashboard.py
-promptpotter/application/read_params.py promptpotter/infrastructure/store/io.py` 2 lines (`LedgerIndex.land`'s, an
-append; a nested address's walk of its own family); 0 rows stand · keys: none · files: `domain/cycle_state.py`, `family_ray_queries.py`. Its readings (a re-score that
+promptpotter/application/read_params.py promptpotter/infrastructure/store/io.py` 2 lines (`LedgerIndex.land`'s and
+`_CheckpointedTail.ready`'s, each an append's); 0 rows stand · keys: none · files: `domain/cycle_state.py`, `family_ray_queries.py`. Its readings (a re-score that
 disagrees, a cold dashboard read's race, a cold read's unpickling): [`gate-readings.md`](../operations/gate-readings.md).
 The heading stands while R24 cites it.
 

@@ -1450,9 +1450,10 @@ def capping(
 
 
 async def run_limits_moved(workspace: Path, *, rows: int) -> None:
-    """`LIMITS_MOVED`: potter's two declared rounds, its limits moved off the stores of another process as a named
-    round's first cell is answered: in round 1 the token cap, to what its book counts, which ends the launch; lifted,
-    the resume has its round cap lifted in round 1 and set to `MOVED_ROUNDS` in that round, past the declared."""
+    """`LIMITS_MOVED`: potter's two declared rounds, its limits moved off a second set of stores, as another process
+    holds them, once a named round's first cell is answered: in round 1 the token cap, to what its book counts, which
+    ends the launch; lifted, the resume has its round cap lifted in round 1 and set to `MOVED_ROUNDS` in that round, past
+    the declared."""
     config = campaign_config("potter", 2, bench_trigger="at_end")
     samples = synthetic_rows(rows)
     harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)

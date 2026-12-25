@@ -295,7 +295,7 @@ without trial. An agent episode is a measured cell and an LLM-judge grade a bank
 - **Two parts of potter's prompts, each left out** (2026-12-24; 15 datasets × 3 seeds, paired by dataset and seed, the
   final score on unseen rows, ± the error over the datasets; solvers `llama-3.1-8b-instruct` and `gpt-oss-20b @ low`):
   - **What the parent already gets right** (a line per true label, the labels each tried arm won and lost, its replies
-    out of form): a run without it ends 0.7 points lower ± 1.3, at the same 1.27 cents. No effect shown, so it left.
+    out of form): a run without it ends 0.7 points lower ± 1.3, at the same 1.27 cents. No effect shown, so potter has none.
   - **Each failing row shown whole:** a run without it ends 3.3 points lower ± 1.4, so it stays.
 - **L4's solver is `deepseek-v4.1-flash-1214` without thinking** (2026-12-24): of fourteen, in eighteen setups, the
   one that gains most per dollar from being told the rules. 38 small tasks with unwritten rules

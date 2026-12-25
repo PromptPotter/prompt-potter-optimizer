@@ -61,7 +61,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **A comparison that is not controlled says why and still gives its verdict**, without a corrected p-value, and names each root that was refused or waits, with its own button.
 - **A call reserves what its prompt can cost**, not the longest its backend takes, and each price at most the `max_price` you lay on an OpenRouter node (a surcharge its host lists, for cache writes or reasoning, stays as listed), so a small cap runs more samples side by side.
 - **A run stopped by its cap names the cap that would measure one more sample** and the one start that goes on with it, `resume --max-usd` or `resume --max-tokens`, and a dollar cap stops a run when something it counted has no known price.
-- **More is refused before anything is bought**: a prompt longer than its backend takes, a run with no task stated, a race's formula that names one sample's value outside its comparison, a host or node nothing knows, a `dataset.yaml` with an unknown or empty section, an `origin.yaml` prompt that is not text.
+- **More is refused before anything is bought**: a prompt longer than its backend takes, a run with no task stated, a race's formula that names one sample's value outside its comparison, a host or node nothing knows, a `dataset.yaml` with an unknown section, an `origin.yaml` prompt that is not text.
 - **A campaign keeps what it started with**: the defaults, the task description and the seed (`--set config.run_seed=N`) of its launch.
 - **A dataset with a demo pool draws other held-out and demo rows, once**, so a larger bench keeps its examples. The search rows stay the same.
 - **`update.sh`** copies the data root before each upgrade that changes it, removes an older copy once a later release is healthy, and refuses with nothing stopped where there is no room. It installs what `.env` asks for, so run it once after setting `TRACE_VIEWERS`, checks that the backend admits the app, and exits 3 where it leaves the app stopped. `install-service.sh` restarts nothing on a data root its release cannot load.
@@ -98,7 +98,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **A race on partial scores stops a losing candidate sooner**, at the scores' real spread.
 - **`gsm8k_match` reads an amount with its currency sign**, and an answer spelled `ERROR` is graded as that answer.
 - **A changed campaign ceiling is shared out once** among its running cycles, in the proportion they started with, or evenly where none started under one. A run keeps its proportion on the fork it makes, and lowering a ceiling and raising it back changes nothing. A run its ceiling would refuse is not offered a resume; the page says what was spent.
-- **Limits, pause and Max speed follow a run onto the fork it makes**, and one set on the cycle it left is refused, naming the fork.
+- **Limits, pause and Max speed follow a run onto the fork it makes**, and a limit or Max speed set on the cycle it left is refused, naming the fork.
 - **Stopping a start of several roots stops every one of them.**
 - **Costs are counted whole**: a failed answer files what it cost, and a replayed web search counts.
 - **A budget that runs out in a round's last comparison no longer discards the round.**
@@ -110,7 +110,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **A task description given at launch stays with that campaign** and no longer makes the dataset's other campaigns refuse to resume.
 - **`new FILE` and `new --draft` take `--config`, `--task-text` and `--task-file`**, all of them or none: where one is refused, the line printed to go on with states them again. Settings the file holds stay when `--set` names the optimizer they are for, and are refused where the file names another. Ctrl+C before a campaign exists says that nothing started, and a bare `promptpotter` continues your last run again.
 - **`resume --rewind` refuses a `--steer` beside it**, which never ran: the rounds it keeps hold their own settings.
-- **One unreadable campaign or dataset no longer hides the others**: its row names the fault.
+- **One unreadable campaign or dataset no longer hides the others**: its row is marked unreadable.
 - **A run or launch waiting on another starts as soon as that one ends or dies**, and two runs on one dataset no longer stall each other on Linux.
 - **A server that stays up holds less memory**, and an account with many old campaigns no longer reads them all again at each start.
 - **Requests that arrive together right after a server start no longer fail**, an uploaded file's among them, where two needed the same form for the first time.
