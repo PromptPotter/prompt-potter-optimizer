@@ -4944,8 +4944,8 @@ export interface CellsResponse {
   unreadable_campaigns: Record<string, string>;
   /** Each `elimination_n_min` a cycle that bought answers graded here runs on, a
    * fork's start override beside its root's. A dataset scope holding more
-   * than one, or none, fits no ruler (`ruler.state` reads `not_fitted`): no
-   * rule picks among them. */
+   * than one, or none, or whose cycles score different composite parts, fits
+   * no ruler (`ruler.state` reads `not_fitted`): no rule picks among them. */
   scale_thresholds: number[];
   /** What every `fitness` here reads in: its `fitness` role part's. Null where no
    * criterion grades a cell. */
@@ -4991,14 +4991,16 @@ export interface DatasetItem {
   /** SE of that δ (large = barely measured). */
   delta_se: number | null;
   /** This sample's cells graded as the newest evaluator of what was asked for
-   * grades: the denominator of `mean_fitness`. */
+   * grades, one an individual: the denominator of `mean_fitness`. */
   n_measured: number;
   /** Mean graded fitness over those cells; null when none. */
   mean_fitness: number | null;
   /** `mean_fitness` in its fitness part's unit. */
   mean_fitness_text: string | null;
-  /** How often those graded cells got it right, or `unmeasured`. */
-  hit_spread: 'unmeasured' | 'never' | 'partly' | 'always';
+  /** How often its cells got it right by the newest evaluator's mark: `parted`
+   * where an earlier one marked every graded cell, `unmeasured` where it
+   * holds none. */
+  hit_spread: 'unmeasured' | 'parted' | 'never' | 'partly' | 'always';
 }
 
 /** Who measured a cell: a round's candidate or, in dataset scope, a
@@ -5846,7 +5848,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "7acd1b2d8e74ca11";
+export const SERVED_CONTRACT = "fe3f293568e3ca04";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5907,9 +5909,9 @@ export interface ReadQueries {
     /** Cap on unmeasured samples kept in the ranking; None = no trim. */
     max_unmeasured?: number | null;
     /** dataset=cross-campaign, each measurement graded under its own campaign's
-     * criterion and refused (`log_criteria_differ`) where those differ;
-     * campaign=the cycle holding the campaign's line; cycle=the one cycle
-     * addressed. */
+     * criterion and refused (`log_criteria_differ`) where those differ in the
+     * fitness or hit a row shows; campaign=the cycle holding the campaign's
+     * line; cycle=the one cycle addressed. */
     scope?: 'cycle' | 'campaign' | 'dataset';
     /** The hierarchy address the scope is read at: a cycle's for `cycle`, a
      * campaign's for `campaign`. Below an L4 inner chain, every scope is read
@@ -6112,7 +6114,7 @@ export type PassRefusal = 'inner' | 'no_manifest' | 'held_elsewhere' | 'campaign
 export type LifecycleStatus = 'active' | 'archived' | 'deleted';
 
 // promptpotter.domain.cell_rows::HitSpread
-export type HitSpread = 'unmeasured' | 'never' | 'partly' | 'always';
+export type HitSpread = 'unmeasured' | 'parted' | 'never' | 'partly' | 'always';
 
 // promptpotter.domain.cell_rows::SpanFact
 export type SpanFact = 'model' | 'provider' | 'seconds' | 'config' | 'input_tokens' | 'output_tokens' | 'cache_read_tokens' | 'estimated';
@@ -6664,6 +6666,7 @@ export const HEATMAP_SCOPE_LABELS: Record<'cycle' | 'campaign' | 'dataset', stri
 // Mirror of domain/cell_rows.py::HIT_SPREAD_LABELS, in display order.
 export const HIT_SPREAD_LABELS: Record<HitSpread, string> = {
   "unmeasured": "not measured yet",
+  "parted": "graded by an earlier evaluator",
   "never": "never hit",
   "partly": "partly hit",
   "always": "always hit",
@@ -7198,7 +7201,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [CELL_BINDINGS, ["ground_truth_rank", "latency", "unworked", "cost", "tokens", "target_prompt_chars", "errored", "degraded", "cached", "error", "predicted", "answer", "trace", "ground_truth", "n_candidates", "input_tokens", "output_tokens", "node_rankings", "cache_hit", "cell_report", "diagnostics", "outcome_note", "question", "reasoning_trace", "reply_slot", "result_ranking", "step_phases", "step_timings", "step_tokens", "terminal_node", "total_time", "turns", "unread_sends", "unworked_s", "n_turns", "n_tool_calls", "_step_turns", "retrieval_shortfall"]],
   [HARD_SAMPLE_ORDER_LABELS, ["info_gain", "difficulty"]],
   [HEATMAP_SCOPE_LABELS, ["cycle", "campaign", "dataset"]],
-  [HIT_SPREAD_LABELS, ["unmeasured", "never", "partly", "always"]],
+  [HIT_SPREAD_LABELS, ["unmeasured", "parted", "never", "partly", "always"]],
   [SPAN_FACT_WORDS, ["model", "provider", "seconds", "config", "input_tokens", "output_tokens", "cache_read_tokens", "estimated"]],
   [VERIFY_WORDS, ["saturated"]],
   [ACT_WORDS, ["submit-arms", "start-run", "fork-cycle", "mint-campaign", "verify-candidate", "set-limits", "revoke-api-token"]],

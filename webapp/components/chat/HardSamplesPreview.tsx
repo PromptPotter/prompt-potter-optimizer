@@ -6,7 +6,7 @@ import { Roster } from "@/components/measurements/Roster";
 import { DataTable, Said, type Column } from "@/components/ui";
 import { cx } from "@/lib/cx";
 
-type SampleBucket = Exclude<DatasetItem["hit_spread"], "unmeasured">;
+type SampleBucket = Exclude<DatasetItem["hit_spread"], "unmeasured" | "parted">;
 
 // A row of the walk (or, at rest, of the served ranking), its served place in the walk, and the
 // roster's sample there, if it lists one.
@@ -42,7 +42,9 @@ function Walk({ roster }: { roster: CellsResponse }) {
     },
     measured("sample", (p: Place) => p.id),
     measured("fitness", (p: Place) =>
-      p.item ? { mean: p.item.mean_fitness, text: p.item.mean_fitness_text, graded: p.item.n_measured, unit: roster.unit } : { estimate: null },
+      p.item
+        ? { mean: p.item.mean_fitness, text: p.item.mean_fitness_text, graded: p.item.n_measured, spread: p.item.hit_spread, unit: roster.unit }
+        : { estimate: null },
     ),
     walk
       ? {
