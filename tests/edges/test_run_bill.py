@@ -92,7 +92,7 @@ def ledger_index(tmp_path: Path) -> CycleEventLog:
     return laid_ledger(tmp_path / "index")
 
 
-def _bill_calls(log: CycleEventLog, n: int, round: int | None = None, *, stores: Stores | None = None) -> None:
+def _bill_calls(log: CycleEventLog, n: int, *, stores: Stores | None = None) -> None:
     """*stores*: the account a thread's sends bill to, which no run scope lends it."""
     for _ in range(n):
         _sent_on(
@@ -105,7 +105,6 @@ def _bill_calls(log: CycleEventLog, n: int, round: int | None = None, *, stores:
             provider="openrouter",
             output_tokens=1,
             duration_s=1.0,
-            round=round,
         )
 
 
