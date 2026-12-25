@@ -48,7 +48,7 @@ from promptpotter.shared.import_walk import import_statements, package_modules, 
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 112723,
+    "package_lines": 112724,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     "model_copy_updates": 131,
     # The `__init__.py` files that re-export names instead of staying empty.
@@ -58,7 +58,7 @@ BASELINE = {
     # `Settings` fields — what the environment can set.
     "settings_env": 37,
     # Parameters annotated `Any`.
-    "any_params": 30,
+    "any_params": 29,
     # `dict[str, Any]` maps declared in `domain/`.
     "domain_any_maps": 50,
     # Models that opt out of `StrictModel`'s `extra="forbid"`.
@@ -80,7 +80,7 @@ BASELINE = {
     "ladder_edges": 7,
     # Imports against the seven pieces' order (`gatehouse/layering.py::_PIECES`), counted since 2026-12-09; it only
     # falls. `--edges` prints each under its pieces' pair.
-    "piece_edges": 363,
+    "piece_edges": 362,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
     "p_record": 14,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.
@@ -104,7 +104,7 @@ BASELINE = {
     "test_files": 86,
     # Every line of test code (the suite with its helpers, and vitest) and every fact it states:
     # the default is no test (`tests/CLAUDE.md` § When a test exists), so a raise names its admitted loss.
-    "test_lines": 16911,
+    "test_lines": 16888,
     "test_facts": 231,
     # Test functions over 150 lines across them: each holds one fact (`tests/CLAUDE.md`).
     "test_functions_over_150": 0,
