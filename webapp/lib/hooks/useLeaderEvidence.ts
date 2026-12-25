@@ -26,6 +26,8 @@ export type OriginChanges =
 // is its place in the roster, the one the bars, the Forest and the evidence charts paint it in.
 export interface RosterEntry {
   pin: Pin;
+  // As the listing or the viewed tree names it, so it reads before its values do; null where neither holds it.
+  label: string | null;
   // Null until a read serves its entry, and where that read `refused` it, in the refusal's sentence.
   subject: string | null;
   refused: string | null;
@@ -103,9 +105,11 @@ export function useLeaderRoster(point: ObservePoint | null) {
     const held = [...lead, ...pins.filter((p) => !lead.some((l) => samePin(l, p)))];
     const roster = held.map((pin, i): RosterEntry => {
       const read = pinned?.get(pin.address);
+      const entry = lines.get(pin.address) ?? index.byAddress.get(pin.address);
       const subject = subjectAt(pin.address) ?? read?.subject ?? null;
       return {
         pin,
+        label: entry && "label" in entry ? entry.label : null,
         subject: subject && pinSubject(subject, pin),
         refused: subject === null ? (read?.refused ?? null) : null,
         ink: seriesVar(i),
@@ -113,7 +117,7 @@ export function useLeaderRoster(point: ObservePoint | null) {
       };
     });
     return { roster, placed, lead: lead.length, attached: dash?.producer.attached === true };
-  }, [index, viewedCycle, address, pins, subjectAt, pinned, dash?.producer.attached]);
+  }, [index, lines, viewedCycle, address, pins, subjectAt, pinned, dash?.producer.attached]);
 }
 
 // The pins Leader reads, each in its roster ink: the marks the bars and the Forest paint.

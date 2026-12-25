@@ -48,11 +48,11 @@ export function LeaderRoster({ leader, onRead }: { leader: LeaderEvidence; onRea
           <span className="ev-swatch" style={{ background: r.ink }} aria-hidden="true" />{" "}
           {/* A pin's label opens its Document in Leader's one detail. */}
           {r.pinned && reading ? (
-            <Button variant="ghost" aria-label={`Read ${reading.label}`} onClick={() => onRead(reading.key)}>
+            <Button variant="ghost" className="ev-subject" aria-label={`Read ${reading.label}`} onClick={() => onRead(reading.key)}>
               {reading.label}
             </Button>
           ) : (
-            (reading?.label ?? r.pin.address)
+            <span className="ev-subject">{reading?.label ?? r.label ?? r.pin.address}</span>
           )}{" "}
           <span className="l4-dim">
             {reading ? SUBJECT_KIND_LABELS[reading.kind] : "not read"} · {r.lead}

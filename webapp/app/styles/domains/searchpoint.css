@@ -47,6 +47,8 @@
 /* Leader's roster and its Evidence detail (`EvidenceDetail.tsx`, `LeaderRoster.tsx`). */
 .ev-roster{display:flex;flex-direction:column;gap:var(--space-6);min-width:0}
 .ev-swatch{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:baseline}
+/* Beside its swatch, cut inside its own column. */
+.ev-subject{display:inline-block;max-width:calc(100% - 10px - 1ch);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
 .ev-detail{display:flex;flex-direction:column;gap:var(--space-16);min-width:0}
 .ev-section{display:flex;flex-direction:column;gap:var(--space-6);min-width:0}
 .ev-title{margin:0;margin-right:auto;font-size:var(--text-base);font-weight:600}
