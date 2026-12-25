@@ -2024,8 +2024,6 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(read_within_draw, _PRESSED),
     Invariant(round_bills_as_filed, (*_BILLED, *_FLOORED)),
     Invariant(row_spend_is_its_own_filed_bill, (*_BILLED, *_L4, (FULL, REBASED), *_FLOORED)),
-    # Its `sends.unknown` branch is fed by no leg (an arm's pass filing a send naming no arm): its one writer is a
-    # landing step (`steps.py::_arm_unknown`), and a leg runs today's code.
     Invariant(
         arm_bills_as_filed,
         (*_BILLED, (FULL, RESUMED), (FULL, PRESSED_RESUMED), (FULL, f"{SKIPPED}-{RESUMED}"), (FULL, STEPPED)),

@@ -636,7 +636,7 @@ def contract_revisions(per_sample: str | None) -> dict[str, int]:
 
 
 def _parsed(per_sample: str) -> ast.Expression:
-    """A formula that does not parse is refused typed, naming it, so a landing step names the file it read."""
+    """A formula that does not parse is refused typed, naming it."""
     try:
         return ast.parse(per_sample, mode="eval")
     except SyntaxError as exc:

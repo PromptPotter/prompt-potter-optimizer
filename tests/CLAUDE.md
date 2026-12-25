@@ -14,7 +14,7 @@ test exists only where nothing cheaper holds a loss. This charter binds every te
      - a leak across a tenant, past auth or past a prompt fence;
      - a privacy loss: a retention keeping what it must delete;
      - an audit line lost.
-   - **Data:** data is dropped or corrupted at a landing step, an archive write or a crash right after a write.
+   - **Data:** data is dropped or corrupted at a landing, an archive write or a crash right after a write.
    - **A wrong payload is sent:** a UI write sending a command body other than the one shown.
    - **A state the system can enter but no surface reports.** Its fix is the report first; a fact only if nothing
      can report it.
@@ -91,7 +91,7 @@ scenario they run.
 |---|---|---|---|
 | **Rules** | a decision whose wrong answer is silent and which no leg reaches | `tests/rules/test_<path>.py` | a table: rows of input → expected, one function per rule; no fixture at all: no home, no network, no event loop |
 | **Journeys** | the loop's invariants over the REAL optimizers | `tests/journeys/test_<subject>.py` over the legs `scripts/offline_run.py` builds (the gate's `offline-run`), run by its `journeys` | a fact per invariant over a stored leg's dir (`journeys/conftest.py::legs`): press 1 against `PRESS`, straight against paused-and-resumed, interrupted, unhealed, healed, served against filed; a fact reading a sibling names it |
-| **Edges** | a loss at a door or on disk: landing steps, the archive's writes, money at admission, auth and tenancy, OS locks across processes | `tests/edges/test_<path>.py` on the `world` fixture | through the production door, one fact per door per loss |
+| **Edges** | a loss at a door or on disk: the landing, the archive's writes, money at admission, auth and tenancy, OS locks across processes | `tests/edges/test_<path>.py` on the `world` fixture | through the production door, one fact per door per loss |
 
 - **A tier is selected by its directory**: `pytest tests/rules` runs every rule in about 3 s. An edge takes its network and its home from `edges/conftest.py::edge`; a rule asks for nothing, so one that needs a home or a send is an edge.
 - **An admitted fact whose rule is reachable only through a walk exposes that rule** in production as its own function, never a test seam. `optimizers/row_policy.py::send_rows` is the model: pure, so its facts are a table.
@@ -124,22 +124,18 @@ scenario they run.
 ## Budget per test
 
 - **≤ 60 lines**, a table included; a file's helpers count against its tests.
-- **≤ 2 s** wall (the step-homes walk aside, § Step homes), a world campaign included (one round on 40 rows runs in ~3 s: share it through a fixture, never re-run it per fact).
+- **≤ 2 s** wall, a world campaign included (one round on 40 rows runs in ~3 s: share it through a fixture, never re-run it per fact).
 - **≤ 2 MB** left in the process after it: nothing it imports or caches outlives it.
 - **An extra (dspy, …) is never imported into the suite's process**: it is tested where it runs, in an offline leg or a child process. A child-process test runs early, or the parent is small when it does.
 - **A child that sends is spawned by `scripts/offline_world.py::child`**: its code runs in the world (`world`, its `Router`), and a send no route answered fails the child at its exit.
 
 ## Shape
 
-- **`python scripts/gate.py --only pytest`** runs the suite; under `--changed`, a move confined to the suite's own files runs only the test files reading one (`scripts/gatehouse/python_tools.py::moved_tests`): each moved test, every test importing a moved file by name, and every test under each `conftest.py` that imports it (a moved conftest included), never the step-homes walk (§ Step homes). A helper nothing imports by name runs the whole suite, as any production move does. A fact lands in its tier's directory, in the file named for the production path it proves (`edges/test_reaper.py` serves `application/jobs/reaper.py`), its docstring naming that path; no file is filed by area. A subject that grows into one of its own becomes its own file. **A file stays under ~800 lines.**
+- **`python scripts/gate.py --only pytest`** runs the suite; under `--changed`, a move confined to the suite's own files runs only the test files reading one (`scripts/gatehouse/python_tools.py::moved_tests`): each moved test, every test importing a moved file by name, and every test under each `conftest.py` that imports it (a moved conftest included). A helper nothing imports by name runs the whole suite, as any production move does. A fact lands in its tier's directory, in the file named for the production path it proves (`edges/test_reaper.py` serves `application/jobs/reaper.py`), its docstring naming that path; no file is filed by area. A subject that grows into one of its own becomes its own file. **A file stays under ~800 lines.**
 - **One helper per idea across files**: a helper several files of one area share lives in that tier's `<area>_world.py` (edges) or `<area>_values.py` (rules), a fixture several edge files read in `edges/conftest.py` (session-scoped where it runs a world); a builder several areas' edges share in `edges/factories.py`, one both tiers use in `factories.py`; a builder one test file calls lives in that file.
 - **One function per independent fact**, named as the fact; a table of values is a `for` inside it. <!-- probe: git grep -cE "parametrize" -- tests/*.py == 0 -->
 - **A journey stays one function only where each step's state is the next step's input**, and one line above it names that dependency.
-- **Setup two facts share is a fixture or a `_helper` in the module**, never a frozen file (a step home, below, is the one exception). A fact never leans on state another fact left: it builds that state itself.
-
-## Step homes
-
-**A landing step is proven on a home the code at the key it leaves wrote**: `edges/step_homes/<key>/`, filed by that landing key and carrying the stamp a landing writes at it (`jobs/.landed-schema`; a home with none fails by name), landed by `edges/test_step_homes.py` through the defs `land-data` runs (`landing.py::pending_steps`, `walked_and_read`): it loads, and a second walk counts nothing and moves no byte. The walk runs as the gate's own `step-homes` check, keyed on what it reads (`scripts/gatehouse/python_tools.py::STEP_HOMES_READS`), out of the suite's key, run and budget: its wall is [`gate-readings.md`](../docs/operations/gate-readings.md)'s, not the 2 s a test. A step reshaping a key the archive's cold tier holds bites on the home holding a cold file. Every step with a translator from the oldest home's key on must count something over some home, so every later L-chain owes one where none bites: check out the commit at the key its step leaves, run the world there, and commit the smallest tree the step reads, bytes untouched after. A home may stand at the key the code is at, before any step leaves it: it walks no step and loads, and the next L-chain's step then bites on a home its author did not write. A step's own facts keep only what it translates TO.
+- **Setup two facts share is a fixture or a `_helper` in the module**, never a frozen file. A fact never leans on state another fact left: it builds that state itself.
 
 ## Structural invariants live in production, not tests
 
