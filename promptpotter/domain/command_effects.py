@@ -36,7 +36,7 @@ class LaunchedJob(FrozenModel):
     job_id: str
     hop: CycleHop | None
     what: str
-    # The seat of a head-to-head's arm; null for every other launch, and on an ack filed before arms named theirs.
+    # The seat of a head-to-head's arm; null for every other launch.
     arm: str | None = None
 
     @classmethod

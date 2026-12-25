@@ -15,18 +15,19 @@ From v0.9.2, in this order. From v0.9.1, upgrade to v0.9.2 first, which carries 
 3. **Move your own optimizers out**: a v0.9.2 `<data root>/optimizers/<name>/pipeline.yaml` refuses the upgrade, with `--reset` too. Afterwards, start from this release's manifest of that optimizer and make your changes again.
 4. **Update or uninstall your own plugins** (see API clients, plugins and scripts). One that this release cannot load stops every start, the upgrade's too.
 5. **See what would happen**: `promptpotter land-data --dry-run --reset` writes nothing. Its first lines count the paid answers it drops, with the dollars they state, and it ends in `would land: …` or in `refused, nothing written: …` with the reason.
-6. **Upgrade**: `promptpotter land-data --reset`, or on a server `update.sh <tag> --reset`.
+6. **If it names `projects/<account>/money_book.jsonl`**, keep a copy outside the data root and edit one kind of line. In a `refund` line whose `refunded` has no `unpriced_parts`, add it: how many of that campaign's earlier bills on the server's own keys came back without a price, `0` where none did.
+7. **Upgrade**: `promptpotter land-data --reset`, or on a server `update.sh <tag> --reset`.
    - Dropped: campaigns, cycles, drafts, the command log, the queue and today's launch counts, and every banked answer and cached reply, each bought again when next needed.
    - Kept: accounts, accepted terms, API keys, tokens, grants, coupons, bills, uploads and your own datasets.
    - Set aside, never deleted: a file this release has no use for, in the account's `.unnamed/` or in `<data root>.unnamed/`.
-7. **Now edit your own datasets, not before.** One that says `scoring:` or `judges:` under `campaign:` is kept, is named in the dataset list and starts nothing until its `dataset.yaml` says `evaluator:` instead:
+8. **Now edit your own datasets, not before.** One that says `scoring:` or `judges:` under `campaign:` is kept, is named in the dataset list and starts nothing until its `dataset.yaml` says `evaluator:` instead:
    - `scoring: X` or `per_sample: X` becomes `evaluator: {fitness: "X"}`, and `matcher: em_match` becomes `evaluator: {fitness: "em_match(predicted, ground_truth)"}`. A fitness is 0 to 1: write one on another scale as its place on it, a 1 to 5 grade `X` as `(X - 1) / 4`, and `clamp(X)` only where a penalty or a bonus can leave 0 to 1. A formula that can leave it is refused, naming its range.
    - `matcher: fields_match` becomes `evaluator: {fitness: "average(same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))", fields: "(same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))"}`. A reply with one of three fields right scores a third, as before; the optimizer sees which fields were missed only where the second part, `fields`, is there.
    - `dials: tokens=0.08` becomes a second part, `objective: "fitness * keep(tokens, 0.08, median(tokens, rows=origin))"`, which takes the usual length from the original's own answers. `errored=0.1` is the factor `(1 - 0.1 * errored)`, and `per_cell: Y` is `objective: "clamp(Y)"`.
    - A `judges:` block becomes a model call in a part: copy the two parts of a grader from `promptpotter/assets/checkin/graders.yaml`.
    - An optimizer setting that changed its name or form (see Changed) is written the new way.
-8. **Expect other scores where length or cost counts.** A wrong answer used to keep a fifth of what the row would have scored if right; now it scores what the formula says, 0 for `fitness * …`. For the old numbers, write `(0.2 + 0.8 * fitness)` in the place of `fitness` where the formula multiplies by it. For any other formula `Y`, such as one that subtracts a cost, write `0.8 * clamp(Y) + 0.2 * clamp(Y with 1 in the place of fitness)`.
-9. **An old `export.json` is refused** by this release's reader (it is version 10, this one reads 11). Its prompts still stand in the file under `prompts`.
+9. **Expect other scores where length or cost counts.** A wrong answer used to keep a fifth of what the row would have scored if right; now it scores what the formula says, 0 for `fitness * …`. For the old numbers, write `(0.2 + 0.8 * fitness)` in the place of `fitness` where the formula multiplies by it. For any other formula `Y`, such as one that subtracts a cost, write `0.8 * clamp(Y) + 0.2 * clamp(Y with 1 in the place of fitness)`.
+10. **An old `export.json` is refused** by this release's reader (it is version 10, this one reads 11). Its prompts still stand in the file under `prompts`.
 
 To go back on a server, use the command `update.sh` prints when an upgrade ends badly: it needs the copy (`<data root>.before-update-<release>`) and the release it names, both together. What was written since is lost.
 
@@ -44,6 +45,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **What an optimizer elects and stops on is a text of that map.** Potter's `crown: paired_point` is `lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness, over=adopted)`, and its `elects_on`, `cuts_on` and `bound_on` are new. CAPO's `length_penalty` is now in `beaten_on`, GEPA's `bar` and `thresholds` in `stages`, LEVI's `descriptors` are formulas, and Potter's `earlier_runs` is `transcript_rounds`, a count.
 - **Potter no longer refuses a candidate for a quote it cannot find.**
 - **A dollar cap stops a run when something it counted has no known price.**
+- **A campaign keeps the defaults it started with.**
 - **A dataset with a demo pool draws other held-out and demo rows, once**, so a larger bench keeps its examples. The search rows stay the same.
 - **`update.sh`** copies the data root before each upgrade that changes it, removes an older copy once a later release is healthy, and refuses with nothing stopped where there is no room. It checks that the backend admits the app, and exits 3 where it leaves the app stopped. `install-service.sh` restarts nothing on a data root its release cannot load.
 

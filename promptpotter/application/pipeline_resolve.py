@@ -414,29 +414,20 @@ def source_config(stores: Stores, source: DraftSource) -> CampaignConfig:
 
 
 def defaults_drift(
-    before: RunWiringRecord | None, treatment: Treatment, default: dict[str, Any], manifest: dict[str, Any]
+    before: RunWiringRecord | None, treatment: Treatment, manifest: dict[str, Any]
 ) -> DefaultsDrift | None:
     """The one answer to what moved since the launch before (*before*, the chain's last wiring), value by
-    value: its bench and manifest leaves, and each other part of its *treatment*. `Treatment.manifest`, a
+    value: its manifest leaves, and each other part of its *treatment*. `Treatment.manifest`, a
     hash of those leaves, is compared nowhere, so a recipe moved with no value says nothing. It warns."""
     if before is None:
         return None
     parts = [
         p for p in Treatment.model_fields if p != "manifest" and getattr(before.treatment, p) != getattr(treatment, p)
     ]
-    drift = DefaultsDrift(
-        bench=_moved_leaves(before.default_laid, default),
-        manifest=_moved_leaves(before.manifest_laid, manifest),
-        parts=parts,
-    )
-    return None if drift.bench == [] and drift.manifest == [] and not parts else drift
-
-
-def _moved_leaves(filed: dict[str, Any] | None, now: dict[str, Any]) -> list[MovedDefault] | None:
-    if filed is None:
-        return None
-    paths = sorted({*filed, *now})
-    return [MovedDefault(path=p, filed=filed.get(p), now=now.get(p)) for p in paths if filed.get(p) != now.get(p)]
+    filed = before.manifest_laid
+    paths = sorted(p for p in {*filed, *manifest} if filed.get(p) != manifest.get(p))
+    moved = [MovedDefault(path=p, filed=filed.get(p), now=manifest.get(p)) for p in paths]
+    return DefaultsDrift(manifest=moved, parts=parts) if moved or parts else None
 
 
 def cycle_config(stores: Stores, at: CampaignCycle) -> CycleConfig:
