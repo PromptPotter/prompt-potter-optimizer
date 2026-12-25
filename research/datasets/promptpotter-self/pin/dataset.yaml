@@ -37,6 +37,7 @@ panel:
   # than the draw, so a row read outside it would show.
   inner_campaign:
     sp_budget_origin: 8
+    origin_panel_cells: 8
     dataset_split: {bench: 4, tolerance: 0}
     optimization:
       budget: {rounds: 2}

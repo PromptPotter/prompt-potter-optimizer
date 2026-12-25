@@ -12,7 +12,6 @@ campaign:
       pobb: {config: {row_choice: random}}
 
 panel:
-  inner_campaign: {origin_panel_cells: 0}
   axes:
     run_seed: [1, 2]
     inner_dataset:

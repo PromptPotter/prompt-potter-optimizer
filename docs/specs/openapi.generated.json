@@ -2103,18 +2103,11 @@
             "type": "object"
           },
           "origin_panel_cells": {
-            "anyOf": [
-              {
-                "maximum": 150.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "How many of each benchmark's cells the origin panel holds — the fixed set every pick is read against C0 on, each member of the best-so-far line bought the cells of it its walks lack. It is cut from the cells the origin's own round measured, so it may not exceed ``sp_budget_origin``. Unset holds as many as a round after the first walks; 0 buys and reads nothing. A monitor's size: it decides nothing a run elects, so it is no part of a cycle's measured address.",
-            "title": "Origin Panel Cells"
+            "description": "Asks each new winner this many of the origin's rows again (per benchmark), so the run shows its lift over the origin on the same rows while it goes on. Nothing the run decides reads it: no election, crown, cut or stop. `0` (default) asks and reads nothing; as many rows as a round walks cost up to a tenth more a run. They are rows the origin's round measured, so it may not exceed ``sp_budget_origin``.",
+            "maximum": 150.0,
+            "minimum": 0.0,
+            "title": "Origin Panel Cells",
+            "type": "integer"
           },
           "origin_replicates": {
             "anyOf": [
@@ -2185,6 +2178,7 @@
         },
         "required": [
           "sp_budget_origin",
+          "origin_panel_cells",
           "task_framing",
           "evaluator",
           "graded_parts",
@@ -2512,7 +2506,7 @@
                 "type": "null"
               }
             ],
-            "description": "How many of each benchmark's cells the origin panel holds — the fixed set every pick is read against C0 on, each member of the best-so-far line bought the cells of it its walks lack. It is cut from the cells the origin's own round measured, so it may not exceed ``sp_budget_origin``. Unset holds as many as a round after the first walks; 0 buys and reads nothing. A monitor's size: it decides nothing a run elects, so it is no part of a cycle's measured address.",
+            "description": "Asks each new winner this many of the origin's rows again (per benchmark), so the run shows its lift over the origin on the same rows while it goes on. Nothing the run decides reads it: no election, crown, cut or stop. `0` (default) asks and reads nothing; as many rows as a round walks cost up to a tenth more a run. They are rows the origin's round measured, so it may not exceed ``sp_budget_origin``.",
             "title": "Origin Panel Cells"
           },
           "origin_replicates": {
@@ -4711,7 +4705,7 @@
                 "type": "null"
               }
             ],
-            "description": "How many of each benchmark's cells the origin panel holds — the fixed set every pick is read against C0 on, each member of the best-so-far line bought the cells of it its walks lack. It is cut from the cells the origin's own round measured, so it may not exceed ``sp_budget_origin``. Unset holds as many as a round after the first walks; 0 buys and reads nothing. A monitor's size: it decides nothing a run elects, so it is no part of a cycle's measured address.",
+            "description": "Asks each new winner this many of the origin's rows again (per benchmark), so the run shows its lift over the origin on the same rows while it goes on. Nothing the run decides reads it: no election, crown, cut or stop. `0` (default) asks and reads nothing; as many rows as a round walks cost up to a tenth more a run. They are rows the origin's round measured, so it may not exceed ``sp_budget_origin``.",
             "title": "Origin Panel Cells"
           },
           "origin_replicates": {
