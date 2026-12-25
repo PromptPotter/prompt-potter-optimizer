@@ -55,8 +55,9 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **A candidate that cannot run is refused as it is proposed**, saying what broke and what is allowed. Where you submitted it, nothing of the submission is taken and the round keeps holding.
 - **A held round shows each draft's title, what it changes** with old and new value, and whether it can run; `submit-arms` with no file lists them.
 - **A comparison names each root that was refused or waits**, with its own button.
+- **A call reserves what its prompt can cost**, not the longest its backend takes, and each price at most the `max_price` you lay on an OpenRouter node (a surcharge its host lists, for cache writes or reasoning, stays as listed), so a small cap runs more samples side by side.
 - **A dollar cap stops a run when something it counted has no known price.**
-- **A run with no task stated is refused before anything is bought.**
+- **More is refused before anything is bought**: a prompt longer than its backend takes, a run with no task stated, a race's formula that names one sample's value outside its comparison, a host or node nothing knows, a `dataset.yaml` with an unknown or empty section, an `origin.yaml` prompt that is not text.
 - **A campaign keeps what it started with**: the defaults, the task description and the seed (`--set config.run_seed=N`) of its launch.
 - **A dataset with a demo pool draws other held-out and demo rows, once**, so a larger bench keeps its examples. The search rows stay the same.
 - **`update.sh`** copies the data root before each upgrade that changes it, removes an older copy once a later release is healthy, and refuses with nothing stopped where there is no room. It installs what `.env` asks for, so run it once after setting `TRACE_VIEWERS`, checks that the backend admits the app, and exits 3 where it leaves the app stopped. `install-service.sh` restarts nothing on a data root its release cannot load.
@@ -66,9 +67,9 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **A cycle is one `address`**, `<campaign>::<cycle>`, in routes, command bodies, host tools and `measurement-log --address`, for `campaign_id`, `cycle_id` and `descend`; campaign acts still take `campaign_id`. `evidence --subject` and `verify` take it too: `<campaign>` for its origin, `…/r<round>/<candidate>` for a candidate.
 - **Comparisons**: `POST /commands/head-to-head` and `/head-to-head/price` are gone; `start-checkin` and `mint-campaign` take `roots` and `into`, and `POST /start-preview` prices them. A job's `arm` is `label`, `refused_arms` is `refused_roots`, whose rows hold `campaign_name` and `label` for `head_to_head_id` and `arm_key`, and in Python `run_roots(start)` replaces `run_head_to_head`. The guard's `head_to_head_id` is `campaign_name` too, as is the kind `arm` of a campaign list's tag; a comparison's `verdict` is read off `verdict_line`; a price has no `rounds_basis` or `serial_s`, and a null `usd` says a root is unmeasured.
 - **Evidence read with `graded_by` puts that subject first in each pair**, where the older one stood, so a lift read by position changes its sign where the graded one is the newer.
-- **Refusal codes**: `arm_taken` is `root_label_taken`, `arm_off_bench_set` `root_off_bench_set`, `arm_unpriced` `root_unpriced`, `arm_bench_unsplit` `roots_hold_out_none`, `head_to_head_busy` `campaign_busy`, `coupling_refused` `optimizer_overlay`, `search_split_holds_no_round` `search_split_below_round`. New: `campaign_name_taken`, `framing_over_budget`.
+- **Refusal codes**: `arm_taken` is `root_label_taken`, `arm_off_bench_set` `root_off_bench_set`, `arm_unpriced` `root_unpriced`, `arm_bench_unsplit` `roots_hold_out_none`, `head_to_head_busy` `campaign_busy`, `coupling_refused` `optimizer_overlay`, `search_split_holds_no_round` `search_split_below_round`. New: `campaign_name_taken`, `framing_over_budget`, `host_unlisted`.
 - **Stop reasons**: `key_rejected` is a new `stop_reason`, for a run whose provider refuses its key.
-- **Events**: `scoring_locked` is gone, `evaluator_bound` is new, and a stream resumes on `since` alone.
+- **Events**: `scoring_locked` is gone, `evaluator_bound` and `send_admitted` are new, and a stream resumes on `since` alone.
 - **`export.json` is version 11.** `trail --json` says `by` for `actor`, `campaign` for `campaign_id`, and adds `dataset`.
 - **A plugin on a group PromptPotter does not read stops every start**, which names it and where its entry goes now.
 - **Matcher plugins** register a `Function` under `promptpotter.functions` (was a `Matcher` under `promptpotter.matchers`): `score` is `call`, and what it says about answers sits in its `contract`. **Judge plugins** (`promptpotter.judges`) are gone: write the model call in an evaluator part, or a `Function`.
@@ -89,7 +90,9 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **In CAPO and GEPA the current prompt is no longer displaced without being compared.**
 - **A race on partial scores stops a losing candidate sooner**, at the scores' real spread.
 - **`gsm8k_match` reads an amount with its currency sign**, and an answer spelled `ERROR` is graded as that answer.
+- **A changed campaign ceiling is shared out once** among its running cycles, in the proportion they started with, or evenly where none started under one. A run keeps its proportion on the fork it makes, and lowering a ceiling and raising it back changes nothing.
 - **Costs are counted whole**: a failed answer files what it cost, and a replayed web search counts.
+- **A self-optimization run no longer stops with its budget unspent**, or because an inner run had to wait for its turn or its backend.
 - **After a rewind or a fork, Potter still knows the candidates it paid for** on the line it left, and tests on samples the new line has not read.
 - **Harbor and n8n**: a Harbor task runs to its context limit, where it stopped at about a quarter of it, and a refused setting is named; an n8n workflow that answers with a number, a list or a blank text is graded on it.
 - **A task description given at launch stays with that campaign** and no longer makes the dataset's other campaigns refuse to resume.

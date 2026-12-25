@@ -219,7 +219,7 @@ def gateway_body(
     max_price: PriceTier | None,
     allow_fallbacks: bool,
 ) -> dict[str, Any] | None:
-    """OUR send is held at the dearest host, so fallbacks stay on and ``max_price`` caps the answerer;
+    """OUR send is held at its dearest host (`_sent_ceiling`), so fallbacks stay on and ``max_price`` caps the answerer;
     a THIRD PARTY's sender caps no host, so none off the route may answer."""
     if spec is None or not spec.gateway:
         if route_order:
@@ -353,6 +353,15 @@ def _request_params(
     return request_params
 
 
+async def _sent_ceiling(home: Path, provider: str, request: ChatRequest) -> RateCeiling | None:
+    """What *request*'s send is priced at most: the dearest host that may answer it, a fallback off its pinned
+    `route_order` only within the pinned hosts' price, which its body's ``max_price`` lays; the surcharge, the fee and
+    the longest reply are every such host's, since no body caps them."""
+    order = tuple(request.route_order or ())
+    pinned = await hold_ceiling(home, request.model, provider, hosts=order) if order else None
+    return await hold_ceiling(home, request.model, provider, cap=None if pinned is None else pinned.dearest())
+
+
 def _sent_bound(spec: ProviderSpec, request_params: Mapping[str, Any], ceiling: RateCeiling | None) -> SendBound:
     """The most one send of *request_params* may cost, as its door holds it."""
     sent = {k: request_params[k] for k in ("messages", "response_format", "tools") if k in request_params}
@@ -362,7 +371,7 @@ def _sent_bound(spec: ProviderSpec, request_params: Mapping[str, Any], ceiling: 
 async def request_bound(home: Path, spec: ProviderSpec, provider: str, request: ChatRequest) -> SendBound:
     """THE bound of one send of *request*, unsent and keyless: its body as `_chat` builds it, held as its door
     holds it."""
-    ceiling = await hold_ceiling(home, request.model, provider)
+    ceiling = await _sent_ceiling(home, provider, request)
     return _sent_bound(spec, _request_params(spec, provider, request, ceiling), ceiling)
 
 
@@ -430,18 +439,19 @@ class OpenAICompatibleClient:
         backpressure = self._backpressure.setdefault(model, Backpressure(f"{self._provider_name} {model}"))
         budget = drawn_budget()
         booked = Booked()
-        told = False
+        waited = None
         while True:
             # The spend book's room first, then the window: a send waiting on either holds nothing.
-            told = await room(label, bound, model=model, paid_by=self._key.paid_by, told=told)
+            waited = await room(label, bound, model=model, paid_by=self._key.paid_by, waited=waited)
             try:
                 async with (
                     backpressure.send() as ticket,
                     window_slot(self._rate_limiter, messages, max_tokens, provider_name=self._provider_name) as slot,
                 ):
                     with admitted(
-                        label, bound, model=model, provider=self._provider, paid_by=self._key.paid_by
+                        label, bound, model=model, provider=self._provider, paid_by=self._key.paid_by, waited=waited
                     ) as admission:
+                        waited = None
                         slot.leaves()
                         try:
                             headers, reply = await send()
@@ -503,7 +513,7 @@ class OpenAICompatibleClient:
 
     async def _chat(self, request: ChatRequest, label: CallLabel) -> LLMResponse:
         # One read per call: the price its body caps a host at is the one each send is admitted on.
-        ceiling = await hold_ceiling(self._home, request.model, self._provider)
+        ceiling = await _sent_ceiling(self._home, self._provider, request)
         request_params = _request_params(self._spec, self._provider, request, ceiling)
         response, content, validation_err, parsed, booked = await self._one_attempt(
             request_params, request.response_model, label, ceiling

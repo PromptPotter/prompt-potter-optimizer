@@ -16,7 +16,7 @@ from promptpotter.application.datasets.authored import (
     load_dataset_campaign_config,
     runnable_definition,
 )
-from promptpotter.application.datasets.loaders import builds_bank, cut_bank, fetch_bank, held_bank, source_extra
+from promptpotter.application.datasets.loaders import builds_bank, cut_bank, fetch_bank, held_bank
 from promptpotter.application.datasets.origin_readiness import columns_confirmed
 from promptpotter.application.datasets.tabular_ingest import read_kept_table
 from promptpotter.application.scoring.formula.compiler import fitness_rows
@@ -27,6 +27,7 @@ from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, UploadBasis
 from promptpotter.domain.connector import BackendUnreachableError
 from promptpotter.domain.dataset_start import StartBlock, unstartable
+from promptpotter.infrastructure.dataset_hub import source_extra
 from promptpotter.infrastructure.store.dataset_access import (
     DEFINITION_READ_ERRORS,
     dataset_not_found,
@@ -88,7 +89,7 @@ def _held_block(dataset: DatasetDefinition, held: Bank | None) -> StartBlock | N
         return _rows_block(held)
     if not builds_bank(dataset):
         return StartBlock.EMPTY
-    return None if _absent(source_extra(dataset)) is None else StartBlock.MISSING_EXTRA
+    return None if _absent(source_extra(dataset.source)) is None else StartBlock.MISSING_EXTRA
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,7 +128,7 @@ def checkin_bank(stores: Stores, dataset: RunnableDefinition) -> Bank:
     if (extra := _absent(dataset.owner.extra)) is not None:
         raise MissingExtraError(extra, missing(extra))
     held = held_bank(stores, dataset)
-    if (block := _held_block(dataset, held)) is StartBlock.MISSING_EXTRA and (extra := source_extra(dataset)):
+    if (block := _held_block(dataset, held)) is StartBlock.MISSING_EXTRA and (extra := source_extra(dataset.source)):
         raise MissingExtraError(extra, missing(extra))
     if block is not None:
         raise unstartable(dataset.name, block)
@@ -179,7 +180,7 @@ def _offer(root: Root) -> dict[str, RunnableDefinition]:
 
 def _extra(dataset: RunnableDefinition) -> Extra | None:
     """What the dataset runs through beyond core: its connector's declaration, else its source's."""
-    return dataset.owner.extra or source_extra(dataset)
+    return dataset.owner.extra or source_extra(dataset.source)
 
 
 def deployment_extras(root: Root) -> set[Extra]:

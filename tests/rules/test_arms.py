@@ -95,7 +95,7 @@ def test_an_arm_sent_nothing_only_on_its_whole_known_walk_every_cell_replayed_an
     read = unread.launches(0)
     own_unread = SpendRollup()
     call = replayed_call(node="n", arm=key, role=MeasurementRole.PANEL, input_tokens=10)
-    own_unread.bank(call, "optimizer", priced(None), billed=True)
+    own_unread.bank(call, "optimizer", priced(None), billed=True, bound_usd=None)
     assert read.served(None, None).spend is not None, "served: a whole replayed walk bills the empty bill"
     assert read.served(verify, None).spend is None, "served: the verify reading it is handed may have sent"
     assert read.launches(1).served(None, None).spend is None, (
