@@ -18,7 +18,7 @@ from promptpotter.application.datasets.authored import (
 from promptpotter.application.datasets.draft_build import draft_task_context, origin_readiness
 from promptpotter.application.datasets.origin_readiness import FieldGap
 from promptpotter.application.datasets.startability import upload_source
-from promptpotter.application.initialization.roots import elected, root_name, stands_in, start_of
+from promptpotter.application.initialization.roots import bare_name, elected, root_name, stands_in, start_of
 from promptpotter.application.initialization.wiring import (
     bind_resolution,
     declare_run_wiring,
@@ -761,12 +761,12 @@ def file_root(
     command_id: str | None,
     state: Literal["joined", "left"] = "joined",
 ) -> None:
-    """Files that *root* stands in *campaign_name*, called *label*, its own id where none is given, or that it left it:
-    its draw is its manifest's, so one that leaves and joins again is the same measurement."""
+    """Files that *root* stands in *campaign_name*, called *label*, its `bare_name` where none is given, or that it left
+    it: its draw is its manifest's, so one that leaves and joins again is the same measurement."""
     line = CampaignRootRecord(
         subject=stores.campaigns.root_subject(root.campaign_id).key,
         campaign_name=campaign_name,
-        name=label or root.campaign_id,
+        name=label or bare_name(root),
         state=state,
         origin=root.root_content_hash,
         treatment=root.treatment.digest,
