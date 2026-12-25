@@ -35,6 +35,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **Formulas read more**: lists of constants, one generator, and the functions `field`, `keys`, `same`, `average`, `median` and `keep`. A model call is a function too, so a changed grader buys only its own calls.
 - **A split can hold rows back for validation** (`dataset_split.validation`, default 0). Nothing reads them yet.
 - **Your model catalogue can state the range a sampling setting takes**; a value outside it is refused before any call.
+- **`promptpotter read ADDRESS`** answers any read by the address the browser asks, and `trail` and `archive-inventory` answer at the API and to a host's tools too.
 - **Self-optimization** (source checkout): an outer run can vary an optimizer's settings, not only its prompts.
 
 ### Changed
@@ -48,7 +49,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 
 - **A cycle is one `address`**, `<campaign>::<cycle>`, in routes, command bodies, host tools and `measurement-log --address`, for `campaign_id`, `cycle_id` and `descend`; campaign acts still take `campaign_id`. `evidence --subject` and `verify` take it too: `<campaign>` for its origin, `…/r<round>/<candidate>` for a candidate.
 - **Events**: `scoring_locked` is gone, `evaluator_bound` is new, and a stream resumes on `since` alone.
-- **`export.json` is version 11.**
+- **`export.json` is version 11.** `trail --json` says `by` for `actor`, `campaign` for `campaign_id`, and adds `dataset`.
 - **A plugin on a group PromptPotter does not read stops every start**, which names it and where its entry goes now.
 - **Matcher plugins** register a `Function` under `promptpotter.functions` (was a `Matcher` under `promptpotter.matchers`): `score` is `call`, and what it says about answers sits in its `contract`. **Judge plugins** (`promptpotter.judges`) are gone: write the model call in an evaluator part, or a `Function`.
 - **Selector plugins**: `elects_on` is a method, `elects_on(selected, graded)`, that returns a part's name: `graded.fitness` or `graded.composite` for the old constants.

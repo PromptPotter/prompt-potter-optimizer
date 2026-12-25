@@ -6,7 +6,7 @@ import { cx } from "@/lib/cx";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useBackend } from "@/lib/hooks/useConnector";
 import { failureOf, readyData, useRead } from "@/lib/hooks/useRead";
-import { connectionSaid, useViewedDashboard } from "@/lib/state/poll";
+import { connectionSaid, useViewedDashboard } from "@/lib/state/dashboard";
 import { useActivePointer, useRegistry } from "@/lib/hooks/useRegistry";
 import { useChosen, useGoneAddress, useViewed } from "@/lib/state/workspace";
 

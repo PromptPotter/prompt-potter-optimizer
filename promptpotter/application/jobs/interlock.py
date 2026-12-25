@@ -58,8 +58,8 @@ def deploying(jobs_dir: Path) -> bool:
 
 def stamp_deploy_hold(jobs_dir: Path) -> None:
     """The running release's answer to a deploy under its lock: the hold closes admission, a move of the machine's
-    version (`machine_status.py::machine_version`), so it is stamped where its waiters hear it; a free lock stamps
-    nothing."""
+    version (`hierarchy_listing.py::machine_version`), so it is stamped where its waiters hear it; a free lock
+    stamps nothing."""
     if deploying(jobs_dir):
         stamp(jobs_dir)
 

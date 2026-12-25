@@ -4,7 +4,7 @@ import { pinnedRead, pinSubject, servedSubject } from "@/lib/api/reads";
 import type { Evidence, PairwiseComparison, Said, SubjectReading } from "@/lib/api/types";
 import { candidateAt, originAt, originOf, type ObservePoint } from "@/lib/derivations";
 import { useViewedLineage } from "@/lib/state/lineage";
-import { useViewedDashboard } from "@/lib/state/poll";
+import { useViewedDashboard } from "@/lib/state/dashboard";
 import { usePins, useViewed } from "@/lib/state/workspace";
 import { useRegistry } from "./useRegistry";
 import { seriesVar } from "@/lib/theme";

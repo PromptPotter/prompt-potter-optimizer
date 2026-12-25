@@ -27,7 +27,7 @@ from promptpotter.shared.errors import CycleBusyError
 async def test_the_reaper_takes_a_producer_only_once_it_no_longer_holds_its_cycle(world: World) -> None:
     built_stores = world.stores
     campaigns = built_stores.campaigns
-    registry = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 0)
+    registry = JobRegistry(fact_root().jobs_dir, capacity=0)
     async with world.vanished() as hop:
         cycle_dir, ledger = campaigns.cycle_dir(hop), campaigns.ledger(hop)
         os.utime(ledger, (0, 0))
