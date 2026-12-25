@@ -6,8 +6,8 @@ This is `promptpotter-self/run`'s recursion with every property that makes an ou
 taken out, so that the offline run's L4 leg (`scripts/offline_run.py --l4`) exercises the L4 spawn path:
 one search cell and one held-out seat the outer bench grades, two inner rounds, one inner variant,
 two samples, one outer round of two variants.
-`dataset.yaml::campaign` and `dataset.yaml::panel` beside this file carry those numbers, and the real
-panels' are `research/datasets/promptpotter-self/family.yaml::panel`'s — the only place a per-cell cost may be read off.
+`dataset.yaml::campaign` and `dataset.yaml::panel` beside this file carry those numbers; the real
+start's are `research/datasets/promptpotter-self/family.yaml::panel`'s and, for every size it leaves out, potter's own defaults.
 
 At one cell PoBB can never reach its elimination floor of four, so nothing is ever eliminated
 and the outer δ ruler never warms. At two inner rounds `held_out_lift` averages one adoption. At

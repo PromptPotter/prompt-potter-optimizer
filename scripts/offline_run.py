@@ -400,8 +400,8 @@ INTERRUPTED = {1: "interrupted", 2: "interrupted-twice"}
 # a re-ask, a repair, a salvaged refusal, a repair salvaged, a repair failing into a re-ask.
 L4 = "l4"
 # The L4 fixtures by `--l4` member: an outer potter campaign whose every cell runs an inner potter
-# campaign on `DATASET`, in this world. `smoke` is the served world's (`served-values`); `pin` races its inner at the
-# family's pin (`research/datasets/promptpotter-self/pin/`).
+# campaign on `DATASET`, in this world. `smoke` is the served world's (`served-values`); `pin` races its inner at a
+# pin of its own (`research/datasets/promptpotter-self/pin/`).
 L4_FAMILY = "promptpotter-self"
 # The inner benchmarks its search seats measure: two, so a round draws across them.
 L4_BENCHMARKS = (DATASET, "justlogic/d234-held")

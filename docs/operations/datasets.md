@@ -23,7 +23,7 @@ definition, its rows HF-loaded, any departure stated in the README; every other 
 `harbor_tasks` panel laid from `assets/panels/nemo-gym/native/` and graded by its own server, no per-environment code
 (`research/datasets/nemo-gym-reasoning-gym/`).
 
-Toy and demo datasets are picked on deliberation length: prefer one-pass tasks; read `reasoning_tokens` against `output_tokens` in `dashboard.json::spend.by_kind.backend` on the first round. The pin holds because these datasets leave `model` out of `optimizer.param_keys`; `provider` cannot be opened (`PARAM_FORBIDDEN_KEYS`). **A verdict is an ENVIRONMENT's** — the dataset under the solver named. The L4 pool screens a second solver, `meta-llama/llama-3.1-8b-instruct:nitro`, seated only through a list campaign whose arm names that solver.
+Toy and demo datasets are picked on deliberation length: prefer one-pass tasks; read `reasoning_tokens` against `output_tokens` in `dashboard.json::spend.by_kind.backend` on the first round. The pin holds because these datasets leave `model` out of `optimizer.param_keys`; `provider` cannot be opened (`PARAM_FORBIDDEN_KEYS`). **A verdict is an ENVIRONMENT's** — the dataset under the solver named. Each L4 seat runs the solver its own `dataset.yaml` pins.
 
 ### Rejected without trial
 

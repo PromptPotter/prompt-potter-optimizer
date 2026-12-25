@@ -1,36 +1,23 @@
 pipeline:
   description: >-
-    REFUSED by resolve at the family's geometry (five 120-row draws past a 100-row bench, 700 rows a seat): `justlogic/d234` holds 600 rows, a 500-row search split, and `legalbench-fods` 367 (`inner/tasks.py::overrun_split`).
-    Self-optimization: evolves the optimizer's own prompts on six search seats, its crown graded on
-    three held-out seats.
+    Self-optimization, experimental: potter's own prompts are the target. Each sample is one potter run, at the
+    sizes a user gets, on a public dataset; its score is what that run gained on rows it never searched.
+
+campaign:
+  optimization:
+    nodes:
+      # All six search seats, in the draw's own order.
+      adaptive_queue: {config: {sp_budget_round: 6}}
+      pobb: {config: {row_choice: random}}
 
 panel:
-  # `dev`'s six seats searched, and one held-out seat per benchmark: the outer's bench.
   tasks:
-    - id: justlogic-d234/seed-20
-      run_seed: 20
-    - id: justlogic-d234/seed-3
-      run_seed: 3
-    - id: hotpotqa-distractor/seed-1
-      inner_dataset: hotpotqa-distractor
-      run_seed: 1
-    - id: hotpotqa-distractor/seed-0
-      inner_dataset: hotpotqa-distractor
-      run_seed: 0
-    - id: legalbench-fods/seed-0
-      inner_dataset: legalbench-fods
-      run_seed: 0
-    - id: legalbench-fods/seed-1
-      inner_dataset: legalbench-fods
-      run_seed: 1
-    - id: justlogic-d234/seed-2
-      held_out: true
-      run_seed: 2
-    - id: hotpotqa-distractor/seed-2
-      held_out: true
-      inner_dataset: hotpotqa-distractor
-      run_seed: 2
-    - id: legalbench-fods/seed-2
-      held_out: true
-      inner_dataset: legalbench-fods
-      run_seed: 2
+    - {id: trec-coarse/seed-0, inner_dataset: trec-coarse-8b, run_seed: 0}
+    - {id: trec-coarse/seed-1, inner_dataset: trec-coarse-8b, run_seed: 1}
+    - {id: word-sorting/seed-0, inner_dataset: bbh-word-sorting-8b, run_seed: 0}
+    - {id: word-sorting/seed-1, inner_dataset: bbh-word-sorting-8b, run_seed: 1}
+    - {id: multistep-bbh/seed-0, inner_dataset: bbh-multistep-arithmetic-8b, run_seed: 0}
+    - {id: multistep-new/seed-0, inner_dataset: bigbench-multistep-arithmetic-two/8b, run_seed: 0}
+    # Held out: a task no round searches, so advice on answering the others lifts nothing here.
+    - {id: legalbench-fods/seed-0, held_out: true, inner_dataset: legalbench-fods, run_seed: 0}
+    - {id: legalbench-fods/seed-1, held_out: true, inner_dataset: legalbench-fods, run_seed: 1}
