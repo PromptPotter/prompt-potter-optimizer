@@ -5,6 +5,7 @@ import {
   type CheckinSubject,
   type IngestFlow,
 } from "@/lib/hooks/useIngestFlow";
+import { hopAddress } from "@/lib/address";
 import type { DraftCampaignWire } from "@/lib/api/types";
 import { navigate, useCheckin, useViewed } from "@/lib/state/workspace";
 
@@ -12,10 +13,10 @@ import { navigate, useCheckin, useViewed } from "@/lib/state/workspace";
 // Nothing viewed at all (no run yet, or none followed) is a fresh check-in too.
 export function useCheckinSubject(): CheckinSubject {
   const checkin = useCheckin();
-  const viewedPath = useViewed()?.path ?? null;
+  const viewed = useViewed()?.address ?? null;
   return checkin !== null
     ? (checkin.draftId ?? NEW_CHECKIN)
-    : viewedPath === null
+    : viewed === null
       ? NEW_CHECKIN
       : null;
 }
@@ -32,7 +33,7 @@ export function IngestFlowProvider({ children }: { children: ReactNode }) {
   });
   const flow = useIngestFlow({
     subject,
-    onMint: (sel) => navigate({ path: [{ campaignId: sel.campaignId, cycleId: sel.cycleId }] }),
+    onMint: (hop) => navigate({ cycle: hopAddress(hop) }),
     // Only a fresh check-in still on screen follows its draft: a run viewed meanwhile stays viewed.
     onDraft: (draftId) => {
       if (subjectRef.current === NEW_CHECKIN) navigate({ draftId });

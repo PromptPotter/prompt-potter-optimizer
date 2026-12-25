@@ -248,10 +248,6 @@ never read as a smaller one; r16g, 12-17: an unpriced count is of parts, and an 
 r16f · probe: none yet; 20 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
 `scoring/turns.py::affordable`, `backend.py`, `wallet_store.py`.
 
-- **A failed Harbor episode bills its last attempt alone** (r16b, 12-16): `connectors/harbor.py`'s `failure()` raise
-  carries the failing attempt's `spent`, so the spend of `_run_episode`'s earlier attempts never reaches the error.
-  Root: an episode's spend is folded over every attempt before any raise. **Re-test:** a Harbor cell failing on its
-  second attempt reports both attempts' tokens on its error.
 - **A run passes its ceiling with no overshoot served** (desk test, 12-17): a $0.002 ceiling stopped
   `spend_budget` at $0.002000667 billed, while the dashboard's `overshot` (`domain/money_fold.py`, calls past their
   hold) read 0 and the docs say no ceiling is passed. Root: a hold is what the node's caps can spend; the call
@@ -314,29 +310,6 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   no part went unpriced where nothing counted; its one reader, `node_context.py:395`, reads `.sent_usd` alone. Root:
   a count not taken reads `None`, never 0. Chain r16f. **Re-test:** the count reads `None` there, or is taken from
   the book.
-- **A cell row a raise filed carries no count of its unread sends** (r16c, 12-17): a charged error after a dropped
-  request files a cell row with no `unread_sends`, so its replay is refused like an older row's. Root: a raised send
-  carries what its cell's sends closed. Chain r16f. **Re-test:** a charged error after a dropped request files
-  `unread_sends: 1`.
-- **An unread reply's replay drops a priced rung's price and bounds an unread rung below its own** (r16c, 12-17): a
-  banked reply keeps one unread count for the whole ladder, so a replay prices no rung its sends priced and bounds
-  each unread one by the node's figure, not its own request. Root: a banked reply keeps each send's read price beside
-  its unread count, and a rung is bounded by its own request. Chain r16f. **Re-test:** a replay of a two-rung reply
-  whose first rung closed priced serves that rung's price and the second's own bound.
-- **A web search bills and replays no part** (r16c, 12-17): `scoring/sample_measurement.py:236-242` bills a web
-  search as `Billed`, but a replay of its cell meters no part for it, so a replay under a dollar cap counts the
-  search free. Root: every billed part of a cell is a part its replay meters. Chain r16f. **Re-test:** a replayed
-  cell that searched the web meters the search at its price.
-- **A send that closed unread has two more spellings** (r16c, 12-17): `infrastructure/llm/telemetry.py:82-94`
-  prices a said cost below zero or not finite `unread` with `left_unreported` False and `unread_sends` 0 (the host at
-  `scripts/offline_world.py:998`), and `connectors/harbor.py::_step_tokens` rate-prices an agent send that closed
-  unread, never counting it in `unreported_attempts`, beside the one reading `PipelineData.step_closed_unread`. Root:
-  one reading of an unread close; a cost no provider bills is unreported. Chain r16f. **Re-test:** a host saying a
-  negative cost files the step unreported, and a Harbor send that closed unread counts in `unread_sends`.
-- **A cell's replay bound is read beside its row def** (r16c, 12-17): `scoring/sample_measurement.py:208` reads
-  `pipeline.unread_sends` beside the row def, since a domain def cannot reach `telemetry.py::replay_bound`. Root: the
-  bound is a domain reading the row def owns. Chain r16f. **Re-test:** the row def states its replay's bound, and
-  `sample_measurement.py` names no `unread_sends`.
 
 ## R17 · A served code is a type; a filed code outlives its row
 
@@ -707,15 +680,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   measured and its row dropped (`.scratch/wave-10/recon-factories.md`): 5 of its 69 names build a served type, all as
   in-memory engine inputs with hand-bent fields that no served read varies. **Run data:** none. **Rides with:**
   webd. **Re-test:** the rows riding with root E are closed.
-- **A dataset-cells read holds its own address** (x20-flagfield, 12-03, a symptom; x21-payloads closed the draft id
-  half into `command_payloads.py::DraftAddressed.draft_id`): `read_params.py::DatasetCellsParams` holds its own
-  optional `campaign_id`/`cycle_id`/`descend` beside `CycleAddressed`, where under `descend` the ids name the walk's
-  root and `scope` picks the subject. Root: `scope` and the address fuse into one subject (a wire move). **Re-test:**
-  `DatasetCellsParams` declares no `campaign_id`.
-- **A listed campaign's Delete is typed nullable** (wr3-subtree, 11-29): `CampaignMenu.tsx` guards a null `delete`
-  the listing never serves, because the listing and the deep read share `domain/hierarchy.py::HierarchyCampaign`,
-  whose `delete` is null under the subtree read. Root: a listed row is typed by what the listing serves.
-  **Re-test:** no listing reader guards a null the listing never serves.
 - **A leaf's kind is declared but never served** (n100, 12-09): `domain/value_tree.py::ValueLeaf.kind` (`LeafKind`)
   reaches only `optimized.txt`, and `SubjectDiff.tsx` infers the keyspace from the key's spelling. Gym-general already:
   `candidates/`, `dashboard/`, `criterion/`, most of `searchpoint/`. Prompt-bound: `node-surface/`,

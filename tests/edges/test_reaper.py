@@ -42,7 +42,7 @@ async def test_the_reaper_takes_a_producer_only_once_it_no_longer_holds_its_cycl
         assert campaigns.read(hop, CYCLE_FACTS, moment=None).ended_at is None
         # A fresh heartbeat with no lock held is still dead, and a pause it accepted before it died
         # stands for no producer: the crash reads vanished, never a clean pause (bl1.B12).
-        pause = PauseCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, reason="Ctrl+C")
+        pause = PauseCyclePayload(address=hop.address, reason="Ctrl+C")
         await CommandDispatcher(built_stores).dispatch(CommandCall(pause, door=Door.HOST))
         assert built_stores.commands.book().controls(built_stores.campaigns.subject(hop)).pause is not None
     os.utime(ledger)

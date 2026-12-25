@@ -78,7 +78,7 @@ export function FileTree() {
   const viewed = useViewed();
   const registryFailure = failureOf(useRegistry().read);
   const pointerFailure = failureOf(useActivePointer().read);
-  const read = useRead(viewed ? filesRead(viewed.root.campaignId, viewed.root.cycleId) : null);
+  const read = useRead(viewed?.root ? filesRead(viewed.root) : null);
   const netFailure = pointerFailure ?? registryFailure;
 
   return (

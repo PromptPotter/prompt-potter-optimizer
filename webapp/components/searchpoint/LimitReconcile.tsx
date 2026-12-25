@@ -3,7 +3,6 @@ import type { RunLimitOverrides } from "@/lib/api";
 import { type Budget, type OptimizerLimit, CAP_AXIS_INFO } from "@/lib/api/types";
 import { budgetAxis } from "@/lib/derivations";
 import { capInput, parseCap, parseCapIn, type CapBounds } from "@/lib/run-limits";
-import type { CyclePath } from "@/lib/ids";
 import { useDashboard } from "@/lib/state/poll";
 
 interface Fields {
@@ -22,13 +21,13 @@ const refused = (typed: string | undefined, bounds: CapBounds) =>
   typed !== undefined && "refused" in parseCap(typed, bounds);
 
 export function LimitReconcile({
-  path,
+  address,
   onChange,
 }: {
-  path: CyclePath;
+  address: string;
   onChange: (limits: RunLimitOverrides) => void;
 }) {
-  const { dash } = useDashboard(path);
+  const { dash } = useDashboard(address);
   const left = dash?.fork_remainder ?? null;
   const rl = dash?.run_limits ?? null;
   const declared = rl?.optimizer ?? [];

@@ -213,7 +213,7 @@ def campaigns_on_dataset(stores: Stores, dataset_name: str) -> list[str]:
         if dataset_name in stores.campaigns.list_campaign_ids():
             refusal = NotFoundError(
                 f"No dataset is named {dataset_name!r}; it names a campaign.",
-                next_acts=(NextAct(field="subject", value=f"campaign:{dataset_name}"),),
+                next_acts=(NextAct(field="subject", value=dataset_name),),
             )
         raise refusal
     measured = [
@@ -718,6 +718,7 @@ def _cycle_basis(
     opt = cycle_config(stores, at).config.optimization
     scale = None if series is None else restamped(stores.ruler, series.stamp, n_min=opt.elimination_n_min)
     cycle = SubjectCycle(
+        address=stores.campaigns.subject(hop).address,
         arm_id=campaign.treatment.digest,
         dataset_hash=drawn.dataset_hash,
         dataset_name=campaign.dataset_name,
