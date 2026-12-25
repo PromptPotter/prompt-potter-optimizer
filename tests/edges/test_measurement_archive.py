@@ -196,8 +196,7 @@ def test_a_cell_banked_under_one_formula_reads_under_another_as_a_fresh_walk_wou
     assert origin.composite.value == pytest.approx(sum(scored) / len(scored)), (
         "the fork's origin scored on another worth than its cells"
     )
-    every = frozenset(worth)
-    ruled = ruler_rows(adopted.stores, [("x", read_by.graded(walked))], every)
+    ruled = ruler_rows(fork.session, [("x", read_by.graded(walked))])
     span = read_by.role("composite")
     assert span.lo is not None and span.hi is not None
     response = {k: (w - span.lo) / (span.hi - span.lo) for k, w in worth.items()}
