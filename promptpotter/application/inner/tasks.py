@@ -114,7 +114,7 @@ class InnerTasks(FrozenModel):
         definitions: dict[str, RunnableDefinition] = {}
         for name in sorted(self.datasets):
             try:
-                resolved = resolve_dataset(stores, name)
+                resolved = resolve_dataset(stores.dataset_roots, name)
             except DatasetAccessError as missing:
                 seats = ", ".join(cell.id for cell in self.tasks if self.dataset_for(cell) == name)
                 raise OperatorInputError(

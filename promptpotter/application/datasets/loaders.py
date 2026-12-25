@@ -24,7 +24,6 @@ from promptpotter.infrastructure.store.dataset_access import MATERIALIZED_PANEL_
 from promptpotter.infrastructure.store.io import unlink_robust, write_bytes
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError
-from promptpotter.shared.extras import Extra
 from promptpotter.shared.hashing import ADDRESS_HEX, normalized_defs, stable_hash
 
 Row = dict[str, Any]
@@ -58,7 +57,6 @@ def _query_and_truth(row: Row) -> Drawn:
 
 @dataclass(frozen=True, slots=True)
 class BankLoader:
-    source: SourceKind
     rows: Callable[[], list[Row]]
     # `sample_dataset` takes a PREFIX, so a source-ordered bank is shuffled once, here, when its
     # definition says so (`source.shuffled`).
@@ -66,11 +64,6 @@ class BankLoader:
     draw: Callable[[Row], Drawn] = _query_and_truth
     cap: int | None = None
     bench_tail: BankLoader | None = None
-
-    @property
-    def extra(self) -> Extra | None:
-        """What a FETCH imports; a bank already materialized needs nothing installed."""
-        return self.source.extra
 
     def load(self) -> list[Sample]:
         rows = self.rows()
@@ -93,7 +86,7 @@ class BankLoader:
 
 
 def _bank(src: Source, rows: Callable[[], list[Row]], draw: Callable[[Row], Drawn] = _query_and_truth) -> BankLoader:
-    return BankLoader(src.kind, rows, bool(src["shuffled"]), draw, cap=src.get("cap"))
+    return BankLoader(rows, bool(src["shuffled"]), draw, cap=src.get("cap"))
 
 
 def _plain_number(value: float) -> str:
@@ -134,7 +127,7 @@ def _columns(src: Source) -> BankLoader:
     if "stratum" not in src.params:
         return _bank(src, rows, draw)
     tail = (
-        BankLoader(src.kind, lambda: stratified(rows(), src, held=True, seed=BANK_SEED), bool(src["shuffled"]), draw)
+        BankLoader(lambda: stratified(rows(), src, held=True, seed=BANK_SEED), bool(src["shuffled"]), draw)
         if "held_per_stratum" in src.params
         else None
     )
@@ -149,7 +142,7 @@ def _table(src: Source) -> BankLoader:
         samples = materialize_samples(read_kept_table(path), query_col=src["query"], ground_truth_col=src["truth"])
         return [{"query": s.query, "ground_truth": s.ground_truth} for s in samples]
 
-    return BankLoader(src.kind, rows, False)
+    return BankLoader(rows, False)
 
 
 def _rows(src: Source) -> BankLoader:
@@ -254,11 +247,6 @@ def cut_bank(stores: Stores, section: Mapping[str, Any]) -> list[Sample]:
     if src is None or src.recipe not in BANK_RECIPES:
         raise ValueError(f"`source:` names no bank recipe: {dict(section)}")
     return _loader(stores, src).load()
-
-
-def source_extra(dataset: DatasetDefinition) -> Extra | None:
-    """What a fetch from this definition's source imports: a panel build reads the hub too."""
-    return None if dataset.source is None else dataset.source.kind.extra
 
 
 def builds_bank(dataset: DatasetDefinition) -> bool:
