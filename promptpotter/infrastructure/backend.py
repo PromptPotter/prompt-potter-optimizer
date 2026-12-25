@@ -433,7 +433,7 @@ class BackendClient[C: CellConnector]:
             elif answer.wait_s:
                 await send_pacing.held_wait(answer.wait_s, "backend")
             asked = asked_of(CELL, bound)
-            waited = await room(CELL, asked, model=None, paid_by=paid_by, waited=waited)
+            waited = await room(CELL, [(asked, paid_by)], model=None, waited=waited)
             try:
                 answer = await self._post_once(
                     payload, sends, bound=bound, billed=billed, paid_by=paid_by, asked=asked, waited=waited

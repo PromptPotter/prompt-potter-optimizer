@@ -10,7 +10,7 @@ from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
 
 from promptpotter.domain.evaluator import GraderAsk
-from promptpotter.domain.spend import NOTHING_METERED, KeySource, MeterAmount, draws_coupon
+from promptpotter.domain.spend import NOTHING_METERED, KeySource, MeterAmount
 from promptpotter.infrastructure.heartbeat import CallBeat, heartbeat
 from promptpotter.infrastructure.llm.base import ChatRequest, LLMResponse
 from promptpotter.infrastructure.llm.openai_compat import request_bound
@@ -27,7 +27,6 @@ from promptpotter.infrastructure.llm.spend_book import (
     bound_book,
     filed,
     room,
-    summed,
 )
 from promptpotter.infrastructure.llm.telemetry import current_round
 from promptpotter.infrastructure.llm.wallet import account_stores, keyed_client, sending_key
@@ -95,32 +94,31 @@ async def _sample(request: ChatRequest, *, provider: str, node: str, started: fl
 
 
 async def _held(most: Sequence[GraderAsk]) -> dict[tuple[str, str], str]:
-    """A row's holds on the book by part and request, one for each it may ask (*most*), admitted together and waited for
+    """A row's holds on the book by part and request, one for each it may ask (*most*) at the key that pays it, admitted
+    together and waited for
     as every send's is: none where no book binds, no rate bounds an ask, or its reply is held (a replay is metered at
     its own door). A refusal raises."""
     if (book := bound_book()) is None:
         return {}
-    bounds: dict[tuple[str, str], SendBound] = {}
+    bounds: dict[tuple[str, str], tuple[SendBound, KeySource]] = {}
     models: dict[str, None] = {}
-    paid_by: KeySource = "user"
     for one in most:
         request, stores = one.request, account_stores(f"grader {one.part}")
         assert isinstance(request, ChatRequest)
         if (spec := openai_compat_spec(one.provider)) is None or stores.evaluator_reuse.held(one.key) is not None:
             continue
-        bounds[one.part, one.key] = await request_bound(stores.root.home, spec, one.provider, request)
+        bound = await request_bound(stores.root.home, spec, one.provider, request)
+        bounds[one.part, one.key] = bound, sending_key(one.provider).paid_by
         models[request.model] = None
-        # One key of the host's is enough to hold the row on its coupon.
-        paid_by = "host" if draws_coupon(sending_key(one.provider).paid_by) else paid_by
     if not bounds:
         return {}
     label = filed(CallLabel(" + ".join(dict.fromkeys(part for part, _ in bounds)), "judge"))
     model, waited = " + ".join(models), None
     while True:
-        each = [asked_of(CallLabel(part, "judge"), bound) for (part, _), bound in bounds.items()]
-        waited = await room(label, summed(each), model=model, paid_by=paid_by, waited=waited)
+        each = [(asked_of(CallLabel(part, "judge"), bound), payer) for (part, _), (bound, payer) in bounds.items()]
+        waited = await room(label, each, model=model, waited=waited)
         with suppress(HeldOut):
-            held = book.holds(each, label, what=f"{label.node} on {model}", paid_by=paid_by, ledger=None, waited=waited)
+            held = book.holds(each, label, what=f"{label.node} on {model}", ledger=None, waited=waited)
             return dict(zip(bounds, held, strict=True))
 
 

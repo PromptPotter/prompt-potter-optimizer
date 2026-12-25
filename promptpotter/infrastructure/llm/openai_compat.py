@@ -446,7 +446,7 @@ class OpenAICompatibleClient:
         while True:
             # The spend book's room first, then the window: a send waiting on either holds nothing.
             asked = asked_of(label, bound)
-            waited = await room(label, asked, model=model, paid_by=self._key.paid_by, waited=waited)
+            waited = await room(label, [(asked, self._key.paid_by)], model=model, waited=waited)
             try:
                 async with (
                     backpressure.send() as ticket,
