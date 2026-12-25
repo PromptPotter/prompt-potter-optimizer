@@ -1,6 +1,6 @@
 import { AccountSection } from "./AccountSection";
 import { FailureLine, ReadState, Switch } from "@/components/ui";
-import { ACCOUNT, patchUserSettings, userSettingsRead } from "@/lib/api";
+import { ACCOUNT, commands, userSettingsRead } from "@/lib/api";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useFiles } from "@/lib/hooks/useFiles";
 import { useRead } from "@/lib/hooks/useRead";
@@ -14,9 +14,7 @@ export function AccountPreferencesTab() {
   const sets = files("set-user-settings");
 
   const toggle = (next: boolean) =>
-    void cmd.run("user-settings", () =>
-      patchUserSettings({ demo_mode_enabled: next }),
-    );
+    void cmd.run("user-settings", () => commands["set-user-settings"]({ demo_mode_enabled: next }));
 
   const busy = cmd.pending !== null;
 

@@ -5,11 +5,16 @@ import {
   BACKEND_REACHABILITY_INFO,
   LAUNCH_REFUSAL_LABELS,
 } from "@/lib/api/types";
-import { backendHealthRead, datasetIndexRead, originsRead, startPreviewRead } from "@/lib/api/reads";
+import {
+  backendHealthRead,
+  datasetIndexRead,
+  machineStatusRead,
+  originsRead,
+  startPreviewRead,
+} from "@/lib/api/reads";
 import { wordKeys } from "@/lib/api/words";
 import { ELAPSED_TICK_MS } from "@/lib/cadence";
 import { startAsk, stepAnswer, type FieldSchema } from "@/lib/derivations";
-import { useMachineStatus } from "@/lib/hooks/useMachineStatus";
 import { useConnector } from "@/lib/hooks/useConnector";
 import { readyData, shownData, useRead } from "@/lib/hooks/useRead";
 import type { IngestFlow } from "@/lib/hooks/useIngestFlow";
@@ -232,7 +237,7 @@ export function IngestComposer() {
 function ReadyBlock({ flow }: { flow: IngestFlow }) {
   const blockersId = useId();
   const [refusedFields, setRefusedField] = useRefusedFields();
-  const notice = readyData(useMachineStatus())?.notice ?? null;
+  const notice = readyData(useRead(machineStatusRead()))?.notice ?? null;
   const served = flow.phase.stage === "ready" ? flow.phase.draft : null;
   // The draft's pipeline as every section under it reads it: the connector read.
   const pipeline = shownData(useConnector());
