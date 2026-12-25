@@ -96,12 +96,12 @@ history stays rewritable until the box has passed.
 
 - [ ] Back up the data root: `tar -C /var/lib -czf ~/backups/promptpotter-data-pre-vX.Y.Z-<stamp>.tar.gz promptpotter`.
 - [ ] `git diff <last tag> -- docs/specs/data-root.generated.json` names every survivor whose shape moved.
-      No data is migrated (decisions § 0011): one that stops loading refuses the landing, so its CHANGELOG
-      line gives the operator the hand edit.
+      No data is migrated (decisions § 0011): one that stops loading refuses the landing, or is a dataset that
+      starts nothing, so CHANGELOG's `Upgrading` part gives the operator the hand edit.
 - [ ] Land a copy of that backup on this desk first: unpack it into the scratchpad, then in the release
       worktree `PROMPTPOTTER_HOME=<copy>/promptpotter PROMPTPOTTER_ENV_FILE=<an empty file> python -m
-      promptpotter land-data --dry-run`, with `--reset` where it names run data. Each other refusal is a fix on the branch, or a step the operator runs
-      before `update.sh` (a store that left the data root moves out). The copy is account data: delete it
+      promptpotter land-data --dry-run`, with `--reset` where it names run data or a file no row names. Each other refusal is a fix on the branch, or a
+      hand edit the operator makes before `update.sh`. The paid answers it counts are said in the release's text. The copy is account data: delete it
       once it proves.
 - [ ] The release's `update.sh` asks the RUNNING code before the switch, and live runs the last tag while the
       preview runs `release/next`: each verb the handed `update.sh` asks without `RELEASE=` (`grep -n as_unit
@@ -114,7 +114,7 @@ history stays rewritable until the box has passed.
       you keep." --pops-up`. Either way, `deploy-linux/verb.sh bulletins` there reads it back. Give the accounts the time the text names.
 - [ ] Deploy the branch as `/potter-box` says (`$INSTALL_DIR/current/deploy-linux/update.sh release/vX.Y.Z`). Verify: health on 127.0.0.1
       and on the public host, both units active, `offer_faults()` empty for the unit's `DATASET_OFFER`,
-      `update.sh`'s `landed: proven N file(s)` line. The operator tests the UI there.
+      `update.sh`'s `landed: proven N file(s)` line (`nothing to land:` where the root needed none). The operator tests the UI there.
 - [ ] Once the box verifies, post the release note the same way, without `--pops-up`, so it
       waits in the list: `/post-bulletin "vX.Y.Z is live: <the release body's bold intro>"`.
 - [ ] Anything that fails here is fixed on the branch; steps 2 to 4 run again, the gate on the fix's

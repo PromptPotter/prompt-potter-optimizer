@@ -2730,9 +2730,6 @@ export interface StampedEnvelope {
    * a stream_snapshot's the head it read; null where the ledger holds no
    * line. */
   sequence: number | null;
-  /** The landing the root stood under when this frame was read: a landing may
-   * rewrite any ledger, so a `sequence` is valid within one. */
-  landing: string;
   /** The run's current state as of this frame — what it is doing and what still
    * holds. Whole on every frame, so a client renders the newest one and folds
    * nothing. */
@@ -5725,7 +5722,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "8a857057c18b0b79";
+export const SERVED_CONTRACT = "3548e52b57d06cda";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5755,8 +5752,6 @@ export interface ReadQueries {
   "cycle-events": {
     /** The `sequence` of the last frame the asker read. */
     since?: number | null;
-    /** The `landing` that frame named; asked with `since` alone. */
-    landing?: string | null;
   };
   "cycle-export": {
     /** chat: Chat — the candidates as compact text; report: Report — that text under
@@ -6962,7 +6957,7 @@ export const LEAF_INFO: Record<Leaf, LeafInfo> = {
   "trace": { label: "Trace", description: "Loop telemetry: locks, a detached launch's log.", loop: true },
   "history": { label: "History", description: "The loop's event spine: its ledger.", loop: true },
   "reports": { label: "Reports", description: "Readable output: manifest, reports, hard samples.", loop: true },
-  "unclassified": { label: "Unclassified", description: "A file no data-root row names: no leaf claims it, and land-data refuses it.", loop: false },
+  "unclassified": { label: "Unclassified", description: "A file no data-root row names: no leaf claims it, and a landing refuses it.", loop: false },
 };
 
 // Each table's keys in display order (lib/api/words.ts walks a table by it).
