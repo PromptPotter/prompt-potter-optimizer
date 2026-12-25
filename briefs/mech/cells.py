@@ -2,7 +2,7 @@
 
 load(exp)      -> {"runs", "cells", "arms", "rounds", "calls"}: lists of dicts, as filed (strings)
 rounds(exp)    -> one Round per optimizing round, its candidates' scores on the round's rows as one matrix
-held_out(exp)  -> {campaign: [(arm, {row: score}), ...]}: the unseen rows, each graded prompt in the order it was graded
+held_out(exp)  -> {campaign: [(arm, {row: score}), ...]}: the unseen rows, each graded prompt in the order it stood
 """
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ import numpy as np
 
 DATA = Path(__file__).with_name("data")
 PUBLIC = ("p_ship", "p_ds", "p_K", "p_old")
+SOLVER = ("s_ship", "s_K")  # ten of the public sets again, answered by DeepSeek V4.1 flash: high levels
 HOUSE = ("d_ship", "d_ds", "d_glmf", "d_glmw")
 HIDDEN = tuple(f"g_{k}{x}" for k in "lcs" for x in "abcd")
 
@@ -82,13 +83,22 @@ def rounds(exp: str) -> list[Round]:
 
 
 def held_out(exp: str) -> dict[str, list[tuple[str, dict[str, float]]]]:
+    """In the order the prompts stood: the start first, the prompt handed over last. The final check files its
+    prompts in an order of its own, so the order is read off the rounds, never off the rows."""
     held = load(exp)
-    camp = {r["cycle"]: r["campaign"] for r in held["runs"]}
+    run = {r["cycle"]: (r["campaign"], int(r["forked"])) for r in held["runs"]}
+    stood: dict[str, dict[str, int]] = defaultdict(dict)  # campaign -> prompt -> the last place it stood at
+    at = 0
+    for r in sorted(held["rounds"], key=lambda r: (*run[r["cycle"]], int(r["round"]))):
+        for arm in (r["adopted_before"], r["leading"] if r["ending"] != "held" else ""):
+            if arm:
+                at += 1
+                stood[run[r["cycle"]][0]][arm] = at
     out: dict[str, dict[str, dict[str, float]]] = defaultdict(dict)
     for c in held["cells"]:
         if c["role"] == "bench" and c["score"] not in ("", "err"):
-            out[camp[c["cycle"]]].setdefault(c["arm"], {})[c["row"]] = float(c["score"])
-    return {k: list(v.items()) for k, v in out.items()}
+            out[run[c["cycle"]][0]].setdefault(c["arm"], {})[c["row"]] = float(c["score"])
+    return {k: sorted(v.items(), key=lambda kv: stood[k].get(kv[0], -1)) for k, v in out.items()}
 
 
 if __name__ == "__main__":
