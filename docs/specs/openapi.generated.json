@@ -19612,14 +19612,14 @@
       },
       "StampedEnvelope": {
         "additionalProperties": false,
-        "description": "A cycle tail's frame as the stream serves it.",
+        "description": "A cycle's line as the stream serves it.",
         "properties": {
           "activity": {
             "$ref": "#/components/schemas/ActivityState",
             "description": "The run's current state as of this frame — what it is doing and what still holds. Whole on every frame, so a client renders the newest one and folds nothing."
           },
           "address": {
-            "description": "The address of the cycle whose stream it is.",
+            "description": "The address of the cycle whose line it is.",
             "title": "Address",
             "type": "string"
           },
@@ -26422,63 +26422,6 @@
         ]
       }
     },
-    "/api/v1/cycles/{address}/events:subscribe": {
-      "get": {
-        "description": "Subscribe to a cycle's live ledger over SSE.\n\nNot found only for an unknown cycle; a running, paused or finished one answers one\n``stream_snapshot`` frame (``payload`` = the served dashboard, ``sequence`` = the head it\nread), then every later record as a bodiless frame (``kind`` = its record_type,\n``sequence`` = its ledger offset), with a heartbeat comment every 15 s. Resumed on\na frame's ``since``, it answers only the lines past it. It ends once its caller's\nsession or token no longer stands.",
-        "operationId": "cycle_events_api_v1_cycles__address__events_subscribe_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "address",
-            "required": true,
-            "schema": {
-              "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
-              "maxLength": 1024,
-              "minLength": 1,
-              "title": "Address",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "since",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "The `sequence` of the last frame the asker read.",
-              "title": "Since"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response"
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Default Response"
-          }
-        },
-        "summary": "Cycle-Events",
-        "tags": [
-          "Reads"
-        ]
-      }
-    },
     "/api/v1/cycles/{address}/export": {
       "get": {
         "description": "One reading of the cycle, chosen by what its reader does next — the CLI's ``export --tier``.\n\n``chat`` and ``report`` are text to paste, ``deploy`` is ``export.json``; ``notebook`` and\n``package`` are several files, served as one zip. ``deploy`` and ``package`` are refused as a\nconflict until the cycle has written ``export.json``.",
@@ -27356,8 +27299,65 @@
     },
     "/api/v1/feed": {
       "get": {
-        "description": "What moved, over SSE: a ``FeedFrame`` hints a re-ask; each read's body is the truth.",
+        "description": "What moved, and one cycle's live ledger beside it, over SSE: a page's one stream.\n\nA move (``subject``, ``version``) hints a re-ask; each read's body is the truth. Resumed on ``stood``, only what\nmoved past it. With an ``address``, that cycle's lines too: one ``stream_snapshot`` frame (``payload`` = the served\ndashboard, ``sequence`` = the head it read), then every later record as a bodiless frame (``kind`` = its\nrecord_type, ``sequence`` = its ledger offset); resumed on ``since``, only the lines past it. A cycle the caller\ndoes not read, or not yet, sends no line and refuses nothing: its own reads say why. A heartbeat comment every 15 s;\nit ends once its caller's session or token no longer stands.",
         "operationId": "feed_api_v1_feed_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "address",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 1024,
+                  "pattern": "^([a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]~)*[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The cycle whose lines are sent beside the moves.",
+              "title": "Address"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `sequence` of the cycle's last frame the asker read.",
+              "title": "Since"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stood",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9a-f]+:[0-9]{1,18}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `version` of the last move the asker read, as `process:n`.",
+              "title": "Stood"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response"
@@ -27679,7 +27679,7 @@
     },
     "/api/v1/hierarchy/{address}/@": {
       "get": {
-        "description": "The cycle's chronology: its steps, its forks' and its inner runs', merged by time.\n\nThe replay read: the SSE tail always seeks to EOF, so history has no other home. Windowed\nnewest-first, delivered oldest-first; ``before`` is the opaque ``cursor_prev`` of a prior\nwindow (absent = the head window, malformed = refused). Consecutive windows page back without\noverlap or hole; any window revalidates with ``If-None-Match``.",
+        "description": "The cycle's chronology: its steps, its forks' and its inner runs', merged by time.\n\nThe replay read: the feed's lines begin at the head, so history has no other home. Windowed\nnewest-first, delivered oldest-first; ``before`` is the opaque ``cursor_prev`` of a prior\nwindow (absent = the head window, malformed = refused). Consecutive windows page back without\noverlap or hole; any window revalidates with ``If-None-Match``.",
         "operationId": "hierarchy_steps_api_v1_hierarchy__address____get",
         "parameters": [
           {

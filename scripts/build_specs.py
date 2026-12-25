@@ -15,7 +15,7 @@ sys.path.insert(0, str(_REPO))
 
 from promptpotter import connectors
 from promptpotter.application.commands.dispatcher import kept_answer_shape
-from promptpotter.application.cycle_reads import StampedEnvelope
+from promptpotter.application.cycle_reads import StampedEnvelope, StampedFeedFrame
 from promptpotter.application.maintenance.landing import shipped_members
 from promptpotter.application.optimizer_contract import NodeMember
 from promptpotter.domain.command_events import recorded_shape
@@ -47,10 +47,10 @@ this document IS the command contract.
 _ASYNCAPI_DESCRIPTION = f"""\
 {_REGENERATE}
 
-The outbound Server-Sent Events channel: every frame is a `StampedEnvelope`; the leading
-`stream_snapshot` frame's `payload` is the served dashboard, a record frame's is null. The
-subscription contract (snapshot first, then the live tail; gap recovery; no replay)
-is `docs/developer/stable-api.md` § The event stream.
+The outbound Server-Sent Events channel: a frame is a move (`StampedFeedFrame`) or a line of
+the cycle asked for (`StampedEnvelope`); the leading `stream_snapshot` line's `payload` is the
+served dashboard, a record's is null. The subscription contract (snapshot first, then the live
+tail; gap recovery; no replay) is `docs/developer/stable-api.md` § The event stream.
 """
 
 
@@ -202,28 +202,28 @@ def openapi() -> dict[str, Any]:
 
 def asyncapi(paths: dict[str, Any]) -> dict[str, Any]:
     roots, defs = TypeAdapter.json_schemas(
-        [("frame", "serialization", TypeAdapter(StampedEnvelope))], ref_template="#/components/schemas/{model}"
+        [("frame", "serialization", TypeAdapter(StampedFeedFrame | StampedEnvelope))], ref_template="#/components/schemas/{model}"
     )
     schemas: dict[str, Any] = defs["$defs"]
     return {
         "asyncapi": "3.0.0",
-        "info": {"title": "Cycle event stream", "version": "generated", "description": _ASYNCAPI_DESCRIPTION},
+        "info": {"title": "Feed", "version": "generated", "description": _ASYNCAPI_DESCRIPTION},
         "channels": {
-            "cycleEvents": {
-                "address": next(path for path in paths if path.endswith("/events:subscribe")),
-                "messages": {"projectionFrame": {"$ref": "#/components/messages/ProjectionFrame"}},
+            "feed": {
+                "address": next(path for path in paths if path.endswith("/feed")),
+                "messages": {"feedFrame": {"$ref": "#/components/messages/FeedFrame"}},
             }
         },
         "operations": {
-            "subscribeCycleEvents": {
+            "followFeed": {
                 "action": "receive",
-                "channel": {"$ref": "#/channels/cycleEvents"},
-                "messages": [{"$ref": "#/channels/cycleEvents/messages/projectionFrame"}],
+                "channel": {"$ref": "#/channels/feed"},
+                "messages": [{"$ref": "#/channels/feed/messages/feedFrame"}],
             }
         },
         "components": {
             "messages": {
-                "ProjectionFrame": {"contentType": "application/json", "payload": roots[("frame", "serialization")]}
+                "FeedFrame": {"contentType": "application/json", "payload": roots[("frame", "serialization")]}
             },
             "schemas": schemas,
         },

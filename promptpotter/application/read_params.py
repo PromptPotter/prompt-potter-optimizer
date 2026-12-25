@@ -11,6 +11,7 @@ import inspect
 import re
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
+from types import UnionType
 from typing import Any, ClassVar, Literal, Self, get_args, get_origin
 from urllib.parse import parse_qsl, unquote
 
@@ -46,7 +47,6 @@ from promptpotter.application.cycle_reads import (
     StampedEnvelope,
     StampedFeedFrame,
     ViewedCycle,
-    cycle_event_frames,
     export_cycle,
     feed_frames,
     feed_versions,
@@ -245,7 +245,7 @@ class ReadParams(StrictModel):
     (a terminal read's input's, `ReadInput`) is the read's one description, a host tool's, the
     route's and its verb's alike; `route` is where
     `api/routers/reads.py` mounts it (a GET's fields not in the route ride the query, a POST's its
-    body), `framing` how HTTP frames its answer, `frame` the one frame a stream documents and
+    body), `framing` how HTTP frames its answer, `frame` what each frame of a stream is and
     `folds` the logs whose writes move its answer (`enveloped`), `logs` where its inputs change none
     of them; `render` names its terminal text
     (`module:function` under `promptpotter`, each keyword-only parameter a flag of its verb),
@@ -260,7 +260,7 @@ class ReadParams(StrictModel):
     method: ClassVar[Literal["GET", "POST"]]
     framing: ClassVar[Framing]
     logs: ClassVar[Logs | None]
-    frame: ClassVar[type[BaseModel] | None]
+    frame: ClassVar[type[BaseModel] | UnionType | None]
     render: ClassVar[str | None]
     relayed: ClassVar[bool]
     host: ClassVar[bool]
@@ -272,7 +272,7 @@ class ReadParams(StrictModel):
         method: Literal["GET", "POST"] = "GET",
         framing: Framing = "answer",
         logs: Logs | None = None,
-        frame: type[BaseModel] | None = None,
+        frame: type[BaseModel] | UnionType | None = None,
         render: str | None = None,
         relayed: bool = False,
         host: bool = True,
@@ -663,7 +663,7 @@ class HierarchyParams(
 class HierarchyStepsParams(ReadParams, read=ReadKind.HIERARCHY_STEPS, route="/hierarchy/{address:path}/@"):
     """The cycle's chronology: its steps, its forks' and its inner runs', merged by time.
 
-    The replay read: the SSE tail always seeks to EOF, so history has no other home. Windowed
+    The replay read: the feed's lines begin at the head, so history has no other home. Windowed
     newest-first, delivered oldest-first; ``before`` is the opaque ``cursor_prev`` of a prior
     window (absent = the head window, malformed = refused). Consecutive windows page back without
     overlap or hole; any window revalidates with ``If-None-Match``.
@@ -813,30 +813,34 @@ class CycleExportParams(
         return export_cycle(self.stores(caller), self.path, self.tier)
 
 
-class CycleEventsParams(
-    _CycleRead, read=ReadKind.CYCLE_EVENTS, route="/cycles/{address}/events:subscribe", frame=StampedEnvelope
-):
-    """Subscribe to a cycle's live ledger over SSE.
+class FeedParams(ReadParams, read=ReadKind.FEED, route="/feed", frame=StampedFeedFrame | StampedEnvelope):
+    """What moved, and one cycle's live ledger beside it, over SSE: a page's one stream.
 
-    Not found only for an unknown cycle; a running, paused or finished one answers one
-    ``stream_snapshot`` frame (``payload`` = the served dashboard, ``sequence`` = the head it
-    read), then every later record as a bodiless frame (``kind`` = its record_type,
-    ``sequence`` = its ledger offset), with a heartbeat comment every 15 s. Resumed on
-    a frame's ``since``, it answers only the lines past it. It ends once its caller's
-    session or token no longer stands.
+    A move (``subject``, ``version``) hints a re-ask; each read's body is the truth. Resumed on ``stood``, only what
+    moved past it. With an ``address``, that cycle's lines too: one ``stream_snapshot`` frame (``payload`` = the served
+    dashboard, ``sequence`` = the head it read), then every later record as a bodiless frame (``kind`` = its
+    record_type, ``sequence`` = its ledger offset); resumed on ``since``, only the lines past it. A cycle the caller
+    does not read, or not yet, sends no line and refuses nothing: its own reads say why. A heartbeat comment every 15 s;
+    it ends once its caller's session or token no longer stands.
     """
 
-    since: int | None = Field(default=None, ge=0, description="The `sequence` of the last frame the asker read.")
+    address: CycleAddress | None = Field(
+        default=None, max_length=CYCLE_ADDRESS_CHARS, description="The cycle whose lines are sent beside the moves."
+    )
+    since: int | None = Field(
+        default=None, ge=0, description="The `sequence` of the cycle's last frame the asker read."
+    )
+    stood: str | None = Field(
+        default=None,
+        pattern=r"^[0-9a-f]+:[0-9]{1,18}$",
+        description="The `version` of the last move the asker read, as `process:n`.",
+    )
 
-    def answer(self, caller: Caller) -> AsyncIterator[CycleFrame]:
-        return cycle_event_frames(caller, self.viewed(caller), self.since)
-
-
-class FeedParams(ReadParams, read=ReadKind.FEED, route="/feed", frame=StampedFeedFrame):
-    """What moved, over SSE: a ``FeedFrame`` hints a re-ask; each read's body is the truth."""
-
-    def answer(self, caller: Caller) -> AsyncIterator[FeedFrame]:
-        return feed_frames(caller)
+    def answer(self, caller: Caller) -> AsyncIterator[FeedFrame | CycleFrame]:
+        path = None if self.address is None else Subject.parse_address(self.address).path
+        process, _, n = (self.stood or "").partition(":")
+        stood = FeedVersion(process=process, n=int(n)) if n else None
+        return feed_frames(caller, path, since=self.since, stood=stood)
 
 
 class CycleFilesParams(_CycleRead, read=ReadKind.CYCLE_FILES, route="/cycles/{address}/files", framing="hashed"):
