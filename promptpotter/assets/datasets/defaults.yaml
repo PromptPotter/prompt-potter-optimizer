@@ -2,7 +2,7 @@
 # one leaves unsaid, it says this. The merge rule is `assets/datasets/CLAUDE.md` § A dataset file is
 # a partial. Every campaign default lives here and nowhere in code: each `CampaignConfig` field this
 # file names is required there, and a layer states any subset of an instance's keys. An instance
-# whose absence means something else (a `lives`, a judge) is held here by none, so its declaration
+# whose absence means something else (a `lives`) is held here by none, so its declaration
 # states every key. A node's template is its connector's (`Connector.node_templates`).
 campaign:
   sp_budget_origin: 40

@@ -210,9 +210,9 @@ def _one_line(path: Path) -> str | None:
 _OFFLINE_RUN_CHILD_MB = 228
 
 
-# The offline run's peak less its children's, Windows CI's: 1,022 MB at width 4, less four slopes; 338
-# under 3.13, scaled as the slope is.
-_OFFLINE_RUN_BASE_MB = 452
+# The offline run's peak less its children's, Windows CI's: 1,819 MB at width 4 (2026-12-18), less four
+# slopes. Its workers keep what their legs held, so each added leg, and the leg order, moves it.
+_OFFLINE_RUN_BASE_MB = 907
 
 
 # Past this, free memory is no reason to widen: the OS kills concurrent processes on low memory.
