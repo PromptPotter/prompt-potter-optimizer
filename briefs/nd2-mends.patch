@@ -1,0 +1,35 @@
+diff -ruN a/research/datasets/public-tasks/bill-area/dataset.yaml b/research/datasets/public-tasks/bill-area/dataset.yaml
+--- a/research/datasets/public-tasks/bill-area/dataset.yaml	2026-12-25 10:46:38.000000000 +0100
++++ b/research/datasets/public-tasks/bill-area/dataset.yaml	2026-12-25 12:41:24.521932500 +0100
+@@ -8,6 +8,8 @@
+   split: test
+   query: titles_official
+   truth: policy_areas
+-  cap: 1000
++  stratum: policy_areas
++  per_stratum: 40
++  strata: [Armed Forces and National Security, Commerce, Congress, Crime and Law Enforcement, Economics and Public Finance, Education, Emergency Management, Energy, Finance and Financial Sector, Foreign Trade and International Finance, Government Operations and Politics, Health, Housing and Community Development, Immigration, International Affairs, Labor and Employment, Law, Native Americans, Public Lands and Natural Resources, 'Science, Technology, Communications', Social Welfare, Taxation, Transportation and Public Works]
+ campaign:
+   evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}
+diff -ruN a/research/datasets/public-tasks/family.yaml b/research/datasets/public-tasks/family.yaml
+--- a/research/datasets/public-tasks/family.yaml	2026-12-25 10:46:38.000000000 +0100
++++ b/research/datasets/public-tasks/family.yaml	2026-12-25 12:41:24.636350900 +0100
+@@ -20,5 +20,6 @@
+           - {pipeline_key: final_ranking, output_field: generated_text, is_llm: true}
+ 
+ campaign:
++  origin_panel_cells: 0
+   sp_budget_origin: 100
+   dataset_split: {bench: 150}
+diff -ruN a/research/datasets/public-tasks/question-type/dataset.yaml b/research/datasets/public-tasks/question-type/dataset.yaml
+--- a/research/datasets/public-tasks/question-type/dataset.yaml	2026-12-25 10:46:38.000000000 +0100
++++ b/research/datasets/public-tasks/question-type/dataset.yaml	2026-12-25 12:41:24.573635400 +0100
+@@ -4,7 +4,7 @@
+ fixed_answers: true
+ source:
+   hub: launch/open_question_type
+-  rev: 1cf33ab60b1855c636eed32ca381dbac55116571
++  rev: d2b3b17963a2c682baef55bd3f97ae4b451040ef  # the hub's own table copy (refs/convert/parquet): the repo itself holds a loading script
+   split: train
+   query: question
+   truth: resolve_type

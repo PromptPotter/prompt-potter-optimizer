@@ -1,0 +1,600 @@
+# Source blocks of twenty more ordinary public sets, ready for `source:` in a dataset.yaml; each was checked twice against the hub by hand and by the loader's own cut.
+# side: by a coin thrown before any model answered a row: sha256 of the hub id, divisible by three = pool, else proof. A set never moves from pool to proof.
+# start_prompt: what a person would first type; the labels are shown by `fixed_answers: true` where a set has them, so take them out of the prompt there.
+workorder-urgency:
+  side: pool
+  licence: MIT
+  licence_seen_at: https://huggingface.co/datasets/karthe05/maintenance-work-order-triage-data (card); both source repositories, nlp-tlp/maintnorm and nlp-tlp/maintie, carry MIT files that I opened
+  job: how urgent a maintenance work order is (4 grades), from the technician's short text
+  fixed_answers: true
+  different_texts: 936
+  labels: 4
+  commonest_share: 0.321
+  longest_text_chars: 58
+  download_mb: 2.57
+  source: {hub: karthe05/maintenance-work-order-triage-data, rev: b36e43ed18ce8f346cd5179bd42cfa22b3dd7934, recipe: columns, shuffled: true, split: validation+test, query: text, truth: priority, stratum: priority, per_stratum: 300}
+  start_prompt: 'Read this maintenance work order and say how urgent it is. Answer with exactly one of these words: STOP_NOW (dangerous, stop the machine), TODAY (repair it today), PLAN (plan it into the next service), MONITOR (only inspect or watch it).'
+caller-request:
+  side: proof
+  licence: Apache-2.0
+  licence_seen_at: https://huggingface.co/datasets/splevine/dstc11-intent (card) and the LICENSE file of github.com/amazon-science/dstc11-track2-intent-induction
+  job: which of 26 named requests a customer makes in one line of a phone call to a bank, finance or insurance company
+  fixed_answers: true
+  different_texts: 1017
+  labels: 26
+  commonest_share: 0.044
+  longest_text_chars: 947
+  download_mb: 0.83
+  source:
+    hub: splevine/dstc11-intent
+    rev: 76f096d1d6d7e6b671e579726d66845cf45d4627
+    recipe: columns
+    shuffled: true
+    split: train
+    query: 'Kind of company: {industry}. Caller: {utterance}'
+    truth: intents
+    stratum: intents
+    strata: [UpdateStreetAddress, ChangeAddress, OpenBankingAccount, OpenAccount, CreateAccount, InternalFundsTransfer, ExternalWireTransfer, MakeTransfer, CloseBankAccount, CloseAccount, EnrollInPlan, ChangePlan, ApplyLoan, GetLoanInfo, OnlineBankingInfo, SetUpOnlineBanking, DisputeCharge, ReportBillingIssue, PayBill, MakeCreditCardPayment, UpdatePaymentPreference, SetAutoPayment, CancelAutomaticBilling, ReportLostStolenCard, RequestNewCard, AddUserToAccount]
+    per_stratum: 45
+  start_prompt: 'A customer is on the phone with a company. The text names the kind of company (banking, finance or insurance) and then gives what the caller said. Say what the caller wants and answer with exactly one of these request names:
+
+    UpdateStreetAddress
+
+    ChangeAddress
+
+    OpenBankingAccount
+
+    OpenAccount
+
+    CreateAccount
+
+    InternalFundsTransfer
+
+    ExternalWireTransfer
+
+    MakeTransfer
+
+    CloseBankAccount
+
+    CloseAccount
+
+    EnrollInPlan
+
+    ChangePlan
+
+    ApplyLoan
+
+    GetLoanInfo
+
+    OnlineBankingInfo
+
+    SetUpOnlineBanking
+
+    DisputeCharge
+
+    ReportBillingIssue
+
+    PayBill
+
+    MakeCreditCardPayment
+
+    UpdatePaymentPreference
+
+    SetAutoPayment
+
+    CancelAutomaticBilling
+
+    ReportLostStolenCard
+
+    RequestNewCard
+
+    AddUserToAccount'
+tender-division:
+  side: pool
+  licence: CC-BY-4.0
+  licence_seen_at: https://huggingface.co/datasets/sinceaihq/eurotender-cpv (card; the source is the EU tender journal)
+  job: which division of the EU purchasing code list a public tender belongs to (45 divisions, 41 in the cut)
+  fixed_answers: true
+  different_texts: 1000
+  labels: 41
+  commonest_share: 0.12
+  longest_text_chars: 6114
+  download_mb: 29.7
+  source:
+    hub: sinceaihq/eurotender-cpv
+    rev: f55782107493219987ac23d005ce738e777b9cec
+    recipe: columns
+    shuffled: true
+    split: train
+    data_files: data/validation.parquet
+    query: '{title} | {description}'
+    truth: cpv_division
+    stratum: language
+    strata: [eng]
+    per_stratum: 1000
+  start_prompt: 'Read the title and description of this public tender and say which purchasing division it belongs to. Answer with the 8-digit code only. The divisions are:
+
+    03000000 Agricultural, farming, fishing and forestry products
+
+    09000000 Petroleum products, fuel, electricity and other energy
+
+    14000000 Mining, basic metals and related products
+
+    15000000 Food, beverages, tobacco
+
+    16000000 Agricultural machinery
+
+    18000000 Clothing, footwear, luggage
+
+    19000000 Leather, textile, plastic and rubber materials
+
+    22000000 Printed matter
+
+    24000000 Chemical products
+
+    30000000 Office and computing machinery
+
+    31000000 Electrical machinery, equipment and lighting
+
+    32000000 Radio, television, communication and telecommunication equipment
+
+    33000000 Medical equipment, pharmaceuticals, personal care products
+
+    34000000 Transport equipment
+
+    35000000 Security, fire-fighting, police and defence equipment
+
+    37000000 Musical instruments, sport goods, games, toys, art materials
+
+    38000000 Laboratory, optical and precision equipment
+
+    39000000 Furniture, furnishings, domestic appliances, cleaning products
+
+    41000000 Collected and purified water
+
+    42000000 Industrial machinery
+
+    43000000 Machinery for mining, quarrying and construction
+
+    44000000 Construction structures and materials
+
+    45000000 Construction work
+
+    48000000 Software packages and information systems
+
+    50000000 Repair and maintenance services
+
+    51000000 Installation services
+
+    55000000 Hotel, restaurant and retail trade services
+
+    60000000 Transport services
+
+    63000000 Supporting transport services, travel agencies
+
+    64000000 Postal and telecommunications services
+
+    65000000 Public utilities
+
+    66000000 Financial and insurance services
+
+    70000000 Real estate services
+
+    71000000 Architectural, construction, engineering and inspection services
+
+    72000000 IT services
+
+    73000000 Research and development services
+
+    75000000 Administration, defence and social security services
+
+    76000000 Services related to the oil and gas industry
+
+    77000000 Agricultural, forestry, horticultural services
+
+    79000000 Business services: law, marketing, consulting, recruitment, printing, security
+
+    80000000 Education and training services
+
+    85000000 Health and social work services
+
+    90000000 Sewage, refuse, cleaning and environmental services
+
+    92000000 Recreational, cultural and sporting services
+
+    98000000 Other community, social and personal services'
+report-criterion:
+  side: pool
+  licence: Apache-2.0
+  licence_seen_at: https://huggingface.co/datasets/ReminiScenceAI/GermEval-SustainEval-2025 (card, which also names the 20 criteria)
+  job: which of the 20 criteria of the German Sustainability Code an excerpt of a company report (in German) belongs to
+  fixed_answers: true
+  different_texts: 1000
+  labels: 20
+  commonest_share: 0.054
+  longest_text_chars: 1201
+  download_mb: 0.89
+  source: {hub: ReminiScenceAI/GermEval-SustainEval-2025, rev: e7bda588ca9e2151ab2b982dded6ff36722dc8e1, recipe: columns, shuffled: true, split: train+test, query: '{context[0]} {context[1]} {context[2]} {target}', truth: task_a_label, cap: 1000}
+  start_prompt: 'This is an excerpt from a German company''s sustainability report. Say which criterion of the German Sustainability Code it belongs to. Answer with the number only. The criteria are:
+
+    1 Strategic Analysis and Action
+
+    2 Materiality
+
+    3 Objectives
+
+    4 Depth of the Value Chain
+
+    5 Responsibility
+
+    6 Rules and Processes
+
+    7 Control
+
+    8 Incentive Systems
+
+    9 Stakeholder Engagement
+
+    10 Innovation and Product Management
+
+    11 Usage of Natural Resources
+
+    12 Resource Management
+
+    13 Climate-Relevant Emissions
+
+    14 Employment Rights
+
+    15 Equal Opportunities
+
+    16 Qualifications
+
+    17 Human Rights
+
+    18 Corporate Citizenship
+
+    19 Political Influence
+
+    20 Conduct that Complies with the Law and Policy'
+job-seniority:
+  side: pool
+  licence: CC-BY-4.0
+  licence_seen_at: https://huggingface.co/datasets/theirstack/united-kingdom-job-postings-dataset (card; a free sample of a vendor's data)
+  job: how senior a job is (5 levels), from the title of the advert
+  fixed_answers: true
+  different_texts: 884
+  labels: 5
+  commonest_share: 0.352
+  longest_text_chars: 126
+  download_mb: 0.4
+  source: {hub: theirstack/united-kingdom-job-postings-dataset, rev: bc1089a66dac106e13ed00020d8cdb12cd2ae49d, recipe: columns, shuffled: true, split: train, query: job_title, truth: seniority, stratum: seniority, per_stratum: 330}
+  start_prompt: 'Say how senior this job is, going by the title of the advert. Answer with exactly one of these labels: junior, mid_level, senior, staff, c_level.'
+museum-earliest-year:
+  side: proof
+  licence: CC0-1.0
+  licence_seen_at: hub card of nyuuzyou/ClevelandMuseumArt; also the LICENSE and README of the museum's own repository ClevelandMuseumArt/openaccess on GitHub
+  job: the earliest year an object can have been made, taken out of the one-line label text of a museum object
+  fixed_answers: false
+  different_texts: 950
+  labels: 260
+  commonest_share: 0.0674
+  longest_text_chars: 412
+  download_mb: 39.95
+  source:
+    hub: nyuuzyou/ClevelandMuseumArt
+    rev: f19b039eac59c0349da3571637831ffd72e857ab
+    recipe: columns
+    shuffled: true
+    split: train
+    data_files: data.parquet
+    query: tombstone
+    truth: creation_date_earliest
+    where: creation_date_earliest
+    stratum: department
+    per_stratum: 190
+    strata: [Decorative Art and Design, European Painting and Sculpture, Medieval Art, Textiles, Egyptian and Ancient Near Eastern Art]
+  start_prompt: You are given the label text of a museum object. Give the earliest year in which the object can have been made. Answer with the year only, as a whole number.
+coin-moneyer-name:
+  side: proof
+  licence: CC-BY-4.0
+  licence_seen_at: hub card of dejp3/republican-coins-PAS (records of the Portable Antiquities Scheme)
+  job: the name of the official who had a Roman Republican coin struck, taken out of a finds record and written as the catalogue writes it
+  fixed_answers: false
+  different_texts: 969
+  labels: 94
+  commonest_share: 0.0258
+  longest_text_chars: 3097
+  download_mb: 4.37
+  source:
+    hub: dejp3/republican-coins-PAS
+    rev: df30c3be30275f459a2ec9b37fe5de2f38592aa8
+    recipe: columns
+    shuffled: true
+    split: train
+    data_files: reece1.csv
+    query: description
+    truth: moneyerName
+    where: moneyerName
+    stratum: moneyer
+    per_stratum: 25
+    strata: ['80', '81', '109', '111', '112', '118', '119', '128', '132', '134', '136', '138', '144', '149', '151', '153', '154', '155', '162', '163', '164', '165', '168', '172', '174', '183', '184', '186', '187', '188', '189', '190', '191', '192', '193', '195', '200', '201', '202', '207', '213', '214', '217', '218', '220', '221', '222', '223', '224', '229', '230', '231', '242', '243', '244', '245', '247', '248', '251', '252', '253', '255', '256', '258', '261', '266', '270', '276', '277', '282', '283', '284', '285', '291', '296', '299', '303', '304', '305', '306', '320', '324', '342', '343', '346', '347', '348', '350', '351', '353', '354', '355', '358', '359', '360', '361', '362', '363', '367', '368', '372', '373']
+  start_prompt: 'Read the description of a Roman Republican coin and name the moneyer who issued it. Answer with the name only: family name first, then a comma and the abbreviated first name.'
+hurt-body-part:
+  side: proof
+  licence: CC0-1.0
+  licence_seen_at: hub card of Gydeai/oiics-3.0-injury-coding-bench (US severe injury reports, a public domain work)
+  job: the part of the body that was hurt, taken out of a short work accident report and named by the coders' list
+  fixed_answers: true
+  different_texts: 986
+  labels: 17
+  commonest_share: 0.0588
+  longest_text_chars: 669
+  download_mb: 6.55
+  source:
+    hub: Gydeai/oiics-3.0-injury-coding-bench
+    rev: 342b409e0ae4649d9ee9361f17835cd963123ec8
+    recipe: columns
+    shuffled: true
+    split: train
+    data_files: oiics/data/splits/test.jsonl
+    query: narrative
+    truth: part_of_body_title
+    stratum: part_of_body_title
+    per_stratum: 58
+    strata: ['Finger or thumb tip(s), nail(s)', Thumb(s), Hip joint(s), Thigh(s), Lower leg(s), Brain, BODY SYSTEMS, Body systems and other part(s) of body, Head and extremities, Head and trunk, Trunk and other upper extremities, Trunk and other lower extremities, Multiple trunk locations, Multiple internal chest locations, 'Rib(s), oblique area', Pelvis, Exterior and musculoskeletal structures of the neck]
+  start_prompt: 'Read the report of a work accident and say which part of the body was hurt. Answer with exactly one of these labels and nothing else: Finger or thumb tip(s), nail(s); Thumb(s); Hip joint(s); Thigh(s); Lower leg(s); Brain; BODY SYSTEMS; Body systems and other part(s) of body; Head and extremities; Head and trunk; Trunk and other upper extremities; Trunk and other lower extremities; Multiple trunk locations; Multiple internal chest locations; Rib(s), oblique area; Pelvis; Exterior and musculoskeletal structures of the neck.'
+accident-defining-event:
+  side: pool
+  licence: CC0-1.0
+  licence_seen_at: hub card of FuzzyLabs/ntsb-accident-extraction (reports of the US transport safety board, a public domain work)
+  job: the defining event of an aircraft accident, taken out of the investigators' account
+  fixed_answers: true
+  different_texts: 980
+  labels: 10
+  commonest_share: 0.1
+  longest_text_chars: 12364
+  download_mb: 25.22
+  source:
+    hub: FuzzyLabs/ntsb-accident-extraction
+    rev: b52a4e348492c5bc61aee82c585ff041ab1d087a
+    recipe: columns
+    shuffled: true
+    split: train
+    data_files: data/train-00000-of-00001.parquet
+    query: summary (accf)
+    truth: defining_event
+    where: summary (accf)
+    stratum: defining_event
+    per_stratum: 98
+    strata: [Loss of control in flight, Loss of control on ground, Loss of engine power (total), Loss of engine power (partial), Hard landing, Fuel exhaustion, Fuel starvation, Low altitude operation/event, Controlled flight into terr/obj (CFIT), Landing area overshoot]
+  start_prompt: 'Read the account of an aircraft accident and name its defining event. Answer with exactly one of these labels and nothing else: Loss of control in flight; Loss of control on ground; Loss of engine power (total); Loss of engine power (partial); Hard landing; Fuel exhaustion; Fuel starvation; Low altitude operation/event; Controlled flight into terr/obj (CFIT); Landing area overshoot.'
+find-meeting-time:
+  side: proof
+  licence: CC-BY-4.0
+  licence_seen_at: hub card of tuandunghcmut/natural-plan-benchmark; README of google-deepmind/natural-plan (data CC-BY-4.0, software Apache-2.0)
+  job: Find the meeting slot that fits everybody's calendar, the working hours and the stated wishes.
+  fixed_answers: false
+  different_texts: 1000
+  labels: 116
+  commonest_share: 0.063
+  longest_text_chars: 1657
+  download_mb: 0.723
+  source: {hub: tuandunghcmut/natural-plan-benchmark, rev: 3f625a7b5df5c6f73eb03d0d90d36ecb2e5f9699, recipe: columns, shuffled: true, config: raw_calendar_scheduling, split: test, query: prompt_0shot, truth: golden_plan}
+  start_prompt: 'Find a time for the meeting that works for everybody, given their existing schedules and the constraints. Answer with one sentence only, in exactly this form: Here is the proposed time: <Day>, <start> - <end>'
+table-sum:
+  side: proof
+  licence: Apache-2.0; the underlying TAT-QA is CC-BY-4.0 (data) with an MIT licence file in its repository
+  licence_seen_at: hub card of kensho/bizbench; README and LICENSE of NExTplusplus/TAT-QA on GitHub
+  job: Calculate the figure asked for from a small table of a company report.
+  fixed_answers: false
+  different_texts: 1000
+  labels: 913
+  commonest_share: 0.009
+  longest_text_chars: 3231
+  download_mb: 19.14
+  source:
+    hub: kensho/bizbench
+    rev: c3496f4a6edd0dc6bd9e3513c83981e3920da994
+    recipe: columns
+    shuffled: true
+    split: train
+    data_files: {train: default/train/0000.parquet}
+    query: 'Table:
+
+      {context}
+
+
+      Question: {question}'
+    truth: answer
+    stratum: task
+    per_stratum: 1000
+    strata: [CodeTAT-QA]
+  start_prompt: Answer the question about the table. Do the calculation that is needed and answer with the resulting number only.
+maths-and-units:
+  side: proof
+  licence: Apache-2.0 in both source repositories (the hub card states none)
+  licence_seen_at: LICENSE of allenai/natural-instructions and LICENSE of google-deepmind/mathematics_dataset on GitHub
+  job: 'Work out a short school maths exercise: equations, factors, chances, sequences, unit conversions.'
+  fixed_answers: false
+  different_texts: 1000
+  labels: 542
+  commonest_share: 0.036
+  longest_text_chars: 159
+  download_mb: 3.79
+  source:
+    hub: Muennighoff/natural-instructions
+    rev: a29a9757125f4bb1c26445ad0d2ef7d9b2cc9c4c
+    recipe: columns
+    shuffled: true
+    split: train
+    data_files: {train: train/task835_mathdataset_answer_generation_train.jsonl}
+    query: inputs
+    truth: targets
+    cap: 1000
+  start_prompt: Solve the maths exercise. Answer with the result only, without any working.
+story-questions:
+  side: proof
+  licence: CC-BY-3.0 (the copy used states none)
+  licence_seen_at: hub card of facebook/babi_qa, the same bAbI tasks
+  job: 'Answer a question on a tiny story: where a thing was before, which colour an animal has, or which way to walk.'
+  fixed_answers: false
+  different_texts: 900
+  labels: 22
+  commonest_share: 0.106
+  longest_text_chars: 4206
+  download_mb: 0.817
+  source:
+    hub: Muennighoff/babi
+    rev: 6561ff7707718bafb3462e1b45880a2debfa59d2
+    recipe: columns
+    shuffled: true
+    split: test
+    data_files: {test: default/test/0000.parquet}
+    query: '{passage}
+
+      {question}'
+    truth: answer
+    stratum: task
+    per_stratum: 300
+    strata: [3, 16, 19]
+  start_prompt: Read the story and answer the question at its end. Answer with one or two words only.
+relation-of-marked-nouns:
+  side: proof
+  licence: CC BY 3.0, stated in the readme of the task's own release, which I read in a third party's copy; the hub card states none
+  licence_seen_at: https://raw.githubusercontent.com/sahitya0000/Relation-Classification/master/corpus/SEMEVAL_TASK8_FULL_RELEASE_README.txt
+  job: The relation between two marked nouns of a sentence, with its direction, out of nine kinds or Other
+  fixed_answers: true
+  different_texts: 1000
+  labels: 18
+  commonest_share: 0.157
+  longest_text_chars: 360
+  download_mb: 0.904
+  source: {hub: SemEvalWorkshop/sem_eval_2010_task_8, rev: d58325907b9bf84a7c81f81fe5372791d911c10c, recipe: columns, shuffled: true, config: default, split: test, query: sentence, truth: relation, cap: 1000}
+  start_prompt: 'In the sentence two nouns are marked with <e1> and <e2>. Name the relation between them: Cause-Effect, Component-Whole, Content-Container, Entity-Destination, Entity-Origin, Instrument-Agency, Member-Collection, Message-Topic or Product-Producer, followed by the direction (e1,e2) or (e2,e1), for example Cause-Effect(e2,e1); or Other if none of them holds. Answer with the relation only.'
+clinic-talk-note-section:
+  side: proof
+  licence: CC BY 4.0, on the hub card and in the authors' own repository
+  licence_seen_at: https://huggingface.co/datasets/Serj/mts-dialog-course and https://github.com/abachaa/MTS-Dialog
+  job: The section of the clinical note (one of 20) that a short talk between doctor and patient belongs to
+  fixed_answers: true
+  different_texts: 807
+  labels: 20
+  commonest_share: 0.149
+  longest_text_chars: 8954
+  download_mb: 0.746
+  source: {hub: Serj/mts-dialog-course, rev: 14993e35fdbb96af2a7ce0fb24ce034d689e77f0, recipe: columns, shuffled: true, config: default, split: train, query: dialogue, truth: section, stratum: section, per_stratum: 120}
+  start_prompt: 'You get a short talk between a doctor and a patient. Say to which section of the clinical note it belongs: family and social history, history of present illness, past medical history, chief complaint, past surgical history, review of systems, medications, allergies, assessment, physical exam, diagnosis, disposition, plan, immunizations, imaging, emergency department course, gynecologic history, procedures, labs or other history. Answer with the name of the section only.'
+kind-of-text-edit:
+  side: proof
+  licence: Apache-2.0, on the hub card of the authors' own set and in their repository
+  licence_seen_at: https://huggingface.co/datasets/wanyu/IteraTeR_human_sent and https://github.com/vipulraheja/IteraTeR (LICENSE)
+  job: 'What a writer''s edit of a sentence was for: coherence, fluency or meaning-changed'
+  fixed_answers: true
+  different_texts: 896
+  labels: 3
+  commonest_share: 0.335
+  longest_text_chars: 1728
+  download_mb: 2.449
+  source:
+    hub: wanyu/IteraTeR_human_sent
+    rev: e22e0371dac444239b944f9293f5b491d62b73f0
+    recipe: columns
+    shuffled: true
+    split: train
+    data_files: train.json
+    query: 'Before: {before_sent}
+
+      After: {after_sent}'
+    truth: labels
+    stratum: labels
+    per_stratum: 300
+    strata: [coherence, fluency, meaning-changed]
+  start_prompt: 'You get a sentence before and after an edit. Say what the edit was for: coherence, fluency or meaning-changed. Answer with that one word only.'
+purpose-of-a-citation:
+  side: proof
+  licence: Apache-2.0 in the authors' own repository (the hub card says unknown)
+  licence_seen_at: https://github.com/allenai/scicite/blob/master/LICENSE
+  job: 'Why a scientific sentence cites other work: background, method or result'
+  fixed_answers: true
+  different_texts: 750
+  labels: 3
+  commonest_share: 0.333
+  longest_text_chars: 1091
+  download_mb: 0.45
+  source: {hub: tasksource/scicite, rev: 6b569c1b7045f187cccc94c38af91faa755178ae, recipe: columns, shuffled: true, config: default, split: train, data_files: default/test.parquet, query: string, truth: label, stratum: label, per_stratum: 250}
+  start_prompt: 'You get a sentence from a scientific paper that cites other work. Say what the citation is for: background, method or result. Answer with that one word only.'
+why-a-petition-was-refused:
+  side: pool
+  licence: CC BY 4.0 on the hub card (made from open data of the UK Parliament under the Open Government Licence 3.0, which the card quotes as compatible)
+  licence_seen_at: https://huggingface.co/datasets/Bryson2345/petition-moderation-2022-2026 (README, section Licence)
+  job: For which of four reasons the moderators refused a petition to the UK Parliament
+  fixed_answers: true
+  different_texts: 900
+  labels: 4
+  commonest_share: 0.25
+  longest_text_chars: 590
+  download_mb: 13.415
+  source:
+    hub: Bryson2345/petition-moderation-2022-2026
+    rev: c638ff98e0c1efc0fee139f46aec29c619e42ef3
+    recipe: columns
+    shuffled: true
+    config: default
+    split: train
+    query: 'Petition: {action}
+
+      Background: {background}'
+    truth: decision
+    stratum: decision
+    per_stratum: 225
+    strata: ['rejected: honours', 'rejected: irrelevant', 'rejected: local', 'rejected: no-action']
+  start_prompt: 'A petition to the UK Parliament was refused by the moderators. Say for which reason: rejected: irrelevant (not a matter for the UK Government or Parliament), rejected: no-action (it does not ask for a clear action), rejected: local (a matter for a local council or another local body) or rejected: honours (about honours or appointments). Answer with the reason exactly as written here, without the part in brackets.'
+kind-of-work-accident:
+  side: proof
+  licence: CC0 1.0 on the hub card (US government reports, public domain, personal details removed by the agency)
+  licence_seen_at: https://huggingface.co/datasets/Gydeai/oiics-3.0-injury-coding-bench (README, section Source and licence)
+  job: Which of 24 official kinds of event an accident report from a workplace tells of
+  fixed_answers: true
+  different_texts: 914
+  labels: 24
+  commonest_share: 0.044
+  longest_text_chars: 880
+  download_mb: 5.469
+  source:
+    hub: Gydeai/oiics-3.0-injury-coding-bench
+    rev: 342b409e0ae4649d9ee9361f17835cd963123ec8
+    recipe: columns
+    shuffled: true
+    config: severe_injury_reports
+    split: train
+    data_files: oiics/data/splits/train.jsonl
+    query: narrative
+    truth: event_title
+    stratum: event_title
+    per_stratum: 40
+    strata: ['Collision with stationary object, nonroadway', Compressed between running equipment and other object(s), Contact with hot objects or substances, 'Explosion of pressure vessel, piping, or tire', Exposure through intact tissue, Exposure to electric arc, Fall on same level due to slip or trip, Fall on same level resulting in exposure or contact, Flash fire, Injured by object held or wielded by person, Injured by object pushed or pulled by person, Overexertion while materials moving by hand, Pedestrian struck by forward-moving vehicle in nonroadway area, Pedestrian struck by vehicle backing up in nonroadway area, Pedestrian struck by vehicle or object propelled by another vehicle in nonroadway area, 'Slip, trip, stumble while stepping between levels', Struck by discharged object or substance, Struck by dislodged or detached object(s), 'Struck by door, gate, window', 'Struck by falling part of vehicle or machine, still attached', Struck by object dropped by person, Struck by object tipping over, Struck by rolling powered vehicle or machinery, 'Struck by rolling, sliding, or shifting objects non-running']
+  start_prompt: 'You get a short report of an accident at work. Say what kind of event hurt the employee. Choose one of these: Collision with stationary object, nonroadway; Compressed between running equipment and other object(s); Contact with hot objects or substances; Explosion of pressure vessel, piping, or tire; Exposure through intact tissue; Exposure to electric arc; Fall on same level due to slip or trip; Fall on same level resulting in exposure or contact; Flash fire; Injured by object held or wielded by person; Injured by object pushed or pulled by person; Overexertion while materials moving by hand; Pedestrian struck by forward-moving vehicle in nonroadway area; Pedestrian struck by vehicle backing up in nonroadway area; Pedestrian struck by vehicle or object propelled by another vehicle in nonroadway area; Slip, trip, stumble while stepping between levels; Struck by discharged object or substance; Struck by dislodged or detached object(s); Struck by door, gate, window; Struck by falling part of vehicle or machine, still attached; Struck by object dropped by person; Struck by object tipping over; Struck by rolling powered vehicle or machinery; Struck by rolling, sliding, or shifting objects non-running. Answer with the chosen words only, exactly as written.'
+food-class-of-a-description:
+  side: proof
+  licence: CC BY 4.0 on the hub card of the authors' own set; the card adds that it is a processed copy of a European Commission tender file and asks users to check the portal's terms before reuse
+  licence_seen_at: https://huggingface.co/datasets/disi-unibo-nlp/feast-foodex2 (README, header and section Source)
+  job: Which of a closed list of 25 official food classes a short description of a food belongs to
+  fixed_answers: true
+  different_texts: 875
+  labels: 25
+  commonest_share: 0.04
+  longest_text_chars: 227
+  download_mb: 4.137
+  source:
+    hub: disi-unibo-nlp/feast-foodex2
+    rev: 7e4e938c17aa9a17aa75a92be57d8e29e82161e1
+    recipe: columns
+    shuffled: true
+    split: train
+    data_files: data/train_task1-00000-of-00001.parquet
+    query: input_text
+    truth: baseterm
+    stratum: baseterm
+    per_stratum: 35
+    strata: [bechamel sauce, cow ox or bull fresh meat, cream sauce, fermented tea infusion, fresh raw sausages, herbal and other non tea infusions, liquid drink bases including concentrates and home made preparations, mushrooms cooked sauce, quark, salad dressing, salami type sausage, salmons, sausages, savoury sauces, sliceable or firm cooked sausages, smoked salmon, starchy pudding, tomato containing cooked sauces, tomato puree, tomatoes, wiener sausage, yoghurt, yoghurt cow milk flavoured, yoghurt cow milk plain, yoghurt drinks including sweetened and or flavoured variants]
+  start_prompt: 'You get a short, sometimes cut-off description of a food or drink. Say which food class it belongs to. Choose one of these: bechamel sauce; cow ox or bull fresh meat; cream sauce; fermented tea infusion; fresh raw sausages; herbal and other non tea infusions; liquid drink bases including concentrates and home made preparations; mushrooms cooked sauce; quark; salad dressing; salami type sausage; salmons; sausages; savoury sauces; sliceable or firm cooked sausages; smoked salmon; starchy pudding; tomato containing cooked sauces; tomato puree; tomatoes; wiener sausage; yoghurt; yoghurt cow milk flavoured; yoghurt cow milk plain; yoghurt drinks including sweetened and or flavoured variants. Answer with the name of the class only, exactly as written.'
