@@ -3,7 +3,7 @@ import contextlib
 import logging
 import time
 from collections.abc import AsyncIterator, Callable
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.pass_kinds import PASSES
@@ -11,7 +11,6 @@ from promptpotter.domain.records.llm_calls import LLMCallProgressRecord
 from promptpotter.domain.records.passes import CellBeatRecord
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.run_scope import run_scope
-from promptpotter.infrastructure.store.io import cancelled_out
 from promptpotter.shared.clock import SUSPEND_GRACE_S, sleep_measuring_suspend
 from promptpotter.shared.errors import FileUnreadableError
 
@@ -89,11 +88,28 @@ async def heartbeat(
     try:
         yield
     except BaseException as raised:
-        if (fault := await cancelled_out(task)) is not None:
+        try:
+            await cancelled_out(task)
+        except Exception as fault:  # noqa: BLE001
             raised.add_note(f"heartbeat {beat} failed a beat: {fault!r}")
         raise
-    if (fault := await cancelled_out(task)) is not None:
-        raise fault
+    await cancelled_out(task)
+
+
+async def cancelled_out(task: asyncio.Task[Any]) -> None:
+    """*task* cancelled and awaited, the fault it ended with raised: its own cancel is no fault, and one aimed at the
+    caller meanwhile, told by the caller's own count, is raised over either. `asyncio.wait` would tell them too, but
+    wakes a pass of the loop later, which reorders the cells landing beside it."""
+    caller = asyncio.current_task()
+    assert caller is not None
+    asked = caller.cancelling()
+    task.cancel()
+    try:
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+    finally:
+        if caller.cancelling() > asked:
+            raise asyncio.CancelledError
 
 
 def _safe_read[T](read: Callable[[], T | None] | None) -> T | None:

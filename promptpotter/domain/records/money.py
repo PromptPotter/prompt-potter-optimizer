@@ -256,7 +256,7 @@ class Refund(FrozenModel):
 
 class Granted(FrozenModel):
     """The coupon's face when the host grants it (`account.py::set_coupon`), drawing on the box's keys' bills from
-    *since* on; `grant.json` restates it. A later one replaces it."""
+    *since* on. A later one replaces it."""
 
     record_type: Literal["granted"] = "granted"
     face: Budget

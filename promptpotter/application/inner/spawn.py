@@ -78,6 +78,7 @@ from promptpotter.domain.scoring import PipelineData
 from promptpotter.domain.search_point import split_rendered_prompt
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.stop import CycleResult
+from promptpotter.infrastructure.heartbeat import cancelled_out
 from promptpotter.infrastructure.llm.send_failure import FailedSendError
 from promptpotter.infrastructure.llm.spend_book import SendOutcome
 from promptpotter.infrastructure.run_scope import held, run_scope, scope_context, scoped
@@ -258,7 +259,7 @@ def _laid_seat(session: Launch, cells: InnerCells, cell: Seat, arm: OuterArm | N
 def _keyed_plan(session: Launch, config: CampaignConfig) -> CyclePlan:
     """A seat's plan as keyed: under `Optimize` whether its outer optimizes or compares, so the two run one cell."""
     plan = resolve_cycle_plan(session, config, Optimize(), session.bank.samples)
-    refuse_untasked(plan, owed=None)
+    refuse_untasked(plan.session.bound_resolution, session.dataset)
     return plan
 
 
@@ -374,9 +375,7 @@ async def run_inner_cycle(
             result, rounds = await inner_task
         except asyncio.CancelledError:
             if not inner_task.done():
-                inner_task.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await inner_task
+                await cancelled_out(inner_task)
             raise
         if not isinstance(refused := inner_end(result.end.reason, asks), Again):
             break

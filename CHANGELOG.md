@@ -73,6 +73,8 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **A small field of candidates is never settled before the race's floor of reads** (`elimination_n_min`, or the whole panel where that is smaller).
 - **CAPO is refused at Start where its race could cut nothing**: under `arm_gate: author` its `beaten_on` may not read `rows=initial`; state another text there.
 - **A setting your backend never sends is refused at Start**, naming the node and what does its job: on TermNorm `route_order` is refused for `max_price`. TermNorm cells are no longer filed under a host nobody asked for, so those answers are bought once more.
+- **`null` over a dataset's value takes it off**, in a start's overrides and in one root's; where the app ships a default, that stands again. In a check-in it drops your own edit, and the dataset's value stands again.
+- **An account's free allowance is read off its bills alone**, the same at every door; `/set-coupon` changes it.
 - **What you press in the webapp opens in a panel at the right**, and the chat or chart you pressed it in stays: a node, a sample, a candidate, the Leader's evidence or a file. ✕ or Escape closes it, `j` and `k` step through the samples, and its left edge drags it wider. A phone keeps its columns and has no panel. In the sidebar every run now opens into its candidates with their scores, a crown on each winner, so the setting for that is gone.
 - **`update.sh`** copies the data root before each upgrade that changes it, removes an older copy once a later release is healthy, and refuses with nothing stopped where there is no room. It installs what `.env` asks for, so run it once after setting `TRACE_VIEWERS`, checks that the backend admits the app, and exits 3 where it leaves the app stopped. `install-service.sh` restarts nothing on a data root its release cannot load.
 
@@ -133,6 +135,9 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **A row costs what every call it made was billed**, a node that did not run costs nothing, and a resumed run asks for no more room than a new one with the same rows left.
 - **DSPy: async programs run**, and a judge your metric asks itself, through `dspy.context` or by calling the model directly, is billed at its own rate and counts to `max_calls`. It needs a provider key the app holds and, under a dollar cap, a `max_tokens`.
 - **Harbor**: a provider's failure keeps its name, a long output at the limit is summarized and does not fail the trial, and a trial folder in an unknown layout stops the run with the reason.
+- **Ctrl+C is heard while a run is closing a call.**
+- **An upgrade leaves a running campaign on the release it started with** until it ends.
+- **A fork that needs a task description is refused when you ask for it**, before anything is made.
 
 ## [0.9.2] — 2026-12-18
 

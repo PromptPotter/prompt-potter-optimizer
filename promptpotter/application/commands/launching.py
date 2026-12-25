@@ -75,7 +75,6 @@ from promptpotter.application.jobs.launcher.admission import (
 from promptpotter.application.jobs.launcher.opening import Opening, supersede_parent
 from promptpotter.application.jobs.reaper import deaths_swept, sweep
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import (
     cycle_config,
     draft_pipeline,
@@ -148,7 +147,7 @@ def fork_lay(
     (decisions.md § 0005), then that steer's refusal, answered, where its asker may not babysit, else its cut's reads
     and what it runs. A refusal past the steer is the lay's own, raised: a steer the rounds it keeps would overrule, an
     evaluator that asks another reply than they were sent under, an unknown candidate, a knob its optimizer does not
-    take."""
+    take, an optimizer that states a task its campaign never said (`mint.py::refuse_untasked`)."""
     steer = steer_verdict(stores, permitted_narrowing(stores, at), payload.start.laid)
     if steer == "refused":
         return steer, NotFoundError("Not found", code="not_found")
@@ -158,8 +157,9 @@ def fork_lay(
         raise OperatorInputError(f"{said} Steer without `--rewind` (`keep_rounds`) to start from an edited origin.")
     cut = cut_read(stores, at, payload)
     laid = fork_config(stores, at, payload.start, cut)
-    select_optimizer(laid.config.optimization, stores.root)
-    if payload.keep_rounds and not (ran := resolved(stores, at)).configured_as(laid.config).asks_as(ran):
+    run = replace(ran := resolved(stores, at), cycle=laid)
+    refuse_untasked(run, campaign_dataset(stores, at.campaign), raised=payload.budget)
+    if payload.keep_rounds and not run.asks_as(ran):
         reads = ", ".join(fitness_rows(laid.config)) or "the evaluator's `fitness`"
         said = f"A rewind keeps rounds sent under their own reply form, and {reads} asks another: none would replay."
         raise OperatorInputError(f"{said} Fork without `--rewind` (`keep_rounds`) to measure from round 0 under it.")
@@ -322,7 +322,8 @@ class _Start:
         steps = payload.step_rounds if isinstance(payload, MintCampaignPayload) else None
         planned = []
         for plan in plans:
-            refuse_untasked(plan, owed=description_owed(plan, self.task_text))
+            res, owed = plan.session.bound_resolution, description_owed(plan, self.task_text)
+            refuse_untasked(res, plan.session.dataset, raised=requested, owed=owed)
             config = effective_config(plan.spec, self.stores.root)
             sends = sends_on(self.stores, config, plan.session.backend_client.connector)
             declared = config.optimization.budget
@@ -702,7 +703,8 @@ class _RootsAsked:
     fenced: bool = True
 
     def over(self, layers: ConfigLayers) -> ConfigLayers:
-        budget = self.budget.model_dump(mode="json", exclude_unset=True)
+        # An axis its launch leaves out keeps the definition's: only a config's own ``null`` clears one.
+        budget = self.budget.model_dump(mode="json", exclude_unset=True, exclude_none=True)
         return layers.over({"budget": budget}) if self.fenced and budget else layers
 
 
