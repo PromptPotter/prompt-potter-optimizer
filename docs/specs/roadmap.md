@@ -431,6 +431,7 @@ What is true of L4 is [`../concepts/l4.md`](../concepts/l4.md)'s. Owed:
    and the held-out cells are never a lever. The reading is where L4 lands against NPO's start and against potter's
    default, per dollar. NPO as a preset is
    [#95](https://github.com/PromptPotter/prompt-potter-optimizer/issues/95).
+
 10. **L1 reads which fields a miss failed** (L4-readiness). A miss row
    (`application/optimizers/potter/dispatch/injections/panels.py::_miss_row`) shows the reply and the whole gold,
    never the cell's `domain/scoring.py::Grade` field verdicts, so on a multi-field target L1 guesses which field
@@ -626,6 +627,7 @@ skill walking the user's assistant through it. *Closes:* such a person finishes 
   (`connectors/protocol.py`) served by `GET /connectors` as a generated type, the webapp drawing every
   connector from it alone; the chat hero is connector ⊃ pipeline ⊃ node; a mode is a node-config key with
   declared options, never a search axis.
+
 - **NeMo Gym environments through `connectors/harbor.py`**
   ([#100](https://github.com/PromptPotter/prompt-potter-optimizer/issues/100)): a native resources server's dataset
   rows and verifier become a Harbor task directory, with its license and data availability stated in the definition.

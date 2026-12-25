@@ -16,7 +16,7 @@ roots and the sum of their probes; the row count under them is a reading aid.
 6. Order: dependency, then centrality to the end state, then file-disjoint roots abreast (four lanes; `→` inside a
    lane is serial). "Free of keys" never picks, defers or batches: a key move rides with its root.
 7. A root's heading carries its probe and today's count (`git grep -cE` hits / files over `promptpotter/` unless a path
-   is named); a landing that raises one is not done. A step is proven on a copy of a real home, walked twice.
+   is named); a landing that raises one is not done.
 8. Each row: `file::symbol`, the defect, the root, **Re-test:** the command or question that says it still stands; run
    it before acting. A row's own "Rides with: area NN's chain" tag is superseded by the root it sits under.
 
@@ -60,7 +60,7 @@ every pane through `Pane` and `ReadState` (Compare dissolved into Leader; one se
 ## R04 · A launch is its job's lines: the mint runs in the job's process; no carrier
 
 Lane A, first · **DONE** (r04) · probe: `git grep -cE "\b(LaunchRequest|Launched)\b" -- promptpotter` 0; no row
-stands · keys: L moved once (an empty step).
+stands · keys: L moved once.
 
 ## R01 · A command is decided by its handler; an offer is the same function run dry
 
@@ -392,7 +392,7 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
 Lane B · **DONE** (r17) · probe: bare `PotterError(` 0, a refusal class outside the status classes 0; no row
 stands · keys: L moved once (a kept refusal is its refusal alone).
 
-## R18 · Every file is one `KINDS` row with a decided fate; a step is pure and repeatable; a landing and a deploy wait on nothing they do not read
+## R18 · Every file is one `KINDS` row with a decided fate; no data is migrated; a deploy waits on nothing it does not read
 
 Lane B, last · **PARTLY** (r18d; r16c, 12-17: a folded kind hashes the line it stores, `FoldedLines.model`; r18e,
 12-17: a step reads only its own files, every hashed default is stated, a home lands by the plan `land-data` runs,
@@ -591,12 +591,6 @@ r29, r29b) · next: r29c · probe: none yet; 7 rows stand · keys: B (`WORLD` bu
   - **CAPO under an L4 outer with an edit:** an `l4/` knob. Fact: `tests/edges/test_inner_tasks.py`'s mixed-panel edit fact.
 
   **Re-test:** each knob landed and its fact deleted.
-- **Two step facts rebuild older run data from today's run** (h10b, 12-16):
-  `tests/edges/test_landing_steps.py::_as_v091_wrote_it` and `_as_window_c_found_it` rework today's ledgers into
-  the shape an older key wrote, so the "older" input is fiction and a reshape of today's run moves what the step is
-  judged on. Root: an as-written input is a literal or a step home at the key that wrote it (as h10b link 1 did for
-  manifests). **Rides with:** R29's next chain. **Re-test:**
-  `git grep -cE "_as_v091_wrote_it|_as_window_c_found_it" -- tests/edges` is 0.
 - **The offline world's call ids are masked, not minted** (r10f, 12-17): `scripts/offline_run.py`'s canon masks every
   32-hex id to `<id>`, so equals-main cannot tell an arm's `built_from` naming the wrong call from one naming the right
   one. Root: the world mints its own deterministic call ids, and the canon leaves them standing. Chain r29c (judge lane,
@@ -739,10 +733,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   walk a cap ended, so its served description is false for it, and `count`'s "a partial panel, not a verdict" is
   said of a locked-in arm. Root: the cap's end is served on the arm. **Re-test:** an arm a cap ended on
   `potter/capped` serves an `end`.
-- **A stream resumed past a shortened ledger is held by no leg** (h24e, 12-16): a ledger a real step shortens
-  under a kept id answers an old cursor with one snapshot on r24e's walk (c) alone. Judge chain h24f (WAITS-ON h10b's
-  committed step home, landed) reads a cursor of a home's pre-landing stamp against the walked ledger.
-  **Re-test:** a leg resumes such a cursor.
 - **The served contract is generated and the browser derives nothing (root E)**: re-measured at r24's
   last landing (`fate`). `webapp/lib/derivations` has 25 files: 23 sources, 1,734 lines, and 2 test files, 136
   lines (the suite cut took the rest). Its sources read served facts (`facts.stands`, `facts.standing`, `main_line`,
