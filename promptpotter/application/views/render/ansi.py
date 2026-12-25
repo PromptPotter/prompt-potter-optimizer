@@ -17,9 +17,9 @@ from promptpotter.application.views.render.primitives import (
 )
 from promptpotter.domain.arm_reading import fold_fitness_text
 from promptpotter.domain.arms import ArmState, Concluded
-from promptpotter.domain.candidate_diff import group_diff_keys, loci_text
+from promptpotter.domain.candidate_diff import group_diff_keys
 from promptpotter.domain.failures import COLLAPSE_WORDS, collapse_counts, collapse_reason
-from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, loci_of
+from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, loci_of, loci_text
 from promptpotter.domain.paired_reading import READING_STATE_INFO, level_text
 from promptpotter.domain.phase_acts import (
     ROWS_RAN_LABELS,
