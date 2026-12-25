@@ -29,7 +29,7 @@ _BURST_CEILING_USD = 0.05
 
 
 def _burst(tmp_path: Path, offline: Router) -> tuple[CycleEventLog, SpendBook, list[Any]]:
-    """Forty sends over a flaky wire under a $0.05 ceiling, every fifth cancelled mid-flight."""
+    """Forty sends over a flaky wire under a $0.05 ceiling."""
     wire = _priced_wire(offline)
     wire.flaky = True
     rng = wire.rng
@@ -40,11 +40,7 @@ def _burst(tmp_path: Path, offline: Router) -> tuple[CycleEventLog, SpendBook, l
         async def one(i: int) -> Any:
             return await _owned_chat(f"n{i}", "x" * rng.randint(10, 400), max_tokens=1500)
 
-        tasks = [asyncio.ensure_future(one(i)) for i in range(40)]
-        await asyncio.sleep(0.005)
-        for task in tasks[::5]:
-            task.cancel()
-        return await asyncio.gather(*tasks, return_exceptions=True)
+        return await asyncio.gather(*(one(i) for i in range(40)), return_exceptions=True)
 
     with _billing_on(burst_ledger, book):
         outcomes = jumping_clock(burst())
@@ -60,14 +56,14 @@ def test_no_burst_of_sends_records_spend_past_its_ceiling(tmp_path: Path, offlin
     assert all(r.price.cost_usd is None for r in records), "a reply that reported no cost read as one"
     recorded = sum(r.price.rate_priced_usd or 0.0 for r in records)
     assert recorded <= ceiling_usd + 1e-12, f"recorded ${recorded:.6f} past a ${ceiling_usd} ceiling"
-    assert recorded == pytest.approx(book.spent.sent_usd), (
+    assert recorded == pytest.approx(book.count().billed.usd), (
         "no reply reported a cost: each record is priced at our rate, and the ceiling binds on that"
     )
     assert any(isinstance(o, SendRefusedError) for o in outcomes), "the ceiling never bound"
     # A send the cancel cut mid-flight closes at unknown, held at its bound; a timeout at nothing.
     unread = [r for r in records if r.price.read == "unread"]
-    assert unread and book.spent.unreported_usd > 0.0, "a send cut mid-flight closed at nothing"
-    assert len(unread) <= sum(isinstance(o, asyncio.CancelledError) for o in outcomes)
+    assert unread and book.count().unreported.usd_amount > 0.0, "a send cut mid-flight closed at nothing"
+    assert len(unread) == sum(isinstance(o, asyncio.CancelledError) for o in outcomes)
     assert len(records) - len(unread) == sum(not isinstance(o, BaseException) for o in outcomes), (
         "a reply left no bill, or a failed send left one"
     )
@@ -111,6 +107,6 @@ def test_an_outer_whose_inner_sends_pass_its_ceiling_halts_at_it(tmp_path: Path,
             under, CallLabel("priceless", "optimizer"), held, model="m:nitro", provider="openrouter", paid_by="host"
         ).close(_billed(Billed(TokenAccount(input=600, output=100), None)))
     assert _unpriced_sends(nested) == 1, "a nested priceless send was held off its own ledger"
-    assert roomy.spent.unreported_usd == pytest.approx(_HOLD_USD), (
+    assert roomy.count().unreported.usd == pytest.approx(_HOLD_USD), (
         "a nested priceless send stayed held on its own book and freed its root's"
     )

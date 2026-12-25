@@ -9,12 +9,7 @@ from typing import Any
 import httpx
 from pydantic import BaseModel
 
-from promptpotter.application.datasets.authored import (
-    ConfigLayers,
-    RunnableDefinition,
-    dataset_experiment,
-    default_laid,
-)
+from promptpotter.application.datasets.authored import ConfigLayers, RunnableDefinition, dataset_experiment
 from promptpotter.application.datasets.loaders import build_panel, opened_bank, samples_from_dicts
 from promptpotter.application.pipeline_resolve import (
     Resolution,
@@ -200,7 +195,7 @@ def declare_run_wiring(session: Session, budget: Budget) -> None:
     campaign_config, selected = session.bound_resolution.cycle.config, session.bound_resolution.optimizer
     admits = campaign_admits(campaign_config, session.bound_resolution.chain)
     treatment = selected.treatment(admits, session.store.block_packs, campaign_config)
-    default, manifest = default_laid(session.campaign.declaration.spec, session.store.root), selected.manifest_laid()
+    manifest = selected.manifest_laid()
     before = session.store.campaigns.last(session.hop, RunWiringRecord)
     session.store.campaigns.append(
         session.hop,
@@ -214,9 +209,8 @@ def declare_run_wiring(session: Session, budget: Budget) -> None:
             budget=budget,
             optimizer_limits=list(selected.limits),
             treatment=treatment,
-            default_laid=default,
             manifest_laid=manifest,
-            defaults_drift=defaults_drift(before, treatment, default, manifest),
+            defaults_drift=defaults_drift(before, treatment, manifest),
             backend_revision=session.backend_revision,
             seated_by=None if (spawner := run_scope().spawner) is None else spawner.seated_by,
         ),
