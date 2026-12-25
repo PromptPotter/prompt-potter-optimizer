@@ -89,7 +89,7 @@ def ledger_line(raw: bytes) -> CycleRecord:
     return RECORDS.parse(kind[1].decode(), raw)
 
 
-# What a run IS: one that does not load takes its campaign or draft with it (`data_root.py::run_unit`).
+# What a run IS: one that does not load takes its campaign or draft with it (`data_root.py::run_owner`).
 LEDGER = Parsed(ledger_line, RECORDS)
 
 compiled = functools.cache(globbed)

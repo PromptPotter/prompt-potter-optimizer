@@ -26,7 +26,6 @@ A schema of `{answer}` alone removes the room to derive one. Two channels, both 
 on a node's `output_schema`, ordered first; and the provider's native `message.reasoning`, captured as
 `LLMResponse.reasoning`. **Both are strictly analytical** — they ride the ledger to the audit twin and the
 node-detail pane and never reach a gate, metric, validator, evaluator or cache key, or the loop learns to narrate.
-Neither has a code reader, and neither is dead (`infrastructure/llm/response.py`'s field note).
 
 ## Which levers are actually free
 
