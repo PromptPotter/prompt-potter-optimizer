@@ -3,7 +3,7 @@ import type { DraftCampaignWire, DraftPatch } from "@/lib/api/types";
 import { CopyButton, ReadState, Select } from "@/components/ui";
 import { PipelineFlow } from "@/components/pipeline/PipelineFlow";
 import { NodeSurface } from "@/components/node-surface/NodeSurface";
-import { draftPrompts, interiorNodes, searchPoint } from "@/lib/derivations";
+import { draftPrompts, interiorNodes } from "@/lib/derivations";
 import { useConnector } from "@/lib/hooks/useConnector";
 
 function stepCount(n: number): string {
@@ -68,7 +68,7 @@ export function PipelineSetupSection({
               llmNode ? (
                 <NodeSurface
                   node={llmNode}
-                  point={searchPoint(draftPrompts(draft.held.origin_prompts), overlay)}
+                  prompts={draftPrompts(draft.held.origin_prompts)}
                   overlay={overlay}
                   mode="search-space"
                   modelCapabilities={pipeline.model_capabilities}

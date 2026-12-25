@@ -2,6 +2,7 @@ import {
   type CapabilityMenu,
   type DraftPatch,
   type NodeOutputSchema,
+  type NodePrompt,
   type NodeReach,
   type ParamIntent,
   SCHEMA_DESCRIPTION_PREFIX,
@@ -9,7 +10,6 @@ import {
 } from "@/lib/api/types";
 import { useNodeSchema } from "@/lib/hooks/useConnector";
 import {
-  type CandidateSearchPoint,
   type ConfigMode,
   authoredAnswerFields,
   authoredOutputSchema,
@@ -25,7 +25,7 @@ import { SchemaTreeEditor } from "./SchemaTreeEditor";
 
 export function NodeSurface({
   node,
-  point,
+  prompts,
   overlay,
   address = null,
   label,
@@ -44,8 +44,8 @@ export function NodeSurface({
   promptScope?: NodeScope;
   // The fields a config sets over the optimizer's template.
   edited?: readonly string[] | undefined;
-  point: CandidateSearchPoint;
-  // The draft's overlay (search-space) or the candidate's values — never `point.pipeline_overlay`.
+  prompts: Record<string, NodePrompt>;
+  // The draft's overlay (search-space) or the candidate's values.
   overlay: Record<string, unknown>;
   // The cycle whose pipeline's rows it reads; absent, the viewed one.
   address?: string | null;
@@ -144,7 +144,7 @@ export function NodeSurface({
           scope={promptScope}
           node={name}
           edited={edited}
-          prompts={point.origin_prompts}
+          prompts={prompts}
           fields={params.map((p) => p.key)}
           readOnly={readOnly}
           compact={compact}
