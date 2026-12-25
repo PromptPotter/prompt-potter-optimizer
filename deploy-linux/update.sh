@@ -205,7 +205,7 @@ fi
 printf '%s\n' "$dry_out"
 # 5. The data root lands with nothing writing it: a run is its own process and stays up, and `--reset`
 # refuses while one is live. It plans again and writes only what it proved; exit 3 is that refusal, with
-# nothing written (`presentation/cli/commands/writes.py::REFUSED`), exit 4 one past its steps.
+# nothing written (`presentation/cli/commands/writes.py::REFUSED`).
 sudo systemctl stop "$SERVICE_NAME"
 if has_bot; then sudo systemctl stop "$BOT_SERVICE_NAME"; fi
 land_rc=0
@@ -218,7 +218,7 @@ if (( land_rc == 3 )); then
 fi
 if (( land_rc != 0 )); then
   trap - EXIT
-  bad "stuck: land-data exited $land_rc (4: refused past its steps, 1: crashed) and may have written part of its landing"
+  bad "stuck: land-data exited $land_rc (crashed) and may have written part of its landing"
   bad "the data root may be partly landed; services stopped; the release landing it is $release (current is still $(readlink -f "$CURRENT"))"
   exit 3
 fi
@@ -269,7 +269,7 @@ done <<< "$health_out"
 if (( down == 0 )); then
   prune_releases
 else
-  bad "back to $(basename "$previous"), safe only if land-data above translated nothing:"
+  bad "back to $(basename "$previous"), safe only if land-data above reset nothing:"
   bad "  ln -sfn $previous $INSTALL_DIR/current.new && mv -T $INSTALL_DIR/current.new $CURRENT$(selinux_enforcing && echo " && sudo restorecon $CURRENT") && sudo systemctl restart $SERVICE_NAME"
 fi
 exit "$down"
