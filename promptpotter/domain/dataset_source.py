@@ -8,7 +8,6 @@ from typing import Any, Protocol
 
 from promptpotter.domain.kinds import RegistryIncompleteError
 from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError
-from promptpotter.shared.extras import Extra
 from promptpotter.shared.hashing import stable_hash
 
 
@@ -19,10 +18,6 @@ class SourceKind(Enum):
     UPLOAD = "upload"
     # The rows' inputs are the `source:` section itself.
     INLINE = "inline"
-
-    @property
-    def extra(self) -> Extra | None:
-        return Extra.BENCHMARKS if self is SourceKind.HUB else None
 
     @property
     def local(self) -> bool:
