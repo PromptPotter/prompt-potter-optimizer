@@ -28,11 +28,11 @@ The core imports nothing from an optimizer module; each file's import list is th
   server, keeping the rows of `promptpotter/domain/narration.py::Narration` that still live: the
   one table the readout log also writes. The thread shows what the task is doing NOW, never its
   log: a record reads as at most one row, each with its `Lifetime`
-  ([`stable-api.md`](../../../docs/developer/stable-api.md) § The event stream), and every SSE frame
+  ([`stable-api.md`](../../../docs/developer/stable-api.md) § The event stream), and every cycle frame
   carries the fold whole as `activity: {status, notices}`. A new kind is one row in that table,
   and any client — this one, an MCP tool, another agent's UI — renders the newest frame.
-- **The SSE client** — `lib/hooks/useCycleEvents.ts` (snapshot → tail →
-  heartbeat → reconnect), transport only: it keeps the newest `activity` and reads nothing
+- **The SSE client** — `lib/hooks/useCycleEvents.ts` over the page's one stream
+  (`lib/live-stream.ts`), transport only: it keeps the newest `activity` and reads nothing
   else off a frame.
 - **The decision surface** — `components/chat/LiveSegment.tsx`: the live status line, its
   notices and the button-gated agency over the existing `/commands/{kind}` set, mounted as one

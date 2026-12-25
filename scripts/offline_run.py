@@ -140,6 +140,7 @@ from promptpotter.application.commands import campaign_acts
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.commands.launching import fork_cycle, job_act, mint_campaign
 from promptpotter.application.commands.measuring import held_out
+from promptpotter.application.cycle_reads import FeedFrame
 from promptpotter.application.datasets.authored import (
     dataset_campaign_block,
     defaults_config,
@@ -185,7 +186,7 @@ from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.application.read_params import (
     PARAMS_FOR_READ,
     CampaignPipelineParams,
-    CycleEventsParams,
+    FeedParams,
     ForkPreviewParams,
     ReadParams,
 )
@@ -3623,7 +3624,7 @@ async def tailed_answer(body: dict[str, Any], head: int, stores: Stores) -> dict
     snapshot, one at or past *head*, as many as its cursor leaves due, or `TAIL_WAIT_S` with none (`stalled`), so no
     ask waits a tick for a frame a right answer never serves; or the refusal's text. Never judged."""
     try:
-        frames = await answer_read(CycleEventsParams.model_validate(body), stores)
+        frames = await answer_read(FeedParams.model_validate(body), stores)
     except (ValidationError, PotterError) as refused:
         return {"asked": body, "refused": f"{type(refused).__name__}: {refused}"}
     assert isinstance(frames, collections.abc.AsyncGenerator)
@@ -3632,6 +3633,8 @@ async def tailed_answer(body: dict[str, Any], head: int, stores: Stores) -> dict
         try:
             async with asyncio.timeout(TAIL_WAIT_S):
                 async for frame in frames:
+                    if isinstance(frame, FeedFrame):
+                        continue
                     taken.append(frame.model_dump(mode="json", exclude={"payload"}))
                     if frame.kind == "stream_snapshot" or frame.sequence >= head or len(taken) == due:
                         break
