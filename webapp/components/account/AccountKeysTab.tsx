@@ -2,7 +2,7 @@ import { AccountSection } from "./AccountSection";
 import { ApiTokens } from "./ApiTokens";
 import { useState } from "react";
 import { Button, CommitInput, Dialog, Empty, FailureLine, ReadState } from "@/components/ui";
-import { ACCOUNT, couponRead, deleteApiKey, putApiKey } from "@/lib/api";
+import { ACCOUNT, commands, couponRead } from "@/lib/api";
 import {
   type AccountKey,
   type CouponStatus,
@@ -35,9 +35,11 @@ export function ProviderKeys({ coupon }: { coupon: CouponStatus }) {
   const files = useFiles("account");
   const busy = cmd.pending !== null;
 
+  // The secret goes out once; every read after names its last four characters alone.
   const save = (provider: string, secret: string) =>
-    void cmd.run("save-key", () => putApiKey(provider, secret));
-  const remove = (provider: string) => void cmd.run("remove-key", () => deleteApiKey(provider));
+    void cmd.run("save-key", () => commands["set-api-key"]({ provider, secret }));
+  const remove = (provider: string) =>
+    void cmd.run("remove-key", () => commands["remove-api-key"]({ provider }));
 
   return (
     <AccountSection
