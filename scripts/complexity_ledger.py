@@ -48,7 +48,7 @@ from promptpotter.shared.import_walk import import_statements, package_modules, 
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 112813,
+    "package_lines": 111929,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     "model_copy_updates": 132,
     # The `__init__.py` files that re-export names instead of staying empty.
@@ -58,9 +58,9 @@ BASELINE = {
     # `Settings` fields — what the environment can set.
     "settings_env": 37,
     # Parameters annotated `Any`.
-    "any_params": 30,
+    "any_params": 29,
     # `dict[str, Any]` maps declared in `domain/`.
-    "domain_any_maps": 50,
+    "domain_any_maps": 51,
     # Models that opt out of `StrictModel`'s `extra="forbid"`.
     "models_lax": 12,
     # Injections the optimizers' members price — each a block an optimizer prompt can carry.
@@ -74,13 +74,13 @@ BASELINE = {
     # line the welcome, `new` and `resume` say on entry (`_say_release`).
     "deferred_imports": 9,
     # `TYPE_CHECKING` imports on a file-level import cycle: a knot hidden, not cut (`_type_cycles`).
-    "type_cycles": 1,
+    "type_cycles": 0,
     # Imports against the import ladder (`gatehouse/layering.py::_LADDER`), a member's past its fence among them;
     # `--edges` prints each under the knot that holds it.
-    "ladder_edges": 8,
+    "ladder_edges": 7,
     # Imports against the seven pieces' order (`gatehouse/layering.py::_PIECES`), counted since 2026-12-09; it only
     # falls. `--edges` prints each under its pieces' pair.
-    "piece_edges": 366,
+    "piece_edges": 362,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
     "p_record": 14,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.
@@ -98,13 +98,13 @@ BASELINE = {
     # and the public members of each object one of its properties exposes.
     "p_member": 13,
     # What a member may declare beyond it: each `CycleRead` kind counted as `p_member` is.
-    "p_reads": 284,
+    "p_reads": 286,
     # `tests/**/test_*.py` — `tests/CLAUDE.md` names each tier and what a file in it owns.
     "test_files": 87,
     # Every line of test code (the suite with its helpers, and vitest) and every fact it states:
     # the default is no test (`tests/CLAUDE.md` § When a test exists), so a raise names its admitted loss.
-    "test_lines": 17530,
-    "test_facts": 239,
+    "test_lines": 16926,
+    "test_facts": 231,
     # Test functions over 150 lines across them: each holds one fact (`tests/CLAUDE.md`).
     "test_functions_over_150": 0,
     # Top-level class names the package defines twice, private ones included: one name, two things.

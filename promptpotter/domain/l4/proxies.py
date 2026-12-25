@@ -229,7 +229,8 @@ def inner_cell_facts(result: CycleResult) -> InnerCellFacts:
 
 def inner_step_tokens(result: CycleResult) -> dict[str, StepUsage]:
     """What the inner run read, wrote and incurred, a step per node that called, a replay as the send it stands for; no
-    cost where a call held no price, and each no-price send that counted no token an attempt left unreported."""
+    cost where a call held no price, but the most its book counted, and each no-price send that counted no token an
+    attempt left unreported."""
     steps: dict[str, StepUsage] = {}
     for node, bucket in result.spend.by_node.items():
         tokens, unpriced = bucket.incurred_tokens, bucket.unpriced_parts
@@ -238,6 +239,7 @@ def inner_step_tokens(result: CycleResult) -> dict[str, StepUsage]:
         steps[node] = StepUsage(
             tokens=tokens,
             cost_usd=None if bucket.incurred_floor else bucket.incurred_usd,
+            at_most_usd=bucket.incurred_at_most_usd if bucket.incurred_floor else None,
             unreported_attempts=unpriced if unpriced and not bucket.unpriced_tokens else 0,
         )
     return steps

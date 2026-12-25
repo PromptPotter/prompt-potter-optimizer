@@ -383,7 +383,9 @@ class BackendClient[C: CellConnector]:
             sends = CellSends(sample.query, drawn_budget(), unread)
             answer = await self._post_until_answered(payload, sends, bound=bound, billed=billed, paid_by=paid_by)
             if answer.outcome.failure is not None:
-                raise FailedSendError(answer.outcome)
+                failed = FailedSendError(answer.outcome)
+                failed.paid = answer.data
+                raise failed
         except (FailedSendError, CellUnscoreableError) as exc:
             exc.unread_sends = unread.count
             raise
@@ -549,17 +551,16 @@ class BackendClient[C: CellConnector]:
             lap = stopwatch()
             try:
                 result = await run(self.workload, sample, payload, pairs)
-            except CellUnscoreableError as exc:
-                # `spent is None`: nobody learned what it paid; it closes at unknown.
+            except (CellUnscoreableError, FailedSendError) as exc:
+                if exc.spent is not None:
+                    # One clock for the whole cell, on its last step: a row's seconds are its steps' sum.
+                    timings = dict.fromkeys(list(exc.spent)[-1:], lap())
+                    exc.paid = {"step_tokens": dict(exc.spent), "step_timings": timings}
                 if admission is not None:
-                    reported = UNREAD_SEND.reported
-                    if exc.spent is not None:
-                        timings = dict.fromkeys(exc.spent, lap())
-                        paid = {"step_tokens": dict(exc.spent), "step_timings": timings}
-                        reported, _ = billed(paid)
-                    admission.close(
-                        SendOutcome(sent=True, may_have_billed=True, reported=reported, failure=exc.category)
-                    )
+                    # `paid is None`: nobody learned what it paid; it closes at unknown.
+                    reported = UNREAD_SEND.reported if exc.paid is None else billed(dict(exc.paid))[0]
+                    failure = exc.outcome.failure if isinstance(exc, FailedSendError) else exc.category
+                    admission.close(SendOutcome(sent=True, may_have_billed=True, reported=reported, failure=failure))
                     unread.closed(admission)
                 raise
             data: dict[str, Any] = result["data"]

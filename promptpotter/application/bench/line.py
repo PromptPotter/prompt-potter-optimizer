@@ -12,6 +12,8 @@ from promptpotter.application.pipeline_resolve import drawn_partition, resolved
 from promptpotter.application.run_stop import run_end
 from promptpotter.application.scoring.closed_rounds import closed_rounds, walks_sheet
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grade_measurands, mean_lift
+from promptpotter.application.scoring.replies import ask_amount
+from promptpotter.application.scoring.sample_measurement import node_figures, recorded_amount, sized
 from promptpotter.application.scoring.search_point_scorer import DrivenPass, drive_pass, pass_bracket
 from promptpotter.application.scoring.walk import WalkOpening
 from promptpotter.domain.arms import BankedSearchPointError, Concluded, candidate_label
@@ -42,19 +44,10 @@ from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.cycle_index import supersede_walk
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_state import (
-    BENCH_PASSES,
-    CYCLE_FACTS,
-    CYCLE_SPEND,
-    LAUNCH_CLOCKS,
-    LINE_SPEND,
-    TIMELINES,
-    wall_clock_of,
-)
+from promptpotter.domain.cycle_state import BENCH_PASSES, CYCLE_FACTS, LAUNCH_CLOCKS, TIMELINES, wall_clock_of
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.fitness_fold import cell_channels_of, level_band
 from promptpotter.domain.fork import ForkTrigger
-from promptpotter.domain.money_fold import unpriced_usd
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.paired_reading import ArmKey, ArmName, CellSetName, PairedReading, PassArm, ReadingState
 from promptpotter.domain.pass_kinds import PASSES
@@ -71,8 +64,7 @@ from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.run_standing import LineOutlay, declared_selection
 from promptpotter.domain.scoring import CellSheet, WalkedCell
 from promptpotter.domain.search_point import JobSearchPoint
-from promptpotter.domain.spend import MeterAmount, usd_sum
-from promptpotter.domain.spend_rollup import SpendBucket
+from promptpotter.domain.spend import NOTHING_METERED, MeterAmount
 from promptpotter.domain.verification import (
     BenchPass,
     BenchPasses,
@@ -495,8 +487,8 @@ async def _send_on_bench(
     measured: PassArm,
     subject: BenchSubject,
     reelection: Reelection | None,
-) -> tuple[BenchPass, BaseException | None]:
-    """The pass, and the run stop that cut it: a stopped pass is graded here, a whole one by its caller."""
+) -> tuple[BenchPass, CellSheet, BaseException | None]:
+    """The pass, its rows and the run stop that cut it: a stopped pass is graded here, a whole one by its caller."""
     bench = session.drawn.bench
     with one_pass(session, MeasurementRole.BENCH, arm, measured, search_point, bench, subject=subject) as one:
         # Counted before the send, so the pass is never one of its own readers.
@@ -507,7 +499,7 @@ async def _send_on_bench(
         taken = _bench_pass(session, one.enter.sp_hash, arm, walk.sheet.addresses(), pass_stop(driven), reads_before)
         if halt is not None:
             graded(session, taken, subject=subject, reelection=reelection)
-        return taken, halt
+        return taken, walk.sheet, halt
 
 
 def _bench_pass(
@@ -658,7 +650,7 @@ async def bench_selection(
         graded(session, unsent, subject="selected", reelection=reelection, refusal=why)
         banked = banked.with_selection(unsent, why)
     for (arm, head, reelection), sp in sends:
-        taken, stop = await _send_on_bench(
+        taken, _, stop = await _send_on_bench(
             session, sp, arm=arm, measured=head.individual.pass_arm, subject="selected", reelection=reelection
         )
         if stop is None:
@@ -707,29 +699,34 @@ def line_launches(stores: Stores, campaign: Campaign) -> list[LaunchClockRecord]
 
 
 def line_outlay(session: Session, phases: frozenset[str]) -> LineOutlay:
-    """What the line has paid by now: every cycle's spend read whole, and the worked seconds of
-    each ended launch and of this one to now."""
+    """What the line has paid by now, and the worked seconds of each ended launch and of this one to now."""
     stores, clock = session.store, held(run_scope().launch_clock, LaunchClock)
     campaign = session.campaign
     line = stores.campaigns.line(campaign.root_hop)
     closing = launch_clock_record(stores, line, clock, utcnow_iso(), phases)
     return LineOutlay(
-        search_usd=stores.campaigns.spend(campaign.root_hop, LINE_SPEND).spend.search_incurred_usd,
+        search_usd=stores.campaigns.search_incurred_usd(campaign.root_hop),
         worked_s=worked_seconds([*line_launches(stores, campaign), closing]),
     )
 
 
-def _bench_counted(stores: Stores, hop: CycleHop) -> SpendBucket:
-    """The cycle's bench bucket as its own ledger folds it: the run's rollup is a snapshot each
-    bank replaces, so two reads of one never move."""
-    return stores.campaigns.spend(hop, CYCLE_SPEND).spend.by_kind["bench"]
+async def _to_send_again(session: Session, sheet: CellSheet, point: JobSearchPoint) -> MeterAmount:
+    """What the end's pass over the drawn bench is expected to cost, off what *sheet*'s rows and their graders' replies
+    recorded, never off what this pass paid: a replayed row is priced as a bought one. A content sent twice is billed once."""
+    drawn = session.drawn.bench
+    figures = await node_figures(session, sized(session, point.pipeline_params, drawn))
+    rows = {cell.facts.sample_key: cell.facts for cell in sheet.cells}
+    asks = {one.key: one for row in rows.values() for one in session.evaluator_setup.evaluator.asks(row)}.values()
+    return NOTHING_METERED.plus(
+        *(recorded_amount(rows.get(key), figures) for key in dict.fromkeys(sample.key for sample in drawn)),
+        *[await ask_amount(one) for one in asks],
+    )
 
 
 async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin: OptSearchPoint) -> BenchPasses | None:
-    stores, hop = session.store, session.hop
     if _line(session) is None:
         return None
-    held = line_passes(stores, session.campaign)
+    held = line_passes(session.store, session.campaign)
     if held is not None and held.origin.answers(
         session.bound_resolution.chain.sp_hash(origin_sp.pipeline_params),
         [s.key for s in session.drawn.bench],
@@ -737,12 +734,8 @@ async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin: O
     ):
         passes = held
     else:
-        # The bench bucket's own delta: a search call landing while this pass is out is not reserve.
-        before = _bench_counted(stores, hop)
-        book = require_spend_book("the bench's set-aside")
-        held_before = book.unpriced_as("bench")
         # A run stop escapes once the pass it cut is graded on the cells it held.
-        origin_pass, stop = await _send_on_bench(
+        origin_pass, sheet, stop = await _send_on_bench(
             session,
             origin_sp,
             arm=ArmName(key=origin.pass_arm.key, round=0, label=candidate_label(0, 0)),
@@ -752,14 +745,12 @@ async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin: O
         )
         if stop is not None:
             raise stop
-        # The cap's count of the pass: a call nothing priced at its hold's bound, unknown where it has none.
-        after = _bench_counted(stores, hop)
-        unpriced = unpriced_usd(h for i, h in book.unpriced_as("bench").items() if i not in held_before)
+        reserve = await _to_send_again(session, sheet, origin_sp)
         passes = BenchPasses(
             tolerance=session.drawn.split.tolerance,
             origin=origin_pass,
-            reserve_usd=usd_sum(after.incurred_usd, -before.incurred_usd, unpriced),
-            reserve_tokens=after.input_tokens + after.output_tokens - before.input_tokens - before.output_tokens,
+            reserve_usd=reserve.usd,
+            reserve_tokens=reserve.tokens,
             # A pass sent beside another reference pairs with nothing on this one.
             selections={},
             refused={},

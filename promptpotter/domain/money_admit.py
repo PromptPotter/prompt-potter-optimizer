@@ -1,8 +1,8 @@
 """THE admission of money: pure over one `Money` fold and named inputs."""
 
+import math
 from collections.abc import Sequence
 from enum import StrEnum
-from functools import reduce
 from typing import NamedTuple
 
 from promptpotter.domain.campaign import Campaign, CampaignCycle
@@ -503,14 +503,23 @@ def _share(ceiling: Budget, money: Money, campaign: CampaignShare, job: Job, on:
     return left.bound_over(NOTHING if on is None else campaign.metered(money, on))
 
 
+def _divided(left: float, holds: Sequence[float]) -> list[float]:
+    """*left* handed out once, each part in proportion to what its claim still *holds*, so a ceiling lowered and raised
+    back ends where it began; evenly where no claim holds a bounded part."""
+    whole = sum(holds)
+    if left == math.inf or not whole:
+        return [left / len(holds) for _ in holds]
+    return list(holds) if whole == left else [left * held / whole for held in holds]
+
+
 def reshare(
     money: Money, campaign: CampaignShare, moved: Budget, *, asked: Budget, pending: tuple[Hold, Landed] | None = None
 ) -> list[Hold]:
     """THE move of a campaign's ceiling as *money* stands, as the lines its door files in one write
     under the gate it holds: the ceiling restated as armed (``None`` lifts), carrying what was
-    *asked* of the axes it moves, then each live cycle's claim re-shared oldest first, from what
-    the rest held going in, an admission's *pending* claim among them; a reshare never refuses, a
-    share running short."""
+    *asked* of the axes it moves, then what the moved ceiling leaves divided once among the live
+    cycles' claims, an admission's *pending* one among them; a reshare never refuses, a share running
+    short."""
     moved = moved.only(MONEY_AXES)
     if not moved.named:
         return []
@@ -520,19 +529,18 @@ def reshare(
     if (ceiling, now_asked) == (prior, was_asked):
         return []
     lines = [money.refiling(Hold.ceiling(campaign.directory, ceiling, now_asked))]
-    spent, _ = campaign.spent(money)
-    # Read before any moves.
-    held = {
+    live = {
         on.job.job_id: (_claimed(money, on), campaign.metered(money, on)) for on in campaign.landed if _live(money, on)
     }
     if pending is not None:
         claimed, on = pending
-        held[on.job.job_id] = (claimed, campaign.metered(money, on))
-    for job_id, (claim, own) in held.items():
-        beside = reduce(
-            Amount.plus, (_held(c.bound, metered) for o, (c, metered) in held.items() if o != job_id), NOTHING
-        )
-        share = claim.bound.over(moved.as_amount.less(spent).less(beside).bound_over(own).only(moved.named))
+        live[on.job.job_id] = (claimed, campaign.metered(money, on))
+    left = moved.as_amount.less(campaign.spent(money)[0]).budget.as_amount
+    held = [_held(claim.bound, own) for claim, own in live.values()]
+    dollars, tokens = (_divided(getattr(left, axis), [getattr(h, axis) for h in held]) for axis in Amount._fields)
+    for (claim, own), usd, counted in zip(live.values(), dollars, tokens, strict=True):
+        past_own = Amount(usd, counted if counted == math.inf else int(counted))
+        share = claim.bound.over(past_own.bound_over(own).only(moved.named))
         if share != claim.bound:
             lines.append(claim.restated(share))
     return lines

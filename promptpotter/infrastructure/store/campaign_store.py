@@ -17,6 +17,7 @@ from promptpotter.domain.cycle_state import (
     CYCLE_FACTS,
     CYCLE_INDEX,
     LABELS_DISPLACED,
+    LINE_OWN_SPEND,
     OWN_ROUNDS,
     RESOLVED_RUN,
     RUN_LIMITS,
@@ -31,7 +32,7 @@ from promptpotter.domain.cycle_state import (
 from promptpotter.domain.dashboard_rows import RunLimits
 from promptpotter.domain.export import PromptExport, parse_prompt_export
 from promptpotter.domain.hierarchy import UnreadableEntry
-from promptpotter.domain.money_fold import Money
+from promptpotter.domain.money_fold import NOTHING_FILED, Money
 from promptpotter.domain.opt_search_point import Locus
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
 from promptpotter.domain.paired_reading import MemberAddress, ReadingState, ReadPair
@@ -360,13 +361,13 @@ class CampaignStore:
     def _line_at(self, hop: CycleHop, line: Line[Any, Any]) -> Path:
         return self.campaign_root_dir(hop.campaign_id) if line.over.of_campaign else self.cycle_dir(hop)
 
-    def append(self, hop: CycleHop, *records: CycleRecord) -> int | None:
+    def append(self, hop: CycleHop, *records: CycleRecord) -> None:
         """*hop*'s, a run's own declarations included, through `ledger.py::append_record`: each
         record lands under a one-shot hold of the cycle's `index.json` (and, for a run phase, its
         `dashboard.json`), joining a run's in this process."""
         cycle_dir = CycleDir(self.cycle_dir(hop))
         phase = any(isinstance(record, RunPhaseRecord) for record in records)
-        return append_record(
+        append_record(
             *records,
             on=cycle_dir,
             projecting=(CycleIndexProjection(self, hop), *((DashboardCheckout(cycle_dir),) if phase else ())),
@@ -418,6 +419,11 @@ class CampaignStore:
         """Beside `metered_spend`, its unread replays and unpriced calls at their bounds; ``None`` where one has none."""
         return self._metered(self.campaign_root_dir(campaign_id), meter).unreported_usd
 
+    def filed_nothing(self, campaign_id: str) -> bool:
+        """No send and no replay is filed under the campaign, one never minted included."""
+        held = self._charges.held_on(self.campaign_root_dir(campaign_id))
+        return money_on(self._charges.path).filings_under(held) == NOTHING_FILED
+
     def cycle_metered(self, hop: CycleHop, meter: CeilingMeter) -> Amount:
         return self._metered(self.ledger(hop), meter).admitted
 
@@ -437,6 +443,13 @@ class CampaignStore:
                 own = read_fold(span, line.fold, line.read)
             spans = line.then(spans, own, span.named)
         return spans_spend(spans, money_on(self._charges.path))
+
+    def search_incurred_usd(self, hop: CycleHop) -> float | None:
+        """What the search on *hop*'s line has incurred, an L4 inner run's off the account's book, so no close folds an
+        inner ledger; ``None`` where a part's price is unknown."""
+        own, book = self.spend(hop, LINE_OWN_SPEND).spend, money_on(self._charges.path)
+        ledgers = [self._charges.held_on(self.ledger(on)) for on in self.line(hop)]
+        return own.search_incurred_usd(*(book.filings_under(ledger).nested for ledger in ledgers))
 
     def create_campaign(self, campaign: Campaign) -> Path:
         """Never over one it holds: a second root would orphan every line banked under the first."""

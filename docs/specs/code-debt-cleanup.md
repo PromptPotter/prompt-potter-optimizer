@@ -32,9 +32,9 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 534/78 (st1, 12-24) · `type_cycles` 0 | none | R01; alone, last |
 | A | R03 | every holder is a job; one gate per jobs dir | DONE (r03b, 12-21: the kernel tells a waiter; a death files its END) | `hold_cycle`, `hold_pass` 0 · 0 rows | none | — |
 | A | R02 | an inner run differs in values | DONE (r02c, 12-17) | five retired names 0 · 0 rows | L (moved by r02b) | — |
-| A 5 | R07 | who an account is, is a log | PARTLY | `_append_audit` 5/1 | L | the one confirmed box step |
+| A 5 | R07 | who an account is, is a log | PARTLY (ac1, 12-24) | `_append_audit` 5/1 · 1 row | L | — |
 | A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 | L | decided 12-11: notices stay; its two rows |
-| B 1 | R13 | a fact is filed once; state is its fold | DONE (r13g, 12-17) | `not phase.cancels` 0 · 0 rows | L | — |
+| B 1 | R13 | a fact is filed once; state is its fold | DONE (b2 link 1, 12-23; mc1, 12-24) | `not phase.cancels` 0 · 0 rows | L (moved) | - |
 | B | R14 | a fault is a filed fact | DONE (r14b, r14c, 12-17) | 0 rows | L | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17) | none yet · 20 rows | B unv. | R15; next r16f |
@@ -138,6 +138,12 @@ Lane A, after R06 · **PARTLY** (consent is on `Log`, `c36aa08f1`) · probe:
 `git grep -c "_append_audit" -- promptpotter` 5 / 1 file · keys: L; survivors: the one confirmed box step · files:
 `store/user_store.py`, `identity/`, `wallet_store.py`.
 
+- **`grant.json` is a second holder of the coupon** (ac1, 12-24): `free_tier.py::on_free_tier` asks whether the file
+  exists, while admission reads the face off the book, so a first grant cut between the two raises the face and leaves
+  the account fenced to the free tier. Root: the tier reads `Money.granted`, and the file goes, once every standing
+  `grant.json` is known to have its `Granted` line. **Re-test:** `git grep -c "stores.grant" --
+  promptpotter/application/free_tier.py` 1 → 0.
+
 - **`UserStore` keeps its document by hand** (x25-store, 12-04): `user_store.py::UserStore` reads, locks and
   rewrites `user.json` beside `doc.py::Doc`, dumping `model_dump()` (not JSON mode). Root: it is a `Doc`, once its
   bytes are proven unmoved (SURVIVOR). **Re-test:** `git grep -cE "write_lock" --
@@ -239,21 +245,31 @@ payer reads the account only past `holds_own_sends`; an unknown part makes a USD
 
 **R16β · a hold is what the node's declared caps can spend**: D1 and D2 landed by r16b with r16b2 (12-16: a send
 held out only by others' holds waits for its book's next write, a node's send and a cell's resend at its door
-(`room`), a cell's first send with its scoring phase, which is handed it back unsent and sends its rows in its own
-order, one poll `spend_book.py::until_moved`; the planner reads every level the door refuses on; a Harbor node's
+(`room`), a cell's first send with its scoring phase, which is handed it back unsent and sends its rows again in
+its own order as its calls land, one poll `spend_book.py::until_moved`; the planner reads every level the door refuses on; a Harbor node's
 `context_limit` holds its episode), judged by h16c's `potter/capped-room` legs; the replayed outer cell (D3)
 landed by r16e2 (12-16) on r16e link A's key half, judged by `scn/r16e`; D5 and D6 landed by r16c (12-17: an
 unread replay meters at its bound or is refused `no_rate`; a banked reply and a cell row count their sends that
 closed unread), judged by h16d's `potter/arms-unread` and `capo/dropped-replayed`. Decisions in [`roadmap.md`](roadmap.md) § Forks
-left to the operator. Standing by design: rule 4 waits only on the book's own level, so a nested send asking past
-its job's hold is refused on sibling runs' holds with settled room left at its spawner's level (a wait there could
-wait on a sibling that waits on it), as is a send asking past its own cell's reservation.
+left to the operator. Rule 4 waits at every level, a nested run's spawner's and the coupon's reserve included (hb1,
+12-24), on the sends out alone (`SpendBook._closing`), which close by themselves. Standing by design: a send is
+refused where only a sibling run's bench set-aside holds its room, since that run may wait on the asker, and where
+it asks past its own cell's reservation.
 
 - **An agent episode's hold is about 2,500× its bill** (#100 real run, 12-10; its mechanism landed by r16b link 3,
   12-16): a Harbor node declares `context_limit` and the episode is held at it (offline card, 4 turns of 4096:
   $0.2367 → $0.0526 a cell at 16000). What stands is the paid re-test, which needs #100's definition, not built
   (the operator, 12-16: land without it). Size `context_limit` so `#cells × 16 × (0.0016896 + L×1e-7) ≤ 0.50`.
   **Re-test:** #100's definition at `--max-usd 0.50` sends its origin cells.
+- **The catalogue's own default hosts are spelled as names, not listed tags** (ln19, 12-24): `model_catalogue.yaml` ships
+  `default_route: [Groq]` and three like it, so where the list says `groq` a call on one is held at every host's
+  dearest price. A stated pin spelled so is refused by name (`preflight.py::route_refusal`). Root: a host has one
+  spelling, its listed tag's. The respelling moves a shipped default and re-keys its banked calls. **Re-test:** each
+  `default_route` serves a row of its model's OpenRouter list.
+- **A relaunch reserves too little on a cycle with earlier spend** (cl1, 12-24): `money_admit.py::_reserve` holds at most
+  the coupon's room, while the cycle's book counts its earlier draw against that hold: $1 coupon, $0.30 drawn, relaunched
+  at $0.90 can send $0.40 where $0.60 is left. Root: the reserve is laid past what the cycle drew, as
+  `admission.py::_reserves` does. **Re-test:** the same relaunch reserves $0.90 or more.
 
 ## R17 · A served code is a type; a filed code outlives its row
 
@@ -313,6 +329,11 @@ Lane C, first · **PARTLY** · probe: the check's probe, run directly in an empt
   backend's repo, so this tree cannot close it alone. **Re-test:** the check's probe
   (`definitions_open.py::_PROBE`, run directly in an empty home: `gate.py --only` answers from the leg store and
   prints nothing) prints no `short` line.
+- **A call key the backend never sends is taken in silence**: `route_order` on a node TermNorm runs is in no request it
+  makes, yet a definition may lay it and `domain/pipeline_overlay.py::pin_default_routes` lays each model's default host
+  as one, so a cell is keyed by a host that did not have to answer it. Root: a connector states the call keys it sends;
+  the default pin and a start both read that statement, and a start laying another is refused, naming `max_price`.
+  **Re-test:** a `termnorm` start with `route_order` on its node is accepted.
 
 ## R21 · One typed node document, parsed layer by layer; knobs are a view on it
 
@@ -690,18 +711,12 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
 
 - `webapp/lib/hooks/useNestedPipelines.ts` · a throw inside `collect` leaves `reads.ts`'s placeholder layers
   "loading" → the throw reads `failed`, as a per-level failure does
-- `promptpotter/infrastructure/store/campaign_store.py` · `git grep -n "int | None" --
-  promptpotter/infrastructure/store/campaign_store.py` names `CampaignStore.append` → names no append;
-  `promptpotter/infrastructure/llm/telemetry.py` · `git grep -c "def billing_ledger" -- promptpotter` 1 → 0, its
-  callers (`inner/tasks.py`, `spend_book.py`) call `bound_ledger`
 - `promptpotter/infrastructure/store/user_store.py` · `git grep -c "_base_dir / CONSENT_FILE" --
   promptpotter/infrastructure/store/user_store.py` 1 → 0: `consent_trail` reads `self._consent.path` (R07)
 - `promptpotter/domain/fitness_fold.py`, `promptpotter/application/scoring/paired.py` · `pooled_band` and
   `grade_measurands` each resolve `column.unit` → one def reads `GradeColumn.unit`, resolved under a fitness unit
 - `promptpotter/domain/results_health.py` · `origin_said` checks `none_right` before `out_of_form` → ordered by
   cause; an origin whose every reply falls back says the form
-- `promptpotter/connectors/dbllmbench.py` · `git grep -c "spent=" -- promptpotter/connectors/dbllmbench.py` 8 → 0:
-  `CellUnscoreableError.spent` belongs to connectors whose cell is one send (R16)
 - `promptpotter/application/commands/cycle_acts.py` · `git grep -c read_payload_file --
   promptpotter/application/commands` 1 → 0: the reader moves into `presentation/cli/commands/writes.py`
 - `promptpotter/application` · `git grep -cE "is NodeKind.LLM" -- promptpotter/application` 3 → 1: `PipelineSchema`
@@ -709,8 +724,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
 - `promptpotter/application/optimizer_manifest.py` · `_walk` counts `selected.member_nodes` as reached → the round's
   walk (`_round_plan`); under `arm_gate: author` it holds no escalation layer (a row in
   `tests/rules/test_optimizer_manifest.py`'s author table)
-- `promptpotter/infrastructure/dataset_hub.py` · `SourceKind.extra` is per kind → the `benchmarks` extra belongs to
-  the split reader (`from_hub`); a hub `path:` definition's `source_extra` is `None`
 - `promptpotter/application/optimizers/potter/knobs.py` · `EscalationKnobs.couplings` lists its knobs by hand → the
   rung a knob is read under is declared on the field; a new field without a rung fails at import (R09's leftover)
 - `promptpotter/application/views/render/evidence.py` · `git grep -c "def _model_lines" -- promptpotter` 1, in

@@ -11,7 +11,7 @@ from typing import Any, NamedTuple, Protocol
 from promptpotter.application.run_phase_control import Flight, FlightGauge, run_control
 from promptpotter.application.run_stop import budget_cut, budget_stop, clock_stop
 from promptpotter.application.scoring.race_protocol import BATCH, Decider, Decision, RoundRace, View
-from promptpotter.application.scoring.sample_measurement import NodeFigures, node_figures
+from promptpotter.application.scoring.sample_measurement import NodeFigures, node_figures, sized
 from promptpotter.application.scoring.walk import (
     Acquired,
     Walk,
@@ -35,7 +35,7 @@ from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.backend import CELL
 from promptpotter.infrastructure.ledger import append_record
-from promptpotter.infrastructure.llm.spend_book import SendBound, bound_book, filed
+from promptpotter.infrastructure.llm.spend_book import SendBound, bound_book, filed, until_moved
 from promptpotter.infrastructure.llm.telemetry import bound_round
 from promptpotter.infrastructure.run_scope import held, run_scope
 from promptpotter.infrastructure.store.command_log import LookaheadWindow, effective_lookahead
@@ -172,9 +172,14 @@ async def run_walks[K: Hashable](
     # Each point's figures read once: its walk's replays are metered at them, and the phase's unit is their dearest.
     turns = {i: walk.ctx.search_point for i, walk in enumerate(walks.values()) if walk is not None}
     priors = {} if catch_ups is None else {key: prior.point for key, prior in catch_ups.passes.items()}
+    rows = list({s.id: s for walk in walks.values() if walk is not None for s in walk.order}.values())
+
+    async def held_at(point: JobSearchPoint) -> NodeFigures | None:
+        return await node_figures(session, sized(session, point.pipeline_params, rows))
+
     figures = PhaseFigures(
-        turns={i: await node_figures(session, sp.pipeline_params) for i, sp in turns.items()},
-        priors={key: await node_figures(session, sp.pipeline_params) for key, sp in priors.items()},
+        turns={i: await held_at(sp) for i, sp in turns.items()},
+        priors={key: await held_at(sp) for key, sp in priors.items()},
     )
     phase = _ScoringPhase(list(walks), list(walks.values()), session, catch_ups, race, on_turn, on_decided, figures)
     if phase.trigger.reads == "arrival":
@@ -667,14 +672,19 @@ class _ScoringPhase[K: Hashable]:
     async def wait(self, walk: Walk, armed: LookaheadWindow) -> None:
         calls = self.outstanding()
         full = self.client.room(self) <= 0
-        if not calls and not full:
-            # The door's own read: it raises the refusal `hold` would, naming the ceiling that binds. Every hold
-            # its book counts out is a call of this phase, so with none out nothing else fills the room.
-            if self.book is not None and self.cell is not None:
-                self.book.reading(self.cell, self.label, what=NEXT_CELL, paid_by=self.payer)
-            at = f"{len(walk.results)}/{walk.budget}"
-            raise RuntimeError(f"scoring phase stalled: nothing out or to take at query {at}")
         polls: list[asyncio.Future[object]] = []
+        if not calls and not full:
+            # The door's own read: it raises the refusal `hold` would, naming the ceiling that binds, or answers the
+            # sends of a run beside this one that fill the room, whose close rings this wait.
+            book, cell, label, payer = self.book, self.cell, self.label, self.payer
+            on = () if book is None or cell is None else book.reading(cell, label, what=NEXT_CELL, paid_by=payer)
+            if not on:
+                at = f"{len(walk.results)}/{walk.budget}"
+                raise RuntimeError(f"scoring phase stalled: nothing out or to take at query {at}")
+            assert book is not None and cell is not None, "a reading waits on sends of its book"
+            pause = run_scope().pause
+            closed = until_moved(book, cell, label, what=NEXT_CELL, paid_by=payer, waits_on=on, pause=pause)
+            polls.append(asyncio.ensure_future(closed))
         watched = set[asyncio.Future[Any]](calls)
         rung_by = run_control().rung_by
         if rung_by and armed[:2] != effective_lookahead(MAX_SPEED, self.ceiling)[:2]:

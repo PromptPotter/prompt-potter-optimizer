@@ -32,7 +32,6 @@ from promptpotter.application.optimizer_contract import (
     Selection,
     Steer,
 )
-from promptpotter.application.optimizers.descriptors import round_samples, stat_fact
 from promptpotter.application.optimizers.potter.dispatch.bundle import SCHEMA_RENAME_INSTRUCTION
 from promptpotter.application.optimizers.potter.dispatch.facade import (
     VIEW_READS,
@@ -109,6 +108,7 @@ from promptpotter.application.optimizers.potter.records import (
 )
 from promptpotter.application.optimizers.potter.validators import l3_plan_breaches
 from promptpotter.application.optimizers.race import PBestTest, Race
+from promptpotter.application.optimizers.round_values import round_samples, stat_fact
 from promptpotter.domain.arms import Replied
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.dashboard_rows import OptimizerLimit

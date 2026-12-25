@@ -17,12 +17,7 @@ from promptpotter.application.jobs.capacity import SLOT_BOUND_WORDS
 from promptpotter.application.jobs.install_spend import InstallSpend
 from promptpotter.application.jobs.machine_status import MachineStatusResponse
 from promptpotter.application.jobs.quota import quota_status
-from promptpotter.application.read_params import (
-    CycleDashboardParams,
-    CycleExportParams,
-    HierarchyParams,
-    ReadParams,
-)
+from promptpotter.application.read_params import CycleDashboardParams, CycleExportParams, HierarchyParams, ReadParams
 from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard
 from promptpotter.application.views.render.evidence import evidence_lines
 from promptpotter.application.views.render.export import ExportFiles
@@ -304,6 +299,5 @@ def _roots_price(price: RootsPrice) -> list[str]:
         *optimizers,
         "Roots (calls = search + replicate and held-out cells):",
         *_table(_ROOT_COLUMNS, roots),
-        f"Total {price.usd_text or 'unpriced'} · {_clock(price.wall_clock_s)}, "
-        "every root run after the last.",
+        f"Total {price.usd_text or 'unpriced'} · {_clock(price.wall_clock_s)}, every root run after the last.",
     ]
