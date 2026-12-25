@@ -173,7 +173,7 @@ def metric_reading(
     evaluator: Evaluator,
 ) -> MetricReading:
     scored = [r for r in rows if r.values]
-    pairwise = _pairwise(scored, members, measurand, evaluator)
+    pairwise = _pairwise(rows, members, measurand, evaluator)
     return MetricReading(
         spec=spec,
         catalogue=list(catalogue_for(available, evaluator.part("fitness"))),

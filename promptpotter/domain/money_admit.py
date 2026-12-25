@@ -205,6 +205,14 @@ class AccountWallet(NamedTuple):
             return AllowanceState.HELD
         return AllowanceState.OPEN
 
+    def past(self, declared: Budget, sends: tuple[Send, ...], *, tier: float | None) -> AccountWallet:
+        """As the launch asked beside one declaring *declared* reads it, that one's reserve held as the book holds it
+        once filed (`Money.kept`): an axis it leaves unbounded or unnamed holds nothing."""
+        if self.contended or not sends_draw_coupon(sends):
+            return self
+        taken = _reserve(capped(declared, sends, tier), self.coupon_room).as_amount.floored(NOTHING)
+        return self._replace(headroom=self.headroom.as_amount.less(taken).budget, held=self.held.plus(taken))
+
     def refused(self, drawing: Send, *, what: str, declares: Budget | None = None) -> HostAllowanceExhaustedError:
         """THE allowance's refusal, in the terms ``headroom`` is computed from, so the sentence
         cannot disagree with the arithmetic."""
