@@ -92,6 +92,8 @@ READOUT_POINTER = "logs/latest-readout-path.txt"
 
 # Under the projects root: held while an account opens, taken inside the admission gate (`ADMISSION_LOCK`) by who holds both.
 ACCOUNTS_LOCK = ".accounts.lock"
+# Under the projects root: where an account's directories go, each whole, before their files (`user_store.py::remove_account`).
+DELETED_DIR = ".deleted"
 
 JOBS_DIR = "jobs"
 # Under the jobs dir: the box's one log of launches (`records/box.py`), and the locks that prove a process alive.

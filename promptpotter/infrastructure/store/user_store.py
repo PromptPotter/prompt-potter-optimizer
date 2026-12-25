@@ -1,13 +1,17 @@
+import uuid
 from collections.abc import Callable
 from pathlib import Path
 from typing import Literal, NamedTuple
 
 from pydantic import Field
 
+from promptpotter.config.paths import DELETED_DIR
 from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.visit_device import Device
 from promptpotter.infrastructure.store.doc import Doc
+from promptpotter.infrastructure.store.io import make_dirs, move_tree, remove_bare_dir
+from promptpotter.infrastructure.store.layout import inner_parts
 from promptpotter.infrastructure.store.read_model import Log, model_line, read_rows
 from promptpotter.shared.errors import FileUnreadableError, NotFoundError
 
@@ -111,3 +115,13 @@ def read_accounts(projects_root: Path) -> list[AccountDir]:
         if user is not None:
             accounts.append(AccountDir(tenant_dir, user))
     return accounts
+
+
+def remove_account(account_dir: Path) -> None:
+    """The account's part of each inner tree gone, then *account_dir*, each in one rename to where no reader and no opening
+    looks: their files are the sweep's (`reaper.py::sweep_deleted`)."""
+    make_dirs(deleted := account_dir.parent / DELETED_DIR)
+    for part, _ in inner_parts(account_dir.parent, account_dir.name):
+        move_tree(part, deleted / uuid.uuid4().hex)
+        remove_bare_dir(part.parent)
+    move_tree(account_dir, deleted / uuid.uuid4().hex)

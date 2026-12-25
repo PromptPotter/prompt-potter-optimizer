@@ -127,7 +127,8 @@ healthy() {
 # Whose data root it is lies in the release `current` names, one line in its file `root`, so the one rename that
 # switches the code moves the fact: `<owner> [<over>]`. <owner> landed the root, or came up healthy on it; while <over>
 # stands, <owner> landed it over <over>'s and was not healthy yet. No line, and `current` is a healthy owner.
-# A copy of the root is `$COPY-<its owner>`, and is removed by a rename first: one that stands is whole.
+# A copy of the root is `$COPY-<its owner>`, and is removed by a rename first: one that stands is whole. Beside it, what a
+# way back moved out of the root is `$COPY.landed-<time>`, and a copy not gone back to `$COPY.kept-<its owner>`.
 COPY="$DATA_ROOT.before-update"
 read_root() {
   live="" owner="" over=""
@@ -136,8 +137,9 @@ read_root() {
   [[ ! -s "$CURRENT/root" ]] || read -r owner over < "$CURRENT/root"
 }
 has_copy() { [[ -n "$1" ]] && sudo test -d "$COPY-$1"; }
-copies() { sudo find "$(dirname "$COPY")" -maxdepth 1 -name "$(basename "$COPY")-*" -printf '%f\n' | sed "s|^$(basename "$COPY")-||"; }
-drop_copy() { sudo rm -rf "$COPY.new" && sudo mv -T "$COPY-$1" "$COPY.new" && sudo rm -rf "$COPY.new"; }
+# Each of the three by what follows $COPY; past its first `-` is a release, or a time that sorts as one.
+copies() { sudo find "$(dirname "$COPY")" -maxdepth 1 -name "$(basename "$COPY")*-*" -printf '%f\n' | sed "s|^$(basename "$COPY")||"; }
+drop_copy() { sudo rm -rf "$COPY.new" && sudo mv -T "$COPY$1" "$COPY.new" && sudo rm -rf "$COPY.new"; }
 # A copy of the root `current` still runs on: a landing over it never reached its switch, and may have changed it.
 unfinished() { read_root; has_copy "$owner"; }
 # `current` came up healthy: the root is its own from here. Each copy older than the one the root was landed over goes,
@@ -147,7 +149,7 @@ settle() {
   read_root
   [[ ! -s "$RELEASES_DIR/$over/root" ]] || read -r _ unproven < "$RELEASES_DIR/$over/root"
   for copy in $(copies); do
-    if [[ -z "$unproven" && "$copy" < "$over" ]]; then drop_copy "$copy" || bad "$COPY-$copy was not removed"; fi
+    if [[ -z "$unproven" && "${copy#*-}" < "$over" ]]; then drop_copy "$copy" || bad "$COPY$copy was not removed"; fi
   done
   echo "$live" > "$CURRENT/root"
 }
@@ -183,7 +185,7 @@ way_back() {
   to="$owner"
   if ! has_copy "$to" && has_copy "$over"; then to="$over"; fi
   if has_copy "$to"; then
-    landed="$DATA_ROOT.landed-$(date -u +%Y%m%dT%H%M%SZ)"
+    landed="$COPY.landed-$(date -u +%Y%m%dT%H%M%SZ)"
     root="sudo mkdir -m 700 $landed && $(moved_into "$DATA_ROOT" "$landed") && $(moved_into "$COPY-$to" "$DATA_ROOT") && sudo rmdir $COPY-$to && "
     bad "the way back to $to puts the data root back as it stood under it and loses what was written"
     bad "since (what landed stays beside it). With no run in flight:"
@@ -206,7 +208,7 @@ refuse() {
   app_active || bad "$SERVICE_NAME is stopped"
   way_back
   app_active || exit 3
-  bad "or keep the root as it is: sudo mv -T $COPY-$owner $DATA_ROOT.kept-$owner, and re-run"
+  bad "or keep the root as it is: sudo mv -T $COPY-$owner $COPY.kept-$owner, and re-run"
   exit 1
 }
 # Every release goes but `current`'s, this one, the root's owner, each copy's and one another deploy builds (it runs its own
@@ -215,7 +217,7 @@ prune_releases() {
   local id keep
   [[ "$(ask_jobs '{"key": ""}')" == "clear "* ]] || return 0
   read_root
-  keep=" $live $owner $(copies | tr '\n' ' ')"
+  keep=" $live $owner $(copies | sed 's/^[^-]*-//' | tr '\n' ' ')"
   for id in $(ls "$RELEASES_DIR"); do
     [[ "$keep" == *" $id "* || ! "$id" < "$(basename "$release")" ]] || pgrep -f "$RELEASES_DIR/$id/deploy-linux/update.sh" >/dev/null \
       || rm -rf "${RELEASES_DIR:?}/$id" || bad "$RELEASES_DIR/$id was not removed"
@@ -295,7 +297,7 @@ printf '%s\n' "$dry_out"
 again="" changes=1
 if unfinished; then again=1; elif grep -q '^nothing to land:' <<< "$dry_out"; then changes=""; fi
 if [[ -n "$changes" && -z "$again" ]] && ! copy_fits; then
-  refuse "no room beside $DATA_ROOT for its copy (each of $COPY-* may go once you will not go back to it)"
+  refuse "no room beside $DATA_ROOT for its copy (each of $COPY* may go once you will not go back to it)"
 fi
 # 5. The last refusal that changes nothing is behind. A release that serves to this moment came up healthy, whatever
 # row a key or a channel keeps red. Then the root is copied aside and lands with no service writing it (a run stays up);
@@ -311,7 +313,7 @@ if [[ -n "$changes" ]]; then
   land_rc=0
   land_out="$(RELEASE="$release" as_unit land-data ${RESET:+--reset})" || land_rc=$?
   printf '%s\n' "$land_out"
-  if (( land_rc == 3 )) && [[ -z "$again" ]]; then drop_copy "$owner" || true; fi
+  if (( land_rc == 3 )) && [[ -z "$again" ]]; then drop_copy "-$owner" || true; fi
   (( land_rc == 0 )) || refuse "land-data exited $land_rc"
   over="$owner" owner="$(basename "$release")"
 fi

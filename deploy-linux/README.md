@@ -252,7 +252,9 @@ plus the backend when `BACKEND_DIR` is set. Re-runnable. Worth knowing:
   release the root belonged to: the one that landed it, or came up healthy on it since. A release is healthy once
   every health line is green, or once it still answers as the next deploy stops it: a refused provider key keeps the
   exit code red and holds no copy. An older copy goes once a release is healthy and the newer copy's own release had
-  been healthy, so two or three can stand. Each is as large as the root unless the filesystem shares the blocks:
+  been healthy, so two or three can stand, and by the same rule what the way back moved out of the root
+  (`$DATA_DIR.before-update.landed-<time>`) and a copy you did not go back to (`$DATA_DIR.before-update.kept-<release>`)
+  go. Each is as large as the root unless the filesystem shares the blocks:
   without that room the deploy refuses before it stops anything. Each holds every account's data: remove one by hand
   sooner once you will not go back.
 - **The way back is a copy and its release, both or neither.** After a red health line, or a `land-data` that
@@ -455,7 +457,7 @@ usage, and any other message the list of commands.
 | `/block-email <email>` · `/unblock-email <email>` · `/blocked` | Withdraw access (every command refused from the next request), give it back, list. |
 | `/grant-delegation <sub_user_id> step,create` · `/revoke-delegation <sub_user_id>` · `/grants` | Delegate an attenuated sub-principal into your workspace, remove it, list. The id is the delegate's own account modal's (`/auth/me`). |
 | `/set-coupon <user_id> --max-usd <usd\|unbounded> --max-tokens <n\|unbounded> [--afresh]` | Set that account's coupon; `--afresh` starts its draw now, so nothing charged before counts. The bill is never moved. |
-| `/delete-account <user_id>` | Delete that account: its tree (campaigns, keys, bill), tokens, grants, sign-ins and bulletin dismissals. Refused for the host's and while it runs anything. |
+| `/delete-account <user_id>` | Delete that account: its tree (campaigns, keys, bill), tokens, grants, sign-ins and bulletin dismissals. Refused for the host's and while it runs anything. The notices, the job log, your own command log (`projects/<your id>/.workspace/commands.jsonl`), the record of delegations and blocks (`identity/grants_audit.jsonl`, `identity/blocklist.json`, `identity/blocklist_audit.jsonl`), the app's journal and, where `N8N_SIGNUP_WEBHOOK_URL` is set, your CRM can still name the account. Copies `update.sh` took of the data root may still hold its files, until later updates remove them: `sudo find $DATA_DIR.before-update* -type d -name <user_id> -prune -exec rm -rf {} +` takes the files out now (an account that deletes itself sends you that line filled in), and what else names it in a copy goes with that copy. |
 | `/trail <email>` · `/trail` | What that account did, oldest first, across every workspace it owns or acts in, with each notice about it and whether it reached you; bare, the host's own and every notice about no account (a refused sign-up, a health change, a landing), each `sent`, `refused` or `skipped` (`notices.jsonl`, `promptpotter/infrastructure/outbound.py::notify_operator`). |
 | `/spend` | Every account's spend and output. |
 | `/post-bulletin [--pops-up] "<text>"` · `/bulletins` · `/withdraw-bulletin <id>` | Post a bulletin to every account (`--pops-up` opens it on every page load until each account dismisses it), list what stands with each id, take one back. |

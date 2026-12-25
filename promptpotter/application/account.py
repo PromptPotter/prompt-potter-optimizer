@@ -12,6 +12,7 @@ from typing import Literal, NamedTuple
 
 from pydantic import Field, SecretStr
 
+from promptpotter.application.jobs.reaper import sweep_deleted
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.release_notice import ReleaseNotice, held_release
 from promptpotter.config.paths import ACCOUNTS_LOCK, jobs_dir
@@ -44,7 +45,7 @@ from promptpotter.infrastructure.store.account_trail import (
     stop_line,
 )
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
-from promptpotter.infrastructure.store.io import held_lock, make_workspace, rmtree_robust
+from promptpotter.infrastructure.store.io import held_lock, make_workspace
 from promptpotter.infrastructure.store.layout import inner_trees, tenant_workspace
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, build_stores
@@ -57,6 +58,7 @@ from promptpotter.infrastructure.store.user_store import (
     UserStore,
     count_accounts,
     read_accounts,
+    remove_account,
 )
 from promptpotter.infrastructure.store.wallet_store import ChargeBook, CouponGrant
 from promptpotter.shared.clock import epoch_seconds, utcnow_iso
@@ -563,18 +565,19 @@ class AccountDeleted(StrictModel):
     sign_ins: int = Field(description="Its browser sessions ended.")
 
 
-def delete_account(projects_root: Path, user_id: str, *, actor: str) -> AccountDeleted:
+def delete_account(root: Root, user_id: str, *, actor: str) -> AccountDeleted:
     """The host-admin deleter (decisions.md § 0004), the one writer that removes an account: every
     survivor row it owns goes, its door first (its tokens, the grants it stands on either side of,
-    its sign-ins), then its bulletin dismissals, then its tree (its user, consent trail, held
-    keys, charges book, coupon and own datasets with their uploads, and its run data). Held under the
-    admission gate and the accounts lock, so no sign-in reopens it and no launch admits meanwhile;
-    refused for the host's and while it runs anything."""
-    workspace = tenant_workspace(projects_root, user_id)
-    paths = IdentityPaths(projects_root)
-    registry = JobRegistry.attach(jobs_dir(projects_root))
-    with registry.admission_gate(), held_lock(projects_root / ACCOUNTS_LOCK, wait_s=LOCK_TIMEOUT):
-        user = UserStore(workspace).load()
+    its sign-ins), then its bulletin dismissals, then its parts of the inner trees and its own tree (its user, consent
+    trail, held keys, charges book, coupon and own datasets with their uploads, and its run data), each in one rename,
+    so one cut short leaves an account the next try deletes, or none; its sign-ins' streams end before them, since
+    Windows moves no directory one listens below. Held under the admission gate and the accounts lock, so no sign-in
+    reopens it and no launch admits meanwhile, and its files go after (`reaper.py::sweep_deleted`); refused for the
+    host's and while it runs anything."""
+    account_dir, paths = tenant_workspace(root.projects_root, user_id), IdentityPaths(root.projects_root)
+    registry = JobRegistry.attach(jobs_dir(root.projects_root))
+    with registry.admission_gate(), held_lock(root.projects_root / ACCOUNTS_LOCK, wait_s=LOCK_TIMEOUT):
+        user = UserStore(account_dir).load()
         if user is None:
             raise NotFoundError(f"No account {user_id!r} on this install.")
         if accounts.is_host_account(user.user_id, user.email):
@@ -594,7 +597,8 @@ def delete_account(projects_root: Path, user_id: str, *, actor: str) -> AccountD
         ]
         ended = OIDCSessionStore(paths.sessions_dir).end_account(user_id)
         bulletin_board.rekey(paths.bulletins, old_id=user_id, new_id=None)
-        rmtree_robust(workspace)
+        remove_account(account_dir)
+    sweep_deleted(root)
     return AccountDeleted(user_id=user_id, tokens=dropped, grants=granted, sign_ins=ended)
 
 

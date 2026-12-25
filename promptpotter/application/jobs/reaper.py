@@ -7,7 +7,7 @@ from typing import Any
 
 from promptpotter.application.jobs.interlock import deploy_lock, deploying
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.config.paths import BOX_LOG_FILE, PRODUCERS_DIR
+from promptpotter.config.paths import BOX_LOG_FILE, DELETED_DIR, PRODUCERS_DIR
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.phases import StopReason
@@ -19,6 +19,7 @@ from promptpotter.infrastructure.store.io import (
     await_free,
     cancelled_out,
     refuse_on_event_loop,
+    rmtree_robust,
     stamp,
     stamp_files,
 )
@@ -30,18 +31,24 @@ from promptpotter.shared.errors import FileUnreadableError, NotFoundError, fault
 from promptpotter.shared.identity import default_identity
 
 # The sweep's steps, each returning its faults to `recorded`, any process's.
-SWEEP_STEP, ORPHANS_STEP, CHECKPOINTS_STEP, DEATHS_STEP = "sweep", "orphans", "checkpoints", "deaths"
+SWEEP_STEP, ORPHANS_STEP, DELETED_STEP = "sweep", "orphans", "deleted"
+CHECKPOINTS_STEP, DEATHS_STEP = "checkpoints", "deaths"
 
 
 def reclaim_orphan_inner_trees(root: Root) -> list[str]:
     """Each account's part of an inner tree whose owner cycle is gone, the owner read off the tree's name; one it
-    cannot delete is a fault it returns. A name that spells no owner is not provably an orphan, so KEPT."""
+    cannot delete is a fault it returns. A name that spells no owner is not provably an orphan, so KEPT. A part whose
+    account does not stand is kept and returned as a fault: `accounts.py::claim_default` leaves the terminal's, which
+    are the host's own runs."""
     undeleted: list[str] = []
     for tree, owner in inner_trees(root.projects_root):
         if owner is None:
             continue
-        for workspace in sorted(tree.iterdir()):
-            if not workspace.is_dir():
+        for workspace in sorted(tree.glob("*/")):
+            if not (root.projects_root / workspace.name).is_dir():
+                undeleted.append(
+                    f"{workspace} holds inner runs and no account {workspace.name!r} stands: kept until deleted by hand"
+                )
                 continue
             account = build_stores(default_identity(workspace.name), root=root).campaigns
             holder = account.in_inner_tree(owner[:-1]) if len(owner) > 1 else account
@@ -111,8 +118,24 @@ def sweep_dead_cycles(root: Root) -> None:
     )
 
 
+def sweep_deleted(root: Root) -> None:
+    """The files of each deleted account (`user_store.py::remove_account`), by its deletion once it holds no lock and by
+    every sweep: the directory they were moved into stays, since another deletion may be moving one in."""
+
+    def deleted() -> list[str]:
+        undeleted: list[str] = []
+        for left in sorted((root.projects_root / DELETED_DIR).glob("*/")):
+            try:
+                rmtree_robust(left)
+            except OSError as refusal:
+                undeleted.append(fault_said(refusal)[0])
+        return undeleted
+
+    recorded(root, DELETED_STEP, deleted)
+
+
 def sweep(root: Root) -> None:
-    """Every reclaim of what a dead producer left: no read stamps or deletes any of it, nor waits
+    """Every reclaim of what a dead producer or a deletion left: no read stamps or deletes any of it, nor waits
     on it. Its runs' ends first (`JobRegistry.reap_orphans`), then its containers and its lock."""
 
     def orphans() -> list[str]:
@@ -133,6 +156,7 @@ def sweep(root: Root) -> None:
 
     sweep_dead_cycles(root)
     recorded(root, ORPHANS_STEP, orphans)
+    sweep_deleted(root)
     recorded(root, CHECKPOINTS_STEP, checkpoints)
 
 

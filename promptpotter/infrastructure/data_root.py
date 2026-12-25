@@ -13,6 +13,7 @@ from promptpotter.config.paths import (
     ADMISSION_LOCK,
     BLOCK_PACKS_DIR,
     BOX_LOG_FILE,
+    DELETED_DIR,
     DEPLOY_LOCK,
     EVALUATOR_REUSE_DIR,
     FOLD_CHECKPOINTS_DIR,
@@ -183,6 +184,7 @@ INSTALL_KINDS: tuple[Kind, ...] = (
         ("machine claim", f"{JOBS_DIR}/{PRODUCERS_DIR}/*.machine", _MACHINE, HELD),
         ("machine slot", f"{JOBS_DIR}/{MACHINE_DIR}/*/*.lock", _MACHINE, HELD),
         ("account opening lock", f"{PROJECTS_DIR}/{ACCOUNTS_LOCK}", _MACHINE, HELD),
+        ("deleted account", f"{PROJECTS_DIR}/{DELETED_DIR}/**", _RUN, Opaque("what a deletion cut short left")),
         ("readout pointer", READOUT_POINTER, _RUN, FOR_A_PERSON),
     ),
 )

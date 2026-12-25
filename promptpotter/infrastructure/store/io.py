@@ -288,7 +288,9 @@ def _stamped(name: str) -> int:
 def move_tree(src: Path, dst: Path) -> None:
     """THE move of a directory a subject root may sit in, under the stamp's lock and retried: Windows moves no directory
     a handle is open below, and another process's stamp holds one for its write. Its fold checkpoints are filed at the
-    path it left (`checkpoints_of`), so they go."""
+    path it left (`checkpoints_of`), so they go: before it, or a move cut short leaves what no sweep finds; and after it,
+    one a reader filed meanwhile."""
+    drop_checkpoints(src)
     with _STAMP_LOCK:
         _retried(lambda: os.rename(long_form(src), long_form(dst)))
     drop_checkpoints(src)

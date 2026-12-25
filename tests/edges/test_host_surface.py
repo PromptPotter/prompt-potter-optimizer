@@ -8,6 +8,7 @@ import pytest
 from factories import fact_root, workspace
 from pydantic import SecretStr
 
+from edges.factories import minted_inner_tree
 from edges.security_world import _command, _HostTenant, _tree, _uploader, _who
 from promptpotter.application.account import account_of, blocked_emails, delete_account, sign_in
 from promptpotter.application.caller import Caller
@@ -67,15 +68,18 @@ async def test_a_caller_without_the_rung_is_refused_at_the_dispatchers_gate_what
 
 
 async def test_a_call_in_flight_across_its_accounts_erase_re_makes_nothing() -> None:
-    # A privacy loss: the retry of a keyed command filed the erased account's directory and log again.
+    # A privacy loss: the retry of a keyed command filed the erased account's directory and log again, or its part of an
+    # inner tree outlived it.
     ada = dataclasses.replace(_who("ada"), capabilities=OWNER_COMMAND_CAPABILITIES)
     stores = build_stores(ada, root=fact_root())
     await asyncio.to_thread(sign_in, stores, device=None)
+    inner = await asyncio.to_thread(minted_inner_tree, stores, "outer__000001", "c0")
     call = CommandCall(SetUserSettingsPayload(demo_mode_enabled=True), idempotency_key="k", door=Door.API)
     await CommandDispatcher(stores).dispatch(call)
-    await asyncio.to_thread(delete_account, stores.projects_root, "ada", actor="host")
+    await asyncio.to_thread(delete_account, stores.root, "ada", actor="host")
     with pytest.raises(NotFoundError):
         await CommandDispatcher(stores).dispatch(call)
     with pytest.raises(NotFoundError):
         await asyncio.to_thread(account_of, stores)
     assert not stores.base_dir.exists(), "an erased account stands again"
+    assert not inner.projects_root.exists(), "an erased account's inner runs stayed"

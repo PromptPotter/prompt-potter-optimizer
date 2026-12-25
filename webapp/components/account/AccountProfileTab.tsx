@@ -195,6 +195,11 @@ function DeletionSection({ me }: { me: MeResponse }) {
         </Button>
       }
     >
+      <p className="account-note">
+        The host&apos;s own message and job logs, its record of delegations and blocks and, where it keeps one, its
+        sign-up contact list can still name it. A copy of the server&apos;s data from before an update can still hold
+        it, until a later update removes that copy.
+      </p>
       <input
         className="account-key-input"
         value={typed}
