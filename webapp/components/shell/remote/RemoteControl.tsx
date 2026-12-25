@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FailureLine, HoverCard } from "@/components/ui";
+import { FailureLine, HoverCard, Icon } from "@/components/ui";
 import { hopAddress } from "@/lib/address";
 import { commands } from "@/lib/api";
 import { cx } from "@/lib/cx";
@@ -13,10 +13,10 @@ import { RemotePanel } from "./RemotePanel";
 import type { RemoteCommand } from "./SamplesInFlight";
 
 const SKIP_ICON = (
-  <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true">
+  <Icon size={13} viewBox="0 0 16 16">
     <path d="M4 3.2v9.6l6-4.8z" />
     <rect x="10.5" y="3.2" width="2.2" height="9.6" rx="1" />
-  </svg>
+  </Icon>
 );
 
 // Draws only the verbs the server admits now; connection state is the shell banner's alone.
@@ -101,9 +101,9 @@ export function RemoteControl() {
         aria-label="Job status and configuration"
         onClick={() => setOpen((v) => !v)}
       >
-        <svg className="chev" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <Icon className="chev" size={12} viewBox="0 0 12 12" strokeWidth={1.6}>
           <path d="m3 4.5 3 3 3-3" />
-        </svg>
+        </Icon>
       </button>
       <FailureLine failure={cmd.failure} className="remote-err" />
     </div>
