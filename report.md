@@ -58,5 +58,5 @@ If `backend_rank/2` stays in 41, add: "A backend that searched and ranked nothin
 
 `gate.py --only pytest`: green. `gate.py --only vitest`: green (13 tests in 6 files). Nothing red, so no test stands too early.
 
-Checked by reading: messages and changelog in full, doc and ledger hunks with very long lines cut short;
+Checked by reading: messages and changelog in full, doc and ledger hunks with very long lines cut short; the code of 38 and 41 in parts, not line by line.
 Nothing to tell apart about v0.9.2. `faults.json` holds the checker's words whole. No paid call, no pull request.
