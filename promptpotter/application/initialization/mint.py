@@ -1,7 +1,7 @@
 import asyncio
 import functools
 from collections.abc import AsyncIterator, Iterable, Iterator, Mapping, Sequence
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -732,19 +732,9 @@ def _minted(plan: CyclePlan, *, campaign_id: str, adopting: str | None, opening:
     validate_path_component(hop.campaign_id)
     declaration = plan.declaration
     now = utcnow_iso()
-    session = plan.session
+    # Before the gate, which holds no slow read; over the framing its launch paid since the plan was read.
+    session = bind_resolution(plan.session, plan.cycle)
     campaigns = session.store.campaigns
-    if adopting is not None:
-        session.store.drafts.become(adopting, campaigns.cycle_dir(hop))
-        # What was filed on the draft reads as this cycle's, ahead of its own.
-        drafted = draft_subject(adopting)
-        log = session.store.commands
-        if log.book().subject_events(drafted):
-            log.append(CommandLanded(subject=drafted, onto=session.store.campaigns.subject(hop).key))
-    # The mint first, its start on it; then the draw, so it is on disk before any launch, fork or
-    # read of the cycle, and what the origin hash was taken under, before the campaign is visible.
-    campaigns.mint_cycle(hop, CycleMintedRecord(start=plan.cycle.own_start))
-    campaigns.append(hop, plan.drawn)
     campaign = Campaign(
         campaign_id=hop.campaign_id,
         dataset_name=session.measured_dataset,
@@ -757,18 +747,33 @@ def _minted(plan: CyclePlan, *, campaign_id: str, adopting: str | None, opening:
         lifecycle_status="active",
     )
     at = CampaignCycle(campaign, hop.cycle_id)
-    # Its job lands with its admission on a ledger that exists, before any sibling can list the campaign.
-    if opening is not None:
-        with opening.job_registry.admission_gate():
+    # One gate from its first write to its manifest: a stop asked of its job (`JobRegistry.withdraw`) ends it before the
+    # draft is taken, or finds a cycle it can address. It holds the mint's own lines, some 30 ms of them.
+    with nullcontext() if opening is None else opening.job_registry.admission_gate():
+        if opening is not None:
+            opening.job_registry.refuse_withdrawn(opening.job_id)
+        if adopting is not None:
+            session.store.drafts.become(adopting, campaigns.cycle_dir(hop))
+            # What was filed on the draft reads as this cycle's, ahead of its own.
+            drafted = draft_subject(adopting)
+            log = session.store.commands
+            if log.book().subject_events(drafted):
+                log.append(CommandLanded(subject=drafted, onto=session.store.campaigns.subject(hop).key))
+        # The mint first, its start on it; then the draw, so it is on disk before any launch, fork or
+        # read of the cycle, and what the origin hash was taken under, before the campaign is visible.
+        campaigns.mint_cycle(hop, CycleMintedRecord(start=plan.cycle.own_start))
+        campaigns.append(hop, plan.drawn)
+        # Its job lands with its admission on a ledger that exists, before any sibling can list the campaign.
+        if opening is not None:
             land_admitted(opening, at)
-    session = bind_resolution(session.bound(at), plan.cycle)
-    session.record_resolved_run()
-    declare_run_wiring(session, plan.cycle.config.optimization.budget)
-    # Before its manifest, so a draw taken is counted whatever cuts the mint short.
-    if plan.campaign_name is not None:
-        file_root(session.store, campaign, plan.campaign_name, plan.label, command_id=command_id)
-    # The mint's commit, last: a mint that dies before it leaves no campaign to list.
-    campaigns.create_campaign(campaign)
+        session = session.bound(at).on(session.bound_resolution)
+        session.record_resolved_run()
+        declare_run_wiring(session, plan.cycle.config.optimization.budget)
+        # Before its manifest, so a draw taken is counted whatever cuts the mint short.
+        if plan.campaign_name is not None:
+            file_root(session.store, campaign, plan.campaign_name, plan.label, command_id=command_id)
+        # The mint's commit, last: a mint that dies before it leaves no campaign to list.
+        campaigns.create_campaign(campaign)
     # The name labels the bank its newest campaign declares; an inner tree's datasets are the account's.
     if not session.store.campaigns.inner:
         session.store.tenant_datasets.relabel(session.measured_dataset, declaration.spec.dataset_hash)

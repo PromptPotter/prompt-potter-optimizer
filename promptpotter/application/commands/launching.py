@@ -73,6 +73,7 @@ from promptpotter.application.jobs.launcher.admission import (
 )
 from promptpotter.application.jobs.launcher.opening import Opening, supersede_parent
 from promptpotter.application.jobs.reaper import deaths_swept, sweep
+from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import (
     cycle_config,
@@ -96,7 +97,6 @@ from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig
 from promptpotter.domain.command_effects import LaunchAnswer, LaunchedEffect, LaunchedJob
 from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import (
-    CancelQueuedRunPayload,
     CommandPayload,
     ForkCyclePayload,
     LaunchPayload,
@@ -124,7 +124,7 @@ from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.io import await_lock, make_dirs
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import ConflictError, NotFoundError, OperatorInputError, SendRefusedError
+from promptpotter.shared.errors import ConflictError, NotFoundError, OperatorInputError, PotterError, SendRefusedError
 from promptpotter.shared.identity import Asker, acting_principal
 
 
@@ -443,28 +443,32 @@ async def relaunched(replaying: Replaying[Any]) -> LaunchAnswer:
     return LaunchAnswer(command_id=replaying.end.command_id, launches=launches)
 
 
-def launch_cancels(jobs: list[Job], stores: Stores, door: Door) -> list[CommandCall[CommandPayload]]:
-    """A launch's `cancel`: each live job's own act, resolved for every job before any is
-    dispatched: a queued one withdrawn, a running run paused on its own cycle in *stores*, each
-    keyed by the job so a retried cancel acts once. A job no command of *stores* cancels now — its
-    cycle refusing the pause (`RunState.pause_refusal`) among them — refuses them all."""
-    acts: list[CommandCall[CommandPayload]] = []
-    for job in jobs:
-        key = f"cancel:{job.job_id}"
-        if job.released:
-            continue
-        if job.queued:
-            acts.append(CommandCall(CancelQueuedRunPayload(job_id=job.job_id), key, door=door))
-            continue
-        if job.hop is None:
-            raise ConflictError(f"{job.what} names no cycle to pause yet; cancel again", code="task_uncancellable")
-        if not job.runs_in(stores.campaigns.workspace):
+async def cancel_launch(dispatcher: CommandDispatcher, launched: list[Job], door: Door) -> None:
+    """A launch's `cancel`, THE stop of a whole start at every door: each job in flight, one holding no cycle ended
+    (`JobRegistry.withdraw`), first, so no pause hands a root its turn, any other's run paused on the cycle it holds
+    now, keyed by the job so a retried cancel acts once. No job's refusal keeps the stop from the next; the first one
+    of a run still in flight is raised once every job was asked."""
+    jobs, workspace = dispatcher.job_registry, dispatcher.stores.campaigns.workspace
+    live = [job for job in launched if jobs.in_flight(job)]
+    for job in live:
+        if not job.runs_in(workspace):
             raise ConflictError(f"{job.what} runs in a workspace this caller does not hold", code="task_uncancellable")
-        if refusal := stores.campaigns.run_state(job.hop).pause_refusal:
-            raise ConflictError(f"{job.what}: {refusal.message}", code="task_uncancellable")
-        pause = PauseCyclePayload(address=job.hop.address, reason="command cancelled")
-        acts.append(CommandCall(pause, key, door=door))
-    return acts
+    held = [job.job_id for job in live if not await asyncio.to_thread(jobs.withdraw, job.job_id)]
+    refused: PotterError | None = None
+    for job_id in held:
+        while jobs.in_flight(job := jobs.known(job_id)):
+            assert job.hop is not None, "a job no withdrawal ended holds a cycle"
+            pause = PauseCyclePayload(address=job.hop.address, reason="command cancelled")
+            try:
+                await dispatcher.dispatch(CommandCall(pause, f"cancel:{job_id}", door=door))
+            except PotterError as exc:
+                if (now := jobs.known(job_id)).hop != job.hop:
+                    continue  # Its run moved onto a fork as it was asked.
+                if jobs.in_flight(now):
+                    refused = refused or exc
+            break
+    if refused is not None:
+        raise refused
 
 
 @dataclass(frozen=True, slots=True)
@@ -643,9 +647,9 @@ async def _fork_act(acting: _Acting[ForkCyclePayload]) -> CycleHop:
                 cut = cut_operator_fork(stores, payload, read)
                 land_admitted(opening, parent._replace(cycle_id=cut.cycle_id))
                 return cut
-        except BaseException as exc:
+        except BaseException:
             if cut is not None:
-                opening.withdrawn(cut, exc)
+                opening.withdrawn(cut)
             raise
 
     # To its end whatever cancels its asker: a cancel surfacing mid-stand would leave a fork no scope knows it cut.
@@ -660,8 +664,8 @@ async def _fork_act(acting: _Acting[ForkCyclePayload]) -> CycleHop:
         await _leave_parent(acting.dispatcher, parent.hop, fork, acting.command.door)
         # The fork's act on its parent: from here the fork stands.
         await asyncio.to_thread(supersede_parent, stores, fork)
-    except BaseException as exc:
-        await asyncio.to_thread(opening.withdrawn, fork, exc)
+    except BaseException:
+        await asyncio.to_thread(opening.withdrawn, fork)
         raise
     return fork
 
@@ -825,6 +829,21 @@ _ACTS: Mapping[CommandKind, Callable[[_Acting[Any]], Awaitable[CycleHop]]] = {
 }
 
 
+async def _unless_ended(jobs: JobRegistry, job_id: str, act: Awaitable[CycleHop]) -> CycleHop:
+    """*act*, its sends and waits cut where *job_id* is ended from outside before it holds a cycle
+    (`JobRegistry.withdraw`), whose refusal it then raises; no job holding a cycle is ended so."""
+    acting = asyncio.ensure_future(act)
+    ended = asyncio.create_task(jobs.until(lambda box: True if box.jobs[job_id].released else None))
+    try:
+        await asyncio.wait((acting, ended), return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        for task in (acting, ended):
+            task.cancel()
+        await asyncio.gather(acting, ended, return_exceptions=True)
+    jobs.refuse_withdrawn(job_id)
+    return acting.result()
+
+
 def job_act(program: object | None = None, rows: Sequence[Sample] | None = None) -> JobAct:
     """THE act of a job for the command it names, handed to its run (`runner/entry.py::run_job`) by whoever runs it:
     its own process, or the door that asked it (a host's on its own *program* and *rows*). Read off its lines and its
@@ -843,7 +862,8 @@ def job_act(program: object | None = None, rows: Sequence[Sample] | None = None)
             raise NotFoundError(f"the command {command.command_id} job {job.job_id} acts for is gone")
         dispatcher, payload = CommandDispatcher(stores, jobs), record.payload
         await dispatcher.require_rung(payload)
-        hop = await _ACTS[record.kind](_Acting(dispatcher, opening, job, payload, program, rows))
+        acting = _Acting(dispatcher, opening, job, payload, program, rows)
+        hop = await _unless_ended(jobs, job.job_id, _ACTS[record.kind](acting))
         if isinstance(payload, LaunchPayload) and payload.lookahead is not None:
             # Before the walk's first cell, so an origin's cells are held ahead too.
             pressed = SetSampleLookaheadPayload(address=hop.address, **dict(payload.lookahead))

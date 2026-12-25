@@ -377,9 +377,9 @@ class Amount(NamedTuple):
         return Amount(*(b if left == math.inf else max(left, b) for left, b in zip(self, below, strict=True)))
 
     @property
-    def run_out(self) -> bool:
-        """Nothing left on some axis it bounds."""
-        return usd_room(self.usd) <= 0 or self.tokens <= 0
+    def run_out(self) -> tuple[MoneyAxis, ...]:
+        """THE reading of an exhausted bound: each axis with nothing left, the dollars first."""
+        return (*(("usd",) if usd_room(self.usd) <= 0 else ()), *(("tokens",) if self.tokens <= 0 else ()))
 
     @property
     def budget(self) -> Budget:

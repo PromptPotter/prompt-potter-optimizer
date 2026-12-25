@@ -17,7 +17,7 @@ from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.phases import StopOutcome
 from promptpotter.domain.said import said_text
 from promptpotter.domain.verification import VerifyReading
-from promptpotter.presentation.cli.commands.launch import ctrl_c_stops_pass
+from promptpotter.presentation.cli.commands.launch import ctrl_c_cancels
 from promptpotter.presentation.cli.commands.writes import given_fields
 from promptpotter.shared.command_result import CommandResult
 from promptpotter.shared.errors import BadRequestError, OperatorInputError
@@ -67,7 +67,7 @@ async def cmd_held_out(args: argparse.Namespace) -> CommandResult:
     campaign_id = args.campaign or launched(store).campaign_id
     call = CommandCall(HeldOutPayload(campaign_id=campaign_id), door=Door.TERMINAL)
     dispatcher = CommandDispatcher(store)
-    with ctrl_c_stops_pass(dispatcher, call):
+    with ctrl_c_cancels(dispatcher, call.command_id):
         sent = await dispatcher.answer(measuring.held_out, call)
     score, graded = sent.result, sent.payload.campaign_id
     logger.info("held-out: %s -> graded", graded)
@@ -90,7 +90,7 @@ async def cmd_verify(args: argparse.Namespace) -> CommandResult:
     payload = OperatorInputError.validating(VerifyCandidatePayload, fields)
     call = CommandCall(payload, door=Door.TERMINAL)
     dispatcher = CommandDispatcher(stores)
-    with ctrl_c_stops_pass(dispatcher, call):
+    with ctrl_c_cancels(dispatcher, call.command_id):
         dispatched = await dispatcher.answer(measuring.verify_candidate, call)
 
     graded = dispatched.result

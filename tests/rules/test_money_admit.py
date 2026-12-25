@@ -236,7 +236,12 @@ class _Ceiling:
         on = Landed(_job(name, _OPENED, _OPENED), CycleHop(campaign_id="c", cycle_id=name), self.ledger())
         drawn = Launching(CouponTerms(Budget(), host=True, grace_usd=0.0), None, ())
         ask = LaunchAsk(None, None, Budget(), _CELLS, armed=named)
-        self.file(*money_admit.admit(money, ask, job=on.job, campaign=share, on=on, drawn=drawn)[0])
+        cut = None if self.cuts else on
+        lines, held = money_admit.admit(money, ask, job=on.job, campaign=share, on=cut, drawn=drawn)
+        self.file(*lines)
+        if self.cuts:
+            claim, (money, share) = Hold.claim(name, on.ledger, held.share), self.on()
+            self.file(*money_admit.reshare(money, share, held.standing, asked=held.standing, pending=(claim, on)))
         self.landed[name] = on
 
     def move(self, cap: int) -> None:
@@ -275,7 +280,7 @@ class _Ceiling:
 
     def spent(self) -> float:
         money, share = self.on()
-        return float(getattr(share.spent(money)[0], self.axis))
+        return float(getattr(share.spent(money).admitted, self.axis))
 
 
 def test_a_share_is_a_function_of_the_ceiling_and_the_parts() -> None:

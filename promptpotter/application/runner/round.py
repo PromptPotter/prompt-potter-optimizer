@@ -37,6 +37,7 @@ from promptpotter.application.session import Session
 from promptpotter.domain.arms import ArmState, Measured, Proposal, gene_sources, joined_items, leaves_reading
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.command_payloads import SubmittedArm
+from promptpotter.domain.cycle_state import CYCLE_FACTS, RESUMED_FROM_ROUND
 from promptpotter.domain.failures import ValidationFailure, ValidationReason, failure_text
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, candidate_delta, loci_of
 from promptpotter.domain.paired_reading import ArmKey, ReadingState, RoundArm
@@ -44,7 +45,7 @@ from promptpotter.domain.phase_acts import CountFact, MeasureOpened, ProposeClos
 from promptpotter.domain.phases import CampaignPhase, StopReason
 from promptpotter.domain.pipeline_overlay import runs_or_default
 from promptpotter.domain.pipeline_schema import INITIAL_POPULATION
-from promptpotter.domain.records.decision import PanelCoverage, decision
+from promptpotter.domain.records.decision import PanelCoverage, PanelGatePass, decision
 from promptpotter.domain.records.lineage import ArmAct, GeneSourcesRecord
 from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord
 from promptpotter.domain.records.run_phase import ArmsGate, PhaseRecord, Running, RunPhaseRecord
@@ -272,8 +273,9 @@ def _unbought_cells(arm: ArmState, rows: CellSheet, cut: StopLoop | None) -> int
 
 class PanelGate(NamedTuple):
     holes: dict[ArmKey, int]
-    # The leader-eligible arms it holes: a broken arm's error rows its own outcome charges.
-    holed: list[ArmKey]
+    # The arms leaving a reading that it holes, each with its cells that are (`CellSheet.hole`; a charged error is
+    # none): a broken arm's error rows its own outcome charges.
+    holed: dict[ArmKey, CellSheet]
     tripped: StopLoop | None
 
 
@@ -281,25 +283,40 @@ def panel_gate_on(round_result: Round, cut: StopLoop | None, mode: GateMode) -> 
     """The panel gate's decision on a round's election: each arm's holes, a cut's unbought cells
     among them, so a round the budget cut stops in the cut's words only where it left an arm short."""
     proposed = round_result.proposed
-    unbought = {key: _unbought_cells(arm, round_result.rows(key), cut) for key, arm in proposed.items()}
-    # A cell a re-walk can fill (`MeasuredCell.hole`): a charged error is none, never ``walked - total``.
-    holes = {key: sum(1 for cell in round_result.rows(key) if cell.facts.hole) + unbought[key] for key in proposed}
-    holed = sorted(key for key, arm in proposed.items() if leaves_reading(arm) and holes[key])
-    tripped = panel_gate_tripped(
-        [cell for key in holed for cell in round_result.rows(key) if cell.facts.hole],
-        cut if any(unbought[cid] for cid in holed) else None,
-        mode,
-    )
+    sheets = {key: round_result.rows(key) for key in proposed}
+    unbought = {key: _unbought_cells(arm, sheets[key], cut) for key, arm in proposed.items()}
+    held = {key: sheet.where(sheet.hole) for key, sheet in sheets.items()}
+    holes = {key: len(held[key]) + unbought[key] for key in proposed}
+    holed = {key: held[key] for key in sorted(proposed) if leaves_reading(proposed[key]) and holes[key]}
+    tripped = panel_gate_tripped(list(holed.values()), cut if any(unbought[key] for key in holed) else None, mode)
     return PanelGate(holes, holed, tripped)
 
 
 async def _panel_gate(ctx: RoundContext, round_result: Round, cut: StopLoop | None) -> None:
+    """A holed panel halts its round unclosed; the launch that resumes that halt re-walks the round and elects it
+    once every cell a re-walk can fill is filled (`CellSheet.fillable`), naming those left without a grade."""
     gate = panel_gate_on(round_result, cut, ctx.cycle.config.optimization.panel_gate)
     # Sink is the LEDGER: the halt below unwinds before `close_round`.
     coverage = PanelCoverage(holes_by_arm=gate.holes)
-    append_record(decision(coverage, gate.holed, node=None, round=ctx.round_num))
-    if gate.tripped is not None:
-        raise gate.tripped
+    append_record(decision(coverage, list(gate.holed), node=None, round=ctx.round_num))
+    if (halt := gate.tripped) is None:
+        return
+    campaigns, hop = ctx.cycle.session.store.campaigns, ctx.cycle.session.hop
+    resumed = campaigns.read(hop, CYCLE_FACTS).resumed_ending is halt.reason is StopReason.PANEL_HOLE
+    # The launch's first round is the one that halted; a later round's holes halt it on their own.
+    if (
+        not resumed
+        or ctx.round_num != campaigns.read(hop, RESUMED_FROM_ROUND)
+        or any(sheet.fillable(cell) for sheet in gate.holed.values() for cell in sheet)
+    ):
+        raise halt
+    elects_on = round_result.election.elects_on
+    ungraded = {
+        key: {c.key: elects_on if elects_on in c.grade.unscored else str(sheet.lacks(c)) for c in sheet}
+        for key, sheet in gate.holed.items()
+    }
+    passed = PanelGatePass(elects_on=elects_on, ungraded=ungraded, said=halt.detail)
+    append_record(decision(passed, "proceed", node=None, round=ctx.round_num))
 
 
 def announce_opening(ctx: RoundContext, walk: RoundWalk) -> RoundOpening:

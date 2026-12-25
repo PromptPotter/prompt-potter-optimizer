@@ -181,7 +181,7 @@ from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.config.settings import Settings
 from promptpotter.connectors import termnorm
 from promptpotter.domain.arm_reading import ScoreboardRow
-from promptpotter.domain.arms import candidate_label
+from promptpotter.domain.arms import Measuring, candidate_label
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import BenchScore, BenchTrigger, ReadBench
 from promptpotter.domain.campaign import Compare
@@ -222,7 +222,7 @@ from promptpotter.domain.cycle_state import (
 )
 from promptpotter.domain.draft_edit import CampaignLayer, OptimizationOverrides
 from promptpotter.domain.l4.cells import cell_key
-from promptpotter.domain.layer_fold import Layer
+from promptpotter.domain.layer_fold import UNBOUNDED, Layer
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
 from promptpotter.domain.phases import RunPhase, StopReason, stop_reason_outcome
@@ -243,7 +243,7 @@ from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
 from promptpotter.infrastructure.llm.telemetry import current_round
-from promptpotter.infrastructure.run_scope import scoped
+from promptpotter.infrastructure.run_scope import run_scope, scoped
 from promptpotter.infrastructure.store.archive_queries import ArmOf, CampaignWalks, list_populations, load_population
 from promptpotter.infrastructure.store.dataset_access import (
     DEFAULTS_FILE,
@@ -329,11 +329,11 @@ CELL_USD = 0.002
 # the cells out bill and this many cells more, under what they hold: a stop on what a call out may
 # cost lands that many bills short.
 CAPPED = "capped"
-# The optimizers whose election read no partial round before the pass kind's `keeps` (PANEL now keeps): each gets
-# `CAPPED`'s leg too, to prove what a strict elector does with a cut.
+# The optimizers whose adopted buys cells of its own once a round's arms are decided.
 STRICT_ELECTORS = ("levi", "gepa")
-# A strict elector's run pressed and billed as `CAPPED`'s, its cap lowered once a round's last arm is decided.
-CAPPED_AFTER_ARMS = "capped-after-arms"
+# A strict elector's billed run, its cap spent as `AFTER_ARMS` is answered: round 1's arms are decided and the adopted's
+# read is out, so the round closes on what was measured; the cap then lifted, the resume elects on from that close.
+CAPPED_AFTER_ARMS, AFTER_ARMS = "capped-after-arms", "1:adopted:2"
 # Potter's campaign on a metered account: its OpenRouter sends report tokens and no cost, as a key
 # no rate prices does, beside cells billed at `CELL_USD`, so its bill is a floor.
 UNPRICED = "unpriced"
@@ -878,6 +878,29 @@ def grader_parts(grader: str, part: str) -> list[tuple[str, str]]:
     return [(f"{part}_rubric", shipped[f"{grader}_rubric"]), (part, re.sub(r"max_tokens=\w+", "max_tokens=16", asked))]
 
 
+class CellAt:
+    """A cell named `<round>:<role>:<nth>`: the *nth* the backend answers in that round's walks of that role."""
+
+    def __init__(self, said: str) -> None:
+        at, self.role, nth = said.split(":")
+        self.round, self.nth = int(at), int(nth)
+
+    def acting(self, act: Callable[[], Awaitable[None]]) -> Callable[[], Awaitable[None]]:
+        """*act*, run whole as this cell is answered, before its answer lands: a cut or a press at exactly it."""
+        answered = 0
+
+        async def at_cell() -> None:
+            nonlocal answered
+            measured = run_scope().measured
+            if current_round() != self.round or measured is None or measured.role != self.role:
+                return
+            answered += 1
+            if answered == self.nth:
+                await act()
+
+        return at_cell
+
+
 @dataclass(frozen=True)
 class Knobs:
     """A leg's script: each field its default and its line, a leg's flag spelled off it (`leg_flags`). Each lays
@@ -933,6 +956,8 @@ class Knobs:
     """What each cell the backend answers is billed."""
     cap_in_walk: int | None = None
     """Lowers the cap inside a walk of that round on, its cells landing *capped_lag* apart (`capping`)."""
+    cap_at: CellAt | None = None
+    """Lowers the cap to what the book counts and that cell's bill, so the run ends on it; then lifts it and resumes."""
     capped_lag: int = CAPPED_LAG
     """How many ticks apart a lowered cap's cells land."""
     hold_room: bool = False
@@ -983,6 +1008,11 @@ class Knobs:
         return (
             self.pause_after is not None or self.pause_in_walk is not None or self.skip_resumed or self.pause_in_bench
         )
+
+    @property
+    def stops(self) -> StopReason | None:
+        """The stop the first run ends on, which `run_one` resumes it past."""
+        return StopReason.SPEND_BUDGET if self.cap_at is not None else StopReason.PAUSED if self.pauses else None
 
     @property
     def searches(self) -> bool:
@@ -1063,6 +1093,7 @@ class Knobs:
             *([pausing_in_walk(stores, self.pause_in_walk)] if self.pause_in_walk is not None else []),
             *([skipping(stores, self.skip_at, then_pause=self.skip_resumed)] if self.skip_at is not None else []),
             *([pausing_in_bench(stores, rounds)] if self.pause_in_bench else []),
+            *([self.cap_at.acting(spending(stores, self.cell_usd))] if self.cap_at is not None else []),
             *(
                 [
                     capping(
@@ -1156,9 +1187,11 @@ async def run_one(
         mode=RunMode(),
     )
     await stepped(out)
-    if knobs.pauses:
-        if result.end.reason != StopReason.PAUSED:
-            raise SystemExit(f"offline run: {optimizer} ended {result.end.reason}, never paused")
+    if knobs.stops is not None:
+        if result.end.reason != knobs.stops:
+            raise SystemExit(f"offline run: {optimizer} ended {result.end.reason}, never {knobs.stops}")
+        if knobs.cap_at is not None:
+            await _limited(stores, Budget(usd=UNBOUNDED))
         # The resume reads its rounds off the ledger and the archive: their checkouts are gone.
         shutil.rmtree(stores.campaigns.layout(session.hop).rounds)
         paused = session.hop
@@ -1186,12 +1219,34 @@ async def _pressed(stores: Stores, payload: CommandPayload) -> None:
     await (await host_dispatcher(stores)).dispatch(CommandCall(payload, door=Door.TERMINAL))
 
 
+async def _limited(stores: Stores, budget: Budget) -> None:
+    await _pressed(stores, ChangeRunLimitsPayload(address=_run_hop(stores).address, budget=budget))
+
+
+def spending(stores: Stores, cell_usd: float) -> Callable[[], Awaitable[None]]:
+    """The dollar cap an operator lowers to what the run's book counts and the one cell out bills (*cell_usd*)."""
+
+    async def spend() -> None:
+        # The act runs in the run's context: the book is the run's own.
+        counted = require_spend_book("a spent cap").count().counted.usd_amount
+        await _limited(stores, Budget(usd=counted + cell_usd))
+
+    return spend
+
+
 def _walk_banked(stores: Stores, at: int | None, from_round: int) -> bool:
     """A cell answered in a round from *from_round* on whose walk banked: a cell measured inside a
     walk, or replayed, is none."""
     if at is None or at < from_round:
         return False
     return stores.campaigns.standing_rounds(_run_hop(stores), moment=None).proposals.get(at) is not None
+
+
+def _skipped(stores: Stores, hop: CycleHop) -> SkipSearchpointPayload:
+    """A skip of the first arm of *hop*'s round with its walk open."""
+    arms = stores.campaigns.standing_rounds(hop, moment=None).arms
+    walking = next(key for (_, key), arm in arms.items() if isinstance(arm.state, Measuring))
+    return SkipSearchpointPayload(address=hop.address, candidate_id=walking)
 
 
 def _paused(hop: CycleHop, reason: str) -> PauseCyclePayload:
@@ -1269,7 +1324,7 @@ def skipping(stores: Stores, skip_at: int, *, then_pause: bool) -> Callable[[], 
         answered += 1
         hop = _run_hop(stores)
         if answered == skip_at:
-            await _pressed(stores, SkipSearchpointPayload(address=hop.address))
+            await _pressed(stores, _skipped(stores, hop))
             if then_pause:
                 await _pressed(stores, _paused(hop, "offline: past a skip"))
 
@@ -1338,7 +1393,7 @@ def capping(
         usd = count.counted.usd_amount + (out + CAPPED_CELLS) * backend.cell_usd
         if hold_room:
             usd += HOLD_ROOM * (count.out.usd or 0.0) / out
-        await _pressed(stores, ChangeRunLimitsPayload(address=_run_hop(stores).address, budget=Budget(usd=usd)))
+        await _limited(stores, Budget(usd=usd))
 
     return cap
 
@@ -4253,10 +4308,8 @@ def leg_table(
             Leg(name, EVERY, (*warmly, "--bench-trigger=every_adoption"), "every adoption graded"),
         ]
         if potter and name in STRICT_ELECTORS:
-            capped = (*warmly, "--press", f"--cell-usd={CELL_USD}")
-            table.append(
-                Leg(name, CAPPED, (*capped, f"--cap-in-walk={pause_after + 1}"), "a cap lowered under calls out")
-            )
+            after = (f"--cell-usd={CELL_USD}", f"--cap-at={AFTER_ARMS}")
+            table.append(Leg(name, CAPPED_AFTER_ARMS, after, "a cap spent between a round's arms and its election"))
         if name in LOCKS_IN:
             table.append(Leg(name, SEEDED, ("--run-seed=1",), SEEDED))
         if name in unhealable:
