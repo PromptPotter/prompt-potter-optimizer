@@ -338,6 +338,11 @@ class _SubjectRead(NamedTuple):
     # The bill through the point's round; unknown where any round to it is (`_spend_to_round`).
     spend_to_round: BilledSpend | None
 
+    def awaits(self) -> bool:
+        """Whether a row it read awaits a grader's reply (`CellSheet.awaits`)."""
+        points = (self.head.point, *(self.head.chain or ()))
+        return any(sheet.awaits() for point in points for sheet in (point.sheet, point.bench))
+
 
 def subject_evidence(
     stores: Stores,
@@ -379,7 +384,13 @@ def subject_evidence(
         found = (
             read()
             if spec.lens
-            else derived(("evidence_subject", at.campaign_dir, spec.key), sig=_files_read(at), compute=read)
+            else derived(
+                ("evidence_subject", at.campaign_dir, spec.key),
+                sig=_files_read(at),
+                compute=read,
+                awaits=lambda found: found is not None and found.awaits(),
+                replies=at.stores.evaluator_reuse.signature,
+            )
         )
         if found is None:
             continue

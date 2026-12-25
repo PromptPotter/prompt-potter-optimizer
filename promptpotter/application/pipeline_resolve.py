@@ -28,25 +28,29 @@ from promptpotter.application.datasets.startability import draft_bank
 from promptpotter.application.datasets.tabular_ingest import closed_label_set
 from promptpotter.application.free_tier import FreeFence, declared_call, free_fence, free_tier_layers, free_tier_overlay
 from promptpotter.application.optimizer_manifest import ManifestSelection, select_optimizer
-from promptpotter.application.scoring.formula.compiler import campaign_bindings, evaluator_of, fitness_rows, proven_text
+from promptpotter.application.scoring.formula.compiler import (
+    campaign_bindings,
+    compile_evaluator,
+    fitness_rows,
+    grader_calls,
+    proven_text,
+)
 from promptpotter.application.scoring.formula.matchers import (
     admits,
     contracts,
     refuse_gold_outside_contract,
     reply_form,
 )
-from promptpotter.application.scoring.judges.registry import judge_bindings
 from promptpotter.connectors.protocol import Connector
-from promptpotter.domain.archive_row import Grading
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign import Campaign, CampaignCycle
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig, CycleConfig, LaidSpan, is_node_knob
-from promptpotter.domain.cell_bindings import CELL_BINDINGS, CellBinding, bound, one_table
+from promptpotter.domain.cell_bindings import CellBinding, bound
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftBasis, DraftFile, UploadBasis
 from promptpotter.domain.connector import PROBE_WORKLOAD
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import RESOLVED_RUN
-from promptpotter.domain.evaluator import BoundValue, Evaluator
+from promptpotter.domain.evaluator import BoundValue, Evaluator, ReplyRead
 from promptpotter.domain.layer_fold import Folded, Layer, fold_layers, laid_by
 from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint, render_prompt
 from promptpotter.domain.pipeline_overlay import (
@@ -95,7 +99,7 @@ from promptpotter.domain.records.run_wiring import (
     PipelineRead,
     RunWiringRecord,
 )
-from promptpotter.domain.scoring import MeasuredCell, ScoringFormulaError
+from promptpotter.domain.scoring import MeasuredCell, PipelineData, ScoringFormulaError
 from promptpotter.domain.search_point import strip_rendered_prompt
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.backend import BackendClient
@@ -441,11 +445,8 @@ def cycle_config(stores: Stores, at: CampaignCycle) -> CycleConfig:
     return CycleConfig.laid(_declared(stores, at.campaign), stores.campaigns.read_laid_spans(at.hop))
 
 
-def filed_evaluator(grading: Grading, *, verifier_graded: bool) -> Evaluator:
-    """A filed answer's evaluator, compiled over the core's and its judges' bindings alone: it reads the grade, never
-    a campaign's ids."""
-    table = one_table((*CELL_BINDINGS.values(), *judge_bindings(grading.judges)))
-    return evaluator_of(grading, table, verifier_graded=verifier_graded, nodes=())
+# Each kind of reply a target may give that holds no number, by what a refusal calls it.
+_PROBE_REPLIES = {"a reply of words": "It is unclear.", "a bold reply": "**unclear**", "an empty reply": ""}
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -464,6 +465,8 @@ class Resolution:
     connector: Connector
     # The install it selects its optimizer under.
     root: Root
+    # The account's reply store, read unmetered: what its grade reads of a part that sends.
+    replies: ReplyRead
     # A launch reads today's menu; a read off records reads none.
     reads_menu: bool = False
     # What a point of the line laid over its start, where one is read.
@@ -473,33 +476,29 @@ class Resolution:
     # A launch's dataset that ships starting prompts: the `origin_prompt` layer renders them.
     prompted_by: DatasetDefinition | None = None
 
-    @property
-    def grading(self) -> Grading:
-        config = self.cycle.config
-        bound = {text: held.value for text, held in self.cycle.bound.items()}
-        return Grading(evaluator=config.evaluator, graded_parts=config.graded_parts, judges=config.judges, bound=bound)
-
     @functools.cached_property
     def evaluator(self) -> Evaluator:
         """THE compile of the run's map (B16), over its campaign's table, each value its line bound read in."""
         try:
-            return evaluator_of(
-                self.grading, self.bindings, verifier_graded=self.verifier_graded, nodes=self.chain.running_nodes
+            config = self.cycle.config
+            return compile_evaluator(
+                config.evaluator,
+                config.graded_parts,
+                self.bindings,
+                verifier_graded=self.verifier_graded,
+                bound_values={text: held.value for text, held in self.cycle.bound.items()},
+                nodes=self.chain.running_nodes,
+                replies=self.replies,
             )
         except ScoringFormulaError as exc:
             raise OperatorInputError(str(exc), code="pipeline_config_invalid", details=exc.details) from exc
 
     @functools.cached_property
     def bindings(self) -> dict[str, CellBinding]:
-        """Every name this campaign's cells bind: its connector's, its observations on the chain as run, its judges'.
+        """Every name this campaign's cells bind: its connector's, its observations on the chain as run.
         A name declared twice is refused here, naming both."""
         try:
-            return campaign_bindings(
-                self.connector,
-                self.chain.observation_keys,
-                judge_bindings(self.cycle.config.judges),
-                self.two_valued_observations,
-            )
+            return campaign_bindings(self.connector, self.chain.observation_keys, self.two_valued_observations)
         except ValueError as exc:
             raise OperatorInputError(str(exc), code="pipeline_config_invalid") from exc
 
@@ -514,8 +513,29 @@ class Resolution:
             said = f"the evaluator names {unowned}, which no cell of this campaign carries"
             raise OperatorInputError(said, code="pipeline_config_invalid", details={"unowned_terms": unowned})
         refuse_gold_outside_contract(self.evaluator.contract_rows, self.bank)
+        self._refuse_reply_raises()
         self._refuse_knob_texts()
         return self.evaluator
+
+    def _refuse_reply_raises(self) -> None:
+        """A target may answer anything, and a role's part that raises on a reply ends the run at that cell: each part
+        is read here on *_PROBE_REPLIES*, beside a gold of the bank it grades."""
+        if self.bank is None or not self.bank.samples:
+            return
+        gold = self.bank.samples[0].ground_truth or ""
+        sent = PipelineData.from_wire({"step_tokens": {"_": {"input": 100, "output": 100}}})
+        for kind, reply in _PROBE_REPLIES.items():
+            try:
+                cell = MeasuredCell(sample_key="_", query="_", ground_truth=gold, predicted=reply, pipeline=sent)
+                self.evaluator.reads_cell(cell, {})
+            except ScoringFormulaError as exc:
+                raise OperatorInputError(
+                    f"{exc} That is {kind}, which a target may give, and it would end the run: grade a number by "
+                    "`gsm8k_match(predicted, ground_truth)`, which reads one out of a reply and scores a reply with "
+                    "none 0",
+                    code="pipeline_config_invalid",
+                    details=exc.details,
+                ) from exc
 
     def _refuse_knob_texts(self) -> None:
         """E8: each text the selected optimizer's knobs hold (`ManifestSelection.knob_texts`), proven over this
@@ -706,11 +726,14 @@ class Resolution:
 
     @functools.cached_property
     def routes(self) -> tuple[Route, ...]:
-        """THE roster of every route the run may send on: its task nodes', then its optimizer's llm nodes'."""
+        """THE roster of every route the run may send on: its task nodes', then its optimizer's llm nodes', then its
+        graders' (J18)."""
         routes = dict.fromkeys(task_routes(self.params, self.chain))
         for cfg in map(self.optimizer.node_config, self.optimizer.llm_nodes):
             provider, model = cfg.answered_by()
             routes[model, provider, tuple(cfg.route_order) if cfg.route_order else None] = None
+        for call in grader_calls(self.cycle.config.evaluator):
+            routes[call.model, call.provider, None] = None
         return tuple(routes)
 
     @functools.cached_property
@@ -744,6 +767,7 @@ def resolved(stores: Stores, at: CampaignCycle) -> Resolution:
         cycle=cycle,
         connector=connectors.CONNECTORS.get(at.campaign.connector),
         root=stores.root,
+        replies=stores.evaluator_reuse.held,
     )
 
 
@@ -770,6 +794,7 @@ def refuse_origin_as_resolved(stores: Stores, dataset: RunnableDefinition, name:
         cycle=CycleConfig.laid(load_dataset_campaign_config(dataset), ()),
         connector=dataset.owner,
         root=stores.root,
+        replies=stores.evaluator_reuse.held,
         prompted_by=dataset,
     ).rendered_origin()
     return True
@@ -828,6 +853,7 @@ def merge_outside_run(
         cycle=CycleConfig.laid(config, ()),
         connector=served.connector,
         root=stores.root,
+        replies=stores.evaluator_reuse.held,
         bank=bank,
     )
 
