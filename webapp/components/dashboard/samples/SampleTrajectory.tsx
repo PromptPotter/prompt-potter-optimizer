@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
 import { type ServedRound, ROWS_RAN_LABELS, SAMPLE_MOVEMENT_LABELS, SAMPLE_MOVEMENT_TONE } from "@/lib/api/types";
 import { Matrix, SegmentedControl, Toolbar, ToolbarSpacer } from "@/components/ui";
-import { type SelectMode, buildSorted, roundLabel } from "@/lib/derivations";
+import { buildSorted, roundLabel } from "@/lib/derivations";
 import { useViewedDashboard } from "@/lib/state/dashboard";
-import { SeriesView } from "./TrajectorySeriesView";
+import { type LoadMode, SeriesView } from "./TrajectorySeriesView";
 
 const NO_ROUNDS: ServedRound[] = [];
 const NO_COLUMNS: readonly number[] = [];
@@ -62,16 +62,16 @@ export function SampleTrajectory() {
 export function SampleTrajectorySeries({
   rounds,
   columns,
-  selectMode = "measured",
+  load,
   maxHeight = 200,
 }: {
   rounds: ServedRound[];
   // served: `SampleCoverage.first_measured`.
   columns: readonly number[];
-  selectMode?: SelectMode;
+  load: LoadMode;
   maxHeight?: number;
 }) {
   const sorted = useMemo(() => buildSorted(rounds, columns), [rounds, columns]);
   if (sorted.rounds.length === 0) return null;
-  return <SeriesView sorted={sorted} selectMode={selectMode} maxHeight={maxHeight} />;
+  return <SeriesView sorted={sorted} load={load}maxHeight={maxHeight} />;
 }
