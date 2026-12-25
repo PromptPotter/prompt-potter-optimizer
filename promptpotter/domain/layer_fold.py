@@ -138,7 +138,7 @@ def _laid[N: str](
             _unstamp(stamps, (*at, key), itself=True)
     for key, value in patch.items():
         path = (*at, key)
-        # A null removes its key on every layer, so the layer below shows through.
+        # A null takes its key off every layer beneath it; `ConfigLayers.folded` lays the defaults back.
         if value is None:
             out.pop(key, None)
             _unstamp(stamps, path, itself=True)

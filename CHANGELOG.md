@@ -23,7 +23,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A fork that needs a task description is refused when you ask for it**, before anything is made.
 - **A fork under another formula is read under its own in every comparison screen**, and a campaign whose original and fork are graded by two formulas is refused beside another campaign, naming both.
 - **A pass over held-out rows reads the same when you open it again**, and each of its lines names the part its numbers are of.
-- **`null` over a dataset's value clears it**, in a start's overrides and in one root's.
+- **`null` over a dataset's value takes it off**, in a start's overrides and in one root's; where the app ships a default, that stands again.
 - **An account's free allowance is read off its bills alone**, the same at every door; `/set-coupon` changes it.
 
 > **0.9.2 → this release.** A campaign's grading is one text you write, `evaluator:`, and every number a run decides on is a formula over it. A comparison is one start with several roots, priced before you press Start and answered with a verdict or the command that would give one. Upgrading resets run data and cached answers; accounts, money and datasets stay, and a dataset that says `scoring:` needs one edit. 494 commits since `v0.9.2`; the commits carry the detail.
