@@ -69,7 +69,7 @@ from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.run_standing import LineOutlay, declared_selection
 from promptpotter.domain.scoring import CellSheet, WalkedCell
 from promptpotter.domain.search_point import JobSearchPoint
-from promptpotter.domain.spend import Budget, usd_sum
+from promptpotter.domain.spend import Amount, MeterAmount
 from promptpotter.domain.verification import (
     BenchPass,
     BenchPasses,
@@ -508,7 +508,7 @@ def graded(
     *,
     subject: BenchSubject,
     reelection: Reelection | None,
-    reserve: Budget | None = None,
+    reserve: MeterAmount | None = None,
     refusal: str | None = None,
 ) -> None:
     """The one write a line's passes are folded from: a pass no call here follows is lost with the
@@ -531,7 +531,7 @@ def file_graded(
     state: ReadingState,
     *,
     refusal: str | None = None,
-    bench: tuple[BenchSubject, int, Budget | None] | None = None,
+    bench: tuple[BenchSubject, int, MeterAmount | None] | None = None,
 ) -> PassGradedRecord:
     """The one filer of a graded pass: a bench pass's *bench* is its place on the line, its
     tolerance and the reserve set aside for it; a verify or a noise floor has none."""
@@ -540,8 +540,8 @@ def file_graded(
         verification=verification,
         subject=subject,
         tolerance=tolerance,
-        reserve_usd=None if reserve is None else reserve.usd_amount,
-        reserve_tokens=None if reserve is None else reserve.token_amount,
+        reserve_usd=None if reserve is None else reserve.usd,
+        reserve_tokens=None if reserve is None else reserve.tokens,
         reading=reading,
         state=state,
         refusal=refusal,
@@ -573,7 +573,7 @@ def reserve_selection_pass(cycle: Cycle) -> None:
     """The set-aside opens at the ORIGIN's price; a selection that writes more would end its pass short."""
     book = require_spend_book("the selection's set-aside")
     aside = book.count().set_aside
-    if not aside.usd_amount:
+    if not aside.usd:
         return
     costs = [
         cost
@@ -587,8 +587,8 @@ def reserve_selection_pass(cycle: Cycle) -> None:
         else 1
     )
     usd = selection_set_aside(passes, len(cycle.session.drawn.bench), costs)
-    if usd is not None and usd > aside.usd_amount:
-        tokens = round(aside.token_amount * usd / aside.usd_amount)
+    if usd is not None and usd > aside.usd:
+        tokens = None if aside.tokens is None else round(aside.tokens * usd / aside.usd)
         paid_by = cycle.session.backend_client.cells_paid_by(cycle.session.pipeline_params)
         book.set_aside(usd, tokens, paid_by=paid_by)
 
@@ -695,12 +695,12 @@ def line_outlay(session: Session, phases: frozenset[str]) -> LineOutlay:
     )
 
 
-def _bench_counted(stores: Stores, hop: CycleHop) -> Budget:
+def _bench_counted(stores: Stores, hop: CycleHop) -> Amount:
     """The cycle's bench bucket as its own ledger folds it: the run's rollup is a snapshot each
     bank replaces, so two reads of one never move."""
     spend = stores.campaigns.spend(hop, CYCLE_SPEND).spend
     bench = spend.by_kind["bench"]
-    return Budget.amount(bench.incurred_usd, bench.input_tokens + bench.output_tokens)
+    return Amount(bench.incurred_usd, bench.input_tokens + bench.output_tokens)
 
 
 async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin: OptSearchPoint) -> BenchPasses | None:
@@ -728,12 +728,12 @@ async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin: O
         )
         if stop is not None:
             raise stop
-        after = _bench_counted(stores, hop)
+        reserve = _bench_counted(stores, hop).less(before)
         passes = BenchPasses(
             tolerance=session.drawn.split.tolerance,
             origin=origin_pass,
-            reserve_usd=usd_sum(after.usd_amount, -before.usd_amount),
-            reserve_tokens=after.token_amount - before.token_amount,
+            reserve_usd=reserve.usd,
+            reserve_tokens=reserve.tokens,
             # A pass sent beside another reference pairs with nothing on this one.
             selections={},
             refused={},
@@ -743,7 +743,7 @@ async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin: O
         passes.origin,
         subject="origin",
         reelection=None,
-        reserve=Budget.amount(passes.reserve_usd, passes.reserve_tokens),
+        reserve=MeterAmount(usd=passes.reserve_usd, tokens=passes.reserve_tokens),
     )
     _pair_origins(session, passes)
     return passes

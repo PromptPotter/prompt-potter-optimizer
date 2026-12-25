@@ -1023,7 +1023,7 @@
                 "type": "null"
               }
             ],
-            "description": "What the axis's book has used; null where it reads nothing now.",
+            "description": "What the axis's book has used; null where nothing reads it, or it is unknown.",
             "title": "Used"
           }
         },
@@ -2382,6 +2382,18 @@
             "title": "Billed Usd Text",
             "type": "string"
           },
+          "cache_write_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Input written to the prefix cache; null if none was reported.",
+            "title": "Cache Write Tokens"
+          },
           "counted": {
             "title": "Counted",
             "type": "boolean"
@@ -2418,6 +2430,18 @@
             "title": "Rate Priced Usd Text",
             "type": "string"
           },
+          "reasoning_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The part of `tokens` spent reasoning; null if none was reported.",
+            "title": "Reasoning Tokens"
+          },
           "sent": {
             "title": "Sent",
             "type": "boolean"
@@ -2435,6 +2459,8 @@
           "rate_priced_usd",
           "incurred_usd",
           "tokens",
+          "reasoning_tokens",
+          "cache_write_tokens",
           "prefix",
           "billed_usd_text",
           "incurred_usd_text",
@@ -3129,6 +3155,38 @@
           "pass_role"
         ],
         "title": "MemberAddress",
+        "type": "object"
+      },
+      "MeterAmount": {
+        "additionalProperties": false,
+        "description": "What a meter counted on both money axes, filed as counted; ``None`` where the count is unknown, through every\nsum: never the lift a `Budget`'s ``None`` is.",
+        "properties": {
+          "tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tokens"
+          },
+          "usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Usd"
+          }
+        },
+        "title": "MeterAmount",
         "type": "object"
       },
       "MeteredSpend": {
@@ -5617,20 +5675,20 @@
         "description": "A spend book's count by part, each an amount: the ceiling's stop reads `counted`, a send's room `out` too.",
         "properties": {
           "billed": {
-            "$ref": "#/components/schemas/Budget",
+            "$ref": "#/components/schemas/MeterAmount",
             "description": "Sent and billed, or priced off the rate table."
           },
           "out": {
-            "$ref": "#/components/schemas/Budget",
+            "$ref": "#/components/schemas/MeterAmount",
             "description": "What the calls and cells still out hold."
           },
           "set_aside": {
-            "$ref": "#/components/schemas/Budget",
+            "$ref": "#/components/schemas/MeterAmount",
             "description": "Held back for the bench's passes."
           },
           "unreported": {
-            "$ref": "#/components/schemas/Budget",
-            "description": "Unpriced sends billed in tokens, each at the bound it was held at."
+            "$ref": "#/components/schemas/MeterAmount",
+            "description": "Parts at no known price, each at its hold's or replay's bound; null where nothing bounds one."
           }
         },
         "required": [

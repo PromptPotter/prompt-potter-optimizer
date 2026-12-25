@@ -44,7 +44,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.",
-  "key": "c6166de69365e5c3",
+  "key": "8dbba5dc8414e539",
   "kinds": {
     "account block pack": "ab5f7020d670562a",
     "account opening lock": "7389225e5e11d2f3",
@@ -72,9 +72,9 @@
     "command log": "9f1ac0fc205e4943",
     "consent trail": "583865f3ddf6bc26",
     "cycle dashboard": "d03963a52e724ff2",
-    "cycle export": "ef04f3613dd1f0de",
+    "cycle export": "f6f684687276fb75",
     "cycle job log": "af0f44e9f58a4a27",
-    "cycle ledger": "56492351bb8a5b89",
+    "cycle ledger": "b1f1306cb0386b6b",
     "cycle manifest": "b17d40a10f2c6bd4",
     "cycle optimized surface": "0ad2e05836508d82",
     "cycle readout": "6100fa96ddabdb8d",
@@ -88,15 +88,15 @@
     "draft": "25a554b37f7cc194",
     "draft claim": "f6057f7cd9dccc8f",
     "draft dashboard": "b4a28a872ab5ee55",
-    "draft export": "7f36f1568e2fb59f",
+    "draft export": "5f2a01b511513efb",
     "draft job log": "a00e2087b991bba6",
-    "draft ledger": "f433abf563d50ec8",
+    "draft ledger": "df54ab9a73b193f4",
     "draft manifest": "ead9bf6b61f71840",
     "draft optimized surface": "5501239a79c064ba",
     "draft readout": "9a6e8d6bc8389107",
     "draft rounds": "bcb15ce789d0bff5",
     "environment": "a1cf1ca3ebb3b57c",
-    "evaluator_reuse": "8f7702f59e5cf833",
+    "evaluator_reuse": "7bb47b4210a514e8",
     "fold checkpoint": "12218fad66670662",
     "free tier": "f84c7c7c3d6f065a",
     "grant": "4fb8305ca7d698f3",
@@ -114,7 +114,7 @@
     "model rates": "37044fbfb82740bb",
     "operator notices": "830173b6577e429e",
     "optimizer manifest": "1fac34890491c569",
-    "optimizer_reuse": "6564a0d3a6c574cb",
+    "optimizer_reuse": "4d00d665d581bc65",
     "producer lock": "4985c772892e97db",
     "readout pointer": "90f9b7ff4e9a399f",
     "route ceilings": "a26a0bc89bb98b03",
@@ -128,7 +128,7 @@
     "task context claim": "5069adbbeea4c023",
     "upload": "332d4b274086e276",
     "user": "3c5f2e93f46f2d01",
-    "workspace ledger": "13ee09ac2f5057f3"
+    "workspace ledger": "7215f7661fb79252"
   },
   "members": {
     "adaptive_queue": "4d7566e680d94ad5",
@@ -171,7 +171,7 @@
     "promptpotter": "f63cd2d6f3005c1e"
   },
   "tables": {
-    "record": "5e97467d7aef1544",
+    "record": "b3ecca2bdc7ed051",
     "reply": "025f5d9bf03195f5",
     "state": "b2f235028642b3af"
   }
