@@ -55,7 +55,7 @@ def test_a_mid_run_ceiling_reaches_the_running_book_and_the_loop(built_stores: S
     session = _minted(built_stores, offline)
     hop = session.hop
     cycle_dir = campaigns.cycle_dir(hop)
-    jobs = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1)
+    jobs = JobRegistry(fact_root().jobs_dir, capacity=1)
     declared = _held(built_stores, jobs, Budget())
 
     def declare(budget: Budget) -> None:

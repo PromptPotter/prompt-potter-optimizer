@@ -57,7 +57,7 @@ from promptpotter.application.jobs.launcher.admission import (
     sends_on,
 )
 from promptpotter.application.jobs.launcher.opening import Opening, supersede_parent
-from promptpotter.application.jobs.reaper import sweep
+from promptpotter.application.jobs.reaper import deaths_swept, sweep
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import (
     Resolution,
@@ -659,7 +659,8 @@ async def _arm_turn(acting: _Acting[Any], arms: HeadToHeadRequest) -> None:
         )
         return None if waits else True
 
-    await acting.dispatcher.job_registry.until(turn)
+    async with deaths_swept(acting.stores.root):
+        await acting.dispatcher.job_registry.until(turn)
 
 
 async def mint_head_to_head(dispatched: Dispatched[MintHeadToHeadPayload]) -> LaunchAnswer:
