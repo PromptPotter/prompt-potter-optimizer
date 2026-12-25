@@ -428,7 +428,7 @@ function CallRun({
   const l1 = reply?.kind === "potter.l1_generate" ? reply : null;
   const viewed = useViewed();
   // The round's own arms: the server lists no parent it re-read.
-  const { arms } = useRound(block ? (viewed?.path ?? null) : null, round);
+  const { arms } = useRound(block ? (viewed?.address ?? null) : null, round);
   const built = block ? armsBuiltBy(arms, block.call_id) : [];
   const prefix = block?.prefix;
 

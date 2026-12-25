@@ -8,7 +8,6 @@ import {
   type CandidateSearchPoint,
   type ObserveConfig,
 } from "../derivations";
-import type { CyclePath } from "../ids";
 import type { ReadResult } from "../read-cache";
 import { useMomentAt } from "@/lib/state/workspace";
 import { shownData, useRead } from "./useRead";
@@ -26,9 +25,9 @@ interface Round {
 const NO_ARMS: ServedArm[] = [];
 
 // The round read alone, filed or in flight: the server merges the two into one series.
-export function useRound(path: CyclePath | null, round: number | null): Round {
-  const at = useMomentAt(path);
-  const read = useRead(path && round != null ? roundRead(path, round, at) : null);
+export function useRound(address: string | null, round: number | null): Round {
+  const at = useMomentAt(address);
+  const read = useRead(address && round != null ? roundRead(address, round, at) : null);
   const doc = shownData(read);
   const arms = doc?.candidates ?? NO_ARMS;
   const unfiled = doc?.unfiled ?? false;
