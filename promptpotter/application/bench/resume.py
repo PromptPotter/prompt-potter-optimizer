@@ -15,7 +15,7 @@ from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.fork import ForkSpec, ForkTrigger
 from promptpotter.domain.records.decision import DecisionRecord, ReplayContext, Replayed
 from promptpotter.domain.records.lineage import ArmAct
-from promptpotter.domain.round import Round, RoundRows, round_document_digest
+from promptpotter.domain.round import Round, RoundRows
 from promptpotter.domain.run_mode import OnDivergence, RunMode
 from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.strict_model import FrozenModel
@@ -132,17 +132,16 @@ def line_divergence(
 
 
 def _stale_generation(
-    standing: StandingRounds, prior: list[Round], resumed_from_round: int, selected: ManifestSelection
+    standing: StandingRounds, resumed_from_round: int, selected: ManifestSelection
 ) -> ReplayMismatch | None:
-    """No recorded digest is a divergence, not a shrug; nor is a walk banked by another optimizer
-    or another prompt of its nodes, which its replay would carry in unseen."""
+    """A walk banked by another optimizer or another prompt of its nodes is a divergence, which its
+    replay would carry in unseen."""
 
     held = standing.proposals.get(resumed_from_round)
-    if held is None or not prior:
+    if held is None:
         return None
-    cached = held.record
-    recorded = (cached.consumed, cached.walked.manifest, cached.walked.prompt_hashes)
-    current = (round_document_digest(prior[-1]), selected.name, selected.prompt_hashes())
+    recorded = (held.walked.manifest, held.walked.prompt_hashes)
+    current = (selected.name, selected.prompt_hashes())
     if recorded == current:
         return None
     return ReplayMismatch(
@@ -150,7 +149,7 @@ def _stale_generation(
         kind="stale_generation",
         recorded_outcome=list(recorded),
         current_outcome=list(current),
-        inputs={"generated_from_round": prior[-1].round},
+        inputs={"generated_from_round": resumed_from_round - 1},
         stands_on=None,
     )
 
@@ -217,5 +216,5 @@ def _divergence(
     if div is not None:
         return div, False
     # The round about to run has no round file, so the walk cannot visit it.
-    stale = _stale_generation(standing, prior, resumed_from_round, session.optimizer)
+    stale = _stale_generation(standing, resumed_from_round, session.optimizer)
     return None if stale is None else (stale, True)
