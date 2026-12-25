@@ -30,9 +30,6 @@ export interface PromptFieldsHandle {
   insert: (field: string, text: string) => void;
 }
 
-// Where an edit is written: a campaign's cycle (a steer's fork) or a check-in's draft.
-export type EditSubject = { address: string } | { checkin: string | null };
-
 // One prompt node's loci. `fields` is the roster the node declares: its served `prompt` rows.
 export function PromptFieldsEditor({
   ref,
@@ -44,15 +41,11 @@ export function PromptFieldsEditor({
   fields: keys,
   edited,
   onApply,
-  readOnly = false,
   compact = false,
   folded = false,
   locks,
   onLock,
-  writtenIn,
 }: {
-  // The subject an edit is written in, named by its host; null where nothing is written.
-  writtenIn: EditSubject | null;
   ref?: Ref<PromptFieldsHandle> | undefined;
   // The field a tapped snippet lands in, marked on its row; opening or focusing a field picks it.
   target?: string | null | undefined;
@@ -63,14 +56,15 @@ export function PromptFieldsEditor({
   fields: readonly string[];
   // The fields this config sets over the optimizer's template; absent for a target prompt.
   edited?: readonly string[] | undefined;
+  // Absent = read-only: the prompt as banked.
   onApply: ((patch: DraftPatch) => void) | undefined;
   locks: Record<string, boolean>;
   onLock: ((field: string, locked: boolean) => void) | undefined;
-  readOnly?: boolean;
   compact?: boolean | undefined;
   // Each field one line, its first, opening to its box.
   folded?: boolean | undefined;
 }) {
+  const readOnly = !onApply;
   const own = prompts[node];
   const value = own?.fields ?? {};
   // `ui/CommitInput`'s two latches, not CommitInput itself: every field merges into ONE patch.
@@ -123,13 +117,13 @@ export function PromptFieldsEditor({
       ),
     );
   const dragged = useDraggedSnippet();
-  const droppable = !readOnly && onApply != null && dragged !== null;
+  const droppable = !readOnly && dragged !== null;
 
   const setField = (key: string, v: string) => setDraft((prev) => ({ ...prev, [key]: v }));
 
   // Never re-sends a sent value: each patch is a CommandRecord filed on the draft.
   const commit = (next: Record<string, string>) => {
-    if (readOnly || !onApply) return;
+    if (!onApply) return;
     const nextFp = JSON.stringify(asStrings(keys, next));
     if (nextFp === sentFp) return;
     setSentFp(nextFp);
@@ -141,7 +135,7 @@ export function PromptFieldsEditor({
     );
     // `null`, the wire's clear, on the config alone: a target's fields replace the whole map.
     const clears = scope === "optimizer" ? cleared.map((key) => [key, null] as const) : [];
-    const versions = writtenIn ? versionsIn(next) : [];
+    const versions = versionsIn(next);
     onApply({
       ...promptFieldsPatch(scope, node, prompts, { ...laid, ...Object.fromEntries(clears) }),
       ...(versions.length > 0 ? { snippet_versions: versions } : {}),
@@ -150,7 +144,7 @@ export function PromptFieldsEditor({
 
   // A drop is an edit committed at once: the field takes the snippet after its own text.
   const land = (key: string, snippet: string) => {
-    if (readOnly || !onApply) return;
+    if (readOnly) return;
     const next = { ...draft, [key]: withSnippet(draft[key] ?? "", snippet) };
     setDraft(next);
     commit(next);
