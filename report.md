@@ -29,7 +29,7 @@ Lines added in the range (over 25 characters, generated files out, matched by te
 **Laid only to be replaced:**
 1. **20, taken out by 23 `2a7be15`** (307 of the 344 lines; nine of the twelve hunks: `launching.py` three, `embedded_run.py`, `head_to_head.py`,
    `head_to_head_price.py`, `mint.py`, `cli/commands/launch.py`, `HeadToHeadVerdict.tsx`). 20 brings the start with several roots and keeps the
-   head-to-head plan beside it, with adapters between (`_head_to_head_roots`, `_together`, `_mint_ask`, `_mint_layers`, `_named_preview`,
+   head-to-head plan beside it, with adapters between (`_head_to_head_roots`, `_together`, `_mint_layers`, `_named_preview`,
    `_run_each`: absent in 19, gone in 23). Two ways to start one comparison stand for three commits.
    **Plan:** fold 23 into 20. In 21 and 22 it shares 5 and 12 files, mostly small hunks; `campaign_store.py` and `io.py` in 22 need care. Not tried.
    Some lines in these hunks go later instead: `head_to_head_price.py` nine in 39, `HeadToHeadVerdict.tsx` five in 41; those are growth.
@@ -47,7 +47,7 @@ in `stable-api.md` that 15 writes gets its missing `?tier=` in 46, so 15 should 
 
 - **15, ledger:** the five deleted rows on Harbor attempts, unread sends and web-search bills are closed by code in **14** `0ab97f1`. Delete them there.
 - **16, changelog:** "The formula language takes more names": `field` and `average` come in 4, `median` in 9, `lift` in 11, `model` and `render` in **12**. Put it in 12.
-- **17, changelog:** "What an optimizer elects and stops on": the CAPO, GEPA and LEVI half looks like **11** (LEVI's form changes there; GEPA not checked),
+- **17, changelog:** "What an optimizer elects and stops on": the CAPO, GEPA and LEVI half is **11** (the shipped manifests change there),
   potter's `crown`, `elects_on`, `cuts_on`, `bound_on` are **16**. Only `earlier_runs` → `transcript_rounds` is 17's.
 - **19, changelog:** "`export.json` is version 11" is **6** `dd2edbc` (10 → 11 there). The `trail --json` half stays.
 - **19, code:** the reworked lock around the host's first sign-in (`browser_sign_in.py::claim_box`, `claim_default`, `arrive`'s *claiming*) reads as **43** `0a02a2d`. Not tried.
