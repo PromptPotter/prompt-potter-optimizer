@@ -37,17 +37,17 @@ The latest launch is the box log's fold, never a file (`records/box.py::Box.late
 
 `python -m promptpotter <verb> --help`. What `--help` does not say:
 
-- **`compact-archive` is the only verb that can destroy a measurement**; its `purge-cold --apply` and `reclaim --apply` (one dataset's answers, whole, its plan naming the runs it breaks) are irreversible, and `origin`/`parent` answers are never eligible for a compaction.
-- `reset`, `land-data`, `deploy-wait` are the data-root verbs — [`../decisions.md`](../decisions.md) § 0011.
+- **`compact-archive` and `land-data` are the only verbs that can destroy a measurement**: `land-data` drops each banked answer this code cannot read, counted by its `--dry-run`. `compact-archive`'s `purge-cold --apply` and `reclaim --apply` (one dataset's answers, whole, its plan naming the runs it breaks) are irreversible, and `origin`/`parent` answers are never eligible for a compaction.
+- `land-data` and `deploy-wait` are the data-root verbs — [`../decisions.md`](../decisions.md) § 0011.
 - Nothing the loop decides reads the noise floor (`CampaignConfig.origin_replicates`). A held-out pass holds a machine slot and an account reservation, refused `409 cycle_busy` / `409 machine_busy` rather than queued.
 
 ## Layout
 
-The SURVIVOR and CACHE files — their paths and the shape each must keep across a release — are [`../specs/data-root.generated.json`](../specs/data-root.generated.json), generated from `infrastructure/data_root.py::KINDS`, whose row names every file's fate; `reset` and `land-data` are that table applied ([`../decisions.md`](../decisions.md) § 0011). What the generated file cannot say is the RUN data, and which file a reader should open:
+The SURVIVOR and CACHE files — their paths and the shape each must keep across a release — are [`../specs/data-root.generated.json`](../specs/data-root.generated.json), generated from `infrastructure/data_root.py::KINDS`, whose row names every file's fate; `land-data` is that table applied ([`../decisions.md`](../decisions.md) § 0011). What the generated file cannot say is the RUN data, and which file a reader should open:
 
 ```
 projects/{tenant_id}/
-  .workspace/                         # run data: `reset` drops it with the campaigns
+  .workspace/                         # run data: a reset drops it with the campaigns
     events.jsonl                      # workspace ledger — commands with no cycle, uploads, refusals
     commands.jsonl                    # the account's command log
   drafts/{draft_id}/                  # an open check-in, until Start or Discard
@@ -62,9 +62,9 @@ projects/{tenant_id}/
         job.log                       # a detached launch's stderr
 ```
 
-**No data is migrated**: a landing loads every file, whichever landing key wrote it, and stamps the root where all load. A file that does not refuses the landing, named, never dropped; for run data the refusal names `land-data --reset`, which runs only on the operator's word, drops the run data and stamps the root; an account dataset's origin is read beside its definition and its scorer's reply form as Start reads them, and one whose scored node only its backend's graph names is listed `unproven`, neither refused nor proven. The archive and every survivor row stay untouched by a reset, an account's charges book, coupon and own datasets (each definition with its data files and its upload) and the host's bulletins among them, so a warning posted before the reset is still read after it. An archived campaign stays in `campaigns/`, hidden by `lifecycle_status`.
+**No data is migrated**: a landing loads every file, whichever landing key wrote it, and stamps the root where all load. A cached reply or a banked answer that does not load is dropped by `land-data` alone: a process's start refuses, naming the verb, and `land-data --dry-run` prints how many and the dollars they state. An account's dataset that does not load stays byte for byte, lists as blocked and starts nothing until it is edited. Any other file that does not load refuses the landing, named, never dropped; for run data the refusal names `land-data --reset`, which runs only on the operator's word, drops the run data, sets each file no row names aside (in its account's `.unnamed/`, else in `<data root>.unnamed/`), and stamps the root; an account dataset's origin is read beside its definition and its scorer's reply form as Start reads them, and one whose scored node only its backend's graph names is listed `unproven`, neither refused nor proven. Each archived answer that loads and every survivor row stay untouched by a reset, an account's charges book, coupon and own datasets (each definition with its data files and its upload) and the host's bulletins among them, so a warning posted before the reset is still read after it. The box log goes with the runs it tells of, so each account's launches of the day count from zero. An archived campaign stays in `campaigns/`, hidden by `lifecycle_status`.
 
-A CLI read verb, or an embedded host's read, on a root another code landed refuses `data_root_unlanded` and names `promptpotter land-data`; the server's start lands it, and a writer lands it at its own entry. The server's boot also warms the listing the webapp opens on (`maintenance/periodic.py::warm`); a fault it meets stands in the box log, where the `home:warm` probe reads it from any process.
+A CLI read verb, or an embedded host's read, on a root another code landed refuses `data_root_unlanded` and names `promptpotter land-data`; the server's start lands it, and a writer lands it at its own entry, each unless that would drop a paid answer. The server's boot also warms the listing the webapp opens on (`maintenance/periodic.py::warm`); a fault it meets stands in the box log, where the `home:warm` probe reads it from any process.
 
 ## File reference
 

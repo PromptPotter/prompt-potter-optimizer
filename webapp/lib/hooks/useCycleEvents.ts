@@ -34,7 +34,7 @@ export function useCycleEvents(path: CyclePath | null): CycleEventsState {
     // A frame queued across a reconnect would paint and linger: this feed never re-validates.
     const expectedCycleId = pathLeaf(held).cycleId;
     // The newest frame's cursor, sent back as read: a reopen asks only what came after it.
-    let cursor: { since: string; landing: string } | null = null;
+    let cursor: { since: string } | null = null;
     return openLiveStream<StampedEnvelope>(
       () => cyclePathUrl("cycle-events", held, {}, cursor ?? {}),
       { surface: "cycle-events", address: encodeCyclePath(held) },
@@ -42,7 +42,7 @@ export function useCycleEvents(path: CyclePath | null): CycleEventsState {
         connected: setConnected,
         frame: (env) => {
           if (env.cycle_id !== expectedCycleId) return;
-          cursor = env.sequence === null ? null : { since: String(env.sequence), landing: env.landing };
+          cursor = env.sequence === null ? null : { since: String(env.sequence) };
           setActivity(env.activity);
         },
       },
