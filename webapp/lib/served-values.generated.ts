@@ -565,10 +565,7 @@ export const SERVED: ServedValues = {
        "answer_fields": [
         "answer"
        ],
-       "reasoning_effort": "low",
-       "route_order": [
-        "Groq"
-       ]
+       "reasoning_effort": "low"
       }
      },
      "validation_failures": [],
@@ -3058,10 +3055,7 @@ export const SERVED: ServedValues = {
      "answer_fields": [
       "answer"
      ],
-     "reasoning_effort": "low",
-     "route_order": [
-      "Groq"
-     ]
+     "reasoning_effort": "low"
     }
    },
    "validation_failures": [],
@@ -3636,10 +3630,7 @@ export const SERVED: ServedValues = {
        "answer_fields": [
         "answer"
        ],
-       "reasoning_effort": "low",
-       "route_order": [
-        "Groq"
-       ]
+       "reasoning_effort": "low"
       }
      },
      "validation_failures": [],
@@ -4007,10 +3998,7 @@ export const SERVED: ServedValues = {
      "answer_fields": [
       "answer"
      ],
-     "reasoning_effort": "low",
-     "route_order": [
-      "Groq"
-     ]
+     "reasoning_effort": "low"
     }
    },
    "validation_failures": [],
@@ -4582,10 +4570,7 @@ export const SERVED: ServedValues = {
         "answer_fields": [
          "answer"
         ],
-        "reasoning_effort": "low",
-        "route_order": [
-         "Groq"
-        ]
+        "reasoning_effort": "low"
        }
       },
       "validation_failures": [],

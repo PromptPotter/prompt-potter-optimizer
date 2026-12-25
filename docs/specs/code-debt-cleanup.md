@@ -311,16 +311,11 @@ Lane C, first · **PARTLY** · probe: the check's probe, run directly in an empt
   backend's repo, so this tree cannot close it alone. **Re-test:** the check's probe
   (`definitions_open.py::_PROBE`, run directly in an empty home: `gate.py --only` answers from the leg store and
   prints nothing) prints no `short` line.
-- **A call key the backend never sends is taken in silence**: `route_order` on a node TermNorm runs is in no request it
-  makes, yet a definition may lay it and `domain/pipeline_overlay.py::pin_default_routes` lays each model's default host
-  as one, so a cell is keyed by a host that did not have to answer it. Root: a connector states the call keys it sends;
-  the default pin and a start both read that statement, and a start laying another is refused, naming `max_price`.
-  **Re-test:** a `termnorm` start with `route_order` on its node is accepted.
 
 ## R21 · One typed node document, parsed layer by layer; knobs are a view on it
 
 Lane C, after R23 · **DONE** (r21e, 12-21; the read half, `10ea7c5f6`; the typed node document, r21) · probe:
-`git grep -c "dict\[str, Any\]" -- promptpotter` 461 / 122 files; the nested bags (`git grep -hE
+`git grep -c "dict\[str, Any\]" -- promptpotter` 460 / 123 files; the nested bags (`git grep -hE
 "(dict|Mapping)\[str, (dict|Mapping)\[str, (Any|object)\]\]" -- promptpotter`) 93 lines · keys: L + P ·
 files: `optimizer_manifest.py`, `llm/model_catalogue.py`, `potter/dispatch/schemas.py` · r21b (12-17): an arm is
 its own layer (`outer_arm`), the selection refuses it as the optimizer's, an operator's refusal at a seat stops the

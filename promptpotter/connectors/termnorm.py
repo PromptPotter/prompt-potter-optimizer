@@ -9,8 +9,9 @@ from pydantic import Field, SecretStr
 from promptpotter.config.settings import EnvBlock
 from promptpotter.connectors.protocol import Connector, Endpoint, UploadDefaults, cell_envelope_of, reached
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.pipeline_params import STEPS_KEY, NodeCall, PipelineParams
+from promptpotter.domain.pipeline_params import PRICE_CAP_KEY, STEPS_KEY, NodeCall, PipelineParams, SentKeys
 from promptpotter.domain.pipeline_schema import PipelineNode, answers_in_json
+from promptpotter.infrastructure.llm.registry import COMPAT_PROVIDERS
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +40,22 @@ def termnorm_wire_adapter(sample: Sample, pipeline_params: PipelineParams) -> di
         payload["node_config"] = wire_overrides
 
     return payload
+
+
+# What a step's `llm_call` is handed of its node's config, and what that sends on (TermNorm's `core/llm_providers.py`):
+# never a `route_order` nor a `top_p`, and to Anthropic neither a seed nor an effort.
+_SENT: SentKeys = {
+    **dict.fromkeys(("provider", "model", "temperature", "max_tokens")),
+    **dict.fromkeys(("reasoning_effort", "seed"), COMPAT_PROVIDERS),
+    # As OpenRouter's `provider.max_price`, beside `require_parameters`.
+    PRICE_CAP_KEY: frozenset({"openrouter"}),
+}
+# The nodes whose step hands on less.
+_DROPPED = {"entity_profiling": {"seed"}, "llm_ranking": {"reasoning_effort", "seed"}}
+
+
+def sent_keys(node: str) -> SentKeys:
+    return {key: to for key, to in _SENT.items() if key not in _DROPPED.get(node, ())}
 
 
 # What a joiner the backend adds between the texts may take.
@@ -131,8 +148,7 @@ CONNECTOR = Connector(
     # Each node serves its `spend_bound` on the pipeline answer.
     sent_spend_bound=None,
     sent_input_bytes=_sent_input_bytes,
-    # Handed on as OpenRouter's `provider.max_price`, beside `require_parameters`; any other provider is sent none.
-    price_capped_on=frozenset({"openrouter"}),
+    sent_keys=sent_keys,
     cells_priced=True,
     session_factory=TermNormSession,
     expected_revision=_EXPECTED_REVISION,
