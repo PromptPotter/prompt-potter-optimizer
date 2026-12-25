@@ -1,5 +1,4 @@
 import {
-  type CapabilityMenu,
   type DraftPatch,
   type NodeOutputSchema,
   type NodePrompt,
@@ -30,7 +29,6 @@ export function NodeSurface({
   label,
   mode,
   compact,
-  modelCapabilities,
   promptScope = "target",
   edited,
   onApply,
@@ -50,7 +48,6 @@ export function NodeSurface({
   label?: string;
   mode: ConfigMode;
   compact?: boolean | undefined;
-  modelCapabilities?: CapabilityMenu | undefined;
   onApply?: ((patch: DraftPatch) => void) | undefined;
   onConfigChange?: ((overlay: Record<string, Record<string, unknown>>) => void) | undefined;
   onNarrowing?: ((node: string, rows: ParamIntent[]) => void) | undefined;
@@ -125,7 +122,6 @@ export function NodeSurface({
         overlay={overlay}
         readOnly={configReadOnly}
         compact={compact}
-        modelCapabilities={modelCapabilities}
         onApply={author}
         onChange={onConfigChange}
         onNarrowing={onNarrowing}

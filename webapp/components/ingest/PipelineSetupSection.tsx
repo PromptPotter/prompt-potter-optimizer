@@ -71,7 +71,6 @@ export function PipelineSetupSection({
                   prompts={draftPrompts(draft.held.origin_prompts)}
                   overlay={overlay}
                   mode="search-space"
-                  modelCapabilities={pipeline.model_capabilities}
                   onApply={onApply}
                 />
               ) : (
