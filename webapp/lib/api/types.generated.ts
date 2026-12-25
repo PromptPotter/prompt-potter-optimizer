@@ -3434,12 +3434,11 @@ export interface CampaignConfig {
    * smaller than this scores on the whole bank (`sample_dataset` is a prefix
    * slice) — not an error. */
   sp_budget_origin: number;
-  /** Asks each new winner this many of the origin's rows again (per benchmark), so
-   * the run shows its lift over the origin on the same rows while it goes on.
-   * Nothing the run decides reads it: no election, crown, cut or stop. `0`
-   * (default) asks and reads nothing; as many rows as a round walks cost
-   * about a tenth more a run. They are rows the origin's round measured, so
-   * it may not exceed ``sp_budget_origin``. */
+  /** Asks each new winner, once, up to this many extra rows (per benchmark), the
+   * origin's own, to show its lift on the same rows; the start's estimate
+   * shows the total. No decision reads it. `0` (default) asks none, and shows
+   * a lift only where the winner's rounds held every origin row. At most
+   * ``sp_budget_origin``. */
   origin_panel_cells: number;
   /** The noise floor: once round 0 closes, the origin is re-scored this many times
    * fresh on the rows it recorded, and the spread of those composites is
@@ -4084,12 +4083,11 @@ export interface ConfigEdit {
    * smaller than this scores on the whole bank (`sample_dataset` is a prefix
    * slice) — not an error. */
   sp_budget_origin: number | null;
-  /** Asks each new winner this many of the origin's rows again (per benchmark), so
-   * the run shows its lift over the origin on the same rows while it goes on.
-   * Nothing the run decides reads it: no election, crown, cut or stop. `0`
-   * (default) asks and reads nothing; as many rows as a round walks cost
-   * about a tenth more a run. They are rows the origin's round measured, so
-   * it may not exceed ``sp_budget_origin``. */
+  /** Asks each new winner, once, up to this many extra rows (per benchmark), the
+   * origin's own, to show its lift on the same rows; the start's estimate
+   * shows the total. No decision reads it. `0` (default) asks none, and shows
+   * a lift only where the winner's rounds held every origin row. At most
+   * ``sp_budget_origin``. */
   origin_panel_cells: number | null;
   /** The noise floor: once round 0 closes, the origin is re-scored this many times
    * fresh on the rows it recorded, and the spread of those composites is
@@ -4458,12 +4456,11 @@ export interface CampaignLayer {
    * smaller than this scores on the whole bank (`sample_dataset` is a prefix
    * slice) — not an error. */
   sp_budget_origin: number | null;
-  /** Asks each new winner this many of the origin's rows again (per benchmark), so
-   * the run shows its lift over the origin on the same rows while it goes on.
-   * Nothing the run decides reads it: no election, crown, cut or stop. `0`
-   * (default) asks and reads nothing; as many rows as a round walks cost
-   * about a tenth more a run. They are rows the origin's round measured, so
-   * it may not exceed ``sp_budget_origin``. */
+  /** Asks each new winner, once, up to this many extra rows (per benchmark), the
+   * origin's own, to show its lift on the same rows; the start's estimate
+   * shows the total. No decision reads it. `0` (default) asks none, and shows
+   * a lift only where the winner's rounds held every origin row. At most
+   * ``sp_budget_origin``. */
   origin_panel_cells: number | null;
   /** The noise floor: once round 0 closes, the origin is re-scored this many times
    * fresh on the rows it recorded, and the spread of those composites is
@@ -5847,7 +5844,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "299758bf1bd89920";
+export const SERVED_CONTRACT = "f5f42c2c5bb9ec67";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6888,7 +6885,7 @@ export const READING_STATE_INFO: Record<ReadingState, ReadingStateInfo> = {
   "not_asked": { label: "not asked", sentence: "Nobody has asked for the pass this reading is taken on yet.", fault: false },
   "pending": { label: "pending", sentence: "The pass this reading waits on has not finished.", fault: false },
   "not_held": { label: "no cells held", sentence: "The cell set this reading is taken on holds no cell.", fault: false },
-  "not_turned_on": { label: "not measured", sentence: "The winner was not asked the origin's rows again. `origin_panel_cells` turns that on, for about a tenth more cost a run. Where the campaign keeps rows back, Grade held-out compares both on rows the search never read.", fault: false },
+  "not_turned_on": { label: "not measured", sentence: "Grade held-out compares on rows kept back. The dataset file had this off at start.", fault: false },
   "no_holdout": { label: "no rows held out", sentence: "The campaign's dataset_split holds no rows out, so the bench has none to grade.", fault: false },
   "held_elsewhere": { label: "held elsewhere", sentence: "The cycle holding this line takes the reading, not this one.", fault: false },
   "pass_stopped": { label: "pass stopped", sentence: "The pass that measures a member stopped before its last cell, so it reads nothing.", fault: true },

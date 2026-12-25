@@ -118,11 +118,7 @@ READING_STATE_INFO: Worded[ReadingState, ReadingStateInfo] = Worded(
             "no cells held", "The cell set this reading is taken on holds no cell.", False
         ),
         ReadingState.NOT_TURNED_ON: ReadingStateInfo(
-            "not measured",
-            "The winner was not asked the origin's rows again. `origin_panel_cells` turns that on, for about a tenth "
-            "more cost a run. Where the campaign keeps rows back, Grade held-out compares both on rows the search "
-            "never read.",
-            False,
+            "not measured", "Grade held-out compares on rows kept back. The dataset file had this off at start.", False
         ),
         ReadingState.NO_HOLDOUT: ReadingStateInfo(
             "no rows held out", "The campaign's dataset_split holds no rows out, so the bench has none to grade.", False
