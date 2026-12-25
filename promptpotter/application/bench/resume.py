@@ -66,7 +66,9 @@ def _regraded(rd: Round, evaluator: Evaluator) -> Round:
     """Every row set: a replayer reads an individual across them, and a sheet holds one evaluator."""
 
     def under[K: str](sheets: dict[K, CellSheet]) -> dict[K, CellSheet]:
-        return {key: evaluator.sheet(cell.facts for cell in sheet) for key, sheet in sheets.items()}
+        return {
+            key: evaluator.sheet((cell.facts for cell in sheet), sheet.unanswered()) for key, sheet in sheets.items()
+        }
 
     rows = rd.held_rows
     regraded = RoundRows(cells=under(rows.cells))
