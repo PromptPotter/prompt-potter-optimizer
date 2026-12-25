@@ -10,7 +10,6 @@ import {
   withSnippet,
 } from "@/lib/derivations";
 import { shownData, useRead } from "@/lib/hooks/useRead";
-import type { CyclePath } from "@/lib/ids";
 import { PromptSegments } from "./PromptSegments";
 import type { NodeScope } from "@/lib/address";
 import { endSnippetDrag, useDraggedSnippet } from "@/lib/state/snippet-drag";
@@ -32,7 +31,7 @@ export interface PromptFieldsHandle {
 }
 
 // Where an edit is written: a campaign's cycle (a steer's fork) or a check-in's draft.
-export type EditSubject = { path: CyclePath } | { checkin: string | null };
+export type EditSubject = { address: string } | { checkin: string | null };
 
 // One prompt node's loci. `fields` is the roster the node declares: its served `prompt` rows.
 export function PromptFieldsEditor({

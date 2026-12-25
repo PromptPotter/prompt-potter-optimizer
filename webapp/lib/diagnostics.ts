@@ -23,7 +23,7 @@ interface Incident {
   status: number | null;
   path: string | null;
   surface: string;
-  /** The encoded CyclePath, when the failure is address-scoped. */
+  /** The read's address, or the served subject a write or stream names. */
   address: string | null;
 }
 

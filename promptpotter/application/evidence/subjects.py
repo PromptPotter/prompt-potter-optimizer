@@ -1,7 +1,9 @@
+from typing import get_args
+
 from pydantic import Field
 
 from promptpotter.domain.arms import ArmStateKind
-from promptpotter.domain.cycle_paths import SUBJECT_ARITY, SubjectKind
+from promptpotter.domain.cycle_paths import SubjectKind
 from promptpotter.domain.paired_reading import Estimate
 from promptpotter.domain.ruler import AbilityReading, UnreadAbility
 from promptpotter.domain.said import Said
@@ -12,7 +14,7 @@ from promptpotter.shared.worded import Worded
 SUBJECT_KIND_LABELS: Worded[SubjectKind, str] = Worded(
     {"campaign": "origin", "cycle": "branch head", "candidate": "searchpoint"}
 )
-assert SUBJECT_KIND_LABELS.keys() == SUBJECT_ARITY.keys()
+assert SUBJECT_KIND_LABELS.keys() == set(get_args(SubjectKind))
 
 
 class CellMean(StrictModel):
@@ -86,6 +88,7 @@ class WinnerChainPoint(StrictModel):
 class SubjectCycle(StrictModel):
     """The cycle a subject's point was read in, shared by every subject of that cycle."""
 
+    address: str = Field(description="The cycle's hierarchy address.")
     # Its campaign's treatment digest: replicates of one behaviour key pair, whoever minted them.
     arm_id: str
     # The bank its cycle drew, by content: what two subjects compare on. `dataset_name` labels it.

@@ -1,6 +1,5 @@
 import { cellsRead } from "../api/reads";
 import type { CellStatus, CellsResponse, HardSamplesScope } from "@/lib/api/types";
-import { encodeCyclePath, type CyclePath } from "../ids";
 import type { ReadResult } from "../read-cache";
 import { setViewState, useViewState, type SubjectView } from "../state/view-state";
 import { useMomentAt, useViewed } from "@/lib/state/workspace";
@@ -9,7 +8,7 @@ import { useRead } from "./useRead";
 
 // IDENTITY only: an unset field is the viewed unit's, the roster's scope or dataset.
 export interface CellsPreset {
-  path?: CyclePath;
+  address?: string;
   datasetName?: string;
   candidateId?: string | undefined;
   round?: number;
@@ -30,27 +29,24 @@ interface Cells {
 
 // The address of the cycle a preset's cells are read on: what their view is kept under.
 export function useCellsSubject(preset: CellsPreset | null): string | null {
-  const viewed = useViewed()?.path ?? null;
-  const path = preset?.path ?? viewed;
-  return path && encodeCyclePath(path);
+  const viewed = useViewed()?.address ?? null;
+  return preset?.address ?? viewed;
 }
 
 // Every list of measured cells reads here: `useCells({})` is the viewed unit's roster, and a pane
 // naming the same preset shares its read.
 export function useCells(preset: CellsPreset | null, status?: CellStatus): Cells {
-  const viewedPath = useViewed()?.path ?? null;
   const leafDatasetName = useViewedDatasetName();
-  const path = preset?.path ?? viewedPath;
   const subject = useCellsSubject(preset);
   const view = useViewState(subject, "cells");
   const { scope, rankedBy } = view;
   const datasetName = preset?.datasetName ?? leafDatasetName;
-  const at = useMomentAt(path);
+  const at = useMomentAt(subject);
   const read = useRead(
-    preset !== null && path && datasetName
+    preset !== null && subject && datasetName
       ? cellsRead(
           datasetName,
-          path,
+          subject,
           preset.scope ?? scope,
           rankedBy,
           { candidateId: preset.candidateId, round: preset.round, status },
