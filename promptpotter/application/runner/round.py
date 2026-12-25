@@ -310,7 +310,7 @@ def announce_population(ctx: RoundContext, opening: RoundOpening, population: Pr
     arms = population.arms(ctx.round_num, ctx.labels_held)
     earlier = _standing_candidates(ctx)
     append_record(
-        *(ArmRecord(round=ctx.round_num, arm=key, state=arm) for key, arm in arms.items()),
+        *(ArmRecord(round=ctx.round_num, arm=key, state=arm, fold=None) for key, arm in arms.items()),
         GeneSourcesRecord(
             round=ctx.round_num, arms={key: gene_sources(arm.individual, earlier) for key, arm in arms.items()}
         ),

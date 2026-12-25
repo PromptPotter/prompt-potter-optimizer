@@ -2664,12 +2664,12 @@
             "title": "Campaign Id",
             "type": "string"
           },
-          "cell_terms": {
-            "description": "The per-cell terms its connector adds",
+          "cell_bindings": {
+            "description": "The bindings its connector adds to every cell, reported keys included",
             "items": {
-              "$ref": "#/components/schemas/CellTerm"
+              "$ref": "#/components/schemas/CellBinding"
             },
-            "title": "Cell Terms",
+            "title": "Cell Bindings",
             "type": "array"
           },
           "connector": {
@@ -2789,7 +2789,7 @@
           "model_capabilities",
           "nests",
           "is_single_node",
-          "cell_terms",
+          "cell_bindings",
           "reach"
         ],
         "title": "CampaignPipelineResponse",
@@ -3391,6 +3391,96 @@
         "title": "Cell",
         "type": "object"
       },
+      "CellBinding": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "dial": {
+            "anyOf": [
+              {
+                "enum": [
+                  "anchored",
+                  "unit"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dial"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "enum": [
+                  "high",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "primary": {
+            "default": false,
+            "title": "Primary",
+            "type": "boolean"
+          },
+          "source": {
+            "enum": [
+              "cell",
+              "grade",
+              "channel",
+              "row health",
+              "pipeline",
+              "turn",
+              "observation",
+              "connector",
+              "judge"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "suffix": {
+            "default": false,
+            "title": "Suffix",
+            "type": "boolean"
+          },
+          "value_set": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Set"
+          }
+        },
+        "required": [
+          "name",
+          "source",
+          "description"
+        ],
+        "title": "CellBinding",
+        "type": "object"
+      },
       "CellCandidate": {
         "additionalProperties": false,
         "description": "Who measured a cell: a round's candidate or, in dataset scope, a configuration.",
@@ -3849,54 +3939,6 @@
           "rate_priced_usd_text"
         ],
         "title": "CellSpan",
-        "type": "object"
-      },
-      "CellTerm": {
-        "additionalProperties": false,
-        "properties": {
-          "description": {
-            "title": "Description",
-            "type": "string"
-          },
-          "dial": {
-            "anyOf": [
-              {
-                "enum": [
-                  "anchored",
-                  "unit"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Dial"
-          },
-          "direction": {
-            "enum": [
-              "high",
-              "low"
-            ],
-            "title": "Direction",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "primary": {
-            "default": false,
-            "title": "Primary",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "name",
-          "direction",
-          "description"
-        ],
-        "title": "CellTerm",
         "type": "object"
       },
       "CellsResponse": {

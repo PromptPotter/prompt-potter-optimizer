@@ -25,7 +25,7 @@ from promptpotter.application.pipeline_resolve import (
     pipeline_read,
     served_pipeline,
 )
-from promptpotter.application.scoring.evaluators import connector_report_owner, observation_key_refusals
+from promptpotter.application.scoring.formula.compiler import campaign_bindings
 from promptpotter.application.scoring.judges.registry import judge_instrument
 from promptpotter.application.session import Launch, Session
 from promptpotter.connectors import CONNECTORS
@@ -75,14 +75,15 @@ def _verify_required_observation_keys(schema: PipelineSchema, connector: Connect
 
 
 def _verify_observation_names(schema: PipelineSchema, connector: Connector, dataset_name: str | None) -> None:
-    """An observation named like another owner's term would give one name two values."""
-    report = connector_report_owner(connector)
-    if refused := observation_key_refusals(schema.observation_keys, report):
+    """An observation named like another binding would give one name two values."""
+    try:
+        campaign_bindings(connector, schema.observation_keys, (), frozenset())
+    except ValueError as exc:
         raise OperatorInputError(
-            f"map {'; '.join(refused)} under another key: a formula reads one value per name",
+            f"map the observation under another key: a formula reads one value per name — {exc}",
             code="pipeline_config_invalid",
-            details={"dataset_name": dataset_name, "refused_observation_keys": refused},
-        )
+            details={"dataset_name": dataset_name, "refused_observation_keys": [str(exc)]},
+        ) from exc
 
 
 def _verify_package_cache_scope(connector: Connector, experiment: BaseModel | None, dataset_name: str) -> None:

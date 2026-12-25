@@ -11,7 +11,7 @@ from promptpotter.application.mask.record import (
 from promptpotter.application.pipeline_resolve import declared_config, resolved
 from promptpotter.application.scoring.closed_rounds import closed_rounds, cycle_bank
 from promptpotter.application.scoring.formula.compiler import (
-    campaign_terms,
+    campaign_bindings,
     origin_anchors,
     parse_dials,
     realize_dials,
@@ -22,8 +22,8 @@ from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.arms import ArmState, arm_elimination, is_electable
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CampaignConfig, start_layer
+from promptpotter.domain.cell_bindings import CellBinding
 from promptpotter.domain.cell_fold import measured_cells
-from promptpotter.domain.cell_terms import CellTerm
 from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_paths import Lens
 from promptpotter.domain.cycle_state import OWN_ROUNDS, StandingRounds
@@ -37,7 +37,7 @@ from promptpotter.infrastructure.store.stores import Stores
 
 
 def _dial_anchors(
-    config: CampaignConfig, origin_rows: list[GradedCell], terms: Mapping[str, CellTerm]
+    config: CampaignConfig, origin_rows: list[GradedCell], terms: Mapping[str, CellBinding]
 ) -> dict[str, float]:
     """The criterion's own anchors win, so a lens left at the active weights reads the record back exactly."""
     spec = split_scoring_block(config.scoring, judge_instrument=judge_instrument(config.judges))
@@ -162,7 +162,7 @@ def load_mask_record(
         origin_rows = [
             cell for sheet in (origin_file.held_rows.cells if origin_file else {}).values() for cell in sheet
         ]
-        terms = campaign_terms(CONNECTORS.get(campaign.connector))
+        terms = campaign_bindings(CONNECTORS.get(campaign.connector), (), (), frozenset())
         formula = realize_dials(
             parse_dials(lens.body, terms),
             _dial_anchors(declared_config(stores, campaign).config, origin_rows, terms),

@@ -1,4 +1,4 @@
-import { CELL_TERM_META, type CellTerm } from "@/lib/api/types";
+import { CELL_BINDINGS, type CellBinding } from "@/lib/api/types";
 import { wordRows } from "@/lib/api/words";
 
 // A dial at weight 0 is off, so the weights ARE the selection.
@@ -8,17 +8,17 @@ export type ScoringMask =
 
 export const NO_DIALS: ScoringMask = { kind: "dials", weights: {} };
 
-const CORE_TERMS: readonly CellTerm[] = wordRows(CELL_TERM_META).map(([, m]) => m);
+const CORE_BINDINGS: readonly CellBinding[] = wordRows(CELL_BINDINGS).map(([, m]) => m);
 
-// The core's dials, then the campaign connector's own (`useConnector.ts::useCellTerms`).
-export function dialTerms(own: readonly CellTerm[]): readonly CellTerm[] {
-  return [...CORE_TERMS, ...own].filter((m) => m.dial !== null);
+// The core's dials, then the campaign connector's own (`useConnector.ts::useCellBindings`).
+export function dialTerms(own: readonly CellBinding[]): readonly CellBinding[] {
+  return [...CORE_BINDINGS, ...own].filter((m) => m.dial !== null);
 }
 
 // The spelling `compiler.py::parse_dials` reads; served vocabulary order, so one set is one string.
 export function dialsText(
   weights: Readonly<Record<string, number>>,
-  own: readonly CellTerm[],
+  own: readonly CellBinding[],
 ): string {
   return dialTerms(own).flatMap((m) => {
     const w = weights[m.name];
@@ -47,7 +47,7 @@ export function servedMask(
 const SCORE = "score:";
 const DIALS = "dials:";
 
-function spelled(mask: ScoringMask, own: readonly CellTerm[]): string | null {
+function spelled(mask: ScoringMask, own: readonly CellBinding[]): string | null {
   if (mask.kind === "expression") return mask.lens.trim() || null;
   const text = dialsText(mask.weights, own);
   return text ? DIALS + text : null;
@@ -73,7 +73,7 @@ export function spellsServed(lens: string, served: ServedScoring): boolean {
 
 // The one minter of a lens; null asks nothing. The *served* criterion never goes out as a lens:
 // sent as one, it re-scores the whole tree.
-export function lensOf(mask: ScoringMask, own: readonly CellTerm[], served: ServedScoring | null): string | null {
+export function lensOf(mask: ScoringMask, own: readonly CellBinding[], served: ServedScoring | null): string | null {
   const lens = spelled(mask, own);
   return lens === null || served === null || !spellsServed(lens, served) ? lens : null;
 }
