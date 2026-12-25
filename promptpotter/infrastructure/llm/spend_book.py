@@ -7,7 +7,6 @@ import uuid
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
-from fractions import Fraction
 from functools import reduce
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, NoReturn
@@ -47,9 +46,8 @@ from promptpotter.domain.spend import (
     SpendCount,
     TokenAccount,
     TokenUsageKind,
-    UserSpend,
     draws_coupon,
-    parts_sum,
+    tokens_sum,
     usd_room,
     usd_sum,
 )
@@ -156,7 +154,7 @@ class Booked(NamedTuple):
         held = [send.bound for send in self.sends if send.bound is not None]
         if len(held) < len(self.sends):
             return None
-        return Budget(usd=usd_sum(*(b.usd for b in held)), tokens=parts_sum(*(b.tokens for b in held)))
+        return Budget(usd=usd_sum(*(b.usd for b in held)), tokens=tokens_sum(*(b.tokens for b in held)))
 
     def plus(self, other: Booked) -> Booked:
         return Booked((*self.sends, *other.sends))
@@ -328,16 +326,6 @@ class SpendBook:
     def binds(self, kind: TokenUsageKind) -> bool:
         return kind in METER_KINDS[self.meters]
 
-    @property
-    def spent(self) -> UserSpend:
-        """What the share counted, an unread replay at its bound, and what its unpriced bills hold; it counts no
-        unpriced parts, so theirs is unknown."""
-        billed, replays_usd, unpriced = self._spent(money := self.charges.money(), host=False)
-        used = usd_sum(billed.usd, replays_usd)
-        if used is None or unpriced is None:
-            raise self._unknown(self.count(money), "the run's next send")
-        return UserSpend(Fraction(used), int(billed.tokens), 0, None, Fraction(unpriced))
-
     def _filed(self, money: Money, hold: Hold) -> TokenUsageKind | None:
         """*hold*'s kind as this book files it; ``None`` where its kept holds miss its job."""
         kind, above = hold.resource, hold.parent
@@ -460,12 +448,12 @@ class SpendBook:
             return Amount()
         count = self.count(money, host=host, beside=beside)
         if (left := limit.less(count.counted, count.out)) is None:
-            raise self._unknown(count, "a run it spawns")
+            raise self.unknown(count, "a run it spawns")
         return left
 
     def exhausted(self) -> ErrorCategory | None:
         """The share spent by what settled: a call still out stops nothing, and an unknown count refuses the next
-        send in its own words (`_unknown`)."""
+        send in its own words (`unknown`)."""
         share = self.allotment
         if (share.usd is None and share.tokens is None) or (left := share.less(self.count().counted)) is None:
             return None
@@ -610,7 +598,7 @@ class SpendBook:
     def refuse_unless_room(self, side: _Side, each: SendBound, what: str) -> NoReturn:
         """The refusal of *side*, in what the book reads at this refusing read."""
         if side.category is ErrorCategory.NO_RATE:
-            raise self._unknown(self.count(), what)
+            raise self.unknown(self.count(), what)
         refusal = self._refusal(side.category, side.reserve, each, what)
         if side.reserve and not self.reserve_is_own():
             # Whether a key of the account's own would pay this send is not the book's to know.
@@ -634,7 +622,7 @@ class SpendBook:
             if METER_PRICES_REPLAYS[book.meters] and book.binds(filed_as) and book.allotment.usd is not None:
                 raise _no_rate(what, ())
 
-    def _unknown(self, count: SpendCount, what: str) -> SendRefusedError:
+    def unknown(self, count: SpendCount, what: str) -> SendRefusedError:
         """The refusal of *what* under a share whose *count*, its calls out included, holds a figure nothing states."""
         on = "its job's hold" if self.metered_on is None else self.charges.held_on(self.metered_on)
         said = count_text(count, CEILING_METER_LABELS[self.meters], on=self.allotment)
@@ -698,9 +686,8 @@ class SpendBook:
         if self.enclosing is None:
             return None
         host = self.root_pass
-        return RootFiling(
-            round=self.root_round, role=None if host is None else host.role, arm=None if host is None else host.arm.key
-        )
+        assert host is not None, "a nested book names its host's pass"
+        return RootFiling(round=self.root_round, role=host.role, arm=host.arm.key)
 
     def file_replay(self, ledger: Path, replayed: ReplayPart, price: CallPrice, bound: Budget | None) -> None:
         """The price of a replay its run filed on *ledger*, and the bound it meters at where that is unread: the
