@@ -16,6 +16,7 @@ From v0.9.2, in this order. From v0.9.1, upgrade to v0.9.2 first, which carries 
 3. **Move your own optimizers out**: a v0.9.2 `<data root>/optimizers/<name>/pipeline.yaml` refuses the upgrade, with `--reset` too. Afterwards, start from this release's manifest of that optimizer and make your changes again.
 4. **Update or uninstall your own plugins** (see API clients, plugins and scripts). One that this release cannot load stops every start, the upgrade's too.
 5. **See what would happen**: `promptpotter land-data --dry-run --reset` writes nothing. Its first lines count the paid answers it drops, with the dollars they state, and it ends in `would land: …` or in `refused, nothing written: …` with the reason.
+6. **If it names `projects/<account>/money_book.jsonl`**, keep a copy outside the data root and edit two kinds of line. Delete each line with `"on":"group"` and the line that releases the same `hold_id`; neither is a charge. In a `refund` line whose `refunded` has no `unpriced_parts`, add it: how many of that campaign's earlier bills on the server's own keys came back without a price, `0` where none did.
 7. **Upgrade**: `promptpotter land-data --reset`, or on a server `update.sh <tag> --reset`.
    - Dropped: campaigns, cycles, drafts, the command log, the queue and today's launch counts, and every banked answer and cached reply, each bought again when next needed.
    - Kept: accounts, accepted terms, API keys, tokens, grants, coupons, bills, uploads and your own datasets.
@@ -32,6 +33,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 
 ### Added
 
+- **Comparisons of any roots in one start**: `new <dataset> --root a --root b:config_overrides.optimizer=capo --into NAME`, from a dataset, an earlier campaign or one of its candidates. Add, move, remove or rename roots at any time with `edit-campaign`; Duplicate in the campaign menu runs the same setup on the next draw.
 - **Claude draws a run's live views in the chat**, where the app shows a server's pages.
 - **Formulas read more**: lists of constants, one generator, and the functions `field`, `keys`, `same`, `average`, `median` and `keep`. A model call is a function too, so a changed grader buys only its own calls.
 - **A split can hold rows back for validation** (`dataset_split.validation`, default 0). Nothing reads them yet.
@@ -47,6 +49,9 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 ### Changed for API clients, plugins and scripts
 
 - **A cycle is one `address`**, `<campaign>::<cycle>`, in routes, command bodies, host tools and `measurement-log --address`, for `campaign_id`, `cycle_id` and `descend`; campaign acts still take `campaign_id`. `evidence --subject` and `verify` take it too: `<campaign>` for its origin, `…/r<round>/<candidate>` for a candidate.
+- **Comparisons**: `POST /commands/head-to-head` and `/head-to-head/price` are gone; `start-checkin` and `mint-campaign` take `roots` and `into`, and `POST /start-preview` prices them. A job's `arm` is `label`, `refused_arms` is `refused_roots`, whose rows hold `campaign_name` and `label` for `head_to_head_id` and `arm_key`, and in Python `run_roots(start)` replaces `run_head_to_head`. The guard's `head_to_head_id` is `campaign_name` too, as is the kind `arm` of a campaign list's tag; a comparison's `verdict` is read off `verdict_line`; a price has no `rounds_basis` or `serial_s`, and a null `usd` says a root is unmeasured.
+- **Evidence read with `graded_by` puts that subject first in each pair**, where the older one stood, so a lift read by position changes its sign where the graded one is the newer.
+- **Refusal codes**: `arm_taken` is `root_label_taken`, `arm_off_bench_set` `root_off_bench_set`, `arm_unpriced` `root_unpriced`, `arm_bench_unsplit` `roots_hold_out_none`, `head_to_head_busy` `campaign_busy`, `coupling_refused` `optimizer_overlay`, `search_split_holds_no_round` `search_split_below_round`. New: `campaign_name_taken`, `key_rejected`, `framing_over_budget`, `host_unlisted`, and `queue_expired` for a launch that waited too long. `provider_unknown` and `provider_not_configured` are gone.
 - **`export.json` is version 11.** `trail --json` says `by` for `actor`, `campaign` for `campaign_id`, and adds `dataset`.
 - **A plugin on a group PromptPotter does not read stops every start**, which names it and where its entry goes now.
 - **Matcher plugins** register a `Function` under `promptpotter.functions` (was a `Matcher` under `promptpotter.matchers`): `score` is `call`, and what it says about answers sits in its `contract`. **Judge plugins** (`promptpotter.judges`) are gone: write the model call in an evaluator part, or a `Function`.
@@ -55,6 +60,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 
 ### Removed
 
+- **`head-to-head` and `price-head-to-head`** (now `new --root … --root …`, with `--preview`), **`rename-campaign`** (now `edit-campaign`), **`reset`** (now `land-data --reset`) and **`compact-archive inventory`** (now `archive-inventory`).
 - **`fields_match`**, and the webapp's matcher picker and weight dials.
 - **The `promptpotter://hierarchy/` resources of the host door**: a host reads with its tools.
 

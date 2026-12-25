@@ -830,7 +830,7 @@ def pipeline_read(
 def merge_outside_run(
     stores: Stores, local: dict[str, Any], config_layers: ConfigLayers, served: ServedPipeline, *, bank: Bank | None
 ) -> Resolution:
-    """A resolution before a Start commits any of it (a draft's, or a head-to-head arm's):
+    """A resolution before a Start commits any of it (a draft's):
     *config_layers* over *local* as a mint would lay them, graded as *bank* is (``None``: no bank
     yet, so labelled), opening no session."""
     templated = with_node_templates(local)
@@ -850,7 +850,7 @@ def merge_outside_run(
 
 
 def draft_pipeline(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Resolution:
-    """*draft*'s, its Start's start laid: an origin it authors over a dataset's rides it (`mint.py::open_source`),
+    """*draft*'s, its Start's start laid: an origin it authors over a dataset's rides it (`mint.py::open_draft`),
     so what run init refuses of that origin reads on the draft as on its mint."""
     source = draft_source(stores, draft)
     bank = draft_bank(stores, draft, source.dataset)

@@ -3,10 +3,12 @@ import {
   COST_ABSENCE_WORDS,
   READING_STATE_INFO,
   STOP_REASON_INFO,
+  type BrowserKind,
   type CampaignAnswer,
   type CommandPayloads,
   type HeadToHead,
   type HeadToHeadRow,
+  type LaunchAnswer,
 } from "@/lib/api/types";
 import { GuardBadge } from "./GuardBadge";
 import {
@@ -17,14 +19,15 @@ import {
   sideTone,
 } from "@/lib/format";
 
-import { commands } from "@/lib/api";
+import { commands, namedStartRead, startPreviewRead } from "@/lib/api";
 import { readPaired, refusalText } from "@/lib/derivations";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useLaunch } from "@/lib/hooks/useLaunch";
+import { useRead } from "@/lib/hooks/useRead";
 import { navigate } from "@/lib/state/workspace";
-import { Badge, Button, DataTable, EstimateText, FailureLine, Said, type Column } from "@/components/ui";
+import { Badge, Button, DataTable, EstimateText, FailureLine, ReadState, Said, type Column } from "@/components/ui";
 
-// Each command as served, its price in the words above it: a press posts its whole payload.
+// Each command as served: a press posts its whole payload.
 export function CampaignAnswerSaid({ answer }: { answer: CampaignAnswer }) {
   return (
     <>
@@ -32,36 +35,85 @@ export function CampaignAnswerSaid({ answer }: { answer: CampaignAnswer }) {
         <p key={line}>{line}</p>
       ))}
       {answer.next_acts.map(({ kind, press }) => {
+        if (kind === null) return null;
         const key = `${answer.campaign_name} ${JSON.stringify(press)}`;
-        if (kind === "mint-campaign")
-          return <StartAct key={key} campaignName={answer.campaign_name} press={press as CommandPayloads["mint-campaign"]} />;
         return kind === "held-out" ? (
           <GradeAct key={key} campaignName={answer.campaign_name} press={press as CommandPayloads["held-out"]} />
-        ) : null;
+        ) : (
+          <StartAct
+            key={key}
+            campaignName={answer.campaign_name}
+            kind={kind as BrowserKind}
+            press={press}
+            preview={answer.priced ? null : startPreview(kind as BrowserKind, press)}
+          />
+        );
       })}
     </>
   );
 }
 
-// Asked, it says how each root stands as its command reads, a refused one beside those that started.
-function StartAct({ campaignName, press }: { campaignName: string | null; press: CommandPayloads["mint-campaign"] }) {
-  const launch = useLaunch<"mint-campaign">("campaign-answer", campaignName, (cycle) => navigate({ cycle }, { resume: true }));
-  const roots = press.roots?.map((root) => root?.label).join(", ");
+type AnswerAct = CampaignAnswer["next_acts"][number];
+
+// A run's act names its cycle, a start's its roots.
+const startLabel = (kind: BrowserKind, press: AnswerAct["press"]) =>
+  kind === "start-run"
+    ? `Resume ${(press as CommandPayloads[typeof kind]).address}`
+    : `Start ${(press as CommandPayloads["mint-campaign"]).roots?.map((root) => root?.label).join(", ")}`;
+
+// The start's own preview; a resume's price rides the answer's words.
+function startPreview(kind: BrowserKind, press: AnswerAct["press"]) {
+  if (kind === "mint-campaign") return namedStartRead(press as CommandPayloads[typeof kind]);
+  if (kind !== "start-checkin") return null;
+  const { draft_id, ...ask } = press as CommandPayloads[typeof kind];
+  return startPreviewRead(draft_id, ask);
+}
+
+// Every command an answer offers but a held-out pass is a launch, its press the whole body of its kind. Asked, it says
+// how each root stands as its command reads, a refused one beside those that started; one its preview refuses is not
+// offered, the refusal in its place.
+function StartAct({
+  campaignName,
+  kind,
+  press,
+  preview,
+}: {
+  campaignName: string | null;
+  kind: BrowserKind;
+  press: AnswerAct["press"];
+  preview: ReturnType<typeof startPreview>;
+}) {
+  const previewed = useRead(preview);
+  const launch = useLaunch<BrowserKind>("campaign-answer", campaignName, (cycle) => navigate({ cycle }, { resume: true }));
+  const post = commands[kind] as (body: unknown) => Promise<LaunchAnswer>;
+  const label = startLabel(kind, press);
   const asked = launch.following !== null && launch.launch.stage !== "ended";
-  return (
+  const start = (
     <p className="ev-badges">
       {asked ? (
-        <span role="status">{launch.said ?? `Asked for ${roots}`}</span>
+        <span role="status">{launch.said ?? `Asked: ${label}`}</span>
       ) : (
-        <Button
-          disabled={launch.sending !== null}
-          onClick={() => void launch.send("mint-campaign", () => commands["mint-campaign"](press))}
-        >
-          Start {roots}
+        <Button disabled={launch.sending !== null} onClick={() => void launch.send(kind, () => post(press))}>
+          {label}
         </Button>
       )}
       <FailureLine failure={launch.failure} />
     </p>
+  );
+  if (preview === null || asked) return start;
+  return (
+    <ReadState read={previewed} subject="what it may cost">
+      {({ costs, refusal }) =>
+        refusal ? (
+          <Said tone="warn" label={`${label} is refused`} sub={refusalText(refusal)} />
+        ) : (
+          <>
+            <p>{costs}</p>
+            {start}
+          </>
+        )
+      }
+    </ReadState>
   );
 }
 
@@ -97,13 +149,13 @@ export function HeadToHeadVerdict({ h2h, evaluatorId }: { h2h: HeadToHead; evalu
           graded by <code>{evaluatorId}</code>
         </span>
       </p>
-      {/* A declared arm that minted no campaign, by its key, with the refusal its job ended on. */}
-      {h2h.refused_arms.map((arm) => (
+      {/* A root asked and never minted, by its label, with the refusal its job ended on. */}
+      {h2h.refused_roots.map((root) => (
         <Said
-          key={arm.arm_key}
-          tone={arm.said.tone}
-          label={arm.said.label}
-          sub={`${arm.refusal.code}: ${refusalText(arm.refusal)}`}
+          key={root.label}
+          tone={root.said.tone}
+          label={root.said.label}
+          sub={`${root.refusal.code}: ${refusalText(root.refusal)}`}
         />
       ))}
       {h2h.notes.map((note) => (

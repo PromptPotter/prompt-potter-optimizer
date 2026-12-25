@@ -72,7 +72,6 @@ class Door(StrEnum):
     HOST = "host"
 
 
-_MINTS_THROUGH_CHECKIN = "the browser mints through a check-in"
 _DRAFT_OPENED = "Check-in {draft_id} is open: finish it in the browser, or drop it with `discard-draft`."
 
 # What an inner run says of a kind it refuses (`Row.on_inner`), read by its run state and its served offer alike.
@@ -239,15 +238,6 @@ class CommandKind(StrEnum):
         "task",
         replay="launching:relaunched",
     )
-    HEAD_TO_HEAD = Row(
-        "head-to-head",
-        "launching:mint_head_to_head",
-        CAMPAIGN_CREATE_CAP,
-        anyone("head-to-head", no_browser=_MINTS_THROUGH_CHECKIN),
-        False,
-        "task",
-        replay="launching:relaunched",
-    )
     # It closes the draft it mints from.
     START_CHECKIN = Row(
         "start-checkin",
@@ -284,7 +274,7 @@ class CommandKind(StrEnum):
         anyone("set-limits"),
         True,
         replay="cycle_acts:limits_armed",
-        follow_up="`resume` picks it up; an arm of a head-to-head leaves its comparison only when "
+        follow_up="`resume` picks it up; a compared root leaves its comparison only when "
         "a ceiling moved. Armed now:\n{said}",
         on_inner=INNER_LIMITS_REFUSAL,
     )
@@ -561,8 +551,6 @@ class ReadKind(StrEnum):
     CYCLE_FILES = "cycle-files"
     CYCLE_FILE = "cycle-file"
     EVIDENCE = "evidence"
-    # A read on a POST: no LLM call is made and nothing is minted.
-    HEAD_TO_HEAD_PRICE = "head-to-head-price"
     DRAFT = "draft"
     # A read on a POST: no LLM call is made and nothing is started.
     DRAFT_START_PREVIEW = "draft-start-preview"

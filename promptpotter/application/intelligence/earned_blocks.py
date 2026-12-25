@@ -21,7 +21,7 @@ class CampaignSurvey:
     def __init__(self, campaigns: CampaignStore) -> None:
         self._store = campaigns
         walk = campaigns.walk_campaigns(lifecycle="all")
-        self.campaigns = walk.readable
+        self.campaigns = walk.foldable
         # A campaign whose manifest is unreadable faulted before any ledger of it was asked.
         self.faulted: dict[str, FileUnreadableError] = {u.campaign_id: u.fault for u in walk.unreadable}
 

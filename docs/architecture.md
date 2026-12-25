@@ -75,11 +75,11 @@ None folds into another.
 
 #### The controlled comparison — one declaration every mechanism reads
 
-A campaign minted as an **arm** of a declared head-to-head (`RunDeclaration.purpose` is `Compare`)
+A root started beside others, or into their campaign, to compare (`RunDeclaration.purpose` is `Compare`)
 is **controlled**; every mechanism reading past the declaration asks that predicate alone
-([`decisions.md`](decisions.md) § 0009). The head-to-head pins one bench set; under it search is the
-prompt's own fields, memory is the arm's own line on a frozen ruler (the cache still replays), and
-one served guard labels each pair: what graded two arms apart leaves no verdict, what only searched
+([`decisions.md`](decisions.md) § 0009). The campaign pins one bench set; under it search is the
+prompt's own fields, memory is the root's own line on a frozen ruler (the cache still replays), and
+one served guard labels each pair: what graded two roots apart leaves no verdict, what only searched
 them apart (a budget, a steer, an act) serves it as not controlled.
 
 ### Central loop

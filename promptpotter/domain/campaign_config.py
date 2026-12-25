@@ -193,7 +193,7 @@ class OptimizationConfig(StrictModel):
         le=1.0,
         description=(
             "Stop ``target_hit`` once the declared pick's level over the origin, on the origin's "
-            "panel, reaches this at its paired interval's lower bound. ``None`` → no such stop. Refused on an arm of a head-to-head, which stops only on its "
+            "panel, reaches this at its paired interval's lower bound. ``None`` → no such stop. Refused on a root of a comparison, which stops only on its "
             "record's rule."
         ),
     )
@@ -352,7 +352,7 @@ class CampaignConfig(StrictModel):
         "selection as they then stand. `at_end`: the origin's pass at launch, its price set aside under the ceiling, "
         "and the selection's once the run ends. `every_adoption`: as `at_end`, and the end grades every selection the "
         "line adopted, one pass each, so the line's held-out curve reads. No round is graded on the bench, so no "
-        "selection reads the test set. An arm of a head-to-head is minted `at_end` where this says `manual`: its "
+        "selection reads the test set. A root of a comparison is minted `at_end` where this says `manual`: its "
         "comparison is the bench score."
     )
 

@@ -174,7 +174,7 @@ class CycleSupersededRecord(CycleRecord):
 
 
 class ArmAct(enum.StrEnum):
-    """An act on an arm, admitted like on any campaign; on a head-to-head's arm it is the arm's
+    """An act on an arm, admitted like on any campaign; on a comparison's root it is the root's
     exit, from which its line reads uncontrolled (decisions.md § 0009)."""
 
     REWIND = "rewind"

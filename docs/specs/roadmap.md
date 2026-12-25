@@ -593,6 +593,10 @@ column today. Picking several plain columns builds the per-field gold, scored by
 the Scoring step shows fitness's parts, one per column, each with its accuracy at the origin. The parts weigh
 equally until a run shows a per-field dial is needed (operator, 2026-12-17).
 
+**Shortcut buttons for prompt ablation and A/B tests**
+([#128](https://github.com/PromptPotter/prompt-potter-optimizer/issues/128)): not started, no code before the
+operator's word.
+
 ## Embedding (M15)
 
 PromptPotter is the optimizer a program calls instead of holding one. **A program, model kind or

@@ -462,15 +462,18 @@ class CommandBook:
             if line <= self._line:
                 yield self._spelled(record.subject), record
 
-    def standing_root(self, root: Subject) -> CampaignRootRecord | None:
-        """*root*'s last membership line, where that line joined it: the campaign it stands in and its name there."""
+    def root_line(self, root: Subject) -> CampaignRootRecord | None:
+        """*root*'s last membership line; ``None`` until its mint filed the first."""
         held = self._state.roots.get(root.key)
-        last = None if held is None else held.at(self._line)
+        return None if held is None else held.at(self._line)
+
+    def standing_root(self, root: Subject) -> CampaignRootRecord | None:
+        """That line where it joined *root*: the campaign it stands in and its name there."""
+        last = self.root_line(root)
         return last if last is not None and last.state == "joined" else None
 
     def last_draw(self, campaign_name: str, origin: str, treatment: str) -> int:
-        """The highest draw any line of *campaign_name* filed on *origin* and *treatment*, a left or deleted
-        root's too."""
+        """The highest draw a line of *campaign_name* filed on *origin* and *treatment*, a left or deleted root's too."""
         rows = [row for held in list(self._state.roots.values()) for row in held.upto(self._line)]
         of = (campaign_name, origin, treatment)
         return max((row.draw or 0 for row in rows if (row.campaign_name, row.origin, row.treatment) == of), default=0)

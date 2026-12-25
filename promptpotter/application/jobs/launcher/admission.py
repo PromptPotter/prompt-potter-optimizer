@@ -66,7 +66,7 @@ from promptpotter.infrastructure.run_scope import held, run_scope, scoped
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_READ_ERRORS, definition_files, resolve_dataset
 from promptpotter.infrastructure.store.read_model import derived
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import ConflictError, DatasetAccessError, NotFoundError, PotterError
+from promptpotter.shared.errors import ConflictError, DatasetAccessError, NotFoundError, PotterError, SendRefusedError
 from promptpotter.shared.identity import acting_principal
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -122,8 +122,19 @@ def cycle_launch_refusal(stores: Stores, at: CampaignCycle, requested: Budget) -
     if (refused := campaign_refusal(stores, at.campaign)) is not None:
         return refused
     declared = next_launch_budget(cycle_config(stores, at).config, stores=stores, at=at, requested=requested)
-    sends, tier = campaign_sends(stores, at), tier_ceiling(stores)
-    return launch_refusal(account_wallet(stores), declared, sends, tier=tier, refusing=None)
+    return ask_refusal(stores, LaunchAsk(at, at.campaign, declared, campaign_sends(stores, at)))
+
+
+def ask_refusal(stores: Stores, *asks: LaunchAsk) -> SendRefusedError | None:
+    """THE money refusal of the launches *asks* asks together, answered before any holds a slot, each on what the ones
+    before it leave: a start's, a fork's, a draft's, raised by its handler and served by its preview."""
+    wallet, tier = account_wallet(stores), tier_ceiling(stores)
+    for ask in asks:
+        declared, _ = declare_run_budget(ask.declared, armed=ask.armed, requested=ask.requested)
+        if (refused := launch_refusal(wallet, declared, ask.sends, tier=tier, refusing=None)) is not None:
+            return refused
+        wallet = wallet.past(declared, ask.sends, tier=tier)
+    return None
 
 
 def admitted(stores: Stores, at: CampaignCycle, run: RunState) -> RunAdmission:
@@ -182,9 +193,9 @@ def request_jobs(
     command: LaunchCommand | None = None,
     asks: Sequence[LaunchAsk] = (),
 ) -> Asked:
-    """THE door of every job, whatever its slot (`Job.holds_slot`): one job per *holder* (a head-to-head's arms, each
-    naming its seat) or none, each its `Opening`. Only a lone ask on the machine's slot with no *asks* queues; N asked
-    together never do, so no arm searches while a sibling waits on another machine. *asks*, one per job, are admitted
+    """THE door of every job, whatever its slot (`Job.holds_slot`): one job per *holder* (a comparison's roots, each
+    naming its label) or none, each its `Opening`. Only a lone ask on the machine's slot with no *asks* queues; N asked
+    together never do, so no root searches while a sibling waits on another machine. *asks*, one per job, are admitted
     here, under the same gate (`admit_job`); a paid call files its hold here. A rate token is debited per job
     returned, past every refusal but the queue's."""
     holders = holder if isinstance(holder, Sequence) else (holder,)

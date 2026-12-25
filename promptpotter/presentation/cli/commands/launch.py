@@ -28,7 +28,7 @@ from promptpotter.application.initialization.mint import ConfigDriftError, Origi
 from promptpotter.application.jobs.machine_status import machine_status
 from promptpotter.application.jobs.reaper import deaths_swept
 from promptpotter.application.origin_listing import no_dataset_hint
-from promptpotter.application.path_patch import arm_request, path_patch, root_request, set_pairs
+from promptpotter.application.path_patch import path_patch, root_request, set_pairs
 from promptpotter.application.read_params import CommandParams
 from promptpotter.application.runner.entry import run_job
 from promptpotter.application.views.render import answers
@@ -44,7 +44,6 @@ from promptpotter.domain.command_payloads import (
     EditDraftCampaignPayload,
     ForkCyclePayload,
     MintCampaignPayload,
-    MintHeadToHeadPayload,
     PauseCyclePayload,
     ResolveOriginPayload,
     StartCheckinPayload,
@@ -202,6 +201,7 @@ def _confirmed(prompt: str, *, context: str = "") -> bool | None:
 # A dataset name confirms no check-in field: its `--set` lays the campaign knobs alone.
 _KNOBS = "config.optimization"
 _SPLIT = "config.dataset_split"
+_SEED = "config.run_seed"
 
 
 def _draft_kept(draft_id: str) -> str:
@@ -238,7 +238,12 @@ async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> L
     does, then started, or previewed and kept; a refusal past the ingest says the check-in is kept."""
     if args.draft and args.dataset:
         raise OperatorInputError("a check-in starts from a FILE or a kept --draft, one of them.")
-    start = {"budget": budget_from_args(args), "lookahead": lookahead_from_args(args), "into": args.into}
+    start = {
+        "budget": budget_from_args(args),
+        "lookahead": lookahead_from_args(args),
+        "roots": [root_request(raw) for raw in args.roots],
+        "into": args.into,
+    }
     if args.step_rounds is not None:
         start["step_rounds"] = args.step_rounds
     patch = OperatorInputError.validating(EditDraftPatch, path_patch(EditDraftPatch, set_pairs(args.sets)))
@@ -256,9 +261,7 @@ async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> L
             resolve = CommandCall(ResolveOriginPayload(draft_id=draft_id), door=Door.TERMINAL)
             turn = (await dispatcher.answer(campaign_acts.resolve_origin, resolve)).result.resolution
         try:
-            if args.preview:
-                return await start_preview(dispatcher.stores, payload)
-            return await _launch(args, dispatcher, payload)
+            return await _started(args, dispatcher, payload)
         except OriginIncompleteError as refused:
             raise _said_incomplete(refused, turn, draft_id) from None
     except PotterError as exc:
@@ -283,10 +286,11 @@ def _named_mint(args: argparse.Namespace, dispatcher: CommandDispatcher) -> Mint
         refused = OperatorInputError("`new` requires a dataset name (`new justlogic/d234`).")
         refused.add_note(no_dataset_hint(dispatcher.stores))
         raise refused
-    if stray := [s.partition("=")[0] for s in args.sets if not s.startswith((f"{_KNOBS}.", f"{_SPLIT}."))]:
+    taken = (f"{_KNOBS}.", f"{_SPLIT}.", f"{_SEED}=")
+    if stray := [s.partition("=")[0] for s in args.sets if not s.startswith(taken)]:
         raise OperatorInputError(
-            f"--set {', '.join(stray)} edits a draft, and a dataset name opens none. On a name: {_KNOBS}.<knob> or "
-            f"{_SPLIT}.<count>."
+            f"--set {', '.join(stray)} edits a draft, and a dataset name opens none. On a name: {_KNOBS}.<knob>, "
+            f"{_SPLIT}.<count> or {_SEED}."
         )
     pairs, axis = set_pairs(args.sets), f"{_KNOBS}.budget."
     config = path_patch(EditDraftPatch, [pair for pair in pairs if not pair[0].startswith(axis)]).get("config", {})
@@ -299,6 +303,7 @@ def _named_mint(args: argparse.Namespace, dispatcher: CommandDispatcher) -> Mint
             "roots": [root_request(raw) for raw in args.roots],
             "into": args.into,
             "dataset_split": config.get("dataset_split"),
+            "run_seed": config.get("run_seed"),
             "optimization": config.get("optimization"),
             "campaign_config": args.config and campaign_file_block(Path(args.config)),
             "task_text": Path(args.task_file).read_text(encoding="utf-8") if args.task_file else args.task_text,
@@ -311,7 +316,7 @@ def _named_mint(args: argparse.Namespace, dispatcher: CommandDispatcher) -> Mint
 
 def _previewed(read: StartPreview) -> CommandResult:
     refused = read.refusal
-    human = f"{read.costs} Nothing was started." if refused is None else refusal_text(refused)
+    human = f"{answers.start_costs(read)}\nNothing was started." if refused is None else refusal_text(refused)
     return CommandResult(
         data=read.model_dump(mode="json"), human=human, exit_code=0 if refused is None else StopOutcome.FAILED.exit_code
     )
@@ -320,59 +325,47 @@ def _previewed(read: StartPreview) -> CommandResult:
 @_launch_verb
 async def cmd_new(args: argparse.Namespace, dispatcher: CommandDispatcher) -> CommandResult:
     if args.draft is None and not (args.dataset and await asyncio.to_thread(Path(args.dataset).is_file)):
-        payload = _named_mint(args, dispatcher)
-        if args.preview:
-            return _previewed(await start_preview(dispatcher.stores, payload))
-        if len(payload.roots) > 1:
-            return await _watch_all(dispatcher, await _launch(args, dispatcher, payload, here=False))
-        launched = await _launch(args, dispatcher, payload)
+        started = await _started(args, dispatcher, _named_mint(args, dispatcher))
     else:
-        if args.roots:
-            raise OperatorInputError("--root starts from a dataset name; a FILE or a --draft starts one root")
         started = await _checkin(args, dispatcher)
-        if isinstance(started, StartPreview):
-            return _previewed(started)
-        launched = started
-    return await _watch(dispatcher, launched)
+    if isinstance(started, StartPreview):
+        return _previewed(started)
+    return await (_watch if len(started.launches) == 1 else _watch_all)(dispatcher, started)
 
 
-@_launch_verb
-async def cmd_head_to_head(args: argparse.Namespace, dispatcher: CommandDispatcher) -> CommandResult:
-    request = {
-        "head_to_head_id": args.head_to_head,
-        "arms": [arm_request(raw) for raw in args.arms],
-        "budget": budget_from_args(args),
-    }
-    payload = OperatorInputError.validating(
-        MintHeadToHeadPayload, {"dataset_name": args.dataset, "head_to_head": request}
-    )
-    return await _watch_all(dispatcher, await _launch(args, dispatcher, payload, here=False))
+async def _started(
+    args: argparse.Namespace, dispatcher: CommandDispatcher, payload: MintCampaignPayload | StartCheckinPayload
+) -> LaunchAnswer | StartPreview:
+    """*payload* previewed, or launched: one root here, several each in its own process."""
+    if args.preview:
+        return await start_preview(dispatcher.stores, payload)
+    return await _launch(args, dispatcher, payload, here=len(payload.roots) < 2)
 
 
 async def _watch_all(dispatcher: CommandDispatcher, answer: LaunchAnswer) -> CommandResult:
-    """Each arm runs in its own process, as a server launch does; this waits on every arm's END line, woken by its
-    write. An arm refused before it minted fails the act, named by its key."""
+    """Each root runs in its own process, as a server launch does; this waits on every root's END line, woken by its
+    write. A root refused before it minted fails the act, named by its label."""
     stores, jobs = dispatcher.stores, dispatcher.job_registry
     asked = [launch.job_id for launch in answer.launches]
-    logger.info("Each arm writes readout.log in its cycle (`cycles` lists them); Ctrl+C pauses every arm.")
+    logger.info("Each root writes readout.log in its cycle (`cycles` lists them); Ctrl+C pauses every root.")
 
     def pauses() -> list[CommandPayload]:
         held = [job.hop for job in map(jobs.known, asked) if job.hop is not None and not job.released]
         return [PauseCyclePayload(address=hop.address, reason="Ctrl+C") for hop in held]
 
     def every_end(box: Box) -> list[Job] | None:
-        arms = [box.jobs[job_id] for job_id in asked]
-        return arms if all(arm.released for arm in arms) else None
+        roots = [box.jobs[job_id] for job_id in asked]
+        return roots if all(root.released for root in roots) else None
 
     with _ctrl_c(dispatcher, pauses):
         async with deaths_swept(stores.root):
             ended = await jobs.until(every_end)
-    hops = [arm.hop for arm in ended if arm.hop is not None]
+    hops = [root.hop for root in ended if root.hop is not None]
     stops = [stores.campaigns.run_state(hop).stop for hop in hops]
     params = CommandParams(command_id=answer.command_id)
     read = await asyncio.to_thread(read_command, stores, jobs, params.command_id)
-    # An arm that minted no cycle ended on its job's refusal, which the read says by its key: a failure, never a
-    # silent arm fewer; one withdrawn on request reads as an end unobserved.
+    # A root that minted no cycle ended on its job's refusal, which the read says by its label: a failure, never a
+    # silent root fewer; one withdrawn on request reads as an end unobserved.
     unminted = [
         StopOutcome.FAILED if standing.refusal.code != "command_cancelled" else None
         for standing in read.standings

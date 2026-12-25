@@ -112,6 +112,11 @@ class CampaignWalk(NamedTuple):
     readable: list[Campaign]
     unreadable: list[UnreadableCampaign]
 
+    @property
+    def foldable(self) -> list[Campaign]:
+        """Those whose ledgers stand: a deleted one kept its results alone."""
+        return [campaign for campaign in self.readable if campaign.lifecycle_status != "deleted"]
+
 
 # instruction/problem_description are task-specific; the reply form is its evaluator's (`matchers.py::reply_form`).
 _REUSABLE_FIELDS: frozenset[str] = frozenset({"persona", "task_intent", "thinking_style"})
@@ -448,8 +453,8 @@ class CampaignStore:
         return self._commands.book().standing_root(self.root_subject(root.campaign_id))
 
     def roots(self, campaign_name: str) -> dict[str, Campaign]:
-        """The roots standing in *campaign_name* by their names there, oldest first: one its log names and no
-        manifest does (its mint cut short, or its delete done) stands in none."""
+        """The roots standing in *campaign_name* by name, oldest first: one its log names and no manifest does (its
+        mint cut short, or its delete done) stands in none."""
         listed = sorted(self.list_campaigns(lifecycle="all"), key=lambda root: root.created_at)
         lines = [(line, root) for root in listed if (line := self.standing(root)) is not None]
         return {line.name: root for line, root in lines if line.campaign_name == campaign_name}
@@ -463,8 +468,8 @@ class CampaignStore:
         theirs = None if holder in (None, job_id) else money.of_subject("campaign_name", campaign_name, holder)
         if theirs is not None and theirs.hold_id in money.open:
             raise ConflictError(
-                f"another act is minting arms of head-to-head {campaign_name}; nothing was minted, so retry once it ends",
-                code="head_to_head_busy",
+                f"another act is minting roots of {campaign_name}; nothing was minted, so retry once it ends",
+                code="campaign_busy",
                 details={"job_id": holder},
             )
         held = money.refiling(Hold.campaign_name(job_id, campaign_name))
@@ -501,9 +506,9 @@ class CampaignStore:
     def list_campaigns(
         self, dataset_name: str | None = None, *, lifecycle: LifecycleFilter = "active"
     ) -> list[Campaign]:
-        """The campaigns a reader folds over: an unreadable one enters no fold, and is listed by every listing
-        (`walk_campaigns`)."""
-        return self.walk_campaigns(dataset_name, lifecycle=lifecycle).readable
+        """The campaigns a reader folds over: an unreadable or deleted one enters no fold, and is listed by every
+        listing (`walk_campaigns`)."""
+        return self.walk_campaigns(dataset_name, lifecycle=lifecycle).foldable
 
     def fold_surveyed(self) -> None:
         """What a start surveys of every campaign (`earned_blocks.py::CampaignSurvey`) folded, so its checkpoints can be
