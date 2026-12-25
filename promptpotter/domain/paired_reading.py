@@ -119,7 +119,7 @@ READING_STATE_INFO: Worded[ReadingState, ReadingStateInfo] = Worded(
         ),
         ReadingState.NOT_TURNED_ON: ReadingStateInfo(
             "not measured",
-            "The winner was not asked the origin's rows again. `origin_panel_cells` turns that on, for up to a tenth "
+            "The winner was not asked the origin's rows again. `origin_panel_cells` turns that on, for about a tenth "
             "more cost a run. Where the campaign keeps rows back, Grade held-out compares both on rows the search "
             "never read.",
             False,

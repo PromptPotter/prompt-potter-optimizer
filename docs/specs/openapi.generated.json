@@ -2104,7 +2104,7 @@
             "type": "object"
           },
           "origin_panel_cells": {
-            "description": "Asks each new winner this many of the origin's rows again (per benchmark), so the run shows its lift over the origin on the same rows while it goes on. Nothing the run decides reads it: no election, crown, cut or stop. `0` (default) asks and reads nothing; as many rows as a round walks cost up to a tenth more a run. They are rows the origin's round measured, so it may not exceed ``sp_budget_origin``.",
+            "description": "Asks each new winner this many of the origin's rows again (per benchmark), so the run shows its lift over the origin on the same rows while it goes on. Nothing the run decides reads it: no election, crown, cut or stop. `0` (default) asks and reads nothing; as many rows as a round walks cost about a tenth more a run. They are rows the origin's round measured, so it may not exceed ``sp_budget_origin``.",
             "maximum": 150.0,
             "minimum": 0.0,
             "title": "Origin Panel Cells",
@@ -2507,7 +2507,7 @@
                 "type": "null"
               }
             ],
-            "description": "Asks each new winner this many of the origin's rows again (per benchmark), so the run shows its lift over the origin on the same rows while it goes on. Nothing the run decides reads it: no election, crown, cut or stop. `0` (default) asks and reads nothing; as many rows as a round walks cost up to a tenth more a run. They are rows the origin's round measured, so it may not exceed ``sp_budget_origin``.",
+            "description": "Asks each new winner this many of the origin's rows again (per benchmark), so the run shows its lift over the origin on the same rows while it goes on. Nothing the run decides reads it: no election, crown, cut or stop. `0` (default) asks and reads nothing; as many rows as a round walks cost about a tenth more a run. They are rows the origin's round measured, so it may not exceed ``sp_budget_origin``.",
             "title": "Origin Panel Cells"
           },
           "origin_replicates": {
@@ -4706,7 +4706,7 @@
                 "type": "null"
               }
             ],
-            "description": "Asks each new winner this many of the origin's rows again (per benchmark), so the run shows its lift over the origin on the same rows while it goes on. Nothing the run decides reads it: no election, crown, cut or stop. `0` (default) asks and reads nothing; as many rows as a round walks cost up to a tenth more a run. They are rows the origin's round measured, so it may not exceed ``sp_budget_origin``.",
+            "description": "Asks each new winner this many of the origin's rows again (per benchmark), so the run shows its lift over the origin on the same rows while it goes on. Nothing the run decides reads it: no election, crown, cut or stop. `0` (default) asks and reads nothing; as many rows as a round walks cost about a tenth more a run. They are rows the origin's round measured, so it may not exceed ``sp_budget_origin``.",
             "title": "Origin Panel Cells"
           },
           "origin_replicates": {
@@ -6540,7 +6540,7 @@
                 "type": "null"
               }
             ],
-            "description": "Its name wherever a human reads it, its campaign's too; `\"\"` restores the dataset-name fallback.",
+            "description": "Its name wherever a human reads it, its campaign's too; `\"\"` calls it by its dataset again.",
             "title": "Label"
           }
         },

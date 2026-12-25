@@ -458,7 +458,7 @@ class EditCampaignPayload(CampaignPayload, kind=CommandKind.EDIT_CAMPAIGN):
     label: str | None = Field(
         default=None,
         max_length=200,
-        description='Its name wherever a human reads it, its campaign\'s too; `""` restores the dataset-name fallback.',
+        description='Its name wherever a human reads it, its campaign\'s too; `""` calls it by its dataset again.',
     )
     into: RootName | None = Field(
         default=None,

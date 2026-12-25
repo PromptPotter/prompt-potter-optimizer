@@ -273,7 +273,7 @@ class CampaignConfig(StrictModel):
         le=MAX_PASS_ROWS,
         description="Asks each new winner this many of the origin's rows again (per benchmark), so the run shows "
         "its lift over the origin on the same rows while it goes on. Nothing the run decides reads it: no election, "
-        "crown, cut or stop. `0` (default) asks and reads nothing; as many rows as a round walks cost up to a tenth "
+        "crown, cut or stop. `0` (default) asks and reads nothing; as many rows as a round walks cost about a tenth "
         "more a run. They are rows the origin's round measured, so it may not exceed ``sp_budget_origin``.",
     )
     origin_replicates: Annotated[int | None, Knob(Estimand.SPEND)] = Field(

@@ -1,6 +1,6 @@
 # Candidate Elimination
 
-**Method:** stop a candidate when its posterior probability of being the round's best drops below ε, or clears the election's own admission bar.
+**Method:** stop a candidate once its posterior probability of being the round's best drops below ε.
 
 <p align="center">
   <picture>
