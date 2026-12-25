@@ -111,7 +111,7 @@
   min-width:280px;max-width:560px;
   width:auto
 }
-/* A ring folds to its box (`layoutGrid` `maxCols`), so it takes the whole width it is given. */
+/* A ring folds to its box (`layoutGrid` `maxW`), so it takes the whole width it is given. */
 .wf-hero-node.llm.wf-hero-node-multi.is-ring{width:100%;max-width:none}
 /* The top padding is glow room: `pulse-active` reaches 14px and the rail's own clip would shave the halo. */
 .wf-hero-multi-rail{max-width:100%;padding-top:var(--space-8);overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scroll-behavior:smooth}

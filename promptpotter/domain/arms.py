@@ -31,8 +31,8 @@ def candidate_label(round_num: int, idx: int) -> str:
 #: Why an arm stopped short of its panel AGAINST it: refused before a cell, by the operator, by the
 #: bench's run-health rules, by the endpoint it calls, or by the eliminator (`Eliminator.stop_disqualifies` says if that rejects).
 CutKind = Literal["invalid", "skipped", "broken", "refused", "eliminated"]
-#: How an arm's walk ended short of its panel: cut against it, or locked in for it.
-ArmEnd = Literal[CutKind, "locked_in"]
+#: How an arm's walk ended short of its panel: cut against it, locked in for it, or halted with its run.
+ArmEnd = Literal[CutKind, "locked_in", "halted"]
 
 
 class ArmEndInfo(NamedTuple):
@@ -68,6 +68,12 @@ ARM_END_INFO: Worded[ArmEnd, ArmEndInfo] = Worded(
         ),
         "locked_in": ArmEndInfo(
             "locked in", "quiet", "The optimizer's eliminator stopped it far enough ahead to call."
+        ),
+        "halted": ArmEndInfo(
+            "halted",
+            "attention",
+            "Its run stopped buying its cells, at a cap or a backend that left them unanswered: the run's stop"
+            " says which, and it is no verdict on the idea.",
         ),
     }
 )
@@ -331,6 +337,7 @@ assert {a.model_fields["state"].default for a in get_args(get_args(ArmState)[0])
 
 
 def arm_end(arm: ArmState) -> ArmEnd | None:
+    """The end its state names; one `halted` is read off its cells (`arm_reading.py::walk_end`)."""
     match arm:
         case Cut():
             return arm.kind

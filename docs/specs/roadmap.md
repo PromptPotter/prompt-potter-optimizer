@@ -150,19 +150,15 @@ names the five entry points. `→` chains, `·` runs abreast.
      served offer shape, the browser map generated, a run reacting to events instead of building commands → `Stores`
      is the opened account. Each link reports `piece_edges` (`scripts/gatehouse/layering.py::_PIECES`) by pair and raises none: no
      job holder reads `.campaigns` once the bag goes, and the handlers link cuts Runs' imports of the command kinds.
-   - *Beside it:* the records (facts filed once, the answer→filer record, the send door, then **honest**) · scorer
-     presets ([#102](https://github.com/PromptPotter/prompt-potter-optimizer/issues/102)) · the run-data logs and
+   - *Beside it:* the records (facts filed once, the answer→filer record, the send door, then **honest**) · the run-data logs and
      consent onto `Log` · the environment read at the edge, the Docker door denying by default · views that decide
      nothing · TermNorm serving `/version`, then the probe that reads it.
-   - *The box landing*, after the account and identity logs, so the box's survivors move once: run data on the
-     box and the desk is wiped, not migrated (operator, 2026-12-09); the user list, API keys and grants move in the
-     one confirmed step; v0.9.2 is cut there.
+   - *The box landing*, after the account and identity logs, so the box is reset once: its run data
+     goes, its accounts stay.
 3. **Condensing, by what goes:** the webapp's steps 2–5 ([`webapp-v2.md`](webapp-v2.md)) · one reading type per
    bench read · the route roster on `Resolution` · one wire model per subject · a cheaper gate and suite.
 4. **Features, each after the backbone it needs.**
-   - After scorer presets: the induced judge
-     ([#101](https://github.com/PromptPotter/prompt-potter-optimizer/issues/101)) · NeMo Gym
-     ([#100](https://github.com/PromptPotter/prompt-potter-optimizer/issues/100)).
+   - The induced judge ([#101](https://github.com/PromptPotter/prompt-potter-optimizer/issues/101)).
    - After window B and the keep-rule and sampler node kinds (so a preset is yaml over shared kinds, and the peers'
      member packages retire): the SkillOpt and EvoSkill presets
      ([#95](https://github.com/PromptPotter/prompt-potter-optimizer/issues/95)) · OpenEvolve
@@ -620,11 +616,6 @@ skill walking the user's assistant through it. *Closes:* such a person finishes 
   (`connectors/protocol.py`) served by `GET /connectors` as a generated type, the webapp drawing every
   connector from it alone; the chat hero is connector ⊃ pipeline ⊃ node; a mode is a node-config key with
   declared options, never a search axis.
-- **NeMo Gym environments through `connectors/harbor.py`**
-  ([#100](https://github.com/PromptPotter/prompt-potter-optimizer/issues/100)): a native resources server's dataset
-  rows and verifier become a Harbor task directory, with its license and data availability stated in the definition.
-  Closes when one environment with a public dataset runs offline, its own verifier grading each cell, then one real
-  test run.
 
 ## Agent-tool parity
 
@@ -658,12 +649,9 @@ What is live is [`../operations/datasets.md`](../operations/datasets.md) § The 
 Open: per-step difficulty under a testlet model, each step's term banked as its own `pipeline_data` key;
 a declared step as a NODE, so `campaign_config.exclude_nodes` selects steps.
 
-- **Scorer presets** ([#102](https://github.com/PromptPotter/prompt-potter-optimizer/issues/102), the debt is
-  [`code-debt-cleanup.md`](code-debt-cleanup.md) § R28): a scorer is a registered member declaring its whole contract,
-  as an optimizer is, and every reader asks it.
 - **Induced judge** ([#101](https://github.com/PromptPotter/prompt-potter-optimizer/issues/101),
   [`induced-judge.md`](induced-judge.md)): a judge induced from a labelled dataset grades a generation campaign that
-  holds no truth. It closes on that spec's "Done when", after scorer presets.
+  holds no truth. It closes on that spec's "Done when".
 
 ## Evolving agent harnesses
 

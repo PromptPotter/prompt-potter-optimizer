@@ -30,25 +30,28 @@ You can ignore these most of the time — they reassure you the campaign is movi
 A round opens with its number and the distance to the next escalation, then the candidates it generates. It closes with one block:
 
 ```
-ROUND 3/10                                        stall 0/3 → L2
+ROUND 3/10
+  L1 stalled rounds        0
+  L2 after stalled rounds  3
 ...
   SCOREBOARD
-  #   Label    Cells    Fitness             95% CI   Composite   Ability θ     Delta
-  1   C3.1        50      74.0%     [0.610, 0.840]      0.7400      +0.412  +12.0 pts  *
-  2   C3.3     14/50      57.1%     [0.320, 0.790]      0.5710         ---       ---  (eliminated)
-  ✓ SELECTED C3.1  74.0% against 62.0% on the origin panel, lift +12.0 pts [+3.1, +20.9] (9 won, 3 lost, n=50 of 50)
+  #   Label    Cells    fitness         95% CI   objective      Delta
+  1   C3.1        50        74%     [60%, 85%]         74%  +16.0 pts  *
+  2   C2.1        50        58%     [43%, 72%]         58%        ---
+  3   C3.3     14/50        57%     [29%, 82%]         57%        ---  (eliminated)
+  ✓ SELECTED C3.1  74% against 58% on the round's cells, lift +16.0 pts [+4.0, +28.0] (9 won, 1 lost, n=50 of 50)
   decided on 50 shared  |  clears 0
 ```
 
 What to read:
 
-- **`stall 0/3 → L2`** — rounds with no improvement, and how many bring in the next layer:
+- **`L1 stalled rounds`** — rounds with no improvement; the line under it says how many bring in the next layer:
   - **L1** — the normal generate-score-critique loop
   - **L2** — engaged when L1 stalls; it re-aims which evidence L1 looks at and how widely it explores
   - **L3** — engaged when L2 also stalls; it replans the strategy
 - **`Cells`** — read it first: how many samples the candidate holds, over those asked of it where it holds fewer. A candidate cut at `14/50` is not comparable to one at `50`.
 - **`✓ SELECTED`** or **`· HELD`** — which candidate won, or that the best so far stands. The winner is the candidate with the largest gain over the best so far on the samples both answered, not the highest fitness column. **`↺ RE-ELECTED`** marks a round an L2/L3 fork restated onto another arm. Its `decided on:` line reads that arm against the arm the line stood on, and it never counts as an improvement.
-- **The `SELECTED` line** — the reading the round was decided on (`paired_reading.py::ReadPair.decided_text`): the winner's level against its parent's on the cells they were paired on, the lift with its interval in its fitness part's unit (points where the formula is one matcher's call, score units otherwise), and n. A selector that decides on no pair prints the winner's own draw. `spans 0` on the `decided on` line means the round did not really separate them.
+- **The `SELECTED` line** — the reading the round was decided on (`paired_reading.py::ReadPair.decided_text`): the winner's level against the best so far's on the cells they were paired on, the lift with its interval in its fitness part's unit (points where the formula is one matcher's call, score units otherwise), and n. A selector that decides on no pair prints the winner's own draw. `spans 0` on the `decided on` line means the round did not really separate them.
 
 Candidates are labelled `C0` for the origin and `C{round}.{n}` after it.
 

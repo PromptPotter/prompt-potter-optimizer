@@ -14,12 +14,14 @@ from promptpotter.application.views.render.primitives import (
     _node_line,
     _table,
     fmt_coverage,
-    fmt_keyed_level,
+    level_lines,
     overlap_series,
+    part_column,
     render_pipeline_overlay,
 )
-from promptpotter.domain.arm_reading import criterion_reads_text, fold_fitness_text
-from promptpotter.domain.bench import BenchScore
+from promptpotter.config.paths import short_form
+from promptpotter.domain.arm_reading import fold_fitness_text
+from promptpotter.domain.bench import bench_said
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CyclePayload
 from promptpotter.domain.connector import MeasuredUnit, unit_count
@@ -36,7 +38,8 @@ from promptpotter.domain.round import Election, Round
 from promptpotter.domain.round_ending import ROUND_ADVANCE_INFO, StallEffect
 from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading, LevelSeries, UnreadAbility
 from promptpotter.domain.run_standing import RoundClocks
-from promptpotter.domain.said import said_text
+from promptpotter.domain.said import Said, said_text
+from promptpotter.domain.scoring import EvaluatorFacts, GradedParts
 from promptpotter.domain.stop import CycleResult
 from promptpotter.shared.clock import duration_words
 
@@ -83,7 +86,7 @@ def stop_lines(
     *,
     detail: str,
     cause: PauseCause | None = None,
-    bench: BenchScore | None = None,
+    bench: Said | None = None,
     error: ErrorRecord | None = None,
 ) -> list[str]:
     """A stop at every surface that names one: its outcome, ``stop_said``, ``stop_next_lines``, then what the stop's
@@ -92,13 +95,13 @@ def stop_lines(
     outcome = STOP_REASON_INFO[stop_reason].outcome
     lines = [f"{outcome.value.upper()} · {said}", *stop_next_lines(stop_reason)]
     if bench is not None:
-        lines.append(f"Bench        {said_text(bench.said)}")
+        lines.append(f"Bench        {said_text(bench)}")
     if error is not None:
         lines += [f"Error        {error.kind}", *([error.detail] if error.detail else [])]
     return lines
 
 
-def render_progress_table(rounds: Sequence[Round], series: LevelSeries) -> str:
+def render_progress_table(rounds: Sequence[Round], series: LevelSeries, parts: GradedParts) -> str:
     if not rounds:
         return ""
     # Trend reads ABILITY, never fitness: under `per_round_resubset` consecutive fitnesses sit different exams.
@@ -118,7 +121,7 @@ def render_progress_table(rounds: Sequence[Round], series: LevelSeries) -> str:
                 "-" if step is None else f"{step.value:+.3f}",
             ]
         )
-    spec = [("Round", "<7"), ("Fitness", ">10"), ("n", ">6"), ("Composite", ">11")]
+    spec = [("Round", "<7"), part_column(parts.fitness, 10), ("n", ">6"), part_column(parts.composite, 11)]
     spec += [("Ability θ", ">11"), ("Trend", ">10")]
     return "\n".join(_node_line(line) for line in [*_table(spec, rows), ""])
 
@@ -130,10 +133,10 @@ def round_verdict_basis(round_result: Round) -> list[str]:
     election = round_result.election
     if isinstance(pair := election.deciding_pair, ReadPair):
         stop = pair.coverage.state is CoverageState.SELECTED_BY_STOP
-        verdict = "clears 0" if pair.headline.separated else f"{YELLOW}spans 0 — not separated from the parent{RESET}"
+        verdict = "clears 0" if pair.headline.separated else f"{YELLOW}spans 0 — not separated from the adopted{RESET}"
         lines.append(
             f"decided on {fmt_coverage(pair.coverage)}"
-            + (", stopped before covering its parent's cells" if stop else "")
+            + (", stopped before covering the adopted's cells" if stop else "")
             + f"  |  {verdict}"
         )
 
@@ -142,7 +145,8 @@ def round_verdict_basis(round_result: Round) -> list[str]:
     return lines
 
 
-def render_round_stats(round_result: RoundClosedRecord, unit: MeasuredUnit = "sample") -> str:
+def render_round_stats(round_result: RoundClosedRecord, facts: EvaluatorFacts, unit: MeasuredUnit) -> str:
+    """*facts* are the map its rows were graded under."""
     lines: list[str] = []
     fold = round_result.fold
     fitness = fold_fitness_text(fold)
@@ -163,14 +167,9 @@ def render_round_stats(round_result: RoundClosedRecord, unit: MeasuredUnit = "sa
 
             total, deprecated = best.n, 0
     suffix = f"  ({deprecated} deprecated)" if deprecated else ""
-    if fold is not None and (terms := criterion_reads_text(fold.criterion_levels)):
-        suffix += f"  |  {terms}"
-    lines.append(
-        _node_line(
-            f"fitness: {fitness} of {unit_count(total, unit)}{suffix}  |  "
-            f"evaluated: {round_result.candidates_scored} candidates"
-        )
-    )
+    # A round that proposed nothing measured its origin alone.
+    evaluated = f"  |  evaluated: {round_result.candidates_scored} candidates" if round_result.proposed else ""
+    lines.append(_node_line(f"fitness: {fitness} of {unit_count(total, unit)}{suffix}{evaluated}"))
 
     h = round_result.health
     if (reading := health_reading(round_result.round, h)) is not None:
@@ -187,10 +186,8 @@ def render_round_stats(round_result: RoundClosedRecord, unit: MeasuredUnit = "sa
     # No per-node tally: `terminal_node` is the deepest node each sample REACHED, constant on a healthy round.
     if fold is not None and fold.degraded and fold.walked:
         lines.append(_node_line(f"Degradation: {fold.degraded / fold.walked:.0%}"))
-    if fold is not None and (recall := fold.keyed("recall_at")):
-        lines.append(_node_line("Recall: " + " ".join(f"top-{k}={at.value:.0%}" for k, at in recall.items())))
-    if fold is not None and (fields := fold.keyed("fields")):
-        lines.append(_node_line(fmt_keyed_level("fields", {key: at.value for key, at in fields.items()})))
+    if fold is not None:
+        lines += map(_node_line, level_lines(fold, facts))
     return "\n".join(lines)
 
 
@@ -232,7 +229,7 @@ def render_completion(
     *,
     pipeline_schema: PipelineSchema | None = None,
     dataset_name: str | None = None,
-    campaign_dir: Path | None = None,
+    campaign_dir: Path,
 ) -> str:
     # The outcome, never the member: more than one stop reason is PAUSED.
     info = STOP_REASON_INFO[result.end.reason]
@@ -248,21 +245,20 @@ def render_completion(
         case _:
             assert_never(info.outcome)
 
-    headline = f"Rounds       {result.n_rounds_after_origin:<15d}"
+    headline = f"Rounds       {result.n_own_rounds:<15d}"
     if result.final.result_fitness is not None:
         fitness = level_text(result.final.result_fitness, result.final.result_unit)
         headline += f"Selected     fitness {fitness} (round {result.final.result_round})"
     # Repeated under a terminal's readout: a notebook cell has no readout, only this box.
     end = result.end
     fields = [
-        *stop_lines(end.reason, detail=end.detail, bench=result.bench, error=end.error),
+        *stop_lines(end.reason, detail=end.detail, bench=bench_said(result.bench, campaign_dir.name), error=end.error),
         headline,
         f"Spend        {result.spend.billed_beside_incurred}",
     ]
     if dataset_name:
         fields.append(f"Dataset      {dataset_name}")
-    if campaign_dir is not None:
-        fields.append(f"Campaign     {campaign_dir.name}")
+    fields.append(f"Campaign     {campaign_dir.name}")
     if result.final.cycle_id:
         fields.append(f"Cycle ID     {result.final.cycle_id}")
 
@@ -273,13 +269,12 @@ def render_completion(
     if overlay_block := render_pipeline_overlay(result.final.result_pipeline_params, pipeline_schema):
         out.append("")
         out.append(overlay_block)
-    if campaign_dir is not None:
-        out += [
-            "",
-            f"Directory: {campaign_dir}",
-            "  campaign.json          — manifest",
-            f"  cycles/{result.final.cycle_id or '?'}/  — session telemetry (dashboard.json) + rounds + readout.log",
-        ]
+    out += [
+        "",
+        f"Directory: {short_form(campaign_dir)}",
+        "  campaign.json          — manifest",
+        f"  cycles/{result.final.cycle_id or '?'}/  — session telemetry (dashboard.json) + rounds + readout.log",
+    ]
     return "\n".join(out)
 
 

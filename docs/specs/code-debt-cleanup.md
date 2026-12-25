@@ -58,7 +58,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17) | `test_lines` 18,014 · `test_facts` 246 · 2 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
-| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17) | `p_served` 7 · `p_unread_fields` 0 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24g, r24i |
+| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, r24k, r24i, r24l, ln10, h1d-2, 12-23; wm1, wr1, wr2, 12-24) | `p_served` 3 · `p_unread_fields` 0 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
 order (`piece_edges` 402, a count that only falls) · R12 the browser's command door is generated · R26
@@ -266,6 +266,10 @@ it asks past its own cell's reservation.
   dearest price. A stated pin spelled so is refused by name (`preflight.py::route_refusal`). Root: a host has one
   spelling, its listed tag's. The respelling moves a shipped default and re-keys its banked calls. **Re-test:** each
   `default_route` serves a row of its model's OpenRouter list.
+- **Potter's prompt words the money set aside as spent** (mo1, 12-24): `panels.py::_r_budget_state` prints "spend $X of
+  $Y" from `spend_used_usd`, the cap's own count, which holds the final check's reserve: on `potter/crossed` nearly all of
+  X is reserve. Root: the line says what is billed apart from what is set aside. It is prompt text, so it moves with a
+  paid read (key P). **Re-test:** the `budget_state` block names the reserve, or counts none.
 
 ## R17 · A served code is a type; a filed code outlives its row
 
@@ -478,6 +482,10 @@ every option and end on the right one) and stands by design: a rule for either w
 - **A connector's terms have no `on_error` statement of their own** (E1 landing, 12-23): an errored cell's measured
   report is read where the optimizer grades it. Root: it is read where the connector measures it. **Re-test:** a
   connector term on an errored cell states its own error value.
+- **Potter's prompt names a role, not its part** (C1; the terminal's and the export's columns closed by ev3, the
+  webapp's labels by ev4, 12-24): `panels.py` (`, composite {…} vs`) prints the role's word. Root: it prints the part
+  `graded_parts` gives the role. It is text a model is sent, so it waits for a tested prompt. **Re-test:**
+  `git grep -nE ", composite \{" -- promptpotter/application/optimizers/potter` is empty.
 
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
@@ -583,8 +591,12 @@ stream resumes on a cursor, the fork and start previews serve the press, the des
 12-16: every rate, price, token count, duration and fitness a person reads is worded once by the server, and every
 served field has a reader; r24f-2, 12-17: a run's spend is one served sentence every surface reads; r24h, 12-17: a
 narrowing states only what differs from the layer it is laid over, and the word heading a spend figure or a facet
-is served) · next: r24g, r24i · probe: `complexity_ledger.py`'s `p_served` 7 (survivors R16's four rollup fields
-r16f, and `BenchPass`/`NoiseFloorPass`/`VerifyPass.measured_datasets`: no owner; a decision reads them) and
+is served; r24g, 12-23: a cycle is named by its served address on every read and command; r24k, r24i, r24l, 12-23: a
+read is a row that names what it folds, asked at its address, and its answer says so; ln10, 12-23: a stream's cursor is
+`since` alone; wm1, 12-24: evidence, `verify` and the command log take that address too; wr1, 12-24: a draft is one held object, a
+leaf's kind and each heading are served, an untouched menu narrows nothing; wr2, 12-24: the terminal, the machine and
+the install print served lines, a check-in's among them) · probe: `complexity_ledger.py`'s `p_served` 3 (survivors
+`BenchPass`/`NoiseFloorPass`/`VerifyPass.measured_datasets`: no owner; a decision reads them) and
 `p_unread_fields` 0; `git ls-files webapp/lib/derivations` 25 files ·
 keys: none · files: `views/`, `read_params.py`, `evidence/subjects.py`, `webapp/components/{candidates,ingest}` ·
 needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left to the operator).
@@ -633,19 +645,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
     terminal door's own wiring (`cmd_resume` dispatching the press it was handed), and the narrowing half of the
     webapp fact r24e deleted.
   - **Re-test:** each one served, and its webapp fact gone.
-- **The terminal words a served value by hand** (r24f, 12-16; its spend half closed by r24f-2, 12-17): `ansi.py:67`
-  and `views/render/answers.py:281-294` word origin fitness and a price cell, `answers.py::install_spend`
-  (`:202,222`) words an account's "billed + priced at our rate", `spend_rollup.py::MeteredSpend.replay_line` words
-  "The search incurred nothing…" for `SpendBuckets.tsx` where the served sentence omits the replay share (two rules
-  for one fact), and `StopSpend.meter_lines`' `metered_line` repeats "billed + priced at our rate" on the stop line
-  (r24i). Root: a surface words nothing; the
-  terminal reads the served word. **Re-test:** `git grep -nE "_usd:|:\.[0-9]f" -- promptpotter/application/views/render`
-  holds no served figure. `presentation/cli/commands/launch.py` dumps `ended.spend.model_dump()`, the raw rollup,
-  with r16e2's counts in it (r24i).
-- **A cap-ended arm serves no end** (r24e, 12-16): `domain/arm_reading.py::ArmReading.end` is null for an arm whose
-  walk a cap ended, so its served description is false for it, and `count`'s "a partial panel, not a verdict" is
-  said of a locked-in arm. Root: the cap's end is served on the arm. **Re-test:** an arm a cap ended on
-  `potter/capped` serves an `end`.
 - **The served contract is generated and the browser derives nothing (root E)**: re-measured at r24's
   last landing (`fate`). `webapp/lib/derivations` has 25 files: 23 sources, 1,734 lines, and 2 test files, 136
   lines (the suite cut took the rest). Its sources read served facts (`facts.stands`, `facts.standing`, `main_line`,
@@ -668,37 +667,14 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   `pipeline/NodeKnobsPanel`, `SubjectDiff`, `SteerForkPanel`, `OpenedCell`'s body. Root: one served `kind` on
   `CampaignPipelineResponse` and one `kind → view` map, so a domain view is one `LeafKind` member and one row.
   **Re-test:** `git grep -c LeafKind -- webapp` > 0, and `SubjectDiff` reads the served kind.
-- **EP 08 wording** (12-02), each [U]: a JSON `--set` refusal's wording (`domain/layer_fold.py::wire_value`); the stop box prints the `repr` of
-  `pipeline_overlay`; a `\\?\` path prefix in a printed path; "identical origin already run" on head-to-head arms;
-  "0 candidates on 40 cells". Root: each is a served row worded once. **Re-test:** none of the five strings prints.
-- **A check-in says nothing on the terminal until the readout opens** (x14-term, 12-02):
-  `presentation/cli/commands/launch.py::_checkin` lost its progress lines with the stderr summary, so the
-  resolver's turn is silent. Root: a check-in has no readout of its own, though its turn bills the draft's cycle
-  ledger. **Re-test:** a launch's resolver turn leaves lines in the draft's readout.
-- **The readout words a run's blocks beside the fold** (x20-onefold, 12-03; its formula, served rounds, `Said` line
-  and look-ahead (x21-printer) closed): `readout.py` keeps the block tally (`_block_racing`, `_block_decided`,
-  `_blocks_of`, `_block_size`, `_headed`), `_handle_race_standing`, `on_sample_order`, `_standing_printed_for` and
-  `_order_shown`. Root: `Measuring.block` is not folded once an arm concludes; the tally becomes a narration row (a
-  served move the chat reads too). **Re-test:** `git grep -cE "def (_handle_\w+|on_\w+)\(" --
-  promptpotter/application/views/readout.py` 14 → the handlers that lay out a served row, each named.
-- **Money and fitness are still formatted by hand in places** (x20-onetext, 12-03): `maintenance/landing.py`'s
-  refund lines print `${usd:.4f}` beside `usd_text` (a `tests/edges/test_landing.py` fact pins `$0.2500`), and
-  `shared/composite.py`, `render/ansi.py` and `optimizers/levi/members.py` format a composite fitness at `:.4f`
-  beside `level_text(.., "score")`, which `shared/` cannot import. Root: the score unit's format sits below
-  `domain/`. **Re-test:** `git grep -nE ':\.4f' -- promptpotter` holds only the head-to-head spend lines.
-- **Machine status and install spend word their jobs shapes by hand** (x21-printer, 12-03): the `machine-status`
-  and `install-spend` renderers word `application/jobs/` shapes that carry no `Said` row, so no record printer can
-  print them. Root: each jobs shape serves its `Said` rows. **Re-test:** both renderers lay out served `Said` only.
+- **A prompt still formats fitness by hand** (x20-onetext, 12-03; the terminal's half closed by ev4, 12-24):
+  `shared/composite.py` (read by potter's `panels.py` alone) and `optimizers/levi/members.py` print it at `:.4f`,
+  where every surface prints `level_text(.., "score")`. Root: the score unit's format sits below `domain/`. It is
+  text a model is sent, so it waits for a tested prompt. **Re-test:** `git grep -nE ':\.4f' -- promptpotter` names
+  neither file.
 - **The draft wire restates the draft** (x21-draft, 12-03): `DraftCampaignWire` repeats ten `DraftFile` fields.
   Root: serve the held part as one nested object; `useIngestFlow` and the `ingest/` readers move with it.
   **Re-test:** `git grep -c "draft\.\(slug\|headers\)" webapp/` 4 → 0.
-- **GEPA's minibatch gate is read on a composite no readout explains** (ep08 R20, 12-02): on
-  `justlogic-d456-oss20b__7cfb2d` all three children tied their parent on hits over the 3-row minibatch and were cut
-  on a sub-point composite gap (`0.699 ≤ parent's 0.717`, both 2/3), so the run kept no offspring. A tie fails
-  Alg. 1's strict test as well. The defect: the readout's formula line
-  (`fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))`, at most `fitness`) cannot yield the 0.699 printed beside
-  2/3 hits, so the composite folds more than it shows. Root: the readout prints the composite the gate read, term
-  by term. **Re-test:** a GEPA round's printed terms recompute the composite its gate cut on.
 
 ## Nits
 
@@ -717,12 +693,8 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
 - `promptpotter/application/optimizer_manifest.py` · `_walk` counts `selected.member_nodes` as reached → the round's
   walk (`_round_plan`); under `arm_gate: author` it holds no escalation layer (a row in
   `tests/rules/test_optimizer_manifest.py`'s author table)
-- `promptpotter/application/views/render/evidence.py` · `git grep -c "def _model_lines" -- promptpotter` 1, in
-  `evidence.py` → 1, in `views/render/primitives.py`, one printer over any served model (R24)
 - `tests/edges/test_read_model.py` · `git grep -c 'usefixtures("offline", "optimizing_memory")' -- tests` 1 → 0:
   each fact asks for what it needs (R29)
-- `paper/bbeh-comparison/bbeh_potter_runner.py` · pins `promptpotter==0.8.20`, imported by no gate check → names the
-  release it runs against; a fix to it targets that release
 
 ## Elsewhere
 
