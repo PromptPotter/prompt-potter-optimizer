@@ -53,7 +53,7 @@ def test_forks_launched_side_by_side_hold_one_ceiling_between_them(
     )
     beside = _armed(built_stores, fork_b, held_b)
     eighth = SendBound(input_tokens=0, output_tokens=0, usd=0.125)
-    assert beside.fits(eighth, paid_by="host") == 4, (
+    assert beside.fits(eighth, paid_by="host", kind="backend") == 4, (
         "fork b's book spends what fork a still holds: two forks, two ceilings"
     )
     # A third fork is refused while its siblings hold the ceiling whole.

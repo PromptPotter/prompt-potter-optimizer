@@ -452,8 +452,8 @@ class LLMSpendBound(FrozenModel):
     kind: Literal["llm"]
     # Every retry and repair included.
     attempts: int = Field(ge=1)
+    # No retry lifts these two; a node config's own `input_bytes` or `max_tokens` replaces its.
     input_tokens: int = Field(ge=0)
-    # No retry lifts it; a node config's own `max_tokens` replaces it.
     max_tokens: int = Field(ge=1)
     # Set where the sender forbade fallbacks: priced at the dearest of THEM. `None`: any host.
     hosts: tuple[str, ...] | None = None

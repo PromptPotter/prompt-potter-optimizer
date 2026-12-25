@@ -24,6 +24,7 @@ from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.records.money import CallPrice, TokenUsageRecord
 from promptpotter.domain.spend import (
     METER_KINDS,
+    METER_PRICES_REPLAYS,
     NESTED_NODE_PREFIX,
     NOTHING,
     NOTHING_METERED,
@@ -81,9 +82,11 @@ class SpendBucket(StrictModel):
     # cheapness that never happened.
     incurred_unpriced_parts: int = 0
 
-    # No filed document keeps either: each USD figure's exact sum, whose rounding the field is; the replays' tokens.
+    # No filed document keeps these: each USD figure's exact sum, whose rounding the field is; the replays' tokens;
+    # and what the book counts the parts at no price at, per meter, ``None`` once nothing bounds one it counts.
     _exact: dict[UsdFigure, UsdTally] = PrivateAttr(default={})
     _replayed: TokenAccount = PrivateAttr(default=TokenAccount())
+    _unpriced: dict[CeilingMeter, UsdTally | None] = PrivateAttr(default=dict.fromkeys(METER_KINDS, UsdTally()))
 
     def tally(self, figure: UsdFigure) -> UsdTally:
         return self._exact.get(figure) or UsdTally().plus(getattr(self, figure))
@@ -111,6 +114,15 @@ class SpendBucket(StrictModel):
             cache_write=self.cache_write_tokens,
         )
         return billed + self._replayed
+
+    @property
+    def incurred_at_most_usd(self) -> float | None:
+        """`incurred_usd` and what the book counts the parts nothing priced at; ``None`` where nothing bounds one."""
+        return usd_sum(self.incurred_usd, self.unreported_usd("search_incurred"))
+
+    def unreported_usd(self, meter: CeilingMeter) -> float | None:
+        """What the book counts the parts at no price that *meter* counts at; ``None`` where nothing bounds one."""
+        return None if (unpriced := self._unpriced[meter]) is None else unpriced.usd
 
     @property
     def cache_share(self) -> float | None:
@@ -148,12 +160,15 @@ class SpendBucket(StrictModel):
             incurred_floor=self.incurred_floor,
         )
 
-    def bank(self, part: TokenUsageRecord, price: CallPrice, *, billed: bool) -> None:
+    def bank(self, part: TokenUsageRecord, price: CallPrice, *, billed: bool, bound_usd: float | None) -> None:
         usd, in_tok, out_tok = price.usd, part.input_tokens, part.output_tokens
         if usd is not None:
             self._tallied("incurred_usd", self.tally("incurred_usd").plus(usd))
         else:
             self.incurred_unpriced_parts += 1
+            for meter, held in self._unpriced.items():
+                if billed or METER_PRICES_REPLAYS[meter]:
+                    self._unpriced[meter] = None if held is None or bound_usd is None else held.plus(bound_usd)
 
         if billed:
             self.input_tokens += in_tok
@@ -178,6 +193,9 @@ class SpendBucket(StrictModel):
             total = reported_sum if name in _REPORTED else add
             setattr(self, name, total(getattr(self, name), getattr(other, name)))
         self._replayed += other._replayed
+        for meter, theirs in other._unpriced.items():
+            mine = self._unpriced[meter]
+            self._unpriced[meter] = None if mine is None or theirs is None else mine.absorb(theirs)
 
 
 def _usd_over(buckets: Iterable[SpendBucket], figures: Iterable[UsdFigure]) -> float:
@@ -220,9 +238,11 @@ class SpendRollup(StrictModel):
     def _every_kind(cls, held: dict[TokenUsageKind, SpendBucket]) -> dict[TokenUsageKind, SpendBucket]:
         return _bucket_per_kind() | held
 
-    def bank(self, part: TokenUsageRecord, kind: TokenUsageKind, price: CallPrice, *, billed: bool) -> None:
-        """*part* (a sent part, priced by its bill on the account's book, or a replay) at *price*,
-        filed as *kind*; *billed* where a bill closed it."""
+    def bank(
+        self, part: TokenUsageRecord, kind: TokenUsageKind, price: CallPrice, *, billed: bool, bound_usd: float | None
+    ) -> None:
+        """*part* (a sent part, priced by its bill on the account's book, or a replay) at *price*, or where that is
+        none at *bound_usd* (`BookedPrice.bound_usd`), filed as *kind*; *billed* where a bill closed it."""
         buckets = [self.by_kind[kind]]
         if part.node.startswith(NESTED_NODE_PREFIX):
             node = part.node.removeprefix(NESTED_NODE_PREFIX)
@@ -232,7 +252,7 @@ class SpendRollup(StrictModel):
             buckets.append(spend_slot(self._by_role, part.role, SpendBucket))
         buckets.append(spend_slot(self._by_arm, part.arm, _bucket_per_kind)[kind])
         for bucket in buckets:
-            bucket.bank(part, price, billed=billed)
+            bucket.bank(part, price, billed=billed, bound_usd=bound_usd)
         self._retotal()
 
     def absorb(self, other: SpendRollup) -> None:
@@ -295,13 +315,13 @@ class SpendRollup(StrictModel):
         return _usd_over(counted, meter_usd(meter, sent=_SENT, incurred=_INCURRED))
 
     def count(self, meter: CeilingMeter) -> SpendCount:
-        """What *meter* counts, off the lines alone: no bound is on one, so a part nothing priced is unknown."""
+        """What *meter* counts of the lines folded, a part nothing priced at what the book counts it at."""
         counted = [self.by_kind[k] for k in METER_KINDS[meter]]
-        floor = any(meter_usd(meter, sent=b.bill_floor, incurred=b.incurred_floor) for b in counted)
+        unreported = usd_sum(*(b.unreported_usd(meter) for b in counted))
         tokens = sum(b.input_tokens + b.output_tokens for b in counted)
         return SpendCount(
             billed=MeterAmount(usd=self.metered_usd(meter), tokens=tokens),
-            unreported=MeterAmount(usd=None if floor else 0.0, tokens=0),
+            unreported=MeterAmount(usd=unreported, tokens=0),
             set_aside=NOTHING_METERED,
             out=NOTHING_METERED,
         )
@@ -324,13 +344,14 @@ class SpendRollup(StrictModel):
             replay_share=self.search_replay_share,
         )
 
-    @property
-    def search_incurred_usd(self) -> float | None:
-        """``None`` on a search part nothing priced: an understated divisor reads as false cheapness."""
+    def search_incurred_usd(self, *nested: UsdTally | None) -> float | None:
+        """With what the search of its *nested* runs incurred (`money_fold.py::Filed.nested`), rounded once; ``None`` on
+        a search part nothing priced: an understated divisor reads as false cheapness."""
         search = [self.by_kind[k] for k in SEARCH_KINDS]
-        if any(b.incurred_floor for b in search):
+        if None in nested or any(b.incurred_floor for b in search):
             return None
-        return _usd_over(search, _INCURRED)
+        tallies = [*(b.tally("incurred_usd") for b in search), *(tally for tally in nested if tally is not None)]
+        return reduce(UsdTally.absorb, tallies).usd
 
 
 class KindSpend(StrictModel):
@@ -509,7 +530,7 @@ class FiledMeter(NamedTuple):
     """What a ceiling's meter counts of the bills and replays filed on a ledger."""
 
     billed: Amount = NOTHING
-    # The replays whose price is unread, each at its bound; and whether one holds no USD bound.
+    # The replays whose price is unread and the calls a bill closed unpriced, each at its bound; whether one has none.
     bounded_usd: float = 0.0
     unbounded: bool = False
 
@@ -519,7 +540,7 @@ class FiledMeter(NamedTuple):
 
     @property
     def admitted(self) -> Amount:
-        """What an admission reads: a replay nothing bounds adds nothing, and the run it admits refuses its send."""
+        """What an admission reads: what nothing bounds adds nothing, and the run it admits refuses its send."""
         return self.billed.plus(Amount(self.bounded_usd, 0))
 
     def plus(self, other: FiledMeter) -> FiledMeter:
@@ -533,13 +554,12 @@ class FiledMeter(NamedTuple):
 def metered(
     kind: TokenUsageKind, price: CallPrice, tokens: int, meter: CeilingMeter, *, billed: bool, bound: Budget | None
 ) -> FiledMeter:
-    """ONE call's part (*billed*) or replay, filed as *kind*, as a ceiling of *meter* counts it: a replay whose price
-    is unread at its *bound*, a part nothing prices in tokens alone (its hold's bound holds the money,
-    `Money.unpriced`), and a replay's tokens none, which no wallet paid."""
+    """ONE call's part (*billed*) or replay, filed as *kind*, as a ceiling of *meter* counts it: one it prices whose
+    price is unread at its *bound*, and a replay's tokens none, which no wallet paid."""
     if kind not in METER_KINDS[meter]:
         return FiledMeter()
-    if price.usd is None and not billed and meter_usd(meter, sent=False, incurred=True):
-        usd = None if bound is None else bound.usd
-        return FiledMeter(bounded_usd=usd or 0.0, unbounded=usd is None)
-    usd = meter_usd(meter, sent=price.usd if billed else 0.0, incurred=price.usd)
-    return FiledMeter(Amount(usd or 0.0, tokens if billed else 0))
+    counted = tokens if billed else 0
+    if (usd := meter_usd(meter, sent=price.usd if billed else 0.0, incurred=price.usd)) is not None:
+        return FiledMeter(Amount(usd, counted))
+    held = None if bound is None else bound.usd
+    return FiledMeter(Amount(0.0, counted), held or 0.0, held is None)

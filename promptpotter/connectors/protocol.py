@@ -19,6 +19,7 @@ from promptpotter.domain.connector import (
     MeasuredUnit,
     PricedPair,
     ReplyReader,
+    SentInputBytes,
     SentSpendBound,
     SessionProtocol,
     WireAdapter,
@@ -174,6 +175,14 @@ class Connector:
 
     cells_priced: bool
     """A cell's dollars are bounded before it is sent; ``False`` refuses a dollar ceiling at the mint."""
+
+    sent_input_bytes: SentInputBytes = lambda _node, _call, _sample: None
+    """Laid on the cell as its node's ``input_bytes``, the cap past which its backend refuses a send unsent, so the
+    cell is held at its own size; ``None``: the backend writes some of that text, so its served cap alone bounds it."""
+
+    price_capped_on: frozenset[str] = frozenset()
+    """The providers on which its backend enforces a call's laid ``max_price``, so no host priced above it serves
+    the call and the cell is held at no more, but for a surcharge listed beside the price; empty: a laid cap lowers no hold."""
 
     cell_path: str = "/matches"
     """Appended to ``base_url()`` for a ``remote_http`` cell's POST; ``""`` posts to the endpoint itself."""
