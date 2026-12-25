@@ -6,7 +6,7 @@ No cleverer reading of a run fixes that: the plain last score on the hidden rows
 How sure: the noise is measured (error about 12%), the savings are arithmetic and simulation on it, and one warning outweighs them all: **a win on our own small sets did not carry over to the public ones.**
 
 ## 2. The table
-Reproduced first: `p_ship` 45.3 -> 54.3, `p_old` 33.2 -> 43.0, `p_ds` 45.0 -> 52.4; all 204 filed area and end grades of the `g_*` runs recomputed from the answers without one mismatch.
+Reproduced first: `p_ship` 45.3 -> 54.3, `p_old` 33.2 -> 43.0, `p_ds` 45.0 -> 52.4; the filed area and end grades of all 168 `g_*` runs recomputed from the answers without one mismatch (`labels.csv.gz` holds 36 more rows whose runs are not in the table).
 "Finds +5" = at most 5% false alarms (one-sided), a true +5 found in 4 of 5. Cents are list price, DeepSeek in both roles, on the unwritten-rule sets (`g_c`: 0.75 a run + 0.09 for 100 hidden rows). None of this adds points to a run; it makes true points visible.
 
 | mechanism | in one line | what it needs for +5 | cents | error | second half? | where, lines (estimate) |
