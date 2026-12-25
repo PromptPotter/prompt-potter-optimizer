@@ -43,7 +43,7 @@ class TurnRecord(TypedDict, total=False):
     observation: str
 
 
-# Disjoint from `CELL_INTRINSIC_NAMES` (`formula/compiler.py`): the splat drops a collision silently.
+# Disjoint from `CELL_BOUND_NAMES` (`domain/cell_terms.py`): the splat drops a collision silently.
 TURN_SCALAR_KEYS: frozenset[str] = frozenset({"n_turns", "n_tool_calls"})
 # A step's own count, ``{step}_step_turns``: no step name can spell a total.
 TURN_STEP_SUFFIX = "_step_turns"
@@ -621,13 +621,13 @@ class Scorer:
     two_valued: frozenset[RowGrade]
     # Every name either formula reads: the round means each one a cell answers.
     terms: frozenset[str]
-    # The one matcher ``per_sample`` calls, which decides what a prediction's answer is.
-    matcher: str | None
-    # That matcher's span: what its score reads off a reply, and how it found it.
+    # The rows stating an answer contract ``per_sample`` calls, which decide what a prediction's answer is.
+    contract_rows: tuple[str, ...]
+    # Their span: what their score reads off a reply, and how it found it.
     span: Callable[[str], AnswerSpan] | None
     # Where the truth sits in the ranking the formula reads, and its width; `None` on a cell in none.
     ranking: Callable[[MeasuredCell], tuple[int | None, int] | None] | None
-    # That matcher's per-field verdicts over ``(predicted, ground_truth)``; `None` where it has none.
+    # Their per-field verdicts over ``(predicted, ground_truth)``; `None` where none has them.
     fields: Callable[[str, str], dict[str, bool]] | None
     fitness: Callable[[MeasuredCell, Grade], float]
     # Reads the cell WITH its fitness: every shipped composite names it.
