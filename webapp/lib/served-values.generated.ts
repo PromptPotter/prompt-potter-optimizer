@@ -641,6 +641,7 @@ export const SERVED: ServedValues = {
            ]
           }
          ],
+         "fix_axis": "llm_only.instruction",
          "priority_fix": "track every negation explicitly (critique 3)",
          "suggested_axes": [
           "llm_only.persona"
@@ -4703,6 +4704,7 @@ export const SERVED: ServedValues = {
             ]
            }
           ],
+          "fix_axis": "llm_only.instruction",
           "priority_fix": "track every negation explicitly (critique 3)",
           "suggested_axes": [
            "llm_only.persona"

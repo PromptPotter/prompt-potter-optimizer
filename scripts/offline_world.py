@@ -660,7 +660,11 @@ class ByCallIdentity:
         schema: dict[str, Any],
         prompt: str,
     ) -> dict[str, Any]:
-        """*obj* with what *layer* (its member's name; none: a reply no layer makes) scripts over the filler's."""
+        """*obj* with what *layer* (its member's name; none: a reply no layer makes) scripts over the filler's, in
+        the envelope its wire asks where a control is offered."""
+        if obj.keys() == {"reply"}:
+            held = filler.said(filler.resolve(schema)["properties"]["reply"])
+            return {"reply": self._shape(layer, call, turn, obj["reply"], filler, held, prompt)}
         if layer == "l1_generate":
             props = filler.resolve(schema)["properties"]
             item = filler.resolve(props["variants"])
@@ -671,8 +675,8 @@ class ByCallIdentity:
             _recombine(obj, props, filler, call)
         elif layer == "l1_critique":
             # Read off the prompt as a model would: the rows a cluster may span are the `[#id]` marks.
-            # Pairs of them, then one row alone: the parse drops the lone row, and every pair where
-            # the detectable move is wider (`critique_response_model`), keeping the rest.
+            # Pairs of them, then one row alone: the parse drops the lone row
+            # (`critique_response_model`), keeping the rest.
             ids = _marks(prompt)
             clusters = [*(ids[k : k + 2] for k in range(0, min(len(ids), 4) - 1, 2)), ids[4:5]]
             obj["failure_highlights"] = [
@@ -689,7 +693,8 @@ class ByCallIdentity:
             # Listing none, a model names the axis it guesses, which the parse drops.
             guess = axes[0] if axes else "instruction"
             lead = next((a for a in axes if a.endswith(".instruction")), guess)
-            obj["priority_fix"] = f"{lead}: track every negation explicitly (critique {call})"
+            obj["fix_axis"] = lead
+            obj["priority_fix"] = f"track every negation explicitly (critique {call})"
             obj["suggested_axes"] = axes[:2]
         elif layer == "l2_context":
             obj["axis_targeted"] = "instruction"

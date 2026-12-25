@@ -259,6 +259,12 @@ class PotterView:
         return self.ctx.read(Lineage)
 
     @functools.cached_property
+    def closed_set(self) -> bool:
+        """The scored reply commits one label of its bank's closed set (`ReplyForm.one_of`), so a truth names a class."""
+        scored = self.pipeline_schema.scored_node
+        return scored is not None and scored.reply_form is not None and bool(scored.reply_form.one_of)
+
+    @functools.cached_property
     def ruler(self) -> Ruler:
         return self.ctx.read(Ruler)
 
