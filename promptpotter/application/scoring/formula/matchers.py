@@ -382,8 +382,11 @@ FIELD_SHARE = "average(same(field(predicted, k), field(ground_truth, k)) for k i
 
 
 def _same(said: object, accepted: object) -> float:
-    """1.0 where *said* spells *accepted*, or one of its list of spellings, as `_field_value` spells them."""
-    if said is ABSENT or accepted is ABSENT or (spelled := _field_value(said)) is None:
+    """1.0 where *said* spells *accepted*, or one of its list of spellings, as `_field_value` spells them; a gold the
+    row does not hold leaves the cell unscored."""
+    if _as_text(accepted) is None:
+        raise BindingAbsentError("a matcher read a gold the row does not carry")
+    if said is ABSENT or (spelled := _field_value(said)) is None:
         return 0.0
     return (
         1.0 if spelled in {_field_value(v) for v in (accepted if isinstance(accepted, list) else [accepted])} else 0.0

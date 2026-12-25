@@ -3,8 +3,11 @@
 
 import json
 
+import pytest
+
 from promptpotter.application.scoring.formula.compiler import compile_expression
 from promptpotter.application.scoring.formula.matchers import FUNCTIONS, closed_calls
+from promptpotter.domain.scoring import BindingAbsentError
 
 # Golds a function has read as another answer: a choice letter, an article, bare punctuation, a fraction.
 _HOSTILE = ("A", "the", "An", ".", "1/3", "-1/2", "1,000", "3")
@@ -111,3 +114,7 @@ def test_a_per_field_grade_is_the_share_of_the_fields_right() -> None:
         ("NO_RESULT", 0),
     ):
         assert graded.number({"predicted": reply, "ground_truth": json.dumps(golds)}, "a row") == right / 4, reply
+    # A field no gold holds is no miss: 0 would read as a measured share.
+    misspelled = compile_expression("same(predicted, field(ground_truth, 'knid'))", source="a table")
+    with pytest.raises(BindingAbsentError):
+        misspelled.number({"predicted": "invoice", "ground_truth": json.dumps(golds)}, "a row")
