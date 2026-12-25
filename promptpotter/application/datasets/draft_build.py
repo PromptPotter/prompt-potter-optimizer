@@ -23,6 +23,7 @@ from promptpotter.application.pipeline_responses import CampaignPipelineResponse
 from promptpotter.application.preflight import route_refusal
 from promptpotter.application.read_workers import off_loop
 from promptpotter.application.scoring.formula.matchers import contracts, fitting_rows
+from promptpotter.domain.bench import DatasetSplit
 from promptpotter.domain.campaign_config import CampaignConfig, OptimizationConfig
 from promptpotter.domain.checkin_draft import DraftFile, OriginResolution, SetupStep, UploadBasis
 from promptpotter.domain.command_events import CommandRecord, draft_subject
@@ -288,8 +289,13 @@ def setup_schema(draft: DraftFile, *, launch: Budget, declared: Budget) -> dict[
     }
     caps = {"usd": cap("usd", launch.usd), "tokens": cap("tokens", launch.tokens)}
     caps |= {"rounds": cap("rounds"), "wall_clock_s": cap("wall_clock_s")}
+    campaign = {"optimization": _object({"halt_at_fitness": halt})}
+    if isinstance(draft.basis, UploadBasis):
+        said = "The search never reads them, and grading on them is a press of its own, so a start costs nothing more."
+        bench = _field(DatasetSplit.model_json_schema(), "bench", "Rows kept for the final check", said)
+        campaign["dataset_split"] = _object({"bench": bench})
     run = {
-        "config": _object({"optimization": _object({"halt_at_fitness": halt})}, title="This campaign"),
+        "config": _object(campaign, title="This campaign"),
         "budget": _object(
             caps,
             title="This launch only",
