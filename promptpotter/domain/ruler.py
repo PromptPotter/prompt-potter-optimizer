@@ -46,12 +46,13 @@ class RulerFold(FrozenModel):
 
     scope: RulerScope
     rows: list[RulerRow]
-    # The campaign whose election folded it: a compare arm reads its own lines past the freeze.
+    # The campaign whose election folded it, by its path (`campaign_store.py::CampaignStore.campaign_address`): an
+    # L4 seat's id repeats under every outer cycle that asks it.
     campaign: str
 
 
 class RulerOwn(FrozenModel):
-    """A compare arm's or an L4 cell's reach past its pin: its own campaign's lines alone."""
+    """A compare arm's or an L4 cell's reach past its pin: its own campaign's lines alone, by its path."""
 
     campaign: str
     since: int = Field(ge=0)
