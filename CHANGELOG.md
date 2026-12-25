@@ -35,6 +35,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 
 - **Comparisons of any roots in one start**: `new <dataset> --root a --root b:config_overrides.optimizer=capo --into NAME`, from a dataset, an earlier campaign or one of its candidates. Add, move, remove or rename roots at any time with `edit-campaign`; Duplicate in the campaign menu runs the same setup on the next draw.
 - **`new … --preview` prices a start without starting it.**
+- **Your runs in Langfuse or MLflow**: name them in `TRACE_VIEWERS`, set their address and keys, and install `promptpotter[observability]`. It is off until named and sends the host account's runs alone; `send-traces` sends finished ones.
 - **Claude draws a run's live views in the chat**, where the app shows a server's pages.
 - **Formulas read more**: lists of constants, one generator, and the functions `field`, `keys`, `same`, `average`, `median` and `keep`. A model call is a function too, so a changed grader buys only its own calls.
 - **A split can hold rows back for validation** (`dataset_split.validation`, default 0). Nothing reads them yet.
@@ -53,7 +54,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **A formula whose matchers read a reply in different ways is refused** (`label_match` beside `gsm8k_match`).
 - **A campaign keeps what it started with**: the defaults and the seed (`--set config.run_seed=N`) of its launch.
 - **A dataset with a demo pool draws other held-out and demo rows, once**, so a larger bench keeps its examples. The search rows stay the same.
-- **`update.sh`** copies the data root before each upgrade that changes it, removes an older copy once a later release is healthy, and refuses with nothing stopped where there is no room. It checks that the backend admits the app, and exits 3 where it leaves the app stopped. `install-service.sh` restarts nothing on a data root its release cannot load.
+- **`update.sh`** copies the data root before each upgrade that changes it, removes an older copy once a later release is healthy, and refuses with nothing stopped where there is no room. It installs what `.env` asks for, so run it once after setting `TRACE_VIEWERS`, checks that the backend admits the app, and exits 3 where it leaves the app stopped. `install-service.sh` restarts nothing on a data root its release cannot load.
 
 ### Changed for API clients, plugins and scripts
 
