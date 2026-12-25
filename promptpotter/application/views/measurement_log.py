@@ -36,7 +36,7 @@ from promptpotter.domain.cycle_paths import CycleHop, Subject, encode_cycle_path
 from promptpotter.domain.cycle_state import BOUGHT_ANSWERS, STANDING_ROUNDS
 from promptpotter.domain.dashboard_rows import sample_status
 from promptpotter.domain.evaluator import Evaluator
-from promptpotter.domain.fitness_fold import pooled_band
+from promptpotter.domain.fitness_fold import role_level
 from promptpotter.domain.paired_reading import level_text
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.records.partition import PartitionRecord
@@ -543,8 +543,8 @@ def _level(cells: list[ScopeCell], evaluator: Evaluator | None) -> tuple[float |
     columns: dict[str, list[GradedCell]] = {}
     for row, cell in cells:
         columns.setdefault(row.candidate, []).append(cell)
-    band = pooled_band(map(evaluator.graded, columns.values()), "fitness")
-    return (None, 0) if band is None or band.n is None else (band.value, band.n)
+    held = role_level("fitness", *map(evaluator.graded, columns.values()), banded=False)
+    return (None, 0) if held is None or held.n is None else (held.value, held.n)
 
 
 def measurement_log(

@@ -6,7 +6,7 @@ import pytest
 from factories import evaluator_over, measurement
 
 from promptpotter.domain.arm_reading import order_floor
-from promptpotter.domain.fitness_fold import arm_fold, level_band, level_of
+from promptpotter.domain.fitness_fold import arm_fold, role_level
 from promptpotter.domain.scoring import GradedCell
 
 RATES = {"error_rate": "average(errored)", "degraded_rate": "average(degraded)"}
@@ -18,7 +18,7 @@ def test_a_round_scores_the_cells_its_prompt_answered_and_never_an_absence_as_ze
     empty = arm_fold(rated.sheet([]), ())
     for rate in RATES:
         assert empty.level(rate) is None, f"{rate} read an empty round as 0.0"
-    assert level_band(rated.sheet([]), "fitness") is None, "an empty round read as 0.0"
+    assert role_level("fitness", rated.sheet([])) is None, "an empty round read as 0.0"
     assert (empty.value("composite"), empty.value("fitness"), empty.total) == (None, None, 0), (
         "an EMPTY round has NO score, never a 0.0 that reads as an arm that failed every cell"
     )
@@ -33,11 +33,11 @@ def test_a_round_scores_the_cells_its_prompt_answered_and_never_an_absence_as_ze
         return measurement(sid, fitness, **(cell | wire))
 
     deprecated = asked(0, "q", 0.0, error="SCHEMA_VALIDATION_FAILED")
-    level = level_band(rated.sheet([deprecated.facts]), "fitness")
+    level = role_level("fitness", rated.sheet([deprecated.facts]))
     assert level and level.value == 0.0, "a deprecated row is a measured miss"
     # A provider's fault is the ABSENCE of a verdict: out of the mean, still on the error channel.
     faulted = rated.sheet([c.facts for c in (asked(0, "a"), asked(0, "ERROR", error="boom", error_category="SERVER"))])
-    level = level_band(faulted, "fitness")
+    level = role_level("fitness", faulted)
     assert level and level.value == 1.0, "a provider fault entered the mean"
     errors = arm_fold(faulted, ()).level("error_rate")
     assert errors and errors.value == 0.5, "a provider fault left the error channel"
@@ -45,11 +45,9 @@ def test_a_round_scores_the_cells_its_prompt_answered_and_never_an_absence_as_ze
     unlabelled = asked(0, "ERROR", ground_truth="", error="boom", error_category="HALTED")
     labelled = evaluator_over()
     cut_level = labelled.sheet([unlabelled.facts])
-    assert (level_of(cut_level, "fitness"), level_of(cut_level, "composite"), len(cut_level.scoreable)) == (
-        0.0,
-        0.0,
-        1,
-    ), "a verifier-graded cut left the fold, so its arm shed its own failure"
+    held = (role_level("fitness", cut_level), role_level("composite", cut_level))
+    levels = [(level.value, level.n) for level in held if level]
+    assert levels == [(0.0, 1), (0.0, 1)], "a verifier-graded cut left the fold, so its arm shed its own failure"
 
     # Only a provider fault leaves the count: a refusal and a cut cell are the prompt's own.
     cut: dict[str, Any] = {"error": "ran past its envelope", "error_category": "HALTED"}

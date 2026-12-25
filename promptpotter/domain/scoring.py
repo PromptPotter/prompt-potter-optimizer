@@ -164,6 +164,9 @@ class PipelineData:
     def terms(self) -> dict[str, object]:
         return _PIPELINE.said(self)
 
+    def ran(self, node: str) -> bool:
+        return self.terminal_node == node or node in self.step_timings
+
     @property
     def carried_nothing(self) -> bool:
         """The backend's answer said nothing: its count of our sends and the prompt length we sent are ours, never
@@ -647,10 +650,13 @@ class CellSheet:
         """The EVIDENCE population: one standing row per cell that holds the `fitness` role's part."""
         return tuple(cell for cell in self.by_key().values() if self.scored(cell))
 
+    def held(self, part: str) -> dict[str, PartValue]:
+        """*part* on each standing cell holding it (B12): the one population a level is read over, its own n."""
+        return {key: cell.grade.parts[part] for key, cell in self.by_key().items() if cell.scored(part)}
+
     def column(self, role: RoleWord) -> dict[str, float]:
-        """The *role*'s part on each scoreable cell holding it (B12): a level's own n."""
-        part = self.part(role)
-        return {cell.key: cell.value(part) for cell in self.scoreable if cell.scored(part)}
+        """The *role*'s part per cell of `held`: one number each, or its map did not compile."""
+        return {key: float(value) for key, value in self.held(self.part(role)).items() if not isinstance(value, dict)}
 
     def hit(self, cell: GradedCell) -> bool:
         part = self.part("hit")

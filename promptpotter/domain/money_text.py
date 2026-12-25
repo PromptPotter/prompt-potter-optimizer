@@ -43,6 +43,9 @@ def counted_tokens_text(tokens: int | None) -> str:
     return "an unknown number" if tokens is None else f"{tokens:,}"
 
 
+UNPRICED_WORD = "unpriced"
+
+
 def bill_text(usd: float, *, floor: bool) -> str:
     """A bill as a person reads it: `≥` where it understates (`bill_is_floor`)."""
     return f"{'≥' if floor else ''}{usd_text(usd)}"
@@ -61,13 +64,19 @@ def rate_priced_text(usd: float) -> str | None:
 def metered_line(meter: CeilingMeter, *, count: SpendCount, cap: Budget, share: Budget) -> str:
     """THE cycle's spend in its campaign's meter, said on every run, capped or not, a replay
     included: *count* is this cycle's, by part, *share* its part of the caps; tokens where they bind."""
-    label, counted = CEILING_METER_LABELS[meter], count.counted
+    counted = count.counted
     usd = "" if share.usd is None else f" of its {usd_text(share.usd)} share"
     said = f"this cycle {counted_usd_text(counted.usd)}{usd}"
     if cap.tokens is not None:
         tokens = "" if share.tokens is None else f" of its {share.tokens:,} share"
         said += f", {counted_tokens_text(counted.tokens)} tokens{tokens}"
-    return f"{said} ({count_text(count, label) or label})"
+    return f"{said} ({meter_text(meter, count)})"
+
+
+def meter_text(meter: CeilingMeter, count: SpendCount | None, *, on: Budget | None = None) -> str:
+    """What the figure beside it counts: the meter's name alone where its bills are all of it, else each part."""
+    label = CEILING_METER_LABELS[meter]
+    return label if count is None or count.counted == count.billed else count_text(count, label, on=on) or label
 
 
 def budget_text(budget: Budget | Amount, *, on: Budget | None = None) -> str:
@@ -123,6 +132,12 @@ def billed_beside_incurred_text(
         None if replay_share is None else replay_text(replay_share),
     )
     return " · ".join(part for part in said if part is not None)
+
+
+def sends_text(spent: UserSpend) -> str:
+    """An account's sends: what providers billed, our rate's price of the rest beside it."""
+    bill = f"{bill_text(spent.used_usd, floor=spent.bill_floor)} {METERED_FIGURE_WORDS['billed']}"
+    return " + ".join(filter(None, [bill, rate_priced_text(spent.rate_priced_usd)]))
 
 
 class LifetimeSpend(StrictModel):

@@ -35,7 +35,7 @@ from promptpotter.domain.arms import ArmPosition, CutKind, walked_short
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.campaign import BenchSet, Optimize, StoppingRule
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.fitness_fold import level_band
+from promptpotter.domain.fitness_fold import role_level
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.paired_reading import (
     ArmKey,
@@ -210,7 +210,7 @@ def test_a_level_band_covers_its_level_at_the_ends_of_its_support() -> None:
     def band(grades: list[float], declared: bool) -> tuple[float | None, float | None]:
         # `label_match`'s fitness is two-valued by its walk; `rr`'s is not.
         cells = measurements(grades)
-        level = level_band((evaluator_over() if declared else _RANKED).graded(cells), "fitness")
+        level = role_level("fitness", (evaluator_over() if declared else _RANKED).graded(cells))
         assert level is not None
         return level.ci_lo, level.ci_hi
 

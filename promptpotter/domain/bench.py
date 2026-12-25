@@ -1,4 +1,4 @@
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Annotated, Literal, NamedTuple, Self, TypedDict, Unpack, get_args
@@ -26,7 +26,6 @@ from promptpotter.domain.paired_reading import (
 from promptpotter.domain.phases import StopOutcome, StopReason, WalkEnd, stop_reason_outcome
 from promptpotter.domain.round_ending import Reelection
 from promptpotter.domain.said import Said, Tone
-from promptpotter.domain.scoring import RoleWord
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.hashing import stable_hash
@@ -153,6 +152,7 @@ class PassStop(FrozenModel):
         return ReadingState.PENDING if paused else ReadingState.PASS_STOPPED
 
 
+# The roles a level is shown in, each its part of the campaign's evaluator (`scoring.py::GradedParts`).
 type BenchColumn = Literal["fitness", "composite"]
 
 
@@ -193,16 +193,8 @@ class OwnLevel(FrozenModel):
     composite: Estimate | None = Field(description="Under the formula, which charges cost and length: never hit rate.")
     n: int = Field(description="Rows carrying a verdict, a prompt-caused miss included: both columns' population.")
 
-
-class BenchColumnRow(NamedTuple):
-    role: RoleWord  # the role whose part its pairs are read in
-    of: Callable[[OwnLevel], Estimate | None]  # where its own level sits on an `OwnLevel`
-
-
-BENCH_COLUMNS = {
-    "fitness": BenchColumnRow("fitness", lambda own: own.fitness),
-    "composite": BenchColumnRow("composite", lambda own: own.composite),
-}
+    def role(self, role: BenchColumn) -> Estimate | None:
+        return self.fitness if role == "fitness" else self.composite
 
 
 class BenchReading(OwnLevel):
@@ -223,7 +215,7 @@ class BenchReading(OwnLevel):
             reelection=reelection,
             sp_hash=sp_hash,
             headline=headline,
-            level=BENCH_COLUMNS[headline].of(own),
+            level=own.role(headline),
             fitness=own.fitness,
             composite=own.composite,
             n=own.n,
@@ -237,7 +229,7 @@ class BenchReading(OwnLevel):
 
     @model_validator(mode="after")
     def _level_is_the_headline_column(self) -> Self:
-        if self.level != BENCH_COLUMNS[self.headline].of(self):
+        if self.level != self.role(self.headline):
             raise ValueError("a bench reading's level is its headline column's")
         return self
 
@@ -434,6 +426,11 @@ def unread_bench(state: ReadingState) -> Said:
     return Said(key="bench", tone=tone, label="bench", value=info.label, detail=info.sentence)
 
 
+def held_out_command(campaign_id: str) -> str:
+    """The verb that asks for *campaign_id*'s held-out pass, as a terminal types it."""
+    return f"held-out --campaign {campaign_id}"
+
+
 class _BenchScore(PassAdmission):
     """The headline: the selection and the origin, scored on a bench set no optimizer node read; where the
     campaign's bench stands, and whether asking for its pass would be admitted."""
@@ -457,9 +454,6 @@ class _BenchScore(PassAdmission):
         per, pair = self.cost.lift_per_usd, self.vs_origin
         return None if per is None or not isinstance(pair, ReadPair) else lift_text(per, pair.headline.measurand.unit)
 
-    def lift(self, column: BenchColumn) -> MeasuredLift | None:
-        return self.vs_origin.lift(BENCH_COLUMNS[column].role)
-
 
 class ReadBench(_BenchScore):
     state: Literal[ReadingState.READ]
@@ -471,9 +465,9 @@ class ReadBench(_BenchScore):
         """THE headline's text on every surface: both levels, each column's lift (`—` where the
         selection is the origin: one pass read twice compares nothing), whom and on how many rows."""
         lifts = [
-            f"{column} {lift.estimate.text}"
-            for column in get_args(BenchColumn.__value__)
-            if (lift := self.lift(column)) is not None
+            f"{' '.join(lift.measurand.parts)} {lift.estimate.text}"
+            for role in get_args(BenchColumn.__value__)
+            if (lift := self.vs_origin.lift(role)) is not None
         ]
         return Said(
             key="bench",
@@ -490,12 +484,27 @@ class UnreadBench(_BenchScore):
     origin: BenchReading | None = Field(description="The origin's own level; `None` where its pass read nothing.")
     selected: BenchReading | None = Field(description="The selection's level; `None` where its pass read nothing.")
 
-    @property
-    def said(self) -> Said:
-        return unread_bench(self.state)
-
 
 type BenchScore = Annotated[ReadBench | UnreadBench, Field(discriminator="state")]
+
+
+def bench_said(bench: BenchScore, campaign_id: str) -> Said:
+    """*campaign_id*'s bench in words, every surface's. One waited on says who sends its pass: one runs now, the run's
+    end does, or nobody until it is asked for by its command, named wherever its reader may type it."""
+    if isinstance(bench, ReadBench):
+        return bench.said
+    refused = "" if bench.refusal is None else PASS_REFUSAL_INFO[bench.refusal]
+    ask = f"`python -m promptpotter {held_out_command(campaign_id)}`"
+    if bench.refusal is PassRefusal.IN_FLIGHT:
+        value, detail = "running", refused
+    elif bench.state is ReadingState.PENDING:
+        value, detail = "comes at the end", "The run grades it when it ends."
+        detail += f" To have it now: {ask}." if bench.can_run else ""
+    elif bench.state is ReadingState.NOT_ASKED:
+        value, detail = "not asked for", f"{f'Ask for it: {ask}. ' if bench.offered else ''}{refused}".strip()
+    else:
+        return unread_bench(bench.state)
+    return Said(key="bench", tone="quiet", label="bench", value=value, detail=detail)
 
 
 class _Standing(TypedDict):
@@ -557,10 +566,15 @@ def bench_score(
     else:
         state, decided = selected.state, selected
         subject = None if state is ReadingState.READ else "selected"
+    if state is ReadingState.PENDING:
+        # A pass a pause cut is owed by whoever sends the line's next one, as if it was never sent.
+        state = unsent
 
     refusal: PassRefusal | None = None
     inner, files = line["inner"], line["files"]
-    if not files:
+    if run.pass_open and line["on_live_cycle"]:
+        refusal = PassRefusal.IN_FLIGHT
+    elif not files:
         refusal = PassRefusal.READ_ONLY
     elif inner:
         refusal = PassRefusal.INNER
@@ -570,8 +584,6 @@ def bench_score(
         refusal = line["refused"]
     elif not line["bench_size"]:
         refusal = PassRefusal.NO_HOLDOUT
-    elif run.pass_open:
-        refusal = PassRefusal.IN_FLIGHT
     elif run.selecting:
         refusal = PassRefusal.SELECTING
     elif run.selection is None:

@@ -11,7 +11,6 @@ from pydantic import BaseModel, TypeAdapter
 from promptpotter.application.cycle_addressing import resolve_cycle, resolve_subject
 from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.views.render.phase import stop_next_lines
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_effects import LaunchAnswer, LaunchedEffect, NoEffect
@@ -38,7 +37,6 @@ from promptpotter.domain.command_payloads import (
     LoopPayload,
 )
 from promptpotter.domain.cycle_paths import Subject
-from promptpotter.domain.phases import StopReason
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.strict_model import filed_dump
 from promptpotter.infrastructure.producer_lock import this_producer
@@ -250,15 +248,6 @@ def handler_of(kind: CommandKind) -> Handler:
 def launches(kind: CommandKind) -> bool:
     """Whether *kind* asks jobs and answers them (`LaunchAnswer`): its act past the ask is each job's."""
     return command_answer(kind) is LaunchAnswer
-
-
-def interrupted_lines(verb: str) -> list[str]:
-    """Past a second Ctrl+C, which quit before *verb*'s act said its stop: a run's is its paused
-    stop (`stop_next_lines`), and a pass is pressed again, replaying every cell it banked."""
-    kinds = [kind for kind in CommandKind if kind.cli_verb == verb]
-    if any(launches(kind) for kind in kinds):
-        return stop_next_lines(StopReason.PAUSED)
-    return ["next: every cell it measured is banked, and a rerun replays them", f"cli:  `{verb}`"]
 
 
 def command_answer(kind: CommandKind) -> object | None:

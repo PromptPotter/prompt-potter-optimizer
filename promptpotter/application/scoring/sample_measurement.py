@@ -206,7 +206,7 @@ def emit_replayed_step_tokens(pipeline: PipelineData, figures: NodeFigures | Non
 
 def recorded_amount(facts: MeasuredCell | None, figures: NodeFigures | None) -> MeterAmount:
     """What sending *facts*' row again is expected to cost, alike whether it was bought or replayed: what it recorded,
-    or where it was never sent or errored its point's figure. A point with none (an L4 seat) has what its own run
+    or where it was never sent or errored its point's figure. A point with none (`node_figures`) has what its own run
     counted, errored or not, unknown where no door counted its sends."""
     if figures is not None and (facts is None or facts.errored):
         return MeterAmount(usd=figures.cell.usd, tokens=figures.cell.tokens)

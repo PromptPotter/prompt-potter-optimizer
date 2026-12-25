@@ -44,7 +44,7 @@ from promptpotter.application.scoring.row_diagnostics import grader_readings
 from promptpotter.domain.arms import Concluded, Cut, Measured
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.connector import unit_count, unit_plural
-from promptpotter.domain.fitness_fold import level_band
+from promptpotter.domain.fitness_fold import role_level
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.opt_search_point import Locus
@@ -487,7 +487,7 @@ def _tally(counts: Counter[str], total: int, *, rows: int | None = None) -> str:
 def _r_answer_distribution(b: PotterView) -> list[Item]:
     rows = b.parent_rows
     # Mean fitness, never a `fitness >= 1.0` count, which reads 0.00 on every graded fitness part.
-    if not b.closed_set or (scored := level_band(rows, "fitness")) is None:
+    if not b.closed_set or (scored := role_level("fitness", rows)) is None:
         return []
     said, n = _predicted_counts(rows.cells), len(rows)
     truth = Counter(c.facts.ground_truth for c in rows)
