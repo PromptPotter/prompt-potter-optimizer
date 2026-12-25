@@ -1,43 +1,26 @@
-# PromptPotter-self — Optimizer-of-the-Optimizer
+# promptpotter-self: PromptPotter optimizing its own optimizer
 
-A self-referential dataset: outer PromptPotter optimizes the **optimizer prompts** that drive the
-inner PromptPotter cycle. Connector boundary: `promptpotter/application/inner/spawn.py`. What is true of L4:
-[`docs/concepts/l4.md`](../../../docs/concepts/l4.md).
+**Experimental, and not proven**: nothing it found has yet proved better than the prompts potter ships with. It is for
+people who work on the optimizer. It runs from a checkout only, needs a TermNorm backend and an OpenRouter key, and
+costs money there.
 
-The members share one geometry, `family.yaml::panel`, and differ in their seats alone: `run/` is
-the instrument, six search seats and one held-out seat per benchmark, its outer crown graded on those
-three; `wide/` searches twelve seats, `run`'s six and two more seeds per benchmark, graded on `run`'s
-held-out three; `dev/` is the same six search seats with nothing held out, for code and pilots;
-`multistep/` is a mid-band candidate, seven seats on `bbh-multistep-arithmetic-8b`, where a
-procedure arm reaches ~+10 held-out but potter delivers only on a wide race, and
-`multistep-wide/` its seats widened to thirteen search seats, wide enough to read a ±5-pt arm. Each
-cell of `dev` and `wide` on a seat `run` holds is the one `run` reads. Each outer "sample" is one seat of a member's panel (`run/dataset.yaml::panel`):
-it mints and runs a full inner campaign on the seat's benchmark under the family's `inner_campaign`. Each inner run reports a vector of
-measurements (`domain/l4/proxies.py::OuterSampleProxies` is the scored one) and its held-out
-`bench_rows`; the family formula
-(`research/datasets/promptpotter-self/family.yaml::campaign.evaluator`) re-anchors **one** of them — `held_out_lift`, the area
-under the inner run's held-out curve — into [0,1] and nothing else. The rationale lives in
-[`docs/concepts/l4.md`](../../../docs/concepts/l4.md) § The measurand.
+```bash
+python -m promptpotter new promptpotter-self/run --preview   # what it may cost; starts nothing
+python -m promptpotter new promptpotter-self/run
+```
 
-**What remains** — owned by
-[`docs/specs/roadmap.md`](../../../docs/specs/roadmap.md) § L4 closure.
+An outer potter run rewrites the prompts potter itself works with. To score a rewrite it runs potter with it, whole, on
+public datasets, and reads how much each of those inner runs gained on rows it never searched
+([`l4.md`](../../../docs/concepts/l4.md) § The measurand).
 
-**The panel geometry, its per-cell cost and why it searches 6 cells** — owned by `family.yaml::panel`, whose
-figures come off the banked cycle ledgers. Do not re-derive a cost from the knob values: the factors
-multiply, and an arithmetic estimate was 3× under the measured rate.
+- **Six inner runs score each candidate**: question types (`trec-coarse-8b`) and word sorting twice each, and two sets
+  of arithmetic. Two more, on court opinions (`legalbench-fods`), are held out: no round searches that task.
+- **An inner run is the one you get**: potter's own defaults, over three rounds, at temperature 0, with 100 rows held
+  out. Seeds are fixed, so a second start replays every inner run of an optimizer nobody changed.
+- **It stops at $2.50 or two rounds**, whichever comes first. The dollars are a cap, not an estimate. To spend less, cut
+  rows or rounds, never datasets.
+- **Left out of the known seats**: `hotpotqa-distractor` and `justlogic/d234`, whose inner runs mostly gained nothing
+  ([`benchmarks.md`](../../../docs/research/benchmarks.md) § What the roster decided).
 
-## Reading a cost figure
-
-**An absolute campaign total is not quotable** — it depends on how many arms elimination cuts and
-how much of each cell replays. The per-cell rate is, and it comes off the ledger, never a stopwatch: group `token_usage` records by their price's
-kind, their node and whether they carry a charge, and price them with `infrastructure/llm/pricing.py::compute_usd`.
-
-**A replay's record carrying its price and no charge is what makes such a figure honest.** The
-content-addressed caches are tenant-global, so a replayed cell costs $0 while doing the same search —
-on the banked corpus that was roughly half the bill. All records give the cold-equivalent (incurred)
-figure, the charged ones alone give what was billed; a clock cannot say which it measured, and the last figure taken that
-way was an order of magnitude optimistic. One trap: the duration distribution of *completing* cells
-is censored, since a cell that hits its wall-clock deadline emits no record at all.
-
-**Cut samples or rounds to save money, never tasks** — the panel width is what makes elimination and
-the winner election work, and `family.yaml::panel` states the floor and its reason.
+`run/dataset.yaml` names the seats and `family.yaml` says the rest, with its reasons. `smoke/` and `pin/` are fixtures of
+the offline run, never paid runs. What is still owed: [`roadmap.md`](../../../docs/specs/roadmap.md) § L4 closure.

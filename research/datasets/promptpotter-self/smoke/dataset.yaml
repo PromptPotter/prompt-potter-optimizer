@@ -75,8 +75,10 @@ panel:
       budget: {rounds: 2}
   inner_nodes:
     potter:
-      adaptive_queue: {config: {sp_budget_round: 2}}
+      # The draw order and the crown are the fixtures' own, not the shipped ones.
+      adaptive_queue: {config: {sp_budget_round: 2, per_round_resubset: false}}
       l1_generate: {config: {n_variants: 1}}
+      paired_election: {config: {crown: "sign_test(fitness, over=rivals)"}}
   tasks:
     # One search seat and one held-out seat: the fewest that turn the outer search and its bench over.
     - id: justlogic-d234/seed-0

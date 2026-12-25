@@ -43,7 +43,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **A split can hold rows back for validation** (`dataset_split.validation`, default 0). Nothing reads them yet.
 - **Your model catalogue can state the range a sampling setting takes**; a value outside it is refused before any call.
 - **`promptpotter read ADDRESS`** answers any read by the address the browser asks, and `trail` and `archive-inventory` answer at the API and to a host's tools too.
-- **Self-optimization** (source checkout): an outer run can also vary how candidates are elected and when a race stops, not only an optimizer's prompts and their layout; an inner run may hold out up to 400 rows.
+- **Self-optimization** (source checkout): an outer run can also vary how candidates are elected and when a race stops, not only an optimizer's prompts and their layout; an inner run may hold out up to 400 rows. There is one start now, `promptpotter-self/run`, at most $2.50: its inner runs use Potter's own defaults. The eight other members, `dev` among them, are gone. It is experimental and not proven.
 
 ### Changed
 

@@ -85,8 +85,9 @@ without trial. An agent episode is a measured cell and an LLM-judge grade a bank
 **What the roster decided.**
 - Potter's inner optimizer runs `minimax/minimax-m3.1-flash` (jl-optmodel-1, 2026-10-30): held-out
   **+0.073** [+0.001, +0.146] at **2.6 s** a call vs `qwen3.7-flash @ medium` +0.013 at 55 s — chosen
-  on speed, the lift not separated (p 0.08); pinned to Together, since `:nitro` served it without
-  reasoning. Every head-to-head arm runs it: one model, each peer's swap from its paper's a declared
+  on speed, the lift not separated (p 0.08); pinned to Together, since the `:nitro` host, whose the 2.6 s was,
+  answered half of an outer `l1_generate` with a schema skeleton (`assets/model_catalogue.yaml`); neither was seen to
+  think on that prompt. Every head-to-head arm runs it: one model, each peer's swap from its paper's a declared
   deviation ([`../../paper/notes/model-per-method.md`](../../paper/notes/model-per-method.md) holds the case against).
 - `justlogic-d234-held` is where potter separates: **+0.130** [+0.100, +0.160] (h2h-1007, 1,000 rows);
   paired, Holm: LEVI − potter +0.096 (p < 0.001), GEPA ns, CAPO −0.107.
@@ -94,7 +95,7 @@ without trial. An agent episode is a measured cell and an LLM-judge grade a bank
   [−0.016, +0.096], CAPO −0.030.
 - L4 inner cells: nothing separated; between-run SD 0.104 per pair, so ±0.05 needs ≈ 17 cells vs the
   5 a round draws; search θ predicts held-out lift weakly (Spearman ≈ 0.3).
-- L4 panel C0 (`promptpotter-self/panel`, now `dev`, f589cbe9a, 2026-11-14, $0.24 billed): `composite_fitness`
+- L4 panel C0 (`promptpotter-self/panel`, f589cbe9a, 2026-11-14, $0.24 billed): `composite_fitness`
   **0.533** over six cells, each cell's held-out lift on 20 rows: 0 on hotpotqa-distractor ×2 and
   justlogic-d234 ×2, +5 and +15 pts on legalbench-fods; in three legalbench-fods rounds L1 proposed
   only no-op variants. Re-measured on a3312e3e1 (cycle_524b6b54dcd5, $0.276 billed, $0.313
@@ -272,7 +273,7 @@ without trial. An agent episode is a measured cell and an LLM-judge grade a bank
   never add up to an adoption: the election is Window B's, which now goes first.
   **At the 600-row seats** (WB1c, 2026-12-10; draws of 120, bench 100 sealed), C0 on `promptpotter-self/trec`
   (`trec-coarse-8b`, 12 search seats) delivers about 3× the held-out lift of `promptpotter-self/multistep-gen`, which sat
-  flat on 7 of 12 seats, so trec is the L4 instrument. Two authored rounds on it, with the analysis frozen first
+  flat on 7 of 12 seats, so trec became the L4 instrument. Two authored rounds on it, with the analysis frozen first
   (`promptpotter-self.trec__783c6e`, cycle_856697b458b4; held-out lift per search seat, paired, exact sign-flip over
   12; $1.86 billed for both rounds, $2.14 incurred):
   - **The instrument resolves a known sign:** the crippled copy-editor arm K3 reads −7.8 pts against the null N
@@ -288,6 +289,11 @@ without trial. An agent episode is a measured cell and an LLM-judge grade a bank
     gone. B raising them was not predicted.
   - The election adopted N, the null, on a composite Δ of +0.016. A round's best read is therefore no evidence on its
     own at this noise.
+- **Two parts of potter's prompts, each left out** (2026-12-24; 15 datasets × 3 seeds, paired by dataset and seed, the
+  final score on unseen rows, ± the error over the datasets; solvers `llama-3.1-8b-instruct` and `gpt-oss-20b @ low`):
+  - **What the parent already gets right** (a line per true label, the labels each tried arm won and lost, its replies
+    out of form): a run without it ends 0.7 points lower ± 1.3, at the same 1.27 cents. No effect shown, so potter has none.
+  - **Each failing row shown whole:** a run without it ends 3.3 points lower ± 1.4, so it stays.
 
 ## Protocol
 

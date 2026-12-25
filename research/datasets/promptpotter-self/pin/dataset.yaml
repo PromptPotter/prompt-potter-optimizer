@@ -1,6 +1,6 @@
 pipeline:
-  # The offline run's L4 leg at the family's inner geometry (`scripts/offline_run.py::potter_legs`,
-  # `--l4=pin`): the inner campaign under the pin the family lays, `per_round_resubset: false`, with
+  # The offline run's L4 leg at a pinned inner geometry (`scripts/offline_run.py::potter_legs`,
+  # `--l4=pin`): the inner campaign with its rounds' draw pinned, `per_round_resubset: false`, and
   # a race to run (three variants over an eight-row draw). `smoke/` proves the recursion spawns; this
   # proves what the inner rows read under the pin. Offline only: no budget here is priced.
   description: >-
@@ -32,9 +32,8 @@ campaign:
           l2_patience: 1
 
 panel:
-  # The family's pin (`family.yaml::panel.inner_nodes.potter.adaptive_queue`) at a size the offline
-  # world runs: three variants race an eight-row draw past `elimination_n_min`, over a bank wider
-  # than the draw, so a row read outside it would show.
+  # The pin at a size the offline world runs: three variants race an eight-row draw past
+  # `elimination_n_min`, over a bank wider than the draw, so a row read outside it would show.
   inner_campaign:
     sp_budget_origin: 8
     origin_panel_cells: 8
@@ -45,6 +44,7 @@ panel:
     potter:
       adaptive_queue: {config: {sp_budget_round: 8, per_round_resubset: false}}
       l1_generate: {config: {n_variants: 3}}
+      paired_election: {config: {crown: "sign_test(fitness, over=rivals)"}}
   tasks:
     - id: justlogic-d234/seed-0
       run_seed: 0
