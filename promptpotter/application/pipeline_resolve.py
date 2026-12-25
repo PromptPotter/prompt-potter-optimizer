@@ -37,7 +37,12 @@ from promptpotter.application.scoring.formula.compiler import (
     scoring_matcher,
     split_scoring_block,
 )
-from promptpotter.application.scoring.formula.matchers import MATCHERS, admits, refuse_gold_outside_contract, reply_form
+from promptpotter.application.scoring.formula.matchers import (
+    FUNCTIONS,
+    admits,
+    refuse_gold_outside_contract,
+    reply_form,
+)
 from promptpotter.application.scoring.judges.registry import judge_instrument, two_valued_terms
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.archive_row import Grading
@@ -549,9 +554,9 @@ class Resolution:
 
     @functools.cached_property
     def labels(self) -> tuple[str, ...] | None:
-        """The bank's closed label set, where its scorer reads one (`Matcher.labels`)."""
+        """The bank's closed label set, where its scorer reads one (`Function.labels`)."""
         matcher = scoring_matcher(self.cycle.config)
-        if self.bank is None or matcher is None or not MATCHERS.get(matcher).labels:
+        if self.bank is None or matcher is None or not FUNCTIONS.get(matcher).labels:
             return None
         truths = [s.ground_truth or "" for s in self.bank.samples]
         return closed_label_set(truths, n_rows=len(truths))
