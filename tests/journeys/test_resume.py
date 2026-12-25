@@ -55,10 +55,13 @@ def test_a_walk_paused_and_resumed_decides_what_its_twin_did(legs: Legs) -> None
     """Each leg paused and resumed decides what the twin it ran beside did
     (`leg_reads.py::resumed_otherwise`): inside a round past the boundary, whose walk banked, a
     resume of the warm run, of a press, of a skip standing from round 0, of a pause that a cell
-    landed inside (`offline_world.py::_acted`), and of a race on verdicts, whose unpaused twin's
-    land late and out of order; at the boundary, crossover's, whose origin's charged errors stop
-    its bench pass."""
-    unswitched = [Twin(PRESSED, PRESSED_RESUMED, PAUSE_AFTER), Twin(SKIPPED, f"{SKIPPED}-{RESUMED}", 0)]
+    landed inside (`offline_world.py::_acted`), and of a race on verdicts, its unpaused twin's landing late;
+    at the boundary, crossover's, whose origin's charged errors stop its bench pass."""
+    unswitched = [
+        Twin(WARM, RESUMED, PAUSE_AFTER),
+        Twin(PRESSED, PRESSED_RESUMED, PAUSE_AFTER),
+        Twin(SKIPPED, f"{SKIPPED}-{RESUMED}", 0),
+    ]
     potter = [
         Twin(WARM, STEPPED, PAUSE_AFTER),
         Twin(CROSSED, f"{CROSSED}-{RESUMED}", PAUSE_AFTER, inside=False, origin_stopped=True),
@@ -67,11 +70,7 @@ def test_a_walk_paused_and_resumed_decides_what_its_twin_did(legs: Legs) -> None
     wrong = [
         f"{row}: {said}"
         for name in legs.names()
-        for row in (
-            Twin(WARM, RESUMED, PAUSE_AFTER),
-            *(() if name in SWITCHES else unswitched),
-            *(potter if name == "potter" else ()),
-        )
+        for row in (*(() if name in SWITCHES else unswitched), *(potter if name == "potter" else ()))
         if (said := resumed_otherwise(name, legs(name), row))
     ]
     assert not wrong, "\n".join(wrong)

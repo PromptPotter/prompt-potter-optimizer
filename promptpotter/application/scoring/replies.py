@@ -10,7 +10,7 @@ from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
 
 from promptpotter.domain.evaluator import GraderAsk
-from promptpotter.domain.spend import NOTHING_METERED, MeterAmount
+from promptpotter.domain.spend import NOTHING_METERED, KeySource, MeterAmount, draws_coupon
 from promptpotter.infrastructure.heartbeat import CallBeat, heartbeat
 from promptpotter.infrastructure.llm.base import ChatRequest, LLMResponse
 from promptpotter.infrastructure.llm.openai_compat import request_bound
@@ -18,7 +18,16 @@ from promptpotter.infrastructure.llm.registry import openai_compat_spec
 from promptpotter.infrastructure.llm.reuse_cache import recorded_reply
 from promptpotter.infrastructure.llm.send_failure import FailedSendError, failed_send
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, SendBudget
-from promptpotter.infrastructure.llm.spend_book import Booked, CallLabel, HeldOut, bound_book, filed, room
+from promptpotter.infrastructure.llm.spend_book import (
+    Booked,
+    CallLabel,
+    HeldOut,
+    SendBound,
+    bound_book,
+    filed,
+    room,
+    summed,
+)
 from promptpotter.infrastructure.llm.telemetry import current_round
 from promptpotter.infrastructure.llm.wallet import account_stores, keyed_client, sending_key
 from promptpotter.infrastructure.run_scope import scoped
@@ -84,23 +93,32 @@ async def _sample(request: ChatRequest, *, provider: str, node: str, started: fl
             return await client.chat(request, label=CallLabel(node, "judge"))
 
 
-async def _held(one: GraderAsk) -> str | None:
-    """*one*'s hold on the book, waited for as every send's is: none where no book binds, no rate bounds it, or its
-    reply is held (a replay is metered at its own door). A refusal raises."""
-    request = one.request
-    assert isinstance(request, ChatRequest)
-    book, spec = bound_book(), openai_compat_spec(one.provider)
-    if book is None or spec is None or account_stores(f"grader {one.part}").evaluator_reuse.held(one.key) is not None:
+async def _held(most: Sequence[GraderAsk]) -> str | None:
+    """A row's one hold on the book, over all it may ask (*most*), waited for as every send's is: none where no book
+    binds, no rate bounds an ask, or each reply is held (a replay is metered at its own door). A refusal raises."""
+    if (book := bound_book()) is None:
         return None
-    label = filed(CallLabel(one.part, "judge"))
-    bound = await request_bound(account_stores(label.node).root.home, spec, one.provider, request)
-    paid_by = sending_key(one.provider).paid_by
-    what, waited = f"{label.node} on {request.model}", None
+    bounds: list[tuple[str, SendBound]] = []
+    models: dict[str, None] = {}
+    paid_by: KeySource = "user"
+    for one in most:
+        request, stores = one.request, account_stores(f"grader {one.part}")
+        assert isinstance(request, ChatRequest)
+        if (spec := openai_compat_spec(one.provider)) is None or stores.evaluator_reuse.held(one.key) is not None:
+            continue
+        bounds.append((one.part, await request_bound(stores.root.home, spec, one.provider, request)))
+        models[request.model] = None
+        # One key of the host's is enough to hold the row on its coupon.
+        paid_by = "host" if draws_coupon(sending_key(one.provider).paid_by) else paid_by
+    if not bounds:
+        return None
+    label = filed(CallLabel(" + ".join(dict.fromkeys(part for part, _ in bounds)), "judge"))
+    model, waited = " + ".join(models), None
     while True:
-        waited = await room(label, bound, model=request.model, paid_by=paid_by, waited=waited)
+        row = summed([book.expected(bound, filed(CallLabel(part, "judge")).node) for part, bound in bounds])
+        waited = await room(label, row, model=model, paid_by=paid_by, waited=waited)
         with suppress(HeldOut):
-            each = book.expected(bound, label.node)
-            return book.hold(each, label, what=what, paid_by=paid_by, ledger=None, waited=waited)
+            return book.hold(row, label, what=f"{label.node} on {model}", paid_by=paid_by, ledger=None, waited=waited)
 
 
 async def ask_amount(one: GraderAsk) -> MeterAmount:
@@ -118,40 +136,36 @@ async def ask_amount(one: GraderAsk) -> MeterAmount:
     return MeterAmount(usd=bound.usd, tokens=bound.tokens)
 
 
-async def _asked(one: GraderAsk, entry: asyncio.Lock) -> str | None:
-    """*one* sent or replayed as soon as its hold is taken under *entry*, and the hold released as it ends: its
-    provider's failure, else none. Nothing waits for room on a hold whose send is not out."""
-    request, hold = one.request, None
-    assert isinstance(request, ChatRequest)
-    try:
-        async with entry:
-            hold = await _held(one)
-        with scoped(reservation=hold):
-            return await answered(request, provider=one.provider, node=one.part)
-    finally:
-        if hold is not None and (book := bound_book()) is not None:
-            book.charges.release(hold)
-
-
 # What a row's graders ask on the replies held and what each request failed with; ``None`` where none was asked yet.
 type Owed = Callable[[Mapping[str, str] | None], Sequence[GraderAsk]]
 
 
-async def ask(owed: Owed, entry: asyncio.Lock) -> Mapping[str, str]:
-    """What a row's graders ask, then what the replies let them ask, until nothing is *owed*: each held under *entry*
-    in the order its phase entered the row, and sent then, none waiting for a reply it does not read. Answers what
-    each provider failed with, by request; a refusal raises."""
+async def ask(owed: Owed, most: Sequence[GraderAsk], entry: asyncio.Lock) -> Mapping[str, str]:
+    """What a row's graders ask, then what the replies let them ask, until nothing is *owed*, none waiting for a reply
+    it does not read: all under one hold over the *most* the row may ask, taken under *entry* in the order its phase
+    entered the row, so no order of replies decides which ask a cap refuses. Answers what each provider failed with,
+    by request; a refusal raises."""
+
+    async def sent(one: GraderAsk) -> str | None:
+        assert isinstance(one.request, ChatRequest)
+        return await answered(one.request, provider=one.provider, node=one.part)
+
     failed: dict[str, str] = {}
     asked: set[str] = set()
-    asks = owed(None)
-    while asks:
-        # Eager, so a row's first hold is taken as its phase enters the row, before a cell the phase sends after it.
-        sent = [asyncio.create_task(_asked(one, entry), eager_start=True) for one in asks]
-        # Each paid reply is kept: one refused leaves the others to land, then raises.
-        said = await asyncio.gather(*sent, return_exceptions=True)
-        if fault := next((s for s in said if isinstance(s, BaseException)), None):
-            raise fault
-        asked |= {one.key for one in asks}
-        failed |= {one.key: lost for one, lost in zip(asks, said, strict=True) if isinstance(lost, str)}
-        asks = [one for one in owed(failed) if one.key not in asked]
+    async with entry:
+        hold = await _held(most)
+    try:
+        with scoped(reservation=hold):
+            asks = owed(None)
+            while asks:
+                # Each paid reply is kept: one refused leaves the others to land, then raises.
+                said = await asyncio.gather(*map(sent, asks), return_exceptions=True)
+                if fault := next((s for s in said if isinstance(s, BaseException)), None):
+                    raise fault
+                asked |= {one.key for one in asks}
+                failed |= {one.key: lost for one, lost in zip(asks, said, strict=True) if isinstance(lost, str)}
+                asks = [one for one in owed(failed) if one.key not in asked]
+    finally:
+        if hold is not None and (book := bound_book()) is not None:
+            book.charges.release(hold)
     return failed

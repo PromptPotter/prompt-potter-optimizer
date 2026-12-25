@@ -101,6 +101,16 @@ class SendBound:
         return Budget(usd=self.usd, tokens=self.tokens)
 
 
+def summed(bounds: Sequence[SendBound]) -> SendBound:
+    """Several sends under one hold: an axis one of them is unbounded on is unbounded for all."""
+    return SendBound(
+        input_tokens=sum(each.input_tokens for each in bounds),
+        output_tokens=tokens_sum(*(each.output_tokens for each in bounds)),
+        usd=usd_sum(*(each.usd for each in bounds)),
+        unpriced=tuple(dict.fromkeys(name for each in bounds for name in each.unpriced)),
+    )
+
+
 # Tokens a provider may add around a request's own text: chat-template markers, a rendered schema.
 FRAMING_TOKENS = 512
 
