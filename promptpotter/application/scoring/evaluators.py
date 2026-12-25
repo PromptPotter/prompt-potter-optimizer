@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from promptpotter.application.scoring.formula.compiler import EVAL_BUILTIN_NAMES, PIPELINE_BOUND_NAMES
-from promptpotter.application.scoring.formula.matchers import MATCHERS
 from promptpotter.domain.cell_terms import CELL_BOUND_NAMES, CELL_TERMS, CellTerm
 from promptpotter.domain.fitness_fold import (
     CORE_CHANNEL_TERMS,
@@ -94,12 +93,11 @@ def cell_name_owners() -> tuple[NameOwner, ...]:
         NameOwner("a row-health term", ROW_HEALTH_TERMS),
         # `ground_truth_rank` and `error` among them: the cell's grade and message serve them.
         NameOwner("a name the namespace binds off the cell", CELL_BOUND_NAMES),
-        NameOwner("a matcher", frozenset(MATCHERS.table)),
         # `target_prompt_chars` among them: its channel reads the field.
         NameOwner(_PIPELINE_KEY, PIPELINE_BOUND_NAMES),
         # `{step}_step_turns` names a step the backend's turns carry, unknown before a cell lands.
         NameOwner("a turn scalar", TURN_SCALAR_KEYS, suffix=TURN_STEP_SUFFIX),
-        NameOwner("a builtin every formula may call", EVAL_BUILTIN_NAMES),
+        NameOwner("a function every formula may call", EVAL_BUILTIN_NAMES),
         NameOwner(_PACKAGE_EVALUATOR, frozenset(ev.name for ev in _SAMPLE_EVALUATORS)),
     )
 
