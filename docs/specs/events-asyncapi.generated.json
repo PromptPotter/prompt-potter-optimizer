@@ -1,21 +1,28 @@
 {
   "asyncapi": "3.0.0",
   "channels": {
-    "cycleEvents": {
-      "address": "/api/v1/cycles/{address}/events:subscribe",
+    "feed": {
+      "address": "/api/v1/feed",
       "messages": {
-        "projectionFrame": {
-          "$ref": "#/components/messages/ProjectionFrame"
+        "feedFrame": {
+          "$ref": "#/components/messages/FeedFrame"
         }
       }
     }
   },
   "components": {
     "messages": {
-      "ProjectionFrame": {
+      "FeedFrame": {
         "contentType": "application/json",
         "payload": {
-          "$ref": "#/components/schemas/StampedEnvelope"
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/StampedFeedFrame"
+            },
+            {
+              "$ref": "#/components/schemas/StampedEnvelope"
+            }
+          ]
         }
       }
     },
@@ -1694,6 +1701,26 @@
           "sample_ids"
         ],
         "title": "FailureCluster",
+        "type": "object"
+      },
+      "FeedVersion": {
+        "additionalProperties": false,
+        "description": "Only moves forward: `n` is its owner's count of moves at the subject's last, so a subject a walk finds again\nresumes past every version it was served; another `process` is a restart, never older.",
+        "properties": {
+          "n": {
+            "title": "N",
+            "type": "integer"
+          },
+          "process": {
+            "title": "Process",
+            "type": "string"
+          }
+        },
+        "required": [
+          "process",
+          "n"
+        ],
+        "title": "FeedVersion",
         "type": "object"
       },
       "Figure": {
@@ -5683,14 +5710,14 @@
       },
       "StampedEnvelope": {
         "additionalProperties": false,
-        "description": "A cycle tail's frame as the stream serves it.",
+        "description": "A cycle's line as the stream serves it.",
         "properties": {
           "activity": {
             "$ref": "#/components/schemas/ActivityState",
             "description": "The run's current state as of this frame — what it is doing and what still holds. Whole on every frame, so a client renders the newest one and folds nothing."
           },
           "address": {
-            "description": "The address of the cycle whose stream it is.",
+            "description": "The address of the cycle whose line it is.",
             "title": "Address",
             "type": "string"
           },
@@ -5795,6 +5822,32 @@
           "payload"
         ],
         "title": "StampedEnvelope",
+        "type": "object"
+      },
+      "StampedFeedFrame": {
+        "additionalProperties": false,
+        "description": "A feed frame as the stream serves it.",
+        "properties": {
+          "contract": {
+            "description": "The served contract (`X-Served-Contract`), compared as a fetch's answer is.",
+            "title": "Contract",
+            "type": "string"
+          },
+          "subject": {
+            "description": "An opaque name, which an answer's versions are keyed by (`X-Feed-Versions`).",
+            "title": "Subject",
+            "type": "string"
+          },
+          "version": {
+            "$ref": "#/components/schemas/FeedVersion"
+          }
+        },
+        "required": [
+          "contract",
+          "subject",
+          "version"
+        ],
+        "title": "StampedFeedFrame",
         "type": "object"
       },
       "StandingForkProposal": {
@@ -6409,6 +6462,11 @@
             "title": "Label",
             "type": "string"
           },
+          "part": {
+            "description": "The part of it each level's `fitness` reads.",
+            "title": "Part",
+            "type": "string"
+          },
           "recorded": {
             "$ref": "#/components/schemas/OwnLevel",
             "description": "The level on every cell a round's decision read it on, re-read here."
@@ -6430,6 +6488,7 @@
         "required": [
           "label",
           "evaluator_id",
+          "part",
           "strategy",
           "fresh",
           "recorded",
@@ -6497,19 +6556,19 @@
     }
   },
   "info": {
-    "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.\n\nThe outbound Server-Sent Events channel: every frame is a `StampedEnvelope`; the leading\n`stream_snapshot` frame's `payload` is the served dashboard, a record frame's is null. The\nsubscription contract (snapshot first, then the live tail; gap recovery; no replay)\nis `docs/developer/stable-api.md` § The event stream.\n",
-    "title": "Cycle event stream",
+    "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.\n\nThe outbound Server-Sent Events channel: a frame is a move (`StampedFeedFrame`) or a line of\nthe cycle asked for (`StampedEnvelope`); the leading `stream_snapshot` line's `payload` is the\nserved dashboard, a record's is null. The subscription contract (snapshot first, then the live\ntail; gap recovery; no replay) is `docs/developer/stable-api.md` § The event stream.\n",
+    "title": "Feed",
     "version": "generated"
   },
   "operations": {
-    "subscribeCycleEvents": {
+    "followFeed": {
       "action": "receive",
       "channel": {
-        "$ref": "#/channels/cycleEvents"
+        "$ref": "#/channels/feed"
       },
       "messages": [
         {
-          "$ref": "#/channels/cycleEvents/messages/projectionFrame"
+          "$ref": "#/channels/feed/messages/feedFrame"
         }
       ]
     }

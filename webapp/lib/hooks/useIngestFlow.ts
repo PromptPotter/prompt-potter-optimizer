@@ -1,26 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  commands,
-  postDraftFromDataset,
-  postDraftFromOrigin,
-  postBuildAnswerTermsFromColumn,
-  postUploadAnswerTerms,
-  type StartCheckinOptions,
-} from "@/lib/api";
+import { commands, type StartCheckinOptions } from "@/lib/api";
 import type {
   DatasetIndexEntry,
   DraftCampaignWire,
   DraftPatch,
   DraftReopenResponse,
   OriginEntry,
-  OriginLastResolution,
-  RaisedCommand,
   Refusal,
   Tone,
 } from "@/lib/api/types";
 import { draftRead } from "@/lib/api/reads";
 import { seedForm, type StartForm } from "@/lib/derivations";
-import { checkinThreadKey, useThreads } from "@/lib/state/chat-thread";
+import * as threads from "@/lib/state/chat-thread";
+import { navigate } from "@/lib/state/workspace";
 import { useCommand, type CommandFailure } from "@/lib/hooks/useCommand";
 import { useLaunch } from "@/lib/hooks/useLaunch";
 import { readyData, shownData, useRead } from "@/lib/hooks/useRead";
@@ -38,7 +30,7 @@ type IngestPhase =
   // A draft waiting on its read's first answer: one this flow did not hold, or one it just opened.
   | { stage: "reopening" }
   | { stage: "awaiting-context"; draft: DraftCampaignWire }
-  | { stage: "checkin"; model: string }
+  | { stage: "checkin" }
   | {
       stage: "collision";
       file: File;
@@ -49,10 +41,8 @@ type IngestPhase =
   | {
       stage: "ready";
       draft: DraftCampaignWire;
-      resolution: OriginLastResolution | null;
-      // Offered, never fired: only the operator's click sends `edit-draft-campaign`.
-      raised: RaisedCommand[];
-      degradedCause: string | null;
+      // Its `raised` are offered, never fired: only the operator's click sends `edit-draft-campaign`.
+      turn: DraftReopenResponse["resolution"];
     }
   // The served `DraftReopenResponse.start`: a Start holds the draft, queued on a slot or minting it.
   | { stage: NonNullable<DraftReopenResponse["start"]>["stage"] };
@@ -69,10 +59,17 @@ export const NEW_CHECKIN = "";
 const review = (res: DraftReopenResponse): IngestPhase => ({
   stage: "ready",
   draft: res.draft,
-  resolution: res.resolution.last_resolution,
-  raised: res.resolution.raised,
-  degradedCause: res.resolution.degraded_cause,
+  turn: res.resolution,
 });
+
+// A JSON body carries bytes base64 (`EditDraftPatch.answer_terms_file`).
+async function base64Of(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
 
 const QUEUED_LINE = "Campaign queued — it is minted and starts when a machine slot frees.";
 const STARTING_LINE = "Campaign starting — it is being minted and opens in your list once it runs.";
@@ -117,22 +114,12 @@ export interface IngestFlow {
 
 // Instantiate ONCE, in `lib/state/ingest-flow.tsx`. It holds the check-in of `subject`: moving to another
 // check-in resets it, and every continuation of the one left behind is dropped (`alive`).
-export function useIngestFlow({
-  subject,
-  onMint,
-  onDraft,
-  onDiscarded,
-  onCompose,
-}: {
-  subject: CheckinSubject;
-  onMint: (address: string) => void;
-  // A fresh check-in minted its draft: the address moves onto it.
-  onDraft: (draftId: string) => void;
-  onDiscarded: (draftId: string) => void;
-  // The address moves to a fresh check-in.
-  onCompose: () => void;
-}): IngestFlow {
-  const threads = useThreads();
+export function useIngestFlow(subject: CheckinSubject): IngestFlow {
+  // The subject on screen NOW, for the continuations that outlive the render that started them.
+  const subjectRef = useRef(subject);
+  useEffect(() => {
+    subjectRef.current = subject;
+  });
   const [phase, setPhase] = useState<IngestPhase>({ stage: "idle" });
   const [draftId, setDraftId] = useState<string | null>(null);
   const [inputText, setInputText] = useState("");
@@ -152,7 +139,7 @@ export function useIngestFlow({
   const [pendingPatches, setPendingPatches] = useState(0);
   const draftWrites = useRef<Promise<unknown>>(Promise.resolve());
   // The thread every message lands in: the held draft's, read at the call, never a stale closure's.
-  const threadKey = useRef(checkinThreadKey(null));
+  const threadKey = useRef(threads.checkinThreadKey(null));
   const epoch = useRef(0);
   const [resets, setResets] = useState(0);
 
@@ -173,10 +160,9 @@ export function useIngestFlow({
   }
   useEffect(() => {
     epoch.current += 1;
-    threadKey.current = checkinThreadKey(null);
+    threadKey.current = threads.checkinThreadKey(null);
     // A fresh check-in starts empty, so an abandoned one's lines never greet the next.
-    if (resets > 0) threads.clear(checkinThreadKey(null));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (resets > 0) threads.clear(threads.checkinThreadKey(null));
   }, [resets]);
   const begin = () => {
     const at = epoch.current;
@@ -200,13 +186,14 @@ export function useIngestFlow({
 
   // The flow now holds *id*: a fresh check-in's thread moves under it, and the address follows.
   const hold = (id: string) => {
-    const key = checkinThreadKey(id);
+    const key = threads.checkinThreadKey(id);
     if (threadKey.current !== key) {
       threads.move(threadKey.current, key);
       threadKey.current = key;
     }
     setDraftId(id);
-    onDraft(id);
+    // Only a fresh check-in still on screen follows its draft: a run viewed meanwhile stays viewed.
+    if (subjectRef.current === NEW_CHECKIN) navigate({ draftId: id });
   };
 
   // The served draft's one landing; functional, so a stage moved meanwhile keeps its own.
@@ -242,7 +229,7 @@ export function useIngestFlow({
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setPhase({ stage: "idle" });
       setDraftId(null);
-      onMint(launch.address);
+      navigate({ cycle: launch.address });
       return;
     }
     // Refused in its job's own process, or withdrawn: the draft is back in review, the refusal beside Start.
@@ -264,7 +251,7 @@ export function useIngestFlow({
       }
     }
     const alive = begin();
-    setPhase({ stage: "checkin", model: "the check-in model" });
+    setPhase({ stage: "checkin" });
     const r = await resolving.run("resolve", () =>
       commands["resolve-origin"]({ draft_id: draft.draft_id, rerun }),
     );
@@ -334,7 +321,8 @@ export function useIngestFlow({
     const alive = begin();
     echo(label);
     setPhase({ stage: "uploading" });
-    const r = await opening.run("dataset", () => postDraftFromDataset(name));
+    // The dataset's CURRENT config; no campaign exists until `start-checkin`.
+    const r = await opening.run("dataset", () => commands["open-dataset-draft"]({ dataset_name: name }));
     if (!alive()) return;
     if (!r.ok) {
       setPhase({ stage: "idle" });
@@ -351,7 +339,10 @@ export function useIngestFlow({
     const alive = begin();
     echo(`Reuse origin “${entry.label || entry.dataset_name}”`);
     setPhase({ stage: "uploading" });
-    const r = await opening.run("origin", () => postDraftFromOrigin(entry.origin_id));
+    // Unlike a dataset's draft, reproduces the origin's prompt verbatim.
+    const r = await opening.run("origin", () =>
+      commands["open-origin-draft"]({ origin_id: entry.origin_id }),
+    );
     if (!alive()) return;
     if (!r.ok) {
       setPhase({ stage: "idle" });
@@ -408,7 +399,7 @@ export function useIngestFlow({
   // A viewed draft this flow does not hold is read in: a deep link, a sidebar row, a reload.
   useEffect(() => {
     if (subject === null || subject === NEW_CHECKIN || subject === draftId) return;
-    threadKey.current = checkinThreadKey(subject);
+    threadKey.current = threads.checkinThreadKey(subject);
     // A reopen lands on a fresh answer, never a body kept from an earlier visit.
     dropCachedRead(draftRead(subject).id);
     // The address asks for a server read: the state it sets is that read's own start.
@@ -427,7 +418,7 @@ export function useIngestFlow({
       return;
     }
     if (draftNow.status !== "ready") return;
-    const told = threads.of(threadKey.current).length === 0;
+    const told = threads.threadOf(threadKey.current).length === 0;
     if (told) retell(draftNow.data);
     land(draftNow.data, told);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -481,7 +472,12 @@ export function useIngestFlow({
   const uploadAnswerTerms = async (file: File) => {
     if (phase.stage !== "ready" || busy) return;
     const id = phase.draft.draft_id;
-    const updated = await mutateDraft("library", id, () => postUploadAnswerTerms(id, file));
+    const updated = await mutateDraft("library", id, async () =>
+      commands["edit-draft-campaign"]({
+        draft_id: id,
+        patch: { answer_terms_file: { filename: file.name, blob: await base64Of(file) } },
+      }),
+    );
     if (updated) say(`Answer terms attached — ${updated.answer_terms_size} targets.`);
   };
 
@@ -489,7 +485,7 @@ export function useIngestFlow({
     if (phase.stage !== "ready" || busy) return;
     const id = phase.draft.draft_id;
     const updated = await mutateDraft("library", id, () =>
-      postBuildAnswerTermsFromColumn(id, column),
+      commands["edit-draft-campaign"]({ draft_id: id, patch: { answer_terms_column: column } }),
     );
     if (updated)
       say(`Answer terms built from “${column}” — ${updated.answer_terms_size} targets.`);
@@ -531,16 +527,16 @@ export function useIngestFlow({
   };
 
   const discarded = (id: string) => {
-    threads.clear(checkinThreadKey(id));
+    threads.clear(threads.checkinThreadKey(id));
     if (draftId === id) {
       epoch.current += 1;
       starting.release();
       setUnminted(null);
       setPhase({ stage: "idle" });
       setDraftId(null);
-      threadKey.current = checkinThreadKey(null);
+      threadKey.current = threads.checkinThreadKey(null);
     }
-    onDiscarded(id);
+    if (subjectRef.current === id) navigate({ draftId: null });
   };
 
   const useExistingFromCollision = () => {
@@ -563,7 +559,7 @@ export function useIngestFlow({
       return;
     }
     setPendingFile(file);
-    onCompose();
+    navigate({ draftId: null });
   };
   useEffect(() => {
     if (pendingFile === null || subject !== NEW_CHECKIN) return;

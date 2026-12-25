@@ -2,7 +2,6 @@
 
 import ssl
 from collections.abc import Mapping
-from typing import Any
 
 from promptpotter.infrastructure.llm.spend_book import Booked, SendOutcome, replied
 from promptpotter.shared.errors import ErrorCategory, SendRefusedError, UngeneratedRequestError
@@ -22,12 +21,8 @@ NOT_THE_PROMPT = frozenset(
 class FailedSendError(Exception):
     """A send closed failed; ``outcome`` is what its close decided, the category every reader takes."""
 
-    # The cell's sends that closed unread, set once by its door (`BackendClient.run_query`); ``None``: none counted.
-    unread_sends: int | None = None
     # What the cell's steps spent before it, as `CellUnscoreableError.spent`.
     spent: Mapping[str, Mapping[str, object]] | None = None
-    # What the cell cost, as its reply's `data` says it, laid by the same door; ``None``: no reply said.
-    paid: Mapping[str, Any] | None = None
 
     def __init__(self, outcome: SendOutcome, booked: Booked | None = None) -> None:
         said = outcome.detail[:500]

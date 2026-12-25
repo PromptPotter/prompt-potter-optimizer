@@ -1,19 +1,28 @@
 """Writes each set's `dataset.yaml`, `origin.yaml` and `task.md` from its `rows.py`, and the README's table:
 
 python research/datasets/unwritten-rules/generate.py
+
+The gate runs it too (`scripts/gatehouse/definitions_open.py`), so a file here edited by hand is red.
 """
 
 import json
 import runpy
+import sys
 from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 import yaml
+
+# ruff: noqa: E402 -- it stands on its own directory and `scripts/`, whoever runs it
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[2]
+sys.path[:0] = [str(HERE), str(REPO / "scripts")]
+
+from processes import replace_changed
 from unwritten_rules import KEPT, Row, Task
 
-HERE = Path(__file__).resolve().parent
 WRITTEN = "# Written by ../generate.py from rows.py: edit that and rerun it, never this file.\n"
 KINDS = {"calc": "a result", "norm": "a text", "rule": "a label", "house": "a label"}
 HEAD = "| Set | Answer | Hidden rules | Solved, plain → told | Constant answer | In L4 |\n|---|---|---|---|---|---|\n"
@@ -69,16 +78,15 @@ def table_row(name: str, task: Task, rows: Sequence[Row], place: str) -> str:
 
 if __name__ == "__main__":
     seated, table = places(), HEAD
+    texts: dict[Path, str] = {}
     for source in sorted(HERE.glob("*/rows.py")):
         task: Task = runpy.run_path(str(source))["TASK"]
         name, rows = source.parent.name, task.rows()[:KEPT]
-        for file, text in (
-            ("dataset.yaml", dataset(task, rows)),
-            ("origin.yaml", origin(task)),
-            ("task.md", framing(task)),
-        ):
-            (source.parent / file).write_text(text, encoding="utf8", newline="\n")
+        texts[source.with_name("dataset.yaml")] = dataset(task, rows)
+        texts[source.with_name("origin.yaml")] = origin(task)
+        texts[source.with_name("task.md")] = framing(task)
         table += table_row(name, task, rows, seated.get(f"{HERE.name}/{name}", ""))
     readme = HERE / "README.md"
     prose, _, _ = readme.read_text(encoding="utf8").partition(HEAD)
-    readme.write_text(prose + table, encoding="utf8", newline="\n")
+    for path, text in (texts | {readme: prose + table}).items():
+        print("wrote" if replace_changed(path, text) else "unchanged", path.relative_to(REPO).as_posix())

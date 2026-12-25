@@ -119,9 +119,9 @@ class EvidenceInput(ReadInput):
     graded_by: str = Field(
         default="",
         description=(
-            "The subject, in `subject`'s grammar, whose campaign's evaluator grades the read; unset, the oldest "
-            "campaign's. A subject another evaluator grades is not read: it is named in `unread_subjects` and said why, "
-            "never a refusal of the read. It is `subject_a` of every pair holding it, so each lift there is over it."
+            "The subject, in `subject`'s grammar, whose cycle's evaluator grades the read (a campaign's, its origin's); "
+            "unset, the oldest campaign's. A subject it does not grade is not read: it is named in `unread_subjects` "
+            "and said why, never a refusal of the read. The subject named is `subject_a` of every pair holding it, so each lift there is over it."
         ),
     )
     grid: str = Field(

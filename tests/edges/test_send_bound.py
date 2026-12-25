@@ -12,7 +12,7 @@ from offline_world import NOT_A_KEY, Router
 
 from edges.factories import backend_client, jumping_clock, spend_book
 from edges.spend_world import _billing_on, _priced_wire, _token_bills
-from promptpotter.application.scoring.sample_measurement import CellEnvelope, cell_billing
+from promptpotter.application.scoring.sample_measurement import CellBill, CellEnvelope, CellLine
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.connector import InProcessWorkload
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
@@ -76,7 +76,7 @@ def test_harbors_own_docker_fault_out_of_a_trial_ends_the_cell_on_the_machine_re
                 PipelineParams().with_nodes({harbor.AGENT_NODE: {harbor.SKILL_DELIVERY_KEY: "agent_skill"}}),
                 bound=None,
                 pairs={},
-                billed=cell_billing(pipeline_schema([]), {}),
+                billed=CellBill(pipeline_schema([]), {}),
             )
 
     with pytest.raises(CellInfrastructureError) as ended:
@@ -169,7 +169,7 @@ def agent_cells(tmp_path: Path, offline: Router) -> _AgentCells:
                 PipelineParams(),
                 bound=whole,
                 pairs={},
-                billed=lambda _data: (None, None),
+                billed=lambda _data: None,
             )
 
     return _AgentCells(agent_cell, seams, cut_short, three_answered, whole)
@@ -199,8 +199,9 @@ def test_a_cell_cancelled_mid_episode_reserves_its_bound_and_holds_only_what_is_
         cut_short[0] = cut
         turns_ledger = CycleEventLog(tmp_path / f"turns-{cut}.jsonl")
         purse = spend_book(1.0)
-        with _billing_on(turns_ledger, purse):
+        with _billing_on(turns_ledger, purse), scoped(cell_line=CellLine()):
             jumping_clock(episode())
+            row_usd = seams[-1].cost_usd
         bills = _token_bills(turns_ledger)
         assert [(r.node, r.price.read == "unread") for r in bills] == [("agent", one) for one in unread], (
             "a turn that answered left no bill, or the one the cancel cut closed at nothing"
@@ -212,9 +213,7 @@ def test_a_cell_cancelled_mid_episode_reserves_its_bound_and_holds_only_what_is_
         assert seams[-1].spent.input == sum(r.input_tokens for r in bills), (
             "the cell's row counts other tokens than its sends billed"
         )
-        assert seams[-1].cost_usd is None, (
-            "sends that reported no cost summed to a REPORTED price: unknown, never a smaller one"
-        )
+        assert row_usd is None, "sends that reported no cost summed to a REPORTED price: unknown, never a smaller one"
 
 
 @pytest.mark.usefixtures("run_bound")
@@ -228,7 +227,7 @@ def test_an_agent_whose_sends_died_on_a_5xx_never_measured_the_prompt(offline: R
             await seam.call("turn")
         return seam
 
-    with scoped(book=spend_book()):
+    with scoped(book=spend_book(), cell_line=CellLine()):
         downed = jumping_clock(downed_turn())
     wire.down = False
     # Read before the trial's result: a send's fault decides alone.
@@ -251,7 +250,7 @@ def test_an_agents_own_retries_resend_nothing_past_the_one_send_budget(offline: 
                 with pytest.raises(FailedSendError):
                     await seam.call("turn")
 
-    with scoped(book=spend_book()):
+    with scoped(book=spend_book(), cell_line=CellLine()):
         offline.llm.sent.clear()
         jumping_clock(retried_turn())
     wire.down = False

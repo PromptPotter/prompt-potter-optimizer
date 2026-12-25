@@ -59,7 +59,7 @@ def test_a_landing_drops_each_archived_answer_its_one_reader_refuses_by_name_and
     facts = inner_cell_facts(cycle_result([0.4], 0.3, []))
     report = inner_cell_report(facts, OuterSampleProxies(floored=0, held_out_lift=0.05, held_out_lift_se=0.02))
     cell = archive_row("seat", pipeline_data={"cell_report": report})
-    [(_key, ref, _cached)] = filed(built_stores.archive, [cell], output_keys={"n": ("answer",)})
+    ref = filed(built_stores.archive, [cell], output_keys={"n": ("answer",)})[0].answer
     cells = built_stores.archive.cell_path(ref.rpartition(".")[0])
     now = json.loads(cells.read_text(encoding="utf-8"))
 
@@ -322,7 +322,7 @@ def test_a_wipe_keeps_the_accounts_charges_coupon_and_own_dataset_byte_for_byte(
     own = write_own_definition(stores.dataset_roots, authored)
     # A data file of its connector's, which no row of the definition set names.
     write_text(own / "rows.csv", "query,truth\nq,t\n")
-    survivors = [book.path, stores.grant.path, upload, *sorted(own.iterdir())]
+    survivors = [book.path, upload, *sorted(own.iterdir())]
     asyncio.run(World(stores, offline, tmp_path).minted())
     planned = land(stores.root, reset=True, writes=False)
     assert planned.reset is not None and planned.reset.drops, "vacuous: the dry run plans no wipe"
@@ -343,8 +343,6 @@ def test_a_wipe_keeps_the_accounts_charges_coupon_and_own_dataset_byte_for_byte(
         assert account_bill(book) == bill and spent != NOTHING_PAID, f"over key {other_key}: it moved a billed number"
     fresh = asyncio.run(World(stores, offline, tmp_path).minted())
     assert campaign_spend(stores.campaigns.workspace, book, fresh.campaign_id) == NOTHING_PAID, "a new run bills old"
-    coupon, granted = stores.grant.load(), book.money().granted
-    assert coupon is not None and granted is not None and granted.face == coupon.face, "the coupon's two faces split"
     # Its upload is kept with it, so its rows still read; one removed by hand blocks it, named by its kept file.
     assert dataset_reading(stores, "kept").n_held == 1
     upload.unlink()

@@ -380,7 +380,7 @@ class ReadoutProjection(CheckinReadout):
         return round_audits(self._campaigns.cycle_dir(self._bound.hop), [r.round for r in self._rounds()])
 
     def _handle_pass_graded(self, record: PassGradedRecord) -> None:
-        self._write(render_pass_graded(record))
+        self._write(render_pass_graded(record, self._bound.evaluator_setup.evaluator.graded_parts))
 
     def _handle_cycle_final(self, record: CycleFinalRecord) -> None:
         # Round 0 is the reference the result is differenced against, never a search result.

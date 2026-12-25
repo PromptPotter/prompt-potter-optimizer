@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { SelectedCandidate } from "@/lib/types";
+import type { DocumentAt } from "@/lib/types";
 import { commands, mintCommandId, type VerifyStrategy } from "@/lib/api/commands";
 import {
   PASS_REFUSAL_INFO,
@@ -10,7 +10,7 @@ import {
 } from "@/lib/api/types";
 import { wordKeys } from "@/lib/api/words";
 import { useCommand } from "@/lib/hooks/useCommand";
-import { useVerify } from "@/lib/hooks/useVerify";
+import { useDashboard } from "@/lib/state/dashboard";
 import { useCycleAt } from "@/lib/state/lineage";
 import { filled, unitCount } from "@/lib/format";
 import {
@@ -34,17 +34,12 @@ const STRATEGIES = wordKeys(VERIFY_STRATEGY_LABELS).map((value) => ({
   label: VERIFY_STRATEGY_LABELS[value],
 }));
 
-export function VerifyAction({
-  candidate,
-  address,
-}: {
-  candidate: SelectedCandidate;
-  address: string | null;
-}) {
+export function VerifyAction({ at }: { at: DocumentAt }) {
+  const { address, arm, label } = at;
   const cmd = useCommand<"verify-candidate">("verify-candidate", address);
   const stop = useCommand<"cancel">("cancel", address);
   // A press is the candidate's it was pressed on: another cycle or candidate paints none of it.
-  const here = `${address}\n${candidate.arm}`;
+  const here = `${address}\n${arm}`;
   const [acting, setActing] = useState<{ at: string; id: string } | null>(null);
   const [strategy, setStrategy] = useState<VerifyStrategy>("random");
   const [samples, setSamples] = useState("");
@@ -52,24 +47,27 @@ export function VerifyAction({
   const stopping = acting?.at === here ? acting.id : null;
   const said = saturated?.at === here ? saturated.answer : null;
   const sending = cmd.pending !== null;
-  const { readings, passes, unit } = useVerify(address);
+  const { dash } = useDashboard(address);
+  const unit = dash?.measured_unit ?? null;
   // The served admission of the cycle it files on, the one the command is refused by, its reader
   // joined (`read_only`: it reads the passes and presses none); null under a moment.
   const facts = useCycleAt(address)?.facts;
   const admission = facts?.verify ?? null;
   const offered = admission !== null && admission.refusal !== "read_only";
 
-  if (!address || !candidate.label) return null;
+  if (!label) return null;
 
-  const reading = readings.get(candidate.arm) ?? null;
-  const last = passes.get(candidate.arm) ?? null;
+  // The arm's last filed verification, then its last pass on the line: an arm may stand in several rounds.
+  const reading = dash?.rounds
+    .flatMap((r) => r.candidates)
+    .findLast((c) => c.reading.arm.key === arm && c.reading.verify)?.reading.verify;
+  const last = dash?.line.findLast((a) => a.reading.arm.key === arm && a.verify)?.verify;
   const flying = last?.state === "running" ? last : null;
   const busy = sending || flying !== null;
   // Held as typed, so a count that is none keeps its mark past the menu, and no verify runs under another.
   const counted = samples === "" || /^[1-9]\d*$/.test(samples);
 
   function run() {
-    if (!address) return;
     setSaturated(null);
     const commandId = mintCommandId();
     setActing({ at: here, id: commandId });
@@ -81,7 +79,7 @@ export function VerifyAction({
           commands["verify-candidate"](
             {
               address,
-              candidate_id: candidate.arm,
+              candidate_id: arm,
               strategy,
               ...(samples === "" ? {} : { samples: Number(samples) }),
             },
@@ -105,7 +103,7 @@ export function VerifyAction({
           }
         >
           <Button onClick={run} disabled={busy || !counted || !admission.can_run}>
-            {busy ? "Verifying…" : `Verify ${candidate.label}`}
+            {busy ? "Verifying…" : `Verify ${label}`}
           </Button>
         </HoverCard>
         {stopping && (
@@ -166,7 +164,7 @@ export function VerifyAction({
         <p className="verify-action-note">
           {flying && unit
             ? `Measuring ${flying.arm.label} on ${unitCount(flying.rows, unit)} it has never seen, ${flying.scored} scored.`
-            : `Measuring ${candidate.label} on cells it has never seen.`}{" "}
+            : `Measuring ${label} on cells it has never seen.`}{" "}
           This mints no round, so the cycle&rsquo;s own series does not move.
         </p>
       )}

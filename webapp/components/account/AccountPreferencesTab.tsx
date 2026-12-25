@@ -1,10 +1,10 @@
 import { AccountSection } from "./AccountSection";
 import { FailureLine, ReadState, Switch } from "@/components/ui";
-import { ACCOUNT, patchUserSettings, userSettingsRead } from "@/lib/api";
+import { ACCOUNT, commands, userSettingsRead } from "@/lib/api";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useFiles } from "@/lib/hooks/useFiles";
 import { useRead } from "@/lib/hooks/useRead";
-import { applyTheme, readStoredTheme, useThemeVersion } from "@/lib/theme";
+import { flipTheme, useTheme } from "@/lib/theme";
 import { setDevice, useDevice } from "@/lib/state/view-state";
 
 export function AccountPreferencesTab() {
@@ -14,9 +14,7 @@ export function AccountPreferencesTab() {
   const sets = files("set-user-settings");
 
   const toggle = (next: boolean) =>
-    void cmd.run("user-settings", () =>
-      patchUserSettings({ demo_mode_enabled: next }),
-    );
+    void cmd.run("user-settings", () => commands["set-user-settings"]({ demo_mode_enabled: next }));
 
   const busy = cmd.pending !== null;
 
@@ -87,8 +85,7 @@ function CampaignTreeSection() {
 
 // Here as well as the navbar because phones hide the navbar toggle.
 function ThemeSection() {
-  useThemeVersion();
-  const dark = readStoredTheme() === "dark";
+  const theme = useTheme();
   return (
     <AccountSection
       title="Operator mode"
@@ -96,8 +93,8 @@ function ThemeSection() {
       aside={
         <Switch
           label="Dark operator mode"
-          checked={dark}
-          onChange={() => applyTheme(dark ? "light" : "dark")}
+          checked={theme === "dark"}
+          onChange={flipTheme}
         />
       }
     />

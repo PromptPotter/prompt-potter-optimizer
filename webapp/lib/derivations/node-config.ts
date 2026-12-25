@@ -22,7 +22,7 @@ export type ConfigRow = NodeConfigParam & {
 
 export function pickedRoute(
   rows: ConfigRow[],
-  menu: CapabilityMenu | undefined,
+  menu: CapabilityMenu | null,
 ): { model: string; caps: ModelCapability | undefined } {
   const picked = rows.find((r) => r.kind === "model");
   const model = picked?.text ?? "";

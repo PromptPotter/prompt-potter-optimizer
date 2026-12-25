@@ -570,7 +570,7 @@ class CycleState:
         self.told = LineSaid(said, restated)
         if isinstance(record, RoundClosedRecord) and not restated:
             walked = record.cells.values()
-            bought = sum(not replayed for walk in walked for _, _, replayed in walk)
+            bought = sum(not cell.replayed for walk in walked for cell in walk)
             self.bought[record.round] = self.bought.get(record.round, 0) + bought
         if said is not None and said.lifetime == "status":
             self._status = said
@@ -870,8 +870,8 @@ class _Answers:
                 walked = banked.cells
             case _:
                 assert_never(record)
-        self._bought.update(answer for _, answer, replayed in walked if not replayed)
-        named = [answer for _, answer, _ in walked]
+        self._bought.update(cell.answer for cell in walked if not cell.replayed)
+        named = [cell.answer for cell in walked]
         if not self._found.issuperset(named):
             self._found.update(named)
             self._frozen = None

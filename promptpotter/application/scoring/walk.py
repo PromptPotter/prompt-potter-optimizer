@@ -450,7 +450,9 @@ class Walk:
             return () if row is None or ended else self.ctx.evaluator.asks(row, failed or {})
 
         asking = self.asking[sid] = asyncio.create_task(
-            ask(owed, entry), name=f"asking:{sid}", context=self._for_cell(sid)
+            ask(owed, () if row is None else self.ctx.evaluator.may_ask(row), entry),
+            name=f"asking:{sid}",
+            context=self._for_cell(sid),
         )
         asking.add_done_callback(_read_end)
         return asking

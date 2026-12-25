@@ -7,7 +7,18 @@ from math import isclose
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from offline_run import CAPPED, CAPPED_ROOM, CAPPED_ROOM_APART, UNPRICED, _jsonl, data_root, leg_ledger
+from offline_run import (
+    CAPPED,
+    CAPPED_ROOM,
+    CAPPED_ROOM_APART,
+    GRADERS_CAPPED,
+    GRADERS_CAPPED_REVERSED,
+    UNPRICED,
+    BehaviourTrace,
+    _jsonl,
+    data_root,
+    leg_ledger,
+)
 
 from journeys.conftest import Legs
 from journeys.leg_reads import stopped_at
@@ -136,6 +147,15 @@ def test_a_send_held_out_by_holds_out_waits_for_them_and_never_stops_the_run(leg
     assert same, f"{said}; {apart.said('potter apart')} -- THE TWO LATENCIES STOPPED ON DIFFERENT COUNTS"
     stopped = run.reason == StopReason.SPEND_BUDGET and run.inside and run.cap - run.counted < hold
     assert stopped, f"{said} -- A SEND WAS REFUSED ON HOLDS OUT WITH ROOM SETTLED"
+
+
+def test_who_is_refused_near_a_cap_is_never_the_order_replies_land_in(legs: Legs) -> None:
+    """Two graders a row, the second asked on the first's reply, meet one cap with several rows out, their replies
+    landing in two orders: the same calls are sent, or the replies chose which row the last money graded."""
+    runs = [BehaviourTrace.read(legs("potter", leg)) for leg in (GRADERS_CAPPED, GRADERS_CAPPED_REVERSED)]
+    apart = sorted(runs[0].requests.keys() ^ runs[1].requests.keys())
+    assert {run.decisions["harness"]["stop_reason"] for run in runs} == {StopReason.SPEND_BUDGET}, "NO cap was met"
+    assert not apart, f"potter: THE ORDER OF THE REPLIES CHOSE WHO WAS REFUSED, sent in one order alone: {apart}"
 
 
 def test_a_metered_accounts_sends_are_priced_off_their_hosts_listed_row_never_billed(legs: Legs) -> None:

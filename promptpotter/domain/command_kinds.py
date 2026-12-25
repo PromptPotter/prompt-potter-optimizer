@@ -566,7 +566,6 @@ class ReadKind(StrEnum):
     CYCLE_ROUND = "cycle-round"
     CYCLE_ROUND_AUDIT = "cycle-round-audit"
     CYCLE_EXPORT = "cycle-export"
-    CYCLE_EVENTS = "cycle-events"
     CYCLE_FILES = "cycle-files"
     CYCLE_FILE = "cycle-file"
     EVIDENCE = "evidence"

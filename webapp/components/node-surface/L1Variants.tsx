@@ -15,9 +15,9 @@ function Edits({ edits }: { edits: L1Edit[] }) {
   return (
     <div className="l1v-block">
       <span className="l1v-block-head">Prompt edits</span>
-      <dl className="l1v-fields">
+      <dl className="opt-detail-fields l1v-fields">
         {edits.map((e, i) => (
-          <div key={i} className="l1v-field">
+          <div key={i} className="opt-detail-field">
             <dt>
               {locusLabel(e.at)} · {e.op}
             </dt>
@@ -47,9 +47,9 @@ function Overrides({ title, map }: { title: string; map: Record<string, unknown>
   return (
     <div className="l1v-block">
       <span className="l1v-block-head">{title}</span>
-      <dl className="l1v-fields">
+      <dl className="opt-detail-fields l1v-fields">
         {entries.map(([k, v]) => (
-          <div key={k} className="l1v-field">
+          <div key={k} className="opt-detail-field">
             <dt>{locusLabel(k)}</dt>
             <dd>
               <pre>{fmtValue(v, { pretty: true })}</pre>
@@ -112,7 +112,7 @@ export function L1Variants({
   return (
     <section className="l1-variants" aria-label="Generated candidates">
       <div className="l1v-head">
-        <span className="l1v-title">Candidates</span>
+        <span className="l1v-block-head">Candidates</span>
         <SegmentedControl
           options={variants.map((_, i) => ({
             value: String(i),
@@ -156,9 +156,9 @@ export function L1Variants({
       {asked.has("recombinations") && said.recombinations.length > 0 && (
         <div className="l1v-block">
           <span className="l1v-block-head">Recombinations</span>
-          <dl className="l1v-fields">
+          <dl className="opt-detail-fields l1v-fields">
             {said.recombinations.map((r, i) => (
-              <div key={i} className="l1v-field">
+              <div key={i} className="opt-detail-field">
                 <dt>
                   {r.main} ← {r.donor}: {r.from_donor.map(locusLabel).join(", ")}{" "}
                   <ArmsOf built={built} item={`recombinations.${i}`} />

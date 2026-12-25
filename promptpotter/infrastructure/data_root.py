@@ -118,13 +118,7 @@ from promptpotter.infrastructure.store.tenant_dataset_store import (
 )
 from promptpotter.infrastructure.store.user_store import CONSENT_FILE, USER_FILE, ConsentLine, User
 from promptpotter.infrastructure.store.visit_records import VISIT_RECORDS_DIR, VisitRecord, visit_record
-from promptpotter.infrastructure.store.wallet_store import (
-    API_KEYS_FILE,
-    CHARGES_FILE,
-    GRANT_FILE,
-    CouponGrant,
-    SealedKeys,
-)
+from promptpotter.infrastructure.store.wallet_store import API_KEYS_FILE, CHARGES_FILE, SealedKeys
 
 _AUDIT = Opaque("an audit trail its writer appends and no reader parses")
 _TREE = Opaque("a file of a tree another tool owns, read by that tool alone")
@@ -192,8 +186,8 @@ _DATASETS = "datasets"
 # Under an account; what belongs to none stands beside the data root, under its name and this (`landing.py::_aside`).
 SET_ASIDE_DIR = ".unnamed"
 _WS = Scope.WORKSPACE
-# The account's charge book, a survivor (a billed number is never erased unasked), its coupon's fate (a `Granted` line
-# is the face `grant.json` keeps).
+# The account's charge book, a survivor (a billed number is never erased unasked), its coupon's face among its lines
+# (`Granted`).
 CHARGES = Kind("charges", Scope.ACCOUNT, CHARGES_FILE, _SURVIVOR, FoldedLines(charge_book_fold, ChargeLine))
 _DEFINITION = Parsed(definition_layer, DefinitionLayer | None)
 _FRAMING = Parsed(dataset_framing, DatasetFraming)
@@ -217,7 +211,8 @@ ACCOUNT_KINDS: tuple[Kind, ...] = (
         ("user", USER_FILE, _SURVIVOR, TypeAdapter(User)),
         # A terms acceptance is its line alone (`UserStore.accepted_terms`).
         ("consent trail", CONSENT_FILE, _SURVIVOR, TypeAdapter(ConsentLine)),
-        ("grant", GRANT_FILE, _SURVIVOR, TypeAdapter(CouponGrant)),
+        # Written by no code: unnamed, one standing beside an account's own would refuse every landing (`beside_survivors`).
+        ("grant", "grant.json", _SURVIVOR, Opaque("a coupon an older release restated, its face the book's line")),
         ("api keys", API_KEYS_FILE, _SURVIVOR, TypeAdapter(SealedKeys)),
         ("set aside", f"{SET_ASIDE_DIR}/**", _SURVIVOR, Opaque("what no row named as a reset landed")),
     ),

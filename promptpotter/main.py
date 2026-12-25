@@ -1,5 +1,4 @@
 import asyncio
-import contextlib
 import inspect
 import logging
 import math
@@ -40,6 +39,7 @@ from promptpotter.domain.records.workspace import HealthState
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.said import Said
 from promptpotter.domain.strict_model import MAX_UPLOAD_BYTES, RequestBody, StrictModel
+from promptpotter.infrastructure.heartbeat import cancelled_out
 from promptpotter.infrastructure.identity.accounts import IdentityBundle, build_identity_bundle
 from promptpotter.infrastructure.identity.grants import IdentityPaths
 from promptpotter.infrastructure.producer_lock import this_producer
@@ -108,9 +108,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     sweep_task = asyncio.create_task(periodic_sweep(root))
     async with MCP_DOOR.running(), deaths_swept(root):
         yield
-    sweep_task.cancel()
-    with contextlib.suppress(asyncio.CancelledError):
-        await sweep_task
+    await cancelled_out(sweep_task)
     await asyncio.to_thread(notices.tell_shutdown, root, registry)
     logger.info("Shutting down %s", settings.BRAND_SERVICE_NAME)
 

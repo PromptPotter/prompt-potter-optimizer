@@ -1,7 +1,6 @@
 import { useMemo } from "react";
-import { activeRead, hierarchyRead } from "@/lib/api/reads";
+import { hierarchyRead } from "@/lib/api/reads";
 import type {
-  ActiveSessionResponse,
   HierarchyCycle,
   HierarchyResponse,
   ListedCampaign,
@@ -75,16 +74,4 @@ export function useRegistry(): RegistryIndex & { read: ReadResult<HierarchyRespo
 export function useEntry(address: string | null): RunEntry | null {
   const { byAddress } = useRegistry();
   return address === null ? null : (byAddress.get(address) ?? null);
-}
-
-interface ActivePointer {
-  read: ReadResult<ActiveSessionResponse>;
-  // Null while none is: nothing to follow is a null `address` and its `said` on a 200
-  // (`cycle_addressing.py::followed_cycle`), never a failure.
-  active: string | null;
-}
-
-export function useActivePointer(): ActivePointer {
-  const read = useRead(activeRead());
-  return { read, active: shownData(read)?.address ?? null };
 }
