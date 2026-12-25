@@ -148,14 +148,13 @@ async def l1_generate(view: PotterView) -> L1Generation:
         )
         failures += l1_shots_in_demo_pool(v.shots, demo_ids=key_of.keys(), k_max=knobs.k_max)
         eg = v.evidence_grounding
-        grounding, cited = l1_evidence_grounding(
+        grounding = l1_evidence_grounding(
             None if eg is None else eg.citation,
             None if eg is None else eg.row,
             citable=citable,
             rendered=filled.rendered,
             rows=filled.rows,
         )
-        failures += cited
         population.append(
             children.child(
                 [opt_sp],
@@ -416,6 +415,12 @@ def _behavior_per_round(
             context_object=context_object,
             exploration_budget=payload.l1_exploration_budget,
             peaked_axes=frozenset(payload.axis_memory_peaked),
+            groundings={
+                item.item: arm.individual.lineage.evidence_grounding
+                for arm in round_data.proposed.values()
+                for item in arm.built_from or ()
+                if item.node == l1_row
+            },
         )
         l1_out.append(run_all_checks(audit, ctx))
         l2_out.append(run_all_l2_checks(audit, ctx))
