@@ -1,7 +1,7 @@
 # BBEH Competitor Comparison
 
 The uncontrolled reference arm: **PromptPotter vs CAPO vs DSPy optimizers** on BBEH (Big-Bench
-Extra Hard), each peer run its own way. The controlled arms are one `head-to-head` —
+Extra Hard), each peer run its own way. The controlled arms are the roots of one start —
 [`../../docs/specs/roadmap.md`](../../docs/specs/roadmap.md) § The bench.
 
 ## The protocol

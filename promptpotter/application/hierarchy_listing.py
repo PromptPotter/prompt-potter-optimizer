@@ -6,13 +6,14 @@ from typing import NamedTuple
 from promptpotter.application.bench.fork import binding_run_limits
 from promptpotter.application.bench.line import cycle_bench, cycle_verify
 from promptpotter.application.datasets.draft_campaign import owned_drafts
+from promptpotter.application.initialization.roots import row_name, stands_in
 from promptpotter.application.jobs.launcher.admission import admitted
 from promptpotter.application.jobs.launcher.opening import untaken_fork
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_responses import Unread, campaign_runs_with, line_config
 from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.connectors import CONNECTORS
-from promptpotter.domain.arm_reading import ArmReading, criterion_reads_text
+from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.arms import ARM_END_INFO, ArmEnd
 from promptpotter.domain.bench import BenchScore, unread_bench
 from promptpotter.domain.campaign import (
@@ -20,7 +21,6 @@ from promptpotter.domain.campaign import (
     Campaign,
     CampaignCycle,
     CampaignRunsWith,
-    Compare,
     LifecycleFilter,
 )
 from promptpotter.domain.campaign_config import CampaignConfig
@@ -86,11 +86,6 @@ _UNSCORED = "Its config did not resolve, so its limits and bench are unread."
 
 def _cycle_label(mint: CycleMint, cycle_id: str) -> str:
     return f"{CYCLE_MINT_INFO[mint].word} ·{cycle_id.rpartition('_')[2][:6]}"
-
-
-def campaign_short_label(campaign: Campaign) -> str:
-    """Two runs of one dataset never share it: the id's suffix is what was minted to part them."""
-    return campaign.label or f"{campaign.dataset_name} ·{campaign.campaign_id.rpartition('__')[2]}"
 
 
 def _figure(key: FigureKey, label: str, value: str, sub: str | None = None) -> Figure:
@@ -212,8 +207,8 @@ def candidate_figures(reading: ArmReading) -> list[Figure]:
             else f"{samples.scored if samples.count is None else samples.count.value} scored",
         )
     ]
-    if reads := criterion_reads_text(reading.criterion_reads):
-        rows.append(_figure("criterion_reads", "Criterion reads", reads))
+    if reading.criterion_reads:
+        rows.append(_figure("criterion_reads", "Criterion reads", reading.criterion_reads))
     if reading.vs_reference is not None:
         rows.append(_lift_row("lift", reading.vs_reference, "adopted"))
     return rows
@@ -352,7 +347,7 @@ def _run(stores: Stores, at: CampaignCycle, head: CycleIndex | None) -> tuple[Ru
     return run, HierarchyState.of(run, head, lifecycle=lifecycle, admission=admitted(stores, at, run))
 
 
-def _campaign_tags(campaign: Campaign, runs_with: CampaignRunsWith | None) -> list[HierarchyTag]:
+def _campaign_tags(stores: Stores, campaign: Campaign, runs_with: CampaignRunsWith | None) -> list[HierarchyTag]:
     tags = [HierarchyTag(kind="dataset", value=campaign.dataset_name, label=campaign.dataset_name)]
     if runs_with is not None:
         tags.append(HierarchyTag(kind="optimizer", value=runs_with.optimizer, label=runs_with.optimizer))
@@ -362,16 +357,13 @@ def _campaign_tags(campaign: Campaign, runs_with: CampaignRunsWith | None) -> li
         tags.append(HierarchyTag(kind="lifecycle", value=status, label=LIFECYCLE_STATUS_LABELS[status].lower()))
     if CONNECTORS.get(campaign.connector).self_optimization:
         tags.append(HierarchyTag(kind="self_optimization", value="l4", label="L4"))
-    if isinstance(purpose := campaign.declaration.purpose, Compare):
-        arm = purpose.arm
-        # The value names the head-to-head and the key, so a taken id is read off the listing.
-        tags.append(
-            HierarchyTag(
-                kind="arm",
-                value=f"{arm.head_to_head_id}:{arm.arm_key}",
-                label=f"arm {arm.arm_key} of {arm.head_to_head_id}",
-            )
-        )
+    if (line := stores.campaigns.standing(campaign)) is not None:
+        name = line.campaign_name
+        tags.append(HierarchyTag(kind="campaign_name", value=name, label=f"{line.name} of {name}"))
+        # The root reading in its place, whose row it stands under.
+        if stand_in := next((by for by, at in stands_in(stores, name).items() if at == campaign.campaign_id), None):
+            named = {root.campaign_id: called for called, root in stores.campaigns.roots(name).items()}
+            tags.append(HierarchyTag(kind="superseded", value=stand_in, label=f"read through {named[stand_in]}"))
     return tags
 
 
@@ -398,10 +390,6 @@ def campaign_cycle_reads(stores: Stores, campaign: Campaign, *, moment: Moment |
     )
 
 
-def campaign_label(campaign: Campaign) -> str:
-    return campaign.label or campaign.dataset_name
-
-
 def campaign_span(campaign: Campaign, held: CycleReads) -> HierarchySpan:
     last = max((index.updated_at for _, index, _ in held.cycles), default=campaign.created_at)
     return HierarchySpan(opened_at=campaign.created_at, last_at=last)
@@ -424,8 +412,9 @@ def campaign_entry(
     runs_with = root.value
     held_line = line_config(stores, live_at)
     bench: BenchScore | None = None
-    # The bench passes are read whole, so a replayed moment has no bench reading, as on the dashboard.
-    if moment is None and held_line.value is not None:
+    # The bench passes are read whole, so a replayed moment has no bench reading, as on the dashboard; a deleted
+    # campaign holds no cycle to read one off.
+    if moment is None and held_line.value is not None and held.cycles:
         try:
             bench = cycle_bench(stores, live_at)
         except ScoringFormulaError as exc:
@@ -455,8 +444,8 @@ def campaign_entry(
     return HierarchyCampaign(
         address=Subject(campaign.campaign_id, inside=inside).address,
         parent=Subject.of(inside).address if inside else None,
-        label=campaign_label(campaign),
-        tags=_campaign_tags(campaign, runs_with),
+        label=row_name(stores, campaign),
+        tags=_campaign_tags(stores, campaign, runs_with),
         # The campaign's row reads its live cycle's as its own, its bill the campaign's whole life.
         figures=[_state_row(state.status), _spend_figure("spend_lifetime", "Spent", lifetime)]
         if live is None
