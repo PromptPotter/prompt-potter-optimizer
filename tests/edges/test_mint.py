@@ -28,7 +28,7 @@ def test_every_seat_of_a_panel_runs_its_panels_one_measurand_and_one_ladder() ->
     stores = build_stores(default_identity(), root=fact_root())
     member = read_dataset_definition(resolve_dataset(stores, "promptpotter-self/multistep-gen"))
     assert member is not None and member.panel is not None, "guard"
-    trec = {"kind": "seat", "id": "trec-coarse-8b/seed-1", "inner_dataset": "trec-coarse-8b", "run_seed": 1}
+    trec = {"id": "trec-coarse-8b/seed-1", "inner_dataset": "trec-coarse-8b", "run_seed": 1}
     _held_hub_cut(stores, "trec-coarse-8b", 1083)
     panel = {**member.panel, "tasks": [member.panel["tasks"][0], trec]}
     cells, _ = InnerTasks.model_validate(panel).resolve_cells(stores)
