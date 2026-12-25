@@ -1,12 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  commands,
-  postDraftFromDataset,
-  postDraftFromOrigin,
-  postBuildAnswerTermsFromColumn,
-  postUploadAnswerTerms,
-  type StartCheckinOptions,
-} from "@/lib/api";
+import { commands, type StartCheckinOptions } from "@/lib/api";
 import type {
   DatasetIndexEntry,
   DraftCampaignWire,
@@ -73,6 +66,15 @@ const review = (res: DraftReopenResponse): IngestPhase => ({
   raised: res.resolution.raised,
   degradedCause: res.resolution.degraded_cause,
 });
+
+// A JSON body carries bytes base64 (`EditDraftPatch.answer_terms_file`).
+async function base64Of(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
 
 const QUEUED_LINE = "Campaign queued — it is minted and starts when a machine slot frees.";
 const STARTING_LINE = "Campaign starting — it is being minted and opens in your list once it runs.";
@@ -334,7 +336,8 @@ export function useIngestFlow({
     const alive = begin();
     echo(label);
     setPhase({ stage: "uploading" });
-    const r = await opening.run("dataset", () => postDraftFromDataset(name));
+    // The dataset's CURRENT config; no campaign exists until `start-checkin`.
+    const r = await opening.run("dataset", () => commands["open-dataset-draft"]({ dataset_name: name }));
     if (!alive()) return;
     if (!r.ok) {
       setPhase({ stage: "idle" });
@@ -351,7 +354,10 @@ export function useIngestFlow({
     const alive = begin();
     echo(`Reuse origin “${entry.label || entry.dataset_name}”`);
     setPhase({ stage: "uploading" });
-    const r = await opening.run("origin", () => postDraftFromOrigin(entry.origin_id));
+    // Unlike a dataset's draft, reproduces the origin's prompt verbatim.
+    const r = await opening.run("origin", () =>
+      commands["open-origin-draft"]({ origin_id: entry.origin_id }),
+    );
     if (!alive()) return;
     if (!r.ok) {
       setPhase({ stage: "idle" });
@@ -481,7 +487,12 @@ export function useIngestFlow({
   const uploadAnswerTerms = async (file: File) => {
     if (phase.stage !== "ready" || busy) return;
     const id = phase.draft.draft_id;
-    const updated = await mutateDraft("library", id, () => postUploadAnswerTerms(id, file));
+    const updated = await mutateDraft("library", id, async () =>
+      commands["edit-draft-campaign"]({
+        draft_id: id,
+        patch: { answer_terms_file: { filename: file.name, blob: await base64Of(file) } },
+      }),
+    );
     if (updated) say(`Answer terms attached — ${updated.answer_terms_size} targets.`);
   };
 
@@ -489,7 +500,7 @@ export function useIngestFlow({
     if (phase.stage !== "ready" || busy) return;
     const id = phase.draft.draft_id;
     const updated = await mutateDraft("library", id, () =>
-      postBuildAnswerTermsFromColumn(id, column),
+      commands["edit-draft-campaign"]({ draft_id: id, patch: { answer_terms_column: column } }),
     );
     if (updated)
       say(`Answer terms built from “${column}” — ${updated.answer_terms_size} targets.`);
