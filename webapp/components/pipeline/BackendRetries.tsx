@@ -1,4 +1,4 @@
-import { useViewedDashboard } from "@/lib/state/poll";
+import { useViewedDashboard } from "@/lib/state/dashboard";
 import { fmtClock } from "@/lib/format";
 
 // The backend's recent retries, under the pipeline that calls it; nothing while it answers cleanly.

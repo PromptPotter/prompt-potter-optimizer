@@ -25,7 +25,7 @@ import { OverlapTriggers } from "./OverlapTriggers";
 import { SampleSetControl } from "./SampleSetControl";
 import { cx } from "@/lib/cx";
 import { LINEAGE_WARMING, useViewedCycle, useViewedLineage } from "@/lib/state/lineage";
-import { useViewedDashboard } from "@/lib/state/poll";
+import { useViewedDashboard } from "@/lib/state/dashboard";
 import { navigate, pickCandidate, setViewKeys, useKeys, usePick, useViewed } from "@/lib/state/workspace";
 import { costLane } from "./CostLane";
 import { usePinMarks } from "@/lib/hooks/useLeaderEvidence";
