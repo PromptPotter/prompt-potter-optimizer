@@ -20,6 +20,10 @@ From v0.9.2, in this order. From v0.9.1, upgrade to v0.9.2 first, which carries 
 
 To go back on a server, use the command `update.sh` prints when an upgrade ends badly: it needs the copy (`<data root>.before-update-<release>`) and the release it names, both together. What was written since is lost.
 
+### Added
+
+- **Formulas read more**: lists of constants, one generator, and the functions `field`, `keys`, `same` and `average`.
+
 ### Changed
 
 - **`update.sh`** copies the data root before each upgrade that changes it, removes an older copy once a later release is healthy, and refuses with nothing stopped where there is no room. It checks that the backend admits the app, and exits 3 where it leaves the app stopped. `install-service.sh` restarts nothing on a data root its release cannot load.
@@ -28,6 +32,8 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 
 - **Fields**: an envelope's `landing` is gone.
 - **Events**: a stream resumes on `since` alone.
+- **Matcher plugins** register a `Function` under `promptpotter.functions` (was a `Matcher` under `promptpotter.matchers`): `score` is `call`, and what it says about answers sits in its `contract`.
+- **The formula language takes more names**, `average` and `field` among them. A backend that reports a key by one of them is refused, naming it.
 
 ### Removed
 
