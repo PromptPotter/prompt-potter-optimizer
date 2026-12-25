@@ -17,8 +17,9 @@ from promptpotter.application.session import Session
 from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.arms import degradation_reading
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.cycle_state import CycleState
+from promptpotter.domain.evaluator import Evaluator
+from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.measurement_provenance import grade_answer
 from promptpotter.domain.paired_reading import MeasuredPass, PassArm
 from promptpotter.domain.pass_kinds import PASSES
@@ -30,7 +31,7 @@ from promptpotter.domain.records.passes import (
     SampleStartedRecord,
     UntakenBoughtRecord,
 )
-from promptpotter.domain.scoring import CellSheet, GradedCell, MeasuredCell, Scorer
+from promptpotter.domain.scoring import CellSheet, GradedCell, MeasuredCell
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop
 from promptpotter.domain.validators import BrokenSignal, StopRule, StopSignal
@@ -115,8 +116,8 @@ class WalkState:
         return free
 
     @property
-    def scorer(self) -> Scorer:
-        return self.session.scoring.scorer
+    def evaluator(self) -> Evaluator:
+        return self.session.evaluator_setup.evaluator
 
     def file(self, cell: GradedCell) -> GradedCell:
         """Files a cell once, at whichever of its claim or take meets it first."""
@@ -156,7 +157,7 @@ class WalkState:
             result=cell,
         )
         # Its basis first, where this ledger's last differs: every reader folds the row under it.
-        basis = self.session.scoring.basis
+        basis = self.session.evaluator_setup.basis
         filing = () if self.line.filed_basis == basis else (FoldBasisRecord(basis=basis),)
         append_record(*filing, scored)
 
@@ -225,11 +226,11 @@ async def _acquire(sample: Sample, ctx: WalkState, claiming: set[int]) -> Acquir
         finally:
             claiming.discard(sample.id)
     if cached is not None:
-        return Acquired(sample=sample, result=ctx.scorer.grade(cached.replayed()), fresh=False)
+        return Acquired(sample=sample, result=ctx.evaluator.grade(cached.replayed()), fresh=False)
 
     try:
         result = await measure_sample(sample, ctx.session, ctx.search_point.pipeline_params)
-        graded = ctx.scorer.grade(result)
+        graded = ctx.evaluator.grade(result)
         if claim is not None:
             # The holder files the answer under its claim: the waiter it released replays it.
             graded = ctx.file(graded)
@@ -278,11 +279,11 @@ class Walk:
     @property
     def sheet(self) -> CellSheet:
         """The rows it took, graded as it took them: a halted walk's are those before its halt."""
-        return self.ctx.scorer.graded(self.results)
+        return self.ctx.evaluator.graded(self.results)
 
     @property
-    def scores(self) -> ScoreSummary:
-        return self.ctx.session.scoring.basis.fold(self.results)
+    def scores(self) -> ArmFold:
+        return self.ctx.session.evaluator_setup.basis.fold(self.results)
 
     @property
     def stopped(self) -> WalkEnd | None:
@@ -588,7 +589,7 @@ def open_walk(opening: WalkOpening, session: Session, *, kind: MeasurementRole) 
     return Walk(
         order=dataset,
         ctx=ctx,
-        checks=[*session.scoring.degradation_checks] if row.checks else [],
+        checks=[*session.evaluator_setup.degradation_checks] if row.checks else [],
         context=scope_context(measured=measuring),
         skip_at=skip_at,
     )

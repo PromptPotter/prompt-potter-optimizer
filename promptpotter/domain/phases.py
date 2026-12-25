@@ -762,7 +762,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.FAILED,
             StopCategory.FAILURE,
             False,
-            "A recorded decision no longer replays under the loaded optimizer and scorer: fork "
+            "A recorded decision no longer replays under the loaded optimizer and evaluator: fork "
             "here to branch under them, or revert the change to continue.",
             False,
             (NextAct(kind=CommandKind.START_RUN, field="mode.on_divergence", value="fork"),),

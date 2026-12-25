@@ -1,4 +1,4 @@
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 
 from pydantic import Field, computed_field
 
@@ -6,7 +6,7 @@ from promptpotter.application.scoring.formula.compiler import CompiledExpression
 from promptpotter.domain.fitness_fold import CELL_CHANNELS, cell_channels_of
 from promptpotter.domain.paired_reading import Estimate, EstimateForm, MeasurandUnit
 from promptpotter.domain.read_inputs import MEASURAND
-from promptpotter.domain.scoring import GradedCell
+from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.errors import BadRequestError
 from promptpotter.shared.statistics import paired_mean_t
@@ -37,11 +37,12 @@ class MetricSpec(StrictModel):
 _UNNAMED_UNITS: frozenset[MeasurandUnit] = frozenset({"rate", "score", "theta"})
 
 
-def cell_channels(rows: Iterable[GradedCell]) -> dict[str, dict[str, float]]:
+def cell_channels(sheet: CellSheet) -> dict[str, dict[str, float]]:
     """Keyed by the row's `query`: a per-campaign `position` names a different cell across campaigns."""
     sums: dict[str, dict[str, list[float]]] = {}
-    for row in rows:
-        answered = cell_channels_of(row.facts, row.grade)
+    fitness = sheet.part("fitness")
+    for row in sheet:
+        answered = cell_channels_of(row.facts, row.grade, fitness=fitness)
         # No key for a row that answered nothing: an empty map reads as unscorable, not unmeasured.
         if not answered:
             continue
