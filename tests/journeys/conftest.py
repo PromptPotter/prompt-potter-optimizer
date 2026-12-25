@@ -112,6 +112,7 @@ def otherwise_than_filed(legs: Legs) -> dict[str, list[str]]:
         assert not moved, f"{root}: a read in place wrote its records: {sorted(moved)[:5]}"
         for rule, _ in INVARIANTS:
             found[rule.__name__] += [f"{root}: {said}" for said in rule(leg)]
+        del leg  # Let go before the next is read: one leg's records are held at a time.
     for rule, fed_by in [] if _handed(legs) else INVARIANTS:
         if not held.intersection(fed_by):
             found[rule.__name__].append(f"no stored leg feeds it: the store holds none of {sorted(fed_by)}")
