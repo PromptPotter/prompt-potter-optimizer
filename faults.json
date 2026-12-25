@@ -1,0 +1,17 @@
+{
+ "38 ef1e1e4e5": {
+  "ruff moved": "promptpotter/application/commands/launching.py promptpotter/application/views/render/answers.py",
+  "mypy": "promptpotter/infrastructure/store/lineage_queries.py:44: error: Missing positional argument \"campaign_id\" in call to \"campaign_cycles\" of \"CampaignStore\"  [call-arg]\nFound 1 error in 1 file (checked 586 source files)\n"
+ },
+ "39 5855a4ead": {
+  "ruff moved": "promptpotter/application/views/render/answers.py",
+  "mypy": "promptpotter/infrastructure/store/lineage_queries.py:44: error: Missing positional argument \"campaign_id\" in call to \"campaign_cycles\" of \"CampaignStore\"  [call-arg]\nFound 1 error in 1 file (checked 586 source files)\n"
+ },
+ "40 6898174c1": {
+  "ruff moved": "promptpotter/application/views/render/answers.py",
+  "mypy": "promptpotter/infrastructure/store/lineage_queries.py:44: error: Missing positional argument \"campaign_id\" in call to \"campaign_cycles\" of \"CampaignStore\"  [call-arg]\nFound 1 error in 1 file (checked 586 source files)\n"
+ },
+ "41 bc7c76341": {
+  "mypy": "promptpotter/infrastructure/store/lineage_queries.py:44: error: Missing positional argument \"campaign_id\" in call to \"campaign_cycles\" of \"CampaignStore\"  [call-arg]\nFound 1 error in 1 file (checked 585 source files)\n"
+ }
+}
