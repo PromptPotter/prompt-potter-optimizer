@@ -27,12 +27,12 @@ def campaign_asked(stores: Stores, into: str | None, command_id: str, copied: Ca
     held = stores.campaigns
     if (standing := held.standing(copied)) is not None:
         return standing.campaign_name
-    name = (_spelled(root_name(stores, copied)) or _spelled(bare_name(copied)))[:64]
+    name = (spelled(root_name(stores, copied)) or spelled(bare_name(copied)))[:64]
     # Never one another campaign or a root's id holds.
     return f"{name[:55]}-{act}" if held.roots(name) or name in held.list_campaign_ids() else name
 
 
-def _spelled(name: str) -> str:
+def spelled(name: str) -> str:
     """*name* in the letters a campaign's takes (`RootName`), an accented one by its base letter; empty where it holds
     none of them."""
     letters = "".join(c for c in unicodedata.normalize("NFKD", name) if not unicodedata.combining(c))

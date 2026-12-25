@@ -1,5 +1,4 @@
 import asyncio
-import re
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from enum import StrEnum
 from functools import partial
@@ -15,7 +14,7 @@ from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.head_to_head_price import capped_cost, costs_text
 from promptpotter.application.hierarchy_listing import campaign_status
 from promptpotter.application.initialization.mint import act_declares
-from promptpotter.application.initialization.roots import root_name, stands_in
+from promptpotter.application.initialization.roots import root_name, spelled, stands_in
 from promptpotter.application.jobs.launcher.admission import admitted, campaign_share, next_launch_budget
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.path_patch import evidence_command, start_command
@@ -1114,7 +1113,7 @@ def _unrowed(a: _Entry, b: _Entry, guard: PairGuard) -> str | None:
 
 def _free(name: str, suffix: str, taken: Iterable[str]) -> str:
     """*name* as a start labels a root, called so by none of *taken*."""
-    stem, held, n = re.sub(r"[^A-Za-z0-9_-]", "-", name), set(taken), 1
+    stem, held, n = spelled(name) or "root", set(taken), 1
     label = f"{stem[: 64 - len(suffix)]}{suffix}"
     while label in held:
         n += 1

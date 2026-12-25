@@ -157,7 +157,7 @@ from promptpotter.application.evidence.head_to_head import (
 from promptpotter.application.evidence.read import subject_evidence
 from promptpotter.application.host_surface import CallTool, HostSession
 from promptpotter.application.initialization.mint import ConfigDriftError
-from promptpotter.application.initialization.roots import stands_in
+from promptpotter.application.initialization.roots import bare_name, stands_in
 from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.maintenance.landing import check_every_treatment, entry_root, land, land_at_entry
@@ -3266,7 +3266,8 @@ async def run_joined_verdict(workspace: Path, *, rows: int) -> None:
     states.append((beside := await joined(stores, harness, "pair", [alike])).state)
     one_contrast(campaign_table(stores, "pair"), beside.said, "neither search was fenced")
     states.append((twins := await joined(stores, harness, "twins", [first, alike])).state)
-    note = f"Note: {alike} is the same draw as {first}; it is counted once."
+    second, older = (bare_name(stores.campaigns.campaign(at)) for at in (alike, first))
+    note = f"Note: {second} is the same draw as {older}; it is counted once."
     if states != ["verdict", "verdict", "same_draw"] or note not in beside.said:
         raise SystemExit(f"offline run: the joined campaigns read {states}, the third beside them: {beside.said}")
     [(label, copy, _)] = await carried(stores, twins)

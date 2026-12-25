@@ -658,12 +658,17 @@ def fitting_rows(truths: Sequence[str]) -> list[str]:
     return [name for name, c in stated if c.grades is None or all(c.grades(truth) for truth in truths)]
 
 
+def object_share(truths: Sequence[str]) -> str | None:
+    """The `fitness` text of a share per graded key (`FIELD_SHARE`), where every one of *truths* is an object gold."""
+    return f"clamp({FIELD_SHARE})" if all(is_object_gold(truth) for truth in truths) else None
+
+
 def fitting_texts(truths: Sequence[str]) -> list[str]:
-    """Each fitting row (`fitting_rows`) as the `fitness` text naming it alone, under a share per graded key where the
-    golds are objects and no row grades them."""
+    """Each fitting row (`fitting_rows`) as the `fitness` text naming it alone, under the `object_share` where no row
+    grades them."""
     fit = [(name, c) for name in fitting_rows(truths) if (c := FUNCTIONS.get(name).contract)]
-    shared = all(c.grades is None for _, c in fit) and all(is_object_gold(truth) for truth in truths)
-    return [*([f"clamp({FIELD_SHARE})"] if shared else ()), *(fitness_text(name, c) for name, c in fit)]
+    share = object_share(truths) if all(c.grades is None for _, c in fit) else None
+    return [*([share] if share else ()), *(fitness_text(name, c) for name, c in fit)]
 
 
 def refuse_gold_outside_contract(rows: Sequence[str], bank: Bank | None) -> None:

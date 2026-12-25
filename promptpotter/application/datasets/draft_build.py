@@ -32,12 +32,11 @@ from promptpotter.application.preflight import route_refusal
 from promptpotter.application.read_workers import off_loop
 from promptpotter.application.scoring.formula.compiler import fitness_rows, own_parts
 from promptpotter.application.scoring.formula.matchers import (
-    FIELD_SHARE,
     contracts,
     fitness_text,
     fitting_rows,
     fitting_texts,
-    is_object_gold,
+    object_share,
 )
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign_config import CampaignConfig, OptimizationConfig
@@ -179,7 +178,7 @@ def proposed_labels(draft: DraftFile, pipeline: Resolution) -> tuple[str, ...] |
 
 def drafted_part(draft: DraftFile, config: CampaignConfig, bank: Bank | None) -> str | None:
     """The text an upload's *bank* drafts for the `fitness` role part, ``None`` while *config*'s rows grade its every
-    truth (`fitting_rows`): the first row that does, else a share per graded key of an object gold. A part the
+    truth (`fitting_rows`): the first row that does, else the `object_share` of object golds. A part the
     operator laid (`evaluator.<name>` confirmed) is theirs, kept, and so is the running one where none grades it."""
     said = draft.field_provenance.get(f"evaluator.{config.graded_parts.fitness}")
     if bank is None or not isinstance(draft.basis, UploadBasis) or said is Provenance.CONFIRMED:
@@ -188,9 +187,7 @@ def drafted_part(draft: DraftFile, config: CampaignConfig, bank: Bank | None) ->
     fit = [name for name in fitting_rows(truths) if contracts((name,))[0].grades is not None]
     if (running := fitness_rows(config)) and set(running) <= set(fit):
         return None
-    if not fit and not all(is_object_gold(truth) for truth in truths):
-        return None
-    return fitness_text(fit[0], contracts(fit[:1])[0]) if fit else f"clamp({FIELD_SHARE})"
+    return fitness_text(fit[0], contracts(fit[:1])[0]) if fit else object_share(truths)
 
 
 def row_proposals(draft: DraftFile, pipeline: Resolution) -> list[RaisedCommand]:

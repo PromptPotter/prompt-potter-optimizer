@@ -19,6 +19,7 @@ from promptpotter.application.datasets.ingest import draft_from_dataset, draft_f
 from promptpotter.application.datasets.origin_resolve import resolve_origin_turn
 from promptpotter.application.evidence.head_to_head import CampaignAnswer, campaign_answer
 from promptpotter.application.initialization.mint import file_root, refuse_root_named
+from promptpotter.application.initialization.roots import bare_name
 from promptpotter.application.jobs.launcher.opening import destroying
 from promptpotter.application.maintenance.archive_maintenance import (
     ArchiveReport,
@@ -102,7 +103,7 @@ def _edited_membership(dispatched: Dispatched[EditCampaignPayload]) -> str | Non
         stood = None if held is None else (held.campaign_name, held.name)
         campaign_name = sent.into if "into" in sent.model_fields_set else stood and stood[0]
         own = root.label if sent.label is None else sent.label
-        name = held.name if held is not None and sent.label is None else own or root.campaign_id
+        name = held.name if held is not None and sent.label is None else own or bare_name(root)
         stands = None if campaign_name is None else (campaign_name, name)
         if stands is not None and stands != stood:
             _refuse_membership(stores, root, *stands)
