@@ -1,0 +1,6 @@
+llm_only:
+  persona: ''
+  task_intent: 'Evaluate the arithmetic expression.'
+  problem_description: ''
+  instruction: 'Compute the value of the expression.'
+  thinking_style: ''
