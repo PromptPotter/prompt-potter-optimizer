@@ -2,7 +2,7 @@ import { useState } from "react";
 import { cx } from "@/lib/cx";
 import { figureOf } from "@/lib/derivations";
 import { useViewedCycle } from "@/lib/state/lineage";
-import { useViewedDashboard } from "@/lib/state/poll";
+import { useViewedDashboard } from "@/lib/state/dashboard";
 import { navigate } from "@/lib/state/workspace";
 import { useConnector } from "@/lib/hooks/useConnector";
 import { shownData } from "@/lib/hooks/useRead";

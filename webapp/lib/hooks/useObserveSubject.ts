@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { resolveObserveSubject, type ObserveSubject } from "@/lib/derivations";
 import { useViewedCycle } from "@/lib/state/lineage";
-import { useViewedDashboard } from "@/lib/state/poll";
+import { useViewedDashboard } from "@/lib/state/dashboard";
 import { useKeys, useRound } from "@/lib/state/workspace";
 
 export function useObserveSubject(): ObserveSubject {

@@ -49,7 +49,7 @@ from promptpotter.application.scoring.closed_rounds import RoundFileProjection
 from promptpotter.application.scoring.formula.compiler import campaign_bindings
 from promptpotter.application.session import project_every_cycle
 from promptpotter.application.views.readout import ReadoutProjection
-from promptpotter.config.paths import LANDED_SCHEMA_FILE, jobs_dir, long_form
+from promptpotter.config.paths import ACCOUNTS_LOCK, LANDED_SCHEMA_FILE, jobs_dir, long_form
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.config.settings import APP_VERSION, release_order
 from promptpotter.domain.archive_row import ArchiveConfig
@@ -97,7 +97,9 @@ from promptpotter.infrastructure.store.file_kinds import Fate
 from promptpotter.infrastructure.store.io import (
     CAMPAIGNS_DIR,
     complete_durable,
+    held_lock,
     iter_files,
+    make_workspace,
     read_text_optional,
     take_lock,
     unlink_robust,
@@ -760,7 +762,9 @@ def land_at_entry(root: Root, *, every_treatment: bool) -> None:
     """Every process's first step, before it reads the data root (its registries completed as this
     module imported; *every_treatment* reads each one, for a process serving any campaign): the
     root lands under this code's record schema, once per schema. What it wrote and dropped is
-    said here as one tally to the operator, for every entry alike; the stamp keeps its lines."""
+    said here as one tally to the operator, for every entry alike; the stamp keeps its lines. The box's own workspace is
+    opened here, read and made in one hold of the accounts lock, so no host's first claim falls between the two and
+    leaves a second, empty one."""
     if every_treatment:
         check_every_treatment(root)
     if not _landed(root):
@@ -769,6 +773,9 @@ def land_at_entry(root: Root, *, every_treatment: bool) -> None:
                 landing = apply_landing(root, landing)
         if landing is not None:
             tell_landed(root, landing.tally)
+    # Unbounded, as `holding_landing`'s wait is: a long delete delays an entry, never fails a worker's.
+    with held_lock(root.projects_root / ACCOUNTS_LOCK, wait_s=math.inf):
+        make_workspace(health.box_stores(root).base_dir)
 
 
 def read_entry(root: Root) -> None:
