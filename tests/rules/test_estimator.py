@@ -58,7 +58,7 @@ def _theta_of(responses: dict[str, float], scale: Any, *, binary: bool = True) -
 def test_the_estimator_recovers_the_scale_its_data_was_drawn_on() -> None:
     theta_true = {"strong": 1.5, "mid": 0.0, "weak": -1.5}
     delta_true = {"1": -1.0, "2": 0.0, "3": 1.0, "4": 2.0}
-    posterior = fit_rasch(_synth(theta_true, delta_true, n_per_pair=80, rng=np.random.default_rng(42)))
+    posterior = fit_rasch(_synth(theta_true, delta_true, n_per_pair=80, rng=np.random.default_rng(42)), binary=True)
     assert posterior.converged, "the joint fit stopped short of its root"
     assert abs(sum(posterior.theta.values()) / len(posterior.theta)) < 1e-6, "θ is mean-centred"
     # 0.5 logits is the noise floor at n=80 obs/pair: the guard is correctness, not precision.

@@ -20,17 +20,18 @@ Each generation an LLM mutates the parent into a small population; every individ
 
 PoBB (Russo 2016) assumes i.i.d. observation; the shared order front-loads the seed's misses on purpose, so unpaired, a leader that ran the easy prefix reads as unbeatable. **PoBB priors are sample-keyed, and the leader is backfilled onto the candidate's upcoming samples before each comparison.**
 
-- **Sample-keyed priors**: a prior holds a cell it SCORED, so an errored one is caught up again. A prior's caught-up cells are rows of its round reading too, so the race and the election read one sheet. The parent enters on its OWN rows, never the frontier.
+- **Sample-keyed priors**: a prior holds a cell it SCORED, so an errored one is caught up again. A prior's caught-up cells are rows of its round reading too, so the race and the election read one sheet.
+- **The adopted pick races**: it opens beside the arms as one more walk of the round's draw (`runner/measure.py::measure_population`) where its selector reads it on that whole draw anyway, so racing it buys no cell more. It is never cut and stands no bar. Under capo-pobb it races as a member of the population; round 1's origin, read on one block alone, races only where the panel is that block.
 - **Reactive backfill, per sample**, committed once the cell is taken, so a backfill for an untaken cell is paid and never written. Each (prior, cell) pair is measured once and lands in `measurements/` for every future round, stamped with the PRIOR's identity — never a cell of the panel walk that bought it.
 - **Cost: roughly one extra candidate-equivalent of LLM spend per round** — the price of validity. It also removes lucky-prefix inflation mechanically.
 
 ## The θ rule
 
-PoBB is a **block race** (`race.py::PBestTest`, the toolkit race's `p_best` test): every arm walks the panel at once and, at each checkpoint they share (potter's `RoundSamples.block_size` is one cell), the field — the parent and every arm still standing — is read together (`race.py::PoBBCheck.check`):
+PoBB is a **block race** (`race.py::PBestTest`, the toolkit race's `p_best` test): every arm walks the panel at once and, at each checkpoint they share (potter's block is the larger of `elimination_n_min` and a tenth of the round's draw, `potter/members.py::AdaptiveQueue.draw`), the field — the adopted pick and every arm still standing — is read together (`race.py::PoBBCheck.check`):
 
 1. The cells read are every answered cell of the draw, on the ruler or off it ([`verdict-resolution.md`](verdict-resolution.md) § The round order), that every standing arm scored, or, under `pobb.shape: per_round`, that any did: the union, since each arm answers rows of its own. An arm is cut only once it answered `elimination_n_min` of them itself, and its ε(n) ramps on that own depth; under `per_candidate` every racer's depth is the shared count, as before. A rival with no row on a cell is **excluded there, never zero-filled**: the fit reads each member on the cells it answered.
-2. One hierarchical Rasch fit of the whole field on those cells, θ and δ together (`rasch.py::fit_rasch`), and a Monte Carlo over its θ draws, seeded by the read (`rasch.py::p_best_shares`): `p_best` is each arm's posterior probability of being the field's best. The shares sum to 1, so the multiplicity of a wide field is inside the statement and slot order enters nowhere. A pairwise "credibly worse than some rival" cut was slot-dependent (serial, 0.25 → 0.63 by slot) or, raced against every sibling, cut a planted better arm 11.8% of the time against serial's 7.1%; the joint fit cuts it 4.7% at ε 0.05, flat by slot.
-3. Stop when `p_best < ε(n)` — eliminated (graded by depth: `epsilon_floor`; under `stops_on: p_best`, as shipped). A round the parent and k arms open is tied at 1/(k+1), so an ε at or above it cuts a tied leader, and the config check names it (`race.py::PoBBKnobs`, `epsilon_at_a_tied_share`). **An arm that ran its panel joins the priors** (`runner/measure.py::_conclude_arm`), so it stays in the field a later arm races; an eliminated one never does. **ε bounds each look, not the walk:** an offline A/A run of capo-pobb (every arm the same) cut 5 of 25 arms at ε 0.05 (x14-world, 12-02), each at a posterior of 2–3.5%. **The per-walk bound is `stops_on: e_process`**: the same fit still orders the rows, and an arm is cut when the adopted's e-process over it on the fitness cells both scored crosses K/α, and stops `locked_in` when its own over the adopted does (K the arms racing, 1 − α the selector's admission); it stops later, reads neither ε, and files a `race_bound_stop` record of the flips it read. **Each stop is a text of the evaluator's language** (`race.py::PoBBKnobs`): `stops_on: p_best` cuts on `cuts_on`, shipped `p_best(objective, over=entrants)`, the priors and the standing arms, and `stops_on: e_process` stops on `bound_on`, shipped `e_process(fitness, over=racing)`, the standing arms alone, read once each way; θ, the standing and the row policy's order stay the ruler column's fit whatever `cuts_on` says. Each side is bounded at α, so a level arm's cut-or-lock is bounded at 2α; the seeded rule fact reads it under α.
+2. One hierarchical Rasch fit of the whole field on those cells, θ and δ together (`rasch.py::fit_rasch`), a graded score's θ at its own spread, never a coin toss's, and a Monte Carlo over its θ draws, seeded by the read (`rasch.py::p_best_shares`): `p_best` is each arm's posterior probability of being the field's best. The shares sum to 1, so the multiplicity of a wide field is inside the statement and slot order enters nowhere. A pairwise "credibly worse than some rival" cut was slot-dependent (serial, 0.25 → 0.63 by slot) or, raced against every sibling, cut a planted better arm 11.8% of the time against serial's 7.1%; the joint fit cuts it 4.7% at ε 0.05, flat by slot.
+3. Stop when `p_best < ε(n)` — eliminated (graded by depth: `epsilon_floor`; under `stops_on: p_best`, as shipped). A round the adopted and k arms open is tied at 1/(k+1), so an ε at or above it cuts a tied leader, and the config check names it (`race.py::PoBBKnobs`, `epsilon_at_a_tied_share`). **An arm that ran its panel joins the priors** (`runner/measure.py::_conclude_arm`), so it stays in the field a later arm races; an eliminated one never does. **ε bounds each look, not the walk:** an offline A/A run of capo-pobb (every arm the same) cut 5 of 25 arms at ε 0.05 (x14-world, 12-02), each at a posterior of 2–3.5%. **The per-walk bound is `stops_on: e_process`**: the same fit still orders the rows, and an arm is cut when the adopted's e-process over it on the fitness cells both scored crosses K/α, and stops `locked_in` when its own over the adopted does (K the arms racing, 1 − α the selector's admission); it stops later, reads neither ε, and files a `race_bound_stop` record of the flips it read. **Each stop is a text of the evaluator's language** (`race.py::PoBBKnobs`): `stops_on: p_best` cuts on `cuts_on`, shipped `p_best(objective, over=entrants)`, the adopted, the priors and the standing arms, and `stops_on: e_process` stops on `bound_on`, shipped `e_process(fitness, over=racing)`, the standing arms alone, read once each way; θ, the standing and the row policy's order stay the ruler column's fit whatever `cuts_on` says. Each side is bounded at α, so a level arm's cut-or-lock is bounded at 2α; the seeded rule fact reads it under α.
 
 **The race and the election read one row set, the round's draw, on one ruler**, the scale the round opened on; the round's cells join δ after its election (`domain/round.py::Round.rows`). The origin panel is bought after the election, outside the race: each member of the line is topped up to the whole panel and every pick read over C0 on it (`runner/measure.py::measure_overlap`), a monitor no decision reads (the ceiling stop pools the adopted's own re-reads, `run_stop.py::ceiling_floor`).
 
@@ -89,7 +90,7 @@ EVOLUTION, the advance's words and the served `ServedRound.crown` say the same, 
 (`row_policy.py::send_rows`, off its `RowKnobs` and the field its cut last fit; the race's one answer
 to the loop is `race_protocol.py::Decider.decide`: the stops it cuts, each survivor's row order and
 the calls it sends). `per_candidate` hands every survivor `block_size` calls on the same
-next rows. `per_round` (the default) hands the block's `block_size × survivors` calls one at a time
+next rows (the default). `per_round` hands the block's `block_size × survivors` calls one at a time
 (`row_policy.py::_hand_out`) to the walk whose next answer tells the decision most; a walk handed none
 waits out the block, and the block closes once the calls it handed out are back.
 
@@ -104,14 +105,13 @@ to 1/(1/v_k + I_k(r)) for each call handed, so a block spreads its calls. Before
 v_k and the nearness are 1 and the information alone decides: at one θ on a cold ruler, every
 pair ties, and a tie goes to the walk handed fewer, a round robin. An arm far past the bar either
 way (a sure cut, a sure leader) draws few calls while a contested one remains; one alone draws
-them all. Under `per_round` the parent catches up on every row a candidate takes it never answered,
-so its bill grows with the union of the rows. After the race it is re-scored on the round's whole
-draw (`optimizer_contract.py::Selector.adopted_cells`), never on the taken rows alone; the next round's proposer reads the line parent's own cells (its critique's misses, the failing
+them all. The adopted walks the round's whole draw whatever the arms take, and that walk is its
+round reading (`optimizer_contract.py::Selector.adopted_cells`); the next round's proposer reads the line parent's own cells (its critique's misses, the failing
 samples it is shown), so a round whose arms were all cut, or that walked none, still hands its
 proposer fresh evidence.
 
 `pobb.dispatch` says when the decision runs (`race_protocol.py::Trigger`). `batch` decides once
-every call it sent is back, each decision closing a block. `rolling` (the default) decides on every
+every call it sent is back, each decision closing a block (the default). `rolling` decides on every
 returned row through the same `decide`, with no block every survivor closes together (no readout
 block line, no `block` on the arm). Each decision hands calls by the same arg-max, as many as § How
 many calls a rolling decision sends derives, the calls out keeping their seats. `pobb.read_order`
@@ -125,6 +125,32 @@ lands on rows the next decision may still take, so a cut wastes at most the pres
 every read decides, so a call past the decided ones would be no decision's: it would file a send and,
 under `arrival`, move the read order, so the press bounds the calls out and never adds one.
 
+## What a race in step is worth
+
+Potter ships `per_candidate`, `batch`, a block of the larger of `elimination_n_min` and a tenth of the
+draw, and ε 0.05. Replayed at the shipped size (20 rows, 5 arms, 57 recorded draws; 2026-12-24), ε 0.02 buys no
+lift for about 8 points more cells:
+
+| race | true lift a round | round's leader cut | cells sent, of an unraced round |
+|---|---|---|---|
+| `per_round`, `rolling`, ε 0.05, no adopted in the field | 3.00 | 4.6% | 86% |
+| in step, ε 0.02 | 3.01 | 0.4% | 95% |
+| in step, ε 0.05 (shipped) | 3.04 | 2.3% | 87% |
+
+The race in step was chosen by replaying 222 banked race rounds of 120 rows and at most 3 arms (2026-12-23, 219
+ending at the depths they filed) under row orders drawn afresh:
+
+| race | rows bought, of the whole draw | round's leader wrongly cut, share of row orders |
+|---|---|---|
+| `per_round`, `rolling`, ε 0.05, first cut at 4 rows, no adopted in the field | 75.5% | 3 to 5% |
+| in step, blocks of 12, the adopted in the field, ε 0.02 | 74.9% | 0.5% |
+
+Out of step the arms' depths drift apart, since a walk whose calls cannot settle its cut is sent its
+whole budget: in 17 of 50 cuts one side held at least twice the other's rows, and in 13 an arm with 8
+rows or more was cut against a leader read on 4 or fewer. **That ε 0.02 and the block were chosen on the 222
+rounds they are scored on**, so the 0.5% is a fit, not a held-out reading. Either race saves little: about 12%
+of an inner run's dollars, under a cent.
+
 ## How many calls a rolling decision sends
 
 A rolling decision sends a walk calls only while the calls it has out cannot settle the cut on it
@@ -135,7 +161,7 @@ posterior's standard units (one preposterior sd). An arm whose z_k lies inside t
 the bar on what is already out, so a further call would be spent before the decision it serves
 could use it. An arm outside the reach cannot, so the next call goes out now, by the arg-max above.
 A sure leader therefore rides to its budget at once, as it would under `batch`, while a contested
-arm waits on its calls out. The parent stands no bar, so its catch-up is never settled. With
+arm waits on its calls out. The adopted stands no bar, so its walk is never settled. With
 `stops_on: off` no stop fires and every walk is sent its whole budget. The press caps what
 is out at once, never what is committed, so a cut wastes at most the press.
 
@@ -147,7 +173,7 @@ is out at once, never what is committed, so a cut wastes at most the press.
 ## Tunable knobs
 
 - potter's `pobb` `stops_on` — the statistic the stop reads: `p_best` (shipped), `e_process` or `off` (capo-pobb reads the same `pobb` config; its selector declares no admission, so `e_process` is refused there: `e_process_without_admission`).
-- potter's `pobb` `epsilon` (`0.05` in its manifest: the planted-arm bar holds there and misses at 0.10), under 0.5. A stop ends measurement; it is **not** a verdict and never removes the candidate from the election (`is_leader_eligible`). **A stopped arm buys no cell after its stop**: the election reads it on its draw (`runner/measure.py::measure_population`).
+- potter's `pobb` `epsilon` (`0.05` in its manifest, § What a race in step is worth; the planted-arm bar held at 0.05 and missed at 0.10), under 0.5. A stopped arm stays in the crown's Holm family, whose size its cut never shrinks, and leads no round, by crown or by move (`domain/arms.py::is_leader_eligible`): a lift on its few rows never ranks beside a sibling's on the whole draw. **A stopped arm buys no cell after its stop**: the election reads it on its draw (`runner/measure.py::measure_population`).
 - potter's `paired_election` `admission` (`0.85` in its manifest) — the election's own bar (§ The θ rule).
 - potter's `pobb` `epsilon_floor` — ε at `elimination_n_min`, ramping linearly to `epsilon` over the next `elimination_n_min` cells read (`PoBBCheck.epsilon_at`). Equal to `epsilon` (as shipped) = a flat bar. **The bar ramps IN only, and nothing guards the tail** — else every late loser spends its budget; the price is that a stopped arm leads no round. Aggression belongs here, never in `elimination_n_min`; a floor above `epsilon` goes flat and `epsilon_floor_inverted` reports it.
 - `OptimizationConfig.elimination_n_min` (default `6`) — the one min-samples floor, gating PoBB **and** ruler warmth (δ≡0 ⇒ θ = logit-fitness until this many grade-A samples bank): difficulty and ability become trustworthy at one threshold. A dataset-scope measurement log fits its ruler only where every cycle that bought its graded answers runs on one value, a fork's own beside its root's (`views/measurement_log.py::_campaign_made`).
@@ -174,9 +200,9 @@ The first signal ends the candidate: fatal beats rate beats PoBB.
 CAPO's survival selection (arXiv 2504.16005 §4, App. B) takes PoBB's row 5 for its own manifest. A **block race**, as PoBB's under `batch`: each decision cuts the arms its paired t loses together and sends every survivor its next block (`row_policy.py::send_rows` on `random` rows, `per_candidate`, `batch`): the one race (`race.py::Race`) on its `paired_t` test. `DegradationCheck` still runs per arm.
 
 - **`blocks` (sampler)** — `block_size` (b), `max_blocks` (z_max): the first `max_blocks` whole blocks of the search split in bank order, the same every round, never shuffled (App. C.4); `RoundSamples.block_size` hands the boundaries over; a pool short of one block refuses.
-- **`paired_t` (eliminator)** — `alpha`, `beaten_on` (a pair-scope text of the evaluator, `optimizers/race.py::PairedTKnobs`), and μ = the `population` selector's `size` (one knob). At each block's close every live arm meets every other: `beaten_on` reads, per rival, `outscored_p(x, over=rival)`, a one-sided paired t (`shared/statistics.py::paired_mean_t`) of a cell score x over the cells both walked; arms that μ others significantly beat are cut together off pre-cut readings — App. B's `n_sig_better ≥ μ` (§4's prose says "more than") — with no multiple-test correction, as CAPO races. At μ or fewer the race is settled (`locked_in`), and only then or at `max_blocks`: a survivor set above μ walks the next block (App. B, `while |P| > μ and i < z_max`). A first block that cuts the set to μ settles the race there, as CAPO's does — with c offspring and μ parents a common case, since γ makes an offspring longer than a parent it ties on fitness significantly worse on every shared cell — so `max_blocks` binds only where cuts come slower. `Elimination.context.gate` reads `outscored` / `settled`, with its `block` and `raced_against`; the stream's `p_best` is the smallest `p_better`.
+- **`paired_t` (eliminator)** — `alpha`, `beaten_on` (a pair-scope text of the evaluator, `optimizers/race.py::PairedTKnobs`), and μ = the `population` selector's `size` (one knob). At each block's close every live arm meets every other: `beaten_on` reads, per rival, `outscored_p(x, over=rival)`, a one-sided paired t (`shared/statistics.py::paired_mean_t`) of a cell score x over the cells both walked; arms that μ others significantly beat are cut together off pre-cut readings — App. B's `n_sig_better ≥ μ` (§4's prose says "more than") — with no multiple-test correction, as CAPO races. At μ or fewer the race is settled (`locked_in`), and only then or at `max_blocks`: a survivor set above μ walks the next block (App. B, `while |P| > μ and i < z_max`). A first block that cuts the set to μ settles the race there, as CAPO's does — with c offspring and μ parents a common case, since γ makes an offspring longer than a parent it ties on fitness significantly worse on every shared cell — so `max_blocks` binds only where cuts come slower. `Elimination.context.gate` reads `outscored` / `settled`, with its `block` and `raced_against`; the stream's `p_best` is the smallest `outscored_p` over the rivals.
 - **Departures.** A race starting at ≤μ arms still walks one block so the selector can rank (App. B races none). A constant paired difference reads no t: its band is the exact bound on the share of cells that could disagree and its p the sign test's (`statistics.py::constant_band`). A budget-cut round is a holed panel under `optimization.panel_gate`: `strict` unwinds it (a raised-ceiling `resume` re-runs it); `off` elects on the blocks paid for among arms at the coverage floor (`optimizer_contract.py::Selector.covered`, the selector's own count), the parent read on cells the archive holds, as the run's last round; no arm at the floor, or a parent with none of its cells, unwinds.
-- **Each cut is a ledger decision**, `paired_t_cut`, REPLAYED (arm, rows, rivals, its `text`, and its `reading`'s one term every rival shares, the divisor it read), so a changed evaluator re-reads the same test.
+- **Each cut is a ledger decision**, `paired_t_cut`, REPLAYED (arm, each arm's cells as walked so far, rivals, its `text`, and its `reading`'s one term every rival shares, the divisor it read), so a changed evaluator re-reads the same test.
 
 **CAPO races on its own cell score; the bench scores it on the campaign's.** The shipped `beaten_on` charges each cell `fitness − γ · target_prompt_chars / max(target_prompt_chars, rows=initial)` (§4), unclamped, γ = 0.05 (App. C.4) standing in the text an operator tunes. Both sides of the ratio are measured: `rows=initial` is every arm `initial_population` made in the last standing round that began with no population (`domain/round.py::initial_round`), each to the cells it holds, so the divisor is the longest initial prompt that was sent; an errored cell states its length too. Where no such round stands or no cell states a length, the reading is absent, the race cuts nothing, and the round's `cut` line says so. The campaign's composite part never takes CAPO's term — it is the ONE evaluator every optimizer's arms, election and bench headline are scored under.
 
@@ -192,7 +218,7 @@ The manifest (`assets/optimizers/capo/pipeline.yaml`, every value cited there): 
 - **The length** counts characters of the scored prompt, framing included (paper: tokens, §4).
 - **The 5M-input-token budget** (§5) is `budget.tokens`, which counts output too.
 - **A reply without `<prompt>` markers** is an invalid arm costing no cell.
-- **The incumbent is re-scored** each round on `Selector.adopted_cells`; from round 2 it races as a member, and round 1's (the origin) is read on the first block alone, so a round-1 lift pairs on one block.
+- **The incumbent is re-scored** each round on `Selector.adopted_cells`; from round 2 it races as a member, and round 1's (the origin) is read on the first block alone, so a round-1 lift pairs on one block. From round 2 it stands in every election unless its race cut it: where no arm of the round is it (an operator's own arms alone, or it was stopped), on its own cells, earlier rounds' included.
 - **A repeated request samples afresh** (the paper's T = 1.0): each call is seeded by round, node and call off the run's `run_seed` (`Cycle.rng`), so only a resume or fork replays a reply; a clamped seed pins every call.
 
 ## LEVI mapping and deviations
@@ -256,11 +282,11 @@ Departures from the paper:
 - **A reply without a fenced block is one refused child**, as every rewrite's out-of-form reply (`optimizers/rewrite.py::Rewrite`, its `form` `fence`; the reference takes it whole).
 - **A repeated reflection samples afresh** at 0.6, seeded as § CAPO's population and operators states.
 - **One model for reflection and target** is the campaign's overlay, as CAPO's.
-- **A scored member carries a verdict on every Pareto-set cell**; one missing any is refused, a `candidate_refused` decision (ARCHIVAL); a round seating no one reflects on the incumbent again.
+- **A scored member carries a verdict on every Pareto-set cell**; one missing any is refused, a `candidate_refused` decision (ARCHIVAL). Where that is the incumbent, no child is admitted: the round holds, its `pareto_front` fact counts the cells short, and the next round reads the incumbent on the set again.
 - **The draw moves to the close**: the next parent is drawn and banked at round close, so resume and fork re-seat candidates and draw together. Pareto-set scores bank at admission; an evaluator change re-grades none, as LEVI's elites.
 - **`budget.rounds` counts rounds and a GEPA round is one proposal**, so the cap is the child count wanted; the runaway guard (`runner/loop.py::HARD_CAP_ARMS`) counts arms raced.
 - **The incumbent is re-scored** on the whole panel each round, minibatch included.
 
 ## On-disk shape and replay
 
-**A cut record names every cell it read by address, once — no cross-round lookup, no backfill** — each side's cells the field was read on, the arm's and every rival's (`race.py::EliminationCut.cells`), whose union is the read. The round banks every side (the parent re-read on its cells), so replay re-reads each off the round's rows: bit-for-bit on the fixed δ ruler absent an evaluator change, and under one every side is rescored alike. Why this family of stop rules: [`../research/landscape.md`](../research/landscape.md) § Why PoBB's family and not another. The fatal-classification rule table: `domain/results_health.py::classify_result`.
+**A race record names every cell it read by address, once — no cross-round lookup, no backfill** — each side's cells the look held, the arm's and every rival's, reference's or racing arm's (`race.py::RaceRead.cells`), so a side that walked on after the look replays as the look held it. The round banks every side (the adopted on the walk it raced), so replay re-reads each off the round's rows: bit-for-bit on the fixed δ ruler absent an evaluator change, and under one every side is rescored alike. Why this family of stop rules: [`../research/landscape.md`](../research/landscape.md) § Why PoBB's family and not another. The fatal-classification rule table: `domain/results_health.py::classify_result`.

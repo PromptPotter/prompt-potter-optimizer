@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from promptpotter.application.bench.cycle import Cycle, RoundContext
 from promptpotter.application.bench.difficulty import ruler_clock
 from promptpotter.application.bench.held_out import verify_on_saturation
-from promptpotter.application.bench.line import line_outlay, reserve_selection_pass
+from promptpotter.application.bench.line import line_outlay, line_reads, reserve_selection_pass
 from promptpotter.application.bench.node_context import (
     BenchChildren,
     BenchContext,
@@ -33,7 +33,7 @@ from promptpotter.application.run_stop import panel_gate_tripped, standing_tripp
 from promptpotter.application.runner.measure import measure_overlap, measure_population
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.application.session import Session
-from promptpotter.domain.arms import ArmState, Measured, Proposal, gene_sources, is_leader_eligible, joined_items
+from promptpotter.domain.arms import ArmState, Measured, Proposal, gene_sources, joined_items, leaves_reading
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.command_payloads import SubmittedArm
 from promptpotter.domain.failures import ValidationFailure, ValidationReason
@@ -241,7 +241,7 @@ def panel_gate_on(round_result: Round, cut: StopLoop | None, mode: GateMode) -> 
     unbought = {key: _unbought_cells(arm, round_result.rows(key), cut) for key, arm in proposed.items()}
     # A cell a re-walk can fill (`MeasuredCell.hole`): a charged error is none, never ``walked - total``.
     holes = {key: sum(1 for cell in round_result.rows(key) if cell.facts.hole) + unbought[key] for key in proposed}
-    holed = sorted(key for key, arm in proposed.items() if is_leader_eligible(arm) and holes[key])
+    holed = sorted(key for key, arm in proposed.items() if leaves_reading(arm) and holes[key])
     tripped = panel_gate_tripped(
         [cell for key in holed for cell in round_result.rows(key) if cell.facts.hole],
         cut if any(unbought[cid] for cid in holed) else None,
@@ -498,7 +498,9 @@ def closing_round(cycle: Cycle, stood: Round) -> ClosingRound:
     before = [rr for rr in cycle.rounds if rr.round < stood.round]
     cycle_dir = cycle.session.store.campaigns.cycle_dir(cycle.session.hop)
     audits = [*round_audits(cycle_dir, [rr.round for rr in before]), closing_audit(cycle_dir, stood.round)]
-    return ClosingRound(round=stood, line=[*before, stood], audits=audits, framing=cycle.framing)
+    return ClosingRound(
+        round=stood, line=[*before, stood], audits=audits, line_reads=line_reads(cycle.session), framing=cycle.framing
+    )
 
 
 async def close_round(cycle: Cycle, round_result: Round, round_num: int, session: Session) -> Round:
