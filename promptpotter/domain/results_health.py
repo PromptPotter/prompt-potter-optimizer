@@ -281,9 +281,8 @@ def health_finding(health: DegradationHealth, cause: HealthCause) -> str:
             )
         case "origin_incomplete":
             return (
-                f"the origin scored {_short_of(health)}. This baseline is what every later round's lift is read "
-                "against, so the shortfall is permanent and silent: overlap lines will quote the surviving cells as "
-                "though nothing were missing."
+                f"the origin scored {_short_of(health)}. The shortfall is permanent: whatever is read against the "
+                "origin stands on fewer rows."
             )
         case "degraded":
             pct = round(health.degraded_rate * 100)

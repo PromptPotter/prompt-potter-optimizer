@@ -157,7 +157,8 @@ lack, once, in an `overlap` pass after the election (`runner/measure.py::measure
 every winner reads 1-to-1 on the same cells; a budget cut leaves it `pass_stopped`. No election, crown or
 stop reads it: it is a monitor. It is a rate, needing no ruler —
 readable when θ's scale has collapsed. The line read the panel's rows while it was selected, so the
-reading is optimistic for every pick. Where it is off, every surface says it was not measured.
+reading is optimistic for every pick. Where it was not taken, the Lift figure, the round summary and the
+readout say it was not measured.
 
 ## What an arm's lift is read against
 
