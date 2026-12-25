@@ -3431,14 +3431,13 @@ export interface CampaignConfig {
    * smaller than this scores on the whole bank (`sample_dataset` is a prefix
    * slice) — not an error. */
   sp_budget_origin: number;
-  /** How many of each benchmark's cells the origin panel holds — the fixed set
-   * every pick is read against C0 on, each member of the best-so-far line
-   * bought the cells of it its walks lack. It is cut from the cells the
-   * origin's own round measured, so it may not exceed ``sp_budget_origin``.
-   * Unset holds as many as a round after the first walks; 0 buys and reads
-   * nothing. A monitor's size: it decides nothing a run elects, so it is no
-   * part of a cycle's measured address. */
-  origin_panel_cells: number | null;
+  /** Asks each new winner this many of the origin's rows again (per benchmark), so
+   * the run shows its lift over the origin on the same rows while it goes on.
+   * Nothing the run decides reads it: no election, crown, cut or stop. `0`
+   * (default) asks and reads nothing; as many rows as a round walks cost up
+   * to a tenth more a run. They are rows the origin's round measured, so it
+   * may not exceed ``sp_budget_origin``. */
+  origin_panel_cells: number;
   /** The noise floor: once round 0 closes, the origin is re-scored this many times
    * fresh on the rows it recorded, and the spread of those composites is
    * served beside the recorded level as the run's own run-to-run noise. Each
@@ -4082,13 +4081,12 @@ export interface ConfigEdit {
    * smaller than this scores on the whole bank (`sample_dataset` is a prefix
    * slice) — not an error. */
   sp_budget_origin: number | null;
-  /** How many of each benchmark's cells the origin panel holds — the fixed set
-   * every pick is read against C0 on, each member of the best-so-far line
-   * bought the cells of it its walks lack. It is cut from the cells the
-   * origin's own round measured, so it may not exceed ``sp_budget_origin``.
-   * Unset holds as many as a round after the first walks; 0 buys and reads
-   * nothing. A monitor's size: it decides nothing a run elects, so it is no
-   * part of a cycle's measured address. */
+  /** Asks each new winner this many of the origin's rows again (per benchmark), so
+   * the run shows its lift over the origin on the same rows while it goes on.
+   * Nothing the run decides reads it: no election, crown, cut or stop. `0`
+   * (default) asks and reads nothing; as many rows as a round walks cost up
+   * to a tenth more a run. They are rows the origin's round measured, so it
+   * may not exceed ``sp_budget_origin``. */
   origin_panel_cells: number | null;
   /** The noise floor: once round 0 closes, the origin is re-scored this many times
    * fresh on the rows it recorded, and the spread of those composites is
@@ -4457,13 +4455,12 @@ export interface CampaignLayer {
    * smaller than this scores on the whole bank (`sample_dataset` is a prefix
    * slice) — not an error. */
   sp_budget_origin: number | null;
-  /** How many of each benchmark's cells the origin panel holds — the fixed set
-   * every pick is read against C0 on, each member of the best-so-far line
-   * bought the cells of it its walks lack. It is cut from the cells the
-   * origin's own round measured, so it may not exceed ``sp_budget_origin``.
-   * Unset holds as many as a round after the first walks; 0 buys and reads
-   * nothing. A monitor's size: it decides nothing a run elects, so it is no
-   * part of a cycle's measured address. */
+  /** Asks each new winner this many of the origin's rows again (per benchmark), so
+   * the run shows its lift over the origin on the same rows while it goes on.
+   * Nothing the run decides reads it: no election, crown, cut or stop. `0`
+   * (default) asks and reads nothing; as many rows as a round walks cost up
+   * to a tenth more a run. They are rows the origin's round measured, so it
+   * may not exceed ``sp_budget_origin``. */
   origin_panel_cells: number | null;
   /** The noise floor: once round 0 closes, the origin is re-scored this many times
    * fresh on the rows it recorded, and the spread of those composites is
@@ -5845,7 +5842,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "dce30d5e2756aca0";
+export const SERVED_CONTRACT = "d2607fc6f6e6d825";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
