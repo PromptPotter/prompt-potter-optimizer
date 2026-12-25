@@ -532,11 +532,11 @@ class Walk:
         return end - start
 
     def sendable(self, cells: int, decided: int, trigger: Trigger) -> list[int]:
-        """The rows it may send now at a press of *cells*, past its cells ahead of its head (out, or back and not yet
-        taken: a cut discards both): unsent, and index ``i`` only while no rule can cut before ``i`` rows, so a cut
-        wastes the press at most. ``fill`` sends from it and ``flight`` serves it: one bound for both."""
-        room = max(cells - len(self.running) - len(self.finished), 0)
-        if not (sending := self.unsent(cells, decided, trigger)[:room]):
+        """The rows it may send now at a press of *cells*: the unsent of the next *cells* it takes, so one its race moved
+        ahead of cells already back never waits on them, and index ``i`` only while no rule can cut before ``i`` rows.
+        ``fill`` sends from it and ``flight`` serves it: one bound for both."""
+        window = len(self.results) + cells
+        if not (sending := [i for i in self.unsent(cells, decided, trigger) if i < window]):
             return []
         horizon = self.horizon(sending[-1] - 2)
         return [i for i in sending if horizon is None or i <= horizon]
