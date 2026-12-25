@@ -75,6 +75,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **A setting your backend never sends is refused at Start**, naming the node and what does its job: on TermNorm `route_order` is refused for `max_price`. TermNorm cells are no longer filed under a host nobody asked for, so those answers are bought once more.
 - **`null` over a dataset's value takes it off**, in a start's overrides and in one root's; where the app ships a default, that stands again. In a check-in it drops your own edit, and the dataset's value stands again.
 - **An account's free allowance is read off its bills alone**, the same at every door; `/set-coupon` changes it.
+- **A comparison is graded by one formula**: a campaign whose original and fork are graded by two is left out beside another campaign, named with the reason, and the rest is compared.
 - **What you press in the webapp opens in a panel at the right**, and the chat or chart you pressed it in stays: a node, a sample, a candidate, the Leader's evidence or a file. ✕ or Escape closes it, `j` and `k` step through the samples, and its left edge drags it wider. A phone keeps its columns and has no panel. In the sidebar every run now opens into its candidates with their scores, a crown on each winner, so the setting for that is gone.
 - **`update.sh`** copies the data root before each upgrade that changes it, removes an older copy once a later release is healthy, and refuses with nothing stopped where there is no room. It installs what `.env` asks for, so run it once after setting `TRACE_VIEWERS`, checks that the backend admits the app, and exits 3 where it leaves the app stopped. `install-service.sh` restarts nothing on a data root its release cannot load.
 
@@ -138,6 +139,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **Ctrl+C is heard while a run is closing a call.**
 - **An upgrade leaves a running campaign on the release it started with** until it ends.
 - **A fork that needs a task description is refused when you ask for it**, before anything is made.
+- **A pass over held-out rows reads the same when you open it again**, and each of its lines names the part its numbers are of.
 
 ## [0.9.2] — 2026-12-18
 

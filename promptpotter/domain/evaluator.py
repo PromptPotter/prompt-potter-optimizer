@@ -185,7 +185,7 @@ class Evaluator:
     labels: tuple[str, ...] | None
     # Each part's text, by name.
     texts: Mapping[str, str]
-    # The contract rows the knob's parts' closures apply to `predicted`, or to the gold alone: what shapes the target.
+    # The contract rows the knob's parts' closures apply to `predicted`: what shapes the target.
     contract_rows: tuple[str, ...]
     # Each aggregate over a selection with no value yet, by its text.
     pending: Mapping[str, Pending]

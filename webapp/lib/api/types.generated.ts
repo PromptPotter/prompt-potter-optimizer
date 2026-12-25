@@ -1500,6 +1500,8 @@ export interface VerifyReading {
   label: string;
   /** The grader every number here was read under; another grader re-reads. */
   evaluator_id: string;
+  /** The part of it each level's `fitness` reads. */
+  part: string;
   /** `random` from the unmeasured split, or `hard`: highest-δ first. */
   strategy: 'random' | 'hard';
   /** The level on the fresh cells alone, with its band. */
@@ -2870,7 +2872,7 @@ export interface Evidence {
   head_to_head: HeadToHead | null;
   metric: MetricReading;
   /** Asked and absent from every number under the metric: nothing scored, another
-   * evaluator grades them, no cell of theirs reads under it, or their
+   * evaluator or two grade them, no cell of theirs reads under it, or their
    * campaign could not be read (a pool names each it could not). */
   unread_subjects: string[];
   factors: FactorReading[];
@@ -3055,7 +3057,6 @@ export interface HeadToHeadRow {
   optimizer: string;
   /** Members this arm's optimizer walks and some other arm's does not. */
   swapped_in: string[];
-  purpose: Optimize | Compare;
   bench_set: BenchSet | null;
   guard: PairGuard;
   treatment_digest: string;
@@ -3069,18 +3070,6 @@ export interface HeadToHeadRow {
   calls: number | null;
   worked_s: number | null;
   rounds: number;
-}
-
-/** Every measurement and steer on disk is admissible. */
-export interface Optimize {
-  kind: 'optimize';
-}
-
-/** A fenced search: it reads only what a fresh run would, and of the tenant ruler
- * this version plus its own lines. */
-export interface Compare {
-  kind: 'compare';
-  ruler_version: number | null;
 }
 
 /** The bench set and grader behind a headline; two compare only where
@@ -5191,7 +5180,7 @@ export interface PassGradedRecord {
 export interface VerifyPass {
   arm: ArmName;
   sp_hash: string;
-  cells: unknown[];
+  cells: [key: string, answer: string, replayed: boolean, awaited: string[]][];
   sample_keys: string[];
   stop: PassStop | null;
   evaluator_id: string;
@@ -5204,7 +5193,7 @@ export interface VerifyPass {
 export interface BenchPass {
   arm: ArmName;
   sp_hash: string;
-  cells: unknown[];
+  cells: [key: string, answer: string, replayed: boolean, awaited: string[]][];
   sample_keys: string[];
   stop: PassStop | null;
   evaluator_id: string;
@@ -5216,7 +5205,7 @@ export interface BenchPass {
 export interface NoiseFloorPass {
   arm: ArmName;
   sp_hash: string;
-  cells: unknown[];
+  cells: [key: string, answer: string, replayed: boolean, awaited: string[]][];
   sample_keys: string[];
   stop: PassStop | null;
   evaluator_id: string;
@@ -5848,7 +5837,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "a0824d98ea5e118d";
+export const SERVED_CONTRACT = "d5a680a33427d1b8";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5982,11 +5971,11 @@ export interface ReadQueries {
      * offered, and `measurand` is the seed's own lift where the cells carry one
      * and the cell's own fitness where a cell is a sample. */
     metric?: string;
-    /** The subject, in `subject`'s grammar, whose campaign's evaluator grades the
-     * read; unset, the oldest campaign's. A subject another evaluator grades is
-     * not read: it is named in `unread_subjects` and said why, never a refusal
-     * of the read. It is `subject_a` of every pair holding it, so each lift
-     * there is over it. */
+    /** The subject, in `subject`'s grammar, whose cycle's evaluator grades the read
+     * (a campaign's, its origin's); unset, the oldest campaign's. A subject it
+     * does not grade is not read: it is named in `unread_subjects` and said
+     * why, never a refusal of the read. The subject named is `subject_a` of
+     * every pair holding it, so each lift there is over it. */
     graded_by?: string;
     /** Cross two of the factors in `factors` and serve the POOLED value at each
      * coordinate — `dataset,llm_only.model`. Answers 'which combination', where
