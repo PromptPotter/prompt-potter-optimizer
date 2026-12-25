@@ -31,7 +31,7 @@ from promptpotter.infrastructure.identity.grants import IdentityPaths, block_ema
 from promptpotter.infrastructure.identity.tokens import mint_token, revoke_token
 from promptpotter.infrastructure.producer_lock import retire_producer
 from promptpotter.infrastructure.store.account_spend import account_bill
-from promptpotter.infrastructure.store.io import write_bytes, write_json
+from promptpotter.infrastructure.store.io import make_workspace, write_bytes, write_json
 from promptpotter.infrastructure.store.layout import tenant_workspace
 from promptpotter.infrastructure.store.user_store import User, UserStore
 from promptpotter.main import app
@@ -50,6 +50,7 @@ from promptpotter.shared.identity import (
 
 def _owned(paths: IdentityPaths, user_id: str, email: str | None = None) -> None:
     """*user_id*'s account, opened, its email `{user_id}@x.com` unless named."""
+    make_workspace(tenant_workspace(paths.projects_root, user_id))
     UserStore(tenant_workspace(paths.projects_root, user_id)).save(
         User(user_id=user_id, tenant_id=user_id, email=email or f"{user_id}@x.com", created_at="2026")
     )

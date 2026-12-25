@@ -116,7 +116,7 @@ the old area sections and is superseded by the root it names, or by none.
   whether `io.py::_append_held` cuts an unterminated tail · operator, 2026-11-26: close it once the indirections are
   removed, never by adding complexity for seconds; door: a cheaper run, not fewer runs · Linux (r30c, 12-12, cloud,
   4 cores, the whole suite under cProfile at `f57e41520`, 606 s profiled; `line`'s build alone unread): top
-  cumulative a run's job 126.8 s, `read_model.py::Log.append` 94.0, `io.py::rung_until` 87.0, `behaviour_key` 36.5,
+  cumulative a run's job 126.8 s, `read_model.py::Log.append` 94.0, `io.py::Listening.until` 87.0, `behaviour_key` 36.5,
   `io.py::_placed` 27.8 · r30c read each module's code once per text and placed a path by its own parents:
   `gate.py --only pytest` cold 216.8–218.6 s (median 218.0) → 210.5–213.1 s (212.1), three runs each;
   `import_walk.py::import_closure` 9 calls, 36.3 → 10.4 s cumulative (1,749 → 181 `normalized_tree`s); `_placed`
