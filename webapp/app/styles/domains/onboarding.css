@@ -31,7 +31,7 @@
 .prompt-field-blocks.is-unsuited{outline:1px dashed var(--color-text-secondary);outline-offset:1px}
 .prompt-segments{display:flex;flex-direction:column;gap:var(--space-4)}
 .prompt-seg-free{min-height:0}
-.prompt-snippet{display:flex;flex-direction:column;border:1px solid rgba(var(--color-accent-rgb),.55);border-left:3px solid var(--color-accent);border-radius:var(--border-radius-md);background:var(--color-background-tint-active)}
+.prompt-snippet{display:flex;flex-direction:column;border:1px solid color-mix(in srgb,var(--color-accent) 55%,transparent);border-left:3px solid var(--color-accent);border-radius:var(--border-radius-md);background:var(--color-background-tint-active)}
 .prompt-snippet.is-edited{border-style:dashed;border-left-style:solid}
 .prompt-snippet-tag{display:flex;align-items:center;gap:var(--space-4);padding:2px var(--space-4) 0 var(--space-6);font-size:var(--text-xs);color:var(--color-accent)}
 .prompt-snippet-source{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -113,7 +113,7 @@
 .config-value{display:flex;align-items:center;gap:var(--space-6);flex-wrap:wrap;min-width:0}
 .config-lock{font-size:var(--text-sm);font-weight:600;line-height:1;padding:var(--space-4);border:0;border-radius:var(--border-radius-sm);background:transparent;color:var(--color-text-secondary);cursor:pointer}
 .config-lock:hover:not(:disabled){background:var(--color-background-hover)}
-.config-lock.is-locked{color:var(--color-accent);background:rgba(var(--color-accent-rgb),0.14)}
+.config-lock.is-locked{color:var(--color-accent);background:color-mix(in srgb,var(--color-accent) 14%,transparent)}
 .config-input{flex:1;min-width:min(120px,100%);font-family:var(--font-mono)}
 textarea.config-input{resize:vertical;line-height:1.45;white-space:pre}
 .config-static{flex:1;min-width:0;font-size:var(--text-sm);font-family:var(--font-mono);color:var(--color-text-secondary);overflow-wrap:anywhere}

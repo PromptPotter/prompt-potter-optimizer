@@ -19,7 +19,7 @@
 .workflow-mech.has-clash{color:var(--color-warn);gap:var(--space-4);align-items:center}
 .workflow-mech-count{font-size:var(--text-xs);font-weight:600;font-variant-numeric:tabular-nums}
 /* Also read by the pipeline renderer's dots, locks and frames below. */
-@keyframes pulse-active{0%,100%{filter:drop-shadow(0 0 7px rgba(var(--color-live-rgb),0.52))}50%{filter:drop-shadow(0 0 14px rgba(var(--color-live-rgb),0.85))}}
+@keyframes pulse-active{0%,100%{filter:drop-shadow(0 0 7px color-mix(in srgb,var(--color-live) 52%,transparent))}50%{filter:drop-shadow(0 0 14px color-mix(in srgb,var(--color-live) 85%,transparent))}}
 .pipeline-zoom{display:flex;align-items:center;gap:var(--space-4);flex-shrink:0;margin-right:var(--space-8)}
 .pipeline-zoom-btn{
   display:inline-flex;align-items:center;justify-content:center;
@@ -55,7 +55,7 @@
 .wf-hero-end{min-width:0;padding:var(--space-10) var(--space-14)}
 .wf-hero-node .val{font-size:var(--text-md);font-weight:500;color:var(--color-text-primary);font-family:var(--font-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px}
 .wf-hero-node.llm .val{color:var(--color-accent);align-self:center;text-align:center;max-width:220px}
-.wf-hero-node.llm.active{border-color:var(--color-live);box-shadow:0 0 7px rgba(var(--color-live-rgb),0.55);animation:pulse-active 1.6s ease-in-out infinite}
+.wf-hero-node.llm.active{border-color:var(--color-live);box-shadow:0 0 7px color-mix(in srgb,var(--color-live) 55%,transparent);animation:pulse-active 1.6s ease-in-out infinite}
 .wf-hero-arrow{
   flex:1 0 40px;max-width:180px;min-width:40px;height:2px;position:relative;margin:0 -1px;
   background:linear-gradient(90deg,transparent 0%,var(--color-accent) 18%,var(--color-accent) 82%,transparent 100%);
@@ -89,7 +89,7 @@
 .connector-pop-url{font-size:var(--text-xs);color:var(--color-text-secondary);font-family:var(--font-mono);margin-bottom:var(--space-4);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .connector-pop-sec{display:flex;align-items:center;gap:var(--space-4);flex-wrap:wrap;margin-bottom:var(--space-8)}
 .connector-pop-sec .sec-chip{font-size:var(--text-xs);letter-spacing:.04em;text-transform:uppercase;padding:1px var(--space-4);border-radius:3px;background:var(--color-background-secondary);color:var(--color-text-secondary)}
-.connector-pop-sec .sec-chip.ok{color:var(--color-success);background:rgba(var(--color-success-rgb),.12)}
+.connector-pop-sec .sec-chip.ok{color:var(--color-success);background:color-mix(in srgb,var(--color-success) 12%,transparent)}
 .connector-pop-sec .sec-chip.warn{color:var(--color-warn);background:var(--color-warn-bg)}
 .connector-pop-sec .sec-doc{margin-left:auto;font-size:var(--text-xs);color:var(--color-accent);text-decoration:none}
 .connector-pop-sec .sec-doc:hover{text-decoration:underline}
@@ -133,7 +133,7 @@
 .wf-hero-multi-node .node{fill:var(--color-accent);stroke:var(--color-accent);stroke-width:1;filter:drop-shadow(0 0 4px var(--color-accent-glow));transition:transform .15s,filter .15s}
 .wf-hero-multi-node:hover .node{transform-box:fill-box;transform-origin:center;transform:scale(1.18)}
 .wf-hero-multi-node .node.selected{filter:drop-shadow(0 0 7px var(--color-accent-glow)) drop-shadow(0 0 11px var(--color-accent-glow))}
-.wf-hero-multi-node .node.active{fill:var(--color-live);stroke:var(--color-live);filter:drop-shadow(0 0 7px rgba(var(--color-live-rgb),0.55));animation:pulse-active 1.6s ease-in-out infinite}
+.wf-hero-multi-node .node.active{fill:var(--color-live);stroke:var(--color-live);filter:drop-shadow(0 0 7px color-mix(in srgb,var(--color-live) 55%,transparent));animation:pulse-active 1.6s ease-in-out infinite}
 .wf-hero-multi-node .node-lock .body{fill:var(--color-text-secondary)}
 .wf-hero-multi-node .node-lock .shackle{fill:none;stroke:var(--color-text-secondary);stroke-width:1.5;stroke-linecap:round}
 .wf-hero-multi-node .node-lock.is-open .body,
@@ -151,10 +151,10 @@
 .wf-hero-multi-node .node-nest.active .frame{stroke:var(--color-live)}
 .wf-hero-multi-node .node-nest.active .inner{fill:var(--color-live)}
 .wf-hero-multi-node .node-nest.active{animation:pulse-active 1.6s ease-in-out infinite}
-.wf-hero-multi-node .node.kind-measurement{fill:var(--color-text-secondary);stroke:var(--color-text-secondary);filter:drop-shadow(0 0 3px rgba(var(--color-accent-rgb),0.25))}
+.wf-hero-multi-node .node.kind-measurement{fill:var(--color-text-secondary);stroke:var(--color-text-secondary);filter:drop-shadow(0 0 3px color-mix(in srgb,var(--color-accent) 25%,transparent))}
 .wf-hero-multi-node .node.kind-tool{fill:var(--color-accent);opacity:.85}
 .wf-hero-multi-node .node.kind-retriever{fill:var(--color-accent);opacity:.85}
-.wf-hero-multi-node .node.kind-cache{fill:var(--color-text-secondary);stroke:var(--color-text-secondary);filter:drop-shadow(0 0 2px rgba(var(--color-accent-rgb),0.25))}
+.wf-hero-multi-node .node.kind-cache{fill:var(--color-text-secondary);stroke:var(--color-text-secondary);filter:drop-shadow(0 0 2px color-mix(in srgb,var(--color-accent) 25%,transparent))}
 .wf-hero-multi-node .node-label{font-size:var(--text-xs);font-weight:500;fill:var(--color-text-primary);font-family:var(--font-mono);pointer-events:none}
 .wf-hero-multi-node .node-sub{font-size:var(--text-xs);fill:var(--color-text-secondary);font-family:var(--font-mono);pointer-events:none}
 .wf-hero-multi-tag{font-size:var(--text-xs);font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--color-text-secondary);text-align:center;padding-bottom:var(--space-4);font-family:var(--font-mono)}
@@ -177,7 +177,7 @@
   padding:var(--space-6) var(--space-12);
   border:0;box-shadow:none;background:none;border-radius:12px 12px 0 0
 }
-.wf-hero-unit.tone-accent.has-nested > .wf-hero-node.llm{background:rgba(var(--color-accent-rgb),0.10)}
+.wf-hero-unit.tone-accent.has-nested > .wf-hero-node.llm{background:color-mix(in srgb,var(--color-accent) 10%,transparent)}
 /* The tag is the level's name: it keeps its width and the rail scrolls, never the other way. */
 .wf-hero-unit.has-nested > .wf-hero-node.llm > .wf-hero-multi-tag{
   padding-bottom:0;line-height:1;text-align:left;
