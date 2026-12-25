@@ -25,6 +25,7 @@ From v0.9.2, in this order. From v0.9.1, upgrade to v0.9.2 first, which carries 
    - `matcher: fields_match` becomes `evaluator: {fitness: "average(same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))", fields: "(same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))"}`. A reply with one of three fields right scores a third, as before; the optimizer sees which fields were missed only where the second part, `fields`, is there.
    - `dials: tokens=0.08` becomes a second part, `objective: "fitness * keep(tokens, 0.08, median(tokens, rows=origin))"`, which takes the usual length from the original's own answers. `errored=0.1` is the factor `(1 - 0.1 * errored)`, and `per_cell: Y` is `objective: "clamp(Y)"`.
    - A `judges:` block becomes a model call in a part: copy the two parts of a grader from `promptpotter/assets/checkin/graders.yaml`.
+   - Where the answers are a fixed set of labels, add `fixed_answers: true` beside `source:`. It is no longer guessed.
    - An optimizer setting that changed its name or form (see Changed) is written the new way.
 9. **Expect other scores where length or cost counts.** A wrong answer used to keep a fifth of what the row would have scored if right; now it scores what the formula says, 0 for `fitness * …`. For the old numbers, write `(0.2 + 0.8 * fitness)` in the place of `fitness` where the formula multiplies by it. For any other formula `Y`, such as one that subtracts a cost, write `0.8 * clamp(Y) + 0.2 * clamp(Y with 1 in the place of fitness)`.
 10. **An old `export.json` is refused** by this release's reader (it is version 10, this one reads 11). Its prompts still stand in the file under `prompts`.
@@ -38,6 +39,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **Your runs in Langfuse or MLflow**: name them in `TRACE_VIEWERS`, set their address and keys, and install `promptpotter[observability]`. It is off until named and sends the host account's runs alone; `send-traces` sends finished ones.
 - **Claude draws a run's live views in the chat**, where the app shows a server's pages.
 - **Formulas read more**: lists of constants, one generator, and the functions `field`, `keys`, `same`, `average`, `median` and `keep`. A model call is a function too, so a changed grader buys only its own calls.
+- **The check-in proposes how to grade your answers**: a formula that fits the rows and runs, and whether the answers are a fixed set of labels. You confirm or change both.
 - **A split can hold rows back for validation** (`dataset_split.validation`, default 0). Nothing reads them yet.
 - **Your model catalogue can state the range a sampling setting takes**; a value outside it is refused before any call.
 - **`promptpotter read ADDRESS`** answers any read by the address the browser asks, and `trail` and `archive-inventory` answer at the API and to a host's tools too.
@@ -49,6 +51,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **A file you upload keeps a fifth of its rows for the final check**, at most 100, from 100 different rows up. The search never reads them; `held-out`, or the button on the run's page, grades the winner on them. Change the number in the start form under Run bounds, or set it to 0.
 - **What an optimizer elects and stops on is a text of that map.** Potter's `crown: paired_point` is `lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness, over=adopted)`, and its `elects_on`, `cuts_on` and `bound_on` are new. CAPO's `length_penalty` is now in `beaten_on`, GEPA's `bar` and `thresholds` in `stages`, LEVI's `descriptors` are formulas, and Potter's `earlier_runs` is `transcript_rounds`, a count.
 - **Potter no longer refuses a candidate for a quote it cannot find.**
+- **Fixed labels are read one way**: `label_match` and `em_match` take the one label a reply commits, alone or first and closed by `)`, `.` or `:`.
 - **A comparison names each root that was refused or waits**, with its own button.
 - **A dollar cap stops a run when something it counted has no known price.**
 - **A campaign keeps what it started with**: the defaults and the seed (`--set config.run_seed=N`) of its launch.

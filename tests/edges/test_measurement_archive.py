@@ -204,7 +204,7 @@ def test_a_cell_banked_under_one_formula_reads_under_another_as_a_fresh_walk_wou
     # A matcher's revised contract moves its grader's id, and the sample fold, the ruler and a pass's
     # verification each read under the id they were filed by.
     stores, records = adopted.stores, adopted.records(hop)
-    revise_matcher(monkeypatch, "label_match", revision=2, call=lambda *_: 0.0)
+    revise_matcher(monkeypatch, "label_match", revision=3, call=lambda *_: 0.0)
     now = resolved(stores, stores.campaigns.campaign(hop.campaign_id).root_cycle).evaluator
     assert now.id != banked_by.id, "a matcher's changed contract kept its grader's id"
     bank = stores.tenant_datasets.labelled(DATASET)

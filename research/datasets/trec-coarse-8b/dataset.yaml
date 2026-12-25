@@ -2,6 +2,7 @@ card:
   title: TREC question classification, coarse
   summary: Name the type of answer an English question asks for, one of TREC's six coarse classes, answered by
     Llama 3.1 8B.
+fixed_answers: true
 source:
   hub: SetFit/TREC-QC
   rev: 0a34640b3cac3affef6f0abdfb81e3d0ecffcf92

@@ -3389,6 +3389,10 @@ export interface DraftCampaignWire {
   column_query: string | null;
   /** The target header; null until one is set. */
   column_ground_truth: string | null;
+  /** Whether an upload's answers are a fixed set; null until said. */
+  fixed_answers: boolean | null;
+  /** What the upload's own rows propose, recomputed per read. */
+  proposals: RaisedCommand[];
   /** By checklist field id; none mints until `confirmed`. */
   field_provenance: Record<string, 'unset' | 'proposed' | 'confirmed'>;
   /** Per active step, its origin prompt's fields. */
@@ -3980,79 +3984,13 @@ export interface CellBinding {
   primary: boolean;
 }
 
-/** One pipeline the connector declares, as a check-in's Mode offers it. */
-export interface PipelineMode {
-  name: string;
-  steps: string[];
-  /** `EditDraftPatch.mode` takes it: on any upload, or where its chain holds them. */
-  pickable: boolean;
-}
-
-/** One input the draft's active pipeline needs. Soft: unfulfilled, it does not
- * block mint. */
-export interface DraftDependency {
-  kind: string;
-  node: string;
-  title: string;
-  hint: string;
-  fulfilled: boolean;
-}
-
-/** The mint gate's verdict; a surface gates Start on it and never re-derives it. */
-export interface OriginReadiness {
-  gaps: FieldGap[];
-  /** True iff no field still blocks mint. */
-  complete: boolean;
-}
-
-/** One origin field that still blocks mint — also the ``422 origin_incomplete``
- * body's ``details.gaps``. */
-export interface FieldGap {
-  /** Checklist field id, e.g. `column.query`. */
-  field: string;
-  reason: 'unset' | 'proposed_unconfirmed' | 'conflict';
-  /** One operator-facing line on how to close it. */
-  hint: string;
-  /** The step whose fold closes it; null where the chat answers it. */
-  step: 'optimizer' | 'data' | 'scoring' | 'pipeline' | 'run' | null;
-}
-
-/** The last resolver turn, kept on its draft; the mint gate is recomputed on
- * every read. */
-export interface OriginResolution {
-  /** Null until a resolver turn, and after an edit. */
-  last_resolution: OriginLastResolution | null;
-  /** Proposals the last turn left unclicked. */
-  raised: RaisedCommand[];
-  /** Why the last turn came back thin or empty, or null. */
-  degraded_cause: string | null;
-}
-
-/** One resolver turn's own output. Its findings ride ``OriginResolution.raised``
- * as commands. */
-export interface OriginLastResolution {
-  assessment: string;
-  questions: CheckinQuestion[];
-  /** Set only on a `ready` turn. */
-  recap: string;
-}
-
-/** A resolver question one answer closes, projected through `CHECKLIST_FIELDS`. */
-export interface CheckinQuestion {
-  field: string;
-  /** The `EditDraftPatch` path the answer is written at. */
-  path: string[];
-  step: 'optimizer' | 'data' | 'scoring' | 'pipeline' | 'run' | null;
-  prompt: string;
-  /** The answers it takes; empty is free text. */
-  options: string[];
-}
-
 /** One proposal, already the command a click fires. The assistant offers it and
  * never fires it. */
 export interface RaisedCommand {
   kind: 'edit-draft-campaign';
   payload: EditDraftCampaignPayload;
+  /** The checklist field it settles (`FieldGap.field`). */
+  field: string;
   /** What the proposal does, in `CHECKLIST_FIELDS`' words. */
   label: string;
   /** The citation backing the proposal. */
@@ -4090,6 +4028,9 @@ export interface EditDraftPatch {
   node_output: NodeOutputEdit | null;
   column_query: string | null;
   column_ground_truth: string | null;
+  /** Whether every answer of an upload is one of a fixed set, whose labels the
+   * solver is then shown. Another target column asks it again. */
+  fixed_answers: boolean | null;
   origin_prompts: Record<string, Record<string, string>> | null;
   answer_terms: string[] | null;
   /** Build the answer terms from the distinct values of this draft column. */
@@ -4273,6 +4214,74 @@ export interface AnswerTermsFile {
   filename: string;
   /** The file's bytes, base64. */
   blob: unknown;
+}
+
+/** One pipeline the connector declares, as a check-in's Mode offers it. */
+export interface PipelineMode {
+  name: string;
+  steps: string[];
+  /** `EditDraftPatch.mode` takes it: on any upload, or where its chain holds them. */
+  pickable: boolean;
+}
+
+/** One input the draft's active pipeline needs. Soft: unfulfilled, it does not
+ * block mint. */
+export interface DraftDependency {
+  kind: string;
+  node: string;
+  title: string;
+  hint: string;
+  fulfilled: boolean;
+}
+
+/** The mint gate's verdict; a surface gates Start on it and never re-derives it. */
+export interface OriginReadiness {
+  gaps: FieldGap[];
+  /** True iff no field still blocks mint. */
+  complete: boolean;
+}
+
+/** One origin field that still blocks mint — also the ``422 origin_incomplete``
+ * body's ``details.gaps``. */
+export interface FieldGap {
+  /** Checklist field id, e.g. `column.query`. */
+  field: string;
+  reason: 'unset' | 'proposed_unconfirmed' | 'conflict';
+  /** One operator-facing line on how to close it. */
+  hint: string;
+  /** The step whose fold closes it; null where the chat answers it. */
+  step: 'optimizer' | 'data' | 'scoring' | 'pipeline' | 'run' | null;
+}
+
+/** The last resolver turn, kept on its draft; the mint gate is recomputed on
+ * every read. */
+export interface OriginResolution {
+  /** Null until a resolver turn, and after an edit. */
+  last_resolution: OriginLastResolution | null;
+  /** Proposals the last turn left unclicked. */
+  raised: RaisedCommand[];
+  /** Why the last turn came back thin or empty, or null. */
+  degraded_cause: string | null;
+}
+
+/** One resolver turn's own output. Its findings ride ``OriginResolution.raised``
+ * as commands. */
+export interface OriginLastResolution {
+  assessment: string;
+  questions: CheckinQuestion[];
+  /** Set only on a `ready` turn. */
+  recap: string;
+}
+
+/** A resolver question one answer closes, projected through `CHECKLIST_FIELDS`. */
+export interface CheckinQuestion {
+  field: string;
+  /** The `EditDraftPatch` path the answer is written at. */
+  path: string[];
+  step: 'optimizer' | 'data' | 'scoring' | 'pipeline' | 'run' | null;
+  prompt: string;
+  /** The answers it takes; empty is free text. */
+  options: string[];
 }
 
 /** The Start holding a check-in: its stage, and the command a reopen follows to
@@ -5789,7 +5798,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "1d54e291964f39e5";
+export const SERVED_CONTRACT = "492fdc2aef32c9d5";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

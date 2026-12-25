@@ -406,12 +406,15 @@ def _r_sample_transcripts(b: PotterView) -> list[Item]:
     return sections
 
 
+# How a reply missed, off the one reading its grade took (`answer_text.py::AnswerForm`).
+_READ_AS = {"fell_back": " (OUT OF FORM: a fallback read)", "no_label": " (OUT OF FORM: it commits no label)"}
+
+
 def _answer_read(cell: GradedCell, cap: int) -> tuple[str | None, str | None]:
     span, reply = cell.grade.reading("span"), tail(cell.facts.predicted, cap)
     if span is None:
         return None, reply
-    fell_back = cell.grade.reading("answer_form") == "fell_back"
-    scored = (truncate(span, cap) or "(no answer span)") + (" (OUT OF FORM: a fallback read)" if fell_back else "")
+    scored = (truncate(span, cap) or "(no answer span)") + _READ_AS.get(cell.grade.reading("answer_form"), "")
     return scored, None if reply == " ".join(span.split()) else reply
 
 
@@ -649,10 +652,10 @@ def _r_failing_samples(b: PotterView) -> list[Item]:
         f"per {b.target.measured_unit}; {'; '.join(order)}):"
     )
     out = trusted(header)
-    if formless := sum(1 for r in rows if r.grade.reading("answer_form") in ("fell_back", "none")):
+    if formless := sum(r.grade.out_of_form for r in rows):
         out += trusted(
             f"{formless} of the {len(rows)} are replies OUT OF FORM: scoring found no answer "
-            "where the reply form puts it, so it read a fallback or nothing. A format failure, "
+            "where the reply form puts it, so it read a fallback, no label or nothing. A format failure, "
             "not a reasoning one."
         )
     if ceiling := sum(1 for r in rows if ran_to_output_ceiling(r.facts)):
