@@ -16,12 +16,13 @@ from the `source:` this definition and its `family.yaml` lay together, cut by th
 [`research/datasets/CLAUDE.md`](../../../../../research/datasets/CLAUDE.md) § L4 — `promptpotter-self`; here that means a
 cross-cut comparison reads a difference of δ scales, not of capability.
 
-Two things no other file carries:
+Three things no other file carries:
 
 - **The authors' canonical test set is withheld** (leakage control), so numbers here are NOT
   leaderboard-comparable. HF `train` is the public training fold.
 - **Mode-prediction baseline = 33%.** Per-depth label distribution is ~balanced, so a class bias the
   pipeline shows is a reasoning failure, not a label-skew artifact.
+- **Seed 7 is no L4 seat** (operator, 2026-08-02): its origin measured lowest, and a fresh screen cannot tell hard from impossible.
 
 ## Pinning
 
