@@ -1220,44 +1220,44 @@ async def _lands(left: list[int]) -> None:
 
 
 _LISTEN, _LEAVE, _WOKEN = Listening.listen, Listening.__exit__, Listening._woken
-_TURN = asyncio.BaseEventLoop._run_once
+_TURN = asyncio.BaseEventLoop._run_once  # type: ignore[attr-defined]
 # Each wait on a log a loop has out, in the order they began, and each of its subjects as it last read it.
 _WAITS_OUT: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict[Listening, dict[Path, Signature | None]]] = (
     weakref.WeakKeyDictionary()
 )
 
 
-def _listens(wait: Listening, *subjects: Path) -> None:
-    _LISTEN(wait, *subjects)
-    _WAITS_OUT.setdefault(wait._loop, {})[wait] = {subject: file_sig(subject) for subject in subjects}
+def _listens(waiting: Listening, *subjects: Path) -> None:
+    _LISTEN(waiting, *subjects)
+    _WAITS_OUT.setdefault(waiting._loop, {})[waiting] = {subject: file_sig(subject) for subject in subjects}
 
 
-def _leaves(wait: Listening, *raised: object) -> None:
-    _WAITS_OUT.get(wait._loop, {}).pop(wait, None)
-    _LEAVE(wait, *raised)
+def _leaves(waiting: Listening, *raised: object) -> None:
+    _WAITS_OUT.get(waiting._loop, {}).pop(waiting, None)
+    _LEAVE(waiting, *raised)
 
 
-def _poked(wait: Listening) -> None:
+def _poked(waiting: Listening) -> None:
     """The kernel's word of a write only turns the loop, which then reads what moved (`_turned`)."""
     with contextlib.suppress(RuntimeError):
-        wait._loop.call_soon_threadsafe(lambda: None)
+        waiting._loop.call_soon_threadsafe(lambda: None)
 
 
 def _turned(loop: asyncio.BaseEventLoop) -> None:
     """A loop's turn, each wait whose subject moved woken first: the kernel tells a write by a thread of its own,
     some turns late on a loaded machine, and who takes the room a bill frees was whoever asked before it told."""
-    for wait, read in _WAITS_OUT.get(loop, {}).items():
+    for waiting, read in _WAITS_OUT.get(loop, {}).items():
         now = {subject: file_sig(subject) for subject in read}
         if now != read:
             read.update(now)
-            wait._rung.set()
+            waiting._rung.set()
     _TURN(loop)
 
 
 def _hear(listen: Any, leave: Any, woken: Any, turn: Any) -> None:
     """Puts what a wait on a log does, and a loop's turn, behind the four given."""
     Listening.listen, Listening.__exit__, Listening._woken = listen, leave, woken  # type: ignore[method-assign]
-    asyncio.BaseEventLoop._run_once = turn
+    asyncio.BaseEventLoop._run_once = turn  # type: ignore[attr-defined]
 
 
 async def _never() -> httpx.Response:
