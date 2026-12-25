@@ -47,8 +47,8 @@ readout), and the operator fixes the backend and `resume`s.
 ## Origin and check-in
 
 **Origin = C0**, resolved to an `OptSearchPoint` — the same type every candidate is; for a fork, the point
-it branches from. Round 0 *is* C0, measured. Each arm's lift is read against its **reference** (its
-lineage parent): [`../methods/verdict-resolution.md`](../methods/verdict-resolution.md) § What an arm's lift is read against.
+it branches from. Round 0 *is* C0, measured. Each arm's lift is read against its **reference** (the
+adopted, the last crowned candidate, which need not be its parent): [`../methods/verdict-resolution.md`](../methods/verdict-resolution.md) § What an arm's lift is read against.
 
 **Check-in completes the origin and gates it**, and it is the bench's, so every optimizer starts from the same
 resolved origin. An upload is not an origin until the pipeline's required inputs resolve, so origin is

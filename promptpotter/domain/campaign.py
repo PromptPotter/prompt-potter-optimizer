@@ -12,11 +12,22 @@ from promptpotter.domain.paired_reading import CellSet
 from promptpotter.domain.pipeline_params import CellIdentity, PipelineParams
 from promptpotter.domain.pipeline_schema import ParamLayer
 from promptpotter.domain.records.lineage import LaunchClockRecord
+from promptpotter.domain.scoring import ScoringFormulaError
 from promptpotter.domain.spend import Budget, CeilingMeter
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.domain.treatment import Treatment
-from promptpotter.shared.errors import ConflictError
+from promptpotter.shared.errors import (
+    ConflictError,
+    DatasetAccessError,
+    FileUnreadableError,
+    NotFoundError,
+    PayloadInvalidError,
+)
 from promptpotter.shared.worded import Worded
+
+# What one campaign's own data refuses its read with: a file or a definition unread, an evaluator that no longer
+# compiles, an optimizer this install no longer holds. Any other exception is a defect and propagates.
+CAMPAIGN_UNREAD = (DatasetAccessError, FileUnreadableError, PayloadInvalidError, ScoringFormulaError, NotFoundError)
 
 
 class BenchSet(FrozenModel):

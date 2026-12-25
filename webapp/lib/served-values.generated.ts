@@ -513,7 +513,7 @@ export const SERVED: ServedValues = {
        "reading": "$0.00 · connector $0.00"
       },
       "on_origin_panel": null,
-      "vs_reference_name": "vs parent on the round's cells",
+      "vs_reference_name": "vs adopted on the round's cells",
       "partial_panel": false
      },
      "rank": null,
@@ -529,9 +529,6 @@ export const SERVED: ServedValues = {
       }
      },
      "resolved_params": {
-      "steps": [
-       "llm_only"
-      ],
       "llm_only": {
        "provider": "openrouter",
        "model": "openai/gpt-oss-20b:nitro",
@@ -1195,6 +1192,7 @@ export const SERVED: ServedValues = {
        "composite": "objective",
        "hit": "hit"
       },
+      "composite_formula": "clamp(length * (0.2 + 0.8 * fitness))",
       "bench": {
        "can_run": false,
        "refusal": "graded",
@@ -1756,6 +1754,7 @@ export const SERVED: ServedValues = {
      "composite": "objective",
      "hit": "hit"
     },
+    "composite_formula": "clamp(length * (0.2 + 0.8 * fitness))",
     "bench": {
      "can_run": false,
      "refusal": "graded",
@@ -2270,7 +2269,8 @@ export const SERVED: ServedValues = {
     },
     "round": 2,
     "arm": "0000000000000027",
-    "candidate": "justlogic.d234__000005::cycle_000000000006/r2/0000000000000027"
+    "candidate": "justlogic.d234__000005::cycle_000000000006/r2/0000000000000027",
+    "host": null
    }
   },
   HierarchyTag: {
@@ -2713,7 +2713,7 @@ export const SERVED: ServedValues = {
      "reading": "$0.00 · connector $0.00"
     },
     "on_origin_panel": null,
-    "vs_reference_name": "vs parent on the round's cells",
+    "vs_reference_name": "vs adopted on the round's cells",
     "partial_panel": false
    },
    "rank": null,
@@ -2729,9 +2729,6 @@ export const SERVED: ServedValues = {
     }
    },
    "resolved_params": {
-    "steps": [
-     "llm_only"
-    ],
     "llm_only": {
      "provider": "openrouter",
      "model": "openai/gpt-oss-20b:nitro",
@@ -3258,9 +3255,6 @@ export const SERVED: ServedValues = {
       }
      },
      "resolved_params": {
-      "steps": [
-       "llm_only"
-      ],
       "llm_only": {
        "provider": "openrouter",
        "model": "openai/gpt-oss-20b:nitro",
@@ -3508,9 +3502,6 @@ export const SERVED: ServedValues = {
     }
    },
    "resolved_params": {
-    "steps": [
-     "llm_only"
-    ],
     "llm_only": {
      "provider": "openrouter",
      "model": "openai/gpt-oss-20b:nitro",
@@ -3774,7 +3765,8 @@ export const SERVED: ServedValues = {
       "rate_priced_usd": 0.0,
       "reading": "$0.00"
      },
-     "rows_ran": "random"
+     "rows_ran": "random",
+     "regraded": null
     }
    ],
    "composite_formula": "clamp(length * (0.2 + 0.8 * fitness))",
@@ -4016,7 +4008,7 @@ export const SERVED: ServedValues = {
         "reading": "$0.00 · connector $0.00"
        },
        "on_origin_panel": null,
-       "vs_reference_name": "vs parent on the round's cells",
+       "vs_reference_name": "vs adopted on the round's cells",
        "partial_panel": false
       },
       "rank": null,
@@ -4032,9 +4024,6 @@ export const SERVED: ServedValues = {
        }
       },
       "resolved_params": {
-       "steps": [
-        "llm_only"
-       ],
        "llm_only": {
         "provider": "openrouter",
         "model": "openai/gpt-oss-20b:nitro",
@@ -4833,7 +4822,7 @@ export const SERVED: ServedValues = {
     "key": "candidates",
     "tone": "quiet",
     "label": "Candidates",
-    "value": "12",
+    "value": "11",
     "sub": null,
     "detail": null
    },
@@ -5084,7 +5073,8 @@ export const SERVED: ServedValues = {
     "rate_priced_usd": 0.0,
     "reading": "$0.00"
    },
-   "rows_ran": "random"
+   "rows_ran": "random",
+   "regraded": null
   },
   VerificationMark: {
    "kind": "bench",

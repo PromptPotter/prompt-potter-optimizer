@@ -4,6 +4,7 @@ its job left before any run). The host's task, the `command` read and the `cance
 
 import contextlib
 from collections.abc import Collection
+from functools import partial
 from typing import Literal, NamedTuple
 
 from promptpotter.application.cycle_addressing import resolve_subject
@@ -32,6 +33,7 @@ from promptpotter.domain.phases import (
 from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.said import Said
 from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.infrastructure.store.campaign_store import CampaignWalk, UnreadRoot
 from promptpotter.infrastructure.store.command_log import FILER_DIED, VoidCause
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ConflictError, NotFoundError, OperatorInputError, PotterError
@@ -206,7 +208,7 @@ def launched_jobs(jobs: JobRegistry, owned: OwnedCommand) -> list[Job] | None:
 
 def campaign_roots(stores: Stores, campaign_name: str) -> dict[str, Campaign]:
     """Each root standing in *campaign_name* by its name there (`CampaignRootRecord.name`), oldest first."""
-    return stores.campaigns.roots(campaign_name)
+    return stores.campaigns.roots(campaign_name).held
 
 
 class RefusedRoot(FrozenModel):
@@ -243,22 +245,31 @@ class StandingRoot(NamedTuple):
 
 class CampaignRoots(NamedTuple):
     """Every root of a campaign, each in one place by its name there: standing, asked and in flight with none standing
-    yet, or refused before it minted."""
+    yet, refused before it minted, or standing with records that could not be read."""
 
     standing: dict[str, StandingRoot]
     opening: dict[str, LaunchStage]
     refused: list[RefusedRoot]
+    unread: dict[str, UnreadRoot]
 
 
 def roots_read(stores: Stores, campaign_name: str) -> CampaignRoots:
     """THE reading of *campaign_name*'s roots: its verdict and every surface serving it read it."""
-    standing = {}
-    for name, root in campaign_roots(stores, campaign_name).items():
+    walk = CampaignWalk([], {})
+
+    def stands(root: Campaign) -> StandingRoot:
         live = stores.campaigns.live_cycle(root.root_hop)
-        standing[name] = StandingRoot(root, live, stores.campaigns.run_state(live))
+        return StandingRoot(root, live, stores.campaigns.run_state(live))
+
+    held, unread = stores.campaigns.roots(campaign_name)
+    read = {name: walk.read(root.campaign_id, partial(stands, root)) for name, root in held.items()}
+    standing = {name: one for name, one in read.items() if one is not None}
+    named = {root.campaign_id: name for name, root in held.items()}
+    unread |= {named[at]: UnreadRoot(at, fault) for at, fault in walk.unreadable.items()}
     unminted = unminted_roots(stores, [campaign_name])
     opening = {label: stage for (_, label), stage in unminted.items() if not isinstance(stage, RefusedRoot)}
-    return CampaignRoots(standing, opening, [root for root in unminted.values() if isinstance(root, RefusedRoot)])
+    refused = [root for root in unminted.values() if isinstance(root, RefusedRoot)]
+    return CampaignRoots(standing, opening, refused, unread)
 
 
 def refused_roots(stores: Stores, campaign_names: Collection[str]) -> list[RefusedRoot]:
@@ -296,7 +307,7 @@ def unminted_roots(stores: Stores, campaign_names: Collection[str]) -> dict[tupl
                     refusal=refusal,
                     said=Said(key="refused_root", tone="warn", label=f"Root {launch.label} was never minted"),
                 )
-    borne = {(name, label) for name in campaign_names for label in campaign_roots(stores, name)}
+    borne = {(name, label) for name in campaign_names for label in stores.campaigns.roots(name).ids}
     return {seat: root for seat, root in asked.items() if root is not None and seat not in borne}
 
 

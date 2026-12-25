@@ -61,8 +61,8 @@ const STATUSES: { value: StatusPick; label: string }[] = [
   })),
 ];
 
-// The pickable scopes; `cycle` is a preset's alone.
-const SCOPES = (["campaign", "dataset"] as const).map((value) => ({
+// The pickable scopes: the viewed cycle's own cells, named as every other pane of it names them, or every campaign's.
+const SCOPES = (["cycle", "dataset"] as const).map((value) => ({
   value,
   label: HEATMAP_SCOPE_LABELS[value],
 }));
@@ -78,7 +78,7 @@ const NO_CELLS: CellRow[] = [];
 
 const cellId = (c: CellRow) => `${c.candidate}\u001f${c.position}`;
 
-function SampleHeader({ it, n }: { it: DatasetItem; n: number }) {
+function SampleHeader({ it }: { it: DatasetItem }) {
   return (
     <span className="ms-group-line">
       <span className="ms-rank">#{it.hard_sample_rank}</span>
@@ -87,7 +87,7 @@ function SampleHeader({ it, n }: { it: DatasetItem; n: number }) {
         {it.query}
       </span>
       <span className="ms-dim">
-        {it.n_measured}/{n} graded
+        {it.n_measured}/{it.n_asked} graded
       </span>
       <Fitness value={it.mean_fitness} text={it.mean_fitness_text} />
       <span className="ms-dim" title="Difficulty δ on the ruler (higher = harder)">
@@ -124,7 +124,7 @@ export function MeasurementsPane({
 
   const { datasetName, read, view, setView } = useCells(preset, shown.status ?? undefined);
   const body = shownData(read);
-  const samples = (body?.samples ?? NO_SAMPLES).filter((it) => !bySample || !shown.hideUnmeasured || it.n_measured > 0);
+  const samples = (body?.samples ?? NO_SAMPLES).filter((it) => !bySample || !shown.hideUnmeasured || it.hit_spread !== "unmeasured");
   const candidates = body?.candidates ?? NO_CANDIDATES;
   const cells = body?.cells ?? NO_CELLS;
   const unit = body?.unit ?? null;
@@ -155,10 +155,11 @@ export function MeasurementsPane({
     if (unit === null) return null;
     if (by === "sample") {
       const rows = under((c) => String(c.position));
-      return samples.map((it) => {
-        const own = rows.get(String(it.position)) ?? [];
-        return { key: `sample:${it.position}`, header: <SampleHeader it={it} n={own.length} />, rows: own };
-      });
+      return samples.map((it) => ({
+        key: `sample:${it.position}`,
+        header: <SampleHeader it={it} />,
+        rows: rows.get(String(it.position)) ?? [],
+      }));
     }
     if (by !== "candidate") return null;
     const rows = under((c) => c.candidate);
@@ -178,8 +179,8 @@ export function MeasurementsPane({
 
   const open = (c: CellRow) => openView("samples", c.answer);
 
-  // The key the rows were ranked by, off the server's echo — never the pick, which moves first.
-  const scope: HardSamplesScope = preset.scope ?? view.scope;
+  // The scope and key the rows were read under, off the server's echo — never the pick, which moves first.
+  const scope: HardSamplesScope = body?.scope ?? preset.scope ?? view.scope;
   const ranked = bySample ? (body?.order ?? null) : null;
 
   // Every choice that moves the numbers below is named here, so none hides behind the ⋯ menu.
@@ -194,8 +195,7 @@ export function MeasurementsPane({
     body?.ungraded_measurements ? `${body.ungraded_measurements} ungraded cells` : null,
     // A campaign whose records could not be read: its cells are among the ungraded.
     ...Object.entries(body?.unreadable_campaigns ?? {}).map(([id, why]) => `${id} unreadable (${why})`),
-    body && body.scale_thresholds.length > 1 ? `no ruler: thresholds ${body.scale_thresholds.join(" vs ")}` : null,
-    body ? (body.ruler.state === "fitted" ? `δ ruler ${body.ruler.calibration_model}` : DELTA_STATE_LABEL.not_fitted) : null,
+    body ? (body.ruler.state === "fitted" ? `δ ruler ${body.ruler.calibration_model}` : DELTA_STATE_LABEL[body.ruler.state]) : null,
     body?.mean_fitness_text != null
       ? `${body.mean_fitness_text} mean fitness`
       : null,
@@ -204,7 +204,7 @@ export function MeasurementsPane({
     .filter(Boolean)
     .join(" · ");
 
-  const detail = cell === null || unit === null ? null : {
+  const detail = cell === null || !body ? null : {
     label: opened ? `Sample ${opened.position}` : "Sample",
     step: {
       hasPrev: openIdx > 0,
@@ -215,7 +215,7 @@ export function MeasurementsPane({
       },
     },
     onClose: () => openView("samples", null),
-    children: <OpenedCell answer={cell} />,
+    children: <OpenedCell answer={cell} gradedAt={(opened && candidateOf.get(opened.candidate)?.graded_at) ?? null} />,
   };
 
   // The choices this mount offers: a preset's own are fixed, so they are not among them.

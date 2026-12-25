@@ -2784,7 +2784,10 @@
           "resolved_params": {
             "anyOf": [
               {
-                "additionalProperties": true,
+                "additionalProperties": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
                 "type": "object"
               },
               {
@@ -2792,6 +2795,7 @@
               }
             ],
             "default": null,
+            "description": "Each node's resolved config; null until the candidate is resolved.",
             "title": "Resolved Params"
           },
           "samples": {
@@ -5104,7 +5108,7 @@
           },
           "line_count": {
             "$ref": "#/components/schemas/Figure",
-            "description": "The masthead's CANDIDATES figure over the whole line."
+            "description": "The masthead's CANDIDATES figure: the proposals the whole line scored."
           },
           "line_replayed": {
             "$ref": "#/components/schemas/Figure",
@@ -5492,6 +5496,18 @@
             "description": "The lever `panel_precision` calls for.",
             "title": "Panel Precision Verdict"
           },
+          "regraded": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where a fork's own evaluator parts the series at this round, in words; null where none does.",
+            "title": "Regraded"
+          },
           "remainder": {
             "anyOf": [
               {
@@ -5561,7 +5577,8 @@
           "hold_up",
           "hold_withheld",
           "remainder",
-          "rows_ran"
+          "rows_ran",
+          "regraded"
         ],
         "title": "ServedRound",
         "type": "object"

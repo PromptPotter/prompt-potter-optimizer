@@ -89,9 +89,8 @@ export function configRows(
       const inSeed = mode === "values" && p.key in seed;
       // The lock is the served flag in both modes: a steer fork's held param starts held.
       const locked = p.movable_by.length === 0;
-      const row = { ...p, node: n, text: rowText(p, inSeed ? seed[p.key] : p.value), inSeed, locked };
-      // A values row offers the whole menu: a fork may be steered off the permitted set (babysat taint).
-      return { ...row, allowed: mode === "search-space" ? p.permitted : p.options };
+      // An untouched axis states nothing: its ticks are the served ones, the menu beside them `axis`'s.
+      return { ...p, node: n, text: rowText(p, inSeed ? seed[p.key] : p.value), inSeed, locked, allowed: p.permitted };
     });
   });
 }

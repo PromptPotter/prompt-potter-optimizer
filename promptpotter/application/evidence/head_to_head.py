@@ -1,13 +1,14 @@
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from enum import StrEnum
-from typing import Any, NamedTuple
+from functools import partial
+from typing import Any, Literal, NamedTuple
 
 from pydantic import Field
 
 from promptpotter.application.bench.line import bench_line, line_launches, line_passes, live_cycle_run, read_bench
 from promptpotter.application.command_reading import CampaignRoots, RefusedRoot, roots_read
 from promptpotter.application.hierarchy_listing import campaign_status
-from promptpotter.application.initialization.roots import stands_in
+from promptpotter.application.initialization.roots import root_name, stands_in
 from promptpotter.application.jobs.launcher.admission import next_launch_budget
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import drawn_partition, resolved
@@ -39,6 +40,7 @@ from promptpotter.domain.said import Said
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.spend_rollup import MeteredSpend
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.infrastructure.store.campaign_store import CampaignWalk
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import epoch_seconds
 from promptpotter.shared.statistics import bh_adjusted
@@ -180,16 +182,18 @@ class PairGuard(FrozenModel):
 
 
 class SeenRows(NamedTuple):
-    """How many of a root's *of* held-out rows the search it started from saw, off both filed draws: *rows* is null
-    where their banks are two, which numbers no row alike."""
+    """How many of a root's *of* held-out rows the search it started from saw, off both filed draws, or why that is
+    unknown: their banks are two, which numbers no row alike, or its source's draw does not read."""
 
     by: str
-    rows: int | None
+    rows: int | Literal["another bank", "unread"]
     of: int
 
     def __str__(self) -> str:
-        if self.rows is None:
+        if self.rows == "another bank":
             return f"{self.by}'s search ran on another bank, so how many held-out rows it saw is unknown"
+        if self.rows == "unread":
+            return f"{self.by}'s draw could not be read, so how many held-out rows its search saw is unknown"
         return f"{self.rows} of {self.of} held-out rows were seen by {self.by}'s search"
 
 
@@ -434,41 +438,53 @@ def _read_against(roots: list[tuple[Stores, Campaign]]) -> ReadCampaign | None:
     most = max(dict.fromkeys(names), key=names.count)
     stores = next(stores for stores, name in standing if name == most)
     placed = stands_in(stores, most)
-    oldest = next(r for r in stores.campaigns.roots(most).values() if r.campaign_id not in placed.values())
+    oldest = next(r for r in stores.campaigns.roots(most).held.values() if r.campaign_id not in placed.values())
     return ReadCampaign(most, oldest.declaration.spec)
 
 
 def comparison_grader(
-    campaigns: Mapping[str, tuple[Stores, Campaign]], graded_by: tuple[Stores, Campaign] | None
-) -> Grader:
+    walk: CampaignWalk, campaigns: Mapping[str, tuple[Stores, Campaign]], graded_by: tuple[Stores, Campaign] | None
+) -> Grader | None:
     """One evaluator grades a read, so its columns are one quantity: *graded_by*'s campaign's, else the oldest's of
-    *campaigns* (by address). A campaign another evaluator grades is outside it, never a refusal of the read."""
+    *campaigns* (by address). A campaign another evaluator grades is outside it, never a refusal of the read, and so is
+    one whose own does not compile or whose optimizer is gone, which joins *walk*; ``None`` where none of them has one."""
 
     def own(stores: Stores, campaign: Campaign) -> tuple[Evaluator, str]:
         res = resolved(stores, campaign.root_cycle)
+        # The table reads each arm's line and its installed optimizer's nodes (`_read`), so one short of either is out here.
+        _ = res.optimizer, stores.campaigns.live_cycle(campaign.root_hop)
         return res.evaluator, res.grading_id(campaign.root_content_hash)
 
-    graders = {address: own(*campaign) for address, campaign in campaigns.items()}
+    read = {address: walk.read(address, partial(own, *campaign)) for address, campaign in campaigns.items()}
+    graders = {address: grader for address, grader in read.items() if grader is not None}
+    if not graders:
+        return None
     oldest = sorted(graders, key=lambda address: campaigns[address][1].created_at)
     evaluator, grading = graders[oldest[0]] if graded_by is None else own(*graded_by)
     grades = [address for address in oldest if graders[address][1] == grading]
     return Grader(evaluator, _read_against([campaigns[address] for address in grades]), frozenset(grades))
 
 
-def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead | None:
+def head_to_head(
+    entries: list[HeadToHeadEntry], grader: Grader, walk: CampaignWalk, named: Collection[str]
+) -> HeadToHead | None:
     """*entries* beside every other root of the campaign read against, oldest first: the reference-row tie reads that
-    order."""
+    order. *walk* holds each campaign not read, *named* those a subject named, by address: one standing here withholds
+    the verdict."""
     if not entries:
         return None
     evaluator, record = grader.evaluator, grader.record
     stores, asked = entries[0].stores, {e.campaign_id for e in entries}
-    roots = CampaignRoots({}, {}, []) if record is None else roots_read(stores, record.name)
+    address, campaign = stores.campaigns.campaign_address, stores.campaigns.campaign
+    roots = CampaignRoots({}, {}, [], {}) if record is None else roots_read(stores, record.name)
     entries = [
         *entries,
         *(_root_entry(stores, one.root) for one in roots.standing.values() if one.root.campaign_id not in asked),
     ]
-    entries.sort(key=lambda e: stores.campaigns.campaign(e.campaign_id).created_at)
-    read = [_read(e, evaluator, record) for e in entries]
+    entries.sort(key=lambda e: campaign(e.campaign_id).created_at)
+    read = [g for e in entries if (g := walk.read(address(e.campaign_id), partial(_read, e, evaluator, record)))]
+    if not read:
+        return None
     # A root whose candidate another here started from keeps its row, and that one reads in its place.
     replaced = {source for g in read for source in g.sources}
     graded = [g for g in read if isinstance(g.row.bench, ReadBench) and g.row.campaign_id not in replaced]
@@ -481,6 +497,17 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead |
     reference = max(graded, key=agreeing, default=None) if record is None else None
     guard = _guard(graded, record, origins)
     counted, _ = _measured([g for g in read if g.row.campaign_id not in replaced])
+
+    def stands_here(at: str) -> bool:
+        if record is None:
+            return at in named
+        line = stores.commands.book().standing_root(Subject.parse_address(at))
+        return line is not None and line.campaign_name == record.name
+
+    # A root whose cells read and whose run does not is in *entries* and no walk.
+    runless = (address(one.campaign_id) for one in roots.unread.values())
+    placed = {address(source) for source in replaced}
+    unread = [at for at in dict.fromkeys([*walk.unreadable, *runless]) if at not in placed and stands_here(at)]
     pending = [
         _called(g)
         for g in counted
@@ -497,6 +524,8 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead |
         absent += f" No rows were held out of {', '.join(unheld)}." if unheld else ""
     elif alike and len({g.member.side for g in measured}) < 2:
         absent = "No verdict: every graded root here is a draw of one search. Add a root that differs to compare."
+    elif alike and unread:
+        absent = f"No verdict: {', '.join(unread)} could not be read, so the graded rows are not the whole comparison."
     elif alike and waited:
         absent = (
             "No verdict yet: a root of this campaign has no bench headline, so the graded rows are not the whole "
@@ -626,10 +655,11 @@ def _sources(stores: Stores, root: Campaign, campaign_name: str | None) -> list[
 
 def _seen(stores: Stores, drawn: PartitionRecord, source: Campaign) -> SeenRows | None:
     """Every row *source*'s draw left its search, a demonstration and a validation row among them."""
-    joined, theirs = stores.campaigns.standing(source), drawn_partition(stores.campaigns, source.root_hop)
-    called = source.campaign_id if joined is None else joined.name
-    if theirs.dataset_hash != drawn.dataset_hash:
-        return SeenRows(called, None, len(drawn.bench_ids))
+    called, draw = root_name(stores, source), partial(drawn_partition, stores.campaigns, source.root_hop)
+    # Its own walk: what else of *source* does not read says nothing of its draw.
+    theirs = CampaignWalk([], {}).read(source.campaign_id, draw)
+    if theirs is None or theirs.dataset_hash != drawn.dataset_hash:
+        return SeenRows(called, "unread" if theirs is None else "another bank", len(drawn.bench_ids))
     rows = len(set(drawn.bench_ids) & (theirs.bank_ids - set(theirs.bench_ids)))
     return SeenRows(called, rows, len(drawn.bench_ids)) if rows else None
 

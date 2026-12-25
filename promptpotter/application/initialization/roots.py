@@ -3,12 +3,14 @@ and the listing that serves it."""
 
 import re
 import unicodedata
+from functools import partial
 
 from promptpotter.application.bench.line import live_cycle_run
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.records.lineage import CycleStart
+from promptpotter.infrastructure.store.campaign_store import CampaignWalk
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.hashing import stable_hash
 
@@ -27,7 +29,7 @@ def campaign_asked(stores: Stores, into: str | None, command_id: str, copied: Ca
         return standing.campaign_name
     name = (spelled(root_name(stores, copied)) or spelled(bare_name(copied)))[:64]
     # Never one another campaign or a root's id holds.
-    return f"{name[:55]}-{act}" if held.roots(name) or name in held.list_campaign_ids() else name
+    return f"{name[:55]}-{act}" if held.roots(name).ids or name in held.list_campaign_ids() else name
 
 
 def spelled(name: str) -> str:
@@ -63,23 +65,26 @@ def stands_in(stores: Stores, campaign_name: str) -> dict[str, str]:
     """Each root of *campaign_name* that grades what another root standing there found, by campaign id, and that
     source's: it reads in its source's place. It started from a candidate of it, or, where its source elected none, from
     its origin with nothing edited and no round to search."""
-    standing = {root.campaign_id: root for root in stores.campaigns.roots(campaign_name).values()}
-    placed = {}
+    standing = {root.campaign_id: root for root in stores.campaigns.roots(campaign_name).held.values()}
+    # One root's fault is its own row's: here it is placed nowhere, and none in its place, beside every other.
+    placed, walk = {}, CampaignWalk([], {})
     for campaign_id, root in standing.items():
-        start = start_of(stores, root)
+        start = walk.read(campaign_id, partial(start_of, stores, root))
         if start is None or start.came_from is None:
             continue
         subject = Subject.parse_address(start.came_from)
         if (source := standing.get(subject.campaign_id)) is None:
             continue
-        spec, own = root.declaration.spec, start_of(stores, source) or CycleStart()
+        spec, own = root.declaration.spec, walk.read(source.campaign_id, partial(start_of, stores, source))
         regrades = (
             spec.budget.rounds == 0
             and spec != source.declaration.spec
             and root.treatment.digest == source.treatment.digest
-            and start.model_dump(exclude={"came_from"}) == own.model_dump(exclude={"came_from"})
+            and start.model_dump(exclude={"came_from"}) == (own or CycleStart()).model_dump(exclude={"came_from"})
         )
-        if subject.candidate_id or (regrades and not elected(stores, source)):
+        if subject.candidate_id or (
+            regrades and walk.read(source.campaign_id, partial(elected, stores, source)) is False
+        ):
             placed[campaign_id] = source.campaign_id
     return placed
 

@@ -18,7 +18,6 @@ interface LineageCleanup {
   open: boolean;
   failure: CommandFailure | null;
   cleaning: boolean;
-  acked: boolean;
   // Null until the subtree is read: the listing does not count them.
   stubCount: number | null;
   request: () => void;
@@ -121,14 +120,12 @@ export function useCampaignForest({
   const files = useFiles(address);
   const cmd = useCommand<"cleanup-empty-cycles">("lineage-cleanup", drawnOn);
   const del = useCommand<"delete-cycle">("lineage-delete", address);
-  // The dialog and its answer are the campaign's they were pressed on: another campaign reads neither.
+  // The dialog is the campaign's it was pressed on: another campaign reads it closed.
   const [openOn, setOpenOn] = useState<string | null>(null);
-  const [ackedOn, setAckedOn] = useState<string | null>(null);
   const cleanup: LineageCleanup = {
     open: openOn !== null && openOn === drawnOn,
     failure: cmd.failure,
     cleaning: cmd.pending !== null,
-    acked: ackedOn !== null && ackedOn === drawnOn,
     stubCount: tree?.facts.deep?.deletable_stubs ?? null,
     request: () => {
       cmd.clear();
@@ -140,12 +137,8 @@ export function useCampaignForest({
     },
     confirm: () => {
       if (!tree) return;
-      const pressedOn = tree.address;
       const root = tree.facts.root;
-      void cmd.run("cleanup-empty-cycles", () => commands["cleanup-empty-cycles"]({ address: root }), () => {
-        setAckedOn(pressedOn);
-        setOpenOn(null);
-      });
+      void cmd.run("cleanup-empty-cycles", () => commands["cleanup-empty-cycles"]({ address: root }), () => setOpenOn(null));
     },
   };
 

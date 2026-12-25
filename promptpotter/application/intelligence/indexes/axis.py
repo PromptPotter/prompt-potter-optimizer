@@ -7,8 +7,9 @@ from promptpotter.application.intelligence.indexes.sample import FailureModeCoun
 from promptpotter.domain.arms import leaves_reading
 from promptpotter.domain.paired_reading import MeasurandUnit, level_text
 from promptpotter.domain.pipeline_params import PARAM_FORBIDDEN_KEYS
-from promptpotter.domain.pipeline_schema import LocusKind, PipelineSchema
+from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.round import Round
+from promptpotter.domain.value_tree import LeafKind
 
 NOISE_THRESHOLD: float = 0.02
 
@@ -63,12 +64,12 @@ class AxisIndex:
         self._schema = schema
         self._unit = unit
         self._axis_values: dict[str, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
-        self._axis_kinds: dict[str, LocusKind] = {}
+        self._axis_kinds: dict[str, LeafKind] = {}
 
     def peaked_axes(self) -> frozenset[str]:
         return frozenset(axis for axis in self._axis_values if self._axis_value_trend(axis) == "peaked")
 
-    def axis_rankings(self, only: LocusKind | None) -> list[AxisImpact]:
+    def axis_rankings(self, only: LeafKind | None) -> list[AxisImpact]:
         """``None`` ranks every kind."""
         impacts = [
             self._compute_axis_impact(axis, vals)
@@ -77,7 +78,7 @@ class AxisIndex:
         ]
         return sorted(impacts, key=lambda a: -a.effect_size)
 
-    def _exhausted_axes(self, only: LocusKind | None) -> list[AxisImpact]:
+    def _exhausted_axes(self, only: LeafKind | None) -> list[AxisImpact]:
         """Four values or more tested, none moving the arms past the noise; least effect first."""
         out = [
             i
@@ -111,7 +112,7 @@ class AxisIndex:
                 return "peaked"
         return "flat"
 
-    def digest(self, *, only: LocusKind | None) -> dict[str, str] | None:
+    def digest(self, *, only: LeafKind | None) -> dict[str, str] | None:
         """An empty reading is left out."""
         rankings5 = self.axis_rankings(only)[:5]
         clusters = self.sample_index.failure_clusters(2)
