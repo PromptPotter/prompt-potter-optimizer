@@ -168,6 +168,14 @@ class ConfigLayers(NamedTuple):
         typed = fold_layers(CAMPAIGN_RULE, layers, as_patch=True).document
         return self._replace(campaign=fold_layers(CAMPAIGN_RULE, [Layer("campaign", typed)]).document)
 
+    def addressed(self) -> dict[str, Any]:
+        """The edit, naming the optimizer its `nodes` are typed for: its own, else the one its basis runs."""
+        loop = self.campaign.get("optimization") or {}
+        if not loop.get("nodes") or loop.get("optimizer") is not None:
+            return dict(self.campaign)
+        runs = self.folded().document["optimization"]["optimizer"]
+        return {**self.campaign, "optimization": {**loop, "optimizer": runs}}
+
     def folded(self) -> Folded[ParamLayer]:
         return fold_layers(CAMPAIGN_RULE, [*self.basis, Layer("campaign", self.campaign)])
 
