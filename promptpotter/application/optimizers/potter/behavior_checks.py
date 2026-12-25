@@ -19,6 +19,7 @@ from promptpotter.application.optimizers.potter.dispatch.schemas import (
     L1GenerateOutput,
     L1Variant,
     L2ContextReply,
+    control_alone,
 )
 from promptpotter.domain.opt_search_point import EvidenceGrounding, Locus
 from promptpotter.domain.optimizer_template import OptimizerPromptTemplate
@@ -46,8 +47,8 @@ class ValidatorContext:
     groundings: Mapping[str, EvidenceGrounding | None] = field(default_factory=dict)
 
 
-# Whether the layer's output passed, and why; the registry key it is filed under names the check.
-type CheckFn[S] = Callable[[S, RoundAudit, ValidatorContext], tuple[bool, str]]
+# Whether the layer's output passed (``None``: it was asked nothing), and why; the registry key it is filed under names the check.
+type CheckFn[S] = Callable[[S, RoundAudit, ValidatorContext], tuple[bool | None, str]]
 
 
 def judged[S](
@@ -189,7 +190,7 @@ def _check_mechanism_english(variants: Variants, _audit: RoundAudit, _ctx: Valid
     return True, f"{len(variants)}/{len(variants)} mechanisms readable"
 
 
-def _check_targets_a_cluster(variants: Variants, audit: RoundAudit, ctx: ValidatorContext) -> tuple[bool, str]:
+def _check_targets_a_cluster(variants: Variants, audit: RoundAudit, ctx: ValidatorContext) -> tuple[bool | None, str]:
     """The seam for ``targets_rows``: the wire's ``minItems`` binds nothing, and an id is checkable where a label is not."""
     marked = {int(m) for m in _ROW_MARK_RE.findall(_shown_l1_prompt(audit, ctx.l1_row))}
     offenders: list[tuple[str, str]] = []
@@ -207,6 +208,8 @@ def _check_targets_a_cluster(variants: Variants, audit: RoundAudit, ctx: Validat
     if offenders:
         sample = ", ".join(f"{label}({reason})" for label, reason in offenders[:3])
         return False, f"{len(offenders)}/{len(variants)} variants target no cluster: {sample}"
+    if not ctx.clusters:
+        return None, "no cluster offered"
     return True, (f"{len(variants)}/{len(variants)} variants target ≥{CLUSTER_ROWS_MIN} rows of one cluster")
 
 
@@ -357,6 +360,6 @@ L2_CHECK_REGISTRY: dict[str, CheckFn[FiledReply]] = {
 
 
 def run_all_l2_checks(audit: RoundAudit, ctx: ValidatorContext) -> list[CheckResult]:
-    """EMPTY when L2 did not fire: an absent fire is not a conformance failure."""
+    """EMPTY where no steer was written, L2 not firing or answering a control alone: neither is a conformance failure."""
     reply = _l2_reply(audit, ctx.l2_row)
-    return [] if reply is None else judged(L2_CHECK_REGISTRY, reply, audit, ctx)
+    return [] if reply is None or control_alone(reply.said) else judged(L2_CHECK_REGISTRY, reply, audit, ctx)
