@@ -963,7 +963,7 @@ export interface TestFamily {
 export interface UnreadPair {
   scope: 'decision' | 'report' | 'bench';
   spec: EstimatorSpec;
-  state: 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
+  state: 'not_asked' | 'pending' | 'not_held' | 'not_turned_on' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
   a: PairMember | null;
   b: PairMember | null;
   cell_set: CellSet | null;
@@ -1073,7 +1073,7 @@ export interface UnreadBench {
   /** `selected` over `origin`, paired on the bench rows both scored. */
   vs_origin: ReadPair | UnreadPair;
   cost: LiftCost;
-  state: 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
+  state: 'not_asked' | 'pending' | 'not_held' | 'not_turned_on' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
   /** The origin's own level; `None` where its pass read nothing. */
   origin: BenchReading | null;
   /** The selection's level; `None` where its pass read nothing. */
@@ -2638,7 +2638,7 @@ export interface VerificationMark {
   /** Fitness over the rows scored; null before a row and on a failed pass. */
   level: Estimate | null;
   /** How a `failed` pass reads; null otherwise. */
-  failed_as: 'read' | 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs' | null;
+  failed_as: 'read' | 'not_asked' | 'pending' | 'not_held' | 'not_turned_on' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs' | null;
 }
 
 /** A candidate the head holds that a past moment does not: where it sits on the
@@ -3427,14 +3427,13 @@ export interface CampaignConfig {
    * smaller than this scores on the whole bank (`sample_dataset` is a prefix
    * slice) — not an error. */
   sp_budget_origin: number;
-  /** How many of each benchmark's cells the origin panel holds — the fixed set
-   * every pick is read against C0 on, each member of the best-so-far line
-   * bought the cells of it its walks lack. It is cut from the cells the
-   * origin's own round measured, so it may not exceed ``sp_budget_origin``.
-   * Unset holds as many as a round after the first walks; 0 buys and reads
-   * nothing. A monitor's size: it decides nothing a run elects, so it is no
-   * part of a cycle's measured address. */
-  origin_panel_cells: number | null;
+  /** Asks each new winner this many of the origin's rows again (per benchmark), so
+   * the run shows its lift over the origin on the same rows while it goes on.
+   * Nothing the run decides reads it: no election, crown, cut or stop. `0`
+   * (default) asks and reads nothing; as many rows as a round walks cost
+   * about a tenth more a run. They are rows the origin's round measured, so
+   * it may not exceed ``sp_budget_origin``. */
+  origin_panel_cells: number;
   /** The noise floor: once round 0 closes, the origin is re-scored this many times
    * fresh on the rows it recorded, and the spread of those composites is
    * served beside the recorded level as the run's own run-to-run noise. Each
@@ -3591,11 +3590,11 @@ export interface OptimizationConfig {
    * ``budget.rounds`` governs. It still caps from above, so a lives run
    * wanting the full bank sets ``budget: {rounds: unbounded}``. */
   lives: LivesConfig | null;
-  /** Stop ``target_hit`` once the declared pick's level over the origin, on the
-   * origin's panel, reaches this at its paired interval's lower bound. A
-   * layer's ``unbounded`` states no such stop, over one a layer below
-   * declares. Refused on a root of a comparison, which stops only on its
-   * record's rule. */
+  /** Stop ``target_hit`` once the adopted prompt's own fitness reaches this at its
+   * lower bound, read on the rounds that measured it again after it won;
+   * before one did, no stop. A layer's ``unbounded`` states no such stop,
+   * over one a layer below declares. Refused on a root of a comparison, which
+   * stops only on its record's rule. */
   halt_at_fitness: number | null;
   /** What a crown its round's draw does not separate from the adopted (its lift's
    * interval spans zero, `RoundAdvance.NOT_SEPARATED`) does to the stall
@@ -4076,13 +4075,12 @@ export interface ConfigEdit {
    * smaller than this scores on the whole bank (`sample_dataset` is a prefix
    * slice) — not an error. */
   sp_budget_origin: number | null;
-  /** How many of each benchmark's cells the origin panel holds — the fixed set
-   * every pick is read against C0 on, each member of the best-so-far line
-   * bought the cells of it its walks lack. It is cut from the cells the
-   * origin's own round measured, so it may not exceed ``sp_budget_origin``.
-   * Unset holds as many as a round after the first walks; 0 buys and reads
-   * nothing. A monitor's size: it decides nothing a run elects, so it is no
-   * part of a cycle's measured address. */
+  /** Asks each new winner this many of the origin's rows again (per benchmark), so
+   * the run shows its lift over the origin on the same rows while it goes on.
+   * Nothing the run decides reads it: no election, crown, cut or stop. `0`
+   * (default) asks and reads nothing; as many rows as a round walks cost
+   * about a tenth more a run. They are rows the origin's round measured, so
+   * it may not exceed ``sp_budget_origin``. */
   origin_panel_cells: number | null;
   /** The noise floor: once round 0 closes, the origin is re-scored this many times
    * fresh on the rows it recorded, and the spread of those composites is
@@ -4215,11 +4213,11 @@ export interface OptimizationOverrides {
    * deadline; a pause ends it resumably, and a resume holds again unless an
    * answer was already banked. */
   arm_gate: 'off' | 'review' | 'author' | null;
-  /** Stop ``target_hit`` once the declared pick's level over the origin, on the
-   * origin's panel, reaches this at its paired interval's lower bound. A
-   * layer's ``unbounded`` states no such stop, over one a layer below
-   * declares. Refused on a root of a comparison, which stops only on its
-   * record's rule. */
+  /** Stop ``target_hit`` once the adopted prompt's own fitness reaches this at its
+   * lower bound, read on the rounds that measured it again after it won;
+   * before one did, no stop. A layer's ``unbounded`` states no such stop,
+   * over one a layer below declares. Refused on a root of a comparison, which
+   * stops only on its record's rule. */
   halt_at_fitness: number | 'unbounded' | null;
 }
 
@@ -4451,13 +4449,12 @@ export interface CampaignLayer {
    * smaller than this scores on the whole bank (`sample_dataset` is a prefix
    * slice) — not an error. */
   sp_budget_origin: number | null;
-  /** How many of each benchmark's cells the origin panel holds — the fixed set
-   * every pick is read against C0 on, each member of the best-so-far line
-   * bought the cells of it its walks lack. It is cut from the cells the
-   * origin's own round measured, so it may not exceed ``sp_budget_origin``.
-   * Unset holds as many as a round after the first walks; 0 buys and reads
-   * nothing. A monitor's size: it decides nothing a run elects, so it is no
-   * part of a cycle's measured address. */
+  /** Asks each new winner this many of the origin's rows again (per benchmark), so
+   * the run shows its lift over the origin on the same rows while it goes on.
+   * Nothing the run decides reads it: no election, crown, cut or stop. `0`
+   * (default) asks and reads nothing; as many rows as a round walks cost
+   * about a tenth more a run. They are rows the origin's round measured, so
+   * it may not exceed ``sp_budget_origin``. */
   origin_panel_cells: number | null;
   /** The noise floor: once round 0 closes, the origin is re-scored this many times
    * fresh on the rows it recorded, and the spread of those composites is
@@ -4587,11 +4584,11 @@ export interface OptimizationLayer {
    * ``budget.rounds`` governs. It still caps from above, so a lives run
    * wanting the full bank sets ``budget: {rounds: unbounded}``. */
   lives: _LivesConfigFields | null;
-  /** Stop ``target_hit`` once the declared pick's level over the origin, on the
-   * origin's panel, reaches this at its paired interval's lower bound. A
-   * layer's ``unbounded`` states no such stop, over one a layer below
-   * declares. Refused on a root of a comparison, which stops only on its
-   * record's rule. */
+  /** Stop ``target_hit`` once the adopted prompt's own fitness reaches this at its
+   * lower bound, read on the rounds that measured it again after it won;
+   * before one did, no stop. A layer's ``unbounded`` states no such stop,
+   * over one a layer below declares. Refused on a root of a comparison, which
+   * stops only on its record's rule. */
   halt_at_fitness: number | 'unbounded' | null;
   /** What a crown its round's draw does not separate from the adopted (its lift's
    * interval spans zero, `RoundAdvance.NOT_SEPARATED`) does to the stall
@@ -5175,7 +5172,7 @@ export interface PassGradedRecord {
   reserve_usd: number | null;
   reserve_tokens: number | null;
   reading: VerifyReading | BenchReading | NoiseBand | null;
-  state: 'read' | 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
+  state: 'read' | 'not_asked' | 'pending' | 'not_held' | 'not_turned_on' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
   refusal: string | null;
 }
 
@@ -5835,7 +5832,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "1f2a21d2fd4b0bba";
+export const SERVED_CONTRACT = "15ecae4882dfb9f8";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6145,7 +6142,7 @@ export type PanelTrigger = 'n_min';
 export type CellSetName = 'origin_panel' | 'reference_cells' | 'bench_split' | 'measured_by_both';
 
 // promptpotter.domain.paired_reading::ReadingState
-export type ReadingState = 'read' | 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
+export type ReadingState = 'read' | 'not_asked' | 'pending' | 'not_held' | 'not_turned_on' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
 
 // promptpotter.domain.phases::CampaignPhase
 export type CampaignPhase = 'init' | 'origin' | 'propose' | 'measure' | 'select' | 'adapt' | 'bench' | 'verify';
@@ -6874,6 +6871,7 @@ export const READING_STATE_INFO: Record<ReadingState, ReadingStateInfo> = {
   "not_asked": { label: "not asked", sentence: "Nobody has asked for the pass this reading is taken on yet.", fault: false },
   "pending": { label: "pending", sentence: "The pass this reading waits on has not finished.", fault: false },
   "not_held": { label: "no cells held", sentence: "The cell set this reading is taken on holds no cell.", fault: false },
+  "not_turned_on": { label: "not measured", sentence: "The winner was not asked the origin's rows again. `origin_panel_cells` turns that on, for about a tenth more cost a run. Where the campaign keeps rows back, Grade held-out compares both on rows the search never read.", fault: false },
   "no_holdout": { label: "no rows held out", sentence: "The campaign's dataset_split holds no rows out, so the bench has none to grade.", fault: false },
   "held_elsewhere": { label: "held elsewhere", sentence: "The cycle holding this line takes the reading, not this one.", fault: false },
   "pass_stopped": { label: "pass stopped", sentence: "The pass that measures a member stopped before its last cell, so it reads nothing.", fault: true },
@@ -7209,7 +7207,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [PANEL_TRIGGER_INFO, ["n_min"]],
   [CELL_SET_NAME_WORDS, ["origin_panel", "reference_cells", "bench_split", "measured_by_both"]],
   [LIFT_SIDE_INFO, ["above", "below", "spans"]],
-  [READING_STATE_INFO, ["read", "not_asked", "pending", "not_held", "no_holdout", "held_elsewhere", "pass_stopped", "past_tolerance", "member_unscoreable", "under_two_cells", "no_selection", "same_individual", "ranked", "run_failed", "scope_differs", "measurand_differs", "dataset_differs", "cell_set_differs", "instrument_differs"]],
+  [READING_STATE_INFO, ["read", "not_asked", "pending", "not_held", "not_turned_on", "no_holdout", "held_elsewhere", "pass_stopped", "past_tolerance", "member_unscoreable", "under_two_cells", "no_selection", "same_individual", "ranked", "run_failed", "scope_differs", "measurand_differs", "dataset_differs", "cell_set_differs", "instrument_differs"]],
   [UNIT_FORMATS, ["rate", "score", "theta", "seconds", "usd", "tokens", "rank", "rounds"]],
   [ROWS_RAN_LABELS, ["random", "informative", "cold"]],
   [PHASE_PAUSE_WORDS, ["init", "origin", "propose", "measure", "select", "adapt", "bench", "verify"]],
