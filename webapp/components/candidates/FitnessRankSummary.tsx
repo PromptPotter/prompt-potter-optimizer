@@ -22,7 +22,7 @@ export function FitnessRankSummary({
   if (!criterion) {
     return (
       <span className="empty">
-        No criterion yet — tick a tile above, or type one in Expression mode.
+        No criterion yet: pull a dial above, or type one in Expression mode.
       </span>
     );
   }

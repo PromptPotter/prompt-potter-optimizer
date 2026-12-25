@@ -6,14 +6,13 @@ import type {
   BackendHealthResponse,
   BackendResponse,
   CampaignPipelineResponse,
-  CellBinding,
 } from "@/lib/api/types";
 import { readyData, shownData, useRead } from "@/lib/hooks/useRead";
 import { useCheckinDraft } from "@/lib/state/ingest-flow";
 import { heldRead, type ReadResult } from "@/lib/read-cache";
 import { useViewed } from "@/lib/state/workspace";
 import type { NodeScope } from "@/lib/address";
-import { nodeSchemaReading } from "@/lib/derivations";
+import { nodeSchemaReading, weighables, type Weighable } from "@/lib/derivations";
 import type { NodeSchemaReading } from "@/lib/types";
 
 // The registered backends beside the one the viewed pipeline runs on.
@@ -25,7 +24,6 @@ interface BackendReading {
 }
 
 const NO_BACKENDS: BackendResponse[] = [];
-const NO_BINDINGS: readonly CellBinding[] = [];
 
 export function useCampaignPipeline(
   campaignId: string | null,
@@ -74,6 +72,12 @@ export function useNodeSchema(at: PipelineAt | null, scope: NodeScope): NodeSche
   return useMemo(() => ({ read, ...nodeSchemaReading(shownData(read), scope) }), [read, scope]);
 }
 
+// The names a criterion's sliders weigh: the core's, then those the viewed connector binds.
+export function useWeighables(): readonly Weighable[] {
+  const own = shownData(useConnector())?.cell_bindings;
+  return useMemo(() => weighables(own ?? []), [own]);
+}
+
 export function useBackend(): BackendReading {
   const connector = shownData(useConnector())?.connector ?? null;
   // Gated on the session: an anon preview must never fire the protected read (I5).
@@ -88,10 +92,4 @@ export function useBackend(): BackendReading {
     () => ({ active, others: active ? backends.filter((b) => b !== active) : backends, health }),
     [active, backends, health],
   );
-}
-
-// served: `CampaignPipelineResponse.cell_bindings`, the bindings the connector adds (its reported keys included) to the core's;
-// empty until the pipeline lands.
-export function useCellBindings(): readonly CellBinding[] {
-  return shownData(useConnector())?.cell_bindings ?? NO_BINDINGS;
 }

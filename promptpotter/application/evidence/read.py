@@ -116,7 +116,7 @@ class RankedEdit(StrictModel):
 class Evidence(StrictModel):
     """The whole read for one selection of subjects — recomputed on every fetch."""
 
-    scorer_id: str
+    evaluator_id: str
     subjects: list[SubjectReading]
     subjects_read: int = Field(description="How many of `subjects` the selected metric reads on at least one cell.")
     branch_subjects: int = Field(description="How many of `subjects` a winner chain stands behind: every non-campaign.")
@@ -124,7 +124,7 @@ class Evidence(StrictModel):
     head_to_head: HeadToHead | None = None
     metric: MetricReading
     unread_subjects: list[str] = Field(
-        description="Asked and absent from every number under the metric: nothing scored, another scorer grades "
+        description="Asked and absent from every number under the metric: nothing scored, another evaluator grades "
         "them, or no cell of theirs reads under it."
     )
     factors: list[FactorReading] = Field(default_factory=list)
@@ -152,7 +152,7 @@ def _said(
     if e.unread_subjects:
         # A subject with a row was read, and none of its cells evaluates under the metric.
         labels = {r.key: r.label for r in e.subjects}
-        other = f"another scorer than {e.scorer_id} grades it"
+        other = f"another evaluator than {e.evaluator_id} grades it"
         why = [
             f"{labels[k]} (no cell reads under it)"
             if k in labels
@@ -310,7 +310,7 @@ class _Cycle(NamedTuple):
 def _graded_cycle(stores: Stores, campaign_id: str, cycle_dir: Path) -> _Cycle | None:
     if (campaign := stores.campaigns.load_campaign(campaign_id)) is None:
         return None
-    graded_under = resolved(stores, campaign.root_cycle).scorer
+    graded_under = resolved(stores, campaign.root_cycle).evaluator
     hop = CycleHop(campaign_id=campaign_id, cycle_id=cycle_dir.name)
     cells = LineCells(stores, line_walks(cycle_dir, moment=None), graded_under)
     return _Cycle(stores, hop, stores.campaigns.read(hop, STANDING_ROUNDS), cells)
@@ -364,9 +364,9 @@ def subject_evidence(
     owners = {campaign_at[key]: (at.stores, at.campaign) for key, at in answering.items()}
     named = None if graded_by is None else _at(stores, graded_by)
     if graded_by is not None and named is None:
-        raise BadRequestError(f"`graded_by` {graded_by.key!r} names no campaign to read a scorer off.")
+        raise BadRequestError(f"`graded_by` {graded_by.key!r} names no campaign to read an evaluator off.")
     grader = comparison_grader(owners, named and (named.stores, named.campaign)) if owners else None
-    # Another scorer's subject is unread beside the rest, never a refusal of the read.
+    # Another evaluator's subject is unread beside the rest, never a refusal of the read.
     ungraded = [] if grader is None else [key for key in answering if campaign_at[key] not in grader.grades]
     reads: dict[str, _SubjectRead] = {}
     leaves: dict[str, Stores] = {}
@@ -387,7 +387,11 @@ def subject_evidence(
         leaves[key] = at.stores
 
     if grader is None or not reads:
-        other = f" Another scorer than {grader.scorer.id} grades {', '.join(ungraded)}." if grader and ungraded else ""
+        other = (
+            f" Another evaluator than {grader.evaluator.id} grades {', '.join(ungraded)}."
+            if grader and ungraded
+            else ""
+        )
         raise BadRequestError(
             f"None of {', '.join(sorted(wanted)) or 'the subjects named'} has scored rows to read.{other} "
             "A campaign answers here once its origin has run, a cycle once its branch has, a "
@@ -415,7 +419,7 @@ def subject_evidence(
     rows = [r.model_copy(update={"levels": levels[r.key]}) for r in rows]
 
     members = {key: _member(wanted[key], found.head, found.cycle) for key, found in reads.items()}
-    measurand = metric_measurand(spec_metric, grader.scorer)
+    measurand = metric_measurand(spec_metric, grader.evaluator)
     unranked: list[RankedEdit] = []
     if include_ranking:
         for row in (r for r in rows if r.kind == "campaign"):
@@ -429,10 +433,12 @@ def subject_evidence(
     edits = _ranked(unranked, f"edits:{measurand.key}")
     scored = {r.key: r.values for r in rows if r.values}
     decomposition = variance(scored, measurand.unit)
-    reading = metric_reading(spec_metric, rows, available, members=members, measurand=measurand, scorer=grader.scorer)
+    reading = metric_reading(
+        spec_metric, rows, available, members=members, measurand=measurand, evaluator=grader.evaluator
+    )
     arms = [HeadToHeadEntry(r, leaves[r.key], campaign_of[r.key]) for r in _campaign_channels(rows, campaign_at)]
     answer = Evidence(
-        scorer_id=grader.scorer.id,
+        evaluator_id=grader.evaluator.id,
         subjects=rows,
         subjects_read=sum(1 for r in rows if r.n_cells),
         branch_subjects=sum(1 for r in rows if r.kind != "campaign"),
@@ -655,7 +661,7 @@ def _score_cells(
     missed: list[str] = []
     for cell, row_channels in channels.items():
         try:
-            values[cell] = compiled.evaluate(dict(row_channels), "this cell")
+            values[cell] = compiled.number(dict(row_channels), "this cell")
         except ScoringFormulaError:
             missed.append(cell)
     return (values, sorted(missed))

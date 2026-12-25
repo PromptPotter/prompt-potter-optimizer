@@ -4,7 +4,7 @@ they were drawn on."""
 from typing import Any
 
 import numpy as np
-from factories import measurement, measurements, scorer_of, sheet
+from factories import evaluator_over, measurement, measurements, sheet
 
 from promptpotter.application.bench.difficulty import JudgingRuler
 from promptpotter.application.intelligence.rasch import (
@@ -94,25 +94,25 @@ def test_the_estimator_recovers_the_scale_its_data_was_drawn_on() -> None:
         assert got == want, why
     assert _theta_of({"99": 1.0}, None)[0] > 0.0, "a COLD ruler reads plain logit-fitness: one hit is θ > 0"
 
-    # θ_se reads the dispersion its scorer declares: a GRADED response varies less about its mean than Bernoulli.
+    # θ_se reads the dispersion its composite part's walk derives: a GRADED response varies less about its mean than Bernoulli.
     graded = {f"{sid}.{i}": 0.5 + 0.02 * i for i, sid in enumerate(_EASY * 6)}
     spread = {f"{sid}.{i}": float(i % 2) for i, sid in enumerate(_EASY * 6)}
     assert _theta_of(graded, _LEVELS, binary=False)[1] < _theta_of(spread, _LEVELS)[1], (
         "a graded response was read as noisy as a coin flip"
     )
     # Hits far below θ and misses far above: φ fitted on them is ≪ 1. Through `frontier`, a sheet
-    # under `label_match` holds φ = 1 by its scorer's declaration; the same cells under `rr` fit it.
+    # under `label_match` holds φ = 1 by its part's two-valued walk; the same cells under `rr` fit it.
     separated = [(f"{s}.{i}", float(s in _EASY)) for i, s in enumerate([*_EASY, *_HARD] * 6)]
     cells = [measurement(n, y, objective=y, sample_key=k) for n, (k, y) in enumerate(separated)]
-    stamp = RulerStamp(id="v", version=0, own=None, scope=RulerScope(scorer="s", dataset="ds"), excluded=())
+    stamp = RulerStamp(id="v", version=0, own=None, scope=RulerScope(part="s", dataset="ds"), excluded=())
     rate, score = (
-        JudgingRuler(_anchored(_LEVELS), stamp).frontier(scorer_of(formula).graded(cells))
-        for formula in ("label_match(predicted, ground_truth)", "rr(ground_truth_rank)")
+        JudgingRuler(_anchored(_LEVELS), stamp).frontier(evaluator_over(fitness=formula).graded(cells))
+        for formula in ("clamp(label_match(predicted, ground_truth))", "clamp(rr(ground_truth_rank))")
     )
     assert isinstance(rate, AbilityReading) and isinstance(score, AbilityReading) and score.se < 0.8 * rate.se, (
-        "θ_se read one φ under a two-valued scorer and a graded one"
+        "θ_se read one φ under a two-valued part and a graded one"
     )
-    # φ is the scorer's declaration, never read off the values: a 0.999 for a 1.0 is still Bernoulli.
+    # φ is the part's derived value set, never read off the values: a 0.999 for a 1.0 is still Bernoulli.
     hits = {f"{sid}.{i}": float(i % 3 != 0) for i, sid in enumerate(_EASY * 4)}
     nudged = _theta_of({**hits, next(k for k, y in hits.items() if y): 0.999}, _LEVELS)[1]
     assert abs(nudged - _theta_of(hits, _LEVELS)[1]) < 0.01 * nudged, "a 0.999 re-read φ off the values"
