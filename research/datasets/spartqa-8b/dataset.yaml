@@ -2,6 +2,7 @@ card:
   title: SpartQA spatial puzzles
   summary: Work out where objects stand from a written description of blocks and shapes, four options, answered by
     Llama 3.1 8B.
+fixed_answers: true
 source:
   hub: tasksource/spartqa-mchoice
   rev: d29ba456044649c3c2fe29c5ff429c3e6d80a97b

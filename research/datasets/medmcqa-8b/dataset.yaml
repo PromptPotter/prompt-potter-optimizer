@@ -1,6 +1,7 @@
 card:
   title: MedMCQA medical exam questions
   summary: Four-option questions from Indian medical entrance exams, answered by Llama 3.1 8B.
+fixed_answers: true
 source:
   hub: openlifescienceai/medmcqa
   rev: 91c6572c454088bf71b679ad90aa8dffcd0d5868
