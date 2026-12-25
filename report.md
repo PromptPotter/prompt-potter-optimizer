@@ -16,7 +16,7 @@ Base `572ef9c7` (origin/main: Dec 18). Tip `c4fb2e99`, `arc/fx8`, five commits. 
 
 Not run: the `()` of a self-optimization run (fixed by construction) and `new --root n:from=<deleted>` (the script stopped earlier, at an unset key).
 
-**Lines.** `promptpotter/` +476/-476, net 0 (part of that is comments and descriptions shortened). `tests/` +28/-49; `test_lines` 16911 -> 16890, `test_facts` 231 -> 231. `webapp/` +31/-24, generated types included. No fact added.
+**Lines.** `promptpotter/` +477/-477, net 0 (part of that is comments and descriptions shortened). `tests/` +28/-49; `test_lines` 16911 -> 16890, `test_facts` 231 -> 231. `webapp/` +31/-24, generated types included. No fact added.
 **Tests changed.** The ladder facts follow the new signature; `test_exhibit.py` reads a cycle's files instead of its dashboard, as the inner cycle it lays has no manifest.
 **Gate** `--py --web --against 572ef9c7`: 32 checks green. equals-main: every leg UNMOVED, so no decision moved in any leg.
 
