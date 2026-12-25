@@ -137,7 +137,7 @@ def load_mask_record(
         cid = hop.cycle_id
         carried: CellSheet | None = None
         standing = stores.campaigns.standing_rounds(hop, moment=None)
-        res = resolved(stores, CampaignCycle(campaign, cid))
+        res = ran = resolved(stores, CampaignCycle(campaign, cid))
         if part is not None:
             if part[0] not in (held := res.evaluator.texts):
                 raise OperatorInputError(
@@ -182,6 +182,7 @@ def load_mask_record(
                 parent_cycle_id=index.parent_cycle_id,
                 cut_round=index.cut_round,
                 rounds=rounds,
+                kept=part is None or res.asks_as(ran),
                 replay=replayed_under(res.optimizer) if with_replay else None,
             )
         )

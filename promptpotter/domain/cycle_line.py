@@ -148,6 +148,8 @@ def enclosing(scope: LineScope) -> LineScope:
 CYCLE = LineScope("cycle")
 # A cycle's chain: a fork reads its parent's ledger to its cut.
 CHAIN = LineScope("chain")
+# A cycle's chain since a person last cut it: what one ask ran, the forks its run cut itself included.
+ASKED_CHAIN = LineScope("asked_chain")
 # Every cycle ledger of a campaign, each read whole, so each cycle's own appends count once.
 CAMPAIGN = LineScope("campaign", of_campaign=True)
 # Each cycle's whole chain, widest per ledger: a cycle lifted from another tree remembers its prefix.

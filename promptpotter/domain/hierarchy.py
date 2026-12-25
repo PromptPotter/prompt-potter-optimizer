@@ -302,8 +302,8 @@ class LensFork(FrozenModel):
     press: ForkCyclePayload | None = Field(
         description="The `fork-cycle` press laying the lens's evaluator part from `round` on the full bank, "
         "posted as served; null where no fork carries this read: the lens names no part (an `abort:` lens, a "
-        "bare sample mask), a sample mask chose the cut (the fork scores every sample), no round is kept, or the "
-        "cycle is an inner run's (`FORK_CYCLE.on_inner`)."
+        "bare sample mask), a sample mask chose the cut (the fork scores every sample), no round is kept, its part "
+        "asks another reply than the rounds were sent under, or the cycle is an inner run's (`FORK_CYCLE.on_inner`)."
     )
 
     @classmethod

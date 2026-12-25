@@ -22,7 +22,7 @@ The **record** is the realized lineage — a tree. A mask splits it: **invariant
 
 ### Applying one — the preview IS the fork point
 
-The round an `evaluator:` mask parts at is the round the fork is cut at: `fork-cycle` with `keep_rounds` mints an `OPERATOR_REWIND` (rounds `0..N-1` lifted) and `ConfigOverrides.evaluator` carries `{part: F}` over the parent's evaluator. **Two settings preview; everything else forks blind**: a criterion and a sample subset re-project measured rows; a node parameter, a model or a prompt field has no measurement at the edited value, so the honest render is unknown. Budget and look-ahead alone move a RUNNING cycle in place.
+The round an `evaluator:` mask parts at is the round the fork is cut at: `fork-cycle` with `keep_rounds` mints an `OPERATOR_REWIND` (rounds `0..N-1` lifted) and `ConfigOverrides.evaluator` carries `{part: F}` over the parent's evaluator. A part that asks the scored node for another reply form keeps no round: the press is not served, and a fork measures from round 0. **Two settings preview; everything else forks blind**: a criterion and a sample subset re-project measured rows; a node parameter, a model or a prompt field has no measurement at the edited value, so the honest render is unknown. Budget and look-ahead alone move a RUNNING cycle in place.
 
 ## What it will not claim
 

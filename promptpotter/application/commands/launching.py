@@ -75,12 +75,14 @@ from promptpotter.application.pipeline_resolve import (
     draft_pipeline,
     draft_source,
     permitted_narrowing,
+    resolved,
     source_served,
     steer_verdict,
 )
 from promptpotter.application.pipeline_responses import ForkPreviewResponse, resolve_pipeline_for_campaign
 from promptpotter.application.preflight import refuse_unreachable
 from promptpotter.application.runner.entry import JobAct
+from promptpotter.application.scoring.formula.compiler import fitness_rows
 from promptpotter.application.session import Launch, Session
 from promptpotter.application.views.readout import checkin_readout
 from promptpotter.connectors import CONNECTORS
@@ -139,7 +141,8 @@ def fork_lay(
     """A fork of *at* laid before its cut, as its mint reads back (`bench/fork.py::fork_config`): its steer's verdict
     (decisions.md § 0005), then that steer's refusal, answered, where its asker may not babysit, else its cut's reads
     and what it runs. A refusal past the steer is the lay's own, raised: a steer the rounds it keeps would overrule, an
-    unknown candidate, a knob its optimizer does not take."""
+    evaluator that asks another reply than they were sent under, an unknown candidate, a knob its optimizer does not
+    take."""
     steer = steer_verdict(stores, permitted_narrowing(stores, at), payload.start.laid)
     if steer == "refused":
         return steer, NotFoundError("Not found", code="not_found")
@@ -150,6 +153,10 @@ def fork_lay(
     cut = cut_read(stores, at, payload)
     laid = fork_config(stores, at, payload.start, cut)
     select_optimizer(laid.config.optimization, stores.root)
+    if payload.keep_rounds and not (ran := resolved(stores, at)).configured_as(laid.config).asks_as(ran):
+        reads = ", ".join(fitness_rows(laid.config)) or "the evaluator's `fitness`"
+        said = f"A rewind keeps rounds sent under their own reply form, and {reads} asks another: none would replay."
+        raise OperatorInputError(f"{said} Fork without `--rewind` (`keep_rounds`) to measure from round 0 under it.")
     return steer, (cut, laid)
 
 

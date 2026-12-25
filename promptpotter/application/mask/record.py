@@ -55,6 +55,8 @@ class MaskCycle(FrozenModel):
     parent_cycle_id: str | None = None
     cut_round: int | None = None
     rounds: list[MaskRound] = Field(default_factory=list)
+    # Whether a fork laying the lens may keep them (`Resolution.asks_as`).
+    kept: bool = True
     # Carried only under ``with_replay``.
     replay: ReplayedUnder | None = None
 

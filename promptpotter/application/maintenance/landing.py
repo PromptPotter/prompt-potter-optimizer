@@ -748,10 +748,13 @@ def entry_root() -> Root:
     return root
 
 
-def entry_landing(root: Root) -> Landing | None:
+def entry_landing(root: Root, *, every_treatment: bool) -> Landing | None:
     """What an entry applies to *root*, asked under `holding_landing` and writing nothing: none where this code landed
-    it already, whatever stands there since. A landing that refuses, or would drop an answer somebody paid for
+    it already, whatever stands there since. An optimizer that does not load (*every_treatment* reads each one, for a
+    process serving any campaign), a landing that refuses, or one that would drop an answer somebody paid for
     (`Landing.unasked`), raises."""
+    if every_treatment:
+        check_every_treatment(root)
     if _landed(root):
         return None
     landing = plan_landing(root, reset=False)
@@ -762,19 +765,17 @@ def entry_landing(root: Root) -> Landing | None:
 
 def land_at_entry(root: Root, *, every_treatment: bool) -> None:
     """Every process's first step, before it reads the data root (its registries completed as this
-    module imported; *every_treatment* reads each one, for a process serving any campaign): the
+    module imported): what `entry_landing` answers is applied, so the
     root lands under this code's record schema, once per schema. What it wrote and dropped is
     said here as one tally to the operator, for every entry alike; the stamp keeps its lines. The box's own workspace is
     opened here, read and made in one hold of the accounts lock, so no host's first claim falls between the two and
     leaves a second, empty one."""
-    if every_treatment:
-        check_every_treatment(root)
-    if not _landed(root):
-        with holding_landing(root.projects_root):
-            if (landing := entry_landing(root)) is not None:
-                landing = apply_landing(root, landing)
-        if landing is not None:
-            tell_landed(root, landing.tally)
+    # A landed root has nothing to apply, so its entry waits on no other's hold.
+    with contextlib.nullcontext() if _landed(root) else holding_landing(root.projects_root):
+        if (landing := entry_landing(root, every_treatment=every_treatment)) is not None:
+            landing = apply_landing(root, landing)
+    if landing is not None:
+        tell_landed(root, landing.tally)
     # Unbounded, as `holding_landing`'s wait is: a long delete delays an entry, never fails a worker's.
     with held_lock(root.projects_root / ACCOUNTS_LOCK, wait_s=math.inf):
         make_workspace(health.box_stores(root).base_dir)

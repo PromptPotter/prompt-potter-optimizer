@@ -457,8 +457,39 @@ def act_declares(config: CampaignConfig, root: Root) -> dict[str, Any]:
     return patch_between(CAMPAIGN_RULE, under, stated(config))
 
 
-def _typed_nodes(layers: ConfigLayers) -> Mapping[str, Any]:
-    return (layers.campaign.get("optimization") or {}).get("nodes") or {}
+def _edit(root: RootStart) -> dict[str, Any]:
+    return {"optimization": sent(root.patch.config_overrides)}
+
+
+def roots_lay(
+    stores: Stores, layers: ConfigLayers, roots: Sequence[RootStart], *, alone: bool, start: CycleStart | None
+) -> dict[str, tuple[ConfigLayers, CycleStart | None]]:
+    """Each root's `root_lay` over its act's *layers*, by label, the nodes typed for the act under its patch where they
+    belong to its optimizer: to the one the act's own layers run where a root runs it (`ConfigLayers.addressed`), else
+    to each root's whose manifest declares them. One no such manifest declares is refused."""
+
+    def runs(held: ConfigLayers) -> str:
+        return str(held.folded().document["optimization"]["optimizer"])
+
+    loop = dict(layers.campaign.get("optimization") or {})
+    if not (typed := loop.pop("nodes", None)):
+        return {root.label: root_lay(stores, layers, root, alone=alone, start=start) for root in roots}
+    bare = layers._replace(campaign={**layers.campaign, "optimization": loop})
+    laid = {root.label: root_lay(stores, bare, root, alone=alone, start=start) for root in roots}
+    names = {label: runs(own) for label, (own, _) in laid.items()}
+    owners = {act} if (act := runs(layers)) in names.values() else {*names.values()}
+    rosters = {n: select_optimizer(bench_choice(stores.root, n), stores.root).manifest.nodes for n in owners}
+    if stray := sorted(typed.keys() - set().union(*rosters.values())):
+        said = f"optimization.nodes names {stray}, which no optimizer it is typed for declares ("
+        said += f"{', '.join(sorted(rosters))}): type another optimizer's node on its own root"
+        raise OperatorInputError(said, code="optimizer_overlay", details={"refused": said})
+    for root in roots:
+        if (roster := rosters.get(name := names[root.label])) is not None:
+            own, started = laid[root.label]
+            nodes = {node: held for node, held in typed.items() if node in roster}
+            own = laid_over(own, {"optimization": {"optimizer": name, "nodes": nodes}})
+            laid[root.label] = laid_over(own, _edit(root)), started
+    return laid
 
 
 def root_lay(
@@ -466,12 +497,8 @@ def root_lay(
 ) -> tuple[ConfigLayers, CycleStart | None]:
     """*root* over its act's *layers* and the origin its act starts from (*start*): what it is started from, then its
     patch. Alone, its source's whole declaration stands under the act's edit; beside others its source brings its
-    origin and its treatment, and everything else is the act's. A node typed for the act lies under the root's patch, on
-    each root whose own optimizer declares it (`root_plans` refuses one none does)."""
-    came_from, typed = None, _typed_nodes(layers)
-    if typed:
-        loop = {key: held for key, held in layers.campaign["optimization"].items() if key != "nodes"}
-        layers = layers._replace(campaign={**layers.campaign, "optimization": loop})
+    origin and its treatment, and everything else is the act's."""
+    came_from = None
     if root.from_ is not None:
         subject, source = root_source(stores, root.from_)
         spec = source.declaration.spec
@@ -500,13 +527,7 @@ def root_lay(
         else:
             treatment = config.optimization.model_dump(mode="json", exclude_unset=True, include=_TREATMENT_KEYS)
             layers = laid_over(layers, {**origin, "optimization": treatment})
-    edit = {"optimization": sent(root.patch.config_overrides)}
-    if typed:
-        runs = laid_over(layers, edit).folded().document["optimization"]["optimizer"]
-        roster = select_optimizer(bench_choice(stores.root, runs), stores.root).manifest.nodes
-        nodes = {node: held for node, held in typed.items() if node in roster}
-        layers = laid_over(layers, {"optimization": {"optimizer": runs, "nodes": nodes}})
-    layers = laid_over(layers, edit)
+    layers = laid_over(layers, _edit(root))
     if came_from is not None or root.patch.origin_prompts:
         start = _started(start or CycleStart(), came_from, root.patch.origin_prompts)
     return layers, start
@@ -628,6 +649,8 @@ async def root_plans(
     stores = session.store
     sources = {root.label: root_source(stores, root.from_) for root in roots if root.from_ is not None}
     plans: list[CyclePlan] = []
+    # Over every root of the act, *only* one of them planned: whose optimizer a typed node belongs to is the act's.
+    lays = {} if copies else roots_lay(stores, layers, roots, alone=len(roots) == 1 and not compared, start=start)
     for root in roots:
         if only not in (None, root.label):
             continue
@@ -636,7 +659,7 @@ async def root_plans(
             assert source is not None, "a copy names the root it copies"
             plan = _copied(session, source, dataset)
         else:
-            own, laid = root_lay(stores, layers, root, alone=len(roots) == 1 and not compared, start=start)
+            own, laid = lays[root.label]
             armed, config = laid_session(session, own)
             ran = None if source is None else stores.campaigns.read(source.root_hop, RESOLVED_RUN)
             # The origin it starts from is sent under its campaign's framing, not its dataset's.
@@ -651,12 +674,6 @@ async def root_plans(
                 )
             plan = resolve_cycle_plan(armed, config, purpose, dataset, start=laid)
         plans.append(replace(plan, campaign_name=campaign_name, label=root.label))
-    # A root's own job plans it alone, once its act's ask read every root.
-    if only is None:
-        runs = {plan.session.optimizer.name: plan.session.optimizer.manifest.nodes for plan in plans}
-        if stray := sorted(_typed_nodes(layers).keys() - set().union(*runs.values())):
-            said = f"optimization.nodes names {stray}, which no root's optimizer declares ({', '.join(sorted(runs))})"
-            raise OperatorInputError(said, code="optimizer_overlay", details={"refused": said})
     # What `stands_in` will read of them once minted: the act's roots share its budget.
     grades_origins = not copies and plans[0].spec.budget.rounds == 0
     places = frozenset(
