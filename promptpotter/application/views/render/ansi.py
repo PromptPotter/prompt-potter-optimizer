@@ -306,7 +306,7 @@ def _render_pass_enter(v: PassOpened) -> str:
     return f"  {DIM}bench pass: {subject} on {v.rows} held-out rows{RESET}"
 
 
-def render_pass_graded(v: PassGradedRecord) -> str:
+def render_pass_graded(v: PassGradedRecord, parts: GradedParts) -> str:
     reading = v.reading
     if isinstance(reading, VerifyReading):
         return said_line(reading.said)
@@ -314,7 +314,7 @@ def render_pass_graded(v: PassGradedRecord) -> str:
         recorded = reading.recorded.composite
         raw = ", ".join(level_text(level, reading.band.unit) for level in reading.raw)
         return (
-            f"  {DIM}noise floor {v.verification.arm.label}: k={len(reading.raw)} composite "
+            f"  {DIM}noise floor {v.verification.arm.label}: k={len(reading.raw)} {parts.composite} "
             f"{reading.band.text} on {len(v.verification.sample_keys)} rows (raw: {raw}); recorded on "
             f"the same rows {'—' if recorded is None else recorded.point}{RESET}"
         )
@@ -325,7 +325,8 @@ def render_pass_graded(v: PassGradedRecord) -> str:
         stop = "" if cut is None else f": {cut.said}"
         return f"  {YELLOW}{v.verification.kind}: no reading — {READING_STATE_INFO[v.state].label}{stop}{RESET}"
     value = "—" if reading.level is None else reading.level.point
-    return f"  {DIM}bench {reading.graded_text}: {reading.headline} {value} on {reading.n} held-out rows{RESET}"
+    named = parts.part(reading.headline)
+    return f"  {DIM}bench {reading.graded_text}: {named} {value} on {reading.n} held-out rows{RESET}"
 
 
 _SP_DIFF_ABSENT = "-"

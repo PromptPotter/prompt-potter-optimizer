@@ -1502,6 +1502,8 @@ export interface VerifyReading {
   label: string;
   /** The grader every number here was read under; another grader re-reads. */
   evaluator_id: string;
+  /** The part of it each level's `fitness` reads. */
+  part: string;
   /** `random` from the unmeasured split, or `hard`: highest-δ first. */
   strategy: 'random' | 'hard';
   /** The level on the fresh cells alone, with its band. */
@@ -5175,7 +5177,7 @@ export interface PassGradedRecord {
 export interface VerifyPass {
   arm: ArmName;
   sp_hash: string;
-  cells: unknown[];
+  cells: [key: string, answer: string, replayed: boolean, awaited: string[]][];
   sample_keys: string[];
   stop: PassStop | null;
   evaluator_id: string;
@@ -5188,7 +5190,7 @@ export interface VerifyPass {
 export interface BenchPass {
   arm: ArmName;
   sp_hash: string;
-  cells: unknown[];
+  cells: [key: string, answer: string, replayed: boolean, awaited: string[]][];
   sample_keys: string[];
   stop: PassStop | null;
   evaluator_id: string;
@@ -5200,7 +5202,7 @@ export interface BenchPass {
 export interface NoiseFloorPass {
   arm: ArmName;
   sp_hash: string;
-  cells: unknown[];
+  cells: [key: string, answer: string, replayed: boolean, awaited: string[]][];
   sample_keys: string[];
   stop: PassStop | null;
   evaluator_id: string;
@@ -5832,7 +5834,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "99f2469232b9419f";
+export const SERVED_CONTRACT = "054136c40c156791";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
