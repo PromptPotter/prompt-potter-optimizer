@@ -19,7 +19,7 @@ export function RemoteControl() {
   const [open, setOpen] = useState(false);
   const publish = useShellHeight("--remote-dock-h");
   if (!m) return null;
-  const { innerHop } = m;
+  const { innerHop, skipping } = m;
 
   return (
     <div
@@ -54,17 +54,17 @@ export function RemoteControl() {
         </HoverCard>
       ) : null}
       <RunControlButton />
-      {m.skipRefusal === "" && (
+      {m.skipRefusal === "" && skipping && (
         <button
           type="button"
           className="remote-btn remote-skip"
-          onClick={m.skip}
+          onClick={() => m.skip(skipping.key)}
           disabled={m.pending !== null}
-          aria-label="Skip the rest of this searchpoint"
+          aria-label={`Skip the rest of ${skipping.label}`}
           title="Accept the partial score, keep running; marks it babysat"
         >
           {SKIP_ICON}
-          <span className="remote-btn-label">Skip</span>
+          <span className="remote-btn-label">Skip {skipping.label}</span>
         </button>
       )}
       <button

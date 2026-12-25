@@ -284,8 +284,8 @@ class CommandKind(StrEnum):
         anyone("set-limits"),
         True,
         replay="cycle_acts:limits_armed",
-        follow_up="`resume` picks it up; a compared root leaves its comparison only when "
-        "a ceiling moved. Armed now:\n{said}",
+        follow_up="A raised ceiling goes to the campaign's live cycles, else to its next resume; a compared root "
+        "leaves its comparison only when a ceiling moved. Armed now:\n{said}",
         on_inner=INNER_LIMITS_REFUSAL,
         act="change the run's limits",
     )
@@ -486,9 +486,10 @@ class NextAct(PlainAct):
     @property
     def payload(self) -> dict[str, dict[str, ActValue]]:
         """What a press sends beside the cycle's address: a `start-run`'s dotted *field* filled
-        with *value*; any other act's sends none."""
+        with *value*; any other act's sends none, nor a cap in words, which say what number its reader names."""
         head, _, leaf = self.field.partition(".")
-        filled = self.kind is CommandKind.START_RUN and leaf and self.value != ""
+        stated = self.value != "" and not (head == "budget" and isinstance(self.value, str))
+        filled = self.kind is CommandKind.START_RUN and leaf and stated
         return {head: {leaf: self.value}} if filled else {}
 
 
