@@ -110,7 +110,7 @@ from promptpotter.infrastructure.store.io import (
 from promptpotter.infrastructure.store.layout import CampaignLayout, in_inner_tree
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile, MeasurementArchive
 from promptpotter.infrastructure.store.private_root import hold_private
-from promptpotter.infrastructure.store.read_model import LedgerIndex, read_rows
+from promptpotter.infrastructure.store.read_model import LedgerIndex, read_fault, read_rows
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.shared.clock import utcnow_iso
@@ -544,7 +544,7 @@ def _shadow_why(root: Root, path: Path, found: Found) -> str | None:
         else:
             check_treatment(path.parent.name, root)
     except (PotterError, *LOAD_ERRORS) as exc:
-        return " ".join(f"{type(exc).__name__}: {exc}".split())
+        return read_fault(exc, shown=3)
     return None
 
 
@@ -577,7 +577,7 @@ def _start_why(root: Root, path: Path, *, reset: bool) -> tuple[str | None, bool
         return None, known or proven_origin(definition)
     # A scoring formula `ast` cannot parse raises its own error.
     except (PotterError, SyntaxError, *LOAD_ERRORS) as exc:
-        return " ".join(f"{type(exc).__name__}: {exc}".split()), True
+        return read_fault(exc, shown=3), True
 
 
 def _locks(data_root: Path, unit: Path) -> list[Path]:

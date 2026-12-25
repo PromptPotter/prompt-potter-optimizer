@@ -1,10 +1,9 @@
-"""``Cycle``-free by contract: what a renderer reads is the node's own, through ``facade.py::PotterView``."""
+"""What the renderers share, view-free: a panel's items, its caps and its instructions."""
 
-import enum
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, NamedTuple
+from typing import NamedTuple
 
 from promptpotter.application.optimizers.fence import FENCE_CLOSE, FENCE_OPEN_PREFIX, TrustedText, UntrustedText
 from promptpotter.domain.arms import arm_name, leaves_reading
@@ -13,9 +12,6 @@ from promptpotter.domain.paired_reading import ArmKey, PairedReading, RoundArm
 from promptpotter.domain.pipeline_schema import NodeSearchNarrowing, PipelineSchema
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import RoundEnding
-
-if TYPE_CHECKING:
-    from promptpotter.application.optimizers.potter.dispatch.facade import PotterView
 
 
 def rotated_by_round[T](items: Sequence[T], round_num: int, step: int) -> list[T]:
@@ -181,29 +177,6 @@ def l1_target_schema(schema: PipelineSchema, nodes_ran: frozenset[str] | None) -
     )
 
 
-class InjectionKind(enum.StrEnum):
-    MEASUREMENT = "measurement"
-    DERIVED = "derived"
-    TRACE = "trace"
-    DIRECTIVE = "directive"
-
-    @property
-    def divisible(self) -> bool:
-        """Evidence thins to a smaller sample of the same story; half a TRACE or DIRECTIVE is a different, wrong thing."""
-        return self in (InjectionKind.MEASUREMENT, InjectionKind.DERIVED)
-
-
-@dataclass(frozen=True)
-class _Injection:
-    """``citable`` is False for value-space menus and the prompt under edit: citing those grounds a mutation in itself."""
-
-    name: str
-    kind: InjectionKind
-    render: Renderer
-    char_cap: int | None
-    citable: bool
-
-
 @dataclass(frozen=True)
 class PoolParent:
     """One recombination pool entry: a measured individual, its level on the line's paired-lift ladder
@@ -245,23 +218,3 @@ class Item:
 def trusted(text: str) -> list[Item]:
     """A renderer's one trusted item; an empty *text* places nothing."""
     return [Item(TrustedText(text))]
-
-
-Renderer = Callable[["PotterView"], list[Item]]
-
-_REGISTRY: dict[str, _Injection] = {}
-
-
-def signal(name: str, *, kind: InjectionKind, char_cap: int | None, citable: bool) -> Callable[[Renderer], Renderer]:
-    def deco(fn: Renderer) -> Renderer:
-        if name in _REGISTRY:
-            raise ValueError(f"duplicate injection signal {name!r}")
-        _REGISTRY[name] = _Injection(name, kind, fn, char_cap, citable)
-        return fn
-
-    return deco
-
-
-def injection_registry() -> dict[str, _Injection]:
-    """Complete only after every renderer module is imported, which ``registry.injection_table()`` does."""
-    return dict(_REGISTRY)

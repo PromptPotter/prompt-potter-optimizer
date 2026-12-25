@@ -102,7 +102,7 @@ from promptpotter.infrastructure.store.measurement_archive import (
     decode_cold,
     index_row,
 )
-from promptpotter.infrastructure.store.read_model import charge_book_fold
+from promptpotter.infrastructure.store.read_model import charge_book_fold, read_fault
 from promptpotter.infrastructure.store.ruler_store import RULER_FILE
 from promptpotter.infrastructure.store.tenant_dataset_store import (
     BANKS_DIR,
@@ -125,7 +125,6 @@ from promptpotter.infrastructure.store.wallet_store import (
     CouponGrant,
     SealedKeys,
 )
-from promptpotter.shared.errors import validation_reason
 
 _AUDIT = Opaque("an audit trail its writer appends and no reader parses")
 _TREE = Opaque("a file of a tree another tool owns, read by that tool alone")
@@ -443,18 +442,12 @@ def load(path: Path, found: Found) -> None:
 LOAD_ERRORS = (OSError, ValueError, TypeError, KeyError, EOFError)
 
 
-def _why(exc: Exception) -> str:
-    if isinstance(exc, ValidationError):
-        return f"ValidationError: {validation_reason(exc, shown=3)}"
-    return " ".join(f"{type(exc).__name__}: {exc}".split())
-
-
 def unloadable_why(path: Path, found: Found) -> str | None:
     """Names where and why, never the refused value: a survivor's may be a key."""
     try:
         load(path, found)
     except (ValidationError, *LOAD_ERRORS) as exc:
-        return _why(exc)
+        return read_fault(exc, shown=3)
     return None
 
 
@@ -494,7 +487,7 @@ def _kept_rows(kind: Kind, lines: Iterable[str]) -> tuple[list[str], list[Droppe
             if line.strip():
                 _check(shape, kind, line.encode("utf-8"))
         except (ValidationError, *LOAD_ERRORS) as exc:
-            dropped.append(DroppedRow(_why(exc), line))
+            dropped.append(DroppedRow(read_fault(exc, shown=3), line))
         else:
             kept.append(line)
     return kept, dropped
