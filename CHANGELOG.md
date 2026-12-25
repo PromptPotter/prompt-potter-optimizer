@@ -17,16 +17,22 @@ From v0.9.2, in this order. From v0.9.1, upgrade to v0.9.2 first, which carries 
    - Dropped: campaigns, cycles, drafts, the command log, the queue and today's launch counts, and every banked answer and cached reply, each bought again when next needed.
    - Kept: accounts, accepted terms, API keys, tokens, grants, coupons, bills, uploads and your own datasets.
    - Set aside, never deleted: a file this release has no use for, in the account's `.unnamed/` or in `<data root>.unnamed/`.
+5. **An old `export.json` is refused** by this release's reader (it is version 10, this one reads 11). Its prompts still stand in the file under `prompts`.
 
 To go back on a server, use the command `update.sh` prints when an upgrade ends badly: it needs the copy (`<data root>.before-update-<release>`) and the release it names, both together. What was written since is lost.
 
 ### Added
 
 - **A split can hold rows back for validation** (`dataset_split.validation`, default 0). Nothing reads them yet.
+- **Your model catalogue can state the range a sampling setting takes**; a value outside it is refused before any call.
 
 ### Changed
 
 - **A dataset with a demo pool draws other held-out and demo rows, once**, so a larger bench keeps its examples. The search rows stay the same.
+
+### Changed for API clients, plugins and scripts
+
+- **`export.json` is version 11.**
 
 ### Fixed
 

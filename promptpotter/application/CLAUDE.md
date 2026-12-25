@@ -32,6 +32,7 @@ A member (`optimizers/**`, the example plugin) imports only `shared`, `domain`, 
 
 **A registry whose members import back up the stack completes in `maintenance/landing.py::complete_registries`, as that module imports**, so every process, landing first, reads complete registries; nothing declares a way around it. A layer below registers a member of the application's here, by its module (`plugin_registry.py::Registry.complete`), never by name; a table a domain parse reads sits at domain rank and is completed here from above (`domain/optimizer_state.py::STATE_KINDS`, `domain/dataset_source.py::PANEL_RECIPES`). A ledger reader no run imports joins `LedgerIndex`'s roster there, and the roster is checked at every entry.
 
+
 ## Conventions
 
 - **A check-in's config is `pipeline_resolve.py::Resolution`'s `config`, an optimizer resolves through `optimizer_manifest.py::select_optimizer`**: never derive beside them.

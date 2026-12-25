@@ -57,6 +57,7 @@ from promptpotter.infrastructure.store.dataset_access import (
     MATERIALIZED_PANEL_FILE,
     ORIGIN_FILE,
     DatasetFraming,
+    DefinitionLayer,
     dataset_framing,
     definition_layer,
     origin_layer,
@@ -202,11 +203,11 @@ _WS = Scope.WORKSPACE
 # The account's charge book, a survivor (a billed number is never erased unasked), its coupon's fate (a `Granted` line
 # is the face `grant.json` keeps): a landing refunds on it what a torn mint it deletes billed (`landing.py::_refunds`).
 CHARGES = Kind("charges", Scope.ACCOUNT, CHARGES_FILE, _SURVIVOR, FoldedLines(charge_book_fold, ChargeLine))
-_DEFINITION = Parsed(definition_layer, dict[str, Any] | None)
+_DEFINITION = Parsed(definition_layer, DefinitionLayer | None)
 _FRAMING = Parsed(dataset_framing, DatasetFraming)
 # An account dataset's starting prompts: their reader's proof in the landing reads them as Start does, beside their
 # definition and scorer (`maintenance/landing.py`).
-_ORIGIN = Parsed(origin_layer, dict[str, dict[str, Any]] | None)
+_ORIGIN = Parsed(origin_layer, dict[str, dict[str, str]] | None)
 DATASET_ORIGIN = Kind("dataset origin", Scope.ACCOUNT, f"{_DATASETS}/**/{ORIGIN_FILE}", _SURVIVOR, _ORIGIN)
 # An account's own definition, the set one swap lays (`dataset_access.py::_DEFINITION_SET`), under the account
 # alone: no inner tree holds one (`stores.py::build_stores`). One that does not load refuses no landing: it is kept as
