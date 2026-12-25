@@ -232,11 +232,6 @@ Lane C, first · **PARTLY** · probe: the check's probe, run directly in an empt
   backend's repo, so this tree cannot close it alone. **Re-test:** the check's probe
   (`definitions_open.py::_PROBE`, run directly in an empty home: `gate.py --only` answers from the leg store and
   prints nothing) prints no `short` line.
-- **A call key the backend never sends is taken in silence**: `route_order` on a node TermNorm runs is in no request it
-  makes, yet a definition may lay it and `domain/pipeline_overlay.py::pin_default_routes` lays each model's default host
-  as one, so a cell is keyed by a host that did not have to answer it. Root: a connector states the call keys it sends;
-  the default pin and a start both read that statement, and a start laying another is refused, naming `max_price`.
-  **Re-test:** a `termnorm` start with `route_order` on its node is accepted.
 
 ## R21 · One typed node document, parsed layer by layer; knobs are a view on it
 
@@ -396,7 +391,7 @@ released engine wrote are legs, by lg1, 12-24; a grader answers when a leg says,
 reaches is written only where its break would lose something in silence.
 
 - **No leg lays a `max_price`** (lc1, 12-24), so a hold that stops reading the laid cap stays green. Root: the world has a
-  door for every fact a hold reads. **Re-test:** with `Connector.price_capped_on` empty, `offline-run` is red.
+  door for every fact a hold reads. **Re-test:** with `max_price` out of TermNorm's `Connector.sent_keys`, `offline-run` is red.
 
 ## R30 · The gate and the suite cost only what they guard: a check keys on the blobs it reads, and a test exists only where the charter admits one
 

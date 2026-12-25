@@ -338,9 +338,9 @@ class World:
             with self.family() as held:
                 declared = held["pipeline"]["nodes"]
                 if graph.keys() != declared.keys():
-                    # A node the family never declared runs on the family's task model.
+                    # A node the family never declared runs on the family's task model, where its connector sends it one.
                     owned = {"config": {"model": declared["llm_only"]["config"]["model"]}}
-                    held["pipeline"]["nodes"] = {n: declared.get(n, owned) for n in graph}
+                    held["pipeline"]["nodes"] = {n: declared.get(n, owned if connector.sent_keys(n) else {}) for n in graph}
                     origin = self.stores.root.install_datasets_root / DATASET / ORIGIN_FILE
                     origin.unlink()
                 held["pipeline"]["connector"] = connector.name
