@@ -50,6 +50,8 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **Potter races its candidates in step**: all answer the same samples before any is cut. On 57 recorded draws the best candidate was wrongly cut half as often (2.3% against 4.6%) for about as many samples. `shape: per_round` with `dispatch: rolling` is the old order.
 - **Potter sees more of what happened**: up to 1,200 characters of a failing sample instead of 100, and the reply form your model is asked for. It no longer refuses a candidate for sharing words with one that lost, or for a quote it cannot find.
 - **Fixed labels are read one way**: `label_match` and `em_match` take the one label a reply commits, alone or first and closed by `)`, `.` or `:`. Prompts for `label_match` and `gsm8k_match` no longer show an example answer, which models copied.
+- **A candidate that cannot run is refused as it is proposed**, saying what broke and what is allowed. Where you submitted it, nothing of the submission is taken and the round keeps holding.
+- **A held round shows each draft's title, what it changes** with old and new value, and whether it can run; `submit-arms` with no file lists them.
 - **A dataset with a demo pool draws other held-out and demo rows, once**, so a larger bench keeps its examples. The search rows stay the same.
 - **`update.sh`** copies the data root before each upgrade that changes it, removes an older copy once a later release is healthy, and refuses with nothing stopped where there is no room. It installs what `.env` asks for, so run it once after setting `TRACE_VIEWERS`, checks that the backend admits the app, and exits 3 where it leaves the app stopped. `install-service.sh` restarts nothing on a data root its release cannot load.
 
@@ -63,6 +65,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **`export.json` is version 11.** `trail --json` says `by` for `actor`, `campaign` for `campaign_id`, and adds `dataset`.
 - **A plugin on a group PromptPotter does not read stops every start**, which names it and where its entry goes now.
 - **Matcher plugins** register a `Function` under `promptpotter.functions` (was a `Matcher` under `promptpotter.matchers`): `score` is `call`, and what it says about answers sits in its `contract`. **Judge plugins** (`promptpotter.judges`) are gone: write the model call in an evaluator part, or a `Function`.
+- **Connector plugins**: `cell_terms` and `reported_keys` are rows of `cell_bindings`; `overlay_refusals` is `arm_refusals(stores, experiment, params, author)`; `cell_hop` has no successor, delete it. A connector that still sets one stops every start. `sent_spend_bound` takes the data root as its fourth argument, before the experiment.
 - **Selector plugins**: `elects_on` is a method, `elects_on(selected, graded)`, that returns a part's name: `graded.fitness` or `graded.composite` for the old constants.
 - **The formula language takes more names**, `answer`, `average`, `field`, `lift`, `median`, `model`, `render` and `trace` among them. A backend that reports a key by one of them is refused, naming it.
 
