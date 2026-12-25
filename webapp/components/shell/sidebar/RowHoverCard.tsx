@@ -44,11 +44,11 @@ export function RowHoverCard({
   );
 }
 
-function Facts({ facts }: { facts: [string, string][] }) {
+function Facts({ facts }: { facts: [label: ReactNode, value: ReactNode][] }) {
   return (
     <dl className="rowhover-facts">
-      {facts.map(([label, value]) => (
-        <Fragment key={label}>
+      {facts.map(([label, value], i) => (
+        <Fragment key={i}>
           <dt>{label}</dt>
           <dd>{value}</dd>
         </Fragment>
@@ -96,19 +96,17 @@ function EntryBody({ entry }: { entry: HierarchyRow | UnstartedCampaign }) {
       {campaign && runsWith && (
         <section>
           <p className="rowhover-heading">Runs with</p>
-          <dl className="rowhover-facts">
-            {runsWith.params.map((s) => (
-              <Fragment key={`${s.node}.${s.key}`}>
-                <dt>
-                  {s.node} · {s.key}
-                </dt>
-                <dd>
-                  {settingValue(s.value)}
-                  <span className="rowhover-source">{s.source}</span>
-                </dd>
-              </Fragment>
-            ))}
-          </dl>
+          <Facts
+            facts={runsWith.params.map((s) => [
+              <>
+                {s.node} · {s.key}
+              </>,
+              <>
+                {settingValue(s.value)}
+                <span className="rowhover-source">{s.source}</span>
+              </>,
+            ])}
+          />
         </section>
       )}
 
@@ -118,16 +116,7 @@ function EntryBody({ entry }: { entry: HierarchyRow | UnstartedCampaign }) {
             <span>Declared config</span>
             <span className="rowhover-fold-total">{knobs ? knobs.length : "…"}</span>
           </summary>
-          {knobs && (
-            <dl className="rowhover-facts">
-              {knobs.map((k) => (
-                <Fragment key={k.key}>
-                  <dt>{k.key}</dt>
-                  <dd>{fmtValue(k.value)}</dd>
-                </Fragment>
-              ))}
-            </dl>
-          )}
+          {knobs && <Facts facts={knobs.map((k) => [k.key, fmtValue(k.value)])} />}
           {knobs?.length === 0 && (
             <p className="rowhover-note">Every knob is at its default — nothing was declared.</p>
           )}

@@ -1,6 +1,5 @@
 import { ACCOUNT, commands } from "@/lib/api";
 import {
-  type DatasetIndexEntry,
   type DatasetIndexResponse,
   type OriginEntry,
   type OriginListResponse,
@@ -11,36 +10,29 @@ import { refusalText } from "@/lib/derivations";
 import { fmtAgo, PLACEHOLDER } from "@/lib/format";
 import { useCommand } from "@/lib/hooks/useCommand";
 import type { ReadResult } from "@/lib/read-cache";
+import { useIngest } from "@/lib/state/ingest-flow";
+import { navigate } from "@/lib/state/workspace";
 import { Button, FailureLine, ReadState } from "@/components/ui";
 
 export function DatasetPickList({
   drafts,
   datasets: datasetsRead,
   origins: originsRead,
-  onReopenDraft,
-  onDiscarded,
-  onOpenOrigin,
-  onPick,
-  busy,
 }: {
   // The unstarted campaigns: each `address` is its draft id.
   drafts: readonly UnstartedCampaign[];
   // Their own reads: the open check-ins list while these load.
   datasets: ReadResult<DatasetIndexResponse>;
   origins: ReadResult<OriginListResponse>;
-  onReopenDraft: (draftId: string) => void;
-  onDiscarded: (draftId: string) => void;
-  onOpenOrigin: (entry: OriginEntry) => void;
-  onPick: (entry: DatasetIndexEntry) => void;
-  busy: boolean;
 }) {
+  const { busy, discarded, openOrigin, pickDataset } = useIngest();
   // Its spend stays banked to the account: a discard deletes the draft, never what it cost.
   const discard = useCommand<"discard">("checkin-picklist", ACCOUNT);
   const discardDraft = (draftId: string) =>
     void discard.run(
       "discard",
       () => commands["discard-draft"]({ draft_id: draftId }),
-      () => onDiscarded(draftId),
+      () => discarded(draftId),
     );
   const originMeta = (o: OriginEntry): string => {
     const acc = o.origin_fitness_text == null ? "" : ` · ${o.origin_fitness_text}`;
@@ -60,7 +52,7 @@ export function DatasetPickList({
                   className="ingest-pick-btn"
                   disabled={busy}
                   aria-label={`${d.label}, edited ${fmtAgo(d.span.last_at)}`}
-                  onClick={() => onReopenDraft(d.address)}
+                  onClick={() => navigate({ draftId: d.address })}
                 >
                   <span className="ingest-pick-name">{d.label}</span>
                   <span className="ingest-pick-meta">{fmtAgo(d.span.last_at)}</span>
@@ -103,7 +95,7 @@ export function DatasetPickList({
                   className="ingest-pick-btn"
                   disabled={busy}
                   title="Open this origin to review, then start"
-                  onClick={() => onOpenOrigin(o)}
+                  onClick={() => openOrigin(o)}
                 >
                   <span className="ingest-pick-name">
                     {o.label ? `${o.dataset_name} — ${o.label}` : o.dataset_name}
@@ -130,7 +122,7 @@ export function DatasetPickList({
                   className="ingest-pick-btn"
                   disabled={busy || d.start_block !== null}
                   title="Make an origin with the check-in assistant"
-                  onClick={() => onPick(d)}
+                  onClick={() => pickDataset(d)}
                 >
                   <span className="ingest-pick-name">
                     {d.title ? `${d.name} — ${d.title}` : d.name}

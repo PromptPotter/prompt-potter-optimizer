@@ -7,7 +7,7 @@ then here (`infrastructure/store/dataset_access.py::resolve_dataset`); no name h
 install ships. **Nothing here is listed**: an L4
 campaign shows only because it exists. The install's `defaults.yaml` lays under each chain, so a
 `family.yaml` here reads as one under `assets/datasets/` does. The gate opens each one to its first row read
-(`scripts/gatehouse/definitions_open.py`): an L4 one whole, less its seats' banks; a served backend's to its config.
+(`scripts/gatehouse/definitions_open.py`): an L4 one whole, less its seats' banks; a served backend's to its config. It remakes `unwritten-rules/`'s files first.
 
 ## L4 — `promptpotter-self`
 

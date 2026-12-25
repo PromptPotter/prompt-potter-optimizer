@@ -15,7 +15,7 @@ from pydantic import SecretStr
 from edges.factories import spend_book
 from edges.spend_world import _billing_on, _priced_wire, _token_bills
 from promptpotter.application.maintenance.landing import complete_registries
-from promptpotter.application.scoring.sample_measurement import CellEnvelope, cell_billing, emit_replayed_step_tokens
+from promptpotter.application.scoring.sample_measurement import CellBill, CellEnvelope, emit_replayed_step_tokens
 from promptpotter.connectors import dspy_module
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.connector import InProcessWorkload
@@ -80,13 +80,12 @@ def _dspy_cell(program: dspy_module.DspyProgram, max_calls: int, ledger: Path) -
                 PipelineParams().with_nodes({dspy_module.PROGRAM_NODE: config}),
                 bound=SendBound(input_tokens=20_000, output_tokens=2_000, usd=0.5),
                 pairs=pairs,
-                billed=cell_billing(pipeline_schema([]), pairs),
+                billed=CellBill(pipeline_schema([]), pairs),
             )
 
     # A real clock: the student runs in a worker thread, which a jumping clock outruns.
     with scoped(ledger=CycleEventLog(ledger)), scoped(book=spend_book(1.0)):
-        data, _, _ = asyncio.run(one_cell())
-    return dict(data)
+        return dict(asyncio.run(one_cell())[0])
 
 
 def _priced(offline: Router) -> None:
@@ -119,7 +118,6 @@ def dspy_cells(world: Router, out: Path) -> dict[str, Any]:
     """The dspy cells, run where dspy is imported: a child process in the offline world, never the
     suite's (its `extras` import costs the suite's process tens of MB it never returns). What each
     cell paid."""
-    import dspy  # extras: dspy
     from dspy import lm15
 
     complete_registries()
@@ -135,10 +133,10 @@ def dspy_cells(world: Router, out: Path) -> dict[str, Any]:
         judge = _scripted_lm(judge_sends, [])
 
         def judged(_example: Any, prediction: Any) -> float:
-            return float(bool(dspy.settings.lm(f"Is {prediction.answer} right?")))
+            # A model of the metric's own, asked with no adapter between.
+            return float(bool(judge(f"Is {prediction.answer} right?", max_tokens=40)))
 
-        with dspy.context(lm=judge):
-            judged_cell = _dspy_cell(_program(_scripted_lm(judge_sends, []), 1, judged), 2, out / "judged.jsonl")
+        judged_cell = _dspy_cell(_program(_scripted_lm(judge_sends, []), 1, judged), 2, out / "judged.jsonl")
 
         def raised(name: str, tool: Any) -> str:
             try:
@@ -236,6 +234,7 @@ def dspy_billed(net: Router, out: Path) -> dict[str, Any]:
         )
         config = {"prompt": "Answer.", "model": "openai/gpt-x", "max_calls": 2, "max_tokens": 50}
         pairs = {dspy_module.PROGRAM_NODE: client.connector.priced_as(NodeCall.model_validate(config), home)}
+        bill = CellBill(pipeline_schema([]), pairs)
 
         async def one_cell() -> Any:
             async with CellEnvelope(600.0, attempts=client.connector.cell_attempts, label="q"):
@@ -244,12 +243,12 @@ def dspy_billed(net: Router, out: Path) -> dict[str, Any]:
                     PipelineParams().with_nodes({dspy_module.PROGRAM_NODE: config}),
                     bound=SendBound(input_tokens=20_000, output_tokens=2_000, usd=0.5),
                     pairs=pairs,
-                    billed=cell_billing(pipeline_schema([]), pairs),
+                    billed=bill,
                 )
 
         # A real clock: the student runs in a worker thread, which a jumping clock outruns.
         with _billing_on(dspy_ledger, purse):
-            data, bill, unread_sends = asyncio.run(one_cell())
+            data, unread_sends = asyncio.run(one_cell())
         rows.append(replace(bill.row, unread_sends=unread_sends))
         return cast("dict[str, Any]", data)
 

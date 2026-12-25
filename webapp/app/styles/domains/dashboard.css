@@ -49,7 +49,6 @@
 .rsv-spec-row > :not(.rsv-spec){flex:0 0 auto}
 .rsv-spec{flex:1;min-width:0;border-left:2px solid var(--color-border);padding-left:var(--space-10)}
 .rsv-spec > summary{font-size:var(--text-sm);color:var(--color-text-secondary);cursor:pointer;padding:var(--space-4) 0}
-.rsv-spec[open] > summary{color:var(--color-text-secondary)}
 .rsv-spec > :not(summary){max-height:420px;overflow-y:auto}
 .rsv-groups{max-height:clamp(280px,46vh,640px);overflow-y:auto;font-family:var(--font-mono);font-size:var(--text-sm);line-height:1.5;padding:var(--space-4) 0}
 .rsv-group{margin-bottom:var(--space-8)}
@@ -91,7 +90,6 @@
 .mech-fold > summary::-webkit-details-marker,.mech-all > summary::-webkit-details-marker{display:none}
 .mech-fold > summary::before,.mech-all > summary::before{content:"▸";display:inline-block;width:1em;transition:transform .15s}
 .mech-fold[open] > summary::before,.mech-all[open] > summary::before{transform:rotate(90deg)}
-@media (prefers-reduced-motion:reduce){.mech-fold > summary::before,.mech-all > summary::before{transition:none}}
 .mech-card-title{display:flex;align-items:baseline;flex-wrap:wrap;gap:var(--space-6);font-size:var(--text-base);font-weight:600}
 .mech-card-text{margin:0;max-width:var(--reading-measure);font-size:var(--text-sm);line-height:1.5}
 .mech-card-meta{margin:var(--space-6) 0 0;font-size:var(--text-xs);color:var(--color-text-secondary);font-variant-numeric:tabular-nums}

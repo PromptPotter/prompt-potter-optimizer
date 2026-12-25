@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AccountSection } from "./AccountSection";
 import { Button, Chip, ChipGroup, CommitInput, Empty, FailureLine, ReadState } from "@/components/ui";
-import { ACCOUNT, apiTokensRead, mintApiToken, revokeApiToken } from "@/lib/api";
+import { ACCOUNT, apiTokensRead, commands } from "@/lib/api";
 import type { AccountTokens, MintedToken, TokenEntry } from "@/lib/api/types";
 import { fmtAgo } from "@/lib/format";
 import { useCommand } from "@/lib/hooks/useCommand";
@@ -25,8 +25,11 @@ export function ApiTokens() {
         const chosen = scopes ?? new Set(held.grantable);
         const toggle = (scope: string) =>
           setScopes(chosen.has(scope) ? new Set([...chosen].filter((s) => s !== scope)) : new Set([...chosen, scope]));
-        const mint = (name: string) => void cmd.run("mint", () => mintApiToken(name, [...chosen]), setMinted);
-        const revoke = (token: TokenEntry) => void cmd.run("revoke", () => revokeApiToken(token.id));
+        // The token's text rides this answer alone; the listing names it by id, name and scopes.
+        const mint = (name: string) =>
+          void cmd.run("mint", () => commands["mint-api-token"]({ name, scopes: [...chosen] }), setMinted);
+        const revoke = (token: TokenEntry) =>
+          void cmd.run("revoke", () => commands["revoke-api-token"]({ token_id: token.id }));
         return (
           <AccountSection
             title="Your API tokens"

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { commands, forkPreviewRead, type ForkAsk, type RunLimitOverrides } from "@/lib/api";
 import { readyData, useRead } from "@/lib/hooks/useRead";
 import { useLaunch } from "@/lib/hooks/useLaunch";
@@ -13,8 +13,8 @@ import { pickedAddressOf } from "@/lib/address";
 import { setViewState, viewStateOf } from "@/lib/state/view-state";
 import { usePlaceAt } from "@/lib/state/lineage";
 import { useEntry } from "@/lib/hooks/useRegistry";
-import { phaseWalks, refusalText, searchPoint } from "@/lib/derivations";
-import type { SelectedCandidate } from "@/lib/types";
+import { phaseWalks, refusalText, servedArm } from "@/lib/derivations";
+import type { DocumentAt } from "@/lib/types";
 import { NodeSurface } from "@/components/node-surface/NodeSurface";
 import {
   Empty,
@@ -28,35 +28,27 @@ import {
 } from "@/components/ui";
 import { LimitReconcile } from "./LimitReconcile";
 
-// One empty seed: a fresh `{}` per render would re-seed `NodeConfigEditor` and drop an edit.
-const NO_OVERLAY: Record<string, Record<string, unknown>> = {};
-const NO_PROMPTS: Record<string, NodePrompt> = {};
-
 export function SteerForkPanel({
-  candidate,
-  address,
+  at,
   onDone,
   onCancel,
 }: {
-  candidate: SelectedCandidate;
-  address: string;
+  at: DocumentAt;
   onDone: (fork: string) => void;
   onCancel: () => void;
 }) {
+  const { address } = at;
   const rootCycle = useEntry(usePlaceAt(address).root);
   // The view memory the draft stands in: its top-level campaign's.
   const rootCampaign = rootCycle?.parent ?? null;
   const isLive = phaseWalks(rootCycle?.entry_kind === "cycle" ? rootCycle.state.status.run_phase : undefined);
-  const round = useRound(address, candidate.round);
-  const start = round.start(candidate.arm);
-  const startPrompts = start?.origin_prompts ?? NO_PROMPTS;
-  const overlay = start?.pipeline_overlay ?? NO_OVERLAY;
+  const round = useRound(address, at.round);
+  const start = servedArm(round.arms, at.arm);
   // The editor is seeded from the panel's own edit, so a second node's patch carries the first's.
   const [prompts, setPrompts] = useState<Record<string, NodePrompt> | null>(null);
-  const seeded = prompts ?? startPrompts;
-  const point = useMemo(() => searchPoint(seeded, overlay), [seeded, overlay]);
+  const seeded = prompts ?? start?.prompts ?? {};
   // What the editor holds, whole: the server cuts the press to what moved off the candidate's own start.
-  const [edited, setEdited] = useState<Record<string, Record<string, unknown>>>(NO_OVERLAY);
+  const [edited, setEdited] = useState<Record<string, Record<string, unknown>>>({});
   // Each node's snippet versions, as its last patch typed them, banked by the fork as a draft's edit banks its own.
   const [versions, setVersions] = useState<Record<string, SnippetVersion[]>>({});
   const [narrowing, setNarrowing] = useState<Record<string, ParamIntent[]>>({});
@@ -66,8 +58,8 @@ export function SteerForkPanel({
   const refusedText = refusedLine(refusedFields);
   const typed = [...new Map(Object.values(versions).flat().map((v) => [JSON.stringify(v), v])).values()];
   const ask: ForkAsk = {
-    round: candidate.round,
-    candidate_id: candidate.arm,
+    round: at.round,
+    candidate_id: at.arm,
     start: {
       origin_prompts: seeded,
       ...(typed.length > 0 ? { snippet_versions: typed } : {}),
@@ -88,7 +80,7 @@ export function SteerForkPanel({
   const launch = useLaunch<"steer-fork">("steer-fork", address, onDone);
   const pending = launch.sending !== null || launch.waiting;
   // An edit is a setup nothing ran: the lineage reads `?` at and under this point while the draft stands.
-  const steered = { cycle: address, candidate: pickedAddressOf(address, candidate) };
+  const steered = { cycle: address, candidate: pickedAddressOf(address, at) };
   useEffect(
     () => () => {
       if (viewStateOf(rootCampaign).steerEdited?.cycle === address) setViewState(rootCampaign, { steerEdited: null });
@@ -140,11 +132,10 @@ export function SteerForkPanel({
       <RefusedProvider value={setRefusedField}>
       <NodeSurface
         node={null}
-        point={point}
-        overlay={overlay}
+        prompts={seeded}
+        overlay={start?.resolved_params ?? {}}
         address={address}
         mode="values"
-        writtenIn={{ address }}
         onApply={(p) => {
           // The editor writes every node's fields, laid over the seed; each node's shots ride unchanged.
           const fields = p.origin_prompts ?? {};

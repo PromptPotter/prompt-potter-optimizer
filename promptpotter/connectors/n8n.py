@@ -109,6 +109,8 @@ CONNECTOR = Connector(
     # The workflow serves no node's `spend_bound`, so no dollar ceiling holds its cells.
     sent_spend_bound=None,
     cells_priced=False,
+    # The n8n node's own model settings run: the wire carries a prompt and its answer's form alone.
+    sent_keys=lambda _node: {},
     cell_path="",
     read_reply=_harness_reply,
     credential_refusals={403: "n8n refused the webhook secret this install sends, `N8N_WEBHOOK_SECRET`"},

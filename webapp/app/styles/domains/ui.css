@@ -67,6 +67,10 @@ td:first-child{color:var(--color-text-primary);font-weight:500}
 .tone-success {
   --tone-ink: var(--color-success);
 }
+/* Quiet inside a toned parent stays quiet. */
+.tone-quiet {
+  --tone-ink: initial;
+}
 .tone-attention,
 .tone-warn,
 .tone-danger {

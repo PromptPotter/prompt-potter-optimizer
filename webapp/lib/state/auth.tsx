@@ -127,18 +127,3 @@ export function useAuth(): AuthCtx {
   if (!ctx) throw new Error("useAuth must be used inside <AuthProvider>");
   return ctx;
 }
-
-// `onAuthError` re-probes on a 401, so a session that died mid-run stops its reads.
-export function useAuthGate(): {
-  authed: boolean;
-  onAuthError: (err: unknown) => void;
-} {
-  const { status, refresh } = useAuth();
-  const onAuthError = useCallback(
-    (err: unknown) => {
-      if (failureKind(err) === "auth") refresh();
-    },
-    [refresh],
-  );
-  return { authed: status === "authed", onAuthError };
-}

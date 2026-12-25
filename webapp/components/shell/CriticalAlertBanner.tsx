@@ -1,13 +1,13 @@
 import { FailureLine, Said } from "@/components/ui";
 import { BACKEND_REACHABILITY_INFO, TONES, type Said as SaidRow } from "@/lib/api/types";
-import { healthRead, meRead } from "@/lib/api";
+import { activeRead, healthRead, meRead } from "@/lib/api";
 import { commands } from "@/lib/api/commands";
 import { cx } from "@/lib/cx";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useBackend } from "@/lib/hooks/useConnector";
 import { failureOf, readyData, useRead } from "@/lib/hooks/useRead";
 import { connectionSaid, useViewedDashboard } from "@/lib/state/dashboard";
-import { useActivePointer, useRegistry } from "@/lib/hooks/useRegistry";
+import { useRegistry } from "@/lib/hooks/useRegistry";
 import { useChosen, useGoneAddress, useViewed } from "@/lib/state/workspace";
 
 // The pinned line: the connection's own row, else the loudest of the run's served `said`, its
@@ -18,7 +18,7 @@ export function CriticalAlertBanner() {
   const chosen = useChosen();
   const goneAddress = useGoneAddress();
   const registryFailure = failureOf(useRegistry().read);
-  const pointerFailure = failureOf(useActivePointer().read);
+  const pointerFailure = failureOf(useRead(activeRead()));
   const pause = useCommand<"pause">("critical-alert", address);
   const { health } = useBackend();
   const page = readyData(useRead(healthRead()))?.webapp ?? null;

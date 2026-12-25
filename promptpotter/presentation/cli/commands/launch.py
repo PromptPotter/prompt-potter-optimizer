@@ -288,7 +288,7 @@ async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> L
     # All refused before the file is read, which then names the draft; one edit, so it is laid whole or not at all.
     OperatorInputError.validating(EditDraftPatch, typed)
     layers = [Layer("file", layer), Layer("typed", typed.get("config") or {})]
-    if config := fold_layers(CAMPAIGN_RULE, layers, as_patch=True).document:
+    if config := fold_layers(CAMPAIGN_RULE, layers, as_patch=True, one_act=True).document:
         typed["config"] = config
     patch = OperatorInputError.validating(EditDraftPatch, typed)
     OperatorInputError.validating(StartCheckinPayload, {"draft_id": args.draft or "to-ingest", **start})

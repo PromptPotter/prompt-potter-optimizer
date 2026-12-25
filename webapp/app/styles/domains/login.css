@@ -39,6 +39,3 @@
   .ls-vessel{height:120%;right:-22%;bottom:-30%}
   .ls-cta{margin-top:var(--space-40)}
 }
-@media (prefers-reduced-motion: reduce){
-  .ls-cta{transition:none}
-}

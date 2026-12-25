@@ -1,8 +1,19 @@
-import { type ServedBackpressure, LOOKAHEAD_WORDS } from "@/lib/api/types";
+import { commands } from "@/lib/api";
+import {
+  type LookaheadAbreastStep,
+  type LookaheadDepth,
+  type SampleLookahead,
+  type ServedBackpressure,
+  LOOKAHEAD_WORDS,
+} from "@/lib/api/types";
 import { Said, SegmentedControl, Switch, Term } from "@/components/ui";
 import { TERMS } from "@/lib/terms";
 import { fmtDuration } from "@/lib/format";
-import type { RemoteModel } from "./useRemoteModel";
+import type { CommandSlot } from "@/lib/hooks/useCommand";
+import { useFiles } from "@/lib/hooks/useFiles";
+import { useViewedDashboard } from "@/lib/state/dashboard";
+import { useViewState } from "@/lib/state/view-state";
+import { useViewed } from "@/lib/state/workspace";
 
 function providerHold(held: ServedBackpressure): string {
   const pace = held.at_once === null ? "" : ` · ${held.at_once} at once`;
@@ -11,8 +22,15 @@ function providerHold(held: ServedBackpressure): string {
   return `rate-limited ${fmtDuration(held.held_for_s)} · ${next}${pace}`;
 }
 
-export function SamplesInFlight({ model: m }: { model: RemoteModel }) {
-  const { lookahead: la, providerHeld } = m;
+// The pill's one slot: a skip in flight locks the look-ahead, and its failure prints on the pill.
+export type RemoteCommand = CommandSlot<"skip" | "sample-lookahead">;
+
+export function SamplesInFlight({ cmd }: { cmd: RemoteCommand }) {
+  const leaf = useViewed()?.address ?? null;
+  const files = useFiles(leaf);
+  const { dash } = useViewedDashboard();
+  if (!dash || !leaf) return null;
+  const { lookahead: la, held_call: heldCall, backpressure: providerHeld } = dash;
   return (
     <div className="remote-panel-section">
       <div className="section-title">Samples in flight</div>
@@ -24,15 +42,15 @@ export function SamplesInFlight({ model: m }: { model: RemoteModel }) {
             : `${la.most} at most`}
         </span>
       </Term>
-      {m.heldCall ? (
+      {heldCall ? (
         <div className="row">
           <span className="lbl">Walk</span>
           <Said
             className="val"
-            tone={m.heldCall.tone}
-            label={m.heldCall.label}
-            sub={m.heldCall.sub}
-            detail={m.heldCall.detail}
+            tone={heldCall.tone}
+            label={heldCall.label}
+            sub={heldCall.sub}
+            detail={heldCall.detail}
           />
         </div>
       ) : null}
@@ -57,8 +75,8 @@ export function SamplesInFlight({ model: m }: { model: RemoteModel }) {
           </Term>
         </div>
       ) : null}
-      {m.files("set-sample-lookahead") ? (
-        <LookaheadControls model={m} />
+      {files("set-sample-lookahead") ? (
+        <LookaheadControls leaf={leaf} la={la} cmd={cmd} />
       ) : (
         <p className="remote-note">{la.flight}</p>
       )}
@@ -68,9 +86,28 @@ export function SamplesInFlight({ model: m }: { model: RemoteModel }) {
 }
 
 // The look-ahead's presses: drawn only for a reader who may file `set-sample-lookahead`.
-function LookaheadControls({ model: m }: { model: RemoteModel }) {
-  const { lookahead: la } = m;
-  const pending = m.pending !== null;
+function LookaheadControls({ leaf, la, cmd }: { leaf: string; la: SampleLookahead; cmd: RemoteCommand }) {
+  const beforeMax = useViewState(leaf, "beforeMaxSpeed");
+  // `cells: 1, abreast: 1` disarms; sent unclamped, the walk clamps it to `lookahead.ceiling`.
+  const arm = (cells: LookaheadDepth["cells"], abreast: LookaheadAbreastStep["abreast"], auto = la.auto) =>
+    void cmd.run("sample-lookahead", () =>
+      commands["set-sample-lookahead"]({ address: leaf, cells, abreast, auto }),
+    );
+  // A press on one row keeps the other row and the every-round switch where they stand.
+  const armCells = (raw: string) => {
+    const pressed = la.depths.find((d) => String(d.cells) === raw);
+    if (pressed !== undefined && pressed.cells !== la.pressed) arm(pressed.cells, la.abreast);
+  };
+  const armAbreast = (raw: string) => {
+    const pressed = la.abreasts.find((s) => String(s.abreast) === raw);
+    if (pressed !== undefined && pressed.abreast !== la.abreast) arm(la.pressed, pressed.abreast);
+  };
+  // Off with no press seen on this cycle (the page opened at Max speed): one at a time on both.
+  const toggleMaxSpeed = () => {
+    if (!la.max_speed) arm("max", "all");
+    else arm(beforeMax?.cells ?? 1, beforeMax?.abreast ?? 1);
+  };
+  const pending = cmd.pending !== null;
   const { shallow } = la;
   const maxOffered = la.depths.some((d) => d.cells === "max" && d.pickable);
   return (
@@ -81,7 +118,7 @@ function LookaheadControls({ model: m }: { model: RemoteModel }) {
           ariaLabel={`Samples per candidate: how many calls each holds in flight, up to ${la.pick_max}`}
           className="remote-cells"
           value={String(la.pressed)}
-          onChange={m.armCells}
+          onChange={armCells}
           options={la.depths.map((d) => ({
             value: String(d.cells),
             label: d.label,
@@ -95,7 +132,7 @@ function LookaheadControls({ model: m }: { model: RemoteModel }) {
           ariaLabel="Candidates at once: how many candidates send ahead together"
           className="remote-cells"
           value={String(la.abreast)}
-          onChange={m.armAbreast}
+          onChange={armAbreast}
           options={la.abreasts.map((s) => ({
             value: String(s.abreast),
             label: s.label,
@@ -116,7 +153,7 @@ function LookaheadControls({ model: m }: { model: RemoteModel }) {
             label={`${LOOKAHEAD_WORDS.max_speed}: both rows at their right end`}
             locked={pending || !maxOffered}
             lockedNote={pending || shallow === null ? "saving" : shallow}
-            onChange={m.toggleMaxSpeed}
+            onChange={toggleMaxSpeed}
           />
         </span>
       </div>
@@ -128,7 +165,7 @@ function LookaheadControls({ model: m }: { model: RemoteModel }) {
             label="Keep this press every round"
             locked={pending || la.auto_refusal !== null}
             lockedNote={la.auto_refusal === null ? "saving" : LOOKAHEAD_WORDS[la.auto_refusal]}
-            onChange={() => m.arm(la.pressed, la.abreast, !la.auto)}
+            onChange={() => arm(la.pressed, la.abreast, !la.auto)}
           />
         </span>
       </div>

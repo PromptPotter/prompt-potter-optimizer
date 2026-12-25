@@ -12,7 +12,7 @@ from offline_world import NOT_A_KEY, Router
 
 from edges.factories import backend_client, jumping_clock, spend_book
 from edges.spend_world import _billing_on, _priced_wire, _token_bills
-from promptpotter.application.scoring.sample_measurement import CellEnvelope, cell_billing
+from promptpotter.application.scoring.sample_measurement import CellBill, CellEnvelope
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.connector import InProcessWorkload
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
@@ -76,7 +76,7 @@ def test_harbors_own_docker_fault_out_of_a_trial_ends_the_cell_on_the_machine_re
                 PipelineParams().with_nodes({harbor.AGENT_NODE: {harbor.SKILL_DELIVERY_KEY: "agent_skill"}}),
                 bound=None,
                 pairs={},
-                billed=cell_billing(pipeline_schema([]), {}),
+                billed=CellBill(pipeline_schema([]), {}),
             )
 
     with pytest.raises(CellInfrastructureError) as ended:
@@ -169,7 +169,7 @@ def agent_cells(tmp_path: Path, offline: Router) -> _AgentCells:
                 PipelineParams(),
                 bound=whole,
                 pairs={},
-                billed=lambda _data: (None, None),
+                billed=lambda _data: None,
             )
 
     return _AgentCells(agent_cell, seams, cut_short, three_answered, whole)

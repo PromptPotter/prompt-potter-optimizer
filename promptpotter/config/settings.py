@@ -19,7 +19,7 @@ N8N_WEBHOOK_HEADER = "X-Webhook-Secret"
 
 class HostCoupon(BaseModel):
     """What each account may send on THIS box's keys over its whole life, never per day; the box's
-    operator is exempt, and an account's `grant.json` replaces the face."""
+    operator is exempt, and a grant on an account's charge book replaces the face."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 

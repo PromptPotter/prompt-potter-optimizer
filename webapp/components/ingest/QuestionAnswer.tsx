@@ -1,21 +1,17 @@
 import { useState } from "react";
-import type { CheckinQuestion, DraftPatch } from "@/lib/api/types";
+import type { CheckinQuestion } from "@/lib/api/types";
+import { useIngest } from "@/lib/state/ingest-flow";
 import { Select } from "@/components/ui";
 import { patchAt } from "./SchemaFields";
 
 // A served question carries the patch path its answer is written at, and the answers it takes.
-export function QuestionAnswer({
-  question,
-  onApply,
-}: {
-  question: CheckinQuestion;
-  onApply: (patch: DraftPatch) => void;
-}) {
+export function QuestionAnswer({ question }: { question: CheckinQuestion }) {
+  const { applyPatch } = useIngest();
   const [text, setText] = useState("");
 
   const submit = (answer: string) => {
     const value = answer.trim();
-    if (value) onApply(patchAt(question.path, value));
+    if (value) applyPatch(patchAt(question.path, value));
   };
 
   return (
