@@ -65,7 +65,7 @@ from promptpotter.infrastructure.llm.send_failure import NOT_THE_PROMPT, FailedS
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, drawn_budget
 from promptpotter.infrastructure.llm.spend_book import CallLabel
 from promptpotter.infrastructure.llm.telemetry import rate_priced_usd
-from promptpotter.infrastructure.llm.wallet import keyed_client, sending_key
+from promptpotter.infrastructure.llm.wallet import account_stores, keyed_client, sending_key
 from promptpotter.infrastructure.store.dataset_access import MATERIALIZED_PANEL_FILE
 from promptpotter.infrastructure.store.io import rmtree_robust, write_bytes, yaml_text
 from promptpotter.infrastructure.store.stores import Stores
@@ -430,7 +430,9 @@ def _refuse_send_faults(agent_name: str, cfg: NodeCall) -> None:
         )
 
 
-def _sent_spend_bound(node: str, cfg: NodeCall, pair: PricedPair, experiment: HarborPanel) -> LLMSpendBound | None:
+def _sent_spend_bound(
+    node: str, cfg: NodeCall, pair: PricedPair, home: Path, experiment: HarborPanel
+) -> LLMSpendBound | None:
     if node != AGENT_NODE:
         return None
     # What the adapter SENDS, retries excluded: each of those is admitted at its own bound.
@@ -445,7 +447,7 @@ def _sent_spend_bound(node: str, cfg: NodeCall, pair: PricedPair, experiment: Ha
     # Our client holds each send at the dearest host: its gateway route falls back, capped.
     limit = backend.get(_CONTEXT_LIMIT_KEY)
     return sent_llm_bound(
-        where, pair, cfg.max_tokens,
+        home, where, pair, cfg.max_tokens,
         attempts=int(turns) * (1 + summarized),
         context_limit=None if limit is None else int(limit),
     )  # fmt: skip
@@ -981,7 +983,7 @@ def _episode(workload: InProcessWorkload, sample: Sample, payload: dict[str, Any
         call=call,
         context_limit=int(limit)
         if (limit := backend.get(_CONTEXT_LIMIT_KEY)) is not None
-        else context_window(call.model, call.provider),
+        else context_window(account_stores("a harbor episode").root.home, call.model, call.provider),
         declared=declared,
         environment=agent_cfg["environment"],
         cached=panel.package_cache in PACKAGE_CACHE_SCOPES,

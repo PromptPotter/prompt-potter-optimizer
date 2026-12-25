@@ -16,7 +16,7 @@ from types import EllipsisType, MappingProxyType
 from typing import Any
 
 import pytest
-from factories import LAUNCHED_DATASET, fake_connector, installed_family, priced
+from factories import LAUNCHED_DATASET, fact_root, fake_connector, installed_family, priced
 from offline_run import stand_in_fetch, text_templates
 from offline_world import Asked, Router
 
@@ -197,7 +197,9 @@ def run_holding(stores: Stores, hop: CycleHop, *, started: bool = True) -> str:
 
 
 def backend_client(jobs_dir: Path, **declared: Any) -> BackendClient[Connector]:
-    return BackendClient(fake_connector(**declared), endpoint=None, workload=PROBE_WORKLOAD, jobs_dir=jobs_dir)
+    return BackendClient(
+        fake_connector(**declared), endpoint=None, workload=PROBE_WORKLOAD, jobs_dir=jobs_dir, home=fact_root().home
+    )
 
 
 def archive_row(query: str, *, truth: str = "g", **wire: Any) -> MeasuredCell:

@@ -350,8 +350,8 @@ class Connector:
         assert self.experiment_model is not None, "a panel is read only where one is owned"
         return self.experiment_model.model_validate(doc)
 
-    def priced_as(self, cfg: NodeCall) -> PricedPair:
-        return priced_pair(cfg.model, cfg.provider, names_provider=self.model_names_provider)
+    def priced_as(self, cfg: NodeCall, home: Path, /) -> PricedPair:
+        return priced_pair(home, cfg.model, cfg.provider, names_provider=self.model_names_provider)
 
     @property
     def serves_pipeline(self) -> bool:
