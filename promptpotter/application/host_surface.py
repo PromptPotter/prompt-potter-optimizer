@@ -393,7 +393,9 @@ class ShownRun(FrozenModel):
     """What the page draws, and all it reads: a run pinned by its address, or why there is none."""
 
     address: str | None = Field(description="The cycle's hierarchy address; null where there is no run to draw.")
-    said: Said | None = Field(description="Why there is none, or whose a followed run is where not the caller's own.")
+    said: Said | None = Field(
+        description="Why there is none, or whose a followed run is; null where the call named it."
+    )
     views: tuple[HostView, ...]
 
 
@@ -430,8 +432,7 @@ class ShowRun(FrozenModel, HostRequest[ShownRun]):
 
 
 class ReadAddress(FrozenModel, HostRequest[ReadEnvelope]):
-    """The drawn page's own read, for a reader who files nothing: the answer at an address, or a null body where the
-    validator held still stands."""
+    """The drawn page's own read, filing nothing: an address's answer, or a null body where the validator held stands."""
 
     address: str = Field(min_length=1, description="A read's route under the API, its query included.")
     held: str | None = Field(default=None, description="The validator of the answer the page holds.")

@@ -58,7 +58,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17) | `test_lines` 18,014 · `test_facts` 246 · 2 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
-| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, r24k, r24i, r24l, ln10, h1d-2, 12-23; wm1, wr1, wr2, 12-24) | `p_served` 3 · `p_unread_fields` 0 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest |
+| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, r24k, r24i, r24l, ln10, h1d-2, 12-23; wm1, wr1, wr2, 12-24) | `p_served` 3 · `p_unread_fields` 1 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
 order (`piece_edges` 402, a count that only falls) · R12 the browser's command door is generated · R26
@@ -95,23 +95,8 @@ files: `commands/`, `command_kinds.py`, `command_payloads.py`, `phases.py` · ne
 Lane A, after R01, alone and last · **OPEN** · probe: `git grep -cE "\bStores\b" -- promptpotter` 534 / 78 files;
 `complexity_ledger.py`'s `type_cycles` 0 · keys: none (the embedding API changes) · files: the 79 · needs: R01.
 
-- **`ActiveSessionResponse` carries `hop` and `said` together only for an exhibit**: two shapes in one
-  response. Action: one shape, the follow read as its own row. **Re-test:** every
-  `/sessions/active` answer has one shape.
-- **A follower reads with the host's whole `Stores`** (tv-2's access review): `exhibit.py::exhibit_stores`
-  serves every host store, so the exhibit's ETag folds the host's command log, drafts and every
-  campaign (`application/hierarchy_listing.py::entries_version`), an activity side channel; the raw cycle and campaign
-  files a follower reads carry the host's `issued_by` principal (`ForkSpec`, `RebaseRequest`). The
-  descent, the moment and the root are refused off the exhibit (landing 89's fix pass), each a
-  check. Action: a `Stores` narrowed to the exhibit's campaign, so no read can name another, and the
-  served files carry no principal a follower may not see. **Rides with:** the next access chain.
-  **Re-test:** the exhibit's hierarchy ETag holds while the host edits a draft. w11-reads (11-28): this
-  row is the root of the two above it. `exhibit.py::read_stores` hands the follower the host's
-  `Stores`, so the feed, the session's shape and the follow check are each spelled per reader. The
-  narrowed `Stores` lives in `infrastructure/store/stores.py`, and the three rows ride it (areas 13
-  and 02). x16-acct (12-03): a follower's `Account` now reaches one campaign and the exhibit's listing, load
-  and `store:exhibit` feed version stand on it; open are the descent (`Account.descend` carrying `reaches`)
-  and `exhibit_stores` rebuilt on every `feed_versions` read (each reads the host user and the settings).
+No row stands beside the rename (nt1, 12-24: a follower's `Account` reaches the exhibit's campaign alone, its descent
+included, and no file it reads names who acted).
 
 ## R03 · Every holder is a job; one admission gate per jobs dir
 
@@ -134,8 +119,8 @@ keys: L (moved by r02b).
 
 ## R07 · Who an account is, is a log; `user.json`, grants and tokens are folds
 
-Lane A, after R06 · **PARTLY** (consent is on `Log`, `c36aa08f1`) · probe:
-`git grep -c "_append_audit" -- promptpotter` 5 / 1 file · keys: L; survivors: the one confirmed box step · files:
+Lane A, after R06 · **PARTLY** (consent is on `Log`, `c36aa08f1`; ac1, 12-24: `user.json` is a `Doc`, the coupon's book
+line comes first) · probe: `git grep -c "_append_audit" -- promptpotter` 5 / 1 file; 1 row stands · keys: L · files:
 `store/user_store.py`, `identity/`, `wallet_store.py`.
 
 - **`grant.json` is a second holder of the coupon** (ac1, 12-24): `free_tier.py::on_free_tier` asks whether the file
@@ -144,35 +129,12 @@ Lane A, after R06 · **PARTLY** (consent is on `Log`, `c36aa08f1`) · probe:
   `grant.json` is known to have its `Granted` line. **Re-test:** `git grep -c "stores.grant" --
   promptpotter/application/free_tier.py` 1 → 0.
 
-- **`UserStore` keeps its document by hand** (x25-store, 12-04): `user_store.py::UserStore` reads, locks and
-  rewrites `user.json` beside `doc.py::Doc`, dumping `model_dump()` (not JSON mode). Root: it is a `Doc`, once its
-  bytes are proven unmoved (SURVIVOR). **Re-test:** `git grep -cE "write_lock" --
-  promptpotter/infrastructure/store/user_store.py` 2 → 0.
-- **A coupon's face is saved before its book line** (x26-money3, 12-04): `wallet_store.py::ChargeBook.grant` saves
-  `grant.json` before it files `Granted`, so a crash between the two leaves the book's face stale. Root: the book line first; `grant.json`
-  restates it. **Re-test:** a grant whose `grant.json` write fails still reads its new face off the book.
-- **An append into a deleted account re-makes its tree** (s2-notices, 11-28): `store/io.py::_created`
-  makes missing parents up to a campaign, cycle or draft anchor, and an account workspace is no anchor,
-  so a straggler write after `delete_account` re-opens a tree with no user in it. The self-delete's ack
-  steps around it (`dispatcher.py::Handled.erases_filing`). Root: the workspace is an anchor that only
-  an account's opening makes, and the flag goes. **Re-test:** an append into a deleted account raises
-  `NotFoundError` and leaves no directory.
-
 ## R08 · A box fact is a box line: quota mints, the release notice, notices, bulletins
 
 Lane A, after R07, then the box landing · **OPEN** · probe:
 `git grep -cE "NOTICES_FILE|bulletin_board" -- promptpotter` 14 / 5 files · keys: L, a fate flip · needs: the
 decision first, notices as box lines ([`roadmap.md`](roadmap.md) § Forks left to the operator); if no, R08 is these
 two rows.
-
-- **The quota reads one thing off the box log** (x26-limits2, 12-04): `jobs/quota.py::campaigns_today` reads
-  `load_campaign` for the mint's date beside the box log's fold. Root: the box log's LAND line says whether it minted
-  (`records/box.py`). **Re-test:** `git grep -c "load_campaign" -- promptpotter/application/jobs/quota.py` == 0.
-- **The stdio MCP door's `me` never learns its release** (x27-notice, 12-04): `application/account.py::me` serves
-  `release_notice.py::held_release`, which only the server's periodic step fills (`maintenance/periodic.py::periodic_sweep`);
-  `python -m promptpotter mcp` offers the `me` tool and runs no sweep, so its host reads unknown for the process's
-  life. Root: the read owns its check where no periodic step runs, never a per-door call. **Re-test:** the stdio
-  door's `me`, asked twice, reads PyPI's answer on the second.
 
 ## R13 · A fact is filed once, on the run that made it; state is its fold
 
@@ -596,7 +558,7 @@ read is a row that names what it folds, asked at its address, and its answer say
 leaf's kind and each heading are served, an untouched menu narrows nothing; wr2, 12-24: the terminal, the machine and
 the install print served lines, a check-in's among them) · probe: `complexity_ledger.py`'s `p_served` 3 (survivors
 `BenchPass`/`NoiseFloorPass`/`VerifyPass.measured_datasets`: no owner; a decision reads them) and
-`p_unread_fields` 0; `git ls-files webapp/lib/derivations` 25 files ·
+`p_unread_fields` 1 (`CouponGrant.granted_at`: a survivor keeps its shape); `git ls-files webapp/lib/derivations` 25 files ·
 keys: none · files: `views/`, `read_params.py`, `evidence/subjects.py`, `webapp/components/{candidates,ingest}` ·
 needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left to the operator).
 - **A prompt still formats fitness by hand** (x20-onetext, 12-03; the terminal's half closed by ev4, 12-24):
@@ -609,8 +571,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
 
 `file` · grep or symbol, today's count → target. No prose; the chain that owns the file empties its lines.
 
-- `promptpotter/infrastructure/store/user_store.py` · `git grep -c "_base_dir / CONSENT_FILE" --
-  promptpotter/infrastructure/store/user_store.py` 1 → 0: `consent_trail` reads `self._consent.path` (R07)
 - `promptpotter/domain/results_health.py` · `origin_said` checks `none_right` before `out_of_form` → ordered by
   cause; an origin whose every reply falls back says the form
 - `promptpotter/application/commands/cycle_acts.py` · `git grep -c read_payload_file --

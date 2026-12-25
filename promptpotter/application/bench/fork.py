@@ -36,7 +36,6 @@ from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ConflictError, OperatorInputError
 from promptpotter.shared.hashing import stable_hash
-from promptpotter.shared.identity import acting_principal
 from promptpotter.shared.measurement_context import MeasurementRole
 
 if TYPE_CHECKING:
@@ -95,7 +94,7 @@ def rebased_detail(stores: Stores, parent: CycleHop, fork: CycleHop) -> str:
     on, as its mint holds them."""
     minted = stores.campaigns.last(fork, CycleMintedRecord)
     assert minted is not None and minted.fork is not None and minted.from_candidate is not None, "a cut mints its fork"
-    by, reason, at = minted.fork.issued_by.display, minted.fork.reason, minted.from_candidate
+    by, reason, at = minted.fork.layer or "system", minted.fork.reason, minted.from_candidate
     # The parent's own: a fork cut at run init holds no round yet.
     close = stores.campaigns.standing_rounds(parent, moment=None).rounds[at.round]
     stood = arm_name(at.arm, close.arms[at.arm], at.round).label
@@ -213,7 +212,6 @@ def cut_operator_fork(stores: Stores, payload: ForkCyclePayload, cut: CutRead) -
             if keep
             else f"operator-steered fork from {hop.cycle_id}"
         ),
-        issued_by=acting_principal(stores.identity),
     )
     return cut_fork(stores, hop, at if keep else 0, ask, named=named_candidate(payload), start=payload.start, cut=cut)
 
