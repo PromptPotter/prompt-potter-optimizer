@@ -34,7 +34,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A | R02 | an inner run differs in values | DONE (r02c, 12-17) | five retired names 0 · 0 rows | L (moved by r02b) | — |
 | B 1 | R13 | a fact is filed once; state is its fold | DONE (b2 link 1, 12-23; mc1, 12-24) | `not phase.cancels` 0 · 0 rows | L (moved) | - |
 | B 2 | R15 | a stop is declared at one door | DONE (bn1, lg1, pe1, 12-24; fx11, 12-25) | none yet · 0 rows | L, B unv. | decided 12-11: a budget raise binds at once |
-| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, sr1, 12-23; mc1, hb1, gt1, ln19, mo1, rm1, pa1, hp1, cl1, jm1, lc1, fx5, cb1, 12-24; ms1, ln30, sd1, 12-25) | none yet · 4 rows | B unv. | R15 |
+| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, sr1, 12-23; mc1, hb1, gt1, ln19, mo1, rm1, pa1, hp1, cl1, jm1, lc1, fx5, cb1, 12-24; ms1, ln30, sd1, 12-25) | none yet · 5 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R37 | a scored cell costs the loop its own work | DONE (sp2, 12-23; sp3, mo1, rs2, cp1, 12-24) | 0 rows | P, T (moved) | what one process a seat needs, under its heading |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 1 row | none (moved none) | its last row waits on the backend's repo shipping its schema |
@@ -49,7 +49,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, lb1, 12-23; ev2, ev3, gt2, lg2, gw1, fc1, cp1, 12-24; se1, 12-25) | P-scorer 0 · P-grade 41 (`two_valued`) · P-kinds 3 · P-readers 0 · 1 row | L, T, P, B | next C2's `two_valued`, and C1's label in potter's prompt |
 | C 7 | R38 | a cut compares arms on the same rows, and the prompt they must beat is one of them | DONE (rc1, 12-23) | `PhaseEnd` 0 · 0 rows | P, T (moved) | `rolling` as the default waits on the ablation (`roadmap.md`) |
 | B 5 | R39 | what leaves the machine is switched on by name | PARTLY (tv1, 12-24) | `def configured` 0 · 1 row | none | which datasets' rows may be passed on |
-| D 1 | R29 | the offline world owns its clock and doors | PARTLY (lg1, lg2, 12-24; se1, 12-25) | hand-seated records 0 · 1 row | B | — |
+| D 1 | R29 | the offline world owns its clock and doors | DONE (lg1, lg2, 12-24; se1, oc1, 12-25) | hand-seated records 0 · 0 rows | B | — |
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18; gt1, gt2, 12-24; se1, 12-25) | `test_lines` 16,892 · `test_facts` 232 · 0 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
@@ -143,7 +143,7 @@ replayed; hb1, 12-24: a hold is the
 send's own size where we write its text whole, a nested send waits for a sibling run's sends, and an L4 start's preview prices its panel; gt1, 12-24: a wait's close is judged, and a leg ends graded walks with
 rows back behind them; ln19, 12-24: an asker's own calls count once at every level; mo1, 12-24: a stated host is
 spelled as its list spells it, a start's bound sizes its cells, and a reserve covers the drawn bench; hp1, 12-24: a root is
-priced by the passes its config runs, and names what only its run prices; jm1, 12-24: a raise reaches each live cycle by the part its claim states; lc1, 12-24: a laid price cap bounds the hold; fx5, 12-24: a share is a function of the ceiling and the parts, a run's fork standing for its line, and what ran out is read once; cb1, 12-24: a cell's bill is the sum of the sends it closed, and a node no reply names cost nothing; a row that never sent is set aside as one never measured is; ms1, 12-25: a send is admitted at what its hold was taken for, and every DSPy call in a cell is billed; ln30, 12-25: a reserve counts what was drawn under its own hold, and a row's hold asks each payer its part; sd1, 12-25: a send that left and never answered is counted off the book, whoever admitted it) · probe: none yet; 4 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
+priced by the passes its config runs, and names what only its run prices; jm1, 12-24: a raise reaches each live cycle by the part its claim states; lc1, 12-24: a laid price cap bounds the hold; fx5, 12-24: a share is a function of the ceiling and the parts, a run's fork standing for its line, and what ran out is read once; cb1, 12-24: a cell's bill is the sum of the sends it closed, and a node no reply names cost nothing; a row that never sent is set aside as one never measured is; ms1, 12-25: a send is admitted at what its hold was taken for, and every DSPy call in a cell is billed; ln30, 12-25: a reserve counts what was drawn under its own hold, and a row's hold asks each payer its part; sd1, 12-25: a send that left and never answered is counted off the book, whoever admitted it) · probe: none yet; 5 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
 `scoring/turns.py::affordable`, `backend.py`, `wallet_store.py`.
 
 **R16α · a money sum is never rounded: DONE** (r16, 12-16: one `spend.py::usd_sum`, rounded only where shown; the
@@ -179,6 +179,12 @@ it asks past its own cell's reservation.
 - **A typed seat row with no step reads as having sent nothing** (sd1, 12-25): `sample_measurement.py::recorded_amount`
   takes 0 unread sends and no step as no spend, though the inner run's sends were answered and billed. Root: the row says
   what its inner run spent. **Re-test:** a seat whose inner send answered and that ends typed is not read as nothing sent.
+- **Who takes the room a bill frees near a cap is the kernel's timing** (oc1, 12-25): a send held out waits in
+  `spend_book.py::room`, told of the bill by the listening thread of `store/io.py`, while its own phase reads the
+  freed room in process at once (`scoring/turns.py::_ScoringPhase.affordable`) and may send a new cell into it first, so
+  one run near its cap measures 155, 156 or 157 cells. Root: a book's own write wakes that process's waits in the turn
+  that wrote it, or a phase sends no new cell while a send of its run waits for room. **Re-test:** `potter/graders-capped`
+  with `offline_world.py::_hear` not laid, twelve runs, four at once, files one count.
 
 ## R17 · A served code is a type; a filed code outlives its row
 
@@ -376,16 +382,13 @@ every option and end on the right one) and stands by design: a rule for either w
 
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
-Lane D · **PARTLY** (a cut lands at a named cell, `scripts/offline_run.py::CellAt`; an operator's worse arm and a home the
-released engine wrote are legs, by lg1, 12-24; a grader answers when a leg says, by lg2, 12-24; a leg lays a price and reads its cells held at it, by se1, 12-25) · probe:
+Lane D · **DONE** (a cut lands at a named cell, `scripts/offline_run.py::CellAt`; an operator's worse arm and a home the
+released engine wrote are legs, by lg1, 12-24; a grader answers when a leg says, by lg2, 12-24; a leg lays a price and reads its cells held at it, by se1, 12-25;
+a write wakes its waits on the loop's next turn, by oc1, 12-25) · probe:
 `git grep -cE 'append\([^)]*RunPhaseRecord\(state=Running\(\)\)|append\([^)]*StandingBudgetRecord\(|setattr\(loop, "execute_round"' -- tests/edges`
-0; 1 row stands · keys: B (`WORLD` bumps once per landing that needs it) · files: `scripts/offline_world.py`,
+0; 0 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files: `scripts/offline_world.py`,
 `offline_run.py`, `tests/world.py`. Its readings: [`gate-readings.md`](../operations/gate-readings.md). A state no leg
 reaches is written only where its break would lose something in silence.
-
-- **A capped leg's cell count follows the machine** (se1, fx9, 12-25): `potter/graders-capped` and its `-reversed` twin file
-  155 to 157 backend cells on one tree, so `equals-main` can be red with nothing moved. Root: the world owns the order
-  cells land in, past a stop too. **Re-test:** twelve runs of the leg, four at once, file one count.
 
 ## R30 · The gate and the suite cost only what they guard: a check keys on the blobs it reads, and a test exists only where the charter admits one
 
