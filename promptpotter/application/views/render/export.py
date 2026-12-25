@@ -8,11 +8,11 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Any, assert_never
 
-from promptpotter.application.views.render.primitives import said_text
 from promptpotter.domain.connector import MeasuredUnit, unit_count
 from promptpotter.domain.export import ExportTier, PromptExport
 from promptpotter.domain.hierarchy import HierarchyCandidate, HierarchyCycle, HierarchyRound
 from promptpotter.domain.paired_reading import level_text
+from promptpotter.domain.said import said_text
 from promptpotter.domain.treatment import Treatment
 from promptpotter.domain.verification import VERIFY_STRATEGY_LABELS
 from promptpotter.shared.errors import ConflictError

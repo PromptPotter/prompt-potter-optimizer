@@ -6,6 +6,7 @@ from promptpotter.domain.arms import ArmState, Cut, Measured, Measuring, Propose
 from promptpotter.domain.backend import BackpressureReading
 from promptpotter.domain.command_payloads import LookaheadAbreast
 from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.failures import failure_text, fatal_validation_failures
 from promptpotter.domain.fitness_fold import ArmFold, FoldBasis, level_of
 from promptpotter.domain.l4.proxies import outer_cells
 from promptpotter.domain.paired_reading import ArmKey, MeasurandUnit, level_text
@@ -477,12 +478,10 @@ class Narration:
             return _Line(tone, label, stop.detail or None, "run")
         if (gate := self.gate) is None:
             return None
-        # The arms gate's row, said while it holds: each draft it offers, or that no proposer ran.
+        # The arms gate's row, said while it holds; its drafts are rows of their own (`arms.py::draft_rows`).
         held = "The round" if live is None else f"Round {live}"
-        drafts = "; ".join(
-            f"draft {idx}: {d.individual.lineage.changes_description or '-'}" for idx, d in enumerate(gate.drafts)
-        )
-        detail = drafts or "no proposer ran: every arm this round measures is yours"
+        drafts = f"{len(gate.drafts)} draft(s) to keep, arms of your own to add, or both"
+        detail = drafts if gate.drafts else "no proposer ran: every arm this round measures is yours"
         return _Line("warn", f"{held} holds for your arms", detail, round=live)
 
     def _call_start(self, record: LLMCallStartRecord) -> _Line:
@@ -564,6 +563,11 @@ class Narration:
         self.announce(record)
         arm, detail = record.state, None
         match arm:
+            case Proposed() if refused := fatal_validation_failures(arm.validation_failures):
+                # Said as its round is proposed, and through it: no cell of its own ever says it.
+                said = "; ".join(failure_text(vf) for vf in refused)
+                label = f"{arm.label} is invalid and will not be measured"
+                return _Line("warn", label, said, "round", record.round, record.arm)
             case Proposed():
                 detail = " → ".join(
                     f"{v.node} ({v.mode}): {', '.join(v.loci) or 'nothing'}" for v in arm.individual.lineage.variations
