@@ -32,6 +32,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 
 ### Added
 
+- **Claude draws a run's live views in the chat**, where the app shows a server's pages.
 - **Formulas read more**: lists of constants, one generator, and the functions `field`, `keys`, `same`, `average`, `median` and `keep`. A model call is a function too, so a changed grader buys only its own calls.
 - **A split can hold rows back for validation** (`dataset_split.validation`, default 0). Nothing reads them yet.
 - **Your model catalogue can state the range a sampling setting takes**; a value outside it is refused before any call.

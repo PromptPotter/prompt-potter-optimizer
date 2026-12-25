@@ -79,14 +79,15 @@
   white-space: nowrap;
 }
 
-/* Under `--bp-md` a column stacks the detail under the body; past it, beside it. */
+/* Under `--bp-md` a column stacks the detail under the body; past it, beside it. The two rows are equal
+   halves of a bounded column; one that grows with its page sets `--pane-rows` to their contents' own. */
 @container column (max-width: 879px) {
   .withDetail > .split > .detail {
     border-top: 0.5px solid var(--color-border);
   }
 
   .column.withDetail > .split {
-    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: var(--pane-rows, minmax(0, 1fr) minmax(0, 1fr));
   }
 }
 
@@ -122,6 +123,27 @@
 @media not all and (max-width: 640px) {
   .close.atPhone {
     display: none;
+  }
+}
+
+/* In a stacked page (`app/styles/domains/boxes.css`) the column decides, as its other widths do: the page
+   lays one column a row, so none is a phone's by the screen and not by itself. */
+@container column (max-width: 640px) {
+  :global(.boxes) .withDetail > .split > .body,
+  :global(.boxes) .close.pastPhone {
+    display: none;
+  }
+
+  :global(.boxes) .column.withDetail > .split {
+    grid-template-rows: auto;
+  }
+
+  :global(.boxes) .withDetail > .split > .detail {
+    border-top: 0;
+  }
+
+  :global(.boxes) .close.atPhone {
+    display: inline-block;
   }
 }
 }

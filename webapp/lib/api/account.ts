@@ -1,4 +1,4 @@
-import { API, send, toApiError } from "./client";
+import { door } from "./client";
 import { commands } from "./commands";
 import type {
   AccountKey,
@@ -30,8 +30,5 @@ export async function acceptTerms(version: string): Promise<void> {
   await commands["accept-terms"]({ version });
 }
 export async function postLogout(): Promise<void> {
-  const r = await send(`${API}/auth/logout`, {
-    method: "POST",
-  });
-  if (!r.ok) throw await toApiError(r);
+  await door.send("/auth/logout", { method: "POST" });
 }
