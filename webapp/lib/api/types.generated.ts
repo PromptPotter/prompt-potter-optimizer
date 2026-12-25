@@ -6,7 +6,7 @@
  * `Refusal`, named by its log line. */
 export interface ErrorEnvelope {
   /** The code a client branches on: the refusal's kind. */
-  code: 'ambiguous_id' | 'bad_request' | 'command_door_refused' | 'command_id_invalid' | 'idempotency_key_missing' | 'idempotency_key_too_long' | 'account_gone' | 'credentials_doubled' | 'host_bearer_refused' | 'sign_in_required' | 'token_malformed' | 'token_revoked' | 'token_unknown' | 'unauthenticated' | 'accounts_full' | 'read_only' | 'api_key_not_held' | 'block_pack_not_found' | 'bulletin_unknown' | 'command_kind_unknown' | 'command_target_not_found' | 'draft_not_found' | 'not_found' | 'optimizer_unknown' | 'provider_not_configured' | 'provider_unknown' | 'snippet_not_found' | 'token_not_found' | 'method_not_allowed' | 'not_acceptable' | 'account_running' | 'archive_writers' | 'arm_halt_refused' | 'arm_off_bench_set' | 'arm_taken' | 'bank_unreadable' | 'banked_searchpoint_moved' | 'block_pack_collision' | 'block_pack_invalid' | 'block_pack_repeats' | 'block_snippet_held' | 'box_log_unreadable' | 'campaign_ceiling_held' | 'campaign_ceiling_unshared' | 'campaign_exists' | 'campaign_not_active' | 'campaign_roster_unreadable' | 'command_cancelled' | 'command_id_reused' | 'command_log_unreadable' | 'command_rejected' | 'command_voided' | 'config_drift' | 'connector_moved' | 'cycle_busy' | 'cycle_minted_otherwise' | 'definition_unread' | 'diagnostic_refused' | 'draft_held' | 'export_unreadable' | 'file_unreadable' | 'graded' | 'head_to_head_busy' | 'held_elsewhere' | 'host_undeletable' | 'idempotency_key_acting' | 'idempotency_key_reused' | 'in_flight' | 'inner' | 'ledger_unreadable' | 'log_criteria_differ' | 'machine_busy' | 'manifest_unreadable' | 'no_holdout' | 'no_manifest' | 'no_selection' | 'origin_unscored' | 'pass_stopped' | 'quota_exceeded' | 'resolver_not_owed' | 'resume_diverged' | 'roster_unpinned' | 'ruler_unreadable' | 'run_declined' | 'run_detached' | 'run_ending' | 'run_held' | 'run_queued' | 'run_starting' | 'run_stopping' | 'selecting' | 'slug_collision' | 'spawner_ended' | 'task_uncancellable' | 'terms_version_stale' | 'tokens_full' | 'version_conflict' | 'too_large' | 'unsupported_media_type' | 'administered_by_host' | 'api_key_malformed' | 'archive_home_owned_by_install' | 'arm_bench_unsplit' | 'arm_unpriced' | 'budget_unbounded' | 'budget_unenforceable' | 'budget_unpriced' | 'bulletin_posted_by_host' | 'campaign_config_invalid' | 'cell_unpriced' | 'coupling_refused' | 'dataset_not_found' | 'dataset_panel_invalid' | 'dataset_unstartable' | 'extra_missing' | 'fold_unexpressible' | 'gold_outside_contract' | 'host_allowance_exhausted' | 'host_unsigned' | 'ingest_failed' | 'inner_cycle_unaddressed' | 'model_below_reasoning_floor' | 'model_unlisted' | 'model_unpriced' | 'no_api_key' | 'not_on_free_tier' | 'optimizer_overlay' | 'optimizer_roster_open' | 'optimizer_unfit_pipeline' | 'origin_incomplete' | 'pass_too_large' | 'payload_invalid' | 'pipeline_config_invalid' | 'reasoning_effort_refused' | 'reclaim_names_no_dataset' | 'resume_declared' | 'search_split_below_round' | 'search_split_holds_no_round' | 'snippet_unchanged' | 'source_incomplete' | 'spend_cap_below_round' | 'token_scope_unheld' | 'token_scope_unknown' | 'unknown_provider' | 'wire_key_unknown' | 'launch_contended' | 'rate_limited' | 'context_overflow' | 'data_root_exposed' | 'internal_error' | 'optimizer_prompt_invalid' | 'request_too_large' | 'sealed_keys_unopened' | 'stored_config_invalid' | 'admission_gate_stuck' | 'backend_unreachable' | 'data_root_unlanded' | 'identity_not_initialised' | 'landing' | 'resolver_failed' | 'send_refused' | 'service_unavailable' | 'job_unreadable' | 'producer_live' | 'queue_expired' | 'queue_withdrawn' | 'repair_refused' | 'arms_unbound' | 'concurrency_above_machine' | 'concurrency_set_by_host' | 'mint_undeclared';
+  code: 'ambiguous_id' | 'bad_request' | 'command_door_refused' | 'command_id_invalid' | 'idempotency_key_missing' | 'idempotency_key_too_long' | 'account_gone' | 'credentials_doubled' | 'host_bearer_refused' | 'sign_in_required' | 'token_malformed' | 'token_revoked' | 'token_unknown' | 'unauthenticated' | 'accounts_full' | 'read_only' | 'api_key_not_held' | 'block_pack_not_found' | 'bulletin_unknown' | 'command_kind_unknown' | 'command_target_not_found' | 'draft_not_found' | 'not_found' | 'optimizer_unknown' | 'provider_not_configured' | 'provider_unknown' | 'snippet_not_found' | 'token_not_found' | 'method_not_allowed' | 'not_acceptable' | 'account_running' | 'archive_writers' | 'arm_halt_refused' | 'bank_unreadable' | 'banked_searchpoint_moved' | 'block_pack_collision' | 'block_pack_invalid' | 'block_pack_repeats' | 'block_snippet_held' | 'box_log_unreadable' | 'campaign_busy' | 'campaign_ceiling_held' | 'campaign_ceiling_unshared' | 'campaign_exists' | 'campaign_name_taken' | 'campaign_not_active' | 'campaign_roster_unreadable' | 'command_cancelled' | 'command_id_reused' | 'command_log_unreadable' | 'command_rejected' | 'command_voided' | 'config_drift' | 'connector_moved' | 'cycle_busy' | 'cycle_minted_otherwise' | 'definition_unread' | 'diagnostic_refused' | 'draft_held' | 'export_unreadable' | 'file_unreadable' | 'graded' | 'held_elsewhere' | 'host_undeletable' | 'idempotency_key_acting' | 'idempotency_key_reused' | 'in_flight' | 'inner' | 'ledger_unreadable' | 'log_criteria_differ' | 'machine_busy' | 'manifest_unreadable' | 'no_holdout' | 'no_manifest' | 'no_selection' | 'origin_unscored' | 'pass_stopped' | 'quota_exceeded' | 'resolver_not_owed' | 'resume_diverged' | 'root_label_taken' | 'root_off_bench_set' | 'roster_unpinned' | 'ruler_unreadable' | 'run_declined' | 'run_detached' | 'run_ending' | 'run_held' | 'run_queued' | 'run_starting' | 'run_stopping' | 'selecting' | 'slug_collision' | 'spawner_ended' | 'task_uncancellable' | 'terms_version_stale' | 'tokens_full' | 'version_conflict' | 'too_large' | 'unsupported_media_type' | 'administered_by_host' | 'api_key_malformed' | 'archive_home_owned_by_install' | 'budget_unbounded' | 'budget_unenforceable' | 'budget_unpriced' | 'bulletin_posted_by_host' | 'campaign_config_invalid' | 'cell_unpriced' | 'coupling_refused' | 'dataset_not_found' | 'dataset_panel_invalid' | 'dataset_unstartable' | 'extra_missing' | 'fold_unexpressible' | 'gold_outside_contract' | 'host_allowance_exhausted' | 'host_unsigned' | 'ingest_failed' | 'inner_cycle_unaddressed' | 'model_below_reasoning_floor' | 'model_unlisted' | 'model_unpriced' | 'no_api_key' | 'not_on_free_tier' | 'optimizer_overlay' | 'optimizer_roster_open' | 'optimizer_unfit_pipeline' | 'origin_incomplete' | 'pass_too_large' | 'payload_invalid' | 'pipeline_config_invalid' | 'reasoning_effort_refused' | 'reclaim_names_no_dataset' | 'resume_declared' | 'root_unpriced' | 'roots_hold_out_none' | 'search_split_below_round' | 'snippet_unchanged' | 'source_incomplete' | 'spend_cap_below_round' | 'token_scope_unheld' | 'token_scope_unknown' | 'unknown_provider' | 'wire_key_unknown' | 'launch_contended' | 'rate_limited' | 'context_overflow' | 'data_root_exposed' | 'internal_error' | 'optimizer_prompt_invalid' | 'request_too_large' | 'sealed_keys_unopened' | 'stored_config_invalid' | 'admission_gate_stuck' | 'backend_unreachable' | 'data_root_unlanded' | 'identity_not_initialised' | 'landing' | 'resolver_failed' | 'send_refused' | 'service_unavailable' | 'job_unreadable' | 'producer_live' | 'queue_expired' | 'queue_withdrawn' | 'repair_refused' | 'arms_unbound' | 'concurrency_above_machine' | 'concurrency_set_by_host' | 'mint_undeclared' | 'search_split_holds_no_round';
   /** The sentence an operator reads, naming its remedy; never a verb or flag. */
   message: string;
   /** The refusal's facts, by name. */
@@ -20,12 +20,15 @@ export interface ErrorEnvelope {
 }
 
 /** A remedy past a stop or refusal: a kind and its one payload field, a field, or
- * a file it reads. */
+ * a file it reads; or an answer's command, its payload whole. */
 export interface NextAct {
   field: string;
   value: string | number | boolean;
   reads: string;
-  kind: 'pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'revoke-api-token' | null;
+  kind: 'pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'edit-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'revoke-api-token' | null;
+  /** The whole payload of its `kind`, posted as served; null where the act names a
+   * field. */
+  press: Record<string, unknown> | null;
 }
 
 export interface HealthResponse {
@@ -63,7 +66,7 @@ export interface MeResponse {
   available_providers: string[];
   capabilities: string[];
   /** The kinds this account may file (`command_kinds.py::filable`). */
-  filable: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'revoke-api-token')[];
+  filable: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'edit-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'revoke-api-token')[];
   /** The kinds outside `filable`, grouped by what a control for one says. */
   filable_refusals: RefusedKinds[];
   access_state: 'active' | 'blocked';
@@ -84,7 +87,7 @@ export interface ConnectedAccount {
 
 /** Kinds outside `filable`, grouped by what a control for one says. */
 export interface RefusedKinds {
-  kinds: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'revoke-api-token')[];
+  kinds: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'edit-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'revoke-api-token')[];
   said: Said;
 }
 
@@ -308,7 +311,7 @@ export interface CampaignLaunch {
   slot: 'machine' | 'spawner' | 'host';
   draft_id: string | null;
   campaign_id: string | null;
-  arm: string | null;
+  label: string | null;
   kind: 'campaign_launch';
 }
 
@@ -381,7 +384,7 @@ export interface LaunchedJob {
   job_id: string;
   hop: CycleHop | null;
   what: string;
-  arm: string | null;
+  label: string | null;
 }
 
 /** A launched job's cycle holding at its arms gate, the hold `submit-arms`
@@ -406,7 +409,7 @@ export interface LaunchStanding {
 /** A refusal as served: the rest of the answer it rides in serves on beside it. */
 export interface Refusal {
   /** The code a client branches on: the refusal's kind. */
-  code: 'ambiguous_id' | 'bad_request' | 'command_door_refused' | 'command_id_invalid' | 'idempotency_key_missing' | 'idempotency_key_too_long' | 'account_gone' | 'credentials_doubled' | 'host_bearer_refused' | 'sign_in_required' | 'token_malformed' | 'token_revoked' | 'token_unknown' | 'unauthenticated' | 'accounts_full' | 'read_only' | 'api_key_not_held' | 'block_pack_not_found' | 'bulletin_unknown' | 'command_kind_unknown' | 'command_target_not_found' | 'draft_not_found' | 'not_found' | 'optimizer_unknown' | 'provider_not_configured' | 'provider_unknown' | 'snippet_not_found' | 'token_not_found' | 'method_not_allowed' | 'not_acceptable' | 'account_running' | 'archive_writers' | 'arm_halt_refused' | 'arm_off_bench_set' | 'arm_taken' | 'bank_unreadable' | 'banked_searchpoint_moved' | 'block_pack_collision' | 'block_pack_invalid' | 'block_pack_repeats' | 'block_snippet_held' | 'box_log_unreadable' | 'campaign_ceiling_held' | 'campaign_ceiling_unshared' | 'campaign_exists' | 'campaign_not_active' | 'campaign_roster_unreadable' | 'command_cancelled' | 'command_id_reused' | 'command_log_unreadable' | 'command_rejected' | 'command_voided' | 'config_drift' | 'connector_moved' | 'cycle_busy' | 'cycle_minted_otherwise' | 'definition_unread' | 'diagnostic_refused' | 'draft_held' | 'export_unreadable' | 'file_unreadable' | 'graded' | 'head_to_head_busy' | 'held_elsewhere' | 'host_undeletable' | 'idempotency_key_acting' | 'idempotency_key_reused' | 'in_flight' | 'inner' | 'ledger_unreadable' | 'log_criteria_differ' | 'machine_busy' | 'manifest_unreadable' | 'no_holdout' | 'no_manifest' | 'no_selection' | 'origin_unscored' | 'pass_stopped' | 'quota_exceeded' | 'resolver_not_owed' | 'resume_diverged' | 'roster_unpinned' | 'ruler_unreadable' | 'run_declined' | 'run_detached' | 'run_ending' | 'run_held' | 'run_queued' | 'run_starting' | 'run_stopping' | 'selecting' | 'slug_collision' | 'spawner_ended' | 'task_uncancellable' | 'terms_version_stale' | 'tokens_full' | 'version_conflict' | 'too_large' | 'unsupported_media_type' | 'administered_by_host' | 'api_key_malformed' | 'archive_home_owned_by_install' | 'arm_bench_unsplit' | 'arm_unpriced' | 'budget_unbounded' | 'budget_unenforceable' | 'budget_unpriced' | 'bulletin_posted_by_host' | 'campaign_config_invalid' | 'cell_unpriced' | 'coupling_refused' | 'dataset_not_found' | 'dataset_panel_invalid' | 'dataset_unstartable' | 'extra_missing' | 'fold_unexpressible' | 'gold_outside_contract' | 'host_allowance_exhausted' | 'host_unsigned' | 'ingest_failed' | 'inner_cycle_unaddressed' | 'model_below_reasoning_floor' | 'model_unlisted' | 'model_unpriced' | 'no_api_key' | 'not_on_free_tier' | 'optimizer_overlay' | 'optimizer_roster_open' | 'optimizer_unfit_pipeline' | 'origin_incomplete' | 'pass_too_large' | 'payload_invalid' | 'pipeline_config_invalid' | 'reasoning_effort_refused' | 'reclaim_names_no_dataset' | 'resume_declared' | 'search_split_below_round' | 'search_split_holds_no_round' | 'snippet_unchanged' | 'source_incomplete' | 'spend_cap_below_round' | 'token_scope_unheld' | 'token_scope_unknown' | 'unknown_provider' | 'wire_key_unknown' | 'launch_contended' | 'rate_limited' | 'context_overflow' | 'data_root_exposed' | 'internal_error' | 'optimizer_prompt_invalid' | 'request_too_large' | 'sealed_keys_unopened' | 'stored_config_invalid' | 'admission_gate_stuck' | 'backend_unreachable' | 'data_root_unlanded' | 'identity_not_initialised' | 'landing' | 'resolver_failed' | 'send_refused' | 'service_unavailable' | 'job_unreadable' | 'producer_live' | 'queue_expired' | 'queue_withdrawn' | 'repair_refused' | 'arms_unbound' | 'concurrency_above_machine' | 'concurrency_set_by_host' | 'mint_undeclared';
+  code: 'ambiguous_id' | 'bad_request' | 'command_door_refused' | 'command_id_invalid' | 'idempotency_key_missing' | 'idempotency_key_too_long' | 'account_gone' | 'credentials_doubled' | 'host_bearer_refused' | 'sign_in_required' | 'token_malformed' | 'token_revoked' | 'token_unknown' | 'unauthenticated' | 'accounts_full' | 'read_only' | 'api_key_not_held' | 'block_pack_not_found' | 'bulletin_unknown' | 'command_kind_unknown' | 'command_target_not_found' | 'draft_not_found' | 'not_found' | 'optimizer_unknown' | 'provider_not_configured' | 'provider_unknown' | 'snippet_not_found' | 'token_not_found' | 'method_not_allowed' | 'not_acceptable' | 'account_running' | 'archive_writers' | 'arm_halt_refused' | 'bank_unreadable' | 'banked_searchpoint_moved' | 'block_pack_collision' | 'block_pack_invalid' | 'block_pack_repeats' | 'block_snippet_held' | 'box_log_unreadable' | 'campaign_busy' | 'campaign_ceiling_held' | 'campaign_ceiling_unshared' | 'campaign_exists' | 'campaign_name_taken' | 'campaign_not_active' | 'campaign_roster_unreadable' | 'command_cancelled' | 'command_id_reused' | 'command_log_unreadable' | 'command_rejected' | 'command_voided' | 'config_drift' | 'connector_moved' | 'cycle_busy' | 'cycle_minted_otherwise' | 'definition_unread' | 'diagnostic_refused' | 'draft_held' | 'export_unreadable' | 'file_unreadable' | 'graded' | 'held_elsewhere' | 'host_undeletable' | 'idempotency_key_acting' | 'idempotency_key_reused' | 'in_flight' | 'inner' | 'ledger_unreadable' | 'log_criteria_differ' | 'machine_busy' | 'manifest_unreadable' | 'no_holdout' | 'no_manifest' | 'no_selection' | 'origin_unscored' | 'pass_stopped' | 'quota_exceeded' | 'resolver_not_owed' | 'resume_diverged' | 'root_label_taken' | 'root_off_bench_set' | 'roster_unpinned' | 'ruler_unreadable' | 'run_declined' | 'run_detached' | 'run_ending' | 'run_held' | 'run_queued' | 'run_starting' | 'run_stopping' | 'selecting' | 'slug_collision' | 'spawner_ended' | 'task_uncancellable' | 'terms_version_stale' | 'tokens_full' | 'version_conflict' | 'too_large' | 'unsupported_media_type' | 'administered_by_host' | 'api_key_malformed' | 'archive_home_owned_by_install' | 'budget_unbounded' | 'budget_unenforceable' | 'budget_unpriced' | 'bulletin_posted_by_host' | 'campaign_config_invalid' | 'cell_unpriced' | 'coupling_refused' | 'dataset_not_found' | 'dataset_panel_invalid' | 'dataset_unstartable' | 'extra_missing' | 'fold_unexpressible' | 'gold_outside_contract' | 'host_allowance_exhausted' | 'host_unsigned' | 'ingest_failed' | 'inner_cycle_unaddressed' | 'model_below_reasoning_floor' | 'model_unlisted' | 'model_unpriced' | 'no_api_key' | 'not_on_free_tier' | 'optimizer_overlay' | 'optimizer_roster_open' | 'optimizer_unfit_pipeline' | 'origin_incomplete' | 'pass_too_large' | 'payload_invalid' | 'pipeline_config_invalid' | 'reasoning_effort_refused' | 'reclaim_names_no_dataset' | 'resume_declared' | 'root_unpriced' | 'roots_hold_out_none' | 'search_split_below_round' | 'snippet_unchanged' | 'source_incomplete' | 'spend_cap_below_round' | 'token_scope_unheld' | 'token_scope_unknown' | 'unknown_provider' | 'wire_key_unknown' | 'launch_contended' | 'rate_limited' | 'context_overflow' | 'data_root_exposed' | 'internal_error' | 'optimizer_prompt_invalid' | 'request_too_large' | 'sealed_keys_unopened' | 'stored_config_invalid' | 'admission_gate_stuck' | 'backend_unreachable' | 'data_root_unlanded' | 'identity_not_initialised' | 'landing' | 'resolver_failed' | 'send_refused' | 'service_unavailable' | 'job_unreadable' | 'producer_live' | 'queue_expired' | 'queue_withdrawn' | 'repair_refused' | 'arms_unbound' | 'concurrency_above_machine' | 'concurrency_set_by_host' | 'mint_undeclared' | 'search_split_holds_no_round';
   /** The sentence an operator reads, naming its remedy; never a verb or flag. */
   message: string;
   /** The refusal's facts, by name. */
@@ -558,7 +561,7 @@ export interface StartedCampaign {
 
 /** One chip an entry wears, worded by the server. */
 export interface HierarchyTag {
-  kind: 'dataset' | 'optimizer' | 'vendor' | 'mint' | 'lifecycle' | 'self_optimization' | 'arm' | 'superseded' | 'untaken' | 'verdict';
+  kind: 'dataset' | 'optimizer' | 'vendor' | 'mint' | 'lifecycle' | 'self_optimization' | 'campaign_name' | 'superseded' | 'untaken' | 'verdict';
   /** What a surface routes on: a slug, vendor id, mint, address. */
   value: string;
   /** The chip as it reads. */
@@ -692,7 +695,7 @@ export interface CampaignDeep {
   /** What `cleanup-empty-cycles` deletes now; 0 where its reader may not. */
   deletable_stubs: number;
   /** The kinds this read's reader may file. */
-  filable: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'revoke-api-token')[];
+  filable: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'edit-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'revoke-api-token')[];
   /** The kinds outside `filable`, grouped by what a control for one says. */
   filable_refusals: RefusedKinds[];
   /** Its own cycles' candidates; a nested campaign's are its own. */
@@ -1198,9 +1201,9 @@ export interface LookaheadPress {
 
 /** What bounds a run per axis: a named axis binds, ``unbounded`` lifts (read back
  * as ``None``, no bound), and an omitted or null one inherits, as a null
- * clears on every layer. ``usd`` is the ONE axis a head-to-head holds equal
- * across its arms: cells, tokens, rounds and seconds are what each arm's
- * money bought, and differ by arm. */
+ * clears on every layer. ``usd`` is the ONE axis a comparison holds equal
+ * across its roots: cells, tokens, rounds and seconds are what each root's
+ * money bought, and differ by root. */
 export interface Budget {
   /** The campaign's USD, in its ceiling meter: one book its live cycles share. */
   usd?: number | null | 'unbounded';
@@ -1242,6 +1245,9 @@ export interface CycleStart {
   /** Per node, the rows as drawn; overrides the campaign's narrowing for this cycle
    * only, and a node it does not name inherits. */
   node_narrowing: Record<string, ParamIntent[]>;
+  /** The address a root's start was laid from, a root's or a candidate's; null from
+   * a dataset, and on a fork, whose mint names its parent. */
+  came_from: string | null;
 }
 
 export interface SnippetVersion {
@@ -1405,8 +1411,8 @@ export interface ArmReading {
   refused_parameter: string | null;
   /** Its own level on its round's cells; null before a grade, or `invalid`. */
   own: OwnLevel | null;
-  /** Each level the composite's text reads, `fitness` aside. */
-  criterion_reads: Record<string, number>;
+  /** Each level the composite's text reads, `fitness` aside; empty if none. */
+  criterion_reads: string;
   samples: ArmSamples;
   /** The BACKEND bucket, replays excluded; null until a report folds. */
   tokens: TokenAccount | null;
@@ -3036,21 +3042,24 @@ export interface HeadToHead {
   rows: HeadToHeadRow[];
   guard: PairGuard;
   headline: 'fitness' | 'composite';
-  /** Null where it gives none: `verdict_line` says why. */
-  verdict: boolean | null;
-  /** Declared arms that minted no campaign, by key, each with the refusal its job
-   * ended on. */
-  refused_arms: RefusedArm[];
-  /** Every two bench-graded treatments, oldest arm as `a`. */
+  /** Roots asked and never minted, by label, each with the refusal its job ended
+   * on. */
+  refused_roots: RefusedRoot[];
+  /** Every two bench-graded pairs of origin and treatment, oldest arm as `a`. */
   contrasts: ArmContrast[];
   verdict_line: Said;
   notes: string[];
+  /** What the campaign these stand in says, over every root of it; null where they
+   * stand in none. */
+  answer: CampaignAnswer | null;
 }
 
 /** One campaign's bench headline beside what it cost to reach. */
 export interface HeadToHeadRow {
   subject: string;
   campaign_id: string;
+  /** What its campaign calls it; null where it stands in none. */
+  root_name: string | null;
   optimizer: string;
   /** Members this arm's optimizer walks and some other arm's does not. */
   swapped_in: string[];
@@ -3073,21 +3082,15 @@ export interface Optimize {
   kind: 'optimize';
 }
 
-/** A run of *arm*: it reads only what a fresh run would. */
+/** A fenced search: it reads only what a fresh run would, and of the tenant ruler
+ * this version plus its own lines. */
 export interface Compare {
   kind: 'compare';
-  arm: Arm;
+  ruler_version: number | null;
 }
 
-/** The head-to-head a campaign is an arm of, frozen at mint. */
-export interface Arm {
-  head_to_head_id: string;
-  arm_key: string;
-  replicate: number;
-}
-
-/** The bench set and grader behind a headline; two compare only where every field
- * agrees. */
+/** The bench set and grader behind a headline; two compare only where
+ * `graded_apart` names nothing. */
 export interface BenchSet {
   instrument_id: string;
   dataset_hash: string;
@@ -3124,25 +3127,30 @@ export interface DatasetSplit {
 export interface PairGuard {
   /** `state` in words, with what differs behind it. */
   sentence: string;
-  /** The declared head-to-head read against; `None` where no campaign is an arm of
-   * one. */
-  head_to_head_id: string | null;
-  /** `differs` on any difference; else `controlled` where every campaign is an arm
-   * of that head-to-head. */
+  /** The campaign read against, by the name its roots are filed under, never the
+   * label of a `campaign_id`; `None` where no root here stands in one. */
+  campaign_name: string | null;
+  /** `differs` where `differs_on` names anything, and no verdict is served; else
+   * `controlled` where a campaign is read against and `uncontrolled_on` names
+   * nothing. */
   state: 'controlled' | 'uncontrolled' | 'differs';
-  differs_on: ('instrument_id' | 'dataset_hash' | 'split' | 'bench_rows' | 'evaluator_id' | 'models' | 'origin' | 'budget' | 'defaults' | 'optimizer_models' | 'human_intervened' | 'origin_reading')[];
+  /** What graded the headlines apart. */
+  differs_on: ('instrument_id' | 'dataset_hash' | 'split' | 'bench_rows' | 'evaluator_id' | 'models' | 'origin_reading' | 'origin_and_optimizer' | 'bench_rows_seen' | 'unfenced' | 'ruler_version' | 'budget' | 'bench_trigger' | 'halt_at_fitness' | 'defaults' | 'optimizer_models' | 'human_intervened' | 'draws_unpaired')[];
+  /** What the searches ran apart on, the first in `sentence`: the verdict stands,
+   * labelled. */
+  uncontrolled_on: ('instrument_id' | 'dataset_hash' | 'split' | 'bench_rows' | 'evaluator_id' | 'models' | 'origin_reading' | 'origin_and_optimizer' | 'bench_rows_seen' | 'unfenced' | 'ruler_version' | 'budget' | 'bench_trigger' | 'halt_at_fitness' | 'defaults' | 'optimizer_models' | 'human_intervened' | 'draws_unpaired')[];
   /** Its campaigns' origins on one bench set, read against each other: `apart`
    * beyond noise (a difference), `alike`, or `unread` where any such pair
    * filed no reading; null where no two share a bench set. */
   origins: 'alike' | 'apart' | 'unread' | null;
 }
 
-/** A head-to-head's arm that minted no campaign, by its seat's key: the refusal
- * its job's END line filed, whole, and the command that asked it. Every
- * reader of the head-to-head names it; none counts an arm fewer. */
-export interface RefusedArm {
-  head_to_head_id: string;
-  arm_key: string;
+/** A root asked of *campaign_name* that was never minted, by the label its job
+ * filed: the refusal its job's END line filed, whole, and the command that
+ * asked it. */
+export interface RefusedRoot {
+  campaign_name: string;
+  label: string;
   command_id: string;
   refusal: Refusal;
   said: Said;
@@ -3166,13 +3174,33 @@ export interface ArmContrast {
   design_effect: number | null;
 }
 
-/** One arm of the matrix: a treatment, and the campaigns that ran it — its
- * replicates. */
+/** One arm of the matrix: a treatment on an origin, and the campaigns that ran it
+ * — its replicates. */
 export interface ContrastArm {
   optimizer: string;
   treatment_digest: string;
+  origin: string;
   /** Bench-graded campaigns of this treatment, oldest first: the arm mean's. */
   replicates: string[];
+}
+
+/** What a campaign's roots say side by side, or the command that would let them:
+ * a fold over the roots it reads, each by its name there, never stored. */
+export interface CampaignAnswer {
+  /** The name its roots are filed under, never the label of a `campaign_id`; null
+   * where the root asked about stands in none. */
+  campaign_name: string | null;
+  /** Null beside no campaign, or roots that do not read: `said` says. */
+  state: 'single' | 'same_draw' | 'one_side' | 'running' | 'unended' | 'apart' | 'needs_rows' | 'needs_bench' | 'verdict' | null;
+  /** SERVED: the answer in words, a line each, its commands as a terminal types
+   * them. */
+  said: string;
+  /** Each command `said` offers, its payload whole, posted as served; none its
+   * reader may not file. */
+  next_acts: NextAct[];
+  /** Whether `said` prices each of them; an answer off the logs leaves a start's
+   * price, and its refusal, to the start's preview, asked of its `press`. */
+  priced: boolean;
 }
 
 /** The selection under ONE metric, echoed with its catalogue so a stale render
@@ -3328,444 +3356,6 @@ export interface EffectProvenance {
   candidate_id: string;
 }
 
-/** Every arm of every budget point, priced at what the archive says a cell of
- * this bank costs. */
-export interface HeadToHeadPrice {
-  /** Per budget point: dispatched, it mints its arms. */
-  heads: (MintHeadToHeadPayload | StartCheckinPayload)[];
-  dataset_hash: string;
-  search_rows: number;
-  bench_rows: number;
-  cell: CellPrice;
-  /** By `Treatment.digest`; null: unpriced. */
-  optimizers: Record<string, OptimizerRoundPrice | null>;
-  /** `Connector.max_cells_in_flight`, which `wall_clock_s` is read at. */
-  cells_in_flight: number;
-  arms: ArmPrice[];
-  /** Null where any arm's is. */
-  usd: number | null;
-  /** Every arm minted after the last, in turn. */
-  wall_clock_s: number | null;
-  serial_s: number | null;
-  /** SERVED: `usd` in dollars, `≥` where an arm's is a floor; null beside it. */
-  usd_text: string | null;
-}
-
-/** Mint arms of one head-to-head on a dataset in one act and launch each — every
- * arm planned, priced and admitted before any is minted, so a refused arm
- * leaves none behind. */
-export interface MintHeadToHeadPayload {
-  dataset_name: string;
-  head_to_head: HeadToHeadRequest;
-  /** A campaign declaration standing in for the dataset's own
-   * `dataset.yaml::campaign`, laid over the defaults, every arm's */
-  campaign_config: CampaignLayer | null;
-}
-
-/** Arms of one head-to-head asked in one act: all admitted or none; each arm
- * mints or refuses alone. */
-export interface HeadToHeadRequest {
-  head_to_head_id: string;
-  /** An id already declared takes these as further arms, each held to its record. */
-  arms: ArmRequest[];
-  /** Every arm's own: each campaign spends up to it on its own book. An axis left
-   * out is the dataset's. */
-  budget: Budget;
-}
-
-/** One arm as asked: its key, and the optimizer it runs with that optimizer's
- * knobs. */
-export interface ArmRequest {
-  arm_key: string;
-  /** Laid over the dataset's own `optimization`: `optimizer` is required, and
-   * `halt_at_fitness` is refused, since every arm runs the head-to-head's
-   * budget to its end. */
-  optimization: OptimizationOverrides;
-}
-
-/** An ``optimization`` an operator sends: a check-in edit's, a mint's, a head-to-
- * head arm's, laid over the one it names. Every other knob is the dataset's
- * declaration. */
-export interface OptimizationOverrides {
-  /** The optimizer manifest this campaign runs — a directory under
-   * ``promptpotter/assets/optimizers/``. Every entry point selects it here;
-   * nothing selects it install-wide. */
-  optimizer: string | null;
-  /** This campaign's overlay on the selected manifest, keyed by node name —
-   * ``{node: {config: {...}}}``, the shape a target pipeline's overlay takes.
-   * An optimizer's knobs and a paper's configuration ride here; each node
-   * validates its own knobs when the optimizer is selected. */
-  nodes: Record<string, ManifestNodeOverlay> | null;
-  /** Hold every round, before any arm is measured, until the operator answers with
-   * the arms it measures (`submit-arms`). ``off`` (default) never holds.
-   * ``review``: the proposers run, their proposals are drafts, and the
-   * operator keeps any of them by index, adds arms of their own, or both.
-   * ``author``: no proposer runs and every arm is the operator's. An arm of
-   * theirs is an edit of the round's parent — prompt fields, a pipeline
-   * overlay — and is measured and elected like any other. The hold has no
-   * deadline; a pause ends it resumably, and a resume holds again unless an
-   * answer was already banked. */
-  arm_gate: 'off' | 'review' | 'author' | null;
-  /** Stop ``target_hit`` once the declared pick's level over the origin, on the
-   * origin's panel, reaches this at its paired interval's lower bound.
-   * ``None`` → no such stop. Refused on an arm of a head-to-head, which stops
-   * only on its record's rule. */
-  halt_at_fitness: number | null;
-}
-
-/** One layer of a ``campaign`` declaration, by `CampaignConfig`'s own paths: a
- * definition file's, or a mint's stand-in for the dataset's own. Its budget
- * is the declaration's standing one at every door
- * (`authored.py::ConfigLayers.of`); a knob it does not name (a retired one)
- * refuses where the layer is read. */
-export interface CampaignLayer {
-  /** Origin eval budget — how many bank samples the origin (C0) is scored on at
-   * check-in. The bench's, whatever the optimizer: a round's own panel is its
-   * sampler's knob. Wide because origin breadth is the one breadth that is
-   * nearly free: θ_origin is the term EVERY delta subtracts, and its rows are
-   * content-addressed cache replayed into every candidate arm, fork and
-   * resume — paid once per config. Candidate breadth is paid per candidate,
-   * per round. Every comparison downstream is matched by sample key or
-   * θ-space, so an origin scored on a superset stays like-for-like. A bank
-   * smaller than this scores on the whole bank (`sample_dataset` is a prefix
-   * slice) — not an error. */
-  sp_budget_origin: number | null;
-  /** How many of each benchmark's cells the origin panel holds — the fixed set
-   * every pick is read against C0 on, each member of the best-so-far line
-   * bought the cells of it its walks lack. It is cut from the cells the
-   * origin's own round measured, so it may not exceed ``sp_budget_origin``.
-   * Unset holds as many as a round after the first walks; 0 buys and reads
-   * nothing. A monitor's size: it decides nothing a run elects, so it is no
-   * part of a cycle's measured address. */
-  origin_panel_cells: number | null;
-  /** The noise floor: once round 0 closes, the origin is re-scored this many times
-   * fresh on the rows it recorded, and the spread of those composites is
-   * served beside the recorded level as the run's own run-to-run noise. Each
-   * replicate pays a call per row; the loop decides nothing on it. Unset
-   * sends no replicate. */
-  origin_replicates: number | null;
-  exclude_nodes: string[] | null;
-  /** Which task framing every target render splices in. `committed` (default) runs
-   * under the front matter of the dataset's `task.md`, which the first mint
-   * decomposes from its body when none is committed yet. `off` runs UNFRAMED
-   * on purpose — the ablation arm — even where framing exists, and the
-   * campaign manifest keeps the delta, so the result never reads as a framed
-   * one. */
-  task_framing: 'committed' | 'off' | null;
-  pipeline_overlay: Record<string, Record<string, unknown>> | null;
-  /** Per-node declaration over the dataset's optimizer search space — the per-
-   * campaign param-lock + value-space lever beside `exclude_nodes` (whole
-   * node). `provider`/`route_order` are always locked. **`param_keys` SUBSETS
-   * the config axes, `prompt_fields_held` holds the prompt fields it names,
-   * and `param_allowed_values` REPLACES** (`PipelineSchema.narrow`, applied
-   * at pipeline setup): a campaign may only close axes the dataset opened,
-   * but the value space is its own statement — which is what lets an operator
-   * ADD a model or a reasoning rung no `dataset.yaml::pipeline` on disk
-   * carries. `param_allowed_values['model']` is also the ONE permitted model
-   * set: what the optimizer may pick, and what a human fork may steer to
-   * without tainting the branch. A steer outside it is a `campaign.babysit`
-   * act — warned + its cells capped at B (`steer_verdict`, asked when a
-   * fork's start is parsed). Nothing declared for a node = nothing sanctioned
-   * there, the restrictive default. */
-  optimizer_narrowing: Record<string, NodeSearchNarrowing> | null;
-  /** The campaign's evaluator: one map of named parts, each an expression over a
-   * cell's bindings and the parts it names, compiled once per run.
-   * `graded_parts` names which part plays each role. */
-  evaluator: Record<string, string> | null;
-  /** Which evaluator part each role reads: `fitness` (a cell's score, a number per
-   * cell), `composite` (what selection ranks) and `hit` (a cell's 0/1 hit). */
-  graded_parts: _GradedPartsFields | null;
-  /** Which fitness number the operator's round and candidate views display first
-   * (lineage node value, Best tile, sidebar). DISPLAY config, not search
-   * state — the optimizer's selector decides on the part its `elects_on`
-   * names, and the campaign's headline is the bench score; this only picks
-   * the column the human READS, client-overridable per session. Rides the
-   * `composite_formula` serve path to `dashboard.json::display_metric`; never
-   * on `OptSearchPoint`. */
-  display_metric: 'fitness' | 'composite' | null;
-  /** Which key ranks the hard-sample leaderboard — the heatmap, the table and the
-   * `readout.log` heatmap, which all read ONE served rank. `info_gain` sorts
-   * by the queue mechanism's acquisition score (`pick_value`: decision-
-   * information gain + δ learning gain) read on the cycle's ruler at the
-   * frontier's stamped ability, contested-at-the-frontier samples first;
-   * `difficulty` sorts by the ruler's δ_s alone, hardest first, and is what a
-   * scope with no stamped ability (dataset scope) is served whatever this
-   * says. DISPLAY config: it picks the order the human READS and never what
-   * the engine scores, which is the round's draw (`AdaptiveQueue.draw`).
-   * Client-overridable per session, like `display_metric`. */
-  hard_sample_order: 'info_gain' | 'difficulty' | null;
-  /** How run init partitions the bank into the search split every optimizer draw
-   * reads, the held-out bench set the headline is scored on, a demo pool, and
-   * a validation set no optimizer draws from. The zero split holds out only
-   * the rows the bank declares `held_out`. */
-  dataset_split: _DatasetSplitFields | null;
-  /** The run's one seed. It seeds which rows fall where and the order the search
-   * pool reads in: each row ranks by this and its content (`Sample.key`),
-   * never its slot, so a reordered bank holds out the same rows and reads
-   * them in the same order; it keys every draw the optimizer makes
-   * (`Cycle.rng`). An L4 seat seeds its solver node from it too. */
-  run_seed: number | null;
-  /** When the line's bench passes are sent — each a cell per bench row, the ranked
-   * `dataset_split.bench` and every bench-only row the bank declares.
-   * `manual` (default): a launch sends none and sets nothing aside for one;
-   * the operator asks for the headline (`held-out`), which grades the origin
-   * and the selection as they then stand. `at_end`: the origin's pass at
-   * launch, its price set aside under the ceiling, and the selection's once
-   * the run ends. `every_adoption`: as `at_end`, and the end grades every
-   * selection the line adopted, one pass each, so the line's held-out curve
-   * reads. No round is graded on the bench, so no selection reads the test
-   * set. An arm of a head-to-head is minted `at_end` where this says
-   * `manual`: its comparison is the bench score. */
-  bench_trigger: 'manual' | 'at_end' | 'every_adoption' | null;
-  optimization: OptimizationLayer | null;
-}
-
-/** A campaign's own declaration over the dataset's, whose three parts compose
- * differently. */
-export interface NodeSearchNarrowing {
-  param_keys: string[] | null;
-  prompt_fields_held: string[];
-  param_allowed_values: Record<string, string[]>;
-}
-
-export interface _GradedPartsFields {
-  fitness: string | null;
-  composite: string | null;
-  hit: string | null;
-}
-
-export interface _DatasetSplitFields {
-  /** Distinct samples the split ranks away from the search as the bench set, with
-   * every row that repeats one: no optimizer node ever reads one, and the
-   * headline is scored on them. A row the bank declares `held_out` is held
-   * out beside them, never counted here. */
-  bench: number | null;
-  /** Distinct samples reserved as the demo pool — the rows an individual's `shots`
-   * name by `Sample.key`, rendered into its prompt as query and ground truth,
-   * never scored. */
-  demo: number | null;
-  /** Distinct samples ranked away from the search after the bench set and the demo
-   * pool, so neither moves: a gate's held-out set no optimizer node ever
-   * reads or draws from. Nothing reads them until a gate names them. */
-  validation: number | null;
-  /** Bench rows a pass may end with no verdict on — a provider fault, or a cell the
-   * formula cannot grade — and still be a reading. Past it the pass reads
-   * nothing: a headline over a population other than the one sent is not the
-   * bench score. */
-  tolerance: number | null;
-}
-
-/** One layer of a declaration's ``optimization``: every knob, its budget the
- * standing one. */
-export interface OptimizationLayer {
-  /** The optimizer manifest this campaign runs — a directory under
-   * ``promptpotter/assets/optimizers/``. Every entry point selects it here;
-   * nothing selects it install-wide. */
-  optimizer: string | null;
-  /** This campaign's overlay on the selected manifest, keyed by node name —
-   * ``{node: {config: {...}}}``, the shape a target pipeline's overlay takes.
-   * An optimizer's knobs and a paper's configuration ride here; each node
-   * validates its own knobs when the optimizer is selected. */
-  nodes: Record<string, ManifestNodeOverlay> | null;
-  /** The provider and model every llm node of the optimizer calls, laid under each
-   * node's own ``config``: a node its manifest or ``nodes`` routes elsewhere
-   * keeps it. */
-  call_target: _CallTargetFields | null;
-  /** Hold every round, before any arm is measured, until the operator answers with
-   * the arms it measures (`submit-arms`). ``off`` (default) never holds.
-   * ``review``: the proposers run, their proposals are drafts, and the
-   * operator keeps any of them by index, adds arms of their own, or both.
-   * ``author``: no proposer runs and every arm is the operator's. An arm of
-   * theirs is an edit of the round's parent — prompt fields, a pipeline
-   * overlay — and is measured and elected like any other. The hold has no
-   * deadline; a pause ends it resumably, and a resume holds again unless an
-   * answer was already banked. */
-  arm_gate: 'off' | 'review' | 'author' | null;
-  /** The campaign's own layer of the run's budget. ``usd`` / ``tokens`` bound the
-   * CAMPAIGN's cumulative spend (optimizer + backend), shared by its live
-   * cycles and checked at the next boundary; ``rounds`` caps one cycle's
-   * closed rounds after the origin (0 measures the origin and stops;
-   * ``unbounded`` leaves only ``HARD_CAP_ARMS``); ``wall_clock_s`` bounds one
-   * launch, cutting a remote cell still open at its edge. A fork start, a
-   * standing ``set-limits`` and a launch flag each lay over it axis by axis,
-   * and the account admits the result whole or refuses the launch. An
-   * ``unbounded`` axis lifts; a null one clears. ``tokens`` is unset by
-   * default: a token is worth a different amount on every route, so set it
-   * only where a backend bills but reports no cost (``unpriced_tokens`` on
-   * the dashboard is the tell). */
-  budget: Budget | null;
-  /** Opt-in improvement-banked round budget ('hearts'), under any optimizer: +1
-   * life per round whose stall `resets` (`Election.stall`), -1 per round it
-   * `counts`, banked up to ``cap``, and the run stops ``lives_exhausted`` at
-   * 0. A round no arm of which reached the election banks nothing. ``None`` →
-   * ``budget.rounds`` governs. It still caps from above, so a lives run
-   * wanting the full bank sets ``budget: {rounds: unbounded}``. */
-  lives: _LivesConfigFields | null;
-  /** Stop ``target_hit`` once the declared pick's level over the origin, on the
-   * origin's panel, reaches this at its paired interval's lower bound.
-   * ``None`` → no such stop. Refused on an arm of a head-to-head, which stops
-   * only on its record's rule. */
-  halt_at_fitness: number | null;
-  /** What a crown its round's draw does not separate from the adopted (its lift's
-   * interval spans zero, `RoundAdvance.NOT_SEPARATED`) does to the stall
-   * clock L1 patience, `rounds_without_advance` and the life bank read, for
-   * every optimizer: ``counts`` as a stall (under ``lives``, a life spent),
-   * ``resets`` it as an advance does (a life banked), or ``skips`` it. A
-   * crown is each selector's own; the bench re-judges none. */
-  not_separated_stall: 'resets' | 'counts' | 'skips' | null;
-  degradation_threshold: number | null;
-  /** End a candidate at the first FATAL sample (a backend 4xx, content-filtered,
-   * structurally broken) without spending the rest of its budget. Active
-   * while the degradation check runs (`degradation_threshold` > 0); the rate-
-   * based check stays governed by that threshold. The bench's, run on every
-   * optimizer's arms. */
-  degradation_fatal_fastpath: boolean | null;
-  /** Minimum distinct samples before θ is read as ability: the δ ruler stays flat
-   * below it, and no eliminator cuts an arm (nor a selector crowns one) on
-   * fewer — the floor on n for a posterior to be meaningful. */
-  elimination_n_min: number | null;
-  /** Halt at the end of a round whose electable candidates carry HOLES — cells the
-   * loop attempted and got no measurement back from, or a spend or token
-   * ceiling left unbought — instead of electing a winner from a comparison
-   * whose arms ran different cell sets. ``strict`` (default) halts on any
-   * hole; ``off`` disarms, and a selector that can elect on a cut panel then
-   * does. The halt is resumable and the round is not persisted, so a ``start-
-   * run`` re-runs it once the bound that cut the cells has room: the cached
-   * candidates replay, the missing cells are re-measured, and the round
-   * decides on a complete panel. A PoBB elimination is NOT a hole (a rule
-   * stopped that arm on evidence) and neither is a classifier-deprecated
-   * sample. */
-  panel_gate: 'strict' | 'off' | null;
-  /** Halt after round 0 when the origin's degradation verdict is non-healthy,
-   * instead of optimizing against a broken floor — the common failure while
-   * bringing up a new connector. ``strict`` (default) halts on ``critical``
-   * or ``degraded``; ``off`` disarms the gate. Resuming re-measures the cells
-   * the origin lost and grades it again; an origin still unhealthy when
-   * resumed proceeds into the search. */
-  origin_gate: 'strict' | 'off' | null;
-  /** Pin the optimizer's decoding and its route so a re-run reproduces this
-   * campaign's trajectory and can name the host that produced each number.
-   * `None` (default) → every node runs at its own file settings and the
-   * gateway routes per call. An L4 inner cell is one caller among the rest:
-   * its panel's `inner_campaign` lays it as any campaign block does. */
-  determinism: DeterminismClamp | null;
-}
-
-export interface _CallTargetFields {
-  provider: string | null;
-  model: string | null;
-}
-
-export interface _LivesConfigFields {
-  /** Lives a run starts with (a fully-stalling run does exactly this many rounds). */
-  start: number | null;
-  /** Bank ceiling — lives never exceed this no matter how long the improving streak
-   * runs. */
-  cap: number | null;
-}
-
-/** What a campaign PINS on every optimizer call — how the draw is made and which
- * host makes it. Applied last, so it beats the node's file config and any
- * per-call override alike. */
-export interface DeterminismClamp {
-  /** Sampling temperature EVERY optimizer node runs at, overriding its own —
-   * including `l1_generate`'s `temperature`, the dominant run-to-run noise
-   * source. `None` (default) leaves each node the value its pipeline file
-   * declares. */
-  temperature: number | null;
-  /** The seed each optimizer call's own sampling seed is drawn off, so concurrent
-   * asks stay distinct draws; every call whose provider sends a seed sends
-   * its draw. Temperature 0 pins the distribution and not the draw, so
-   * without a seed the provider is still free to sample differently on
-   * identical input. It rides `hash_call`, so two campaigns differing only
-   * here bank separate replies rather than serving one campaign's answer
-   * under the other's name. `None` (default) draws each call's seed off the
-   * campaign id. */
-  seed: number | null;
-  /** Per model, the upstream HOSTS behind the gateway, in order, every optimizer
-   * call to that model is routed to (the gateway's own `provider_name`s —
-   * read them off `served_by` in the ledger, never from a catalogue). A route
-   * names one model's hosts, so a call to a model it does not key keeps its
-   * own. Hosts of one model disagree systematically, so an unpinned route
-   * makes a measurement whose producer nothing can name. `None` (default)
-   * lets the gateway re-rank per call. */
-  route_order: Record<string, string[]> | null;
-}
-
-/** The draft says what the campaign IS; ``budget`` bounds what THIS launch
- * spends, and no draft field holds it. Acked at admission, so it lands with
- * the draft on the root cycle. */
-export interface StartCheckinPayload {
-  draft_id: string;
-  /** The look-ahead this launch's walk starts at, pressed as `set-sample-
-   * lookahead`. */
-  lookahead: LookaheadPress | null;
-  budget: Budget;
-  /** Start the draft as these arms of one head-to-head, its origin every arm's, in
-   * place of one campaign. Its own `budget` binds each arm, so `budget` is
-   * refused beside it. */
-  head_to_head: HeadToHeadRequest | null;
-}
-
-/** What one cell of a bank cost on its models, as the archive measured it. */
-export interface CellPrice {
-  /** Mean USD over the archive's newest rows of this bank and models. */
-  usd: number;
-  /** Mean seconds per cell (`MeasuredCell.cost_s`); null if none was timed. */
-  seconds: number | null;
-  /** Archive rows the means are over. */
-  cells: number;
-}
-
-/** What one round of a treatment's own optimizer calls cost, over its newest
- * campaigns here. */
-export interface OptimizerRoundPrice {
-  /** Mean optimizer USD incurred per round that called it. */
-  usd: number;
-  /** A round it is over left out an optimizer part nothing priced: `usd` is a
-   * floor. */
-  floor: boolean;
-  /** Mean optimizer call seconds per such round; calls sent together each count. */
-  seconds: number;
-  /** Mean cells bought, none replayed, per round its line closed. */
-  cells: number | null;
-  /** Rounds the means are over. */
-  rounds: number;
-  /** Campaigns those rounds ran in. */
-  campaigns: number;
-}
-
-export interface ArmPrice {
-  /** The budget point's head-to-head this arm joins. */
-  head_to_head_id: string;
-  arm_key: string;
-  optimizer: string;
-  /** Its selection's `Treatment.digest`, as its mint hashes it. */
-  treatment: string;
-  /** Rounds closed after the origin; null where `usd` binds an unmeasured arm. */
-  rounds: number | null;
-  /** `unmeasured`: no round of it closed here. */
-  rounds_basis: 'measured' | 'unmeasured';
-  /** Cells the point's `usd` buys this arm's search, the origin's in; null where
-   * unmeasured. */
-  search_cells: number | null;
-  /** The origin's and the selection's held-out passes. */
-  bench_cells: number;
-  /** Its cells at the cell price, plus its round price per round it opens; null
-   * where unmeasured. */
-  usd: number | null;
-  /** At `cells_in_flight`; null where unmeasured or no priced cell carried a
-   * timing. */
-  wall_clock_s: number | null;
-  /** One cell at a time; null as `wall_clock_s` is. */
-  serial_s: number | null;
-  /** Its mint's refusal (`spend_cap_below_round`): it closes no round. */
-  refused: string | null;
-  /** Asked before under this key and minted no campaign: the refusal its job ended
-   * on. */
-  ended_refused: RefusedArm | null;
-}
-
 /** A re-opened check-in: its draft and what the last resolver turn left. */
 export interface DraftReopenResponse {
   draft: DraftCampaignWire;
@@ -3919,10 +3509,18 @@ export interface CampaignConfig {
    * the run ends. `every_adoption`: as `at_end`, and the end grades every
    * selection the line adopted, one pass each, so the line's held-out curve
    * reads. No round is graded on the bench, so no selection reads the test
-   * set. An arm of a head-to-head is minted `at_end` where this says
-   * `manual`: its comparison is the bench score. */
+   * set. A root of a comparison is minted `at_end` where this says `manual`:
+   * its comparison is the bench score. */
   bench_trigger: 'manual' | 'at_end' | 'every_adoption';
   optimization: OptimizationConfig;
+}
+
+/** A campaign's own declaration over the dataset's, whose three parts compose
+ * differently. */
+export interface NodeSearchNarrowing {
+  param_keys: string[] | null;
+  prompt_fields_held: string[];
+  param_allowed_values: Record<string, string[]>;
 }
 
 /** The bench's own loop config, plus which optimizer runs and its overlay. An
@@ -3974,7 +3572,7 @@ export interface OptimizationConfig {
   lives: LivesConfig | null;
   /** Stop ``target_hit`` once the declared pick's level over the origin, on the
    * origin's panel, reaches this at its paired interval's lower bound.
-   * ``None`` → no such stop. Refused on an arm of a head-to-head, which stops
+   * ``None`` → no such stop. Refused on a root of a comparison, which stops
    * only on its record's rule. */
   halt_at_fitness: number | null;
   /** What a crown its round's draw does not separate from the adopted (its lift's
@@ -4037,6 +3635,34 @@ export interface LivesConfig {
   /** Bank ceiling — lives never exceed this no matter how long the improving streak
    * runs. */
   cap: number;
+}
+
+/** What a campaign PINS on every optimizer call — how the draw is made and which
+ * host makes it. Applied last, so it beats the node's file config and any
+ * per-call override alike. */
+export interface DeterminismClamp {
+  /** Sampling temperature EVERY optimizer node runs at, overriding its own —
+   * including `l1_generate`'s `temperature`, the dominant run-to-run noise
+   * source. `None` (default) leaves each node the value its pipeline file
+   * declares. */
+  temperature: number | null;
+  /** The seed each optimizer call's own sampling seed is drawn off, so concurrent
+   * asks stay distinct draws; every call whose provider sends a seed sends
+   * its draw. Temperature 0 pins the distribution and not the draw, so
+   * without a seed the provider is still free to sample differently on
+   * identical input. It rides `hash_call`, so two campaigns differing only
+   * here bank separate replies rather than serving one campaign's answer
+   * under the other's name. `None` (default) draws each call's seed off the
+   * run seed. */
+  seed: number | null;
+  /** Per model, the upstream HOSTS behind the gateway, in order, every optimizer
+   * call to that model is routed to (the gateway's own `provider_name`s —
+   * read them off `served_by` in the ledger, never from a catalogue). A route
+   * names one model's hosts, so a call to a model it does not key keeps its
+   * own. Hosts of one model disagree systematically, so an unpinned route
+   * makes a measurement whose producer nothing can name. `None` (default)
+   * lets the gateway re-rank per call. */
+  route_order: Record<string, string[]> | null;
 }
 
 /** One campaign's pipeline at one searchpoint: which values it runs
@@ -4388,7 +4014,7 @@ export interface FieldGap {
   /** One operator-facing line on how to close it. */
   hint: string;
   /** The step whose fold closes it; null where the chat answers it. */
-  step: 'optimizer' | 'data' | 'scoring' | 'pipeline' | 'head_to_head' | 'run' | null;
+  step: 'optimizer' | 'data' | 'scoring' | 'pipeline' | 'run' | null;
 }
 
 /** The last resolver turn, kept on its draft; the mint gate is recomputed on
@@ -4416,7 +4042,7 @@ export interface CheckinQuestion {
   field: string;
   /** The `EditDraftPatch` path the answer is written at. */
   path: string[];
-  step: 'optimizer' | 'data' | 'scoring' | 'pipeline' | 'head_to_head' | 'run' | null;
+  step: 'optimizer' | 'data' | 'scoring' | 'pipeline' | 'run' | null;
   prompt: string;
   /** The answers it takes; empty is free text. */
   options: string[];
@@ -4572,10 +4198,66 @@ export interface ConfigEdit {
    * the run ends. `every_adoption`: as `at_end`, and the end grades every
    * selection the line adopted, one pass each, so the line's held-out curve
    * reads. No round is graded on the bench, so no selection reads the test
-   * set. An arm of a head-to-head is minted `at_end` where this says
-   * `manual`: its comparison is the bench score. */
+   * set. A root of a comparison is minted `at_end` where this says `manual`:
+   * its comparison is the bench score. */
   bench_trigger: 'manual' | 'at_end' | 'every_adoption' | null;
   optimization: OptimizationOverrides | null;
+}
+
+export interface _GradedPartsFields {
+  fitness: string | null;
+  composite: string | null;
+  hit: string | null;
+}
+
+export interface _DatasetSplitFields {
+  /** Distinct samples the split ranks away from the search as the bench set, with
+   * every row that repeats one: no optimizer node ever reads one, and the
+   * headline is scored on them. A row the bank declares `held_out` is held
+   * out beside them, never counted here. */
+  bench: number | null;
+  /** Distinct samples reserved as the demo pool — the rows an individual's `shots`
+   * name by `Sample.key`, rendered into its prompt as query and ground truth,
+   * never scored. */
+  demo: number | null;
+  /** Distinct samples ranked away from the search after the bench set and the demo
+   * pool, so neither moves: a gate's held-out set no optimizer node ever
+   * reads or draws from. Nothing reads them until a gate names them. */
+  validation: number | null;
+  /** Bench rows a pass may end with no verdict on — a provider fault, or a cell the
+   * formula cannot grade — and still be a reading. Past it the pass reads
+   * nothing: a headline over a population other than the one sent is not the
+   * bench score. */
+  tolerance: number | null;
+}
+
+/** An ``optimization`` an operator sends: a check-in edit's, a mint's, a root's,
+ * laid over the one it names. Every other knob is the dataset's declaration. */
+export interface OptimizationOverrides {
+  /** The optimizer manifest this campaign runs — a directory under
+   * ``promptpotter/assets/optimizers/``. Every entry point selects it here;
+   * nothing selects it install-wide. */
+  optimizer: string | null;
+  /** This campaign's overlay on the selected manifest, keyed by node name —
+   * ``{node: {config: {...}}}``, the shape a target pipeline's overlay takes.
+   * An optimizer's knobs and a paper's configuration ride here; each node
+   * validates its own knobs when the optimizer is selected. */
+  nodes: Record<string, ManifestNodeOverlay> | null;
+  /** Hold every round, before any arm is measured, until the operator answers with
+   * the arms it measures (`submit-arms`). ``off`` (default) never holds.
+   * ``review``: the proposers run, their proposals are drafts, and the
+   * operator keeps any of them by index, adds arms of their own, or both.
+   * ``author``: no proposer runs and every arm is the operator's. An arm of
+   * theirs is an edit of the round's parent — prompt fields, a pipeline
+   * overlay — and is measured and elected like any other. The hold has no
+   * deadline; a pause ends it resumably, and a resume holds again unless an
+   * answer was already banked. */
+  arm_gate: 'off' | 'review' | 'author' | null;
+  /** Stop ``target_hit`` once the declared pick's level over the origin, on the
+   * origin's panel, reaches this at its paired interval's lower bound.
+   * ``None`` → no such stop. Refused on a root of a comparison, which stops
+   * only on its record's rule. */
+  halt_at_fitness: number | null;
 }
 
 /** One node's authored output contract: the schema whole, and the fields carrying
@@ -4602,21 +4284,413 @@ export interface HeldStart {
   command_id: string;
 }
 
-/** A draft's Start as its form holds it: the `start-checkin` press it posts,
- * priced on the arms that press mints. */
+/** A start as its form or its line holds it: the press it posts, and what that
+ * press costs. */
 export interface StartPreview {
-  /** Posted as served: the launch as asked, or its arms as one head-to-head on the
-   * launch's bound; null where run init refuses a config it lays (`refusal`). */
-  press: StartCheckinPayload | null;
+  /** Posted as served; null where the start is refused (`refusal`). */
+  press: StartCheckinPayload | MintCampaignPayload | null;
   /** Each launch field the press leaves out, and why. */
   unsent: Said[];
-  /** The press's arms priced; null with no arm or no priced cell. */
-  price: HeadToHeadPrice | null;
-  /** `cell_unpriced`: no archive row prices a cell of the press's arms, so the
-   * price is unknown and the press stands. */
+  /** SERVED: the most the press may cost, or why nothing bounds it; null beside
+   * `refusal`. */
+  costs: string | null;
+  /** Its named roots priced; null where it names none or nothing prices them. */
+  price: RootsPrice | null;
+  /** Why its named roots have no price (no archive row prices a cell of them, or no
+   * cell price reads their budget): the price is unknown and the press
+   * stands. */
   unpriced: Refusal | null;
-  /** Run init's refusal of a config the press lays: no press is served. */
+  /** The start's refusal as asked: no press is served. */
   refusal: Refusal | null;
+}
+
+/** The draft says what the campaign IS, and each root starts from its origin;
+ * ``budget`` bounds what THIS launch spends, and no draft field holds it.
+ * Acked at admission, so it lands with the draft on the root cycle. */
+export interface StartCheckinPayload {
+  draft_id: string;
+  /** The look-ahead this launch's walk starts at, pressed as `set-sample-
+   * lookahead`. */
+  lookahead: LookaheadPress | null;
+  /** Two or more are one comparison, each on the act's budget and graded on one
+   * bench set. One from a root with nothing laid over it is a copy: that
+   * root's own declaration and start, on the next draw. */
+  roots: RootStart[];
+  /** The campaign its roots join, by name; it needs a named root. Null: a copy
+   * joins its source's, any other named root a campaign named for this act. */
+  into: string | null;
+  /** Each root's own: it spends up to it on its own book. An axis left out is the
+   * dataset's. */
+  budget: Budget;
+}
+
+/** One root a start mints: what its campaign calls it, what it starts from, and
+ * what it lays over that. */
+export interface RootStart {
+  label: string;
+  /** Null starts from the dataset. A campaign's address brings that root's origin
+   * and treatment; a candidate's brings its prompts, pipeline values and
+   * snippet versions, laid as a fork lays them. */
+  from_: string | null;
+  /** Laid over what it starts from, last. */
+  patch: RootPatch;
+}
+
+/** What one root lays over what it starts from, by a cycle start's own keys. The
+ * split, the seed, the budget, the stopping rule and the evaluator are the
+ * act's, so no root holds one. */
+export interface RootPatch {
+  /** Its origin's prompts, each prompt node it names whole. */
+  origin_prompts: Record<string, NodePrompt>;
+  /** Its `optimizer`, `nodes` and `arm_gate`; `halt_at_fitness` is refused, since a
+   * root runs its act's budget to its end. */
+  config_overrides: OptimizationOverrides;
+}
+
+/** Mint the roots of a campaign on an authored dataset and launch each; none
+ * named is one root from the dataset. */
+export interface MintCampaignPayload {
+  /** The look-ahead this launch's walk starts at, pressed as `set-sample-
+   * lookahead`. */
+  lookahead: LookaheadPress | null;
+  /** Two or more are one comparison, each on the act's budget and graded on one
+   * bench set. One from a root with nothing laid over it is a copy: that
+   * root's own declaration and start, on the next draw. */
+  roots: RootStart[];
+  /** The campaign its roots join, by name; it needs a named root. Null: a copy
+   * joins its source's, any other named root a campaign named for this act. */
+  into: string | null;
+  /** Each root's own: it spends up to it on its own book. An axis left out is the
+   * dataset's. */
+  budget: Budget;
+  dataset_name: string;
+  /** Laid over the dataset's own `dataset_split`; `bench` rows leave every root's
+   * search. */
+  dataset_split: SplitLayer | null;
+  /** Laid over the dataset's own `run_seed`, which draws the rows each split holds. */
+  run_seed: number | null;
+  step_rounds: number | null;
+  /** Laid over the dataset's own `optimization` before the mint freezes it; only
+   * the fields sent move anything */
+  optimization: OptimizationOverrides | null;
+  /** A campaign declaration standing in for the dataset's own
+   * `dataset.yaml::campaign`, laid over the defaults; `optimization` still
+   * lays over it */
+  campaign_config: CampaignLayer | null;
+  /** The task description to frame from, in place of the dataset's own */
+  task_text: string | null;
+}
+
+/** A `dataset_split` an operator sends, laid over the dataset's own. */
+export interface SplitLayer {
+  /** Distinct samples the split ranks away from the search as the bench set, with
+   * every row that repeats one: no optimizer node ever reads one, and the
+   * headline is scored on them. A row the bank declares `held_out` is held
+   * out beside them, never counted here. */
+  bench: number | null;
+  /** Distinct samples reserved as the demo pool — the rows an individual's `shots`
+   * name by `Sample.key`, rendered into its prompt as query and ground truth,
+   * never scored. */
+  demo: number | null;
+  /** Distinct samples ranked away from the search after the bench set and the demo
+   * pool, so neither moves: a gate's held-out set no optimizer node ever
+   * reads or draws from. Nothing reads them until a gate names them. */
+  validation: number | null;
+  /** Bench rows a pass may end with no verdict on — a provider fault, or a cell the
+   * formula cannot grade — and still be a reading. Past it the pass reads
+   * nothing: a headline over a population other than the one sent is not the
+   * bench score. */
+  tolerance: number | null;
+}
+
+/** One layer of a ``campaign`` declaration, by `CampaignConfig`'s own paths: a
+ * definition file's, or a mint's stand-in for the dataset's own. Its budget
+ * is the declaration's standing one at every door
+ * (`authored.py::ConfigLayers.of`); a knob it does not name (a retired one)
+ * refuses where the layer is read. */
+export interface CampaignLayer {
+  /** Origin eval budget — how many bank samples the origin (C0) is scored on at
+   * check-in. The bench's, whatever the optimizer: a round's own panel is its
+   * sampler's knob. Wide because origin breadth is the one breadth that is
+   * nearly free: θ_origin is the term EVERY delta subtracts, and its rows are
+   * content-addressed cache replayed into every candidate arm, fork and
+   * resume — paid once per config. Candidate breadth is paid per candidate,
+   * per round. Every comparison downstream is matched by sample key or
+   * θ-space, so an origin scored on a superset stays like-for-like. A bank
+   * smaller than this scores on the whole bank (`sample_dataset` is a prefix
+   * slice) — not an error. */
+  sp_budget_origin: number | null;
+  /** How many of each benchmark's cells the origin panel holds — the fixed set
+   * every pick is read against C0 on, each member of the best-so-far line
+   * bought the cells of it its walks lack. It is cut from the cells the
+   * origin's own round measured, so it may not exceed ``sp_budget_origin``.
+   * Unset holds as many as a round after the first walks; 0 buys and reads
+   * nothing. A monitor's size: it decides nothing a run elects, so it is no
+   * part of a cycle's measured address. */
+  origin_panel_cells: number | null;
+  /** The noise floor: once round 0 closes, the origin is re-scored this many times
+   * fresh on the rows it recorded, and the spread of those composites is
+   * served beside the recorded level as the run's own run-to-run noise. Each
+   * replicate pays a call per row; the loop decides nothing on it. Unset
+   * sends no replicate. */
+  origin_replicates: number | null;
+  exclude_nodes: string[] | null;
+  /** Which task framing every target render splices in. `committed` (default) runs
+   * under the front matter of the dataset's `task.md`, which the first mint
+   * decomposes from its body when none is committed yet. `off` runs UNFRAMED
+   * on purpose — the ablation arm — even where framing exists, and the
+   * campaign manifest keeps the delta, so the result never reads as a framed
+   * one. */
+  task_framing: 'committed' | 'off' | null;
+  pipeline_overlay: Record<string, Record<string, unknown>> | null;
+  /** Per-node declaration over the dataset's optimizer search space — the per-
+   * campaign param-lock + value-space lever beside `exclude_nodes` (whole
+   * node). `provider`/`route_order` are always locked. **`param_keys` SUBSETS
+   * the config axes, `prompt_fields_held` holds the prompt fields it names,
+   * and `param_allowed_values` REPLACES** (`PipelineSchema.narrow`, applied
+   * at pipeline setup): a campaign may only close axes the dataset opened,
+   * but the value space is its own statement — which is what lets an operator
+   * ADD a model or a reasoning rung no `dataset.yaml::pipeline` on disk
+   * carries. `param_allowed_values['model']` is also the ONE permitted model
+   * set: what the optimizer may pick, and what a human fork may steer to
+   * without tainting the branch. A steer outside it is a `campaign.babysit`
+   * act — warned + its cells capped at B (`steer_verdict`, asked when a
+   * fork's start is parsed). Nothing declared for a node = nothing sanctioned
+   * there, the restrictive default. */
+  optimizer_narrowing: Record<string, NodeSearchNarrowing> | null;
+  /** The campaign's evaluator: one map of named parts, each an expression over a
+   * cell's bindings and the parts it names, compiled once per run.
+   * `graded_parts` names which part plays each role. */
+  evaluator: Record<string, string> | null;
+  /** Which evaluator part each role reads: `fitness` (a cell's score, a number per
+   * cell), `composite` (what selection ranks) and `hit` (a cell's 0/1 hit). */
+  graded_parts: _GradedPartsFields | null;
+  /** Which fitness number the operator's round and candidate views display first
+   * (lineage node value, Best tile, sidebar). DISPLAY config, not search
+   * state — the optimizer's selector decides on the part its `elects_on`
+   * names, and the campaign's headline is the bench score; this only picks
+   * the column the human READS, client-overridable per session. Rides the
+   * `composite_formula` serve path to `dashboard.json::display_metric`; never
+   * on `OptSearchPoint`. */
+  display_metric: 'fitness' | 'composite' | null;
+  /** Which key ranks the hard-sample leaderboard — the heatmap, the table and the
+   * `readout.log` heatmap, which all read ONE served rank. `info_gain` sorts
+   * by the queue mechanism's acquisition score (`pick_value`: decision-
+   * information gain + δ learning gain) read on the cycle's ruler at the
+   * frontier's stamped ability, contested-at-the-frontier samples first;
+   * `difficulty` sorts by the ruler's δ_s alone, hardest first, and is what a
+   * scope with no stamped ability (dataset scope) is served whatever this
+   * says. DISPLAY config: it picks the order the human READS and never what
+   * the engine scores, which is the round's draw (`AdaptiveQueue.draw`).
+   * Client-overridable per session, like `display_metric`. */
+  hard_sample_order: 'info_gain' | 'difficulty' | null;
+  /** How run init partitions the bank into the search split every optimizer draw
+   * reads, the held-out bench set the headline is scored on, a demo pool, and
+   * a validation set no optimizer draws from. The zero split holds out only
+   * the rows the bank declares `held_out`. */
+  dataset_split: _DatasetSplitFields | null;
+  /** The run's one seed. It seeds which rows fall where and the order the search
+   * pool reads in: each row ranks by this and its content (`Sample.key`),
+   * never its slot, so a reordered bank holds out the same rows and reads
+   * them in the same order; it keys every draw the optimizer makes
+   * (`Cycle.rng`). An L4 seat seeds its solver node from it too. */
+  run_seed: number | null;
+  /** When the line's bench passes are sent — each a cell per bench row, the ranked
+   * `dataset_split.bench` and every bench-only row the bank declares.
+   * `manual` (default): a launch sends none and sets nothing aside for one;
+   * the operator asks for the headline (`held-out`), which grades the origin
+   * and the selection as they then stand. `at_end`: the origin's pass at
+   * launch, its price set aside under the ceiling, and the selection's once
+   * the run ends. `every_adoption`: as `at_end`, and the end grades every
+   * selection the line adopted, one pass each, so the line's held-out curve
+   * reads. No round is graded on the bench, so no selection reads the test
+   * set. A root of a comparison is minted `at_end` where this says `manual`:
+   * its comparison is the bench score. */
+  bench_trigger: 'manual' | 'at_end' | 'every_adoption' | null;
+  optimization: OptimizationLayer | null;
+}
+
+/** One layer of a declaration's ``optimization``: every knob, its budget the
+ * standing one. */
+export interface OptimizationLayer {
+  /** The optimizer manifest this campaign runs — a directory under
+   * ``promptpotter/assets/optimizers/``. Every entry point selects it here;
+   * nothing selects it install-wide. */
+  optimizer: string | null;
+  /** This campaign's overlay on the selected manifest, keyed by node name —
+   * ``{node: {config: {...}}}``, the shape a target pipeline's overlay takes.
+   * An optimizer's knobs and a paper's configuration ride here; each node
+   * validates its own knobs when the optimizer is selected. */
+  nodes: Record<string, ManifestNodeOverlay> | null;
+  /** The provider and model every llm node of the optimizer calls, laid under each
+   * node's own ``config``: a node its manifest or ``nodes`` routes elsewhere
+   * keeps it. */
+  call_target: _CallTargetFields | null;
+  /** Hold every round, before any arm is measured, until the operator answers with
+   * the arms it measures (`submit-arms`). ``off`` (default) never holds.
+   * ``review``: the proposers run, their proposals are drafts, and the
+   * operator keeps any of them by index, adds arms of their own, or both.
+   * ``author``: no proposer runs and every arm is the operator's. An arm of
+   * theirs is an edit of the round's parent — prompt fields, a pipeline
+   * overlay — and is measured and elected like any other. The hold has no
+   * deadline; a pause ends it resumably, and a resume holds again unless an
+   * answer was already banked. */
+  arm_gate: 'off' | 'review' | 'author' | null;
+  /** The campaign's own layer of the run's budget. ``usd`` / ``tokens`` bound the
+   * CAMPAIGN's cumulative spend (optimizer + backend), shared by its live
+   * cycles and checked at the next boundary; ``rounds`` caps one cycle's
+   * closed rounds after the origin (0 measures the origin and stops;
+   * ``unbounded`` leaves only ``HARD_CAP_ARMS``); ``wall_clock_s`` bounds one
+   * launch, cutting a remote cell still open at its edge. A fork start, a
+   * standing ``set-limits`` and a launch flag each lay over it axis by axis,
+   * and the account admits the result whole or refuses the launch. An
+   * ``unbounded`` axis lifts; a null one clears. ``tokens`` is unset by
+   * default: a token is worth a different amount on every route, so set it
+   * only where a backend bills but reports no cost (``unpriced_tokens`` on
+   * the dashboard is the tell). */
+  budget: Budget | null;
+  /** Opt-in improvement-banked round budget ('hearts'), under any optimizer: +1
+   * life per round whose stall `resets` (`Election.stall`), -1 per round it
+   * `counts`, banked up to ``cap``, and the run stops ``lives_exhausted`` at
+   * 0. A round no arm of which reached the election banks nothing. ``None`` →
+   * ``budget.rounds`` governs. It still caps from above, so a lives run
+   * wanting the full bank sets ``budget: {rounds: unbounded}``. */
+  lives: _LivesConfigFields | null;
+  /** Stop ``target_hit`` once the declared pick's level over the origin, on the
+   * origin's panel, reaches this at its paired interval's lower bound.
+   * ``None`` → no such stop. Refused on a root of a comparison, which stops
+   * only on its record's rule. */
+  halt_at_fitness: number | null;
+  /** What a crown its round's draw does not separate from the adopted (its lift's
+   * interval spans zero, `RoundAdvance.NOT_SEPARATED`) does to the stall
+   * clock L1 patience, `rounds_without_advance` and the life bank read, for
+   * every optimizer: ``counts`` as a stall (under ``lives``, a life spent),
+   * ``resets`` it as an advance does (a life banked), or ``skips`` it. A
+   * crown is each selector's own; the bench re-judges none. */
+  not_separated_stall: 'resets' | 'counts' | 'skips' | null;
+  degradation_threshold: number | null;
+  /** End a candidate at the first FATAL sample (a backend 4xx, content-filtered,
+   * structurally broken) without spending the rest of its budget. Active
+   * while the degradation check runs (`degradation_threshold` > 0); the rate-
+   * based check stays governed by that threshold. The bench's, run on every
+   * optimizer's arms. */
+  degradation_fatal_fastpath: boolean | null;
+  /** Minimum distinct samples before θ is read as ability: the δ ruler stays flat
+   * below it, and no eliminator cuts an arm (nor a selector crowns one) on
+   * fewer — the floor on n for a posterior to be meaningful. */
+  elimination_n_min: number | null;
+  /** Halt at the end of a round whose electable candidates carry HOLES — cells the
+   * loop attempted and got no measurement back from, or a spend or token
+   * ceiling left unbought — instead of electing a winner from a comparison
+   * whose arms ran different cell sets. ``strict`` (default) halts on any
+   * hole; ``off`` disarms, and a selector that can elect on a cut panel then
+   * does. The halt is resumable and the round is not persisted, so a ``start-
+   * run`` re-runs it once the bound that cut the cells has room: the cached
+   * candidates replay, the missing cells are re-measured, and the round
+   * decides on a complete panel. A PoBB elimination is NOT a hole (a rule
+   * stopped that arm on evidence) and neither is a classifier-deprecated
+   * sample. */
+  panel_gate: 'strict' | 'off' | null;
+  /** Halt after round 0 when the origin's degradation verdict is non-healthy,
+   * instead of optimizing against a broken floor — the common failure while
+   * bringing up a new connector. ``strict`` (default) halts on ``critical``
+   * or ``degraded``; ``off`` disarms the gate. Resuming re-measures the cells
+   * the origin lost and grades it again; an origin still unhealthy when
+   * resumed proceeds into the search. */
+  origin_gate: 'strict' | 'off' | null;
+  /** Pin the optimizer's decoding and its route so a re-run reproduces this
+   * campaign's trajectory and can name the host that produced each number.
+   * `None` (default) → every node runs at its own file settings and the
+   * gateway routes per call. An L4 inner cell is one caller among the rest:
+   * its panel's `inner_campaign` lays it as any campaign block does. */
+  determinism: DeterminismClamp | null;
+}
+
+export interface _CallTargetFields {
+  provider: string | null;
+  model: string | null;
+}
+
+export interface _LivesConfigFields {
+  /** Lives a run starts with (a fully-stalling run does exactly this many rounds). */
+  start: number | null;
+  /** Bank ceiling — lives never exceed this no matter how long the improving streak
+   * runs. */
+  cap: number | null;
+}
+
+/** Every root of a start, priced at what the archive says a cell of this bank
+ * costs. */
+export interface RootsPrice {
+  dataset_hash: string;
+  search_rows: number;
+  bench_rows: number;
+  /** By `Treatment.digest`; null: unpriced. */
+  optimizers: Record<string, OptimizerRoundPrice | null>;
+  /** `Connector.max_cells_in_flight`, which `wall_clock_s` is read at. */
+  cells_in_flight: number;
+  roots: RootPrice[];
+  /** Null where any root's is. */
+  usd: number | null;
+  /** Every root run after the last, in turn. */
+  wall_clock_s: number | null;
+  /** SERVED: `usd` in dollars, `≥` and what it leaves out; null beside it. */
+  usd_text: string | null;
+}
+
+/** What one round of a treatment's own optimizer calls cost, over its newest
+ * campaigns here. */
+export interface OptimizerRoundPrice {
+  /** Mean optimizer USD incurred per round that called it. */
+  usd: number;
+  /** A round it is over left out an optimizer part nothing priced: `usd` is a
+   * floor. */
+  floor: boolean;
+  /** Mean optimizer call seconds per such round; calls sent together each count. */
+  seconds: number;
+  /** Mean cells bought, none replayed, per round its line closed. */
+  cells: number | null;
+  /** Rounds the means are over. */
+  rounds: number;
+  /** Campaigns those rounds ran in. */
+  campaigns: number;
+}
+
+export interface RootPrice {
+  label: string;
+  optimizer: string;
+  /** Its selection's `Treatment.digest`, as its mint hashes it. */
+  treatment: string;
+  /** A cell of this bank on the models it runs, as the archive billed it. */
+  cell: CellPrice;
+  /** Rounds closed after the origin; null where `usd` binds an unmeasured root. */
+  rounds: number | null;
+  /** Cells the budget buys this root's search, the origin's in; null where
+   * unmeasured. */
+  search_cells: number | null;
+  /** Its origin's replicates and its held-out passes, sent beside its rounds. */
+  pass_cells: number;
+  /** Its cells at the cell price, plus its round price per round it opens, each
+   * round taken to elect a new pick; null where unmeasured. */
+  usd: number | null;
+  /** What nothing prices before it runs, so `usd` is a floor where any is. */
+  left_out: string[];
+  /** At `cells_in_flight`; null where unmeasured or no priced cell carried a
+   * timing. */
+  wall_clock_s: number | null;
+  /** Asked before under this label and minted nothing: the refusal its job ended
+   * on. */
+  ended_refused: RefusedRoot | null;
+}
+
+/** What one cell of a bank cost on its models, as the archive measured it. */
+export interface CellPrice {
+  /** Mean USD over the archive's newest rows of this bank and models. */
+  usd: number;
+  /** Mean seconds per cell (`MeasuredCell.cost_s`); null if none was timed. */
+  seconds: number | null;
+  /** Archive rows the means are over. */
+  cells: number;
 }
 
 /** What `POST /commands/fork-cycle` would decide about this ask, asked without
@@ -5251,6 +5325,20 @@ export interface DismissBulletinPayload {
   bulletin_id: string;
 }
 
+/** Name a root, or move it into or out of a campaign; answered with what that
+ * campaign's roots now say side by side, or the one priced command that would
+ * let them. Its id still addresses it, and nothing of it is measured again. */
+export interface EditCampaignPayload {
+  /** The campaign, by its id or a prefix naming one. */
+  campaign_id: string;
+  /** Its name wherever a human reads it, its campaign's too; `""` restores the
+   * dataset-name fallback. */
+  label: string | null;
+  /** The campaign it joins, by name, leaving the one it stands in; null leaves and
+   * joins none. Unsent moves nothing. */
+  into: string | null;
+}
+
 /** Delegate capabilities, named by a comma-separated list, from the host's
  * account to another; only its host may. */
 export interface GrantDelegationPayload {
@@ -5270,25 +5358,6 @@ export interface MintApiTokenPayload {
   name: string;
   /** The `grant-delegation` names it may command; reads need none. */
   scopes: string[];
-}
-
-/** Mint a campaign on an authored dataset and launch its root cycle. */
-export interface MintCampaignPayload {
-  /** The look-ahead this launch's walk starts at, pressed as `set-sample-
-   * lookahead`. */
-  lookahead: LookaheadPress | null;
-  dataset_name: string;
-  budget: Budget;
-  step_rounds: number | null;
-  /** Laid over the dataset's own `optimization` before the mint freezes it; only
-   * the fields sent move anything */
-  optimization: OptimizationOverrides | null;
-  /** A campaign declaration standing in for the dataset's own
-   * `dataset.yaml::campaign`, laid over the defaults; `optimization` still
-   * lays over it */
-  campaign_config: CampaignLayer | null;
-  /** The task description to frame from, in place of the dataset's own */
-  task_text: string | null;
 }
 
 /** Open an authored dataset's files as a prefilled check-in draft; nothing runs
@@ -5324,14 +5393,6 @@ export interface PostBulletinPayload {
  * again. */
 export interface RemoveApiKeyPayload {
   provider: string;
-}
-
-/** Name a campaign wherever it is named to a human; its id still addresses it. */
-export interface SetCampaignLabelPayload {
-  /** The campaign, by its id or a prefix naming one. */
-  campaign_id: string;
-  /** `""` restores the dataset-name fallback. */
-  label: string;
 }
 
 /** One resolver turn over the draft's open gaps; what it proposes waits on a
@@ -5374,7 +5435,7 @@ export interface SetCouponPayload {
 /** Raise or lower an existing cycle's spend, token, round or wall-clock bound, or
  * switch its overshoot; a budget- or round-halted cycle continues by a higher
  * ceiling, then a `start-run`. Spend is clamped against the account
- * allowance. On an arm of a head-to-head it moves that arm alone, and leaves
+ * allowance. On a root of a comparison it moves that root alone, and leaves
  * the comparison only when a ceiling or the switch moved. */
 export interface ChangeRunLimitsPayload {
   /** The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows
@@ -5517,7 +5578,7 @@ export const TONES = ["quiet", "success", "live", "attention", "warn", "danger"]
 export type Tone = (typeof TONES)[number];
 
 // Every command kind, in its table's order (domain/command_kinds.py::CommandKind).
-export const COMMAND_KINDS = ["pause", "submit-arms", "skip-searchpoint", "set-sample-lookahead", "start-run", "fork-cycle", "mint-campaign", "head-to-head", "start-checkin", "verify-candidate", "held-out", "cancel", "set-limits", "cancel-queued", "delete-cycle", "cleanup-empty-cycles", "archive-campaign", "unarchive-campaign", "delete-campaign", "rename-campaign", "compact-archive", "edit-draft-campaign", "resolve-origin", "discard-draft", "ingest-upload", "open-dataset-draft", "open-origin-draft", "set-user-settings", "accept-terms", "post-bulletin", "withdraw-bulletin", "dismiss-bulletin", "block-email", "unblock-email", "grant-delegation", "revoke-delegation", "set-coupon", "delete-account", "set-api-key", "remove-api-key", "mint-api-token", "revoke-api-token"] as const;
+export const COMMAND_KINDS = ["pause", "submit-arms", "skip-searchpoint", "set-sample-lookahead", "start-run", "fork-cycle", "mint-campaign", "start-checkin", "verify-candidate", "held-out", "cancel", "set-limits", "cancel-queued", "delete-cycle", "cleanup-empty-cycles", "archive-campaign", "unarchive-campaign", "delete-campaign", "edit-campaign", "compact-archive", "edit-draft-campaign", "resolve-origin", "discard-draft", "ingest-upload", "open-dataset-draft", "open-origin-draft", "set-user-settings", "accept-terms", "post-bulletin", "withdraw-bulletin", "dismiss-bulletin", "block-email", "unblock-email", "grant-delegation", "revoke-delegation", "set-coupon", "delete-account", "set-api-key", "remove-api-key", "mint-api-token", "revoke-api-token"] as const;
 
 // How each kind whose `Press` claims the browser door (domain/command_kinds.py::CommandKind.browser) posts its body:
 // read off its mounted route, so the browser folds its senders from this and types no kind.
@@ -5533,16 +5594,17 @@ export const BROWSER_BODIES = {
   "delete-cycle": "json",
   "discard-draft": "json",
   "dismiss-bulletin": "json",
+  "edit-campaign": "json",
   "edit-draft-campaign": "json",
   "fork-cycle": "json",
   "held-out": "json",
   "ingest-upload": "form",
   "mint-api-token": "json",
+  "mint-campaign": "json",
   "open-dataset-draft": "json",
   "open-origin-draft": "json",
   "pause": "json",
   "remove-api-key": "json",
-  "rename-campaign": "json",
   "resolve-origin": "json",
   "revoke-api-token": "json",
   "set-api-key": "json",
@@ -5578,10 +5640,10 @@ export interface CommandPayloads {
   "delete-cycle": CommandSent<DeleteCyclePayload, "address">;
   "discard-draft": CommandSent<DiscardDraftPayload, "draft_id">;
   "dismiss-bulletin": CommandSent<DismissBulletinPayload, "bulletin_id">;
+  "edit-campaign": CommandSent<EditCampaignPayload, "campaign_id">;
   "edit-draft-campaign": CommandSent<EditDraftCampaignPayload, "draft_id" | "patch">;
   "fork-cycle": CommandSent<ForkCyclePayload, "address">;
   "grant-delegation": CommandSent<GrantDelegationPayload, "user_id" | "capabilities">;
-  "head-to-head": CommandSent<MintHeadToHeadPayload, "dataset_name" | "head_to_head">;
   "held-out": CommandSent<HeldOutPayload, "campaign_id">;
   "mint-api-token": CommandSent<MintApiTokenPayload, "name" | "scopes">;
   "mint-campaign": CommandSent<MintCampaignPayload, "dataset_name">;
@@ -5590,7 +5652,6 @@ export interface CommandPayloads {
   "pause": CommandSent<PauseCyclePayload, "address">;
   "post-bulletin": CommandSent<PostBulletinPayload, "text">;
   "remove-api-key": CommandSent<RemoveApiKeyPayload, "provider">;
-  "rename-campaign": CommandSent<SetCampaignLabelPayload, "campaign_id" | "label">;
   "resolve-origin": CommandSent<ResolveOriginPayload, "draft_id">;
   "revoke-api-token": CommandSent<RevokeApiTokenPayload, "token_id">;
   "revoke-delegation": CommandSent<RevokeDelegationPayload, "user_id">;
@@ -5634,10 +5695,10 @@ export interface CommandResponses {
   "delete-cycle": CommandAcceptedBody;
   "discard-draft": CommandAcceptedBody;
   "dismiss-bulletin": CommandAcceptedBody;
+  "edit-campaign": CampaignAnswer;
   "edit-draft-campaign": DraftCampaignWire;
   "fork-cycle": LaunchAnswer;
   "grant-delegation": CommandAcceptedBody;
-  "head-to-head": LaunchAnswer;
   "held-out": ReadBench | UnreadBench;
   "ingest-upload": DraftCampaignWire;
   "mint-api-token": MintedToken;
@@ -5647,7 +5708,6 @@ export interface CommandResponses {
   "pause": CommandAcceptedBody;
   "post-bulletin": CommandAcceptedBody;
   "remove-api-key": RemovedKey;
-  "rename-campaign": CommandAcceptedBody;
   "resolve-origin": ResolveOriginResponse;
   "revoke-api-token": CommandAcceptedBody;
   "revoke-delegation": CommandAcceptedBody;
@@ -5697,7 +5757,6 @@ export const READ_ROUTES = {
   "draft-start-preview": "/drafts/{draft_id}/start-preview",
   "evidence": "/evidence",
   "feed": "/feed",
-  "head-to-head-price": "/head-to-head/price",
   "hierarchy": "/hierarchy",
   "hierarchy-steps": "/hierarchy/{address:path}/@",
   "hierarchy-subtree": "/hierarchy/{address:path}",
@@ -5707,6 +5766,7 @@ export const READ_ROUTES = {
   "optimizers": "/optimizers",
   "origins": "/origins",
   "quota-status": "/auth/quota-status",
+  "start-preview": "/start-preview",
   "trail": "/auth/trail",
   "user-settings": "/auth/user-settings",
   "workspace-storage": "/workspace/storage",
@@ -5716,7 +5776,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "f7c10135fc6a66d8";
+export const SERVED_CONTRACT = "ed6ba7b337297972";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5922,7 +5982,6 @@ export interface ReadAnswers {
   "draft": DraftReopenResponse;
   "draft-start-preview": StartPreview;
   "evidence": Evidence;
-  "head-to-head-price": HeadToHeadPrice;
   "hierarchy": HierarchyResponse;
   "hierarchy-steps": HierarchySteps;
   "hierarchy-subtree": HierarchyCampaign | HierarchyCycle | HierarchyRound | HierarchyCandidate | InnerCampaignOutline | InnerCycleOutline;
@@ -5932,22 +5991,20 @@ export interface ReadAnswers {
   "optimizers": OptimizerRoster;
   "origins": OriginListResponse;
   "quota-status": QuotaStatus;
+  "start-preview": StartPreview;
   "trail": AccountTrail;
   "user-settings": UserSettings;
   "workspace-storage": WorkspaceStorageResponse;
 }
 
 // promptpotter.domain.checkin_draft::SetupStep
-export type SetupStep = 'optimizer' | 'data' | 'scoring' | 'pipeline' | 'head_to_head' | 'run';
+export type SetupStep = 'optimizer' | 'data' | 'scoring' | 'pipeline' | 'run';
 
 // promptpotter.application.evidence.head_to_head::GuardDifference
-export type GuardDifference = 'instrument_id' | 'dataset_hash' | 'split' | 'bench_rows' | 'evaluator_id' | 'models' | 'origin' | 'budget' | 'defaults' | 'optimizer_models' | 'human_intervened' | 'origin_reading';
+export type GuardDifference = 'instrument_id' | 'dataset_hash' | 'split' | 'bench_rows' | 'evaluator_id' | 'models' | 'origin_reading' | 'origin_and_optimizer' | 'bench_rows_seen' | 'unfenced' | 'ruler_version' | 'budget' | 'bench_trigger' | 'halt_at_fitness' | 'defaults' | 'optimizer_models' | 'human_intervened' | 'draws_unpaired';
 
 // promptpotter.application.evidence.head_to_head::GuardState
 export type GuardState = 'controlled' | 'uncontrolled' | 'differs';
-
-// promptpotter.domain.paired_reading::ReadingState
-export type ReadingState = 'read' | 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
 
 // promptpotter.application.jobs.capacity::SlotBound
 export type SlotBound = 'machine';
@@ -6014,6 +6071,9 @@ export type PanelTrigger = 'n_min';
 
 // promptpotter.domain.paired_reading::CellSetName
 export type CellSetName = 'origin_panel' | 'reference_cells' | 'bench_split' | 'measured_by_both';
+
+// promptpotter.domain.paired_reading::ReadingState
+export type ReadingState = 'read' | 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
 
 // promptpotter.domain.phases::CampaignPhase
 export type CampaignPhase = 'init' | 'origin' | 'propose' | 'measure' | 'select' | 'adapt' | 'bench' | 'verify';
@@ -6278,37 +6338,36 @@ export const SETUP_STEP_TITLES: Record<SetupStep, string> = {
   "data": "Data",
   "scoring": "Scoring",
   "pipeline": "Pipeline",
-  "head_to_head": "Head-to-head",
   "run": "Run bounds",
 };
 
 // Mirror of application/evidence/head_to_head.py::GUARD_DIFFERENCE_INFO, in display order.
 export const GUARD_DIFFERENCE_INFO: Record<GuardDifference, string> = {
-  "instrument_id": "Different instruments measured the cells: another dataset, or another inner origin under it.",
-  "dataset_hash": "The banks hold different rows.",
-  "split": "The banks were split differently.",
-  "bench_rows": "Different rows were held out, so the headlines are graded on different cells.",
-  "evaluator_id": "Different evaluators graded the headlines.",
-  "models": "The target pipelines ran different models.",
-  "origin": "The campaigns started from different origins.",
-  "budget": "The campaigns declared different budgets, stopping rules or determinism clamps.",
-  "defaults": "The campaigns were declared over different code defaults, so a key neither set ran at different values.",
-  "optimizer_models": "The optimizers called different models, so a gap between two headlines is the model's as much as the method's.",
-  "human_intervened": "An operator steered, skipped or model-overrode a cycle on a campaign's line.",
-  "origin_reading": "Campaigns on one bench set read the same origin apart beyond its own noise under one formula, so the backend or a judge moved between them — a change no stamp names.",
+  "instrument_id": "were measured by different instruments: another dataset, or another inner origin under it",
+  "dataset_hash": "were measured on banks that hold different rows",
+  "split": "split their banks differently",
+  "bench_rows": "held out different rows, so the headlines are graded on different cells",
+  "evaluator_id": "were graded by different evaluators",
+  "models": "started from pipelines that run different target models",
+  "origin_reading": "share one bench set and read one origin apart beyond its own noise under one formula, so the backend or a judge moved between them, a change no stamp names",
+  "origin_and_optimizer": "origin and optimizer both differ",
+  "bench_rows_seen": "held-out rows were seen by the search whose candidate a root started from",
+  "unfenced": "a search not fenced in the campaign read against could read other searches' measurements",
+  "ruler_version": "the searches read different ruler versions, or one no record names",
+  "budget": "the campaigns ran under different budgets, stopping rules or determinism clamps",
+  "bench_trigger": "the campaigns graded their held-out rows at different moments",
+  "halt_at_fitness": "the campaigns halt at different fitnesses",
+  "defaults": "the campaigns were declared over different code defaults, so a key neither set ran at different values",
+  "optimizer_models": "the optimizers called different models, so a gap is the model's as much as the method's",
+  "human_intervened": "an operator steered, skipped, rewound, forked or model-overrode a cycle on a campaign's line",
+  "draws_unpaired": "the sides ran different draws, so a gap carries the noise between draws",
 };
 
 // Mirror of application/evidence/head_to_head.py::GUARD_STATE_INFO, in display order.
 export const GUARD_STATE_INFO: Record<GuardState, GuardStateInfo> = {
-  "controlled": { label: "controlled", sentence: "One quantity, as declared: every campaign is an arm of one head-to-head, on its bank, split, held-out rows, evaluator, target model, origin and budget, with one optimizer model set and no operator's steer." },
-  "uncontrolled": { label: "not controlled", sentence: "One quantity, undeclared: nothing read here differs, and a campaign that is no arm of a head-to-head, or an arm a launch act ran off it, could read other campaigns' measurements, take an operator's steer or re-run its own rounds." },
-  "differs": { label: "differs", sentence: "Not one quantity: what graded or bounded these headlines differs, so a gap between two is not the optimizer's alone." },
-};
-
-// Mirror of application/evidence/head_to_head.py::VERDICT_ABSENT_INFO, in display order.
-export const VERDICT_ABSENT_INFO: Partial<Record<ReadingState, string>> = {
-  "under_two_cells": "No verdict: a head-to-head needs two campaigns with a graded bench set.",
-  "pending": "No verdict yet: a declared arm of this head-to-head has no bench headline or minted no campaign, so the graded rows are not the comparison that was declared.",
+  "controlled": { label: "controlled", sentence: "One quantity, and origin or optimizer alone apart: every search was fenced in one campaign, on its ruler version, budget, defaults and optimizer models, its draws paired, with no operator's steer or act." },
+  "uncontrolled": { label: "not controlled", sentence: "One quantity, so its verdict is served, but the searches ran apart on more than one origin or optimizer: a gap between two headlines is not that one's alone." },
+  "differs": { label: "differs", sentence: "Not one quantity: what graded these headlines differs, so no verdict is served." },
 };
 
 // Mirror of application/evidence/subjects.py::SUBJECT_KIND_LABELS, in display order.
@@ -6362,7 +6421,7 @@ export const LAYER_SET_BY: Record<'default' | 'dataset' | 'campaign' | 'outer_ar
 
 // Mirror of application/pipeline_responses.py::STEER_OUTSIDE_INFO, in display order.
 export const STEER_OUTSIDE_INFO: Record<'babysat' | 'refused', SteerOutsideInfo> = {
-  "babysat": { title: "This steer leaves what the campaign permits, so the branch is marked babysat.", detail: "Steering to it marks this branch — and every round after it — operator-babysat: it pairs in no head-to-head, and no difficulty ruler is fitted on its cells. Its cells still replay wherever the same configuration is measured. Pick a permitted model to keep a clean branch.", tone: "warn" },
+  "babysat": { title: "This steer leaves what the campaign permits, so the branch is marked babysat.", detail: "Steering to it marks this branch — and every round after it — operator-babysat: a head-to-head reads it as not controlled, and no difficulty ruler is fitted on its cells. Its cells replay wherever the same configuration is measured. Pick a permitted model to keep it clean.", tone: "warn" },
   "refused": { title: "This steer leaves what the campaign permits.", detail: "Steering outside it is a babysit act this account may not take. Pick a permitted model.", tone: "danger" },
 };
 
@@ -6775,42 +6834,42 @@ export const RUN_PHASE_INFO: Record<RunPhase, RunPhaseInfo> = {
   "running": { label: "Running", glyph: "●", tone: "live", walks: true, settled: false, awaits_operator: false, dock_priority: 1, action: "pause", refusal: null },
   "scoring": { label: "Scoring", glyph: "◐", tone: "live", walks: false, settled: false, awaits_operator: false, dock_priority: 1, action: "pause", refusal: null },
   "paused": { label: "Paused", glyph: "‖", tone: "quiet", walks: false, settled: false, awaits_operator: false, dock_priority: 2, action: "resume", refusal: { code: "run_stopping", message: "Stopping at its next checkpoint.", details: {}, next_acts: [], notes: [] } },
-  "gate": { label: "Holding", glyph: "◆", tone: "attention", walks: false, settled: false, awaits_operator: true, dock_priority: 0, action: null, refusal: { code: "run_held", message: "Holding for you — the chat says what it waits on.", details: {}, next_acts: [{"field": "", "value": "", "reads": "", "kind": "submit-arms"}], notes: [] } },
+  "gate": { label: "Holding", glyph: "◆", tone: "attention", walks: false, settled: false, awaits_operator: true, dock_priority: 0, action: null, refusal: { code: "run_held", message: "Holding for you — the chat says what it waits on.", details: {}, next_acts: [{"field": "", "value": "", "reads": "", "kind": "submit-arms", "press": null}], notes: [] } },
   "detached": { label: "Detached", glyph: "⊘", tone: "warn", walks: false, settled: false, awaits_operator: false, dock_priority: 3, action: "start", refusal: { code: "run_detached", message: "Producer gone.", details: {}, next_acts: [], notes: [] } },
   "terminal": { label: "Ended", glyph: "?", tone: "quiet", walks: false, settled: true, awaits_operator: false, dock_priority: 3, action: "start", refusal: { code: "run_ending", message: "Writing its last files.", details: {}, next_acts: [], notes: [] } },
 };
 
 // Mirror of domain/phases.py::STOP_REASON_INFO, in display order.
 export const STOP_REASON_INFO: Record<StopReason, StopReasonInfo> = {
-  "rounds_budget": { label: "Rounds budget reached", outcome: "success", category: "limit", has_traceback: false, next_step: "Every allowed round ran. If the curve was still moving, raise the rounds cap and resume; else read the review.", grades_selection: true, next_acts: [{ field: "budget.rounds", value: "more", reads: "", kind: "set-limits" }, { field: "", value: "", reads: "", kind: "start-run" }, { field: "", value: "", reads: "readout.log", kind: null }] },
+  "rounds_budget": { label: "Rounds budget reached", outcome: "success", category: "limit", has_traceback: false, next_step: "Every allowed round ran. If the curve was still moving, raise the rounds cap and resume; else read the review.", grades_selection: true, next_acts: [{ field: "budget.rounds", value: "more", reads: "", kind: "set-limits", press: null }, { field: "", value: "", reads: "", kind: "start-run", press: null }, { field: "", value: "", reads: "readout.log", kind: null, press: null }] },
   "target_hit": { label: "Target reached", outcome: "success", category: "search", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
   "lives_exhausted": { label: "Out of lives", outcome: "success", category: "search", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
   "hard_cap_reached": { label: "Arm cap", outcome: "success", category: "limit", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
   "optimizer_exhausted": { label: "Optimizer out of moves", outcome: "success", category: "search", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
-  "nothing_kept": { label: "Nothing kept", outcome: "success", category: "search", has_traceback: false, next_step: "No round the run closed past the origin elected an arm, so the origin stands. Read the review for why its arms fell short, then start a campaign that searches otherwise or resume this one.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "readout.log", kind: null }, { field: "", value: "", reads: "", kind: "mint-campaign" }, { field: "", value: "", reads: "", kind: "start-run" }] },
+  "nothing_kept": { label: "Nothing kept", outcome: "success", category: "search", has_traceback: false, next_step: "No round the run closed past the origin elected an arm, so the origin stands. Read the review for why its arms fell short, then start a campaign that searches otherwise or resume this one.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "readout.log", kind: null, press: null }, { field: "", value: "", reads: "", kind: "mint-campaign", press: null }, { field: "", value: "", reads: "", kind: "start-run", press: null }] },
   "rebased_to_fork": { label: "Rebased to fork", outcome: "success", category: "search", has_traceback: false, next_step: "", grades_selection: false, next_acts: [] },
-  "paused": { label: "Paused", outcome: "paused", category: "operator", has_traceback: false, next_step: "Resuming picks it up at the next checkpoint.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
-  "panel_hole": { label: "Panel left holed", outcome: "halted", category: "limit", has_traceback: false, next_step: "The round is discarded, each hole named by its category and error: resuming re-measures them. The panel gate off elects on the holed panel.", grades_selection: true, next_acts: [{ field: "optimization.panel_gate", value: "off", reads: "", kind: null }, { field: "", value: "", reads: "", kind: "start-run" }] },
-  "adapter_output_owed": { label: "Adapter output owed", outcome: "paused", category: "failure", has_traceback: false, next_step: "The round before's adapter landed nothing in its re-runs; resuming re-runs it before the next walk.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
-  "optimizer_abort": { label: "Optimizer abort", outcome: "halted", category: "search", has_traceback: false, next_step: "The optimizer judged the run past recovering and said why: fix what it names, then resume, or start a fresh campaign.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }, { field: "", value: "", reads: "", kind: "mint-campaign" }] },
-  "spend_budget": { label: "Spend budget reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "The spend cap counts every launch so far, the bench's set-aside included, and a resume holds the set-aside again: a cap at or under what the stop counted sends nothing, and how far above it a resume's first send needs is not known.", grades_selection: true, next_acts: [{ field: "budget.usd", value: "above what the stop counted", reads: "", kind: "set-limits" }, { field: "", value: "", reads: "", kind: "start-run" }] },
-  "token_budget": { label: "Token budget reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "The token cap counts every launch so far, the bench's set-aside included, and a resume holds the set-aside again: a cap at or under what the stop counted sends nothing, and how far above it a resume's first send needs is not known.", grades_selection: true, next_acts: [{ field: "budget.tokens", value: "above what the stop counted", reads: "", kind: "set-limits" }, { field: "", value: "", reads: "", kind: "start-run" }] },
-  "host_allowance": { label: "Host allowance used up", outcome: "halted", category: "budget", has_traceback: false, next_step: "The box's allowance for this account is spent: a resume sends on the account's own key, and a backend's sends still run on the box's key.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
-  "wall_clock": { label: "Wall clock reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "Resuming runs another launch under the same clock; the run limits move it.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }, { field: "budget.wall_clock_s", value: "", reads: "", kind: "set-limits" }] },
-  "origin_gate": { label: "Origin gate (unhealthy origin)", outcome: "halted", category: "operator", has_traceback: false, next_step: "Fix what the halt names, then resume: resuming re-measures the cells the origin lost, and the gate grades it again; an origin still unhealthy when resumed passes on that resume. The resume that proceeds runs the bench pass the halt skipped. An edited origin is a new campaign or an operator-steered fork at round 0: resuming refuses it.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }, { field: "", value: "", reads: "", kind: "mint-campaign" }, { field: "", value: "", reads: "", kind: "fork-cycle" }] },
-  "backend_unreachable": { label: "Backend unreachable", outcome: "halted", category: "external", has_traceback: false, next_step: "The unreached cell is a hole, not a score: restore the backend or the network it needs, then resuming re-measures it.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
-  "backend_hole": { label: "Backend left a cell unanswered", outcome: "halted", category: "external", has_traceback: false, next_step: "The backend answered a cell with a server error it did not recover from, in the words it gave: resuming re-measures the round's holes.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
-  "provider_credit_exhausted": { label: "Provider out of credit", outcome: "halted", category: "external", has_traceback: false, next_step: "Raise the provider key's limit or top up its credit, then resume; a refused cell is a hole it re-measures.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
-  "provider_throttled": { label: "Provider rate-limited", outcome: "halted", category: "external", has_traceback: false, next_step: "Use your own key for that provider (OpenRouter BYOK), route to another host, or wait out its quota, then resume; the refused cell is a hole it re-measures.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
-  "price_list_unreachable": { label: "Price list unreachable", outcome: "halted", category: "external", has_traceback: false, next_step: "Nothing was sent and the backend is untouched: the gateway's host price list did not answer, so no send under the USD ceiling could be priced. Resume once it answers; a refused cell is a hole it re-measures.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
-  "no_rate": { label: "No rate under the spend cap", outcome: "halted", category: "budget", has_traceback: false, next_step: "Nothing was sent: no rate bounds the call, so the dollar cap cannot be enforced for it. Run it on a provider and model the rate table prices, or drop the dollar cap and bound the run in tokens; then resume.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
-  "crashed": { label: "Crashed", outcome: "failed", category: "failure", has_traceback: true, next_step: "The run raised an error it did not expect, and its traceback is kept; resuming re-runs from the last closed round.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
-  "input_refused": { label: "Input refused", outcome: "failed", category: "failure", has_traceback: false, next_step: "The run declined a value the operator wrote, as its words name it: fix it there, then resume.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
-  "optimizer_output_refused": { label: "Optimizer output refused", outcome: "failed", category: "failure", has_traceback: false, next_step: "The run declined a value an optimizer wrote, as its words name it; the operator's input stands. Fork before the round to search past it, or change the optimizer.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "fork-cycle" }] },
-  "backend_answer_refused": { label: "Backend answer refused", outcome: "failed", category: "external", has_traceback: false, next_step: "The run declined a value the backend or its registry answered, as its words name it; the operator's input stands. Resume once the backend answers in its form.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
+  "paused": { label: "Paused", outcome: "paused", category: "operator", has_traceback: false, next_step: "Resuming picks it up at the next checkpoint.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
+  "panel_hole": { label: "Panel left holed", outcome: "halted", category: "limit", has_traceback: false, next_step: "The round is discarded, each hole named by its category and error: resuming re-measures them. The panel gate off elects on the holed panel.", grades_selection: true, next_acts: [{ field: "optimization.panel_gate", value: "off", reads: "", kind: null, press: null }, { field: "", value: "", reads: "", kind: "start-run", press: null }] },
+  "adapter_output_owed": { label: "Adapter output owed", outcome: "paused", category: "failure", has_traceback: false, next_step: "The round before's adapter landed nothing in its re-runs; resuming re-runs it before the next walk.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
+  "optimizer_abort": { label: "Optimizer abort", outcome: "halted", category: "search", has_traceback: false, next_step: "The optimizer judged the run past recovering and said why: fix what it names, then resume, or start a fresh campaign.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }, { field: "", value: "", reads: "", kind: "mint-campaign", press: null }] },
+  "spend_budget": { label: "Spend budget reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "The spend cap counts every launch so far, the bench's set-aside included, and a resume holds the set-aside again: a cap at or under what the stop counted sends nothing, and how far above it a resume's first send needs is not known.", grades_selection: true, next_acts: [{ field: "budget.usd", value: "above what the stop counted", reads: "", kind: "set-limits", press: null }, { field: "", value: "", reads: "", kind: "start-run", press: null }] },
+  "token_budget": { label: "Token budget reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "The token cap counts every launch so far, the bench's set-aside included, and a resume holds the set-aside again: a cap at or under what the stop counted sends nothing, and how far above it a resume's first send needs is not known.", grades_selection: true, next_acts: [{ field: "budget.tokens", value: "above what the stop counted", reads: "", kind: "set-limits", press: null }, { field: "", value: "", reads: "", kind: "start-run", press: null }] },
+  "host_allowance": { label: "Host allowance used up", outcome: "halted", category: "budget", has_traceback: false, next_step: "The box's allowance for this account is spent: a resume sends on the account's own key, and a backend's sends still run on the box's key.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
+  "wall_clock": { label: "Wall clock reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "Resuming runs another launch under the same clock; the run limits move it.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }, { field: "budget.wall_clock_s", value: "", reads: "", kind: "set-limits", press: null }] },
+  "origin_gate": { label: "Origin gate (unhealthy origin)", outcome: "halted", category: "operator", has_traceback: false, next_step: "Fix what the halt names, then resume: resuming re-measures the cells the origin lost, and the gate grades it again; an origin still unhealthy when resumed passes on that resume. The resume that proceeds runs the bench pass the halt skipped. An edited origin is a new campaign or an operator-steered fork at round 0: resuming refuses it.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }, { field: "", value: "", reads: "", kind: "mint-campaign", press: null }, { field: "", value: "", reads: "", kind: "fork-cycle", press: null }] },
+  "backend_unreachable": { label: "Backend unreachable", outcome: "halted", category: "external", has_traceback: false, next_step: "The unreached cell is a hole, not a score: restore the backend or the network it needs, then resuming re-measures it.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
+  "backend_hole": { label: "Backend left a cell unanswered", outcome: "halted", category: "external", has_traceback: false, next_step: "The backend answered a cell with a server error it did not recover from, in the words it gave: resuming re-measures the round's holes.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
+  "provider_credit_exhausted": { label: "Provider out of credit", outcome: "halted", category: "external", has_traceback: false, next_step: "Raise the provider key's limit or top up its credit, then resume; a refused cell is a hole it re-measures.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
+  "provider_throttled": { label: "Provider rate-limited", outcome: "halted", category: "external", has_traceback: false, next_step: "Use your own key for that provider (OpenRouter BYOK), route to another host, or wait out its quota, then resume; the refused cell is a hole it re-measures.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
+  "price_list_unreachable": { label: "Price list unreachable", outcome: "halted", category: "external", has_traceback: false, next_step: "Nothing was sent and the backend is untouched: the gateway's host price list did not answer, so no send under the USD ceiling could be priced. Resume once it answers; a refused cell is a hole it re-measures.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
+  "no_rate": { label: "No rate under the spend cap", outcome: "halted", category: "budget", has_traceback: false, next_step: "Nothing was sent: no rate bounds the call, so the dollar cap cannot be enforced for it. Run it on a provider and model the rate table prices, or drop the dollar cap and bound the run in tokens; then resume.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
+  "crashed": { label: "Crashed", outcome: "failed", category: "failure", has_traceback: true, next_step: "The run raised an error it did not expect, and its traceback is kept; resuming re-runs from the last closed round.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
+  "input_refused": { label: "Input refused", outcome: "failed", category: "failure", has_traceback: false, next_step: "The run declined a value the operator wrote, as its words name it: fix it there, then resume.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
+  "optimizer_output_refused": { label: "Optimizer output refused", outcome: "failed", category: "failure", has_traceback: false, next_step: "The run declined a value an optimizer wrote, as its words name it; the operator's input stands. Fork before the round to search past it, or change the optimizer.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "fork-cycle", press: null }] },
+  "backend_answer_refused": { label: "Backend answer refused", outcome: "failed", category: "external", has_traceback: false, next_step: "The run declined a value the backend or its registry answered, as its words name it; the operator's input stands. Resume once the backend answers in its form.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
   "producer_vanished": { label: "Producer vanished", outcome: "failed", category: "failure", has_traceback: false, next_step: "", grades_selection: false, next_acts: [] },
   "render_error": { label: "Render error", outcome: "failed", category: "failure", has_traceback: true, next_step: "", grades_selection: true, next_acts: [] },
-  "diverged": { label: "Diverged", outcome: "failed", category: "failure", has_traceback: false, next_step: "A recorded decision no longer replays under the loaded optimizer and evaluator: fork here to branch under them, or revert the change to continue.", grades_selection: false, next_acts: [{ field: "mode.on_divergence", value: "fork", reads: "", kind: "start-run" }] },
+  "diverged": { label: "Diverged", outcome: "failed", category: "failure", has_traceback: false, next_step: "A recorded decision no longer replays under the loaded optimizer and evaluator: fork here to branch under them, or revert the change to continue.", grades_selection: false, next_acts: [{ field: "mode.on_divergence", value: "fork", reads: "", kind: "start-run", press: null }] },
   "optimizer_timeout": { label: "Optimizer timeout", outcome: "failed", category: "failure", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
 };
 
@@ -6983,10 +7042,9 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [SIGN_IN_REFUSAL_INFO, ["state_invalid_or_expired", "code_exchange_failed", "provider_returned_error", "callback_missing_params", "signin_unavailable", "accounts_full"]],
   [ACTIVITY_WINDOW_INFO, ["15m", "30m", "1h", "3h", "1d", "2d", "1w", "1mo", "1y"]],
   [COUPLING_SEVERITY_TONE, ["refused", "collision", "inert"]],
-  [SETUP_STEP_TITLES, ["optimizer", "data", "scoring", "pipeline", "head_to_head", "run"]],
-  [GUARD_DIFFERENCE_INFO, ["instrument_id", "dataset_hash", "split", "bench_rows", "evaluator_id", "models", "origin", "budget", "defaults", "optimizer_models", "human_intervened", "origin_reading"]],
+  [SETUP_STEP_TITLES, ["optimizer", "data", "scoring", "pipeline", "run"]],
+  [GUARD_DIFFERENCE_INFO, ["instrument_id", "dataset_hash", "split", "bench_rows", "evaluator_id", "models", "origin_reading", "origin_and_optimizer", "bench_rows_seen", "unfenced", "ruler_version", "budget", "bench_trigger", "halt_at_fitness", "defaults", "optimizer_models", "human_intervened", "draws_unpaired"]],
   [GUARD_STATE_INFO, ["controlled", "uncontrolled", "differs"]],
-  [VERDICT_ABSENT_INFO, ["under_two_cells", "pending"]],
   [SUBJECT_KIND_LABELS, ["campaign", "cycle", "candidate"]],
   [SLOT_BOUND_WORDS, ["machine"]],
   [LAUNCH_REFUSAL_LABELS, ["used_up", "held", "over_declared", "no_key", "unpriced"]],
@@ -7077,11 +7135,7 @@ export const FAILURE_KINDS: Readonly<Record<string, FailureKind>> = {
   "api_key_not_held": "gone",
   "archive_home_owned_by_install": "invalid",
   "archive_writers": "refused",
-  "arm_bench_unsplit": "invalid",
   "arm_halt_refused": "refused",
-  "arm_off_bench_set": "refused",
-  "arm_taken": "refused",
-  "arm_unpriced": "invalid",
   "arms_unbound": "invalid",
   "backend_unreachable": "transient",
   "bad_request": "invalid",
@@ -7098,10 +7152,12 @@ export const FAILURE_KINDS: Readonly<Record<string, FailureKind>> = {
   "budget_unpriced": "invalid",
   "bulletin_posted_by_host": "invalid",
   "bulletin_unknown": "gone",
+  "campaign_busy": "refused",
   "campaign_ceiling_held": "refused",
   "campaign_ceiling_unshared": "refused",
   "campaign_config_invalid": "invalid",
   "campaign_exists": "refused",
+  "campaign_name_taken": "refused",
   "campaign_not_active": "refused",
   "campaign_roster_unreadable": "refused",
   "cell_unpriced": "invalid",
@@ -7138,7 +7194,6 @@ export const FAILURE_KINDS: Readonly<Record<string, FailureKind>> = {
   "fold_unexpressible": "invalid",
   "gold_outside_contract": "invalid",
   "graded": "refused",
-  "head_to_head_busy": "refused",
   "held_elsewhere": "refused",
   "host_allowance_exhausted": "invalid",
   "host_bearer_refused": "auth",
@@ -7200,6 +7255,10 @@ export const FAILURE_KINDS: Readonly<Record<string, FailureKind>> = {
   "resolver_not_owed": "refused",
   "resume_declared": "invalid",
   "resume_diverged": "refused",
+  "root_label_taken": "refused",
+  "root_off_bench_set": "refused",
+  "root_unpriced": "invalid",
+  "roots_hold_out_none": "invalid",
   "roster_unpinned": "refused",
   "ruler_unreadable": "refused",
   "run_declined": "refused",

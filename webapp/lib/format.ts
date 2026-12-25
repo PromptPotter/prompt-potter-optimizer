@@ -123,11 +123,6 @@ export function fmtCells(n: number | null): string {
   return `${n ?? "?"} cell${n === 1 ? "" : "s"}`;
 }
 
-export function fmtSigned(v: number | null | undefined, digits: number): string {
-  if (typeof v !== "number" || !Number.isFinite(v)) return PLACEHOLDER;
-  return `${v >= 0 ? "+" : ""}${v.toFixed(digits)}`;
-}
-
 export function fmtLogits(v: number): string {
   return `${v.toFixed(2)} logits`;
 }

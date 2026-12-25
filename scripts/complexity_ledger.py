@@ -48,9 +48,9 @@ from promptpotter.shared.import_walk import import_statements, package_modules, 
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 108628,
+    "package_lines": 109756,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
-    "model_copy_updates": 131,
+    "model_copy_updates": 132,
     # The `__init__.py` files that re-export names instead of staying empty.
     "reexport_shims": 0,
     # Campaign-config knobs, plus the node knobs each optimizer member declares.
@@ -60,7 +60,7 @@ BASELINE = {
     # Parameters annotated `Any`.
     "any_params": 30,
     # `dict[str, Any]` maps declared in `domain/`.
-    "domain_any_maps": 53,
+    "domain_any_maps": 50,
     # Models that opt out of `StrictModel`'s `extra="forbid"`.
     "models_lax": 12,
     # Injections the optimizers' members price — each a block an optimizer prompt can carry.
@@ -82,7 +82,7 @@ BASELINE = {
     # falls. `--edges` prints each under its pieces' pair.
     "piece_edges": 366,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
-    "p_record": 12,
+    "p_record": 13,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.
     "p_record_drift": 0,
     # Properties of the schemas a client is served (`_served`, never a request body) that no site
@@ -103,8 +103,8 @@ BASELINE = {
     "test_files": 86,
     # Every line of test code (the suite with its helpers, and vitest) and every fact it states:
     # the default is no test (`tests/CLAUDE.md` § When a test exists), so a raise names its admitted loss.
-    "test_lines": 16716,
-    "test_facts": 227,
+    "test_lines": 16740,
+    "test_facts": 228,
     # Test functions over 150 lines across them: each holds one fact (`tests/CLAUDE.md`).
     "test_functions_over_150": 0,
     # Top-level class names the package defines twice, private ones included: one name, two things.
