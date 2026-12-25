@@ -116,7 +116,7 @@ async def resolve_origin_turn(*, stores: Stores, draft: DraftFile, pipeline: Res
     resolution = OriginResolution(
         last_resolution=OriginLastResolution(assessment=raw.assessment, questions=questions, recap=raw.recap),
         raised=[
-            RaisedCommand.of(updated.draft_id, proposal.patch, proposal.label, proposal.evidence)
+            RaisedCommand.of(updated.draft_id, proposal.patch, proposal.field, proposal.label, proposal.evidence)
             for proposal in raised
             if updated.field_provenance.get(proposal.field) is not Provenance.CONFIRMED
         ],

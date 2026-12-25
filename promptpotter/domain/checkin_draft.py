@@ -70,13 +70,14 @@ class RaisedCommand(StrictModel):
 
     kind: Literal["edit-draft-campaign"] = "edit-draft-campaign"
     payload: EditDraftCampaignPayload
+    field: str = Field(description="The checklist field it settles (`FieldGap.field`).")
     label: str = Field(description="What the proposal does, in `CHECKLIST_FIELDS`' words.")
     evidence: str = Field(description="The citation backing the proposal.")
 
     @classmethod
-    def of(cls, draft_id: str, patch: EditDraftPatch, label: str, evidence: str) -> RaisedCommand:
+    def of(cls, draft_id: str, patch: EditDraftPatch, field: str, label: str, evidence: str) -> RaisedCommand:
         payload = EditDraftCampaignPayload(draft_id=draft_id, patch=patch)
-        return cls(payload=payload, label=label, evidence=evidence)
+        return cls(payload=payload, field=field, label=label, evidence=evidence)
 
 
 class OriginResolution(StrictModel):

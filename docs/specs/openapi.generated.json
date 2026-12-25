@@ -16088,6 +16088,11 @@
             "title": "Evidence",
             "type": "string"
           },
+          "field": {
+            "description": "The checklist field it settles (`FieldGap.field`).",
+            "title": "Field",
+            "type": "string"
+          },
           "kind": {
             "const": "edit-draft-campaign",
             "default": "edit-draft-campaign",
@@ -16105,6 +16110,7 @@
         },
         "required": [
           "payload",
+          "field",
           "label",
           "evidence"
         ],

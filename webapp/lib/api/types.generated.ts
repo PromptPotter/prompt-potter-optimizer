@@ -4010,6 +4010,8 @@ export interface CellBinding {
 export interface RaisedCommand {
   kind: 'edit-draft-campaign';
   payload: EditDraftCampaignPayload;
+  /** The checklist field it settles (`FieldGap.field`). */
+  field: string;
   /** What the proposal does, in `CHECKLIST_FIELDS`' words. */
   label: string;
   /** The citation backing the proposal. */
@@ -5832,7 +5834,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "c4cd5729fea8cf8d";
+export const SERVED_CONTRACT = "cf2455e2490a87f6";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

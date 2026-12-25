@@ -265,7 +265,9 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
   const backend = health === null || health.status === "live" ? null : BACKEND_REACHABILITY_INFO[health.status];
   const refusedText = refusedLine(refusedFields);
   const blocked = !ready || refusal !== null || refusedText !== null;
-  const gapped = new Set<Step | null>(gaps.map((g) => g.step));
+  const offered = [...draft.proposals, ...raised];
+  // A gap a proposal above answers is settled there, by its Apply: its step stays closed.
+  const gapped = new Set<Step | null>(gaps.filter((g) => !offered.some((o) => o.field === g.field)).map((g) => g.step));
   const steps = (draft.setup_schema as FieldSchema).properties ?? {};
   const { roots } = form.compared;
   const runValues = { ...draft, ...form.launch };
@@ -291,7 +293,7 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
       {!ready || draft.proposals.length > 0 ? (
         <OriginCheckinPanel
           lastResolution={resolution}
-          raised={[...draft.proposals, ...raised]}
+          raised={offered}
           onApply={flow.applyPatch}
         />
       ) : null}

@@ -196,16 +196,18 @@ def row_proposals(draft: DraftFile, pipeline: Resolution) -> list[RaisedCommand]
     """What the upload's own rows propose, on the channel a resolver turn's proposals ride."""
     offered: list[RaisedCommand] = []
     if (labels := proposed_labels(draft, pipeline)) is not None:
-        label = CHECKLIST_FIELDS["fixed_answers"].proposal.format(" | ".join(labels))
+        field = "fixed_answers"
+        label = CHECKLIST_FIELDS[field].proposal.format(" | ".join(labels))
         evidence = f"{len(labels)} distinct answers over {draft.n_samples} rows"
-        offered.append(RaisedCommand.of(draft.draft_id, EditDraftPatch(fixed_answers=True), label, evidence))
+        patch = EditDraftPatch(fixed_answers=True)
+        offered.append(RaisedCommand.of(draft.draft_id, patch, field, label, evidence))
     config = pipeline.cycle.config
     if (text := drafted_part(draft, config, pipeline.bank)) is not None:
         part = config.graded_parts.fitness
         patch = EditDraftPatch.model_validate({"config": {"evaluator": {part: text}}})
-        if part_refusal(pipeline, patch) is None and (row := checklist_field(f"evaluator.{part}")) is not None:
+        if part_refusal(pipeline, patch) is None and (row := checklist_field(field := f"evaluator.{part}")) is not None:
             evidence = f"the running {config.evaluator.get(part)!r} does not grade every “{draft.column_ground_truth}”"
-            offered.append(RaisedCommand.of(draft.draft_id, patch, row.proposal.format(text), evidence))
+            offered.append(RaisedCommand.of(draft.draft_id, patch, field, row.proposal.format(text), evidence))
     return offered
 
 
