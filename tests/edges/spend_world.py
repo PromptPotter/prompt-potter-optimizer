@@ -130,11 +130,9 @@ def _budgeted(budget: Budget) -> CampaignConfig:
     return config.model_copy(update={"optimization": optimization})
 
 
-def _change_run_limits(
-    dispatcher: CommandDispatcher, hop: CycleHop, budget: Budget, *, overshoot: bool | None = None
-) -> Budget:
+def _change_run_limits(dispatcher: CommandDispatcher, hop: CycleHop, budget: Budget) -> Budget:
     """The ceiling the change armed: the campaign's money and the cycle's own axes."""
-    payload = ChangeRunLimitsPayload(address=hop.address, budget=budget, overshoot=overshoot)
+    payload = ChangeRunLimitsPayload(address=hop.address, budget=budget)
     at = _at(dispatcher.stores, hop)
     dispatched = DispatchedToCycle(dispatcher, CommandCall(payload, command_id="limits", door=Door.HOST), at)
     change_run_limits(dispatched)
@@ -273,8 +271,8 @@ class _Sent(NamedTuple):
     replay: bool
 
 
-def _token_bills(ledger: CycleEventLog, charges: ChargeBook | None = None) -> list[_Sent]:
-    book = money_on((charges or _charges()).path)
+def _token_bills(ledger: CycleEventLog) -> list[_Sent]:
+    book = money_on(_charges().path)
     sends = []
     for r in ledger_records(ledger):
         if isinstance(r, TokenUsageRecord):

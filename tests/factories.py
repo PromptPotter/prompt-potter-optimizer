@@ -14,7 +14,6 @@ from offline_world import FakeBackend
 from pydantic import Field
 
 from promptpotter.application.datasets.authored import ConfigLayers
-from promptpotter.application.inner.tasks import cell_optimizer
 from promptpotter.application.optimizer_manifest import bench_choice, select_optimizer
 from promptpotter.application.optimizers.potter.records import L1Readout, L2Memory, L3Memory, Ladder
 from promptpotter.application.optimizers.race import PoBBKnobs
@@ -47,7 +46,6 @@ from promptpotter.domain.cycle_result import CycleFinal, WallClock
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.failures import NurseOwner, RuntimeFailure, ValidationFailure, ValidationReason
 from promptpotter.domain.fitness_fold import ArmFold
-from promptpotter.domain.l4.cells import InnerCell, InnerCells, Seat
 from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
 from promptpotter.domain.optimizer_state import Critique, OptimizerState
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
@@ -266,14 +264,9 @@ def workspace(identity: IdentityContext | None = None) -> Stores:
 LLM_ONLY: NodeChain = [("llm_only", NodeCall(model="X"))]
 
 
-def filed_under(
-    configs: NodeChain = LLM_ONLY, dataset_hash: str = "ds", *, prompt_fields_id: str = "pf"
-) -> ArchiveEntry:
+def filed_under(configs: NodeChain = LLM_ONLY, dataset_hash: str = "ds") -> ArchiveEntry:
     return ArchiveEntry(
-        prompt_fields_id=prompt_fields_id,
-        node_configs=configs,
-        pipeline_params=PipelineParams(),
-        dataset_hash=dataset_hash,
+        prompt_fields_id="pf", node_configs=configs, pipeline_params=PipelineParams(), dataset_hash=dataset_hash
     )
 
 
@@ -343,9 +336,9 @@ def priced(
     )
 
 
-def bill_of(hold_id: str, cost_usd: float | None = None, *, part: int = 0, tokens: int = 1, **price: Any) -> Bill:
-    """*hold_id*'s call's *part*, billed as `priced` prices it, on the host's key."""
-    return Bill(hold_id=hold_id, part=part, key_source="host", price=priced(cost_usd, **price), tokens=tokens)
+def bill_of(hold_id: str, cost_usd: float, *, part: int = 0) -> Bill:
+    """*hold_id*'s call's *part*, billed *cost_usd* on the host's key."""
+    return Bill(hold_id=hold_id, part=part, key_source="host", price=priced(cost_usd), tokens=1)
 
 
 def replayed_call(*, kind: TokenUsageKind = "optimizer", **fields: Any) -> TokenUsageRecord:
@@ -377,20 +370,6 @@ def installed_family(stores: Stores) -> Path:
 def defaulted_config(layer: Mapping[str, Any] | None = None) -> CampaignConfig:
     """A config as every door builds one: *layer* laid over `defaults.yaml`."""
     return CampaignConfig.model_validate(ConfigLayers.over_defaults(fact_root(), dict(layer or {})).folded().document)
-
-
-def inner_cells(*optimizers: str, dataset: str | None = None, campaign: CampaignConfig | None = None) -> InnerCells:
-    """One seat per named manifest, on a dataset of its own, so each cell runs its own optimizer;
-    a lone seat runs on *dataset* where one is named, each cell's dataset laid as *campaign*."""
-    assert dataset is None or len(optimizers) == 1, "two seats never share a dataset"
-    on = {name: dataset or f"{name}ds" for name in optimizers}
-    laid = campaign or defaulted_config({})
-    by_dataset = {
-        on[name]: InnerCell(laid, cell_optimizer(select_optimizer(bench_choice(fact_root(), name), fact_root())))
-        for name in optimizers
-    }
-    cells = tuple(Seat(id=name, inner_dataset=on[name]) for name in optimizers)
-    return InnerCells(cells=cells, by_dataset=by_dataset, datasets=on, estimator="e")
 
 
 def pobb_knobs(**bend: Any) -> PoBBKnobs:

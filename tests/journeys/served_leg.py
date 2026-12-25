@@ -28,9 +28,11 @@ from offline_run import (
     AUTHORED_TEXT,
     BANKED_ARMS,
     BILL,
+    CAPO_EDIT,
     CAPPED,
     CAPPED_GRADED,
     CAPPED_UNMEASURED,
+    COUPON_CLAMPED,
     CRITERIA,
     CROSSED,
     DIVERGED,
@@ -48,9 +50,12 @@ from offline_run import (
     L4_FORKED_IN_WALK,
     L4_FORKED_RESUMED,
     L4_LEVERS_REVERSED,
+    L4_MIXED,
     L4_RENAMED_ROWS,
     L4_SEAT_REFUSED,
     L4_SEAT_UNREACHED,
+    LIMITS_MOVED,
+    MOVED_ROUNDS,
     ONCE_PLACED,
     PRESS,
     PRESSED,
@@ -78,12 +83,12 @@ from offline_run import (
     WARM,
     WEB_PRICED,
     _jsonl,
-    inner_ledger_lines,
     leg_ledger,
     leg_ledger_path,
     leg_read,
     synthetic_rows,
 )
+from world import _tree_digest
 
 from promptpotter.application.caller import Caller
 from promptpotter.application.command_reading import owned_command, read_command, refused_roots
@@ -94,7 +99,7 @@ from promptpotter.application.optimizer_contract import llm_nodes
 from promptpotter.application.optimizers.fence import FENCE_CLOSE, FENCE_OPEN_PREFIX
 from promptpotter.application.read_params import DatasetCellsParams, HierarchySubtreeParams
 from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard
-from promptpotter.config.paths import BOX_LOG_FILE, MEASUREMENTS_DIR
+from promptpotter.config.paths import BOX_LOG_FILE, INSTALL_CACHE_DIR, MEASUREMENTS_DIR
 from promptpotter.domain.arm_reading import ArmReading, sent_nothing
 from promptpotter.domain.campaign import Compare
 from promptpotter.domain.command_payloads import ForkCyclePayload, RootsPayload, StartCheckinPayload
@@ -119,8 +124,10 @@ from promptpotter.domain.spend import SPEND_KIND_LABELS, Budget
 from promptpotter.domain.spend_rollup import BilledSpend
 from promptpotter.infrastructure.store.layout import ROUND_GLOB, CycleLayout, inner_cycle_ledgers, round_number
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
-from promptpotter.infrastructure.store.stores import Stores, inner_tree
+from promptpotter.infrastructure.store.root import Root
+from promptpotter.infrastructure.store.stores import Stores, build_stores, inner_tree
 from promptpotter.shared.errors import ConflictError, ErrorCategory
+from promptpotter.shared.identity import default_identity
 from promptpotter.shared.measurement_context import MeasurementRole
 
 
@@ -279,13 +286,24 @@ class ServedCycle(NamedTuple):
                 yield line["root_filing"]["round"] or 0, kind, line, self.book.bill(line)
 
 
+class Logs(dict[Path, list[dict[str, Any]]]):
+    """A leg's JSONL files by path, each parsed as a rule first asks it and held while its leg is."""
+
+    def __missing__(self, path: Path) -> list[dict[str, Any]]:
+        self[path] = lines = _jsonl(path)
+        return lines
+
+
 @dataclass(frozen=True)
 class ServedLeg:
     """What a leg's stores serve, read once at every cycle's doors, an L4 outer's inner cycles
-    included, and the answers its archive files that carry a verdict: one that errored does only
-    where the error is charged to the configuration that answered."""
+    included, with each campaign's own read by its address (`heads`), and the answers its archive files
+    that carry a verdict: one that errored does only where the error is charged to the configuration
+    that answered. A rule reads a log through `logs`."""
 
     stores: Stores
+    logs: Logs
+    heads: dict[str, HierarchyCampaign]
     campaigns: list[HierarchyCampaign]
     cycles: list[ServedCycle]
     verdicts: set[str]
@@ -295,21 +313,22 @@ class ServedLeg:
         """The leg's directory: the workspace its data root stands in (`offline_run.py::data_root`)."""
         return self.stores.root.projects_root.parent.parent
 
+    @property
+    def ledger(self) -> list[dict[str, Any]]:
+        """The lines of the one cycle its workspace ran (`offline_run.py::leg_ledger_path`)."""
+        return self.logs[leg_ledger_path(self.workspace)]
+
     @classmethod
     async def read(cls, stores: Stores) -> ServedLeg:
-        held: dict[Path, list[dict[str, Any]]] = {}
-
-        def lines(ledger: Path) -> list[dict[str, Any]]:
-            if ledger not in held:
-                held[ledger] = _jsonl(ledger)
-            return held[ledger]
-
+        logs, heads = Logs(), {}
         campaigns, cycles = [], []
-        book = WrittenBook.of(_jsonl(stores.charges.path))
+        book = WrittenBook.of(logs[stores.charges.path])
         addresses = [campaign.campaign_id for campaign in stores.campaigns.list_campaigns(lifecycle="all")]
         while addresses:
-            tree = await answer_read(HierarchySubtreeParams(address=addresses.pop()), stores)
+            address = addresses.pop()
+            tree = await answer_read(HierarchySubtreeParams(address=address), stores)
             assert isinstance(tree, HierarchyCampaign), "a campaign's address serves its entry"
+            heads[address] = tree
             for entry in entries_under(tree):
                 # An outer's read outlines an inner campaign: its own address serves it whole.
                 if isinstance(entry, InnerCampaignOutline):
@@ -322,11 +341,11 @@ class ServedLeg:
                 dashboard = await answer_read(CycleDashboardParams(address=entry.address), stores)
                 assert isinstance(dashboard, ServedDashboard | WarmingDashboard)
                 at = inner_tree(stores, subject.inside).campaigns.layout(subject.path[-1])
-                spans = _chain(at.ledger, lines)
-                own = lines(at.ledger)
-                chain = [line for ledger, cut in spans for line in lines(ledger)[:cut]]
-                nested = [line for ledger, _ in spans for inner in inner_cycle_ledgers(ledger) for line in lines(inner)]
-                own_nested = [line for inner in inner_cycle_ledgers(at.ledger) for line in lines(inner)]
+                spans = _chain(at.ledger, logs)
+                own = logs[at.ledger]
+                chain = [line for ledger, cut in spans for line in logs[ledger][:cut]]
+                nested = [line for ledger, _ in spans for inner in inner_cycle_ledgers(ledger) for line in logs[inner]]
+                own_nested = [line for inner in inner_cycle_ledgers(at.ledger) for line in logs[inner]]
                 paused: list[ServedCycle] = []
                 pauses = [line for line, reason, _, inside in stops(own) if reason == StopReason.PAUSED and inside]
                 for line in [] if nested else pauses:
@@ -344,17 +363,17 @@ class ServedLeg:
         verdicts = {
             row["answer"]
             for path in answers
-            for row in _jsonl(path)
+            for row in logs[path]
             if row["error"] is None or ERROR_CATEGORY_INFO[ErrorCategory(row["error_category"])].charged
         }
-        return cls(stores, campaigns, cycles, verdicts)
+        return cls(stores, logs, heads, campaigns, cycles, verdicts)
 
 
-def _chain(ledger: Path, lines: Callable[[Path], list[dict[str, Any]]]) -> list[tuple[Path, int | None]]:
+def _chain(ledger: Path, logs: Logs) -> list[tuple[Path, int | None]]:
     """The ledgers a cycle's chain reads, root first, each with the line its child was cut at."""
     spans: list[tuple[Path, int | None]] = [(ledger, None)]
     while True:
-        mint = next(line for line in lines(ledger) if line["record_type"] == "cycle_minted")
+        mint = next(line for line in logs[ledger] if line["record_type"] == "cycle_minted")
         if mint["parent"] is None:
             return spans
         cycle = CycleLayout.of_ledger(ledger).cycle_dir
@@ -617,10 +636,14 @@ def fork_stands_on_its_parents_partition(leg: ServedLeg) -> Iterator[str]:
 def served_cap_is_its_books_count(leg: ServedLeg) -> Iterator[str]:
     """A served dollar cap counts what its book's stop counts: its `billed` is the bills the cycle's
     sends filed, and its `used` the sum of the parts it serves. Judged on a campaign of one cycle and
-    no inner run, whose whole count is that cycle's sends. Where its leg filed the cap it served live
+    no inner run, whose whole count is that cycle's sends, and on `COUPON_CLAMPED`'s line of two
+    (`_clamped_cap_wrong`). Where its leg filed the cap it served live
     (`READ`'s `aside`, `offline_run.py::reading_aside`), its `set_aside` then is the book's open set-aside
     at the filed line, and non-zero, its parts summing to its `used`; at the end it is the book's open
     set-aside at its last line: a cap served short of its set-aside halts a run on money no door showed."""
+    if leg.workspace.name == COUPON_CLAMPED:
+        yield from _clamped_cap_wrong(leg)
+        return
     unread = leg.workspace.name in _UNREPORTED
     cycle = leg.cycles[0] if len(leg.cycles) == 1 else None
     dashboard = None if cycle is None or cycle.nested else cycle.dashboard
@@ -648,7 +671,7 @@ def served_cap_is_its_books_count(leg: ServedLeg) -> Iterator[str]:
         yield f"{address} serves {cap.used} used, its served parts sum to {parts}"
     if not (leg.workspace / READ).is_file() or "aside" not in (filed := leg_read(leg.workspace)):
         return
-    book, (live, lines) = _jsonl(leg.stores.charges.path), (filed["aside"]["cap"], filed["aside"]["lines"])
+    book, (live, lines) = leg.logs[leg.stores.charges.path], (filed["aside"]["cap"], filed["aside"]["lines"])
     served, held = live["count"]["set_aside"]["usd"], _open_aside(book[:lines])
     if not held:
         yield f"{address} held no set-aside at line {lines} of its book: its live clause held vacuously"
@@ -659,6 +682,29 @@ def served_cap_is_its_books_count(leg: ServedLeg) -> Iterator[str]:
         yield f"{address} served {live['used']} used live, its served parts sum to {live_parts}"
     if not isclose(count.set_aside.usd_amount, ended := _open_aside(book), abs_tol=1e-9):
         yield f"{address} serves a ${count.set_aside.usd_amount} set-aside at its end, its book holds ${ended}"
+
+
+def _clamped_cap_wrong(leg: ServedLeg) -> Iterator[str]:
+    """A dollar cap asked past the account's coupon is served armed at the coupon's face, as its book filed the grant,
+    and at every cycle of its campaign counts what all of them were billed, never one cycle's bills."""
+    (face,) = (line["face"]["usd"] for line in leg.logs[leg.stores.charges.path] if line["record_type"] == "granted")
+    bills = [
+        sum(
+            bill["price"]["usd"]
+            for line in cycle.own
+            if line["record_type"] == "token_usage" and (bill := cycle.book.bill(line)) is not None
+        )
+        for cycle in leg.cycles
+    ]
+    owed = (face, sum(bills), sum(bills) / face)
+    for cycle in leg.cycles:
+        assert isinstance(cycle.dashboard, ServedDashboard)
+        cap = next(c for c in cycle.dashboard.caps.caps if c.axis == "usd")
+        if len(bills) != 2 or not all(bills) or (cap.asked or 0.0) <= face:
+            yield f"held vacuously: cycles billed {bills}, a cap asked at {cap.asked} on a coupon of {face}"
+        served = (cap.armed, cap.used, cap.fill)
+        if not all(s is not None and isclose(s, o, abs_tol=1e-6) for s, o in zip(served, owed, strict=True)):
+            yield f"{cycle.entry.address} serves (armed, used, fill) {served}, its coupon and its cycles' bills {owed}"
 
 
 def _open_aside(book: Sequence[dict[str, Any]]) -> float:
@@ -713,7 +759,7 @@ def a_send_never_bills_past_its_hold(leg: ServedLeg) -> Iterator[str]:
     """No send bills past its hold: the parts a send's hold files sum, in priced dollars and in tokens, to at most
     the bound it held on each axis that bound names. A part whose price is unknown counts no dollar: its hold
     keeps it (`SpendCount.unreported`)."""
-    lines = _jsonl(leg.stores.charges.path)
+    lines = leg.logs[leg.stores.charges.path]
     usd: Counter[str] = Counter()
     tokens: Counter[str] = Counter()
     for bill in lines:
@@ -737,7 +783,7 @@ def a_drifted_fork_resume_is_refused(leg: ServedLeg) -> Iterator[str]:
     is its vacuity guard; the restored resume running whole is its builder's own check."""
     if leg.workspace.name != FORKED_DRIFTED:
         return
-    ended = [line for line in _jsonl(leg.stores.jobs_dir / BOX_LOG_FILE) if line["event"] == "ended"]
+    ended = [line for line in leg.logs[leg.stores.jobs_dir / BOX_LOG_FILE] if line["event"] == "ended"]
     drifted = [line for line in ended if (line["refusal"] or {}).get("code") == "config_drift"]
     if len(drifted) != 1:
         yield f"the box log ended {len(drifted)} jobs refused config_drift, of {len(ended)} ended"
@@ -762,7 +808,7 @@ def a_replayed_outer_cell_is_metered(leg: ServedLeg) -> Iterator[str]:
     scored = {
         c.campaign_id: [
             line["result"]
-            for line in _jsonl(leg.stores.campaigns.layout(c.root_hop).ledger)
+            for line in leg.logs[leg.stores.campaigns.layout(c.root_hop).ledger]
             if line["record_type"] == "sample_scored"
         ]
         for c in (first, later)
@@ -773,10 +819,10 @@ def a_replayed_outer_cell_is_metered(leg: ServedLeg) -> Iterator[str]:
     if not cached:
         yield f"held vacuously: {later.campaign_id} replayed no cell"
         return
-    lines = _jsonl(leg.stores.campaigns.layout(later.root_hop).ledger)
+    lines = leg.logs[leg.stores.campaigns.layout(later.root_hop).ledger]
     parts = [line["money"] for line in lines if line["record_type"] == "token_usage"]
     replays = [part["replay_id"] for part in parts if part["record_type"] == "replayed"]
-    book = _jsonl(leg.stores.charges.path)
+    book = leg.logs[leg.stores.charges.path]
     meters = {line["replay_id"]: line for line in book if line["record_type"] == "replay_metered"}
     keys = {cell["sample_key"] for cell in cached}
     if len(replays) < len(keys) or not set(replays) <= set(meters):
@@ -876,6 +922,32 @@ def cells_as_filed(leg: ServedLeg) -> Iterator[str]:
                 yield f"{where} draws (own, caught, said) {(own, caught, said)}, served {drawn}"
 
 
+def an_arms_averages_are_its_rows(leg: ServedLeg) -> Iterator[str]:
+    """The loss: an arm's average of a cell's number files one its rows do not hold. On `CROSSED`, whose origin errs on
+    some rows: each close's levels of `errored` and `tokens` are the archive's rows averaged by hand, the errored ones
+    in the tokens only where their sends billed any."""
+    if leg.workspace.name != CROSSED:
+        return
+    cells = (leg.stores.root.projects_root.parent).glob(f"**/{MEASUREMENTS_DIR}/{ArchiveFile.CELLS.folder}/*")
+    rows = {row["answer"]: row for path in cells for row in leg.logs[path]}
+    closes = [line for line in leg.ledger if line["record_type"] == "round_closed"]
+    erred = 0
+    for close, arm in ((line, arm) for line in closes for arm, filed in line["cells"].items() if filed):
+        held = [rows[answer] for _, answer, _ in close["cells"][arm]]
+        billed = [row for row in held if row["error"] is None or "step_tokens" in row["pipeline_data"]]
+        steps = [s for row in billed for s in row["pipeline_data"]["step_tokens"].values()]
+        failed = sum(row["error"] is not None for row in held)
+        erred += failed
+        tokens = sum(s["input"] + s["output"] for s in steps)
+        want = {"errored": (failed / len(held), len(held)), "tokens": (tokens / len(steps), len(steps))}
+        for name, (value, n) in want.items():
+            level = close["folds"][arm]["levels"].get(name) or {"value": -1.0, "n": 0}
+            if not isclose(level["value"], value, abs_tol=1e-9) or level["n"] != n:
+                yield f"r{close['round']}/{arm} files {name} {level['value']} over {level['n']}, its rows {value} over {n}"
+    if not erred:
+        yield "held vacuously: no close holds a cell that erred"
+
+
 def stop_as_declared(leg: ServedLeg) -> Iterator[str]:
     """A cycle is served stopped exactly as its ledger's last declared phase states it."""
     for cycle in leg.cycles:
@@ -891,6 +963,17 @@ def stop_as_declared(leg: ServedLeg) -> Iterator[str]:
                 served = (said["stop_reason"], said["cause"], said["detail"], said["at"])
             if served != declared:
                 yield f"{door} {cycle.entry.address} declared {declared}, served {served}"
+
+
+def a_limit_moved_mid_run_binds(leg: ServedLeg) -> Iterator[str]:
+    """The loss: a cap an operator moves off another process while a round runs reaches neither the running book nor
+    the loop, and the run spends past it. On `LIMITS_MOVED`: the token cap ends the launch inside the round it was
+    moved in, and the round cap, lifted then set, the resume at `MOVED_ROUNDS`, past the two rounds declared."""
+    if leg.workspace.name != LIMITS_MOVED:
+        return
+    ended = [(reason, stood, inside) for _, reason, stood, inside in stops(leg.ledger)]
+    if ended != [(StopReason.TOKEN_BUDGET, 1, True), (StopReason.ROUNDS_BUDGET, MOVED_ROUNDS, False)]:
+        yield f"its launches ended {ended}"
 
 
 def no_closed_round_reentered(leg: ServedLeg) -> Iterator[str]:
@@ -916,7 +999,7 @@ def banked_answer_applied(leg: ServedLeg) -> Iterator[str]:
     submitted, some `submit-arms` press on its cycle, filed at or after the last gate before that bank, reads
     `applied` on the account's command log. A bank its round dropped is followed by its round's next, and a press
     voided before any bank of it closes no round on it."""
-    log = _jsonl(leg.stores.commands.path)
+    log = leg.logs[leg.stores.commands.path]
     presses = [line for line in log if line["record_type"] == "command" and line["kind"] == "submit-arms"]
     for cycle in leg.cycles:
         subject = Subject.parse_address(cycle.entry.address).key
@@ -946,7 +1029,7 @@ def authored_arm_applied(leg: ServedLeg) -> Iterator[str]:
     scored, and the archive files the config it sent under, at the temperature it laid, beside that config's cells."""
     pressed = {
         line["subject"]
-        for line in _jsonl(leg.stores.commands.path)
+        for line in leg.logs[leg.stores.commands.path]
         if line["record_type"] == "command"
         and line["kind"] == "submit-arms"
         and any(
@@ -1007,7 +1090,7 @@ def authored_arm_measured_inner(leg: ServedLeg) -> Iterator[str]:
     (`spawn.py::arm_edit`), which files no cycle start, so the request the world answered is the one record of it."""
     pressed = {
         line["subject"]
-        for line in _jsonl(leg.stores.commands.path)
+        for line in leg.logs[leg.stores.commands.path]
         if line["record_type"] == "command"
         and line["kind"] == "submit-arms"
         and any(
@@ -1248,6 +1331,8 @@ def nested_reads_as_top(leg: ServedLeg) -> Iterator[str]:
     at a moment under a lens. An L4 leg compares an outline at each of them."""
 
     async def read(address: str, at: int | None, at_cycle: str | None, lens: str | None) -> HierarchyCampaign:
+        if at is None and lens is None:
+            return leg.heads[address]
         params = HierarchySubtreeParams(address=address, at=at, at_cycle=at_cycle, lens=lens)
         served = await answer_read(params, leg.stores)
         assert isinstance(served, HierarchyCampaign), "a campaign's address serves its entry"
@@ -1356,7 +1441,7 @@ def a_sends_parts_are_each_its_bill(leg: ServedLeg) -> Iterator[str]:
 
 def a_campaign_runs_the_config_it_froze(leg: ServedLeg) -> Iterator[str]:
     """A campaign runs the rounds its declaration froze, whatever its dataset's file says later: no cycle of
-    it closes a round past them."""
+    it closes a round past them, short of a round cap an operator filed on its ledger."""
     resumed = False
     for held in leg.stores.campaigns.list_campaigns(lifecycle="all"):
         declared = leg.stores.campaigns.campaign(held.campaign_id).model_dump(mode="json")["declaration"]
@@ -1368,7 +1453,10 @@ def a_campaign_runs_the_config_it_froze(leg: ServedLeg) -> Iterator[str]:
         closed = max(
             (line["round"] for c in cycles for line in c.own if line["record_type"] == "round_closed"), default=0
         )
-        if closed > frozen:
+        lifted = any(
+            line["record_type"] == "standing_budget" and "rounds" in line["budget"] for c in cycles for line in c.own
+        )
+        if closed > frozen and not lifted:
             yield f"{held.campaign_id} froze {frozen} rounds and closed round {closed}"
         paused = any(reason == StopReason.PAUSED for c in cycles for _, reason, _, _ in stops(c.own))
         resumed |= paused and closed == frozen
@@ -1456,7 +1544,7 @@ def a_draw_is_numbered_once_per_minted_root(leg: ServedLeg) -> Iterator[str]:
     joins by one files the draw it holds."""
     if not leg.stores.commands.path.is_file():
         return
-    lines = _jsonl(leg.stores.commands.path)
+    lines = leg.logs[leg.stores.commands.path]
     starts = {line["command_id"] for line in lines if line["record_type"] == "command" and "roots" in line["payload"]}
     numbered: dict[tuple[str, str, str, int | None], str] = {}
     for line in lines:
@@ -1543,15 +1631,23 @@ def a_waiting_send_names_holds_that_were_open(leg: ServedLeg) -> Iterator[str]:
     """Each `send_waiting` line names what it waits on: holds of the book, each at the node and bound the wait
     says, and each open when it was filed. Open = not yet billed on this ledger: no `token_usage` line of a sent
     part of that hold stands before the wait; a hold released unbilled before the wait is not told (the book and
-    the ledger share no order). On `CAPPED_GRADED` some node's send waits on a cell's hold."""
-    told = False
+    the ledger share no order). Each `send_admitted` closes one wait filed before it: the hold taken carries that
+    wait's id, at its node. On `CAPPED_GRADED` some node's send waits on a cell's hold, and some wait closes."""
+    told = closed = False
     for cycle in leg.cycles:
         billed: set[str] = set()
+        waiting: dict[str, str] = {}
         for at, line in enumerate(cycle.own):
             if line["record_type"] == "token_usage" and line["money"]["record_type"] == "sent":
                 billed.add(line["money"]["hold_id"])
+            if line["record_type"] == "send_admitted":
+                closed, node = True, waiting.pop(line["hold_id"], None)
+                taken = cycle.book.holds.get(line["hold_id"])
+                if node is None or taken is None or taken["node"] != node:
+                    yield f"{cycle.entry.address} line {at} admits {line['hold_id']}: {node} waited, the book {taken}"
             if line["record_type"] != "send_waiting":
                 continue
+            waiting[line["hold_id"]] = line["node"]
             where = f"{cycle.entry.address} line {at} ({line['node']})"
             if not line["waits_on"]:
                 yield f"{where} waits on nothing"
@@ -1562,8 +1658,8 @@ def a_waiting_send_names_holds_that_were_open(leg: ServedLeg) -> Iterator[str]:
                 if held["hold_id"] in billed:
                     yield f"{where} waits on hold {held['hold_id']}, billed before it"
                 told |= line["node"] != "backend_cell" and held["node"] == "backend_cell"
-    if leg.workspace.name == CAPPED_GRADED and not told:
-        yield "held vacuously: no node's send waited on a cell's hold"
+    if leg.workspace.name == CAPPED_GRADED and not (told and closed):
+        yield f"held vacuously: a node's send waited on a cell's hold: {told}, a wait closed: {closed}"
 
 
 def a_fork_leaves_its_parent_and_replays_its_cells(leg: ServedLeg) -> Iterator[str]:
@@ -1576,18 +1672,19 @@ def a_fork_leaves_its_parent_and_replays_its_cells(leg: ServedLeg) -> Iterator[s
         return
     hops = {hop.cycle_id: hop for hop in leg.stores.campaigns.cycle_hops()}
     parent, fork = hops[read["parent"]], hops[read["fork"]]
-    if (now := inner_ledger_lines(leg.stores, parent)) != read["parent_inner"]:
+    now = Counter(campaign_id for campaign_id, lines in _inner_lines(leg, parent) for _ in lines)
+    if now != read["parent_inner"]:
         found = read["parent_inner"]
         moved = {c: (found.get(c), now.get(c)) for c in sorted({*now, *found}) if found.get(c) != now.get(c)}
         yield f"{parent.cycle_id}'s inner tree moved after the fork found it (lines then, now): {moved}"
     left = {
         (scored["individual_id"], scored["result"]["sample_key"])
-        for _, stop, cells in _inner_scored(leg.stores, parent)
+        for _, stop, cells in _inner_scored(leg, parent)
         if stop in (None, StopReason.PAUSED)
         for scored in cells
     }
     met = 0
-    for campaign_id, _, cells in _inner_scored(leg.stores, fork):
+    for campaign_id, _, cells in _inner_scored(leg, fork):
         for scored in cells:
             if (key := (scored["individual_id"], scored["result"]["sample_key"])) in left:
                 met += 1
@@ -1597,14 +1694,19 @@ def a_fork_leaves_its_parent_and_replays_its_cells(leg: ServedLeg) -> Iterator[s
         yield f"held vacuously: the fork met none of the {len(left)} cells its parent's unfinished inner runs scored"
 
 
-def _inner_scored(stores: Stores, outer: CycleHop) -> Iterator[tuple[str, str | None, list[dict[str, Any]]]]:
-    """Each inner run of *outer*'s tree: its campaign, its last stop and its scored cells."""
-    campaigns = inner_tree(stores, (outer,)).campaigns
+def _inner_lines(leg: ServedLeg, outer: CycleHop) -> Iterator[tuple[str, list[dict[str, Any]]]]:
+    """Each inner run of *outer*'s tree: its campaign and its ledger."""
+    campaigns = inner_tree(leg.stores, (outer,)).campaigns
     for hop in campaigns.cycle_hops():
-        lines = _jsonl(campaigns.layout(hop).ledger)
+        yield hop.campaign_id, leg.logs[campaigns.layout(hop).ledger]
+
+
+def _inner_scored(leg: ServedLeg, outer: CycleHop) -> Iterator[tuple[str, str | None, list[dict[str, Any]]]]:
+    """Each inner run of *outer*'s tree: its campaign, its last stop and its scored cells."""
+    for campaign_id, lines in _inner_lines(leg, outer):
         stops = [line["state"].get("stop_reason") for line in lines if line["record_type"] == "run_phase"]
         scored = [line for line in lines if line["record_type"] == "sample_scored"]
-        yield hop.campaign_id, stops[-1] if stops else None, scored
+        yield campaign_id, stops[-1] if stops else None, scored
 
 
 def _offered(schema: Any, *keys: str) -> Any:
@@ -1666,7 +1768,7 @@ def an_outer_reads_a_renamed_rows_lever(leg: ServedLeg) -> Iterator[str]:
             overlay = {"crit": {"layout": laid}}
             presses = [
                 owned_command(leg.stores, line["command_id"])
-                for line in _jsonl(leg.stores.commands.path)
+                for line in leg.logs[leg.stores.commands.path]
                 if line["record_type"] == "command" and line["kind"] == "submit-arms"
                 if [arm["pipeline_overlay"] for arm in line["payload"]["arms"]] == [overlay]
             ]
@@ -1696,6 +1798,104 @@ def an_outer_reads_a_renamed_rows_lever(leg: ServedLeg) -> Iterator[str]:
             yield f"{where} opens {len(gates)} arms gates in its last round: a refused press leaves the one it met open"
 
 
+def an_edit_reaches_the_seat_it_names(leg: ServedLeg) -> Iterator[str]:
+    """The loss: an outer edit of an inner optimizer's prompt that its panel's other seats do not run is measured on
+    the parent, or one dropping a port its seat reads is paid for. On `L4_MIXED`: each of `SEVERED`'s arms is refused
+    at its press by the port it drops; the arm adding `CAPO_EDIT` names that one locus, unrefused, and is scored; and
+    CAPO's own call in some inner run sends it."""
+    if leg.workspace.name != L4_MIXED:
+        return
+    for node, said in leg_read(leg.workspace)["refused"].items():
+        if f"{node}.prompt: dropped_mandatory_placeholder" not in (said or ""):
+            yield f"the arm severing {node}'s port was answered {said!r}"
+    banks = [line for line in leg.ledger if line["record_type"] == "round_proposed"]
+    edited = [
+        p for p in next(b["proposals"] for b in banks if b["submitted"]) if CAPO_EDIT in json.dumps(p["individual"])
+    ]
+    filed = [([v["loci"] for v in p["individual"]["lineage"]["variations"]], p["validation_failures"]) for p in edited]
+    if filed != [([["capo_mutate.instruction"]], [])]:
+        yield f"the arm adding {CAPO_EDIT!r} is banked at these loci with these failures: {filed}"
+    arms = [line for line in leg.ledger if line["record_type"] == "arm"]
+    keys = {line["arm"] for line in arms if CAPO_EDIT in json.dumps(line["state"]["individual"])}
+    if not keys & {line["individual_id"] for line in leg.ledger if line["record_type"] == "sample_scored"}:
+        yield f"no cell is scored of the arm adding {CAPO_EDIT!r}"
+    sent = (leg.workspace / "requests").glob("capo_mutate_*.json")
+    if not any(CAPO_EDIT in path.read_text(encoding="utf-8") for path in sent):
+        yield f"no inner run's capo_mutate sends {CAPO_EDIT!r}"
+
+
+def a_halted_seat_reports_the_rounds_it_closed(leg: ServedLeg) -> Iterator[str]:
+    """The loss: a seat halted inside a round enters its arm's score with a round it never closed, or a lift it never
+    read. On `L4_MIXED`: a floored cell's `rounds` is its inner ledger's closes past the origin, and its `final_lift`
+    the sum, over the closes whose election moved, of the elected arm's level less that of the parent it displaced."""
+    if leg.workspace.name != L4_MIXED:
+        return
+    runs = {hop.campaign_id: leg.logs[inner.campaigns.layout(hop).ledger] for inner, hop in _seats(leg)}
+    halted = 0
+    for line in leg.ledger:
+        report = line["result"]["pipeline_data"]["cell_report"] if line["record_type"] == "sample_scored" else {}
+        if not report.get("floored"):
+            continue
+        run = runs[report[INNER_CAMPAIGN_KEY]]
+        closes = [filed for filed in run if filed["record_type"] == "round_closed" and filed["round"]]
+        halted += len(closes) < max(filed["round"] for filed in run if filed["record_type"] == "round_entered")
+        lift = 0.0
+        for close in closes:
+            level = {arm: fold["levels"]["fitness"]["value"] for arm, fold in close["folds"].items()}
+            if (election := close["election"])["ending"] != "held":
+                lift += level[election["leading"]] - level[election["adopted"]["arm"]]
+        if report["rounds"] != len(closes) or not isclose(report["final_lift"], lift, abs_tol=1e-9):
+            yield (
+                f"{line['result']['query']} r{line['round']} reports {report['rounds']} rounds and a final lift of"
+                f" {report['final_lift']}; its run closed {len(closes)}, lifting {lift}"
+            )
+    if not halted:
+        yield "held vacuously: no floored seat was halted inside a round"
+
+
+def a_cut_seat_is_counted_and_billed(leg: ServedLeg) -> Iterator[str]:
+    """The loss: an outer cell cut in flight is money no line names. On `L4_MIXED`, whose skip cuts a round's seats:
+    the dashboard counts the launches the ledger files no score of, one or more; every inner run that sent under a
+    cut walk is a launch of it; and no line of a round, or of an inner run under it, is filed past its close. Its
+    arm's bill is `arm_bills_as_filed`'s."""
+    if leg.workspace.name != L4_MIXED:
+        return
+    (outer,) = (cycle for cycle in leg.cycles if cycle.own_nested)
+    walks: defaultdict[tuple[Any, ...], Counter[str]] = defaultdict(Counter)
+    closed: dict[int, str] = {}
+    for line in outer.own:
+        if (kind := line["record_type"]) == "round_closed":
+            closed[line["round"]] = line["timestamp"]
+        elif kind in ("sample_started", "sample_scored") and line["round"] is not None:
+            walks[line["round"], line["individual_id"], line["role"]][kind] += 1
+            if line["round"] in closed:
+                yield f"r{line['round']} files a {kind} past its close"
+    cut = {walk: n["sample_started"] for walk, n in walks.items() if n["sample_started"] > n["sample_scored"]}
+    discards = sum(launched - walks[walk]["sample_scored"] for walk, launched in cut.items())
+    cycle = CycleLayout.of_ledger(leg_ledger_path(leg.workspace)).cycle_dir
+    shown = json.loads((cycle / "dashboard.json").read_text(encoding="utf-8"))["sample_lookahead_discards"]
+    if not discards or shown != discards:
+        yield f"the ledger files {discards} cells cut, the dashboard {shown}"
+    sending: defaultdict[tuple[int, str], set[str]] = defaultdict(set)
+    for tree, hop in _seats(leg):
+        for line in leg.logs[tree.campaigns.layout(hop).ledger]:
+            if line["record_type"] == "token_usage":
+                root = line["root_filing"]
+                sending[root["round"], root["arm"]].add(hop.campaign_id)
+                if line["timestamp"] > closed[root["round"]]:
+                    yield f"{hop.campaign_id} files a send of r{root['round']} past its close"
+    for (n, arm, _), launched in cut.items():
+        if len(sending[n, arm]) != launched:
+            yield f"r{n}/{arm} files {launched} launches, and {len(sending[n, arm])} inner runs sent under it"
+
+
+def _seats(leg: ServedLeg) -> Iterator[tuple[Stores, CycleHop]]:
+    """Each inner run of the leg's one outer, beside the tree that holds it."""
+    outers = [Subject.parse_address(cycle.entry.address).path[-1] for cycle in leg.cycles if cycle.own_nested]
+    tree = inner_tree(leg.stores, tuple(outers))
+    yield from ((tree, hop) for hop in tree.campaigns.cycle_hops())
+
+
 def a_seat_refusal_the_operator_owes_stops_the_outer(leg: ServedLeg) -> Iterator[str]:
     """An input the operator owes an L4 seat, gone once the outer's init planned it (`L4_SEAT_REFUSED`: the pool's
     `SEAT_PACK` removed at round 1's open arms gate), stops the outer: it ends `input_refused`, its job's filed
@@ -1715,7 +1915,7 @@ def a_seat_refusal_the_operator_owes_stops_the_outer(leg: ServedLeg) -> Iterator
     jobs = JobRegistry.attach(leg.stores.jobs_dir)
     refusals = [
         line["refusal"]
-        for line in _jsonl(leg.stores.jobs_dir / BOX_LOG_FILE)
+        for line in leg.logs[leg.stores.jobs_dir / BOX_LOG_FILE]
         if line["event"] == "ended"
         and line["refusal"] is not None
         and (job := jobs.get(line["job_id"])) is not None
@@ -1743,7 +1943,7 @@ def a_seat_with_no_backend_is_a_hole(leg: ServedLeg) -> Iterator[str]:
     none the arm already answered. Judged on `L4_SEAT_UNREACHED` alone."""
     if leg.workspace.name != L4_SEAT_UNREACHED:
         return
-    read, own = leg_read(leg.workspace), leg_ledger(leg.workspace)
+    read, own = leg_read(leg.workspace), leg.ledger
     before, after = own[: read["lines"]], own[read["lines"] :]
     failed = [line for line in own if line["record_type"] == "sample_scored" and line["result"]["error"] is not None]
     if len(failed) != 1:
@@ -1780,7 +1980,7 @@ def an_arm_its_backend_failed_is_not_broken(leg: ServedLeg) -> Iterator[str]:
     the resume buys each cell the backend failed once and none the arm had answered. Judged on `ARM_UNANSWERED` alone."""
     if leg.workspace.name != ARM_UNANSWERED:
         return
-    read, own = leg_read(leg.workspace), leg_ledger(leg.workspace)
+    read, own = leg_read(leg.workspace), leg.ledger
     scored = [(n, line) for n, line in enumerate(own) if line["record_type"] == "sample_scored"]
     lost = [line for _, line in scored if line["result"]["error"] is not None]
     if len(arms := {(line["round"], line["individual_id"]) for line in lost}) != 1:
@@ -1821,7 +2021,7 @@ def an_unread_replay_meters_at_its_bound(leg: ServedLeg) -> Iterator[str]:
     if leg.workspace.name != ARMS_UNREAD:
         return
     first, *compared = sorted(leg.stores.campaigns.list_campaigns(lifecycle="all"), key=lambda c: c.created_at)
-    book = _jsonl(leg.stores.charges.path)
+    book = leg.logs[leg.stores.charges.path]
     bounds: defaultdict[str, set[float]] = defaultdict(set)
     for hold in book:
         if hold["record_type"] == "hold" and f"/{first.campaign_id}/" in f"/{hold['ledger']}":
@@ -1840,7 +2040,7 @@ def an_unread_replay_meters_at_its_bound(leg: ServedLeg) -> Iterator[str]:
             continue
         priced = sum(price["usd"] for price in replays if price["usd"] is not None)
         held = sum(min(bounds[price["kind"]], default=0.0) for price in unread)
-        stop = [reason for _, reason, _, _ in stops(_jsonl(leg.stores.campaigns.layout(later.root_hop).ledger))][-1:]
+        stop = [reason for _, reason, _, _ in stops(leg.logs[leg.stores.campaigns.layout(later.root_hop).ledger])][-1:]
         (cycle,) = [
             c for c in leg.cycles if Subject.parse_address(c.entry.address).path[0].campaign_id == later.campaign_id
         ]
@@ -1869,7 +2069,7 @@ def _dropped_replays_read_unread(leg: ServedLeg, kind: str) -> Iterator[str]:
     if leg.workspace.name != DROPPED_REPLAYED:
         return
     first, later = sorted(leg.stores.campaigns.list_campaigns(lifecycle="all"), key=lambda c: c.created_at)
-    book, world = _jsonl(leg.stores.charges.path), leg_read(leg.workspace)
+    book, world = leg.logs[leg.stores.charges.path], leg_read(leg.workspace)
     holds = {line["hold_id"]: line for line in book if line["record_type"] == "hold"}
     if kind == "optimizer":
         if (again := world["sends"]["replay"] - world["sends"]["first"]) != 0:
@@ -1878,7 +2078,7 @@ def _dropped_replays_read_unread(leg: ServedLeg, kind: str) -> Iterator[str]:
             h for h in holds.values() if h["resource"] == kind and f"/{later.campaign_id}/" in f"/{h['ledger']}"
         ]:
             yield f"{later.campaign_id} held {len(held)} optimizer sends, replaying what {first.campaign_id} bought"
-        ended = [reason for _, reason, _, _ in stops(_jsonl(leg.stores.campaigns.layout(later.root_hop).ledger))][-1:]
+        ended = [reason for _, reason, _, _ in stops(leg.logs[leg.stores.campaigns.layout(later.root_hop).ledger])][-1:]
         if not ended or stop_reason_outcome(ended[0]).exit_code:
             yield f"{later.campaign_id} ended {ended}, the replay of a finished campaign"
     closed = sum(
@@ -1893,7 +2093,7 @@ def _dropped_replays_read_unread(leg: ServedLeg, kind: str) -> Iterator[str]:
     if kind == "backend":
         cells = leg.stores.archive.folder(ArchiveFile.CELLS).glob("*.jsonl")
         if steps := sorted(
-            {n for path in cells for row in _jsonl(path) if (n := len(row["pipeline_data"]["step_tokens"])) != 1}
+            {n for path in cells for row in leg.logs[path] if (n := len(row["pipeline_data"]["step_tokens"])) != 1}
         ):
             yield f"a banked cell billed {steps} steps, so a replay line is no send"
     parts: defaultdict[str, list[str]] = defaultdict(list)
@@ -1943,7 +2143,7 @@ def a_manual_bench_waits_for_its_ask(leg: ServedLeg) -> Iterator[str]:
     a leg filed its manual read."""
     if not (leg.workspace / READ).is_file() or "manual" not in (read := leg_read(leg.workspace)):
         return
-    held, lines = read["manual"], leg_ledger(leg.workspace)
+    held, lines = read["manual"], leg.ledger
     before, after = lines[: held["lines"]], lines[held["lines"] :]
     if sent := [line for line in before if line["record_type"] == "token_usage" and line["money"]["kind"] == "bench"]:
         yield f"{len(sent)} bench cells sent before the operator asked"
@@ -2073,7 +2273,7 @@ def a_resume_is_the_lines_past_its_cursor(leg: ServedLeg) -> Iterator[str]:
     head, resumed on a cursor exactly the record frames past it."""
     if leg.workspace.name != RESUMED_TAIL:
         return
-    read, kinds, wrong = leg_read(leg.workspace), [line["record_type"] for line in leg_ledger(leg.workspace)], []
+    read, kinds, wrong = leg_read(leg.workspace), [line["record_type"] for line in leg.ledger], []
     head = len(kinds) - 1
     if read["ledger_lines"] != len(kinds) or len(kinds) < 20 or not read["resumes"]:
         wrong.append(f"held vacuously: {len(kinds)} ledger lines, {read['ledger_lines']} asked over")
@@ -2121,7 +2321,9 @@ def round_files_are_the_closes(leg: ServedLeg) -> Iterator[str]:
     for rounds in sorted(leg.stores.root.projects_root.parent.rglob("rounds")):
         if not (ledger := CycleLayout(rounds.parent).ledger).is_file():
             continue
-        closes = {line["round"]: at for at, line in enumerate(_jsonl(ledger)) if line["record_type"] == "round_closed"}
+        closes = {
+            line["round"]: at for at, line in enumerate(leg.logs[ledger]) if line["record_type"] == "round_closed"
+        }
         filed = {
             round_number(p): json.loads(p.read_text(encoding="utf-8"))["at_offset"] for p in rounds.glob(ROUND_GLOB)
         }
@@ -2163,15 +2365,23 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(row_spend_is_its_own_filed_bill, (*_BILLED, *_L4, (FULL, REBASED), *_FLOORED)),
     Invariant(
         arm_bills_as_filed,
-        (*_BILLED, (FULL, RESUMED), (FULL, PRESSED_RESUMED), (FULL, f"{SKIPPED}-{RESUMED}"), (FULL, STEPPED)),
+        (*_BILLED, *((FULL, n) for n in (RESUMED, PRESSED_RESUMED, f"{SKIPPED}-{RESUMED}", STEPPED, L4_MIXED))),
     ),
+    Invariant(an_edit_reaches_the_seat_it_names, ((FULL, L4_MIXED),)),
+    Invariant(a_halted_seat_reports_the_rounds_it_closed, ((FULL, L4_MIXED),)),
+    Invariant(a_cut_seat_is_counted_and_billed, ((FULL, L4_MIXED),)),
     Invariant(cells_as_filed, ((FULL, WARM), (FULL, f"{CROSSED}-l2"), (FULL, CROSSED), (FULL, GATED))),
     Invariant(
         stop_as_declared, tuple((FULL, n) for n in (f"{INTERRUPTED[1]}/new", CAPPED, GATED, REBASED, GRADED_UNANSWERED))
     ),
+    Invariant(an_arms_averages_are_its_rows, ((FULL, CROSSED),)),
+    Invariant(a_limit_moved_mid_run_binds, ((FULL, LIMITS_MOVED),)),
     Invariant(no_closed_round_reentered, ((FULL, GATE_LOST),)),
     Invariant(fork_stands_on_its_parents_partition, ((FULL, DIVERGED), (FULL, REBASED))),
-    Invariant(served_cap_is_its_books_count, ((FULL, CAPPED), (FULL, UNPRICED), *((FULL, n) for n in _UNREPORTED))),
+    Invariant(
+        served_cap_is_its_books_count,
+        ((FULL, CAPPED), (FULL, UNPRICED), (FULL, COUPON_CLAMPED), *((FULL, n) for n in _UNREPORTED)),
+    ),
     Invariant(dataset_log_grades_under_its_buyers, ((FULL, CRITERIA),)),
     Invariant(banked_answer_applied, ((FULL, BANKED_ARMS),)),
     Invariant(authored_arm_applied, ((FULL, AUTHORED_ARM),)),
@@ -2212,3 +2422,22 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(no_bank_row_outside_the_fence, ((FULL, ""), (FULL, WARM))),
     Invariant(round_files_are_the_closes, ((FULL, ""), (FULL, WARM), (FULL, REBASED))),
 )
+
+
+def judged(root: Path) -> dict[str, list[str]]:
+    """What each invariant finds wrong in the leg whose data root is *root*, read in place as its
+    process's stores read it, each log parsed once (`Logs`). A judge process runs it
+    (`journeys/conftest.py::otherwise_than_filed`), so the home it binds is that process's own."""
+    os.environ["PROMPTPOTTER_HOME"] = str(root)
+    before = _records(root)
+    leg = asyncio.run(ServedLeg.read(build_stores(default_identity(), root=Root.from_env())))
+    after = _records(root)
+    moved = {p for p in before.keys() | after.keys() if before.get(p) != after.get(p)}
+    assert not moved, f"{root}: a read in place wrote its records: {sorted(moved)[:5]}"
+    return {rule.__name__: [f"{root}: {said}" for said in rule(leg)] for rule, _ in INVARIANTS}
+
+
+def _records(root: Path) -> dict[str, tuple[int, int]]:
+    """Each file under *root* but its cache (`paths.py::INSTALL_CACHE_DIR`), whose fold checkpoints
+    name each file by its inode, so a store entry's copied root folds them afresh on its first read."""
+    return {k: v for k, v in _tree_digest(root).items() if not k.startswith(f"{INSTALL_CACHE_DIR}/")}
