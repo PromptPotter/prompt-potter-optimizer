@@ -89,6 +89,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **Fields**: `scorer_id` is `evaluator_id`; `composite_fitness_formula` is `composite_formula`, its weights and anchors gone; `fitness_unit` is `unit`; `fitness_terms` and its numbers are gone, and `criterion_reads` is one display text; `vs_reference_name` says `adopted` for `parent`; a round's `latency`, `cost` and `tokens` are `mean_latency`, `mean_cost` and `mean_tokens`; a check-in draft holds what you uploaded under `held`. An election's `crowned_on`, a statistic's name, is gone, and `crowned_at` is the confidence its crown reads at, or null; an active session's `hop` is `address`. `cell_terms`, `cell_effect_sd`, `subject_effect_sd`, a run standing's `lift`, a comparison row's `spend` and an envelope's `landing` are gone.
 - **`machine-status`** answers `ceiling` and `faults` for `capacity`, `bound`, `unloadable` and `unswept`; a refused row's `what`, `job_id` and `reason` are `value`, `sub` and `detail`, and its `released_at` stands only in the text of `label`.
 - **Events**: `scoring_locked` is gone, `evaluator_bound` and `send_admitted` are new, and a stream resumes on `since` alone.
+- **`GET /feed?address=<cycle>` carries that run's lines**, resumed on `since`, and `/cycles/{address}/events:subscribe` is gone.
 - **`export.json` is version 11.** Its `measurement.vs_origin` is read where `origin_panel_cells` is above 0, or where the winner's own rounds held every row the origin answered, and otherwise carries the `state` that says why not; `bench.vs_origin` is the default answer. `trail --json` says `by` for `actor`, `campaign` for `campaign_id`, and adds `dataset`.
 - **A plugin on a group PromptPotter does not read stops every start**, which names it and where its entry goes now.
 - **Matcher plugins** register a `Function` under `promptpotter.functions` (was a `Matcher` under `promptpotter.matchers`): `score` is `call`, and what it says about answers sits in its `contract`. **Judge plugins** (`promptpotter.judges`) are gone: write the model call in an evaluator part, or a `Function`.
@@ -140,6 +141,8 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **An upgrade leaves a running campaign on the release it started with** until it ends.
 - **A fork that needs a task description is refused when you ask for it**, before anything is made.
 - **A pass over held-out rows reads the same when you open it again**, and each of its lines names the part its numbers are of.
+- **Steer & fork takes the first press on Confirm** after you type in a prompt field: its offer follows your typing.
+- **Several windows side by side keep up over plain HTTP**: a page holds one live stream where it held two.
 
 ## [0.9.2] — 2026-12-18
 

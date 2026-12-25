@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { createModuleStore } from "@/lib/state/module-store";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 
 export function getCss(name: string): string {
@@ -23,7 +23,7 @@ export function seriesVar(index: number): string {
 
 type Theme = "light" | "dark";
 
-export function readStoredTheme(): Theme {
+function storedTheme(): Theme {
   try {
     const v = window.localStorage.getItem(STORAGE_KEYS.theme);
     if (v === "dark" || v === "light") return v;
@@ -32,6 +32,10 @@ export function readStoredTheme(): Theme {
   }
   return "light";
 }
+
+const store = createModuleStore<{ theme: Theme }>({ theme: storedTheme() });
+
+export const useTheme = (): Theme => store.useStore((s) => s.theme);
 
 export function applyTheme(t: Theme): void {
   if (t === "light") {
@@ -44,26 +48,9 @@ export function applyTheme(t: Theme): void {
   } catch {
     /* ignore */
   }
-  bumpThemeVersion();
+  store.set({ theme: t });
 }
 
-let themeVersion = 0;
-const themeListeners = new Set<() => void>();
-
-function bumpThemeVersion(): void {
-  themeVersion += 1;
-  for (const l of themeListeners) l();
-}
-
-export function subscribeTheme(cb: () => void): () => void {
-  themeListeners.add(cb);
-  return () => themeListeners.delete(cb);
-}
-
-export function useThemeVersion(): number {
-  return useSyncExternalStore(
-    subscribeTheme,
-    () => themeVersion,
-    () => 0,
-  );
+export function flipTheme(): void {
+  applyTheme(store.get().theme === "light" ? "dark" : "light");
 }
