@@ -9,7 +9,7 @@ import logging
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -36,11 +36,26 @@ class RateTable:
         return frozenset(provider for provider, _ in self.rates)
 
 
+# Each side's listed price, which a gateway's `max_price` is laid against, and apart from it the surcharge listed beside
+# it (a cache write, reasoning), which no cap lowers.
 @dataclass(frozen=True)
 class PriceTier:
     from_input_tokens: int
     input: float
     output: float
+    cache_write: float
+    reasoning: float
+
+    def usd(self, input_tokens: int, output_tokens: int) -> float:
+        """The most those tokens bill: each side at the dearer of its price and its surcharge."""
+        read, written = max(self.input, self.cache_write), max(self.output, self.reasoning)
+        return input_tokens * read + output_tokens * written
+
+    @classmethod
+    def dearest(cls, start: int, tiers: Iterable[PriceTier]) -> PriceTier:
+        return cls(
+            start, *map(max, zip(*((t.input, t.output, t.cache_write, t.reasoning) for t in tiers), strict=True))
+        )
 
 
 @dataclass(frozen=True)
@@ -50,8 +65,7 @@ class RateCeiling:
     max_output: int | None = None
 
     def at(self, input_tokens: int) -> PriceTier:
-        reached = [t for t in self.tiers if t.from_input_tokens <= input_tokens]
-        return PriceTier(input_tokens, max(t.input for t in reached), max(t.output for t in reached))
+        return PriceTier.dearest(input_tokens, (t for t in self.tiers if t.from_input_tokens <= input_tokens))
 
     def dearest(self) -> PriceTier:
         return self.at(max(t.from_input_tokens for t in self.tiers))
@@ -302,8 +316,8 @@ class RouteAnswer:
     listed: tuple[ListedHost, ...] | None
     outage: str | None
 
-    def ceiling(self, pinned: tuple[str, ...] | None) -> RateCeiling | None:
-        return None if self.listed is None else _ceiling_of(self.listed, pinned)
+    def ceiling(self, pinned: tuple[str, ...] | None, cap: PriceTier | None = None) -> RateCeiling | None:
+        return None if self.listed is None else _ceiling_of(self.listed, pinned, cap)
 
     @property
     def priced(self) -> bool:
@@ -323,27 +337,28 @@ class PriceListUnreachableError(SendRefusedError):
 
 
 async def rate_ceiling(
-    home: Path, model: str, provider: str, *, hosts: tuple[str, ...] | None = None
+    home: Path, model: str, provider: str, *, hosts: tuple[str, ...] | None = None, cap: PriceTier | None = None
 ) -> RateCeiling | None:
     """Off the event loop only where a gateway's price list must be FETCHED."""
     key = _route_model(model) if provider.lower() == "openrouter" else None
     if key is None:
         return route_ceiling(home, model, provider, hosts=hosts)
     if (standing := _remembered(home, key)) is not None:
-        return standing.ceiling(hosts)
-    return await asyncio.to_thread(route_ceiling, home, model, provider, hosts=hosts)
+        return standing.ceiling(hosts, cap)
+    return await asyncio.to_thread(route_ceiling, home, model, provider, hosts=hosts, cap=cap)
 
 
-def route_ceiling(home: Path, model: str, provider: str, *, hosts: tuple[str, ...] | None = None) -> RateCeiling | None:
+def route_ceiling(
+    home: Path, model: str, provider: str, *, hosts: tuple[str, ...] | None = None, cap: PriceTier | None = None
+) -> RateCeiling | None:
     """A gateway's ceiling is its DEAREST eligible host: whichever answers bills within the hold."""
     if provider.lower() == "openrouter":
-        return None if (key := _route_model(model)) is None else _openrouter_answer(home, key).ceiling(hosts)
+        return None if (key := _route_model(model)) is None else _openrouter_answer(home, key).ceiling(hosts, cap)
     if (rate := lookup_rate(home, model, provider)) is None:
         return None
-    full, written = rate.input_cost_per_token, rate.cache_creation_input_token_cost or 0.0
-    return RateCeiling(
-        tiers=(PriceTier(0, max(full, written), rate.output_cost_per_token),), max_output=rate.max_output_tokens
-    )
+    written = rate.cache_creation_input_token_cost or 0.0
+    tier = PriceTier(0, rate.input_cost_per_token, rate.output_cost_per_token, written, 0.0)
+    return RateCeiling(tiers=(tier,), max_output=rate.max_output_tokens)
 
 
 def route_priced(home: Path, model: str, provider: str, *, hosts: tuple[str, ...] | None = None) -> bool | None:
@@ -353,6 +368,22 @@ def route_priced(home: Path, model: str, provider: str, *, hosts: tuple[str, ...
         return route_ceiling(home, model, provider, hosts=hosts) is not None
     except PriceListUnreachableError:
         return None
+
+
+def misnamed_hosts(home: Path, model: str, provider: str, hosts: tuple[str, ...]) -> dict[str, str]:
+    """Each pinned host the route's listing spells another way, by the spelling it lists, and every one where it lists
+    none of them, by what it lists instead. Empty where nothing is listed or the list is unreachable."""
+    key = _route_model(model) if provider.lower() == "openrouter" else None
+    try:
+        listed = () if key is None else _openrouter_answer(home, key).listed or ()
+    except PriceListUnreachableError:
+        return {}
+    absent = [host for host in hosts if not any(row.serves((host,)) for row in listed)]
+    slugs = {(row.name or "").lower(): row.tag.partition("/")[0] for row in listed}
+    slugs |= {slug: slug for slug in slugs.values()}
+    # A pin beside a served one may be a host gone from the list, which the route does without.
+    instead = " or ".join(sorted(set(slugs.values()))) if len(absent) == len(hosts) else ""
+    return {host: said for host in absent if (said := slugs.get(host.lower().partition("/")[0], instead))}
 
 
 def remembered_priced(home: Path, model: str, provider: str) -> bool | None:
@@ -450,18 +481,11 @@ def listed_price(
     if not rows or any(h.tiers is None for h in rows):
         return None
     tiers = [(h, _host_at(h.tiers or (), input_tokens)) for h in rows]
-    return max((h.per_request + input_tokens * tier.input + output_tokens * tier.output, h.tag) for h, tier in tiers)
+    return max((h.per_request + tier.usd(input_tokens, output_tokens), h.tag) for h, tier in tiers)
 
 
 def _either(own: float | None, base: float | None) -> float | None:
     return base if own is None else own
-
-
-def _rate(price: float | None, surcharge: float | None) -> float:
-    # An unlisted surcharge is none; an unlisted price leaves the host unpriced.
-    if price is None:
-        raise ValueError("no price is listed")
-    return price if surcharge is None else max(price, surcharge)
 
 
 class _Price(StrictModel):
@@ -474,13 +498,15 @@ class _Price(StrictModel):
     # An override's: listed, it prices prompts from this length on; unlisted, a time-of-day row from token 0.
     min_prompt_tokens: int | None = None
 
-    def tier(self, start: int, base: _Price) -> PriceTier:
-        """Its prices from *start* input tokens on; a price it leaves unlisted is *base*'s."""
-        return PriceTier(
-            start,
-            _rate(_either(self.prompt, base.prompt), _either(self.input_cache_write, base.input_cache_write)),
-            _rate(_either(self.completion, base.completion), _either(self.internal_reasoning, base.internal_reasoning)),
-        )
+    def tier(self, base: _Price) -> PriceTier:
+        """A price it leaves unlisted is *base*'s."""
+        prompt, completion = _either(self.prompt, base.prompt), _either(self.completion, base.completion)
+        # An unlisted surcharge is none; an unlisted price leaves the host unpriced.
+        if prompt is None or completion is None:
+            raise ValueError("no price is listed")
+        written = _either(self.input_cache_write, base.input_cache_write) or 0.0
+        reasoned = _either(self.internal_reasoning, base.internal_reasoning) or 0.0
+        return PriceTier(self.min_prompt_tokens or 0, prompt, completion, written, reasoned)
 
 
 class _Pricing(_Price):
@@ -496,14 +522,14 @@ class _Endpoint(StrictModel):
     context_length: int | None = None
 
     def row(self) -> ListedHost:
-        reply = self.max_completion_tokens or self.context_length
+        reply, fee = self.max_completion_tokens or self.context_length, self.pricing.request
         try:
-            tiers, request = _host_tiers(self.pricing)
+            tiers = tuple(row.tier(self.pricing) for row in (self.pricing, *self.pricing.overrides))
         except ValueError:
             return ListedHost(self.tag, self.provider_name, None, 0.0, reply)
-        # A negative price is OpenRouter's "decided per request" — a router, which no list bounds.
-        bounded = all(v >= 0 for tier in tiers for v in (tier.input, tier.output))
-        return ListedHost(self.tag, self.provider_name, tuple(tiers) if bounded else None, request, reply)
+        # A negative figure is OpenRouter's "decided per request" — a router, which no list bounds.
+        listed = [fee, *(v for t in tiers for v in (t.input, t.output, t.cache_write, t.reasoning))]
+        return ListedHost(self.tag, self.provider_name, tiers if min(listed) >= 0 else None, fee, reply)
 
 
 class _Hosts(StrictModel):
@@ -536,42 +562,41 @@ def _fetch_listing(model: str) -> tuple[ListedHost, ...] | None:
         logger.warning("spend: %s lists hosts no reader can read", model)
         return None
     rows = tuple(e.row() for e in listed)
-    if _ceiling_of(rows, None) is None:
+    if _ceiling_of(rows, None, None) is None:
         logger.warning("spend: OpenRouter lists no host whose price bounds a send of %s", model)
     return rows
 
 
-def _ceiling_of(listed: tuple[ListedHost, ...], pinned: tuple[str, ...] | None) -> RateCeiling | None:
-    """A gateway's ceiling is its DEAREST eligible host: whichever answers bills within the hold;
-    none where no host is eligible, or one's price bounds nothing."""
+def _ceiling_of(
+    listed: tuple[ListedHost, ...], pinned: tuple[str, ...] | None, cap: PriceTier | None
+) -> RateCeiling | None:
+    """A gateway's ceiling is its DEAREST eligible host: whichever answers bills within the hold; none where no host is
+    eligible, or one's price bounds nothing. A *cap* on the listed price admits a host it does not price out, whatever
+    surcharge that host lists."""
     eligible = [h for h in listed if not pinned or h.serves(pinned)]
     hosts = [(tiers, h) for h in eligible if (tiers := h.tiers) is not None]
     if not hosts or len(hosts) < len(eligible):
         return None
+    if cap is not None:
+        # A list may be a day old: where the cap prices every host out, one fallen to it since may answer, at the cap.
+        # The slack is a cap's laid by the million tokens: its division may miss the listed figure by a last bit.
+        read, written = cap.input * (1 + 1e-9), cap.output * (1 + 1e-9)
+        within = [(ts, h) for ts, h in hosts if any(t.input <= read and t.output <= written for t in ts)] or hosts
+        held = dataclasses.replace
+        hosts = [
+            (tuple(held(t, input=min(t.input, cap.input), output=min(t.output, cap.output)) for t in ts), h)
+            for ts, h in within
+        ]
     starts = sorted({tier.from_input_tokens for tiers, _ in hosts for tier in tiers})
     replies = [h.max_output for _, h in hosts]
     return RateCeiling(
-        tiers=tuple(
-            PriceTier(
-                start,
-                max(_host_at(tiers, start).input for tiers, _ in hosts),
-                max(_host_at(tiers, start).output for tiers, _ in hosts),
-            )
-            for start in starts
-        ),
+        tiers=tuple(PriceTier.dearest(start, (_host_at(tiers, start) for tiers, _ in hosts)) for start in starts),
         per_request=max(h.per_request for _, h in hosts),
         max_output=None if None in replies else max(r for r in replies if r is not None),
     )
 
 
-def _host_tiers(pricing: _Pricing) -> tuple[list[PriceTier], float]:
-    by_time = [o for o in pricing.overrides if o.min_prompt_tokens is None]
-    # A time-of-day override (`utc_start`/`utc_end`) prices from token 0, so the dearest is the base.
-    base = [p.tier(0, pricing) for p in (pricing, *by_time)]
-    tiers = [PriceTier(0, max(t.input for t in base), max(t.output for t in base))]
-    tiers += [o.tier(o.min_prompt_tokens, pricing) for o in pricing.overrides if o.min_prompt_tokens is not None]
-    return tiers, pricing.request
-
-
 def _host_at(tiers: Sequence[PriceTier], input_tokens: int) -> PriceTier:
-    return max((t for t in tiers if t.from_input_tokens <= input_tokens), key=lambda t: t.from_input_tokens)
+    """The row pricing a send that long, the dearest of its hours where a host lists several."""
+    start = max(t.from_input_tokens for t in tiers if t.from_input_tokens <= input_tokens)
+    return PriceTier.dearest(start, (t for t in tiers if t.from_input_tokens == start))

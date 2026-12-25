@@ -20,7 +20,7 @@ from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.arms import degradation_reading
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.cycle_state import CycleState
-from promptpotter.domain.evaluator import Evaluator
+from promptpotter.domain.evaluator import Evaluator, GraderAsk
 from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.measurement_provenance import grade_answer
 from promptpotter.domain.paired_reading import MeasuredPass, PassArm
@@ -206,8 +206,8 @@ def held_out(call: asyncio.Future[Any]) -> bool:
     return call.done() and not call.cancelled() and isinstance(call.exception(), HeldOut)
 
 
-def _quiet(call: asyncio.Future[Any]) -> None:
-    # Retrieved, so a discarded call's own failure is not reported as unhandled.
+def _read_end(call: asyncio.Future[Any]) -> None:
+    # Every task a walk starts is read as it ends, so one no turn takes is not reported as unhandled.
     if not call.cancelled():
         call.exception()
 
@@ -378,6 +378,7 @@ class Walk:
         cell = asyncio.create_task(
             _acquire(sample, self.ctx, self.claiming), name=f"scoring:{sample.id}", context=self._for_cell(sample.id)
         )
+        cell.add_done_callback(_read_end)
         self.running[sample.id] = cell
         return sample, cell
 
@@ -439,12 +440,17 @@ class Walk:
 
     def ask(self, sid: int, entry: asyncio.Lock) -> Asking | None:
         """Row *sid*'s asks entered, its cell back, in its walk's own context: none where nothing of it sends."""
-        cell = self.finished[sid]
-        row = _returned_row(cell)
-        asks = () if row is None else self.ctx.evaluator.asks(row)
+        row = _returned_row(self.finished[sid])
+
+        def owed(failed: Mapping[str, str] | None) -> Sequence[GraderAsk]:
+            # A walk ended since it first asked reads no reply of the row: it asks nothing more.
+            ended = failed is not None and sid not in self.asking
+            return () if row is None or ended else self.ctx.evaluator.asks(row, failed)
+
         asking = self.asking[sid] = asyncio.create_task(
-            ask(asks, entry), name=f"asking:{sid}", context=self._for_cell(sid)
+            ask(owed, entry), name=f"asking:{sid}", context=self._for_cell(sid)
         )
+        asking.add_done_callback(_read_end)
         return asking
 
     def asks_out(self) -> list[Asking]:
@@ -565,18 +571,12 @@ class Walk:
         A walk ended ahead of its turn files the launch lines it holds: its sends are this launch's."""
         self.release()
         self.outcome = outcome
-        for cell in self.finished.values():
-            _quiet(cell)
         self.drop_claim_waits()
-        draining: list[asyncio.Future[Any]] = [*self.running.values()]
-        for call in draining:
-            if cancel:
+        if cancel:
+            for call in self.running.values():
                 call.cancel()
-            call.add_done_callback(_quiet)
         # Its asks out drain, so each paid reply is kept; a cancel of its phase cancels them.
-        for asking in self.asks_out():
-            asking.add_done_callback(_quiet)
-            draining.append(asking)
+        draining: list[asyncio.Future[Any]] = [*self.running.values(), *self.asks_out()]
         self.dropped += [*self.finished.values(), *self.running.values()]
         self.running, self.finished, self.asking = {}, {}, {}
         return draining
