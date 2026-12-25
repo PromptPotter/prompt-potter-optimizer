@@ -15,7 +15,7 @@ from promptpotter.infrastructure.llm.openai_compat import PROVIDER_REQUEST_PARAM
 from promptpotter.infrastructure.llm.pricing import lookup_rate
 from promptpotter.infrastructure.llm.registry import openai_compat_spec
 from promptpotter.infrastructure.store.io import read_bytes_optional, write_bytes
-from promptpotter.infrastructure.store.read_model import derived, file_sig
+from promptpotter.infrastructure.store.read_model import derived
 from promptpotter.shared.tls import tls_context
 
 logger = logging.getLogger(__name__)
@@ -83,7 +83,7 @@ def _cached(home: Path) -> CapabilitiesCache | None:
         except ValidationError:
             return None
 
-    return derived(("model_capabilities", path), sig=file_sig(path), compute=parse)
+    return derived(("model_capabilities", path), of=[path], compute=parse)
 
 
 def resolve_model_capabilities(home: Path, model: str, provider: str) -> ModelCapability:

@@ -2,15 +2,16 @@ import logging
 import os
 import secrets
 from collections.abc import Sequence
+from contextlib import suppress
 from pathlib import Path, PurePosixPath
-from typing import Any, NamedTuple, Unpack
+from typing import Any, ClassVar, NamedTuple, Unpack
 
 from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignEdit, LifecycleFilter
 from promptpotter.domain.campaign_config import LaidSpan
 from promptpotter.domain.command_events import CampaignRootRecord
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.cycle_index import CycleIndex
-from promptpotter.domain.cycle_line import CHAIN, CYCLE, Line, each_last, last
+from promptpotter.domain.cycle_line import CHAIN, CYCLE, Line, NamedSpan, RecordClasses, each_last, last
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop, CyclePath, Subject, WorkspaceDir, sibling_cycle_id
 from promptpotter.domain.cycle_state import (
     CYCLE_FACTS,
@@ -19,8 +20,8 @@ from promptpotter.domain.cycle_state import (
     OWN_ROUNDS,
     RESOLVED_RUN,
     RUN_LIMITS,
+    STANDING_BUDGET,
     STANDING_ROUNDS,
-    CycleState,
     LedgerSpend,
     SpentSpan,
     StandingRounds,
@@ -31,16 +32,21 @@ from promptpotter.domain.dashboard_rows import RunLimits
 from promptpotter.domain.export import PromptExport, parse_prompt_export
 from promptpotter.domain.hierarchy import UnreadableEntry
 from promptpotter.domain.money_fold import Money
+from promptpotter.domain.opt_search_point import Locus
+from promptpotter.domain.optimizer_template import PROMPT_FIELDS
+from promptpotter.domain.paired_reading import MemberAddress, ReadingState, ReadPair
 from promptpotter.domain.phases import ProducerState, RunState, StopReason
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, CutRead, CycleMintedRecord, CycleStart
 from promptpotter.domain.records.money import Hold, StandingBudgetRecord
-from promptpotter.domain.records.rounds import RoundEnteredRecord
+from promptpotter.domain.records.partition import PartitionRecord
+from promptpotter.domain.records.rounds import RoundClosedRecord, RoundEnteredRecord
 from promptpotter.domain.records.run_phase import ErrorRecord, RunPhaseRecord
 from promptpotter.domain.records.run_wiring import EvaluatorBoundRecord, PipelineRead, ResolvedRunRecord
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_standing import LiftLevels, lift_levels
+from promptpotter.domain.scoring import WalkedCell
 from promptpotter.domain.spend import Amount, Budget, CeilingMeter
 from promptpotter.domain.spend_rollup import FiledMeter
 from promptpotter.domain.strict_model import filed_dump
@@ -76,9 +82,9 @@ from promptpotter.infrastructure.store.read_model import (
     LedgerIndex,
     Moment,
     Projection,
-    derived,
     money_on,
     read_file,
+    read_fold,
     read_line,
     read_spans,
     supersede_line,
@@ -110,6 +116,102 @@ class CampaignWalk(NamedTuple):
     def foldable(self) -> list[Campaign]:
         """Those whose ledgers stand: a deleted one kept its results alone."""
         return [campaign for campaign in self.readable if campaign.lifecycle_status != "deleted"]
+
+
+# instruction/problem_description are task-specific; the reply form is its evaluator's (`matchers.py::reply_form`).
+_REUSABLE_FIELDS: frozenset[str] = frozenset({"persona", "task_intent", "thinking_style"})
+assert set(PROMPT_FIELDS) >= _REUSABLE_FIELDS
+
+
+def _credible_lift(reading: ReadPair) -> float | None:
+    """Fitness, never the composite: blocks pool across campaigns, each pricing cells its own way."""
+    lift = reading.on_whole_set
+    if lift is None or lift.estimate.ci_lo is None or lift.estimate.ci_lo <= 0:
+        return None
+    return lift.estimate.value
+
+
+class _Earned(NamedTuple):
+    """An arm's credible lift over the individual it was READ against: a round's arms may have several parents."""
+
+    arm: MemberAddress
+    reference_id: str
+    lift: float
+
+
+class RoundEarned(NamedTuple):
+    """What a closed round earned (`earned_blocks.py` pools it): its credible lifts in slot order, the cells it walked
+    (one a sample, none where no lift asks its answer space), and its individuals' reusable texts, which any round's
+    lift may be read against."""
+
+    lifts: tuple[_Earned, ...]
+    walked: tuple[WalkedCell, ...]
+    texts: dict[str, dict[Locus, str]]
+
+    @classmethod
+    def of(cls, closed: RoundClosedRecord) -> RoundEarned:
+        lifts = tuple(
+            _Earned(reading.b.address, reading.a.address.individual_id, lift)
+            for key in closed.proposed
+            if (reading := closed.vs_reference(key)) is not None
+            and reading.state is ReadingState.READ
+            and (lift := _credible_lift(reading)) is not None
+        )
+        walked = {cell[0]: cell for cells in closed.cells.values() for cell in cells} if lifts else {}
+        texts = {
+            arm.individual.id: {
+                Locus(node, field): text
+                for node, prompt in arm.individual.prompts.items()
+                for field, text in prompt.fields.items()
+                if field in _REUSABLE_FIELDS
+            }
+            for arm in closed.arms.values()
+        }
+        return cls(lifts, tuple(walked.values()), texts)
+
+
+type RoundsEarned = dict[int, RoundEarned]
+
+
+def _below(rounds: RoundsEarned, entered: int | None) -> RoundsEarned:
+    return {n: held for n, held in rounds.items() if entered is None or n < entered}
+
+
+class EarnedRounds:
+    """What each round a ledger closed earned, by its last close standing: said once, in the ledger's checkpoint, so a
+    start opens no old campaign's rounds."""
+
+    records: ClassVar[RecordClasses] = (CycleMintedRecord, RoundEnteredRecord, RoundClosedRecord)
+
+    def __init__(self) -> None:
+        self._rounds: RoundsEarned = {}
+        # The first round this ledger entered: its parent's rounds stand below it alone.
+        self._entered: int | None = None
+
+    def feed(self, record: CycleMintedRecord | RoundEnteredRecord | RoundClosedRecord) -> None:
+        if isinstance(record, RoundClosedRecord):
+            self._rounds[record.round] = RoundEarned.of(record)
+            return
+        # A fork's mint enters its cut.
+        entered = record.cut_round if isinstance(record, CycleMintedRecord) else record.round
+        if entered is not None:
+            self._rounds = _below(self._rounds, entered)
+            self._entered = entered if self._entered is None else min(self._entered, entered)
+
+    def value(self) -> tuple[int | None, RoundsEarned]:
+        return self._entered, dict(self._rounds)
+
+
+LedgerIndex.readers(EarnedRounds)
+
+
+def _stand(held: RoundsEarned, own: tuple[int | None, RoundsEarned], _: NamedSpan) -> RoundsEarned:
+    entered, rounds = own
+    return _below(held, entered) | rounds
+
+
+# What each round standing on a cycle's chain earned.
+EARNED: Line[tuple[int | None, RoundsEarned], RoundsEarned] = Line(EarnedRounds, dict, _stand, CHAIN)
 
 
 class CycleIndexProjection(Projection):
@@ -323,19 +425,14 @@ class CampaignStore:
     def spend(self, hop: CycleHop, line: Line[Money, list[SpentSpan]], *, moment: Moment | None = None) -> LedgerSpend:
         """*line*'s spend at *hop*, each send priced by its bill on the account's charges, read
         after the ledger: a send's bill is booked before its line lands, so its price is fixed, and each ledger's fold
-        banks the lines read here (`LedgerIndex.bank`)."""
-        read = read_spans(self._line_at(hop, line), line, moment=moment)
+        banks it as it is read (`LedgerIndex.bank`), so what is kept of a ledger is its rounds' sums."""
         spans = line.start()
-        for span, own in read:
+        for span, own in read_spans(self._line_at(hop, line), line, moment=moment):
+            if (book := money_on(self._charges.path)).prices(own):
+                LedgerIndex.of(span.path).bank(span.until, book)
+                own = read_fold(span, line.fold, line.read)
             spans = line.then(spans, own, span.named)
-        book = money_on(self._charges.path)
-        for (span, _), spent in zip(read, spans, strict=True):
-            LedgerIndex.of(span.path).bank(span.until, book, spent.money.usage_lines, enclosed=span.enclosed)
-        # A fold's view is replaced exactly when a line feeds it or it banks (a landed bill is a new book), so the same
-        # views price alike; the entry keeps them, so no id names another.
-        views = (book, *(span.money for span in spans))
-        sig = (moment, *map(id, views))
-        return derived((self._charges.path, hop, line), sig=sig, compute=lambda: (views, spans_spend(spans, book)))[1]
+        return spans_spend(spans, money_on(self._charges.path))
 
     def create_campaign(self, campaign: Campaign) -> Path:
         """Never over one it holds: a second root would orphan every line banked under the first."""
@@ -412,6 +509,15 @@ class CampaignStore:
         """The campaigns a reader folds over: an unreadable or deleted one enters no fold, and is listed by every
         listing (`walk_campaigns`)."""
         return self.walk_campaigns(dataset_name, lifecycle=lifecycle).foldable
+
+    def fold_surveyed(self) -> None:
+        """What a start surveys of every campaign (`earned_blocks.py::CampaignSurvey`) folded, so its checkpoints can be
+        filed; an unreadable ledger is each survey's own to say."""
+        for campaign in self.list_campaigns(lifecycle="all"):
+            for hop in self.campaign_cycle_hops(campaign.campaign_id):
+                with suppress(FileUnreadableError):
+                    self.last(hop, PartitionRecord)
+                    self.read(hop, EARNED)
 
     def archive_campaign(self, campaign_id: str) -> bool:
         if self.load_campaign(campaign_id) is None:
@@ -644,7 +750,7 @@ class CampaignStore:
 
     def read_standing_budget(self, hop: CycleHop) -> StandingBudgetRecord:
         """Read live by the book at each send, so a running change binds its next one."""
-        return LedgerIndex.of(self.ledger(hop)).live(CycleState).standing_budget
+        return self.read(hop, STANDING_BUDGET)
 
     def claimer(self, hop: CycleHop) -> str | None:
         """The job whose claim of *hop*'s cycle the account's book filed last: its holder while in

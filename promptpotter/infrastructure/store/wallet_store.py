@@ -187,6 +187,11 @@ class ChargeBook:
         jobs = jobs_dir(self.account_dir.parent)
         return money_on(self.path).leased(lambda job_id: hold_released(jobs, job_id))
 
+    def ready(self) -> None:
+        """What `money` and `file` take off a book this process holds nothing of, its every line, read before a gate is
+        waited on: past it they take what landed since."""
+        LedgerIndex.of(self.path).ready()
+
     def file(self, *lines: Hold | ReplayMetered | Granted) -> None:
         """*lines* filed or restated in one write: an admission's hold, claim and reshare, a set-limits' every move of
         a ceiling, its claims and its run's hold, a call's hold, a replay's meter, a grant's face."""
