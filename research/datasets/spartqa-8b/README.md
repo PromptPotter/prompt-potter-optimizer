@@ -2,6 +2,8 @@
 
 Spatial puzzles: which of two objects stands in the asked relation, by chaining the relations a scene states.
 
+**Use.** Nothing uses it: no `promptpotter-self` member seats it, and no doc quotes a run on it.
+
 ## Data
 
 - **Source.** SpartQA's generated set, Mirzaee et al. (2021), *SPARTQA: A Textual Question Answering Benchmark for Spatial

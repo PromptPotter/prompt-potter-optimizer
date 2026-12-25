@@ -1,0 +1,9 @@
+# Written by ../generate.py from rows.py: edit that and rerun it, never this file.
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: Give the latest temperature of the tank.
+  problem_description: ''
+  instruction: Answer with one number, such as 17.3
+  thinking_style: ''
+  answer_format: Reply with the number alone, without any explanation.

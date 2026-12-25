@@ -1,0 +1,9 @@
+# Written by ../generate.py from rows.py: edit that and rerun it, never this file.
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: Give the bin of the item that is asked for.
+  problem_description: ''
+  instruction: 'Answer with one bin: aisle, rack and level joined by dashes, so aisle 31, rack P, level 7 becomes 31-P-7'
+  thinking_style: ''
+  answer_format: Reply with the code of the bin alone, without any explanation.

@@ -10,3 +10,8 @@
 *.py diff
 *.ts diff
 *.tsx diff
+
+# Written by the family's `generate.py`: read the `rows.py` beside them; the rows fill no diff.
+research/datasets/unwritten-rules/*/dataset.yaml -diff linguist-generated
+research/datasets/unwritten-rules/*/origin.yaml linguist-generated
+research/datasets/unwritten-rules/*/task.md linguist-generated
