@@ -45,12 +45,12 @@ blocked root is asked before any free chain is picked):
 - **R08 — notices as box lines (DECIDED 2026-12-11: no):** the chain's verdict was that it deletes no caller state; if no, R08 is its two rows.
 - **R01 — a last launch's refusal never withholds the offer (DECIDED 2026-12-12)**: `RunAdmission.refused_with` is
   history, cleared by the next claim; what bars a launch is its handler's def run dry, served as the admission's
-  `refusal`; the CLI and the webapp word it `Last launch refused:` beside `next: start`, and where the offer's own
+  `refusal`; the CLI and the webapp word it `Last launch refused:` beside `next: resume`, and where the offer's own
   `refusal` says the same, the admission serves it as that alone (`RunAdmission.of`).
 - **R15 — a run's budget is read live, where it was laid per round boundary (DECIDED 2026-12-11: a raise binds at
   once)** (launch-lines, 12-10): `Session.run_budget` reads the job's standing budget each time it is asked. Before,
   the runner laid it once at each round boundary, so a budget raised mid-round now binds inside that round. No leg
-  moved. **Re-test:** `tests/edges/test_campaign_ceiling.py::test_a_mid_run_ceiling_reaches_the_running_book_and_the_loop`:
+  moved. **Re-test:** `tests/journeys/test_served_leg.py::test_a_limit_moved_mid_run_binds_the_running_book_and_the_loop`:
   the next round's entry reads the round cap, the next send the money caps.
 - **R16β — a hold is what the node's declared caps can spend (DECIDED 2026-12-16: all as recommended)** (r16,
   12-15): R16 splits; R16α, a money sum is never rounded, landed with r16. **D1:** holds stay worst-case, and a send

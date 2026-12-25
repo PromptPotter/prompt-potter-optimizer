@@ -1,5 +1,5 @@
-"""Admission's holds (`jobs/launcher/admission.py`, `jobs/registry.py`): a budget change, the served
-cap, and two raises at once."""
+"""Admission's holds (`jobs/launcher/admission.py`, `jobs/registry.py`): a budget change, and two raises
+at once."""
 
 import contextlib
 import threading
@@ -31,7 +31,6 @@ from promptpotter.application.commands.dispatcher import CommandDispatcher
 from promptpotter.application.jobs.launcher import admission
 from promptpotter.application.jobs.launcher.admission import change_budget
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.served_dashboard import current_caps
 from promptpotter.domain import money_admit
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.job import CampaignLaunch
@@ -120,24 +119,6 @@ def test_a_budget_change_leaves_the_axis_it_did_not_touch_alone(tmp_path: Path, 
     )
     assert _change_run_limits(CommandDispatcher(forker, forked), fork, Budget(rounds=4)).usd == pytest.approx(1.0), (
         "a fork armed its own ledger's ceiling, not the campaign's"
-    )
-
-
-@pytest.mark.usefixtures("run_bound")
-def test_a_clamped_cap_reads_the_campaigns_spend_never_one_cycles(tmp_path: Path, offline: Router) -> None:
-    # A cap raised past the account's coupon is clamped to it; its served `used` is the campaign's spend. The served
-    # cap's parts are held by `journeys/served_leg.py::served_cap_is_its_books_count` on the legs that serve them.
-    clamped = _web_account("sub-6")
-    root, sibling = _line(World(clamped, offline, tmp_path / "clamped"), 1)
-    for at, usd in ((root, 0.2), (sibling, 0.3)):
-        with scoped(account=clamped):
-            on = CycleEventLog.open(CycleDir(clamped.campaigns.cycle_dir(at)))
-            _pay(on, usd, input_tokens=1_000, output_tokens=0)
-    clamped.charges.grant(Budget(usd=1.0), afresh=False, opened_at=_OPENED)
-    _change_run_limits(CommandDispatcher(clamped, JobRegistry(clamped.jobs_dir, capacity=1)), sibling, Budget(usd=5.0))  # fmt: skip
-    spend = next(cap for cap in current_caps(clamped, sibling).caps if cap.axis == "usd")
-    assert spend.used == pytest.approx(0.5) and spend.fill == pytest.approx(0.5), (
-        "the campaign's cap was read against one cycle's spend, not the campaign's $0.50"
     )
 
 
