@@ -3388,8 +3388,8 @@ async def run_joined_verdict(workspace: Path, *, rows: int) -> None:
     states.append((beside := await joined(stores, harness, "pair", [alike])).state)
     one_contrast(campaign_table(stores, "pair"), beside.said, "neither search was fenced")
     states.append((twins := await joined(stores, harness, "twins", [first, alike])).state)
-    twin, older = (bare_name(stores.campaigns.campaign(at)) for at in (alike, first))
-    note = f"Note: {twin} is the same draw as {older}; it is counted once."
+    later, older = (bare_name(stores.campaigns.campaign(at)) for at in (alike, first))
+    note = f"Note: {later} is the same draw as {older}; it is counted once."
     if states != ["verdict", "verdict", "same_draw"] or note not in beside.said:
         raise SystemExit(f"offline run: the joined campaigns read {states}, the third beside them: {beside.said}")
     [(label, copy, _)] = await carried(stores, twins)
