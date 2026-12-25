@@ -454,6 +454,8 @@ class EvaluatorFacts(FrozenModel):
     graded_parts: GradedParts
     # Each name its campaign's cells bind to a closed value set (`CellBinding.value_set`), which a knob's text reads too.
     value_sets: dict[str, frozenset[float]]
+    # The part the run's optimizer elects on, where no role names it.
+    elected: str | None = None
 
     def part(self, role: RoleWord) -> str:
         return self.graded_parts.part(role)
@@ -485,6 +487,8 @@ class Grade:
     readings: Mapping[str, Mapping[str, object]] = field(default_factory=dict)
     # Each part absent for want of a grader's reply, its own or one it reads, by that request's key: never filed (`wire`).
     awaits: Mapping[str, str] = field(default_factory=dict)
+    # Each part absent because a grader's reply, its own or one it reads, held no grade: never filed.
+    ungraded: frozenset[str] = frozenset()
 
     @classmethod
     def from_wire(cls, row: Mapping[str, object]) -> Grade:
@@ -623,6 +627,19 @@ class CellSheet:
         """The grader requests its rows were graded without a reply to."""
         return sorted({key for cell in self.cells for key in cell.grade.awaits.values()})
 
+    def said_by(self, lines: CellSheet) -> CellSheet:
+        """Its rows, each reply they await in the words *lines* hold of its failed ask: a read off the archive finds
+        no reply and no provider's words."""
+        if not self.awaits():
+            return self
+        said = {cell.facts.answer: cell.grade.unscored for cell in lines}
+
+        def worded(cell: GradedCell) -> GradedCell:
+            words = {part: why for part, why in said.get(cell.facts.answer, {}).items() if part in cell.grade.awaits}
+            return replace(cell, grade=replace(cell.grade, unscored={**cell.grade.unscored, **words}))
+
+        return replace(self, cells=tuple(map(worded, self.cells)))
+
     def part(self, role: RoleWord) -> str:
         """The part the campaign's knob names for *role*."""
         return self.evaluator.part(role)
@@ -630,6 +647,25 @@ class CellSheet:
     def scored(self, cell: GradedCell) -> bool:
         """Whether *cell* holds the `fitness` role's part."""
         return cell.scored(self.part("fitness"))
+
+    def lacks(self, cell: GradedCell) -> str | None:
+        """The part a decision reads, a role's or the elected one, that *cell*, measured, holds only a reason for."""
+        read = (*map(self.part, get_args(RoleWord)), self.evaluator.elected)
+        return None if cell.facts.errored else next((part for part in read if part in cell.grade.unscored), None)
+
+    def hole(self, cell: GradedCell) -> bool:
+        """No decision may stand on *cell*: errored for no fault of its configuration, or lacking a grade one reads."""
+        return cell.facts.hole or self.lacks(cell) is not None
+
+    def fillable(self, cell: GradedCell) -> bool:
+        """A `hole` a re-walk can fill: an errored cell, or a grade that awaits a reply; any other reads the same again."""
+        return cell.facts.hole or self.lacks(cell) in cell.grade.awaits
+
+    def fault(self, cell: GradedCell) -> str | None:
+        """Why *cell* holds no measurement or no grade, in its own words."""
+        if cell.facts.errored:
+            return cell.facts.error or ""
+        return None if (part := self.lacks(cell)) is None else cell.grade.unscored[part]
 
     @property
     def reads_right(self) -> bool:
