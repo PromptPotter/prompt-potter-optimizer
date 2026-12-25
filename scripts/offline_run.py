@@ -585,7 +585,10 @@ RESUME_APPENDS = ("phases", "run_phases", "arms", "rounds_entered", "standings")
 CELL_ROWS, ROW_SPLIT = ("cells",), ("cached",)
 LABEL = "OFFLINE — fake optimizer LLM and fake backend; every number is synthetic"
 
-BENCH: dict[str, Any] = {"sp_budget_origin": 14, "dataset_split": {"bench": 10, "demo": 10, "tolerance": 0}}
+BENCH: dict[str, Any] = {
+    "sp_budget_origin": 14,
+    "dataset_split": {"bench": 10, "demo": 10, "validation": 0, "tolerance": 0},
+}
 ROUND_CELLS = 20
 # Paper configurations scaled to a few-hundred-row bank, so a race cuts within a few rounds.
 SCALED: dict[str, dict[str, Any]] = {
