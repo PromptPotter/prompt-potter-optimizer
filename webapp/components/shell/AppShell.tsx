@@ -7,7 +7,6 @@ import { Sidebar } from "@/components/shell/sidebar/Sidebar";
 import { SidebarResizer } from "@/components/shell/sidebar/SidebarResizer";
 import { JobsDock } from "@/components/shell/JobsDock";
 import { IngestFlowProvider } from "@/lib/state/ingest-flow";
-import { ThreadProvider } from "@/lib/state/chat-thread";
 import { CriticalAlertBanner } from "@/components/shell/CriticalAlertBanner";
 import { RemoteControl } from "@/components/shell/remote/RemoteControl";
 import { RunMasthead } from "@/components/shell/masthead/RunMasthead";
@@ -15,16 +14,6 @@ import { ViewTabs } from "@/components/shell/ViewTabs";
 import { Views } from "@/components/shell/Views";
 
 export function AppShell() {
-  return (
-    <ThreadProvider>
-      <IngestFlowProvider>
-        <AppShellInner />
-      </IngestFlowProvider>
-    </ThreadProvider>
-  );
-}
-
-function AppShellInner() {
   const viewed = useViewed();
   const views = useViews();
   const sidebarCollapsed = useDevice("sidebarCollapsed");
@@ -32,6 +21,7 @@ function AppShellInner() {
   const sidebarWidth = useDevice("sidebarWidth");
 
   return (
+    <IngestFlowProvider>
     <div
       className={cx(
         "shell",
@@ -68,5 +58,6 @@ function AppShellInner() {
       <RemoteControl />
       <VendorSprite />
     </div>
+    </IngestFlowProvider>
   );
 }

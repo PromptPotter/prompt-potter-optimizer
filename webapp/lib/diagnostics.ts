@@ -1,7 +1,7 @@
 // Ids, codes, URLs and counts only — never measurements, prompt text or payloads.
 
-import { useSyncExternalStore } from "react";
 import { ApiError, failureKind, type FailureKind } from "@/lib/api/client";
+import { createModuleStore } from "@/lib/state/module-store";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { PLACEHOLDER } from "@/lib/format";
 
@@ -29,40 +29,33 @@ interface Incident {
 
 type Ring = Incident[];
 
-const EMPTY: Ring = [];
-
-let cache: Ring | null = null;
-const listeners = new Set<() => void>();
-
 function prune(ring: readonly (Incident | null)[], now: number): Ring {
   return ring
     .filter((i): i is Incident => i !== null && i.v === RECORD_VERSION && now - i.at < TTL_MS)
     .slice(0, MAX_INCIDENTS);
 }
 
-function read(): Ring {
-  if (cache) return cache;
-  if (typeof window === "undefined") return EMPTY;
+function stored(): Ring {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEYS.diagnostics);
     const parsed: unknown = raw ? JSON.parse(raw) : null;
-    cache = Array.isArray(parsed) ? prune(parsed as (Incident | null)[], Date.now()) : EMPTY;
+    return Array.isArray(parsed) ? prune(parsed as (Incident | null)[], Date.now()) : [];
   } catch {
-    cache = EMPTY; // private mode, quota, corrupt blob — diagnostics never throw
+    return []; // private mode, quota, corrupt blob — diagnostics never throw
   }
-  return cache;
 }
 
+const store = createModuleStore<{ ring: Ring }>({ ring: stored() });
+
+export const useIncidents = (): Ring => store.useStore((s) => s.ring);
+
 function write(ring: Ring): void {
-  cache = ring;
-  if (typeof window !== "undefined") {
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.diagnostics,JSON.stringify(ring));
-    } catch {
-      /* nothing persists; the in-memory ring still serves this session */
-    }
+  try {
+    window.localStorage.setItem(STORAGE_KEYS.diagnostics,JSON.stringify(ring));
+  } catch {
+    /* nothing persists; the in-memory ring still serves this session */
   }
-  for (const l of listeners) l();
+  store.set({ ring });
 }
 
 // An empty URL (a synthetic `Response`) names no path; resolved, it would read as `/`.
@@ -104,7 +97,7 @@ export function reportIncident(e: unknown, ctx: IncidentContext): void {
     address: ctx.address ?? null,
   };
 
-  const ring = read();
+  const { ring } = store.get();
   const sig = signature(next);
   const hitIndex = ring.findIndex((i) => signature(i) === sig);
   if (hitIndex >= 0) {
@@ -123,22 +116,9 @@ export function reportIncident(e: unknown, ctx: IncidentContext): void {
   write(prune([next, ...ring], now));
 }
 
-export function getIncidents(): Ring {
-  return read();
-}
-
-function subscribeIncidents(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-
-export function useIncidents(): Ring {
-  return useSyncExternalStore(subscribeIncidents, getIncidents);
-}
-
 // Never ship it anywhere from here: decisions.md § 0004 keeps privileged outbound work out of the app.
 export function formatDiagnostics(opts: { version: string | null }): string {
-  const ring = getIncidents();
+  const { ring } = store.get();
   const lines = [
     "### PromptPotter diagnostics",
     "",
