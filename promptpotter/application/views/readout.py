@@ -61,6 +61,7 @@ from promptpotter.domain.paired_reading import ArmKey, ReadingState
 from promptpotter.domain.phase_acts import InitClosed, ProposeClosed, ProposeOpened
 from promptpotter.domain.phases import RUN_PHASE_INFO, CampaignPhase, StopOutcome, stop_reason_outcome
 from promptpotter.domain.records import CycleRecord
+from promptpotter.domain.records.decision import DecisionRecord
 from promptpotter.domain.records.lineage import CycleFinalRecord
 from promptpotter.domain.records.llm_calls import LLMCallProgressRecord, LLMCallRecord, LLMCallStartRecord
 from promptpotter.domain.records.passes import (
@@ -121,6 +122,7 @@ class CheckinReadout(Projection):
         LLMCallProgressRecord,
         CellBeatRecord,
         RoundWarningRecord,
+        DecisionRecord,
         RoundProposedRecord,
         ProviderHoldRecord,
         ProviderEasedRecord,

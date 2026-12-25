@@ -1,5 +1,5 @@
 """A paid pass stops by its command's cancel at a Ctrl+C (`application/jobs/launcher/admission.py::paid_pass`,
-`presentation/cli/commands/launch.py::ctrl_c_stops_pass`)."""
+`presentation/cli/commands/launch.py::ctrl_c_cancels`)."""
 
 import asyncio
 import signal
@@ -19,7 +19,7 @@ from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.run_scope import run_scope
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.presentation.cli.commands.launch import ctrl_c_stops_pass
+from promptpotter.presentation.cli.commands.launch import ctrl_c_cancels
 from promptpotter.shared.measurement_context import MeasurementRole
 
 
@@ -91,7 +91,10 @@ def test_a_ctrl_c_stops_a_pass_by_its_commands_cancel(monkeypatch: pytest.Monkey
     async def _ctrl_c() -> str:
         with monkeypatch.context() as patched:
             patched.setattr(measuring, "verify_candidate", _passing(filed_cycle, _press))
-            with pytest.raises(PassStoppedError) as ended, ctrl_c_stops_pass(CommandDispatcher(stores), pressed_call):
+            with (
+                pytest.raises(PassStoppedError) as ended,
+                ctrl_c_cancels(CommandDispatcher(stores), pressed_call.command_id),
+            ):
                 await CommandDispatcher(stores).dispatch(pressed_call)
         return str(ended.value)
 

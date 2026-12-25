@@ -82,8 +82,10 @@ export function useRemoteModel() {
     armCells,
     armAbreast,
     toggleMaxSpeed,
-    skip: () =>
-      void cmd.run("skip", () => commands["skip-searchpoint"]({ address: leaf })),
+    // The arm the page follows, and the one the press names.
+    skipping: dash.observed,
+    skip: (candidate_id: string) =>
+      void cmd.run("skip", () => commands["skip-searchpoint"]({ address: leaf, candidate_id })),
     pending: cmd.pending,
     failure: cmd.failure,
   };
