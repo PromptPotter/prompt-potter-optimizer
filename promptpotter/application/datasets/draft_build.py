@@ -377,7 +377,7 @@ def setup_schema(draft: DraftFile, config: CampaignConfig, *, launch: Budget, gr
         OptimizationConfig.model_json_schema(),
         "halt_at_fitness",
         "Halt at fitness",
-        "Stop once a candidate's fitness surely reaches this; blank never stops on fitness.",
+        "Stop once the adopted prompt, measured again, surely reaches this; blank never stops on fitness.",
     )
     data = {
         "slug": _field(patch, "slug", "Name"),

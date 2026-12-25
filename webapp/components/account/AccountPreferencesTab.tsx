@@ -53,7 +53,7 @@ function StageViewSection() {
   return (
     <AccountSection
       title="Stage view"
-      lede="For showing a run across a room, on a phone or a TV: a full screen that follows the run your account follows, and leads with the lift over the origin, then what that lift cost per search dollar, per candidate tested and in worked time per unit of lift, then the live round."
+      lede="For showing a run across a room, on a phone or a TV: a full screen that follows the run your account follows, and leads with the lift over the origin where the run measured it, then what that lift cost per search dollar, per candidate tested and in worked time per unit of lift, then the live round."
       aside={
         <a
           className="note-empty-link"

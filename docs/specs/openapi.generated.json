@@ -1756,6 +1756,7 @@
             "no_selection": "#/components/schemas/UnreadBench",
             "not_asked": "#/components/schemas/UnreadBench",
             "not_held": "#/components/schemas/UnreadBench",
+            "not_turned_on": "#/components/schemas/UnreadBench",
             "pass_stopped": "#/components/schemas/UnreadBench",
             "past_tolerance": "#/components/schemas/UnreadBench",
             "pending": "#/components/schemas/UnreadBench",
@@ -2109,18 +2110,11 @@
             "type": "object"
           },
           "origin_panel_cells": {
-            "anyOf": [
-              {
-                "maximum": 150.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "How many of each benchmark's cells the origin panel holds — the fixed set every pick is read against C0 on, each member of the best-so-far line bought the cells of it its walks lack. It is cut from the cells the origin's own round measured, so it may not exceed ``sp_budget_origin``. Unset holds as many as a round after the first walks; 0 buys and reads nothing. A monitor's size: it decides nothing a run elects, so it is no part of a cycle's measured address.",
-            "title": "Origin Panel Cells"
+            "description": "Asks each new winner, once, up to this many extra rows (per benchmark), the origin's own, to show its lift on the same rows; the start's estimate shows the total. No decision reads it. `0` (default) asks none, and shows a lift only where the winner's rounds held every origin row. At most ``sp_budget_origin``.",
+            "maximum": 150.0,
+            "minimum": 0.0,
+            "title": "Origin Panel Cells",
+            "type": "integer"
           },
           "origin_replicates": {
             "anyOf": [
@@ -2191,6 +2185,7 @@
         },
         "required": [
           "sp_budget_origin",
+          "origin_panel_cells",
           "task_framing",
           "evaluator",
           "graded_parts",
@@ -2518,7 +2513,7 @@
                 "type": "null"
               }
             ],
-            "description": "How many of each benchmark's cells the origin panel holds — the fixed set every pick is read against C0 on, each member of the best-so-far line bought the cells of it its walks lack. It is cut from the cells the origin's own round measured, so it may not exceed ``sp_budget_origin``. Unset holds as many as a round after the first walks; 0 buys and reads nothing. A monitor's size: it decides nothing a run elects, so it is no part of a cycle's measured address.",
+            "description": "Asks each new winner, once, up to this many extra rows (per benchmark), the origin's own, to show its lift on the same rows; the start's estimate shows the total. No decision reads it. `0` (default) asks none, and shows a lift only where the winner's rounds held every origin row. At most ``sp_budget_origin``.",
             "title": "Origin Panel Cells"
           },
           "origin_replicates": {
@@ -4686,7 +4681,7 @@
                 "type": "null"
               }
             ],
-            "description": "How many of each benchmark's cells the origin panel holds — the fixed set every pick is read against C0 on, each member of the best-so-far line bought the cells of it its walks lack. It is cut from the cells the origin's own round measured, so it may not exceed ``sp_budget_origin``. Unset holds as many as a round after the first walks; 0 buys and reads nothing. A monitor's size: it decides nothing a run elects, so it is no part of a cycle's measured address.",
+            "description": "Asks each new winner, once, up to this many extra rows (per benchmark), the origin's own, to show its lift on the same rows; the start's estimate shows the total. No decision reads it. `0` (default) asks none, and shows a lift only where the winner's rounds held every origin row. At most ``sp_budget_origin``.",
             "title": "Origin Panel Cells"
           },
           "origin_replicates": {
@@ -13776,7 +13771,7 @@
                 "type": "null"
               }
             ],
-            "description": "Stop ``target_hit`` once the declared pick's level over the origin, on the origin's panel, reaches this at its paired interval's lower bound. ``None`` → no such stop. Refused on a root of a comparison, which stops only on its record's rule.",
+            "description": "Stop ``target_hit`` once the adopted prompt's own fitness reaches this at its lower bound, read on the rounds that measured it again after it won; before one did, no stop. ``None`` → no such stop. Refused on a root of a comparison, which stops only on its record's rule.",
             "title": "Halt At Fitness"
           },
           "lives": {
@@ -13950,7 +13945,7 @@
                 "type": "null"
               }
             ],
-            "description": "Stop ``target_hit`` once the declared pick's level over the origin, on the origin's panel, reaches this at its paired interval's lower bound. ``None`` → no such stop. Refused on a root of a comparison, which stops only on its record's rule.",
+            "description": "Stop ``target_hit`` once the adopted prompt's own fitness reaches this at its lower bound, read on the rounds that measured it again after it won; before one did, no stop. ``None`` → no such stop. Refused on a root of a comparison, which stops only on its record's rule.",
             "title": "Halt At Fitness"
           },
           "lives": {
@@ -14077,7 +14072,7 @@
                 "type": "null"
               }
             ],
-            "description": "Stop ``target_hit`` once the declared pick's level over the origin, on the origin's panel, reaches this at its paired interval's lower bound. ``None`` → no such stop. Refused on a root of a comparison, which stops only on its record's rule.",
+            "description": "Stop ``target_hit`` once the adopted prompt's own fitness reaches this at its lower bound, read on the rounds that measured it again after it won; before one did, no stop. ``None`` → no such stop. Refused on a root of a comparison, which stops only on its record's rule.",
             "title": "Halt At Fitness"
           },
           "nodes": {
@@ -15045,6 +15040,7 @@
             "no_selection": "#/components/schemas/UnreadPair",
             "not_asked": "#/components/schemas/UnreadPair",
             "not_held": "#/components/schemas/UnreadPair",
+            "not_turned_on": "#/components/schemas/UnreadPair",
             "pass_stopped": "#/components/schemas/UnreadPair",
             "past_tolerance": "#/components/schemas/UnreadPair",
             "pending": "#/components/schemas/UnreadPair",
@@ -16385,6 +16381,7 @@
           "not_asked",
           "pending",
           "not_held",
+          "not_turned_on",
           "no_holdout",
           "held_elsewhere",
           "pass_stopped",
@@ -21369,6 +21366,7 @@
               "not_asked",
               "pending",
               "not_held",
+              "not_turned_on",
               "no_holdout",
               "held_elsewhere",
               "pass_stopped",
@@ -21514,6 +21512,7 @@
               "not_asked",
               "pending",
               "not_held",
+              "not_turned_on",
               "no_holdout",
               "held_elsewhere",
               "pass_stopped",
@@ -24493,6 +24492,7 @@
                       "no_selection": "#/components/schemas/UnreadBench",
                       "not_asked": "#/components/schemas/UnreadBench",
                       "not_held": "#/components/schemas/UnreadBench",
+                      "not_turned_on": "#/components/schemas/UnreadBench",
                       "pass_stopped": "#/components/schemas/UnreadBench",
                       "past_tolerance": "#/components/schemas/UnreadBench",
                       "pending": "#/components/schemas/UnreadBench",

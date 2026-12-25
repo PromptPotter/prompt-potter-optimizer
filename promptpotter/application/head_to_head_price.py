@@ -262,7 +262,7 @@ class _Passes(NamedTuple):
         origin = min(config.sp_budget_origin, search)
         # An origin no round follows is what it elects, so one pass grades both.
         graded = rounds if config.bench_trigger == "every_adoption" or rounds == 0 else 1
-        per_round, size = plan.session.optimizer.round_cells(search), config.origin_panel_cells
+        per_round = plan.session.optimizer.round_cells(search)
         # The last round's and back from it, the most and the widest a cycle sends; a line its controller may fork can be
         # a new cycle each round, which counts its own.
         due: list[int] = []
@@ -275,7 +275,7 @@ class _Passes(NamedTuple):
         return cls(
             origin=origin,
             replicates=(config.origin_replicates or 0) * origin,
-            panel=len(origin_panel(plan.partition.search[:origin], size=per_round if size is None else size)),
+            panel=len(origin_panel(plan.partition.search[:origin], size=config.origin_panel_cells)),
             origin_bench=held_out,
             elected_bench=None if graded is None else graded * held_out,
             verified=verified,
