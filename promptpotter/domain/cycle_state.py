@@ -1309,8 +1309,8 @@ LEDGER_SPEND: Line[Money, list[SpentSpan]] = Line(
 )
 # Every cycle's spend read whole: what the line has paid.
 LINE_SPEND = replace(LEDGER_SPEND, over=enclosing(SUPERSEDE_LINE))
-# The cycle's own: a run's rollup is a snapshot each bank replaces, so two reads of one never move.
-CYCLE_SPEND = replace(LEDGER_SPEND, over=enclosing(CYCLE))
+# That but its L4 inner runs', which the account's book files on it as each bill lands (`Filed.nested`).
+LINE_OWN_SPEND = replace(LEDGER_SPEND, over=SUPERSEDE_LINE)
 
 
 def spans_spend(spans: list[SpentSpan], book: Money) -> LedgerSpend:

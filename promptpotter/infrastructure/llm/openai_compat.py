@@ -1,7 +1,7 @@
 import json
 import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Annotated, Any, TypedDict, TypeVar
 
@@ -219,7 +219,7 @@ def gateway_body(
     max_price: PriceTier | None,
     allow_fallbacks: bool,
 ) -> dict[str, Any] | None:
-    """OUR send is held at the dearest host, so fallbacks stay on and ``max_price`` caps the answerer;
+    """OUR send is held at its dearest host (`_sent_ceiling`), so fallbacks stay on and ``max_price`` caps the answerer;
     a THIRD PARTY's sender caps no host, so none off the route may answer."""
     if spec is None or not spec.gateway:
         if route_order:
@@ -353,6 +353,17 @@ def _request_params(
     return request_params
 
 
+async def _sent_ceiling(home: Path, provider: str, request: ChatRequest) -> RateCeiling | None:
+    """What *request*'s send is priced at most: a pinned `route_order`'s dearest host, which its body's ``max_price``
+    holds a fallback to; the fee a request takes and the longest reply stay every host's, since no body caps them."""
+    every = await hold_ceiling(home, request.model, provider)
+    if every is None or not request.route_order:
+        return every
+    if (pinned := await hold_ceiling(home, request.model, provider, hosts=tuple(request.route_order))) is None:
+        return every
+    return replace(every, tiers=(replace(pinned.dearest(), from_input_tokens=0),))
+
+
 def _sent_bound(spec: ProviderSpec, request_params: Mapping[str, Any], ceiling: RateCeiling | None) -> SendBound:
     """The most one send of *request_params* may cost, as its door holds it."""
     sent = {k: request_params[k] for k in ("messages", "response_format", "tools") if k in request_params}
@@ -362,7 +373,7 @@ def _sent_bound(spec: ProviderSpec, request_params: Mapping[str, Any], ceiling: 
 async def request_bound(home: Path, spec: ProviderSpec, provider: str, request: ChatRequest) -> SendBound:
     """THE bound of one send of *request*, unsent and keyless: its body as `_chat` builds it, held as its door
     holds it."""
-    ceiling = await hold_ceiling(home, request.model, provider)
+    ceiling = await _sent_ceiling(home, provider, request)
     return _sent_bound(spec, _request_params(spec, provider, request, ceiling), ceiling)
 
 
@@ -504,7 +515,7 @@ class OpenAICompatibleClient:
 
     async def _chat(self, request: ChatRequest, label: CallLabel) -> LLMResponse:
         # One read per call: the price its body caps a host at is the one each send is admitted on.
-        ceiling = await hold_ceiling(self._home, request.model, self._provider)
+        ceiling = await _sent_ceiling(self._home, self._provider, request)
         request_params = _request_params(self._spec, self._provider, request, ceiling)
         response, content, validation_err, parsed, booked = await self._one_attempt(
             request_params, request.response_model, label, ceiling

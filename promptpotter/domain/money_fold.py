@@ -5,7 +5,6 @@ from collections.abc import Callable, Collection, Iterable
 from datetime import datetime
 from fractions import Fraction
 from functools import reduce
-from pathlib import PurePosixPath
 from typing import ClassVar, NamedTuple, assert_never, get_args
 
 from promptpotter.domain.cycle_line import NamedSpan, RecordClasses
@@ -26,6 +25,7 @@ from promptpotter.domain.spend import (
     NO_OVERSHOOT,
     NOTHING,
     NOTHING_PAID,
+    SEARCH_KINDS,
     ZERO_SPEND,
     Amount,
     Budget,
@@ -33,6 +33,7 @@ from promptpotter.domain.spend import (
     Overshoot,
     PaidSpend,
     TokenUsageKind,
+    UsdTally,
     UserSpend,
     draws_coupon,
     spend_slot,
@@ -71,10 +72,12 @@ MoneyRecord = Hold | Bill | Release | Refund | Granted | ReplayMetered | TokenUs
 
 class BookedPrice(NamedTuple):
     """One bill's or replay's price on the account's book, and the kind the root of a spawned run
-    files it as (`Hold.spawned`), ``None`` under none."""
+    files it as (`Hold.spawned`), ``None`` under none; and the USD the book counts one at no price
+    at, ``None`` where nothing bounds it."""
 
     price: CallPrice
     root_kind: TokenUsageKind | None
+    bound_usd: float | None
 
 
 class Filed(NamedTuple):
@@ -84,13 +87,23 @@ class Filed(NamedTuple):
     spent: PaidSpend
     metered: dict[CeilingMeter, FiledMeter]
     unpriced: frozenset[str]
+    # What the search of the runs spawned off it incurred, replays included; ``None`` once a part's price is unknown.
+    nested: UsdTally | None = UsdTally()
 
     def plus(self, other: Filed) -> Filed:
+        nested = None if self.nested is None or other.nested is None else self.nested.absorb(other.nested)
         return Filed(
             self.spent.plus(other.spent),
             {meter: held.plus(other.metered[meter]) for meter, held in self.metered.items()},
             self.unpriced | other.unpriced,
+            nested,
         )
+
+    def nesting(self, kind: TokenUsageKind, usd: float | None) -> UsdTally | None:
+        """`nested` with one more part, filed as *kind*."""
+        if self.nested is None or kind not in SEARCH_KINDS:
+            return self.nested
+        return None if usd is None else self.nested.plus(usd)
 
 
 NOTHING_FILED = Filed(NOTHING_PAID, dict.fromkeys(get_args(CeilingMeter), FiledMeter()), frozenset())
@@ -206,7 +219,7 @@ class Money(NamedTuple):
             return ledger
         total = NOTHING_FILED
         for ledger_of, filed in self.filed.items():
-            if PurePosixPath(ledger_of).is_relative_to(under):
+            if ledger_of.startswith(f"{under}/"):
                 total = total.plus(filed)
         return total
 
@@ -432,8 +445,9 @@ class MoneyFold:
         """A replay charges nothing: it meters at its own price where a meter prices it."""
         price = replayed.price
         filings = self._filings(replayed.ledger, price.kind, replayed.hold_id)
-        self._replays[replayed.replay_id] = BookedPrice(price, _root_kind(filings))
-        for ledger, kind in filings:
+        bound_usd = None if replayed.bound is None else replayed.bound.usd
+        self._replays[replayed.replay_id] = BookedPrice(price, _root_kind(filings), bound_usd)
+        for above, (ledger, kind) in enumerate(filings):
             if ledger is None or kind is None:
                 continue
             was = self._filed.get(ledger, NOTHING_FILED)
@@ -441,7 +455,8 @@ class MoneyFold:
                 meter: counted.plus(metered(kind, price, 0, meter, billed=False, bound=replayed.bound))
                 for meter, counted in was.metered.items()
             }
-            self._filed[ledger] = was._replace(metered=metered_now)
+            nested = was.nesting(kind, price.usd) if above else was.nested
+            self._filed[ledger] = was._replace(metered=metered_now, nested=nested)
 
     def _bill(self, bill: Bill) -> None:
         paid = bill_paid(bill)
@@ -451,7 +466,7 @@ class MoneyFold:
         if self._in_window(at):
             self._coupon_billed = UserSpend.sum((self._coupon_billed, paid.host))
         if (held := self._holds.get(bill.hold_id)) is None:
-            self._parts[(bill.hold_id, bill.part)] = BookedPrice(bill.price, None)
+            self._parts[(bill.hold_id, bill.part)] = BookedPrice(bill.price, None, None)
             return
         first_unpriced = bill.price.usd is None and held.hold_id not in self._unreported
         self._file(bill, paid, held, unpriced=first_unpriced)
@@ -498,8 +513,8 @@ class MoneyFold:
         filings = self._filings(call.ledger, call.resource, call.parent)
         # A call counts its hold's bound once, at its first unpriced bill.
         bound = call.bound if unpriced else Budget(usd=0.0)
-        self._parts[(bill.hold_id, bill.part)] = BookedPrice(bill.price, _root_kind(filings))
-        for ledger, kind in filings:
+        self._parts[(bill.hold_id, bill.part)] = BookedPrice(bill.price, _root_kind(filings), bound.usd)
+        for above, (ledger, kind) in enumerate(filings):
             if ledger is None or kind is None:
                 continue
             was = self._filed.get(ledger, NOTHING_FILED)
@@ -510,6 +525,7 @@ class MoneyFold:
                     for meter, counted in was.metered.items()
                 },
                 was.unpriced | {call.hold_id} if unpriced else was.unpriced,
+                was.nesting(kind, bill.price.usd) if above else was.nested,
             )
 
     def _filings(
@@ -611,11 +627,12 @@ def _banked_lines(lines: Iterable[UsageLine], book: Money, *, enclosed: bool) ->
         booked = book.booked(part)
         if booked is None:
             price = CallPrice(kind=part.kind, model=None, provider=None, read="unread", usd=None)
-            kind = part.kind
+            kind, bound_usd = part.kind, None
         else:
-            price = booked.price
+            price, bound_usd = booked.price, booked.bound_usd
             root = booked.root_kind if enclosed else None
             kind = price.kind if root is None else root
         billed = isinstance(part, SentPart)
-        spend_slot(rounds, line.usage.spend_round, SpendRollup).bank(line.usage, kind, price, billed=billed)
+        rollup = spend_slot(rounds, line.usage.spend_round, SpendRollup)
+        rollup.bank(line.usage, kind, price, billed=billed, bound_usd=bound_usd)
     return rounds
