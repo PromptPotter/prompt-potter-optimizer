@@ -112,8 +112,8 @@ config, so a rule that could fire on a row that answered correctly eliminates a 
 ## Which rows a reading counts
 
 **A reading's population is the population that was sent.** One predicate decides it for every number an
-optimizer elects on and the bench headline alike. Three kinds of row leave: a provider or machine fault, a cell
-that ran to its end with nothing to grade, and a row the formula cannot grade. Everything the configuration
+optimizer elects on and the bench headline alike. Three kinds of row leave: a provider, machine or
+unnamed fault, a cell that ran to its end with nothing to grade, and a row the formula cannot grade. Everything the configuration
 caused stays: a refusal, a truncation or an empty answer is graded, and a charged error is a miss at 0.0
 wherever a label defines one. A bench pass that ends with more rows lacking a verdict than its split's
 `tolerance` reads nothing.
