@@ -4317,8 +4317,8 @@ export interface StartPreview {
   press: StartCheckinPayload | MintCampaignPayload | null;
   /** Each launch field the press leaves out, and why. */
   unsent: Said[];
-  /** SERVED: the most the press may cost, or why nothing bounds it; null beside
-   * `refusal`. */
+  /** SERVED: the most the press may cost, or why nothing bounds it, an L4 start's
+   * estimate after it; null beside `refusal`. */
   costs: string | null;
   /** Its named roots priced; null where it names none or nothing prices them. */
   price: RootsPrice | null;
@@ -5816,7 +5816,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "a90d6f36db489d2f";
+export const SERVED_CONTRACT = "faeeaa96d1dc4e9c";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
