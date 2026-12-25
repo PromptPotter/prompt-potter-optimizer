@@ -32,6 +32,7 @@ export function NodeSurface({
   promptScope = "target",
   edited,
   onApply,
+  asTyped,
   onConfigChange,
   onNarrowing,
 }: {
@@ -49,6 +50,7 @@ export function NodeSurface({
   mode: ConfigMode;
   compact?: boolean | undefined;
   onApply?: ((patch: DraftPatch) => void) | undefined;
+  asTyped?: boolean | undefined;
   onConfigChange?: ((overlay: Record<string, Record<string, unknown>>) => void) | undefined;
   onNarrowing?: ((node: string, rows: ParamIntent[]) => void) | undefined;
 }) {
@@ -139,6 +141,7 @@ export function NodeSurface({
           fields={params.map((p) => p.key)}
           compact={compact}
           onApply={onApply}
+          asTyped={asTyped}
           locks={Object.fromEntries(params.map((p) => [p.key, p.movable_by.length === 0]))}
           onLock={lockKeys ? (field, locked) => lockKeys([field], locked) : undefined}
         />
