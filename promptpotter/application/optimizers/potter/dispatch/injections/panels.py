@@ -42,7 +42,7 @@ from promptpotter.application.optimizers.potter.dispatch.facade import PotterVie
 from promptpotter.application.optimizers.potter.knobs import ElectionKnobs, TranscriptKnobs
 from promptpotter.application.optimizers.potter.records import ExplorationBudget
 from promptpotter.application.scoring.paired import FlippedCells, flipped_keys
-from promptpotter.application.scoring.row_diagnostics import judge_readings
+from promptpotter.application.scoring.row_diagnostics import grader_readings
 from promptpotter.domain.arms import Concluded, Cut, Measured, arm_end
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.candidate_diff import IDEA_MATCH_MARK, candidate_idea, same_idea
@@ -399,7 +399,7 @@ def _answer_read(cell: GradedCell, cap: int) -> tuple[str | None, str | None]:
 
 
 def _judge_verdict(cell: GradedCell) -> str:
-    readings = judge_readings(cell.facts)
+    readings = grader_readings(cell)
     if not readings:
         return ""
     name, label, why = readings[0]
