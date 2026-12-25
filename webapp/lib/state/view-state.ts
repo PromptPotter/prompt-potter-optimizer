@@ -22,7 +22,7 @@ export interface SubjectView {
   viewedPick: string | null;
   // The top-level cycle it ran under (`HierarchyCycle.owner`): the listing says whether it still stands.
   viewedRoot: string | null;
-  // Lane keys (cycle addresses), the same space `lineage-tree.ts::layout` matches.
+  // Lane keys (cycle addresses), the same space `lineage-tree.ts::freed` matches.
   expandedLanes: readonly string[];
   // The viewed lane last opened for its visit: a manual collapse is not undone.
   expandedForLane: string | null;

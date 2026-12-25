@@ -8,7 +8,7 @@ import { CandidatesToolbar } from "./CandidatesToolbar";
 import { FreedForest } from "./FreedForest";
 import { useCandidateBars } from "./useCandidateBars";
 import { Empty, Loading, Pane, Plot, ReadState, Said } from "@/components/ui";
-import { barValueLabel, cycleAt, electedColumns, overlapRung, plotAxis, shownMetrics, type AxisSlot } from "@/lib/derivations";
+import { barValueLabel, candidatesAt, cycleAt, electedColumns, overlapRung, plotAxis, primaryMetric, shownMetrics, type AxisSlot } from "@/lib/derivations";
 import { fmtPlotted, PLACEHOLDER } from "@/lib/format";
 import { Criterion } from "@/components/criterion/Criterion";
 import { ApplyScenarioPanel } from "@/components/candidates/ApplyScenarioPanel";
@@ -19,7 +19,7 @@ import { useDevice, useViewState } from "@/lib/state/view-state";
 import { useCampaignForest } from "@/lib/hooks/useCampaignForest";
 import { useServedCriterion } from "@/lib/hooks/useServedCriterion";
 import type { CandidateBar } from "@/lib/types";
-import type { LensFork, LensShift } from "@/lib/api/types";
+import type { HierarchyCycle, LensFork, LensShift } from "@/lib/api/types";
 import { failureOf } from "@/lib/hooks/useRead";
 import { FitnessRankSummary } from "./FitnessRankSummary";
 import { OverlapTriggers } from "./OverlapTriggers";
@@ -147,12 +147,20 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
   const facts = useViewedCycle()?.facts;
   const parts = facts?.graded_parts ?? null;
   const elected = useMemo(() => electedColumns(facts), [facts]);
-  const { metric, forkedFrom, revealLane, treeFreed, setTreeFreed, candidates } = useCampaignForest({
-    address,
-    displayMetric,
-    elected,
-  });
+  const metric = primaryMetric(metrics, elected);
+  const { treeFreed } = keys;
+  const { revealLane } = useCampaignForest();
   const { ranOn } = overlay.index;
+  // The forks cut from each of the viewed cycle's candidates, by candidate address.
+  const forkedFrom = useMemo<ReadonlyMap<string, HierarchyCycle>>(() => {
+    const own = new Set(candidatesAt(overlay.index, address).map((c) => c.address));
+    return new Map(
+      overlay.index.cycles.flatMap((cycle): [string, HierarchyCycle][] => {
+        const from = cycle.facts.deep?.from_candidate ?? null;
+        return from && own.has(from) ? [[from, cycle]] : [];
+      }),
+    );
+  }, [overlay.index, address]);
   const onSelect = useCallback((v: CandidateBar | null) => {
     // A cycle bar is no arm: there is nothing to inspect. An arm is picked on the cycle that ran
     // it: a fork's bars lead with its parent's rounds below the cut.
@@ -347,7 +355,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
                 key: "lineage",
                 label: "Lineage",
                 sub: treeFreed ? "freed below" : "what each continues",
-                control: <TreePairing freed={treeFreed} setFreed={setTreeFreed} candidates={candidates} />,
+                control: <TreePairing />,
                 height: tree.height,
                 ...(drilled || treeFreed
                   ? { current: null, said: () => "" }
