@@ -53,7 +53,7 @@ class _CallbackPathOnly(logging.Filter):
         return True
 
 
-def setup_logging(level: int = logging.INFO, *, style: Literal["full", "cli"] = "full") -> None:
+def setup_logging(*, style: Literal["full", "cli"] = "full") -> None:
     root = logging.getLogger()
     if root.handlers:
         return
@@ -62,7 +62,7 @@ def setup_logging(level: int = logging.INFO, *, style: Literal["full", "cli"] = 
         handler.setFormatter(_CliFormatter())
     else:
         handler.setFormatter(logging.Formatter(LOG_FORMAT, datefmt=LOG_DATE_FORMAT))
-    root.setLevel(level)
+    root.setLevel(logging.INFO)
     root.addHandler(handler)
     # Every handler, not only ours: uvicorn's own carry `propagate=False` tracebacks past root.
     redaction = SecretRedactionFilter()

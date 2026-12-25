@@ -95,19 +95,6 @@ files: `commands/`, `command_kinds.py`, `command_payloads.py`, `phases.py` · ne
 Lane A, after R01, alone and last · **OPEN** · probe: `git grep -cE "\bStores\b" -- promptpotter` 534 / 78 files;
 `complexity_ledger.py`'s `type_cycles` 0 · keys: none (the embedding API changes) · files: the 79 · needs: R01.
 
-- **The layering is fictional at runtime**: the package holds no function-local import and its
-  runtime file graph is acyclic, but 6 `TYPE_CHECKING` imports lie on a file-level cycle, so a
-  type-only block hides each knot rather than cuts it. The knots left:
-  - the store hub, three: `account_trail` and `dataset_access` type `stores.Stores`, while
-    `spend_book` types `campaign_store.CampaignStore`. Each takes the whole hub
-    where it reads one part. A protocol per part only renames the hub (wr4-hub was built that way and
-    dropped). The root is that each part is handed the part it reads, which goes with `RunScope`'s
-    fields. `account_trail` cannot be handed `campaigns` (b5-scope stopped there): `workspace_lines` reads
-    seven `CampaignStore` members, and `campaign_store.py` imports `account_trail.py::bank_before_removal`
-    back. Its cut is `workspace_lines` moving to its one caller, `application/account.py`;
-  - `datasets/origin_readiness.py` types `pipeline_resolve.py::Resolution`, and no move names it;
-  - potter's dispatch, two: `bundle.py` types `facade.py`, and `compose.py` types `bundle.py`.
-
 - **`ActiveSessionResponse` carries `hop` and `said` together only for an exhibit**: two shapes in one
   response. Action: one shape, the follow read as its own row. **Re-test:** every
   `/sessions/active` answer has one shape.
