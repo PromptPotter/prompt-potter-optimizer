@@ -83,7 +83,7 @@ def test_the_hosts_first_sign_in_takes_the_terminals_account_in_one_act_or_asks_
     minted_dataset(terminal, terminal.campaigns.campaign(live.campaign_id))
     scoring = request_jobs(
         stores=terminal,
-        job_registry=JobRegistry(terminal.jobs_dir, capacity=lambda _live: 1),
+        job_registry=JobRegistry(terminal.jobs_dir, capacity=1),
         holder=ScoringPass(MeasurementRole.BENCH),
         hop=live,
     )

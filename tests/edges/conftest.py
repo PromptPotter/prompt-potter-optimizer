@@ -107,7 +107,7 @@ def run_bound(tmp_path: Path) -> Iterator[None]:
 @pytest.fixture
 def shared_ceiling(built_stores: Stores) -> _SharedCeiling:
     """The jobs dir every reader attaches to, with room for every fork, and launches on it."""
-    shared = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 4)
+    shared = JobRegistry(fact_root().jobs_dir, capacity=4)
     payer = account_of(built_stores)
 
     def bill(at: CycleHop, usd: float) -> None:
@@ -301,8 +301,6 @@ def token_box(sign_up: _SignUp, monkeypatch: pytest.MonkeyPatch) -> _TokenBox:
     _, _, paths, bundle, _ = sign_up
     monkeypatch.setattr(settings_mod.settings, "MAX_ACCOUNTS", 100)
     monkeypatch.setattr(quota, "_rate_buckets", {})
-    monkeypatch.setattr(
-        app.state, "job_registry", JobRegistry(fact_root().jobs_dir, capacity=lambda _: 1), raising=False
-    )
+    monkeypatch.setattr(app.state, "job_registry", JobRegistry(fact_root().jobs_dir, capacity=1), raising=False)
     session_id, writer = _writer(bundle)
     return _TokenBox(paths, session_id, writer, TestClient(app, cookies={SESSION_COOKIE_NAME: session_id}))
