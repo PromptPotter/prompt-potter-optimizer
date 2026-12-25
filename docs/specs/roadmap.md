@@ -34,7 +34,7 @@ check-in, their lift and n kept, the origin field's snippet ids served, the prov
 **Forks that block a debt root** (each names the root of [`code-debt-cleanup.md`](code-debt-cleanup.md) it blocks; a
 blocked root is asked before any free chain is picked):
 
-- **R03 — where a launch past its account's own limit waits (DECIDED 2026-12-17: it queues):** behind the
+- **R03 — where a launch past its account's own limit waits (DONE, ded477040; DECIDED 2026-12-17: it queues):** behind the
   account's own runs, and starts by itself when both the account and the machine have a free slot. The host's
   limit is the machine's capacity, read live.
 - **R04, then R01 and R06 — `LaunchRequest` and `Launched` go (DECIDED 2026-12-11: yes):** the mint runs in the job's process, which moves a
@@ -88,12 +88,10 @@ blocked root is asked before any free chain is picked):
   sentence built server-side (`VerifySaturated.already_measured`, `SpendRollup.total_incurred_usd`,
   `UnreadPair.ranked_by`, and the like), plus `DashboardFacts.defaults_drift`, a masthead reader after R21. **Rides
   with:** webd. **Re-test:** `p_served` is 0.
-- **R27 — `l1_critique` sees neither `task_context` nor `rendered_prompt`** (trec C0 diagnosis, 12-10): its floor and
-  extras (`dispatch/layout.py::L1_CRITIQUE_LAYOUT`) carry neither. It clusters failures without the task's
-  framing or the prompt that produced them, while `l1_generate`, which acts on its clusters, holds both. Root:
-  decide what the critique judges against and place it on its floor. **Re-test:** a rendered `l1_critique` call's
-  `template_fields` name both, or the layout's comment says why not. With it: the list caps and the fencing
-  (`TrustedText`), R27's rows.
+- **R27 — `l1_critique` sees `task_context` and `rendered_prompt` (DONE, d1c32accf)** (trec C0 diagnosis, 12-10):
+  its floor (`dispatch/layout.py::L1_CRITIQUE_LAYOUT`) carries the task's framing as its `task_intent` and the prompt
+  the rows failed under, mandatory, as `l1_generate`, which acts on its clusters, does; the list caps and the fencing
+  (`TrustedText`), R27's rows, landed with it.
 
 **Taste and policy** (a chain leaves each as it stands): the
 visits analytics (**Decided 2026-11-27:** they stay in this repo) · whether resume

@@ -173,7 +173,7 @@ def token_usage_record(
         root_filing=None if book is None else book.root_filing(),
         round=current_round(),
         role=None if measured is None else measured.role,
-        arm=None if measured is None else measured.individual_id,
+        arm=None if measured is None else measured.arm.key,
     )
 
 
