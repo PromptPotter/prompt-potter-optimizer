@@ -28,9 +28,6 @@ import {
 } from "@/components/ui";
 import { LimitReconcile } from "./LimitReconcile";
 
-// One empty seed: a fresh `{}` per render would re-seed `NodeConfigEditor` and drop an edit.
-const NO_OVERLAY: Record<string, Record<string, unknown>> = {};
-
 export function SteerForkPanel({
   at,
   onDone,
@@ -51,7 +48,7 @@ export function SteerForkPanel({
   const [prompts, setPrompts] = useState<Record<string, NodePrompt> | null>(null);
   const seeded = prompts ?? start?.prompts ?? {};
   // What the editor holds, whole: the server cuts the press to what moved off the candidate's own start.
-  const [edited, setEdited] = useState<Record<string, Record<string, unknown>>>(NO_OVERLAY);
+  const [edited, setEdited] = useState<Record<string, Record<string, unknown>>>({});
   // Each node's snippet versions, as its last patch typed them, banked by the fork as a draft's edit banks its own.
   const [versions, setVersions] = useState<Record<string, SnippetVersion[]>>({});
   const [narrowing, setNarrowing] = useState<Record<string, ParamIntent[]>>({});
@@ -157,7 +154,7 @@ export function SteerForkPanel({
       <NodeSurface
         node={null}
         prompts={seeded}
-        overlay={start?.resolved_params ?? NO_OVERLAY}
+        overlay={start?.resolved_params ?? {}}
         address={address}
         mode="values"
         asTyped

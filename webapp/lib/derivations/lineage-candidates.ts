@@ -5,7 +5,7 @@ import type {
   HierarchyCycle,
   HierarchyEntry,
   InnerCycleOutline,
-}from "@/lib/api/types";
+} from "@/lib/api/types";
 import { type CandidatePick } from "@/lib/address";
 import { tagValue } from "./hierarchy";
 
