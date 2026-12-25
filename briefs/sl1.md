@@ -1,0 +1,32 @@
+# sl1: the scoring sliders and the pick list come back, and six places of the release read as well as in v0.9.2
+
+You are chain **sl1**. Read `common.md` and `wave-9.md` (`git show origin/brief/wave-5:briefs/<file>`). This stub wins over all.
+
+- **Model: Opus. BASE: `2f30c5239f74110230ab2e500c8385ba96b1d7c5`** (`origin/release/next`, checkpoint 18): `git checkout -B arc/sl1 2f30c5239f74110230ab2e500c8385ba96b1d7c5`. You land BEFORE the release.
+- **Why.** The operator's page stays as it looks: nothing on it is removed or hidden without his word. The rewrite of grading into one map of named formulas (`evaluator:`, commit c06dc15fa) took his sliders and his pick list away and left bare text fields. They come back, looking as in v0.9.2, writing the one map. The two
+  pictures that show it: `git show origin/out/pv1-report:pictures.html`, places 11 and 17; the old code: `git show v0.9.2:webapp/components/criterion/Criterion.tsx`, `…/lib/state/scoring-mask.ts`, `…/components/ingest/IngestConversation.tsx` (its `SetupStep step="scoring"`), `…/app/styles/domains/scoring.css`,
+  `…/components/candidates/CandidatesToolbar.tsx`, `…/components/searchpoint/PinMask.tsx`, `v0.9.2:promptpotter/domain/cell_terms.py`.
+- **The root, so that no second scoring mechanism comes back with them.** A slider is one factor in the text of the part the elections read (`objective`), and the pick list is the matcher named in the text of `fitness`. There is no "dials" block, no weights map on the wire, no draft field, no parser on the server:
+  1. `domain/cell_bindings.py::CellBinding` says for each name that can be weighed how its factor is written, as one template with a slot for the weight: a cost measured against the origin `keep(tokens, {w}, median(tokens, rows=origin))`, a fault `(1 - {w} * errored)`, a gain `((1 - {w}) + {w} * cached)`, and whether it stands on the
+     page at once (v0.9.2's `primary`). A connector's own names say it in its declaration, as the others do. The rows are already served as words; the matchers with their descriptions are served the same way if they are not yet.
+  2. The page fills templates and joins them with ` * ` after `fitness`; it reads a text back by the same templates. One small pure file, both ways, with the one vitest that holds: every set of weights written and read back is itself, and a text it did not write is shown as text, never bent into sliders. A weight of 0 is no factor; with no
+     factor left the part falls away and the run elects on `fitness`.
+  3. The pick list writes `clamp(<matcher>(predicted, ground_truth))`. A fitness text of another form stands in the list as itself, and the list offers the matchers to replace it.
+- **Rows, in this order, one commit each unless one edit closes two:**
+  1. **The start form's scoring step**: the head line, the pick list, the sliders with their percent fields, "anchor measured at origin", the `+` for the other names, "Formula and more", under which today's text fields stand (one a part, as served, wide enough to read what they hold). Words, order, glyphs, spacing as in v0.9.2; its note as in
+     v0.9.2.
+  2. **"Read under another criterion" on a run, and the pinned one**: the same sliders, and "Expression" for the typed text with its example readable in full. The lens stays `evaluator:<part>=<expression>`.
+  3. **Duplicate**: a run that stood in no campaign and is duplicated keeps its own name in the list, and the heading over the two is the name of the first, never `campaign-721b17cf…`. Look at who mints that name and who asks it for a label (`application/hierarchy_listing.py::root_name` answers the campaign's name for the run's); mend it where
+     the name is made. A name a person typed is never replaced.
+  4. **A round that waits for drafts**: "Measure the drafts" is in view at 1440×900 and at 390×844 without scrolling, as it was; what each draft edits is said in the words the Leader uses ("Instructions", "Thinking style"), not `llm_only.instruction`.
+  5. **Several starts with too small a limit**: the refusal is printed once, where Start is held.
+  6. **The start form's Data part** stands closed as in v0.9.2 where a proposal above it already answers its open question; it opens where a question of its own has no proposal.
+  7. **The Leader inside an assistant's chat**: a subject shows its label (C0, C4.2), and a long name is cut with an ellipsis inside its own column, before and after its values arrive.
+- **Not yours:** the sentence `0/5 variants cite nothing` (the optimizer reads it too; a prompt text moves only with a paid proof). The wish that "Head-to-head" is no step of its own is the operator's: it stays out. No other visible change: what `v0.9.2` and the present page both show stays pixel for pixel.
+- **Another chain, `ln29`, cleans the web code up at the same time and lands after you**: name in your report each file of `webapp/` you touched and each symbol you moved.
+- **Tools:** `briefs/stage/` on the brief branch lays realistic sample runs without a model, photographs the page and compares two sets pixel by pixel (its README first; copy it to `/tmp`, never into the repository).
+- **Proof:** pictures of every place above, before and after, 1440 and 390 px wide, light and dark, each looked at by you; every other moment of the kit unchanged by `same.mjs` against the base. `python scripts/gate.py --changed` a commit; at the tip the full gate `--py --web --against 2f30c5239f74110230ab2e500c8385ba96b1d7c5` once. A raised
+  ceiling of the surface ledger is edited with its reason in the commit body. CHANGELOG: line 88 (the picker and the dials under what is gone) goes; the sentence that grading is a text you write says that the sliders and the list write it.
+- **The picture page again:** take `pictures.html` of `origin/out/pv1-report`, replace the right-hand pictures and the sentences of the places you changed (9, 10, 11, 13, 15, 17, 18), drop a place that no longer differs, correct the three sentences at the top and the count, everything else as it stands. Push it as `pictures.html` on
+  `out/sl1-report`, under 8 MB, beside `report.md` (under 40 lines: row by row fixed in which commit or why not, the web files touched, the net lines by kind, digests that move and why).
+- **Push** `wip/sl1` after every commit, `arc/sl1`, `out/sl1-report`. No pull request, no paid call. The repository is public: sample data only, nothing about any running installation. Trailer: `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`.
