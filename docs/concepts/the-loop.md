@@ -20,7 +20,7 @@ potter's loop — another optimizer is its own manifest and inherits none of it.
 The loop exits on a **stopping rule** — `halt_at_fitness`, a budget axis spent, lives exhausted, the
 controller's own exhaustion, or a fault; the set is `domain/phases.py::StopReason` — not on a fixed trial count. Potter's two efficiency mechanisms ride the measurement seam every
 optimizer rides: candidate budget allocation ([`../methods/candidate-elimination.md`](../methods/candidate-elimination.md))
-and hard-sample ordering ([`../methods/verdict-resolution.md`](../methods/verdict-resolution.md) § The round order).
+and ordering by information ([`../methods/verdict-resolution.md`](../methods/verdict-resolution.md) § The round order).
 
 The critique is the only step that reads raw per-sample results; **`l1_critique → l1_generate` is
 performance-driven feedback, not failure-driven healing** (after [PromptWizard](https://arxiv.org/abs/2405.18369)).

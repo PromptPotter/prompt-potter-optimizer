@@ -26,6 +26,7 @@ from promptpotter.infrastructure.store.dataset_access import (
     MATERIALIZED_PANEL_FILE,
     DatasetFraming,
     DefinitionDocuments,
+    DefinitionLayer,
     ResolvedDataset,
     campaign_defaults,
     claim_own_definition,
@@ -42,7 +43,7 @@ from promptpotter.infrastructure.store.dataset_access import (
 )
 from promptpotter.infrastructure.store.io import parse_yaml
 from promptpotter.infrastructure.store.read_model import read_file
-from promptpotter.infrastructure.store.root import Root
+from promptpotter.infrastructure.store.root import DatasetRoots, Root
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import (
     REFUSED_BY,
@@ -366,8 +367,23 @@ def draft_definition(stores: Stores, draft: DraftFile, documents: DefinitionDocu
     held = None if own is None else read_dataset_definition(own)
     new = held is not None and held.source != Source.of(documents.source)
     claim_own_definition(roots, draft.slug, new=new)
-    dataset = tenant_dataset(draft.slug, roots.own / draft.slug, roots.install)
+    return documents_definition(roots, documents, answer_terms=terms)
+
+
+def documents_definition(
+    roots: DatasetRoots, documents: DefinitionDocuments, *, answer_terms: tuple[str, ...] = ()
+) -> RunnableDefinition:
+    """*documents* read as their file will be, before it is written: one its reader would refuse, or
+    that names no backend, raises here and leaves nothing on disk."""
+    dataset = tenant_dataset(documents.slug, roots.own / documents.slug, roots.install)
     leaf = dataset.directory / DEFINITION_FILE
+    try:
+        DefinitionLayer.model_validate(documents.sections)
+    except ValidationError as exc:
+        raise OperatorInputError(
+            f"the definition of {documents.slug} is refused, nothing written: {validation_reason(exc, shown=3)}",
+            code="pipeline_config_invalid",
+        ) from exc
     framing = render_framing_file(documents.description, documents.framing)
     parsed = parse_definition(
         dataset,
@@ -375,7 +391,7 @@ def draft_definition(stores: Stores, draft: DraftFile, documents: DefinitionDocu
         origin=documents.origin,
         framing=dataset_framing(framing.encode("utf-8")),
         # A landing without terms leaves the file an earlier one wrote.
-        answer_terms=terms or read_answer_terms_file(dataset.directory),
+        answer_terms=answer_terms or read_answer_terms_file(dataset.directory),
     )
     return _runnable(parsed, dataset)
 

@@ -66,11 +66,11 @@ class AdaptiveQueueKnobs(StrictModel):
 
     per_round_resubset: Annotated[bool, Knob(Estimand.SELECTION, Estimand.GATE)] = Field(
         description=(
-            "On: each round draws a fresh seeded scoring subset from the search split, blind to "
-            "every outcome, held FROZEN to the campaign-start selection while the δ ruler is cold "
-            "and thawed once it locks; every cross-round comparison reads the one θ ruler, so the "
-            "shifting subset stays comparable. Off: the campaign-start selection (the bank's "
-            "deterministic prefix) every round."
+            "On: once the δ ruler is warm, each round draws the search split in a fresh seeded order, "
+            "blind to every outcome. Off, or on a cold ruler: in the bank's own order. Either way "
+            "the rows the line has not read come first, so each round draws new rows while the "
+            "split holds any and pays for them; every cross-round comparison reads the one θ ruler, "
+            "so the shifting subset stays comparable."
         )
     )
 
@@ -147,7 +147,7 @@ class L1GenerateKnobs(TranscriptKnobs, LengthKnobs):
         description=(
             "The children a host call may name per call by recombination, ``l1_generate`` adding "
             "them beside its variants: from the RECOMBINATION POOL (the campaign's measured "
-            "individuals, highest θ first) a main of the population, the line the child continues, "
+            "individuals, highest lift first) a main of the population, the line the child continues, "
             "and a donor of any round giving it a minority of loci, every value a parent's. "
             "``0`` is off: it withdraws the panel and the reply field, so the prompt is bit-for-bit a "
             "no-recombination run."

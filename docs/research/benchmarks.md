@@ -350,7 +350,7 @@ never a binomial SE; the Agentic Benchmark Checklist is filled and published as 
 ([`external-constraints.md`](external-constraints.md) § The preprint).
 
 Beside it, two round counts folded from the cycle's closes (`run_standing.py::round_clocks`): **`rounds_to_separable`** (first round whose
-pick separates from the origin on the shared panel) — quote this — and **`rounds_to_improved`** (first
+crown separates from the adopted on that round's draw) — quote this — and **`rounds_to_improved`** (first
 round that crowned a winner on `lift > 0.0`, no interval). A claim not naming which it rests on is not
 a result.
 
@@ -366,7 +366,7 @@ and PoBB's data-dependent stopping compounds it. θ is no exemption — it corre
 scored, not *which candidate was chosen*.
 
 **Published head-to-head figures are clean** (the bbeh-comparison README owns the split). **In-campaign
-figures are not:** `composite_fitness`, the round banner, the dashboard headline and `export.json`'s
+figures are not:** each round's levels, the round banner, the dashboard headline and `export.json`'s
 fitness are read on the selecting rows; the clean number is the held-out bench set no optimizer node
 sees ([`../architecture.md`](../architecture.md) § The bench score is not an optimizer's selection).
 
