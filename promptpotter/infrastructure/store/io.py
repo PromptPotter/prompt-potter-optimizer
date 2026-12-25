@@ -690,19 +690,19 @@ def read_json(path: Path) -> Any:
         return json.load(f)
 
 
-def read_json_tolerant(path: Path, default: Any = None) -> Any:
+def read_json_tolerant(path: Path) -> Any:
     try:
         return read_json(path)
     except OSError, json.JSONDecodeError:
-        return default
+        return None
 
 
-def read_text_optional(path: Path, default: str = "") -> str:
+def read_text_optional(path: Path) -> str:
     try:
         with open_text_robust(path) as f:
             return f.read()
     except FileNotFoundError:
-        return default
+        return ""
 
 
 _YAML_FOLD_OVER = 90
