@@ -170,8 +170,9 @@ class ConfigLayers(NamedTuple):
 
     def folded(self) -> Folded[ParamLayer]:
         """What a ``null`` takes off, `defaults.yaml`'s shows through: every layer's fold, laid over it once more."""
-        laid = fold_layers(CAMPAIGN_RULE, [*self.basis, Layer("campaign", self.campaign)])
-        whole = fold_layers(CAMPAIGN_RULE, [*self.basis[:1], Layer("default", laid.document)])
+        layers: list[Layer[ParamLayer]] = [*self.basis, Layer("campaign", self.campaign)]
+        laid = fold_layers(CAMPAIGN_RULE, layers)
+        whole = fold_layers(CAMPAIGN_RULE, [*self.basis[:1], replace(layers[-1], patch=laid.document)])
         return Folded(whole.document, {**whole.stamps, **laid.stamps})
 
     def block(self) -> dict[str, Any]:

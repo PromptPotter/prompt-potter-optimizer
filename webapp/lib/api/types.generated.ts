@@ -2870,7 +2870,7 @@ export interface Evidence {
   head_to_head: HeadToHead | null;
   metric: MetricReading;
   /** Asked and absent from every number under the metric: nothing scored, another
-   * evaluator grades them, or no cell of theirs reads under it. */
+   * evaluator or two grade them, or no cell of theirs reads under it. */
   unread_subjects: string[];
   factors: FactorReading[];
   grid: FactorGridReading | null;
@@ -5817,7 +5817,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "c6cdf9067ed5c8c1";
+export const SERVED_CONTRACT = "2d68a2aeeeee949c";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5951,11 +5951,11 @@ export interface ReadQueries {
      * offered, and `measurand` is the seed's own lift where the cells carry one
      * and the cell's own fitness where a cell is a sample. */
     metric?: string;
-    /** The subject, in `subject`'s grammar, whose campaign's evaluator grades the
-     * read; unset, the oldest campaign's. A subject another evaluator grades is
-     * not read: it is named in `unread_subjects` and said why, never a refusal
-     * of the read. It is `subject_a` of every pair holding it, so each lift
-     * there is over it. */
+    /** The subject, in `subject`'s grammar, whose cycle's evaluator grades the read
+     * (a campaign's, its origin's); unset, the oldest campaign's. A subject it
+     * does not grade is not read: it is named in `unread_subjects` and said
+     * why, never a refusal of the read. The subject named is `subject_a` of
+     * every pair holding it, so each lift there is over it. */
     graded_by?: string;
     /** Cross two of the factors in `factors` and serve the POOLED value at each
      * coordinate — `dataset,llm_only.model`. Answers 'which combination', where

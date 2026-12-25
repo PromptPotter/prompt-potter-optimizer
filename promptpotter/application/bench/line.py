@@ -718,13 +718,9 @@ async def _to_send_again(session: Session, sheet: CellSheet, point: JobSearchPoi
     asks = {one.key: one for row in rows.values() for one in session.evaluator_setup.evaluator.asks(row)}.values()
     amounts = [recorded_amount(rows.get(key), figures) for key in dict.fromkeys(sample.key for sample in drawn)]
     sent = [one for one in amounts if one is not None]
-    paid, unsent = NOTHING_METERED.plus(*sent), MeterAmount()
-    if sent and paid.tokens is not None:
-        usd = None if paid.usd is None else paid.usd / len(sent)
-        unsent = MeterAmount(usd=usd, tokens=math.ceil(paid.tokens / len(sent)))
-    return NOTHING_METERED.plus(
-        *(unsent if one is None else one for one in amounts), *[await ask_amount(one) for one in asks]
-    )
+    paid = NOTHING_METERED.plus(*sent) if sent else MeterAmount()
+    mean = MeterAmount(usd=paid.usd and paid.usd / len(sent), tokens=paid.tokens and math.ceil(paid.tokens / len(sent)))
+    return NOTHING_METERED.plus(*(one or mean for one in amounts), *[await ask_amount(one) for one in asks])
 
 
 async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin: OptSearchPoint) -> BenchPasses | None:
