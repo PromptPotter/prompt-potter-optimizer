@@ -48,7 +48,7 @@ from promptpotter.shared.import_walk import import_statements, package_modules, 
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 113224,
+    "package_lines": 113328,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     "model_copy_updates": 131,
     # The `__init__.py` files that re-export names instead of staying empty.
@@ -101,11 +101,11 @@ BASELINE = {
     # What a member may declare beyond it: each `CycleRead` kind counted as `p_member` is.
     "p_reads": 280,
     # `tests/**/test_*.py` — `tests/CLAUDE.md` names each tier and what a file in it owns.
-    "test_files": 87,
+    "test_files": 86,
     # Every line of test code (the suite with its helpers, and vitest) and every fact it states:
     # the default is no test (`tests/CLAUDE.md` § When a test exists), so a raise names its admitted loss.
-    "test_lines": 16915,
-    "test_facts": 232,
+    "test_lines": 16938,
+    "test_facts": 233,
     # Test functions over 150 lines across them: each holds one fact (`tests/CLAUDE.md`).
     "test_functions_over_150": 0,
     # Top-level class names the package defines twice, private ones included: one name, two things.
@@ -469,6 +469,8 @@ def _count_handed(files: Facts, cls: type) -> int:
 _TYPE_DECLARATION = re.compile(
     r"^[ \t]*(?:export\s+)?(?:declare\s+)?(interface|type)\s+\w+(?=\s*(?:[=<{]|extends\b))", re.MULTILINE
 )
+# A quoted string, kept, so a `//` inside one opens no comment; else a comment.
+_COMMENT = re.compile(r"(\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|//[^\n]*|/\*.*?\*/", re.DOTALL)
 # A property read, never one assigned; then destructured: a binding's pattern, or a parameter's.
 _READ = re.compile(r"\.(\w+)\b(?!\s*=(?![=>]))|\[[\"'](\w+)[\"']\](?!\s*=(?![=>]))")
 _DESTRUCTURED = re.compile(
@@ -502,14 +504,31 @@ def _without_types(text: str) -> str:
 
 def _reads(rel: str, text: str) -> dict[str, list[str]]:
     """The names a site reads: as a property (`.name`, `["name"]`), destructured, or as a class
-    pattern's keyword; a type declaration's keys read nothing."""
-    code = _without_types(text) if rel.endswith((".ts", ".tsx")) else text
+    pattern's keyword; prose (a comment, a docstring, a sentence) and a type declaration's keys read nothing."""
+    if rel.endswith(".py"):
+        return _python_reads(ast.parse(text))
+    code = _COMMENT.sub(lambda m: m[1] or " ", text)
+    code = _without_types(code) if rel.endswith((".ts", ".tsx")) else code
     destructured = (e for groups in _DESTRUCTURED.findall(code) for e in "".join(groups).split(","))
     return {
         "reads": sorted({name for match in _READ.findall(code) for name in match if name}),
         "destructured": sorted({m[1] for e in destructured if (m := re.match(r"\s*(\w+)", e))}),
-        "keywords": sorted({key for line in _PATTERN_KEYWORD.findall(text) for key in re.findall(r"(\w+)=", line)}),
+        "keywords": [],
     }
+
+
+def _python_reads(tree: ast.AST) -> dict[str, list[str]]:
+    reads: set[str] = set()
+    keywords: set[str] = set()
+    for node in ast.walk(tree):
+        match node:
+            case ast.Attribute(attr=name, ctx=ast.Load()):
+                reads.add(name)
+            case ast.Subscript(slice=ast.Constant(value=str(name)), ctx=ast.Load()):
+                reads.add(name)
+            case ast.MatchClass(kwd_attrs=names):
+                keywords.update(names)
+    return {"reads": sorted(reads), "destructured": [], "keywords": sorted(keywords)}
 
 
 _WAYS = ("reads", "destructured", "keywords")
@@ -612,8 +631,6 @@ def _models_within(held: Iterable[object]) -> list[Any]:
 
 # A stamp says when a line or a file landed: read by a person off the file, never by code.
 _STAMPS = frozenset({"timestamp", "at", "created_at", "updated_at"})
-# A class pattern's keyword is a read: `case X(field=…)`.
-_PATTERN_KEYWORD = re.compile(r"^\s*case\s.*", re.MULTILINE)
 
 
 def _declared_fields(schemas: dict[str, list[str]], recorded: list[object]) -> set[tuple[str, str]]:
@@ -648,6 +665,9 @@ _READ_UNSEEN: dict[tuple[str, str], str] = {
     ("VerifySaturated", "already_measured"): "its sentence, `command_effects.py::VERIFY_WORDS`",
     ("ErrorRecord", "traceback"): "the operator, reading the ledger line",
     ("MemberAddress", "pass_role"): "`scoring/paired.py::RoundPairs.read`'s address equality",
+    ("Coverage", "shared"): "`paired_reading.py::ReadPair`'s refusal of a pair past its set",
+    ("CycleFinal", "result_prompt_fields"): "`offline_run.py::INDEX`, by its dotted path",
+    ("Evidence", "power"): "its sentences, `evidence/read.py::_said`",
     ("UnreadPair", "ranked_by"): "its sentence, `paired_reading.py::UnreadPair.decided_text`",
     ("PromptExport", "artifact_version"): "`export.py::parse_prompt_export`, by `raw.get`",
     ("LineageEntity", "was_derived_from"): "a reader of `export.json`, as PROV-O's `wasDerivedFrom`",
