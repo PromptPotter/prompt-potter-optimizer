@@ -1036,9 +1036,11 @@ def _campaign_fold(stores: Stores, campaign_name: str | None) -> tuple[AnswerSta
             ]
         placed = stands_in(stores, campaign_name).values()
         unended = {n: one for n, one in roots.standing.items() if one.unended and one.root.campaign_id not in placed}
-        state: AnswerState = "running"
-        lines: list[str | _Ask] = [_waits(roots.opening)]
-        if grader is not None:
+        state: AnswerState
+        lines: list[str | _Ask]
+        if grader is None:
+            state, lines = "running", [_waits(roots.opening)]
+        else:
             held = [g for g in read if g is not None]
             state, lines = _standing_fold(stores, campaign_name, roots, held, grader, unended.keys())
         resumes = [_resumed(stores, name, one) for name, one in unended.items()]
