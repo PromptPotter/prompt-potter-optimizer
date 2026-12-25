@@ -1,0 +1,328 @@
+diff --git a/promptpotter/application/optimizers/potter/dispatch/bundle.py b/promptpotter/application/optimizers/potter/dispatch/bundle.py
+index 367b30415..f6c28bcce 100644
+--- a/promptpotter/application/optimizers/potter/dispatch/bundle.py
++++ b/promptpotter/application/optimizers/potter/dispatch/bundle.py
+@@ -34,7 +34,7 @@ L3_PLAN_MAX_CHARS = 800
+ L3_NOTE_MAX_CHARS = 150
+ # Above the critique distiller's whole quota (`schemas.py::L1CritiqueOutput`): `CLUSTERS_MAX`
+ # clusters (mechanism, `CLUSTER_IDS_SHOWN` ids, claim) + priority_fix + axes; a runaway backstop.
+-CRITIQUE_MAX_CHARS = 2400
++CRITIQUE_MAX_CHARS = 6000
+ # The rebut a PEAKED axis is mutated under, which the escalation panel tells L1 to write and the
+ # behaviour score reads back (`behavior_checks.py::_has_peaked_rebut`).
+ WIDE_REBUT = "exploration_budget=wide"
+diff --git a/promptpotter/application/optimizers/potter/dispatch/injections/layer_state.py b/promptpotter/application/optimizers/potter/dispatch/injections/layer_state.py
+index 7ab05e5e4..92d8b10e6 100644
+--- a/promptpotter/application/optimizers/potter/dispatch/injections/layer_state.py
++++ b/promptpotter/application/optimizers/potter/dispatch/injections/layer_state.py
+@@ -170,7 +170,7 @@ def format_l1_critique_for_prompt(critique: CritiqueReadout | None, axes: Collec
+     if sa:
+         parts.append(f"Axes: {', '.join(sa)}")
+     if fh := critique.get("failure_highlights"):
+-        parts.append("Clusters (target ONE by its rows; the edit must hold for every row it spans):")
++        parts.append("Clusters, largest first:")
+         for c in fh[:CLUSTERS_MAX]:
+             ids = c["sample_ids"]
+             # The panels' own mark, so a row this panel names is a row the generator may target.
+diff --git a/promptpotter/application/optimizers/potter/dispatch/injections/panels.py b/promptpotter/application/optimizers/potter/dispatch/injections/panels.py
+index 5d6a32267..3798ae0b0 100644
+--- a/promptpotter/application/optimizers/potter/dispatch/injections/panels.py
++++ b/promptpotter/application/optimizers/potter/dispatch/injections/panels.py
+@@ -357,8 +357,31 @@ def _trace_excerpt(trace: str, cap: int) -> str:
+     return _edges_at_line(trace, cap)
+ 
+ 
++def _rows_in_line(b: PotterView) -> bool:
++    return getattr(b.ctx.knobs(TranscriptKnobs), "rows_in_line", False)
++
++
++def _line_of(b: PotterView, r: GradedCell, *, hit: bool) -> Item:
++    at, query = b.ruler.position_of[r.key], re.sub(r"\s+", " ", _edges_at_line(r.facts.query, TRANSCRIPT_QUERY_CAP))
++    scored, reply = _answer_read(r, MISS_PREDICTED_CAP, None)
++    said = "" if hit else f"answered: {scored or reply or 'nothing'} | "
++    return Item(UntrustedText(f"  [{sample_tag(at)}] {query} | {said}true: {truncate(r.facts.ground_truth, MISS_GT_CAP)}"), row=at)
++
++
++def _every_row_in_line(b: PotterView) -> list[Item]:
++    misses, rows, name = _misses(b), b.parent_rows, _parent_name(b)
++    right = [r for r in rows if rows.hit(r)]
++    out = trusted(f"EVERY ROW {name.upper()} MISSES ({len(misses)}):")
++    out.extend(_line_of(b, r, hit=False) for r in misses)
++    out += trusted(f"EVERY ROW IT GETS RIGHT ({len(right)}; no cluster lists one, but a cluster's claim must hold on them too):")
++    out.extend(_line_of(b, r, hit=True) for r in right)
++    return out
++
++
+ @signal("sample_transcripts", kind=InjectionKind.MEASUREMENT, char_cap=None, citable=True)
+ def _r_sample_transcripts(b: PotterView) -> list[Item]:
++    if _rows_in_line(b):
++        return _every_row_in_line(b)
+     if (plan := _transcript_plan(b)) is None:
+         return []
+     cuts = _RowCuts.of(b.ctx.knobs(TranscriptKnobs).transcript_chars)
+@@ -436,7 +459,7 @@ def clustered_sample_ids(b: PotterView) -> list[int]:
+     """The rows a critique cluster may span, and the only ones a panel marks ``[#id]``: the misses shown, the cells
+     edits keep losing and the rows whose transcript is shown."""
+     plan = _transcript_plan(b)
+-    rows = (*(r for r, _ in _shown_misses(b)), *(() if plan is None else plan.shown))
++    rows = _misses(b) if _rows_in_line(b) else (*(r for r, _ in _shown_misses(b)), *(() if plan is None else plan.shown))
+     keys = dict.fromkeys((*(r.key for r in rows), *(key for key, _ in _repeatedly_lost(b))))
+     return [b.ruler.position_of[key] for key in keys]
+ 
+@@ -634,6 +657,8 @@ def _miss_row(b: PotterView, r: GradedCell, delta: float | None, tied: frozenset
+ 
+ @signal("failing_samples", kind=InjectionKind.MEASUREMENT, char_cap=None, citable=True)
+ def _r_failing_samples(b: PotterView) -> list[Item]:
++    if _rows_in_line(b):
++        return []
+     rows = _misses(b)
+     errored = _errored(b)
+     if not rows:
+diff --git a/promptpotter/application/optimizers/potter/dispatch/schemas.py b/promptpotter/application/optimizers/potter/dispatch/schemas.py
+index bc6a1cbb9..a06e16393 100644
+--- a/promptpotter/application/optimizers/potter/dispatch/schemas.py
++++ b/promptpotter/application/optimizers/potter/dispatch/schemas.py
+@@ -101,7 +101,10 @@ CLUSTER_CLAIM_MAX = 320
+ CRITIQUE_SENTENCE_WORDS = 35
+ # A cluster is a MECHANISM, and one row shows no mechanism: the next generator rewrites around that row.
+ CLUSTER_ROWS_MIN = 2
+-CLUSTERS_MAX = 3
++CLUSTERS_MAX = 8
++# The wire's own `maxLength`: nobody reads the notes, so a host's grammar may cut them where it stands, and the reply goes
++# on to its clusters; without it one reply in 36 worked on to `max_tokens` and named none.
++CRITIQUE_NOTES_MAX = 8000
+ 
+ 
+ class VariantEvidenceGrounding(OptimizerResponseModel):
+@@ -150,8 +153,7 @@ class L1Variant(OptimizerResponseModel):
+         default_factory=list,
+         json_schema_extra={"minItems": CLUSTER_ROWS_MIN},
+         description=(
+-            "The rows this edit must hold for, by their `[#id]` marks — at least two, and all "
+-            "inside ONE critique cluster where the CRITIQUE panel lists clusters."
++            "The rows this edit must hold for, by their `[#id]` marks — at least two."
+         ),
+     )
+     # A field left unedited is no key, so nothing restates the parent.
+@@ -293,10 +295,13 @@ class FailureCluster(OptimizerResponseModel):
+ class L1CritiqueOutput(OptimizerResponseModel):
+     # FIRST on purpose: the tail truncates first, and the clusters are what the generator targets.
+     # A host may ignore `maxItems`: the cap is `_capped`'s, after the drop.
++    notes: str = Field(
++        default="", description="Your working, before any cluster: each condition with its answer, tested on the rows shown."
++    )
+     failure_highlights: list[FailureCluster] = Field(
+         default_factory=list,
+         json_schema_extra={"maxItems": CLUSTERS_MAX},
+-        description="One per DISTINCT failure cluster, ≤3, largest first.",
++        description="One per DISTINCT failure cluster, largest first.",
+     )
+     fix_axis: Annotated[str, BeforeValidator(_truncate_marked(VARIANT_PROSE_MAX)), _PROSE] = Field(
+         description=(
+diff --git a/promptpotter/application/optimizers/potter/knobs.py b/promptpotter/application/optimizers/potter/knobs.py
+index 2f71f81eb..f36c00d2a 100644
+--- a/promptpotter/application/optimizers/potter/knobs.py
++++ b/promptpotter/application/optimizers/potter/knobs.py
+@@ -121,6 +121,17 @@ class TranscriptKnobs(PanelShareKnobs):
+     )
+ 
+ 
++class CritiqueKnobs(TranscriptKnobs):
++    """How the critique reads the rows, and the room its reply has to work in."""
++
++    rows_in_line: Annotated[bool, Knob(Estimand.SEARCH)] = Field(
++        description="Whether every row of the parent stands in one line, its misses first, in place of the transcripts and the failing rows."
++    )
++    notes: Annotated[bool, Knob(Estimand.SEARCH)] = Field(
++        description="Whether the reply opens with ``notes``, room to work in before the first cluster."
++    )
++
++
+ class L1GenerateKnobs(TranscriptKnobs, LengthKnobs):
+     n_variants: Annotated[int, Knob(Estimand.SEARCH)] = Field(ge=1, description="Candidates per round")
+     n_variants_steer_cap: Annotated[int, Knob(Estimand.SEARCH), Omittable()] = Field(
+diff --git a/promptpotter/application/optimizers/potter/l1.py b/promptpotter/application/optimizers/potter/l1.py
+index 0c5f8eefb..b5a38f45d 100644
+--- a/promptpotter/application/optimizers/potter/l1.py
++++ b/promptpotter/application/optimizers/potter/l1.py
+@@ -34,11 +34,12 @@ from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import (
+ )
+ from promptpotter.application.optimizers.potter.dispatch.layout import NodeLayoutSpec
+ from promptpotter.application.optimizers.potter.dispatch.schemas import (
++    CRITIQUE_NOTES_MAX,
+     L1Edit,
+     build_l1_response_model,
+     critique_response_model,
+ )
+-from promptpotter.application.optimizers.potter.knobs import L1GenerateKnobs
++from promptpotter.application.optimizers.potter.knobs import CritiqueKnobs, L1GenerateKnobs
+ from promptpotter.application.optimizers.potter.records import L1Readout, L2Memory, Ladder, Recombination
+ from promptpotter.application.optimizers.potter.validators import (
+     detect_invariants,
+@@ -254,8 +255,15 @@ async def distil_critique(ctx: NodeContext, generate_row: str, layout_spec: Node
+     view = PotterView(ctx, ctx.slice(Ladder), generate_row, layout_spec)
+     calls = ctx.read(Calls)
+     filled = DispatchHub.fill(calls.prompt(), view)
+-    result = await calls.answer(critique_response_model(frozenset(clustered_sample_ids(view))), filled)
+-    return Critique(readout=cast(CritiqueReadout, result.said.model_dump()))
++    model = critique_response_model(frozenset(clustered_sample_ids(view)))
++    wire = model.model_json_schema()
++    asked = wire["properties"].pop("notes")
++    if ctx.knobs(CritiqueKnobs).notes:
++        notes = {"type": "string", "maxLength": CRITIQUE_NOTES_MAX, "description": asked["description"]}
++        wire["properties"] = {"notes": notes, **wire["properties"]}
++    wire["required"] = list(wire["properties"])
++    result = await calls.answer(model, filled, response_schema=wire)
++    return Critique(readout=cast(CritiqueReadout, result.said.model_dump(exclude={"notes"})))
+ 
+ 
+ def offered_writes(
+diff --git a/promptpotter/application/optimizers/potter/members.py b/promptpotter/application/optimizers/potter/members.py
+index 55a2c724c..8156a5171 100644
+--- a/promptpotter/application/optimizers/potter/members.py
++++ b/promptpotter/application/optimizers/potter/members.py
+@@ -89,7 +89,7 @@ from promptpotter.application.optimizers.potter.knobs import (
+     ElectionKnobs,
+     EscalationKnobs,
+     L1GenerateKnobs,
+-    TranscriptKnobs,
++    CritiqueKnobs,
+ )
+ from promptpotter.application.optimizers.potter.l1 import (
+     critique_facts,
+@@ -371,7 +371,7 @@ class L1Critique(LayoutNode, optimizer_contract.Adapter):
+     """The round's critique of the round before; a malformed response is re-run (`round.py::open_round`)."""
+ 
+     name: str = "l1_critique"
+-    knobs: ClassVar[type[StrictModel]] = TranscriptKnobs
++    knobs: ClassVar[type[StrictModel]] = CritiqueKnobs
+     reads: ClassVar[frozenset[type[StatePart]]] = VIEW_READS
+     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({Critique})
+     sees: ClassVar[frozenset[type[CycleRead]]] = VIEW_SEES | {Calls}
+diff --git a/promptpotter/assets/optimizers/potter/pipeline.yaml b/promptpotter/assets/optimizers/potter/pipeline.yaml
+index 9989bc89e..bf96e6fd8 100644
+--- a/promptpotter/assets/optimizers/potter/pipeline.yaml
++++ b/promptpotter/assets/optimizers/potter/pipeline.yaml
+@@ -16,6 +16,7 @@ available_models:
+   - openai/gpt-oss-120b:nitro
+   - anthropic/claude-haiku-5.5
+   - z-ai/glm-5.3-flash
++  - deepseek/deepseek-v4.1-flash-1214
+ # The knobs a setup screen leads with, in order; presentation alone, outside the treatment.
+ main:
+   - l1_generate.n_variants
+@@ -62,7 +63,9 @@ nodes:
+       prompt_version: 1
+       schema_family: l1_generate
+       schema_version: 1
+-      reasoning_effort: low
++      model: deepseek/deepseek-v4.1-flash-1214
++      route_order: [primalabs/mxfp4, relace/prime]
++      reasoning_effort: none
+       # A truncated answer is a zero-candidate round, and 12000 was measured truncating.
+       max_tokens: 20000
+       n_variants: 5
+@@ -151,13 +154,17 @@ nodes:
+       schema_version: 1
+       prompt_family: l1_critique
+       prompt_version: 1
+-      reasoning_effort: low
++      model: deepseek/deepseek-v4.1-flash-1214
++      route_order: [primalabs/mxfp4, relace/prime]
++      reasoning_effort: none
+       # A truncated critique never lands; the measured tail at `low` was 11,370 tokens.
+       max_tokens: 16000
+       transcripts: 3
+       transcript_chars: 2200
+       transcript_rounds: 0
+       discretionary_chars: 7500
++      rows_in_line: true
++      notes: true
+     description: >-
+       L1 Critique: reads round results, writes the critique L1 Generate reads next round.
+   l2_context:
+@@ -167,7 +174,9 @@ nodes:
+       temperature: 0.3
+       prompt_family: l2_context
+       prompt_version: 1
+-      reasoning_effort: low
++      model: deepseek/deepseek-v4.1-flash-1214
++      route_order: [primalabs/mxfp4, relace/prime]
++      reasoning_effort: none
+       max_tokens: 8000
+       discretionary_chars: 5500
+     description: >-
+@@ -180,7 +189,9 @@ nodes:
+       temperature: 0.5
+       prompt_family: l3_plan
+       prompt_version: 1
+-      reasoning_effort: low
++      model: deepseek/deepseek-v4.1-flash-1214
++      route_order: [primalabs/mxfp4, relace/prime]
++      reasoning_effort: none
+       max_tokens: 8000
+       discretionary_chars: 6400
+     description: >-
+@@ -267,48 +278,35 @@ resolved_prompts:
+     persona: You are a pipeline evaluation analyst.
+     task_intent: >-
+       Analyze the measurements below and produce a structured critique for the next optimization round.
+-    instruction: >-
+-      Extract the DISTINCT failure clusters — different root causes, not different examples of one —
+-      name the axis that targets the largest, and write the concrete change. Judge each failure against
+-      what TASK CONTEXT asks and what CURRENT PROMPTS already tell the solver.
+-
++    instruction: |-
++      Extract EVERY DISTINCT failure cluster — different root causes, not different examples of one — name the axis that targets the largest, and write the concrete change. Judge each failure against what TASK CONTEXT asks and what CURRENT PROMPTS already tell the solver.
+ 
+-      fix_axis is EXACTLY one of: {{critique_axes}}.
+-      Do not reflexively route every failure to thinking_style: an execution slip (a skipped step, a mis-read
+-      input) is usually fixed better by instruction; reserve thinking_style for when the reasoning
+-      STRATEGY itself is wrong. The reply form is GIVEN: a field marked held already states it to the
+-      solver, so a change that restates or contradicts it loses by it. For replies out of form, change
+-      what leads the solver away from the form, never the form. priority_fix is a specific edit on that axis ("add a
+-      coordinate-verification step", not "improve reasoning") testing a mechanism no ALREADY TRIED row
+-      tested — another axis or another kind of edit, never a tried one reworded or made "mandatory".
++      fix_axis is EXACTLY one of: {{critique_axes}}. Do not reflexively route every failure to thinking_style: an execution slip (a skipped step, a mis-read input) is usually fixed better by instruction; reserve thinking_style for when the reasoning STRATEGY itself is wrong. The reply form is GIVEN: a field marked held already states it to the solver, so a change that restates or contradicts it loses by it. For replies out of form, change what leads the solver away from the form, never the form. priority_fix is a specific edit on that axis ("add a coordinate-verification step", not "improve reasoning") testing a mechanism no ALREADY TRIED row tested — another axis or another kind of edit, never a tried one reworded or made "mandatory".
+ 
++      notes: write it FIRST, before any cluster, as long as the rows need, up to about 900 words. Group the rows shown by their true
++      answer. For each group find what its inputs share that the rows of the other groups lack: a word, a kind of thing, a place, an amount,
++      a count, a time, a date, or two of them together. Write each as `condition -> answer`, with the number that separates the rows where it
++      is a number, and test it on every row shown: name each row that contradicts it by its [#id], then narrow it, split it or give it an
++      exception. The clusters, and the change, are then written from the conditions that stood.
+ 
+-      failure_highlights: ONE ENTRY PER CLUSTER, largest first. A cluster is a MECHANISM that at least
+-      two rows a panel marks `[#id]` share: read every row of FAILING SAMPLES and put each id in the ONE cluster whose mechanism it shows; a row sharing none is
+-      no cluster and is left out. Each id appears ONCE in the whole reply, so a cluster's list ends at
+-      its last row; an id no panel marks is struck, and a cluster left narrower is dropped
+-      mechanically while the other clusters stand. The next L1 targets a cluster by its
+-      rows and writes ONE edit that must hold for every row the cluster spans, so claim the mechanism
+-      in GENERAL terms and name the decisive step the rows' reasoning shares, as SAMPLE TRANSCRIPTS
+-      and each row's last step show it. Before claiming a bias (e.g. "over-hedges"), check it against
+-      the shown ground-truth labels — a fix that trades one error class for another is not a fix. L2
+-      and the next L1 see only these plus your priority_fix. An empty list when two rows missed
+-      for one reason is a defect of THIS node, not a clean run.
++      failure_highlights: ONE ENTRY PER CLUSTER, largest first. A cluster is a MECHANISM that at least two rows a panel marks `[#id]` share: read every row the parent misses and put each id in the ONE cluster whose mechanism it shows; a row sharing none is no cluster and is left out. Each id appears ONCE in the whole reply, so a cluster's list ends at its last row; an id no panel marks is struck, and a cluster left narrower is dropped mechanically while the other clusters stand. What the next L1 writes for a cluster must hold for every row it spans, so claim the mechanism in GENERAL terms and name the decisive step the rows' reasoning shares, as the answers beside the true ones show it. Before claiming a bias (e.g. "over-hedges"), check it against the shown ground-truth labels — a fix that trades one error class for another is not a fix. L2 and the next L1 see only these plus your priority_fix. An empty list when two rows missed for one reason is a defect of THIS node, not a clean run.
+ 
++      Where the right answers follow a CONVENTION — a rule for reaching or writing the answer that CURRENT PROMPTS leave out or state wrongly and only the right answers show — group the rows by it, never by the solver's mistake: one wrong habit, such as the same answer to everything, hides several conventions. A cluster is then ONE convention, two that lead to the same answer are two clusters, and a row that shows several goes to the one with the fewest rows. The claim is the rule itself: its condition (with the number that separates its rows from the others, where there is one) and the answer or step it leads to. Check it once on every row shown that meets the condition: each has that answer, or follows a convention that comes first, which the claim then names as the exception; else change the condition. A row with the answer but not the condition refutes nothing, and a risk no row shows is no reason to leave a convention out. A convention only one row shows is no cluster: add it to priority_fix.
+ 
+       suggested_axes: more axes from the same list, for L2 to consider.
+     thinking_style: >-
+       Reason from the measurements, not from priors about what usually helps. If the data is thin on an
+       axis, say so rather than guessing.
+     answer_format: |-
+-      Return JSON with the fields in EXACTLY this order — failure_highlights FIRST so it is never dropped when the output runs long:
++      Return JSON with the fields in EXACTLY this order — notes FIRST, then failure_highlights:
+       {
+-        "failure_highlights": [{"mechanism": "<a few words>", "claim": "<one sentence of at most 35 words: why these rows land wrong>", "sample_ids": [<id>, <id>, ...]}, ...],
++        "notes": "<your working, condition by condition>",
++        "failure_highlights": [{"mechanism": "<a few words>", "claim": "<one sentence of at most 35 words: why these rows land wrong or, where they follow a convention, its condition and the answer or step it leads to>", "sample_ids": [<id>, <id>, ...]}, ...],
+         "fix_axis": "<axis>",
+         "priority_fix": "<one sentence of at most 35 words, opening on the change>",
+         "suggested_axes": ["<axis>", ...]
+       }
+-      failure_highlights: at most 3, each with >=2 sample_ids from the panels' `[#id]` marks; each id appears once in the whole reply. suggested_axes: at most 4.
++      failure_highlights: at most 8, each with >=2 sample_ids from the panels' `[#id]` marks; each id appears once in the whole reply. suggested_axes: at most 4.
+   l2_context/1:
+     persona: >-
+       You are L2, the attention layer. You never author a candidate prompt yourself — your whole
