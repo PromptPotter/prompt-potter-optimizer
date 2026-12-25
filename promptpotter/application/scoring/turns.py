@@ -692,13 +692,13 @@ class _ScoringPhase[K: Hashable]:
             # The door's own read: it raises the refusal `hold` would, naming the ceiling that binds, or answers the
             # sends of a run beside this one that fill the room, whose close rings this wait.
             book, cell, label, payer = self.book, self.cell, self.label, self.payer
-            on = () if book is None or cell is None else book.reading(cell, label, what=NEXT_CELL, paid_by=payer)
+            on = () if book is None or cell is None else book.reading([(cell, payer)], label, what=NEXT_CELL)
             if not on:
                 at = f"{len(walk.results)}/{walk.budget}"
                 raise RuntimeError(f"scoring phase stalled: nothing out or to take at query {at}")
             assert book is not None and cell is not None, "a reading waits on sends of its book"
             pause = run_scope().pause
-            closed = until_moved(book, cell, label, what=NEXT_CELL, paid_by=payer, waits_on=on, pause=pause)
+            closed = until_moved(book, [(cell, payer)], label, what=NEXT_CELL, waits_on=on, pause=pause)
             polls.append(asyncio.ensure_future(closed))
         watched = set[asyncio.Future[Any]](calls)
         rung_by = run_control().rung_by

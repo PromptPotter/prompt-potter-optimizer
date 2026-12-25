@@ -7,6 +7,7 @@ import math
 import operator
 import types
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from contextlib import suppress
 from typing import Any, Literal, NamedTuple, NoReturn, cast, get_args
 
 from promptpotter.application.scoring.formula.functions import (
@@ -85,7 +86,7 @@ from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.statistics import TWO_VALUES
 
 # The eval's own helpers beside the rows; no formula writes one (the compiler's rewrite does).
-_NUMERIC, _BOUNDED, _KEYED = "__numeric__", "__bounded__", "__keyed__"
+_NUMERIC, _BOUNDED, _KEYED, _WIDEST = _OWN_HELPERS = ("__numeric__", "__bounded__", "__keyed__", "__widest__")
 # The keyword naming the selection an aggregate reads (B8), and the one naming the reference a pair row reads (E3).
 _ROWS, _OVER = "rows", "over"
 _SELECTING = (_ROWS, _OVER)
@@ -96,7 +97,7 @@ _PAIR_ROWS = frozenset(name for name, row in FUNCTIONS.table.items() if row.pair
 # The rows reading a field's members at once (`over=<field>`), each against the adopted pick (`read_field`).
 _FIELD_ROWS = frozenset(row.name for row in FIELD_SCOPE_ROWS)
 # Every name the eval binds beneath the namespace: a binding named like one is never read.
-EVAL_BUILTIN_NAMES: frozenset[str] = frozenset(FUNCTIONS.table) | {_NUMERIC, _BOUNDED, _KEYED}
+EVAL_BUILTIN_NAMES: frozenset[str] = frozenset(FUNCTIONS.table) | frozenset(_OWN_HELPERS)
 assert not (EVAL_BUILTIN_NAMES & CELL_BINDINGS.keys()), "a cell binding is named like a function every formula calls"
 # What the record binds off the cell itself (`cell_record`).
 _CELL_NAMES = frozenset(name for name, row in CELL_BINDINGS.items() if row.source == "cell")
@@ -196,7 +197,7 @@ def validate_ast(tree: ast.AST, *, source: str, sends: bool = False) -> None:
             _refused(f"`**{ast.unparse(node.value)}` in {source}; a keyword is named")
         if isinstance(node, ast.keyword) and node.arg in _SELECTING:
             _refuse_selection(node, source)
-        if isinstance(node, ast.Name) and node.id in (_NUMERIC, _BOUNDED, _KEYED):
+        if isinstance(node, ast.Name) and node.id in _OWN_HELPERS:
             _refused(f"{node.id!r} in {source} is the evaluator's own")
         # Refused here: at eval a mistyped function reads as a term the record lacks.
         if isinstance(node, ast.Call) and (not isinstance(node.func, ast.Name) or node.func.id not in FUNCTIONS.table):
@@ -330,7 +331,19 @@ def _keyed(items: Iterable[object]) -> dict[str, object]:
     return {str(k): v for k, v in cast("Iterable[tuple[object, object]]", bounded(items))}
 
 
-_HELPERS: dict[str, Any] = {_NUMERIC: numeric, _BOUNDED: bounded, _KEYED: _keyed}
+def _widest(*sides: Callable[[], object]) -> str:
+    """The longest text of *sides*, one the record cannot say yet, or that is no text, left out."""
+    held: list[str] = []
+    for side in sides:
+        with suppress(BindingAbsentError, NameError):
+            if isinstance(said := side(), str):
+                held.append(said)
+    if not held:
+        raise BindingAbsentError("no side of a condition says a text")
+    return max(held, key=len)
+
+
+_HELPERS: dict[str, Any] = {_NUMERIC: numeric, _BOUNDED: bounded, _KEYED: _keyed, _WIDEST: _widest}
 
 
 class CompiledExpression(NamedTuple):
@@ -1132,7 +1145,7 @@ def compile_evaluator(
     }
     numbered = [name for name in order if name not in texts_held]
     # Each grader by the model its one `model` call names (J7): a reading of its part, scored or absent (J21).
-    models = {name: _model_of(parts[name]) for name in numbered if parts[name].sends}
+    models = {call.part: call.model for call in _grader_calls({name: parts[name] for name in numbered})}
     sending = frozenset(models)
     elected = elects_on if elects_on in numbered and elects_on not in knob else None
     # A grader's absence is filed, and so is that of each part reading one, whether or not a role reads it (J10).
@@ -1196,6 +1209,7 @@ def compile_evaluator(
         sending=sending,
         reads_cold=any(row.cold for name in frozenset().union(*reads.values()) if (row := bindings.get(name))),
         asks_cell=lambda cell, failed: read_cell(cell, failed).asks,
+        may_ask_cell=_may_ask(parts, read_cell),
     )
 
 
@@ -1464,20 +1478,78 @@ def _model_call(part: CompiledExpression) -> ast.Call:
     )
 
 
-def _model_of(part: CompiledExpression) -> str:
-    return cast("str", cast("ast.Constant", _model_call(part).args[0]).value)
+def _grader_calls(parts: Mapping[str, CompiledExpression]) -> tuple[GraderCall, ...]:
+    calls = {name: _model_call(part) for name, part in parts.items() if part.sends}
+    return tuple(
+        GraderCall(
+            part=name,
+            model=ast.literal_eval(call.args[0]),
+            **{kw.arg: ast.literal_eval(kw.value) for kw in call.keywords if kw.arg is not None},
+        )
+        for name, call in calls.items()
+    )
 
 
 def grader_calls(texts: Mapping[str, str]) -> tuple[GraderCall, ...]:
     """Each grader's call, by its part, off the map's texts alone (J18): asked before any pipeline resolves (a mint's
     ask, its routes, admission and the free tier), its constants stated (J7)."""
-    out: list[GraderCall] = []
-    for name, part in _compiled(texts).items():
-        if part.sends:
-            call = _model_call(part)
-            stated = {kw.arg: ast.literal_eval(kw.value) for kw in call.keywords if kw.arg is not None}
-            out.append(GraderCall(part=name, model=_model_of(part), **stated))
-    return tuple(out)
+    return _grader_calls(_compiled(texts))
+
+
+class _Widest(ast.NodeTransformer):
+    """A prompt as its widest text: a condition is read as the longest of its sides, and a `tail` whose cut is not
+    written as a number as the text whole."""
+
+    def _longest(self, *sides: ast.expr) -> ast.expr:
+        none = ast.arguments(posonlyargs=[], args=[], kwonlyargs=[], kw_defaults=[], defaults=[])
+        held: list[ast.expr] = [ast.Lambda(args=none, body=self.visit(side)) for side in sides]
+        return ast.Call(func=ast.Name(id=_WIDEST, ctx=ast.Load()), args=held, keywords=[])
+
+    def visit_IfExp(self, node: ast.IfExp) -> ast.expr:
+        return self._longest(node.body, node.orelse)
+
+    def visit_BoolOp(self, node: ast.BoolOp) -> ast.expr:
+        return self._longest(*node.values)
+
+    def visit_Call(self, node: ast.Call) -> ast.expr:
+        self.generic_visit(node)
+        cut = [*node.args[1:], *(k.value for k in node.keywords)]
+        whole = ast.unparse(node.func) == "tail" and node.args and not all(isinstance(n, ast.Constant) for n in cut)
+        return node.args[0] if whole else node
+
+
+def _prompts(part: CompiledExpression) -> CompiledExpression:
+    """The widest text of each prompt a grader's *part* may ask: its call's own, one per item where a generator makes
+    it, whatever condition it stands behind."""
+    call = _model_call(part)
+    prompt, loops = ast.unparse(call.args[1]), (n for n in ast.walk(part.tree) if isinstance(n, ast.GeneratorExp))
+    text = f"[{prompt}]"
+    if loop := next((g.generators[0] for g in loops if any(n is call for n in ast.walk(g.elt))), None):
+        text = f"{_BOUNDED}({prompt} for {ast.unparse(loop.target)} in {ast.unparse(loop.iter)})"
+    tree = _NumericOperands().visit(_Widest().visit(ast.parse(text, mode="eval")))
+    return part._replace(code=compile(ast.fix_missing_locations(tree), f"<{part.source}>", "eval"))
+
+
+def _may_ask(
+    parts: Mapping[str, CompiledExpression], read_cell: Callable[[MeasuredCell, Mapping[str, str]], _CellRead]
+) -> Callable[[MeasuredCell], tuple[GraderAsk, ...]]:
+    prompts = {call.part: (call, _prompts(parts[call.part])) for call in _grader_calls(parts)}
+
+    def may_ask(cell: MeasuredCell) -> tuple[GraderAsk, ...]:
+        """Each request a part of *cell* still awaiting a reply may send; one no record can state yet is left out."""
+        read = read_cell(cell, {})
+        out: list[GraderAsk] = []
+        for name in prompts.keys() & read.grade.awaits.keys():
+            call, stated = prompts[name]
+            with suppress(ScoringFormulaError):
+                for prompt in cast("list[object]", stated.value(read.record, _CELL)):
+                    said = request_of(
+                        call.model, _text_of(prompt), temperature=call.temperature, max_tokens=call.max_tokens
+                    )
+                    out.append(GraderAsk(name, hash_call(said, provider=call.provider), said, call.provider))
+        return tuple(sorted(out, key=lambda one: one.part))
+
+    return may_ask
 
 
 def _text_of(value: object) -> str:

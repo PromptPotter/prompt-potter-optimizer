@@ -46,6 +46,7 @@ from promptpotter.infrastructure.llm.spend_book import (
     SendBound,
     SendOutcome,
     admitted,
+    asked_of,
     replied,
     reserved,
     room,
@@ -431,10 +432,11 @@ class BackendClient[C: CellConnector]:
                 await self._wait_out_outage(answer, sends)
             elif answer.wait_s:
                 await send_pacing.held_wait(answer.wait_s, "backend")
-            waited = await room(CELL, bound, model=None, paid_by=paid_by, waited=waited)
+            asked = asked_of(CELL, bound)
+            waited = await room(CELL, [(asked, paid_by)], model=None, waited=waited)
             try:
                 answer = await self._post_once(
-                    payload, sends, bound=bound, billed=billed, paid_by=paid_by, waited=waited
+                    payload, sends, bound=bound, billed=billed, paid_by=paid_by, asked=asked, waited=waited
                 )
                 waited = None
             except HeldOut:
@@ -449,13 +451,16 @@ class BackendClient[C: CellConnector]:
         bound: SendBound,
         billed: CellBilling,
         paid_by: KeySource,
+        asked: SendBound | None = None,
         waited: str | None = None,
     ) -> _Answered | _Resend | _Unreachable:
         """One send, its ticket and admission closed before it returns; one the door holds out
         raises `HeldOut`, its ticket given back."""
         client = self.http
         async with self.backpressure.send() as ticket:
-            with admitted(CELL, bound, model=None, provider=None, paid_by=paid_by, waited=waited) as admission:
+            with admitted(
+                CELL, bound, model=None, provider=None, paid_by=paid_by, asked=asked, waited=waited
+            ) as admission:
                 lap = stopwatch()
                 try:
                     # The cell's envelope and the run's wall clock end the wait, as a HALTED cut.
