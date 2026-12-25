@@ -25,8 +25,9 @@ from promptpotter.domain.pipeline_schema import ManifestNodeOverlay, NodeKind, P
 from promptpotter.domain.run_handles import Spawner
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.backend import CELL
+from promptpotter.infrastructure.ledger import bound_ledger
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
-from promptpotter.infrastructure.llm.telemetry import billing_ledger, filed_kind
+from promptpotter.infrastructure.llm.telemetry import filed_kind
 from promptpotter.infrastructure.run_scope import rescope, run_scope
 from promptpotter.infrastructure.store.archive_queries import ArmOf, CampaignWalks
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
@@ -333,7 +334,7 @@ def enter_inner_cell(
         filed_kind(CELL.kind),
         run_scope().round,
         host,
-        billing_ledger("an inner cell").path,
+        bound_ledger("an inner cell").path,
         task,
     )
     rescope(filed_as=None)

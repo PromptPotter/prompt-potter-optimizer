@@ -1,5 +1,6 @@
 import re
 from collections.abc import Iterable, Mapping, Sequence
+from pathlib import Path
 
 from promptpotter.application.config_map import check_couplings
 from promptpotter.application.datasets.authored import RunnableDefinition, runnable_definition
@@ -213,7 +214,7 @@ def refuse_off_contract(pipeline_params: PipelineParams, schema: PipelineSchema)
         )
 
 
-def refuse_below_reasoning_floor(node_configs: Iterable[tuple[str, NodeCall]]) -> None:
+def refuse_below_reasoning_floor(home: Path, node_configs: Iterable[tuple[str, NodeCall]]) -> None:
     """Over every node a pass sends to: a run's (`initialization/mint.py::runnable_partition`), or a
     pipeline scored outside every run (`scoring_scope.py::arm_diagnostic_scoring`). An ABSENT
     ``max_tokens`` is the sanctioned default, never a violation."""
@@ -222,7 +223,7 @@ def refuse_below_reasoning_floor(node_configs: Iterable[tuple[str, NodeCall]]) -
     for node, cfg in node_configs:
         if not (model := cfg.model):
             continue
-        if (row := model_row(model)) is None or (profile := row.profile) is None:
+        if (row := model_row(home, model)) is None or (profile := row.profile) is None:
             continue
         if (effort := cfg.reasoning_effort) in profile.refuses_efforts:
             refused.append(
@@ -258,7 +259,7 @@ def unpriced_routes(res: Resolution) -> list[str]:
     return [
         f"{model} ({provider})"
         for model, provider, hosts in res.routes
-        if route_priced(model, provider, hosts=hosts) is False
+        if route_priced(res.root.home, model, provider, hosts=hosts) is False
     ]
 
 
@@ -279,7 +280,7 @@ def _unlisted_refusal(res: Resolution) -> PayloadInvalidError | None:
     unlisted = [
         f"{model} ({provider})" + (f": did you mean {near}?" if near else "")
         for model, provider in dict.fromkeys((model, provider) for model, provider, _ in res.routes)
-        if (near := unlisted_model(model, provider)) is not None
+        if (near := unlisted_model(res.root.home, model, provider)) is not None
     ]
     if not unlisted:
         return None

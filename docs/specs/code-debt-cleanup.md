@@ -403,19 +403,6 @@ built, `land-data --reset` landed under the held lock (70 steps), and the `curre
 failed once (203/EXEC) and is now made at every switch (`ce4c5d902`, held on the next update). Unobserved:
 `update.sh`'s `flock -w` riding out a probe's shared lock.
 
-- **Two kinds hash a shape other than the one they store** (r18e, 12-17): `infrastructure/data_root.py`'s
-  `_DEFINITION` and `_ORIGIN` hash an open dict, so a reshape of a definition or origin layer moves no landing key;
-  the cold archive row hashes `PIPELINE_ROW` whole though it stores four keys, so a field it never stores moves its
-  key. Root: a kind hashes the shape it stores, as `FoldedLines.model` now does. Chain r18f. **Re-test:** a field
-  added to a definition layer moves the `dataset definition` digest, and one added to `PipelineData` outside the
-  cold keys leaves `archive cold` as it was.
-- **A step reads today's path constants and a live process** (r30k, 12-17): `maintenance/steps.py` imports
-  `ArchiveFile`, `CHARGES`, `archive_glob` and `Scope` from modules whose static import closure is 176 of the
-  package's 439 modules (`maintenance/migration.py`'s is 23), and its `_job_lines` asks `producer_alive`, so no key
-  for the step-homes walk is narrower than the engine. Root: a step holds the literals of the key it translates and
-  reads only its tree. Chain r18f. **Re-test:** `steps.py`'s import closure is `migration.py`'s and the stdlib.
-
-
 ## R23 · One `Resolution` reads a run: its scorer's proof, its route roster, its served graph, its laid leaves
 
 Lane C, first · **PARTLY** · probe: the check's probe, run directly in an empty home, prints 9 `short` lines (all
@@ -456,14 +443,6 @@ Lane C, after R23 · **PARTLY** (the read half, `10ea7c5f6`; the typed node docu
 `inner/spawn.py`, `optimizer_manifest.py`, `initialization/mint.py` · r21b (12-17): an arm is its own layer
 (`outer_arm`), the selection refuses it as the optimizer's, an operator's refusal at a seat stops the outer and
 its job's END line files it · next: r21c, 3 rows.
-
-- **L2's `temperature` steer is bounded by nothing its model declares** (h21b's report, 12-17):
-  `potter/dispatch/schemas.py::L1Overrides.temperature` checks `ge=0` alone, `bounded_steer` caps `n_variants` alone
-  and `NodeCall.temperature` states no range, so `steered_selection` admits `1e300` and a provider's refusal is the
-  only check. Root: a steer onto a call key is judged against the range the steered node's model declares (the
-  catalogue's fact for that model and key), where the selection already judges it; a model declaring none leaves
-  the bound unknown, never a guessed cap. Chain r21c, WAITS-ON r21b landed. **Re-test:** `steered_selection` with
-  `temperature: 1e300` on a model whose catalogue row states a range is refused, named.
 
 ## R10 · An optimizer is a manifest of library members; a plugin completes every registry
 
@@ -584,9 +563,6 @@ r29, r29b) · next: r29c · probe: none yet; 7 rows stand · keys: B (`WORLD` bu
   one. Root: the world mints its own deterministic call ids, and the canon leaves them standing. Chain r29c (judge lane,
   `offline_run.py`'s canon and the world's call minting). **Re-test:** an equals-main diff of a `built_from[0].call_id`
   shows the id.
-- **A terminal leg's derived files race its interrupt** (r30k, 12-17): `capo/interrupted` and `interrupted/new` read
-  a derived `cached` of 3 or of 4 across two builds of one tree, as the SIGINT lands. Root: the world fixes where an
-  interrupt lands. **Re-test:** two builds of one tree give both legs equal derived files.
 - **A crossed leg's decisions move on a treatment move of a knob it never reads** (r30k, 12-17): capo's mating draw
   (`optimizers/capo/members.py::cross_shots`'s `rng`) is seeded through the treatment digest, so a T move of an unread
   knob moves the leg's decisions. Root: a draw is seeded by what it decides over. **Re-test:** a knob the crossed leg
@@ -618,11 +594,6 @@ cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operati
   coupon (`wallet_store.py::grant`) whose set-limits raise past it is clamped (`admission.py::change_budget` →
   `clamped`), on a line of two cycles. **Rides with:** R29's next chain. **Re-test:** the fact deleted; a clause red on
   a falsifying edit of the clamp.
-- **`served-values` ranks stamps across two entries by wall time** (r30k, 12-17): `scripts/build_ts_types.py:727`
-  (`_Held`) sorts the straight root's and the nested root's stamps together by build time, so a cached nested entry
-  older than a rebuilt straight one shifts the straight run's served stamps, and the check reads red with no code
-  moved (3 of 9 store pairs regenerate unchanged). Root: a check keys on the blobs it reads, never a build's time.
-  **Re-test:** `gate.py --only served-values` is green on both build orders of the two entries.
 
 ## R20 · The environment, the home and the install's public host are read once, at the edge
 
