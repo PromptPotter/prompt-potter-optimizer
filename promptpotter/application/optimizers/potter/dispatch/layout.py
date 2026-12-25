@@ -89,7 +89,7 @@ class NodeLayoutSpec(FrozenModel):
 
 
 # Each is its member class's `layout_spec` (`members.py`); `floor` is what a normal campaign runs UNCHANGED.
-# Floor order is load-bearing: the composition places in order and `sample_transcripts` takes the rest.
+# Floor order is load-bearing: the composition places in order and L1's `sample_transcripts` takes the rest.
 L1_GENERATE_LAYOUT = NodeLayoutSpec(
     # An edit places evidence, never a position: the region names read as the target's fields.
     regions=(VOLATILE_REGION,),
@@ -121,13 +121,13 @@ L1_GENERATE_LAYOUT = NodeLayoutSpec(
     ),
 )
 
-# The rows and their transcripts sit on the floor; an L4 row's transcript is its inner run.
+# Every row in one line sits on the floor; a layout laying both `sample_transcripts` and `failing_samples` shows the
+# misses with their runs instead, as an L4 outer's does, whose row is a whole inner run.
 L1_CRITIQUE_LAYOUT = NodeLayoutSpec(
-    extras=frozenset({"measurand", "axis_memory"}),
-    # The prompt the rows failed under, whole or the call does not run; the rows a cluster may
-    # span and their runs, as many as its `TranscriptKnobs` declare. `mutation_memory` is the
-    # one carrier of the tried mechanisms a cluster must not restate.
-    mandatory=frozenset({"rendered_prompt", "diagnostics", "failing_samples", "sample_transcripts", "mutation_memory"}),
+    extras=frozenset({"measurand", "axis_memory", "sample_transcripts", "failing_samples"}),
+    # The prompt the rows failed under, whole or the call does not run; the rows a cluster may span.
+    # `mutation_memory` is the one carrier of the tried mechanisms a cluster must not restate.
+    mandatory=frozenset({"rendered_prompt", "diagnostics", "every_row", "mutation_memory"}),
     floor=L1Layout(
         # What the task asks, as `l1_generate` reads it: an unframed run renders none.
         task_intent=["task_context"],
@@ -139,8 +139,7 @@ L1_CRITIQUE_LAYOUT = NodeLayoutSpec(
             "evidence_health",
             "diagnostics",
             "mutation_memory",
-            "sample_transcripts",
-            "failing_samples",
+            "every_row",
             "l1_failures",
         ],
     ),

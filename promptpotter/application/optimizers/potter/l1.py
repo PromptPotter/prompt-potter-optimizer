@@ -24,7 +24,7 @@ from promptpotter.application.optimizers.potter.behavior_checks import (
 from promptpotter.application.optimizers.potter.dispatch.bundle import RECOMBINATION_ID_CHARS
 from promptpotter.application.optimizers.potter.dispatch.facade import DispatchHub, PotterView
 from promptpotter.application.optimizers.potter.dispatch.injections.layer_state import format_l1_critique_for_prompt
-from promptpotter.application.optimizers.potter.dispatch.injections.panels import clustered_sample_ids
+from promptpotter.application.optimizers.potter.dispatch.injections.panels import marked_rows
 from promptpotter.application.optimizers.potter.dispatch.injections.registry import citable_fields
 from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import (
     ParamOffer,
@@ -105,7 +105,7 @@ async def l1_generate(view: PotterView) -> L1Generation:
         else None
     )
     recombination = view.recombination_offer("l1_generate")
-    marked = len(clustered_sample_ids(view))
+    marked = len(marked_rows(view, filled))
     output_schema = build_l1_response_schema(
         pipeline_schema,
         silent_panels=view.silent_l1_panels,
@@ -254,8 +254,8 @@ async def distil_critique(ctx: NodeContext, generate_row: str, layout_spec: Node
     view = PotterView(ctx, ctx.slice(Ladder), generate_row, layout_spec)
     calls = ctx.read(Calls)
     filled = DispatchHub.fill(calls.prompt(), view)
-    result = await calls.answer(critique_response_model(frozenset(clustered_sample_ids(view))), filled)
-    return Critique(readout=cast(CritiqueReadout, result.said.model_dump()))
+    result = await calls.answer(critique_response_model(marked_rows(view, filled)), filled)
+    return Critique(readout=cast(CritiqueReadout, result.said.model_dump(exclude={"notes"})))
 
 
 def offered_writes(

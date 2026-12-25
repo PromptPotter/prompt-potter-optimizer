@@ -8,6 +8,8 @@
 models:
   deepseek/deepseek-v4-flash:
     profile: {min_max_tokens: 8000}
+  deepseek/deepseek-v4.1-flash-1214:
+    profile: {default_route: [primalabs/mxfp4, relace/prime]}
   # DigitalOcean (the `:nitro` pick) answers half of an L4 outer `l1_generate` with a schema skeleton.
   minimax/minimax-m3.1-flash:
     profile: {default_route: [Together]}

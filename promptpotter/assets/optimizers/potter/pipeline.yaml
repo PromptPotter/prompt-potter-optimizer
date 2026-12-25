@@ -7,7 +7,10 @@ version: v1.0
 # The models a human may pick, never the one set (`optimization.call_target`). Outside the L4
 # fingerprint, so widening it voids no banked panel. `$PROMPTPOTTER_HOME/optimizers/potter/
 # pipeline.yaml` shadows this file per install.
+# `l1_critique` was tested with a model that answers without thinking: with MiniMax at `low`, 3 of 14 critiques looped
+# in thought and half of the readable ones named no cluster.
 available_models:
+  - deepseek/deepseek-v4.1-flash-1214
   - minimax/minimax-m3.1-flash
   - qwen/qwen3.7-flash
   - openai/gpt-6-luna
@@ -62,7 +65,6 @@ nodes:
       prompt_version: 1
       schema_family: l1_generate
       schema_version: 1
-      reasoning_effort: low
       # A truncated answer is a zero-candidate round, and 12000 was measured truncating.
       max_tokens: 20000
       n_variants: 5
@@ -151,9 +153,9 @@ nodes:
       schema_version: 1
       prompt_family: l1_critique
       prompt_version: 1
-      reasoning_effort: low
-      # A truncated critique never lands; the measured tail at `low` was 11,370 tokens.
+      # A truncated critique never lands; MiniMax's measured tail at `low` was 11,370 tokens.
       max_tokens: 16000
+      # Read where a layout lays `sample_transcripts`; the floor reads every row in one line.
       transcripts: 3
       transcript_chars: 2200
       transcript_rounds: 0
@@ -167,7 +169,6 @@ nodes:
       temperature: 0.3
       prompt_family: l2_context
       prompt_version: 1
-      reasoning_effort: low
       max_tokens: 8000
       discretionary_chars: 5500
     description: >-
@@ -180,7 +181,6 @@ nodes:
       temperature: 0.5
       prompt_family: l3_plan
       prompt_version: 1
-      reasoning_effort: low
       max_tokens: 8000
       discretionary_chars: 6400
     description: >-
@@ -267,48 +267,35 @@ resolved_prompts:
     persona: You are a pipeline evaluation analyst.
     task_intent: >-
       Analyze the measurements below and produce a structured critique for the next optimization round.
-    instruction: >-
-      Extract the DISTINCT failure clusters — different root causes, not different examples of one —
-      name the axis that targets the largest, and write the concrete change. Judge each failure against
-      what TASK CONTEXT asks and what CURRENT PROMPTS already tell the solver.
+    instruction: |-
+      Extract EVERY DISTINCT failure cluster — different root causes, not different examples of one — name the axis that targets the largest, and write the concrete change. Judge each failure against what TASK CONTEXT asks and what CURRENT PROMPTS already tell the solver.
 
+      fix_axis is EXACTLY one of: {{critique_axes}}. Do not reflexively route every failure to thinking_style: an execution slip (a skipped step, a mis-read input) is usually fixed better by instruction; reserve thinking_style for when the reasoning STRATEGY itself is wrong. The reply form is GIVEN: a field marked held already states it to the solver, so a change that restates or contradicts it loses by it. For replies out of form, change what leads the solver away from the form, never the form. priority_fix is a specific edit on that axis ("add a coordinate-verification step", not "improve reasoning") testing a mechanism no ALREADY TRIED row tested — another axis or another kind of edit, never a tried one reworded or made "mandatory".
 
-      fix_axis is EXACTLY one of: {{critique_axes}}.
-      Do not reflexively route every failure to thinking_style: an execution slip (a skipped step, a mis-read
-      input) is usually fixed better by instruction; reserve thinking_style for when the reasoning
-      STRATEGY itself is wrong. The reply form is GIVEN: a field marked held already states it to the
-      solver, so a change that restates or contradicts it loses by it. For replies out of form, change
-      what leads the solver away from the form, never the form. priority_fix is a specific edit on that axis ("add a
-      coordinate-verification step", not "improve reasoning") testing a mechanism no ALREADY TRIED row
-      tested — another axis or another kind of edit, never a tried one reworded or made "mandatory".
+      notes: write it FIRST, before any cluster, as long as the rows need, up to about 900 words. Group the rows shown by their true
+      answer. For each group find what its inputs share that the rows of the other groups lack: a word, a kind of thing, a place, an amount,
+      a count, a time, a date, or two of them together. Write each as `condition -> answer`, with the number that separates the rows where it
+      is a number, and test it on every row shown: name each row that contradicts it by its [#id], then narrow it, split it or give it an
+      exception. The clusters, and the change, are then written from the conditions that stood.
 
+      failure_highlights: ONE ENTRY PER CLUSTER, largest first. A cluster is a MECHANISM that at least two rows a panel marks `[#id]` share: read every row the parent misses and put each id in the ONE cluster whose mechanism it shows; a row sharing none is no cluster and is left out. Each id appears ONCE in the whole reply, so a cluster's list ends at its last row; an id no panel marks is struck, and a cluster left narrower is dropped mechanically while the other clusters stand. What the next L1 writes for a cluster must hold for every row it spans, so claim the mechanism in GENERAL terms and name the decisive step the rows' reasoning shares, as the answers beside the true ones show it. Before claiming a bias (e.g. "over-hedges"), check it against the shown ground-truth labels — a fix that trades one error class for another is not a fix. L2 and the next L1 see only these plus your priority_fix. An empty list when two rows missed for one reason is a defect of THIS node, not a clean run.
 
-      failure_highlights: ONE ENTRY PER CLUSTER, largest first. A cluster is a MECHANISM that at least
-      two rows a panel marks `[#id]` share: read every row of FAILING SAMPLES and put each id in the ONE cluster whose mechanism it shows; a row sharing none is
-      no cluster and is left out. Each id appears ONCE in the whole reply, so a cluster's list ends at
-      its last row; an id no panel marks is struck, and a cluster left narrower is dropped
-      mechanically while the other clusters stand. The next L1 targets a cluster by its
-      rows and writes ONE edit that must hold for every row the cluster spans, so claim the mechanism
-      in GENERAL terms and name the decisive step the rows' reasoning shares, as SAMPLE TRANSCRIPTS
-      and each row's last step show it. Before claiming a bias (e.g. "over-hedges"), check it against
-      the shown ground-truth labels — a fix that trades one error class for another is not a fix. L2
-      and the next L1 see only these plus your priority_fix. An empty list when two rows missed
-      for one reason is a defect of THIS node, not a clean run.
-
+      Where the right answers follow a CONVENTION — a rule for reaching or writing the answer that CURRENT PROMPTS leave out or state wrongly and only the right answers show — group the rows by it, never by the solver's mistake: one wrong habit, such as the same answer to everything, hides several conventions. A cluster is then ONE convention, two that lead to the same answer are two clusters, and a row that shows several goes to the one with the fewest rows. The claim is the rule itself: its condition (with the number that separates its rows from the others, where there is one) and the answer or step it leads to. Check it once on every row shown that meets the condition: each has that answer, or follows a convention that comes first, which the claim then names as the exception; else change the condition. A row with the answer but not the condition refutes nothing, and a risk no row shows is no reason to leave a convention out. A convention only one row shows is no cluster: add it to priority_fix.
 
       suggested_axes: more axes from the same list, for L2 to consider.
     thinking_style: >-
       Reason from the measurements, not from priors about what usually helps. If the data is thin on an
       axis, say so rather than guessing.
     answer_format: |-
-      Return JSON with the fields in EXACTLY this order — failure_highlights FIRST so it is never dropped when the output runs long:
+      Return JSON with the fields in EXACTLY this order — notes FIRST, then failure_highlights:
       {
-        "failure_highlights": [{"mechanism": "<a few words>", "claim": "<one sentence of at most 35 words: why these rows land wrong>", "sample_ids": [<id>, <id>, ...]}, ...],
+        "notes": "<your working, condition by condition>",
+        "failure_highlights": [{"mechanism": "<a few words>", "claim": "<one sentence of at most 35 words: why these rows land wrong or, where they follow a convention, its condition and the answer or step it leads to>", "sample_ids": [<id>, <id>, ...]}, ...],
         "fix_axis": "<axis>",
         "priority_fix": "<one sentence of at most 35 words, opening on the change>",
         "suggested_axes": ["<axis>", ...]
       }
-      failure_highlights: at most 3, each with >=2 sample_ids from the panels' `[#id]` marks; each id appears once in the whole reply. suggested_axes: at most 4.
+      failure_highlights: at most 8, each with >=2 sample_ids from the panels' `[#id]` marks; each id appears once in the whole reply. suggested_axes: at most 4.
   l2_context/1:
     persona: >-
       You are L2, the attention layer. You never author a candidate prompt yourself — your whole

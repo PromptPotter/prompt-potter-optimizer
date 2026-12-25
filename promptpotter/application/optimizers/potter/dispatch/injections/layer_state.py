@@ -170,7 +170,7 @@ def format_l1_critique_for_prompt(critique: CritiqueReadout | None, axes: Collec
     if sa:
         parts.append(f"Axes: {', '.join(sa)}")
     if fh := critique.get("failure_highlights"):
-        parts.append("Clusters (target ONE by its rows; the edit must hold for every row it spans):")
+        parts.append("Clusters, largest first:")
         for c in fh[:CLUSTERS_MAX]:
             ids = c["sample_ids"]
             # The panels' own mark, so a row this panel names is a row the generator may target.
