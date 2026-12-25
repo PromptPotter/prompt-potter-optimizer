@@ -11,7 +11,7 @@ import {
   READING_STATE_INFO,
 } from "@/lib/api/types";
 import type { DocumentAt } from "@/lib/types";
-import { COPY_WITHOUT_CELLS, liftOf, searchpointCopyChoices, searchpointText } from "@/lib/derivations";
+import { COPY_WITHOUT_CELLS, liftOf, searchpointCopyChoices, servedArm } from "@/lib/derivations";
 import { PLACEHOLDER, sideTone } from "@/lib/format";
 import { useCells } from "@/lib/hooks/useCells";
 import type { OriginChanges } from "@/lib/hooks/useLeaderEvidence";
@@ -63,25 +63,13 @@ export function SearchpointDocument({
   const viewed = useViewed();
   const { dash } = useViewedDashboard();
   const round = useRound(at?.address ?? null, at?.round ?? null);
-  const arm = at?.arm ?? null;
-  const label = at?.label ?? "";
-  const { cfg: cfgOf } = round;
-  const cfg = useMemo(() => cfgOf(arm, label), [cfgOf, arm, label]);
-  const reading = round.reading(arm);
+  const arm = servedArm(round.arms, at?.arm ?? null);
+  const reading = arm?.reading ?? null;
   const { read: cellsRead } = useCells(
     at && { address: at.address, candidateId: at.arm, round: at.round, scope: "cycle" },
   );
   const measured = shownData(cellsRead)?.cells;
-  const copies = useMemo(
-    () =>
-      cfg
-        ? [
-            ...searchpointCopyChoices({ cfg, reading, cells: measured ?? [] }),
-            { key: "text", label: "Prompt + config as text", data: searchpointText(cfg) },
-          ]
-        : [],
-    [cfg, reading, measured],
-  );
+  const copies = useMemo(() => (arm ? searchpointCopyChoices(arm, measured ?? []) : []), [arm, measured]);
   const [cells, setCells] = useState(false);
   if (at === null) return nothing;
   // Its held-out pass, whole, in flight or failed: the viewed run's line alone serves it.
@@ -106,17 +94,17 @@ export function SearchpointDocument({
         read={round.read}
         subject="the searchpoint"
         idle={nothing}
-        empty={() => (cfg ? null : <p className="detail-note">{pending}</p>)}
+        empty={() => (arm ? null : <p className="detail-note">{pending}</p>)}
       >
         {() =>
-          cfg &&
+          arm &&
           (beside?.changes !== undefined ? (
-            <SubjectDiff cfg={cfg} changes={beside.changes} read={beside.read} />
+            <SubjectDiff label={at.label} arm={arm} changes={beside.changes} read={beside.read} />
           ) : (
             <NodeSurface
               node={null}
-              point={{ origin_prompts: cfg.prompts, pipeline_overlay: {} }}
-              overlay={cfg.config}
+              prompts={arm.prompts ?? {}}
+              overlay={arm.resolved_params ?? {}}
               address={at.address}
               mode="values"
               compact

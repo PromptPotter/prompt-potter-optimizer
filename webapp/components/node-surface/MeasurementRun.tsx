@@ -5,6 +5,7 @@ import { ARM_END_INFO, type MeasuredUnit, type ServedArm } from "@/lib/api/types
 import type { CellsPreset } from "@/lib/hooks/useCells";
 import { useViewedDashboard } from "@/lib/state/dashboard";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
+import { armSpec } from "@/lib/derivations";
 import { unitPlural } from "@/lib/format";
 import {
   Badge,
@@ -34,7 +35,6 @@ export function MeasurementRun({
     unfiled: isLiveView,
     read: roundRead,
     arms: candidates,
-    start,
   } = useRound(address, round);
 
   const [candFilter, setCandFilter] = useState<string>("all");
@@ -89,7 +89,6 @@ export function MeasurementRun({
         {shown.map((c) => {
           const { reading } = c;
           const { arm, end } = reading;
-          const spec = oneCandidate ? start(arm.key) : null;
           const invalid = end === "invalid";
           // An invalid arm never started a walk: it renders as its served end below, never as a stop.
           const early = reading.walked_short ? end : null;
@@ -161,26 +160,19 @@ export function MeasurementRun({
                   ))}
                 </div>
               )}
-              {spec && (
+              {oneCandidate && (
                 <div className="rsv-spec-row">
                   <details className="rsv-spec">
                     <summary>What {arm.label} ran</summary>
                     <NodeSurface
                       node={null}
-                      point={spec}
-                      overlay={spec.pipeline_overlay}
+                      prompts={c.prompts ?? {}}
+                      overlay={c.resolved_params ?? {}}
                       mode="values"
                       compact
                     />
                   </details>
-                  <CopyButton
-                    data={{
-                      label: arm.label,
-                      resolved_params: spec.pipeline_overlay,
-                      prompts: spec.origin_prompts,
-                    }}
-                    title={`Copy what ${arm.label} ran`}
-                  />
+                  <CopyButton data={armSpec(c)} title={`Copy what ${arm.label} ran`} />
                 </div>
               )}
             </section>
