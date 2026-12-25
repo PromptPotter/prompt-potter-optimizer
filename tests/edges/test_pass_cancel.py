@@ -97,7 +97,7 @@ def test_a_ctrl_c_stops_a_pass_by_its_commands_cancel(monkeypatch: pytest.Monkey
 
     before = len(_cancels(stores))
     pressed = asyncio.run(_ctrl_c())
-    assert "cancel by" in pressed, "a Ctrl+C left the pass running"
+    assert "stopped: cancelled" in pressed, "a Ctrl+C left the pass running"
     assert len(landed) == 1, "a Ctrl+C cancelled the pass's in-flight sends (bl1.B2)"
     assert len(_cancels(stores)) == before + 1, "a Ctrl+C ended the pass without its cancel"
     assert stores.campaigns.holder(filed_cycle.hop) is None, "the pass kept its cycle"

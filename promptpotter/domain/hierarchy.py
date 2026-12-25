@@ -226,18 +226,17 @@ class CycleSpawn(FrozenModel):
 
     parent: str = Field(description="The address of the cycle it branched from.")
     cut_round: int = Field(description="The first round it ran itself.")
-    said: Said = Field(description="The cut: its glyphs, who steered it, where the line goes on.")
+    said: Said = Field(description="The cut: its glyphs, whether a person steered it, where the line goes on.")
 
     @classmethod
     def of(cls, parent: str, cut_round: int, fork: ForkSpec) -> CycleSpawn:
         steered = fork.trigger is ForkTrigger.OPERATOR_STEERED
         supersede = fork.direction is ForkDirection.SUPERSEDE
-        by = fork.issued_by.display
         said = Said(
             key="spawn",
             tone="quiet",
             label=("✎" if steered else "") + ("↳" if supersede else ""),
-            value=(f"steered by {by}" if by else "steered") if steered else None,
+            value="steered" if steered else None,
             detail="↳ this branch is the line — the parent keeps what it was cut from" if supersede else None,
         )
         return cls(parent=parent, cut_round=cut_round, said=said)
