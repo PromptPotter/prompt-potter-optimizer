@@ -19,7 +19,7 @@ from promptpotter.domain.strict_model import FrozenModel, filed_json
 from promptpotter.domain.treatment import Treatment
 from promptpotter.shared.worded import Worded
 
-EXPORT_ARTIFACT_VERSION = 10
+EXPORT_ARTIFACT_VERSION = 11
 """Bumped only when a reader of the old shape would MISREAD the new one, never for an added field."""
 
 type ExportTier = Literal["chat", "report", "notebook", "deploy", "package"]

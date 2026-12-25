@@ -50,7 +50,7 @@ def sample_dataset(dataset: list[Sample], sample_size: int) -> list[Sample]:
 
 def _query_and_truth(row: Row) -> Drawn:
     truth = row["ground_truth"]
-    # An object gold is graded field by field (`fields_match`): its one spelling keys the sample.
+    # An object gold is graded field by field (`field`, `keys`, `same`): its one spelling keys the sample.
     if isinstance(truth, dict):
         truth = json.dumps(truth, ensure_ascii=False, separators=(",", ":"))
     return row["query"], truth

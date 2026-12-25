@@ -25,7 +25,7 @@ export interface SubjectView {
   expandedLanes: readonly string[];
   // The viewed lane last opened for its visit: a manual collapse is not undone.
   expandedForLane: string | null;
-  // The candidates card's scoring-mask panel, on its campaign.
+  // The candidates card's criterion panel, on its campaign.
   maskOpen: boolean;
   // How far back the cycle's steps were paged, on the cursor the head had when first paged.
   paging: { anchor: string | null; pages: number };

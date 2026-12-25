@@ -71,7 +71,7 @@ from promptpotter.domain.opt_search_point import (
 from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
 from promptpotter.domain.optimizer_template import FilledPrompt, OptimizerPromptTemplate
 from promptpotter.domain.paired_reading import ArmKey, CellSetName, PairedReading, ReadingState, ReadPair, RoundArm
-from promptpotter.domain.phase_acts import FitnessFact, StepClosed, StepOpened, fold_fitness
+from promptpotter.domain.phase_acts import CellFormula, FitnessFact, StepClosed, StepOpened, fold_fitness
 from promptpotter.domain.pipeline_schema import PipelineNode, PipelineSchema
 from promptpotter.domain.pool import Access, BlockPool, DemoPool, Pool, PoolEntry
 from promptpotter.domain.records import CycleRecord
@@ -173,7 +173,7 @@ async def measure_reference(
     announce, ordinal = True, standing.walk(rnd, key)
     if walking is not None and not isinstance(held, Proposed | None) and held.role.is_proposal:
         announce = False
-        kept = walking.rows.where(lambda cell: cell.scored and cell.key in {s.key for s in cells})
+        kept = walking.rows.where(lambda cell: walking.rows.scored(cell) and cell.key in {s.key for s in cells})
         cells = [s for s in cells if s.key not in {cell.key for cell in kept}]
     arm = measuring(
         Proposed(role=role, position=walked_position(cycle.rounds, key), individual=individual, built_from=[]),
@@ -186,7 +186,7 @@ async def measure_reference(
     # Only an announced walk files its end, so only its skip stands to be replayed.
     skip_at = standing.skip_at(rnd, key, ordinal) if announce else None
     if announce:
-        append_record(ArmRecord(round=rnd, arm=key, state=arm))
+        append_record(ArmRecord(round=rnd, arm=key, state=arm, fold=None))
     walk = None
     if cells:
         opening = WalkOpening(sp, cells, individual.pass_arm, skip_at, walk=ordinal)
@@ -196,10 +196,30 @@ async def measure_reference(
         walk = driven.only
     # A partial pass is kept: `RoundPairs.read` pairs each arm on the cells both scored.
     rows = kept if walk is None else kept.filled_from(walk.sheet)
+    # The root's origin closes the selection `rows=origin` names: its rows are re-graded under the values filed before
+    # it concludes, and its Measured line states their fold.
+    at_origin = rnd == 0 and session.hop == session.campaign.root_hop and role is round_.plan.reference.role
+    closes = announce and at_origin and bool(session.evaluator_setup.evaluator.pending)
+    if closes:
+        rows = _bind_origin(round_, rows)
     read = ReadArm(key, conclude(arm, walk, round_num=rnd), rows)
     if announce:
-        append_record(ArmRecord(round=rnd, arm=key, state=read.state))
+        fold = cycle.session.evaluator_setup.basis.fold(rows.cells) if closes else None
+        append_record(ArmRecord(round=rnd, arm=key, state=read.state, fold=fold))
     return read
+
+
+def _bind_origin(round_: RoundContext, rows: CellSheet) -> CellSheet:
+    """*rows* re-GRADED under each ``rows=origin`` value they give (`Resolution.over_origin`), nothing re-measured."""
+    cycle = round_.cycle
+    held = cycle.session.bound_resolution
+    if (res := held.over_origin([cell.facts for cell in rows])) is held:
+        return rows
+    cycle.session = session = cycle.session.on(res)
+    session.file_bound_origin()
+    # The composite part's id keys the difficulty ruler, so the round is read on the bound one's.
+    cycle.reopen_difficulty()
+    return session.evaluator_setup.evaluator.sheet(cell.facts for cell in rows)
 
 
 def _drawn(round_: RoundContext, member: NodeMember, kind: type[Pool]) -> tuple[Any, ...]:
@@ -446,15 +466,16 @@ class BenchTarget(_BenchRead, Target):
         return self._cycle.session.backend_client.connector.measured_unit
 
     def graded(self, cells: Iterable[GradedCell]) -> CellSheet:
-        return self._cycle.session.scoring.scorer.graded(cells)
+        return self._cycle.session.evaluator_setup.evaluator.graded(cells)
 
     @property
-    def cell_formula(self) -> str:
-        return self._cycle.session.scoring.scorer.cell_formula
+    def composite_text(self) -> str | None:
+        formula = CellFormula.of(self._cycle.session.evaluator_setup.evaluator)
+        return formula.formula if formula.overridden else None
 
     @property
     def contract_rows(self) -> tuple[str, ...]:
-        return self._cycle.session.scoring.scorer.contract_rows
+        return self._cycle.session.evaluator_setup.evaluator.contract_rows
 
     def pack_entries(self, names: Sequence[str]) -> dict[str, PoolEntry]:
         admitted = admits(self.schema, self.contract_rows)

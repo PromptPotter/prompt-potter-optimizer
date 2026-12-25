@@ -13,9 +13,7 @@
 .criterion-row.off .criterion-glyph{color:var(--color-text-secondary)}
 .criterion-name{font-family:var(--font-mono);font-size:var(--text-sm)}
 .criterion-range{width:100%;min-width:0;accent-color:var(--color-accent);cursor:pointer}
-.criterion-range:disabled{cursor:default}
 .criterion-pct{width:100%;min-width:0;padding:2px var(--space-4);font-family:var(--font-mono);font-size:var(--input-text-floor);text-align:right}
-span.criterion-pct{font-size:var(--text-sm)}
 .criterion-unit,.criterion-anchor{font-size:var(--text-xs);color:var(--color-text-secondary);white-space:nowrap}
 .criterion-remove,.criterion-add{display:inline-flex;align-items:center;justify-content:center;padding:0;background:transparent;border:0;color:var(--color-text-secondary);cursor:pointer}
 .criterion-remove:hover,.criterion-add:hover{color:var(--color-accent)}
@@ -26,6 +24,9 @@ span.criterion-pct{font-size:var(--text-sm)}
 .criterion-full{gap:var(--space-10)}
 .criterion-label{color:var(--color-text-secondary);font-size:var(--text-sm)}
 .criterion-input{width:min(28rem,100%);padding:var(--space-6) var(--space-8);font-family:var(--font-mono);font-size:var(--input-text-floor)}
+.criterion-rows .criterion-input{width:100%}
+.criterion-full > fieldset{width:40rem;max-width:100%;min-width:0}
+.criterion-full textarea{display:block;width:100%;margin-top:var(--space-4);padding:var(--space-6) var(--space-8);font-family:var(--font-mono);font-size:var(--input-text-floor);field-sizing:content;resize:vertical}
 .criterion-formula{font-family:var(--font-mono);font-size:var(--text-sm);color:var(--color-text-secondary);overflow-wrap:anywhere}
 .criterion-summary{width:100%}
 .run-setup .criterion-line{display:inline;margin-inline-start:var(--space-8);font-size:inherit;color:inherit}

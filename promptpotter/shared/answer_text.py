@@ -19,7 +19,8 @@ def tail(text: str, cap: int) -> str:
 
 # One number: an integer, a decimal or a fraction ``p/q`` (a zero ``q`` is no number), commas grouping digits.
 NUMBER_RE = re.compile(r"-?(?:\d[\d,]*\.?\d*|\.\d+)(?:/0*[1-9]\d*)?")
-GSM8K_ANSWER_RE = re.compile(rf"####\s*({NUMBER_RE.pattern})")
+# Its sign, where one stands before the currency's, then its number.
+GSM8K_ANSWER_RE = re.compile(rf"####\s*(?:(-\s*(?!.\s*-))?[$€£¥]\s*)?({NUMBER_RE.pattern})")
 _NUMERAL_MAX = 400  # Past it a numeral denotes no number: `int` refuses to parse one.
 BOXED_RE = re.compile(r"\\boxed\{([^{}]+)\}")
 _BOLD_RE = re.compile(r"\*\*([^*]+?)\*\*")
@@ -87,7 +88,7 @@ def _last_number(text: str) -> AnswerSpan:
 def extract_gsm8k_number(text: str) -> AnswerSpan:
     """A REPLY's '#### N' field, else its last number; its text is one number unless ``none``."""
     m = GSM8K_ANSWER_RE.search(text)
-    return _numeral(m.group(1), "in_form") if m else _last_number(text)
+    return _numeral(("-" if m.group(1) else "") + m.group(2), "in_form") if m else _last_number(text)
 
 
 def extract_boxed_number(text: str) -> AnswerSpan:
@@ -100,7 +101,7 @@ def extract_boxed_number(text: str) -> AnswerSpan:
 def gold_number(text: str) -> AnswerSpan:
     """A GOLD's number: the '#### N' field ending it, or the text where it is one number whole; never a last number."""
     field = GSM8K_ANSWER_RE.search(text)
-    whole = (text[field.start(1) :] if field else text).strip()
+    whole = (("-" if field.group(1) else "") + text[field.start(2) :] if field else text).strip()
     return _numeral(whole, "in_form") if NUMBER_RE.fullmatch(whole) else NO_SPAN
 
 

@@ -5,7 +5,7 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
-from factories import fact_root, fake_connector
+from factories import evaluator_over, fact_root, fake_connector
 from offline_world import Router
 from world import World
 
@@ -16,7 +16,6 @@ from promptpotter.application.initialization import wiring
 from promptpotter.application.initialization.mint import ConfigDriftError, resolve_resume
 from promptpotter.application.initialization.wiring import JUDGE_INSTRUMENT_KEY, bind_resolution, declare_run_wiring
 from promptpotter.application.pipeline_resolve import cycle_config
-from promptpotter.application.scoring.formula.compiler import auto_scorer_id
 from promptpotter.application.session import Session
 from promptpotter.connectors.dbllmbench import DbllmbenchPanel
 from promptpotter.domain.bank import Bank, Sample
@@ -142,13 +141,14 @@ def test_a_resume_after_a_recut_reads_the_bank_its_cycle_drew(
     assert reopened.bound(campaign.root_cycle).bank == opened.bank, (
         "a resume after a re-cut switched its cycle onto the new bank"
     )
-    # Nor the scorer its definition names since: the mint's `scoring` rides its declared patch.
-    edited = "em_match(predicted, ground_truth)"
-    rescored = {**_DECL, "campaign": {**_DECL["campaign"], "scoring": edited}}
+    # Nor the evaluator its definition names since: the mint's `evaluator` rides its declared patch.
+    edited = "clamp(em_match(predicted, ground_truth))"
+    rescored = {**_DECL, "campaign": {**_DECL["campaign"], "evaluator": {"fitness": edited}}}
     write_yaml(built_stores.tenant_datasets.dataset_dir("decl") / DEFINITION_FILE, rescored)
     reopened, laid = _opened(built_stores, "decl")
-    assert laid.scoring == edited and auto_scorer_id(edited, None, judge_instrument=None) != opened.scoring.scorer.id, (
-        "guard: the edited definition lays the scorer the mint declared"
+    minted = opened.evaluator_setup.evaluator.id
+    assert laid.evaluator["fitness"] == edited and evaluator_over(fitness=edited).id != minted, (
+        "guard: the edited definition lays the evaluator the mint declared"
     )
     resumed = bind_resolution(reopened.bound(campaign.root_cycle), cycle_config(built_stores, campaign.root_cycle))
-    assert resumed.scoring.scorer.id == opened.scoring.scorer.id, "a resume scored on its definition's edited scorer"
+    assert resumed.evaluator_setup.evaluator.id == minted, "a resume graded on its definition's edited evaluator"

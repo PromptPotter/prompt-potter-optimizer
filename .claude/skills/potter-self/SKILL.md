@@ -10,7 +10,7 @@ procedure; what is TRUE of L4 is [`l4.md`](../../../docs/concepts/l4.md). L4 edi
 `promptpotter/assets/optimizers/potter/pipeline.yaml → resolved_prompts["l1_generate/1"]`, which the outer
 runs too, the inner prompts being its target: never L2/L3's surfaces, `pipeline_params`, `task.md`, a dataset's
 config, `task_context` (no layer writes it: a framing diagnosis stops at "→ operator should revise
-task_context to X"), or past rounds' scores (swap `{dataset}/dataset.yaml::campaign.scoring` instead).
+task_context to X"), or past rounds' scores (swap `{dataset}/dataset.yaml::campaign.evaluator` instead).
 
 **The tuning thread** ("continue"): the board is [`roadmap.md`](../../../docs/specs/roadmap.md) § Optimizer tuning — the
 standing board; findings are rows of [`benchmarks.md`](../../../docs/research/benchmarks.md) § Every dataset we measured,
@@ -92,7 +92,7 @@ outer round · 4 deferred. **We push the first few rounds, not the long campaign
 | Ignoring critique | Round N+1 repeats round N's named failure. | Name the critique bullet each candidate addresses. |
 | Surface-only | Identical `pipeline_overlay`, cosmetic text, composite ≈ parent. | Name the axis moved and the effect expected. |
 | Params overreach | `param_scope_discipline` fires. | Name the prompt-field evidence exhausted first. |
-| Critique-score divergence | Critique says A, composite says B. | Not L1: `campaign.scoring`. |
+| Critique-score divergence | Critique says A, composite says B. | Not L1: `campaign.evaluator`. |
 
 Parse failures, no-ops, missed anchors and verbatim duplicates: no edit there without `l1_yield` below 1.00.
 
