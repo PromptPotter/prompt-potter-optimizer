@@ -8,7 +8,7 @@ import { Term } from "@/components/ui";
 export function LeafSplit({ bytes }: { bytes: LeafBytes }) {
   const firstLoop = bytes.leaves.find((s) => LEAF_INFO[s.leaf].loop)?.leaf;
   return (
-    <dl className="leaf-split">
+    <dl className="rowhover-facts leaf-split">
       {bytes.leaves.map((s) => {
         const info = LEAF_INFO[s.leaf];
         return (

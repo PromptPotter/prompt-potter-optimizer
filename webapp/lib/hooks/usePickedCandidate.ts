@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { DocumentAt } from "@/lib/types";
 import { servedArm } from "@/lib/derivations";
-import { usePick,useViewed } from "@/lib/state/workspace";
+import { usePick, useViewed } from "@/lib/state/workspace";
 import { useRound } from "./useRound";
 
 // The hash's pick as its round serves it: null until that round's reading of the arm lands, so a
