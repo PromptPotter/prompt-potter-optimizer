@@ -94,8 +94,7 @@ assert not (EVAL_BUILTIN_NAMES & CELL_BINDINGS.keys()), "a cell binding is named
 _CELL_NAMES = frozenset(name for name, row in CELL_BINDINGS.items() if row.source == "cell")
 _PIPELINE_NAMES = frozenset(name for name, row in CELL_BINDINGS.items() if row.source == "pipeline")
 _STATED = {name: row.contract for name, row in FUNCTIONS.table.items() if row.contract is not None}
-# The contract rows reading a span off a reply, and those reading one label of a closed set, and those placing the truth in a
-# ranking of their own.
+# The contract rows reading a span off a reply, one label of a closed set, and the truth's place in a ranking of their own.
 _SPAN_ROWS = frozenset(name for name, c in _STATED.items() if c.answer is not None)
 _CLOSED_SET_ROWS = frozenset(name for name, c in _STATED.items() if c.equates is not None)
 _RANKING_ROWS = frozenset(name for name, c in _STATED.items() if c.ranking is not None)
@@ -400,14 +399,12 @@ class CompiledExpression(NamedTuple):
         *,
         admission: float | None = None,
         turned: bool = False,
-        counted: int | None = None,
         earlier: Mapping[K, Sequence[tuple[CellSheet, CellSheet]]] = types.MappingProxyType({}),
     ) -> dict[K, PartReading]:
         """Its number for each member of a field (*rows*, by arm), read once for the whole field: each field row over
-        every member against `adopted` (*selections*), at the reader's *admission*, adjusting by *counted* members
-        where the reader hands fewer than it counts; each pair row over the member against `adopted`. *turned* swaps
-        each member's two sides (the adopted's cells read as the member's). A pair-scope text reads each member.
-        *earlier* is a member's rows beside the adopted's in rounds before, which a confidence row alone counts."""
+        every member against `adopted` (*selections*), at the reader's *admission*; each pair row over the member
+        against `adopted`. *turned* swaps each member's two sides (the adopted's cells read as the member's). A
+        pair-scope text reads each member. *earlier* is a member's rows beside the adopted's in rounds before, which a confidence row alone counts."""
         if self.mapped:
             self._refuse("reads a number per key, where one number is asked for")
         if isinstance(adopted := selections.get("adopted"), tuple):
@@ -419,7 +416,7 @@ class CompiledExpression(NamedTuple):
             earlier = {key: [(over, own) for own, over in held] for key, held in earlier.items()}
         calls = _terms_read(self.tree)
         fields = {
-            text: _field_folded(call, sides, selections, admission, counted, earlier)
+            text: _field_folded(call, sides, selections, admission, earlier)
             for text, call in calls.items()
             if ast.unparse(call.func) in _FIELD_ROWS
         }
@@ -559,7 +556,6 @@ def _field_folded[K: str](
     sides: Mapping[K, tuple[CellSheet | None, CellSheet | None]],
     selections: Mapping[str, Selected],
     admission: float | None,
-    counted: int | None,
     earlier: Mapping[K, Sequence[tuple[CellSheet, CellSheet]]],
 ) -> dict[K, BoundValue | None]:
     """One field row over every member at once: its argument on each member's cells and its reference's, by key,
@@ -575,16 +571,9 @@ def _field_folded[K: str](
         key: [(valued(own), valued(over)) for own, over in held] for key, held in earlier.items()
     }
     sheet = next((own for own, _ in sides.values() if own is not None), None)
-    facts = {} if sheet is None else sheet.evaluator.parts
-    span = _range(
-        argument.tree.body,
-        {
-            n: Range(f.value_set, -math.inf if f.lo is None else f.lo, math.inf if f.hi is None else f.hi)
-            for n, f in facts.items()
-        },
-    )
+    span = _range(argument.tree.body, {} if sheet is None else _filed_ranges(sheet.evaluator))
     handed = len({cell.key for own, _ in sides.values() if own is not None for cell in own})
-    read = cast("MemberReads", row.call(FieldArgs(values, blocks, handed, admission, counted, span.lo, span.hi)))
+    read = cast("MemberReads", row.call(FieldArgs(values, blocks, handed, admission, span)))
     return {key: None if (held := read[key]) is None else BoundValue(value=held[0], n=held[1]) for key in sides}
 
 
@@ -935,6 +924,15 @@ def _in_unit(held: Range) -> bool:
     return round(held.lo, 9) >= 0 and round(held.hi, 9) <= 1
 
 
+def _filed_ranges(facts: EvaluatorFacts) -> dict[str, Range]:
+    """What each name a knob's text reads off a filed cell answers, for the door that takes the text (`proven_text`)
+    and the race that reads it (`_field_folded`) alike."""
+    return {name: Range.of(values) for name, values in facts.value_sets.items()} | {
+        n: Range(f.value_set, -math.inf if f.lo is None else f.lo, math.inf if f.hi is None else f.hi)
+        for n, f in facts.parts.items()
+    }
+
+
 def _with_own_parts(
     texts: Mapping[str, str], graded_parts: GradedParts, bindings: Mapping[str, CellBinding]
 ) -> dict[str, CompiledExpression]:
@@ -1045,7 +1043,10 @@ def compile_evaluator(
     )
     return Evaluator(
         facts=EvaluatorFacts(
-            id=evaluator_id({n: f.id for n, f in facts.items()}, graded_parts), parts=facts, graded_parts=graded_parts
+            id=evaluator_id({n: f.id for n, f in facts.items()}, graded_parts),
+            parts=facts,
+            graded_parts=graded_parts,
+            value_sets={name: row.value_set for name, row in bindings.items() if row.value_set is not None},
         ),
         labels=labels,
         texts={name: part.text for name, part in parts.items()},
@@ -1173,15 +1174,22 @@ def proven_text(
     _refuse_selections(compiled, parts, bindings, closed=False, subject=f"the {subject}")
     if unread := sorted(compiled.aggregates.keys() - marker.references):
         _refused(f"the {subject} reads {unread}; this knob reads only {sorted(marker.references) or 'its own rows'}")
-    folds = [name for name, facts in evaluator.facts.parts.items() if facts.rows_fold is not None]
-    field = bool(compiled.calls & _FIELD_ROWS)
-    pair = any(isinstance(n, ast.Call) and ast.unparse(n.func) in _PAIR_ROWS for n in ast.walk(compiled.tree))
-    scope = (
-        "field" if field else "pair" if pair else "rows" if _rows_scoped(compiled, parts, bindings, folds) else "cell"
-    )
+    folds = {name for name, facts in evaluator.facts.parts.items() if facts.rows_fold is not None}
+    called, rows = compiled.calls, _rows_scoped(compiled, parts, bindings, folds)
+    scope = "field" if called & _FIELD_ROWS else "pair" if called & _PAIR_ROWS else "rows" if rows else "cell"
     if scope not in marker.scopes:
         _refused(f"the {subject} reads at {scope} scope; this knob reads {sorted(marker.scopes)}")
-    ranges = _ranges(_order(parts), parts, bindings, evaluator.facts.graded_parts)
+    around = _Bound(dict.fromkeys(_terms_read(compiled.tree), 0.0)).visit(ast.parse(text, mode="eval"))
+    loose = {n.id for n in ast.walk(around) if isinstance(n, ast.Name)} & compiled.names - folds
+    if loose and scope != "cell":
+        _refused(f"the {subject} names a cell's {sorted(loose)} beside its terms: fold it, as `average({min(loose)})`")
+    ranges = _filed_ranges(evaluator.facts)
+    for call in (n for n in ast.walk(compiled.tree) if isinstance(n, ast.Call)):
+        if FUNCTIONS.get(ast.unparse(call.func)).on_span and _range(call.args[0], ranges).span is None:
+            _refused(
+                f"the {subject} reads {ast.unparse(call.args[0])!r} on its range, whose bounds are not finite and "
+                "apart, so every arm would read absent: write `clamp(...)` around a value that varies"
+            )
     answered = _range(compiled.tree.body, ranges)
     fits = {
         "flag": answered.binary,

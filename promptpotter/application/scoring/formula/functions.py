@@ -86,6 +86,11 @@ class Range(NamedTuple):
         """Its one value, where it has one."""
         return self.lo if self.lo == self.hi else None
 
+    @property
+    def span(self) -> float | None:
+        """Its bounds' width, where both are finite and apart."""
+        return width if math.isfinite(width := self.hi - self.lo) and width > 0 else None
+
 
 def two_valued(*_: Range) -> Range:
     return Range.of(TWO_VALUES)
@@ -179,6 +184,8 @@ class Function:
     takes_text: bool = False
     # It reads a confidence at the admission its reader hands (`FieldArgs.admission`); handed none, it is absent.
     at_admission: bool = False
+    # It reads its argument as a place on the argument's range (`Range.span`), so a knob's text states one that has it.
+    on_span: bool = False
 
 
 class _Absent:
@@ -374,17 +381,14 @@ type FieldPair = tuple[Mapping[str, float], Mapping[str, float]]
 class FieldArgs(NamedTuple):
     """What a field row reads (`compiler.py::CompiledExpression.read_field`): by member, its argument's values and
     its reference's by cell key, and the pairs it carries from earlier rounds, a key free to repeat; how many cells
-    the members were handed, valued or not; the admission its reader hands; the family it counts (``None``: the
-    members); and the argument's derived bounds. A row answers, by member, its value and the cells it read, ``None``
-    where absent."""
+    the members were handed, valued or not; the admission its reader hands; and what the argument answers. A
+    row answers, by member, its value and the cells it read, ``None`` where absent."""
 
     members: Mapping[str, FieldPair]
     earlier: Mapping[str, Sequence[FieldPair]]
     handed: int
     admission: float | None
-    counted: int | None
-    lo: float
-    hi: float
+    answers: Range
 
 
 type MemberReads = dict[str, tuple[float, int] | None]
@@ -403,16 +407,15 @@ def _counts(field: FieldArgs) -> dict[str, tuple[int, int, int] | None]:
 
 
 def _confidence(clears: Callable[..., list[bool]]) -> Callable[[FieldArgs], MemberReads]:
-    """A flag per member at its reader's admission, the family the members counted (or *counted*); a member with no
-    shared cell is absent and still counted; read with no admission, every member is absent."""
+    """A flag per member at its reader's admission, the family every member it is handed; a member with no shared cell
+    is absent and still counted; read with no admission, every member is absent."""
 
     def call(field: FieldArgs) -> MemberReads:
         counts = _counts(field)
         if field.admission is None:
             return dict.fromkeys(counts)
         read = {key: held for key, held in counts.items() if held is not None}
-        family = len(counts) if field.counted is None else field.counted
-        flags = clears([(won, lost) for won, lost, _ in read.values()], field.admission, family)
+        flags = clears([(won, lost) for won, lost, _ in read.values()], field.admission, len(counts))
         cleared = {key: (float(flag), read[key][2]) for key, flag in zip(read, flags, strict=True)}
         return {key: cleared.get(key) for key in counts}
 
@@ -423,11 +426,11 @@ def _p_best(field: FieldArgs) -> MemberReads:
     """Each member's share of the posterior draws in which it is the field's best (`rasch.py::p_best_shares`), each
     read on its own cells on the argument's range, seeded by the count of cells handed; a member with none is
     absent."""
-    if not (math.isfinite(field.lo) and math.isfinite(field.hi)) or field.hi <= field.lo:
+    lo = field.answers.lo
+    if (span := field.answers.span) is None:
         return dict.fromkeys(field.members)
-    span = field.hi - field.lo
-    responses = {key: {c: (v - field.lo) / span for c, v in own.items()} for key, (own, _) in field.members.items()}
-    shares, _, _ = p_best_shares(responses, field.handed)
+    responses = {key: {c: (v - lo) / span for c, v in own.items()} for key, (own, _) in field.members.items()}
+    shares, _, _ = p_best_shares(responses, field.handed, binary=field.answers.binary)
     return {key: None if key not in shares else (shares[key], len(responses[key])) for key in field.members}
 
 
@@ -447,5 +450,7 @@ FIELD_SCOPE_ROWS: tuple[Function, ...] = (
         revision=1,
         at_admission=True,
     ),
-    Function(name="p_best", call=cast("Callable[..., float]", _p_best), answers=unit_interval, revision=1),
+    Function(
+        name="p_best", call=cast("Callable[..., float]", _p_best), answers=unit_interval, revision=2, on_span=True
+    ),
 )

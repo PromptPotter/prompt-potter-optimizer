@@ -256,6 +256,10 @@ class Lineage(CycleRead, Protocol):
     def rounds(self) -> Sequence[Round]:
         """Sealed: a round's optimizer state opens only through ``recall`` / ``slice``, which check what the node declares."""
 
+    @property
+    def line_reads(self) -> Mapping[str, int]:
+        """Each search row the line read, in the order last read (`bench/line.py::line_reads`)."""
+
     def stood_on_reading(self, at: RoundArm) -> PairedReading:
         """*at*'s arm (`b`) over the arm the line stands on (`a`), on the cells both hold."""
 
@@ -370,8 +374,9 @@ class Parts(CycleRead, Protocol):
     """A knob's text of the campaign's evaluator read on the round (`compiler.py::CompiledExpression`): the one way a
     member reads a number it gates on, never a statistic of its own."""
 
-    def references(self, text: str, arm: ArmKey) -> dict[str, ArmKey]:
-        """Each open selection *text* reads a reference of, resolved for *arm*: `parent`, its one lineage parent."""
+    def references(self, text: str, arm: ArmKey) -> dict[str, tuple[ArmKey, CellSheet]]:
+        """Each open selection *text* reads a reference of, resolved for *arm* (`parent`, its one lineage parent), with
+        the cells this round holds of it now, which `read` reads; one that filed none raises."""
 
     def read(
         self,
@@ -395,13 +400,11 @@ class Parts(CycleRead, Protocol):
         *,
         admission: float | None = None,
         turned: bool = False,
-        counted: int | None = None,
         earlier: Mapping[ArmKey, Sequence[tuple[CellSheet, CellSheet]]] = MappingProxyType({}),
     ) -> dict[ArmKey, PartReading]:
         """*text* once over a *field* of members by arm, each against the *adopted* pick's cells, graded by the
         session's evaluator (`compiler.py::CompiledExpression.read_field`): at the reader's *admission*, each side
-        swapped where *turned*, the family *counted* where it hands fewer members than it counts, a member's
-        *earlier* rounds beside its own."""
+        swapped where *turned*, a member's *earlier* rounds beside its own."""
 
 
 class Calls(CycleRead, Protocol):
@@ -625,6 +628,8 @@ class ClosingRound:
     """The line's rounds through this one: the origin first, this one last."""
     audits: Sequence[RoundAudit | None]
     """One per round of ``line``; ``None`` where the round made no optimizer call."""
+    line_reads: Mapping[str, int]
+    """The rows the line had read before this round opened (`Lineage.line_reads`)."""
     framing: TaskDecomposition
 
 

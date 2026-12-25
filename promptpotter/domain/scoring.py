@@ -452,6 +452,8 @@ class EvaluatorFacts(FrozenModel):
     id: str
     parts: dict[str, PartFacts]
     graded_parts: GradedParts
+    # Each name its campaign's cells bind to a closed value set (`CellBinding.value_set`), which a knob's text reads too.
+    value_sets: dict[str, frozenset[float]]
 
     def part(self, role: RoleWord) -> str:
         return self.graded_parts.part(role)
@@ -719,7 +721,9 @@ _NO_PART = PartFacts(
     id="", rows_fold=None, value_set=None, lo=0.0, hi=1.0, unit="score", reads_right=False, reads=frozenset()
 )
 NO_CELLS = CellSheet(
-    EvaluatorFacts(id="", parts={"-": _NO_PART}, graded_parts=GradedParts(fitness="-", composite="-", hit="-"))
+    EvaluatorFacts(
+        id="", parts={"-": _NO_PART}, graded_parts=GradedParts(fitness="-", composite="-", hit="-"), value_sets={}
+    )
 )
 
 
