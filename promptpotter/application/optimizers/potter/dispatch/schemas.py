@@ -136,7 +136,12 @@ class L1Variant(OptimizerResponseModel):
     # The child's `changes_description`: decided before the edits, it can only state what they carry.
     mechanism: Annotated[
         str, BeforeValidator(_truncate_marked(VARIANT_PROSE_MAX)), AfterValidator(_one_script), _PROSE
-    ] = Field(description="The failure mechanism this variant tests and the change that tests it.")
+    ] = Field(
+        description=(
+            "The change this variant makes, FIRST, then the failure mechanism it tests: "
+            f"at most {VARIANT_PROSE_MAX} characters, the rest is cut."
+        )
+    )
     # Rows, never a label: a name is coined freely, an id is checked against the prompt.
     targets_rows: list[int] = Field(
         default_factory=list,
@@ -250,7 +255,7 @@ class FailureCluster(OptimizerResponseModel):
         json_schema_extra={"minItems": CLUSTER_ROWS_MIN},
         description=(
             "The rows showing this mechanism, by the `[#id]` marks in the panels — at least two, "
-            "and as many as DETECTABLE MOVE names. Each id appears ONCE in the whole reply: never "
+            "and every marked row that shows it. Each id appears ONCE in the whole reply: never "
             "twice in a list, never in two clusters. Two rows that fail for different reasons are "
             "two clusters, never one."
         ),
@@ -269,7 +274,8 @@ class L1CritiqueOutput(OptimizerResponseModel):
         str, BeforeValidator(_truncate_marked(VARIANT_PROSE_MAX)), AfterValidator(_one_script), _PROSE
     ] = Field(
         description=(
-            "The single strongest steer, as `<axis>: <concrete change>`. The axis leads, before "
+            "The single strongest steer, as `<axis>: <concrete change>`, any reason after it: at most "
+            f"{VARIANT_PROSE_MAX} characters, the rest is cut. The axis leads, before "
             "the colon, named VERBATIM from the axis list this node's prompt states. One you "
             "invent is dropped downstream and takes the steer's axis menu with it, so the next "
             "round reads a fix naming no lever it can pull."
@@ -282,7 +288,7 @@ class L1CritiqueOutput(OptimizerResponseModel):
     @field_validator("failure_highlights", mode="after")
     @classmethod
     def _capped(cls, clusters: list[FailureCluster]) -> list[FailureCluster]:
-        return _struck(clusters, marked=None, least=CLUSTER_ROWS_MIN)
+        return _struck(clusters, marked=None)
 
     @model_validator(mode="after")
     def _names_a_fix(self) -> Self:
@@ -291,31 +297,30 @@ class L1CritiqueOutput(OptimizerResponseModel):
         return self
 
 
-# A per-call critique (`critique_response_model`) strikes to a roster and a floor no lower than the base's, so the base
-# reads every reply one wrote.
+# A per-call critique (`critique_response_model`) strikes to a roster, so the base reads every reply one wrote.
 REPLY_KINDS.files("potter.l1_critique", L1CritiqueOutput)
 
 
-def _struck(clusters: list[FailureCluster], *, marked: frozenset[int] | None, least: int) -> list[FailureCluster]:
+def _struck(clusters: list[FailureCluster], *, marked: frozenset[int] | None) -> list[FailureCluster]:
     """A cluster keeps the ids *marked* by a panel (any, if None) that no earlier one holds: a row
-    shows one mechanism, the largest cluster first. One left under *least* rows is dropped and the
-    cap counts what stands. As `_truncate` heals an overrun: no bad cluster costs a paid repair."""
+    shows one mechanism, the largest cluster first. One left under `CLUSTER_ROWS_MIN` is dropped
+    and the cap counts what stands. As `_truncate` heals an overrun: no bad cluster costs a paid repair."""
     held: set[int] = set()
     kept: list[FailureCluster] = []
     for cluster in clusters:
         ids = [i for i in dict.fromkeys(cluster.sample_ids) if i not in held]
-        if len(ids := [i for i in ids if marked is None or i in marked]) >= least:
+        if len(ids := [i for i in ids if marked is None or i in marked]) >= CLUSTER_ROWS_MIN:
             kept.append(cluster.model_copy(update={"sample_ids": ids}))
             held.update(ids)
     return kept[:CLUSTERS_MAX]
 
 
-def critique_response_model(marked: frozenset[int], least: int) -> type[L1CritiqueOutput]:
+def critique_response_model(marked: frozenset[int]) -> type[L1CritiqueOutput]:
     """`_struck` over the *marked* roster; the reply's valid clusters, fix and axes stand. The wire
     bounds a cluster's ids by that roster's size, the one bound `_struck` already parses to."""
 
     def _capped(_cls: type, clusters: list[FailureCluster]) -> list[FailureCluster]:
-        return _struck(clusters, marked=marked, least=least)
+        return _struck(clusters, marked=marked)
 
     ids, highlights = FailureCluster.model_fields["sample_ids"], L1CritiqueOutput.model_fields["failure_highlights"]
     spans: dict[str, Any] = {"minItems": CLUSTER_ROWS_MIN, "maxItems": rows_bound(len(marked))}
@@ -588,9 +593,7 @@ _one_locus = RecombinationOffer(children=1, mains=("a",), ids=("b",), loci=("f",
 _open = [
     f"{name}{at}"
     for name, wire in {
-        "L1CritiqueOutput": critique_response_model(
-            frozenset(range(CLUSTER_ROWS_MIN)), CLUSTER_ROWS_MIN
-        ).model_json_schema(),
+        "L1CritiqueOutput": critique_response_model(frozenset(range(CLUSTER_ROWS_MIN))).model_json_schema(),
         "L2ContextOutput": build_l2_response_model(frozenset(), _one_locus, True, True, ("a",)).model_json_schema(),
         "L3PlanOutput": build_l3_response_model(terminating=True, forking=True, stand_on=("a",)).model_json_schema(),
         "recombinations": recombinations_schema(_one_locus),

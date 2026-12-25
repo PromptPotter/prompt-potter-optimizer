@@ -14,7 +14,7 @@ from promptpotter.application.optimizers.potter.dispatch.schemas import (
 )
 from promptpotter.application.optimizers.potter.knobs import EscalationLadder, L1GenerateKnobs
 from promptpotter.application.optimizers.potter.records import L1Layout, Ladder, LayerCounters, Recombination
-from promptpotter.domain.arms import ArmState, Cut
+from promptpotter.domain.arms import ArmState, is_leader_eligible
 from promptpotter.domain.fork import ConfigOverrides, Declined, ForkDecline, ForkSpec, ForkTrigger, RebaseRequest
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.paired_reading import PairedReading, ReadPair
@@ -209,9 +209,9 @@ class Fire:
 
 
 def stand_decline(arm: ArmState, reading: PairedReading) -> Declined | None:
-    """A re-election stands on an arm its walk never cut that reads, on the cells it shares with
+    """A re-election stands on an arm that may lead (`is_leader_eligible`) and reads, on the cells it shares with
     the arm the line stands on, no lower than it."""
-    if isinstance(arm, Cut):
+    if not is_leader_eligible(arm):
         return Declined(ForkDecline.CUT)
     if not isinstance(reading, ReadPair):
         return Declined(ForkDecline.UNPAIRED, reading.state.value)
