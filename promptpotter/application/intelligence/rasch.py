@@ -1,6 +1,6 @@
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -280,6 +280,28 @@ def most_informative(rows: Sequence[Sample], thetas: Collection[float], ruler: D
     entries = None if ruler is None else ruler.entries()
     info = {key: sum(expected_information(theta, (key,), entries) for theta in thetas) for key in {s.key for s in rows}}
     return sorted(rows, key=lambda s: -info[s.key])
+
+
+# θ draws per field member, enough that a p_best near ε reads the same across seeds.
+_DRAWS = 4000
+
+
+def p_best_shares[K: str](
+    responses: Mapping[K, Mapping[str, float]], seed: int
+) -> tuple[dict[K, float], dict[K, NDArray[np.float64]], RaschPosterior]:
+    """Each member's posterior probability of being the field's best, each read on the cells it answered (by key, on
+    its range): one hierarchical Rasch fit of the field, θ and δ together, so a cell a member never answered is no
+    hole, and a Monte Carlo over its θ draws, seeded by *seed* (the count of cells read) so a replay draws the same.
+    The shares sum to 1; the draws and the fit ride beside them."""
+    fit = fit_rasch([Observation(key, cell, y) for key, held in responses.items() for cell, y in held.items()])
+    if not fit.theta:
+        return {}, {}, fit
+    rng = np.random.default_rng(seed)
+    # In the fit's order (its sorted ids), the order the draws are seeded in.
+    draws = {cast("K", key): rng.normal(fit.theta[key], fit.theta_se[key], _DRAWS) for key in fit.theta}
+    best = np.argmax(np.vstack(list(draws.values())), axis=0)
+    shares = np.bincount(best, minlength=len(draws)) / _DRAWS
+    return dict(zip(draws, map(float, shares), strict=True)), draws, fit
 
 
 def theta_on_ruler(fit: RaschPosterior, ruler: DeltaRuler | None) -> dict[str, float]:

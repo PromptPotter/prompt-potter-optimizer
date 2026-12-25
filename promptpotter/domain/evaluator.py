@@ -47,14 +47,19 @@ class GraderCall(StrictModel):
 
 
 class RowSelection(NamedTuple):
-    """A named set of rows a text reads: whose cells an aggregate folds (`rows=<name>`), or the reference a pair row
-    reads an arm against (`over=<name>`). A closed one is stated by the read that closes it, and only a campaign
-    part reads it; an open one is handed by its reader, and only a knob's text reads it."""
+    """A named set of rows a text reads, at its *scope*: `rows`, whose cells an aggregate folds (`rows=<name>`); `pair`,
+    the one reference a pair row reads an arm against (`over=<name>`); `field`, the members a field row reads at once,
+    each against the adopted pick (`over=<name>`). A closed one is stated by the read that closes it, and only a
+    campaign part reads it; an open one is handed by its reader, and only a knob's text reads it."""
 
     name: str
     description: str
-    written: Literal["rows", "over"]
+    scope: Literal["rows", "pair", "field"]
     closed: bool
+
+    @property
+    def keyword(self) -> Literal["rows", "over"]:
+        return "rows" if self.scope == "rows" else "over"
 
 
 ROW_SELECTIONS: dict[str, RowSelection] = {
@@ -62,7 +67,7 @@ ROW_SELECTIONS: dict[str, RowSelection] = {
     for row in (
         # The unerrored cells of the read that closes it, the root's reference read (`node_context.py::measure_reference`).
         RowSelection("origin", "The unerrored cells of the root's reference read, on every fork.", "rows", True),
-        RowSelection("parent", "The cells this round filed for the arm's one lineage parent.", "over", False),
+        RowSelection("parent", "The cells this round filed for the arm's one lineage parent.", "pair", False),
         RowSelection(
             "initial",
             "The cells of every arm `initial_population` made in the last standing round that began with no "
@@ -70,7 +75,25 @@ ROW_SELECTIONS: dict[str, RowSelection] = {
             "rows",
             False,
         ),
-        RowSelection("rival", "The cells one other arm of the race has walked.", "over", False),
+        RowSelection("rival", "The cells one other arm of the race has walked.", "pair", False),
+        RowSelection(
+            "adopted", "The adopted pick's cells as its reader re-read it on the round's draw.", "pair", False
+        ),
+        RowSelection(
+            "rivals",
+            "The crown's subjects, the pooled parent among them, each against the adopted pick.",
+            "field",
+            False,
+        ),
+        RowSelection(
+            "racing",
+            "The race's standing arms but the adopted pick, each against it; K counts them all.",
+            "field",
+            False,
+        ),
+        RowSelection(
+            "entrants", "Every arm the race's fit holds: its admitted priors and its standing arms.", "field", False
+        ),
     )
 }
 
@@ -95,11 +118,12 @@ class PartReading(FrozenModel):
 @dataclass(frozen=True)
 class PartText:
     """What a knob holding a text of the campaign's evaluator accepts, beside its `Knob`: the scopes its text may have
-    (`cell`: one number per cell; `rows`: one over the reader's rows; `pair`: one over the arm and a reference), the
-    open selections it may name, and what it answers. ``bare``: the value is a campaign part's name alone. One walk
-    over the selected optimizer's knobs reads it (`optimizer_manifest.py::knob_texts`)."""
+    (`cell`: one number per cell; `rows`: one over the reader's rows; `pair`: one over the arm and a reference; `field`:
+    one per member of a field, read at once), the open selections it may name, and what it answers. ``bare``: the value
+    is a campaign part's name alone. One walk over the selected optimizer's knobs reads it
+    (`optimizer_manifest.py::knob_texts`)."""
 
-    scopes: frozenset[Literal["cell", "rows", "pair"]]
+    scopes: frozenset[Literal["cell", "rows", "pair", "field"]]
     answers: Literal["flag", "number", "probability"]
     references: frozenset[str] = frozenset()
     bare: bool = False
