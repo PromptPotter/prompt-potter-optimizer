@@ -104,9 +104,6 @@ function NodeDetail({ node: selected }: { node: SelectedNode }) {
   const view = isOptimizer ? optimizer?.view : served?.view;
   const node = interiorNodes(view).find((n) => n.id === id) ?? null;
   const servedKind = node?.kind ?? null;
-  const modelCapabilities = isOptimizer
-    ? (optimizer?.model_capabilities ?? {})
-    : (served?.model_capabilities ?? {});
 
   const {
     nodes: roundNodes,
@@ -172,7 +169,6 @@ function NodeDetail({ node: selected }: { node: SelectedNode }) {
             id={id}
             node={node}
             origin={origin}
-            modelCapabilities={modelCapabilities}
             onPromptApply={onPromptApply}
           />
         ) : (
@@ -182,7 +178,6 @@ function NodeDetail({ node: selected }: { node: SelectedNode }) {
             subject={subject}
             ran={ran}
             ranRead={observed.read}
-            modelCapabilities={modelCapabilities}
             isLive={isLive}
             onPromptApply={onPromptApply}
           />
@@ -219,13 +214,11 @@ function OptimizerProgram({
   id,
   node,
   origin,
-  modelCapabilities,
   onPromptApply,
 }: {
   id: string;
   node: Parameters<typeof NodeSurface>[0]["node"];
   origin: OptimizerNodePrompt | null;
-  modelCapabilities: Parameters<typeof NodeSurface>[0]["modelCapabilities"];
   // A check-in's: its optimizer prompt is edited here, as `nodes.<node>.config.<field>`.
   onPromptApply: ((patch: DraftPatch) => void) | undefined;
 }) {
@@ -235,7 +228,6 @@ function OptimizerProgram({
         node={node}
         prompts={startPrompts(id, origin)}
         overlay={{}}
-        modelCapabilities={modelCapabilities}
         mode="values"
         promptScope="optimizer"
         edited={origin?.edited}
@@ -256,7 +248,6 @@ function TargetProgram({
   subject,
   ran,
   ranRead,
-  modelCapabilities,
   isLive,
   onPromptApply,
 }: {
@@ -265,7 +256,6 @@ function TargetProgram({
   subject: ObserveSubject;
   ran: Ran | null;
   ranRead: ReadResult<RoundView>;
-  modelCapabilities: Parameters<typeof NodeSurface>[0]["modelCapabilities"];
   isLive: boolean;
   onPromptApply: ((patch: DraftPatch) => void) | undefined;
 }) {
@@ -277,7 +267,6 @@ function TargetProgram({
         node={scoped ? node : null}
         prompts={authoring.prompts}
         overlay={scoped ? authoring.overlay : {}}
-        modelCapabilities={modelCapabilities}
         mode={scoped ? "search-space" : "values"}
         onApply={scoped ? onPromptApply : undefined}
       />
@@ -313,7 +302,6 @@ function TargetProgram({
                 node={node}
                 prompts={ran.prompts}
                 overlay={ran.resolved_params}
-                modelCapabilities={modelCapabilities}
                 label={ran.searchpoint}
                 mode="values"
               />
