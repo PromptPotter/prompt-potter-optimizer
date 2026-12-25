@@ -1,0 +1,53 @@
+critiques usable 1061 Counter({'public': 467, 'own': 398, 'house': 132, 'flash': 64}) median rows the level is read on 150.0
+== mean
+all, half 0                        n  592 sets 21 | per level point -0.33 +-0.09 | per doubling of misses -1.0 +-1.3
+all, half 1                        n  469 sets 21 | per level point -0.08 +-0.12 | per doubling of misses +3.9 +-1.0
+all                                n 1061 sets 42 | per level point -0.18 +-0.08 | per doubling of misses +1.9 +-0.9
+== best
+all, half 0                        n  592 sets 21 | per level point -0.40 +-0.10 | per doubling of misses -1.1 +-1.5
+all, half 1                        n  469 sets 21 | per level point -0.11 +-0.13 | per doubling of misses +3.9 +-1.1
+all                                n 1061 sets 42 | per level point -0.22 +-0.09 | per doubling of misses +1.9 +-1.1
+== first
+all, half 0                        n  592 sets 21 | per level point -0.27 +-0.18 | per doubling of misses -1.3 +-1.9
+all, half 1                        n  469 sets 21 | per level point -0.06 +-0.14 | per doubling of misses +4.8 +-1.3
+all                                n 1061 sets 42 | per level point -0.13 +-0.11 | per doubling of misses +2.3 +-1.3
+== full
+all, half 0                        n  592 sets 21 | per level point -0.43 +-0.11 | per doubling of misses -0.6 +-1.7
+all, half 1                        n  469 sets 21 | per level point -0.15 +-0.13 | per doubling of misses +3.9 +-1.1
+all                                n 1061 sets 42 | per level point -0.25 +-0.09 | per doubling of misses +2.2 +-1.2
+== mean, no correction for noise in the level
+all                                n 1061 sets 42 | per level point -0.12 +-0.05 | per doubling of misses +2.5 +-0.7
+== mean by group
+public                             n  467 sets 11 | per level point -0.12 +-0.22 | per doubling of misses +1.3 +-2.0
+flash                              n   64 sets 10 | per level point -1.35 +-2.56 | per doubling of misses -4.3 +-25.2
+house                              n  132 sets  6 | per level point -0.31 +-1.11 | per doubling of misses +2.4 +-10.4
+own                                n  398 sets 24 | per level point -0.30 +-0.16 | per doubling of misses +0.8 +-1.9
+== only where all misses still fit the panel (M<=25)
+M<=25 mean                         n  657 sets 35 | per level point -0.07 +-0.11 | per doubling of misses +1.2 +-0.9
+  half 0                           n  376 sets 17 | per level point -0.20 +-0.32 | per doubling of misses -0.3 +-2.8
+  half 1                           n  281 sets 18 | per level point -0.01 +-0.67 | per doubling of misses +2.0 +-3.3
+M<=25 best                         n  657 sets 35 | per level point -0.08 +-0.13 | per doubling of misses +1.3 +-1.0
+  half 0                           n  376 sets 17 | per level point -0.29 +-0.33 | per doubling of misses -0.7 +-3.0
+  half 1                           n  281 sets 18 | per level point -0.01 +-0.52 | per doubling of misses +2.1 +-2.7
+== by level (true level by rows outside)
+0-50 mean                          n  494 sets 38 | per level point -0.29 +-9.48 | per doubling of misses +1.8 +-36.4
+0-50 best                          n  494 sets 38 | per level point -0.32 +-10.92 | per doubling of misses +1.5 +-42.5
+50-65 mean                         n  249 sets 31 | per level point +0.07 +-0.10 | per doubling of misses +2.6 +-2.2
+50-65 best                         n  249 sets 31 | per level point +0.08 +-0.10 | per doubling of misses +2.1 +-2.2
+65-80 mean                         n  186 sets 30 | per level point +0.05 +-0.06 | per doubling of misses +1.8 +-1.5
+65-80 best                         n  186 sets 30 | per level point +0.05 +-0.06 | per doubling of misses +1.5 +-1.4
+80-101 mean                        n  132 sets 30 | per level point -0.00 +-0.13 | per doubling of misses +2.1 +-0.8
+80-101 best                        n  132 sets 30 | per level point +0.06 +-0.11 | per doubling of misses +2.5 +-0.7
+65-101 mean                        n  318 sets 35 | per level point +0.15 +-3.43 | per doubling of misses +2.1 +-17.2
+65-101 best                        n  318 sets 35 | per level point +0.69 +-8.09 | per doubling of misses +5.3 +-39.4
+== plain table: mean lift by level x misses above/below what the level predicts
+<50 fewer 302 misses 35.1 mean lift 3.7 best 7.4
+<50 more 177 misses 55.1 mean lift 1.1 best 4.8
+50-65 fewer 147 misses 13.8 mean lift -1.6 best 1.7
+50-65 more 83 misses 33.1 mean lift 0.7 best 4.6
+65-80 fewer 104 misses 7.3 mean lift -1.4 best 1.9
+65-80 more 78 misses 14.6 mean lift -1.2 best 1.9
+80-90 fewer 35 misses 4.9 mean lift -0.9 best 2.3
+80-90 more 32 misses 9.6 mean lift 1.7 best 4.5
+>90 fewer 29 misses 1.1 mean lift -1.3 best 0.5
+>90 more 32 misses 4.8 mean lift 0.9 best 2.9

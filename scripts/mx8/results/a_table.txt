@@ -1,0 +1,60 @@
+reproduce p_ship 45.3 54.3
+reproduce p_old 33.2 43.0
+reproduce p_ds 45.0 52.4
+critiques 1255 Counter({'public': 517, 'own': 504, 'house': 142, 'flash': 92}) sets {'public': 11, 'flash': 10, 'house': 6, 'own': 24} graded (not 0/1) reads 0.0
+parent is adopted 0.8557768924302789
+half {'banking77-8b': 1, 'bbh-multistep-arithmetic-8b': 1, 'bbh-word-sorting-8b': 0, 'hotpotqa-distractor': 1, 'house-commit-type': 1, 'house-expense-routing': 1, 'house-log-triage': 0, 'house-meeting-triage': 0, 'house-parcel-class': 1, 'house-ticket-priority': 1, 'justlogic-held': 1, 'justlogic/d234-held': 1, 'legalbench-fods': 0, 'medmcqa-8b': 0, 'sharc-8b': 0, 'spartqa-8b': 1, 'sql-complexity-8b': 0, 'unwritten-rules/calc-cake-price': 0, 'unwritten-rules/calc-canteen-portions': 0, 'unwritten-rules/calc-league-points': 0, 'unwritten-rules/calc-paid-hours': 1, 'unwritten-rules/calc-pumpkin-ranking': 0, 'unwritten-rules/calc-repair-order': 0, 'unwritten-rules/calc-shoe-pickup': 1, 'unwritten-rules/calc-vet-slot': 0, 'unwritten-rules/norm-bin-code': 0, 'unwritten-rules/norm-call-back': 1, 'unwritten-rules/norm-cut-size': 1, 'unwritten-rules/norm-guest-card': 1, 'unwritten-rules/norm-invoice-date': 1, 'unwritten-rules/norm-scan-name': 0, 'unwritten-rules/norm-shelf-mark': 0, 'unwritten-rules/norm-visit-slot': 1, 'unwritten-rules/rule-cat-diary': 0, 'unwritten-rules/rule-delivery-day': 0, 'unwritten-rules/rule-family-trip': 0, 'unwritten-rules/rule-hut-beds': 0, 'unwritten-rules/rule-leave-approval': 1, 'unwritten-rules/rule-letter-page': 1, 'unwritten-rules/rule-next-bike': 1, 'unwritten-rules/rule-recipe-chapter': 1, 'wanli-8b': 0}
+
+group band | critiques sets | rows read med | misses med, p10 | share <=3 misses, <2 | standing rounds
+public <50   | 230  10 |   20 |   14    8 | 0.00 0.00 | 1.1 | fresh parent (1 round) rows 20 misses 13
+public 50-65 | 184   9 |   20 |    9    5 | 0.03 0.01 | 1.2 | fresh parent (1 round) rows 20 misses 8
+public 65-80 |  81   7 |   20 |    6    3 | 0.22 0.00 | 1.2 | fresh parent (1 round) rows 20 misses 6
+public 80-90 |  21   3 |   20 |    3    2 | 0.71 0.10 | 1.1 | fresh parent (1 round) rows 20 misses 3
+public >90   |   1   1 |   20 |    1    1 | 1.00 1.00 | 1.0 | fresh parent (1 round) rows 20 misses 1
+flash  <50   |  11   2 |   20 |   11    7 | 0.00 0.00 | 1.0 | fresh parent (1 round) rows 20 misses 11
+flash  50-65 |   4   3 |   30 |   10    7 | 0.00 0.00 | 1.0 | fresh parent (1 round) rows 30 misses 10
+flash  65-80 |  44   7 |   20 |    6    2 | 0.20 0.05 | 1.0 | fresh parent (1 round) rows 20 misses 6
+flash  80-90 |  16   5 |   20 |    4    2 | 0.44 0.06 | 1.0 | fresh parent (1 round) rows 20 misses 4
+flash  >90   |  17   4 |   20 |    0    0 | 1.00 0.88 | 1.0 | fresh parent (1 round) rows 20 misses 0
+house  <50   |  61   5 |  100 |   70   10 | 0.00 0.00 | 1.2 | fresh parent (1 round) rows 100 misses 69
+house  50-65 |  44   6 |   20 |    8    4 | 0.05 0.00 | 1.0 | fresh parent (1 round) rows 20 misses 8
+house  65-80 |  20   6 |   20 |    6    4 | 0.10 0.05 | 1.0 | fresh parent (1 round) rows 20 misses 6
+house  80-90 |  10   4 |   20 |    2    1 | 0.80 0.40 | 1.0 | fresh parent (1 round) rows 20 misses 2
+house  >90   |   7   2 |   20 |    1    0 | 1.00 0.57 | 1.0 | fresh parent (1 round) rows 20 misses 1
+own    <50   | 265  23 |   80 |   47   37 | 0.00 0.00 | 1.3 | fresh parent (1 round) rows 80 misses 44
+own    50-65 |  93  19 |   80 |   35   29 | 0.00 0.00 | 1.0 | fresh parent (1 round) rows 80 misses 35
+own    65-80 |  52  17 |   80 |   23   13 | 0.00 0.00 | 1.0 | fresh parent (1 round) rows 80 misses 23
+own    80-90 |  28  10 |   80 |   12    7 | 0.00 0.00 | 1.0 | fresh parent (1 round) rows 80 misses 12
+own    >90   |  66  12 |   80 |    2    0 | 0.73 0.48 | 1.0 | fresh parent (1 round) rows 80 misses 2
+all    <50   | 567  38 |   80 |   41    9 | 0.00 0.00 | 1.2 | fresh parent (1 round) rows 80 misses 35
+all    50-65 | 325  34 |   40 |   11    6 | 0.02 0.00 | 1.1 | fresh parent (1 round) rows 20 misses 10
+all    65-80 | 197  33 |   20 |    8    3 | 0.15 0.02 | 1.1 | fresh parent (1 round) rows 20 misses 7
+all    80-90 |  75  21 |   20 |    4    2 | 0.40 0.09 | 1.0 | fresh parent (1 round) rows 20 misses 4
+all    >90   |  91  18 |   80 |    1    0 | 0.80 0.57 | 1.0 | fresh parent (1 round) rows 80 misses 1
+
+solved later: in the run (rows asked again of a LATER prompt) | by >=1 of 5+ other prompts of the pool
+public <50   | misses  4108 asked again 0.27 of those solved 0.38 | pool-known 0.68 ever solved 0.60 mean rate of others 0.22, never/hardly (<10%) 0.49
+public 50-65 | misses  2071 asked again 0.20 of those solved 0.68 | pool-known 0.77 ever solved 0.78 mean rate of others 0.32, never/hardly (<10%) 0.31
+public 65-80 | misses   571 asked again 0.11 of those solved 0.83 | pool-known 0.86 ever solved 0.91 mean rate of others 0.37, never/hardly (<10%) 0.17
+public 80-90 | misses    68 asked again 0.01 of those solved 0.00 | pool-known 0.91 ever solved 0.97 mean rate of others 0.49, never/hardly (<10%) 0.11
+public >90   | misses     1 asked again 0.00 of those solved 0.00 | pool-known 1.00 ever solved 1.00 mean rate of others 0.43, never/hardly (<10%) 0.00
+flash  <50   | misses   172 asked again 0.33 of those solved 0.73 | pool-known 0.52 ever solved 0.26 mean rate of others 0.11, never/hardly (<10%) 0.74
+flash  50-65 | misses    36 asked again 0.44 of those solved 0.38 | pool-known 0.83 ever solved 0.43 mean rate of others 0.20, never/hardly (<10%) 0.57
+flash  65-80 | misses   300 asked again 0.18 of those solved 0.49 | pool-known 0.68 ever solved 0.48 mean rate of others 0.19, never/hardly (<10%) 0.56
+flash  80-90 | misses    79 asked again 0.16 of those solved 0.54 | pool-known 0.61 ever solved 0.33 mean rate of others 0.09, never/hardly (<10%) 0.73
+flash  >90   | misses     5 asked again 0.00 of those solved 0.00 | pool-known 1.00 ever solved 0.00 mean rate of others 0.00, never/hardly (<10%) 1.00
+house  <50   | misses  3582 asked again 0.16 of those solved 0.73 | pool-known 0.25 ever solved 0.98 mean rate of others 0.55, never/hardly (<10%) 0.04
+house  50-65 | misses   641 asked again 0.12 of those solved 0.93 | pool-known 0.57 ever solved 0.98 mean rate of others 0.50, never/hardly (<10%) 0.07
+house  65-80 | misses   117 asked again 0.00 of those solved 0.00 | pool-known 1.00 ever solved 0.94 mean rate of others 0.39, never/hardly (<10%) 0.13
+house  80-90 | misses    21 asked again 0.00 of those solved 0.00 | pool-known 1.00 ever solved 0.95 mean rate of others 0.39, never/hardly (<10%) 0.19
+house  >90   | misses    10 asked again 0.00 of those solved 0.00 | pool-known 1.00 ever solved 0.80 mean rate of others 0.41, never/hardly (<10%) 0.20
+own    <50   | misses 15613 asked again 0.01 of those solved 0.99 | pool-known 0.44 ever solved 0.75 mean rate of others 0.30, never/hardly (<10%) 0.30
+own    50-65 | misses  3452 asked again 0.01 of those solved 1.00 | pool-known 0.86 ever solved 0.89 mean rate of others 0.39, never/hardly (<10%) 0.15
+own    65-80 | misses  1150 asked again 0.01 of those solved 1.00 | pool-known 0.97 ever solved 0.85 mean rate of others 0.38, never/hardly (<10%) 0.20
+own    80-90 | misses   322 asked again 0.03 of those solved 0.89 | pool-known 0.99 ever solved 0.88 mean rate of others 0.35, never/hardly (<10%) 0.17
+own    >90   | misses   174 asked again 0.10 of those solved 0.94 | pool-known 0.93 ever solved 0.89 mean rate of others 0.40, never/hardly (<10%) 0.12
+all    <50   | misses 23475 asked again 0.08 of those solved 0.55 | pool-known 0.46 ever solved 0.72 mean rate of others 0.30, never/hardly (<10%) 0.33
+all    50-65 | misses  6200 asked again 0.09 of those solved 0.72 | pool-known 0.80 ever solved 0.86 mean rate of others 0.37, never/hardly (<10%) 0.20
+all    65-80 | misses  2138 asked again 0.06 of those solved 0.69 | pool-known 0.90 ever solved 0.83 mean rate of others 0.36, never/hardly (<10%) 0.22
+all    80-90 | misses   490 asked again 0.05 of those solved 0.65 | pool-known 0.92 ever solved 0.84 mean rate of others 0.34, never/hardly (<10%) 0.23
+all    >90   | misses   190 asked again 0.09 of those solved 0.94 | pool-known 0.93 ever solved 0.86 mean rate of others 0.39, never/hardly (<10%) 0.15

@@ -1,0 +1,25 @@
+made-up, true 0 found -0.21 spread of one try 0.72
+made-up, true 3 found 2.98 spread of one try 0.52
+mean half 0                n  592 sets 21 | level +1.31 +-34.21 | x2 misses at <50 +10.84 +-312.32 | x2 misses at 50-65 +6.27 +-189.67 | x2 misses at 65-80 +6.52 +-140.75 | x2 misses at 80+ +10.27 +-247.29
+mean half 1                n  469 sets 21 | level -1.05 +-33.73 | x2 misses at <50 +2.63 +-104.16 | x2 misses at 50-65 -0.51 +-101.50 | x2 misses at 65-80 -0.28 +-62.38 | x2 misses at 80+ +2.33 +-108.24
+mean both                  n 1061 sets 42 | level -9.49 +-13.45 | x2 misses at <50 -37.90 +-62.22 | x2 misses at 50-65 -34.67 +-50.68 | x2 misses at 65-80 -24.77 +-33.68 | x2 misses at 80+ -33.11 +-55.99
+best half 0                n  592 sets 21 | level +1.53 +-44.43 | x2 misses at <50 +12.44 +-407.75 | x2 misses at 50-65 +7.13 +-247.29 | x2 misses at 65-80 +7.37 +-183.15 | x2 misses at 80+ +11.85 +-322.45
+best half 1                n  469 sets 21 | level -1.16 +-29.02 | x2 misses at <50 +2.23 +-89.68 | x2 misses at 50-65 -0.93 +-87.39 | x2 misses at 65-80 -0.86 +-53.69 | x2 misses at 80+ +2.30 +-93.12
+best both                  n 1061 sets 42 | level -10.73 +-15.69 | x2 misses at <50 -43.21 +-73.27 | x2 misses at 50-65 -39.49 +-59.17 | x2 misses at 65-80 -28.40 +-39.50 | x2 misses at 80+ -37.62 +-66.42
+-- luck alone: log2 of misses over what the level (rows outside) and the number of rows predict; level known within 4 points
+mean                       n  577 sets 42 | level -0.20 +-0.17 | x2 misses at <50 -1.80 +-6.64 | x2 misses at 50-65 +4.98 +-6.13 | x2 misses at 65-80 +2.75 +-2.25 | x2 misses at 80+ +1.51 +-1.47
+best                       n  577 sets 42 | level -0.22 +-0.19 | x2 misses at <50 -3.92 +-6.58 | x2 misses at 50-65 +3.91 +-6.16 | x2 misses at 65-80 +2.21 +-2.62 | x2 misses at 80+ +1.19 +-1.50
+sd of that luck by stage [0.18, 0.22, 0.37, 0.7] [np.int64(319), np.int64(106), np.int64(67), np.int64(85)]
+-- the same start prompt, other rows (round 1; prompt and experiment removed)
+all mean                   n  357 sets 42 | x2 misses -1.66 +-4.36
+all best                   n  357 sets 42 | x2 misses -2.35 +-4.38
+public mean                n  123 sets 11 | x2 misses +0.76 +-4.51
+public best                n  123 sets 11 | x2 misses +0.33 +-4.33
+house mean                 n   46 sets  6 | x2 misses -30.07 +-19.55
+house best                 n   46 sets  6 | x2 misses -32.74 +-18.80
+half 0 mean                n  188 sets 21 | x2 misses +0.08 +-10.69
+half 0 best                n  188 sets 21 | x2 misses -0.40 +-10.72
+half 1 mean                n  169 sets 21 | x2 misses -2.78 +-6.05
+half 1 best                n  169 sets 21 | x2 misses -3.59 +-5.75
+-- the same parent, the next critique (it did not lose its place): second minus first
+pairs 117 sets 27 mean, best, misses first, second [ 9.3  9.8 42.1 69.5] +- [ 2.2  2.1  6.8 11. ]

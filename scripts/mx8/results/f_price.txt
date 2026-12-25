@@ -1,0 +1,38 @@
+== before a critique, ask the standing prompt alone fresh rows until it holds k misses, at most m more
+k8 m40 public: 0.026 cents a run | <50: fires 0.03, rows 0, reaches k 1.00, cents 0.000 ; 50-65: fires 0.31, rows 2, reaches k 1.00, cents 0.004 ; 65-80: fires 0.69, rows 10, reaches k 0.99, cents 0.019 ; 80-90: fires 1.00, rows 27, reaches k 0.78, cents 0.047 ; >90: fires 1.00, rows 40, reaches k 0.03, cents 0.076
+k8 m40 flash: 0.157 cents a run | <50: fires 0.18, rows 0, reaches k 1.00, cents 0.000 ; 50-65: fires 0.25, rows 1, reaches k 1.00, cents 0.003 ; 65-80: fires 0.62, rows 9, reaches k 0.98, cents 0.014 ; 80-90: fires 0.83, rows 27, reaches k 0.69, cents 0.089 ; >90: fires 1.00, rows 40, reaches k 0.00, cents 0.090
+k8 m40 house: 0.011 cents a run | <50: fires 0.00, rows 0, reaches k 1.00, cents 0.000 ; 50-65: fires 0.32, rows 2, reaches k 1.00, cents 0.001 ; 65-80: fires 1.00, rows 11, reaches k 1.00, cents 0.006 ; 80-90: fires 1.00, rows 34, reaches k 0.51, cents 0.019 ; >90: fires 1.00, rows 40, reaches k 0.04, cents 0.029
+k8 m40 own: 0.008 cents a run | <50: fires 0.00, rows 0, reaches k 1.00, cents 0.000 ; 50-65: fires 0.00, rows 0, reaches k 1.00, cents 0.000 ; 65-80: fires 0.00, rows 0, reaches k 1.00, cents 0.000 ; 80-90: fires 0.10, rows 2, reaches k 0.99, cents 0.001 ; >90: fires 0.97, rows 35, reaches k 0.20, cents 0.022
+k8 m80 public: 0.027 cents a run | <50: fires 0.03, rows 0, reaches k 1.00, cents 0.000 ; 50-65: fires 0.31, rows 2, reaches k 1.00, cents 0.004 ; 65-80: fires 0.69, rows 10, reaches k 1.00, cents 0.019 ; 80-90: fires 1.00, rows 30, reaches k 1.00, cents 0.053 ; >90: fires 1.00, rows 73, reaches k 0.38, cents 0.140
+k8 m80 flash: 0.234 cents a run | <50: fires 0.18, rows 0, reaches k 1.00, cents 0.000 ; 50-65: fires 0.25, rows 1, reaches k 1.00, cents 0.003 ; 65-80: fires 0.62, rows 10, reaches k 1.00, cents 0.014 ; 80-90: fires 0.83, rows 31, reaches k 0.98, cents 0.104 ; >90: fires 1.00, rows 80, reaches k 0.00, cents 0.180
+k8 m80 house: 0.014 cents a run | <50: fires 0.00, rows 0, reaches k 1.00, cents 0.000 ; 50-65: fires 0.32, rows 2, reaches k 1.00, cents 0.001 ; 65-80: fires 1.00, rows 11, reaches k 1.00, cents 0.006 ; 80-90: fires 1.00, rows 43, reaches k 0.92, cents 0.024 ; >90: fires 1.00, rows 72, reaches k 0.44, cents 0.053
+k8 m80 own: 0.015 cents a run | <50: fires 0.00, rows 0, reaches k 1.00, cents 0.000 ; 50-65: fires 0.00, rows 0, reaches k 1.00, cents 0.000 ; 65-80: fires 0.00, rows 0, reaches k 1.00, cents 0.000 ; 80-90: fires 0.10, rows 2, reaches k 1.00, cents 0.001 ; >90: fires 0.97, rows 66, reaches k 0.28, cents 0.041
+k8 m160 public: 0.028 cents a run | <50: fires 0.03, rows 0, reaches k 1.00, cents 0.000 ; 50-65: fires 0.31, rows 2, reaches k 1.00, cents 0.004 ; 65-80: fires 0.69, rows 10, reaches k 1.00, cents 0.019 ; 80-90: fires 1.00, rows 30, reaches k 1.00, cents 0.053 ; >90: fires 1.00, rows 94, reaches k 0.95, cents 0.179
+k8 m160 flash: 0.368 cents a run | <50: fires 0.18, rows 0, reaches k 1.00, cents 0.000 ; 50-65: fires 0.25, rows 1, reaches k 1.00, cents 0.003 ; 65-80: fires 0.62, rows 10, reaches k 1.00, cents 0.014 ; 80-90: fires 0.83, rows 32, reaches k 1.00, cents 0.105 ; >90: fires 1.00, rows 159, reaches k 0.04, cents 0.359
+k8 m160 house: 0.016 cents a run | <50: fires 0.00, rows 0, reaches k 1.00, cents 0.000 ; 50-65: fires 0.32, rows 2, reaches k 1.00, cents 0.001 ; 65-80: fires 1.00, rows 11, reaches k 1.00, cents 0.006 ; 80-90: fires 1.00, rows 45, reaches k 1.00, cents 0.025 ; >90: fires 1.00, rows 89, reaches k 0.97, cents 0.068
+k8 m160 own: 0.028 cents a run | <50: fires 0.00, rows 0, reaches k 1.00, cents 0.000 ; 50-65: fires 0.00, rows 0, reaches k 1.00, cents 0.000 ; 65-80: fires 0.00, rows 0, reaches k 1.00, cents 0.000 ; 80-90: fires 0.10, rows 2, reaches k 1.00, cents 0.001 ; >90: fires 0.97, rows 120, reaches k 0.35, cents 0.075
+k12 m80 public: 0.074 cents a run | <50: fires 0.29, rows 1, reaches k 1.00, cents 0.003 ; 50-65: fires 0.70, rows 8, reaches k 1.00, cents 0.017 ; 65-80: fires 0.85, rows 22, reaches k 1.00, cents 0.042 ; 80-90: fires 1.00, rows 53, reaches k 0.90, cents 0.091 ; >90: fires 1.00, rows 80, reaches k 0.03, cents 0.152
+k12 m80 flash: 0.332 cents a run | <50: fires 0.55, rows 3, reaches k 1.00, cents 0.003 ; 50-65: fires 0.50, rows 7, reaches k 1.00, cents 0.011 ; 65-80: fires 0.92, rows 23, reaches k 1.00, cents 0.037 ; 80-90: fires 1.00, rows 54, reaches k 0.83, cents 0.169 ; >90: fires 1.00, rows 80, reaches k 0.00, cents 0.180
+k12 m80 house: 0.026 cents a run | <50: fires 0.14, rows 1, reaches k 1.00, cents 0.000 ; 50-65: fires 0.81, rows 8, reaches k 1.00, cents 0.005 ; 65-80: fires 1.00, rows 25, reaches k 1.00, cents 0.013 ; 80-90: fires 1.00, rows 65, reaches k 0.64, cents 0.036 ; >90: fires 1.00, rows 79, reaches k 0.06, cents 0.058
+k12 m80 own: 0.020 cents a run | <50: fires 0.00, rows 0, reaches k 1.00, cents 0.000 ; 50-65: fires 0.00, rows 0, reaches k 1.00, cents 0.000 ; 65-80: fires 0.06, rows 0, reaches k 1.00, cents 0.000 ; 80-90: fires 0.60, rows 15, reaches k 0.99, cents 0.010 ; >90: fires 1.00, rows 76, reaches k 0.14, cents 0.047
+== stopped short: at a true level of 97+ the rule asks its whole m for nothing: critiques there 51 of 1255
+== prices: cents an answer, critique call, generate call (medians)
+public 0.00194 0.0337 0.0257
+flash 0.00142 0.0316 0.0298
+house 0.00036 0.0435 0.0876
+own 0.00041 0.0256 0.0198
+== noise of a replay: sd of a round's mean lift among critiques of the SAME prompt on the SAME rows
+own mean sd 14.9 of it rows and candidates 7.9 groups 36
+own best sd 15.7 of it rows and candidates 7.9 groups 36
+public mean sd 6.6 of it rows and candidates 10.4 groups 33
+public best sd 6.0 of it rows and candidates 10.4 groups 33
+house mean sd 11.2 of it rows and candidates 13.0 groups 12
+house best sd 11.1 of it rows and candidates 13.0 groups 12
+high-level critiques (80-97), distinct standing prompts 94 sets 28 sd of mean lift 7.5 best 7.2 rows+candidates 7.3
+all critiques 80-97 105 distinct prompts 93 sets 25 Counter({'own': 56, 'public': 19, 'house': 17, 'flash': 13})
+== hint in the table: 80-99, fewer than 6 misses against 6 and more, by group, level taken out at -0.25 a point
+own 17 vs 34 mean, best [1.7 2.3] +- [1.4 1.2]
+public+flash+house 45 vs 17 mean, best [6.7 6.7] +- [3.  2.8]
+public+flash+house+own 62 vs 51 mean, best [4.7 5.1] +- [2.  1.8]
+half 0 34 vs 30 [5.1 5.1] +- [2.8 2.6]
+half 1 28 vs 21 [4.1 4.9] +- [2.7 2.4]

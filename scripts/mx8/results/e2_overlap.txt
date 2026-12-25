@@ -1,0 +1,6 @@
+415 critiques; tokens a miss: own rows 59+-33, overlap rows -45+-17
+<50 154 own rows, misses read 28.1 17.5 | paid overlap rows, misses there unread 16.0 10.5
+50-65 211 own rows, misses read 24.2 9.3 | paid overlap rows, misses there unread 16.6 7.0
+65-80 134 own rows, misses read 24.1 5.7 | paid overlap rows, misses there unread 17.5 5.0
+80-90 41 own rows, misses read 21.0 2.5 | paid overlap rows, misses there unread 16.6 2.8
+>90 20 own rows, misses read 20.0 0.2 | paid overlap rows, misses there unread 10.0 0.6

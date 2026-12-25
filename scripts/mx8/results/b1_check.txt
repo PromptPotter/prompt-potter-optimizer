@@ -1,0 +1,27 @@
+start prompts 73 critiques 359
+public prompts 21 critiques 123 different draws 58 sd of misses inside a prompt 2.42 mean misses 22.8 binomial sd 2.86
+flash prompts 10 critiques 20 different draws 10 sd of misses inside a prompt 0.95 mean misses 13.9 binomial sd 2.82
+house prompts 6 critiques 48 different draws 12 sd of misses inside a prompt 4.37 mean misses 66.1 binomial sd 4.62
+own prompts 36 critiques 168 different draws 36 sd of misses inside a prompt 0.83 mean misses 45.2 binomial sd 4.39
+
+tokens the critique's request grows by, per extra miss, by how many misses there are (within set x experiment x round 1 or later)
+public misses 0-6:    -37 +-56 tokens a miss (75 critiques)
+public misses 6-12:    134 +-30 tokens a miss (205 critiques)
+public misses 12-20:     92 +-31 tokens a miss (102 critiques)
+public misses 20-35:     23 +-14 tokens a miss (58 critiques)
+public critique call: median in, out, cents [4354.0, 298.0] 0.0337 no critique call (a carried or missing one): 0
+flash misses 0-6:     33 +-82 tokens a miss (47 critiques)
+flash misses 6-12:    -35 +-138 tokens a miss (19 critiques)
+flash critique call: median in, out, cents [4529.5, 385.0] 0.0316 no critique call (a carried or missing one): 0
+house misses 0-6:   1002 +-417 tokens a miss (25 critiques)
+house misses 6-12:   -118 +-38 tokens a miss (46 critiques)
+house misses 35-100:     17 +-3 tokens a miss (55 critiques)
+house critique call: median in, out, cents [3859.5, 367.5] 0.0435 no critique call (a carried or missing one): 0
+own misses 0-6:   -398 +-408 tokens a miss (46 critiques)
+own misses 6-12:    173 +-346 tokens a miss (23 critiques)
+own misses 12-20:   -320 +-158 tokens a miss (26 critiques)
+own misses 20-35:    -64 +-41 tokens a miss (80 critiques)
+own misses 35-100:      5 +-9 tokens a miss (270 critiques)
+own critique call: median in, out, cents [5737.5, 395.0] 0.0196 no critique call (a carried or missing one): 0
+critiques with NO miss 42 Counter({'own': 24, 'flash': 15, 'house': 3}) critique called? Counter({True: 42})
+critiques with ONE miss 21 Counter({'own': 8, 'house': 6, 'public': 4, 'flash': 3})

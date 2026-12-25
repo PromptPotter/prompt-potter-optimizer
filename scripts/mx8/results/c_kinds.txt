@@ -1,0 +1,35 @@
+critiques, rounds 2+ 704
+level | critiques | misses: in reach, never (2+ tries), too few tries | broken by the last crown
+<50 224 [np.float64(6.0), np.float64(12.3), np.float64(22.7), np.float64(1.2)]
+50-65 187 [np.float64(5.1), np.float64(7.2), np.float64(4.8), np.float64(2.0)]
+65-80 165 [np.float64(4.4), np.float64(4.6), np.float64(1.2), np.float64(1.9)]
+80-90 63 [np.float64(2.1), np.float64(3.0), np.float64(1.9), np.float64(1.0)]
+>90 65 [np.float64(1.1), np.float64(1.2), np.float64(0.6), np.float64(0.4)]
+mean half 0                n  404 sets 21 | level -0.21 +-0.19 | x2 in reach -0.08 +-1.02 | x2 never solved -1.08 +-1.78
+mean half 0                n  404 sets 21 | level -0.22 +-0.25 | x2 misses -1.41 +-3.09 | x2 broken by the last crown +0.59 +-0.91 | stood longer -0.56 +-3.37
+mean half 0                n  340 sets 20 | level -0.16 +-0.62 | x2 misses -0.91 +-6.54 | misses 10 points easier for others -0.15 +-0.97
+mean half 1                n  300 sets 20 | level -0.05 +-0.13 | x2 in reach +1.51 +-0.62 | x2 never solved +0.76 +-0.83
+mean half 1                n  300 sets 20 | level -0.01 +-0.17 | x2 misses +2.05 +-1.49 | x2 broken by the last crown +0.80 +-0.73 | stood longer -6.65 +-3.47
+mean half 1                n  258 sets 20 | level -0.02 +-9.69 | x2 misses +2.61 +-141.39 | misses 10 points easier for others -0.22 +-7.40
+mean both                  n  704 sets 41 | level -0.11 +-0.09 | x2 in reach +0.67 +-0.62 | x2 never solved -0.04 +-0.71
+mean both                  n  704 sets 41 | level -0.09 +-0.11 | x2 misses +0.62 +-1.20 | x2 broken by the last crown +0.45 +-0.49 | stood longer -3.97 +-1.83
+mean both                  n  598 sets 40 | level -0.13 +-0.20 | x2 misses +0.36 +-2.41 | misses 10 points easier for others -0.17 +-0.48
+best half 0                n  404 sets 21 | level -0.26 +-0.20 | x2 in reach -0.06 +-1.04 | x2 never solved -1.20 +-1.91
+best half 0                n  404 sets 21 | level -0.29 +-0.26 | x2 misses -1.83 +-3.33 | x2 broken by the last crown +1.03 +-1.01 | stood longer +0.12 +-3.52
+best half 0                n  340 sets 20 | level -0.23 +-0.68 | x2 misses -1.36 +-7.21 | misses 10 points easier for others -0.24 +-1.01
+best half 1                n  300 sets 20 | level -0.06 +-0.14 | x2 in reach +1.83 +-0.62 | x2 never solved +0.89 +-0.85
+best half 1                n  300 sets 20 | level -0.02 +-0.18 | x2 misses +2.26 +-1.59 | x2 broken by the last crown +1.10 +-0.70 | stood longer -6.40 +-3.24
+best half 1                n  258 sets 20 | level -0.02 +-10.92 | x2 misses +3.36 +-159.36 | misses 10 points easier for others -0.10 +-8.34
+best both                  n  704 sets 41 | level -0.13 +-0.10 | x2 in reach +0.86 +-0.65 | x2 never solved +0.08 +-0.76
+best both                  n  704 sets 41 | level -0.11 +-0.12 | x2 misses +0.74 +-1.31 | x2 broken by the last crown +0.78 +-0.52 | stood longer -3.67 +-1.79
+best both                  n  598 sets 40 | level -0.17 +-0.21 | x2 misses +0.30 +-2.47 | misses 10 points easier for others -0.24 +-0.46
+65+ mean                   n  293 sets 35 | level +1.68 +-26.70 | x2 in reach +5.83 +-75.16 | x2 never solved +6.45 +-108.13
+-- before rounds that crowned a truly better prompt (hidden rows, own sets) against rounds that did not
+<50 did not 2 misses, share in reach, never, easiness for others, gain [57.5   0.46  0.3   0.32 -0.33]
+<50 gained 13 misses, share in reach, never, easiness for others, gain [74.31  0.2   0.26  0.41 13.44]
+50-65 did not 4 misses, share in reach, never, easiness for others, gain [47.    0.11  0.27  0.32 -4.33]
+50-65 gained 19 misses, share in reach, never, easiness for others, gain [33.26  0.25  0.43  0.37 22.21]
+65-80 did not 1 misses, share in reach, never, easiness for others, gain [24.    0.12  0.08  0.38 -1.33]
+65-80 gained 20 misses, share in reach, never, easiness for others, gain [19.55  0.43  0.4   0.4  13.  ]
+80-90 gained 11 misses, share in reach, never, easiness for others, gain [11.45  0.14  0.35  0.33  7.7 ]
+>90 gained 6 misses, share in reach, never, easiness for others, gain [6.17 0.36 0.53 0.35 6.  ]
