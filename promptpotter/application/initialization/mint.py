@@ -545,7 +545,9 @@ def _started(start: CycleStart, came_from: str | None, edited: Mapping[str, Node
 def root_purpose(stores: Stores, campaign_name: str, held: Purpose, *, compared: bool) -> Purpose:
     """The fence of a root that *held* its source's purpose: *compared* (its act's roots are one comparison, or the
     campaign it is started into holds a fenced one), a comparison whose version its mint names."""
-    fenced = any(isinstance(r.declaration.purpose, Compare) for r in stores.campaigns.roots(campaign_name).values())
+    fenced = any(
+        isinstance(r.declaration.purpose, Compare) for r in stores.campaigns.roots(campaign_name).held.values()
+    )
     return Compare(ruler_version=None) if compared or fenced or isinstance(held, Compare) else held
 
 
@@ -573,7 +575,7 @@ def _refuse_unalike(plans: Sequence[CyclePlan]) -> None:
     refuse_root_named(stores, name)
     standing, replaced = stores.campaigns.roots(name), first.places | set(stands_in(stores, name).values())
     graded = [_graded_on(plan.session.bound_resolution, plan.drawn, plan.origin_hash) for plan in plans]
-    if read := {label: root for label, root in standing.items() if root.campaign_id not in replaced}:
+    if read := {label: root for label, root in standing.held.items() if root.campaign_id not in replaced}:
         called, oldest = next(iter(read.items()))
         drawn = drawn_partition(stores.campaigns, oldest.root_hop)
         root = _graded_on(resolved(stores, oldest.root_cycle), drawn, oldest.root_content_hash)
@@ -581,8 +583,8 @@ def _refuse_unalike(plans: Sequence[CyclePlan]) -> None:
     else:
         root, stood_by = graded[0], f"{first.label}"
     # A campaign a copy opens takes its source first, under the source's own name.
-    taken = {label: held.campaign_id for label, held in standing.items()}
-    if (source := first.copied) is not None and not standing and stores.campaigns.standing(source) is None:
+    taken = standing.ids
+    if (source := first.copied) is not None and not taken and stores.campaigns.standing(source) is None:
         taken[root_name(stores, source)] = source.campaign_id
     for plan, own in zip(plans, graded, strict=True):
         beside = plan.copied is not None and plan.copied.campaign_id in taken.values()
@@ -611,7 +613,7 @@ def _drawn(plan: CyclePlan, campaign_name: str) -> tuple[CyclePlan, int]:
     fenced root holds, whose rounds have moved the tenant's since, and the draw after the last one filed there."""
     stores = plan.session.store
     if isinstance(plan.purpose, Compare):
-        fences = (root.declaration.purpose for root in stores.campaigns.roots(campaign_name).values())
+        fences = (root.declaration.purpose for root in stores.campaigns.roots(campaign_name).held.values())
         held = next((fence for fence in fences if isinstance(fence, Compare)), None)
         plan = replace(plan, purpose=Compare(ruler_version=stores.ruler.version()) if held is None else held)
     last = stores.commands.book().last_draw(campaign_name, plan.origin_hash, plan.treatment.digest)
@@ -739,7 +741,11 @@ def _minted(plan: CyclePlan, *, campaign_id: str, adopting: str | None, opening:
         command_id = None if command is None else command.command_id
         # A campaign this copy opens holds its source too, which so far stood in none.
         held = plan.session.store.campaigns
-        if (source := plan.copied) is not None and held.standing(source) is None and not held.roots(plan.campaign_name):
+        if (
+            (source := plan.copied) is not None
+            and held.standing(source) is None
+            and not held.roots(plan.campaign_name).ids
+        ):
             called = root_name(plan.session.store, source)
             file_root(plan.session.store, source, plan.campaign_name, called, command_id=command_id)
         plan, draw = _drawn(plan, plan.campaign_name)

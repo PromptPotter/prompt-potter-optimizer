@@ -257,6 +257,9 @@ class CycleEntryFacts(FrozenModel):
         description="Each role's part, as the campaign's knob names it: a column is the elected one where its role's "
         "part is `elects_on`, and none is where no role's is. Null where the campaign's config is unread."
     )
+    composite_formula: str | None = Field(
+        description="The text of the part `graded_parts.composite` names, as the cycle scores it; null before it scores."
+    )
     bench: BenchScore | None = Field(description="The bench, on the cycle holding the line; null elsewhere.")
     verify: PassAdmission | None = Field(description="Whether `verify-candidate` is admitted now; null under a moment.")
     deep: CycleDeep | None = Field(description="The subtree read's facts; null in the listing.")
@@ -279,48 +282,48 @@ class CycleDeep(FrozenModel):
         "root no candidate produced; null where its record names a producer this read does not hold: unknown."
     )
     unreadable_inner: list[UnreadableEntry] = Field(
-        description="Inner campaigns under it whose manifest is unreadable."
+        description="Inner campaigns under it whose manifest or ledger is unreadable."
     )
 
 
 class UnreadableEntry(FrozenModel):
-    """A campaign whose manifest this build cannot read, listed by its directory: nothing else of it is known."""
+    """A campaign whose manifest or ledger this build cannot read, listed by its directory: nothing else of it is
+    known."""
 
     campaign_id: str
-    fault: str = Field(description="Why its manifest is unreadable, and its remedy.")
+    fault: str = Field(description="Why its manifest or ledger is unreadable, and its remedy.")
 
 
 class LensFork(FrozenModel):
     """The round a fork carrying the lens is cut at: where record and re-reading part."""
 
-    round: int = Field(description="The first round re-elected or dimmed, else the next round.")
+    round: int = Field(description="The first round the re-reading decides otherwise, or dims, else the next round.")
     parts: bool = Field(description="The re-reading parts from the record at `round`.")
     lede: Said = Field(description="What applying the lens keeps and where it continues.")
     press: ForkCyclePayload | None = Field(
         description="The `fork-cycle` press laying the lens's evaluator part from `round` on the full bank, "
         "posted as served; null where no fork carries this read: the lens names no part (an `abort:` lens, a "
-        "bare sample mask), a sample mask chose the cut (the fork scores every sample), or the cycle is an inner "
-        "run's (`FORK_CYCLE.on_inner`)."
+        "bare sample mask), a sample mask chose the cut (the fork scores every sample), no round is kept, its part "
+        "asks another reply than the rounds were sent under, or the cycle is an inner run's (`FORK_CYCLE.on_inner`)."
     )
 
     @classmethod
     def at(cls, round_: int, *, parts: bool, hop: CycleHop | None, lensed: tuple[str, str] | None) -> LensFork:
         """The cut at *round_*, its press laying the *lensed* evaluator part from it on root cycle *hop* (None: none
         is pressed).
-        A line's own cut is round 1 or later (round 0 has no parent to part from, and a line forked after an
-        ancestor's parting is served no fork), so the press's refusal of a kept round 0 is never met."""
+        A line parting at round 0 (its optimizer was edited since) keeps no round, so nothing is pressed."""
         kept = f"{round_} measured round" + ("" if round_ == 1 else "s")
-        way: LensForkWay = "parts" if parts else "held"
+        way: LensForkWay = "held" if not parts else "parts" if round_ else "none_kept"
         label, value, sub = (w.format(at=round_, last=round_ - 1, kept=kept) for w in LENS_FORK_WORDS[way])
         lede = Said(key=f"lens_fork_{way}", tone="quiet", label=label, value=value, sub=sub)
         press = None
-        if hop is not None and lensed:
+        if hop is not None and lensed and round_:
             start = CycleStart(config_overrides=lens_overrides(lensed))
             press = ForkCyclePayload(address=hop.address, round=round_, start=start, keep_rounds=True)
         return cls(round=round_, parts=parts, lede=lede, press=press)
 
 
-type LensForkWay = Literal["parts", "held"]
+type LensForkWay = Literal["parts", "held", "none_kept"]
 # Each way's lede as its `Said` reads it: the lead, the part it stresses, and the rest.
 LENS_FORK_WORDS: Worded[LensForkWay, tuple[str, str, str]] = Worded(
     {
@@ -334,8 +337,13 @@ LENS_FORK_WORDS: Worded[LensForkWay, tuple[str, str, str]] = Worded(
         "held": (
             "This criterion",
             "never parts from the record",
-            "— every election it re-decides lands on the winner that was crowned. Applying it keeps "
+            "— every decision it re-takes lands where the run took it. Applying it keeps "
             "all {kept} and changes only what happens from round {at}.",
+        ),
+        "none_kept": (
+            "The optimizer this run loads now",
+            "is not the one that ran round 0",
+            "— no measured round stands under it, so no fork keeps one: a fresh campaign reads this criterion.",
         ),
     }
 )
@@ -575,6 +583,9 @@ class StepFacts(FrozenModel):
     candidate: str | None = Field(
         description="The candidate its round and arm name on its own cycle, by address; null where either is."
     )
+    host: str | None = Field(
+        description="The outer candidate whose pass asked the inner launch it is a step of, by address; null elsewhere."
+    )
 
 
 class HierarchyStep(_HierarchyNode):
@@ -590,6 +601,7 @@ class HierarchySteps(FrozenModel):
 
     steps: list[HierarchyStep]
     cursor_prev: str | None = Field(description="The cursor of the next older window; null at the family's beginning.")
+    unreadable_inner: list[UnreadableEntry] = Field(description="Inner campaigns whose steps are missing: unreadable.")
 
 
 HierarchyEntry = Annotated[
@@ -632,6 +644,6 @@ class HierarchyResponse(StrictModel):
 
     entries: list[ListedCampaign]
     unreadable: list[UnreadableEntry] = Field(
-        description="The campaigns no entry could be built for; under no filter, since theirs is unknown."
+        description="The campaigns no entry could be built for; an unread manifest's under no filter, as its is unknown."
     )
     docked: list[str] = Field(description="The attached cycles' addresses, in dock order.")

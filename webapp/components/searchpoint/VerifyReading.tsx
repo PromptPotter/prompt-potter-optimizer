@@ -1,4 +1,5 @@
 import {
+  type GradedParts,
   type MeasuredUnit,
   type VerifyReading as Reading,
   VERIFY_STRATEGY_LABELS,
@@ -8,7 +9,8 @@ import { PLACEHOLDER, unitCount } from "@/lib/format";
 import { EstimateText, Term } from "@/components/ui";
 import { PairedLift } from "@/components/searchpoint/PairedLift";
 
-export function VerifyReading({ reading, unit }: { reading: Reading; unit: MeasuredUnit }) {
+// `parts` is the cycle's: each level is named by the part its role reads.
+export function VerifyReading({ reading, unit, parts }: { reading: Reading; unit: MeasuredUnit; parts: GradedParts | null }) {
   const { fresh, recorded } = reading;
   return (
     <div className="verify-reading">
@@ -20,8 +22,8 @@ export function VerifyReading({ reading, unit }: { reading: Reading; unit: Measu
       <dl className="verify-facts">
         <div>
           <dt>
-            <Term content="The fitness on the cells this candidate's round bought, then on the fresh cells alone with their 95% band. Different cells, so the step between them is not a paired difference.">
-              fitness
+            <Term content="The level on the cells this candidate's round bought, then on the fresh cells alone with their 95% band. Different cells, so the step between them is not a paired difference.">
+              {parts?.fitness ?? PLACEHOLDER}
             </Term>
           </dt>
           <dd>
@@ -35,7 +37,7 @@ export function VerifyReading({ reading, unit }: { reading: Reading; unit: Measu
         <div>
           <dt>
             <Term content="The same two sets of cells under the cycle's scoring formula, which charges cost and length — so it is never the change in the hit rate.">
-              composite
+              {parts?.composite ?? PLACEHOLDER}
             </Term>
           </dt>
           <dd>

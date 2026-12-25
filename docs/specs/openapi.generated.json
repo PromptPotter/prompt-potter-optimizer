@@ -2668,6 +2668,17 @@
             "title": "Is Single Node",
             "type": "boolean"
           },
+          "leaves": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/LeafKind"
+              },
+              "type": "object"
+            },
+            "description": "By node and key, what each leaf a point may differ on is",
+            "title": "Leaves",
+            "type": "object"
+          },
           "model_capabilities": {
             "additionalProperties": {
               "additionalProperties": {
@@ -2764,6 +2775,7 @@
           "optimizer",
           "optimizer_setup",
           "params",
+          "leaves",
           "node_output_schema",
           "model_capabilities",
           "nests",
@@ -3364,7 +3376,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why no evaluator reads it: no held campaign bought it.",
+            "description": "Why no evaluator reads it, in words; null where one does.",
             "title": "Ungraded"
           }
         },
@@ -3537,6 +3549,11 @@
             "description": "Null in dataset scope.",
             "title": "Cycle Id"
           },
+          "graded_at": {
+            "description": "A cycle whose evaluator grades its cells, as the answer read takes it: two of a line, two columns.",
+            "title": "Graded At",
+            "type": "string"
+          },
           "key": {
             "description": "What `CellRow.candidate` joins on; opaque, never parsed.",
             "title": "Key",
@@ -3568,7 +3585,8 @@
         },
         "required": [
           "key",
-          "label"
+          "label",
+          "graded_at"
         ],
         "title": "CellCandidate",
         "type": "object"
@@ -3962,7 +3980,7 @@
         "description": "The measurement log of one scope, in served order: a client never re-sorts it.",
         "properties": {
           "always_hit": {
-            "description": "`samples` whose `hit_spread` is `always`.",
+            "description": "Samples asked for whose `hit_spread` is `always`.",
             "title": "Always Hit",
             "type": "integer"
           },
@@ -4006,7 +4024,7 @@
             "title": "Mean Fitness Text"
           },
           "measured_samples": {
-            "description": "`samples` the headline holds a graded cell of.",
+            "description": "Samples asked for whose `hit_spread` is any other.",
             "title": "Measured Samples",
             "type": "integer"
           },
@@ -4015,7 +4033,7 @@
             "type": "string"
           },
           "never_hit": {
-            "description": "`samples` whose `hit_spread` is `never`.",
+            "description": "Samples asked for whose `hit_spread` is `never`.",
             "title": "Never Hit",
             "type": "integer"
           },
@@ -4028,8 +4046,13 @@
             "title": "Order",
             "type": "string"
           },
+          "parted_measurements": {
+            "description": "Of those, the cells an earlier evaluator of the line graded on another fitness part, which every mean here leaves out.",
+            "title": "Parted Measurements",
+            "type": "integer"
+          },
           "partly_hit": {
-            "description": "`samples` whose `hit_spread` is `partly`.",
+            "description": "Samples asked for whose `hit_spread` is `partly`.",
             "title": "Partly Hit",
             "type": "integer"
           },
@@ -4045,7 +4068,7 @@
             "type": "array"
           },
           "scale_thresholds": {
-            "description": "Each `elimination_n_min` a cycle that bought answers graded here runs on, a fork's start override beside its root's. A dataset scope holding more than one, or none, fits no ruler (`ruler.state` reads `not_fitted`): no rule picks among them.",
+            "description": "Each `elimination_n_min` a cycle that bought answers graded here runs on, a fork's start override beside its root's. A dataset scope holding more than one, or none, or whose cycles score different composite parts, fits no ruler (`ruler.state` reads `not_fitted`): no rule picks among them.",
             "items": {
               "type": "integer"
             },
@@ -4062,12 +4085,12 @@
             "type": "string"
           },
           "total_measurements": {
-            "description": "Graded cells across `samples`: the headline's denominator.",
+            "description": "Graded cells of all that was asked for, whatever samples the page holds, as every count and mean beside it.",
             "title": "Total Measurements",
             "type": "integer"
           },
           "ungraded_measurements": {
-            "description": "Filed cells across `samples` no criterion grades, so no row or level holds them: their campaign locked none yet, no campaign this account holds made them, or their campaign's ledger is unreadable (`unreadable_campaigns`). A dataset scope's alone; a cycle's are 0.",
+            "description": "Filed cells no criterion grades, so no level holds them: their campaign locked none yet, no campaign this account holds made them, or their campaign is in `unreadable_campaigns`. A cycle scope's are rows (`UNSC`), of a round it kept whose own evaluator no longer compiles.",
             "title": "Ungraded Measurements",
             "type": "integer"
           },
@@ -4083,7 +4106,7 @@
             "description": "What every `fitness` here reads in: its `fitness` role part's. Null where no criterion grades a cell."
           },
           "unmeasured_samples": {
-            "description": "`samples` whose `hit_spread` is `unmeasured`.",
+            "description": "Samples asked for whose `hit_spread` is `unmeasured`.",
             "title": "Unmeasured Samples",
             "type": "integer"
           },
@@ -4091,7 +4114,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "Each campaign whose records this dataset scope could not read, by id, to the refusal code (`ledger_unreadable`): what it bought is counted in `ungraded_measurements`, graded under no criterion.",
+            "description": "Each campaign with a record or an evaluator this scope could not read, by id, to the refusal code (`ledger_unreadable`): what it left unread is counted in `ungraded_measurements`.",
             "title": "Unreadable Campaigns",
             "type": "object"
           }
@@ -4105,6 +4128,7 @@
           "candidates",
           "cells",
           "total_measurements",
+          "parted_measurements",
           "ungraded_measurements",
           "unreadable_campaigns",
           "scale_thresholds",
@@ -4598,8 +4622,15 @@
             "anyOf": [
               {
                 "additionalProperties": {
-                  "maxLength": 16384,
-                  "type": "string"
+                  "anyOf": [
+                    {
+                      "maxLength": 16384,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "type": "object"
               },
@@ -5315,7 +5346,7 @@
             "title": "Rests On"
           },
           "unreadable_inner": {
-            "description": "Inner campaigns under it whose manifest is unreadable.",
+            "description": "Inner campaigns under it whose manifest or ledger is unreadable.",
             "items": {
               "$ref": "#/components/schemas/UnreadableEntry"
             },
@@ -5348,6 +5379,18 @@
               }
             ],
             "description": "The bench, on the cycle holding the line; null elsewhere."
+          },
+          "composite_formula": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The text of the part `graded_parts.composite` names, as the cycle scores it; null before it scores.",
+            "title": "Composite Formula"
           },
           "deep": {
             "anyOf": [
@@ -5452,6 +5495,7 @@
           "rounds_closed",
           "elects_on",
           "graded_parts",
+          "composite_formula",
           "bench",
           "verify",
           "deep"
@@ -5890,7 +5934,7 @@
           },
           "hit_spread": {
             "$ref": "#/components/schemas/HitSpread",
-            "description": "How often the headline's graded cells got it right, or `unmeasured`."
+            "description": "How often its cells got it right by the newest evaluator's mark: `parted` where an earlier one marked every graded cell, `unmeasured` where it holds none."
           },
           "mean_fitness": {
             "anyOf": [
@@ -5918,7 +5962,7 @@
           },
           "n_measured": {
             "default": 0,
-            "description": "Graded cells of this sample in scope: the denominator of `mean_fitness`.",
+            "description": "This sample's cells graded as the newest evaluator of what was asked for grades, one an individual: the denominator of `mean_fitness`.",
             "title": "N Measured",
             "type": "integer"
           },
@@ -6292,37 +6336,9 @@
             "title": "Answer Terms Size",
             "type": "integer"
           },
-          "column_ground_truth": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The target header; null until one is set.",
-            "title": "Column Ground Truth"
-          },
-          "column_query": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The input header; null until one is set.",
-            "title": "Column Query"
-          },
           "config": {
             "$ref": "#/components/schemas/CampaignConfig",
             "description": "What Start declares: the draft's partial config laid over its basis."
-          },
-          "created_at": {
-            "title": "Created At",
-            "type": "string"
           },
           "dependencies": {
             "items": {
@@ -6335,32 +6351,8 @@
             "title": "Draft Id",
             "type": "string"
           },
-          "field_provenance": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/Provenance"
-            },
-            "description": "By checklist field id; none mints until `confirmed`.",
-            "title": "Field Provenance",
-            "type": "object"
-          },
-          "fixed_answers": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Whether an upload's answers are a fixed set; null until said.",
-            "title": "Fixed Answers"
-          },
-          "headers": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Headers",
-            "type": "array"
+          "held": {
+            "$ref": "#/components/schemas/HeldDraft"
           },
           "launch_refusal": {
             "anyOf": [
@@ -6393,21 +6385,6 @@
             "title": "Modes",
             "type": "array"
           },
-          "n_samples": {
-            "title": "N Samples",
-            "type": "integer"
-          },
-          "origin_prompts": {
-            "additionalProperties": {
-              "additionalProperties": {
-                "type": "string"
-              },
-              "type": "object"
-            },
-            "description": "Per active step, its origin prompt's fields.",
-            "title": "Origin Prompts",
-            "type": "object"
-          },
           "pipeline": {
             "$ref": "#/components/schemas/CampaignPipelineResponse",
             "description": "`GET /campaigns/{id}/pipeline`'s answer, off the draft."
@@ -6420,18 +6397,6 @@
             "title": "Proposals",
             "type": "array"
           },
-          "raw_task_description": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The task; null until one is set.",
-            "title": "Raw Task Description"
-          },
           "readiness": {
             "$ref": "#/components/schemas/OriginReadiness",
             "description": "The server's mint gate, recomputed per read."
@@ -6441,45 +6406,20 @@
             "title": "Recap",
             "type": "string"
           },
-          "sample_preview": {
-            "description": "The upload's head, keyed by the RAW headers (`headers`).",
-            "items": {
-              "additionalProperties": {
-                "type": "string"
-              },
-              "type": "object"
-            },
-            "title": "Sample Preview",
-            "type": "array"
-          },
           "setup_schema": {
             "additionalProperties": true,
             "description": "JSON Schema of the settings; a `writeOnly` subtree rides Start.",
             "title": "Setup Schema",
             "type": "object"
-          },
-          "slug": {
-            "title": "Slug",
-            "type": "string"
           }
         },
         "required": [
           "draft_id",
-          "slug",
-          "sample_preview",
-          "n_samples",
+          "held",
           "config",
           "pipeline",
-          "raw_task_description",
-          "headers",
-          "column_query",
-          "column_ground_truth",
-          "fixed_answers",
           "proposals",
-          "field_provenance",
-          "origin_prompts",
           "answer_terms_size",
-          "created_at",
           "active_steps",
           "modes",
           "mode",
@@ -7275,7 +7215,7 @@
             "type": "integer"
           },
           "unread_subjects": {
-            "description": "Asked and absent from every number under the metric: nothing scored, another evaluator grades them, or no cell of theirs reads under it.",
+            "description": "Asked and absent from every number under the metric: nothing scored, another evaluator grades them, no cell of theirs reads under it, or their campaign could not be read (a pool names each it could not).",
             "items": {
               "type": "string"
             },
@@ -7385,10 +7325,6 @@
         "additionalProperties": false,
         "description": "Cell + subject decomposition on shared cells; a subject SD at or below ``null_subject_scatter`` is noise.",
         "properties": {
-          "cell_effect_sd": {
-            "title": "Cell Effect Sd",
-            "type": "number"
-          },
           "cell_effect_sd_text": {
             "title": "Cell Effect Sd Text",
             "type": "string"
@@ -7413,10 +7349,6 @@
             "title": "Residual Sd Text",
             "type": "string"
           },
-          "subject_effect_sd": {
-            "title": "Subject Effect Sd",
-            "type": "number"
-          },
           "subject_effect_sd_text": {
             "title": "Subject Effect Sd Text",
             "type": "string"
@@ -7427,8 +7359,6 @@
           }
         },
         "required": [
-          "cell_effect_sd",
-          "subject_effect_sd",
           "residual_sd",
           "cell_effect_sd_text",
           "subject_effect_sd_text",
@@ -8997,6 +8927,124 @@
         "title": "HealthResponse",
         "type": "object"
       },
+      "HeldDraft": {
+        "additionalProperties": false,
+        "description": "What a draft holds that its wire serves as held; every other served field is a read of the draft.",
+        "properties": {
+          "column_ground_truth": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The target header; null until one is set.",
+            "title": "Column Ground Truth"
+          },
+          "column_query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The input header; null until one is set.",
+            "title": "Column Query"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "field_provenance": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Provenance"
+            },
+            "description": "By checklist field id; none mints until `confirmed`.",
+            "title": "Field Provenance",
+            "type": "object"
+          },
+          "fixed_answers": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether an upload's answers are a fixed set; null until said.",
+            "title": "Fixed Answers"
+          },
+          "headers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Headers",
+            "type": "array"
+          },
+          "n_samples": {
+            "title": "N Samples",
+            "type": "integer"
+          },
+          "origin_prompts": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "description": "Per active step, its origin prompt's fields.",
+            "title": "Origin Prompts",
+            "type": "object"
+          },
+          "raw_task_description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The task; null until one is set.",
+            "title": "Raw Task Description"
+          },
+          "sample_preview": {
+            "description": "The upload's head, keyed by the RAW `headers`.",
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "title": "Sample Preview",
+            "type": "array"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "n_samples",
+          "sample_preview",
+          "raw_task_description",
+          "created_at",
+          "headers",
+          "column_query",
+          "column_ground_truth",
+          "fixed_answers",
+          "field_provenance",
+          "origin_prompts"
+        ],
+        "title": "HeldDraft",
+        "type": "object"
+      },
       "HeldOutPayload": {
         "additionalProperties": false,
         "description": "Grade the campaign's origin and its selection on the held-out bench rows.",
@@ -9373,7 +9421,7 @@
             "type": "array"
           },
           "unreadable": {
-            "description": "The campaigns no entry could be built for; under no filter, since theirs is unknown.",
+            "description": "The campaigns no entry could be built for; an unread manifest's under no filter, as its is unknown.",
             "items": {
               "$ref": "#/components/schemas/UnreadableEntry"
             },
@@ -9551,11 +9599,20 @@
             },
             "title": "Steps",
             "type": "array"
+          },
+          "unreadable_inner": {
+            "description": "Inner campaigns whose steps are missing: unreadable.",
+            "items": {
+              "$ref": "#/components/schemas/UnreadableEntry"
+            },
+            "title": "Unreadable Inner",
+            "type": "array"
           }
         },
         "required": [
           "steps",
-          "cursor_prev"
+          "cursor_prev",
+          "unreadable_inner"
         ],
         "title": "HierarchySteps",
         "type": "object"
@@ -9589,6 +9646,7 @@
       "HitSpread": {
         "enum": [
           "unmeasured",
+          "parted",
           "never",
           "partly",
           "always"
@@ -10305,6 +10363,14 @@
         "title": "LeafBytes",
         "type": "object"
       },
+      "LeafKind": {
+        "enum": [
+          "prompt",
+          "shots",
+          "config"
+        ],
+        "type": "string"
+      },
       "LeafShare": {
         "additionalProperties": false,
         "description": "One leaf's bytes in a campaign tree.",
@@ -10346,10 +10412,10 @@
                 "type": "null"
               }
             ],
-            "description": "The `fork-cycle` press laying the lens's evaluator part from `round` on the full bank, posted as served; null where no fork carries this read: the lens names no part (an `abort:` lens, a bare sample mask), a sample mask chose the cut (the fork scores every sample), or the cycle is an inner run's (`FORK_CYCLE.on_inner`)."
+            "description": "The `fork-cycle` press laying the lens's evaluator part from `round` on the full bank, posted as served; null where no fork carries this read: the lens names no part (an `abort:` lens, a bare sample mask), a sample mask chose the cut (the fork scores every sample), no round is kept, its part asks another reply than the rounds were sent under, or the cycle is an inner run's (`FORK_CYCLE.on_inner`)."
           },
           "round": {
-            "description": "The first round re-elected or dimmed, else the next round.",
+            "description": "The first round the re-reading decides otherwise, or dims, else the next round.",
             "title": "Round",
             "type": "integer"
           }
@@ -10900,13 +10966,17 @@
           "resolved_params": {
             "anyOf": [
               {
-                "additionalProperties": true,
+                "additionalProperties": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
                 "type": "object"
               },
               {
                 "type": "null"
               }
             ],
+            "description": "Each node's resolved config; null until the candidate is resolved.",
             "title": "Resolved Params"
           },
           "samples": {
@@ -13143,6 +13213,7 @@
             "type": "boolean"
           },
           "options": {
+            "description": "The declaration's menu; `permitted` is what is laid",
             "items": {
               "type": "string"
             },
@@ -13744,7 +13815,7 @@
                 "type": "null"
               }
             ],
-            "description": "Stop ``target_hit`` once the declared pick's level over the origin, on the origin's panel, reaches this at its paired interval's lower bound. ``None`` → no such stop. Refused on a root of a comparison, which stops only on its record's rule.",
+            "description": "Stop ``target_hit`` once the declared pick's level over the origin, on the origin's panel, reaches this at its paired interval's lower bound. A layer's ``unbounded`` states no such stop, over one a layer below declares. Refused on a root of a comparison, which stops only on its record's rule.",
             "title": "Halt At Fitness"
           },
           "lives": {
@@ -13915,10 +13986,14 @@
                 "type": "number"
               },
               {
+                "const": "unbounded",
+                "type": "string"
+              },
+              {
                 "type": "null"
               }
             ],
-            "description": "Stop ``target_hit`` once the declared pick's level over the origin, on the origin's panel, reaches this at its paired interval's lower bound. ``None`` → no such stop. Refused on a root of a comparison, which stops only on its record's rule.",
+            "description": "Stop ``target_hit`` once the declared pick's level over the origin, on the origin's panel, reaches this at its paired interval's lower bound. A layer's ``unbounded`` states no such stop, over one a layer below declares. Refused on a root of a comparison, which stops only on its record's rule.",
             "title": "Halt At Fitness"
           },
           "lives": {
@@ -14042,10 +14117,14 @@
                 "type": "number"
               },
               {
+                "const": "unbounded",
+                "type": "string"
+              },
+              {
                 "type": "null"
               }
             ],
-            "description": "Stop ``target_hit`` once the declared pick's level over the origin, on the origin's panel, reaches this at its paired interval's lower bound. ``None`` → no such stop. Refused on a root of a comparison, which stops only on its record's rule.",
+            "description": "Stop ``target_hit`` once the declared pick's level over the origin, on the origin's panel, reaches this at its paired interval's lower bound. A layer's ``unbounded`` states no such stop, over one a layer below declares. Refused on a root of a comparison, which stops only on its record's rule.",
             "title": "Halt At Fitness"
           },
           "nodes": {
@@ -14638,7 +14717,7 @@
             "type": "integer"
           },
           "unreadable": {
-            "description": "Campaigns whose manifest is unreadable: the origin each was minted from is unknown, so `origins` counts none.",
+            "description": "Campaigns whose manifest or ledger is unreadable: `origins` counts none of the first and scores none.",
             "items": {
               "$ref": "#/components/schemas/UnreadableEntry"
             },
@@ -17029,6 +17108,14 @@
             "title": "Search Rows",
             "type": "integer"
           },
+          "unread": {
+            "description": "The rounds of each campaign that could not be read, which no figure is over.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unread",
+            "type": "array"
+          },
           "usd": {
             "anyOf": [
               {
@@ -17050,7 +17137,7 @@
                 "type": "null"
               }
             ],
-            "description": "SERVED: `usd` in dollars, `≥` and what it leaves out; null beside it.",
+            "description": "SERVED: `usd` in dollars, `≥` and what it leaves out, and `unread`; null beside it.",
             "readOnly": true,
             "title": "Usd Text"
           },
@@ -17074,6 +17161,7 @@
           "optimizers",
           "cells_in_flight",
           "roots",
+          "unread",
           "usd",
           "wall_clock_s",
           "usd_text"
@@ -17374,7 +17462,8 @@
               "layer_parse_failure",
               "injection_budget_overrun",
               "derived_file_stale",
-              "cells_unbanked"
+              "cells_unbanked",
+              "origin_unpaired"
             ],
             "title": "Kind",
             "type": "string"
@@ -17813,7 +17902,7 @@
         "description": "How a run stands on a row: its phase, why it stopped, and the mark and words drawn for it.",
         "properties": {
           "glyph": {
-            "description": "A live phase's `RUN_PHASE_INFO` glyph, a stopped run's outcome's, or archived.",
+            "description": "A live phase's `RUN_PHASE_INFO` glyph, a stopped run's outcome's, or an archived or deleted one's.",
             "title": "Glyph",
             "type": "string"
           },
@@ -18514,13 +18603,17 @@
           "resolved_params": {
             "anyOf": [
               {
-                "additionalProperties": true,
+                "additionalProperties": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
                 "type": "object"
               },
               {
                 "type": "null"
               }
             ],
+            "description": "Each node's resolved config; null until the candidate is resolved.",
             "title": "Resolved Params"
           },
           "validation_failures": {
@@ -18839,7 +18932,7 @@
           },
           "line_count": {
             "$ref": "#/components/schemas/Figure",
-            "description": "The masthead's CANDIDATES figure over the whole line."
+            "description": "The masthead's CANDIDATES figure: the proposals the whole line scored."
           },
           "line_replayed": {
             "$ref": "#/components/schemas/Figure",
@@ -19225,6 +19318,18 @@
             "description": "The lever `panel_precision` calls for.",
             "title": "Panel Precision Verdict"
           },
+          "regraded": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where a fork's own evaluator parts the series at this round, in words; null where none does.",
+            "title": "Regraded"
+          },
           "remainder": {
             "anyOf": [
               {
@@ -19294,7 +19399,8 @@
           "hold_up",
           "hold_withheld",
           "remainder",
-          "rows_ran"
+          "rows_ran",
+          "regraded"
         ],
         "title": "ServedRound",
         "type": "object"
@@ -20219,6 +20325,18 @@
             "title": "Gap Before S",
             "type": "number"
           },
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The outer candidate whose pass asked the inner launch it is a step of, by address; null elsewhere.",
+            "title": "Host"
+          },
           "offset": {
             "description": "The line index in its cycle's OWN ledger; sparse.",
             "minimum": 0.0,
@@ -20250,7 +20368,8 @@
           "activity",
           "round",
           "arm",
-          "candidate"
+          "candidate",
+          "host"
         ],
         "title": "StepFacts",
         "type": "object"
@@ -21478,14 +21597,14 @@
       },
       "UnreadableEntry": {
         "additionalProperties": false,
-        "description": "A campaign whose manifest this build cannot read, listed by its directory: nothing else of it is known.",
+        "description": "A campaign whose manifest or ledger this build cannot read, listed by its directory: nothing else of it is\nknown.",
         "properties": {
           "campaign_id": {
             "title": "Campaign Id",
             "type": "string"
           },
           "fault": {
-            "description": "Why its manifest is unreadable, and its remedy.",
+            "description": "Why its manifest or ledger is unreadable, and its remedy.",
             "title": "Fault",
             "type": "string"
           }
@@ -22514,7 +22633,7 @@
   "paths": {
     "/api/v1/answers/{answer}": {
       "get": {
-        "description": "One answer opened: its row assembled into a trace, graded as it was filed.",
+        "description": "One answer opened: its row assembled into a trace, graded as the log it stands in grades it.",
         "operationId": "answer_api_v1_answers__answer__get",
         "parameters": [
           {
@@ -22526,6 +22645,25 @@
               "minLength": 1,
               "title": "Answer",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "graded_at",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 1024,
+                  "pattern": "^([a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]~)*[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The cycle whose evaluator grades it, as its log names it (`CellCandidate.graded_at`); unset, the one of the account's own campaigns that bought it.",
+              "title": "Graded At"
             }
           }
         ],
@@ -26867,7 +27005,7 @@
             "required": false,
             "schema": {
               "default": "dataset",
-              "description": "dataset=cross-campaign, each measurement graded under its own campaign's criterion and refused (`log_criteria_differ`) where those differ; campaign=the cycle holding the campaign's line; cycle=the one cycle addressed.",
+              "description": "dataset=cross-campaign, each measurement graded under its own campaign's criterion and refused (`log_criteria_differ`) where those differ in the fitness or hit a row shows; campaign=the cycle holding the campaign's line; cycle=the one cycle addressed.",
               "enum": [
                 "cycle",
                 "campaign",
@@ -26891,7 +27029,7 @@
                   "type": "null"
                 }
               ],
-              "description": "The hierarchy address the scope is read at: a cycle's for `cycle`; a campaign's, or that of a cycle of it, for `campaign`. Below an L4 inner chain, every scope is read from that inner tree.",
+              "description": "The hierarchy address the scope is read at: a cycle's for `cycle`, a campaign's for `campaign`. Below an L4 inner chain, every scope is read from that inner tree.",
               "title": "Address"
             }
           },

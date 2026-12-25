@@ -1,6 +1,5 @@
 // Never fetch a logo at runtime: OpenRouter's icon path answers a miss with HTTP 200 HTML.
 import type { CSSProperties } from "react";
-import { cx } from "@/lib/cx";
 import { seriesVar } from "@/lib/theme";
 import { VENDOR_MARKS } from "./vendor-marks.generated";
 import s from "./VendorLogo.module.css";
@@ -37,18 +36,16 @@ function fallbackTint(vendor: string): string {
 export function VendorLogo({
   vendor,
   models,
-  className,
 }: {
   vendor: string;
   models?: readonly string[];
-  className?: string;
 }) {
   const mark = VENDOR_MARKS[vendor];
   const label = vendorLabel(vendor);
   const name = models && models.length > 0 ? `${label} — ${models.join(", ")}` : label;
   return (
     <span
-      className={cx(s.logo, className)}
+      className={s.logo}
       style={{ "--vendor-tint": mark?.tint ?? fallbackTint(vendor) } as CSSProperties}
       role="img"
       aria-label={name}

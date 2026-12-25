@@ -2,6 +2,7 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import replace
 
 from promptpotter.application.pipeline_resolve import drawn_partition, resolved
+from promptpotter.application.session import drawn_bank
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign import Campaign, CampaignCycle
 from promptpotter.domain.command_kinds import MINT_FRESH, CommandKind, NextAct
@@ -72,10 +73,7 @@ class LineCells:
 
 
 def cycle_bank(stores: Stores, hop: CycleHop) -> Bank:
-    bank = stores.tenant_datasets.bank(drawn_partition(stores.campaigns, hop).dataset_hash)
-    if bank is None:
-        raise NotFoundError(f"cycle {hop.cycle_id} names no bank still held")
-    return bank
+    return drawn_bank(stores, drawn_partition(stores.campaigns, hop))
 
 
 def origin_cells(stores: Stores, campaign: Campaign, *, cold: bool) -> list[MeasuredCell]:

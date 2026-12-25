@@ -36,10 +36,10 @@ class OptimizerFact(FrozenModel):
     kind: Literal["stat", "note"]
 
 
-def round_walks[C: tuple[Any, ...]](arms: Mapping[ArmKey, Sequence[C]]) -> list[IndividualWalk[C]]:
+def round_walks[C: tuple[Any, ...]](arms: Mapping[ArmKey, Sequence[C]], rnd: int) -> list[IndividualWalk[C]]:
     """The WALK's role, never the answer's `role` stamp: that names who FILED it, and a replay reads
     it. An arm's cells are its individual's: a refused arm walked none, so its slot key holds none."""
-    return [IndividualWalk(key, SCOPE_ROLES[RoleScope.DECISION], cells) for key, cells in arms.items()]
+    return [IndividualWalk(key, SCOPE_ROLES[RoleScope.DECISION], cells, rnd) for key, cells in arms.items()]
 
 
 class Election(FrozenModel):

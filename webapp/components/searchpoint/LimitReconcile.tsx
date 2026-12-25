@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { RunLimitOverrides } from "@/lib/api";
 import { type Budget, type OptimizerLimit, CAP_AXIS_INFO } from "@/lib/api/types";
 import { budgetAxis } from "@/lib/derivations";
-import { capInput, parseCap, parseCapIn, type CapBounds } from "@/lib/run-limits";
+import { numberInput, parseCap, parseCapIn, type CapBounds } from "@/lib/run-limits";
 import { useDashboard } from "@/lib/state/dashboard";
 
 interface Fields {
@@ -16,7 +16,7 @@ const limitBounds = (l: OptimizerLimit): CapBounds => (l.integer ? { integer: tr
 const ROUNDS = CAP_AXIS_INFO.rounds;
 const WALL_CLOCK = CAP_AXIS_INFO.wall_clock_s;
 
-// A refused entry is named on its field, never dropped as if blank: blank inherits the parent's.
+// A refused entry is named on its field and answers null, which holds Confirm: blank alone inherits the parent's.
 const refused = (typed: string | undefined, bounds: CapBounds) =>
   typed !== undefined && "refused" in parseCap(typed, bounds);
 
@@ -25,7 +25,7 @@ export function LimitReconcile({
   onChange,
 }: {
   address: string;
-  onChange: (limits: RunLimitOverrides) => void;
+  onChange: (limits: RunLimitOverrides | null) => void;
 }) {
   const { dash } = useDashboard(address);
   const left = dash?.fork_remainder ?? null;
@@ -39,6 +39,13 @@ export function LimitReconcile({
 
   const set = (next: Fields) => {
     setF(next);
+    if (
+      refused(next.rounds, ROUNDS) ||
+      "refused" in parseCapIn(next.wallClock, WALL_CLOCK) ||
+      declared.some((l) => refused(next.optimizer[limitKey(l)], limitBounds(l)))
+    ) {
+      return onChange(null);
+    }
     const nodes: Record<string, { config: Record<string, number> }> = {};
     for (const l of declared) {
       const typed = next.optimizer[limitKey(l)];
@@ -68,7 +75,7 @@ export function LimitReconcile({
       <label className="limit-row">
         <span className="limit-label">{ROUNDS.title}</span>
         <input
-          {...capInput(ROUNDS)}
+          {...numberInput(ROUNDS)}
           className="limit-input"
           value={f.rounds}
           aria-invalid={refused(f.rounds, ROUNDS) || undefined}
@@ -86,7 +93,7 @@ export function LimitReconcile({
       <label className="limit-row">
         <span className="limit-label">{WALL_CLOCK.title}</span>
         <input
-          {...capInput(WALL_CLOCK)}
+          {...numberInput(WALL_CLOCK)}
           className="limit-input"
           value={f.wallClock}
           aria-invalid={"refused" in parseCapIn(f.wallClock, WALL_CLOCK) || undefined}
@@ -118,10 +125,7 @@ export function LimitReconcile({
               <label key={limitKey(l)} className="limit-row">
                 <span className="limit-label">{l.label}</span>
                 <input
-                  type="number"
-                  min={0}
-                  max={l.integer ? undefined : 1}
-                  step={l.integer ? 1 : 0.01}
+                  {...numberInput(limitBounds(l))}
                   className="limit-input"
                   value={f.optimizer[limitKey(l)] ?? ""}
                   aria-invalid={refused(f.optimizer[limitKey(l)], limitBounds(l)) || undefined}
@@ -138,7 +142,7 @@ export function LimitReconcile({
         </details>
       ) : (
         <small className="limit-note">
-          This optimizer declares no run limits of its own; its knobs are in the Optimizer card.
+          This optimizer declares no run limits of its own; its knobs are on the Optimizer page.
         </small>
       )}
 

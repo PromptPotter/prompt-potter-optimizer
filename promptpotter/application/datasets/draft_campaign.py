@@ -99,6 +99,7 @@ def new_draft(
         headers=tuple(headers),
         column_query=query,
         column_ground_truth=truth,
+        fixed_answers=None,
         first_blank_row=dict(first_blank_row or {}),
         field_provenance={
             key: Provenance.CONFIRMED

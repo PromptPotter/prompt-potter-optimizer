@@ -439,7 +439,7 @@ class CommandDispatcher:
                 at = Subject.of((*self.stores.campaigns.inside, *payload.path))
                 return payload.model_copy(update={"address": at.address}), at.key
             case LiveCyclePayload():
-                campaign = self.stores.campaigns.campaign(payload.campaign_id)
+                campaign = self.stores.campaigns.kept_campaign(payload.campaign_id)
                 holder = self.stores.campaigns.live_cycle(campaign.root_hop)
                 return payload, self.stores.campaigns.subject(holder).key
             case CampaignPayload():
@@ -451,7 +451,7 @@ class CommandDispatcher:
     async def _on_campaign(
         self, call: CommandCall[CampaignPayload], recorded: _Recorded
     ) -> Opened[object, CampaignPayload]:
-        self.stores.campaigns.campaign(call.payload.campaign_id)
+        self.stores.campaigns.kept_campaign(call.payload.campaign_id)
         return await self._filed(Dispatched(self, call), recorded)
 
     async def _on_live_cycle(

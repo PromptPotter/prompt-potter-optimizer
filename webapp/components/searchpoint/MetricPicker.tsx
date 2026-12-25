@@ -70,9 +70,8 @@ export function MetricExpression({
         placeholder="lift / latency"
         aria-invalid={invalid ? true : undefined}
         aria-describedby="ev-expr-names"
-        onCommit={(v: string) => {
-          if (v.trim()) onMetric(customMetric(v.trim()));
-        }}
+        validate={(v) => v.trim() !== ""}
+        onCommit={(v) => onMetric(customMetric(v.trim()))}
       />
       <p className="l4-subtle" id="ev-expr-names">
         Enter to apply. Available: {reading.namespace.join(", ")}. Units and direction are yours to

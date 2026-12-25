@@ -3,7 +3,6 @@ import type {
   ArmName,
   ArmReading,
   CellRow,
-  HierarchyCandidate,
   NodePrompt,
   RunStanding,
   ServedArm,
@@ -104,16 +103,6 @@ export interface ObservePoint extends ObserveTarget {
   title: string;
 }
 
-function pointAt(target: ObserveTarget, title: string): ObservePoint {
-  return { ...target, title };
-}
-
-export function originPoint(origin: HierarchyCandidate | null): ObservePoint | null {
-  if (!origin) return null;
-  const { arm } = origin.facts.reading;
-  return pointAt(arm, `origin · ${arm.label}`);
-}
-
 export interface ObserveSelection {
   round: number | null;
   observe: ObserveState | null;
@@ -174,9 +163,7 @@ export function resolveObserveSubject(
       value: s,
       label: s === "round" && selection.round != null ? `Round ${selection.round}` : OBSERVE_LABELS[s],
     })),
-    point: target
-      ? pointAt(target, subjectTitle(state, target, state === "latest" && inFlight))
-      : null,
+    point: target && { ...target, title: subjectTitle(state, target, state === "latest" && inFlight) },
     reading,
     round,
     live: round != null && round === liveRound,

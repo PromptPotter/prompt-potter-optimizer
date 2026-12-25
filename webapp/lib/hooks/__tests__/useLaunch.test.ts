@@ -14,9 +14,7 @@ const settle = () => act(() => vi.advanceTimersByTimeAsync(0));
 describe("Start launches under the cap its Run step declared", () => {
   const draft = {
     draft_id: "d1",
-    slug: "rows",
-    n_samples: 3,
-    raw_task_description: "label each row",
+    held: { slug: "rows", n_samples: 3, raw_task_description: "label each row" },
     answer_terms_size: 0,
     readiness: { complete: true },
     launch_refusal: null,
