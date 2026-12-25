@@ -19,7 +19,6 @@ from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Coroutine, Mapping
 from dataclasses import dataclass
 from typing import Any, cast, get_origin
-from urllib.parse import quote, unquote
 
 from pydantic import JsonValue, TypeAdapter, ValidationError
 from pydantic_core import to_jsonable_python
@@ -43,7 +42,7 @@ from promptpotter.application.commands.dispatcher import (
 )
 from promptpotter.application.jobs.quota import refuse_request_rate
 from promptpotter.application.optimizer_manifest import checkin_template
-from promptpotter.application.read_params import PARAMS_FOR_READ, HierarchyParams, HierarchySubtreeParams, ReadParams
+from promptpotter.application.read_params import PARAMS_FOR_READ, ReadParams
 from promptpotter.application.read_workers import off_loop
 from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.domain.command_effects import LaunchAnswer
@@ -56,7 +55,6 @@ from promptpotter.domain.command_payloads import (
     CommandPayload,
     SubmitArmsPayload,
 )
-from promptpotter.domain.hierarchy import HierarchyCampaign, HierarchyCycle
 from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.store.io import rung_until
@@ -276,22 +274,6 @@ class HostAnswer:
     task: HostTask | None = None
 
 
-# Resources: every cycle and campaign by its hierarchy address, read as its subtree.
-RESOURCE_PREFIX = "promptpotter://hierarchy/"
-RESOURCE_TEMPLATE = RESOURCE_PREFIX + "{address}"
-
-
-@dataclass(frozen=True, slots=True)
-class HostResource:
-    uri: str
-    name: str
-    description: str
-
-
-def resource_uri(address: str) -> str:
-    return RESOURCE_PREFIX + quote(address, safe=":~@")
-
-
 class HostRequest[A](ABC):
     """One request a host sends its session, answered through `HostSession.answer` alone, which
     admits it once at the caller's request rate: a new request is a new arm here, never a door
@@ -386,22 +368,6 @@ class ListTools(HostRequest[list[HostTool]]):
     async def answered_by(self, session: HostSession) -> list[HostTool]:
         kinds = filable(session.caller.stores.identity)
         return [t for t in HOST_TOOLS.values() if t.read_only or t.kind in kinds]
-
-
-@dataclass(frozen=True, slots=True)
-class ListResources(HostRequest[list[HostResource]]):
-    """The caller's campaigns and their cycles, as the hierarchy listing serves them."""
-
-    async def answered_by(self, session: HostSession) -> list[HostResource]:
-        return await session._host_resources()
-
-
-@dataclass(frozen=True, slots=True)
-class ReadResource(HostRequest[JsonValue]):
-    uri: str
-
-    async def answered_by(self, session: HostSession) -> JsonValue:
-        return await session._read_resource(self.uri)
 
 
 @dataclass(frozen=True, slots=True)
@@ -513,23 +479,6 @@ class HostSession:
         cancel = CommandCall(CancelPayload(command_id=command_id), f"cancel:{command_id}", door=Door.HOST)
         await self._dispatcher().dispatch(cancel)
         return await self._read(command_id)
-
-    async def _host_resources(self) -> list[HostResource]:
-        listing = await HierarchyParams().answered(self.caller)
-        listed: list[HostResource] = []
-        for campaign in listing.entries:  # type: ignore[attr-defined]
-            if not isinstance(campaign, HierarchyCampaign):
-                continue
-            entries: list[HierarchyCampaign | HierarchyCycle] = [campaign, *campaign.children]
-            listed += [HostResource(resource_uri(e.address), e.label, f"The {e.entry_kind}'s subtree") for e in entries]
-        return listed
-
-    async def _read_resource(self, uri: str) -> JsonValue:
-        if not uri.startswith(RESOURCE_PREFIX):
-            raise NotFoundError(f"no resource {uri!r}")
-        address = unquote(uri.removeprefix(RESOURCE_PREFIX))
-        read = OperatorInputError.validating(HierarchySubtreeParams, {"address": address})
-        return _jsonable(await read.answered(self.caller))
 
     async def _render_prompt(self, name: str, arguments: Mapping[str, str]) -> str:
         prompt = HOST_PROMPTS.get(name)

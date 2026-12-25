@@ -39,6 +39,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 ### Removed
 
 - **`fields_match`**, and the webapp's matcher picker and weight dials.
+- **The `promptpotter://hierarchy/` resources of the host door**: a host reads with its tools.
 
 ### Fixed
 
