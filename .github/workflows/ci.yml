@@ -2,14 +2,15 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'land/**', 'release/v*']
   pull_request:
     branches: [main]
 
-# A new push to a PR cancels the run of the commit it replaces. A push to main groups by commit,
+# A candidate runs as a pushed branch: no PR is opened for it. A new push to a branch or a PR cancels
+# the run of the commit it replaces. A push to main groups by commit,
 # so no merged commit's run is ever cancelled or left queued behind the next one.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: ci-${{ github.ref != 'refs/heads/main' && github.ref || github.sha }}
   cancel-in-progress: true
 
 # Every job checks out and reads; none writes to the repository, a PR or a check.
@@ -47,11 +48,11 @@ jobs:
         working-directory: webapp
 
       # The leg store holds each entry by the content it reaches (`leg_store.py::Stored`), so an
-      # entry restored from an earlier run of the PR is one this tree would build. A push to main
+      # entry restored from an earlier run is one this tree would build. A push to main
       # restores none: its run builds every leg cold, the one proof of a clean build. The store holds
       # the walls file the gate's schedule reads (`last_green.py::WALLS`), restored with it.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        if: github.event_name == 'pull_request'
+        if: github.ref != 'refs/heads/main'
         with:
           path: .gate_cache/legs
           key: legs-${{ runner.os }}-${{ github.sha }}
@@ -61,7 +62,7 @@ jobs:
       # (`complexity_ledger.py::Facts`, `::_counted_at`): restored as the legs are, so a PR's
       # `surface-ledger` reads only the files its diff changed.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        if: github.event_name == 'pull_request'
+        if: github.ref != 'refs/heads/main'
         with:
           path: .gate_cache/surface-ledger
           key: surface-ledger-${{ runner.os }}-${{ github.sha }}
@@ -107,6 +108,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # `potter/upgraded/` runs the last release out of history.
+        with:
+          fetch-depth: 0
 
       # It syncs the same lock as `check`, under its own OS's cache key.
       - name: Install uv
@@ -114,9 +118,9 @@ jobs:
         with:
           enable-cache: true
 
-      # As `check`'s: a PR run restores the leg store by content; main builds it cold.
+      # As `check`'s: any run but main's restores the leg store by content; main builds it cold.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        if: github.event_name == 'pull_request' && matrix.job == 'legs'
+        if: github.ref != 'refs/heads/main' && matrix.job == 'legs'
         with:
           path: .gate_cache/legs
           key: legs-${{ runner.os }}-${{ github.sha }}

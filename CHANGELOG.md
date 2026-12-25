@@ -6,6 +6,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+> **0.9.2 → this release.** A campaign's grading is one text you write, `evaluator:`, and every number a run decides on is a formula over it. A comparison is one start with several roots, priced before you press Start and answered with a verdict or the command that would give one. Upgrading resets run data and cached answers; accounts, money and datasets stay, and a dataset that says `scoring:` needs one edit. 494 commits since `v0.9.2`; the commits carry the detail.
 
 ### Upgrading
 
@@ -30,6 +31,7 @@ From v0.9.2, in this order. From v0.9.1, upgrade to v0.9.2 first, which carries 
    - An optimizer setting that changed its name or form (see Changed) is written the new way.
 9. **Expect other scores where length or cost counts.** A wrong answer used to keep a fifth of what the row would have scored if right; now it scores what the formula says, 0 for `fitness * …`. For the old numbers, write `(0.2 + 0.8 * fitness)` in the place of `fitness` where the formula multiplies by it. For any other formula `Y`, such as one that subtracts a cost, write `0.8 * clamp(Y) + 0.2 * clamp(Y with 1 in the place of fitness)`.
 10. **An old `export.json` is refused** by this release's reader (it is version 10, this one reads 11). Its prompts still stand in the file under `prompts`.
+
 To go back on a server, use the command `update.sh` prints when an upgrade ends badly: it needs the copy (`<data root>.before-update-<release>`) and the release it names, both together. What was written since is lost.
 
 ### Added

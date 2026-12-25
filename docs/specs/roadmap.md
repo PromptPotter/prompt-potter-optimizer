@@ -45,7 +45,7 @@ blocked root is asked before any free chain is picked):
 - **R08 — notices as box lines (DECIDED 2026-12-11: no):** the chain's verdict was that it deletes no caller state; if no, R08 is its two rows.
 - **R01 — a last launch's refusal never withholds the offer (DECIDED 2026-12-12)**: `RunAdmission.refused_with` is
   history, cleared by the next claim; what bars a launch is its handler's def run dry, served as the admission's
-  `refusal`; the CLI and the webapp word it `Last launch refused:` beside `next: start`, and where the offer's own
+  `refusal`; the CLI and the webapp word it `Last launch refused:` beside `next: resume`, and where the offer's own
   `refusal` says the same, the admission serves it as that alone (`RunAdmission.of`).
 - **R15 — a run's budget is read live, where it was laid per round boundary (DECIDED 2026-12-11: a raise binds at
   once)** (launch-lines, 12-10): `Session.run_budget` reads the job's standing budget each time it is asked. Before,
