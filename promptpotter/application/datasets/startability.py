@@ -16,7 +16,7 @@ from promptpotter.application.datasets.authored import (
     load_dataset_campaign_config,
     runnable_definition,
 )
-from promptpotter.application.datasets.loaders import builds_bank, cut_bank, fetch_bank, held_bank, source_extra
+from promptpotter.application.datasets.loaders import builds_bank, cut_bank, fetch_bank, held_bank
 from promptpotter.application.datasets.origin_readiness import columns_confirmed
 from promptpotter.application.datasets.tabular_ingest import read_kept_table
 from promptpotter.application.scoring.formula.compiler import fitness_rows
@@ -27,6 +27,7 @@ from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, UploadBasis
 from promptpotter.domain.connector import BackendUnreachableError
 from promptpotter.domain.dataset_start import StartBlock, unstartable
+from promptpotter.infrastructure.dataset_hub import source_extra
 from promptpotter.infrastructure.store.dataset_access import (
     DEFINITION_READ_ERRORS,
     dataset_not_found,
@@ -50,18 +51,20 @@ from promptpotter.shared.extras import Extra, MissingExtraError, install_hint, i
 
 def offered(stores: Stores, name: str) -> bool:
     offer = settings.dataset_offer
-    return offer is None or name in offer or stores.identity.host or own_definition(stores, name) is not None
+    return (
+        offer is None or name in offer or stores.identity.host or own_definition(stores.dataset_roots, name) is not None
+    )
 
 
 def offered_dataset(stores: Stores, name: str) -> RunnableDefinition:
     """Where a NEW campaign's dataset resolves, read: an unoffered one does not exist, as a 404."""
     if not offered(stores, name):
-        raise dataset_not_found(stores, name)
-    return runnable_definition(resolve_dataset(stores, name))
+        raise dataset_not_found(stores.dataset_roots, name)
+    return runnable_definition(resolve_dataset(stores.dataset_roots, name))
 
 
 def campaign_dataset(stores: Stores, campaign: Campaign) -> RunnableDefinition:
-    return runnable_definition(resolve_dataset(stores, campaign.dataset_name))
+    return runnable_definition(resolve_dataset(stores.dataset_roots, campaign.dataset_name))
 
 
 def labelled_rows(samples: Sequence[Sample]) -> list[dict[str, str]]:
@@ -86,7 +89,7 @@ def _held_block(dataset: DatasetDefinition, held: Bank | None) -> StartBlock | N
         return _rows_block(held)
     if not builds_bank(dataset):
         return StartBlock.EMPTY
-    return None if _absent(source_extra(dataset)) is None else StartBlock.MISSING_EXTRA
+    return None if _absent(source_extra(dataset.source)) is None else StartBlock.MISSING_EXTRA
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,7 +104,7 @@ class DatasetReading:
 
 def dataset_reading(stores: Stores, name: str) -> DatasetReading:
     """A SURVEY: one unreadable dataset lists as blocked by that, never as startable or absent."""
-    resolved = resolve_dataset(stores, name)
+    resolved = resolve_dataset(stores.dataset_roots, name)
     try:
         dataset = runnable_definition(resolved)
         # Asked before any row is read: reading a panel may import the very extra that is absent.
@@ -125,7 +128,7 @@ def checkin_bank(stores: Stores, dataset: RunnableDefinition) -> Bank:
     if (extra := _absent(dataset.owner.extra)) is not None:
         raise MissingExtraError(extra, missing(extra))
     held = held_bank(stores, dataset)
-    if (block := _held_block(dataset, held)) is StartBlock.MISSING_EXTRA and (extra := source_extra(dataset)):
+    if (block := _held_block(dataset, held)) is StartBlock.MISSING_EXTRA and (extra := source_extra(dataset.source)):
         raise MissingExtraError(extra, missing(extra))
     if block is not None:
         raise unstartable(dataset.name, block)
@@ -160,7 +163,7 @@ def checkin_rows(stores: Stores, draft: DraftFile) -> list[dict[str, str]]:
         case UploadBasis(kept=kept):
             return list(read_kept_table(stores.tenant_datasets.upload_path(kept)).rows)
         case DatasetBasis(dataset=name):
-            read = runnable_definition(resolve_dataset(stores, name))
+            read = runnable_definition(resolve_dataset(stores.dataset_roots, name))
             return labelled_rows(checkin_bank(stores, read).samples)
         case _:
             assert_never(draft.basis)
@@ -177,7 +180,7 @@ def _offer(root: Root) -> dict[str, RunnableDefinition]:
 
 def _extra(dataset: RunnableDefinition) -> Extra | None:
     """What the dataset runs through beyond core: its connector's declaration, else its source's."""
-    return dataset.owner.extra or source_extra(dataset)
+    return dataset.owner.extra or source_extra(dataset.source)
 
 
 def deployment_extras(root: Root) -> set[Extra]:
