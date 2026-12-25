@@ -205,9 +205,12 @@ class _ProgramCalls:
         among them, is a hole: no list names every fault of the world's."""
         from dspy import AdapterParseError
 
-        if (failed := self.ended or self.refused) is not None:
-            raise failed
         said, spent = f"{self.what}: its program raised {type(exc).__name__}: {exc}", self.step_tokens()
+        if self.ended is not None:
+            raise self.ended
+        if self.refused is not None:
+            self.refused.spent = spent
+            raise self.refused
         if isinstance(exc, AdapterParseError) or (self.replied and _of_a_value(exc, AdapterParseError)):
             raise cell_failure(said, ErrorCategory.REPLY_UNPARSED, spent=spent) from exc
         raise CellUnscoreableError(said, spent=spent) from exc

@@ -99,6 +99,9 @@ class StepUsage:
     # What the provider REPORTED it billed; absent where it reported nothing, never our rate's price. On an L4 seat's
     # step, what its node's calls incurred, replays and our rate's prices included; absent where one held no price.
     cost_usd: float | None = None
+    # Where an L4 seat's step has no `cost_usd`: the most its node's calls may have cost, as its run's book counted
+    # them, each unread one at its hold's bound; absent where the book bounds one of them by nothing.
+    at_most_usd: float | None = None
     rate_priced_usd: float | None = None
     # The cost its reply said that reads as none, as `CallPrice.said` keeps one: its bill is unread, its count is not.
     said: str | None = None
@@ -401,8 +404,9 @@ class MeterAmount(FrozenModel):
     def token_amount(self) -> int:
         return Budget(tokens=self.tokens).token_amount
 
-    def plus(self, other: MeterAmount) -> MeterAmount:
-        return MeterAmount(usd=usd_sum(self.usd, other.usd), tokens=tokens_sum(self.tokens, other.tokens))
+    def plus(self, *others: MeterAmount) -> MeterAmount:
+        parts = (self, *others)
+        return MeterAmount(usd=usd_sum(*(p.usd for p in parts)), tokens=tokens_sum(*(p.tokens for p in parts)))
 
     @classmethod
     def of(cls, amount: Amount) -> MeterAmount:

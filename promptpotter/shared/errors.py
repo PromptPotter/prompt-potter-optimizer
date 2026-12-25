@@ -47,13 +47,15 @@ class ErrorCategory(enum.StrEnum):
 
 
 class CellUnscoreableError(RuntimeError):
-    """``spent``: ``{}`` = already ledgered or never sent; ``None`` = unknown, holds the bound."""
+    """``spent``: what the cell's steps spent before it ended, which its row files. A cell that is one send closes on
+    it: ``{}`` = nothing, or already ledgered; ``None`` = unknown, holds the bound."""
 
     category: ErrorCategory = ErrorCategory.UNSCOREABLE
-    # `FailedSendError.unread_sends`, of the cell this ended.
+    # `FailedSendError.unread_sends` and `.paid`, of the cell this ended.
     unread_sends: int | None = None
+    paid: Mapping[str, Any] | None = None
 
-    def __init__(self, message: str, *, spent: Mapping[str, Mapping[str, object]] | None) -> None:
+    def __init__(self, message: str, *, spent: Mapping[str, Mapping[str, object]] | None = None) -> None:
         super().__init__(message)
         self.spent = spent
 
@@ -72,14 +74,14 @@ class CellThrottledError(CellUnscoreableError):
 
 class CellSendRefusedError(CellInfrastructureError):
     def __init__(
-        self, message: str, *, category: ErrorCategory, spent: Mapping[str, Mapping[str, object]] | None
+        self, message: str, *, category: ErrorCategory, spent: Mapping[str, Mapping[str, object]] | None = None
     ) -> None:
         super().__init__(message, spent=spent)
         self.category = category
 
 
 def cell_failure(
-    message: str, category: ErrorCategory, *, spent: Mapping[str, Mapping[str, object]] | None
+    message: str, category: ErrorCategory, *, spent: Mapping[str, Mapping[str, object]] | None = None
 ) -> CellUnscoreableError:
     if category is ErrorCategory.PROVIDER_THROTTLED:
         return CellThrottledError(message, spent=spent)
@@ -159,7 +161,7 @@ type Served415 = Literal["unsupported_media_type"]
 type Served422 = Literal["administered_by_host", "api_key_malformed", "archive_home_owned_by_install",
     "budget_unbounded", "budget_unenforceable", "budget_unpriced",
     "bulletin_posted_by_host", "campaign_config_invalid", "cell_unpriced","dataset_not_found", "dataset_panel_invalid", "dataset_unstartable",
-    "extra_missing", "fold_unexpressible", "framing_over_budget", "gold_outside_contract", "host_allowance_exhausted", "host_unsigned", "ingest_failed",
+    "extra_missing", "fold_unexpressible", "framing_over_budget", "gold_outside_contract", "host_allowance_exhausted", "host_unlisted", "host_unsigned", "ingest_failed",
     "inner_cycle_unaddressed", "model_below_reasoning_floor", "model_unlisted", "model_unpriced", "no_api_key",
     "not_on_free_tier", "optimizer_overlay", "optimizer_roster_open", "optimizer_unfit_pipeline", "origin_incomplete",
     "pass_too_large", "payload_invalid", "pipeline_config_invalid", "reasoning_effort_refused",

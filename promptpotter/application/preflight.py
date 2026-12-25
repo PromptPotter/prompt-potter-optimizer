@@ -35,7 +35,7 @@ from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.infrastructure.backend import first_answer
 from promptpotter.infrastructure.llm.capabilities import unlisted_model
 from promptpotter.infrastructure.llm.model_catalogue import CATALOGUE_FILE, model_row
-from promptpotter.infrastructure.llm.pricing import route_priced
+from promptpotter.infrastructure.llm.pricing import misnamed_hosts, route_priced
 from promptpotter.infrastructure.store.dataset_access import resolve_dataset
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError
@@ -184,7 +184,7 @@ def refuse_root_below_round(
         return
     raise OperatorInputError(
         f"{root} cannot close one round: its {usd_text(cap)} is under the {usd_text(short.need)} "
-        f"{'one round is expected to cost' if short.billed else 'certain to close one'}. "
+        f"{'one round is expected to cost' if short.billed else "one round of its origin's cells may cost"}. "
         f"{short.costing}. Nothing was minted: raise the start's budget, "
         "which every root runs, or size this root's round down with its own knobs.",
         code="spend_cap_below_round",
@@ -291,10 +291,22 @@ def _unlisted_refusal(res: Resolution) -> PayloadInvalidError | None:
     )
 
 
+def _misnamed_host_refusal(res: Resolution) -> PayloadInvalidError | None:
+    misnamed = {
+        f"{model} pins {host!r}, where its list says {listed}": None
+        for model, provider, hosts in res.routes
+        if hosts
+        for host, listed in misnamed_hosts(res.root.home, model, provider, hosts).items()
+    }
+    said = f"{'; '.join(misnamed)}. Write `route_order` in the listed spelling."
+    return OperatorInputError(said, code="host_unlisted") if misnamed else None
+
+
 def route_refusal(res: Resolution, *, stores: Stores) -> PayloadInvalidError | None:
-    """What a run's routes refuse, a model no list holds, one no rate prices, then a send the free tier does not list:
-    the mint raises it, and a check-in's draft serves it (`draft_build.py::draft_wire`)."""
-    refused = _unlisted_refusal(res) or unpriced_refusal(unpriced_routes(res))
+    """What a run's routes refuse, a model no list holds, a host spelled another way than its list's, one no rate
+    prices, then a send the free tier does not list: the mint raises it, and a check-in's draft serves it
+    (`draft_build.py::draft_wire`)."""
+    refused = _unlisted_refusal(res) or _misnamed_host_refusal(res) or unpriced_refusal(unpriced_routes(res))
     if refused is not None or (fence := res.fence(stores)) is None:
         return refused
     calls = res.optimizer.model_calls(res.cycle.config.evaluator)

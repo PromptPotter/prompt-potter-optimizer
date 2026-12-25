@@ -1,8 +1,9 @@
 import asyncio
 import contextlib
 import json
+import math
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from statistics import fmean
@@ -25,7 +26,6 @@ from promptpotter.domain.pipeline_schema import (
     WebSpendBound,
     reply_slot,
 )
-from promptpotter.domain.records.money import CallPrice
 from promptpotter.domain.scoring import (
     NO_RESULT,
     PIPELINE_KEYS,
@@ -34,10 +34,12 @@ from promptpotter.domain.scoring import (
     extract_item_label,
     turn_scalars,
 )
-from promptpotter.domain.spend import Budget, CellPrice, StepUsage, TokenAccount
+from promptpotter.domain.search_point import JobSearchPoint
+from promptpotter.domain.spend import NOTHING_METERED, Budget, CellPrice, MeterAmount, StepUsage, TokenAccount
 from promptpotter.infrastructure.backend import CellBilling
 from promptpotter.infrastructure.heartbeat import CellBeat, heartbeat
 from promptpotter.infrastructure.llm.base import hold_ceiling
+from promptpotter.infrastructure.llm.pricing import PriceTier
 from promptpotter.infrastructure.llm.send_failure import FailedSendError
 from promptpotter.infrastructure.llm.send_pacing import SendBudget
 from promptpotter.infrastructure.llm.spend_book import (
@@ -46,17 +48,10 @@ from promptpotter.infrastructure.llm.spend_book import (
     HeldOut,
     ReportedSpend,
     SendBound,
-    refuse_unbounded_replay,
+    meter_replay,
     require_spend_book,
 )
-from promptpotter.infrastructure.llm.telemetry import (
-    call_price,
-    campaign_priced,
-    claim_campaign_price,
-    current_round,
-    emit_replay_usage,
-    replay_price,
-)
+from promptpotter.infrastructure.llm.telemetry import RecordedSpend, call_price, current_round
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.stores import Stores
@@ -162,11 +157,6 @@ _SPEND_KEYS = ("step_tokens", "step_timings")
 _UNROUTED: PricedPair = (None, None)
 
 
-def _reply_spend(data: Mapping[str, Any], pairs: Mapping[str, PricedPair]) -> PipelineData:
-    spent = PipelineData.from_wire({key: data.get(key) for key in _SPEND_KEYS})
-    return replace(spent, step_tokens=_reported_usage(spent.step_tokens, pairs))
-
-
 def _billed_steps(step_tokens: Mapping[str, StepUsage]) -> dict[str, StepUsage]:
     return {name: step for name, step in step_tokens.items() if step.tokens.total or step.cost_usd or step.said}
 
@@ -187,52 +177,44 @@ def _step_parts(step_tokens: Mapping[str, StepUsage], step_timings: Mapping[str,
     ]
 
 
-def emit_replayed_step_tokens(pipeline: PipelineData, figures: NodeFigures | None, cell_key: str) -> None:
-    """A replay states what the row RECORDED: its reported cost, else the rate stamped when measured; a step the row
-    says closed unread replays at no price (unread), filed whatever it counts, bounded by its node's figure once per
-    send of the cell (none where the count is unknown). Metered on its campaign's first reading alone, in one order:
-    refused where a dollar ceiling cannot count it, then claimed, then filed, so a refusal leaves its key unclaimed
-    and no line behind."""
-    if campaign_priced(cell_key):
-        return
+def recorded_steps(pipeline: PipelineData, figures: NodeFigures | None) -> list[RecordedSpend]:
+    """What the row RECORDED of its sends: its reported cost, else the rate stamped when measured; a step the row says
+    closed unread stands at no price (unread), whatever it counts, bounded by the most the step says it cost, else by
+    its node's figure once per send of the cell (none where the count is unknown)."""
     billed = _billed_steps(pipeline.step_tokens)
-    lines: list[tuple[str, StepUsage, CallPrice, Budget | None]] = []
-    for node_name, usage in pipeline.step_tokens.items():
-        unread = pipeline.step_closed_unread(usage)
-        if not (unread or node_name in billed):
-            continue
-        price = replay_price(
+    bounds = {} if figures is None else {n: pipeline.replay_bound(f.budget) for n, f in figures.by_node.items()}
+    return [
+        RecordedSpend.of(
             "backend",
+            node_name,
             usage.tokens,
-            unread=unread,
+            unread=pipeline.step_closed_unread(usage),
+            within=bounds.get(node_name) if usage.at_most_usd is None else Budget(usd=usage.at_most_usd),
             model=usage.model,
             provider=usage.provider,
             served_by=usage.served_by,
             cost_usd=usage.cost_usd,
             recorded=usage.rate_priced_usd,
         )
-        bound = None
-        if price.read == "unread":
-            if figures is not None and (figure := figures.by_node.get(node_name)) is not None:
-                bound = pipeline.replay_bound(figure.budget)
-            refuse_unbounded_replay(price.kind, bound, f"the replay of cell {cell_key}, whose bill was never read")
-        lines.append((node_name, usage, price, bound))
-    if not claim_campaign_price(cell_key):
-        return
-    for node_name, usage, price, bound in lines:
-        emit_replay_usage(
-            node=node_name,
-            usage=usage.tokens,
-            duration_s=pipeline.step_timings.get(node_name, 0.0),
-            price=price,
-            served_by=usage.served_by,
-            bound=bound,
-        )
+        for node_name, usage in pipeline.step_tokens.items()
+        if pipeline.step_closed_unread(usage) or node_name in billed
+    ]
 
 
-def _ran_last(pipeline_schema: PipelineSchema, ran: Mapping[str, Any]) -> str | None:
-    reached = [node.name for node in pipeline_schema.nodes if ran.get(node.name) is not None]
-    return reached[-1] if reached else None
+def emit_replayed_step_tokens(pipeline: PipelineData, figures: NodeFigures | None, cell_key: str) -> None:
+    what = f"cell {cell_key}, whose bill was never read"
+    meter_replay(cell_key, recorded_steps(pipeline, figures), what, pipeline.step_timings)
+
+
+def recorded_amount(facts: MeasuredCell | None, figures: NodeFigures | None) -> MeterAmount:
+    """What sending *facts*' row again is expected to cost, alike whether it was bought or replayed: what it recorded,
+    or where it was never sent or errored its point's figure. A point with none (an L4 seat) has what its own run
+    counted, errored or not, unknown where no door counted its sends."""
+    if figures is not None and (facts is None or facts.errored):
+        return MeterAmount(usd=figures.cell.usd, tokens=figures.cell.tokens)
+    if facts is None or (figures is None and facts.pipeline.unread_sends is None):
+        return MeterAmount()
+    return NOTHING_METERED.plus(*(one.amount for one in recorded_steps(facts.pipeline, figures)))
 
 
 class CellBill(NamedTuple):
@@ -255,7 +237,8 @@ def cell_billing(pipeline_schema: PipelineSchema, pairs: Mapping[str, PricedPair
     node = next((n.name for n in pipeline_schema.running_nodes if isinstance(n.spend_bound, WebSpendBound)), None)
 
     def billed(data: dict[str, Any]) -> tuple[ReportedSpend | None, CellBill]:
-        row, usd = _reply_spend(data, pairs), _search_usd(data)
+        said, usd = PipelineData.from_wire({key: data.get(key) for key in _SPEND_KEYS}), _search_usd(data)
+        row = replace(said, step_tokens=_reported_usage(said.step_tokens, pairs))
         if usd is None and not isinstance(data.get("step_tokens"), dict):
             return None, CellBill(row)
         parts = _step_parts(row.step_tokens, row.step_timings)
@@ -273,11 +256,73 @@ def cell_billing(pipeline_schema: PipelineSchema, pairs: Mapping[str, PricedPair
     return billed
 
 
-async def _attempt_bound(home: Path, spend: LLMSpendBound, cfg: NodeCall, priced_as: PricedPair) -> SendBound:
+INPUT_CAP_KEY = "input_bytes"
+
+
+def _input_cap(cfg: NodeCall, spend: LLMSpendBound) -> int:
+    """What the backend refuses a longer request past, unsent: its served cap, or the one *cfg* lays over it."""
+    return int(cfg.laid_keys().get(INPUT_CAP_KEY) or spend.input_tokens)
+
+
+def sized(session: Launch, params: PipelineParams, samples: Sequence[Sample]) -> PipelineParams:
+    """*params* as a cell of any of *samples* is held: each node whose text we write whole
+    (`Connector.sent_input_bytes`) capped at the longest of theirs. The backend enforces the cap, so a hold read off
+    it never under-counts: a backend that adds text past it is refused by its own door, before a provider."""
+    laid, text_bytes = params.nodes, session.backend_client.connector.sent_input_bytes
+    sent = [(sample, interpolate_pipeline_params(params, sample.model_dump())) for sample in samples]
+    for node, cfg, spend in _node_spends(session, params.nodes):
+        if not isinstance(spend, LLMSpendBound) or not node.reads(INPUT_CAP_KEY):
+            continue
+        sizes = [text_bytes(node, as_sent.node(node.name), sample) for sample, as_sent in sent]
+        known = [size for size in sizes if size is not None]
+        if known and len(known) == len(sizes) and (cap := max(known)) < _input_cap(cfg, spend):
+            laid = laid | {node.name: NodeCall.model_validate({**cfg.laid_keys(), INPUT_CAP_KEY: cap})}
+    return params if laid is params.nodes else params.with_nodes(laid)
+
+
+async def point_bound(session: Launch, point: JobSearchPoint, samples: Sequence[Sample]) -> SendBound | None:
+    """The most a cell of *samples* may cost on *point*, a prompt as it is sent, its reply form and labels in it."""
+    return await cell_bound(session, sized(session, point.pipeline_params, samples))
+
+
+def refuse_unsendable(session: Launch, point: JobSearchPoint, samples: Sequence[Sample]) -> None:
+    """RAISES where a prompt of *point* alone, before what its backend adds, is past the backend's input cap on every
+    one of *samples*: each cell would come back refused, after a Start that was priced."""
+    sent = [interpolate_pipeline_params(point.pipeline_params, sample.model_dump()).nodes for sample in samples]
+    for node, cfg, spend in _node_spends(session, point.pipeline_params.nodes):
+        if not isinstance(spend, LLMSpendBound) or not node.reads(INPUT_CAP_KEY):
+            continue
+        prompts = [str(nodes[node.name].laid_keys().get("prompt") or "") for nodes in sent if node.name in nodes]
+        least, cap = min((len(prompt.encode()) for prompt in prompts), default=0), _input_cap(cfg, spend)
+        if least > cap:
+            labels = session.bank.closed_labels
+            listed = f", the list of its {len(labels):,} fixed answers in it" if labels else ""
+            raise OperatorInputError(
+                f"`{node.name}` would be sent at least {least:,} bytes a row{listed}, and its backend takes at most "
+                f"{cap:,}: shorten the prompt{' or state fewer fixed answers' if labels else ''}",
+                code="pipeline_config_invalid",
+                details={"node": node.name, "sent_bytes": least, "cap_bytes": cap},
+            )
+
+
+def _price_cap(cfg: NodeCall) -> PriceTier:
+    """The ``max_price`` *cfg* lays, in USD a token; a side it states no price for is uncapped."""
+    laid = cfg.laid_keys().get("max_price")
+    sides = [laid.get(side) if isinstance(laid, Mapping) else None for side in ("prompt", "completion")]
+    prompt, completion = (v / 1_000_000 if isinstance(v, int | float) and v >= 0 else math.inf for v in sides)
+    return PriceTier(0, prompt, completion, 0.0, 0.0)
+
+
+async def _attempt_bound(
+    home: Path, spend: LLMSpendBound, cfg: NodeCall, priced_as: PricedPair, *, price_cap: PriceTier | None
+) -> SendBound:
+    """At the dearest host that may answer: one *price_cap* does not price out."""
     reply = cfg.max_tokens or spend.max_tokens
-    reads = spend.input_tokens + FRAMING_TOKENS
+    reads = _input_cap(cfg, spend) + FRAMING_TOKENS
     model, provider = priced_as
-    ceiling = await hold_ceiling(home, model, provider, hosts=spend.hosts) if model and provider else None
+    ceiling = (
+        await hold_ceiling(home, model, provider, hosts=spend.hosts, cap=price_cap) if model and provider else None
+    )
     if ceiling is None:
         return SendBound(
             input_tokens=reads,
@@ -285,8 +330,7 @@ async def _attempt_bound(home: Path, spend: LLMSpendBound, cfg: NodeCall, priced
             usd=None,
             unpriced=(f"{model or 'no model'} ({provider or 'no provider'})",),
         )
-    tier = ceiling.at(reads)
-    usd = ceiling.per_request + reads * tier.input + reply * tier.output
+    usd = ceiling.per_request + ceiling.at(reads).usd(reads, reply)
     return SendBound(input_tokens=reads, output_tokens=reply, usd=usd)
 
 
@@ -364,7 +408,9 @@ async def node_figures(session: Launch, params: PipelineParams) -> NodeFigures |
         elif isinstance(spend, WebSpendBound):
             by_node[node.name] = SendBound(input_tokens=0, output_tokens=0, usd=spend.queries * spend.usd_per_query)
         else:
-            each = await _attempt_bound(home, spend, cfg, client.connector.priced_as(cfg, home))
+            pair = client.connector.priced_as(cfg, home)
+            capped = pair[1] in client.connector.price_capped_on and node.reads("max_price")
+            each = await _attempt_bound(home, spend, cfg, pair, price_cap=_price_cap(cfg) if capped else None)
             by_node[node.name] = SendBound(
                 input_tokens=spend.attempts * each.input_tokens,
                 output_tokens=spend.attempts * (each.output_tokens or 0),
@@ -460,9 +506,10 @@ def _error_result(
     category: ErrorCategory,
     refused_parameter: str | None = None,
     unread_sends: int | None = None,
+    spent: PipelineData | None = None,
 ) -> MeasuredCell:
     """An errored row, stating the prompt length it was sent with (*chars*), known at the send, whatever came back,
-    and how many of its sends closed unread (``None``: no door counted them)."""
+    how many of its sends closed unread (``None``: no door counted them) and what its steps say they *spent*."""
     return MeasuredCell(
         sample_key=sample.key,
         query=sample.query,
@@ -471,7 +518,7 @@ def _error_result(
         error=error_msg or "unknown error",
         error_category=category,
         refused_parameter=refused_parameter,
-        pipeline=PipelineData(target_prompt_chars=chars, unread_sends=unread_sends),
+        pipeline=replace(spent or PipelineData(), target_prompt_chars=chars, unread_sends=unread_sends),
     )
 
 
@@ -498,11 +545,9 @@ def _upstream(said: str) -> str:
 _OUTPUT_FAILURE_CODES = frozenset({"json_parse_failed", "schema_validation_failed", "output_truncated"})
 
 
-def _answered_nothing(said: str) -> dict[str, Any] | None:
+def _answered_nothing(said: str) -> bool:
     detail = _said_detail(said)
-    if not isinstance(detail, dict) or detail.get("error_code") not in _OUTPUT_FAILURE_CODES:
-        return None
-    return {"step_tokens": detail.get("step_tokens") or {}}
+    return isinstance(detail, dict) and detail.get("error_code") in _OUTPUT_FAILURE_CODES
 
 
 async def measure_sample(sample: Sample, session: Session, pipeline_params: PipelineParams, /) -> MeasuredCell:
@@ -511,11 +556,14 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
     ground_truth = sample.ground_truth or ""
     pipeline_schema = session.bound_resolution.chain
     chars = _prompt_chars(pipeline_schema, pipeline_params)
+    pairs: dict[str, PricedPair] = {}
+    # Only a seat's door lays it, so any other connector's cell beats naming no inner run.
+    line = CellLine()
     try:
         wire_params = interpolate_pipeline_params(pipeline_params, sample.model_dump())
         connector = session.backend_client.connector
         pairs = {name: connector.priced_as(cfg, session.store.root.home) for name, cfg in wire_params.nodes.items()}
-        data, spent, unread_sends, envelope = await _send_cell(sample, session, wire_params, pairs)
+        data, spent, unread_sends, envelope = await _send_cell(sample, session, wire_params, pairs, line)
 
         ranked = terminal_ranking(data, pipeline_schema)
         predicted = _predicted(data, ranked, connector.answer_key)
@@ -550,7 +598,7 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
         # answers for what the operator laid, nor for a graph its backend's answers break: a stop.
         raise
     except Exception as exc:  # noqa: BLE001 -- any fault of the cell is its row
-        return _failed_row(sample, exc, chars)
+        return _failed_row(sample, exc, chars, cell_billing(pipeline_schema, pairs), line)
 
 
 def cell_budget_s(own_s: float | None, sample: Sample) -> float | None:
@@ -587,22 +635,27 @@ class CellLine:
         campaign = store.load_campaign(campaign_id)
         return None if campaign is None else store.live_cycle(campaign.root_hop)
 
+    @property
+    def unsent(self) -> bool:
+        """The campaign it was laid is known to have sent nothing; never so of a cell no seat's door laid."""
+        return self._laid is not None and self._laid[0].filed_nothing(self._laid[1])
+
 
 async def _send_cell(
-    sample: Sample, session: Session, wire_params: PipelineParams, pairs: Mapping[str, PricedPair]
+    sample: Sample, session: Session, wire_params: PipelineParams, pairs: Mapping[str, PricedPair], line: CellLine
 ) -> tuple[dict[str, Any], PipelineData, int | None, CellEnvelope]:
     """The answer, its bill as its row files it, the count of the cell's sends that closed unread before it, and
     the envelope that timed it. A search billed on a graph that declares none would bill every cell past its hold,
     so it is the backend's breach, raised once its cost is booked."""
-    client = session.backend_client
+    client, billed = session.backend_client, cell_billing(session.bound_resolution.chain, pairs)
+    # Its own size, sent as its cap: on the wire alone, so no cell's key reads it.
+    wire_params = sized(session, wire_params, [sample])
     bound = await cell_bound(session, wire_params)
     envelope = CellEnvelope(
         cell_budget_s(client.connector.cell_envelope_s(client.workload, sample, wire_params), sample),
         attempts=client.connector.cell_attempts,
         label=f"{sample.id}:{sample.query[:40]}",
     )
-    # Only a seat's door lays it, so any other connector's cell beats naming no inner run.
-    line = CellLine()
     # Unconditional and OUTSIDE the envelope scope: the envelope's only sighting of a machine sleep rides it.
     async with (
         heartbeat(CellBeat(sample.id), round_num=current_round(), inner_fn=line.hop, on_suspend=envelope.on_suspend),
@@ -612,16 +665,12 @@ async def _send_cell(
         try:
             with scoped(cell_line=line):
                 data, bill, unread_sends = await client.run_query(
-                    sample,
-                    pipeline_params=wire_params,
-                    bound=bound,
-                    pairs=pairs,
-                    billed=cell_billing(session.bound_resolution.chain, pairs),
+                    sample, pipeline_params=wire_params, bound=bound, pairs=pairs, billed=billed
                 )
         except FailedSendError as exc:
-            if (answered := _answered_nothing(exc.outcome.detail)) is None:
+            if not _answered_nothing(exc.outcome.detail):
                 raise
-            data, bill, unread_sends = answered, CellBill(_reply_spend(answered, pairs)), exc.unread_sends
+            data, bill, unread_sends = {}, billed(dict(exc.paid or {}))[1], exc.unread_sends
         if (usd := bill.undeclared_search) is not None:
             raise BackendAnswerError(
                 f"The backend billed a web search (`web_cost: {{usd: {usd!r}}}`) on a pipeline whose graph declares no "
@@ -647,8 +696,8 @@ def _observations(
         if val is not None:
             pd[key] = val
     pd.update(turn_scalars(pd.get("turns")))
-    reached = data.get("terminal_node") or _ran_last(pipeline_schema, spent.step_timings)
-    if reached is not None:
+    ran = [node.name for node in pipeline_schema.nodes if spent.step_timings.get(node.name) is not None]
+    if reached := data.get("terminal_node") or (ran and ran[-1]):
         pd["terminal_node"] = reached
     return pd
 
@@ -698,13 +747,18 @@ def _candidate_and_sample_facts(
     return facts
 
 
-def _failed_row(sample: Sample, exc: Exception, chars: int | None) -> MeasuredCell:
-    if isinstance(exc, CellUnscoreableError):
-        return _error_result(sample, str(exc), chars, category=exc.category, unread_sends=exc.unread_sends)
-    if not isinstance(exc, FailedSendError):
-        # A send fails typed at its adapter's door; this is the cell's own, named by TYPE.
+def _failed_row(
+    sample: Sample, exc: Exception, chars: int | None, billed: CellBilling[CellBill], line: CellLine
+) -> MeasuredCell:
+    if not isinstance(exc, CellUnscoreableError | FailedSendError):
+        # A send fails typed at its adapter's door; this is the cell's own, named by TYPE. A seat that failed before
+        # its inner run sent anything is a measured zero; what any other had sent is unknown.
         named = exc.category if isinstance(exc, PotterError) else ErrorCategory.UNKNOWN
-        return _error_result(sample, f"{type(exc).__name__}: {exc}", chars, category=named)
+        unread = 0 if line.unsent else None
+        return _error_result(sample, f"{type(exc).__name__}: {exc}", chars, category=named, unread_sends=unread)
+    spent = billed(dict(exc.paid or {}))[1].row
+    if isinstance(exc, CellUnscoreableError):
+        return _error_result(sample, str(exc), chars, category=exc.category, unread_sends=exc.unread_sends, spent=spent)
     # Never a backend 429: `BackendClient.run_query` answers each with the run's backpressure.
     outcome = exc.outcome
     category = outcome.failure or ErrorCategory.UNKNOWN
@@ -721,4 +775,5 @@ def _failed_row(sample: Sample, exc: Exception, chars: int | None) -> MeasuredCe
         category=category,
         refused_parameter=outcome.refused_parameter,
         unread_sends=exc.unread_sends,
+        spent=spent,
     )

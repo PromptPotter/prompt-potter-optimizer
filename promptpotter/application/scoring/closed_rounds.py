@@ -171,6 +171,8 @@ class RoundFileProjection(Projection):
         for path in on_disk:
             if round_number(path) in stale:
                 unlink_robust(path)
+        if not due:
+            return
         # Off the records, as every outside reader: a criterion lock moves them, never a held session.
         evaluator = resolved(self._stores, self._at).evaluator
         for n in due:
