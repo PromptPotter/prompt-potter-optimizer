@@ -3,13 +3,12 @@ import { renderMarkdownSafe } from "@/lib/markdown";
 import { cycleFileRead } from "@/lib/api";
 import type { FileContentResponse } from "@/lib/api/types";
 import { useRead } from "@/lib/hooks/useRead";
-import type { CyclePath } from "@/lib/ids";
 import { ReadState } from "@/components/ui";
 import { RoundFileView } from "./RoundFileView";
 
 interface Props {
   // The cycle whose record the file is in.
-  path: CyclePath;
+  address: string;
   selected: { scope: string; path: string };
 }
 
@@ -51,8 +50,8 @@ function viewerState(r: FileContentResponse): ViewerState {
   return { body: r.content, isMarkdown: false };
 }
 
-export function FileViewer({ path, selected }: Props) {
-  const read = useRead(cycleFileRead(path, selected.scope, selected.path));
+export function FileViewer({ address, selected }: Props) {
+  const read = useRead(cycleFileRead(address, selected.scope, selected.path));
   const round = roundOfFile(selected);
 
   // Pane's detail names the file; the read says its size and kind.
@@ -64,7 +63,7 @@ export function FileViewer({ path, selected }: Props) {
             <p className="viewer-meta">
               {f.size} B • {f.content_type}
             </p>
-            <FileBody file={f} path={path} round={round} />
+            <FileBody file={f} address={address} round={round} />
           </>
         )}
       </ReadState>
@@ -72,12 +71,12 @@ export function FileViewer({ path, selected }: Props) {
   );
 }
 
-function FileBody({ file, path, round }: { file: FileContentResponse; path: CyclePath; round: number | null }) {
+function FileBody({ file, address, round }: { file: FileContentResponse; address: string; round: number | null }) {
   const shown = useMemo(() => viewerState(file), [file]);
   if (round !== null) {
     return (
       <div className="viewer-body viewer-structured">
-        <RoundFileView path={path} round={round} raw={shown.body} />
+        <RoundFileView address={address} round={round} raw={shown.body} />
       </div>
     );
   }
