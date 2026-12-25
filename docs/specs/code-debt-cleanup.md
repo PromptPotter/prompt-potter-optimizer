@@ -296,11 +296,6 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   (`budget_stop`) and `hold` 1. So the row's target of 6 needs the step, not the door, to read once, and a cell
   launched in the step holds nothing until the loop yields. **Waits:** its cost does not pay for the growth.
   **Re-test:** cProfile of `line`: `money_on` calls per send at most 6.
-- **A judge's send parks its cell in `running`** (r16b2's report, 12-16): `scoring/sample_measurement.py::measure_sample`
-  sends its judges inside the cell's task after the cell's hold closed, so a judge send held out waits at its door
-  while `_ScoringPhase.out()` counts its cell and `affordable()` falls for the turn's next row. Root: a judge's send
-  is ordered by its phase, as its cell is. **Re-test:** a judged dataset's capped leg (`potter/capped-graded`, h16e)
-  scores the cells its uncapped twin scores up to the cap.
 - **A wait closes on a sibling's answer, never knowingly its own** (h16e, 12-16; h16e's `potter/capped-graded` is
   the first leg filing a `SendWaiting`, 3 waits of `simpleqa:grade` judges on `backend_cell` holds):
   `domain/cycle_state.py::CycleState.feed` closes the oldest `SendWaiting` of a kind at the next answered part of
@@ -487,7 +482,7 @@ files: `potter/dispatch/`, `potter/l1.py`, `potter/validators.py`, `assets/optim
 
 ## R28 · A matcher declares its contract and refuses a gold outside it
 
-Lane C, beside R27 · **PARTLY** · probe: every gold a matcher grades is one it can tell apart,
+Lane C, beside R27 · **PARTLY** · probe: `tests/rules/test_matchers.py`,
 0 matchers failing; 2 rows stand · keys: a matcher's verdicts move only with its `Function.revision`, which is in the
 grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `aime_match`) · files:
 `scoring/formula/matchers.py`. The heading stands while `roadmap.md` and `induced-judge.md` cite it.

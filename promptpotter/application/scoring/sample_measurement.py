@@ -10,7 +10,6 @@ from types import TracebackType
 from typing import Any
 
 from promptpotter.application.scoring.classification import terminal_ranking
-from promptpotter.application.scoring.judges.registry import materialize_sample_values
 from promptpotter.application.session import Launch, Session
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Sample
@@ -520,14 +519,8 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
         banked: dict[str, float] = {}
         if has_limit_node(pipeline_schema) and (shortfall := retrieval_shortfall(result, pipeline_schema)) is not None:
             banked["retrieval_shortfall"] = shortfall
-        judged = await materialize_sample_values(result, session.evaluator_setup.judge_sends)
         return replace(
-            result,
-            pipeline=replace(
-                result.pipeline,
-                observations={**result.pipeline.observations, **banked, **judged.values},
-                judge_readings=judged.judged,
-            ),
+            result, pipeline=replace(result.pipeline, observations={**result.pipeline.observations, **banked})
         )
     except SendRefusedError, HeldOut, OperatorInputError:
         # A refused send is refused for every cell after it: a stop, never a row. A held-out one is

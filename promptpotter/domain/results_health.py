@@ -1,8 +1,9 @@
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import NamedTuple
+from typing import NamedTuple, get_args
 
+from promptpotter.domain.cell_bindings import CELL_BINDINGS
 from promptpotter.domain.paired_reading import level_text
 from promptpotter.domain.round_health import (
     HEALTH_CAUSE_INFO,
@@ -14,7 +15,7 @@ from promptpotter.domain.round_health import (
     OriginReading,
 )
 from promptpotter.domain.said import Said
-from promptpotter.domain.scoring import NO_RESULT, CellSheet, GradedCell, MeasuredCell, NodeWarning
+from promptpotter.domain.scoring import NO_RESULT, CellSheet, GradedCell, MeasuredCell, NodeWarning, RoleWord
 from promptpotter.shared.errors import ErrorCategory
 
 STRUCTURAL_FLAG_RATE: float = 0.30
@@ -55,6 +56,9 @@ _REFUSAL_PATTERN = re.compile(
 
 
 UNKNOWN_STEP: str = "unknown"
+
+# The bindings an answer lands on: its text, and the ranking it tops.
+_OF_ANSWER = {"answer", *(name for name, row in CELL_BINDINGS.items() if row.tells in ("answer", "rank"))}
 
 
 def _collect_advisories(facts: MeasuredCell) -> set[str]:
@@ -272,7 +276,7 @@ def health_finding(health: DegradationHealth, cause: HealthCause) -> str:
             pct = round(health.no_result_count / sent * 100)
             return (
                 f"the pipeline produced no extractable answer on {pct}% of samples — the model's output isn't matching "
-                "what the grader reads (it ran successfully, but no parseable label came back)."
+                "what the grader reads (it ran successfully, but no parseable answer came back)."
             )
         case "holed":
             # Counts, not a percentage: the rate is over cells SENT, and a round cut short sent few.
@@ -419,6 +423,8 @@ def compute_round_health(
     """A round's two readings, stamped here alone: its pipeline's health and, on the *permanent*
     origin read of a fitness that reads cells right or wrong, how the origin reads as a start."""
     results = sheet.cells
+    # Where no part a role reads takes the answer, NO_RESULT is the backend's SHAPE and every row would count.
+    reads_answer = any(_OF_ANSWER & sheet.evaluator.role(role).reads for role in get_args(RoleWord))
     structural = transient = no_result = holes = 0
     structural_nodes: dict[str, int] = {}
     failed_rows: dict[str, int] = {}
@@ -436,8 +442,7 @@ def compute_round_health(
                 warned.setdefault(w.step, {}).setdefault(code, (w.message.strip() or code)[:200])
         for n in failed:
             failed_rows[n] = failed_rows.get(n, 0) + 1
-        # Not on a verifier-graded cell, where NO_RESULT is the backend's SHAPE and every row would count.
-        if r.facts.predicted == NO_RESULT and not r.facts.verifier_graded:
+        if reads_answer and r.facts.predicted == NO_RESULT:
             no_result += 1
         # A typed non-transport error carries no diagnostics: uncounted, it joins the denominator alone.
         if r.facts.errored:
@@ -483,8 +488,8 @@ def compute_round_health(
         grade=grade,
         cause=cause,
         **counted._asdict(),
-        # An errored cell's grade carries no `unscored`: only a measured row can lack a verdict.
-        unscored=sum(1 for r in results if r.grade.unscored),
+        # An errored cell's grade carries no `unscored`: only a measured row can lack a verdict, its fitness's (J14).
+        unscored=sum(1 for r in results if sheet.part("fitness") in r.grade.unscored),
         # From the END: `Walk.take` appends the row of the cell that aborts the round before returning.
         last_error=next((msg for r in reversed(results) if r.facts.errored and (msg := r.facts.error or "")), None),
         dominant_node=dominant,

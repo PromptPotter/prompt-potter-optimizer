@@ -27,7 +27,7 @@ from promptpotter.application.maintenance.archive_maintenance import (
     reclaim_dataset,
     restore_measurement_archive,
 )
-from promptpotter.application.pipeline_resolve import filed_evaluator
+from promptpotter.application.pipeline_resolve import resolved
 from promptpotter.application.scoring.closed_rounds import closed_round
 from promptpotter.application.views.measurement_log import open_cell
 from promptpotter.config.paths import MEASUREMENTS_DIR
@@ -205,13 +205,8 @@ def test_a_cell_banked_under_one_formula_reads_under_another_as_a_fresh_walk_wou
     # A matcher's revised contract moves its grader's id, and the sample fold, the ruler and a pass's
     # verification each read under the id they were filed by.
     stores, records = adopted.stores, adopted.records(hop)
-    answered = next(
-        r.result.facts.answer for r in records if isinstance(r, SampleScoredRecord) and r.result.facts.answer
-    )
-    grading = stores.archive.answer(answered)
-    assert grading is not None
     revise_matcher(monkeypatch, "label_match", revision=2, call=lambda *_: 0.0)
-    now = filed_evaluator(grading.grading, verifier_graded=False)
+    now = resolved(stores, stores.campaigns.campaign(hop.campaign_id).root_cycle).evaluator
     assert now.id != banked_by.id, "a matcher's changed contract kept its grader's id"
     bank = stores.tenant_datasets.labelled(DATASET)
     assert bank is not None
