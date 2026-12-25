@@ -134,7 +134,7 @@ names the five entry points. `→` chains, `·` runs abreast.
      an errored cell as a hole · μ0 and τ as a derived read · earlier candidates' transcripts on the unseen fold
      ([#97](https://github.com/PromptPotter/prompt-potter-optimizer/issues/97)) · the shared acceptance gate's
      knobs ([#94](https://github.com/PromptPotter/prompt-potter-optimizer/issues/94)) · knobs served from their
-     model · `field_p_best` · the `rewrite` node kind and workspace manifests · the scorer's row weight ·
+     model · `p_best_shares` · the `rewrite` node kind and workspace manifests · the scorer's row weight ·
      **recombination at $0** (C9), then the mode head-to-head (PAID) · anytime-valid confidence sequences as the
      default stopping rule, PoBB selectable
      ([`../research/external-constraints.md`](../research/external-constraints.md) § Ranked, item 2), and **the
@@ -399,7 +399,7 @@ What is true of L4 is [`../concepts/l4.md`](../concepts/l4.md)'s. Owed:
 4. **The arms differ less than their own intervals.** More cells, or candidates that differ more — the cheaper lever.
 5. **Cross-sample terms, unbuilt:** area-under-lift-vs-budget; `mean lift − λ·std` through the post-aggregate
    formula, never the election rank key; PoBB-decisive promotion over inner arms
-   (`application/optimizers/race.py::field_p_best`).
+   (`application/intelligence/rasch.py::p_best_shares`).
 6. **Self-adopt mode (unbuilt, off by default)** — SIFT's ([`../research/landscape.md`](../research/landscape.md))
    loop with our statistics in its gates: on a **decisive** outer election the winner's overrides become
    the outer campaign's `optimization.nodes` overlay and the outer cycle forks onto it; the instrument is
@@ -498,8 +498,8 @@ each moving what the loop decides ([`../developer/offline-run.md`](../developer/
 - **One crown ends the round**, a switch on that bound (operator 2026-11-26): content with one winner a
   round, the race stops at the first arm the bar crowns, and its siblings buy nothing more. Today
   nothing is crowned mid-race: the election reads once every arm has walked its draw or been cut. The
-  bar must hold under a read after every answer, so it rides `paired_election.crown: e_process`,
-  already anytime-valid, or the bound above, never the posterior a fixed panel is read on.
+  bar must hold under a read after every answer, so it rides a `paired_election.crown` that reads
+  `e_process(fitness, over=rivals)`, already anytime-valid, or the bound above, never the posterior a fixed panel is read on.
 - **The standing pick's evidence pools across rounds.** A near-miss does not carry forward: a round's
   race buys its evidence up to the round's cap, and a leader short of the bar there is never crowned;
   the line moves on to it uncrowned only where its parent did not beat it (`next_parent: not_lost`),

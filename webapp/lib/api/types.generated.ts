@@ -2703,9 +2703,9 @@ export interface Election {
   /** The reading the round was decided on; null where none. */
   deciding_pair: ReadPair | UnreadPair | null;
   reelection: Reelection | null;
-  /** The statistic its selector's bar crowns on (`CrowningBar.statistic`); null
-   * where it declares no bar. */
-  crowned_on: 'paired_point' | 'sign_test' | 'e_process' | null;
+  /** The confidence its selector's crown reads at; null where the crown reads at
+   * none, or it has none. */
+  crowned_at: number | null;
   /** What `advance` did to the stall clock, under `not_separated_stall`. */
   stall: 'starts' | 'resets' | 'counts' | 'skips';
 }
@@ -5684,7 +5684,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "111d741e892e0954";
+export const SERVED_CONTRACT = "09e1267d6e25dab0";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

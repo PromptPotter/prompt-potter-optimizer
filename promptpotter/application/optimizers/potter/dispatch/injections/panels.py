@@ -39,7 +39,7 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     trusted,
 )
 from promptpotter.application.optimizers.potter.dispatch.facade import PotterView, line_reads, view_fact
-from promptpotter.application.optimizers.potter.knobs import ElectionKnobs, TranscriptKnobs
+from promptpotter.application.optimizers.potter.knobs import ElectionKnobs, TranscriptKnobs, crown_said
 from promptpotter.application.optimizers.potter.records import ExplorationBudget
 from promptpotter.application.scoring.paired import FlippedCells, flipped_keys
 from promptpotter.application.scoring.row_diagnostics import grader_readings
@@ -47,7 +47,6 @@ from promptpotter.domain.arms import Concluded, Cut, Measured, arm_end
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.candidate_diff import IDEA_MATCH_MARK, candidate_idea, same_idea
 from promptpotter.domain.connector import unit_count, unit_plural
-from promptpotter.domain.crowning_bar import CROWNING_RULE
 from promptpotter.domain.failures import fatal_validation_failures
 from promptpotter.domain.fitness_fold import level_band
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
@@ -799,7 +798,7 @@ def _edit_row(edit: _Edit, position_of: Mapping[str, int], *, charged: bool) -> 
 def _r_measurand(b: PotterView) -> list[Item]:
     if (fold := b.latest.fold) is None or (fitness := fold.value("composite")) is None:
         return []
-    crowning = CROWNING_RULE[b.ctx.knobs(ElectionKnobs).crown]
+    crowning = crown_said(b.ctx.knobs(ElectionKnobs).crown)
     theta = ""
     if isinstance(a := b.parent_ability, AbilityReading):
         theta = (
