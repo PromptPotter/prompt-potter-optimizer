@@ -50,7 +50,6 @@
 
 .l1-variants{padding:var(--space-10) var(--space-16);border-top:0.5px solid var(--color-border);display:flex;flex-direction:column;gap:var(--space-10)}
 .l1v-head{display:flex;align-items:center;gap:var(--space-10);flex-wrap:wrap}
-.l1v-title{font-size:var(--text-xs);text-transform:uppercase;letter-spacing:.5px;color:var(--color-text-secondary);font-weight:600}
 .l1v-count{font-size:var(--text-xs);color:var(--color-text-secondary);margin-left:auto}
 .l1v-lede{margin:0;font-size:var(--text-sm);color:var(--color-text-primary);line-height:1.5}
 .l1v-block{display:flex;flex-direction:column;gap:var(--space-4)}
@@ -58,13 +57,8 @@
 .l1v-panel{margin-left:var(--space-4);text-transform:none;letter-spacing:0;font-weight:400;color:var(--color-text-primary)}
 .l1v-cite{margin:0;padding:var(--space-4) var(--space-10);border-left:2px solid var(--color-border);font-size:var(--text-sm);color:var(--color-text-secondary);line-height:1.5}
 .l1v-targets{margin:0;font-size:var(--text-sm);color:var(--color-text-secondary)}
-.l1v-fields{margin:0;padding:0;display:flex;flex-direction:column;gap:var(--space-6)}
-.l1v-field{display:flex;flex-wrap:wrap;gap:var(--space-10);align-items:start;min-width:0}
-.l1v-field > :first-child{flex:0 0 130px}
-.l1v-field > :last-child{flex:1 1 200px;min-width:0}
-.l1v-field dt{font-size:var(--text-xs);color:var(--color-text-secondary);padding-top:5px;overflow-wrap:break-word;min-width:0}
-.l1v-field dd{margin:0;min-width:0}
-.l1v-field dd pre{margin:0;font-family:var(--font-mono);font-size:var(--text-xs);background:var(--color-background-secondary);border:0.5px solid var(--color-border);border-radius:var(--border-radius-sm);padding:var(--space-4) var(--space-8);white-space:pre-wrap;word-break:break-word;max-height:200px;overflow:auto;line-height:1.45;color:var(--color-text-primary)}
+.l1v-fields{gap:var(--space-6)}
+.l1v-fields dt{font-family:inherit}
 
 .opt-detail-footer{padding:var(--space-6) var(--space-16) var(--space-10);border-top:0.5px solid var(--color-border);display:flex;flex-wrap:wrap;gap:var(--space-6) var(--space-14);background:var(--color-background-secondary)}
 .opt-detail-disclosure{font-size:var(--text-xs);color:var(--color-text-secondary);flex:1 1 100%;min-width:0}
