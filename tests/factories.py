@@ -391,7 +391,7 @@ def inner_cells(*optimizers: str, dataset: str | None = None, campaign: Campaign
         )
         for name in optimizers
     }
-    cells = tuple(Seat(kind="seat", id=name, inner_dataset=on[name]) for name in optimizers)
+    cells = tuple(Seat(id=name, inner_dataset=on[name]) for name in optimizers)
     return InnerCells(cells=cells, by_dataset=by_dataset, datasets=on, estimator="e")
 
 

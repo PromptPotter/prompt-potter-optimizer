@@ -85,8 +85,9 @@ from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.store.dataset_access import DefinitionDocuments, own_definition, write_own_definition
 from promptpotter.infrastructure.store.draft_store import DraftClaim
 from promptpotter.infrastructure.store.stores import Stores
+from promptpotter.shared.answer_text import truncate
 from promptpotter.shared.clock import utcnow_iso
-from promptpotter.shared.errors import ConflictError, OperatorInputError
+from promptpotter.shared.errors import CellUnscoreableError, ConflictError, OperatorInputError
 from promptpotter.shared.hashing import stable_hash
 
 if TYPE_CHECKING:
@@ -256,13 +257,17 @@ class ConfigDriftError(ConflictError):
         floors_moved: list[str],
         revision_moved: str | None,
         identity_moved: list[str],
+        rows_moved: list[str],
     ) -> None:
         # What moved under an unmoved origin: each alone refuses, as a moved origin does.
-        self.moved = bool(floors_moved or revision_moved or identity_moved)
+        self.moved = bool(floors_moved or revision_moved or identity_moved or rows_moved)
         stored = campaign.root_content_hash
+        named = ", ".join(truncate(" ".join(row.split()), 80) for row in rows_moved[:5])
+        named += f" and {more} more" if (more := len(rows_moved) - 5) > 0 else ""
         super().__init__(
             f"campaign {campaign.campaign_id} no longer runs as minted"
-            f"{'' if stored == current_hash else f' (origin {stored}, now {current_hash})'}: revert the edit, "
+            f"{'' if stored == current_hash else f' (origin {stored}, now {current_hash})'}"
+            f"{f' (its panel no longer holds {named} as drawn)' if rows_moved else ''}: revert the edit, "
             f"or start a fresh campaign on {campaign.dataset_name}; this launch changed nothing of it",
             details={
                 "campaign_id": campaign.campaign_id,
@@ -272,6 +277,7 @@ class ConfigDriftError(ConflictError):
                 "floors_moved": floors_moved,
                 "backend_revision_moved": revision_moved,
                 "identity_moved": identity_moved,
+                "rows_moved": rows_moved,
             },
             # A fresh campaign on the same dataset, which every door words.
             next_acts=(NextAct(kind=CommandKind.MINT_CAMPAIGN, field="dataset_name", value=campaign.dataset_name),),
@@ -283,6 +289,18 @@ def _revision_moved(recorded: BackendRevision | None, running: BackendRevision |
     ran = None if recorded is None else recorded.reported
     now = None if running is None else running.reported
     return None if ran is None or ran == now else f"{ran} -> {now}"
+
+
+def _rows_moved(session: Session) -> list[str]:
+    """Each row its cycle drew that the panel this launch opened with cannot measure, by its query."""
+    client, moved = session.backend_client, list[str]()
+    if (entry := client.connector.panel_entry) is not None:
+        for row in session.drawn.bank:
+            try:
+                entry(client.workload, row)
+            except CellUnscoreableError:
+                moved.append(row.query)
+    return moved
 
 
 def resolve_resume(session: Session, campaign: Campaign, dataset: Sequence[Sample]) -> CyclePlan:
@@ -320,6 +338,7 @@ def resolve_resume(session: Session, campaign: Campaign, dataset: Sequence[Sampl
         else moved_leaves(laid_calls(recorded.model_floors), laid_calls(ran.session.bound_resolution.model_floors)),
         revision_moved=_revision_moved(None if wired is None else wired.backend_revision, ran.session.backend_revision),
         identity_moved=moved_leaves(drawn.cell_identity, checked.session.cell_identity),
+        rows_moved=_rows_moved(session),
     )
     if campaign.root_content_hash == checked.origin_hash and not drift.moved:
         return plan

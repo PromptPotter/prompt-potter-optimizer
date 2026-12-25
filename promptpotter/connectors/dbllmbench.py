@@ -470,6 +470,7 @@ CONNECTOR = Connector(
     cells_priced=True,
     extract_experiment=_extract_experiment,
     experiment_model=DbllmbenchPanel,
+    panel_entry=_upstream_question,
     in_process_run=_in_process_run,
     preflight=_preflight,
     # Every cell queries the same database, so the ceiling is this machine's.
