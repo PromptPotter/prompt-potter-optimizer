@@ -211,8 +211,8 @@ def _moved(asked: object, row: NodeConfigParam | None) -> bool:
 
 
 def _narrows(rows: list[NodeConfigParam], asked: list[ParamIntent]) -> bool:
-    """Whether *asked* lays other than *rows*' own intents: each row's padlock as served, its menu whole."""
-    own = [ParamIntent(key=row.key, open=bool(row.movable_by), allowed=row.options) for row in rows]
+    """Whether *asked* lays other than *rows*' own intents: each row's padlock and ticks as served."""
+    own = [ParamIntent(key=row.key, open=bool(row.movable_by), allowed=row.permitted) for row in rows]
     try:
         return narrowing_of(rows, asked) != narrowing_of(rows, own)
     except ValueError:

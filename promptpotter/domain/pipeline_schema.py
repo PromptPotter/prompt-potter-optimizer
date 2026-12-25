@@ -19,13 +19,10 @@ from promptpotter.domain.pipeline_params import (
 )
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
-from promptpotter.domain.value_tree import Delivery, ValueLeaf, visibility_of
+from promptpotter.domain.value_tree import Delivery, LeafKind, ValueLeaf, visibility_of
 from promptpotter.shared.errors import REFUSED_BY, InputAuthor
 from promptpotter.shared.hashing import ADDRESS_HEX, ID_HEX, stable_hash
 from promptpotter.shared.worded import Worded
-
-# A locus's kind, decided by the roster: a prompt field, a prompt node's shots, or a config param.
-type LocusKind = Literal["prompt", "shots", "config"]
 
 type MovableAgent = Literal["proposer", "optimizer"]
 # No OPERATOR and no L4 member: a fork moves anything, and an outer loop's axes are the proposer's one level up.
@@ -804,7 +801,7 @@ class NodeConfigParam(FrozenModel):
     exclusive_minimum: float | None = Field(default=None, description="A bound every legal value lies above")
     maximum: float | None = Field(default=None, description="The greatest legal value, itself legal")
     exclusive_maximum: float | None = Field(default=None, description="A bound every legal value lies below")
-    options: list[str] = Field(default_factory=list)
+    options: list[str] = Field(default_factory=list, description="The declaration's menu; `permitted` is what is laid")
     description: str = ""
     summary: str = Field(default="", description="The description's first sentence, cut at a clause where long")
     never_axis: NeverAxis = ""
@@ -832,22 +829,23 @@ def _row_text(row: NodeConfigParam | None) -> str:
     return "" if row is None or row.value is None else str(row.value)
 
 
-def _axis(row: NodeConfigParam, caps: ModelCapability | None) -> list[AxisValue]:
+def _axis(row: NodeConfigParam, caps: ModelCapability | None, models: list[str]) -> list[AxisValue]:
+    """*models*: every one declared. A model row's `options` are those a price or a tier left, so they offer fewer."""
     answered = row.role == "effort" and caps is not None and caps.reasoning_efforts is not None
     ladder = list(caps.reasoning_efforts or []) if answered and caps else row.options
     text = _row_text(row)
     listed = [text] if text else []
     listed += [v for v in dict.fromkeys([*ladder, *row.permitted, *row.options]) if v != text]
-    offered = {*row.options, *ladder}
+    offered = {*(models if row.kind == "model" else row.options), *ladder}
     return [AxisValue(value=v, inert=answered and v not in ladder, user_added=v not in offered) for v in listed]
 
 
-def _with_axis(params: list[NodeConfigParam], menu: CapabilityMenu) -> list[NodeConfigParam]:
+def _with_axis(params: list[NodeConfigParam], menu: CapabilityMenu, models: list[str]) -> list[NodeConfigParam]:
     """Each axis row's values, flagged against the model and provider its node's rows carry."""
     model = next((p for p in params if p.kind == "model"), None)
     provider = next((p for p in params if p.role == "provider"), None)
     caps = menu.get(_row_text(provider), {}).get(_row_text(model)) if model else None
-    return [p.model_copy(update={"axis": _axis(p, caps)}) if p.kind in ("model", "enum") else p for p in params]
+    return [p.model_copy(update={"axis": _axis(p, caps, models)}) if p.kind in ("model", "enum") else p for p in params]
 
 
 _RST_LITERAL = re.compile(r"``(.+?)``", re.DOTALL)
@@ -967,10 +965,19 @@ class PipelineGraph(StrictModel):
 
     @classmethod
     def of(
-        cls, schema: PipelineSchema, rows: dict[str, list[NodeConfigParam]], menu: CapabilityMenu, **fields: Any
+        cls,
+        schema: PipelineSchema,
+        rows: dict[str, list[NodeConfigParam]],
+        menu: CapabilityMenu,
+        *,
+        declared: PipelineSchema,
+        **fields: Any,
     ) -> Self:
-        """*schema*'s graph, each axis row flagged against the model its node's rows carry."""
-        return cls(view=schema.view, node_config_schema={n: _with_axis(p, menu) for n, p in rows.items()}, **fields)
+        """*schema*'s graph, each axis row flagged against the model its node's rows carry and what *declared*, the
+        schema before narrowing, offers."""
+        models = declared.selectable_models()
+        axes = {n: _with_axis(p, menu, models) for n, p in rows.items()}
+        return cls(view=schema.view, node_config_schema=axes, **fields)
 
     @computed_field(  # type: ignore[prop-decorator]
         description="Where the search reaches per node, summed off `node_config_schema`"
@@ -1067,8 +1074,8 @@ class ParamIntent(FrozenModel):
 
 
 def narrowing_of(params: Iterable[NodeConfigParam], intents: list[ParamIntent]) -> NodeSearchNarrowing:
-    """A value space is written where its ticks differ, as a set, from what *params* permit: the rows of the layer
-    it is laid over. Never "is a subset": axes may widen."""
+    """*intents* over *params*, the rows of the layer it is laid over. An axis whose ticks are its row's `permitted`, as
+    a set, is untouched and states nothing; any other states its list. Never "is a subset": axes may widen."""
     served = {p.key: p for p in params}
     keys: list[str] = []
     held: list[str] = []
@@ -1082,9 +1089,10 @@ def narrowing_of(params: Iterable[NodeConfigParam], intents: list[ParamIntent]) 
                 held.append(intent.key)
             continue
         axis = param.kind in ("enum", "model")
-        if (len(intent.allowed) > 1) if axis else intent.open:
+        moved = axis and set(intent.allowed) != set(param.permitted)
+        if (len(intent.allowed) > 1) if moved else (not param.held if axis else intent.open):
             keys.append(intent.key)
-        if axis and intent.allowed and set(intent.allowed) != set(param.permitted):
+        if moved and intent.allowed:
             allowed[intent.key] = intent.allowed
     return NodeSearchNarrowing(param_keys=keys, prompt_fields_held=held, param_allowed_values=allowed)
 
@@ -1290,22 +1298,18 @@ class PipelineSchema(FrozenModel):
             # The prompt rows lead in the node's declared order: that roster is the editor's.
             ordered = [*n.prompt_fields, *sorted(keys - set(n.prompt_fields) - {OUTPUT_SCHEMA_KEY})]
             for key in ordered:
-                options: list[str] = []
-                permitted: list[str] = []
                 row = n.param_row(key)
+                # What THIS CAMPAIGN states, as a steer's verdict reads it, never the model-resolved space nor
+                # `model_options`, a search's draw where no list is stated: the editor emits it back.
+                permitted = list((row.allowed if row.kind in ("model", "enum") else row.words) or ())
+                options = permitted
                 if row.kind == "model":
                     # The CATALOGUE, never the permitted set: narrowing must not shrink `options`.
                     options = list(self.available_models if model_menu is None else model_menu)
-                    permitted = self.model_options(n)
                 elif row.kind == "enum":
-                    # What THIS CAMPAIGN declared, never the model-resolved space: the editor emits it back.
-                    permitted = list(row.allowed or ())
-                    absent = list(declared_node.param_row(key).allowed or ()) if declared_node else permitted
                     # The toggle's whole space is its menu; the run refuses `json` until a schema exists.
-                    menu = [ANSWER_AS_TEXT, ANSWER_AS_JSON] if key == SCHEMA_TOGGLE_PARAM else absent
-                    options = list(dict.fromkeys([*menu, *permitted]))
-                elif row.words:
-                    options = permitted = list(row.words)
+                    toggles = [ANSWER_AS_TEXT, ANSWER_AS_JSON] if key == SCHEMA_TOGGLE_PARAM else None
+                    options = toggles or list((declared_node or n).param_row(key).allowed or ())
                 never = never_axis(key)
                 reach = {"proposer": row.open, "optimizer": key in (own_axes or {}).get(n.name, set())}
                 movable: list[MovableAgent] = (
@@ -1352,44 +1356,36 @@ class PipelineSchema(FrozenModel):
         """Its declared llm nodes, in declaration order."""
         return [n for n in self.declared_nodes if n.kind is NodeKind.LLM]
 
-    @property
-    def llm_node_names(self) -> list[str]:
-        """Its declared llm nodes' names, in declaration order."""
-        return [n.name for n in self.declared_llm_nodes]
-
     def narrow(self, narrowing: dict[str, NodeSearchNarrowing] | None) -> PipelineSchema:
         """Keys SUBSET, values REPLACE (:class:`NodeSearchNarrowing`)."""
         if not narrowing:
             return self
 
-        def _narrowed(source: list[PipelineNode]) -> list[PipelineNode]:
-            out: list[PipelineNode] = []
-            for n in source:
-                nv = narrowing.get(n.name)
-                if nv is None:
-                    out.append(n)
-                    continue
-                kept = None if nv.param_keys is None else set(nv.param_keys)
-                held = set(n.prompt_fields) & set(nv.prompt_fields_held)
-                params: dict[str, ParamFacts] = {}
-                # The replaced lists first, as `params` keeps them; then every other key, in its order.
-                for key in dict.fromkeys([*n.param_allowed_values, *nv.param_allowed_values, *n.params, *held]):
-                    facts = n.params.get(key) or ParamFacts()
-                    update: dict[str, object] = {}
-                    # Accumulated: narrowing composes (config, frozen snapshot, fork seed).
-                    if facts.open and kept is not None and key not in kept:
-                        update |= {"open": False, "held": True}
-                    if key in held:
-                        update["held"] = True
-                    if (values := nv.param_allowed_values.get(key)) is not None:
-                        # A list restating the declaration closed nothing.
-                        narrowed = facts.narrowed or set(values) != set(facts.allowed or ())
-                        update |= {"allowed": list(values), "narrowed": narrowed}
-                    params[key] = facts.model_copy(update=update)
-                out.append(n.model_copy(update={"params": params}))
-            return out
-
-        return self.model_copy(update={"declared_nodes": _narrowed(self.declared_nodes)})
+        out: list[PipelineNode] = []
+        for n in self.declared_nodes:
+            nv = narrowing.get(n.name)
+            if nv is None:
+                out.append(n)
+                continue
+            kept = None if nv.param_keys is None else set(nv.param_keys)
+            held = set(n.prompt_fields) & set(nv.prompt_fields_held)
+            params: dict[str, ParamFacts] = {}
+            # The replaced lists first, as `params` keeps them; then every other key, in its order.
+            for key in dict.fromkeys([*n.param_allowed_values, *nv.param_allowed_values, *n.params, *held]):
+                facts = n.params.get(key) or ParamFacts()
+                update: dict[str, object] = {}
+                # Accumulated: narrowing composes (config, frozen snapshot, fork seed).
+                if facts.open and kept is not None and key not in kept:
+                    update |= {"open": False, "held": True}
+                if key in held:
+                    update["held"] = True
+                if (values := nv.param_allowed_values.get(key)) is not None:
+                    # A list restating the declaration closed nothing.
+                    narrowed = facts.narrowed or set(values) != set(facts.allowed or ())
+                    update |= {"allowed": list(values), "narrowed": narrowed}
+                params[key] = facts.model_copy(update=update)
+            out.append(n.model_copy(update={"params": params}))
+        return self.model_copy(update={"declared_nodes": out})
 
     def node_configs(self, pipeline_params: PipelineParams) -> NodeChain:
         """Off-chain nodes LEAD, configured ones only: trailing, ``ReplayFeed`` reads a reusable partial."""
@@ -1413,41 +1409,17 @@ class PipelineSchema(FrozenModel):
         prompt_nodes = {node.name for node in self.prompt_nodes()}
         for step in self.declared_nodes:
             for key in sorted(k for k in step.param_keys if not never_axis(k)):
-                leaves.append(
-                    ValueLeaf(
-                        path=f"{step.name}.harness.{key}",
-                        node=step.name,
-                        key=key,
-                        kind="config",
-                        delivery="harness",
-                        mutable=not self.pinned(step, key),
-                    )
-                )
+                path, movable = f"{step.name}.harness.{key}", not self.pinned(step, key)
+                leaves.append(ValueLeaf(path=path, kind="config", delivery="harness", mutable=movable))
             if step.name not in prompt_nodes:
                 continue
             if visibility_of(prompt_delivery) == "on_demand":
                 # PINNED: a candidate free to write its own advert wins by making itself uninviting.
-                leaves.append(
-                    ValueLeaf(
-                        path=f"{step.name}.artifact.description",
-                        node=step.name,
-                        key="description",
-                        kind="prose",
-                        delivery="artifact_meta",
-                        mutable=False,
-                    )
-                )
+                advert = f"{step.name}.artifact.description"
+                leaves.append(ValueLeaf(path=advert, kind="prompt", delivery="artifact_meta", mutable=False))
             for key in step.open_prompt_fields:
-                leaves.append(
-                    ValueLeaf(
-                        path=f"{step.name}.prompt.{key}",
-                        node=step.name,
-                        key=key,
-                        kind="prose",
-                        delivery=prompt_delivery,
-                        mutable=True,
-                    )
-                )
+                path = f"{step.name}.prompt.{key}"
+                leaves.append(ValueLeaf(path=path, kind="prompt", delivery=prompt_delivery, mutable=True))
         return tuple(leaves)
 
     def node_param_keys(self) -> dict[str, set[str]]:
@@ -1467,7 +1439,7 @@ class PipelineSchema(FrozenModel):
         """The running set's prompt-bearing nodes, the chain's first: every one renders its own prompt."""
         return [node for node in self.running_nodes if node.prompt_info is not None]
 
-    def locus_kind(self, node: str, key: str) -> LocusKind:
+    def locus_kind(self, node: str, key: str) -> LeafKind:
         """The roster's answer; a node it does not declare holds no locus."""
         declared = self.get_node(node)
         if declared is None:

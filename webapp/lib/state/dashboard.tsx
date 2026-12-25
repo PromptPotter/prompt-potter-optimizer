@@ -45,7 +45,7 @@ export function connectionSaid(failure: ReadFailure | null, of: FailureOf): Said
       tone: "attention",
       label: "This campaign no longer exists",
       value: null,
-      sub: null,
+      sub: "what a deleted campaign measured stays in the archive",
       detail: `It was deleted, or its store was reset.${of === "followed" ? "" : " Returning to the active run."}`,
     };
   }

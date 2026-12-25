@@ -50,7 +50,7 @@ BASELINE = {
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
     "package_lines": 113224,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
-    "model_copy_updates": 132,
+    "model_copy_updates": 131,
     # The `__init__.py` files that re-export names instead of staying empty.
     "reexport_shims": 0,
     # Campaign-config knobs, plus the node knobs each optimizer member declares.
@@ -98,7 +98,7 @@ BASELINE = {
     # and the public members of each object one of its properties exposes.
     "p_member": 13,
     # What a member may declare beyond it: each `CycleRead` kind counted as `p_member` is.
-    "p_reads": 281,
+    "p_reads": 280,
     # `tests/**/test_*.py` — `tests/CLAUDE.md` names each tier and what a file in it owns.
     "test_files": 87,
     # Every line of test code (the suite with its helpers, and vitest) and every fact it states:

@@ -16,6 +16,7 @@ from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, Paired
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phase_acts import RowsRan
 from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunState, stop_mark
+from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.records.run_phase import ErrorRecord
 from promptpotter.domain.results_health import health_reading, origin_said
@@ -132,7 +133,9 @@ class ServedArm(DashboardCandidate):
     prompts: dict[str, NodePrompt] | None = Field(
         default=None, description="`OptSearchPoint.prompts`; null until the candidate is announced."
     )
-    resolved_params: dict[str, Any] | None = None
+    resolved_params: dict[str, dict[str, Any]] | None = Field(
+        default=None, description="Each node's resolved config; null until the candidate is resolved."
+    )
     validation_failures: list[ValidationFailure] = Field(default_factory=list)
     evidence_grounding: EvidenceGrounding | None = None
     built_from: list[ReplyItem] = Field(
@@ -141,12 +144,13 @@ class ServedArm(DashboardCandidate):
 
     @classmethod
     def of(cls, reading: ArmReading, arm: ArmState, rank: int | None) -> ServedArm:
+        resolved = None if isinstance(arm, Proposed) else PipelineParams.model_validate(arm.resolved_params)
         return cls(
             reading=reading,
             rank=rank,
             prompts=arm.individual.prompts,
             evidence_grounding=arm.individual.lineage.evidence_grounding,
-            resolved_params=None if isinstance(arm, Proposed) else arm.resolved_params,
+            resolved_params=None if resolved is None else resolved.laid_nodes,
             validation_failures=arm.validation_failures,
             built_from=arm.built_from,
         )
@@ -433,6 +437,9 @@ class ServedRound(FrozenModel):
         "it, and off the dashboard."
     )
     rows_ran: RowsRan | None = Field(description="How its last measure's rows ran; null where it recorded none.")
+    regraded: str | None = Field(
+        description="Where a fork's own evaluator parts the series at this round, in words; null where none does."
+    )
 
     def served(self, verify: Mapping[ArmKey, VerifyReading], spent: SpendRollup | None) -> ServedRound:
         """Each candidate with its arm's verify reading and its own calls' bill, the round with the rest of
