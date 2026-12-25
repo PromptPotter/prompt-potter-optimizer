@@ -3,6 +3,7 @@ import re
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from enum import StrEnum
 from functools import partial
+from pathlib import Path
 from typing import Any, Literal, NamedTuple
 
 from pydantic import Field
@@ -227,7 +228,7 @@ class SeenRows(NamedTuple):
 
 class GuardMember(FrozenModel):
     """What one campaign ran that the guard compares: the guard's input, never served; its row serves its
-    `purpose` and `bench_set`."""
+    `bench_set`."""
 
     purpose: Purpose
     bench_set: BenchSet
@@ -358,7 +359,6 @@ class HeadToHeadRow(StrictModel):
     root_name: str | None = Field(description="What its campaign calls it; null where it stands in none.")
     optimizer: str
     swapped_in: list[str] = Field(description="Members this arm's optimizer walks and some other arm's does not.")
-    purpose: Purpose
     # `None` where the line drew no partition: nothing is held out for it to be graded on.
     bench_set: BenchSet | None
     guard: PairGuard
@@ -457,8 +457,8 @@ class HeadToHeadEntry(NamedTuple):
 class Grader(NamedTuple):
     evaluator: Evaluator
     record: ReadCampaign | None
-    # The campaigns its evaluator grades, by address: every other campaign's subjects are unread.
-    grades: frozenset[str]
+    # The cycles it does not grade, by directory, each with why: a subject read on one is unread.
+    apart: Mapping[Path, str]
 
 
 class _Entry(NamedTuple):
@@ -497,26 +497,26 @@ def _read_against(roots: list[tuple[Stores, Campaign]]) -> ReadCampaign | None:
 
 
 def comparison_grader(
-    walk: CampaignWalk, campaigns: Mapping[str, tuple[Stores, Campaign]], graded_by: tuple[Stores, Campaign] | None
-) -> Grader | None:
-    """One evaluator grades a read, so its columns are one quantity: *graded_by*'s campaign's, else the oldest's of
-    *campaigns* (by address). A campaign another evaluator grades is outside it, never a refusal of the read, and so is
-    one whose own does not compile or whose optimizer is gone, which joins *walk*; ``None`` where none of them has one."""
+    cycles: Mapping[Path, tuple[Stores, CampaignCycle]], graded_by: tuple[Stores, CampaignCycle] | None
+) -> Grader:
+    """One evaluator grades a read, so its columns are one quantity: the cycle *graded_by*'s, else that of the oldest
+    campaign of *cycles* (by directory) which one grades whole. A cycle another grades is outside it, and beside another
+    campaign so is each of one whose origin and live line two grade; never a refusal of the read."""
+    evaluators = {cycle_dir: resolved(stores, at).evaluator for cycle_dir, (stores, at) in cycles.items()}
+    alone = len({cycle_dir.parent for cycle_dir in cycles}) == 1
+    split = {d for d, (stores, at) in cycles.items() if not alone and len(evaluator_ids(stores, at.campaign)) > 1}
+    oldest = sorted(cycles, key=lambda cycle_dir: (cycle_dir in split, cycles[cycle_dir][1].campaign.created_at))
+    evaluator = evaluators[oldest[0]] if graded_by is None else resolved(*graded_by).evaluator
+    apart = {d: f"another evaluator than {evaluator.id} grades it" for d in oldest if evaluators[d].id != evaluator.id}
+    apart |= dict.fromkeys(split, "two evaluators grade it, one its origin and one its fork, so it is read alone")
+    roots = {d.parent: (stores, at.campaign) for d in oldest if d not in apart for stores, at in (cycles[d],)}
+    return Grader(evaluator, _read_against(list(roots.values())), apart)
 
-    def own(stores: Stores, campaign: Campaign) -> Evaluator:
-        res = resolved(stores, campaign.root_cycle)
-        # The table reads each arm's line and its installed optimizer's nodes (`_read`), so one short of either is out here.
-        _ = res.optimizer, stores.campaigns.live_cycle(campaign.root_hop)
-        return res.evaluator
 
-    read = {address: walk.read(address, partial(own, *campaign)) for address, campaign in campaigns.items()}
-    evaluators = {address: evaluator for address, evaluator in read.items() if evaluator is not None}
-    if not evaluators:
-        return None
-    oldest = sorted(evaluators, key=lambda address: campaigns[address][1].created_at)
-    evaluator = evaluators[oldest[0]] if graded_by is None else own(*graded_by)
-    grades = [address for address in oldest if evaluators[address].id == evaluator.id]
-    return Grader(evaluator, _read_against([campaigns[address] for address in grades]), frozenset(grades))
+def evaluator_ids(stores: Stores, campaign: Campaign) -> set[str]:
+    """The evaluators its origin's cycle and its live line's are graded under, by id."""
+    line = CampaignCycle(campaign, stores.campaigns.live_cycle(campaign.root_hop).cycle_id)
+    return {resolved(stores, at).evaluator.id for at in (campaign.root_cycle, line)}
 
 
 def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead | None:
@@ -524,7 +524,7 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead |
     if not entries:
         return None
     evaluator, record = grader.evaluator, grader.record
-    read = [_read(e, evaluator, record) for e in entries]
+    read = [_read(e, grader) for e in entries]
     # A root whose candidate another here started from keeps its row, and that one reads in its place.
     replaced = {source for g in read for source in g.sources}
     graded = [g for g in read if isinstance(g.row.bench, ReadBench) and g.row.campaign_id not in replaced]
@@ -538,15 +538,13 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead |
     guard = _guard(graded, record, origins)
     stores = entries[0].stores
     roots = CampaignRoots({}, {}, [], {}) if record is None else roots_read(stores, record.name)
-    # A root running beside those asked for is read too: it is waited for while no bench grades it.
-    asked = replaced | {g.row.campaign_id for g in read}
+    # A root running beside those asked for that the grader grades whole is waited for while no bench grades it; one
+    # whose evaluator does not resolve joins the unread.
+    asked, walk = replaced | {g.row.campaign_id for g in read}, CampaignWalk([], roots.unread)
     running = [one.root for one in roots.standing.values() if one.in_flight and one.root.campaign_id not in asked]
-    counted, _ = _measured(
-        [
-            *(g for g in read if g.row.campaign_id not in replaced),
-            *(_read(_root_entry(stores, root), evaluator, record) for root in running),
-        ]
-    )
+    whole = [r for r in running if walk.read(r.campaign_id, partial(evaluator_ids, stores, r)) == {evaluator.id}]
+    beside = [*read, *(_read(_root_entry(stores, r), grader) for r in whole)]
+    counted, _ = _measured([g for g in beside if g.row.campaign_id not in replaced])
     pending = [
         _called(g)
         for g in counted
@@ -571,7 +569,7 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead |
     verdict = alike if absent is None else None
     # What was never minted has no reading to wait for: it is named beside the verdict, never in its way.
     unminted = ", ".join(f"{root.label} ({root.refusal.code})" for root in refused)
-    beside = f" Never minted, so read in none of it: {unminted}." if refused else ""
+    unread = f" Never minted, so read in none of it: {unminted}." if refused else ""
     everywhere = frozenset.intersection(*(g.walks for g in read))
     contrasts = _contrasts(measured, record, evaluator, origins)
     return HeadToHead(
@@ -595,7 +593,7 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader) -> HeadToHead |
             key="verdict",
             tone="success" if verdict else "warn",
             label="Bench head-to-head" + ("" if guard.campaign_name is None else f" {guard.campaign_name}"),
-            sub=(absent or guard.sentence) + beside,
+            sub=(absent or guard.sentence) + unread,
         ),
         notes=_notes(
             verdict,
@@ -701,12 +699,13 @@ def _seen(stores: Stores, drawn: PartitionRecord, source: Campaign) -> SeenRows 
     return SeenRows(called, rows, len(drawn.bench_ids)) if rows else None
 
 
-def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | None) -> _Entry:
+def _read(entry: HeadToHeadEntry, grader: Grader) -> _Entry:
+    """*entry*'s bench, on its live line, graded by the read's one *grader*."""
     subject, human_intervened, stores, campaign_id = entry
     campaign = stores.campaigns.campaign(campaign_id)
     config = cycle_config(stores, campaign.root_cycle).config
     at = CampaignCycle(campaign, stores.campaigns.live_cycle(campaign.root_hop).cycle_id)
-    hop = at.hop
+    hop, evaluator = at.hop, grader.evaluator
     selected = select_optimizer(config.optimization, stores.root)
     passes = line_passes(stores, campaign)
     run = live_cycle_run(stores, hop)
@@ -774,9 +773,8 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
             optimizer=config.optimization.optimizer,
             # Set once every arm is read: what an arm was swapped in for is a fact of the set.
             swapped_in=[],
-            purpose=member.purpose,
             bench_set=member.bench_set,
-            guard=pair_guard([member], record, origins=None),
+            guard=pair_guard([member], grader.record, origins=None),
             treatment_digest=campaign.treatment.digest,
             spend_metered=None
             if cost is None
@@ -1001,21 +999,25 @@ def _standing_fold(
     """The first state that holds of *campaign_name*'s roots, less each another reads in place of, *unended* the names
     of those whose search stands short of its end. A draw filed twice is one, read off whichever is graded."""
     standing = {name: one.root for name, one in roots.standing.items()}
-    record = _read_against([(stores, root) for root in standing.values()])
-    read = [
-        _read(_root_entry(stores, root), resolved(stores, root.root_cycle).evaluator, record)
-        for root in standing.values()
-    ]
+    if not standing:
+        return "running", [_waits(roots.opening)]
+    cycles = {stores.campaigns.cycle_dir(root.root_hop): (stores, root.root_cycle) for root in standing.values()}
+    evaluator, record, apart = grader = comparison_grader(cycles, None)
+    read = [_read(_root_entry(stores, at.campaign), grader) for d, (_, at) in cycles.items() if d not in apart]
     replaced = {source for g in read for source in g.sources}
     reading = [g for g in read if g.row.campaign_id not in replaced]
     measured, doubled = _measured(reading)
     awaited = _awaited(roots, measured)
     if roots.opening:
         return "running", [_waits(awaited)]
-    notes: list[str | _Ask] = [
+    left = [f"{root_name(stores, cycles[d][1].campaign)} is left out: {why}." for d, why in apart.items()]
+    if left and len(measured) < 2:
+        return "apart", [f"Not comparable: {' '.join(left)}"]
+    notes: list[str | _Ask] = [f"Note: {one}" for one in left]
+    notes += [
         f"Note: {_called(again)} is the same draw as {_called(older)}; it is counted once." for again, older in doubled
     ]
-    origins = _origins_read(measured, resolved(stores, next(iter(standing.values())).root_cycle).evaluator)
+    origins = _origins_read(measured, evaluator)
     pairs = [(a, b) for a, b in _pairs(measured) if a.member.side != b.member.side]
     if not pairs:
         if len(reading) == 1:
@@ -1062,7 +1064,6 @@ def _standing_fold(
             f"Unpriced: no held-out pass of {_called(ungraded[0])} has been priced.",
         )
         return "needs_bench", [ask, *notes]
-    evaluator = resolved(stores, standing[_called(measured[0])].root_cycle).evaluator
     contrasts = _contrasts(measured, record, evaluator, origins)
     notes += [
         f"Note: {name} never searched: its run ended before round 1."
@@ -1155,7 +1156,7 @@ def _rows_asks(
         searched = g.sources[-1] if g.sources else g.row.campaign_id
         label = _free(names[searched], "", again)
         again[label] = RootStart(label=label, from_=searched)
-        budgets.append(ran[searched])
+        budgets.append(ran.get(searched, g.member.budget))
     unelected = [_called(g) for g in measured if g.elected is None]
     origins = (
         f"; {_listed(unelected)} elected no candidate, so {'its' if len(unelected) == 1 else 'each'} origin is graded"
