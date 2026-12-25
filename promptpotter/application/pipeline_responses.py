@@ -326,6 +326,7 @@ def optimizer_setup(
         schema,
         rows,
         menu,
+        declared=schema,
         measurement_node=selected.plan.measurement,
         node_output_schema=schema.node_output_schemas(),
         model_capabilities=menu,
@@ -408,7 +409,7 @@ def _admitted_menu(res: Resolution, *, free: bool) -> list[str]:
     its node on, never the one the backend declares. A served read never fetches a price list: a
     route's answer is the last any process's fetch gave (`pricing.remembered_priced`), kept fresh by
     the API's sweep, and a route none answered stays offered, as through an outage."""
-    models = res.schema.selectable_models()
+    models = res.declared.selectable_models()
     if free:
         models = [model for model in models if model in free_tier(res.root).task_models]
     providers = {n.provider for n in res.chain.declared_nodes if n.provider}
@@ -435,6 +436,7 @@ def _response(
         filtered,
         node_rows(stores, res, steer_bound=steer_bound),
         menu,
+        declared=res.declared,
         campaign_id=campaign_id,
         cycle_id=cycle_id,
         dataset_name=dataset_name,
@@ -529,6 +531,7 @@ async def resolve_pipeline_for_dataset(
         res.schema,
         res.schema.node_config_schema(steer_bound=False, laid=Folded()),
         resolve_schema_menu(stores.root.home, res.schema),
+        declared=res.declared,
         connector=source.connector.name,
         nests=[await _nested(stores, ref, above | {dataset_name}) for ref in _nests(res.declared)],
     )

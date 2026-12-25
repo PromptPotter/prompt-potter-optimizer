@@ -54,8 +54,10 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **Fixed labels are read one way**: `label_match` and `em_match` take the one label a reply commits, alone or first and closed by `)`, `.` or `:`. Prompts for `label_match` and `gsm8k_match` no longer show an example answer, which models copied.
 - **A candidate that cannot run is refused as it is proposed**, saying what broke and what is allowed. Where you submitted it, nothing of the submission is taken and the round keeps holding.
 - **A held round shows each draft's title, what it changes** with old and new value, and whether it can run; `submit-arms` with no file lists them.
+- **`skip-searchpoint CANDIDATE_ID` names the candidate it skips**, and is refused once that one has finished.
 - **The lead line of a run states the lift measured against the original**, or why there is none, instead of adding up each round's step.
 - **A call reserves what its prompt can cost**, not the longest its backend takes, and each price at most the `max_price` you lay on an OpenRouter node (a surcharge its host lists, for cache writes or reasoning, stays as listed), so a small cap runs more samples side by side.
+- **A run stopped by its cap names the cap that would measure one more sample** and the one start that goes on with it, `resume --max-usd` or `resume --max-tokens`, and a dollar cap stops a run when something it counted has no known price.
 - **More is refused before anything is bought**: a prompt longer than its backend takes, a run with no task stated, a race's formula that names one sample's value outside its comparison, a host or node nothing knows, a `dataset.yaml` with an unknown or empty section, an `origin.yaml` prompt that is not text.
 - **A campaign keeps what it started with**: the defaults, the task description and the seed (`--set config.run_seed=N`) of its launch.
 - **A dataset with a demo pool draws other held-out and demo rows, once**, so a larger bench keeps its examples. The search rows stay the same.
@@ -85,10 +87,15 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 
 ### Fixed
 
+- **A failure that is not the prompt's no longer counts against the prompt**: a rejected key, a grading model or a backend that stops answering, or a sample nobody could measure stops the run with its reason, and a resume measures what is missing. A run also stops where its grader's replies hold no grade, and says whether the provider, the replies or the formula is at fault. v0.9.2 already stopped when an account ran out of credit; on a grader's rejected key it read as healthy and ran to its end.
 - **An empty reply counts as a wrong answer**, in the shipped graders too, and a single one no longer stops a campaign at its origin.
 - **A race on partial scores stops a losing candidate sooner**, at the scores' real spread.
 - **`gsm8k_match` reads an amount with its currency sign**, and an answer spelled `ERROR` is graded as that answer.
+- **A changed campaign ceiling is shared out once** among its running cycles, in the proportion they started with, or evenly where none started under one. A run keeps its proportion on the fork it makes, and lowering a ceiling and raising it back changes nothing. A run its ceiling would refuse is not offered a resume; the page says what was spent.
+- **Limits, pause and Max speed follow a run onto the fork it makes**, and one set on the cycle it left is refused, naming the fork.
+- **Stopping a start of several roots stops every one of them.**
 - **Costs are counted whole**: a failed answer files what it cost, and a replayed web search counts.
+- **A budget that runs out in a round's last comparison no longer discards the round.**
 - **A self-optimization run no longer stops with its budget unspent**, or because an inner run had to wait for its turn or its backend.
 - **A scoring lens promises only what its fork keeps**, and a fork under another formula shows its own scores and says from which round they hold.
 - **After a rewind or a fork, Potter still knows the candidates it paid for** on the line it left, and tests on samples the new line has not read.
@@ -100,6 +107,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **A run or launch waiting on another starts as soon as that one ends or dies**, and two runs on one dataset no longer stall each other on Linux.
 - **A server that stays up holds less memory**, and an account with many old campaigns no longer reads them all again at each start.
 - **Requests that arrive together right after a server start no longer fail**, an uploaded file's among them, where two needed the same form for the first time.
+- **`cancel-queued` takes every job number it prints**: one in 64 began with a dash and was read as an option.
 - **The check-in and Steer & fork forms send what they show**: a refused field holds Start and is named, a cleared one is cleared, a limit the page cannot read (`0,01`) is marked, a refused limit holds the fork, and a steer you did not touch narrows nothing.
 - **`held-out` fails when its pass scored nothing**, saying what stopped it.
 - **Signing in from a shared link opens that link**, a deleted campaign's page says it is gone, and a run started beside the one you watch no longer takes the screen.

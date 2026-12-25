@@ -15,7 +15,7 @@ from promptpotter.application.commands.dispatcher import (
     Handled,
     Replaying,
 )
-from promptpotter.application.commands.launching import launch_cancels
+from promptpotter.application.commands.launching import cancel_launch
 from promptpotter.application.jobs.launcher.admission import campaign_sends, change_budget
 from promptpotter.application.jobs.launcher.opening import deletable_stubs, destroying
 from promptpotter.application.jobs.reaper import deaths_swept
@@ -35,7 +35,14 @@ from promptpotter.domain.command_payloads import (
 )
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.dashboard_rows import ArmedCaps
-from promptpotter.domain.phases import ARMS_NO_GATE, LOOKAHEAD_NO_RUN, PAUSE_NO_RUN, SKIP_NO_WALK, RunPhase
+from promptpotter.domain.phases import (
+    ARMS_NO_GATE,
+    LOOKAHEAD_NO_RUN,
+    PAUSE_NO_RUN,
+    SKIP_NO_WALK,
+    RunPhase,
+    skip_unwalked,
+)
 from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.spend import MONEY_AXES
@@ -47,7 +54,7 @@ from promptpotter.shared.identity import acting_principal
 
 async def cancel(dispatched: Dispatched[CancelPayload]) -> None:
     """A pass still acting: applied, it stands on the log until the pass ends, read by that pass alone
-    (`CommandBook.stop`). A launch: each job it launched, by its own act (`launching.py::launch_cancels`). A command
+    (`CommandBook.stop`). A launch: every job it launched, opened or not (`launching.py::cancel_launch`). A command
     that ended otherwise is left as it ended, and anything else acting is refused, nothing touched."""
     dispatcher, target = dispatched.dispatcher, dispatched.payload.command_id
     stores = dispatcher.stores
@@ -55,8 +62,7 @@ async def cancel(dispatched: Dispatched[CancelPayload]) -> None:
     kind = owned.filed.kind
     jobs = await asyncio.to_thread(launched_jobs, dispatcher.job_registry, owned)
     if jobs is not None:
-        for act in await asyncio.to_thread(launch_cancels, jobs, stores, dispatched.door):
-            await dispatcher.dispatch(act)
+        await cancel_launch(dispatcher, jobs, dispatched.door)
     elif owned.status == "filed" and not kind.cancellable_acting:
         raise ConflictError(f"{kind} acts to its end; ask again once it ends", code="task_uncancellable")
     elif owned.status == "accepted":
@@ -165,12 +171,19 @@ async def arms_answered(replaying: Replaying[SubmitArmsPayload]) -> None:
 
 
 def skip_searchpoint(dispatched: DispatchedToLoop[SkipSearchpointPayload]) -> Handled[None]:
-    state = dispatched.dispatcher.stores.campaigns.run_state(dispatched.at.hop)
-    return accepted_standing(dispatched.hold, state.skip_refusal, SKIP_NO_WALK)
+    campaigns, hop = dispatched.dispatcher.stores.campaigns, dispatched.at.hop
+    named = dispatched.payload.candidate_id
+    refusal = campaigns.run_state(hop).skip_refusal
+    if refusal is None and not campaigns.standing_rounds(hop, moment=None).walks_on(named):
+        refusal = skip_unwalked(named)
+    return accepted_standing(dispatched.hold, refusal, SKIP_NO_WALK)
 
 
 def set_sample_lookahead(dispatched: DispatchedToLoop[SetSampleLookaheadPayload]) -> Handled[None]:
-    payload = dispatched.payload
+    payload, stores = dispatched.payload, dispatched.dispatcher.stores
+    state = stores.campaigns.run_state(dispatched.at.hop)
+    if (left := state.superseded_refusal) is not None:
+        raise RefusalError(left)
     if not payload.armed:
         # A disarm leaves the loop nothing to take: the record removes the arming.
         return Handled(None)
@@ -179,8 +192,6 @@ def set_sample_lookahead(dispatched: DispatchedToLoop[SetSampleLookaheadPayload]
         return accepted_standing(dispatched.hold, None)
     # One press is spent by its round, so it needs a run; turning the mode off never does: applied, it ends a
     # standing `auto` at its own ack and arms nothing.
-    stores = dispatched.dispatcher.stores
-    state = stores.campaigns.run_state(dispatched.at.hop)
     if state.lookahead_refusal is not None or dispatched.hold is None:
         mode = stores.commands.book().controls(stores.campaigns.subject(dispatched.at.hop)).lookahead
         if mode is not None and mode.press.auto:

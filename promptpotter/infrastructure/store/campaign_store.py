@@ -33,7 +33,7 @@ from promptpotter.domain.cycle_state import (
 from promptpotter.domain.dashboard_rows import RunLimits
 from promptpotter.domain.export import PromptExport, parse_prompt_export
 from promptpotter.domain.hierarchy import UnreadableEntry
-from promptpotter.domain.money_fold import NOTHING_FILED, Money
+from promptpotter.domain.money_fold import Money
 from promptpotter.domain.opt_search_point import Locus
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
 from promptpotter.domain.paired_reading import MemberAddress, ReadingState, ReadPair
@@ -49,7 +49,7 @@ from promptpotter.domain.records.run_wiring import EvaluatorBoundRecord, Pipelin
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_standing import LiftLevels, lift_levels
 from promptpotter.domain.scoring import WalkedCell
-from promptpotter.domain.spend import Amount, Budget, CeilingMeter
+from promptpotter.domain.spend import Budget, CeilingMeter
 from promptpotter.domain.spend_rollup import FiledMeter
 from promptpotter.domain.strict_model import filed_dump
 from promptpotter.domain.value_tree import ValueLeaf
@@ -421,23 +421,16 @@ class CampaignStore:
     def campaign_cycle_hops(self, campaign_id: str) -> list[CycleHop]:
         return [CycleHop(campaign_id=campaign_id, cycle_id=d.name) for d in self.campaign_cycle_dirs(campaign_id)]
 
-    def metered_spend(self, campaign_id: str, meter: CeilingMeter) -> Amount:
-        """What each priced send and replay filed under the campaign meters, a deleted cycle's too (`Money.filed`)."""
-        return self._metered(self.campaign_root_dir(campaign_id), meter).billed
-
-    def unreported_usd(self, campaign_id: str, meter: CeilingMeter) -> float | None:
-        """Beside `metered_spend`, its unread replays and unpriced calls at their bounds; ``None`` where one has none."""
-        return self._metered(self.campaign_root_dir(campaign_id), meter).unreported_usd
+    def metered_spend(self, campaign_id: str, meter: CeilingMeter) -> FiledMeter:
+        """What each send and replay filed under the campaign meters, a deleted cycle's too (`Money.filed`)."""
+        return self.metered_under(self.campaign_root_dir(campaign_id), meter)
 
     def filed_nothing(self, campaign_id: str) -> bool:
-        """No send and no replay is filed under the campaign, one never minted included."""
+        """No send was held and no replay filed under the campaign, one never minted included."""
         held = self._charges.held_on(self.campaign_root_dir(campaign_id))
-        return money_on(self._charges.path).filings_under(held) == NOTHING_FILED
+        return not any(ledger.startswith(f"{held}/") for ledger in money_on(self._charges.path).filed)
 
-    def cycle_metered(self, hop: CycleHop, meter: CeilingMeter) -> Amount:
-        return self._metered(self.ledger(hop), meter).admitted
-
-    def _metered(self, root: Path, meter: CeilingMeter) -> FiledMeter:
+    def metered_under(self, root: Path, meter: CeilingMeter) -> FiledMeter:
         """What the sends and replays filed under *root* meter, its L4 inner runs' by their spawner."""
         held = self._charges.held_on(root)
         return money_on(self._charges.path).filings_under(held).metered[meter]
