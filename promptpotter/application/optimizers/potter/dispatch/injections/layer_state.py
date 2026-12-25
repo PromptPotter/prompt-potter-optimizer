@@ -30,7 +30,7 @@ from promptpotter.domain.connector import unit_plural
 from promptpotter.domain.opt_search_point import Locus
 from promptpotter.domain.optimizer_state import CritiqueReadout
 from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadingState, ReadPair, level_text
-from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM
+from promptpotter.domain.pipeline_schema import REPLY_FORM_FIELD, SCHEMA_RENAME_PARAM, PipelineNode
 from promptpotter.domain.round import Round
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.value_tree import visibility_of
@@ -54,36 +54,40 @@ def _r_l3_to_l2_note(b: PotterView) -> list[Item]:
 
 _TARGET_PROMPT_HEADER = (
     "CURRENT PROMPTS — each node's fields, concatenated verbatim in this order; the operator's "
-    "upstream/downstream framing is spliced around problem_description."
+    "upstream/downstream framing is spliced around problem_description. A held field reaches the solver "
+    "as shown whatever an edit says: text that restates or contradicts it costs the variant."
 )
 
 
-# Public: the behaviour scores read a round's held fields back off the prompt it rendered.
+# Public: the behaviour scores read a round's held and empty fields back off the prompt it rendered.
 HELD_PROMPT_FIELD_MARK = " — held, not yours to replace"
+EMPTY_PROMPT_FIELD_MARK = " — empty: leave the anchor empty and your text is the whole field"
+
+
+def _field_text(b: PotterView, node: PipelineNode, field: str) -> str:
+    """As the solver is sent it: the reply form its evaluator lays is no field of the parent's own."""
+    parent = b.lineage.parent
+    return parent.reply_asked(node) if field == REPLY_FORM_FIELD else parent.prompt(node.name).fields.get(field, "")
 
 
 # Never cut: an edit anchors on its text, and `L1GenerateKnobs.length_budget` bounds its growth.
 @signal("rendered_prompt", kind=InjectionKind.TRACE, char_cap=None, citable=False)
 def _r_rendered_prompt(b: PotterView) -> list[Item]:
     # Field by field: as one blob a replacement sweeps in neighbours, SPLICED it absorbs the framing.
-    # A HELD field still renders: the fields replaced must fit around it.
-    prompts = b.lineage.parent.prompts
+    # A HELD field still renders: the fields replaced must fit around it. So does an EMPTY open one: `at` offers it.
     fields = [
-        (Locus(node.name, f).name, text, f not in node.open_prompt_fields)
+        (Locus(node.name, f).name, text, HELD_PROMPT_FIELD_MARK if held else "" if text else EMPTY_PROMPT_FIELD_MARK)
         for node in b.pipeline_schema.prompt_nodes()
-        if (prompt := prompts.get(node.name)) is not None
         for f in node.prompt_fields
-        if (text := prompt.fields.get(f, ""))
+        if (text := _field_text(b, node, f)) or f in node.open_prompt_fields
+        for held in (f not in node.open_prompt_fields,)
     ]
     if not fields:
         return []
     # Label and text are one item, ending on the blank line an anchor is copied up to, the last field's too.
     return [
         *trusted(_TARGET_PROMPT_HEADER),
-        *(
-            Item(UntrustedText(f"[{locus}{HELD_PROMPT_FIELD_MARK if held else ''}]\n{text}\n"))
-            for locus, text, held in fields
-        ),
+        *(Item(UntrustedText(f"[{locus}{mark}]\n{text}\n")) for locus, text, mark in fields),
     ]
 
 
@@ -158,15 +162,11 @@ def format_l1_critique_for_prompt(critique: CritiqueReadout | None, axes: Collec
     if not critique:
         return ""
     parts: list[str] = []
-    pf = critique.get("priority_fix") or ""
-    if pf:
-        parts.append(f"Fix: {pf}")
-    sa = list(critique.get("suggested_axes") or [])
+    lead = critique.get("fix_axis") or ""
+    if pf := critique.get("priority_fix"):
+        parts.append(f"Fix: {lead}: {pf}" if lead else f"Fix: {pf}")
     # The steer's own axis leads its menu, so `Fix:` and `Axes:` never name different things.
-    head, colon, _ = pf.partition(":")
-    lead = head.strip()
-    if colon and all(part.isidentifier() for part in lead.split(".")):
-        sa = [lead, *(a for a in sa if a != lead)]
+    sa = [a for a in dict.fromkeys([lead, *critique.get("suggested_axes", ())]) if a]
     if axes is not None:
         sa = [a for a in sa if a in axes]
     if sa:
@@ -208,11 +208,12 @@ def _r_skill_tiers(b: PotterView) -> list[Item]:
 
 
 _REBASE_CAPABILITY_TEXT = (
-    'FORK PROPOSAL — fork_proposal = {"reason": "<1-2 sentences>"} only when this lineage is '
+    'FORK PROPOSAL — your whole answer is {"reply": {"fork_proposal": {"reason": "<1-2 sentences>"}}}, '
+    'nothing beside it; else it is {"reply": <the JSON asked for above>}, the default. Fork only when this lineage is '
     "exhausted (stalled, refining cannot recover); you judge WHETHER, the engine picks the "
     "individual it stands on and keeps this layer's memory. A fork changing nothing that only "
     "rewinds to where the line stands, or to the origin, is refused; its rounds count against "
-    "the same budget. Default omit."
+    "the same budget."
 )
 
 _SCHEMA_RENAME_UNLOCK_TEXT = (
@@ -316,8 +317,9 @@ def _election_line(row: ElectionRow, later: Sequence[Round]) -> str:
 # Offered only where the round measured a backend fault (`PotterView.terminate_offer`): a layer
 # shown it on a healthy round reads rows a prompt edit did not move as a broken backend, and aborts.
 _TERMINATE_CAPABILITY_TEXT = (
-    'TERMINATE PROPOSAL — terminate_proposal = {{"reason": "<what the operator must fix>"}} halts '
-    "the cycle. THIS ROUND IT APPLIES: '{node}' failed on ~all {unit} (quota or rate limit), so "
+    'TERMINATE PROPOSAL — the whole answer {{"reply": {{"terminate_proposal": {{"reason": "<what the operator must '
+    'fix>"}}}}}} halts the cycle; any other is {{"reply": <the JSON asked for above>}}. '
+    "THIS ROUND IT APPLIES: '{node}' failed on ~all {unit} (quota or rate limit), so "
     "every failure cluster is cascade noise from it — terminate now, naming that node."
 )
 

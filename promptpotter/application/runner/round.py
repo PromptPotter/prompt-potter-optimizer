@@ -438,11 +438,12 @@ async def walk_round(cycle: Cycle, round_num: int) -> tuple[RoundContext, list[S
     # The search split alone: a bench or demo row a round could draw would elect on held-out rows.
     pool = list(cycle.session.drawn.search)
     ctx = round_context(cycle, round_num)
-    # On the scale the round before opened on, which its critique reads.
-    await open_round(ctx)
-    # Before the draw, which reads the scale the election will.
+    # ONE scale for the round, the closed round's rows in it: its adapters read it as its draw and election do.
     banked = cycle.banked_walk(round_num)
     reach = ruler_clock(cycle.session) if banked is None else banked.opened_on
+    cycle.difficulty.open_round(cycle.rounds, reach)
+    await open_round(ctx)
+    # Again at the same clock: the controller may have re-elected the parent line it leaves out.
     cycle.difficulty.open_round(cycle.rounds, reach)
     sampler = ctx.plan.sampler
     ctx.drew = sampler.draw(BenchContext(ctx, sampler), pool)

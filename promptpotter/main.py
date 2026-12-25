@@ -35,6 +35,7 @@ from promptpotter.config.paths import webapp_static_root
 from promptpotter.config.settings import APP_VERSION, auth_is_open, non_utf8_encoding, settings
 from promptpotter.domain.command_kinds import CommandKind, ReadKind
 from promptpotter.domain.command_payloads import CommandAcceptedBody
+from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.records.workspace import HealthState
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.said import Said
@@ -374,7 +375,8 @@ def _open_request_objects() -> set[str]:
             for node in (schema, *schema.get("$defs", {}).values())
             if "properties" in node and node.get("additionalProperties") is not False
         }
-    return opened
+    # Open by design: a call's other keys are its backend's.
+    return opened - {NodeCall.__name__}
 
 
 # A request object refuses an unknown key (`StrictModel`), or a misspelled knob runs as its default.
