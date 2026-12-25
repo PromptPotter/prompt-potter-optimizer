@@ -90,7 +90,7 @@ and next step come from `STOP_REASON_INFO`; compose no other).
 
 **A held potter round is not proof the candidate failed**
 ([`candidate-elimination.md`](../../../docs/methods/candidate-elimination.md)): a tail of 1s is the difficulty
-ORDER, never a surge; `p_better` (buy more?) and `improved` (adopt?) can disagree, neither broken — on
+ORDER, never a surge; the race (buy more?) and `improved` (adopt?) can disagree, neither broken — on
 `improved: false` read the final `paired_breakdown` in the ledger's `race_standing` records, report both,
 never retune `epsilon`; a `vs_reference` rate where `panel.scored < panel.expected` is not a standing.
 

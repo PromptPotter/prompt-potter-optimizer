@@ -58,9 +58,10 @@ fits a φ.
 **θ's SE is corrected for graded variance.** The logistic information `Σ a²·p(1−p)` assumes coin-flip
 variance and OVERSTATES a graded response's uncertainty — measured against θ̂'s true spread at n=28:
 ×1.02 binary, ×1.51 reciprocal-rank-of-20, ×4.66 on the L4 outer composite (which left the outer
-election unable to crown). `fit_theta` scales the SE by `√φ`, the Pearson dispersion off
-the fit's residuals (Wedderburn 1974) — **an estimate, not a knob**, shrunk toward 1.0 by an
-inverse-gamma prior so `φ→0` cannot report infinite confidence. **A sheet whose evaluator declares its composite part two-valued takes `φ = 1`** (`scoring.py::PartFacts.binary`, never read off the values: a 0.999 for a 1.0 is still Bernoulli): its residuals against a δ fit on the same rows read as
+election unable to crown). Both fits, `fit_theta` and the race's joint `fit_rasch`, scale an arm's SE by `√φ`, the Pearson
+dispersion off that arm's own residuals (Wedderburn 1974) — **an estimate, not a knob**, shrunk toward 1.0 by an
+inverse-gamma prior so `φ→0` cannot report infinite confidence; the joint fit's δ took part of the same residuals, so
+each cell counts for the freedom its δ left it. **A sheet whose evaluator declares its composite part two-valued takes `φ = 1`** (`scoring.py::PartFacts.binary`, never read off the values: a 0.999 for a 1.0 is still Bernoulli): its residuals against a δ fit on the same rows read as
 underdispersion (measured `φ = 0.10`, θ_se 0.28 where the information gives 0.89).
 
 **1PL by default; a dataset graduates to 2PL where it wins held-out CV** (`rasch.py::graduate_ruler_model`).
@@ -147,9 +148,9 @@ carry a pinned arm. In severity order:
   carries.
 
 **"Is the round-N winner better than C0?" has its own answer, and it is not θ.** The overlap reading
-reads C0 and each declared pick on the fixed ORIGIN PANEL — per dataset, the cells the origin
-answered, every member of the line bought the cells of it its walks lack, once, in an `overlap` pass after
-the election (`runner/measure.py::measure_overlap`; `origin_panel_cells: 0` buys and reads nothing), so
+reads C0 and each declared pick on the ORIGIN PANEL — per dataset the origin's round sat, cells the origin
+answered, cut and filed once by that round — every member of the line bought the cells of it its walks
+lack, once, in an `overlap` pass after the election (`runner/measure.py::measure_overlap`; `origin_panel_cells: 0` buys and reads nothing), so
 every winner reads 1-to-1 on the same cells; a budget cut leaves it `pass_stopped`. No election, crown or
 stop reads it: it is a monitor. It is a rate, needing no ruler —
 readable when θ's scale has collapsed. The line read the panel's rows while it was selected, so the
@@ -289,9 +290,9 @@ bench would read: a draw ranked on θ or on the origin's headroom buys the paren
 lift is a lift on that slice (measured: a θ-elected winner trailed its parent on the bench while the
 iid panel's best arm went unchosen). **The draw is the line's unseen rows**
 (`potter/members.py::unseen_prefix`): search rows no line member (an individual a round ended on,
-the origin first) holds a cell on, then those read longest ago (`potter/dispatch/facade.py::line_reads`), so no
-crown reads a row the line was selected on while the split holds one it never read; a round's
-`seen_rows` fact counts the rows of its draw the line had read. Once the ruler is warm each
+the origin first, a rebase's discarded rounds' included) holds a cell on, then those read longest ago
+(`bench/line.py::line_reads`), so no crown reads a row the line was selected on while the split holds
+one it never read; a round's `seen_rows` fact counts the rows of its draw the line had read. Once the ruler is warm each
 stratum is shuffled on the round's seed before that order (a resume redraws the same cells);
 `adaptive_queue_mechanism.py::covered_prefix` fronts one cell per `source_pin` level some but not
 all cells of a tier share, and the strata interleave, so a prefix a cut stops at reads each benchmark
@@ -317,8 +318,8 @@ start, `per_decision` (the default) the survivors' in PoBB's last field fit, lin
 on the cells it carries (`rasch.py::theta_on_ruler`). A cold ruler tells every row alike, so the draw's
 order stands. An arm cut short read the rows its race chose, no blind prefix; the election pairs it
 with the adopted on the rows both answered. Every survivor answers the same next
-row under `pobb.shape: per_candidate`, rows of its own under `per_round` (the default). A row the adopted never answered is caught up as on the draw, so
-PoBB's field always holds the adopted on the rows the arms raced.
+row under `pobb.shape: per_candidate` (the default), rows of its own under `per_round`. The adopted walks the
+draw beside them (`runner/measure.py::measure_population`), so PoBB's field holds it on rows the arms raced.
 
 **PoBB reads every answered cell** (`race.py::PoBBCheck.check`), on the ruler and off it: an
 off-ruler cell enters the field fit, and only the shift onto the ruler's scale reads the cells the
