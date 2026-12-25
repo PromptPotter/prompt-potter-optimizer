@@ -12,7 +12,6 @@ from promptpotter.application.optimizers.potter.election import PooledParent, Ro
 from promptpotter.application.optimizers.potter.escalation import stand_decline
 from promptpotter.application.optimizers.potter.knobs import ElectionKnobs
 from promptpotter.application.scoring.paired import MemberRows
-from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import ArmPosition, is_leader_eligible
 from promptpotter.domain.crowning_bar import CrowningBar, NextParent
 from promptpotter.domain.failures import ValidationReason
@@ -22,7 +21,7 @@ from promptpotter.domain.pipeline_schema import NodeKind
 from promptpotter.domain.round import InRunCells
 from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.run_standing import declared_selection, line_reference
-from promptpotter.domain.scoring import CellSheet
+from promptpotter.domain.scoring import CellSheet, GradedParts
 from rules.scoring_values import _PAIRS
 
 
@@ -150,13 +149,15 @@ class _Ranked(RankingSelector):
 
     name: ClassVar[str] = "ranked"
     kind: ClassVar[NodeKind] = NodeKind.SELECTOR
-    elects_on: ClassVar[DisplayMetric] = "composite"
 
     def __init__(self, ranking: Ranking) -> None:
         self.ranking = ranking
 
     def rank(self, ctx: NodeContext, measured: MeasuredRound) -> Ranking:  # noqa: ARG002 -- it ranks as told
         return self.ranking
+
+    def elects_on(self, _selected: object, graded: GradedParts) -> str:
+        return graded.composite
 
 
 def test_a_ranking_crowns_the_top_of_its_standing_only_where_it_is_this_rounds_arm() -> None:

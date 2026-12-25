@@ -11,7 +11,7 @@ import {
   ToolbarSpacer,
 } from "@/components/ui";
 import { navigate, pickCandidate, usePick, useViewed } from "@/lib/state/workspace";
-import { pickOf } from "@/lib/derivations";
+import { electedColumns, pickOf } from "@/lib/derivations";
 import { pathOfAddress } from "@/lib/ids";
 import { CleanupConfirmModal } from "./CleanupConfirmModal";
 import { TreePairing } from "./TreePairing";
@@ -25,7 +25,8 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
   const viewed = useViewed();
   const pick = usePick();
   const viewedPath = viewed?.path ?? null;
-  const selection = useViewedCycle()?.facts.standing?.selection ?? null;
+  const facts = useViewedCycle()?.facts;
+  const selection = facts?.standing?.selection ?? null;
   const {
     tree,
     valueByKey,
@@ -43,6 +44,7 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
   } = useCampaignForest({
     path: viewedPath,
     displayMetric: dash.display_metric,
+    elected: electedColumns(facts),
   });
 
   const pins = usePinMarks();

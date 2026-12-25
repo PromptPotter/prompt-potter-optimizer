@@ -10,8 +10,8 @@ import {
   type CycleMint,
   type CycleSpawn,
   type HierarchyCampaign,
-  DISPLAY_METRIC_INFO,
-  type DisplayMetric,
+  BENCH_COLUMN_INFO,
+  type BenchColumn,
 } from "@/lib/api/types";
 import {
   HEADER_H,
@@ -64,7 +64,7 @@ const CandidateNode = memo(function CandidateNode({
 }: {
   n: RoundNodePos;
   level: number | null;
-  metric: DisplayMetric;
+  metric: BenchColumn;
   selected: boolean;
   onPick: (n: RoundNodePos) => void;
   dimmed: boolean;
@@ -92,14 +92,14 @@ const CandidateNode = memo(function CandidateNode({
       )}
       {...pressable(() => onPick(n))}
       aria-pressed={selected}
-      aria-label={`Round ${n.round} candidate ${n.label}, ${invalidated ? "unknown — a setting was changed at or above this point" : `${DISPLAY_METRIC_INFO[metric].label} ${fmtPlotted(DISPLAY_METRIC_INFO[metric].unit,level)}`}${verdict === null ? "" : `, ${verdict}`}${ink ? ", a pin Leader reads" : ""}${retiredBy ? ", retired — the run branched away and continued elsewhere" : ""}${divergence ? ", divergence point under the lens" : ""}${alt ? ", would be elected under the scoring lens" : ""}${dimmed ? ", counterfactual under the scoring lens" : ""}`}
+      aria-label={`Round ${n.round} candidate ${n.label}, ${invalidated ? "unknown — a setting was changed at or above this point" : `${BENCH_COLUMN_INFO[metric].label} ${fmtPlotted(BENCH_COLUMN_INFO[metric].unit,level)}`}${verdict === null ? "" : `, ${verdict}`}${ink ? ", a pin Leader reads" : ""}${retiredBy ? ", retired — the run branched away and continued elsewhere" : ""}${divergence ? ", divergence point under the lens" : ""}${alt ? ", would be elected under the scoring lens" : ""}${dimmed ? ", counterfactual under the scoring lens" : ""}`}
       style={{ cursor: "pointer" }}
     >
       <title>
         {n.label} ·{" "}
         {invalidated
           ? "unknown"
-          : fmtPlotted(DISPLAY_METRIC_INFO[metric].unit,level)}
+          : fmtPlotted(BENCH_COLUMN_INFO[metric].unit,level)}
         {count && !invalidated ? ` (${count.label}: ${count.value})` : ""}
         {n.node.facts.variations
           .map((v) => `\n${v.node} (${v.mode}): ${v.loci.join(", ") || "nothing"}`)
@@ -141,7 +141,7 @@ const CandidateNode = memo(function CandidateNode({
           className={cx("lineage-label", n.isWinner && "winner", selected && "selected")}
           style={ink ? { fill: ink } : undefined}
         >
-          {n.label} {invalidated ? "?" : fmtPlotted(DISPLAY_METRIC_INFO[metric].unit,level)}
+          {n.label} {invalidated ? "?" : fmtPlotted(BENCH_COLUMN_INFO[metric].unit,level)}
         </text>
       )}
       <rect
@@ -165,7 +165,7 @@ export function Forest({
 }: {
   tree: HierarchyCampaign;
   valueByKey: ReadonlyMap<string, number | null>;
-  metric: DisplayMetric;
+  metric: BenchColumn;
   expanded: ReadonlySet<string>;
   onLaneActivate: (cycleKey: string) => void;
   ctx: CladogramCtx;
@@ -350,11 +350,11 @@ export function Forest({
                       className="family-cladogram-roundlabel"
                       textAnchor="middle"
                     >
-                      {roundLabel(n.round)} {fmtPlotted(DISPLAY_METRIC_INFO[metric].unit,valOf(n))}
+                      {roundLabel(n.round)} {fmtPlotted(BENCH_COLUMN_INFO[metric].unit,valOf(n))}
                     </text>
                   )}
                   <title>
-                    {nodeCycleId} · {roundLabel(n.round)} · {fmtPlotted(DISPLAY_METRIC_INFO[metric].unit,valOf(n))}
+                    {nodeCycleId} · {roundLabel(n.round)} · {fmtPlotted(BENCH_COLUMN_INFO[metric].unit,valOf(n))}
                     {n.label ? `\n${n.label}` : ""}
                     {isDivergence ? "\ndivergence under the scoring lens" : ""}
                     {isDivergent ? "\ncounterfactual under the scoring lens" : ""}

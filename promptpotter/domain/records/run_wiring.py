@@ -4,9 +4,10 @@ from typing import Any, ClassVar, Literal
 
 from pydantic import Field
 
-from promptpotter.domain.arm_reading import DisplayMetric
+from promptpotter.domain.bench import BenchColumn
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.dashboard_rows import OptimizerLimit
+from promptpotter.domain.evaluator import BoundValue
 from promptpotter.domain.phases import CampaignPhase
 from promptpotter.domain.pipeline_params import NodeCall, OperatorCall
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
@@ -76,8 +77,8 @@ class RunWiringRecord(CycleRecord):
     record_type: Literal["run_wiring"] = "run_wiring"
     round_walk_cells_ceiling: int
     # DISPLAY only: seeds a surface's metric toggle; the selector decides on its own objective.
-    display_metric: DisplayMetric
-    elects_on: DisplayMetric
+    display_metric: BenchColumn
+    elects_on: str
     max_cells_in_flight: int
     measured_unit: MeasuredUnit
     # The optimizer's gateway node: every scoring pass of the run, the origin's included, runs as it.
@@ -117,14 +118,6 @@ class BenchOpenFold:
 
     def value(self) -> bool:
         return self._open
-
-
-class BoundValue(FrozenModel):
-    """One ``rows=origin`` aggregate as the origin's rows read it: its value and the rows it read (``None``:
-    a reading that names no count)."""
-
-    value: float
-    n: int | None
 
 
 class EvaluatorBoundRecord(CycleRecord):
