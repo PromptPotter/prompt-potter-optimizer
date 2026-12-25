@@ -6,7 +6,7 @@
  * `Refusal`, named by its log line. */
 export interface ErrorEnvelope {
   /** The code a client branches on: the refusal's kind. */
-  code: 'ambiguous_id' | 'bad_request' | 'command_door_refused' | 'command_id_invalid' | 'idempotency_key_missing' | 'idempotency_key_too_long' | 'account_gone' | 'credentials_doubled' | 'host_bearer_refused' | 'sign_in_required' | 'token_malformed' | 'token_revoked' | 'token_unknown' | 'unauthenticated' | 'accounts_full' | 'read_only' | 'api_key_not_held' | 'block_pack_not_found' | 'bulletin_unknown' | 'command_kind_unknown' | 'command_target_not_found' | 'draft_not_found' | 'not_found' | 'optimizer_unknown' | 'snippet_not_found' | 'token_not_found' | 'method_not_allowed' | 'not_acceptable' | 'account_running' | 'archive_writers' | 'arm_halt_refused' | 'bank_unreadable' | 'banked_searchpoint_moved' | 'block_pack_collision' | 'block_pack_invalid' | 'block_pack_repeats' | 'block_snippet_held' | 'box_log_unreadable' | 'campaign_busy' | 'campaign_ceiling_held' | 'campaign_ceiling_unshared' | 'campaign_exists' | 'campaign_name_taken' | 'campaign_not_active' | 'campaign_roster_unreadable' | 'command_cancelled' | 'command_id_reused' | 'command_log_unreadable' | 'command_rejected' | 'command_voided' | 'config_drift' | 'connector_moved' | 'cycle_busy' | 'cycle_minted_otherwise' | 'definition_unread' | 'diagnostic_refused' | 'draft_held' | 'export_unreadable' | 'file_unreadable' | 'graded' | 'held_elsewhere' | 'host_undeletable' | 'idempotency_key_acting' | 'idempotency_key_reused' | 'in_flight' | 'inner' | 'ledger_unreadable' | 'log_criteria_differ' | 'machine_busy' | 'manifest_unreadable' | 'no_holdout' | 'no_manifest' | 'no_selection' | 'origin_unscored' | 'pass_stopped' | 'quota_exceeded' | 'resolver_not_owed' | 'resume_diverged' | 'root_label_taken' | 'root_off_bench_set' | 'roster_unpinned' | 'ruler_unreadable' | 'run_declined' | 'run_detached' | 'run_ending' | 'run_held' | 'run_queued' | 'run_starting' | 'run_stopping' | 'selecting' | 'slug_collision' | 'spawner_ended' | 'task_uncancellable' | 'terms_version_stale' | 'tokens_full' | 'version_conflict' | 'too_large' | 'unsupported_media_type' | 'administered_by_host' | 'api_key_malformed' | 'archive_home_owned_by_install' | 'budget_unbounded' | 'budget_unenforceable' | 'budget_unpriced' | 'bulletin_posted_by_host' | 'campaign_config_invalid' | 'cell_unpriced' | 'dataset_not_found' | 'dataset_panel_invalid' | 'dataset_unstartable' | 'extra_missing' | 'fold_unexpressible' | 'framing_over_budget' | 'gold_outside_contract' | 'host_allowance_exhausted' | 'host_unlisted' | 'host_unsigned' | 'ingest_failed' | 'inner_cycle_unaddressed' | 'model_below_reasoning_floor' | 'model_unlisted' | 'model_unpriced' | 'no_api_key' | 'not_on_free_tier' | 'optimizer_overlay' | 'optimizer_roster_open' | 'optimizer_unfit_pipeline' | 'origin_incomplete' | 'pass_too_large' | 'payload_invalid' | 'pipeline_config_invalid' | 'reasoning_effort_refused' | 'reclaim_names_no_dataset' | 'resume_declared' | 'root_unpriced' | 'roots_hold_out_none' | 'search_split_below_round' | 'snippet_unchanged' | 'source_incomplete' | 'spend_cap_below_round' | 'token_scope_unheld' | 'token_scope_unknown' | 'unknown_provider' | 'wire_key_unknown' | 'launch_contended' | 'rate_limited' | 'context_overflow' | 'data_root_exposed' | 'internal_error' | 'optimizer_prompt_invalid' | 'request_too_large' | 'sealed_keys_unopened' | 'stored_config_invalid' | 'admission_gate_stuck' | 'backend_unreachable' | 'data_root_unlanded' | 'identity_not_initialised' | 'landing' | 'resolver_failed' | 'send_refused' | 'service_unavailable' | 'job_unreadable' | 'producer_live' | 'queue_expired' | 'queue_withdrawn' | 'repair_refused' | 'arms_unbound' | 'concurrency_above_machine' | 'concurrency_set_by_host' | 'mint_undeclared' | 'search_split_holds_no_round';
+  code: 'ambiguous_id' | 'bad_request' | 'command_door_refused' | 'command_id_invalid' | 'idempotency_key_missing' | 'idempotency_key_too_long' | 'account_gone' | 'credentials_doubled' | 'host_bearer_refused' | 'sign_in_required' | 'token_malformed' | 'token_revoked' | 'token_unknown' | 'unauthenticated' | 'accounts_full' | 'read_only' | 'api_key_not_held' | 'block_pack_not_found' | 'bulletin_unknown' | 'command_kind_unknown' | 'command_target_not_found' | 'draft_not_found' | 'not_found' | 'optimizer_unknown' | 'snippet_not_found' | 'token_not_found' | 'method_not_allowed' | 'not_acceptable' | 'account_running' | 'archive_writers' | 'arm_halt_refused' | 'bank_unreadable' | 'banked_searchpoint_moved' | 'block_pack_collision' | 'block_pack_invalid' | 'block_pack_repeats' | 'block_snippet_held' | 'box_log_unreadable' | 'campaign_busy' | 'campaign_ceiling_held' | 'campaign_ceiling_unshared' | 'campaign_exists' | 'campaign_name_taken' | 'campaign_not_active' | 'campaign_roster_unreadable' | 'command_cancelled' | 'command_id_reused' | 'command_log_unreadable' | 'command_rejected' | 'command_voided' | 'config_drift' | 'connector_moved' | 'cycle_busy' | 'cycle_minted_otherwise' | 'definition_unread' | 'diagnostic_refused' | 'draft_held' | 'export_unreadable' | 'file_unreadable' | 'graded' | 'held_elsewhere' | 'host_undeletable' | 'idempotency_key_acting' | 'idempotency_key_reused' | 'in_flight' | 'inner' | 'ledger_unreadable' | 'log_criteria_differ' | 'machine_busy' | 'manifest_unreadable' | 'no_holdout' | 'no_manifest' | 'no_selection' | 'origin_unscored' | 'pass_stopped' | 'queue_expired' | 'quota_exceeded' | 'resolver_not_owed' | 'resume_diverged' | 'root_label_taken' | 'root_off_bench_set' | 'roster_unpinned' | 'ruler_unreadable' | 'run_declined' | 'run_detached' | 'run_ending' | 'run_held' | 'run_queued' | 'run_starting' | 'run_stopping' | 'selecting' | 'slug_collision' | 'spawner_ended' | 'task_uncancellable' | 'terms_version_stale' | 'tokens_full' | 'version_conflict' | 'too_large' | 'unsupported_media_type' | 'administered_by_host' | 'api_key_malformed' | 'archive_home_owned_by_install' | 'budget_unbounded' | 'budget_unenforceable' | 'budget_unpriced' | 'bulletin_posted_by_host' | 'campaign_config_invalid' | 'cell_unpriced' | 'dataset_not_found' | 'dataset_panel_invalid' | 'dataset_unstartable' | 'extra_missing' | 'fold_unexpressible' | 'framing_over_budget' | 'gold_outside_contract' | 'host_allowance_exhausted' | 'host_unlisted' | 'host_unsigned' | 'ingest_failed' | 'inner_cycle_unaddressed' | 'model_below_reasoning_floor' | 'model_unlisted' | 'model_unpriced' | 'no_api_key' | 'not_on_free_tier' | 'optimizer_overlay' | 'optimizer_roster_open' | 'optimizer_unfit_pipeline' | 'origin_incomplete' | 'pass_too_large' | 'payload_invalid' | 'pipeline_config_invalid' | 'reasoning_effort_refused' | 'reclaim_names_no_dataset' | 'resume_declared' | 'root_unpriced' | 'roots_hold_out_none' | 'search_split_below_round' | 'snippet_unchanged' | 'source_incomplete' | 'spend_cap_below_round' | 'token_scope_unheld' | 'token_scope_unknown' | 'unknown_provider' | 'wire_key_unknown' | 'launch_contended' | 'rate_limited' | 'context_overflow' | 'data_root_exposed' | 'internal_error' | 'optimizer_prompt_invalid' | 'request_too_large' | 'sealed_keys_unopened' | 'stored_config_invalid' | 'admission_gate_stuck' | 'backend_unreachable' | 'data_root_unlanded' | 'identity_not_initialised' | 'landing' | 'resolver_failed' | 'send_refused' | 'service_unavailable' | 'job_unreadable' | 'producer_live' | 'queue_withdrawn' | 'repair_refused' | 'arms_unbound' | 'concurrency_above_machine' | 'concurrency_set_by_host' | 'mint_undeclared' | 'search_split_holds_no_round';
   /** The sentence an operator reads, naming its remedy; never a verb or flag. */
   message: string;
   /** The refusal's facts, by name. */
@@ -397,7 +397,7 @@ export interface LaunchStanding {
 /** A refusal as served: the rest of the answer it rides in serves on beside it. */
 export interface Refusal {
   /** The code a client branches on: the refusal's kind. */
-  code: 'ambiguous_id' | 'bad_request' | 'command_door_refused' | 'command_id_invalid' | 'idempotency_key_missing' | 'idempotency_key_too_long' | 'account_gone' | 'credentials_doubled' | 'host_bearer_refused' | 'sign_in_required' | 'token_malformed' | 'token_revoked' | 'token_unknown' | 'unauthenticated' | 'accounts_full' | 'read_only' | 'api_key_not_held' | 'block_pack_not_found' | 'bulletin_unknown' | 'command_kind_unknown' | 'command_target_not_found' | 'draft_not_found' | 'not_found' | 'optimizer_unknown' | 'snippet_not_found' | 'token_not_found' | 'method_not_allowed' | 'not_acceptable' | 'account_running' | 'archive_writers' | 'arm_halt_refused' | 'bank_unreadable' | 'banked_searchpoint_moved' | 'block_pack_collision' | 'block_pack_invalid' | 'block_pack_repeats' | 'block_snippet_held' | 'box_log_unreadable' | 'campaign_busy' | 'campaign_ceiling_held' | 'campaign_ceiling_unshared' | 'campaign_exists' | 'campaign_name_taken' | 'campaign_not_active' | 'campaign_roster_unreadable' | 'command_cancelled' | 'command_id_reused' | 'command_log_unreadable' | 'command_rejected' | 'command_voided' | 'config_drift' | 'connector_moved' | 'cycle_busy' | 'cycle_minted_otherwise' | 'definition_unread' | 'diagnostic_refused' | 'draft_held' | 'export_unreadable' | 'file_unreadable' | 'graded' | 'held_elsewhere' | 'host_undeletable' | 'idempotency_key_acting' | 'idempotency_key_reused' | 'in_flight' | 'inner' | 'ledger_unreadable' | 'log_criteria_differ' | 'machine_busy' | 'manifest_unreadable' | 'no_holdout' | 'no_manifest' | 'no_selection' | 'origin_unscored' | 'pass_stopped' | 'quota_exceeded' | 'resolver_not_owed' | 'resume_diverged' | 'root_label_taken' | 'root_off_bench_set' | 'roster_unpinned' | 'ruler_unreadable' | 'run_declined' | 'run_detached' | 'run_ending' | 'run_held' | 'run_queued' | 'run_starting' | 'run_stopping' | 'selecting' | 'slug_collision' | 'spawner_ended' | 'task_uncancellable' | 'terms_version_stale' | 'tokens_full' | 'version_conflict' | 'too_large' | 'unsupported_media_type' | 'administered_by_host' | 'api_key_malformed' | 'archive_home_owned_by_install' | 'budget_unbounded' | 'budget_unenforceable' | 'budget_unpriced' | 'bulletin_posted_by_host' | 'campaign_config_invalid' | 'cell_unpriced' | 'dataset_not_found' | 'dataset_panel_invalid' | 'dataset_unstartable' | 'extra_missing' | 'fold_unexpressible' | 'framing_over_budget' | 'gold_outside_contract' | 'host_allowance_exhausted' | 'host_unlisted' | 'host_unsigned' | 'ingest_failed' | 'inner_cycle_unaddressed' | 'model_below_reasoning_floor' | 'model_unlisted' | 'model_unpriced' | 'no_api_key' | 'not_on_free_tier' | 'optimizer_overlay' | 'optimizer_roster_open' | 'optimizer_unfit_pipeline' | 'origin_incomplete' | 'pass_too_large' | 'payload_invalid' | 'pipeline_config_invalid' | 'reasoning_effort_refused' | 'reclaim_names_no_dataset' | 'resume_declared' | 'root_unpriced' | 'roots_hold_out_none' | 'search_split_below_round' | 'snippet_unchanged' | 'source_incomplete' | 'spend_cap_below_round' | 'token_scope_unheld' | 'token_scope_unknown' | 'unknown_provider' | 'wire_key_unknown' | 'launch_contended' | 'rate_limited' | 'context_overflow' | 'data_root_exposed' | 'internal_error' | 'optimizer_prompt_invalid' | 'request_too_large' | 'sealed_keys_unopened' | 'stored_config_invalid' | 'admission_gate_stuck' | 'backend_unreachable' | 'data_root_unlanded' | 'identity_not_initialised' | 'landing' | 'resolver_failed' | 'send_refused' | 'service_unavailable' | 'job_unreadable' | 'producer_live' | 'queue_expired' | 'queue_withdrawn' | 'repair_refused' | 'arms_unbound' | 'concurrency_above_machine' | 'concurrency_set_by_host' | 'mint_undeclared' | 'search_split_holds_no_round';
+  code: 'ambiguous_id' | 'bad_request' | 'command_door_refused' | 'command_id_invalid' | 'idempotency_key_missing' | 'idempotency_key_too_long' | 'account_gone' | 'credentials_doubled' | 'host_bearer_refused' | 'sign_in_required' | 'token_malformed' | 'token_revoked' | 'token_unknown' | 'unauthenticated' | 'accounts_full' | 'read_only' | 'api_key_not_held' | 'block_pack_not_found' | 'bulletin_unknown' | 'command_kind_unknown' | 'command_target_not_found' | 'draft_not_found' | 'not_found' | 'optimizer_unknown' | 'snippet_not_found' | 'token_not_found' | 'method_not_allowed' | 'not_acceptable' | 'account_running' | 'archive_writers' | 'arm_halt_refused' | 'bank_unreadable' | 'banked_searchpoint_moved' | 'block_pack_collision' | 'block_pack_invalid' | 'block_pack_repeats' | 'block_snippet_held' | 'box_log_unreadable' | 'campaign_busy' | 'campaign_ceiling_held' | 'campaign_ceiling_unshared' | 'campaign_exists' | 'campaign_name_taken' | 'campaign_not_active' | 'campaign_roster_unreadable' | 'command_cancelled' | 'command_id_reused' | 'command_log_unreadable' | 'command_rejected' | 'command_voided' | 'config_drift' | 'connector_moved' | 'cycle_busy' | 'cycle_minted_otherwise' | 'definition_unread' | 'diagnostic_refused' | 'draft_held' | 'export_unreadable' | 'file_unreadable' | 'graded' | 'held_elsewhere' | 'host_undeletable' | 'idempotency_key_acting' | 'idempotency_key_reused' | 'in_flight' | 'inner' | 'ledger_unreadable' | 'log_criteria_differ' | 'machine_busy' | 'manifest_unreadable' | 'no_holdout' | 'no_manifest' | 'no_selection' | 'origin_unscored' | 'pass_stopped' | 'queue_expired' | 'quota_exceeded' | 'resolver_not_owed' | 'resume_diverged' | 'root_label_taken' | 'root_off_bench_set' | 'roster_unpinned' | 'ruler_unreadable' | 'run_declined' | 'run_detached' | 'run_ending' | 'run_held' | 'run_queued' | 'run_starting' | 'run_stopping' | 'selecting' | 'slug_collision' | 'spawner_ended' | 'task_uncancellable' | 'terms_version_stale' | 'tokens_full' | 'version_conflict' | 'too_large' | 'unsupported_media_type' | 'administered_by_host' | 'api_key_malformed' | 'archive_home_owned_by_install' | 'budget_unbounded' | 'budget_unenforceable' | 'budget_unpriced' | 'bulletin_posted_by_host' | 'campaign_config_invalid' | 'cell_unpriced' | 'dataset_not_found' | 'dataset_panel_invalid' | 'dataset_unstartable' | 'extra_missing' | 'fold_unexpressible' | 'framing_over_budget' | 'gold_outside_contract' | 'host_allowance_exhausted' | 'host_unlisted' | 'host_unsigned' | 'ingest_failed' | 'inner_cycle_unaddressed' | 'model_below_reasoning_floor' | 'model_unlisted' | 'model_unpriced' | 'no_api_key' | 'not_on_free_tier' | 'optimizer_overlay' | 'optimizer_roster_open' | 'optimizer_unfit_pipeline' | 'origin_incomplete' | 'pass_too_large' | 'payload_invalid' | 'pipeline_config_invalid' | 'reasoning_effort_refused' | 'reclaim_names_no_dataset' | 'resume_declared' | 'root_unpriced' | 'roots_hold_out_none' | 'search_split_below_round' | 'snippet_unchanged' | 'source_incomplete' | 'spend_cap_below_round' | 'token_scope_unheld' | 'token_scope_unknown' | 'unknown_provider' | 'wire_key_unknown' | 'launch_contended' | 'rate_limited' | 'context_overflow' | 'data_root_exposed' | 'internal_error' | 'optimizer_prompt_invalid' | 'request_too_large' | 'sealed_keys_unopened' | 'stored_config_invalid' | 'admission_gate_stuck' | 'backend_unreachable' | 'data_root_unlanded' | 'identity_not_initialised' | 'landing' | 'resolver_failed' | 'send_refused' | 'service_unavailable' | 'job_unreadable' | 'producer_live' | 'queue_withdrawn' | 'repair_refused' | 'arms_unbound' | 'concurrency_above_machine' | 'concurrency_set_by_host' | 'mint_undeclared' | 'search_split_holds_no_round';
   /** The sentence an operator reads, naming its remedy; never a verb or flag. */
   message: string;
   /** The refusal's facts, by name. */
@@ -1852,7 +1852,7 @@ export interface RoundHealth {
 /** A graded cause in words, read off the facts its round stamped
  * (`results_health.py::health_reading`). */
 export interface HealthReading {
-  cause: 'origin_unmeasured' | 'origin_incomplete' | 'structural' | 'unscoreable' | 'holed' | 'evidence_starved' | 'structural_untested' | 'persistent' | 'degraded' | 'transient';
+  cause: 'origin_unmeasured' | 'origin_incomplete' | 'structural' | 'unscoreable' | 'holed' | 'asks_failed' | 'replies_ungraded' | 'terms_absent' | 'evidence_starved' | 'structural_untested' | 'persistent' | 'degraded' | 'transient';
   /** The round and its cause in one line. */
   title: string;
   /** What the counts say, then the cause's remedy. */
@@ -3612,16 +3612,18 @@ export interface OptimizationConfig {
    * fewer — the floor on n for a posterior to be meaningful. */
   elimination_n_min: number;
   /** Halt at the end of a round whose electable candidates carry HOLES — cells the
-   * loop attempted and got no measurement back from, or a spend or token
-   * ceiling left unbought — instead of electing a winner from a comparison
-   * whose arms ran different cell sets. ``strict`` (default) halts on any
-   * hole; ``off`` disarms, and a selector that can elect on a cut panel then
-   * does. The halt is resumable and the round is not persisted, so a ``start-
-   * run`` re-runs it once the bound that cut the cells has room: the cached
-   * candidates replay, the missing cells are re-measured, and the round
-   * decides on a complete panel. A PoBB elimination is NOT a hole (a rule
-   * stopped that arm on evidence) and neither is a classifier-deprecated
-   * sample. */
+   * loop attempted and got no measurement back from, or no grade a role or
+   * the election reads (its grader's ask failed, its reply held no grade, a
+   * term is absent), or a spend or token ceiling left unbought — instead of
+   * electing a winner from a comparison whose arms ran different cell sets.
+   * ``strict`` (default) halts on any hole; ``off`` disarms, and a selector
+   * that can elect on a cut panel then does. The halt is resumable and the
+   * round is not persisted, so a ``start-run`` re-runs it once the bound that
+   * cut the cells has room: the cached candidates replay, the missing cells
+   * are re-measured, and the round decides on a complete panel, or names the
+   * cells that answered and still hold no grade, without those that lack the
+   * part it elects on. A PoBB elimination is NOT a hole (a rule stopped that
+   * arm on evidence) and neither is a classifier-deprecated sample. */
   panel_gate: 'strict' | 'off';
   /** Halt after round 0 when the origin's degradation verdict is non-healthy,
    * instead of optimizing against a broken floor — the common failure while
@@ -4604,16 +4606,18 @@ export interface OptimizationLayer {
    * fewer — the floor on n for a posterior to be meaningful. */
   elimination_n_min: number | null;
   /** Halt at the end of a round whose electable candidates carry HOLES — cells the
-   * loop attempted and got no measurement back from, or a spend or token
-   * ceiling left unbought — instead of electing a winner from a comparison
-   * whose arms ran different cell sets. ``strict`` (default) halts on any
-   * hole; ``off`` disarms, and a selector that can elect on a cut panel then
-   * does. The halt is resumable and the round is not persisted, so a ``start-
-   * run`` re-runs it once the bound that cut the cells has room: the cached
-   * candidates replay, the missing cells are re-measured, and the round
-   * decides on a complete panel. A PoBB elimination is NOT a hole (a rule
-   * stopped that arm on evidence) and neither is a classifier-deprecated
-   * sample. */
+   * loop attempted and got no measurement back from, or no grade a role or
+   * the election reads (its grader's ask failed, its reply held no grade, a
+   * term is absent), or a spend or token ceiling left unbought — instead of
+   * electing a winner from a comparison whose arms ran different cell sets.
+   * ``strict`` (default) halts on any hole; ``off`` disarms, and a selector
+   * that can elect on a cut panel then does. The halt is resumable and the
+   * round is not persisted, so a ``start-run`` re-runs it once the bound that
+   * cut the cells has room: the cached candidates replay, the missing cells
+   * are re-measured, and the round decides on a complete panel, or names the
+   * cells that answered and still hold no grade, without those that lack the
+   * part it elects on. A PoBB elimination is NOT a hole (a rule stopped that
+   * arm on evidence) and neither is a classifier-deprecated sample. */
   panel_gate: 'strict' | 'off' | null;
   /** Halt after round 0 when the origin's degradation verdict is non-healthy,
    * instead of optimizing against a broken floor — the common failure while
@@ -5488,9 +5492,10 @@ export interface SetCouponPayload {
 
 /** Raise or lower an existing cycle's spend, token, round or wall-clock bound, or
  * switch its overshoot; a budget- or round-halted cycle continues by a higher
- * ceiling, then a `start-run`. Spend is clamped against the account
- * allowance. On a root of a comparison it moves that root alone, and leaves
- * the comparison only when a ceiling or the switch moved. */
+ * ceiling, then a `start-run`, but beside a live cycle, which a raise goes
+ * to, by a `start-run` naming the higher ceiling. Spend is clamped against
+ * the account allowance. On a root of a comparison it moves that root alone,
+ * and leaves the comparison only when a ceiling or the switch moved. */
 export interface ChangeRunLimitsPayload {
   /** The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows
    * its owner's, `~`-joined. A command takes a prefix of the last campaign's
@@ -5526,13 +5531,16 @@ export interface SetUserSettingsPayload {
   demo_mode_enabled: boolean;
 }
 
-/** Cut the candidate being scored at its next sample boundary; the round carries
- * on with the rest. */
+/** Cut one candidate's walk at its next sample boundary; the round carries on
+ * with the rest. */
 export interface SkipSearchpointPayload {
   /** The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows
    * its owner's, `~`-joined. A command takes a prefix of the last campaign's
    * id, and of its cycle's. */
   address: string;
+  /** The candidate to skip, of the round being scored. Only its own walk takes the
+   * skip. */
+  candidate_id: string;
 }
 
 /** A run of an existing cycle: what bounds it (``budget``, ``step_rounds``) and
@@ -5718,7 +5726,7 @@ export interface CommandPayloads {
   "set-limits": CommandSent<ChangeRunLimitsPayload, "address">;
   "set-sample-lookahead": CommandSent<SetSampleLookaheadPayload, "address" | "cells">;
   "set-user-settings": CommandSent<SetUserSettingsPayload, "demo_mode_enabled">;
-  "skip-searchpoint": CommandSent<SkipSearchpointPayload, "address">;
+  "skip-searchpoint": CommandSent<SkipSearchpointPayload, "address" | "candidate_id">;
   "start-checkin": CommandSent<StartCheckinPayload, "draft_id">;
   "start-run": CommandSent<StartRunPayload, "address">;
   "submit-arms": CommandSent<SubmitArmsPayload, "address">;
@@ -5834,7 +5842,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "630ef39d6b130a06";
+export const SERVED_CONTRACT = "ff3e3237d763cca8";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6967,13 +6975,13 @@ export const STOP_REASON_INFO: Record<StopReason, StopReasonInfo> = {
   "nothing_kept": { label: "Nothing kept", outcome: "success", category: "search", has_traceback: false, next_step: "No round the run closed past the origin elected an arm, so the origin stands. Read the review for why its arms fell short, then start a campaign that searches otherwise or resume this one.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "readout.log", kind: null, press: null }, { field: "", value: "", reads: "", kind: "mint-campaign", press: null }, { field: "", value: "", reads: "", kind: "start-run", press: null }] },
   "rebased_to_fork": { label: "Rebased to fork", outcome: "success", category: "search", has_traceback: false, next_step: "", grades_selection: false, next_acts: [] },
   "paused": { label: "Paused", outcome: "paused", category: "operator", has_traceback: false, next_step: "Resuming picks it up at the next checkpoint.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
-  "panel_hole": { label: "Panel left holed", outcome: "halted", category: "limit", has_traceback: false, next_step: "The round is discarded, each hole named by its category and error: resuming re-measures the holes alone. One that comes back fails the same way each time: mend what its error names, or turn the panel gate off, which elects on the holed panel.", grades_selection: true, next_acts: [{ field: "optimization.panel_gate", value: "off", reads: "", kind: null, press: null }, { field: "", value: "", reads: "", kind: "start-run", press: null }] },
+  "panel_hole": { label: "Panel left holed", outcome: "halted", category: "limit", has_traceback: false, next_step: "The round is discarded, each hole named by its cause. Resuming asks again for what failed, a cell or its grader's ask, and stops here again while one still fails: mend what its error names. A cell that answered and holds no grade reads the same each time: once only such cells are left, resuming names them and elects, without those that lack the part it elects on.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
   "adapter_output_owed": { label: "Adapter output owed", outcome: "paused", category: "failure", has_traceback: false, next_step: "The round before's adapter landed nothing in its re-runs; resuming re-runs it before the next walk.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
   "optimizer_abort": { label: "Optimizer abort", outcome: "halted", category: "search", has_traceback: false, next_step: "The optimizer judged the run past recovering and said why: fix what it names, then resume, or start a fresh campaign.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }, { field: "", value: "", reads: "", kind: "mint-campaign", press: null }] },
-  "spend_budget": { label: "Spend budget reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "The spend cap counts every launch so far, the bench's set-aside included, and a resume holds the set-aside again: a cap at or under what the stop counted sends nothing, and how far above it a resume's first send needs is not known.", grades_selection: true, next_acts: [{ field: "budget.usd", value: "above what the stop counted", reads: "", kind: "set-limits", press: null }, { field: "", value: "", reads: "", kind: "start-run", press: null }] },
-  "token_budget": { label: "Token budget reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "The token cap counts every launch so far, the bench's set-aside included, and a resume holds the set-aside again: a cap at or under what the stop counted sends nothing, and how far above it a resume's first send needs is not known.", grades_selection: true, next_acts: [{ field: "budget.tokens", value: "above what the stop counted", reads: "", kind: "set-limits", press: null }, { field: "", value: "", reads: "", kind: "start-run", press: null }] },
+  "spend_budget": { label: "Spend budget reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "The spend cap counts every launch so far, and a resume holds the bench's set-aside again: the stop names the cap that runs another cell, or says that it is not known. A cap raised by itself goes to the campaign's running cycles: name it as the run starts, or pause them, then raise it and resume.", grades_selection: true, next_acts: [{ field: "budget.usd", value: "the cap the stop names, or more", reads: "", kind: "start-run", press: null }] },
+  "token_budget": { label: "Token budget reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "The token cap counts every launch so far, and a resume holds the bench's set-aside again: the stop names the cap that runs another cell, or says that it is not known. A cap raised by itself goes to the campaign's running cycles: name it as the run starts, or pause them, then raise it and resume.", grades_selection: true, next_acts: [{ field: "budget.tokens", value: "the cap the stop names, or more", reads: "", kind: "start-run", press: null }] },
   "host_allowance": { label: "Host allowance used up", outcome: "halted", category: "budget", has_traceback: false, next_step: "The box's allowance for this account is spent: a resume sends on the account's own key, and a backend's sends still run on the box's key.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
-  "wall_clock": { label: "Wall clock reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "Resuming runs another launch under the same clock; the run limits move it.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }, { field: "budget.wall_clock_s", value: "", reads: "", kind: "set-limits", press: null }] },
+  "wall_clock": { label: "Wall clock reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "Resuming runs another launch under the same clock; the run limits move it.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }, { field: "budget.wall_clock_s", value: "more", reads: "", kind: "set-limits", press: null }] },
   "origin_gate": { label: "Origin gate (unhealthy origin)", outcome: "halted", category: "operator", has_traceback: false, next_step: "Fix what the halt names, then resume: resuming re-measures the cells the origin lost, and the gate grades it again; an origin still unhealthy when resumed passes on that resume. The resume that proceeds runs the bench pass the halt skipped. An edited origin is a new campaign or an operator-steered fork at round 0: resuming refuses it.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }, { field: "", value: "", reads: "", kind: "mint-campaign", press: null }, { field: "", value: "", reads: "", kind: "fork-cycle", press: null }] },
   "backend_unreachable": { label: "Backend unreachable", outcome: "halted", category: "external", has_traceback: false, next_step: "The unreached cell is a hole, not a score: restore the backend or the network it needs, then resuming re-measures it.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
   "backend_hole": { label: "Backend left a cell unanswered", outcome: "halted", category: "external", has_traceback: false, next_step: "The backend answered a cell with a server error it did not recover from, in the words it gave: resuming re-measures the round's holes.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
@@ -7052,12 +7060,15 @@ export const ROUND_ADVANCE_INFO: Record<RoundAdvance, RoundAdvanceInfo> = {
 };
 
 // Mirror of domain/round_health.py::HEALTH_CAUSE_INFO, in display order.
-export const HEALTH_CAUSE_INFO: Record<'origin_unmeasured' | 'origin_incomplete' | 'structural' | 'unscoreable' | 'holed' | 'evidence_starved' | 'structural_untested' | 'persistent' | 'degraded' | 'transient', HealthCauseInfo> = {
-  "origin_unmeasured": { title: "not measured", remedy: "Re-score the origin. If it stops in the same place, read the error on the last cell that was measured — the cause is upstream of the prompt. A cell measured but not graded is the formula's: fix the formula and re-read that cell, never re-buy it." },
+export const HEALTH_CAUSE_INFO: Record<'origin_unmeasured' | 'origin_incomplete' | 'structural' | 'unscoreable' | 'holed' | 'asks_failed' | 'replies_ungraded' | 'terms_absent' | 'evidence_starved' | 'structural_untested' | 'persistent' | 'degraded' | 'transient', HealthCauseInfo> = {
+  "origin_unmeasured": { title: "not measured", remedy: "Re-score the origin. If it stops in the same place, read the error on the last cell that was measured — the cause is upstream of the prompt." },
   "origin_incomplete": { title: "cells missing", remedy: "Re-score the origin before spending a round on top of it — errored cells are never served from cache." },
   "structural": { title: "failing structurally", remedy: "Consider aborting and fixing the config before spending more rounds." },
   "unscoreable": { title: "no extractable answer", remedy: "Read one reply: the model ignores the form the prompt asks for, its matcher's (or the answer_format authored where the matcher declares none). Fix that on a new campaign, then re-score — don't optimize against it." },
   "holed": { title: "cells returned nothing", remedy: "Re-measure: errored cells are never served from cache. If they keep failing, the cause is upstream of the prompt — read the row's error before changing anything." },
+  "asks_failed": { title: "its grader's asks failed", remedy: "Resuming asks again. A refused key is mended first. A model or route the provider does not serve is the one written in the grader's part: a fork or a new campaign lays another." },
+  "replies_ungraded": { title: "its grader's replies hold no grade", remedy: "On a new campaign, have the rubric ask for what its table holds: asking again reads the same reply." },
+  "terms_absent": { title: "its formula names a term the rows lack", remedy: "Fix the formula, or what should file the term, and re-read the cells, never re-buy them." },
   "evidence_starved": { title: "an enricher is starved", remedy: "Restore the backend (its quota) and re-measure — don't burn rounds chasing it." },
   "structural_untested": { title: "failing structurally, never clean", remedy: "Consider aborting and fixing the config before spending more rounds." },
   "persistent": { title: "degraded round after round", remedy: "Consider aborting and fixing the config." },
@@ -7237,7 +7248,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [POOL_SOURCE_INFO, ["packs", "partition"]],
   [PROMPT_FIELD_INFO, ["persona", "task_intent", "problem_description", "instruction", "thinking_style", "answer_format", "shots", "plan"]],
   [ROUND_ADVANCE_INFO, ["origin", "advanced", "advanced_unpaired", "not_separated", "moved_uncrowned", "reelected", "held", "unread"]],
-  [HEALTH_CAUSE_INFO, ["origin_unmeasured", "origin_incomplete", "structural", "unscoreable", "holed", "evidence_starved", "structural_untested", "persistent", "degraded", "transient"]],
+  [HEALTH_CAUSE_INFO, ["origin_unmeasured", "origin_incomplete", "structural", "unscoreable", "holed", "asks_failed", "replies_ungraded", "terms_absent", "evidence_starved", "structural_untested", "persistent", "degraded", "transient"]],
   [HEALTH_GRADE_INFO, ["healthy", "degraded", "critical", "unmeasured"]],
   [DELTA_STATE_LABEL, ["linked", "unlinked", "not_fitted", "composites_differ", "thresholds_differ"]],
   [THETA_CAVEAT_INFO, ["no_carried_cell", "cold_ruler", "flat_ruler", "collapsed_band", "prior_pinned", "unmeasured_delta", "prior_dominated"]],

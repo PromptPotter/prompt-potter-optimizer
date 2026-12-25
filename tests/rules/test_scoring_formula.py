@@ -46,30 +46,29 @@ def test_a_formula_reaching_past_the_ast_allowlist_is_refused_at_compile() -> No
 
     # A cell missing a part's binding unscores that part and every part reading it, never 0 (ERRORED would abandon
     # the candidate's whole walk); an uncharged errored cell holds no part its reply would have bound, unscored none.
+    # The cell is a hole where a role's part is unscored, never where only a grader no role reads is.
     def channels(error: str | None = None, **reads: float) -> MeasuredCell:
         fault: dict[str, Any] = {"error_category": "SERVER"} if error else {}
         cell: dict[str, Any] = {"query": "q", "ground_truth": "", "predicted": "p", "error": error}
         return measurement(0, None, pipeline_data=reads, **cell, **fault).facts
 
-    rows: tuple[tuple[dict[str, str], MeasuredCell, dict[str, float], set[str]], ...] = (
-        (
-            {"fitness": "clamp(skill_opened)", "objective": "fitness * 0.5"},
-            channels(env_reward=1.0),
-            {},
-            {"fitness", "objective", "hit"},
-        ),
-        ({}, channels("HTTP 502", tokens=0.0), {}, set()),
-        # A grader's part over the no-result sentinel: its `answer` is absent, so nothing is sent or graded.
-        (
-            {**_graded("verdict_rubric", '{"A": 1.0, "B": 0.0}'), "fitness": "clamp(verdict)"},
-            measurement(0, None, query="q", ground_truth="g", predicted=NO_RESULT).facts,
-            {},
-            {"verdict", "fitness", "objective", "hit"},
-        ),
+    verdict = _graded("verdict_rubric", '{"A": 1.0, "B": 0.0}')
+    said = measurement(0, None, query="q", ground_truth="g", predicted="g").facts
+    # A grader's part over the no-result sentinel: its `answer` is absent, so nothing is sent or graded.
+    silent = measurement(0, None, query="q", ground_truth="g", predicted=NO_RESULT).facts
+    opened = {"fitness": "clamp(skill_opened)", "objective": "fitness * 0.5"}
+    every = {"fitness", "objective", "hit"}
+    rows: tuple[tuple[dict[str, str], MeasuredCell, dict[str, float], set[str], bool], ...] = (
+        (opened, channels(env_reward=1.0), {}, every, True),
+        ({}, channels("HTTP 502", tokens=0.0), {}, set(), True),
+        ({**verdict, "fitness": "clamp(verdict)"}, silent, {}, {"verdict", *every}, True),
+        (verdict, said, dict.fromkeys(every, 1.0), {"verdict"}, False),
     )
-    for texts, cell, parts, unscored in rows:
-        read = evaluator_over(verifier_graded=False, **texts).grade(cell).grade
-        assert (dict(read.parts), set(read.unscored)) == (parts, unscored), f"{texts} graded {read}"
+    for texts, cell, parts, unscored, hole in rows:
+        evaluator = evaluator_over(verifier_graded=False, **texts)
+        graded = evaluator.grade(cell)
+        read = (dict(graded.grade.parts), set(graded.grade.unscored), evaluator.graded([graded]).hole(graded))
+        assert read == (parts, unscored, hole), f"{texts} graded {graded.grade}"
 
 
 def test_a_part_is_two_valued_by_the_walk_of_its_expression() -> None:
