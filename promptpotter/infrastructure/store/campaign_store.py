@@ -33,7 +33,7 @@ from promptpotter.domain.cycle_state import (
 from promptpotter.domain.dashboard_rows import RunLimits
 from promptpotter.domain.export import PromptExport, parse_prompt_export
 from promptpotter.domain.hierarchy import UnreadableEntry
-from promptpotter.domain.money_fold import Money
+from promptpotter.domain.money_fold import Filed, Money
 from promptpotter.domain.opt_search_point import Locus
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
 from promptpotter.domain.paired_reading import MemberAddress, ReadingState, ReadPair
@@ -432,10 +432,11 @@ class CampaignStore:
         """What each send and replay filed under the campaign meters, a deleted cycle's too (`Money.filed`)."""
         return self.metered_under(self.campaign_root_dir(campaign_id), meter)
 
-    def filed_nothing(self, campaign_id: str) -> bool:
-        """No send was held and no replay filed under the campaign, one never minted included."""
-        held = self._charges.held_on(self.campaign_root_dir(campaign_id))
-        return not any(ledger.startswith(f"{held}/") for ledger in money_on(self._charges.path).filed)
+    def filings(self, campaign_id: str) -> Filed | None:
+        """What the bills filed under the campaign drew (`Money.filings_under`); ``None`` where no send was held and no
+        replay filed there, one never minted included."""
+        held, money = self._charges.held_on(self.campaign_root_dir(campaign_id)), money_on(self._charges.path)
+        return money.filings_under(held) if any(on.startswith(f"{held}/") for on in money.filed) else None
 
     def metered_under(self, root: Path, meter: CeilingMeter) -> FiledMeter:
         """What the sends and replays filed under *root* meter, its L4 inner runs' by their spawner."""
