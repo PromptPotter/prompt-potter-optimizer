@@ -30,9 +30,11 @@ def render_prompt(fields: Mapping[str, str], order: Sequence[str]) -> str:
 
 
 class EvidenceGrounding(FrozenModel):
-    """The citation L1 declares to justify a mutation, and the panel found holding it."""
+    """The citation L1 declares to justify a mutation, and the panel found holding it, citable or not."""
 
-    field: str = Field(description="The first citable panel holding the citation; stall_exploration for an empty one.")
+    field: str = Field(
+        description="The first panel holding the citation, the citable ones read first; stall_exploration for an empty one."
+    )
     citation: str = Field(description="The verbatim span L1 quoted.")
     row: int | None = Field(
         default=None, description="The `[#id]` row whose own entry holds the citation, where L1 named one."
