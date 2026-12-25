@@ -40,7 +40,7 @@ from promptpotter.domain.records.run_phase import ErrorRecord, RunPhaseRecord
 from promptpotter.domain.records.run_wiring import EvaluatorBoundRecord, PipelineRead, ResolvedRunRecord
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_standing import LiftLevels, lift_levels
-from promptpotter.domain.spend import Budget, CeilingMeter, MeterAmount
+from promptpotter.domain.spend import Amount, Budget, CeilingMeter
 from promptpotter.domain.spend_rollup import FiledMeter
 from promptpotter.domain.strict_model import filed_dump
 from promptpotter.domain.value_tree import ValueLeaf
@@ -302,7 +302,7 @@ class CampaignStore:
     def campaign_cycle_hops(self, campaign_id: str) -> list[CycleHop]:
         return [CycleHop(campaign_id=campaign_id, cycle_id=d.name) for d in self.campaign_cycle_dirs(campaign_id)]
 
-    def metered_spend(self, campaign_id: str, meter: CeilingMeter) -> MeterAmount:
+    def metered_spend(self, campaign_id: str, meter: CeilingMeter) -> Amount:
         """What each priced send and replay filed under the campaign meters, a deleted cycle's too (`Money.filed`)."""
         return self._metered(self.campaign_root_dir(campaign_id), meter).billed
 
@@ -310,7 +310,7 @@ class CampaignStore:
         """Beside `metered_spend`, its unread replays at their bounds; ``None`` where one has none."""
         return self._metered(self.campaign_root_dir(campaign_id), meter).unreported_usd
 
-    def cycle_metered(self, hop: CycleHop, meter: CeilingMeter) -> MeterAmount:
+    def cycle_metered(self, hop: CycleHop, meter: CeilingMeter) -> Amount:
         return self._metered(self.ledger(hop), meter).admitted
 
     def _metered(self, root: Path, meter: CeilingMeter) -> FiledMeter:

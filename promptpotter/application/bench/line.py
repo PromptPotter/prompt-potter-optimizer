@@ -69,7 +69,8 @@ from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.run_standing import LineOutlay, declared_selection
 from promptpotter.domain.scoring import CellSheet, WalkedCell
 from promptpotter.domain.search_point import JobSearchPoint
-from promptpotter.domain.spend import Amount, MeterAmount
+from promptpotter.domain.spend import MeterAmount, usd_sum
+from promptpotter.domain.spend_rollup import SpendBucket
 from promptpotter.domain.verification import (
     BenchPass,
     BenchPasses,
@@ -695,12 +696,10 @@ def line_outlay(session: Session, phases: frozenset[str]) -> LineOutlay:
     )
 
 
-def _bench_counted(stores: Stores, hop: CycleHop) -> Amount:
+def _bench_counted(stores: Stores, hop: CycleHop) -> SpendBucket:
     """The cycle's bench bucket as its own ledger folds it: the run's rollup is a snapshot each
     bank replaces, so two reads of one never move."""
-    spend = stores.campaigns.spend(hop, CYCLE_SPEND).spend
-    bench = spend.by_kind["bench"]
-    return Amount(bench.incurred_usd, bench.input_tokens + bench.output_tokens)
+    return stores.campaigns.spend(hop, CYCLE_SPEND).spend.by_kind["bench"]
 
 
 async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin: OptSearchPoint) -> BenchPasses | None:
@@ -728,12 +727,13 @@ async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin: O
         )
         if stop is not None:
             raise stop
-        reserve = _bench_counted(stores, hop).less(before)
+        # At least this: a part nothing priced stays held on the book beside the reserve.
+        after = _bench_counted(stores, hop)
         passes = BenchPasses(
             tolerance=session.drawn.split.tolerance,
             origin=origin_pass,
-            reserve_usd=reserve.usd,
-            reserve_tokens=reserve.tokens,
+            reserve_usd=usd_sum(after.incurred_usd, -before.incurred_usd),
+            reserve_tokens=after.input_tokens + after.output_tokens - before.input_tokens - before.output_tokens,
             # A pass sent beside another reference pairs with nothing on this one.
             selections={},
             refused={},

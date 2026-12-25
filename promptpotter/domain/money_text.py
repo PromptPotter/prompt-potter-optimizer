@@ -3,7 +3,15 @@ from typing import Literal
 from pydantic import Field, computed_field
 
 from promptpotter.domain.paired_reading import level_text
-from promptpotter.domain.spend import Budget, CeilingMeter, MeterAmount, SpendCount, UserSpend, calls_rate_priced
+from promptpotter.domain.spend import (
+    Amount,
+    Budget,
+    CeilingMeter,
+    MeterAmount,
+    SpendCount,
+    UserSpend,
+    calls_rate_priced,
+)
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.worded import Worded
 
@@ -40,10 +48,9 @@ def bill_text(usd: float, *, floor: bool) -> str:
     return f"{'≥' if floor else ''}{usd_text(usd)}"
 
 
-def unpriced_parts_text(parts: int | None) -> str:
-    """THE wording of a count of parts at no known price; ``None``, not counted."""
-    counted = "parts" if parts is None else f"{parts} part{'' if parts == 1 else 's'}"
-    return f"{counted} at no known price{', how many not kept' * (parts is None)}"
+def unpriced_parts_text(parts: int) -> str:
+    """THE wording of a count of parts at no known price."""
+    return f"{parts} part{'' if parts == 1 else 's'} at no known price"
 
 
 def rate_priced_text(usd: float) -> str | None:
@@ -63,7 +70,7 @@ def metered_line(meter: CeilingMeter, *, count: SpendCount, cap: Budget, share: 
     return f"{said} ({count_text(count, label) or label})"
 
 
-def budget_text(budget: Budget | MeterAmount, *, on: Budget | None = None) -> str:
+def budget_text(budget: Budget | Amount, *, on: Budget | None = None) -> str:
     """A budget's money axes in words, only those the face *on* bounds (its own by default)."""
     face = budget if on is None else on
     said = [

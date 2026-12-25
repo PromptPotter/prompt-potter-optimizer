@@ -42,7 +42,7 @@ from promptpotter.domain.connector import InProcessWorkload, PricedPair
 from promptpotter.domain.dataset_source import BANK_SEED, Recipe, Source, held_cut, row_value, stratified
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import LLMSpendBound
-from promptpotter.domain.spend import StepUsage, TokenAccount, bill_or_rate_usd, usd_sum
+from promptpotter.domain.spend import StepUsage, TokenAccount, usd_sum
 from promptpotter.domain.value_tree import Delivery
 from promptpotter.infrastructure.backend import CellSends
 from promptpotter.infrastructure.dataset_hub import source_rows
@@ -64,7 +64,6 @@ from promptpotter.infrastructure.llm.registry import host_key_attr, openai_compa
 from promptpotter.infrastructure.llm.send_failure import NOT_THE_PROMPT, FailedSendError
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, drawn_budget
 from promptpotter.infrastructure.llm.spend_book import CallLabel
-from promptpotter.infrastructure.llm.telemetry import rate_priced_usd
 from promptpotter.infrastructure.llm.wallet import account_stores, keyed_client, sending_key
 from promptpotter.infrastructure.store.dataset_access import MATERIALIZED_PANEL_FILE
 from promptpotter.infrastructure.store.io import rmtree_robust, write_bytes, yaml_text
@@ -875,18 +874,15 @@ def _trial_tokens(result: TrialResult) -> TokenAccount | None:
 def _step_tokens(
     usage: TokenAccount | None, cost_usd: float | None, unread_sends: int, episode: _Episode
 ) -> dict[str, StepUsage]:
-    """*usage*, priced at our rate where no cost was read, is the sends' that were read alone."""
+    """*usage* is the sends' that were read alone."""
     if usage is None and cost_usd is None and not unread_sends:
         return {}
-    usage = usage or TokenAccount()
-    model, provider = episode.call.model, episode.call.provider
     return {
         AGENT_NODE: StepUsage(
-            usage,
+            usage or TokenAccount(),
             cost_usd=cost_usd,
-            rate_priced_usd=rate_priced_usd(usage, model=model, provider=provider, served_by=None, cost_usd=cost_usd),
-            model=model,
-            provider=provider,
+            model=episode.call.model,
+            provider=episode.call.provider,
             unreported_attempts=unread_sends,
         )
     }
@@ -896,13 +892,9 @@ def _sum_spend(parts: list[dict[str, StepUsage]]) -> dict[str, dict[str, object]
     entries = [p[AGENT_NODE] for p in parts if AGENT_NODE in p]
     if not entries:
         return {}
-    cost = usd_sum(*(e.cost_usd for e in entries))
     total = StepUsage(
         sum((e.tokens for e in entries), TokenAccount()),
-        cost_usd=cost,
-        rate_priced_usd=None
-        if cost is not None
-        else usd_sum(*(bill_or_rate_usd(e.cost_usd, e.rate_priced_usd) for e in entries)),
+        cost_usd=usd_sum(*(e.cost_usd for e in entries)),
         model=entries[-1].model,
         provider=entries[-1].provider,
         unreported_attempts=sum(e.unreported_attempts for e in entries),

@@ -418,7 +418,7 @@ def _behavior_per_round(
             groundings={
                 item.item: arm.individual.lineage.evidence_grounding
                 for arm in round_data.proposed.values()
-                for item in arm.built_from or ()
+                for item in arm.built_from
                 if item.node == l1_row
             },
         )

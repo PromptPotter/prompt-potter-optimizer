@@ -184,16 +184,16 @@ two rows.
 
 ## R13 · A fact is filed once, on the run that made it; state is its fold
 
-Lane B, first · **DONE** (the walk fold, attempts, the answer→filer record, the filed pairing, the bank on every
+Lane B, first · **DONE** (mc1, 12-24: a send's bill names the call or the cell it is for; b2 link 1, 12-23; done: the walk fold, attempts, the answer→filer record, the filed pairing, the bank on every
 pair and gene sources at proposal; r13c: an arm whose whole walk replayed serves the empty bill, and `run_walks`
 has one exit, so no call outlives its phase; r13e: a walk ended ahead of its turn files its launch lines; r13f,
 12-16: a launch displaces no round; r13g, 12-17: the live table reads the run's one record of its walk, a seat's
 launch line names its asker, the latest launch is the box log's fold (no session pointer), a relaunch files its own
 roster, a fork's wiring is checked against its own launch, a round never read serves an unknown bill, a campaign's
 name is not a dataset's, a verify files the cells it measured) · probe: `git grep -c "not phase.cancels" --
-promptpotter/application/scoring/turns.py` 0; 0 rows stand · keys: L moved by r13g (two steps) · files:
+promptpotter/application/scoring/turns.py` 0; no row stands · keys: L moved by r13g (two steps) and b2 (one) · files:
 `domain/records/`, `domain/cycle_state.py`, `scoring/walk.py`, `scoring/turns.py`, `bench/node_context.py`,
-`inner/spawn.py`. The heading stands while another root cites it.
+`inner/spawn.py`.
 
 
 ## R14 · A fault is a filed fact some surface reports; no error ends in a log or a note
@@ -248,16 +248,8 @@ never read as a smaller one; r16g, 12-17: an unpriced count is of parts, and an 
 r16f · probe: none yet; 20 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
 `scoring/turns.py::affordable`, `backend.py`, `wallet_store.py`.
 
-- **A run passes its ceiling with no overshoot served** (desk test, 12-17): a $0.002 ceiling stopped
-  `spend_budget` at $0.002000667 billed, while the dashboard's `overshot` (`domain/money_fold.py`, calls past their
-  hold) read 0 and the docs say no ceiling is passed. Root: a hold is what the node's caps can spend; the call
-  that passed it was held short. **Re-test:** a capped desk run's billed total ≤ its ceiling, or `overshot` names
-  the call that passed it.
-
 **R16α · a money sum is never rounded: DONE** (r16, 12-16: one `spend.py::usd_sum`, rounded only where shown; the
-payer reads the account only past `holds_own_sends`; an unknown part makes a USD sum unknown). Its one row left:
-
-- **A round recounts the spend book per send**: below, under its **Waits**.
+payer reads the account only past `holds_own_sends`; an unknown part makes a USD sum unknown).
 
 **R16β · a hold is what the node's declared caps can spend**: D1 and D2 landed by r16b with r16b2 (12-16: a send
 held out only by others' holds waits for its book's next write, a node's send and a cell's resend at its door
@@ -276,20 +268,6 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   $0.2367 → $0.0526 a cell at 16000). What stands is the paid re-test, which needs #100's definition, not built
   (the operator, 12-16: land without it). Size `context_limit` so `#cells × 16 × (0.0016896 + L×1e-7) ≤ 0.50`.
   **Re-test:** #100's definition at `--max-usd 0.50` sends its origin cells.
-- **A round recounts the spend book per send** (b7-tests-2, 11-30; restated by b8-holds): one send passes
-  about six book doors that `scoring/turns.py` calls at different moments, with bills landing between them
-  (`fits` from `turns.py::affordable`, `exhausted` from `run_stop.py::budget_stop`, `hold` from `Admission`). Each
-  door read the charge book and the ledger's replay meters: 1,855 `money_on` calls over 110 sends in `line`'s
-  build. One read shared across doors would be a second fold beside `LedgerIndex`, and it would miss another
-  process restating the reserve (set-limits). Its cost is small: 0.18 s on Linux with or without b8-home-3's held
-  reads, and outside the desk profile's top 40. What stands is the shape: within a door, `spend_book.py::_spent`
-  read the replay meters on each `_count`, twice in one `_room`. Root: a door reads the money once. **Measured by
-  b10-book** (stopped, `wip/b10-book` at `f3a3278e6`, unlanded): folding each door to one charge-book read and one
-  ledger read takes `money_on` from 17.7 to 12.5 a send, at +62 lines. The doors per send are 6.2:
-  `fits` 3.2 (`turns.py::affordable`, from `launch`, each `fill` and each catch-up start), `exhausted` 1.8
-  (`budget_stop`) and `hold` 1. So the row's target of 6 needs the step, not the door, to read once, and a cell
-  launched in the step holds nothing until the loop yields. **Waits:** its cost does not pay for the growth.
-  **Re-test:** cProfile of `line`: `money_on` calls per send at most 6.
 - **A wait closes on a sibling's answer, never knowingly its own** (h16e, 12-16; h16e's `potter/capped-graded` is
   the first leg filing a `SendWaiting`, 3 waits of `simpleqa:grade` judges on `backend_cell` holds):
   `domain/cycle_state.py::CycleState.feed` closes the oldest `SendWaiting` of a kind at the next answered part of
@@ -753,8 +731,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   promptpotter/application/commands` 1 → 0: the reader moves into `presentation/cli/commands/writes.py`
 - `promptpotter/application` · `git grep -cE "is NodeKind.LLM" -- promptpotter/application` 3 → 1: `PipelineSchema`
   owns an `llm_nodes` read (`optimizer_contract.py` ×2, `optimizer_manifest.py`) (R10; r10f took one)
-- `promptpotter/domain/pipeline_schema.py` · `git grep -c "def token_bound_of_bytes" --
-  promptpotter/domain/pipeline_schema.py` 1 → gone, or it bounds (R16, chain r16f)
 - `promptpotter/application/optimizer_manifest.py` · `_walk` counts `selected.member_nodes` as reached → the round's
   walk (`_round_plan`); under `arm_gate: author` it holds no escalation layer (a row in
   `tests/rules/test_optimizer_manifest.py`'s author table)

@@ -3,6 +3,7 @@ a cycle at its share of it, which names the cycle's holder) and the book's other
 ledger, one answered send and a cycle's standing budget."""
 
 import uuid
+from fractions import Fraction
 from typing import Annotated, ClassVar, Literal, Self
 
 from pydantic import (
@@ -214,14 +215,14 @@ class Release(FrozenModel):
 
 class BankedSpend(FrozenModel):
     """One wallet's `UserSpend`, as a refund banks it: the parts at no price it gives back netted as its dollars and
-    tokens are. A refund filed before it counted them reads ``None``, not counted."""
+    tokens are."""
 
     used_usd: float
     # What our rate table priced the calls no provider billed (`CallPrice.rate_priced_usd`).
     rate_priced_usd: float
     used_tokens: int
     unpriced_tokens: int
-    unpriced_parts: int | None = None
+    unpriced_parts: int
 
     @classmethod
     def of(cls, spent: UserSpend) -> BankedSpend:
@@ -236,7 +237,8 @@ class BankedSpend(FrozenModel):
 
     @property
     def spend(self) -> UserSpend:
-        return UserSpend(**self.model_dump())
+        used, rate_priced = Fraction(self.used_usd), Fraction(self.rate_priced_usd)
+        return UserSpend(used, self.used_tokens, self.unpriced_tokens, self.unpriced_parts, rate_priced=rate_priced)
 
 
 class Refund(FrozenModel):
@@ -287,15 +289,8 @@ class RootFiling(FrozenModel):
     the run measures, at the kind its spawned hold names on the book (`Hold.spawned`)."""
 
     round: int | None
-    # Both ``None`` only on a send filed before host passes were, which is unknown.
-    role: MeasurementRole | None
-    arm: ArmKey | None
-
-    @model_validator(mode="after")
-    def _a_host_is_a_pass(self) -> Self:
-        if (self.role is None) != (self.arm is None):
-            raise ValueError(f"a root filing names role {self.role} and arm {self.arm}")
-        return self
+    role: MeasurementRole
+    arm: ArmKey
 
 
 class SentPart(FrozenModel):
@@ -321,6 +316,9 @@ class TokenUsageRecord(CycleRecord):
     """ONE answered send's part, or a replay; a send that reported no usage writes none."""
 
     record_type: Literal["token_usage"] = "token_usage"
+    # The call it bills: an optimizer call's `LLMCallRecord.call_id`, or its cell's (`passes.py::cell_call_id`), a
+    # grader's send for the cell included; ``None`` on a send neither made.
+    call_id: str | None
     node: str
     # WHICH upstream host answered, where the price's provider is a gateway; ``None`` where it is.
     served_by: str | None = None
@@ -342,15 +340,14 @@ class TokenUsageRecord(CycleRecord):
     round: int | None = None
     # ``None`` outside a candidate's pass; a nested run's copy reads its host's: `by_role` skips it.
     role: MeasurementRole | None = None
-    # The individual its pass measured (`ArmReading.arm.key`); with a role, ``None`` only on a row
-    # filed before arms were, which is unknown.
+    # The individual its pass measured (`ArmReading.arm.key`); ``None`` exactly where `role` is.
     arm: ArmKey | None
     timestamp: str = Field(default_factory=utcnow_iso)
 
     @model_validator(mode="after")
-    def _no_arm_outside_a_pass(self) -> Self:
-        if self.arm is not None and self.role is None:
-            raise ValueError(f"{self.node}: a send outside every pass names arm {self.arm}")
+    def _a_pass_names_its_arm(self) -> Self:
+        if (self.arm is None) != (self.role is None):
+            raise ValueError(f"{self.node}: a send names role {self.role} and arm {self.arm}")
         return self
 
     @property
