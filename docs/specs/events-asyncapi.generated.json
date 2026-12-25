@@ -5839,7 +5839,7 @@
             "description": "What paused it; null on a run that ended."
           },
           "detail": {
-            "description": "Who asked, or what its raiser said, in its own words.",
+            "description": "Its command's reason, or what its raiser said, in its own words.",
             "title": "Detail",
             "type": "string"
           },

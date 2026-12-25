@@ -229,7 +229,6 @@ def rebase_request(
     round_num = lineage.rounds[-1].round
     unlock = proposal.unlock_schema_field_rename and not (ctx.knobs(L1GenerateKnobs).schema_field_rename)
     reason = proposal.reason or f"{layer_id} fork_proposal"
-    issued_by = Principal(f"{layer_id}/round_{round_num}", layer_id)
     hangs_from: RoundClosedRecord | None = None
     # The parse closed `stand_on` on the offer (`schemas.py::fork_proposal_model`).
     stand_on = proposal.stand_on if isinstance(proposal, StandingForkProposal) else ""
@@ -242,7 +241,8 @@ def rebase_request(
             if (declined := stand_decline(held.arms[at.arm], reading)) is not None:
                 return declined
             assert isinstance(reading, ReadPair), "a declined reading never re-elects"
-            stated = Reelection(by=issued_by, reason=reason, displaced=held.election.selector_ending)
+            by = Principal(f"{layer_id}/round_{round_num}", layer_id)
+            stated = Reelection(by=by, reason=reason, displaced=held.election.selector_ending)
             hangs_from = lineage.reelected(at, stated, reading)
     else:
         branch = lineage.branch_round(changing=unlock)
@@ -251,7 +251,7 @@ def rebase_request(
 
     return RebaseRequest(
         fork_from_round=branch + 1,
-        ask=ForkSpec(trigger=ForkTrigger.OPTIMIZER_REBASE, reason=reason, issued_by=issued_by),
+        ask=ForkSpec(trigger=ForkTrigger.OPTIMIZER_REBASE, reason=reason, layer=layer_id),
         config_overrides=(
             ConfigOverrides(nodes={generate: ManifestNodeOverlay(config={"schema_field_rename": True})})
             if unlock

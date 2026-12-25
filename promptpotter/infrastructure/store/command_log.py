@@ -39,7 +39,6 @@ from promptpotter.infrastructure.holders import hold_released, producer_alive
 from promptpotter.infrastructure.store.io import WORKSPACE_STATE_DIR
 from promptpotter.infrastructure.store.read_model import Log, line_view
 from promptpotter.shared.errors import ConflictError, FileKind
-from promptpotter.shared.identity import Principal
 
 COMMAND_LOG_FILE = "commands.jsonl"
 
@@ -50,7 +49,6 @@ def command_log_path(account: WorkspaceDir) -> Path:
 
 class PauseAsk(NamedTuple):
     command_id: str
-    issued_by: Principal
     at: str
     # The hold a pause stands for (`StandingEffect`); ``None`` on a `cancel`, which stands on its command.
     hold: str | None
@@ -59,9 +57,9 @@ class PauseAsk(NamedTuple):
 
     @property
     def said(self) -> str:
-        """The stop it asks, in its command's words: its reason, and who asked."""
-        asker = f"{'cancel' if self.cancels else 'pause'} by {self.issued_by.display}"
-        return f"{self.reason} ({asker})" if self.reason else asker
+        """The stop it asks, in its command's words. A stop's readers are its cycle's, a follower of the exhibit among
+        them, so who asked is the command's alone."""
+        return self.reason or ("cancelled" if self.cancels else "no reason given")
 
 
 class LoopAsk(NamedTuple):
@@ -195,7 +193,7 @@ class _Inbox:
             case PauseCyclePayload():
                 if any(p.hold == hold for p in held.pauses):
                     return
-                ask = PauseAsk(command_id, asked.issued_by, asked.timestamp, hold, payload.reason)
+                ask = PauseAsk(command_id, asked.timestamp, hold, payload.reason)
                 held = held._replace(pauses=(*held.pauses, ask))
             case SkipSearchpointPayload():
                 held = held._replace(skips=(*held.skips, LoopAsk(command_id, hold, asked.timestamp)))
@@ -302,7 +300,7 @@ class _State:
                 target = asked.payload.command_id
                 standing = self.moved.get(target)
                 if standing is not None and (now := standing.at(line)) and now.status == "filed":
-                    ask = PauseAsk(row.command_id, asked.issued_by, asked.timestamp, None, cancels=True)
+                    ask = PauseAsk(row.command_id, asked.timestamp, None, cancels=True)
                     self.stopping.setdefault(target, _Versions()).set(line, ask)
             self._add(line, asked.subject, row)
 
