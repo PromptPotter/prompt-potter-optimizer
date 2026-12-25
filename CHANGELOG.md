@@ -23,10 +23,12 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 ### Added
 
 - **Formulas read more**: lists of constants, one generator, and the functions `field`, `keys`, `same` and `average`.
+- **A split can hold rows back for validation** (`dataset_split.validation`, default 0). Nothing reads them yet.
 
 ### Changed
 
 - **A formula whose matchers read a reply in different ways is refused** (`label_match` beside `gsm8k_match`).
+- **A dataset with a demo pool draws other held-out and demo rows, once**, so a larger bench keeps its examples. The search rows stay the same.
 - **`update.sh`** copies the data root before each upgrade that changes it, removes an older copy once a later release is healthy, and refuses with nothing stopped where there is no room. It checks that the backend admits the app, and exits 3 where it leaves the app stopped. `install-service.sh` restarts nothing on a data root its release cannot load.
 
 ### Changed for API clients, plugins and scripts
