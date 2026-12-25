@@ -12,19 +12,23 @@
 # Full map + what must never be renamed: README.md § Running it under your own name — which is
 # a DRAFT: these functions are exercised, but no deploy has yet run through them.
 
+# The line that sets KEY, as the app's dotenv reader takes it: `export` before it, spaces around the `=`.
+_env_line() { printf '^[[:space:]]*(export[[:space:]]+)?%s[[:space:]]*=[[:space:]]*' "$1"; }
+
 # idempotent KEY=VALUE in a .env-style file: replace the line if present, append if not.
 set_env_kv() {
     local file="$1" key="$2" val="$3"
-    if grep -qE "^${key}=" "$file" 2>/dev/null; then
-        sed -i "s|^${key}=.*|${key}=${val}|" "$file"
+    if grep -qE "$(_env_line "$key")" "$file" 2>/dev/null; then
+        sed -i -E "s|$(_env_line "$key").*|\1${key}=${val}|" "$file"
     else
         printf '%s=%s\n' "$key" "$val" >>"$file"
     fi
 }
 
-# One KEY's value, or empty.
+# One KEY's value as the app reads it (the last line wins; quotes and a trailing comment go), or empty.
 read_env_kv() {
-    grep -m1 -E "^${2}=" "$1" 2>/dev/null | cut -d= -f2-
+    sed -nE "s/$(_env_line "$2")//p" "$1" 2>/dev/null | tail -n 1 \
+        | sed -E "s/^(['\"])(.*)\1[[:space:]]*(#.*)?\$/\2/; t; s/(^|[[:space:]]+)#.*//; s/[[:space:]]+\$//"
 }
 
 # The engine's three: terminal prose, the API service title, the docs link; and the unit's own

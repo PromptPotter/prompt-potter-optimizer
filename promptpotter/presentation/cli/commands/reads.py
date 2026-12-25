@@ -17,6 +17,7 @@ from promptpotter.application.caller import Caller
 from promptpotter.application.cycle_addressing import cycle_target
 from promptpotter.application.jobs.interlock import deploy_lock
 from promptpotter.application.jobs.registry import JobRegistry
+from promptpotter.application.maintenance.landing import Landing, entry_landing, holding_landing
 from promptpotter.application.read_params import PARAMS_FOR_READ, ReadParams
 from promptpotter.application.views.trail import trail_notes, trail_rows
 from promptpotter.config.logging import setup_logging
@@ -99,6 +100,20 @@ async def cmd_deploy_wait(args: argparse.Namespace) -> CommandResult:
         # The first word is the verdict `deploy-linux/update.sh` reads.
         human="\n".join([f"held {job.what} ({job.user_id})" for job in held] or [f"clear {lock}"]),
     )
+
+
+async def cmd_deploy_starts(args: argparse.Namespace) -> CommandResult:
+    root = args.stores.root
+
+    def asked() -> Landing | None:
+        with holding_landing(root.projects_root):
+            # The server's own entry (`main.py`), which serves any campaign.
+            return entry_landing(root, every_treatment=True)
+
+    # Off the loop: the hold waits on a landing another entry has in flight.
+    landing = await asyncio.to_thread(asked)
+    said = "as it stands" if landing is None else f"landing it first: proven {landing.proven:,} file(s)"
+    return CommandResult(data={"landed": landing is None}, human=f"this code starts on {root.home}, {said}")
 
 
 async def cmd_health(args: argparse.Namespace) -> CommandResult:

@@ -644,26 +644,38 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "line per run a landing would rewrite under. Writes nothing but a missing jobs dir. Zero spend.",
     ),
     Verb(
+        "deploy-starts",
+        "cli.commands.reads:cmd_deploy_starts",
+        terminal_only="a deploy's question on this box, before it restarts the app",
+        entry=Entry.AS_IS,
+        help="Whether the app starts on the data root under THIS code, as its own entry decides it: yes where this code "
+        "landed it already, else where its landing refuses nothing and drops no paid answer. Exit 1 with the reason "
+        "where it does not. Zero spend.",
+    ),
+    Verb(
         "land-data",
         "cli.commands.writes:cmd_land_data",
         terminal_only="a landing's one write to the data root, under the code it lands",
         entry=Entry.AS_IS,
         help="A landing's one write to the data root, under THIS code: load every file under the data root as its row "
-        "of `infrastructure/data_root.py` shapes it, and drop each cache file that no longer loads only if nothing "
-        "refuses. A file no row names, or a survivor or run file that does not load, refuses: exit 3, nothing "
-        "written. `--reset` clears the last of the three. Zero spend.",
+        "of `infrastructure/data_root.py` shapes it, and only if nothing refuses drop each cached reply and banked "
+        "answer that does not, counted with the dollars it states: paid for, so no process's start drops one, and "
+        "each is bought again when next needed. A dataset that does not load stays as it is and starts nothing until "
+        "it is edited. A file no row names, or any other survivor or a run file that does not load, refuses: exit 3, "
+        "nothing written. Zero spend.",
         args=(
             Arg(
                 "--reset",
                 action="store_true",
-                help="Also drop every account's run data, whichever landing key wrote it; a file no row names still "
-                "refuses; refused while a run is live.",
+                help="Also drop every account's run data, whether it loads or not, and set each file no row names "
+                "aside, in its account's `.unnamed/` or in `<data root>.unnamed/` where it has none; every survivor and each cache that loads stays. One beside an "
+                "account's own files or the box's grants still refuses; so does a live run or a held draft.",
             ),
             Arg(
                 "--dry-run",
                 dest="dry_run",
                 action="store_true",
-                help="Print what the landing would write, drop and refuse; write nothing.",
+                help="Print what the landing would drop, first what was paid for, then move, keep and refuse; write nothing.",
             ),
         ),
     ),

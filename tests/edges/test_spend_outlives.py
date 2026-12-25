@@ -13,12 +13,11 @@ from world import Shared, World
 from edges.factories import booked, laid_ledger, minted_inner_tree, spend_book
 from edges.spend_world import _billed, _line, _minted, _pay, _sent_on
 from promptpotter.application.account_activity import account_activity
-from promptpotter.application.jobs.launcher.admission import request_jobs
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.maintenance.reset import plan_reset, resetting
+from promptpotter.application.maintenance.landing import land
+from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.cycle_state import LEDGER_SPEND
-from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.records.money import Hold
 from promptpotter.domain.spend import Budget, TokenAccount
 from promptpotter.infrastructure.ledger import CycleEventLog
@@ -205,23 +204,18 @@ def test_a_reset_over_a_reshaped_ledger_drops_it_and_keeps_the_accounts_charges(
     calls = JobRegistry.attach(stores.jobs_dir)
     for job in calls.list_all():
         calls.release(job.job_id)
-    # The account's one launch today, withdrawn: its line in the box log is the daily quota's.
-    quota = JobRegistry(stores.jobs_dir, capacity=lambda _live: 0)
-    (launch,) = request_jobs(
-        stores=stores, job_registry=quota, holder=CampaignLaunch("ds1", slot="machine"), hop=root
-    ).jobs
-    quota.cancel_queued(launch.job_id)
-    # A billed number is never erased unasked: the book and the box log are survivors (§0011, 2026-12-11).
-    survivors: tuple[tuple[str, Callable[[], float]], ...] = (
-        ("the account's bill", account_usd),
-        ("its launches today", lambda: len(quota.list_launched_today())),
-    )
-    kept = [read() for _, read in survivors]
-    with resetting(plan_reset(stores.projects_root), JobRegistry.attach(stores.jobs_dir)):
-        pass
+    # The jobs' log, in words this build does not read, as a renamed field leaves it: run data, never the book's keeper.
+    box = stores.jobs_dir / BOX_LOG_FILE
+    asked = [json.loads(line) for line in box.read_text(encoding="utf-8").splitlines()]
+    write_jsonl(box, [line | {"renamed": None} for line in asked])
+    refused = land(stores.root, reset=False, writes=True)
+    assert refused.refused is not None and box in refused.refused.paths, "vacuous: this build reads the jobs' log"
+    # A billed number is never erased unasked (§0011, 2026-12-11).
+    kept = account_usd()
+    wiped = land(stores.root, reset=True, writes=True)
+    assert wiped.refused is None, wiped.refusal
     assert not stores.campaigns.iter_campaign_dirs(), "a reset kept a campaign it cannot read"
-    for (survivor, read), was in zip(survivors, kept, strict=True):
-        assert read() == was and was, f"a reset moved {survivor}, or the fact read none"
+    assert account_usd() == kept and kept, "a reset moved the account's bill, or the fact read none"
 
 
 @pytest.mark.usefixtures("account_bound")

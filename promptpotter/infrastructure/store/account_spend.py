@@ -1,17 +1,16 @@
 """A campaign's spend is the bills the account's charges filed under it, never `dashboard.json`,
 whose spend is cumulative-from-seed and double-counts a fork; the account's is its charges'."""
 
-from collections.abc import Iterable
 from datetime import datetime
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import ClassVar, NamedTuple
 
 from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.cycle_paths import Subject, WorkspaceDir
-from promptpotter.domain.money_fold import bill_paid, still_held
-from promptpotter.domain.records.money import Bill, Granted, Hold
+from promptpotter.domain.money_fold import still_held
+from promptpotter.domain.records.money import Bill
 from promptpotter.domain.records.workspace import TombstoneRecord
-from promptpotter.domain.spend import ZERO_SPEND, PaidSpend, UserSpend
+from promptpotter.domain.spend import PaidSpend
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.layout import campaign_root_dir_for
 from promptpotter.infrastructure.store.read_model import LedgerIndex, money_on
@@ -40,39 +39,15 @@ class WorkspaceBank(NamedTuple):
 
 
 class _Bills:
-    """An account's bills, the ledger each hold's sends land on and its coupon's window: for the activity windows and a
-    landing's refund (`billed_under`); opened by those reads alone, never by a send."""
+    """An account's bills, for the activity windows; opened by those reads alone, never by a send."""
 
-    records: ClassVar[RecordClasses] = (Bill, Hold, Granted)
+    records: ClassVar[RecordClasses] = (Bill,)
 
     def __init__(self) -> None:
         self._bills: list[Bill] = []
-        # Where the coupon draws from (`Granted.since`): ``None`` is the account's whole life.
-        self.since: str | None = None
-        self._ledger_of: dict[str, str | None] = {}
 
-    def feed(self, line: Bill | Hold | Granted) -> None:
-        match line:
-            case Granted():
-                self.since = line.since
-            case Bill():
-                self._bills.append(line)
-            case Hold():
-                self._ledger_of[line.hold_id] = line.ledger
-
-    def billed_under(self, under: PurePosixPath) -> UserSpend:
-        """What the host's key billed in the coupon's window on the holds whose ledger lies under *under*."""
-        start = None if self.since is None else datetime.fromisoformat(self.since)
-        billed = ZERO_SPEND
-        for bill in self._bills:
-            ledger = self._ledger_of.get(bill.hold_id)
-            if (
-                ledger is not None
-                and PurePosixPath(ledger).is_relative_to(under)
-                and (start is None or datetime.fromisoformat(bill.timestamp) >= start)
-            ):
-                billed = billed.plus(bill_paid(bill).host)
-        return billed
+    def feed(self, line: Bill) -> None:
+        self._bills.append(line)
 
     def value(self) -> _Bills:
         return self
@@ -107,15 +82,7 @@ def account_usage(charges: ChargeBook, *, since: float, until: float) -> list[Bi
 
 def account_bill(charges: ChargeBook) -> PaidSpend:
     """Every send since the book's first line, a deleted campaign's and an L4 inner tree's included: no campaign delete or
-    wipe reaches a charge, and a landing's refund is a line of its own, less. The coupon's draw: `Money.coupon_spent`."""
+    wipe reaches a charge, and a filed refund (`Refund`) is a line of its own, less. The coupon's draw: `Money.coupon_spent`."""
     money = money_on(charges.path)
     bill = money.spent.plus(still_held(money.unpriced))
     return bill._replace(host=bill.host.less(money.refunded))
-
-
-def billed_under(charges: ChargeBook, roots: Iterable[Path]) -> dict[Path, UserSpend]:
-    """What the host's key billed the account in its coupon's window (`Granted.since`) for the sends that landed under
-    each of *roots* (a torn mint's directory): a landing that deletes it refunds that (`Refund`)."""
-    return LedgerIndex.of(charges.path).view(
-        _Bills, read=lambda bills: {root: bills.billed_under(PurePosixPath(charges.held_on(root))) for root in roots}
-    )
