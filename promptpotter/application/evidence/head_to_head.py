@@ -12,7 +12,7 @@ from promptpotter.application.commands.launching import start_preview
 from promptpotter.application.datasets.authored import ConfigLayers
 from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.head_to_head_price import capped_cost, costs_text
-from promptpotter.application.hierarchy_listing import campaign_status
+from promptpotter.application.hierarchy_listing import campaign_status, root_name
 from promptpotter.application.initialization.roots import stands_in
 from promptpotter.application.jobs.launcher.admission import admitted, campaign_share, next_launch_budget
 from promptpotter.application.optimizer_manifest import select_optimizer
@@ -679,8 +679,7 @@ def _sources(stores: Stores, root: Campaign, campaign_name: str | None) -> list[
 
 def _seen(stores: Stores, drawn: PartitionRecord, source: Campaign) -> SeenRows | None:
     """Every row *source*'s draw left its search, a demonstration and a validation row among them."""
-    joined, theirs = stores.campaigns.standing(source), drawn_partition(stores.campaigns, source.root_hop)
-    called = source.campaign_id if joined is None else joined.name
+    called, theirs = root_name(stores, source), drawn_partition(stores.campaigns, source.root_hop)
     if theirs.dataset_hash != drawn.dataset_hash:
         return SeenRows(called, None, len(drawn.bench_ids))
     rows = len(set(drawn.bench_ids) & (theirs.bank_ids - set(theirs.bench_ids)))
@@ -1050,6 +1049,11 @@ def _standing_fold(
         return "needs_bench", [ask, *notes]
     evaluator = resolved(stores, standing[_called(measured[0])].root_cycle).evaluator
     contrasts = _contrasts(measured, record, evaluator, origins)
+    notes += [
+        f"Note: {name} never searched: its run ended before round 1."
+        for name, budget in ((_called(g), g.member.budget) for g in measured if g.row.rounds == 0)
+        if budget.rounds != 0 and not (roots.standing[name].in_flight or roots.standing[name].unended)
+    ]
     named = {g.row.campaign_id: g for g in measured}
     return "verdict", [*(_contrast_line(campaign_name, c, named, record) for c in contrasts), *notes]
 

@@ -522,7 +522,7 @@ every option and end on the right one) and stands by design: a rule for either w
   cell its verifier grades. Root: a connector states which of its cells a verifier grades. **Re-test:** a judge over
   unlabelled rows grades an empty reply.
 - **A comparison reads a fork through its root's evaluator** (jp1, 12-24): `evidence/head_to_head.py` and
-  `evidence/read.py::_graded_cycle` resolve `campaign.root_cycle`, so a campaign whose live line is a fork under another
+  `evidence/read.py::_Located.graded` resolve `campaign.root_cycle`, so a campaign whose live line is a fork under another
   evaluator is compared on its root's. Root: it is decided which cycle speaks for a campaign (today the origin is read on
   the root, the bench on the live line), each reading takes that cycle's evaluator, and two lines that differ refuse as
   `log_criteria_differ` does. **Re-test:** such a campaign compares under its fork's evaluator, or is refused.

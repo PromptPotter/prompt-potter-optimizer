@@ -1772,7 +1772,7 @@ export interface ServedDashboard {
   line: LineArm[];
   /** At a moment, the head's candidates it does not yet hold; empty at the head. */
   ahead: AheadArm[];
-  /** The masthead's CANDIDATES figure over the whole line. */
+  /** The masthead's CANDIDATES figure: the proposals the whole line scored. */
   line_count: Figure;
   /** The arms of `line` carrying a replayed cell, as N of its M. */
   line_replayed: Figure;
@@ -4900,9 +4900,8 @@ export interface CellsResponse {
   /** Graded cells of all that was asked for, whatever samples the page holds, as
    * every count and mean beside it. */
   total_measurements: number;
-  /** Of those, the cells an earlier evaluator of the line graded: `mean_fitness`,
-   * over the rest, holds none, and a sample's level pools the newest
-   * evaluator's alone. */
+  /** Of those, the cells an earlier evaluator of the line graded, which
+   * `mean_fitness` leaves out. */
   parted_measurements: number;
   /** Filed cells no criterion grades, so no row or level holds them: their campaign
    * locked none yet, no campaign this account holds made them, or their
@@ -4988,9 +4987,8 @@ export interface CellCandidate {
   live: boolean;
   /** When the configuration was first measured; dataset scope only. */
   created_at: string | null;
-  /** The address of a cycle whose evaluator grades its cells: what the answer read
-   * takes to open one as its row reads. An individual two evaluators of a
-   * line graded is a column under each. */
+  /** A cycle whose evaluator grades its cells, as the answer read takes it: two of
+   * a line, two columns. */
   graded_at: string;
 }
 
@@ -5830,7 +5828,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "e76aad33bfabc0bd";
+export const SERVED_CONTRACT = "5fc4e2622d32426e";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

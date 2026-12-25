@@ -5127,7 +5127,7 @@
           },
           "line_count": {
             "$ref": "#/components/schemas/Figure",
-            "description": "The masthead's CANDIDATES figure over the whole line."
+            "description": "The masthead's CANDIDATES figure: the proposals the whole line scored."
           },
           "line_replayed": {
             "$ref": "#/components/schemas/Figure",

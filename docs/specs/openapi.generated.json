@@ -3419,7 +3419,7 @@
             "title": "Cycle Id"
           },
           "graded_at": {
-            "description": "The address of a cycle whose evaluator grades its cells: what the answer read takes to open one as its row reads. An individual two evaluators of a line graded is a column under each.",
+            "description": "A cycle whose evaluator grades its cells, as the answer read takes it: two of a line, two columns.",
             "title": "Graded At",
             "type": "string"
           },
@@ -3916,7 +3916,7 @@
             "type": "string"
           },
           "parted_measurements": {
-            "description": "Of those, the cells an earlier evaluator of the line graded: `mean_fitness`, over the rest, holds none, and a sample's level pools the newest evaluator's alone.",
+            "description": "Of those, the cells an earlier evaluator of the line graded, which `mean_fitness` leaves out.",
             "title": "Parted Measurements",
             "type": "integer"
           },
@@ -18773,7 +18773,7 @@
           },
           "line_count": {
             "$ref": "#/components/schemas/Figure",
-            "description": "The masthead's CANDIDATES figure over the whole line."
+            "description": "The masthead's CANDIDATES figure: the proposals the whole line scored."
           },
           "line_replayed": {
             "$ref": "#/components/schemas/Figure",

@@ -106,8 +106,7 @@ class CellCandidate(StrictModel):
         default=None, description="When the configuration was first measured; dataset scope only."
     )
     graded_at: str = Field(
-        description="The address of a cycle whose evaluator grades its cells: what the answer read takes to open one "
-        "as its row reads. An individual two evaluators of a line graded is a column under each."
+        description="A cycle whose evaluator grades its cells, as the answer read takes it: two of a line, two columns."
     )
 
 
@@ -254,8 +253,7 @@ class CellsResponse(StrictModel):
         description="Graded cells of all that was asked for, whatever samples the page holds, as every count and mean beside it."
     )
     parted_measurements: int = Field(
-        description="Of those, the cells an earlier evaluator of the line graded: `mean_fitness`, over the rest, holds "
-        "none, and a sample's level pools the newest evaluator's alone."
+        description="Of those, the cells an earlier evaluator of the line graded, which `mean_fitness` leaves out."
     )
     ungraded_measurements: int = Field(
         description="Filed cells no criterion grades, so no row or level holds them: their campaign "
