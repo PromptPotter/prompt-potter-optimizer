@@ -5,6 +5,9 @@ import sys
 from lib import *
 
 rs = load_rounds(complete_only="--complete" in sys.argv)
+for h in "01":
+    if "--half" + h in sys.argv:
+        rs = [r for r in rs if half(r["ds"]) == int(h)]
 bank = Bank()
 print("rounds", len(rs), "datasets", len({r["ds"] for r in rs}))
 
@@ -75,3 +78,20 @@ for g in GROUPS:
     al = [np.mean(np.ptp(np.vstack([r["Y"], r["a"]]), axis=0) == 0) for r in x]
     print(g, "rows every prompt of the round answers alike: %.2f ±%.2f" % ds_mean(al, [r["ds"] for r in x]),
           "candidates' true spread sd: %.3f" % np.sqrt(max(0, np.mean([np.cov(r["Y"][:, ::2].mean(1), r["Y"][:, 1::2].mean(1))[0, 1] for r in x]))))
+
+# in waves: what the standing prompt and two candidates of the same round answered, read before the others are asked
+R, D = [], []
+for r in rs:
+    if len(r["Y"]) < 4:
+        continue
+    Y = r["Y"]; c = r["a"] + Y[0] + Y[1]; al = (c == 0) | (c == 3); x = Y[2:]
+    v = np.mean([(x[i] - x[j]) ** 2 for i in range(len(x)) for j in range(i)], 0)
+    R.append((al.mean(), v[al].sum(), al.sum(), v[~al].sum(), (~al).sum())); D.append(r["ds"])
+by = defaultdict(list)
+for x, d in zip(R, D):
+    by[d].append(x)
+o = []
+for d, x in by.items():
+    x = np.array(x).sum(0); w = x[2] / (x[2] + x[4]); a, b_ = x[1] / x[2], x[3] / max(x[4], 1); o.append((w, a, b_, (w * a + (1 - w) * b_) / (w * a ** .5 + (1 - w) * b_ ** .5) ** 2))
+if o:
+    o = np.array(o); print("waves: datasets %d, rows the first three agree on %.2f, later prompts differ there %.3f, elsewhere %.3f, R at the best split %.2f ±%.2f" % (len(o), *o[:, :3].mean(0), *ds_mean(o[:, 3], range(len(o)))))

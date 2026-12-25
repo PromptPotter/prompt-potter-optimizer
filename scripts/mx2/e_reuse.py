@@ -8,9 +8,8 @@ H = int(sys.argv[1]) if sys.argv[1] in "01" else None
 K, DRAWS, NEAR = int(sys.argv[2]), int(sys.argv[3]), "near" in sys.argv
 b.HALF = H; rng = np.random.default_rng(11)
 
-def climb(Y, s0, rounds_, panels):
-    s = s0; cost = 0; paid = set()  # rows the standing prompt has answered
-    paid = set(panels[0])  # the start's own answers, paid today as well
+def climb(Y, s0, rounds_, panels, start):
+    s = s0; cost = 0; paid = set(start)  # rows the standing prompt has answered: today's draw holds none of the start's
     for cand, p in zip(rounds_, panels):
         cost += len(cand) * len(p) + len(set(p) - paid)
         d = Y[cand][:, p] - Y[s][p]; lift = d.mean(1); i = int(np.argmax(lift + 1e-9 * rng.random(len(lift))))
@@ -25,7 +24,7 @@ for ds, rows, arms, Y, camps, orig in b.matrices():
     new = np.array([i for i in range(len(arms)) if not orig[i]])
     if NEAR:
         lv = Y[new].mean(1); new = new[lv > lv.max() - .12]
-    R, m = (3, 3) if len(new) >= 9 else (2, 3) if len(new) >= 6 else (2, 2) if len(new) >= 5 else (0, 0)
+    R, m = (3, 3) if len(new) >= 9 else (2, 3) if len(new) >= 6 else (2, 2) if len(new) >= 4 else (0, 0)
     if not R:
         continue
     for _ in range(DRAWS):
@@ -41,7 +40,7 @@ for ds, rows, arms, Y, camps, orig in b.matrices():
                  "every pool row (upper end)": [pool] * R}
         ref = None
         for n, p in plans.items():
-            s, cost = climb(Y, s0, cs, p); v = Y[s][J].mean() - Y[s0][J].mean()
+            s, cost = climb(Y, s0, cs, p, () if n == "fresh rows (today)" else p[0]); v = Y[s][J].mean() - Y[s0][J].mean()
             ref = (v, cost) if ref is None else ref
             res[ds][n].append((v, v - ref[0], cost / ref[1]))
         v = np.mean([Y[i][J].mean() for i in cs[-1]]) - Y[s0][J].mean(); res[ds]["no information (a random last candidate)"].append((v, v - ref[0], 0))

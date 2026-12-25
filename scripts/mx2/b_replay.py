@@ -128,6 +128,8 @@ if __name__ == "__main__":
                 if name == "blind":
                     blind.append(out); continue
                 res[g, ds][name].append(np.r_[out, out - np.mean(blind, 0)])
+            i = int(np.argmax(J)); top = np.array((J[i] - J.mean(), max(J[i] - ja, 0), np.nan, np.nan))
+            res[g, ds]["best on the judge's own rows (flattered end)"].append(np.r_[top, top - np.mean(blind, 0)])
             z = np.array((0, 0, 0, 0)); res[g, ds]["no information"].append(np.r_[z, z - np.mean(blind, 0)])
     print(f"k={K} half={HALF} datasets={len(res)}; true spread of the candidates (sd, points):",
           {g: round(100 * np.sqrt(max(0, np.mean([np.nanmean(v) for (h, _), v in tau.items() if h == g]))), 1) for g in GROUPS})
