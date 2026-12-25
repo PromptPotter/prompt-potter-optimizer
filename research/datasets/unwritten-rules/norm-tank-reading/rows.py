@@ -63,9 +63,10 @@ def answer(rec: Record, known: Collection[str]) -> str:
 
 
 class TankReading(Answer):
-    def kind(self, rec: Record) -> str | None:
+    def kind(self, rec: Record) -> tuple[str | None, str]:
         """Plain wherever the last reading is right, also where one rule leads back to what another led away from."""
-        return "plain" if self.gold(rec, ()) == self.gold(rec) else super().kind(rec)
+        of, gold = super().kind(rec)
+        return ("plain" if self.answer(rec, ()) == gold else of), gold
 
 
 TASK = TankReading(
