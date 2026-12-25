@@ -20,7 +20,7 @@ from promptpotter.application.optimizer_contract import (
     SelectedOptimizer,
     Target,
 )
-from promptpotter.application.optimizers.descriptors import stat_fact
+from promptpotter.application.optimizers.round_values import stat_fact
 from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, VariationMode
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema

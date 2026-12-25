@@ -15,7 +15,6 @@ from promptpotter.application.optimizer_contract import (
     ReviewStat,
     Ruler,
 )
-from promptpotter.application.optimizers.descriptors import note_fact, stat_fact
 from promptpotter.application.optimizers.potter.behavior_checks import (
     ValidatorContext,
     run_all_checks,
@@ -50,6 +49,7 @@ from promptpotter.application.optimizers.potter.validators import (
     l1_shots_in_demo_pool,
     l1_text_free_of_markup,
 )
+from promptpotter.application.optimizers.round_values import note_fact, stat_fact
 from promptpotter.application.optimizers.variation.members import Cross, crossable, most_donated
 from promptpotter.domain.arms import Proposal
 from promptpotter.domain.failures import (

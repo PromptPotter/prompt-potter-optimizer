@@ -79,7 +79,7 @@ from promptpotter.domain.paired_reading import (
 from promptpotter.domain.read_inputs import MEASURAND
 from promptpotter.domain.run_standing import closed_after_origin
 from promptpotter.domain.said import Said
-from promptpotter.domain.scoring import NO_CELLS, CellSheet, ScoringFormulaError
+from promptpotter.domain.scoring import NO_CELLS, CellSheet
 from promptpotter.domain.spend_rollup import BilledSpend, SpendRollup
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.layout import campaign_cycles_dir
@@ -397,8 +397,10 @@ def subject_evidence(
             "A campaign answers here once its origin has run, a cycle once its branch has, a "
             "candidate once it has been measured; one that does not exist answers never."
         )
-    available = available_channels({key: found.channels for key, found in reads.items()})
-    spec_metric, compiled = resolve_metric(metric, available)
+    available = available_channels({key: found.channels for key, found in reads.items()}) | frozenset(
+        grader.evaluator.facts.parts
+    )
+    spec_metric, compiled = resolve_metric(metric, available, grader.evaluator.part("fitness"))
 
     rows = [
         _reading_row(
@@ -419,7 +421,7 @@ def subject_evidence(
     rows = [r.model_copy(update={"levels": levels[r.key]}) for r in rows]
 
     members = {key: _member(wanted[key], found.head, found.cycle) for key, found in reads.items()}
-    measurand = metric_measurand(spec_metric, grader.evaluator)
+    measurand = metric_measurand(spec_metric, compiled, grader.evaluator)
     unranked: list[RankedEdit] = []
     if include_ranking:
         for row in (r for r in rows if r.kind == "campaign"):
@@ -517,10 +519,10 @@ def _answers(at: _Located, spec: Subject) -> bool:
 
 def _read_subject(at: _Located, spec: Subject) -> _SubjectRead | None:
     head = _resolve_head(at, spec)
-    if head is None or not (channels := cell_channels(head.point.sheet)):
+    if head is None or not head.point.sheet:
         return None
     cycle = CampaignCycle(at.campaign, head.cycle_dir.name)
-    return _SubjectRead(head, channels, *_cycle_basis(at.stores, cycle, head.point.round))
+    return _SubjectRead(head, cell_channels(head.point.sheet), *_cycle_basis(at.stores, cycle, head.point.round))
 
 
 def _member(spec: Subject, head: _Head, cycle: SubjectCycle) -> SubjectMember:
@@ -611,16 +613,11 @@ def _scenario(stores: Stores, spec: Subject, cycle: _Cycle) -> tuple[Said, list[
 
 
 def _winner_chain(
-    stores: Stores,
-    head: _Head,
-    spec: Subject,
-    compiled: CompiledExpression,
-    channels: dict[str, dict[str, float]],
-    metric: MetricSpec,
+    stores: Stores, head: _Head, spec: Subject, compiled: CompiledExpression, metric: MetricSpec
 ) -> list[WinnerChainPoint]:
     """Each point reads its OWN cells: subsets move between rounds, so the head's would redraw earlier ones."""
     if head.chain is not None:
-        return [_winner_chain_point(p, cell_channels(p.sheet), compiled, metric) for p in head.chain]
+        return [_winner_chain_point(p, compiled, metric) for p in head.chain]
     cycle = _graded_cycle(stores, spec.campaign_id, head.cycle_dir)
     crowns = cycle.walked.crowns if cycle is not None else {}
     at = head.point.round
@@ -631,8 +628,8 @@ def _winner_chain(
         if cycle is not None and (p := cycle.point(r, candidate_id=crowns.get(r, ""))) is not None
     ]
     return [
-        *(_winner_chain_point(p, cell_channels(p.sheet), compiled, metric) for p in points),
-        _winner_chain_point(head.point, channels, compiled, metric),
+        *(_winner_chain_point(p, compiled, metric) for p in points),
+        _winner_chain_point(head.point, compiled, metric),
     ]
 
 
@@ -640,10 +637,8 @@ def _config_of(point: _ChainPoint) -> dict[str, str]:
     return loci_text(point.arm.state.individual.loci())
 
 
-def _winner_chain_point(
-    point: _ChainPoint, channels: dict[str, dict[str, float]], compiled: CompiledExpression, metric: MetricSpec
-) -> WinnerChainPoint:
-    values, _ = _score_cells(compiled, channels)
+def _winner_chain_point(point: _ChainPoint, compiled: CompiledExpression, metric: MetricSpec) -> WinnerChainPoint:
+    values = compiled.cells(point.sheet)
     return WinnerChainPoint(
         candidate_id=point.candidate_id,
         round=point.round,
@@ -651,20 +646,6 @@ def _winner_chain_point(
         estimate=merge_cells(values, metric),
         n_cells=len(values) or None,
     )
-
-
-def _score_cells(
-    compiled: CompiledExpression, channels: dict[str, dict[str, float]]
-) -> tuple[dict[str, float], list[str]]:
-    """Catches the parent error: a missing term and a non-finite result are both unscorable, never 0."""
-    values: dict[str, float] = {}
-    missed: list[str] = []
-    for cell, row_channels in channels.items():
-        try:
-            values[cell] = compiled.number(dict(row_channels), "this cell")
-        except ScoringFormulaError:
-            missed.append(cell)
-    return (values, sorted(missed))
 
 
 class _SideChannel(NamedTuple):
@@ -746,7 +727,7 @@ def _reading_row(
     include_config: bool,
 ) -> SubjectReading:
     head, channels = read.head, read.channels
-    values, unscorable = _score_cells(compiled, channels)
+    values = compiled.cells(head.point.sheet)
     state = head.point.arm.state
     assert state is not None, "a point is an arm its records named"
     return SubjectReading(
@@ -771,7 +752,7 @@ def _reading_row(
         ),
         scenario=head.scenario,
         winner_chain=(
-            _winner_chain(stores, head, spec, compiled, channels, metric)
+            _winner_chain(stores, head, spec, compiled, metric)
             if include_winner_chain and spec.kind != "campaign"
             else None
         ),
@@ -788,7 +769,7 @@ def _reading_row(
         values=values,
         estimate=merge_cells(values, metric),
         n_cells=len(values) or None,
-        unscorable_cells=unscorable,
+        unscorable_cells=sorted(head.point.sheet.by_key().keys() - values.keys()),
     )
 
 
