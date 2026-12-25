@@ -10,7 +10,7 @@ The **record** is the realized lineage — a tree. A mask splits it: **invariant
 
 | Ask | How | Names an alternative? |
 |---|---|---|
-| **A different scoring formula** | `?lens=evaluator:<part>=<expression>` on `GET /hierarchy/{address}` (one part of the evaluator replaced; each candidate gets a `lens_value`, and the part's text is served as `lens_criterion`) | Yes — the candidate that formula ranks first |
+| **A different scoring formula** | `?lens=evaluator:<part>=<expression>` on `GET /hierarchy/{address}` (one part of the evaluator replaced; each candidate gets a `lens_value`, and the part's text is served as `lens_criterion`) | Yes — the candidate that formula ranks first of those that may lead (`domain/arms.py::is_leader_eligible`: one its race cut is read, never named) |
 | **Early abort switched off** | `?lens=abort:all_off` (an `Eliminator`'s `abort_lenses`) | No — the continuation was never measured |
 | **A changed engine or evaluator** | `python -m promptpotter ab [--campaign <id>]` | Where a `round_winner` flips, yes |
 

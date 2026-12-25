@@ -168,7 +168,7 @@ def _check_evidence_grounding_present(
 
 def _check_not_only_param_variants(variants: Variants, audit: RoundAudit, ctx: ValidatorContext) -> tuple[bool, str]:
     shown = _shown_prompt_loci(audit, ctx.l1_row)
-    if shown and all(shown.values()):
+    if shown and all(mark == HELD_PROMPT_FIELD_MARK for mark in shown.values()):
         return True, "every prompt field is held"
     if any(_variant_prose_written(v) for v in variants):
         return True, "≥1 variant mutates a prompt-field axis"
@@ -273,19 +273,19 @@ def _touches_param_scope(pipeline_overlay: dict[str, Any]) -> bool:
 _LOCUS_SECTION_RE = re.compile(r"^\[([\w\-]+\.\w+)(" + re.escape(HELD_PROMPT_FIELD_MARK) + r")?\]$", re.MULTILINE)
 
 
-def _shown_prompt_loci(audit: RoundAudit, row: str) -> dict[str, bool]:
-    """Read off the prompt the round rendered, in its order: locus → held. A held field is not stale."""
+def _shown_prompt_loci(audit: RoundAudit, row: str) -> dict[str, str | None]:
+    """Read off the prompt the round rendered, in its order: locus → its mark. A marked field is not stale."""
     block = audit.newest(row)
     fields = {} if block is None else block.input.template_fields
     return {
-        m.group(1): m.group(2) is not None
+        m.group(1): m.group(2)
         for text in fields.values()
         if isinstance(text, str)
         for m in _LOCUS_SECTION_RE.finditer(text)
     }
 
 
-def _stale_prompt_field(ctx: ValidatorContext, shown: dict[str, bool]) -> str | None:
+def _stale_prompt_field(ctx: ValidatorContext, shown: dict[str, str | None]) -> str | None:
     if len(ctx.prior_rounds) < 2:
         return None
     recent_two = ctx.prior_rounds[-2:]
@@ -293,7 +293,7 @@ def _stale_prompt_field(ctx: ValidatorContext, shown: dict[str, bool]) -> str | 
     for r in recent_two:
         for v in _l1_variants(r, ctx.l1_row):
             mutated.update(_variant_prose_written(v))
-    return next((locus for locus, held in shown.items() if not held and locus not in mutated), None)
+    return next((locus for locus, mark in shown.items() if mark is None and locus not in mutated), None)
 
 
 L2_RATIONALE_FLOOR_CHARS = 40
