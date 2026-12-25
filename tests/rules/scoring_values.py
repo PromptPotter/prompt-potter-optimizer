@@ -4,12 +4,12 @@ from collections.abc import Sequence
 from dataclasses import replace
 from typing import Any, NamedTuple, cast
 
-from factories import election, evaluator_over, measurement, parts_under, pipeline_schema, samples, sheet
+from factories import election, evaluator_over, measurement, parts_under, samples, sheet
 
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grade_measurands
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.origin_panel import OverlapReading, PanelTrigger, TriggeredReading
+from promptpotter.domain.origin_panel import OverlapReading
 from promptpotter.domain.paired_reading import (
     ArmKey,
     ArmName,
@@ -19,9 +19,7 @@ from promptpotter.domain.paired_reading import (
     MemberAddress,
     PairedReading,
 )
-from promptpotter.domain.pipeline_schema import PipelineNode
 from promptpotter.domain.round import Election
-from promptpotter.domain.round_ending import NotSeparatedStall
 from promptpotter.domain.scoring import GradedCell, RoleWord
 from promptpotter.shared.measurement_context import RoleScope
 
@@ -70,9 +68,6 @@ def _read_pair(a: MemberRows, b: MemberRows, panel: list[Sample], **asked: Any) 
     return pairs.read(a, b, **(read_under | asked))
 
 
-_LLM_ONLY = pipeline_schema(nodes=[PipelineNode(name="llm_only", tunes_llm=False)])
-
-
 _PAIRS = RoundPairs(
     path=(CycleHop(campaign_id="camp", cycle_id="cyc"),),
     instrument_id="bank",
@@ -88,8 +83,6 @@ def _line_read(
     *picks: tuple[str, Sequence[float | None]],
     c0: Sequence[float | None],
     ids: dict[str, str] | None = None,
-    triggered: Sequence[tuple[str, Sequence[float | None]]] = (),
-    not_separated: NotSeparatedStall = "counts",
 ) -> LineRead:
     """A crown moves the line onto itself; a round crowning none here holds its parent."""
     bank = samples(len(c0), "t")
@@ -123,20 +116,14 @@ def _line_read(
     origin = ("C0", c0)
     readings = [read(label, grades, origin) for label, grades in picks]
     panel = OverlapReading(
-        positions=tuple(range(len(c0))),
-        lead=readings[-1],
-        earlier=tuple(readings[:-1]),
-        triggered=tuple(
-            TriggeredReading(trigger=PanelTrigger.N_MIN, reading=read(label, grades, origin))
-            for label, grades in triggered
-        ),
+        positions=tuple(range(len(c0))), lead=readings[-1], earlier=tuple(readings[:-1]), triggered=()
     )
     if not improved:
         return LineRead(panel, election())
     # The crown's pairing: the last pick over the one adopted before it, or C0.
     crown = read(*picks[-1], picks[-2] if len(picks) >= 2 else origin)
     pick = member(*picks[-1]).address.individual_id
-    return LineRead(panel, election(pick, vs_reference={ArmKey(pick): crown}, not_separated=not_separated))
+    return LineRead(panel, election(pick, vs_reference={ArmKey(pick): crown}, not_separated="counts"))
 
 
 class LineRead(NamedTuple):

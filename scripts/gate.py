@@ -28,7 +28,7 @@ from gatehouse.doors import prove_index, prove_subject, prove_tips, tree_is_inde
 from gatehouse.environment import reexec_pinned
 from gatehouse.kit import PLATFORM_JOBS
 from gatehouse.selection import Selection
-from last_green import WALLS, LastGreen
+from last_green import OFFLINE_RUN, WALLS, LastGreen
 from leg_store import unvouched
 from metering import free_mb, on_battery
 from processes import LEG_STORE, branch_base, clone_cache, end_children_with_this_process, git
@@ -111,7 +111,17 @@ def main() -> int:
     if args.push:
         return prove_tips(sys.stdin.read())
     # Past the hook doors: building the check graph reads every check's code, which no hook pays.
-    from gatehouse.graph import CORES, NAMED, asked_checks, asked_kinds, file_walls, owed_readings, query, schedule
+    from gatehouse.graph import (
+        CORES,
+        NAMED,
+        asked_checks,
+        asked_kinds,
+        file_walls,
+        owed_readings,
+        query,
+        schedule,
+        with_builders,
+    )
 
     asked = asked_checks(args)
     if unknown := sorted(asked - NAMED.keys()):
@@ -124,7 +134,8 @@ def main() -> int:
         parser.error(f"--platform-bound names one of CI's windows jobs: {', '.join(PLATFORM_JOBS)}")
 
     sel = selected(args.staged, args.changed)
-    checks = query(args, sel)
+    queried = query(args, sel)
+    checks = queried if args.staged else with_builders(queried)
     # Over the very checks the run executes, builders included: `--web` runs offline-run, an engine run.
     if any(c.pinned for c in checks):
         reexec_pinned()
@@ -167,7 +178,8 @@ def main() -> int:
         # Off the data root, as the box's credential is (`identity/sealing.py::key_path`).
         os.environ["BOX_KEY_FILE"] = f"{home}.box.key"
         os.environ["RELEASE_CHECK"] = "false"
-        results, hosts = schedule(checks, sel, store, walls := Walls.read(clone_cache() / LEG_STORE / WALLS))
+        walls = Walls.read(clone_cache() / LEG_STORE / WALLS)
+        results, hosts = schedule(checks, queried, sel, store, walls)
     Path(f"{home}.box.key").unlink(missing_ok=True)
     total = time.monotonic() - started
     if sel.changed is None:  # under `--changed` or `--staged` a narrowed wall measures no whole check
@@ -185,10 +197,11 @@ def main() -> int:
             print(f"\n--- {r.check.name} ---\n{r.out}")
     for owed in owed_readings([*((r.check, r.peak_mb) for r in results), *hosts]):
         print(f"cap reading owed: {owed}")
-    # Said by every gate that keeps a green: a changed gate builds the nested entry alone, so each
-    # default entry an edit moved is named here, never built to be found out.
-    if store is not None and (unbuilt := unvouched(store)):
-        print(unbuilt)
+    # Said by every gate that keeps a green, one that ran no `offline-run` too: each default entry or
+    # key an edit moved is named here, never built to be found out.
+    if store is not None and (unbuilt := unvouched(store)) != []:
+        named = "reach unknown for this tree" if unbuilt is None else f"moved and unbuilt: {', '.join(unbuilt)}"
+        print(f"leg store: {named}: unvouched until `python scripts/gate.py --only {OFFLINE_RUN}`")
     busy = sum(r.secs for r in results)
     # A wall read off the mains is the battery's, at its start or its end: said, or it reads as the tree's.
     powered = ", on battery" * bool(unplugged or on_battery())
@@ -200,7 +213,9 @@ def main() -> int:
         )
         print(f"\ngate[{label}]: {len(results)} checks, {len(failed)} failed{unchanged}, {timed}")
         return 1
-    print(f"gate[{label}]: {len(results)} checks green in {timed}{unchanged}")
+    part = sum(bool(r.left) for r in results)
+    in_part = f", {part} in part" if part else ""
+    print(f"gate[{label}]: {len(results) - part} checks green{in_part} in {timed}{unchanged}")
     return 0
 
 

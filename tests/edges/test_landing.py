@@ -352,7 +352,7 @@ def test_a_wipe_keeps_the_accounts_charges_coupon_and_own_dataset_byte_for_byte(
     assert gone.block is StartBlock.UNREADABLE and upload.name in str(gone.refused), gone
 
 
-@pytest.mark.usefixtures("optimizing_memory", "offline")
+@pytest.mark.usefixtures("optimizing_memory")
 def test_a_mint_torn_before_its_manifest_goes_as_a_delete_takes_a_campaign_its_spend_banked(
     built_stores: Stores, offline: Router, tmp_path: Path
 ) -> None:

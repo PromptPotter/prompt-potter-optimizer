@@ -3,21 +3,22 @@ entries the gate's `offline-run` builds (the full, controlled and nested ones) b
 or the straight entries a run hands it by path (`--entry NAME=HOME`).
 It builds none: an entry the store lacks fails the tier, naming it."""
 
-import asyncio
 from collections.abc import Iterator, Sequence
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
+from multiprocessing import get_context
 from pathlib import Path
 
 import pytest
 from last_green import STRAIGHT
 from leg_store import EntriesAsked, where, workspace_of
-from world import _tree_digest
 
-from journeys.served_leg import INVARIANTS, ServedLeg
-from promptpotter.config.paths import INSTALL_CACHE_DIR
-from promptpotter.infrastructure.store.root import Root
-from promptpotter.infrastructure.store.stores import build_stores
-from promptpotter.shared.identity import default_identity
+from journeys.served_leg import INVARIANTS, judged
+from promptpotter.application.maintenance.landing import complete_registries
+
+# The processes judging at once, each holding one leg's records (~0.5 GB): the `journeys` check's cap and cores
+# (`gatehouse/graph.py`) were read at it. On 4-core Linux two take 126 s, three 90 s, four 78 s (12-24).
+JUDGES = 3
 
 
 @dataclass(frozen=True)
@@ -97,29 +98,22 @@ def legs(request: pytest.FixtureRequest) -> Legs:
 def otherwise_than_filed(legs: Legs) -> dict[str, list[str]]:
     """Per invariant (`served_leg.py::INVARIANTS`), what each leg's stores serve at the tree, the
     dashboard and the head-to-head that its ledger lines and archive rows do not say: every data
-    root read once, in place, as its process's stores read it (~53 s once, none a fact). Under the
-    plan, an invariant none of whose legs the store holds is found too, named: it held vacuously."""
+    root judged once, by one of `JUDGES` processes (`served_leg.py::judged`), since a root's verdict
+    needs no other root's. Under the plan, an invariant none of whose legs the store holds is found
+    too, named: it held vacuously."""
     found: dict[str, list[str]] = {rule.__name__: [] for rule, _ in INVARIANTS}
-    held: set[tuple[str, str]] = set()
-    for root in legs.roots():
-        held.add(legs.leg_of(root))
-        before = _records(root)
-        with pytest.MonkeyPatch.context() as home:
-            home.setenv("PROMPTPOTTER_HOME", str(root))
-            leg = asyncio.run(ServedLeg.read(build_stores(default_identity(), root=Root.from_env())))
-        after = _records(root)
-        moved = {p for p in before.keys() | after.keys() if before.get(p) != after.get(p)}
-        assert not moved, f"{root}: a read in place wrote its records: {sorted(moved)[:5]}"
-        for rule, _ in INVARIANTS:
-            found[rule.__name__] += [f"{root}: {said}" for said in rule(leg)]
-        del leg  # Let go before the next is read: one leg's records are held at a time.
+    # The longest reads first, so none starts as the rest end.
+    roots = sorted(legs.roots(), key=_bytes, reverse=True)
+    with ProcessPoolExecutor(JUDGES, get_context("spawn"), complete_registries) as judges:
+        for wrong in judges.map(judged, roots):
+            for name, said in wrong.items():
+                found[name] += said
+    held = {legs.leg_of(root) for root in roots}
     for rule, fed_by in [] if _handed(legs) else INVARIANTS:
         if not held.intersection(fed_by):
             found[rule.__name__].append(f"no stored leg feeds it: the store holds none of {sorted(fed_by)}")
     return found
 
 
-def _records(root: Path) -> dict[str, tuple[int, int]]:
-    """Each file under *root* but its cache (`paths.py::INSTALL_CACHE_DIR`), whose fold checkpoints
-    name each file by its inode, so a store entry's copied root folds them afresh on its first read."""
-    return {k: v for k, v in _tree_digest(root).items() if not k.startswith(f"{INSTALL_CACHE_DIR}/")}
+def _bytes(root: Path) -> int:
+    return sum(p.stat().st_size for p in root.rglob("*") if p.is_file())
