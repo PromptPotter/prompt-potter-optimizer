@@ -423,6 +423,7 @@ def dataset_pipeline(
         },
     }
     return {
+        "connector": CONNECTOR.name,
         "available_models": sorted({model, *allowed.get("model", [])}),
         "nodes": {PROGRAM_NODE: node},
         "pipelines": {DEFAULT_PIPELINE: [PROGRAM_NODE]},
