@@ -588,8 +588,8 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             False,
             "The round is discarded, each hole named by its cause. Resuming asks again for what failed, a cell or its "
             "grader's ask, and stops here again while one still fails: mend what its error names. A cell that answered "
-            "and holds no grade reads the same each time: once only such cells are left, resuming elects without them "
-            "and names them.",
+            "and holds no grade reads the same each time: once only such cells are left, resuming names them and elects, "
+            "without those that lack the part it elects on.",
             True,
             (NextAct(kind=CommandKind.START_RUN),),
         ),

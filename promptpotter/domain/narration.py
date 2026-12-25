@@ -633,14 +633,21 @@ class Narration:
         return _joined(said)
 
     def _decided(self, record: DecisionRecord) -> _Line | None:
-        """A round's election past a holed panel; every other decision is its step's own line's to say."""
+        """A round's election past a holed panel, *without* the cells that lack the part it is won on, else on them all;
+        every other decision is its step's own line's to say."""
         if not isinstance(passed := record.inputs, PanelGatePass) or record.round is None:
             return None
+        lacked = {part for cells in passed.ungraded.values() for part in cells.values()}
+        without = passed.elects_on in lacked
         holed: list[str] = []
-        for arm, keys in passed.ungraded.items():
+        for arm, cells in passed.ungraded.items():
             slots = self._arms[record.round, arm].slots
-            holed.append(f"{self._labels[arm]} {', '.join(sample_tag(slots[key]) for key in keys)}")
-        label = f"{_round_lead(record.round)} elects without the cells nobody can grade"
+            if keys := [key for key, part in cells.items() if not without or part == passed.elects_on]:
+                holed.append(f"{self._labels[arm]} {', '.join(sample_tag(slots[key]) for key in keys)}")
+        reads = "without the cells nobody can grade"
+        if not without:
+            reads = f"on {passed.elects_on}, which every cell holds; {', '.join(sorted(lacked))} is missing on some"
+        label = f"{_round_lead(record.round)} elects {reads}"
         return _Line("warn", label, f"{'; '.join(holed)}: {passed.said}", lifetime="run", round=record.round)
 
     def _race_standing(self, record: RaceStandingRecord) -> _Line | None:
