@@ -5,7 +5,6 @@ from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import ExitStack, contextmanager
 from datetime import UTC, datetime, timedelta
-from itertools import count
 from pathlib import Path
 from typing import IO
 
@@ -51,7 +50,7 @@ from promptpotter.domain.spend import HeldBudget
 from promptpotter.infrastructure.holders import BoxLog, died, held_faults, in_flight, producer_alive, unsaid_ending
 from promptpotter.infrastructure.landed import landing_key
 from promptpotter.infrastructure.producer_lock import this_producer
-from promptpotter.infrastructure.store.io import rung_until
+from promptpotter.infrastructure.store.io import Listening
 from promptpotter.infrastructure.store.user_store import UserStore
 from promptpotter.shared.clock import iso_z, utcnow_iso
 from promptpotter.shared.errors import (
@@ -97,19 +96,15 @@ class JobRegistry:
 
     @classmethod
     def attach(cls, jobs_dir: Path) -> JobRegistry:
-        return cls(jobs_dir, capacity=lambda _live: settings.MACHINE_RUN_CAPACITY)
+        return cls(jobs_dir, capacity=settings.MACHINE_RUN_CAPACITY)
 
-    def __init__(self, jobs_dir: Path, *, capacity: Callable[[int], int]) -> None:
+    def __init__(self, jobs_dir: Path, *, capacity: int) -> None:
         self.jobs_dir = jobs_dir
         # Made by its first write (a line, a lock), never here: a landing's plan reads it and writes nothing.
         self._log = BoxLog(jobs_dir)
         # Every thread's and process's, reentrant: under `admission_gate`, `release` retakes it.
         self._gate = AdmissionGate.over(jobs_dir)
         self._capacity = capacity
-
-    def capacity(self, live: int) -> int:
-        """The slots the machine admits with *live* held."""
-        return self._capacity(live)
 
     def _box(self) -> Box:
         return self._log.box()
@@ -192,8 +187,7 @@ class JobRegistry:
     def has_room(self, count: int) -> bool:
         """Whether *count* slots asked together all start now; ask it under the gate that takes them."""
         with self.admission_gate():
-            live = self.occupied()
-            return all(live + i < self._capacity(live + i) for i in range(count))
+            return self.occupied() + count <= self._capacity
 
     def starts_now(self, holder: JobHolder, user_id: str, workspace: WorkspaceDir, count: int = 1) -> bool:
         """THE admission rule, every door's and `machine-status`'s: *count* jobs on *holder*'s slot asked together
@@ -230,7 +224,7 @@ class JobRegistry:
         return sorted(self.list_queued(), key=lambda j: (held[j.user_id], j.created_at, j.job_id))
 
     def promote(self) -> None:
-        """What frees a slot (a release, the sweep) or files an ask promotes, never a waiter's clock: each head a free
+        """What frees a slot (a release, the sweep, a deploy's end) or files an ask promotes, never a waiter's clock: each head a free
         slot takes, offered to no live promoter yet, is offered in this process's name (`JobOffered`) and started in
         its own process, which takes it from the queue (`adopt`); until then it waits on disk, so a promoter gone first
         loses none. A start refused stops the rest, as this machine refuses it again."""
@@ -289,15 +283,14 @@ class JobRegistry:
         """What *take* first answers of the box, read now and again at each line appended: how a job waits on
         another's line (a head-to-head's arm on the arm before it, a terminal on its arms' ends), never on a clock. Its
         waiter stands inside `reaper.py::deaths_swept`, so a dead producer's END is filed at its death."""
-        return await rung_until(lambda: take(self._box()), self._log.path)
+        return await Listening().until(lambda: take(self._box()), self._log.path)
 
     def _heads(self) -> list[str]:
         # A deploy or a landing past this code holds the queue: what it promotes starts on the tree it reads.
         with self.admission_gate():
             if self.admission_closed() is not None:
                 return []
-            live, asks = self.occupied(), self._box().asks
-            free = next(i for i in count() if live + i >= self._capacity(live + i))
+            free, asks = max(0, self._capacity - self.occupied()), self._box().asks
             heads: list[str] = []
             promised: Counter[str] = Counter()
             for job in self.queue_order():

@@ -84,7 +84,7 @@ export function ReadState<T>({
   const data = shownData(read);
   if (data != null) {
     const body = empty?.(data) ?? children(data);
-    // Offline (`transient`, as `poll.tsx::connectionSaid` reads it) is stale under the connection banner; any other
+    // Offline (`transient`, as `dashboard.tsx::connectionSaid` reads it) is stale under the connection banner; any other
     // failure, a throttle included, is said over the body it no longer is (I2).
     if (read.status !== "failed" || read.failure.kind === "transient") return body;
     return (

@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { roundAuditRead } from "@/lib/api";
-import { useViewedDashboard } from "@/lib/state/poll";
+import { useViewedDashboard } from "@/lib/state/dashboard";
 import { useObserveSubject } from "./useObserveSubject";
 import { readyData, useRead } from "./useRead";
 import { useViewed } from "@/lib/state/workspace";

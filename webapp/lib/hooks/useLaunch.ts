@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { commandRead } from "@/lib/api/reads";
-import type { CommandReading, CycleHop } from "@/lib/api/types";
+import type { CommandReading } from "@/lib/api/types";
 import { refusalText, withActs } from "@/lib/derivations";
 import { useCommand, type CommandFailure } from "./useCommand";
 import { readyData, useRead } from "./useRead";
@@ -10,18 +10,16 @@ import { readyData, useRead } from "./useRead";
 // by an expiry or another tab's cancel).
 export type FollowedLaunch =
   | { stage: "waiting" }
-  | { stage: "started"; hop: CycleHop }
+  | { stage: "started"; address: string }
   | { stage: "ended"; failure: CommandFailure };
 
 const WAITING: FollowedLaunch = { stage: "waiting" };
 
-/** The STATUS first, its job's END refusal second, the hop last: a job names a cycle before its
- * run starts (a resume's at its ask), so a hop alone says nothing of how its launch went. */
+/** The address a job STARTed on first (served null until it did), else the STATUS, then its job's END refusal. */
 export function launchRead(reading: CommandReading | null): FollowedLaunch {
   if (!reading) return WAITING;
-  const started = reading.standings.find((job) => job.started);
-  const hop = reading.launches?.find((launch) => launch.job_id === started?.job_id)?.hop;
-  if (hop) return { stage: "started", hop };
+  const address = reading.standings.find((job) => job.address !== null)?.address;
+  if (address) return { stage: "started", address };
   if (reading.status !== "failed" && reading.status !== "cancelled") return WAITING;
   // The refusal as its job's END line filed it, its code and details with it; a launch that ended
   // on none (withdrawn with its command) says its served words.
@@ -47,14 +45,14 @@ export function launchRead(reading: CommandReading | null): FollowedLaunch {
 export function useLaunch<V extends string>(
   surface: string,
   scope: string | null,
-  onStarted?: (hop: CycleHop) => void,
+  onStarted?: (address: string) => void,
 ) {
   const cmd = useCommand<V>(surface, scope);
   const [sent, setSent] = useState<{ scope: string | null; commandId: string } | null>(null);
   const following = sent !== null && sent.scope === scope ? sent.commandId : null;
   const reading = readyData(useRead(following !== null ? commandRead(following) : null));
   const launch = useMemo(() => (following === null ? WAITING : launchRead(reading)), [following, reading]);
-  const started = launch.stage === "started" ? launch.hop : null;
+  const started = launch.stage === "started" ? launch.address : null;
   useEffect(() => {
     if (started) onStarted?.(started);
     // eslint-disable-next-line react-hooks/exhaustive-deps

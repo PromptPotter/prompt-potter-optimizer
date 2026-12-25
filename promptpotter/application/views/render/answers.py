@@ -6,6 +6,7 @@ import shlex
 from pathlib import Path
 from typing import Any
 
+from promptpotter.application.account import AccountTrail
 from promptpotter.application.bulletins import AccountBulletins
 from promptpotter.application.caller import Caller
 from promptpotter.application.command_reading import CommandReading
@@ -49,6 +50,17 @@ def bulletins(_params: ReadParams, read: AccountBulletins, _caller: Caller) -> C
         for b in read.bulletins
     ]
     return CommandResult(data=read.model_dump(mode="json"), human="\n".join(lines) or "none")
+
+
+def trail(_params: ReadParams, read: AccountTrail, _caller: Caller, *, email: str | None) -> CommandResult:
+    said = (
+        (line.at[:19].replace("T", " "), line.what, line.subject, line.by and f"by {line.by}", line.device)
+        for line in read.lines
+    )
+    rows = [" ".join(filter(None, parts)) for parts in said]
+    nothing = "Nothing recorded yet." if read.accounts else f"No account with email {email}."
+    unread = [f"Could not read: {', '.join(read.unreadable)}"] if read.unreadable else []
+    return CommandResult(data=read.model_dump(mode="json"), human="\n".join([*(rows or [nothing]), *unread]))
 
 
 def command(_params: ReadParams, read: CommandReading, _caller: Caller) -> CommandResult:

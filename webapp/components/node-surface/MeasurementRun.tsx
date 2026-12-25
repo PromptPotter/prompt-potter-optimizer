@@ -3,7 +3,7 @@ import { pickCandidate, usePick, useViewed } from "@/lib/state/workspace";
 import { useRound } from "@/lib/hooks/useRound";
 import { ARM_END_INFO, type MeasuredUnit, type ServedArm } from "@/lib/api/types";
 import type { CellsPreset } from "@/lib/hooks/useCells";
-import { useViewedDashboard } from "@/lib/state/poll";
+import { useViewedDashboard } from "@/lib/state/dashboard";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
 import { unitPlural } from "@/lib/format";
 import {
