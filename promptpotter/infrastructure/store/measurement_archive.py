@@ -128,9 +128,10 @@ def _file_of(entry: ArchiveEntry, cell: MeasuredCell) -> str:
 
 
 def _matches_subset(node_configs: NodeChain, predicate: dict[str, dict[str, Any]]) -> bool:
-    if not predicate:
-        return False
     by_name = dict(laid_chain(node_configs))
+    if not predicate:
+        # An L4 outer names no model: its seats' are its bank's. A chain naming one is another instrument.
+        return not any(cfg.get("model") for cfg in by_name.values())
     for node_name, subdict in predicate.items():
         cfg = by_name.get(node_name)
         if cfg is None:
