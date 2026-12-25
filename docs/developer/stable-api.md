@@ -79,7 +79,7 @@ Every name `application/embedded_run.py`'s `__all__` exports (`run_roots` starts
 - **`campaign_config` is what a MINT declares** (the dataset's own where none), refused on a resume.
 - **A run measures its bank and nothing else**; `rows` hands the host's samples in as it on a mint. `program` rides the backend client as `InProcessWorkload.program` (§1).
 - **`budget`** is `domain/spend.py::Budget`, admitted through the one admission every launch takes; `mode` is `domain/run_mode.py::RunMode`.
-- **`origin_gate` defaults to `strict`**: `run_campaign` ends `origin_gate` on an unhealthy round 0, before the bench spends; resumed still unhealthy, it passes. Under `arm_gate` `review` / `author` every round blocks until a `submit-arms` command answers.
+- **`origin_gate` defaults to `strict`**: `run_campaign` ends `origin_gate` on an unhealthy round 0, before the bench spends; resumed still unhealthy, it passes. Under `arm_gate` `review` / `author` every round blocks until a `submit-arms` command answers; one arm that cannot run refuses the whole answer (`payload_invalid`), and the round still holds.
 - The readout lands in the cycle's `readout.log` whatever the host passes; `readout_sink=print` shows it as written.
 
 Nothing on this path imports a server: `pip install promptpotter` is the engine, `[api]` adds the API and the dashboard. `ConfigLayers.of(dataset, None).over({…}).config()` (`application/datasets/authored.py`) shapes a dataset's `campaign` for one launch: a sparse `optimization` mapping merged before validation, so an unknown knob raises — the merge `pipeline_resolve.py::laid_config` makes for a web mint, a check-in and the terminal.

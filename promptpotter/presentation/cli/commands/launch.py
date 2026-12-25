@@ -33,7 +33,6 @@ from promptpotter.application.read_params import CommandParams
 from promptpotter.application.runner.entry import run_job
 from promptpotter.application.views.render import answers
 from promptpotter.application.views.render.phase import refusal_text, render_completion
-from promptpotter.application.views.render.primitives import said_text
 from promptpotter.config.logging import setup_logging
 from promptpotter.domain.checkin_draft import OriginResolution
 from promptpotter.domain.command_effects import LaunchAnswer, LaunchedJob
@@ -56,6 +55,7 @@ from promptpotter.domain.phases import StopOutcome, stop_reason_outcome, worst_e
 from promptpotter.domain.records.box import Box
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.refusal import Refusal, RefusalError
+from promptpotter.domain.said import said_text
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import UPLOAD_READ_BYTES
 from promptpotter.presentation.cli.first_run import ensure_api_key
