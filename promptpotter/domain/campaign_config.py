@@ -148,7 +148,7 @@ class OptimizationConfig(StrictModel):
                 o.lives is not None
                 and f.budget is not None
                 and f.budget.rounds is not None
-                and o.lives.start >= f.budget.rounds
+                and 0 < f.budget.rounds <= o.lives.start
             ),
         ),
     )
