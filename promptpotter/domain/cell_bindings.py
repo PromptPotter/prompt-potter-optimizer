@@ -34,8 +34,8 @@ class CellBinding(FrozenModel):
     # Read off what a compaction moves (`COLD_PIPELINE_KEYS`): a read handing answers to a part that reads it rejoins
     # them (`MeasurementArchive.whole`), and no other pays.
     cold: bool = False
-    # How it is weighed: its factor in the text of the part the elections read, `{w}` the weight (0 to 1); ``None``
-    # where none weighs it (`at_origin`, `fault`, `gain`).
+    # How it is weighed: its factor in the composite part's text (`graded_parts.composite`), `{w}` the weight (0 to 1);
+    # ``None`` where none weighs it (`at_origin`, `fault`, `gain`).
     factor: str | None = None
     # Its weight stands on the page at once; any other weighed name is added there.
     primary: bool = False
