@@ -6,6 +6,7 @@ never as one missing. A terms acceptance is its consent line alone (`user_store.
 """
 
 from collections.abc import Collection, Iterable, Iterator, Mapping
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Literal, NamedTuple
 
@@ -107,6 +108,7 @@ SignInRefusal = Literal[
     "callback_missing_params",
     "signin_unavailable",
     "accounts_full",
+    "box_held",
 ]
 
 
@@ -133,6 +135,11 @@ SIGN_IN_REFUSAL_INFO: Worded[SignInRefusal, SignInRefusalInfo] = Worded(
             "If you already have one, sign in with it.",
             "warn",
         ),
+        "box_held": SignInRefusalInfo(
+            "Your account can't take over the campaigns of this server's terminal yet: a run holds one, or their "
+            "folder can't move. Pause the run or let it end, then sign in. The operator's notice names what holds it.",
+            "warn",
+        ),
     }
 )
 
@@ -143,14 +150,14 @@ class AccountCeilingError(ForbiddenError):
     code = "accounts_full"
 
 
-def arrive(stores: Stores, *, device: Device | None, signing_in: bool = False) -> Arrival:
+def arrive(stores: Stores, *, device: Device | None, signing_in: bool = False, claiming: bool = False) -> Arrival:
     """The ONE place an account comes into being, whichever request reaches it first; its workspace too, but for a
-    sign-in alone, so no act in flight re-makes an erased one."""
+    sign-in alone, so no act in flight re-makes an erased one. *claiming*: `browser_sign_in.py::claim_box` holds the lock."""
     existing = stores.users.load()
     if existing is not None:
         return Arrival(existing, opened=False)
     # Held from the count to the write, or two first sign-ins at the ceiling both read room for one.
-    with held_lock(stores.projects_root / ACCOUNTS_LOCK, wait_s=LOCK_TIMEOUT):
+    with nullcontext() if claiming else held_lock(stores.projects_root / ACCOUNTS_LOCK, wait_s=LOCK_TIMEOUT):
         # A concurrent first request of this same person may have opened it while this one waited.
         existing = stores.users.load()
         if existing is not None:
@@ -191,8 +198,8 @@ def account_or_opening(stores: Stores) -> User:
     return account_read(stores) or _opening(stores.identity)
 
 
-def sign_in(stores: Stores, *, device: Device | None) -> Arrival:
-    arrival = arrive(stores, device=device, signing_in=True)
+def sign_in(stores: Stores, *, device: Device | None, claiming: bool = False) -> Arrival:
+    arrival = arrive(stores, device=device, signing_in=True, claiming=claiming)
     _consent(stores, "signed_in", at=utcnow_iso(), subject=stores.identity.provider or "", device=device)
     return arrival
 
@@ -561,12 +568,12 @@ def delete_account(projects_root: Path, user_id: str, *, actor: str) -> AccountD
     survivor row it owns goes, its door first (its tokens, the grants it stands on either side of,
     its sign-ins), then its bulletin dismissals, then its tree (its user, consent trail, held
     keys, charges book, coupon and own datasets with their uploads, and its run data). Held under the
-    accounts lock and the admission gate, so no sign-in reopens it and no launch admits meanwhile;
+    admission gate and the accounts lock, so no sign-in reopens it and no launch admits meanwhile;
     refused for the host's and while it runs anything."""
     workspace = tenant_workspace(projects_root, user_id)
     paths = IdentityPaths(projects_root)
     registry = JobRegistry.attach(jobs_dir(projects_root))
-    with held_lock(projects_root / ACCOUNTS_LOCK, wait_s=LOCK_TIMEOUT), registry.admission_gate():
+    with registry.admission_gate(), held_lock(projects_root / ACCOUNTS_LOCK, wait_s=LOCK_TIMEOUT):
         user = UserStore(workspace).load()
         if user is None:
             raise NotFoundError(f"No account {user_id!r} on this install.")

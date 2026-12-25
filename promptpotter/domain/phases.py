@@ -179,7 +179,7 @@ class StopReading(FrozenModel):
 
     stop_reason: StopReason | None = Field(description="Null on an accepted pause the loop has yet to reach.")
     cause: PauseCause | None = Field(description="What paused it; null on a run that ended.")
-    detail: str = Field(description="Who asked, or what its raiser said, in its own words.")
+    detail: str = Field(description="Its command's reason, or what its raiser said, in its own words.")
     site: str | None = Field(
         description="Where a failed run raised, off the traceback its error filed; null where it filed none."
     )
