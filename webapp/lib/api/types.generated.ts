@@ -5830,11 +5830,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-<<<<<<< HEAD
-export const SERVED_CONTRACT = "bce79c9b76ff4b26";
-=======
-export const SERVED_CONTRACT = "bc60ae86bbaf6455";
->>>>>>> decd51d5a (feat(feed): a page holds one stream, its cycle's lines beside the moves)
+export const SERVED_CONTRACT = "115d067291c3cb2e";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
