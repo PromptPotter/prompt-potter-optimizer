@@ -585,7 +585,7 @@ It reuses the `checkin/2` node. **Run mode:** the node raises `pause-cycle` / `c
 served menu and `application/jobs/launcher/admission.py::launch_bound`, the host's bound outranking his words.
 
 **Several target columns** (after main). A check-in picks one target column; a multi-field gold is one JSON
-column today. Picking several plain columns builds the per-field gold, scored by `fields_match` by default, and
+column today. Picking several plain columns builds the per-field gold, each field scored by a matcher of its own, and
 the Scoring step shows fitness's parts, one per column, each with its accuracy at the origin. The parts weigh
 equally until a run shows a per-field dial is needed (operator, 2026-12-17).
 

@@ -1,18 +1,14 @@
 from pydantic import Field
 
-from promptpotter.domain.cycle_paths import Lens
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.records.decision import DecisionRecord
 from promptpotter.domain.round import Round
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.shared.worded import Worded
-
-#: The `score:` formulas a picklist offers by name, keyed as the `lens=` it sends; any other is the operator's.
-SCORE_LENS_LABELS: Worded[str, str] = Worded({Lens("score", "fitness").spelling: "Fitness"})
 
 
 class MaskReading(FrozenModel):
-    composite_fitness: float
+    # The level of the part the `composite` role names.
+    composite: float
     fitness: float | None
     # `fitness` is the mean over exactly these.
     n_scored: int
@@ -30,7 +26,7 @@ class MaskCandidate(FrozenModel):
 
 
 class MaskRound(FrozenModel):
-    """``parent`` is round ``N-1``'s winner under the record's scorer; under a SAMPLE-SET mask, ``load.py::_parent``."""
+    """``parent`` is round ``N-1``'s winner under the record's evaluator; under a SAMPLE-SET mask, ``load.py::_parent``."""
 
     cycle_id: str
     round: int
@@ -53,7 +49,7 @@ class MaskCycle(FrozenModel):
 
 class MaskRecord(FrozenModel):
     cycles: list[MaskCycle] = Field(default_factory=list)
-    # The `per_cell` formula a fork applying the lens carries: a `dials:` lens realized.
+    # The `<name>=<expression>` an `evaluator:` lens lays into the map, which a fork applying it carries.
     criterion: str | None = None
 
 

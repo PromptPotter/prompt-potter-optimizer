@@ -516,7 +516,7 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
         banked: dict[str, float] = {}
         if has_limit_node(pipeline_schema) and (shortfall := retrieval_shortfall(result, pipeline_schema)) is not None:
             banked["retrieval_shortfall"] = shortfall
-        judged = await materialize_sample_values(result, session.scoring.judge_sends)
+        judged = await materialize_sample_values(result, session.evaluator_setup.judge_sends)
         return replace(
             result,
             pipeline=replace(

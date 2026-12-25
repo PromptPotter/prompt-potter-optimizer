@@ -75,7 +75,7 @@ function Read({ evidence, invalid, inkOf, controls }: { evidence: Evidence; inva
     <div className="ev-detail">
       {evidence.head_to_head && (
         <Section title="Head-to-head">
-          <HeadToHeadVerdict h2h={evidence.head_to_head} scorerId={evidence.scorer_id} />
+          <HeadToHeadVerdict h2h={evidence.head_to_head} evaluatorId={evidence.evaluator_id} />
         </Section>
       )}
       <Section
@@ -103,7 +103,7 @@ function Read({ evidence, invalid, inkOf, controls }: { evidence: Evidence; inva
             <EvidenceCharts evidence={evidence} view={view} inkOf={inkOf} />
             <Coverage evidence={evidence} />
             <p className="note-lede">
-              {evidence.metric.spec.label} — {evidence.metric.spec.description} Graded by <code>{evidence.scorer_id}</code>.
+              {evidence.metric.spec.label} — {evidence.metric.spec.description} Graded by <code>{evidence.evaluator_id}</code>.
             </p>
             <EvidenceSaid evidence={evidence} keys={(k) => k === "coverage" || k === "unreadable"} />
             {evidence.metric.spec.higher_is_better === null && (
@@ -241,7 +241,7 @@ function RulerFacts({ ability: a }: { ability: AbilityReading }) {
     <Details
       summary={`ruler ${ruler.id} v${ruler.version}`}
       facts={[
-        { key: "scorer", label: <>scorer</>, value: ruler.scope.scorer },
+        { key: "part", label: <>composite part</>, value: ruler.scope.part },
         { key: "dataset", label: <>dataset</>, value: ruler.scope.dataset },
         { key: "own", label: <>own campaign</>, value: ruler.own?.campaign ?? PLACEHOLDER },
         { key: "since", label: <>since</>, value: ruler.own ? fmtCompact(ruler.own.since) : PLACEHOLDER },

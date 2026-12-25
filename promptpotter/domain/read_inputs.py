@@ -34,7 +34,7 @@ class EvidenceInput(CliSpelled):
             "ordinary projects tree, so every kind above resolves inside one unchanged.\n\n"
             "A MASK rides the address, `;`-separated, so the record and the "
             "counterfactual can be two channels of one read: `;samples=3,7,11` restricts "
-            "every value to those samples, and `;lens=score:<formula>` (cycles only) "
+            "every value to those samples, and `;lens=evaluator:<part>=<expression>` (cycles only) "
             "re-decides the branch's elections under another criterion and reads it at the "
             "winner that would have stood. The response carries what that changed in "
             "`subjects[].scenario`, worded once as `scenario.said`, its caveat the said's detail."
@@ -86,8 +86,8 @@ class EvidenceInput(CliSpelled):
     graded_by: str = Field(
         default="",
         description=(
-            "The subject, in `subject`'s grammar, whose campaign's scorer grades the read; unset, the oldest "
-            "campaign's. A subject another scorer grades is not read: it is named in `unread_subjects` and said why, "
+            "The subject, in `subject`'s grammar, whose campaign's evaluator grades the read; unset, the oldest "
+            "campaign's. A subject another evaluator grades is not read: it is named in `unread_subjects` and said why, "
             "never a refusal of the read."
         ),
     )

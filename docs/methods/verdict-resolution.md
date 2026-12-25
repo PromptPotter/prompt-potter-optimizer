@@ -20,7 +20,7 @@ they never disagree about what "better" means.
 comparison must say so: trying several metrics and keeping the tightest is a comparison no column
 prices. `p` is null where nothing was tested (below two shared cells) — not a test that returned 1.00.
 **The floor gates the claim**: `p_value` is `max(p, p_floor)`, `p` the exact two-sided sign test
-(McNemar) on a measurand declared binary (a grade, by its scorer: `scoring.py::Scorer.two_valued`)
+(McNemar) on a measurand declared binary (a part, by its evaluator: `scoring.py::PartFacts.binary`)
 and Student-t on a graded one, and `side` is `spans` wherever
 `p_value` reaches `alpha` (`paired_reading.py::interval_side`). `min_detectable_effect` (the
 head-to-head's at Holm's first step) and `panel_precision` serve reads only. A level's band is
@@ -50,8 +50,8 @@ scale moves under the round it judges. Each δ enters at its SE, its slope scale
 L4 reads (`LevelSeries`). **No θ rides the round's statement**: the round is won on paired verdicts
 over the parent on shared cells, which differencing on one cell set makes subset-safe.
 
-**Responses are graded, not Bernoulli.** `Observation.response` is the cell's composite OBJECTIVE
-clamped to [0,1] (`intelligence/rasch.py::graded_response`), never the per-sample fitness; the
+**Responses are graded, not Bernoulli.** `Observation.response` is the cell's composite part
+read on its derived range, so it lies in [0,1] (`intelligence/rasch.py::responses_of`), never the per-sample fitness; the
 cross-entropy MAP is valid for any `y ∈ [0,1]`, so a graded backend (reciprocal rank, the L4 outer
 proxy) keeps its gradient, and a binary dataset whose formula carries a cost term is graded too and
 fits a φ.
@@ -61,7 +61,7 @@ variance and OVERSTATES a graded response's uncertainty — measured against θ�
 ×1.02 binary, ×1.51 reciprocal-rank-of-20, ×4.66 on the L4 outer composite (which left the outer
 election unable to crown). `fit_theta` scales the SE by `√φ`, the Pearson dispersion off
 the fit's residuals (Wedderburn 1974) — **an estimate, not a knob**, shrunk toward 1.0 by an
-inverse-gamma prior so `φ→0` cannot report infinite confidence. **A sheet whose scorer declares its objective two-valued takes `φ = 1`** (`scoring.py::CellSheet.two_valued`, never read off the values: a 0.999 for a 1.0 is still Bernoulli): its residuals against a δ fit on the same rows read as
+inverse-gamma prior so `φ→0` cannot report infinite confidence. **A sheet whose evaluator declares its composite part two-valued takes `φ = 1`** (`scoring.py::PartFacts.binary`, never read off the values: a 0.999 for a 1.0 is still Bernoulli): its residuals against a δ fit on the same rows read as
 underdispersion (measured `φ = 0.10`, θ_se 0.28 where the information gives 0.89).
 
 **1PL by default; a dataset graduates to 2PL where it wins held-out CV** (`rasch.py::graduate_ruler_model`).
@@ -79,7 +79,7 @@ interface, only when it clears a BIC gate and beats 1PL on held-out CV log-likel
 parent most of the time. PromptPotter promotes the best it saw and marks the round's
 `RoundAdvance` (`not separated` where the lift interval spans zero) on its round, on screen and on
 disk (`(ns)` beside its `p`). Degenerate candidates (a constant
-answer, a scorer-gaming shape) are caught before they count, and the layer that validates a fix is
+answer, an evaluator-gaming shape) are caught before they count, and the layer that validates a fix is
 never the one that proposed it.
 
 **A promotion that does not hold is served, never inferred** (`dashboard_rows.py::ServedRound`): a

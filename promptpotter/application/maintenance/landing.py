@@ -5,6 +5,7 @@ written: the old code would run on what it wrote."""
 
 import contextlib
 import dataclasses
+import json
 import math
 import os
 import shutil
@@ -19,6 +20,7 @@ from pydantic import ValidationError
 from promptpotter import connectors
 from promptpotter.application import health
 from promptpotter.application.bench.export import ExportProjection
+from promptpotter.application.commands.dispatcher import kept_answer_shape
 from promptpotter.application.datasets.authored import read_dataset_definition, runnable_definition
 from promptpotter.application.datasets.loaders import CORE_PANEL_RECIPES
 from promptpotter.application.datasets.prompts import proven_origin
@@ -52,7 +54,7 @@ from promptpotter.config.paths import LANDED_SCHEMA_FILE, jobs_dir, long_form
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.config.settings import APP_VERSION, release_order
 from promptpotter.domain.archive_row import ArchiveConfig
-from promptpotter.domain.command_kinds import NextAct
+from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.dataset_source import PANEL_RECIPES
 from promptpotter.domain.job import Job
 from promptpotter.domain.money_text import usd_text
@@ -85,6 +87,7 @@ from promptpotter.infrastructure.data_root import (
 )
 from promptpotter.infrastructure.landed import landed_as_stamped, landed_stamp, landing_key
 from promptpotter.infrastructure.store.campaign_store import CycleIndexProjection
+from promptpotter.infrastructure.store.command_log import COMMAND_LOG_FILE
 from promptpotter.infrastructure.store.dataset_access import (
     DEFINITION_SWAP_DIR,
     check_shipped_framings,
@@ -105,7 +108,7 @@ from promptpotter.infrastructure.store.io import (
 from promptpotter.infrastructure.store.layout import CampaignLayout, in_inner_tree
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile, MeasurementArchive
 from promptpotter.infrastructure.store.private_root import hold_private
-from promptpotter.infrastructure.store.read_model import LedgerIndex
+from promptpotter.infrastructure.store.read_model import LedgerIndex, read_rows
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.shared.clock import utcnow_iso
@@ -380,6 +383,24 @@ def _wiped(plan: ResetPlan | None) -> Counter[str]:
     return Counter("unnamed" if one.kind is None else one.kind.name for one in (() if plan is None else plan.drops))
 
 
+def _kept_answer_why(path: Path) -> str | None:
+    """Where a command log's applied end keeps an answer its ask's kind does not read: a retry or a host read of it
+    raises, so the landing reads every one (`dispatcher.py::kept_answer`)."""
+    kinds: dict[str, CommandKind] = {}
+    for at, row in enumerate(read_rows(path, json.loads), start=1):
+        if row["record_type"] == "command":
+            kinds[row["command_id"]] = CommandKind(row["kind"])
+        elif row["record_type"] == "command_ack" and row.get("answer") is not None:
+            kind = kinds.get(row["command_id"])
+            if kind is None or (shape := kept_answer_shape(kind)) is None:
+                return f"line {at}: an answer no ask of this log keeps"
+            try:
+                shape.validate_python(row["answer"])
+            except ValidationError as exc:
+                return f"line {at}: a kept {kind.value} answer does not read: {exc.errors()[0]['msg']}"
+    return None
+
+
 def plan_landing(root: Root, *, reset: bool) -> Landing:
     """Writes nothing under the data root; an origin's Start proof reads it whatever its fate (`_start_why`)."""
     data_root, projects_root = root.home, root.projects_root
@@ -411,7 +432,9 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
         if path in gone or found is None:
             continue
         if path not in why_at:
-            why_at[path] = unloadable_why(path, found)
+            why_at[path] = unloadable_why(path, found) or (
+                _kept_answer_why(path) if path.name == COMMAND_LOG_FILE else None
+            )
         if found.kind is DATASET_ORIGIN and why_at[path] is None:
             why_at[path], proven_at_start = _start_why(root, path, reset=reset)
             if not proven_at_start:

@@ -1,78 +1,18 @@
-"""What a scorer formula grades: its compiled expression, its dials and a miss's charged share, and the judges its
-terms name, as tables (`application/scoring/formula/compiler.py::compile_scorer`, `::parse_dials`,
+"""What an evaluator's map grades: a part's compiled expression and its derived range, and the judges its names
+read, as tables (`application/scoring/formula/compiler.py::compile_evaluator`, `::campaign_bindings`,
 `application/scoring/judges/call.py::judge_answer`)."""
 
 from typing import Any
-from unittest.mock import patch
 
 import pytest
-from factories import measurement, scorer_of, sheet
+from factories import LABEL_MATCH, evaluator_over, measurement
 
 from promptpotter import connectors
-from promptpotter.application.pipeline_resolve import graded_scorer
-from promptpotter.application.scoring.formula import compiler
-from promptpotter.application.scoring.formula.compiler import origin_anchors, parse_dials, realize_dials
-from promptpotter.application.scoring.formula.matchers import FUNCTIONS, contract_revisions
+from promptpotter.application.scoring.formula.compiler import campaign_bindings, evaluator_of
 from promptpotter.application.scoring.judges.grounding import ANSWER_GROUNDING
 from promptpotter.application.scoring.judges.registry import judge_bindings
-from promptpotter.domain.archive_row import Grading
-from promptpotter.domain.cell_bindings import CELL_BINDINGS
-from promptpotter.domain.cell_fold import is_prior_dominated
-from promptpotter.domain.fitness_fold import cell_channels_of, compute_composite_fitness
 from promptpotter.domain.judges import JudgeSpec, JudgeStage
-from promptpotter.domain.l4.cells import cell_key
-from promptpotter.domain.scoring import NO_RESULT, GradedCell, MeasuredCell, PipelineData, ScoringFormulaError
-from promptpotter.domain.scoring_spec import CRITERION_BASE, anchored_criterion_dials
-from promptpotter.shared.errors import PayloadInvalidError
-from rules.scoring_values import _LLM_ONLY, _objective
-
-_PER_SAMPLE = "label_match(predicted, ground_truth)"
-_PER_CELL = "fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))"
-
-
-def _solve(sid: int, said: str, tokens: int, usd: dict[str, float] | None = None, **wire: Any) -> MeasuredCell:
-    """A `solve` cell priced by its tokens, graded against the gold "a"."""
-    steps = {"solve": {"input": tokens, "output": 0, **(usd or {})}}
-    cell: dict[str, Any] = {"query": "q", "predicted": said, "ground_truth": "a", "error": None}
-    return measurement(sid, None, pipeline_data={"step_tokens": steps}, **cell, **wire).facts
-
-
-def test_a_revision_moves_its_graders_id_and_nothing_else() -> None:
-    # A revision moves its grader's id and nothing else does: each literal as it read at d1526bc71 and as it
-    # reads now. The five shipped em_match and gsm8k_match definitions are the first two formulas.
-    for formula, at_base, now in (
-        ("em_match(predicted, ground_truth)", "auto_66a9370e", "auto_45f68503"),
-        ("gsm8k_match(predicted, ground_truth)", "auto_125d6728", "auto_2b67a27b"),
-        ("aime_match(predicted, ground_truth)", "auto_0b890704", "auto_ed0b6c74"),
-        ("label_match(predicted, ground_truth)", "auto_a303c3bb", "auto_a303c3bb"),
-        ("math_match(predicted, ground_truth)", "auto_909f51d4", "auto_909f51d4"),
-        ("list_rr(predicted, ground_truth)", "auto_22e5a782", "auto_22e5a782"),
-        ("rr(ground_truth_rank)", "auto_d35d8d00", "auto_d35d8d00"),
-    ):
-        id_read = compiler.auto_scorer_id(formula, None, judge_instrument=None)
-        moved = FUNCTIONS.get(formula.split("(")[0]).revision > 1
-        assert (id_read, id_read != at_base) == (now, moved), f"{formula} reads {id_read}, at d1526bc71 {at_base}"
-    both = "max(em_match(predicted, ground_truth), gsm8k_match(predicted, ground_truth))"
-    assert contract_revisions(both) == {"em_match": 2, "gsm8k_match": 2}, "a formula calling two names both"
-    assert contract_revisions("label_match(predicted, ground_truth)") == contract_revisions(None) == {}
-    # An L4 cell's answer is its inner run's outcome, graded once: under another contract it is another cell.
-    assert cell_key("root", 4, "t", {"em_match": 3}) != cell_key("root", 4, "t", {"em_match": 2}), (
-        "a matcher's revision left its L4 cells' key"
-    )
-    # The id names the grading function, never its text: a ruler never pools grades across two of them.
-    charged = compiler.auto_scorer_id(_PER_SAMPLE, _PER_CELL, judge_instrument=None)
-    with patch.object(compiler, "MISS_COST_SHARE", 0.3):
-        reshared = compiler.auto_scorer_id(_PER_SAMPLE, _PER_CELL, judge_instrument=None)
-    for one, other, why in (
-        (
-            compiler.auto_scorer_id(_PER_SAMPLE, None, judge_instrument=None),
-            compiler.auto_scorer_id(_PER_SAMPLE, CRITERION_BASE, judge_instrument=None),
-            "the id, never the text, names the grader",
-        ),
-        (charged, compiler.auto_scorer_id(_PER_SAMPLE, _PER_CELL, judge_instrument="a judge"), "one text, two graders"),
-        (charged, reshared, "the miss share is half the grading function"),
-    ):
-        assert one != other, why
+from promptpotter.domain.scoring import NO_RESULT, MeasuredCell, PipelineData, ScoringFormulaError
 
 
 def test_a_formula_reaching_past_the_ast_allowlist_is_refused_at_compile() -> None:
@@ -94,45 +34,35 @@ def test_a_formula_reaching_past_the_ast_allowlist_is_refused_at_compile() -> No
         "{'A': 1}",
     ):
         with pytest.raises(ScoringFormulaError):
-            scorer_of(formula)
+            evaluator_over(probe=formula)
     # `turns` is compacted out of cold rows, so a formula reaching it is refused at COMPILE: a
-    # bare Call reaches `eval()` as a NameError, which reads as a missing TERM.
+    # bare Call reaches `eval()` as a NameError, which reads as a missing binding.
     for formula in ("turns[0]", "turns.index", "len(turns)"):
         with pytest.raises(ScoringFormulaError):
-            scorer_of(formula, verifier_graded=True)
+            evaluator_over(fitness=f"clamp({formula})", verifier_graded=True)
+
+    # A cell missing a part's binding unscores that part and every part reading it, never 0 (ERRORED would abandon
+    # the candidate's whole walk); an uncharged errored cell holds no part its reply would have bound, unscored none.
+    def channels(error: str | None = None, **reads: float) -> MeasuredCell:
+        fault: dict[str, Any] = {"error_category": "SERVER"} if error else {}
+        cell: dict[str, Any] = {"query": "q", "ground_truth": "", "predicted": "p", "error": error}
+        return measurement(0, None, pipeline_data=reads, **cell, **fault).facts
+
+    rows: tuple[tuple[dict[str, str], MeasuredCell, dict[str, float], set[str]], ...] = (
+        (
+            {"fitness": "clamp(skill_opened)", "objective": "fitness * 0.5"},
+            channels(env_reward=1.0),
+            {},
+            {"fitness", "objective", "hit"},
+        ),
+        ({}, channels("HTTP 502", tokens=0.0), {}, set()),
+    )
+    for texts, cell, parts, unscored in rows:
+        read = evaluator_over(verifier_graded=False, **texts).grade(cell).grade
+        assert (dict(read.parts), set(read.unscored)) == (parts, unscored), f"{texts} graded {read}"
 
 
-def test_a_connectors_declared_dial_parses_and_anchors_as_a_core_one_does() -> None:
-    core = CELL_BINDINGS
-    l4 = compiler.campaign_bindings(connectors.CONNECTORS.get("promptpotter"), (), (), frozenset())
-    with pytest.raises(PayloadInvalidError):
-        parse_dials("rounds=0.1", core)
-
-    def inner(sid: int, rounds: int) -> GradedCell:
-        report = {"floored": 0, "held_out_lift": 0.0, "rounds": rounds}
-        return GradedCell.from_wire(measurement(sid, None, pipeline_data={"cell_report": report}).facts.wire())
-
-    tokens = [GradedCell.from_wire(_solve(0, said, t).wire()) for said, t in (("a", 600), ("b", 784))]
-    # A dial anchors on its origin's mean and reads back at the weight it was spelled: (terms, origin, dials).
-    for terms, origin, spelled, term, anchor in (
-        (core, tokens, {"tokens": 0.08, "cached": 0.1, "errored": 0.2}, "tokens", 692.0),
-        (l4, [inner(0, 3), inner(1, 5)], {"rounds": 0.2}, "rounds", 4.0),
-    ):
-        anchors = origin_anchors(sheet(origin), terms)
-        assert anchors[term] == pytest.approx(anchor), f"the {term} dial lost the origin's mean as its anchor"
-        dials = ",".join(f"{name}={weight}" for name, weight in spelled.items())
-        read_back = anchored_criterion_dials(realize_dials(parse_dials(dials, terms), anchors, terms))
-        assert read_back is not None and read_back[term].anchor == pytest.approx(anchor), f"{dials} lost its anchor"
-        assert {name: dial.weight for name, dial in read_back.items()} == spelled, f"{dials} read back otherwise"
-    anchors = origin_anchors(sheet(tokens), core)
-    dialled = scorer_of(_PER_SAMPLE, realize_dials(parse_dials("tokens=0.08, latency=0", core), anchors, core))
-    for spent, expected in ((692, 1.0), (6920, 0.92 + 0.08 * 0.1), (100, 1.0)):
-        read = compute_composite_fitness(dialled.sheet([_solve(0, "a", spent)]), dialled, _LLM_ONLY)
-        assert read.composite_fitness == pytest.approx(expected), f"a hit at {spent} tokens summed a raw unit"
-    assert anchored_criterion_dials("0.9 * fitness + 0.1 * (1 - tokens)") is None, "a hand-written formula is no dial"
-
-
-def test_a_formula_is_two_valued_by_its_expression_over_what_emits() -> None:
+def test_a_part_is_two_valued_by_the_walk_of_its_expression() -> None:
     # A two-valued fitness takes φ = 1 and an exact band; read as graded, φ is FITTED on 0/1 cells.
     stage = JudgeStage(role="grade", temperature=0.0, model="m", provider="openai")
     judges = {
@@ -142,7 +72,7 @@ def test_a_formula_is_two_valued_by_its_expression_over_what_emits() -> None:
     hit_or_miss = {row.name for row in judge_bindings(judges) if row.value_set and row.value_set <= {0.0, 1.0}}
     assert hit_or_miss == {"answer"}, "a judge scoring 0.5 is graded"
     reward = frozenset({"env_reward"})
-    for formula, declared, two_valued in (
+    for formula, declared, binary in (
         ("label_match(predicted, ground_truth)", reward, True),
         ("answer", reward, True),
         ("max(0.0, min(1.0, env_reward))", reward, True),
@@ -154,74 +84,12 @@ def test_a_formula_is_two_valued_by_its_expression_over_what_emits() -> None:
         ("grounded", reward, False),
         ("rr(ground_truth_rank)", reward, False),
     ):
-        grading = Grading(scoring=formula, judges=judges)
-        scorer = graded_scorer(grading, verifier_graded=False, two_valued_observations=declared)
-        assert ("fitness" in scorer.two_valued) is two_valued, f"{formula} over {sorted(declared)}"
-
-
-def test_a_miss_is_charged_its_cost_and_a_solved_cell_scores_its_composite() -> None:
-    charged = scorer_of(_PER_SAMPLE, _PER_CELL)
-    walked = charged.sheet(
-        [
-            _solve(0, "a", 692),
-            _solve(1, "a", 2076),
-            _solve(2, "b", 692),
-            _solve(3, "b", 2076),
-            _solve(4, "b", 20760, error_category="SERVER"),
-        ]
-    )
-    rows = walked.cells
-    assert len(rows) == 5, "the walk measured every cell it was given"
-    solved_cheap, solved_costly, miss_cheap, miss_costly = (_objective(r) for r in rows[:4])
-    assert solved_cheap == 1.0, "a solved cell moved off its composite"
-    assert solved_costly == pytest.approx(0.92 + 0.08 / 3)
-    assert miss_cheap == pytest.approx(compiler.MISS_COST_SHARE), "a miss is charged its share"
-    assert miss_costly == pytest.approx(compiler.MISS_COST_SHARE * solved_costly)
-    assert compute_composite_fitness(walked, charged, _LLM_ONLY).composite_fitness == pytest.approx(
-        (solved_cheap + solved_costly + miss_cheap + miss_costly) / 4
-    ), "the faulted cell left the mean"
-    assert is_prior_dominated(rows[2:4]) and not is_prior_dominated(rows[1:4]), (
-        "the 0% floor is a fact about correctness, never about a charged miss's objective"
-    )
-    assert is_prior_dominated(rows[:2]), "the ceiling is the floor's twin: a costly hit is a hit"
-
-    def objectives(*cells: MeasuredCell) -> list[float]:
-        return [_objective(r) for r in charged.sheet(cells)]
-
-    solved = objectives(*(_solve(i, "a", t) for i, t in enumerate((100, 692, 1000, 2076, 10**7))))
-    assert solved[0] == solved[1] and solved[1:] == sorted(set(solved[1:]), reverse=True)
-    costliest_hit, cheapest_miss = objectives(_solve(0, "a", 10**7), _solve(1, "b", 100))
-    assert costliest_hit > cheapest_miss, "length made a miss outscore a hit"
-    long_perfect = objectives(*(_solve(i, "a", 10**6) for i in range(4)))
-    short_half = objectives(*(_solve(i, "ab"[i % 2], 100) for i in range(4)))
-    assert sum(long_perfect) > sum(short_half), "length outranked a 2x accuracy gap"
-    by_cost = scorer_of(_PER_SAMPLE, "fitness / (1.0 + cost)")
-    at_rate, billed = by_cost.sheet(
-        [_solve(0, "a", 692, {"rate_priced_usd": 1.0}), _solve(0, "a", 692, {"cost_usd": 3.0})]
-    )
-    assert (at_rate.grade.objective, billed.grade.objective) == (0.5, 0.25), (
-        "a cost term reads the provider's bill, else our rate's price"
-    )
-    assert "cost" not in cell_channels_of(_solve(0, "a", 692), None), (
-        "most cells report no dollars, and an unpriced cell has no cost term"
-    )
-    assert "cost" not in cell_channels_of(_solve(0, "a", 692, cost=9.0), None), (
-        "a dataset observation named for a core channel filled it, undeclared"
-    )
-
-    # A cell missing the formula's channel is unscored, never 0 (ERRORED would abandon the candidate's
-    # whole walk); an errored row grades 0 without evaluating a formula that would raise on it.
-    def channels(error: str | None = None, **reads: float) -> MeasuredCell:
-        fault: dict[str, Any] = {"error_category": "SERVER"} if error else {}
-        cell: dict[str, Any] = {"query": "q", "ground_truth": "", "predicted": "p", "error": error}
-        return measurement(0, None, pipeline_data=reads, **cell, **fault).facts
-
-    for formulas, cell, graded in (
-        (("skill_opened", "fitness * 0.5"), channels(env_reward=1.0), (None, None, False)),
-        (("1.0 / tokens", None), channels("HTTP 502", tokens=0.0), (0.0, 0.0, False)),
-    ):
-        read = scorer_of(*formulas, verifier_graded=True).grade(cell)
-        assert (read.grade.fitness, read.grade.objective, read.scored) == graded, f"{formulas} graded {read.grade}"
+        grading = LABEL_MATCH.model_copy(update={"evaluator": {**LABEL_MATCH.evaluator, "probe": formula}})
+        bindings = campaign_bindings(connectors.CONNECTORS.get("dspy"), reward, judge_bindings(judges), declared)
+        evaluator = evaluator_of(
+            grading.model_copy(update={"judges": judges}), bindings, verifier_graded=False, nodes=()
+        )
+        assert evaluator.facts.parts["probe"].binary is binary, f"{formula} over {sorted(declared)}"
 
 
 def test_a_judge_never_grades_or_bills_a_cell_whose_answer_is_the_no_result_sentinel() -> None:
