@@ -272,7 +272,7 @@ def dataset_card(p: ExportProvenance, data_file: str) -> str:
             "PromptPotter API serves (`arm.label`, `own.fitness.value`, `vs_reference.headline.estimate.value`, …). A "
             "level is read on the candidate's own round's cells, so two rows of different rounds are compared only on "
             "`on_origin_panel.rate`, the one set of cells they share, read where the campaign's `origin_panel_cells` is "
-            "above 0. A null is a reading not taken, never a zero.",
+            "above 0 or a pick's rounds held every origin row. A null is a reading not taken, never a zero.",
             "",
             "```",
             *provenance_lines(p, "notebook"),
