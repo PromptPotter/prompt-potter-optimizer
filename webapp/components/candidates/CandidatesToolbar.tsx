@@ -21,17 +21,17 @@ import { exportText, exportUrl } from "@/lib/api/reads";
 import type { CyclePath } from "@/lib/ids";
 import {
   ABORT_LENS_LABELS,
-  DISPLAY_METRIC_INFO,
+  BENCH_COLUMN_INFO,
   EXPORT_TIER_INFO,
   READING_STATE_INFO,
   type ServedDashboard,
 } from "@/lib/api/types";
 import { wordRows } from "@/lib/api/words";
 import { samePin } from "@/lib/address";
-import { overlapReads, overlapRung, shownMetrics, toggledMetrics } from "@/lib/derivations";
+import { electedColumns, overlapReads, overlapRung, shownMetrics, toggledMetrics } from "@/lib/derivations";
 import { useServedCriterion } from "@/lib/hooks/useServedCriterion";
 import { fitnessLens, lensOf, type ServedScoring } from "@/lib/state/scoring-mask";
-import { useViewedLineage } from "@/lib/state/lineage";
+import { useViewedCycle, useViewedLineage } from "@/lib/state/lineage";
 import { setDevice, setViewState, useDevice, useViewState } from "@/lib/state/view-state";
 import { pickCandidate, pin, setViewKeys, useKeys, usePick, usePins, useViewed } from "@/lib/state/workspace";
 
@@ -48,7 +48,7 @@ function lensOptionsWith(lens: string | null, served: ServedScoring): readonly L
   const preset = fitnessLens(served);
   const options: LensOption[] = [
     { value: "", label: "Realized" },
-    ...(preset === null ? [] : [{ heading: "Scoring" }, { value: preset, label: DISPLAY_METRIC_INFO.fitness.label }]),
+    ...(preset === null ? [] : [{ heading: "Scoring" }, { value: preset, label: BENCH_COLUMN_INFO.fitness.label }]),
     { heading: "Abort off" },
     ...lensOptions(ABORT_LENS_LABELS),
   ];
@@ -69,6 +69,7 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
   const every = useDevice("everyCandidate");
   const viewedPath = useViewed()?.path ?? null;
   const metrics = shownMetrics(keys.metrics, dash.display_metric);
+  const elected = electedColumns(useViewedCycle()?.facts);
   const replayed = dash.line_replayed;
   const rung = overlapRung(keys, bars);
   // Off the served reading, not the views, which null `overlap` for everyone off the set.
@@ -110,12 +111,12 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
       )}
       <ToolbarSep />
       <ChipGroup label="Bars" joined>
-        {wordRows(DISPLAY_METRIC_INFO).map(([id, d]) => (
+        {wordRows(BENCH_COLUMN_INFO).map(([id, d]) => (
           <Chip
             key={id}
             icon
             on={metrics.has(id)}
-            ink={`var(${metricInkToken(id, dash.display_metric)})`}
+            ink={`var(${metricInkToken(id, elected)})`}
             ariaLabel={d.label}
             title={d.title}
             onClick={() => setViewKeys({ metrics: toggledMetrics(id, metrics, dash.display_metric) })}

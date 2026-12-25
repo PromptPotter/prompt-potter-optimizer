@@ -56,8 +56,10 @@ def _iter_mismatches(ctx: ReplayContext) -> Iterator[ReplayMismatch]:
             )
 
 
-def replay_all_mismatches(round_data: Round, decisions: list[DecisionRecord]) -> list[ReplayMismatch]:
-    return list(_iter_mismatches(ReplayContext(round_data, decisions)))
+def replay_all_mismatches(
+    round_data: Round, decisions: list[DecisionRecord], line: Sequence[Round], made_initial: frozenset[str]
+) -> list[ReplayMismatch]:
+    return list(_iter_mismatches(ReplayContext(round_data, decisions, tuple(line), made_initial)))
 
 
 def _regraded(rd: Round, evaluator: Evaluator) -> Round:
@@ -89,17 +91,22 @@ def _identity(rd: Round, current: Mapping[str, str]) -> list[ReplayMismatch]:
     ]
 
 
-def replay_verdict(session: Session, optimizer: ManifestSelection, sink: list[ReplayMismatch]) -> Verdict:
+def replay_verdict(
+    session: Session, optimizer: ManifestSelection, sink: list[ReplayMismatch], lines: Mapping[str, Sequence[Round]]
+) -> Verdict:
     """THE validity check, a resume's and ``ab``'s alike: a round stands while the optimizer that produced it is the one
-    loaded and every decision it recorded re-derives off its rows, each re-graded under the current evaluator."""
+    loaded and every decision it recorded re-derives off its rows, each re-graded under the current evaluator, beside
+    its cycle's whole line (*lines*, by cycle id), regraded alike."""
     evaluator = session.evaluator_setup.evaluator
-    current = optimizer.prompt_hashes()
+    current, made_initial = optimizer.prompt_hashes(), optimizer.initial_sources
+    regraded = {cid: [_regraded(rd, evaluator) for rd in rounds] for cid, rounds in lines.items()}
 
     def verdict(rnd: MaskRound) -> VerdictOutcome:
         if rnd.round_data is None:
             return VerdictOutcome(diverged=False)
-        rd = _regraded(rnd.round_data, evaluator)
-        found = [*_identity(rd, current), *replay_all_mismatches(rd, rnd.decisions)]
+        line = regraded.get(rnd.cycle_id, [])
+        rd = next((held for held in line if held.round == rnd.round), None) or _regraded(rnd.round_data, evaluator)
+        found = [*_identity(rd, current), *replay_all_mismatches(rd, rnd.decisions, line, made_initial)]
         if not found:
             return VerdictOutcome(diverged=False)
         sink.extend(found)
@@ -124,7 +131,7 @@ def line_divergence(
         ],
     )
     found: list[ReplayMismatch] = []
-    walked = find_divergences(MaskRecord(cycles=[line]), replay_verdict(session, optimizer, found))
+    walked = find_divergences(MaskRecord(cycles=[line]), replay_verdict(session, optimizer, found, {cid: rounds}))
     if not walked.divergences:
         return None
     at = walked.divergences[0].round
