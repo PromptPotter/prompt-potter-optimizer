@@ -1,14 +1,14 @@
 from collections.abc import Iterable, Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePath
 
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.paths import jobs_dir
 from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.job import CampaignLaunch, Job
 from promptpotter.infrastructure import producer_lock
-from promptpotter.infrastructure.data_root import LIVE_LOCKS, classify, run_owner
+from promptpotter.infrastructure.data_root import LIVE_LOCKS, Found, classify, run_owner
 from promptpotter.infrastructure.store.draft_store import DraftStore
 from promptpotter.infrastructure.store.file_kinds import Fate, Kind
 from promptpotter.infrastructure.store.io import (
@@ -38,10 +38,6 @@ class Drop:
     size: int
     # ``None``: no row names the file.
     kind: Kind | None
-    # Run data: a row files it so, or it lies in a campaign or a draft (`run_owner`), which goes whole, its stamp and a
-    # file an older release named with it: a stamp left behind reads as a torn mint, refunded. One no row names
-    # elsewhere may be a survivor at a path a pending step moves, so a landing's reset keeps it for the plan.
-    runs: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,11 +52,16 @@ class ResetPlan:
     refusal: str | None
 
 
+def is_run_data(rel: PurePath, found: Found | None) -> bool:
+    """A row files it so, or it lies in a campaign or a draft (`run_owner`), which goes whole, its stamp and a file an
+    older release named with it: a stamp left behind reads as a torn mint, refunded."""
+    return run_owner(rel) is not None or (found is not None and found.kind.fate is Fate.RUN)
+
+
 def _drop(path: Path, size: int, data_root: Path) -> Drop | None:
     found = classify(rel := path.relative_to(data_root))
-    runs = run_owner(rel) is not None or (found is not None and found.kind.fate is Fate.RUN)
-    if found is None or runs:
-        return Drop(path, size, None if found is None else found.kind, runs=runs)
+    if found is None or is_run_data(rel, found):
+        return Drop(path, size, None if found is None else found.kind)
     return None
 
 

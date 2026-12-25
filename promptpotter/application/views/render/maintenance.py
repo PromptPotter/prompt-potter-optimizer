@@ -36,18 +36,14 @@ def render_landing(landing: Landing, *, written: bool, last: LandedStamp | None)
     lines += [f"unknown {path}" for path in landing.unknown]
     lines += [f"unloadable {one.said}" for one in landing.unloadable]
     lines += [f"unproven {one.said}" for one in landing.unproven]
-    if landing.steps_refused is not None:
-        lines += [f"refusing {path}" for path in landing.steps_refused.paths]
     if landing.tally:
         lines.append(f"in all: {landing.tally}")
-    clone = " on a clone of the root" if landing.on_clone else ""
     if landing.refusal is None:
-        lines.append(f"{'landed' if written else 'would land'}: proven {landing.proven:,} file(s){clone}")
+        lines.append(f"{'landed' if written else 'would land'}: proven {landing.proven:,} file(s)")
         if landing.held_by is not None:
-            lines.append(f"the landing itself refuses while the live process holding {landing.held_by} runs")
+            lines.append(f"the landing itself would refuse now: {landing.held_by}")
     else:
-        written_so_far = "the steps written, nothing else" if landing.walked_root else "nothing written"
-        lines.append(f"refused{clone}, {written_so_far}: {landing.refusal}")
+        lines.append(f"refused, nothing written: {landing.refusal}")
     return "\n".join(lines)
 
 
