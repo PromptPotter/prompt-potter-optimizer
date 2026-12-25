@@ -52,6 +52,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **Fixed labels are read one way**: `label_match` and `em_match` take the one label a reply commits, alone or first and closed by `)`, `.` or `:`. Prompts for `label_match` and `gsm8k_match` no longer show an example answer, which models copied.
 - **A candidate that cannot run is refused as it is proposed**, saying what broke and what is allowed. Where you submitted it, nothing of the submission is taken and the round keeps holding.
 - **A held round shows each draft's title, what it changes** with old and new value, and whether it can run; `submit-arms` with no file lists them.
+- **A campaign keeps what it started with**: the defaults, the task description and the seed (`--set config.run_seed=N`) of its launch.
 - **A dataset with a demo pool draws other held-out and demo rows, once**, so a larger bench keeps its examples. The search rows stay the same.
 - **`update.sh`** copies the data root before each upgrade that changes it, removes an older copy once a later release is healthy, and refuses with nothing stopped where there is no room. It installs what `.env` asks for, so run it once after setting `TRACE_VIEWERS`, checks that the backend admits the app, and exits 3 where it leaves the app stopped. `install-service.sh` restarts nothing on a data root its release cannot load.
 
@@ -82,6 +83,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **`gsm8k_match` reads an amount with its currency sign**, and an answer spelled `ERROR` is graded as that answer.
 - **After a rewind or a fork, Potter still knows the candidates it paid for** on the line it left, and tests on samples the new line has not read.
 - **Harbor and n8n**: a Harbor task runs to its context limit, where it stopped at about a quarter of it, and a refused setting is named; an n8n workflow that answers with a number, a list or a blank text is graded on it.
+- **A task description given at launch stays with that campaign** and no longer makes the dataset's other campaigns refuse to resume.
 - **A run or launch waiting on another starts as soon as that one ends or dies**, and two runs on one dataset no longer stall each other on Linux.
 - **A server that stays up holds less memory**, and an account with many old campaigns no longer reads them all again at each start.
 - **Requests that arrive together right after a server start no longer fail**, an uploaded file's among them, where two needed the same form for the first time.

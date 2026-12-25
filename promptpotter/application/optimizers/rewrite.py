@@ -99,11 +99,7 @@ def task_description(ctx: NodeContext, node: PipelineNode) -> str:
     parts = [v for v in ctx.read(Target).framing.to_dict().values() if v]
     if form := ctx.read(Lineage).origin.reply_asked(node):
         parts.append(form)
-    if not parts:
-        raise ValueError(
-            f"{ctx.node} fills its template with the task description, and this "
-            "campaign declares no framing (task_context) and its origin no reply form"
-        )
+    assert parts, "a start that says no task is refused (`mint.py::refuse_untasked`)"
     return "\n".join(parts)
 
 
@@ -141,6 +137,7 @@ class Rewrite(LlmNode, optimizer_contract.Proposer):
     form: ClassVar[ReplyForm] = "tag"
     # The ``{{slot}}`` names its call fills beside its data's `slots`; any other is refused at selection.
     fills: ClassVar[frozenset[str]] = frozenset({"task_description"})
+    asks_task: ClassVar[bool] = True
 
     def __init__(self, name: str = "", made: RewriteData | None = None) -> None:
         # A subclass is made of its own `form` and fills no slot from a source.

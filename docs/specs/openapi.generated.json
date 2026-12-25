@@ -18414,6 +18414,7 @@
           "dataset_unstartable",
           "extra_missing",
           "fold_unexpressible",
+          "framing_over_budget",
           "gold_outside_contract",
           "host_allowance_exhausted",
           "host_unsigned",
