@@ -74,13 +74,15 @@ function spelled(text: string, fitness: string | null, terms: readonly Weighable
 export function CriterionLine({
   text,
   fitness,
+  terms,
   lead = fitness,
 }: {
   text: string;
   fitness: string | null;
+  // The names of the run it heads.
+  terms: readonly Weighable[];
   lead?: string | null;
 }) {
-  const terms = useWeighables();
   const weights = spelled(text, fitness, terms);
   const dials = terms.flatMap(({ name }) => {
     const weight = weights?.[name];
@@ -162,6 +164,7 @@ export function Criterion({
         <CriterionLine
           text={weights === null ? typed?.value.trim() || text : text}
           fitness={weights === null ? null : fitness}
+          terms={terms}
           lead={matcher?.value ?? fitness}
         />
         <span className="criterion-caret" aria-hidden="true">

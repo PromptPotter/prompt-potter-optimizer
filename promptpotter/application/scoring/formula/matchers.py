@@ -659,8 +659,11 @@ def fitting_rows(truths: Sequence[str]) -> list[str]:
 
 
 def fitting_texts(truths: Sequence[str]) -> list[str]:
-    """Each fitting row (`fitting_rows`) as the `fitness` text naming it alone."""
-    return [fitness_text(name, c) for name in fitting_rows(truths) if (c := FUNCTIONS.get(name).contract)]
+    """Each fitting row (`fitting_rows`) as the `fitness` text naming it alone, under a share per graded key where the
+    golds are objects and no row grades them."""
+    fit = [(name, c) for name in fitting_rows(truths) if (c := FUNCTIONS.get(name).contract)]
+    shared = all(c.grades is None for _, c in fit) and all(is_object_gold(truth) for truth in truths)
+    return [*([f"clamp({FIELD_SHARE})"] if shared else ()), *(fitness_text(name, c) for name, c in fit)]
 
 
 def refuse_gold_outside_contract(rows: Sequence[str], bank: Bank | None) -> None:
