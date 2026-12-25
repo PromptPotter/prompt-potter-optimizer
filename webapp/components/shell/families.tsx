@@ -14,7 +14,7 @@ type Family = {
   label: string;
   reading: Reading;
   glances: readonly FigureKey[];
-  body: ((key: string | null) => ReactNode) | null;
+  body: ((view: View) => ReactNode) | null;
   authed?: true;
 };
 
@@ -30,17 +30,22 @@ export const FAMILIES: Record<FamilyId, Family> = {
   },
   spend: { label: "Spend", reading: "plot", glances: ["spend"], body: () => <SpendPane /> },
   // Samples under the matrix lens: sample × candidate.
-  heatmap: { label: "Heatmap", reading: "rows", glances: [], body: () => <MeasurementsPane preset={{ groupBy: "matrix" }} /> },
+  heatmap: {
+    label: "Heatmap",
+    reading: "rows",
+    glances: [],
+    body: (view) => <MeasurementsPane keyed={view} preset={{ groupBy: "matrix" }} />,
+  },
   samples: {
     label: "Samples",
     reading: "rows",
     glances: [],
-    body: (key) => <MeasurementsPane cell={key} />,
+    body: (view) => <MeasurementsPane keyed={view} />,
   },
   optimizer: { label: "Optimizer", reading: "graph", glances: ["optimizer"], body: () => <OptimizerPane /> },
-  node: { label: "Node", reading: "document", glances: [], body: (key) => <NodePane nodeKey={key} /> },
+  node: { label: "Node", reading: "document", glances: [], body: ({ key }) => <NodePane nodeKey={key} /> },
   files: { label: "Files", reading: "rows", glances: [], body: () => <FilesPane /> },
-  account: { label: "Account", reading: "document", glances: [], body: (key) => <AccountView tab={key} />, authed: true },
+  account: { label: "Account", reading: "document", glances: [], body: ({ key }) => <AccountView tab={key} />, authed: true },
   campaigns: { label: "Campaigns", reading: "rows", glances: [], body: null },
 };
 
@@ -51,6 +56,16 @@ export function familyOfGlance(key: FigureKey): FamilyId | null {
 // The open views drawn as columns, oldest first; a chrome family draws none.
 export function openColumns(views: readonly View[]): View[] {
   return views.filter((v) => FAMILIES[v.family].body !== null);
+}
+
+// How the open views stand: columns, and in the side panel, where there is one, a node, and Samples while Chat is open,
+// whose own list opens it. The last open view stands as a column whatever it is.
+export function laidOut(views: readonly View[], panel: boolean): { columns: View[]; docked: View[] } {
+  const open = openColumns(views);
+  const chat = open.some((v) => v.family === "chat");
+  const beside = ({ family }: View) => panel && (family === "node" || (family === "samples" && chat));
+  const columns = open.filter((v) => !beside(v));
+  return columns.length > 0 ? { columns, docked: open.filter(beside) } : { columns: open, docked: [] };
 }
 
 // Every family a column draws, in the address's order: each has a door before it is opened.

@@ -66,6 +66,7 @@ export function LeaderPane() {
       detail={
         open === "evidence"
           ? {
+              subject: open,
               label: "Evidence",
               onClose: () => setOpen(null),
               children: (
@@ -77,6 +78,7 @@ export function LeaderPane() {
             }
           : pinned
             ? {
+                subject: open,
                 label: pinned.label,
                 onClose: () => setOpen(null),
                 children: (

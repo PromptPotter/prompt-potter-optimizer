@@ -19,6 +19,7 @@ export * from "./pressable";
 export * from "./Said";
 export * from "./SegmentedControl";
 export * from "./Select";
+export * from "./SideLayer";
 export * from "./states";
 export * from "./Switch";
 export * from "./Term";

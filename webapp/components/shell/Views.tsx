@@ -1,9 +1,9 @@
-import { Activity, useEffect, useRef, useState, type RefObject } from "react";
-import { PaneColumn } from "@/components/ui";
-import type { FamilyId } from "@/lib/address";
+import { Activity, useContext, useEffect, useRef, useState, type RefObject } from "react";
+import { PaneColumn, SideDock, SideLayer } from "@/components/ui";
+import type { FamilyId, View } from "@/lib/address";
 import { BusyPane } from "@/lib/state/busy";
 import { closeView, useReveal, useViews } from "@/lib/state/workspace";
-import { FAMILIES, openColumns } from "./families";
+import { FAMILIES, laidOut } from "./families";
 
 // The row scrolls, never `scrollIntoView`: that moves where Tab starts, past the skip link.
 const show = (family: FamilyId) => {
@@ -51,11 +51,20 @@ function useOnScreen(
   return onScreen;
 }
 
-// Every open view is a column its `Pane` heads, newest first; past one, each has its close. A column
-// off screen keeps its state and reads nothing (`<Activity>`); swiped into, it re-asks what moved.
+// One view under its head, wherever it stands.
+function ViewPane({ view, onClose }: { view: View; onClose: (() => void) | null }) {
+  const { label, reading, body } = FAMILIES[view.family];
+  return <PaneColumn value={{ title: label, reading, onClose }}>{body!(view)}</PaneColumn>;
+}
+
+// Every open view is a column its `Pane` heads, newest first; past one, each has its close. Beside a side panel some
+// stand in that instead (`laidOut`). A column off screen keeps its state and reads nothing (`<Activity>`); swiped
+// into, it re-asks what moved. One whose detail is in the panel stays drawn.
 export function Views() {
   const reveal = useReveal();
-  const columns = openColumns(useViews()).reverse();
+  const dock = useContext(SideDock);
+  const { columns: oldestFirst, docked } = laidOut(useViews(), dock !== undefined);
+  const columns = oldestFirst.toReversed();
   const row = useRef<HTMLDivElement>(null);
   const onScreen = useOnScreen(
     row,
@@ -66,27 +75,33 @@ export function Views() {
   useEffect(() => void (reveal && show(reveal.family)), [reveal]);
   return (
     <div className="views" ref={row}>
-      {columns.map(({ family, key }) => {
-        const { label, reading, body } = FAMILIES[family];
-        const onClose = columns.length > 1 ? () => closeView(family) : null;
-        const shows = onScreen === null || onScreen.has(family);
+      {columns.map((view) => {
+        const { family } = view;
+        const shows = onScreen === null || onScreen.has(family) || dock?.layers.some((l) => l.from === family);
         return (
           <BusyPane
             key={family}
             id={`view-${family}`}
             data-family={family}
-            data-reading={reading}
+            data-reading={FAMILIES[family].reading}
             data-off={shows ? undefined : ""}
             className="view"
           >
-            <PaneColumn value={{ title: label, reading, onClose }}>
+            <SideDock value={dock && { ...dock, from: family }}>
               <Activity mode={shows ? "visible" : "hidden"}>
-                {body!(key)}
+                <ViewPane view={view} onClose={columns.length > 1 ? () => closeView(family) : null} />
               </Activity>
-            </PaneColumn>
+            </SideDock>
           </BusyPane>
         );
       })}
+      {docked.map((view) => (
+        <SideLayer key={view.family} subject={view} label={FAMILIES[view.family].label} onClose={() => closeView(view.family)}>
+          <BusyPane className="side-view">
+            <ViewPane view={view} onClose={() => closeView(view.family)} />
+          </BusyPane>
+        </SideLayer>
+      ))}
     </div>
   );
 }

@@ -48,8 +48,7 @@ export interface SubjectView {
 export interface DeviceView {
   sidebarCollapsed: boolean;
   sidebarWidth: number;
-  // Off, so the `/hierarchy/{address}` read behind the sidebar's candidate rows never fires.
-  treeShowCandidates: boolean;
+  panelWidth: number;
   // On, every arm a round raced keeps its bar; off, a held round reads as its leading arm
   // (`candidateBars`), for a run of hundreds of rounds.
   everyCandidate: boolean;
@@ -88,12 +87,13 @@ const FIELDS: Fields<SubjectView> = {
 };
 
 export const SIDEBAR_WIDTH = { initial: 200, min: 160, max: 480 } as const;
+export const PANEL_WIDTH = { initial: 560, min: 360, max: 1200 } as const;
 export const UNFILTERED: DeviceView["listedFilter"] = { lifecycle: "active", dataset: null };
 
 const DEVICE_FIELDS: Fields<DeviceView> = {
   sidebarCollapsed: { initial: false, stored: flag },
   sidebarWidth: { initial: SIDEBAR_WIDTH.initial, stored: count },
-  treeShowCandidates: { initial: false, stored: flag },
+  panelWidth: { initial: PANEL_WIDTH.initial, stored: count },
   everyCandidate: { initial: true, stored: flag },
   showCache: { initial: false, stored: null },
   listedFilter: { initial: UNFILTERED, stored: null },

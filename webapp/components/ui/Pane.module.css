@@ -58,9 +58,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
-}
-
-.column > .split > .detail {
   overflow-y: auto;
   padding: var(--space-12);
 }
@@ -71,6 +68,14 @@
   color: var(--color-text-primary);
 }
 
+/* In the side panel its close stays in reach on a long document, which passes under it. */
+:global(.side-layer) > .detailHead {
+  position: sticky;
+  top: calc(-1 * var(--space-12));
+  z-index: 1;
+  background: var(--color-background-tertiary);
+}
+
 .detailTitle {
   flex: 1 1 auto;
   min-width: 0;
@@ -79,15 +84,15 @@
   white-space: nowrap;
 }
 
-/* Under `--bp-md` a column stacks the detail under the body; past it, beside it. The two rows are equal
-   halves of a bounded column; one that grows with its page sets `--pane-rows` to their contents' own. */
+/* In the flow: under `--bp-md` a column stacks the detail under the body; past it, beside it. The rows are equal
+   parts of a bounded column; one that grows with its page sets `--pane-row` to their contents' own. */
 @container column (max-width: 879px) {
   .withDetail > .split > .detail {
     border-top: 0.5px solid var(--color-border);
   }
 
   .column.withDetail > .split {
-    grid-template-rows: var(--pane-rows, minmax(0, 1fr) minmax(0, 1fr));
+    grid-template-rows: repeat(2, var(--pane-row, minmax(0, 1fr)));
   }
 }
 
@@ -101,48 +106,26 @@
   }
 }
 
-/* A phone reads the detail in the body's place, and its close takes the column close's place. */
-@media (max-width: 640px) {
-  .withDetail > .split > .body {
+.close.atPhone {
+  display: none;
+}
+
+/* A column as narrow as a phone reads the detail in the body's place, and its close takes the column close's place. */
+@container column (max-width: 640px) {
+  .withDetail > .split > .body,
+  .withDetail .close.pastPhone {
     display: none;
   }
 
   .column.withDetail > .split {
-    grid-template-rows: minmax(0, 1fr);
+    grid-template-rows: var(--pane-row, minmax(0, 1fr));
   }
 
   .withDetail > .split > .detail {
     border-top: 0;
   }
 
-  .close.pastPhone {
-    display: none;
-  }
-}
-
-@media not all and (max-width: 640px) {
   .close.atPhone {
-    display: none;
-  }
-}
-
-/* In a stacked page (`app/styles/domains/boxes.css`) the column decides, as its other widths do: the page
-   lays one column a row, so none is a phone's by the screen and not by itself. */
-@container column (max-width: 640px) {
-  :global(.boxes) .withDetail > .split > .body,
-  :global(.boxes) .close.pastPhone {
-    display: none;
-  }
-
-  :global(.boxes) .column.withDetail > .split {
-    grid-template-rows: auto;
-  }
-
-  :global(.boxes) .withDetail > .split > .detail {
-    border-top: 0;
-  }
-
-  :global(.boxes) .close.atPhone {
     display: inline-block;
   }
 }

@@ -1,18 +1,17 @@
 import type { CSSProperties } from "react";
-import { useViewed, useViews } from "@/lib/state/workspace";
+import { useViews } from "@/lib/state/workspace";
 import { SIDEBAR_WIDTH, setDevice, useDevice } from "@/lib/state/view-state";
 import { cx } from "@/lib/cx";
 import { VendorSprite } from "@/components/ui";
 import { Sidebar } from "@/components/shell/sidebar/Sidebar";
-import { SidebarResizer } from "@/components/shell/sidebar/SidebarResizer";
+import { EdgeResizer } from "@/components/shell/EdgeResizer";
 import { JobsDock } from "@/components/shell/JobsDock";
 import { IngestFlowProvider } from "@/lib/state/ingest-flow";
 import { ThreadProvider } from "@/lib/state/chat-thread";
 import { CriticalAlertBanner } from "@/components/shell/CriticalAlertBanner";
 import { RemoteControl } from "@/components/shell/remote/RemoteControl";
 import { RunMasthead } from "@/components/shell/masthead/RunMasthead";
-import { ViewTabs } from "@/components/shell/ViewTabs";
-import { Views } from "@/components/shell/Views";
+import { DockedViews } from "@/components/shell/DockedViews";
 
 export function AppShell() {
   return (
@@ -25,7 +24,6 @@ export function AppShell() {
 }
 
 function AppShellInner() {
-  const viewed = useViewed();
   const views = useViews();
   const sidebarCollapsed = useDevice("sidebarCollapsed");
   // Applied inline only while expanded, so the collapsed rail's class rule still wins.
@@ -49,7 +47,9 @@ function AppShellInner() {
       </a>
       <Sidebar />
       {!sidebarCollapsed && (
-        <SidebarResizer
+        <EdgeResizer
+          side="left"
+          label="Resize sidebar"
           width={sidebarWidth}
           setWidth={(w) => setDevice({ sidebarWidth: w })}
           min={SIDEBAR_WIDTH.min}
@@ -61,9 +61,7 @@ function AppShellInner() {
       <main className="main" id="main-content" tabIndex={-1}>
         <RunMasthead />
         <CriticalAlertBanner />
-        {/* Only a run has presets: a check-in opens on its chat. */}
-        {viewed !== null && <ViewTabs />}
-        <Views />
+        <DockedViews />
       </main>
       <RemoteControl />
       <VendorSprite />

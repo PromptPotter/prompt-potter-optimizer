@@ -1,11 +1,11 @@
 import { type ReactNode, useMemo, useState } from "react";
 import { cx } from "@/lib/cx";
+import { PHONE, useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { useSelectNode } from "@/lib/hooks/useSelectNode";
 import {
   candidatesOf,
   figureOf,
   groupByRoot,
-  hasTag,
   type RetiredGroup,
   type RootGroup,
   splitRetired,
@@ -22,11 +22,11 @@ import type {
   StartedCampaign,
   UnstartedCampaign,
 } from "@/lib/api/types";
+import { CANDIDATES_EMPTY_WORDS } from "@/lib/api/types";
 import { useLineageTree } from "@/lib/state/lineage";
-import { useDevice } from "@/lib/state/view-state";
-import { navigate, useCheckin, usePick, useViewed } from "@/lib/state/workspace";
+import { navigate, openView, useCheckin, usePick, useViewed } from "@/lib/state/workspace";
 import { fmtAgo, PLACEHOLDER } from "@/lib/format";
-import { Button, Dialog, HoverCard, ReadState, Said, Tree, TreeBranch, TreeRow, type TreeNode, type TreeRowAt } from "@/components/ui";
+import { Button, CROWN, Dialog, HoverCard, ReadState, Said, Tree, TreeBranch, TreeRow, type TreeNode, type TreeRowAt } from "@/components/ui";
 import { CampaignAnswerSaid } from "@/components/searchpoint/HeadToHeadVerdict";
 import { AnswerContext, CampaignMenu } from "./CampaignMenu";
 import { CampaignRowLabel, PhaseMark } from "./CampaignRowLabel";
@@ -42,10 +42,11 @@ type SidebarNode = TreeNode<SidebarNode> &
     | { kind: "unstarted"; campaign: UnstartedCampaign }
     | { kind: "run"; campaign: StartedCampaign }
     | { kind: "inner"; campaign: InnerCampaignOutline }
-    | { kind: "cycle"; cycle: HierarchyCycle }
-    | { kind: "candidate"; cand: HierarchyCandidate; cycle: string }
+    // An archived campaign's rows open nothing, as its own does not.
+    | { kind: "cycle"; cycle: HierarchyCycle; archived: boolean }
+    | { kind: "candidate"; cand: HierarchyCandidate; cycle: string; archived: boolean }
     | { kind: "retired"; group: RetiredGroup }
-    | { kind: "never-ran" }
+    | { kind: "no-candidates" }
   );
 
 // *top* is the top-level campaign's address, whose view memory every row under it is kept in.
@@ -54,28 +55,24 @@ const under = (address: string, top: string) => ({ key: address, subject: top })
 // An open campaign, top-level or inner, reads its own subtree: mounted only while its row is open.
 const subtree = (address: string, top: string) => <RunSubtree address={address} top={top} />;
 
-// A campaign's own candidates are the dashboard's candidate window, so the tree stops above them
-// unless the preference asks; a self-optimization campaign opens regardless, since each of its
-// candidates CONTAINS inner runs.
-// Under it stand the roots it reads in place of, in *beside*.
-function listedNode(campaign: ListedCampaign, showCandidates: boolean, beside: StartedCampaign[] = []): SidebarNode {
+// A campaign opens into its candidates, under the roots it reads in place of, in *beside*.
+function listedNode(campaign: ListedCampaign, beside: StartedCampaign[] = []): SidebarNode {
   if (campaign.entry_kind === "unstarted") return { kind: "unstarted", campaign, key: campaign.address, subject: null };
-  const own = showCandidates || hasTag(campaign, "self_optimization") ? subtree(campaign.address, campaign.address) : null;
+  const own = subtree(campaign.address, campaign.address);
   const sources = beside
     .filter((root) => tagValue(root, "superseded") === campaign.address)
-    .map((root) => listedNode(root, showCandidates, beside));
-  const branch =
-    sources.length === 0 ? own : own === null ? sources : (
-      <>
-        <TreeBranch nodes={sources} />
-        {own}
-      </>
-    );
-  return { kind: "run", campaign, ...under(campaign.address, campaign.address), ...(branch === null ? {} : { branch }) };
+    .map((root) => listedNode(root, beside));
+  const branch = sources.length === 0 ? own : (
+    <>
+      <TreeBranch nodes={sources} />
+      {own}
+    </>
+  );
+  return { kind: "run", campaign, ...under(campaign.address, campaign.address), branch };
 }
 
 // Its roots by name; one whose stand-in the filter leaves out stands at the top.
-function campaignNameNode(campaignName: string, roots: StartedCampaign[], showCandidates: boolean): SidebarNode {
+function campaignNameNode(campaignName: string, roots: StartedCampaign[]): SidebarNode {
   const listed = new Set(roots.map((root) => root.address));
   const top = roots.filter((root) => !listed.has(tagValue(root, "superseded") ?? ""));
   return {
@@ -85,12 +82,12 @@ function campaignNameNode(campaignName: string, roots: StartedCampaign[], showCa
     key: `campaign:${campaignName}`,
     subject: null,
     starts: "header",
-    branch: top.map((root) => listedNode(root, showCandidates, roots)),
+    branch: top.map((root) => listedNode(root, roots)),
   };
 }
 
 // Each campaign and each specification where its first entry is served.
-function forestNodes(entries: ListedCampaign[], showCandidates: boolean): SidebarNode[] {
+function forestNodes(entries: ListedCampaign[]): SidebarNode[] {
   const standing = new Map<string, StartedCampaign[]>();
   const loose: ListedCampaign[] = [];
   for (const entry of entries) {
@@ -100,23 +97,23 @@ function forestNodes(entries: ListedCampaign[], showCandidates: boolean): Sideba
   }
   const nodes = new Map<string, SidebarNode>();
   for (const [campaignName, roots] of standing)
-    if (roots[0]) nodes.set(roots[0].address, campaignNameNode(campaignName, roots, showCandidates));
+    if (roots[0]) nodes.set(roots[0].address, campaignNameNode(campaignName, roots));
   for (const group of groupByRoot(loose))
-    if (group.campaigns[0]) nodes.set(group.campaigns[0].address, originNode(group, showCandidates));
+    if (group.campaigns[0]) nodes.set(group.campaigns[0].address, originNode(group));
   return entries.flatMap((entry) => nodes.get(entry.address) ?? []);
 }
 
 // A header, never a fold: closed, it would hide whole campaigns.
-function originNode(group: RootGroup, showCandidates: boolean): SidebarNode {
+function originNode(group: RootGroup): SidebarNode {
   const [only] = group.campaigns;
-  if (only && group.campaigns.length === 1) return listedNode(only, showCandidates);
+  if (only && group.campaigns.length === 1) return listedNode(only);
   return {
     kind: "origin",
     group,
     key: `origin:${group.rootCycleId}`,
     subject: null,
     starts: "header",
-    branch: group.campaigns.map((c) => listedNode(c, showCandidates)),
+    branch: group.campaigns.map((c) => listedNode(c)),
   };
 }
 
@@ -128,18 +125,17 @@ const innerNode = (campaign: InnerCampaignOutline, top: string): SidebarNode => 
   branch: subtree(campaign.address, top),
 });
 
-function candidateNode(cand: HierarchyCandidate, cycle: string, top: string): SidebarNode {
-  const inner = cand.children.map((c) => innerNode(c, top));
-  return { kind: "candidate", cand, cycle, ...under(cand.address, top), ...(inner.length > 0 ? { branch: inner } : {}) };
-}
-
-function cycleNodes(cycle: HierarchyCycle, top: string): SidebarNode[] {
-  const candidate = (c: HierarchyCandidate) => candidateNode(c, cycle.address, top);
+function cycleNodes(cycle: HierarchyCycle, top: string, archived: boolean): SidebarNode[] {
+  const candidate = (cand: HierarchyCandidate): SidebarNode => {
+    const inner = cand.children.map((c) => innerNode(c, top));
+    const branch = inner.length > 0 ? { branch: inner } : {};
+    return { kind: "candidate", cand, cycle: cycle.address, archived, ...under(cand.address, top), ...branch };
+  };
   const rows = candidatesOf(cycle);
   const unplaced = cycle.children.filter((c): c is InnerCampaignOutline => c.entry_kind === "inner_campaign");
   const { live, retired } = splitRetired(rows);
   return [
-    ...(rows.length === 0 ? [{ kind: "never-ran" as const, key: `${cycle.address}/never-ran`, subject: null }] : []),
+    ...(rows.length === 0 ? [{ kind: "no-candidates" as const, key: `${cycle.address}/no-candidates`, subject: null }] : []),
     ...live.map(candidate),
     ...retired.map(
       (group): SidebarNode => ({
@@ -155,14 +151,20 @@ function cycleNodes(cycle: HierarchyCycle, top: string): SidebarNode[] {
 
 // A campaign of one cycle draws that cycle's rows in its place.
 function campaignNodes(body: HierarchyCampaign, top: string): SidebarNode[] {
+  const archived = body.facts.lifecycle === "archived";
   const [only] = body.children;
-  if (only && body.children.length === 1) return cycleNodes(only, top);
-  return body.children.map((cycle) => ({ kind: "cycle", cycle, ...under(cycle.address, top), branch: cycleNodes(cycle, top) }));
+  if (only && body.children.length === 1) return cycleNodes(only, top, archived);
+  return body.children.map((cycle) => ({
+    kind: "cycle",
+    cycle,
+    archived,
+    ...under(cycle.address, top),
+    branch: cycleNodes(cycle, top, archived),
+  }));
 }
 
 export function ForestRows({ entries }: { entries: ListedCampaign[] }) {
-  const showCandidates = useDevice("treeShowCandidates");
-  const nodes = useMemo(() => forestNodes(entries, showCandidates), [entries, showCandidates]);
+  const nodes = useMemo(() => forestNodes(entries), [entries]);
   // Held above the rows: an edit moves its root's row, and with it the menu that sent it.
   const [answer, setAnswer] = useState<CampaignAnswer | null>(null);
   return (
@@ -221,10 +223,10 @@ function SidebarRow({ node, row }: { node: SidebarNode; row: TreeRowAt }) {
       return <CandidateRow node={node} row={row} />;
     case "retired":
       return <RetiredGroupRow node={node} row={row} />;
-    case "never-ran":
+    case "no-candidates":
       return (
         <TreeRow row={row} className="sidebar-tree-empty">
-          Never ran
+          {CANDIDATES_EMPTY_WORDS.no_candidates}
         </TreeRow>
       );
   }
@@ -371,19 +373,20 @@ function InnerCampaignRow({ node, row }: RowProps<"inner">) {
 }
 
 function CycleRow({ node, row }: RowProps<"cycle">) {
-  const { cycle } = node;
+  const { cycle, archived } = node;
   const selected = useIsViewed(cycle.address);
   const lift = figureOf(cycle, "lift")?.value ?? PLACEHOLDER;
-  const press = () => navigate({ cycle: cycle.address }, { resume: true });
+  const press = archived ? undefined : () => navigate({ cycle: cycle.address }, { resume: true });
   return (
     <RowHoverCard card={cycle}>
-      <Family row={row} press={press} current={selected} className={selected && "selected"}>
+      <Family row={row} press={press} current={selected} className={cx(selected && "selected", archived && "archived")}>
         <button
           type="button"
           tabIndex={-1}
           className="sidebar-tree-item"
           onClick={press}
           aria-current={selected ? "true" : undefined}
+          disabled={archived}
         >
           <span className="sidebar-tree-row">
             <span className="sidebar-tree-name">{cycle.label}</span>
@@ -418,27 +421,44 @@ function RetiredGroupRow({ node, row }: RowProps<"retired">) {
 }
 
 function CandidateRow({ node, row }: RowProps<"candidate">) {
-  const { cand, cycle } = node;
+  const { cand, cycle, archived } = node;
   const { isPicked, pick } = useSelectNode({ resume: true });
+  const phone = useMediaQuery(PHONE);
   const selected = isPicked(cand);
   const retired = tagValue(cand, "superseded") !== null;
   const elected = tagValue(cand, "verdict") === "elected";
   const [headline] = cand.figures;
-  const press = () => pick(cand, cycle);
+  const press = archived
+    ? undefined
+    : () => {
+        pick(cand, cycle);
+        // With no side panel it reads in the Candidates view.
+        if (phone && !selected) openView("candidates");
+      };
   return (
     <RowHoverCard card={cand}>
-      <Family row={row} press={press} current={selected} className={cx(selected && "selected", retired && "retired")}>
+      <Family
+        row={row}
+        press={press}
+        current={selected}
+        className={cx(selected && "selected", retired && "retired", archived && "archived")}
+      >
         <button
           type="button"
           tabIndex={-1}
           className="sidebar-tree-item candidate-label"
           onClick={press}
           aria-pressed={selected}
+          disabled={archived}
         >
           <span className="sidebar-tree-row">
             <span className="sidebar-tree-name">
               {cand.label}
-              {elected && <span className="sidebar-tree-kind">{tagLabel(cand, "verdict")}</span>}
+              {elected && (
+                <span className="sidebar-tree-mark tone-attention" role="img" aria-label={tagLabel(cand, "verdict") ?? undefined}>
+                  {CROWN}
+                </span>
+              )}
             </span>
             {headline && <span className="sidebar-tree-meta">{headline.value}</span>}
           </span>

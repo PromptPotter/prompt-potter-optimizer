@@ -346,15 +346,21 @@ export function openView(family: FamilyId, key?: string | null): void {
   commit({ screen: { ...screen, views: [...screen.views.filter((v) => v.family !== family), view] }, reveal: { family } });
 }
 
+// An open view's own key, written where the view stands: nothing moves but what it shows.
+export function keyView(family: FamilyId, key: string | null): void {
+  const { screen } = store.get();
+  commit({ screen: { ...screen, views: screen.views.map((v) => (v.family === family ? { family, key } : v)) } });
+}
+
 export function closeView(family: FamilyId): void {
   const { screen } = store.get();
   commit({ screen: { ...screen, views: withViews(screen.views.filter((v) => v.family !== family)) } });
 }
 
-// The open views become exactly `families`, in order, each keeping the key it had: one act.
+// The open views become exactly `families`, in order, one open already staying the one it was: one act.
 export function arrange(families: readonly FamilyId[]): void {
   const { screen, reveal } = store.get();
-  const views = withViews(families.map((family) => ({ family, key: screen.views.find((v) => v.family === family)?.key ?? null })));
+  const views = withViews(families.map((family) => screen.views.find((v) => v.family === family) ?? { family, key: null }));
   const last = families.at(-1);
   commit({ screen: { ...screen, views }, reveal: last ? { family: last } : reveal });
 }

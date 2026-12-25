@@ -64,7 +64,10 @@ export function Popover({
       pressed.current = false;
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
+      if (e.key !== "Escape") return;
+      // Spent here, whatever stands open under the panel.
+      e.preventDefault();
+      close();
     };
     document.addEventListener("mousedown", onDoc);
     document.addEventListener("keydown", onKey);
@@ -75,16 +78,7 @@ export function Popover({
   }, [open, close]);
 
   return (
-    // An Escape this panel spends is marked so, so a frame around it (`Pane`'s detail) keeps its own.
-    <div
-      role="presentation"
-      className={cx(s.wrap, className)}
-      ref={setTrigger}
-      onMouseDownCapture={press}
-      onKeyDown={(e) => {
-        if (open && e.key === "Escape") e.preventDefault();
-      }}
-    >
+    <div role="presentation" className={cx(s.wrap, className)} ref={setTrigger} onMouseDownCapture={press}>
       {renderTrigger({ open, toggle })}
       {at &&
         createPortal(
