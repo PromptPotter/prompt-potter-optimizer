@@ -42,7 +42,7 @@ function Walk({ roster }: { roster: CellsResponse }) {
     },
     measured("sample", (p: Place) => p.id),
     measured("fitness", (p: Place) =>
-      p.item ? { mean: p.item.mean_fitness, text: p.item.mean_fitness_text, graded: p.item.n_measured, unit: roster.fitness_unit } : { estimate: null },
+      p.item ? { mean: p.item.mean_fitness, text: p.item.mean_fitness_text, graded: p.item.n_measured, unit: roster.unit } : { estimate: null },
     ),
     walk
       ? {

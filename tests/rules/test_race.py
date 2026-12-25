@@ -8,13 +8,13 @@ from typing import Any
 import pytest
 from factories import (
     PARENT,
+    arm_fold_of,
     arm_state,
+    evaluator_over,
     measurement,
     measurements,
     pobb_knobs,
     round_result,
-    score_summary,
-    scorer_of,
     sheet,
 )
 
@@ -31,10 +31,7 @@ from promptpotter.shared.statistics import discordant_counts
 
 
 def _answered(fitness: list[float], **over: Any) -> list[GradedCell]:
-    return [
-        GradedCell.from_wire({"sample_key": str(i), "ground_truth": "", "predicted": "done", "fitness": f, **over})
-        for i, f in enumerate(fitness)
-    ]
+    return [measurement(i, f, **{"ground_truth": "", "predicted": "done", **over}) for i, f in enumerate(fitness)]
 
 
 # A verifier proves an answer wrong by an unsolved cell, and alike-and-all-solved is NOT collapsed.
@@ -45,13 +42,8 @@ def test_the_collapse_refusal_reads_the_answer_against_the_parents_never_the_lab
         GradedCell.from_wire({**c.wire(), "predicted": "done" if i % 2 else "other"}) for i, c in enumerate(constant)
     )
     labelled = [
-        GradedCell.from_wire(
-            {
-                "sample_key": str(i),
-                "fitness": 1.0 if i % 2 == 0 else 0.0,
-                "predicted": "Uncertain",
-                "ground_truth": "TRUE" if i % 2 == 0 else "FALSE",
-            }
+        measurement(
+            i, 1.0 if i % 2 == 0 else 0.0, predicted="Uncertain", ground_truth="TRUE" if i % 2 == 0 else "FALSE"
         )
         for i in range(6)
     ]
@@ -60,7 +52,13 @@ def test_the_collapse_refusal_reads_the_answer_against_the_parents_never_the_lab
     def spans(said: str, last: str) -> list[GradedCell]:
         """*labelled*, each reply saying *said* (its slot spelled in), graded on the span "Uncertain", the last on *last*."""
         return [
-            GradedCell.from_wire({**c.wire(), "predicted": said.format(i), "span": last if i == 5 else "Uncertain"})
+            GradedCell.from_wire(
+                {
+                    **c.wire(),
+                    "predicted": said.format(i),
+                    "readings": {"fitness": {"span": last if i == 5 else "Uncertain"}},
+                }
+            )
             for i, c in enumerate(labelled)
         ]
 
@@ -98,7 +96,7 @@ def test_the_fields_p_best_sums_to_one_discriminates_graded_rows_and_reads_no_sl
     assert ties[ArmKey("a")] == pytest.approx(0.5, abs=0.03), "a tie reads as a coin"
 
     # A length-priced composite makes every tie the longer answer's loss: its tie-breaks never pin p_best at a coin.
-    priced = scorer_of("label_match(predicted, ground_truth)", "fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))")
+    priced = evaluator_over(objective="clamp(fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens)))")
 
     def walked(hits: range, tokens: int) -> CellSheet:
         return priced.sheet(
@@ -123,7 +121,7 @@ def test_the_fields_p_best_sums_to_one_discriminates_graded_rows_and_reads_no_sl
     walks["full"] = (arm("full"), 0.7, 8)
     name = {ArmKey(a.individual.id): n for n, (a, _, _) in walks.items()}
     key = {n: k for k, n in name.items()}
-    folds = {key[n]: score_summary(fitness=f, total=8, walked=w) for n, (_, f, w) in walks.items()}
+    folds = {key[n]: arm_fold_of(fitness=f, total=8, walked=w) for n, (_, f, w) in walks.items()}
     arms = [a for a, _, _ in walks.values()] + [arm_state(PARENT)]
     for leading, order in (("won", ["won", "full", "cut"]), (None, ["full", "won", "cut"])):
         pick = None if leading is None else key[leading]
@@ -235,7 +233,7 @@ def test_a_fatal_row_ends_a_candidate_on_one_sighting_and_an_advisory_never_does
         cell = measurement(0, 0.0, **record)
         read = classify_result(cell.facts)
         assert (read.deprecates, bool(read.fatal_codes)) == (deprecated, fatal), f"{case}: {read}"
-        assert cell.scored and cell.grade.fitness == 0.0, f"{case}: no graded miss"
+        assert cell.scored("fitness") and cell.value("fitness") == 0.0, f"{case}: no graded miss"
 
     degradation = DegradationCheck(threshold=0.4, min_samples=3)
     sig = degradation.check([measurement(0, 1.0), measurement(1, 1.0, **warned("structural"))])

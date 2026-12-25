@@ -5,7 +5,7 @@ from pydantic import Field, computed_field
 
 from promptpotter.domain.paired_reading import MeasurandUnit, level_text
 from promptpotter.domain.ruler import DELTA_STATE_LABEL, AbilityReading, DeltaState, RulerStanding, UnreadAbility
-from promptpotter.domain.scoring import SampleStatus, is_hit
+from promptpotter.domain.scoring import SampleStatus
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.worded import Worded
 
@@ -74,7 +74,7 @@ class HardSamples(StrictModel):
         return SampleDifficulty.on(self.ruler, None, pick_score=None)
 
 
-#: `partly` is both a sample some candidates hit and others missed, and one a graded scorer part-credited.
+#: `partly` is both a sample some candidates hit and others missed, and one a graded fitness part part-credited.
 type HitSpread = Literal["unmeasured", "never", "partly", "always"]
 
 HIT_SPREAD_LABELS: Worded[HitSpread, str] = Worded(
@@ -82,12 +82,13 @@ HIT_SPREAD_LABELS: Worded[HitSpread, str] = Worded(
 )
 
 
-def hit_spread(graded: Sequence[float]) -> HitSpread:
+def hit_spread(graded: Sequence[tuple[float, float]]) -> HitSpread:
+    """Over each cell's ``(fitness, hit)``, its two roles' values."""
     if not graded:
         return "unmeasured"
-    if all(is_hit(fitness) for fitness in graded):
+    if all(hit >= 1.0 for _fitness, hit in graded):
         return "always"
-    return "never" if all(fitness <= 0.0 for fitness in graded) else "partly"
+    return "never" if all(fitness <= 0.0 for fitness, _hit in graded) else "partly"
 
 
 class CellCandidate(StrictModel):
@@ -114,7 +115,7 @@ class CellRow(StrictModel):
     candidate: str = Field(description="`CellCandidate.key` of the candidate that measured it.")
     status: SampleStatus
     fitness: float | None = Field(default=None, description="The graded per-cell score. Null on an ungraded row.")
-    fitness_text: str | None = Field(default=None, description="`fitness` in its scorer's unit; null beside it.")
+    fitness_text: str | None = Field(default=None, description="`fitness` in its fitness part's unit; null beside it.")
     cached: bool = False
     predicted: str = Field(default="", description="Trimmed for display.")
 
@@ -177,7 +178,7 @@ class Cell(StrictModel):
     predicted: str
     status: SampleStatus
     fitness: float | None = None
-    fitness_text: str | None = Field(default=None, description="`fitness` in its scorer's unit; null beside it.")
+    fitness_text: str | None = Field(default=None, description="`fitness` in its fitness part's unit; null beside it.")
     error: str | None = None
     terminal_node: str | None = None
     seconds: float | None = None
@@ -211,7 +212,7 @@ class DatasetItem(StrictModel):
     mean_fitness: float | None = Field(
         default=None, description="Mean graded fitness over those cells; null when none."
     )
-    mean_fitness_text: str | None = Field(default=None, description="`mean_fitness` in its scorer's unit.")
+    mean_fitness_text: str | None = Field(default=None, description="`mean_fitness` in its fitness part's unit.")
     hit_spread: HitSpread = Field(description="How often the headline's graded cells got it right, or `unmeasured`.")
 
 
@@ -240,8 +241,9 @@ class CellsResponse(StrictModel):
         "override beside its root's. A dataset scope holding more than one, or none, fits no ruler (`ruler.state` "
         "reads `not_fitted`): no rule picks among them."
     )
-    fitness_unit: MeasurandUnit | None = Field(
-        description="What every `fitness` here reads in: its scorer's. Null where no criterion grades a cell."
+    unit: MeasurandUnit | None = Field(
+        description="What every `fitness` here reads in: its `fitness` role part's. Null where no criterion grades a "
+        "cell."
     )
     mean_fitness: float | None = Field(description="Mean graded fitness across those cells; null when none.")
     never_hit: int = Field(description="`samples` whose `hit_spread` is `never`.")
@@ -250,8 +252,8 @@ class CellsResponse(StrictModel):
     measured_samples: int = Field(description="`samples` the headline holds a graded cell of.")
     unmeasured_samples: int = Field(description="`samples` whose `hit_spread` is `unmeasured`.")
 
-    @computed_field(description="SERVED: `mean_fitness` in `fitness_unit`; null beside either.")  # type: ignore[prop-decorator]
+    @computed_field(description="SERVED: `mean_fitness` in `unit`; null beside either.")  # type: ignore[prop-decorator]
     @property
     def mean_fitness_text(self) -> str | None:
-        unit, level = self.fitness_unit, self.mean_fitness
+        unit, level = self.unit, self.mean_fitness
         return None if unit is None or level is None else level_text(level, unit)

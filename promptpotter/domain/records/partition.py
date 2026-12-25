@@ -14,7 +14,7 @@ class PartitionRecord(CycleRecord):
 
     record_type: Literal["bank_partition"] = "bank_partition"
     dataset_hash: str
-    # `bank.py::Bank.verifier_graded` at the draw: what every reader compiles its scorer under.
+    # `bank.py::Bank.verifier_graded` at the draw: what every reader compiles its evaluator under.
     verifier_graded: bool
     # `protocol.py::Connector.two_valued_observations` of its experiment at the draw.
     two_valued_observations: frozenset[str]

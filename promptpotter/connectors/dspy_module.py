@@ -40,7 +40,7 @@ class DspyProgram:
     """Never mutated: each candidate scores a ``deepcopy``."""
 
     metric: Callable[[Any, Any], Any]
-    """``(example, prediction) -> float``, and it IS the scorer: its number rides ``SCORE_KEY``."""
+    """``(example, prediction) -> float``, and it IS the evaluator: its number rides ``SCORE_KEY``."""
 
     examples: list[Any]
     """In the order its samples were numbered: a sample's ``id`` is its example's position."""

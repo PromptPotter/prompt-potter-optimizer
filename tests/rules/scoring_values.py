@@ -1,11 +1,10 @@
 """Values the scoring rules (and edges) share: a pair read on a panel, a line's reading, the panels."""
 
-import dataclasses
 from collections.abc import Sequence
 from dataclasses import replace
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, cast
 
-from factories import election, measurement, pipeline_schema, samples, scorer_of, sheet
+from factories import election, evaluator_over, measurement, parts_under, pipeline_schema, samples, sheet
 
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grade_measurands
 from promptpotter.domain.bank import Sample
@@ -23,7 +22,7 @@ from promptpotter.domain.paired_reading import (
 from promptpotter.domain.pipeline_schema import PipelineNode
 from promptpotter.domain.round import Election
 from promptpotter.domain.round_ending import NotSeparatedStall
-from promptpotter.domain.scoring import GradedCell
+from promptpotter.domain.scoring import GradedCell, RoleWord
 from promptpotter.shared.measurement_context import RoleScope
 
 
@@ -32,7 +31,7 @@ def member_rows(
     rows: Sequence[GradedCell],
     bank: Sequence[Sample],
     *,
-    scorer_id: str = "s",
+    evaluator_id: str = "s",
     address: MemberAddress | None = None,
     scope: RoleScope = RoleScope.DECISION,
     instrument_id: str = "i",
@@ -47,7 +46,7 @@ def member_rows(
         )
         if address is None
         else address,
-        sheet=sheet((row.filed(replace(row.facts, sample_key=key_of[int(row.key)])) for row in rows), scorer_id),
+        sheet=sheet((row.filed(replace(row.facts, sample_key=key_of[int(row.key)])) for row in rows), evaluator_id),
         bought=0,
         cut=False,
         scope=scope,
@@ -60,13 +59,8 @@ def member_rows(
 _H2H_FORMULA = "env_reward"
 
 
-def _objective(cell: GradedCell) -> float:
-    assert cell.grade.objective is not None, f"cell {cell.key} carries no grade"
-    return cell.grade.objective
-
-
 def _read_pair(a: MemberRows, b: MemberRows, panel: list[Sample], **asked: Any) -> PairedReading:
-    hit = Measurand(kind=MeasurandKind.GRADE, key="hit", scorer_id="s", binary=True, unit="rate")
+    hit = Measurand(kind=MeasurandKind.GRADE, key="hit", parts=parts_under("hit", "s"), binary=True, unit="rate")
     read_under: dict[str, Any] = {
         "cell_set": CellSetName.ORIGIN_PANEL,
         "cells": [s.key for s in panel],
@@ -83,7 +77,9 @@ _PAIRS = RoundPairs(
     path=(CycleHop(campaign_id="camp", cycle_id="cyc"),),
     instrument_id="bank",
     dataset_hash="ds",
-    measurands=(Measurand(kind=MeasurandKind.GRADE, key="fitness", scorer_id="test", binary=True, unit="rate"),),
+    measurands=(
+        Measurand(kind=MeasurandKind.GRADE, key="fitness", parts=parts_under("fitness"), binary=True, unit="rate"),
+    ),
 )
 
 
@@ -118,7 +114,10 @@ def _line_read(
             member(*under),
             member(label, grades),
             bank,
-            measurands=grade_measurands(dataclasses.replace(scorer_of(per_cell="0.6 * fitness"), id="s")),
+            measurands=[
+                m.model_copy(update={"parts": parts_under(cast("RoleWord", m.key), "s")})
+                for m in grade_measurands(evaluator_over(objective="0.6 * fitness"))
+            ],
         )
 
     origin = ("C0", c0)

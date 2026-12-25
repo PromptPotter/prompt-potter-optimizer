@@ -14,12 +14,12 @@ from promptpotter.application.views.render.primitives import (
     _node_line,
     _table,
     fmt_coverage,
-    fmt_field_accuracy,
+    fmt_keyed_level,
     overlap_series,
     render_pipeline_overlay,
     said_text,
 )
-from promptpotter.domain.arm_reading import fitness_terms_text, fold_fitness_text
+from promptpotter.domain.arm_reading import criterion_reads_text, fold_fitness_text
 from promptpotter.domain.bench import BenchScore
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CyclePayload
@@ -113,7 +113,7 @@ def render_progress_table(rounds: Sequence[Round], series: LevelSeries) -> str:
                 f"  {rr.round}",
                 fold_fitness_text(fold),
                 0 if fold is None else fold.total,
-                level_text(None if fold is None else fold.composite_fitness, "score"),
+                "—" if fold is None or (composite := fold.role("composite")) is None else composite.point,
                 "---" if read is None else "unrated" if isinstance(read, UnreadAbility) else f"{read.theta:+.3f}",
                 "-" if step is None else f"{step.value:+.3f}",
             ]
@@ -163,7 +163,7 @@ def render_round_stats(round_result: RoundClosedRecord, unit: MeasuredUnit = "sa
 
             total, deprecated = best.n, 0
     suffix = f"  ({deprecated} deprecated)" if deprecated else ""
-    if fold is not None and (terms := fitness_terms_text(fold.term_means)):
+    if fold is not None and (terms := criterion_reads_text(fold.criterion_levels)):
         suffix += f"  |  {terms}"
     lines.append(
         _node_line(
@@ -187,10 +187,10 @@ def render_round_stats(round_result: RoundClosedRecord, unit: MeasuredUnit = "sa
     # No per-node tally: `terminal_node` is the deepest node each sample REACHED, constant on a healthy round.
     if fold is not None and fold.degraded and fold.walked:
         lines.append(_node_line(f"Degradation: {fold.degraded / fold.walked:.0%}"))
-    if fold is not None and (recall := fold.recall_at):
-        lines.append(_node_line("Recall: " + " ".join(f"top-{k}={share:.0%}" for k, share in recall.items())))
-    if fold is not None and (fields := fold.field_accuracy):
-        lines.append(_node_line(fmt_field_accuracy(fields)))
+    if fold is not None and (recall := fold.keyed("recall_at")):
+        lines.append(_node_line("Recall: " + " ".join(f"top-{k}={at.value:.0%}" for k, at in recall.items())))
+    if fold is not None and (fields := fold.keyed("fields")):
+        lines.append(_node_line(fmt_keyed_level("fields", {key: at.value for key, at in fields.items()})))
     return "\n".join(lines)
 
 
@@ -250,7 +250,7 @@ def render_completion(
 
     headline = f"Rounds       {result.n_rounds_after_origin:<15d}"
     if result.final.result_fitness is not None:
-        fitness = level_text(result.final.result_fitness, result.final.fitness_unit)
+        fitness = level_text(result.final.result_fitness, result.final.result_unit)
         headline += f"Selected     fitness {fitness} (round {result.final.result_round})"
     # Repeated under a terminal's readout: a notebook cell has no readout, only this box.
     end = result.end
