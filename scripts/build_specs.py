@@ -202,7 +202,8 @@ def openapi() -> dict[str, Any]:
 
 def asyncapi(paths: dict[str, Any]) -> dict[str, Any]:
     roots, defs = TypeAdapter.json_schemas(
-        [("frame", "serialization", TypeAdapter(StampedFeedFrame | StampedEnvelope))], ref_template="#/components/schemas/{model}"
+        [("frame", "serialization", TypeAdapter(StampedFeedFrame | StampedEnvelope))],
+        ref_template="#/components/schemas/{model}",
     )
     schemas: dict[str, Any] = defs["$defs"]
     return {
