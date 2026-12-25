@@ -191,8 +191,8 @@ class OptimizationConfig(StrictModel):
         ge=0.0,
         le=1.0,
         description=(
-            "Stop ``target_hit`` once the declared pick's level over the origin, on the origin's "
-            "panel, reaches this at its paired interval's lower bound. ``None`` → no such stop. Refused on a root of a comparison, which stops only on its "
+            "Stop ``target_hit`` once the adopted prompt's own fitness reaches this at its lower bound, read on "
+            "the rounds that measured it again after it won; before one did, no stop. ``None`` → no such stop. Refused on a root of a comparison, which stops only on its "
             "record's rule."
         ),
     )
@@ -267,16 +267,12 @@ class CampaignConfig(StrictModel):
         "scored on a superset stays like-for-like. A bank smaller than this scores on the whole bank (`sample_dataset` "
         "is a prefix slice) — not an error.",
     )
-    origin_panel_cells: Annotated[int | None, Knob(Estimand.SPEND)] = Field(
-        None,
+    origin_panel_cells: Annotated[int, Knob(Estimand.SPEND)] = Field(
         ge=0,
         le=MAX_PASS_ROWS,
-        description="How many of each benchmark's cells the origin panel holds — the fixed set every pick is read "
-        "against C0 on, each member of the best-so-far line bought the cells of it its walks lack. It is cut from "
-        "the cells the origin's "
-        "own round measured, so it may not exceed ``sp_budget_origin``. Unset holds as many as a round after the "
-        "first walks; 0 buys and reads nothing. A monitor's size: it decides nothing a run elects, so it is no part "
-        "of a cycle's measured address.",
+        description="Asks each new winner, once, up to this many extra rows (per benchmark), the origin's own, to show "
+        "its lift on the same rows; the start's estimate shows the total. No decision reads it. `0` (default) asks "
+        "none, and shows a lift only where the winner's rounds held every origin row. At most ``sp_budget_origin``.",
     )
     origin_replicates: Annotated[int | None, Knob(Estimand.SPEND)] = Field(
         None,
@@ -365,9 +361,9 @@ class CampaignConfig(StrictModel):
 
     @model_validator(mode="after")
     def _origin_measures_its_panel(self) -> CampaignConfig:
-        if (cells := self.origin_panel_cells) is not None and cells > self.sp_budget_origin:
+        if self.origin_panel_cells > self.sp_budget_origin:
             raise ValueError(
-                f"origin_panel_cells {cells} exceeds sp_budget_origin {self.sp_budget_origin}: "
+                f"origin_panel_cells {self.origin_panel_cells} exceeds sp_budget_origin {self.sp_budget_origin}: "
                 "the panel is cut from the cells the origin's round measures"
             )
         return self
