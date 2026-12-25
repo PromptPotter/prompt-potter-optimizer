@@ -32,12 +32,13 @@ from promptpotter.application.optimizer_contract import (
     Selection,
     Steer,
 )
-from promptpotter.application.optimizers.potter.dispatch.bundle import SCHEMA_RENAME_INSTRUCTION, injection_registry
+from promptpotter.application.optimizers.potter.dispatch.bundle import SCHEMA_RENAME_INSTRUCTION
 from promptpotter.application.optimizers.potter.dispatch.facade import (
     VIEW_READS,
     VIEW_SEES,
     DispatchHub,
     PotterView,
+    injection_registry,
     l1_overrides,
 )
 from promptpotter.application.optimizers.potter.dispatch.injections.registry import LayoutNode

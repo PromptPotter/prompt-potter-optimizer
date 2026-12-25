@@ -6,12 +6,10 @@ from promptpotter.application.optimizers.fence import UntrustedText
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     RUNTIME_FAILURE_RECENCY_WINDOW,
     VALIDATION_RENDER_CAP,
-    InjectionKind,
     Item,
-    signal,
     trusted,
 )
-from promptpotter.application.optimizers.potter.dispatch.facade import PotterView
+from promptpotter.application.optimizers.potter.dispatch.facade import InjectionKind, PotterView, signal
 from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import param_offers
 from promptpotter.application.optimizers.potter.dispatch.layout import L1_GENERATE_LAYOUT
 from promptpotter.application.optimizers.potter.records import L2Memory, L3Memory

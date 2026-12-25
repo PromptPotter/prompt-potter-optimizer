@@ -169,7 +169,7 @@ class ParamLayers:
                 continue
             if "reasoning_effort" not in node.param_keys | node.param_keys_held:
                 continue
-            floor = answering.effort_floor(node, model=None)
+            floor = answering.effort_floor(node)
             if floor is not None:
                 floors[name] = NodeCall(reasoning_effort=floor)
         return floors
@@ -319,7 +319,7 @@ def basis_source(stores: Stores, basis: DraftBasis, edit: Mapping[str, Any]) -> 
         case UploadBasis(connector=name, chain=chain):
             return DraftSource(None, connectors.uploading(name), None, edit, stores.root, chain)
         case DatasetBasis(dataset=name):
-            dataset = runnable_definition(resolve_dataset(stores, name))
+            dataset = runnable_definition(resolve_dataset(stores.dataset_roots, name))
             return DraftSource(dataset, dataset.owner, dataset.endpoint, edit, stores.root)
         case _:
             assert_never(basis)
