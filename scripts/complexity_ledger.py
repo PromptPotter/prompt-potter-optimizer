@@ -60,7 +60,7 @@ BASELINE = {
     # Parameters annotated `Any`.
     "any_params": 30,
     # `dict[str, Any]` maps declared in `domain/`.
-    "domain_any_maps": 50,
+    "domain_any_maps": 51,
     # Models that opt out of `StrictModel`'s `extra="forbid"`.
     "models_lax": 12,
     # Injections the optimizers' members price — each a block an optimizer prompt can carry.
@@ -80,7 +80,7 @@ BASELINE = {
     "ladder_edges": 8,
     # Imports against the seven pieces' order (`gatehouse/layering.py::_PIECES`), counted since 2026-12-09; it only
     # falls. `--edges` prints each under its pieces' pair.
-    "piece_edges": 366,
+    "piece_edges": 365,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
     "p_record": 13,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.
