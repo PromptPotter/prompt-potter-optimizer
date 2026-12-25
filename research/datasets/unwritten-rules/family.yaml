@@ -1,0 +1,25 @@
+# What every set here shares; a set's own files are written by generate.py.
+source:
+  recipe: rows
+  shuffled: false
+
+pipeline:
+  connector: termnorm
+  available_models: [deepseek/deepseek-v4.1-flash-1214]
+  nodes:
+    llm_only:
+      config:
+        model: deepseek/deepseek-v4.1-flash-1214
+        # Holds the host: only the two cheapest answer at this price, and TermNorm hands on no `route_order`.
+        max_price: {prompt: 0.021, completion: 0.101}
+        max_tokens: 1536
+        reasoning_effort: none
+      optimizer:
+        param_keys: [persona, task_intent, problem_description, instruction, thinking_style, answer_format]
+        observation_mappings:
+          - {pipeline_key: final_ranking, output_field: generated_text, is_llm: true}
+
+campaign:
+  sp_budget_origin: 100
+  dataset_split: {bench: 150}
+  optimization: {elimination_n_min: 4}

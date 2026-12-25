@@ -345,6 +345,8 @@ ignore = [
 
 [tool.ruff.format]
 skip-magic-trailing-comma = true
+# Mostly word lists, which the formatter lays one word to a line: twice the lines, no easier to read.
+exclude = ["research/datasets/unwritten-rules/*/rows.py"]
 
 [tool.ruff.lint.isort]
 split-on-trailing-comma = false
@@ -361,6 +363,8 @@ max-complexity = 23
 ".claude/hooks/**" = ["C901"]
 # It refuses an interpreter below the floor before the first import that needs the floor.
 "scripts/gate.py" = ["E402"]
+# A word list is one text, split.
+"research/datasets/unwritten-rules/**" = ["SIM905"]
 
 [tool.deptry]
 extend_exclude = [
@@ -368,8 +372,8 @@ extend_exclude = [
     "notebooks/bbeh_potter.ipynb",
     "examples/.*",  # each a distribution of its own, with its own dependency list
 ]
-# `scripts/` is a directory of programs, not a package: one imports a sibling by its bare name.
-known_first_party = ["gate_upkeep", "gatehouse", "last_green", "leg_store", "metering", "offline_world", "processes"]
+# `scripts/` is a directory of programs, not a package: one imports a sibling by its bare name, as a dataset's generator does.
+known_first_party = ["gate_upkeep", "gatehouse", "last_green", "leg_store", "metering", "offline_world", "processes", "unwritten_rules"]
 
 [tool.deptry.package_module_name_map]
 mlflow-skinny = "mlflow"

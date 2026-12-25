@@ -1,0 +1,9 @@
+# Written by ../generate.py from rows.py: edit that and rerun it, never this file.
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: Write the price tag of the item.
+  problem_description: ''
+  instruction: 'Answer with the price and the unit, joined by a slash: 7.35 per tin becomes 7.35/tin'
+  thinking_style: ''
+  answer_format: Reply with the text of the tag alone, without any explanation.

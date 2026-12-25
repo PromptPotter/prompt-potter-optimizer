@@ -2,6 +2,8 @@
 
 Choose which of 77 intents a bank customer's message states.
 
+**Use.** No `promptpotter-self` member seats it; kept for the runs [`benchmarks.md`](../../../docs/research/benchmarks.md) quotes on it (`banking77-8b`).
+
 ## Data
 
 - **Source.** `PolyAI/banking77` on the Hugging Face hub, rev `18469841`, split `train`: 10,003 messages, of Casanueva et
