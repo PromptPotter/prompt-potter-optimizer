@@ -246,9 +246,6 @@ class OptSearchPoint(FrozenModel):
             pairs.append((FEW_SHOT_BLOCK, block))
         return pairs
 
-    def render_target(self, node: PipelineNode, framing: TaskDecomposition, *, demo: Sequence[Sample]) -> str:
-        return "\n\n".join(v for _, v in self._target_fields(node, framing, demo=demo))
-
     def scored_prompts(
         self, schema: PipelineSchema, framing: TaskDecomposition, *, demo: Sequence[Sample]
     ) -> dict[str, dict[str, str]]:

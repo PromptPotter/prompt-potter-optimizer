@@ -20,6 +20,10 @@ class ForkTrigger(enum.StrEnum):
     OPTIMIZER_REBASE = "optimizer_rebase"
     SCORING_DIVERGENCE = "scoring_divergence"
 
+    @property
+    def by_person(self) -> bool:
+        return self in (ForkTrigger.OPERATOR_REWIND, ForkTrigger.OPERATOR_STEERED)
+
 
 class ForkDirection(enum.StrEnum):
     """Which side of a cut the run CONTINUES on, the half a cut alone cannot say."""

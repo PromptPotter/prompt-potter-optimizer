@@ -1040,6 +1040,11 @@ CAPABILITY_ANSWERED_PARAMS: frozenset[str] = frozenset({"reasoning_effort"})
 _EFFORT_LADDER_ORDER: tuple[str, ...] = ("none", "minimal", "low", "medium", "high")
 
 
+def sent_effort(effort: str | None) -> str | None:
+    """``default`` is the one rung that OMITS the field; ``none`` is a provider value, reasoning OFF, never absent."""
+    return None if effort == "default" else effort
+
+
 class NodeSearchNarrowing(FrozenModel):
     """A campaign's own declaration over the dataset's, whose three parts compose differently.
 

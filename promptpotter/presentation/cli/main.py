@@ -380,7 +380,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         unspelled={
             "filename": "the FILE positional: its name",
             "blob": "the FILE positional: its bytes",
-            "patch": "`--set`, `--slug` and `--task-*`, folded into one patch",
+            "patch": "`--config`'s section, then `--set`, `--slug` and `--task-*`",
             "optimization": "`--set KNOB=VALUE`, folded per knob",
             "campaign_config": "`--config FILE`'s `campaign` section",
             "dataset_split": "`--set config.dataset_split.bench=N`, folded per count",
@@ -392,7 +392,9 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         args=(
             Arg("dataset", nargs="?", default=None, help="A dataset name, or a path to a raw file."),
             Arg(
-                "--config", default=None, help="A definition file whose `campaign` section replaces the dataset's own."
+                "--config",
+                default=None,
+                help="A definition file whose `campaign` section replaces the dataset's own, or is laid on the check-in.",
             ),
             Arg(
                 StartCheckinPayload.cli_spelling("draft_id"),
@@ -401,8 +403,8 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 help="A kept check-in (`open-dataset-draft`, `open-origin-draft`, a FILE form's) "
                 "to edit by `--set`, resolve and start, in place of a NAME or FILE.",
             ),
-            Arg("--task-file", default=None, help="Override the dataset's task.md"),
-            Arg("--task-text", default=None, help="Override the dataset's task.md inline"),
+            Arg("--task-file", default=None, help="The task, in place of the dataset's task.md or a check-in's guess."),
+            Arg("--task-text", default=None, help="The task, inline."),
             Arg(
                 "--slug",
                 default=None,
@@ -843,8 +845,9 @@ def main() -> None:
                 )
                 _say_release()
                 return
-            # Appended to the ORIGINAL argv, so `resume`'s defaults populate without dropping the globals before the verb.
-            args = parser.parse_args([*sys.argv[1:], "resume"])
+            # Appended to the ORIGINAL argv, so `resume`'s defaults populate without dropping the globals before the verb,
+            # and read onto the account opened above.
+            args = parser.parse_args([*sys.argv[1:], "resume"], args)
         if args.command in _SAYS_RELEASE:
             _say_release()
         # A writer lands the root, a reader refuses one not landed, a deploy's verb takes it as it stands.
@@ -874,16 +877,14 @@ def main() -> None:
             "type[PotterError]", imported("promptpotter.application.jobs.launcher", "admission:PassStoppedError")
         )
         sys.exit(StopOutcome.PAUSED.exit_code if isinstance(exc, stopped) else 1)
-    except (KeyboardInterrupt, asyncio.CancelledError) as exc:
-        # The cycle already finalized itself as PAUSED; closing a loop a second SIGINT stopped mid-unwind raises.
+    except KeyboardInterrupt, asyncio.CancelledError:
+        # A cycle it held already finalized itself as PAUSED; closing a loop a second SIGINT stopped mid-unwind raises.
         with contextlib.suppress(RuntimeError, KeyboardInterrupt):
             runner.close()
-        reason = f" — {exc}" if str(exc) else ""
-        print(f"\nPaused{reason}. Completed work is saved.", file=sys.stderr)
         lines = cast(
-            "Callable[[str], list[str]]", imported("promptpotter.application.commands", "dispatcher:interrupted_lines")
+            "Callable[[argparse.Namespace], list[str]]", imported(VERB_PACKAGE, "cli.commands.launch:interrupted_lines")
         )
-        print("\n".join(lines(args.command)), file=sys.stderr)
+        print("", *lines(args), sep="\n", file=sys.stderr)
         sys.exit(StopOutcome.PAUSED.exit_code)
     runner.close()
     if args.json_output or result.human is None:

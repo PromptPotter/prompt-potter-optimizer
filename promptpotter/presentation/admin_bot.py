@@ -16,7 +16,6 @@ from promptpotter.application.account import blocked_emails, grants, registered_
 from promptpotter.application.jobs.install_spend import read_install_spend
 from promptpotter.application.maintenance.landing import entry_root, land_at_entry
 from promptpotter.application.read_params import PARAMS_FOR_READ
-from promptpotter.application.views.render.answers import install_spend
 from promptpotter.config.logging import setup_logging
 from promptpotter.config.settings import settings
 from promptpotter.domain.command_kinds import CommandKind
@@ -71,7 +70,7 @@ def handle_command(root: Root, command: str, argument: str) -> str:
     reads: dict[str, Callable[[], str]] = {
         "blocked": lambda: _blocked(root),
         "grants": lambda: _grants(root),
-        "spend": lambda: install_spend(read_install_spend(root)),
+        "spend": lambda: "\n".join(read_install_spend(root).lines),
     }
     if (read := reads.get(command)) is not None:
         return read()
