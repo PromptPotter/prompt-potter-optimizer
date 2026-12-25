@@ -32,7 +32,6 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 534/78 (st1, 12-24) · `type_cycles` 0 | none | R01; alone, last |
 | A | R03 | every holder is a job; one gate per jobs dir | DONE (r03b, 12-21: the kernel tells a waiter; a death files its END) | `hold_cycle`, `hold_pass` 0 · 0 rows | none | — |
 | A | R02 | an inner run differs in values | DONE (r02c, 12-17) | five retired names 0 · 0 rows | L (moved by r02b) | — |
-| A 5 | R07 | who an account is, is a log | PARTLY (ac1, 12-24) | `_append_audit` 5/1 · 1 row | L | — |
 | B 1 | R13 | a fact is filed once; state is its fold | DONE (b2 link 1, 12-23; mc1, 12-24) | `not phase.cancels` 0 · 0 rows | L (moved) | - |
 | B 2 | R15 | a stop is declared at one door | DONE (bn1, lg1, pe1, 12-24; fx11, 12-25) | none yet · 0 rows | L, B unv. | decided 12-11: a budget raise binds at once |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, sr1, 12-23; mc1, hb1, gt1, ln19, mo1, rm1, pa1, hp1, cl1, jm1, lc1, fx5, cb1, 12-24; ms1, ln30, 12-25) | none yet · 5 rows | B unv. | R15 |
@@ -109,18 +108,6 @@ outer inside a round; r02c, 12-17: `RunControl.cycle` holds the cycle a control 
 its holder's control, and `RunBoundary` is the one writer of `cycle` and `hold`) · probe: `git grep -cE
 "sandbox_store|descend_store|slotless_opening|InnerRun|retarget_inner_spawn" -- promptpotter` 0; 0 rows stand ·
 keys: L (moved by r02b).
-
-## R07 · Who an account is, is a log; `user.json`, grants and tokens are folds
-
-Lane A, after R06 · **PARTLY** (consent is on `Log`, `c36aa08f1`; ac1, 12-24: `user.json` is a `Doc`, the coupon's book
-line comes first) · probe: `git grep -c "_append_audit" -- promptpotter` 5 / 1 file; 1 row stands · keys: L · files:
-`store/user_store.py`, `identity/`, `wallet_store.py`.
-
-- **`grant.json` is a second holder of the coupon** (ac1, 12-24): `free_tier.py::on_free_tier` asks whether the file
-  exists, while admission reads the face off the book, so a first grant cut between the two raises the face and leaves
-  the account fenced to the free tier. Root: the tier reads `Money.granted`, and the file goes, once every standing
-  `grant.json` is known to have its `Granted` line. **Re-test:** `git grep -c "stores.grant" --
-  promptpotter/application/free_tier.py` 1 → 0.
 
 ## R13 · A fact is filed once, on the run that made it; state is its fold
 

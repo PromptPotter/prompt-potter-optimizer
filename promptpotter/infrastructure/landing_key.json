@@ -43,7 +43,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.",
-  "key": "f17d4474c97ed343",
+  "key": "a9887df66cd36802",
   "kinds": {
     "account block pack": "ab5f7020d670562a",
     "account opening lock": "7389225e5e11d2f3",
@@ -98,7 +98,7 @@
     "evaluator_reuse": "7bb47b4210a514e8",
     "fold checkpoint": "12218fad66670662",
     "free tier": "f84c7c7c3d6f065a",
-    "grant": "4fb8305ca7d698f3",
+    "grant": "def47c7e99d1960a",
     "grants": "eda992fccb5e3d1d",
     "grants audit": "b13881578a346ef9",
     "install block pack": "fa25515bbfe078ff",
