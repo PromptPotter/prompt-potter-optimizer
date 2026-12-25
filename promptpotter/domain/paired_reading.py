@@ -172,7 +172,7 @@ class LiftSideInfo(NamedTuple):
     verdict: str
 
 
-#: A side's ink and verdict on every surface drawing a lift: a band clear of zero is loud, one spanning it quiet.
+#: A side's ink and verdict on every surface drawing a lift: one its test sets apart from zero is loud, else quiet.
 LIFT_SIDE_INFO: Worded[LiftSide, LiftSideInfo] = Worded(
     {
         "above": LiftSideInfo("success", "clears 0"),
@@ -510,7 +510,9 @@ class MeasuredLift(FrozenModel):
     rate_a: float = Field(description="`a`'s mean over the cells BOTH scored, never its own level.")
     rate_b: float
     estimate: Estimate
-    side: LiftSide
+    side: LiftSide = Field(
+        description="The one verdict, off its test's p: its family's corrected one where it has one."
+    )
     p_value: float = Field(description="The Student-t p, never below `p_floor`.")
     p_floor: float = Field(description="The least p an exact sign test reaches on the differing cells.")
     flips: FlipCounts
@@ -527,8 +529,13 @@ class MeasuredLift(FrozenModel):
         return level_text(self.rate_b, self.measurand.unit)
 
     @property
+    def decided_p(self) -> float:
+        """The p `side` is read off: its family's corrected one wherever it belongs to one."""
+        return self.p_value if self.family is None else self.family.p_adjusted
+
+    @property
     def separated(self) -> bool:
-        """The interval excludes zero: the lift's one verdict, never re-spelled by a reader."""
+        """The lift's one verdict, never re-spelled by a reader."""
         return self.side != "spans"
 
     @model_validator(mode="after")
@@ -624,7 +631,7 @@ class ReadPair(_Paired):
                 lo is None
                 or hi is None
                 or lift.p_value < lift.p_floor
-                or lift.side != interval_side(lift.estimate.value, lift.p_value, self.spec.alpha)
+                or lift.side != interval_side(lift.estimate.value, lift.decided_p, self.spec.alpha)
             ):
                 raise ValueError("a lift's side is read off its own test, and its p is never below its floor")
             if lift.flips.gained + lift.flips.lost + lift.flips.unchanged != lift.estimate.n:

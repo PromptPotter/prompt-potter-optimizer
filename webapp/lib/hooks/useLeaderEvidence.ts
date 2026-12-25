@@ -63,11 +63,9 @@ function changesOf(
   if (shownKey === undefined && origin !== null) {
     return recorded(origin) ? { status: "compared", keys: [], same: Object.keys(origin.config ?? {}).length } : { status: "unrecorded" };
   }
-  // Every two rows are one served pair, oldest first (`comparison.py::PairwiseComparison`), whatever the
-  // metric reads: its config keys read alike either way round, and are null where either side recorded none.
-  const pair = evidence.metric.pairwise.find(
-    (p) => (p.subject_a === originKey && p.subject_b === shownKey) || (p.subject_a === shownKey && p.subject_b === originKey),
-  );
+  // Every two rows are one served pair whatever the metric reads, the origin first as the read is graded by it
+  // (`comparison.py::PairwiseComparison`); its config keys are null where either side recorded none.
+  const pair = evidence.metric.pairwise.find((p) => p.subject_a === originKey && p.subject_b === shownKey);
   // A side with no row is in no pair: the read says why, never a wait.
   const unread = evidence.said.find((s) => s.key === "unread");
   if (!pair && unread && [originKey, shownKey].some((k) => k !== undefined && evidence.unread_subjects.includes(k))) {

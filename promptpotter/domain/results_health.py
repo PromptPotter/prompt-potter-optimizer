@@ -312,20 +312,9 @@ def health_reading(round_num: int, health: DegradationHealth) -> HealthReading |
 
 
 def origin_said(origin: OriginReading, health: DegradationHealth) -> Said | None:
-    """How round 0 reads as a start, off its stamped reading: the loudest of no reply right, none
-    wrong, and its constant-answer floor; *health* counts the cells it scored."""
+    """How round 0 reads as a start, off its stamped reading, by cause: replies out of form, which alone can leave
+    none right, no reply right, none wrong, and its constant-answer floor; *health* counts the cells it scored."""
     floor = origin.constant_floor
-    if origin.none_right:
-        assert floor is not None, "read none right against the constant answer it reads under"
-        return Said(
-            key="none_right",
-            tone="danger",
-            label="Origin: no reply matches the truth",
-            detail=f"All {health.scored_cells} replies parse and none matches its truth, where "
-            f"answering «{floor.label}» to every cell scores {level_text(floor.floor, 'score')}. "
-            "Read one reply beside its truth: one in its matcher's form that never matches points "
-            "at the matcher or the truth column. Fix either on a new campaign.",
-        )
     if origin.out_of_form:
         return Said(
             key="origin_out_of_form",
@@ -336,6 +325,17 @@ def origin_said(origin: OriginReading, health: DegradationHealth) -> Said | None
             "no answer where the reply form puts it, so it read a fallback or nothing. A format failure reads as a "
             "skill miss here, and a candidate that only fixes the form reads as a gain. Read one such reply beside its "
             "truth, and state the form in the origin's prompt on a new campaign.",
+        )
+    if origin.none_right:
+        assert floor is not None, "read none right against the constant answer it reads under"
+        return Said(
+            key="none_right",
+            tone="danger",
+            label="Origin: no reply matches the truth",
+            detail=f"All {health.scored_cells} replies parse and none matches its truth, where "
+            f"answering «{floor.label}» to every cell scores {level_text(floor.floor, 'score')}. "
+            "Read one reply beside its truth: one in its matcher's form that never matches points "
+            "at the matcher or the truth column. Fix either on a new campaign.",
         )
     if origin.headroom is False:
         return Said(

@@ -805,7 +805,7 @@
                 "type": "null"
               }
             ],
-            "description": "Their mean and t-test, SE clustered by row; `family.p_adjusted` is Holm's. Null under two rows."
+            "description": "Their mean and t-test, SE clustered by row; `family.p_adjusted` is Holm's over the `controlled` contrasts, no other carries a family. Null under two rows."
           },
           "q_value": {
             "anyOf": [
@@ -11537,6 +11537,7 @@
             "type": "string"
           },
           "side": {
+            "description": "The one verdict, off its test's p: its family's corrected one where it has one.",
             "enum": [
               "above",
               "below",
@@ -14973,7 +14974,7 @@
       },
       "PairwiseComparison": {
         "additionalProperties": false,
-        "description": "One roster pair, ``a`` older than ``b`` so a lift reads parent-to-descendant; a thin one says so in `state`.",
+        "description": "One roster pair, ``a`` the subject the read is graded by, else the older, so a lift reads over the origin or\nparent-to-descendant; a thin one says so in `state`.",
         "properties": {
           "config_keys": {
             "anyOf": [
@@ -27246,7 +27247,7 @@
             "required": false,
             "schema": {
               "default": "",
-              "description": "The subject, in `subject`'s grammar, whose campaign's evaluator grades the read; unset, the oldest campaign's. A subject another evaluator grades is not read: it is named in `unread_subjects` and said why, never a refusal of the read.",
+              "description": "The subject, in `subject`'s grammar, whose campaign's evaluator grades the read; unset, the oldest campaign's. A subject another evaluator grades is not read: it is named in `unread_subjects` and said why, never a refusal of the read. It is `subject_a` of every pair holding it, so each lift there is over it.",
               "title": "Graded By",
               "type": "string"
             }
