@@ -92,7 +92,7 @@ def test_forks_launched_side_by_side_hold_one_ceiling_between_them(
 
     # A fork asked at the door holds its share from its act, before its run opens.
     shared.release(job_a.job_id)
-    asked = ForkCyclePayload(campaign_id=root.campaign_id, cycle_id=root.cycle_id, budget=Budget(usd=0.5))
+    asked = ForkCyclePayload(address=root.address, budget=Budget(usd=0.5))
 
     async def stood() -> tuple[Any, HeldBudget]:
         call = CommandCall(asked, door=Door.HOST, here=True)

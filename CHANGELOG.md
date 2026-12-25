@@ -46,6 +46,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 
 ### Changed for API clients, plugins and scripts
 
+- **A cycle is one `address`**, `<campaign>::<cycle>`, in routes, command bodies, host tools and `measurement-log --address`, for `campaign_id`, `cycle_id` and `descend`; campaign acts still take `campaign_id`. `evidence --subject` and `verify` take it too: `<campaign>` for its origin, `…/r<round>/<candidate>` for a candidate.
 - **Events**: `scoring_locked` is gone, `evaluator_bound` is new, and a stream resumes on `since` alone.
 - **`export.json` is version 11.**
 - **A plugin on a group PromptPotter does not read stops every start**, which names it and where its entry goes now.

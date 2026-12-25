@@ -369,7 +369,7 @@ round.
    - *Noise knobs: one `inner_campaign` edit, re-measured once.* Bench 20→100, the inner adoption
      bar (scored offline first), rounds × variants. The outer clip (±0.5) ties dyck's best arms at
      1.00, and widening it re-keys.
-   - *Free first:* `evidence --subject campaign:<id>` on a finished control sizes all of the above.
+   - *Free first:* `evidence --subject <campaign>` on a finished control sizes all of the above.
 
 **Leads** (moved from the debt ledger, 2026-12-11; each enters it again only under a named root):
 

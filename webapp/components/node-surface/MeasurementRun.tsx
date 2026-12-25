@@ -25,7 +25,7 @@ export function MeasurementRun({
   const { read: dashRead, isLive } = useViewedDashboard();
   const viewed = useViewed();
   const pick = usePick();
-  const viewedPath = viewed?.path ?? null;
+  const address = viewed?.address ?? null;
   const onSelectCandidate = (c: ServedArm | null): void => {
     const arm = c?.reading.arm;
     pickCandidate(arm ? { round: arm.round, arm: arm.key } : null);
@@ -35,7 +35,7 @@ export function MeasurementRun({
     read: roundRead,
     arms: candidates,
     start,
-  } = useRound(viewedPath, round);
+  } = useRound(address, round);
 
   const [candFilter, setCandFilter] = useState<string>("all");
   const picked = candidates.find((c) => c.reading.arm.key === candFilter);
