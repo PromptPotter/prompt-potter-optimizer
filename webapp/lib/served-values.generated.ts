@@ -2570,7 +2570,6 @@ export const SERVED: ServedValues = {
     "round": 2,
     "arm": "0000000000000028",
     "candidate": "justlogic.d234__000005::cycle_000000000006/r2/0000000000000028",
-    "host": null
    }
   },
   HierarchyTag: {
@@ -4295,7 +4294,6 @@ export const SERVED: ServedValues = {
       "reading": "$0.00"
      },
      "rows_ran": "random",
-     "regraded": null
     }
    ],
    "composite_formula": "clamp(length * (0.2 + 0.8 * fitness))",
@@ -5859,7 +5857,6 @@ export const SERVED: ServedValues = {
     "reading": "$0.00"
    },
    "rows_ran": "random",
-   "regraded": null
   },
   VerificationMark: {
    "kind": "bench",

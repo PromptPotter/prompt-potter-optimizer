@@ -19,6 +19,7 @@ from promptpotter.domain.scoring import (
     GradedCell,
     GradedParts,
     MeasuredCell,
+    PartFacts,
     PipelineData,
     RoleWord,
     RowsFold,
@@ -182,39 +183,41 @@ def has_limit_node(schema: PipelineSchema) -> bool:
     return bool(limit_nodes(schema))
 
 
-def pooled_band(sheets: Iterable[CellSheet], role: RoleWord) -> Estimate | None:
-    """THE level: each sheet's standing scored cells, pooled; one sheet is one individual's. Its
-    unit is its role part's, derived off the sheets' map."""
-    held = tuple(sheets)
-    if not (values := _graded(held, role)):
-        return None
-    facts = held[0].evaluator.role(role)
-    lo, hi = bounded_mean_interval(values, binary=facts.binary) or (None, None)
+Level = Estimate | dict[str, Estimate]
+
+
+def _mean(values: Sequence[float], facts: PartFacts, *, banded: bool) -> Estimate:
+    """A part two-valued by its text that holds another value refuses, whether or not its band is solved."""
+    if facts.binary:
+        values = within_value_set(values, TWO_VALUES)
+    lo, hi = (bounded_mean_interval(values, binary=facts.binary) if banded else None) or (None, None)
     return Estimate(
         value=sum(values) / len(values), ci_lo=lo, ci_hi=hi, n=len(values), se=None, unit=facts.unit, form="level"
     )
 
 
-def _graded(held: tuple[CellSheet, ...], role: RoleWord) -> Sequence[float]:
-    """The standing scored cells' *role* part, pooled; a part two-valued by its text that holds another value
-    refuses (`within_value_set`), whether its band is solved or only its mean read. A part no scored cell
-    holds (one over a selection not yet closed) has no level."""
-    if len({s.evaluator.id for s in held}) > 1:
+def _part_level(sheets: Sequence[CellSheet], name: str, *, banded: bool) -> Level | None:
+    """THE level of the cell-scope part *name*: its mean over the standing cells holding it (`CellSheet.held`), which
+    are its n; a map-valued part's per key. ``None`` where no cell holds it. *banded* solves its interval."""
+    if len({s.evaluator.id for s in sheets}) > 1:
         raise ValueError("a level pools only sheets graded under one evaluator")
-    values = [v for s in held for v in s.column(role).values()]
-    return within_value_set(values, TWO_VALUES) if values and held[0].evaluator.role(role).binary else values
+    held = [value for s in sheets for value in s.held(name).values()]
+    per_key: dict[str, list[float]] = {}
+    for value in held:
+        for key, number in value.items() if isinstance(value, dict) else ():
+            per_key.setdefault(key, []).append(number)
+    if per_key:
+        return {key: _mean(numbers, sheets[0].evaluator.parts[name], banded=banded) for key, numbers in per_key.items()}
+    numbers = [float(value) for value in held if not isinstance(value, dict)]
+    return _mean(numbers, sheets[0].evaluator.parts[name], banded=banded) if numbers else None
 
 
-def level_band(sheet: CellSheet, role: RoleWord) -> Estimate | None:
-    return pooled_band((sheet,), role)
-
-
-def level_of(sheet: CellSheet, role: RoleWord) -> float | None:
-    """`level_band`'s value alone: a reader of the level never pays its band's solve."""
-    return sum(values) / len(values) if (values := _graded((sheet,), role)) else None
-
-
-Level = Estimate | dict[str, Estimate]
+def role_level(role: RoleWord, *sheets: CellSheet, banded: bool = True) -> Estimate | None:
+    """The *role*'s part's level over *sheets*, pooled; one sheet is one individual's. A reader of its value alone
+    asks it un-*banded*, never paying the solve."""
+    held = _part_level(sheets, sheets[0].part(role), banded=banded) if sheets else None
+    assert not isinstance(held, dict), "a role's part is one number per cell"
+    return held
 
 
 class ArmFold(FrozenModel):
@@ -241,10 +244,10 @@ class ArmFold(FrozenModel):
         held = self.levels.get(name)
         return held if isinstance(held, Estimate) else None
 
-    def keyed(self, name: str) -> dict[str, Estimate]:
-        """A map-valued part's level per key; empty where it holds none."""
-        held = self.levels.get(name)
-        return held if isinstance(held, dict) else {}
+    @property
+    def keyed(self) -> dict[str, dict[str, Estimate]]:
+        """Each map-valued part's level, per key."""
+        return {name: held for name, held in self.levels.items() if isinstance(held, dict)}
 
     def role(self, role: RoleWord) -> Estimate | None:
         return self.level(self.graded_parts.part(role))
@@ -259,13 +262,9 @@ class ArmFold(FrozenModel):
             for name, held in self.levels.items()
         }
 
-    @property
-    def criterion_levels(self) -> dict[str, float]:
-        return {name: held.value for name in self.criterion_reads if (held := self.level(name)) is not None}
-
 
 def _scalar(value: object) -> float | None:
-    return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
+    return float(value) if isinstance(value, int | float) else None
 
 
 def _rank(grade: Grade) -> tuple[int | None, int] | None:
@@ -303,12 +302,10 @@ def rows_folded(fold: RowsFold, records: Collection[Mapping[str, object]]) -> tu
 
 
 def arm_fold(sheet: CellSheet, nodes: Sequence[PipelineNode]) -> ArmFold:
-    """THE fold of one arm's cells (B20): the `fitness` role part's banded level over its standing scored cells;
-    every other cell-scope part's mean over the standing cells holding it (a map-valued one's per key); a rows-scope
-    part's series row over every cell binding its argument; and each binding the `composite` role part reads, meaned
-    over every cell binding it. Never re-scored: f(mean) is not mean(f)."""
+    """THE fold of one arm's cells (B20): each cell-scope part's level (`_part_level`), the `fitness` role part's
+    alone banded; a rows-scope part's series row over every cell binding its argument; and each binding the
+    `composite` role part reads, meaned over every cell binding it. Never re-scored: f(mean) is not mean(f)."""
     facts = sheet.evaluator
-    standing = tuple(sheet.by_key().values())
     records = {id(cell): filed_record(cell, nodes) for cell in sheet.cells}
 
     def bound(cell: GradedCell, name: str) -> float | None:
@@ -316,14 +313,11 @@ def arm_fold(sheet: CellSheet, nodes: Sequence[PipelineNode]) -> ArmFold:
 
     levels: dict[str, Level] = {}
     for name, part in facts.parts.items():
-        if name == facts.graded_parts.fitness:
-            if (band := level_band(sheet, "fitness")) is not None:
-                levels[name] = band
-        elif part.rows_fold is not None:
-            if (held := rows_folded(part.rows_fold, records.values())) is not None:
-                levels[name] = Estimate.unbanded(held[0], n=held[1], unit=part.unit)
-        elif (keyed := _keyed(standing, name, part.unit)) is not None:
-            levels[name] = keyed
+        if part.rows_fold is not None:
+            if (folded := rows_folded(part.rows_fold, records.values())) is not None:
+                levels[name] = Estimate.unbanded(folded[0], n=folded[1], unit=part.unit)
+        elif (held := _part_level((sheet,), name, banded=name == facts.graded_parts.fitness)) is not None:
+            levels[name] = held
     composite = facts.role("composite")
     reads = sorted(composite.reads - facts.parts.keys())
     for name in reads:
@@ -341,22 +335,6 @@ def arm_fold(sheet: CellSheet, nodes: Sequence[PipelineNode]) -> ArmFold:
         # REPLAYED rows are excluded: their counts are the banked call's, a discount this run never bought.
         tokens=TokenAccount.from_rows(cell.facts.pipeline.step_tokens for cell in sheet if not cell.facts.cached),
     )
-
-
-def _keyed(standing: Sequence[GradedCell], name: str, unit: MeasurandUnit) -> Level | None:
-    """A cell-scope part's mean over the standing cells holding it; a map-valued part's per key, over the cells
-    holding that key."""
-    held = [cell.grade.parts[name] for cell in standing if name in cell.grade.parts]
-    scalars = [float(v) for v in held if not isinstance(v, dict)]
-    if scalars:
-        return Estimate.unbanded(sum(scalars) / len(scalars), n=len(scalars), unit=unit)
-    per_key: dict[str, list[float]] = {}
-    for value in held:
-        for key, number in value.items() if isinstance(value, dict) else ():
-            per_key.setdefault(key, []).append(number)
-    if not per_key:
-        return None
-    return {k: Estimate.unbanded(sum(vs) / len(vs), n=len(vs), unit=unit) for k, vs in per_key.items()}
 
 
 def arm_folds(

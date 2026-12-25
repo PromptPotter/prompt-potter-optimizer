@@ -5,7 +5,7 @@ from typing import Literal, NamedTuple
 from pydantic import Field
 
 from promptpotter.domain.money_fold import bill_paid
-from promptpotter.domain.money_text import LifetimeSpend, rate_priced_text
+from promptpotter.domain.money_text import sends_text
 from promptpotter.domain.records.money import Bill
 from promptpotter.domain.spend import KEY_SOURCE_LABELS, UserSpend, usd_sum
 from promptpotter.domain.strict_model import StrictModel
@@ -99,7 +99,6 @@ def account_activity(stores: Stores, *, window: ActivityWindow, group_by: Activi
     spent = [sum(s.values()) for s in spend]
     used = [sum(t.values()) for t in tokens]
     asked = [sum(r.values()) for r in requests]
-    priced = rate_priced_text(billed.rate_priced_usd)
     return ActivityResponse(
         window=window,
         buckets=[
@@ -107,7 +106,7 @@ def account_activity(stores: Stores, *, window: ActivityWindow, group_by: Activi
             for i in range(_N_BUCKETS)
         ],
         series_labels=list(labels),
-        bill=LifetimeSpend.of(billed).bill + ("" if priced is None else f" + {priced}"),
+        bill=sends_text(billed),
         total_tokens=sum(used),
         total_requests=sum(asked),
         peak_spend_usd=_peak(spent),

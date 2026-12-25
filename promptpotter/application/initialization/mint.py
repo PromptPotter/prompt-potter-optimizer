@@ -423,8 +423,10 @@ def _held_versions(
 
 
 def laid_over(layers: ConfigLayers, edit: Mapping[str, Any]) -> ConfigLayers:
-    """*edit*, by a campaign block's own keys, laid into the act's edit, last."""
-    held = [Layer("campaign", layers.campaign), Layer("campaign", dict(edit))]
+    """*edit*, by a campaign block's own keys, laid into the act's edit, last: where it names an optimizer, the act's
+    `nodes` stand under the one they were typed for, and go with it (`ScopedBy`)."""
+    act = layers.addressed() if "optimizer" in (edit.get("optimization") or {}) else layers.campaign
+    held = [Layer("campaign", act), Layer("campaign", dict(edit))]
     return layers._replace(campaign=fold_layers(CAMPAIGN_RULE, held).document)
 
 
@@ -466,7 +468,7 @@ def root_lay(
             )
             layers = laid_over(layers, {**origin, "optimization": treatment})
     if edit := sent(root.patch.config_overrides):
-        layers = layers.over(edit)
+        layers = laid_over(layers, {"optimization": edit})
     if came_from is not None or root.patch.origin_prompts:
         start = _started(start or CycleStart(), came_from, root.patch.origin_prompts)
     return layers, start
