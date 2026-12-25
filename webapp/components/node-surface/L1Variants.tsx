@@ -103,7 +103,8 @@ export function L1Variants({
   const built = armsBuiltBy(arms, callId);
   const item = `variants.${idx}`;
   // The panel is the joined arm's fact, never matched to the variant by its quote.
-  const panel = built?.find((b) => b.item === item)?.arm.evidence_grounding?.field;
+  const arm = built?.find((b) => b.item === item)?.arm;
+  const panel = arm?.evidence_grounding?.field;
   const citation = shown.evidence_grounding?.citation;
   const citedRow = shown.evidence_grounding?.row;
   // A path the call did not offer is not "none": nothing is drawn for it.
@@ -134,9 +135,10 @@ export function L1Variants({
       {citation && (
         <div className="l1v-block">
           <span className="l1v-block-head">
-            Grounded in
+            Cites
             {citedRow != null && <code className="l1v-panel">{fmtSampleTag(citedRow)}</code>}
             {panel && <code className="l1v-panel">{panel}</code>}
+            {arm && !panel && <span className="l1v-panel">in no panel</span>}
           </span>
           <blockquote className="l1v-cite">{citation}</blockquote>
         </div>
