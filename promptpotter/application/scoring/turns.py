@@ -11,7 +11,7 @@ from typing import Any, NamedTuple, Protocol
 from promptpotter.application.run_phase_control import Flight, FlightGauge, run_control
 from promptpotter.application.run_stop import budget_cut, budget_stop, clock_stop
 from promptpotter.application.scoring.race_protocol import BATCH, Decider, Decision, RoundRace, View
-from promptpotter.application.scoring.sample_measurement import NodeFigures, node_figures
+from promptpotter.application.scoring.sample_measurement import NodeFigures, node_figures, sized
 from promptpotter.application.scoring.walk import (
     Acquired,
     Walk,
@@ -28,7 +28,6 @@ from promptpotter.domain.paired_reading import ArmKey, PassArm
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phases import WalkEnd
 from promptpotter.domain.records.lineage import ArmAct
-from promptpotter.domain.records.money import Hold
 from promptpotter.domain.records.provider import FlightWaiting
 from promptpotter.domain.records.rounds import RoundWarningRecord
 from promptpotter.domain.scoring import MAX_PASS_ROWS, GradedCell
@@ -36,7 +35,7 @@ from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.backend import CELL
 from promptpotter.infrastructure.ledger import append_record
-from promptpotter.infrastructure.llm.spend_book import SendBound, bound_book, file_wait, filed, until_moved
+from promptpotter.infrastructure.llm.spend_book import SendBound, bound_book, filed, until_moved
 from promptpotter.infrastructure.llm.telemetry import bound_round
 from promptpotter.infrastructure.run_scope import held, run_scope
 from promptpotter.infrastructure.store.command_log import LookaheadWindow, effective_lookahead
@@ -173,9 +172,14 @@ async def run_walks[K: Hashable](
     # Each point's figures read once: its walk's replays are metered at them, and the phase's unit is their dearest.
     turns = {i: walk.ctx.search_point for i, walk in enumerate(walks.values()) if walk is not None}
     priors = {} if catch_ups is None else {key: prior.point for key, prior in catch_ups.passes.items()}
+    rows = list({s.id: s for walk in walks.values() if walk is not None for s in walk.order}.values())
+
+    async def held_at(point: JobSearchPoint) -> NodeFigures | None:
+        return await node_figures(session, sized(session, point.pipeline_params, rows))
+
     figures = PhaseFigures(
-        turns={i: await node_figures(session, sp.pipeline_params) for i, sp in turns.items()},
-        priors={key: await node_figures(session, sp.pipeline_params) for key, sp in priors.items()},
+        turns={i: await held_at(sp) for i, sp in turns.items()},
+        priors={key: await held_at(sp) for key, sp in priors.items()},
     )
     phase = _ScoringPhase(list(walks), list(walks.values()), session, catch_ups, race, on_turn, on_decided, figures)
     if phase.trigger.reads == "arrival":
@@ -282,8 +286,6 @@ class _ScoringPhase[K: Hashable]:
     # kept as the race admits them so a turn costs priors, not rows.
     catching: dict[tuple[ArmKey, int], _CatchUp] = field(default_factory=dict)
     prior_scored: dict[ArmKey, set[str]] = field(default_factory=dict)
-    # The holds its stall last filed a `SendWaiting` on.
-    waited: tuple[Hold, ...] = ()
     # The book is asked for each grader's hold under it, one row's asks at a time, in the turns' read order (J16).
     entry: asyncio.Lock = field(default_factory=asyncio.Lock)
 
@@ -478,6 +480,8 @@ class _ScoringPhase[K: Hashable]:
             self.decide()
         self.pass_unwalked(self.sent[0][0])
         self.seat(self.sent[0][0])
+        # An ended walk's reads left the calls out: the rows back behind them are asked now, no call left to land.
+        self.ask_ready()
         return True
 
     def seat(self, i: int) -> None:
@@ -670,25 +674,17 @@ class _ScoringPhase[K: Hashable]:
         full = self.client.room(self) <= 0
         polls: list[asyncio.Future[object]] = []
         if not calls and not full:
-            # The door's own read: it raises the refusal `hold` would, naming the ceiling that binds (a full
-            # enclosing level included: no wait on a sibling run); where only other holds fill this book's room,
-            # the phase waits for the book's next write to change what it reads: a cell's first send held out
-            # waits here, in its phase's order, never at its door.
-            book, cell, payer = self.book, self.cell, self.payer
-            if (
-                book is None
-                or cell is None
-                or self.affordable() != 0
-                or not (waits_on := book.reading(cell, self.label, what=NEXT_CELL, paid_by=payer))
-            ):
+            # The door's own read: it raises the refusal `hold` would, naming the ceiling that binds, or answers the
+            # sends of a run beside this one that fill the room, whose close rings this wait.
+            book, cell, label, payer = self.book, self.cell, self.label, self.payer
+            on = () if book is None or cell is None else book.reading(cell, label, what=NEXT_CELL, paid_by=payer)
+            if not on:
                 at = f"{len(walk.results)}/{walk.budget}"
                 raise RuntimeError(f"scoring phase stalled: nothing out or to take at query {at}")
-            if waits_on != self.waited:
-                # One per stall: re-entered by a press or another phase's freed room, it files nothing new.
-                file_wait(self.label, waits_on)
-                self.waited = waits_on
-            stall = until_moved(book, cell, self.label, what=NEXT_CELL, paid_by=payer, waits_on=waits_on)
-            polls.append(asyncio.ensure_future(stall))
+            assert book is not None and cell is not None, "a reading waits on sends of its book"
+            pause = run_scope().pause
+            closed = until_moved(book, cell, label, what=NEXT_CELL, paid_by=payer, waits_on=on, pause=pause)
+            polls.append(asyncio.ensure_future(closed))
         watched = set[asyncio.Future[Any]](calls)
         rung_by = run_control().rung_by
         if rung_by and armed[:2] != effective_lookahead(MAX_SPEED, self.ceiling)[:2]:

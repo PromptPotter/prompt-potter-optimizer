@@ -22,6 +22,7 @@ from promptpotter.domain.cycle_paths import CycleDir, CycleHop, parent_address
 from promptpotter.domain.cycle_state import StandingRounds
 from promptpotter.domain.dashboard_rows import RunLimits
 from promptpotter.domain.fork import ForkDirection, ForkRemainder, ForkSpec, ForkTrigger
+from promptpotter.domain.money_admit import forked
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.phases import RunState, StopReason
 from promptpotter.domain.pipeline_overlay import steers_disallowed_model
@@ -189,9 +190,12 @@ def cut_run_fork(
         if claim is None:
             raise RuntimeError(f"job {job.job_id} runs on {parent} with no claim of it filed")
         spent = stores.campaigns.cycle_metered(parent, ceiling_meter(session.purpose))
-        land_job(stores, job_registry, job.job_id, fork, claim.bound.as_amount.less(spent).budget)
+        share, kept = forked(claim, spent)
+        land_job(stores, job_registry, job.job_id, fork, share, claim.part)
         end = RunEnd(StopReason.REBASED, detail=rebased_detail(stores, parent, fork))
         stores.campaigns.declare_stop(parent, run_stop_record(session, end, job_id=job.job_id))
+        # Past the stop, which files the share the run had.
+        stores.charges.file(kept)
     stand_held_budget(stores, fork, held)
     return fork
 
