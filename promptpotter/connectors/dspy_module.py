@@ -3,7 +3,7 @@
 import asyncio
 import contextlib
 import contextvars
-import copy
+import functools
 from collections.abc import Callable, Coroutine, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,7 +15,7 @@ from promptpotter.domain.connector import InProcessWorkload, PricedPair
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import DEFAULT_PIPELINE, LLMSpendBound
 from promptpotter.domain.search_point import split_rendered_prompt
-from promptpotter.domain.spend import KeySource, StepUsage, TokenAccount
+from promptpotter.domain.spend import StepUsage, TokenAccount
 from promptpotter.infrastructure.llm import send_pacing
 from promptpotter.infrastructure.llm.base import ProviderKey, hold_ceiling, send_bound
 from promptpotter.infrastructure.llm.capabilities import sent_llm_bound
@@ -157,7 +157,7 @@ class _ProgramCalls:
         self.calls_left -= 1
 
     async def _admit(
-        self, hold: contextlib.ExitStack, lm: _Metered, args: tuple[Any, ...], kwargs: dict[str, Any]
+        self, hold: contextlib.ExitStack, lm: Any, args: tuple[Any, ...], kwargs: dict[str, Any]
     ) -> Admission:
         model, provider = lm.pair
         if self.ended is not None:
@@ -243,9 +243,10 @@ class _ProgramCalls:
         return await (asyncio.shield(waited) if kept else waited)
 
     async def send(
-        self, lm: _Metered, call: Callable[[], Any], args: tuple[Any, ...], kwargs: dict[str, Any], *, blocks: bool
+        self, lm: Any, call: Callable[[], Any], args: tuple[Any, ...], kwargs: dict[str, Any], *, blocks: bool
     ) -> Any:
-        """On the program's thread; *blocks*: it waits there, so nothing in here suspends (`_Metered.__call__`)."""
+        """On the program's thread; *blocks*: it waits there, so nothing in here suspends (`_lay_door`)."""
+        import dspy
         from dspy.utils.usage_tracker import track_usage
 
         await self._on_loop(self._count_call(), blocks=blocks)
@@ -253,7 +254,8 @@ class _ProgramCalls:
             hold, failure = contextlib.ExitStack(), None
             try:
                 admission = await self._on_loop(self._admit(hold, lm, args, kwargs), blocks=blocks)
-                with track_usage() as used:
+                # A model that asks another inside its own call is this one send.
+                with dspy.context(**{_CELL: None}), track_usage() as used:
                     try:
                         reply = call() if blocks else await call()
                     except Exception as exc:  # noqa: BLE001 -- its settling raises it typed, or sends again
@@ -284,49 +286,53 @@ def _of_a_value(exc: BaseException, unparsed: type[Exception]) -> bool:
     return True
 
 
-class _Metered:
-    cell_sends: _ProgramCalls
-    pair: PricedPair
-    paid_by: KeySource
-    kwargs: dict[str, Any]
+# The `dspy.settings` key naming the cell a call is made in, ``None`` inside a send; a thread the program opened by
+# hand carries no settings, and there the cell's own models name it (`_metered`).
+_CELL = "promptpotter_cell"
 
-    def __call__(self, *args: Any, **kwargs: Any) -> Any:
-        call = super().__call__  # type: ignore[misc]  # the LM class this is mixed ahead of
+
+def _lay_door() -> None:
+    """`BaseLM`'s two entries, under every call whoever built the model and whatever adapter asks: a call in a cell is
+    its send, any other (a host's own DSPy beside us) goes straight through. Laid once a process."""
+    import dspy
+
+    base = dspy.BaseLM
+    call, acall = base.__call__, base.acall
+    if hasattr(call, _CELL):
+        return
+
+    def cell_of(lm: object) -> _ProgramCalls | None:
+        sends: _ProgramCalls | None = dspy.settings.get(_CELL, getattr(lm, "cell_sends", None))
+        return sends
+
+    @functools.wraps(call)
+    def sent(lm: object, *args: Any, **kwargs: Any) -> Any:
+        if (sends := cell_of(lm)) is None:
+            return call(lm, *args, **kwargs)
+        own = _metered(lm, sends)
         try:
             # Driven by hand: a program's own loop may be running in this thread, and nothing here suspends.
-            self.cell_sends.send(self, lambda: call(*args, **kwargs), args, kwargs, blocks=True).send(None)
+            sends.send(own, lambda: call(own, *args, **kwargs), args, kwargs, blocks=True).send(None)
         except StopIteration as answered_by:
             return answered_by.value
-        raise RuntimeError(f"{self.cell_sends.what}: a blocking send suspended")
+        raise RuntimeError(f"{sends.what}: a blocking send suspended")
 
-    async def acall(self, *args: Any, **kwargs: Any) -> Any:
-        acall = super().acall  # type: ignore[misc]
-        return await self.cell_sends.send(self, lambda: acall(*args, **kwargs), args, kwargs, blocks=False)
+    @functools.wraps(acall)
+    async def asent(lm: object, *args: Any, **kwargs: Any) -> Any:
+        if (sends := cell_of(lm)) is None:
+            return await acall(lm, *args, **kwargs)
+        own = _metered(lm, sends)
+        return await sends.send(own, lambda: acall(own, *args, **kwargs), args, kwargs, blocks=False)
 
-
-class _Metering:
-    """Mixed ahead of the adapter in force: a model a metric sets by its own `dspy.context` reaches it raw."""
-
-    cell_sends: _ProgramCalls
-
-    def __init_subclass__(cls) -> None:
-        """Not `Adapter`'s, which wraps `format` and `parse` in their callbacks once more."""
-
-    def __call__(self, lm: Any, *args: Any, **kwargs: Any) -> Any:
-        return super().__call__(_metered(lm, self.cell_sends), *args, **kwargs)  # type: ignore[misc]
-
-    async def acall(self, lm: Any, *args: Any, **kwargs: Any) -> Any:
-        return await super().acall(_metered(lm, self.cell_sends), *args, **kwargs)  # type: ignore[misc]
-
-
-_METERED: dict[type[Any], type[Any]] = {}
+    setattr(sent, _CELL, True)
+    base.__call__, base.acall = sent, asent
 
 
 def _metered(lm: Any, sends: _ProgramCalls, laid: dict[str, Any] | None = None) -> Any:
     """*laid*: the program's own model under the candidate's params; without them, the model *lm* names."""
     import dspy
 
-    if laid is None and isinstance(lm, _Metered):
+    if laid is None and hasattr(lm, "cell_sends"):
         return lm
     pair = sends.program if laid is not None else priced_pair(sends.home, lm.model, None, names_provider=True)
     key, changed = sends.keyed(pair), laid or {}
@@ -335,11 +341,10 @@ def _metered(lm: Any, sends: _ProgramCalls, laid: dict[str, Any] | None = None) 
         changed = {**changed, "api_key": key.secret.get_secret_value()}
     # `copy`, not `dspy.LM(...)`: reconstructing swaps the caller's LM subclass for a generic one.
     own = lm.copy(**changed)
-    lm_class = type(own)
-    if lm_class not in _METERED:
-        _METERED[lm_class] = type(lm_class.__name__, (_Metered, lm_class), {})
-    own.__class__ = _METERED[lm_class]
     own.cell_sends, own.pair, own.paid_by = sends, pair, key.paid_by
+    if laid is None:
+        # The caller's own model: what it said is read off the model that was asked.
+        own.history = lm.history
     # Off: a resend is admitted anew from the cell's budget, and a cached reply reports no usage.
     if hasattr(own, "num_retries"):
         own.num_retries = 0
@@ -383,18 +388,16 @@ async def _in_process_run(
     cfg = NodeCall.model_validate(params)
     calls = (cfg.model_extra or {}).get("max_calls")
     lm_kwargs = {k: v for k, v in params.items() if k in _LM_KEYS}
+    _lay_door()
     sends = _ProgramCalls(sample.id, None if calls is None else int(calls), pairs[PROGRAM_NODE])
     student = _configured(program.student, payload.get("prompt"), lm_kwargs, sends)
     # Metered too, so a call naming no LM runs the model the cell is priced as.
     default = dspy.settings.lm
-    adapter = copy.copy(dspy.settings.adapter or dspy.ChatAdapter())
-    # The cell's sends on the class: DSPy's `Refine` subclasses it.
-    adapter.__class__ = type(type(adapter).__name__, (_Metering, type(adapter)), {"cell_sends": sends})
     act = student.acall if hasattr(type(student), "aforward") else student
     # It carries `dspy.settings` into the thread.
     in_thread = dspy.asyncify(_called)
     try:
-        with dspy.context(lm=None if default is None else _metered(default, sends, lm_kwargs), adapter=adapter):
+        with dspy.context(lm=None if default is None else _metered(default, sends, lm_kwargs), **{_CELL: sends}):
             try:
                 prediction = await in_thread(act, **example.inputs().toDict())
             except Exception as exc:  # noqa: BLE001 -- raised again as whose fault it is

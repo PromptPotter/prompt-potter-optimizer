@@ -16,7 +16,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **CAPO is refused at Start where its race could cut nothing**: under `arm_gate: author` its `beaten_on` may not read `rows=initial`; state another text there.
 - **Near a spend cap, a row's graders are paid for together**, so the order replies come back in never changes which rows are graded.
 - **A row costs what every call it made was billed**, a node that did not run costs nothing, and a resumed run counts what it already spent before it reserves more.
-- **DSPy: async programs run**, and a judge your metric sets itself (`dspy.context`) is billed at its own rate. It needs a provider key the app holds and, under a dollar cap, a `max_tokens`.
+- **DSPy: async programs run**, and a judge your metric asks itself, through `dspy.context` or by calling the model directly, is billed at its own rate and counts to `max_calls`. It needs a provider key the app holds and, under a dollar cap, a `max_tokens`.
 - **Harbor**: a provider's failure keeps its name, a long output at the limit is summarized and does not fail the trial, and a trial folder in an unknown layout stops the run with the reason.
 - **Ctrl+C is heard while a run is closing a call.**
 - **An upgrade leaves a running campaign on the release it started with** until it ends.

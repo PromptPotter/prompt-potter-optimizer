@@ -118,7 +118,6 @@ def dspy_cells(world: Router, out: Path) -> dict[str, Any]:
     """The dspy cells, run where dspy is imported: a child process in the offline world, never the
     suite's (its `extras` import costs the suite's process tens of MB it never returns). What each
     cell paid."""
-    import dspy  # extras: dspy
     from dspy import lm15
 
     complete_registries()
@@ -134,10 +133,10 @@ def dspy_cells(world: Router, out: Path) -> dict[str, Any]:
         judge = _scripted_lm(judge_sends, [])
 
         def judged(_example: Any, prediction: Any) -> float:
-            return float(bool(dspy.settings.lm(f"Is {prediction.answer} right?")))
+            # A model of the metric's own, asked with no adapter between.
+            return float(bool(judge(f"Is {prediction.answer} right?", max_tokens=40)))
 
-        with dspy.context(lm=judge):
-            judged_cell = _dspy_cell(_program(_scripted_lm(judge_sends, []), 1, judged), 2, out / "judged.jsonl")
+        judged_cell = _dspy_cell(_program(_scripted_lm(judge_sends, []), 1, judged), 2, out / "judged.jsonl")
 
         def raised(name: str, tool: Any) -> str:
             try:
