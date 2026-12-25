@@ -2,8 +2,8 @@
 
     python check_range.py <first> <last> <out-branch>        in a clone with .venv and webapp/node_modules, on a clean tree
 
-*first* and *last* are places in the series, from 1. The series is origin/regroup/2026-12-25-check over 60157bdea. A commit is
-laid on the one before; its generated files are written anew here (in the series they are stale from commit 9 on: no fault).
+*first* and *last* are places in the series, from 1. The series is origin/regroup/2026-12-25-check2 over 60157bdea. A commit is
+laid on the one before; its generated files are written anew here (in the series they are stale before the last commit: no fault).
 Writes faults.json and prints one line a commit; a commit with a fault is laid all the same, so the next one is checked too."""
 
 import json
@@ -15,7 +15,8 @@ import sys
 import time
 from pathlib import Path
 
-SERIES, BASE = "origin/regroup/2026-12-25-check", "60157bdea"
+BRANCH, BASE = "regroup/2026-12-25-check2", "60157bdea"
+SERIES = f"origin/{BRANCH}"
 REPO = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True).stdout.strip())
 PY = str(REPO / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python"))
 SERVED, CEILINGS = "webapp/lib/served-values.generated.ts", "scripts/complexity_ledger.py"
@@ -142,7 +143,7 @@ def check(n, sha, series, parent):
 
 def main():
     first, last, branch = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
-    g("fetch", "-q", "origin", "+refs/heads/regroup/2026-12-25-check:refs/remotes/origin/regroup/2026-12-25-check")
+    g("fetch", "-q", "origin", f"+refs/heads/{BRANCH}:refs/remotes/{SERIES}")
     series = g("rev-list", "--reverse", f"{BASE}..{SERIES}").split()
     parent, found = g("rev-parse", (series[first - 2] if first > 1 else BASE) + "^{commit}").strip(), {}
     g("checkout", "-q", "-B", branch, parent)
