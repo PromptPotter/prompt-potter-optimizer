@@ -3,6 +3,7 @@ card:
   summary: Sort inbound emails into financial, actionable, informational or other.
 
 # Hand-authored: PCRM_root_TestObject - Entries.tsv, anonymized, a reconstructed hard-sample subset.
+fixed_answers: true
 source:
   recipe: rows
   shuffled: false

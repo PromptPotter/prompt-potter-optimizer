@@ -7,6 +7,7 @@ from pydantic import Field, PrivateAttr
 
 from promptpotter.domain.command_payloads import EditDraftCampaignPayload
 from promptpotter.domain.connector import ConnectorName
+from promptpotter.domain.draft_edit import EditDraftPatch
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
@@ -72,6 +73,11 @@ class RaisedCommand(StrictModel):
     label: str = Field(description="What the proposal does, in `CHECKLIST_FIELDS`' words.")
     evidence: str = Field(description="The citation backing the proposal.")
 
+    @classmethod
+    def of(cls, draft_id: str, patch: EditDraftPatch, label: str, evidence: str) -> RaisedCommand:
+        payload = EditDraftCampaignPayload(draft_id=draft_id, patch=patch)
+        return cls(payload=payload, label=label, evidence=evidence)
+
 
 class OriginResolution(StrictModel):
     """The last resolver turn, kept on its draft; the mint gate is recomputed on every read."""
@@ -100,6 +106,8 @@ class DraftFile(FrozenModel):
     headers: tuple[str, ...]
     column_query: str | None
     column_ground_truth: str | None
+    # Whether every answer of an upload is one of a fixed set, as a person said it; `None`: no one has.
+    fixed_answers: bool | None = None
     # Per header, the first row (1-based, file order) whose cell is blank: that column cuts no bank.
     first_blank_row: dict[str, int]
     field_provenance: dict[str, Provenance]
@@ -151,11 +159,14 @@ class DraftFile(FrozenModel):
         return committed
 
     def patch(self, provenance: dict[str, Provenance] | None = None, **changes: object) -> DraftFile:
-        """Every edit clears the last turn's resolution; a turn's own patch sets it."""
+        """Every edit clears the last turn's resolution, which a turn's own patch sets; another target column clears
+        what was said of the old one's answers."""
+        retargeted = changes.get("column_ground_truth", self.column_ground_truth) != self.column_ground_truth
         return self.model_copy(
             update={
                 "updated_at": utcnow_iso(),
                 "resolution": OriginResolution(),
+                **({"fixed_answers": None} if retargeted else {}),
                 "field_provenance": {**self.field_provenance, **(provenance or {})},
                 **changes,
             }

@@ -286,8 +286,12 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
         </p>
       ) : null}
 
-      {!ready ? (
-        <OriginCheckinPanel lastResolution={resolution} raised={raised} onApply={flow.applyPatch} />
+      {!ready || draft.proposals.length > 0 ? (
+        <OriginCheckinPanel
+          lastResolution={resolution}
+          raised={[...draft.proposals, ...raised]}
+          onApply={flow.applyPatch}
+        />
       ) : null}
 
       {/* The backbone leads: its knobs and prompts frame every step after it. */}
