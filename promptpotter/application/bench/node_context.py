@@ -366,7 +366,7 @@ class BenchLineage(_BenchRead, Lineage):
 
     def branch_round(self, *, changing: bool) -> int | ForkDecline:
         return select_branch_round(
-            load_lineage_spine(self._cycle.session.store, self._cycle.session.campaign_id),
+            load_lineage_spine(self._cycle.session.store, self._cycle.session.hop),
             cycle_id=self._cycle.session.cycle_id,
             # The last close: a layer fires in the opening of the round after it.
             current_round=self._cycle.rounds[-1].round,
@@ -451,7 +451,8 @@ class BenchTarget(_BenchRead, Target):
             if seen not in self._inner_runs:
                 # Read off the ledgers, never memory: Optimize and Compare read a replay's buyer alike.
                 answer, store = cell.facts.answer, self._cycle.session.store
-                buyer = None if answer is None else buying_cycle(store, answer)
+                walk = store.campaigns.walk_campaigns(lifecycle="all")
+                buyer = None if answer is None else buying_cycle(store, walk, answer)
                 self._inner_runs[seen] = read(client.workload, buyer, pipeline)
             said = self._inner_runs[seen]
             return None if said is None else Transcript("INNER RUN", said)

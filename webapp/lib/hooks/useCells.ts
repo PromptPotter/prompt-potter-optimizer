@@ -3,19 +3,20 @@ import type { CellStatus, CellsResponse, HardSamplesScope } from "@/lib/api/type
 import type { ReadResult } from "../read-cache";
 import { setViewState, useViewState, type SubjectView } from "../state/view-state";
 import { useMomentAt, useViewed } from "@/lib/state/workspace";
-import { useViewedDatasetName } from "@/lib/state/lineage";
+import { tagValue } from "@/lib/derivations";
+import { useCycleAt } from "@/lib/state/lineage";
 import { useRead } from "./useRead";
 
-// IDENTITY only: an unset field is the viewed unit's, the roster's scope or dataset.
+// IDENTITY only: an unset field is the viewed unit's or the roster's scope.
 export interface CellsPreset {
   address?: string;
-  datasetName?: string;
   candidateId?: string | undefined;
   round?: number;
   scope?: HardSamplesScope;
 }
 
 interface Cells {
+  // The dataset its own cycle measured, never the viewed one's where the preset names another.
   datasetName: string | null;
   // `CellRow.candidate` joins `CellCandidate.key`. Served chronologically; bucket, never re-sort.
   // Answered null where no slice is pooled yet. Consumers MUST render its failure: an empty roster
@@ -36,11 +37,10 @@ export function useCellsSubject(preset: CellsPreset | null): string | null {
 // Every list of measured cells reads here: `useCells({})` is the viewed unit's roster, and a pane
 // naming the same preset shares its read.
 export function useCells(preset: CellsPreset | null, status?: CellStatus): Cells {
-  const leafDatasetName = useViewedDatasetName();
   const subject = useCellsSubject(preset);
+  const datasetName = tagValue(useCycleAt(subject), "dataset");
   const view = useViewState(subject, "cells");
   const { scope, rankedBy } = view;
-  const datasetName = preset?.datasetName ?? leafDatasetName;
   const at = useMomentAt(subject);
   const read = useRead(
     preset !== null && subject && datasetName

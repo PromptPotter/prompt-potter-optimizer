@@ -105,6 +105,9 @@ class CellCandidate(StrictModel):
     created_at: str | None = Field(
         default=None, description="When the configuration was first measured; dataset scope only."
     )
+    graded_at: str = Field(
+        description="A cycle whose evaluator grades its cells, as the answer read takes it: two of a line, two columns."
+    )
 
 
 class CellRow(StrictModel):
@@ -118,6 +121,25 @@ class CellRow(StrictModel):
     fitness_text: str | None = Field(default=None, description="`fitness` in its fitness part's unit; null beside it.")
     cached: bool = False
     predicted: str = Field(default="", description="Trimmed for display.")
+
+
+#: `CellSpan`'s facts that no other table heads, by field.
+type SpanFact = Literal[
+    "model", "provider", "seconds", "config", "input_tokens", "output_tokens", "cache_read_tokens", "estimated"
+]
+
+SPAN_FACT_WORDS: Worded[SpanFact, str] = Worded(
+    {
+        "model": "Model",
+        "provider": "Provider",
+        "seconds": "Seconds",
+        "config": "Config",
+        "input_tokens": "Input tokens",
+        "output_tokens": "Output tokens",
+        "cache_read_tokens": "Provider cache",
+        "estimated": "Counted",
+    }
+)
 
 
 class CellSpan(StrictModel):
@@ -177,7 +199,7 @@ class Cell(StrictModel):
     ground_truth_text: str = Field(description="That label as a surface shows it (`scoring::ground_truth_text`).")
     predicted: str
     status: SampleStatus
-    ungraded: str | None = Field(default=None, description="Why no evaluator reads it: no held campaign bought it.")
+    ungraded: str | None = Field(default=None, description="Why no evaluator reads it, in words; null where one does.")
     fitness: float | None = None
     fitness_text: str | None = Field(default=None, description="`fitness` in its fitness part's unit; null beside it.")
     error: str | None = None
@@ -208,13 +230,15 @@ class DatasetItem(StrictModel):
     delta: float | None = Field(description="The ruler's difficulty δ for this sample (higher = harder).")
     delta_se: float | None = Field(description="SE of that δ (large = barely measured).")
     n_measured: int = Field(
-        default=0, description="Graded cells of this sample in scope: the denominator of `mean_fitness`."
+        default=0,
+        description="This sample's cells graded as the newest evaluator of what was asked for grades: the "
+        "denominator of `mean_fitness`.",
     )
     mean_fitness: float | None = Field(
         default=None, description="Mean graded fitness over those cells; null when none."
     )
     mean_fitness_text: str | None = Field(default=None, description="`mean_fitness` in its fitness part's unit.")
-    hit_spread: HitSpread = Field(description="How often the headline's graded cells got it right, or `unmeasured`.")
+    hit_spread: HitSpread = Field(description="How often those graded cells got it right, or `unmeasured`.")
 
 
 class CellsResponse(StrictModel):
@@ -227,15 +251,21 @@ class CellsResponse(StrictModel):
     samples: list[DatasetItem]
     candidates: list[CellCandidate]
     cells: list[CellRow]
-    total_measurements: int = Field(description="Graded cells across `samples`: the headline's denominator.")
+    total_measurements: int = Field(
+        description="Graded cells of all that was asked for, whatever samples the page holds, as every count and mean beside it."
+    )
+    parted_measurements: int = Field(
+        description="Of those, the cells an earlier evaluator of the line graded on another fitness part, which every "
+        "mean here leaves out."
+    )
     ungraded_measurements: int = Field(
-        description="Filed cells across `samples` no criterion grades, so no row or level holds them: their campaign "
-        "locked none yet, no campaign this account holds made them, or their campaign's ledger is unreadable "
-        "(`unreadable_campaigns`). A dataset scope's alone; a cycle's are 0."
+        description="Filed cells no criterion grades, so no level holds them: their campaign locked none yet, no "
+        "campaign this account holds made them, or their campaign is in `unreadable_campaigns`. A cycle scope's are "
+        "rows (`UNSC`), of a round it kept whose own evaluator no longer compiles."
     )
     unreadable_campaigns: dict[str, str] = Field(
-        description="Each campaign whose records this dataset scope could not read, by id, to the refusal code "
-        "(`ledger_unreadable`): what it bought is counted in `ungraded_measurements`, graded under no criterion."
+        description="Each campaign with a record or an evaluator this scope could not read, by id, to the refusal "
+        "code (`ledger_unreadable`): what it left unread is counted in `ungraded_measurements`."
     )
     scale_thresholds: list[int] = Field(
         description="Each `elimination_n_min` a cycle that bought answers graded here runs on, a fork's start "
@@ -247,11 +277,11 @@ class CellsResponse(StrictModel):
         "cell."
     )
     mean_fitness: float | None = Field(description="Mean graded fitness across those cells; null when none.")
-    never_hit: int = Field(description="`samples` whose `hit_spread` is `never`.")
-    partly_hit: int = Field(description="`samples` whose `hit_spread` is `partly`.")
-    always_hit: int = Field(description="`samples` whose `hit_spread` is `always`.")
-    measured_samples: int = Field(description="`samples` the headline holds a graded cell of.")
-    unmeasured_samples: int = Field(description="`samples` whose `hit_spread` is `unmeasured`.")
+    never_hit: int = Field(description="Samples asked for whose `hit_spread` is `never`.")
+    partly_hit: int = Field(description="Samples asked for whose `hit_spread` is `partly`.")
+    always_hit: int = Field(description="Samples asked for whose `hit_spread` is `always`.")
+    measured_samples: int = Field(description="Samples asked for whose `hit_spread` is any other.")
+    unmeasured_samples: int = Field(description="Samples asked for whose `hit_spread` is `unmeasured`.")
 
     @computed_field(description="SERVED: `mean_fitness` in `unit`; null beside either.")  # type: ignore[prop-decorator]
     @property

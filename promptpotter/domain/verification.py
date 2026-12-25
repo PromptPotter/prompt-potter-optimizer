@@ -37,7 +37,7 @@ class HeldOutPass(FrozenModel):
     kind: MeasurementRole
 
     def walk(self) -> IndividualWalk[WalkedCell]:
-        return IndividualWalk(self.arm.key, frozenset({self.kind}), self.cells)
+        return IndividualWalk(self.arm.key, frozenset({self.kind}), self.cells, self.arm.round)
 
     def answers(self, sp_hash: str, sample_keys: list[str], evaluator_id: str) -> bool:
         """Banked whole for this point, rows and grader, so re-sending buys nothing; a refused pass answers nothing."""

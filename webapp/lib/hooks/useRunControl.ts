@@ -20,6 +20,8 @@ interface RunControl {
   // served: `dash.stop`, and how the cycle's last claim ended (`refused_with`); null where none.
   stopNote: string | null;
   refusedNote: string | null;
+  // How the run this control last launched ended, said beside it: one at its cap ends as it opens.
+  endedNote: string | null;
   toggle: () => void;
   // Launch the cycle for *rounds* closed rounds, then pause it as `stepped`; null while it runs.
   step: ((rounds: number) => void) | null;
@@ -76,6 +78,7 @@ export function useRunControl(): RunControl | null {
   const refusedNote =
     refused === null ? null : `${REFUSED_WITH_WORDS.refused_with}: ${refusalText(refused)}`;
   const servedEnd = refused ?? admission?.refusal ?? null;
+  const stopSaid = stop ? stopNote(stop, admission?.stop_acts ?? []) : null;
   const launchFailure = launch.endedRefused && servedEnd !== null ? null : launch.failure;
 
   return {
@@ -89,8 +92,9 @@ export function useRunControl(): RunControl | null {
     label: admission?.label ?? "",
     // No dashboard yet: a warming cycle's launch is already in flight.
     noneReason: admission === undefined ? "Starting up…" : refusalText(admission.refusal),
-    stopNote: stop ? stopNote(stop, admission?.stop_acts ?? []) : null,
+    stopNote: stopSaid,
     refusedNote,
+    endedNote: launch.ended && launch.failure === null && action !== "pause" ? stopSaid : null,
     toggle,
     step: action === null || action === "pause" ? null : step,
   };

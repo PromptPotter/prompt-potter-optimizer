@@ -196,7 +196,7 @@ def _mean(values: Sequence[float], facts: PartFacts, *, banded: bool) -> Estimat
     )
 
 
-def _part_level(sheets: Sequence[CellSheet], name: str, *, banded: bool) -> Level | None:
+def part_level(sheets: Sequence[CellSheet], name: str, *, banded: bool) -> Level | None:
     """THE level of the cell-scope part *name*: its mean over the standing cells holding it (`CellSheet.held`), which
     are its n; a map-valued part's per key. ``None`` where no cell holds it. *banded* solves its interval."""
     if len({s.evaluator.id for s in sheets}) > 1:
@@ -215,7 +215,7 @@ def _part_level(sheets: Sequence[CellSheet], name: str, *, banded: bool) -> Leve
 def role_level(role: RoleWord, *sheets: CellSheet, banded: bool = True) -> Estimate | None:
     """The *role*'s part's level over *sheets*, pooled; one sheet is one individual's. A reader of its value alone
     asks it un-*banded*, never paying the solve."""
-    held = _part_level(sheets, sheets[0].part(role), banded=banded) if sheets else None
+    held = part_level(sheets, sheets[0].part(role), banded=banded) if sheets else None
     assert not isinstance(held, dict), "a role's part is one number per cell"
     return held
 
@@ -302,7 +302,7 @@ def rows_folded(fold: RowsFold, records: Collection[Mapping[str, object]]) -> tu
 
 
 def arm_fold(sheet: CellSheet, nodes: Sequence[PipelineNode]) -> ArmFold:
-    """THE fold of one arm's cells (B20): each cell-scope part's level (`_part_level`), the `fitness` role part's
+    """THE fold of one arm's cells (B20): each cell-scope part's level (`part_level`), the `fitness` role part's
     alone banded; a rows-scope part's series row over every cell binding its argument; and each binding the
     `composite` role part reads, meaned over every cell binding it. Never re-scored: f(mean) is not mean(f)."""
     facts = sheet.evaluator
@@ -316,7 +316,7 @@ def arm_fold(sheet: CellSheet, nodes: Sequence[PipelineNode]) -> ArmFold:
         if part.rows_fold is not None:
             if (folded := rows_folded(part.rows_fold, records.values())) is not None:
                 levels[name] = Estimate.unbanded(folded[0], n=folded[1], unit=part.unit)
-        elif (held := _part_level((sheet,), name, banded=name == facts.graded_parts.fitness)) is not None:
+        elif (held := part_level((sheet,), name, banded=name == facts.graded_parts.fitness)) is not None:
             levels[name] = held
     composite = facts.role("composite")
     reads = sorted(composite.reads - facts.parts.keys())

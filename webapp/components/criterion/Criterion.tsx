@@ -22,7 +22,7 @@ import { cx } from "@/lib/cx";
 import { readWeights, writeWeights, type Weighable, type Weights } from "@/lib/derivations";
 import { useWeighables } from "@/lib/hooks/useConnector";
 import type { ReadFailure } from "@/lib/read-cache";
-import { partLens, partText } from "@/lib/state/scoring-mask";
+import { partLens, partText, sampleList } from "@/lib/state/scoring-mask";
 import { TERMS } from "@/lib/terms";
 
 const GLYPHS: Record<string, ComponentType> = {
@@ -72,13 +72,15 @@ function spelled(text: string, fitness: string | null, terms: readonly Weighable
 export function CriterionLine({
   text,
   fitness,
+  terms,
   lead = fitness,
 }: {
   text: string;
   fitness: string | null;
+  // The names of the run it heads.
+  terms: readonly Weighable[];
   lead?: string | null;
 }) {
-  const terms = useWeighables();
   const weights = spelled(text, fitness, terms);
   const dials = terms.flatMap(({ name }) => {
     const weight = weights?.[name];
@@ -103,10 +105,11 @@ export function Criterion({
   matcher,
   typed,
   onDials,
+  address = null,
   formula,
   samples,
   onSamples,
-  invalid = null,
+  failure = null,
   summary,
   note,
   fields,
@@ -121,10 +124,13 @@ export function Criterion({
   typed?: TypedLens;
   // Back to the sliders from a text they cannot spell; none where no part's text is theirs to write.
   onDials?: (() => void) | undefined;
+  // The cycle whose connector's names it weighs; null is the viewed one.
+  address?: string | null;
   formula?: string | null;
   samples?: string;
   onSamples?: (raw: string) => void;
-  invalid?: ReadFailure | null;
+  // Why the read under this lens did not answer; the lens itself is at fault only where it was refused.
+  failure?: ReadFailure | null;
   summary?: ReactNode;
   note?: ReactNode;
   // Each part's own text field, under "Formula and more".
@@ -137,7 +143,7 @@ export function Criterion({
   const [added, setAdded] = useState<readonly string[]>([]);
   const [typing, setTyping] = useState(false);
 
-  const terms = useWeighables();
+  const terms = useWeighables(address);
   const weights = spelled(text, fitness, terms);
   const inType = typed !== undefined && (typing || weights === null);
   const shown = terms.filter((t) => t.primary || weights?.[t.name] !== undefined || added.includes(t.name));
@@ -165,6 +171,7 @@ export function Criterion({
         <CriterionLine
           text={weights === null ? typed?.value.trim() || text : text}
           fitness={weights === null ? null : fitness}
+          terms={terms}
           lead={matcher?.value ?? fitness}
         />
         <span className="criterion-caret" aria-hidden="true">
@@ -204,7 +211,7 @@ export function Criterion({
                 <CommitInput
                   className="criterion-input"
                   value={typed.value}
-                  aria-invalid={invalid ? true : undefined}
+                  aria-invalid={failure?.kind === "invalid" || undefined}
                   onCommit={typed.onType}
                 />
                 {typed.example ? (
@@ -267,7 +274,7 @@ export function Criterion({
             </Menu>
           )}
 
-          <FailureLine failure={invalid} />
+          <FailureLine failure={failure} />
           {summary ? <div className="criterion-summary">{summary}</div> : null}
 
           {rung === 2 && (
@@ -297,6 +304,7 @@ export function Criterion({
                     className="criterion-input"
                     value={samples ?? ""}
                     placeholder="3,7,11 — blank for every sample it measured"
+                    validate={(raw) => sampleList(raw) !== undefined}
                     onCommit={onSamples}
                   />
                 </label>
@@ -330,7 +338,7 @@ export function LensEditor({
   parts: { fitness: string | null; composite: string | null } | null;
   own?: string;
 } & Omit<Parameters<typeof Criterion>[0], "text" | "fitness" | "onText" | "matcher" | "typed" | "onDials" | "fields">) {
-  const terms = useWeighables();
+  const terms = useWeighables(rest.address);
   const composite = parts?.composite ?? null;
   // One part in both roles scales nothing but itself.
   const fitness = parts === null || parts.fitness === composite ? null : parts.fitness;
