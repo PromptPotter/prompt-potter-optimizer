@@ -20405,6 +20405,7 @@
           "backend_hole",
           "provider_credit_exhausted",
           "provider_throttled",
+          "key_rejected",
           "price_list_unreachable",
           "no_rate",
           "render_error",
@@ -22178,7 +22179,8 @@
           "client_error",
           "parameter_refused",
           "pipeline_error",
-          "consecutive_errors"
+          "consecutive_errors",
+          "cells_unmeasured"
         ],
         "title": "WalkEnd",
         "type": "string"
