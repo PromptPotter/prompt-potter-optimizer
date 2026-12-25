@@ -59,7 +59,7 @@ class ExportProjection(Projection):
             cycle_id=hop.cycle_id,
             dataset_name=at.campaign.dataset_name,
             dataset_hash=drawn.dataset_hash,
-            treatment=at.campaign.treatment,
+            treatment=standing.treatment,
             stop_reason=facts.stop_reason,
             finished_at=facts.ended_at,
             formula=index.composite_formula,
