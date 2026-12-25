@@ -147,6 +147,10 @@ def _emit_type(annotation: typing.Any) -> str:
         rendered = ", ".join(_emit_type(a) for a in args)
         return f"[{rendered}]"
 
+    if isinstance(annotation, type) and issubclass(annotation, tuple) and hasattr(annotation, "_fields"):
+        hints = typing.get_type_hints(annotation)
+        return f"[{', '.join(f'{name}: {_emit_type(hints[name])}' for name in annotation._fields)}]"
+
     if origin is dict:
         # Pydantic JSON keys are always strings on the wire even when typed as int.
         _k, v_type = args
