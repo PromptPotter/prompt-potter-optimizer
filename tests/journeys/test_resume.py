@@ -9,6 +9,8 @@ from offline_run import (
     BENCH_REFUSED,
     BENCHED,
     CROSSED,
+    L4,
+    L4_LEVERS_REVERSED,
     PRESS,
     PRESSED,
     PRESSED_RESUMED,
@@ -22,6 +24,7 @@ from offline_run import (
 
 from journeys.conftest import Legs
 from journeys.leg_reads import PAUSE_AFTER, PressBill, Twin, decided, resumed_otherwise, stopped_at, the_record
+from journeys.served_leg import lever_seats
 from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.phases import StopReason
 
@@ -67,6 +70,14 @@ def test_a_walk_paused_and_resumed_decides_what_its_twin_did(legs: Legs) -> None
         if (said := resumed_otherwise(name, legs(name), row))
     ]
     assert not wrong, "\n".join(wrong)
+
+
+def test_an_l4_seat_reads_alike_whether_it_asks_first_or_replays_its_sibling(legs: Legs) -> None:
+    """One set of lever arms pressed in two orders: a request two arms' seats share is sent by whichever asks
+    first, and no seat's reading follows who sent it."""
+    one, other = (lever_seats(legs("potter", leg)) for leg in (f"{L4}-authored", L4_LEVERS_REVERSED))
+    assert {at: read for at, (read, _) in one.items()} == {at: read for at, (read, _) in other.items()}
+    assert any(sent != other[at][1] for at, (_, sent) in one.items()), "one seat asks first in both orders"
 
 
 def test_a_pause_inside_a_bench_pass_banks_what_it_walked_and_the_resume_replays_it(legs: Legs) -> None:
