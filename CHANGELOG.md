@@ -6,29 +6,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-### After this release
-
-- **A formula is proven when you press Start**: on a silent reply, on replies of other shapes, and on every answer of your bank it compares, one field at a time included. One that cannot tell an answer from another, reads a field some answers lack, or breaks on an answer (`n/a` read as a number) is refused, naming the rows.
-- **A setting your backend never sends is refused at Start**, naming the node and what does its job: on TermNorm `route_order` is refused for `max_price`. TermNorm cells are no longer filed under a host nobody asked for, so those answers are bought once more.
-- **A silent reply is graded**, with a label or without: it scores what your formula gives an empty answer.
-- **A run stops on its original for replies out of form only where clearly most of its misses are**: one blank reply among right answers does not stop it.
-- **The check-in offers the per-field part** (`fields`) beside the fitness where your answers are objects, so the optimizer sees which fields were missed.
-- **A small field of candidates is never settled before the race's floor of reads** (`elimination_n_min`, or the whole panel where that is smaller).
-- **CAPO is refused at Start where its race could cut nothing**: under `arm_gate: author` its `beaten_on` may not read `rows=initial`; state another text there.
-- **Near a spend cap, a row's graders are paid for together**, each by the key it runs on, so the order replies come back in never changes which rows are graded.
-- **A row costs what every call it made was billed**, a node that did not run costs nothing, and a resumed run asks for no more room than a new one with the same rows left.
-- **DSPy: async programs run**, and a judge your metric asks itself, through `dspy.context` or by calling the model directly, is billed at its own rate and counts to `max_calls`. It needs a provider key the app holds and, under a dollar cap, a `max_tokens`.
-- **Harbor**: a provider's failure keeps its name, a long output at the limit is summarized and does not fail the trial, and a trial folder in an unknown layout stops the run with the reason.
-- **Ctrl+C is heard while a run is closing a call.**
-- **An upgrade leaves a running campaign on the release it started with** until it ends.
-- **A fork that needs a task description is refused when you ask for it**, before anything is made.
-- **A comparison is graded by one formula**: a campaign whose original and fork are graded by two is left out beside another campaign, named with the reason, and the rest is compared.
-- **A pass over held-out rows reads the same when you open it again**, and each of its lines names the part its numbers are of.
-- **`null` over a dataset's value takes it off**, in a start's overrides and in one root's; where the app ships a default, that stands again. In a check-in it drops your own edit, and the dataset's value stands again.
-- **An account's free allowance is read off its bills alone**, the same at every door; `/set-coupon` changes it.
-- **Steer & fork takes the first press on Confirm** after you type in a prompt field: its offer follows your typing.
-- **Several windows side by side keep up over plain HTTP**: a page holds one live stream where it held two. For API clients, `GET /feed?address=<cycle>` now carries that run's lines, resumed on `since` as before, and `/cycles/{address}/events:subscribe` is gone.
-
 > **0.9.2 → this release.** A campaign's grading is one text, `evaluator:`, written by you or by the sliders and the matcher list, and every number a run decides on is a formula over it. A comparison is one start with several roots, priced before you press Start and answered with a verdict or the command that would give one. Upgrading resets run data and cached answers; accounts, money and datasets stay, and a dataset that says `scoring:` needs one edit. The commits since `v0.9.2` carry the detail.
 
 ### Upgrading
@@ -89,6 +66,16 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **More is refused before anything is bought**: a prompt longer than its backend takes, a run with no task stated, a race's formula that names one sample's value outside its comparison, a formula whose matchers read a reply in different ways (`label_match` beside `gsm8k_match`), a host or node nothing knows, a `dataset.yaml` with an unknown section, an `origin.yaml` prompt that is not text.
 - **A campaign keeps what it started with**: the defaults, the task description and the seed (`--set config.run_seed=N`) of its launch.
 - **A dataset with a demo pool draws other held-out and demo rows, once**, so a larger bench keeps its examples. The search rows stay the same.
+- **A formula is proven when you press Start**: on a silent reply, on replies of other shapes, and on every answer of your bank it compares, one field at a time included. One that cannot tell an answer from another, reads a field some answers lack, or breaks on an answer (`n/a` read as a number) is refused, naming the rows.
+- **A run stops on its original for replies out of form only where clearly most of its misses are**: one blank reply among right answers does not stop it.
+- **The check-in offers the per-field part** (`fields`) beside the fitness where your answers are objects, so the optimizer sees which fields were missed.
+- **Near a spend cap, a row's graders are paid for together**, each by the key it runs on, so the order replies come back in never changes which rows are graded.
+- **A small field of candidates is never settled before the race's floor of reads** (`elimination_n_min`, or the whole panel where that is smaller).
+- **CAPO is refused at Start where its race could cut nothing**: under `arm_gate: author` its `beaten_on` may not read `rows=initial`; state another text there.
+- **A setting your backend never sends is refused at Start**, naming the node and what does its job: on TermNorm `route_order` is refused for `max_price`. TermNorm cells are no longer filed under a host nobody asked for, so those answers are bought once more.
+- **`null` over a dataset's value takes it off**, in a start's overrides and in one root's; where the app ships a default, that stands again. In a check-in it drops your own edit, and the dataset's value stands again.
+- **An account's free allowance is read off its bills alone**, the same at every door; `/set-coupon` changes it.
+- **A comparison is graded by one formula**: a campaign whose original and fork are graded by two is left out beside another campaign, named with the reason, and the rest is compared.
 - **What you press in the webapp opens in a panel at the right**, and the chat or chart you pressed it in stays: a node, a sample, a candidate, the Leader's evidence or a file. ✕ or Escape closes it, `j` and `k` step through the samples, and its left edge drags it wider. A phone keeps its columns and has no panel. In the sidebar every run now opens into its candidates with their scores, a crown on each winner, so the setting for that is gone.
 - **`update.sh`** copies the data root before each upgrade that changes it, removes an older copy once a later release is healthy, and refuses with nothing stopped where there is no room. It installs what `.env` asks for, so run it once after setting `TRACE_VIEWERS`, checks that the backend admits the app, and exits 3 where it leaves the app stopped. `install-service.sh` restarts nothing on a data root its release cannot load.
 
@@ -102,6 +89,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **Fields**: `scorer_id` is `evaluator_id`; `composite_fitness_formula` is `composite_formula`, its weights and anchors gone; `fitness_unit` is `unit`; `fitness_terms` and its numbers are gone, and `criterion_reads` is one display text; `vs_reference_name` says `adopted` for `parent`; a round's `latency`, `cost` and `tokens` are `mean_latency`, `mean_cost` and `mean_tokens`; a check-in draft holds what you uploaded under `held`. An election's `crowned_on`, a statistic's name, is gone, and `crowned_at` is the confidence its crown reads at, or null; an active session's `hop` is `address`. `cell_terms`, `cell_effect_sd`, `subject_effect_sd`, a run standing's `lift`, a comparison row's `spend` and an envelope's `landing` are gone.
 - **`machine-status`** answers `ceiling` and `faults` for `capacity`, `bound`, `unloadable` and `unswept`; a refused row's `what`, `job_id` and `reason` are `value`, `sub` and `detail`, and its `released_at` stands only in the text of `label`.
 - **Events**: `scoring_locked` is gone, `evaluator_bound` and `send_admitted` are new, and a stream resumes on `since` alone.
+- **`GET /feed?address=<cycle>` carries that run's lines**, resumed on `since`, and `/cycles/{address}/events:subscribe` is gone.
 - **`export.json` is version 11.** Its `measurement.vs_origin` is read where `origin_panel_cells` is above 0, or where the winner's own rounds held every row the origin answered, and otherwise carries the `state` that says why not; `bench.vs_origin` is the default answer. `trail --json` says `by` for `actor`, `campaign` for `campaign_id`, and adds `dataset`.
 - **A plugin on a group PromptPotter does not read stops every start**, which names it and where its entry goes now.
 - **Matcher plugins** register a `Function` under `promptpotter.functions` (was a `Matcher` under `promptpotter.matchers`): `score` is `call`, and what it says about answers sits in its `contract`. **Judge plugins** (`promptpotter.judges`) are gone: write the model call in an evaluator part, or a `Function`.
@@ -146,6 +134,15 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **The storage page counts the saved working copies of your runs' logs**, which it left out, and says they can be deleted; they also take less room.
 - **A plain model's answer no longer shows a retrieval shortfall**, which was read off the limit on its reply's length.
 - **Signing in from a shared link opens that link**, a deleted campaign's page says it is gone, and a run started beside the one you watch no longer takes the screen.
+- **A row costs what every call it made was billed**, a node that did not run costs nothing, and a resumed run asks for no more room than a new one with the same rows left.
+- **DSPy: async programs run**, and a judge your metric asks itself, through `dspy.context` or by calling the model directly, is billed at its own rate and counts to `max_calls`. It needs a provider key the app holds and, under a dollar cap, a `max_tokens`.
+- **Harbor**: a provider's failure keeps its name, a long output at the limit is summarized and does not fail the trial, and a trial folder in an unknown layout stops the run with the reason.
+- **Ctrl+C is heard while a run is closing a call.**
+- **An upgrade leaves a running campaign on the release it started with** until it ends.
+- **A fork that needs a task description is refused when you ask for it**, before anything is made.
+- **A pass over held-out rows reads the same when you open it again**, and each of its lines names the part its numbers are of.
+- **Steer & fork takes the first press on Confirm** after you type in a prompt field: its offer follows your typing.
+- **Several windows side by side keep up over plain HTTP**: a page holds one live stream where it held two.
 
 ## [0.9.2] — 2026-12-18
 
