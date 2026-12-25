@@ -525,7 +525,7 @@ class BenchCalls(_BenchRead, Calls):
             template=self.prompt(),
             round_num=round_num,
             cache=session.store.optimizer_reuse,
-            clamp=run_clamp(self._cycle.config.optimization.determinism, session.purpose),
+            clamp=run_clamp(self._cycle.config.optimization.determinism, session.campaign.draw),
             # A resume replays its reply, a repeat anywhere else samples.
             seed=self._cycle.rng(round_num, f"{node}:{idx}:request").getrandbits(31),
         )

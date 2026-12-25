@@ -153,7 +153,7 @@ def workspace_storage(stores: Stores) -> WorkspaceStorageResponse:
                 stores.campaigns.campaign_root_dir(campaign.campaign_id), by_root.pop(campaign.campaign_id, [])
             ),
         )
-        for campaign in stores.campaigns.list_campaigns(lifecycle="all")
+        for campaign in stores.campaigns.walk_campaigns(lifecycle="all").readable
     ]
     entries.sort(key=lambda e: e.on_disk.total, reverse=True)
     campaigns_total = sum(e.on_disk.total for e in entries)

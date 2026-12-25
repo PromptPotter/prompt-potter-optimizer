@@ -447,15 +447,17 @@ export function forkPreviewRead(address: string, ask: ForkAsk): ReadDescriptor<R
   return { ...read("cycle-fork-preview", readUrl("cycle-fork-preview", { address }), ask), ...once };
 }
 
-// `read_params.py::StartPreviewParams`'s body: the launch's own fields, and the arms it starts in place of one campaign.
-export type StartAsk = Omit<CommandPayloads["start-checkin"], "draft_id" | "head_to_head"> & {
-  arms: NonNullable<CommandPayloads["start-checkin"]["head_to_head"]>["arms"];
-  head_to_head_id?: string;
-};
-
 // A read despite the POST: the press a draft's Start posts and its price, nothing started; the draft moves it.
-export function startPreviewRead(draftId: string, ask: StartAsk): ReadDescriptor<ReadAnswers["draft-start-preview"]> {
+export function startPreviewRead(
+  draftId: string,
+  ask: Omit<CommandPayloads["start-checkin"], "draft_id">,
+): ReadDescriptor<ReadAnswers["draft-start-preview"]> {
   return read("draft-start-preview", readUrl("draft-start-preview", { draft_id: draftId }), ask);
+}
+
+// The same preview of a start that names its dataset and its roots.
+export function namedStartRead(ask: CommandPayloads["mint-campaign"]): ReadDescriptor<ReadAnswers["start-preview"]> {
+  return read("start-preview", readUrl("start-preview", {}), ask);
 }
 
 // The address an entry is read as evidence at, a line's its leader's (`facts.live_cycle`): a campaign's own
