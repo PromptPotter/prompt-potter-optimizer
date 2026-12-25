@@ -139,7 +139,6 @@ export function SteerForkPanel({
         overlay={start?.resolved_params ?? NO_OVERLAY}
         address={address}
         mode="values"
-        writtenIn={{ address }}
         onApply={(p) => {
           // The editor writes every node's fields, laid over the seed; each node's shots ride unchanged.
           const fields = p.origin_prompts ?? {};
