@@ -63,7 +63,7 @@ from promptpotter.application.mask.load import load_mask_record
 from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
 from promptpotter.application.scoring.closed_rounds import LineCells, cycle_bank
 from promptpotter.application.scoring.formula.compiler import CompiledExpression, refuse_reply_read
-from promptpotter.application.scoring.paired import MemberRows, RoundPairs, as_family
+from promptpotter.application.scoring.paired import MemberRows, RoundPairs, as_family, reads_as_filed
 from promptpotter.domain.arms import Concluded, Proposed, arm_name
 from promptpotter.domain.campaign import Campaign, CampaignCycle
 from promptpotter.domain.command_kinds import NextAct
@@ -154,7 +154,7 @@ def _said(
     e: Evidence, unit: MeasurandUnit, why: Mapping[str, str], chain_points: int | None, oc: OrderConfound | None
 ) -> list[Said]:
     """Every sentence a surface prints about this read, worded once beside the numbers it states; *why* each unread
-    subject whose cells were not looked for is absent."""
+    subject no plain lack of cells explains is absent."""
     m, v, p, g, at = e.metric, e.variance, e.power, e.grid, partial(level_text, unit=unit)
     out: list[Said] = []
 
@@ -165,7 +165,7 @@ def _said(
         # A subject with a row was read, and none of its cells evaluates under the metric.
         labels = {r.key: r.label for r in e.subjects}
         absent = [
-            f"{labels[k]} (no cell reads under it)" if k in labels else f"{k} ({why.get(k, 'nothing scored')})"
+            f"{labels.get(k, k)} ({why.get(k, 'no cell reads under it' if k in labels else 'nothing scored')})"
             for k in e.unread_subjects
         ]
         say("unread", f"Not read under {m.spec.label}: {'; '.join(absent)}.", "Absent from every number, never low.")
@@ -435,12 +435,16 @@ def subject_evidence(
     spec_metric, compiled = resolve_metric(metric, available, grader.evaluator.part("fitness"))
     refuse_reply_read(compiled, grader.evaluator)
 
+    measurand = metric_measurand(spec_metric, compiled, grader.evaluator)
+    # Its map is the grader's, and a part the metric reads weighs its cells by its own origin's rows.
+    anchored = {key for key, found in reads.items() if not reads_as_filed(found.head.point.sheet.evaluator, measurand)}
     rows = [
         _reading_row(
             answering[key],
             wanted[key],
             found,
             compiled,
+            read_as_graded=key not in anchored,
             metric=spec_metric,
             include_winner_chain=include_winner_chain,
             include_config=include_config,
@@ -459,7 +463,6 @@ def subject_evidence(
     rows = [r.model_copy(update={"levels": levels[r.key]}) for r in rows]
 
     members = {key: _member(answering[key].at.hop, wanted[key], found) for key, found in reads.items()}
-    measurand = metric_measurand(spec_metric, compiled, grader.evaluator)
     unranked: list[RankedEdit] = []
     if include_ranking:
         for row in (r for r in rows if r.kind == "campaign"):
@@ -509,6 +512,7 @@ def subject_evidence(
         if (fault := walk.unreadable.get(campaign_at.get(key, key))) is not None
     }
     why |= dict.fromkeys(ungraded, f"another evaluator than {grader.evaluator.id} grades it")
+    why |= dict.fromkeys(anchored, "read on its own origin's scale under this metric, which no other's shares")
     answer.said += _said(answer, spec_metric.unit, why, chain_points, order_confound(rows))
     return answer
 
@@ -817,12 +821,13 @@ def _reading_row(
     read: _SubjectRead,
     compiled: CompiledExpression,
     *,
+    read_as_graded: bool,
     metric: MetricSpec,
     include_winner_chain: bool,
     include_config: bool,
 ) -> SubjectReading:
     head, channels = read.head, read.channels
-    values = compiled.cells(head.point.sheet)
+    values = compiled.cells(head.point.sheet) if read_as_graded else {}
     state = head.point.arm.state
     assert state is not None, "a point is an arm its records named"
     return SubjectReading(

@@ -492,6 +492,14 @@ class Resolution:
         except ScoringFormulaError as exc:
             raise OperatorInputError(str(exc), code="pipeline_config_invalid", details=exc.details) from exc
 
+    def grading_id(self, origin: str) -> str:
+        """The id two roots share where one map grades both: the map as declared, each value its origin's rows bind
+        left out, so a root that ran and one not yet minted answer alike. Where the fitness itself reads such a value,
+        each origin is graded on its own quantity, so *origin* is part of it."""
+        declared = replace(self, cycle=CycleConfig.laid(self.cycle.config, ())).evaluator
+        anchored = any(declared.part("fitness") in readers for readers in declared.pending.values())
+        return f"{declared.id}@{origin}" if anchored else declared.id
+
     @functools.cached_property
     def bindings(self) -> dict[str, CellBinding]:
         """Every name this campaign's cells bind: its connector's, its observations on the chain as run.

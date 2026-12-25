@@ -38,6 +38,7 @@ class BenchSet(FrozenModel):
     dataset_hash: str
     split: DatasetSplit | None
     bench_rows: CellSet
+    # `pipeline_resolve.py::Resolution.grading_id`.
     evaluator_id: str
     models: dict[str, str]
     origin: str
