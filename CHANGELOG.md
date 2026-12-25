@@ -28,6 +28,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 
 - **Fields**: an envelope's `landing` is gone.
 - **Events**: a stream resumes on `since` alone.
+- **Connector plugins**: `overlay_refusals` takes the overlay's author as its fourth argument; `cell_hop` has no successor, delete it. A connector that still sets it stops every start.
 
 ### Removed
 
