@@ -23,7 +23,7 @@ def test_the_inner_campaign_id_separates_candidates_and_cells() -> None:
     c2 = {"l1_generate": {"instruction": "narrow the axes"}}
     mutated = {"capo_mutate": {"instruction": "Rephrase [{{instruction}}] to {{task_description}}."}}
     breaching = {"l1_critique": {"layout": {"thinking_style": ["no_such_panel"]}}}
-    k, j = Seat(kind="seat", id="k"), Seat(kind="seat", id="j", run_seed=1)
+    k, j = Seat(id="k"), Seat(id="j", run_seed=1)
     # Each row: two inner campaigns that must never merge, their measurements banked under one id with no error.
     for what, one, other in (
         ("two candidates differing in one override field", (k, c1, potter), (k, c2, potter)),
