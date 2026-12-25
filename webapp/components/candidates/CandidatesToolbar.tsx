@@ -47,7 +47,7 @@ function lensOptionsWith(lens: string | null, served: ServedScoring): readonly L
   const preset = fitnessLens(served);
   const options: LensOption[] = [
     { value: "", label: "Realized" },
-    ...(preset === null ? [] : [{ heading: "Scoring" }, { value: preset, label: BENCH_COLUMN_INFO.fitness.label }]),
+    ...(preset === null ? [] : [{ heading: "Scoring" }, { value: preset, label: served.fitness ?? preset }]),
     { heading: "Abort off" },
     ...lensOptions(ABORT_LENS_LABELS),
   ];
@@ -116,7 +116,7 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
             icon
             on={metrics.has(id)}
             ink={`var(${metricInkToken(id, elected)})`}
-            ariaLabel={d.label}
+            ariaLabel={served[id] ?? d.title}
             title={d.title}
             onClick={() => setViewKeys({ metrics: toggledMetrics(id, metrics, dash.display_metric) })}
           >

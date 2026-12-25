@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { SelectedCandidate } from "@/lib/types";
 import { Dialog, HoverCard } from "@/components/ui";
 import { useFiles } from "@/lib/hooks/useFiles";
+import { navigate } from "@/lib/state/workspace";
 import { SteerForkPanel } from "./SteerForkPanel";
 
 export function SteerForkAction({
@@ -32,7 +33,11 @@ export function SteerForkAction({
           <SteerForkPanel
             candidate={candidate}
             address={address}
-            onDone={() => setOpen(false)}
+            // The press asked for this fork, so the view opens it.
+            onDone={(fork) => {
+              setOpen(false);
+              navigate({ cycle: fork });
+            }}
             onCancel={() => setOpen(false)}
           />
         </Dialog>

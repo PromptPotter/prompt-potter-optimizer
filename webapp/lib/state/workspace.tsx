@@ -140,12 +140,10 @@ function viewedOf(address: string | null, join: Join, prev: ViewedCycle | null):
   return known.length === 0 ? prev : { ...next, ...Object.fromEntries(Object.entries(prev).filter(([, v]) => v !== null)) };
 }
 
-function unlistedOf(screen: Address, viewed: ViewedCycle | null, active: string | null, join: Join): string {
+function unlistedOf(screen: Address, viewed: ViewedCycle | null, join: Join): string {
   const { status } = peek(hierarchyRead());
   if (status === "idle" || status === "loading") return "";
-  const chosen = chosenOf(screen.subject);
-  // The followed run is placed beside a chosen cycle alone (`followPointer`).
-  const asked = [lineOf(screen.subject), viewed?.address, viewed?.root, chosen ? active : null];
+  const asked = [lineOf(screen.subject), viewed?.address, viewed?.root];
   return [...new Set(asked.filter((a) => a != null && join.held(a) === null))].join("\n");
 }
 
@@ -155,6 +153,8 @@ let opened = false;
 let written: string | null = null;
 // The followed run the screen was last reconciled with; the first one seen only sets it.
 let pointer: string | null = null;
+// The chosen cycle's top-level one, while the listing says it holds its own line.
+let holding: string | null = null;
 // The top-level campaign the screen's keys are read on; null once a hash names its own.
 let keyedOn: string | null = null;
 let remembered: string | null = null;
@@ -173,24 +173,23 @@ function lineMovedTo(root: string): string | null {
   return row?.entry_kind === "cycle" && row.facts.line_live !== root ? row.facts.line_live : null;
 }
 
-// A chosen cycle moves only onto a fork of its OWN campaign, the cycle its served line runs on where a fork
-// took it; a followed run that moves is a new leaf, its keys going with the old one but its campaign's staying.
-function followPointer(screen: Address, active: string | null, join: Join): Address {
+// A chosen cycle moves onto the cycle its OWN served line runs on, the moment the listing says a fork took
+// that line, whichever read lands first; a run started beside it, another root or a steered fork, leaves the
+// screen where it is, and so does a cycle chosen after its line had left it.
+function followLine(screen: Address, join: Join): Address {
+  const root = join.cycle(chosenOf(screen.subject)?.cycle ?? null)?.owner ?? null;
+  const line = root === null ? null : lineMovedTo(root);
+  const left = line !== null && root === holding;
+  holding = line === null && root !== null && listed().has(root) ? root : null;
+  return left ? { ...screen, subject: { cycle: line }, keys: campaignKeys(screen.keys) } : screen;
+}
+
+// A followed run that moves is a new leaf, its keys going with the old one but its campaign's staying.
+function followPointer(screen: Address, active: string | null): Address {
   if (active === null || active === pointer) return screen;
   const first = pointer === null;
-  const chosen = chosenOf(screen.subject);
-  if (first || chosen === null) {
-    pointer = active;
-    return first || screen.subject !== null ? screen : { ...screen, keys: campaignKeys(screen.keys) };
-  }
-  const { root, rootCampaign } = placeOf(chosen.cycle, join);
-  const campaign = join.cycle(active)?.parent ?? null;
-  // Judged once both are placed: the pointer waits.
-  if (root === null || rootCampaign === null || campaign === null) return screen;
   pointer = active;
-  if (campaign !== rootCampaign || root === active) return screen;
-  const line = lineMovedTo(root);
-  return { ...screen, subject: line === null ? null : { cycle: line }, keys: campaignKeys(screen.keys) };
+  return first || screen.subject !== null ? screen : { ...screen, keys: campaignKeys(screen.keys) };
 }
 
 // `replaceState`, not `push`: Back leaves the app. The page's whole URL is written: in a host's
@@ -252,7 +251,7 @@ function commit(patch: Partial<Pick<Workspace, "screen" | "held" | "reveal">>): 
   const was = store.get();
   const active = activeNow();
   const asked = patch.screen ?? was.screen;
-  let screen = followPointer(asked, active, joinOf(asked));
+  let screen = followLine(followPointer(asked, active), joinOf(asked));
   let join = joinOf(screen);
   // An address the server refuses to read opens nothing.
   const refused = join.line?.status === "failed" && join.line.failure.kind === "invalid" ? lineOf(screen.subject) : null;
@@ -268,7 +267,7 @@ function commit(patch: Partial<Pick<Workspace, "screen" | "held" | "reveal">>): 
     keyedOn = viewed.rootCampaign;
   }
   screen = unservedLens(screen, viewed);
-  const unlisted = unlistedOf(screen, viewed, active, join);
+  const unlisted = unlistedOf(screen, viewed, join);
   if (screen !== was.screen || viewed !== was.viewed || unlisted !== was.unlisted || Object.keys(patch).length > 0) {
     store.set({ ...patch, screen, viewed, unlisted });
   }
@@ -409,7 +408,7 @@ export function WorkspaceListener(): null {
   const dashId = store.useStore((s) => viewedDashRead(s.screen, s.viewed)?.id ?? null);
   useEffect(() => {
     store.set(UNOPENED);
-    written = pointer = keyedOn = remembered = null;
+    written = pointer = holding = keyedOn = remembered = null;
     opened = true;
     openHash(window.location.hash, true);
     const onHash = () => openHash(window.location.hash, false);

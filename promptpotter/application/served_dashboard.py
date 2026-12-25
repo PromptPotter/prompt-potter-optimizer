@@ -1,11 +1,10 @@
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Mapping
 from typing import Any, Literal, NamedTuple
 
 from pydantic import Field, computed_field
 
 from promptpotter.application.bench.fork import next_launch_limits, rounds_remainder
-from promptpotter.application.hierarchy_subtree import line_retired
 from promptpotter.application.jobs.launcher.admission import admitted
 from promptpotter.application.mask.load import load_mask_record
 from promptpotter.application.mask.record import MaskReading
@@ -289,7 +288,7 @@ class ServedDashboard(DashboardFacts):
     ahead: list[AheadArm] = Field(
         description="At a moment, the head's candidates it does not yet hold; empty at the head."
     )
-    line_count: Figure = Field(description="The masthead's CANDIDATES figure over the whole line.")
+    line_count: Figure = Field(description="The masthead's CANDIDATES figure: the proposals the whole line scored.")
     line_replayed: Figure = Field(description="The arms of `line` carrying a replayed cell, as N of its M.")
     series_version: str = Field(description="The closed series' version, never the rates read on it.")
     series_held: bool = Field(description="The asker holds this `series_version`: closed rounds are not re-sent.")
@@ -343,7 +342,7 @@ def _addresser(stores: Stores, hop: CycleHop) -> Callable[[int, ArmKey], str]:
 
 def _ahead(stores: Stores, hop: CycleHop, state: LiveDashboard) -> list[AheadArm]:
     """The head's arms the moment *state* holds none of, in the head's order: its closed rounds, then its round in
-    flight. Off the fold, never the served line, which a held series empties; a tail the head retired is no arm."""
+    flight. Off the fold, never the served line, which a held series empties."""
     head = stores.campaigns.read(hop, DASHBOARD)
     assert head is not None, "a moment folds off a head"
     owners = _addresser(stores, hop)
@@ -353,11 +352,10 @@ def _ahead(stores: Stores, hop: CycleHop, state: LiveDashboard) -> list[AheadArm
         return closed + ([c.reading.arm for c in fold.current_round.candidates] if live else [])
 
     held = {owners(arm.round, arm.key) for arm in arms(state, live=True)}
-    skipped = held | line_retired(stores, hop, None)
     return [
         AheadArm(address=address, arm=arm)
         for arm in arms(head, live=head.unfiled() is not None)
-        if (address := owners(arm.round, arm.key)) not in skipped
+        if (address := owners(arm.round, arm.key)) not in held
     ]
 
 
@@ -576,7 +574,6 @@ def _serve(
     run_limits: RunLimits,
     standing: _Present | None,
     stores: Stores,
-    retired: frozenset[str],
     held_series: str | None,
     samples: frozenset[int] | None,
     spend: LedgerSpend,
@@ -603,8 +600,7 @@ def _serve(
     # The closed series' version, each part the version of an aggregate held, none a copy of a closed round: the
     # fold's count of closes, graded passes and lines moving a closed arm's sends, the marks a closed arm carries (an
     # orphaned pass among them), how many passes the verify line graded (a replay reads none), each closed round's
-    # bill, which a late bill on the account's book and an inner run's ledger move, the retired set, and the pinned
-    # set's ids.
+    # bill, which a late bill on the account's book and an inner run's ledger move, and the pinned set's ids.
     bills = [(r.round, spend.by_round.get(r.round)) for r in state.rounds]
     stamp = stable_hash(
         [
@@ -612,7 +608,6 @@ def _serve(
             [filed_dump(m) for m in passes],
             None if verify is None else len(verify.passes),
             [[at, None if bill is None else filed_dump(bill)] for at, bill in bills],
-            sorted(retired),
             None if samples is None else sorted(samples),
         ]
     )
@@ -644,27 +639,18 @@ def _serve(
             else subset_rate(reading.arm, (subset or {}).get(address), len(samples)),
         )
 
-    def kept(arms: Iterable[LineArm]) -> list[LineArm]:
-        # Only the arms on the line: a tail a supersede cut retired is the tree's to draw.
-        return [a for a in arms if a.address not in retired]
-
-    in_flight_line = kept(
+    in_flight_line = [
         line_arm(current.round, c.reading, None, bool(c.open_cells))
         for c in current.candidates
         if state.unfiled() is not None
-    )
+    ]
     # A pinned set's rates are a function of the closed state and the set, so the set's ids
     # version them and the subset is folded only for a closed line sent.
     subset = None if samples is None or elided else _subset_readings(stores, hop, samples)
-    closed_line = [] if elided else kept(line_arm(r.round, c.reading, subset) for r in rounds for c in r.candidates)
-    # The line's counts read every arm on it, sent or held: a closed arm off the fold, its address only where one retires.
-    on_line = [
-        c.reading
-        for r in state.rounds
-        for c in r.candidates
-        if not retired or owners(r.round, c.reading.arm.key) not in retired
-    ] + [arm.reading for arm in in_flight_line]
-    scored = sum(1 for reading in on_line if reading.role.is_proposal and reading.own is not None)
+    closed_line = [] if elided else [line_arm(r.round, c.reading, subset) for r in rounds for c in r.candidates]
+    # The line's counts read every arm on it, sent or held: a closed arm off the fold.
+    on_line = [c.reading for r in state.rounds for c in r.candidates] + [arm.reading for arm in in_flight_line]
+    scored = sum(r.role.is_proposal and r.role is not MeasurementRole.ORIGIN and r.own is not None for r in on_line)
     replayed = sum(1 for reading in on_line if reading.samples.cached)
     return ServedDashboard(
         **banked | {"rounds": [] if elided else rounds},
@@ -761,7 +747,6 @@ def served_dashboard(
     folded = stores.campaigns.run_limits(seat, offset=at)
     assert folded is not None, "a folded state stands on its wiring"
     spend = stores.campaigns.spend(hop, LEDGER_SPEND, moment=moment)
-    retired = line_retired(stores, hop, moment)
     if at is not None:
         return _serve(
             state,
@@ -773,7 +758,6 @@ def served_dashboard(
             run_limits=folded,
             standing=None,
             stores=stores,
-            retired=retired,
             held_series=series,
             samples=samples or None,
             spend=spend,
@@ -806,7 +790,6 @@ def served_dashboard(
             at=time.time(),
         ),
         stores=stores,
-        retired=retired,
         held_series=series,
         samples=samples or None,
         spend=spend,

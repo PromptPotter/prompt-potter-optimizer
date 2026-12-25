@@ -7,7 +7,7 @@ from collections.abc import Callable, Mapping
 from typing import Any, NamedTuple
 
 import pytest
-from factories import PARENT, arm_key, arm_state, measurements, prompted, round_result, sheet
+from factories import PARENT, arm_key, arm_state, measurements, parts_under, prompted, round_result, sheet
 
 from promptpotter.application.scoring.paired import MemberRows
 from promptpotter.domain.arms import ArmPosition
@@ -23,11 +23,11 @@ from rules.scoring_values import _C0_PANEL, _CLEAN_PANEL, _PAIRS, _TIED_PANEL, L
 C0, C1, C2, C3, C4 = PARENT, arm_key("c1"), arm_key("c2"), arm_key("c3"), arm_key("c4")
 
 
-def _over(a: ArmKey, hits_a: int, b: ArmKey, hits_b: int) -> PairedReading:
-    """*b* read over *a* on ten shared cells: a lift of (hits_b - hits_a) / 10."""
+def _over(a: ArmKey, hits_a: int, b: ArmKey, hits_b: int, under: str = "test") -> PairedReading:
+    """*b* read over *a* on ten shared cells, graded by evaluator *under*: a lift of (hits_b - hits_a) / 10."""
 
     def member(key: ArmKey, hits: int) -> MemberRows:
-        rows = sheet(measurements([1.0] * hits + [0.0] * (10 - hits), range(10)))
+        rows = sheet(measurements([1.0] * hits + [0.0] * (10 - hits), range(10)), under)
         return _PAIRS.member(key, rows, name=None, role=None, cut=False)
 
     return _PAIRS.read(
@@ -35,7 +35,7 @@ def _over(a: ArmKey, hits_a: int, b: ArmKey, hits_b: int) -> PairedReading:
         member(b, hits_b),
         cell_set=CellSetName.MEASURED_BY_BOTH,
         cells=None,
-        measurands=_PAIRS.measurands,
+        measurands=[m.model_copy(update={"parts": parts_under("fitness", under)}) for m in _PAIRS.measurands],
     )
 
 
@@ -73,25 +73,16 @@ def _near(read: Mapping[Any, float | None], expected: Mapping[Any, float | None]
 def test_a_root_line_climbs_from_its_origin_at_zero_by_each_rounds_paired_lift() -> None:
     adopted, crowned, held = RoundEnding.ADOPTED, RoundEnding.CROWNED, RoundEnding.HELD
     unread = UnreadPair(state=ReadingState.UNDER_TWO_CELLS)
-    parent: dict[str, float] = {C0: 0.0, C1: 0.3}
-    rows: tuple[tuple[list[Round], dict[str, float] | None, dict[Any, float], dict[int, float | None], str], ...] = (
+    rows: tuple[tuple[list[Round], dict[Any, float], dict[int, float | None], str], ...] = (
         (
             [
                 _round(0, adopted, C0, C0, {}),
                 _round(1, crowned, C1, C0, {C1: _over(C0, 5, C1, 8), C2: _over(C0, 5, C2, 4)}),
                 _round(2, crowned, C3, C1, {C3: _over(C1, 6, C3, 7)}),
             ],
-            None,
             {C0: 0.0, C1: 0.3, C2: -0.1, C3: 0.4},
             {0: 0.0, 1: 0.3, 2: 0.4},
             "a root line climbs from its origin at zero by each round's paired lift",
-        ),
-        (
-            [_round(0, adopted, C1, C1, {}), _round(1, crowned, C3, C1, {C3: _over(C1, 6, C3, 4)})],
-            parent,
-            {C0: 0.0, C1: 0.3, C3: 0.1},
-            {0: 0.3, 1: 0.1},
-            "a fork climbs on its parent's ladder, and its adopting round resets nothing",
         ),
         (
             [
@@ -99,21 +90,12 @@ def test_a_root_line_climbs_from_its_origin_at_zero_by_each_rounds_paired_lift()
                 _round(1, crowned, C1, C0, {C1: _over(C0, 5, C1, 7)}),
                 _round(2, held, C1, C1, {C2: _over(C1, 7, C2, 4)}),
             ],
-            None,
             {C0: 0.0, C1: 0.2, C2: -0.1},
             {0: 0.0, 1: 0.2, 2: 0.2},
             "a held round picks its adopted's level, its lift zero; its losing arm sits off its adopted",
         ),
         (
-            [_round(1, crowned, C3, C4, {C3: _over(C4, 5, C3, 9)})],
-            {C0: 0.0},
-            {C0: 0.0},
-            {1: None},
-            "a fork whose adopted is off its parent's ladder: its crown stands on no read rung, None never zero",
-        ),
-        (
             [_round(0, adopted, C0, C0, {}), _round(1, crowned, C1, C0, {C1: unread})],
-            None,
             {C0: 0.0},
             {0: 0.0, 1: None},
             "a crown whose pair was never read is no rung, None never zero",
@@ -123,39 +105,30 @@ def test_a_root_line_climbs_from_its_origin_at_zero_by_each_rounds_paired_lift()
                 _round(0, adopted, C0, C0, {}),
                 _round(1, crowned, C1, C0, {C1: _over(C0, 5, C1, 6), C2: _over(C0, 0, C2, 10)}, frozenset({C2})),
             ],
-            None,
             {C0: 0.0, C1: 0.1},
             {0: 0.0, 1: 0.1},
             "a collapsed or under-floor arm keeps its filed reading, yet climbs no ladder a decider reads",
         ),
-        # An operator-steered fork's edited origin is on no parent rung: its line starts there at 0.
         (
             [_round(0, adopted, C4, C4, {}), _round(1, crowned, C3, C4, {C3: _over(C4, 4, C3, 6)})],
-            parent,
-            {C0: 0.0, C1: 0.3, C4: 0.0, C3: 0.2},
-            {0: 0.0, 1: 0.2},
-            "an adopted origin off the ladder it climbs on is its line's zero",
-        ),
-        (
-            [_round(0, adopted, C1, C1, {}), _round(1, crowned, C3, C1, {C3: _over(C1, 4, C3, 6)})],
-            parent,
-            {C0: 0.0, C1: 0.3, C3: 0.5},
-            {0: 0.3, 1: 0.5},
-            "an adopted origin on its parent's ladder starts at its rung",
-        ),
-        (
-            [_round(0, adopted, C4, C4, {}), _round(1, crowned, C3, C4, {C3: _over(C4, 4, C3, 6)})],
-            None,
             {C4: 0.0, C3: 0.2},
             {0: 0.0, 1: 0.2},
             "a root's adopted origin is its line's zero",
         ),
+        (
+            [
+                _round(0, adopted, C0, C0, {}),
+                _round(1, crowned, C1, C0, {C1: _over(C0, 5, C1, 8)}),
+                _round(2, crowned, C3, C1, {C3: _over(C1, 3, C3, 4, under="s")}),
+            ],
+            {C1: 0.0, C3: 0.1},
+            {0: None, 1: None, 2: 0.1},
+            "a lift read under another formula sums onto no level: the ladder starts anew on its adopted",
+        ),
     )
-    for rounds, on, lifts, picks, why in rows:
-        before = dict(on or {})
-        ladder = lift_levels(rounds, on=on)
+    for rounds, lifts, picks, why in rows:
+        ladder = lift_levels(rounds)
         assert _near(ladder.fitness_lift, lifts) and _near(ladder.picks, picks), (why, ladder)
-        assert (on or {}) == before, f"{why}: the parent's ladder was written through"
 
 
 class _StandingRun(NamedTuple):

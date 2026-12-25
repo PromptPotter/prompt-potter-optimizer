@@ -35,8 +35,9 @@ export interface CladogramCtx {
   isPicked: (n: RoundNodePos) => boolean;
   onPickCandidate: (n: RoundNodePos) => void;
   pins: readonly CladogramPin[];
-  clip: CladogramAnchor | null;
   invalidated?: ReadonlySet<string>;
+  // `ViewedLineage.answered`.
+  answered: boolean;
 }
 
 function SpawnGlyph({ kind, spawn }: { kind: CycleMint; spawn: CycleSpawn | null }) {
@@ -52,6 +53,7 @@ const CandidateNode = memo(function CandidateNode({
   n,
   level,
   metric,
+  part,
   selected,
   onPick,
   dimmed,
@@ -64,6 +66,7 @@ const CandidateNode = memo(function CandidateNode({
   n: RoundNodePos;
   level: number | null;
   metric: BenchColumn;
+  part: string;
   selected: boolean;
   onPick: (n: RoundNodePos) => void;
   dimmed: boolean;
@@ -91,7 +94,7 @@ const CandidateNode = memo(function CandidateNode({
       )}
       {...pressable(() => onPick(n))}
       aria-pressed={selected}
-      aria-label={`Round ${n.round} candidate ${n.label}, ${invalidated ? "unknown — a setting was changed at or above this point" : `${BENCH_COLUMN_INFO[metric].label} ${fmtPlotted(BENCH_COLUMN_INFO[metric].unit,level)}`}${verdict === null ? "" : `, ${verdict}`}${ink ? ", a pin Leader reads" : ""}${retiredBy ? ", retired — the run branched away and continued elsewhere" : ""}${divergence ? ", divergence point under the lens" : ""}${alt ? ", would be elected under the scoring lens" : ""}${dimmed ? ", counterfactual under the scoring lens" : ""}`}
+      aria-label={`Round ${n.round} candidate ${n.label}, ${invalidated ? "unknown — a setting was changed at or above this point" : `${part} ${fmtPlotted(BENCH_COLUMN_INFO[metric].unit,level)}`}${verdict === null ? "" : `, ${verdict}`}${ink ? ", a pin Leader reads" : ""}${retiredBy ? ", retired — the run branched away and continued elsewhere" : ""}${divergence ? ", divergence point under the lens" : ""}${alt ? ", would be elected under the scoring lens" : ""}${dimmed ? ", counterfactual under the scoring lens" : ""}`}
       style={{ cursor: "pointer" }}
     >
       <title>
@@ -158,6 +161,7 @@ export function Forest({
   tree,
   valueByKey,
   metric,
+  part,
   expanded,
   onLaneActivate,
   ctx,
@@ -165,18 +169,24 @@ export function Forest({
   tree: HierarchyCampaign;
   valueByKey: ReadonlyMap<string, number | null>;
   metric: BenchColumn;
+  // The part `metric` reads, by its served name.
+  part: string;
   expanded: ReadonlySet<string>;
   onLaneActivate: (cycleKey: string) => void;
   ctx: CladogramCtx;
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const boxW = useWidth(boxRef);
-  const { viewedKey, isPicked, onPickCandidate, pins, clip } = ctx;
+  const { viewedKey, isPicked, onPickCandidate, pins, answered } = ctx;
   const valOf = (n: RoundNodePos): number | null =>
     valueByKey.get(n.candKey) ?? null;
-  const { laneByKey, ends, width, totalLaneRows, maxCol, d, nodes, segs } = useMemo(
-    () => layout({ freed: tree, expanded, keep: clip && extentKeys(tree, clip), boxW }),
-    [tree, expanded, clip, boxW],
+  const { laneByKey, ends, width, totalLaneRows, maxCol, d, nodes: laid, segs } = useMemo(
+    () => layout({ freed: tree, expanded, boxW }),
+    [tree, expanded, boxW],
+  );
+  const nodes = useMemo(
+    () => (answered ? laid : laid.map((n) => ({ ...n, divergence: null, divergent: false }))),
+    [laid, answered],
   );
   const extents = useMemo(
     () =>
@@ -369,6 +379,7 @@ export function Forest({
                 n={n}
                 level={valOf(n)}
                 metric={metric}
+                part={part}
                 selected={isPicked(n)}
                 onPick={onPickCandidate}
                 dimmed={n.divergent}

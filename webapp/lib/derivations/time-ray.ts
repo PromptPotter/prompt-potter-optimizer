@@ -16,6 +16,8 @@ export interface RayStep {
   arm: string | null;
   // served: `StepFacts.candidate`, the bar its round and arm name
   candidate: string | null;
+  // served: `StepFacts.host`, the outer candidate that asked an inner run's launch
+  host: string | null;
 }
 
 // Only steps BELOW `root` cluster: the root's own events are the story being told.
@@ -23,10 +25,10 @@ export function raySteps(served: readonly HierarchyStep[], root: string): RaySte
   const steps: RayStep[] = [];
 
   for (const step of served) {
-    const { activity, offset, ts, gap_before_s, round, arm, candidate } = step.facts;
+    const { activity, offset, ts, gap_before_s, round, arm, candidate, host } = step.facts;
     const cycle = step.parent;
     const prev = steps[steps.length - 1];
-    const address = { activity, round, arm, candidate };
+    const address = { activity, round, arm, candidate, host };
 
     if (prev && prev.cycle === cycle && cycle !== root) {
       steps[steps.length - 1] = {
@@ -73,8 +75,8 @@ interface Slot {
   at: number[];
 }
 
-// Each step on the bars' axis, by served fields alone: the bar its (round, arm) addresses, the bar its
-// cycle hangs from (an inner run under its host), the bar its arm names where it has no round (a bench
+// Each step on the bars' axis, by served fields alone: the bar its (round, arm) addresses, the bar that
+// asked it (an inner run's host), the bar its cycle hangs from, the bar its arm names where it has no round (a bench
 // pass); else its round's band (a hold, a parent re-measured, an election); any other (a pause, the
 // stop, a round's hold before it has a bar, an inner step of no host) joins the first band still
 // running at its time, else the last. An inner run's round is its own ledger's. A slot spreads its
@@ -90,7 +92,7 @@ export function placeSteps(
   const column = new Map(bars.map((b, i) => [b.key, i]));
   const half = Math.min(0.5, ...centers.slice(1).map((c, i) => (c - centers[i]!) / 2));
   const barOf = (s: RayStep): number | undefined => {
-    if (s.candidate !== null && column.has(s.candidate)) return column.get(s.candidate);
+    for (const named of [s.candidate, s.host]) if (named !== null && column.has(named)) return column.get(named);
     for (let a: string | null = s.cycle; a !== null; a = parentOf(a)) if (column.has(a)) return column.get(a);
     const named = s.round === null ? bars.findIndex((b) => b.arm !== null && b.arm === s.arm) : -1;
     return named < 0 ? undefined : named;

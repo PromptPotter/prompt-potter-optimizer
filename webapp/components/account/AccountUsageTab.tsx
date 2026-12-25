@@ -33,7 +33,7 @@ export function AccountUsageTab() {
       <ReadState read={coupon} subject="your allowance">
         {(c) => <AllowanceSection coupon={c} />}
       </ReadState>
-      <ReadState read={read} subject="your usage">
+      <ReadState read={read} subject="your usage" idle={null}>
         {(quota) => (
           <>
             <RunsSection quota={quota} machine={machine} />
