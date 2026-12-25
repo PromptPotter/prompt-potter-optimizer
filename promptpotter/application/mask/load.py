@@ -8,7 +8,7 @@ from promptpotter.application.mask.record import (
 )
 from promptpotter.application.pipeline_resolve import resolved
 from promptpotter.application.scoring.closed_rounds import closed_rounds, cycle_bank, origin_cells
-from promptpotter.domain.arms import ArmState, arm_elimination, is_electable
+from promptpotter.domain.arms import ArmState, arm_elimination, is_electable, is_leader_eligible
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import start_layer
 from promptpotter.domain.cycle_index import CycleIndex
@@ -60,7 +60,7 @@ def load_lineage_spine(stores: Stores, campaign_id: str) -> list[SpineCycle]:
                 parent_cycle_id=parent,
                 cut_round=index.cut_round,
                 level_by_round={rnd: level for rnd, level in climbed.picks.items() if rnd in own},
-                pick_by_round={n: rr.head.individual.id for n, rr in line.items() if n in own},
+                pick_by_round={n: rr.head for n, rr in line.items() if n in own},
             )
         )
     return cycles
@@ -96,7 +96,7 @@ def _mask_candidate(
         key=key,
         reading=mask_reading(sheet, evaluator),
         is_selected=key == crowned,
-        is_eligible=is_electable(arm, sheet.cells, bar),
+        is_eligible=is_leader_eligible(arm) and is_electable(arm, sheet.cells, bar),
         abort=_abort_contributor(arm),
     )
 
