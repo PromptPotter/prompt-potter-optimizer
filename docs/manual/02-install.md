@@ -59,3 +59,4 @@ Next: [Your first campaign](03-first-campaign.md).
 | `TERMNORM_TOKEN` | a TermNorm backend that requires auth |
 | `N8N_HARNESS_ENDPOINTS` | the `n8n` connector: its eval-harness webhooks by name |
 | `N8N_WEBHOOK_SECRET` | the one secret every n8n webhook the app calls checks (the harness, the new-account forward, the trail), sent as `X-Webhook-Secret` |
+| `TRACE_VIEWERS` | sending your own runs' traces to `langfuse` or `mlflow` ([how](../operations/observability.md)); unset, none leaves, whatever keys are set |

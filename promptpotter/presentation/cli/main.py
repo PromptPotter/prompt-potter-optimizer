@@ -593,6 +593,15 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         args=(ACTIVE_CAMPAIGN,),
     ),
     Verb(
+        "send-traces",
+        "cli.commands.writes:cmd_send_traces",
+        terminal_only="it sends the host account's runs off this install, which no tenant door may",
+        entry=Entry.READS,
+        help="Send finished runs to each viewer `TRACE_VIEWERS` names (langfuse, mlflow), as a run in flight sends itself: "
+        "one campaign, or every campaign of the host account. What a viewer already holds is not sent again. Zero spend.",
+        args=(Arg("--campaign", default=None, help="One campaign's id (default: every campaign)."),),
+    ),
+    Verb(
         "deploy-wait",
         "cli.commands.reads:cmd_deploy_wait",
         terminal_only="a deploy's question on this box, before its checkout moves",
@@ -642,8 +651,9 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "cli.commands.writes:cmd_offer_extras",
         terminal_only="what the deploy script installs, read before any server runs",
         entry=Entry.AS_IS,
-        help="The pyproject extras the datasets this deployment offers (DATASET_OFFER) need to "
-        "fetch their samples, one per line — what `deploy-linux/update.sh` installs. Writes nothing but a missing data root.",
+        help="The pyproject extras this deployment needs beyond `all`, one per line: what the datasets it offers "
+        "(DATASET_OFFER) fetch their samples with, and the trace viewers' (TRACE_VIEWERS). `deploy-linux/update.sh` "
+        "installs them. Writes nothing but a missing data root.",
     ),
     Verb(
         "health",

@@ -193,7 +193,8 @@ wrong cadence, never retire the other surface —
 ### Tracing
 
 The ledger is the trace, so every optimizer is traced and no member opens a span. **Fan-out only —
-the optimizer never reads it.** No external sink ships; one returns as a projection on the ledger's roster.
+the optimizer never reads it.** A viewer (Langfuse, MLflow) is a projection on the ledger's roster:
+[`operations/observability.md`](operations/observability.md) § Langfuse and MLflow.
 
 ### Measurement archive (the actual database)
 
