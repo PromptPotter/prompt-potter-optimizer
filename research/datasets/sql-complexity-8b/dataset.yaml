@@ -1,6 +1,7 @@
 card:
   title: SQL query classification
   summary: Read a SQL query and name the class of construct it is built on, one of eight, answered by Llama 3.1 8B.
+fixed_answers: true
 source:
   hub: gretelai/synthetic_text_to_sql
   rev: 740ab236e64503fba51be1101df7a1be83bf455d
