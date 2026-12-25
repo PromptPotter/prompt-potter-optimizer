@@ -5,7 +5,6 @@
 .viewer-body{flex:1;max-height:var(--box-scroll-max);overflow:auto;padding:var(--space-14) var(--space-16);font-family:var(--font-mono);font-size:var(--text-base);line-height:1.5;color:var(--color-text-primary);white-space:pre-wrap}
 .viewer-body.markdown{font-family:var(--font-sans);font-size:var(--text-lg);white-space:normal}
 .viewer-body.viewer-structured{font-family:var(--font-sans);white-space:normal;padding:var(--space-12) var(--space-14)}
-.viewer-body.viewer-structured .card{margin:var(--space-8) 0}
 .round-file-summary{padding:var(--space-6) 0 var(--space-4);border-bottom:0.5px solid var(--color-border);margin-bottom:var(--space-6)}
 .round-file-summary-row{display:flex;flex-wrap:wrap;gap:var(--space-14);align-items:center;font-size:var(--text-base);color:var(--color-text-secondary)}
 .round-file-badge{font-family:var(--font-mono)}
