@@ -49,6 +49,11 @@ def test_an_llm_judge_metrics_send_is_the_cells_billed_beside_the_programs(dspy_
     )
 
 
+# A charge is banked and replayed for good: a program's own tool that is down is never the prompt's zero.
+def test_a_dspy_programs_raise_is_charged_for_the_reply_alone(dspy_paid: dict[str, Any]) -> None:
+    assert dspy_paid["raised"] == {"locked": "UNSCOREABLE", "wrapped": "UNSCOREABLE", "unread": "REPLY_UNPARSED"}
+
+
 # The host's state is read per cell.
 def test_a_dbllmbench_image_rebuilt_under_its_tag_fails_the_cell(monkeypatch: pytest.MonkeyPatch) -> None:
     built = ["abc1234"]

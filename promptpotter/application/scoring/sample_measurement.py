@@ -66,6 +66,7 @@ from promptpotter.shared.errors import (
     CellUnscoreableError,
     ErrorCategory,
     OperatorInputError,
+    PotterError,
     SendRefusedError,
 )
 
@@ -518,15 +519,6 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
 
         ranked = terminal_ranking(data, pipeline_schema)
         predicted = _predicted(data, ranked, connector.answer_key)
-        if predicted == "ERROR":
-            return _error_result(
-                sample,
-                "Backend returned ERROR as candidate — pipeline internal failure for this query.",
-                chars,
-                category=ErrorCategory.PIPELINE,
-                unread_sends=unread_sends,
-            )
-
         pd = _observations(data, ranked, pipeline_schema, spent)
         pd["cell_report"] = _cell_report(data, connector)
         # The envelope's final reading, taken AFTER its scope closed.
@@ -711,7 +703,8 @@ def _failed_row(sample: Sample, exc: Exception, chars: int | None) -> MeasuredCe
         return _error_result(sample, str(exc), chars, category=exc.category, unread_sends=exc.unread_sends)
     if not isinstance(exc, FailedSendError):
         # A send fails typed at its adapter's door; this is the cell's own, named by TYPE.
-        return _error_result(sample, f"{type(exc).__name__}: {exc}", chars, category=ErrorCategory.UNKNOWN)
+        named = exc.category if isinstance(exc, PotterError) else ErrorCategory.UNKNOWN
+        return _error_result(sample, f"{type(exc).__name__}: {exc}", chars, category=named)
     # Never a backend 429: `BackendClient.run_query` answers each with the run's backpressure.
     outcome = exc.outcome
     category = outcome.failure or ErrorCategory.UNKNOWN
