@@ -25,7 +25,7 @@ from promptpotter.infrastructure.store.io import (
     write_text,
     write_yaml,
 )
-from promptpotter.infrastructure.store.read_model import derived, file_sig, read_file
+from promptpotter.infrastructure.store.read_model import derived, read_file
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.shared.errors import (
     DatasetAccessError,
@@ -151,9 +151,7 @@ def _read_layer(path: Path) -> dict[str, Any] | None:
     """*path*'s layer, parsed once per file signature (every session open reads its definition): the
     caller's own deep copy, since the parse is shared."""
     layer = derived(
-        ("definition_layer", path),
-        sig=file_sig(path),
-        compute=lambda: read_file(path, definition_layer, FileKind.STORED_CONFIG),
+        ("definition_layer", path), of=[path], compute=lambda: read_file(path, definition_layer, FileKind.STORED_CONFIG)
     )
     return copy.deepcopy(layer)
 
@@ -388,15 +386,6 @@ def resolve_dataset(stores: Stores, name: str) -> ResolvedDataset:
     if held:
         return held[0]
     raise dataset_not_found(stores, name)
-
-
-def definition_version(stores: Stores, name: str) -> tuple[object, ...]:
-    """Stats only: which tier *name* resolves to, and what its definition stands on there (`definition_places`)."""
-    try:
-        dataset = resolve_dataset(stores, name)
-    except DatasetAccessError:
-        return (name, None)
-    return (name, str(dataset.directory), *(file_sig(path) for path in definition_places(dataset)))
 
 
 # What resolving a name to its `authored.py::runnable_definition` raises: each reader that answers it unread.
