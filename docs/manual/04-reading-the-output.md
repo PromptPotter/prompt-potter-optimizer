@@ -50,7 +50,7 @@ What to read:
   - **L2** — engaged when L1 stalls; it re-aims which evidence L1 looks at and how widely it explores
   - **L3** — engaged when L2 also stalls; it replans the strategy
 - **`Cells`** — read it first: how many samples the candidate holds, over those asked of it where it holds fewer. A candidate cut at `14/50` is not comparable to one at `50`.
-- **`✓ SELECTED`** or **`· HELD`** — which candidate won, or that the best so far stands. The winner is the candidate with the largest gain over the best so far on the samples both answered, not the highest fitness column. **`↺ RE-ELECTED`** marks a round an L2/L3 fork restated onto another arm. Its `decided on:` line reads that arm against the arm the line stood on, and it never counts as an improvement.
+- **`✓ SELECTED`** or **`· HELD`** — which candidate won, or that the best so far stands. The winner is the candidate with the largest gain over the best so far on the samples both answered, not the highest fitness column. **`→ MOVED C3.1, uncrowned`** means no candidate won, but the round's leader did not lose either: the next round mutates it, and is still measured against the best so far. **`↺ RE-ELECTED`** marks a round an L2/L3 fork restated onto another arm. Its `decided on:` line reads that arm against the arm the line stood on, and it never counts as an improvement.
 - **The `SELECTED` line** — the reading the round was decided on (`paired_reading.py::ReadPair.decided_text`): the winner's level against the best so far's on the cells they were paired on, the lift with its interval in its fitness part's unit (points where the formula is one matcher's call, score units otherwise), and n. A selector that decides on no pair prints the winner's own draw. `spans 0` on the `decided on` line means the round did not really separate them.
 
 Candidates are labelled `C0` for the origin and `C{round}.{n}` after it.
@@ -81,7 +81,7 @@ Each run is a cycle under `.promptpotter/`. When it finishes:
 
 - `export.json` — the winning prompt and configuration, with its provenance
 - `readout.log` — every round's block, and at the stop the spend per node, the optimizer's review and the hard samples
-- `python -m promptpotter held-out` — scores the winner on held-out samples, the headline number
+- `python -m promptpotter held-out` — scores the winner on held-out samples, the headline number; it needs samples set aside when the campaign started (`new <name> --set config.dataset_split.bench=50`), and none are by default
 - `python -m promptpotter export --tier package` — the winner as a folder another agent opens
 
 ## Stopping and resuming
