@@ -23,6 +23,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **An upgrade leaves a running campaign on the release it started with** until it ends.
 - **A fork that needs a task description is refused when you ask for it**, before anything is made.
 - **A comparison is graded by one formula**: a campaign whose original and fork are graded by two is left out beside another campaign, named with the reason, and the rest is compared.
+- **A pass over held-out rows reads the same when you open it again**, and each of its lines names the part its numbers are of.
 - **`null` over a dataset's value takes it off**, in a start's overrides and in one root's; where the app ships a default, that stands again. In a check-in it drops your own edit, and the dataset's value stands again.
 - **An account's free allowance is read off its bills alone**, the same at every door; `/set-coupon` changes it.
 
