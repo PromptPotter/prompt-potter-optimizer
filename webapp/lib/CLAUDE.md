@@ -17,6 +17,7 @@ A module lives by what it IS: `api/` the wire, `state/` one provider or store pe
 | `/campaigns/{id}/pipeline?at=` | `lib/hooks/useConnector.ts::useConnector` | every config row, model chip, lock glyph, provenance badge (I9) |
 | `/workspace/archive/datasets` | `lib/api/reads.ts::archiveDatasetsRead` | every dataset an archive pass may be scoped to |
 | `POST /drafts/{id}/start-preview` | `lib/api/reads.ts::startPreviewRead` | what a draft's Start posts (its served `press`), what it leaves unsent and its arms' price, re-asked per form state |
+| `POST /start-preview` | `lib/api/reads.ts::namedStartRead` | the same of a start that names its dataset and roots: its refusal, or the most it may cost |
 | `/auth/api-tokens` | `lib/api/reads.ts::apiTokensRead` | the account's tokens and the scopes a new one may carry |
 
 - **No stitch**: never merge in-flight with historical or fall back to a round file; where two are one series the SERVER merges.

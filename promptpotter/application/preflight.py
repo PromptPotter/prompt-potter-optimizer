@@ -166,8 +166,9 @@ def refuse_arm_below_round(
     """Asked as the arm is planned, before its key is taken: stopped inside round 1 it is still graded beside the arms
     that searched. A first run has no billed price, so the bound prices it, and an arm neither prices is refused rather
     than let through. *unpriced* names the routes no rate prices, where the backend bounds the cell."""
-    cap = res.cycle.config.optimization.budget.usd
-    if cap is None:
+    budget = res.cycle.config.optimization.budget
+    # Capped at no round, it opens none: its origin alone is graded.
+    if (cap := budget.usd) is None or budget.rounds == 0:
         return
     where = f"arm {arm.arm_key} of head-to-head {arm.head_to_head_id}"
     if cell_usd is None and measured_cell_usd is None:

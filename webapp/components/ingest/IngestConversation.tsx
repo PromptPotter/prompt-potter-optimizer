@@ -237,7 +237,8 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
   const [h2h, setH2h] = useState<HeadToHeadDraft>({ id: "", arms: [] });
   // What Start posts: the press served for the form as it stands, none until that answer lands.
   const previewed = useRead(served ? startPreviewRead(served.draft_id, startAsk(launch, h2h)) : null);
-  const press = readyData(previewed)?.press ?? null;
+  const start = readyData(previewed);
+  const press = start?.press ?? null;
   useSeededOnce(served?.draft_id ?? null, () => {
     if (!served) return;
     // A slug may hold "/" or ".": the id is an ArmName, `[A-Za-z0-9_-]+`.
@@ -367,6 +368,8 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
 
       {notice ? <Said tone={notice.tone} label={notice.label} detail={notice.detail} /> : null}
       {backend ? <Said tone={backend.tone} label={backend.label} /> : null}
+      {!blocked && start?.refusal ? <Said tone="warn" label={start.refusal.message} /> : null}
+      {start?.costs ? <p>{start.costs}</p> : null}
 
       <FailureLine failure={failure} />
 

@@ -41,6 +41,12 @@ class CycleStart(CarriesSnippetVersions):
         "cycle only, and a node it does not name inherits.",
     )
 
+    came_from: str | None = Field(
+        default=None,
+        description="The address a root's start was laid from, a root's or a candidate's; null from a dataset, and on "
+        "a fork, whose mint names its parent.",
+    )
+
     def prompt_texts(self) -> list[str]:
         return [text for prompt in self.origin_prompts.values() for text in prompt.fields.values()]
 

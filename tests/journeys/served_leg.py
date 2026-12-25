@@ -74,10 +74,9 @@ from offline_run import (
 )
 
 from promptpotter.application.caller import Caller
-from promptpotter.application.command_reading import owned_command, read_command, refused_arms
+from promptpotter.application.command_reading import campaign_roots, owned_command, read_command, refused_arms
 from promptpotter.application.embedded_run import CycleDashboardParams, answer_read
 from promptpotter.application.evidence.read import select_evidence, subject_evidence
-from promptpotter.application.initialization.mint import standing_arms
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_contract import llm_nodes
 from promptpotter.application.optimizers.fence import FENCE_CLOSE, FENCE_OPEN_PREFIX
@@ -1364,7 +1363,7 @@ def a_refused_arm_reads_by_its_key(leg: ServedLeg) -> Iterator[str]:
             asked[h2h.head_to_head_id] |= {arm.arm_key for arm in h2h.arms}
     vacuous = leg.workspace.name == CONTROLLED[2]
     for h2h_id, keys in asked.items():
-        minted = standing_arms(leg.stores, h2h_id)
+        minted = campaign_roots(leg.stores, h2h_id)
         refused = {arm.arm_key: arm for arm in refused_arms(leg.stores, [h2h_id])}
         vacuous &= not refused
         if keys != set(minted) | set(refused) or set(minted) & set(refused):
