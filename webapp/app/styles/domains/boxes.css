@@ -1,0 +1,16 @@
+/* The views stacked in a page that grows with them (`components/boxes/Boxes.tsx`). Every rule hangs on `.boxes`,
+   so none reaches the shell's row of columns. The host sizes the frame to this page, so no height in the flow
+   reads the frame's: it would feed on itself. */
+.boxes{--rows-h:480px;--box-scroll-max:none;--chart-h:220px;display:flex;flex-direction:column;gap:var(--space-8);min-width:0;padding:var(--space-8)}
+/* The host fixed the frame's height, so a list of rows may fill it. */
+.boxes.framed{--rows-h:max(480px,80dvh)}
+.boxes .views{flex:none;flex-direction:column;gap:var(--space-8);min-height:0;margin:0;overflow:visible;scroll-snap-type:none}
+.boxes .view{--pane-rows:auto auto;flex:none;border:0.5px solid var(--color-border);border-radius:var(--border-radius-md)}
+/* A view off the reader's screen draws nothing and keeps the room it took (`Views.tsx::useOnScreen`). */
+.boxes .view[data-off]{min-height:var(--held-h,320px)}
+.boxes .view .content{scrollbar-gutter:auto}
+/* A view is as tall as what it reads. A list of rows alone keeps a scroller, since a long one draws its window. */
+.boxes .view[data-reading="rows"]{--box-scroll-max:var(--rows-h)}
+.boxes .view [style*="vh"]{max-height:var(--rows-h)!important}
+.boxes .tree-pane{max-height:var(--rows-h)}
+.boxes :is(.family-cladogram-viewport,.rsv-groups,.opt-detail-col-body,.opt-detail-reasoning,.opt-detail-pre,.cell-pre){max-height:none}
