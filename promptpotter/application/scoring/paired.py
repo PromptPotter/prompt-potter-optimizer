@@ -235,14 +235,12 @@ class RoundPairs(FrozenModel):
 def _reads_as_filed(facts: EvaluatorFacts, measurand: Measurand) -> bool:
     """*facts* reads *measurand* as it was filed: each part it reads under its closure id, and a grade measurand's
     role on the part it names."""
-    if measurand.kind is MeasurandKind.GRADE and set(measurand.parts) != {
-        facts.graded_parts.part(cast("RoleWord", measurand.key))
-    }:
+    if measurand.kind is MeasurandKind.GRADE and set(measurand.parts) != {facts.part(cast("RoleWord", measurand.key))}:
         return False
     return all(name in facts.parts and facts.parts[name].id == held for name, held in measurand.parts.items())
 
 
-def grade_measurands(evaluator: Evaluator) -> list[Measurand]:
+def grade_measurands(evaluator: Evaluator | EvaluatorFacts) -> list[Measurand]:
     """One per role, fitness first: a pair's headline is its first measurand."""
     return [
         Measurand(

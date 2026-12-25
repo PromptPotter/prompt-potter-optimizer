@@ -1,5 +1,5 @@
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from pydantic import ConfigDict, JsonValue, PrivateAttr
@@ -52,6 +52,9 @@ class Sample(StrictModel):
         return cls(**data)
 
 
+_MAX_PROPOSED_ANSWERS = 40
+
+
 @dataclass(frozen=True, slots=True)
 class Bank:
     """Rows by content: a row's slot is its position, so ``dataset_hash`` names every slot too."""
@@ -59,6 +62,8 @@ class Bank:
     samples: tuple[Sample, ...]
     dataset_hash: str
     position_of: Mapping[str, int]
+    # Its definition's ``fixed_answers``: a statement about the rows, never one of them, so out of `dataset_hash`.
+    fixed_answers: bool = False
 
     @classmethod
     def of(cls, rows: Iterable[Sample]) -> Bank:
@@ -69,6 +74,16 @@ class Bank:
     def read(cls, rows: Iterable[Mapping[str, Any]]) -> Bank:
         return cls.of(banked_row(slot, row) for slot, row in enumerate(rows))
 
+    @property
+    def repeats_answers(self) -> bool:
+        """Whether its rows look like a taxonomy's, the evidence a check-in proposes a fixed set on: labels repeat at
+        any size, while sums and spans repeat too, only less (0.44 distinct a row, measured). Every cell sends the
+        list, so a longer one is stated by a person or a definition, never proposed."""
+        return 2 <= len(self.distinct_truths) <= min(_MAX_PROPOSED_ANSWERS, len(self.samples) // 3)
+
+    def stating(self, fixed_answers: bool) -> Bank:
+        return replace(self, fixed_answers=fixed_answers)
+
     def banked(self) -> list[dict[str, JsonValue]]:
         return [row.banked() for row in self.samples]
 
@@ -76,6 +91,15 @@ class Bank:
     def verifier_graded(self) -> bool:
         """The ONE answer to whether the bank carries no label; its mint records it (`PartitionRecord`)."""
         return all_verifier_graded(s.ground_truth for s in self.samples)
+
+    @property
+    def closed_labels(self) -> tuple[str, ...] | None:
+        """THE closed label set its truths are; ``None`` where nothing states they are one. Its mint records it."""
+        return self.distinct_truths if self.fixed_answers else None
+
+    @property
+    def distinct_truths(self) -> tuple[str, ...]:
+        return tuple(sorted({truth for s in self.samples if (truth := (s.ground_truth or "").strip())}))
 
 
 def banked_row(slot: int, row: Mapping[str, object]) -> Sample:

@@ -4,7 +4,7 @@
 import json
 
 from promptpotter.application.scoring.formula.compiler import compile_expression
-from promptpotter.application.scoring.formula.matchers import FUNCTIONS
+from promptpotter.application.scoring.formula.matchers import FUNCTIONS, closed_calls
 
 # Golds a function has read as another answer: a choice letter, an article, bare punctuation, a fraction.
 _HOSTILE = ("A", "the", "An", ".", "1/3", "-1/2", "1,000", "3")
@@ -85,6 +85,16 @@ def test_each_matcher_reads_its_known_answers() -> None:
         ("math_match", r"\boxed{0.75}", r"\frac{3}{4}", 0),
     ):  # fmt: skip
         assert FUNCTIONS.get(name).call(reply, gold) == verdict, (name, reply, gold)
+    # Over a closed set, the one label the reply commits: never a search through prose, never a guess between two.
+    for name, labels, reply, gold, verdict in (
+        ("label_match", ("a", "d"), "d) Cedar", "d", 1),
+        ("label_match", ("a", "d"), "**(d) Cedar**", "d", 1),
+        ("label_match", ("a", "d"), "a patient walks in", "a", 0),
+        ("label_match", ("1", "2"), "1. 2", "2", 0),
+        ("label_match", ("1", "1.5"), "1.5) the oval", "1", 0),
+        ("em_match", ("joins", "single join"), "single join: one key", "single join", 1),
+    ):
+        assert closed_calls(labels)[name](reply, gold) == verdict, (name, labels, reply, gold)
 
 
 def test_a_per_field_grade_is_the_share_of_the_fields_right() -> None:

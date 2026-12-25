@@ -310,13 +310,18 @@ def fetch_bank(stores: Stores, dataset: DatasetDefinition) -> Bank:
     except OSError as fault:
         raise _source_unreachable(dataset, src, fault) from fault
     stores.tenant_datasets.record_cut(cut_identity(src), bank)
-    return bank
+    return bank.stating(dataset.fixed_answers)
 
 
 def held_bank(stores: Stores, dataset: DatasetDefinition) -> Bank | None:
     """No fetch, no write; a connector owning a panel answers with the bank its newest mint
     labelled ALONE (its build is run init's), since a same-named cut is another instrument; a panel
     it cannot read raises as it would at that build. ``None`` is a bank `fetch_bank` cuts."""
+    held = _held_rows(stores, dataset)
+    return None if held is None else held.stating(dataset.fixed_answers)
+
+
+def _held_rows(stores: Stores, dataset: DatasetDefinition) -> Bank | None:
     if (connector := dataset.owner) is not None and connector.owns_panel:
         dataset_experiment(stores, dataset, connector)
         return stores.tenant_datasets.labelled(dataset.name)
