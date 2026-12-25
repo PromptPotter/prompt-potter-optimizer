@@ -447,9 +447,9 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 help="Repeatable. PATH is a check-in edit's own dotted path (`EditDraftPatch`). Both forms take the "
                 "campaign knobs — `--set config.optimization.optimizer=capo`, `--set "
                 "config.optimization.nodes.<node>.config.<knob>=VALUE`; a launch's bound is `--max-*`'s. The file form "
-                "also confirms an origin field or the criterion, e.g. `--set raw_task_description='map names to "
-                "codes'`, `--set column_query=input` or `--set config.scoring.matcher=exact`, applied before the "
-                "resolver runs.",
+                "also confirms an origin field or an evaluator part, e.g. `--set raw_task_description='map names to "
+                "codes'`, `--set column_query=input` or `--set "
+                "config.evaluator.fitness='clamp(em_match(predicted, ground_truth))'`, applied before the resolver runs.",
             ),
             STEP_ROUNDS,
             NO_WAIT,
@@ -569,9 +569,9 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         welcome=True,
         help="Re-derive a campaign's decisions under the current engine. A deterministic A/B "
         "replay of the active campaign, or --campaign: re-derive every recorded decision (winner / eliminations / L2-L3 triggers) under "
-        "the CURRENT engine + scorer, and report where the change stops carrying over — "
+        "the CURRENT engine + evaluator, and report where the change stops carrying over — "
         "which branches survive it and where a fork is needed. Zero LLM calls — run a "
-        "cycle under one engine/scorer, then `ab` under another to diff.",
+        "cycle under one engine/evaluator, then `ab` under another to diff.",
         args=(ACTIVE_CAMPAIGN, ACTIVE_CYCLE),
     ),
     Verb(

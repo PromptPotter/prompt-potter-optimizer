@@ -331,7 +331,7 @@ and PoBB's data-dependent stopping compounds it. θ is no exemption — it corre
 scored, not *which candidate was chosen*.
 
 **Published head-to-head figures are clean** (the bbeh-comparison README owns the split). **In-campaign
-figures are not:** `composite_fitness`, the round banner, the dashboard headline and `export.json`'s
+figures are not:** each round's levels, the round banner, the dashboard headline and `export.json`'s
 fitness are read on the selecting rows; the clean number is the held-out bench set no optimizer node
 sees ([`../architecture.md`](../architecture.md) § The bench score is not an optimizer's selection).
 

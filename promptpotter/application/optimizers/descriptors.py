@@ -4,7 +4,7 @@ from typing import Literal, assert_never
 from promptpotter.application.optimizer_contract import RoundSamples
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.round import OptimizerFact
-from promptpotter.domain.scoring import ROW_GRADES, CellSheet, GradedCell
+from promptpotter.domain.scoring import CellSheet, GradedCell
 
 DescriptorFeature = Literal["target_prompt_chars", "cell_objectives"]
 
@@ -14,9 +14,10 @@ def prompt_chars(rows: Iterable[GradedCell]) -> int | None:
     return next((chars for cell in rows if (chars := cell.facts.pipeline.target_prompt_chars) is not None), None)
 
 
-def cell_objectives(rows: Iterable[GradedCell]) -> dict[str, float]:
-    objective = ROW_GRADES["objective"]
-    return {cell.key: float(objective.read(cell)) for cell in rows if cell.scored}
+def cell_objectives(rows: CellSheet) -> dict[str, float]:
+    """The `composite` role's part on each cell holding it."""
+    composite = rows.part("composite")
+    return {cell.key: cell.value(composite) for cell in rows if cell.scored(composite)}
 
 
 def shared_cells(a: Mapping[str, float], b: Mapping[str, float]) -> list[str]:

@@ -46,7 +46,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 4 | R19 | an identity names what was measured | PARTLY (r19c, 12-16; a row by r30k, 12-17) | shuffle, mtime, module digest 0 · 1 row (a cycle's export names its campaign's treatment) | T (moved by r19, r19b, r19c), L (r19c) | — |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY (overlap top-up, 12-17) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 1 row | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
-| C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
+| C 6 | R28 | a matcher declares its contract | PARTLY | hostile-gold rule 0 · 2 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 7 rows | B | first: every chain pays it; next r29c |
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17) | `test_lines` 18,014 · `test_facts` 246 · 2 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
@@ -494,10 +494,20 @@ files: `potter/dispatch/`, `potter/l1.py`, `potter/validators.py`, `assets/optim
 
 ## R28 · A matcher declares its contract and refuses a gold outside it
 
-Lane C, beside R27 · **DONE** · probe: `tests/rules/test_scoring_formula.py::test_every_gold_a_matcher_grades_is_one_it_can_tell_apart`,
-0 matchers failing; 0 rows stand · keys: a matcher's verdicts move only with its `Function.revision`, which is in the
+Lane C, beside R27 · **PARTLY** · probe: `tests/rules/test_scoring_formula.py::test_every_gold_a_matcher_grades_is_one_it_can_tell_apart`,
+0 matchers failing; 2 rows stand · keys: a matcher's verdicts move only with its `Function.revision`, which is in the
 grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `aime_match`) · files:
 `scoring/formula/matchers.py`. The heading stands while `roadmap.md` and `induced-judge.md` cite it.
+
+- **The start check does not see a gold one field of a reply is matched against** (rt1, 12-24): `compiler.py::_target_rows`
+  reads a contract off a call on `predicted` or on the gold alone, so `em_match(field(predicted, "label"), ground_truth)`
+  states none, and a gold it cannot grade is found cell by cell. Counted as it is, the row would also ask the whole reply
+  for its form. Root: the gold a contract grades and the form it asks are read apart. **Re-test:** a bank holding a bare
+  article as its gold is refused at Start by row under that text.
+- **An origin whose one miss is out of form halts under a strict gate** (ln24, 12-24; by reading):
+  `round_health.py::OriginReading.out_of_form` reads a share of the misses with no least count, so 1 of 1 is most of them,
+  a blank reply included. Root: the share is read with its error. **Re-test:** 99 right and one blank goes on under
+  `em_match` and a strict gate.
 
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
@@ -670,7 +680,7 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   terminal reads the served word. **Re-test:** `git grep -nE "_usd:|:\.[0-9]f" -- promptpotter/application/views/render`
   holds no served figure. `presentation/cli/commands/launch.py` dumps `ended.spend.model_dump()`, the raw rollup,
   with r16e2's counts in it (r24i).
-- **A round file's fitness terms carry no served word** (r24f, 12-16): `RoundFileView.tsx:65` prints `fitness_terms`
+- **A round file's fitness terms carry no served word** (r24f, 12-16): `RoundFileView.tsx:65` prints `criterion_reads`
   by `fmtSigned`. Root: each term is served with its word. **Re-test:** `git grep -n fmtSigned --
   webapp/components` prints nothing.
 - **A dashboard's stamp hashes its computed words** (r24f, 12-16): `served_dashboard.py:613-615` stamps from
@@ -762,8 +772,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
 - `promptpotter/infrastructure/store/ruler_store.py` · `fold` files its delta outside the lock → the delta is computed
   under the write, `Log.append` taking rows made under its lock; two concurrent folds on one tenant file
   consecutive versions
-- `promptpotter/domain/fitness_fold.py`, `promptpotter/application/scoring/paired.py` · `pooled_band` and
-  `grade_measurands` each resolve `column.unit` → one def reads `GradeColumn.unit`, resolved under a fitness unit
 - `promptpotter/domain/results_health.py` · `origin_said` checks `none_right` before `out_of_form` → ordered by
   cause; an origin whose every reply falls back says the form
 - `promptpotter/connectors/dbllmbench.py` · `git grep -c "spent=" -- promptpotter/connectors/dbllmbench.py` 8 → 0:

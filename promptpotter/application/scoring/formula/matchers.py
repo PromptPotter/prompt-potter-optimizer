@@ -1,17 +1,32 @@
 """The LABEL arm only: the backend destructures ``answer_fields`` first, outside this repo."""
 
-import ast
 import json
 import re
 import string
+import sys
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
+from typing import NamedTuple
 
-from promptpotter.application.scoring.formula.functions import ABSENT, ARITHMETIC, AnswerContract, Function
+from promptpotter.application.scoring.formula.functions import (
+    ABSENT,
+    ARITHMETIC,
+    SERIES_ROWS,
+    AnswerContract,
+    Function,
+    two_valued,
+    unit_interval,
+)
 from promptpotter.domain.bank import Bank
-from promptpotter.domain.paired_reading import MeasurandUnit
-from promptpotter.domain.pipeline_schema import PipelineSchema, ReplyForm
+from promptpotter.domain.pipeline_schema import NodeRole, PipelineNode, PipelineSchema, ReplyForm
 from promptpotter.domain.prompt_block import Presumption
-from promptpotter.domain.scoring import MeasuredCell, ScoringFormulaError, find_rank
+from promptpotter.domain.scoring import (
+    BindingAbsentError,
+    MeasuredCell,
+    ScoringFormulaError,
+    extract_item_label,
+    find_rank,
+)
 from promptpotter.shared.answer_text import (
     NO_SPAN,
     AnswerSpan,
@@ -28,6 +43,7 @@ from promptpotter.shared.answer_text import (
 )
 from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.plugin_registry import Registry
+from promptpotter.shared.worded import Worded
 
 
 def _number_match(reply: Callable[[str], AnswerSpan]) -> Callable[[str, str], float]:
@@ -53,10 +69,11 @@ def _ranking_rank(facts: MeasuredCell) -> tuple[int | None, int]:
     return find_rank(ranking, facts.ground_truth), len(ranking)
 
 
-def backend_rank(facts: MeasuredCell) -> tuple[int | None, int] | None:
-    """The truth's place among the backend's candidates; ``None`` where it ranked one or none."""
-    ranking = facts.pipeline.result_ranking or ()
-    return _ranking_rank(facts) if len(ranking) > 1 else None
+def backend_rank(facts: MeasuredCell, nodes: Sequence[PipelineNode]) -> tuple[int | None, int] | None:
+    """The truth's place among the backend's candidates, a miss where a candidate source of the chain's *nodes* ran and
+    left none; ``None`` where none ran and the reply is no ranking of two (a lone LLM's one answer is a width-1 list)."""
+    sought = any(n.role is NodeRole.CANDIDATE_SOURCE and facts.pipeline.ran(n.name) for n in nodes)
+    return _ranking_rank(facts) if sought or len(facts.pipeline.result_ranking or ()) > 1 else None
 
 
 def _line_rank(facts: MeasuredCell) -> tuple[int | None, int]:
@@ -268,12 +285,47 @@ def _field_value(value: object) -> str | None:
     return _field_value(float(text)) if _NUMBER_RE.fullmatch(text) else text
 
 
+class _Decimal(float):
+    """A JSON number beside its text as written: ``1.50`` is read ``1.50``."""
+
+    def __init__(self, written: str) -> None:
+        self.written = written
+
+
+def _whole(written: str) -> int | _Decimal:
+    """A JSON integer; past the digits a float spans, its text alone, which `int` or `float` would refuse."""
+    return int(written) if len(written) <= sys.float_info.max_10_exp else _Decimal(written)
+
+
 def _json(text: str) -> object:
     """The JSON value *text* spells; ``None`` where it spells none."""
     try:
-        return json.loads(text)
+        return json.loads(text, parse_float=_Decimal, parse_int=_whole)
     except json.JSONDecodeError:
         return None
+
+
+def _as_text(value: object) -> str | None:
+    """The text a matcher reads of *value*, a field's (`_field`) or a whole reply; ``None`` where it holds none."""
+    if value is None or value is ABSENT:
+        return None
+    if isinstance(value, _Decimal):
+        return value.written
+    return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+
+
+def _reading_text(match: Callable[..., float]) -> Callable[..., float]:
+    """THE read of a text matcher's two sides: a reply holding no answer is a miss, never a raise, and a gold holding
+    none leaves the cell unscored."""
+
+    def call(predicted: object, ground_truth: object) -> float:
+        if isinstance(ground_truth, list | dict):
+            raise TypeError("a text matcher grades one gold, not a list or an object of them: `same` reads those")
+        if (gold := _as_text(ground_truth)) is None:
+            raise BindingAbsentError("a matcher read a gold the row does not carry")
+        return 0.0 if (said := _as_text(predicted)) is None else match(said, gold)
+
+    return call
 
 
 def _graded_fields(gold: object) -> dict[str, set[str]] | None:
@@ -290,35 +342,47 @@ def _graded_fields(gold: object) -> dict[str, set[str]] | None:
     return accepted or None
 
 
-def _field_hits(predicted: str, ground_truth: str) -> dict[str, bool]:
-    if (accepted := _graded_fields(json.loads(ground_truth))) is None:
-        raise ValueError(f"fields_match grades an object gold listing each graded field's values: {ground_truth!r}")
-    said = _json(predicted)
-    said = said if isinstance(said, dict) else {}
-    return {name: name in said and _field_value(said[name]) in values for name, values in accepted.items()}
-
-
-def _fields_match(predicted: str, ground_truth: str) -> float:
-    hits = _field_hits(predicted, ground_truth)
-    return sum(hits.values()) / len(hits)
-
-
 def _field(value: object, name: str) -> object:
     """The named value of a JSON object's text or of a mapping a report bound; `ABSENT` where there is none."""
-    held = _json(value) if isinstance(value, str) else value
+    try:
+        held = _json(value) if isinstance(value, str) else value
+    except RecursionError:  # A reply that looped on an opening bracket.
+        return ABSENT
     return held[name] if isinstance(held, Mapping) and name in held else ABSENT
 
 
+def _rank_within(rank: int | None, k: int) -> float:
+    """1.0 where the truth sits at *k* or better in its ranking; a rank outside it (``None``) is a miss."""
+    return 1.0 if rank is not None and rank <= k else 0.0
+
+
+def _in_ranking(rankings: Mapping[str, Sequence[object]], node: str, label: str) -> float:
+    """1.0 where *node*'s ranking holds an item labelled *label*."""
+    return 1.0 if any(extract_item_label(item) == label for item in rankings[node]) else 0.0
+
+
 def _keys(text: str) -> list[str]:
-    """The graded field names of an object gold, as `fields_match` grades them."""
+    """The graded field names of an object gold, in its order (`_graded_fields`)."""
     if (accepted := _graded_fields(json.loads(text))) is None:
         raise ValueError(f"keys reads an object gold listing each graded field's values: {text!r}")
     return list(accepted)
 
 
+def is_object_gold(text: str) -> bool:
+    """Whether *text* lists each graded field's accepted values, as `keys` and `field` read it."""
+    return _graded_fields(_json(text)) is not None
+
+
+# The share of an object gold's fields a JSON reply spells: what a draft grades such a bank by.
+FIELD_SHARE = "average(same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))"
+
+
 def _same(said: object, accepted: object) -> float:
-    """1.0 where *said* spells *accepted*, or one of its list of spellings, as `_field_value` spells them."""
-    if said is ABSENT or accepted is ABSENT or (spelled := _field_value(said)) is None:
+    """1.0 where *said* spells *accepted*, or one of its list of spellings, as `_field_value` spells them; a gold the
+    row does not hold leaves the cell unscored."""
+    if _as_text(accepted) is None:
+        raise BindingAbsentError("a matcher read a gold the row does not carry")
+    if said is ABSENT or (spelled := _field_value(said)) is None:
         return 0.0
     return (
         1.0 if spelled in {_field_value(v) for v in (accepted if isinstance(accepted, list) else [accepted])} else 0.0
@@ -364,13 +428,13 @@ _LAST_LINE = frozenset({Presumption.LAST_LINE_ANSWER})
 ENTRY_POINT_GROUP = "promptpotter.functions"
 """Published: renaming it un-registers every third-party function at once."""
 
-# Declaration order is the draft's: the first member whose gold fits a bank is drafted (`drafted_matcher`).
+# Declaration order is the draft's: the first member whose gold fits a bank is drafted (`fitting_rows`).
 _BUILTIN: tuple[Function, ...] = (
     Function(
         name="label_match",
         revision=1,
         call=_label_match,
-        two_valued=True,
+        answers=two_valued,
         contract=AnswerContract(
             gold="one label or short answer its own last bold span reads back: one line, no closing full stop",
             grades=lambda gold: _scalar(gold) and _label_match(f"**{gold}**", gold) == 1.0,
@@ -385,26 +449,10 @@ _BUILTIN: tuple[Function, ...] = (
         ),
     ),
     Function(
-        name="fields_match",
-        revision=1,
-        call=_fields_match,
-        two_valued=False,
-        contract=AnswerContract(
-            gold="a JSON object listing each graded field's accepted values",
-            grades=lambda gold: _graded_fields(_json(gold)) is not None,
-            reads="Scoring reads the reply as one JSON object and compares each graded field to its gold "
-            "value, ignoring case, extra whitespace and how a true/false or a number is spelled; a "
-            "field whose gold lists several values accepts any of them, and an empty string is a real "
-            "answer meaning not stated. The score is the share of graded fields right.",
-            fields=_field_hits,
-            ports="none: PromptPotter's own share of graded fields right",
-        ),
-    ),
-    Function(
         name="em_match",
         revision=2,
         call=_em_match,
-        two_valued=True,
+        answers=two_valued,
         contract=AnswerContract(
             gold="one answer span holding a word or a number, never a bare article (a, an, the) or punctuation alone",
             grades=lambda gold: _scalar(gold) and bool(_squad_normalize(gold)),
@@ -425,7 +473,7 @@ _BUILTIN: tuple[Function, ...] = (
         name="math_match",
         revision=1,
         call=_math_match,
-        two_valued=True,
+        answers=two_valued,
         contract=AnswerContract(
             gold="one LaTeX answer",
             grades=_scalar,
@@ -441,9 +489,9 @@ _BUILTIN: tuple[Function, ...] = (
     ),
     Function(
         name="gsm8k_match",
-        revision=2,
+        revision=3,
         call=_number_match(extract_gsm8k_number),
-        two_valued=True,
+        answers=two_valued,
         contract=AnswerContract(
             gold="a solution ending '#### N', or the number N alone: an integer, a decimal or a fraction p/q",
             grades=lambda gold: gold_number(gold).form != "none",
@@ -459,7 +507,7 @@ _BUILTIN: tuple[Function, ...] = (
         name="aime_match",
         revision=2,
         call=_number_match(extract_boxed_number),
-        two_valued=True,
+        answers=two_valued,
         contract=AnswerContract(
             gold="one integer",
             grades=lambda gold: gold.strip().removeprefix("-").isdigit(),
@@ -475,7 +523,7 @@ _BUILTIN: tuple[Function, ...] = (
         name="list_rr",
         revision=1,
         call=_list_rr,
-        two_valued=False,
+        answers=unit_interval,
         contract=AnswerContract(
             gold="the one item an ordered list should hold: one line that opens on no bullet and closes on no full stop",
             grades=lambda gold: _scalar(gold) and _list_rr(gold, gold) == 1.0,
@@ -491,7 +539,7 @@ _BUILTIN: tuple[Function, ...] = (
         name="meeting_plan_match",
         revision=1,
         call=_meeting_plan_match,
-        two_valued=True,
+        answers=two_valued,
         contract=AnswerContract(
             gold="a NaturalPlan meeting instance (constraints, dist_matrix, golden_plan)",
             grades=_object_of("constraints", "dist_matrix", "golden_plan"),
@@ -510,7 +558,7 @@ _BUILTIN: tuple[Function, ...] = (
         name="blocksworld_plan_match",
         revision=1,
         call=_blocksworld_plan_match,
-        two_valued=True,
+        answers=two_valued,
         contract=AnswerContract(
             gold="a Blocksworld instance (below, goal)",
             grades=_object_of("below", "goal"),
@@ -527,7 +575,7 @@ _BUILTIN: tuple[Function, ...] = (
         name="rr",
         revision=1,
         call=_rr,
-        two_valued=False,
+        answers=unit_interval,
         contract=AnswerContract(
             gold="no gold text: the truth's rank among the backend's candidates",
             ranking=_ranking_rank,
@@ -535,11 +583,39 @@ _BUILTIN: tuple[Function, ...] = (
         ),
     ),
 )
-# The cell-time rows over a JSON reply and gold: they read a value off a record, so none states a contract.
+
+
+class MatcherInfo(NamedTuple):
+    text: str
+    gold: str
+
+
+def fitness_text(name: str, contract: AnswerContract) -> str:
+    """The `fitness` text naming one row alone."""
+    return f"clamp({name}({'ground_truth_rank' if contract.grades is None else 'predicted, ground_truth'}))"
+
+
+# The shipped matchers as a pick list words them; a plugin's reads as its text.
+MATCHER_INFO: Worded[str, MatcherInfo] = Worded(
+    {f.name: MatcherInfo(fitness_text(f.name, f.contract), f.contract.gold) for f in _BUILTIN if f.contract}
+)
+# The cell-time rows over a JSON reply and gold: each reads a value off a record, and `keys` alone needs a gold's shape.
 _FIELD_ROWS: tuple[Function, ...] = (
-    Function(name="field", call=_field, two_valued=False, revision=1),  # type: ignore[arg-type]
-    Function(name="keys", call=_keys, two_valued=False, revision=1),  # type: ignore[arg-type]
-    Function(name="same", call=_same, two_valued=True, revision=1),
+    Function(name="field", call=_field, answers=lambda held, *_: held, many=True, revision=1),  # type: ignore[arg-type]
+    Function(
+        name="keys",
+        call=_keys,  # type: ignore[arg-type]
+        many=True,
+        revision=1,
+        contract=AnswerContract(
+            gold='an object listing each graded field\'s accepted values ({"field": ["value"]}; null grades none)',
+            grades=is_object_gold,
+            ports="no published grader: the graded field names of an object gold",
+        ),
+    ),
+    Function(name="same", call=_same, answers=two_valued, revision=1),
+    Function(name="rank_within", call=_rank_within, answers=two_valued, revision=1),
+    Function(name="in_ranking", call=_in_ranking, answers=two_valued, revision=1),
 )
 
 
@@ -549,23 +625,38 @@ def _validate(f: object, origin: str) -> Function:
     where = f"function {f.name!r} [{origin}]"
     if not f.name.isidentifier():
         raise ValueError(f"{where}: its name is no Python identifier, so no formula can call it.")
-    if f.contract is not None and f.contract.fields is not None and f.two_valued:
-        raise ValueError(f"{where}: grades fields, so its score is a share, never two-valued.")
-    return f
+    grades_text = f.contract is not None and f.contract.grades is not None and not f.many
+    return replace(f, call=_reading_text(f.call)) if grades_text else f
 
 
 FUNCTIONS = Registry(
     ENTRY_POINT_GROUP,
-    lambda: (*((Function.__module__, f) for f in ARITHMETIC), *((__name__, f) for f in (*_BUILTIN, *_FIELD_ROWS))),
+    lambda: (
+        *((Function.__module__, f) for f in (*ARITHMETIC, *SERIES_ROWS)),
+        *((__name__, f) for f in (*_BUILTIN, *_FIELD_ROWS)),
+    ),
     _validate,
 )
 
 
 def fitting_rows(truths: Sequence[str]) -> list[str]:
     """The rows stating a contract a bank of *truths* may be scored by, in declaration order: each whose gold every
-    truth is, and each reading no gold text (`AnswerContract.grades`)."""
-    stated = ((name, f.contract) for name, f in FUNCTIONS.table.items() if f.contract is not None)
+    truth is, and each reading no gold text (`AnswerContract.grades`); one answering many values scores none."""
+    stated = ((name, f.contract) for name, f in FUNCTIONS.table.items() if f.contract is not None and not f.many)
     return [name for name, c in stated if c.grades is None or all(c.grades(truth) for truth in truths)]
+
+
+def object_share(truths: Sequence[str]) -> str | None:
+    """The `fitness` text of a share per graded key (`FIELD_SHARE`), where every one of *truths* is an object gold."""
+    return f"clamp({FIELD_SHARE})" if all(is_object_gold(truth) for truth in truths) else None
+
+
+def fitting_texts(truths: Sequence[str]) -> list[str]:
+    """Each fitting row (`fitting_rows`) as the `fitness` text naming it alone, under the `object_share` where no row
+    grades them."""
+    fit = [(name, c) for name in fitting_rows(truths) if (c := FUNCTIONS.get(name).contract)]
+    share = object_share(truths) if all(c.grades is None for _, c in fit) else None
+    return [*([share] if share else ()), *(fitness_text(name, c) for name, c in fit)]
 
 
 def refuse_gold_outside_contract(rows: Sequence[str], bank: Bank | None) -> None:
@@ -588,68 +679,9 @@ def refuse_gold_outside_contract(rows: Sequence[str], bank: Bank | None) -> None
             )
 
 
-def drafted_matcher(running: str, truths: Sequence[str]) -> str:
-    """What a bank of *truths* drafts over the *running* row: itself where its gold fits every row
-    or no row's does, else the first row whose gold does."""
-    if running in (fit := fitting_rows(truths)):
-        return running
-    return next((name for name in fit if contracts((name,))[0].grades is not None), running)
-
-
-def _emits_two_valued(node: ast.expr, emitters: frozenset[str]) -> bool:
-    """Over what EMITS: a declared emitter, the constants 0 and 1, and a clamp, product or
-    conditional of those; anything else is graded."""
-    if isinstance(node, ast.Constant):
-        return node.value in (0, 1)
-    if isinstance(node, ast.Name):
-        return node.id in emitters
-    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mult):
-        return _emits_two_valued(node.left, emitters) and _emits_two_valued(node.right, emitters)
-    if isinstance(node, ast.IfExp):
-        return _emits_two_valued(node.body, emitters) and _emits_two_valued(node.orelse, emitters)
-    if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)):
-        return False
-    if (row := FUNCTIONS.table.get(node.func.id)) is not None and row.two_valued:
-        return True
-    clamp = node.func.id in ("min", "max") and not node.keywords
-    return clamp and all(_emits_two_valued(arg, emitters) for arg in node.args)
-
-
-def fitness_scale_of(per_sample: str, emitters: frozenset[str]) -> tuple[MeasurandUnit, bool]:
-    """A rate where the formula IS one matcher's call, its mean that matcher's share, else a score; two-valued where its
-    expression over what emits (the matchers, and ``emitters``: the terms a judge or connector declares 0/1) is."""
-    body = parsed_formula(per_sample).body
-    called = body.func.id if isinstance(body, ast.Call) and isinstance(body.func, ast.Name) else ""
-    return ("rate" if called in contract_rows(per_sample) else "score"), _emits_two_valued(body, emitters)
-
-
-def contract_rows(formula: str | None) -> tuple[str, ...]:
-    """The rows stating a contract *formula* calls, sorted: each one's contract shapes what a reply must be."""
-    called = (
-        node.func.id
-        for node in (ast.walk(parsed_formula(formula)) if formula else ())
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-    )
-    return tuple(sorted({name for name in called if (row := FUNCTIONS.table.get(name)) and row.contract}))
-
-
 def contracts(rows: Sequence[str]) -> tuple[AnswerContract, ...]:
     """The contracts *rows* (`contract_rows`) state, in their order."""
     return tuple(c for name in rows if (c := FUNCTIONS.get(name).contract) is not None)
-
-
-def contract_revisions(formula: str | None) -> dict[str, int]:
-    """Each contract row *formula* calls whose revision is past its first, by name: what a grader's id and an
-    L4 cell's key say beside the formula's text. A first revision is no entry, the id's one canonical form."""
-    return {name: held for name in contract_rows(formula) if (held := FUNCTIONS.get(name).revision) > 1}
-
-
-def parsed_formula(formula: str) -> ast.Expression:
-    """A formula that does not parse is refused typed, naming it."""
-    try:
-        return ast.parse(formula, mode="eval")
-    except SyntaxError as exc:
-        raise ScoringFormulaError(f"the scoring formula {formula!r} does not parse: {exc.msg}") from exc
 
 
 def one_reading[T](rows: Sequence[str], read: Callable[[AnswerContract], T | None], what: str) -> T | None:

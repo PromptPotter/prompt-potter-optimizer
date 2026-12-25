@@ -6,7 +6,7 @@ from promptpotter.application.mask.load import load_mask_record
 from promptpotter.application.mask.record import MaskReading, MaskRecord
 from promptpotter.application.optimizer_contract import NODE_MEMBERS, Eliminator
 from promptpotter.domain.arm_reading import DISPLAY_METRIC_INFO
-from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Lens, Subject
+from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Lens, Subject, lens_part
 from promptpotter.domain.hierarchy import (
     CandidateFacts,
     CycleDeep,
@@ -153,7 +153,8 @@ class _Overlay:
         # The press forks a root cycle on the full bank: none on an inner run's (never pressed) or under a sample
         # mask (the subset chose the cut).
         hop = path[0] if len(path) == 1 and not self.sampled else None
-        fork = None if path in self.forked_after else LensFork.at(cut, parts=bool(parted), hop=hop, criterion=criterion)
+        part = None if criterion is None else lens_part(criterion)
+        fork = None if path in self.forked_after else LensFork.at(cut, parts=bool(parted), hop=hop, lensed=part)
         self._stamped |= {a: c.facts.model_copy(update={"lens_rank_move": moves[a]}) for a, c in read.items()}
         return {
             "facts": entry.facts.model_copy(
@@ -183,7 +184,7 @@ class _Overlay:
                         # On the crowned candidate: the winner is who the lens would have replaced.
                         "divergence": self.diverged.get(key) if c.facts.reading.election.selected else None,
                         "divergent": key in self.dimmed,
-                        "lens_value": reading.composite_fitness if reading and lensed else None,
+                        "lens_value": reading.composite if reading and lensed else None,
                     }
                 )
             }
