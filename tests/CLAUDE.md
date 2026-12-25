@@ -96,7 +96,7 @@ scenario they run.
 - **A tier is selected by its directory**: `pytest tests/rules` runs every rule in about 3 s. An edge takes its network and its home from `edges/conftest.py::edge`; a rule asks for nothing, so one that needs a home or a send is an edge.
 - **An admitted fact whose rule is reachable only through a walk exposes that rule** in production as its own function, never a test seam. `optimizers/row_policy.py::send_rows` is the model: pure, so its facts are a table.
 - **A journey is never replayed by hand in pytest.** No fake race, no hand-driven `run_walks`, no hand-seated cycle: an invariant of the walk is a leg, every optimizer at once. A fact a leg cannot carry yet is a leg added (`scripts/offline_run.py::Knobs`), never a pytest stand-in.
-- **An edge reads what the world ran.** A cycle a fact walks opens through run init's door, `edges/factories.py::opened_round`, the backend answering what the fact declares (`FakeBackend.answers`) on the graph it declares (`FakeBackend.nodes`), an L4 outer's on its inner campaigns (`edges/factories.py::l4_panel`); no fact seats a cycle by hand; `factories.py` keeps only builders of values no door produces.
+- **An edge reads what the world ran.** A cycle a fact walks opens through run init's door, `edges/factories.py::opened_round`, the backend answering what the fact declares (`FakeBackend.answers`) on the graph it declares (`FakeBackend.nodes`); no fact seats a cycle by hand; `factories.py` keeps only builders of values no door produces.
 
 ## The world (`tests/world.py`)
 
@@ -117,7 +117,6 @@ scenario they run.
   | `line` | `edges/conftest.py` | potter, 2 rounds, 32 rows (28 starve the index refresh, 24 its elections) | ~1.7 s | 6, 7 through the run on it |
   | `displaced` | `edges/conftest.py` | on `line`: a rewind fork at 2 that walks rounds 2 and 3 | ~1.3 s | 1 |
   | `refused_mid_walk` | `edges/test_closed_rounds.py` | CAPO on 32 rows paused after its origin, pressed 4 cells abreast, resumed and refused for credit with calls out | ~1.0 s | 1 |
-  | `l4_outer` | `edges/test_inner_tasks.py` | an L4 outer over a potter and a CAPO seat (`l4_panel`) opened through `opened_round`, making its origin cells' transcripts as the cycle that bought them reads them | ~1.8 s | 1 |
 - `Ran.session`, `Ran.result`, `Ran.hop`; `world.ledger(hop)`, `world.records(hop)`; `world.net` is the `Router` (`net.backend.faults`, `net.llm.sent`, `net.rates`).
 - Its teardown is the fixtures': `offline` restores the network and asserts nothing went unrouted, `own_home`'s tree goes with `tmp_path`.
 
