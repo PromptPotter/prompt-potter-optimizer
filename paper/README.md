@@ -145,7 +145,7 @@ Four verdicts the filter produces, each named by what would have to change to mo
 it:
 
 - **Forced** — the claim is unavoidable. `p1` ([2604.08801](https://arxiv.org/abs/2604.08801)) the
-  moment a round buys cells adaptively at all (`build_round_order`, cut by PoBB); Winner's Curse
+  moment a round buys cells adaptively at all (`row_policy.py::send_rows`, cut by PoBB); Winner's Curse
   ([2605.05973](https://arxiv.org/abs/2605.05973)) for any number the same data selected — every
   headline until the held-out partition, and the reason the partition exists after it.
 - **Bought by work that has not landed** — *Optimization before Evaluation*

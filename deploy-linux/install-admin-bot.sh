@@ -114,9 +114,4 @@ useful commands:
 now message your bot:
   /blocked
   /block-email someone@example.com
-
-upgrading from the pre-blocklist unit? the old one is a DIFFERENT service and is
-still installed — retire it once, or it competes for the same getUpdates offset:
-  sudo systemctl disable --now $SERVICE_NAME-allowlist-bot
-  sudo rm -f /etc/systemd/system/$SERVICE_NAME-allowlist-bot.service && sudo systemctl daemon-reload
 EOF
