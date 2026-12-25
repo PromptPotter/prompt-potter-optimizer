@@ -103,7 +103,7 @@ def _clock(data: dict[str, Any], spent_s: float) -> None:
 
 @dataclass
 class UnreadSends:
-    """A cell's sends that left and closed with their bill unread before the one that answered."""
+    """A cell's sends that left and closed with their bill unread, the one that answered aside."""
 
     count: int = 0
 
@@ -117,9 +117,9 @@ class CellSends:
 
     query: str
     budget: SendBudget
+    unread: UnreadSends = field(default_factory=UnreadSends)
     recovered: bool = False
     down_since: float | None = None
-    unread: UnreadSends = field(default_factory=UnreadSends)
 
     def warn(self, kind: str, *, wait_s: float, resending: bool = False, **extra: Any) -> None:
         append_record(
@@ -146,7 +146,6 @@ class _Answered[S]:
     outcome: SendOutcome
     data: dict[str, Any] | None
     spent: S
-    unread_sends: int
 
 
 @dataclass(frozen=True)
@@ -334,39 +333,44 @@ class BackendClient[C: CellConnector]:
         pairs: Mapping[str, PricedPair],
         billed: CellBilling[S],
     ) -> tuple[dict[str, Any], S, int]:
-        """The answer, its bill, and how many of the cell's sends closed unread before it. Never
-        resends a request the backend may still be working: a read timeout is terminal."""
-        query = sample.query
+        """The answer, its bill, and how many of the cell's sends closed unread before it, which a raise carries
+        too. Never resends a request the backend may still be working: a read timeout is terminal."""
         payload = self._connector.wire_adapter(sample, pipeline_params)
         paid_by = self.cells_paid_by(pipeline_params)
-
-        if self._connector.execution != "remote_http":
-            return await self._in_process_until_admitted(
-                sample, payload, bound=bound, pairs=pairs, billed=billed, paid_by=paid_by
-            )
-        if bound is None:
-            raise RuntimeError("a remote cell is held whole, so it needs the bound its nodes serve")
-        answer = await self._post_until_answered(query, payload, bound=bound, billed=billed, paid_by=paid_by)
-        if answer.outcome.failure is not None:
-            raise FailedSendError(answer.outcome)
+        unread = UnreadSends()
+        try:
+            if self._connector.execution != "remote_http":
+                data, spent = await self._in_process_until_admitted(
+                    sample, payload, unread, bound=bound, pairs=pairs, billed=billed, paid_by=paid_by
+                )
+                return data, spent, unread.count
+            if bound is None:
+                raise RuntimeError("a remote cell is held whole, so it needs the bound its nodes serve")
+            sends = CellSends(sample.query, drawn_budget(), unread)
+            answer = await self._post_until_answered(payload, sends, bound=bound, billed=billed, paid_by=paid_by)
+            if answer.outcome.failure is not None:
+                raise FailedSendError(answer.outcome)
+        except (FailedSendError, CellUnscoreableError) as exc:
+            exc.unread_sends = unread.count
+            raise
         if answer.data is None:
             raise ValueError(f"backend answered HTTP {answer.outcome.status} with no answer to read")
-        return answer.data, answer.spent, answer.unread_sends
+        return answer.data, answer.spent, unread.count
 
     async def _in_process_until_admitted[S](
         self,
         sample: Sample,
         payload: dict[str, Any],
+        unread: UnreadSends,
         *,
         bound: SendBound | None,
         pairs: Mapping[str, PricedPair],
         billed: CellBilling[S],
         paid_by: KeySource,
-    ) -> tuple[dict[str, Any], S, int]:
+    ) -> tuple[dict[str, Any], S]:
         run = self._connector.in_process_run
         if run is None:
             raise RuntimeError(f"execution={self._connector.execution!r} but no in_process_run wired")
-        unread = UnreadSends()
         # A `HeldOut` leaves as raised, its ticket and slot given back: its phase sends the row again.
         while True:
             # Backpressure before the slot: a cell held by a cooldown must hold no machine slot.
@@ -380,12 +384,11 @@ class BackendClient[C: CellConnector]:
                     self.backpressure.throttled(ticket, headers=None, body=str(exc))
                     continue
                 self.backpressure.eased(ticket)
-                return data, spent, unread.count
+                return data, spent
 
     async def _post_until_answered[S](
-        self, query: str, payload: dict[str, Any], *, bound: SendBound, billed: CellBilling[S], paid_by: KeySource
+        self, payload: dict[str, Any], sends: CellSends, *, bound: SendBound, billed: CellBilling[S], paid_by: KeySource
     ) -> _Answered[S]:
-        sends = CellSends(query, drawn_budget())
         # Its first send held out (`HeldOut`) is handed back to its phase; a resend has begun, and
         # its resend budget and outage clock ride this call, so it waits for the room at its door.
         answer = await self._post_once(payload, sends, bound=bound, billed=billed, paid_by=paid_by)
@@ -442,15 +445,15 @@ class BackendClient[C: CellConnector]:
                 reported, spent = billed(data or {})
                 outcome = outcome._replace(reported=reported)
                 admission.close(outcome)
-                if outcome.failure is ErrorCategory.PROVIDER_THROTTLED:
+                if not resp.is_success and resp.status_code not in _ANSWERED_STATUSES:
                     sends.unread.closed(admission)
+                if outcome.failure is ErrorCategory.PROVIDER_THROTTLED:
                     self.backpressure.throttled(ticket, headers=outcome.headers, body=outcome.detail)
                     return _Resend(0.0)
                 if outcome.failure is None:
                     self.backpressure.eased(ticket)
                 if (wait := await self._resend_wait(client, resp, outcome, sends)) is None:
-                    return _Answered(outcome, data, spent, sends.unread.count)
-                sends.unread.closed(admission)
+                    return _Answered(outcome, data, spent)
                 return _Resend(wait)
 
     async def _resend_wait(

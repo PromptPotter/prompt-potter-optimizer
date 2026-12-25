@@ -24,7 +24,7 @@ from promptpotter.domain.scoring import (
     TurnRecord,
     is_verifier_graded,
 )
-from promptpotter.domain.spend import StepUsage, TokenAccount, bill_or_rate_usd, usd_sum
+from promptpotter.domain.spend import StepUsage, TokenAccount, usd_sum
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.statistics import TWO_VALUES, bounded_mean_interval, within_value_set
 
@@ -34,12 +34,8 @@ def _number(value: float | None) -> float | None:
 
 
 def _step_cost(steps: Mapping[str, StepUsage]) -> float | None:
-    """A step that reported no count is a part at an unknown price: the row's cost is unknown (`usd_sum`)."""
-    costs = [
-        None if usage.reported_no_count else bill_or_rate_usd(usage.cost_usd, usage.rate_priced_usd)
-        for usage in steps.values()
-    ]
-    return usd_sum(*costs) if costs else None
+    """A step at an unknown price makes the row's cost unknown (`usd_sum`)."""
+    return usd_sum(*(usage.usd for usage in steps.values())) if steps else None
 
 
 def _step_tokens(steps: Mapping[str, StepUsage]) -> float | None:
@@ -162,11 +158,12 @@ def cell_record(
     return {k: v for k, v in record.items() if k in _ON_ERROR} if facts.errored else record
 
 
-_LIMIT_KEY_SUFFIXES = ("max_sites", "num_results", "max_token_candidates", "max_tokens")
+# How many items a node may find; a reply's own cap (`max_tokens`) counts none.
+_LIMIT_KEY_SUFFIXES = ("max_sites", "num_results", "max_token_candidates")
 
 
-def limit_nodes(schema: PipelineSchema) -> list[tuple[PipelineNode, str, int]]:
-    out: list[tuple[PipelineNode, str, int]] = []
+def limit_nodes(schema: PipelineSchema) -> list[tuple[PipelineNode, int]]:
+    out: list[tuple[PipelineNode, int]] = []
     for node in schema.running_nodes:
         cfg = node.current_config.laid_keys()
         for key in cfg:
@@ -175,13 +172,9 @@ def limit_nodes(schema: PipelineSchema) -> list[tuple[PipelineNode, str, int]]:
             target = cfg.get(key)
             if not isinstance(target, int) or target <= 0:
                 continue
-            out.append((node, key, target))
+            out.append((node, target))
             break
     return out
-
-
-def has_limit_node(schema: PipelineSchema) -> bool:
-    return bool(limit_nodes(schema))
 
 
 Level = Estimate | dict[str, Estimate]

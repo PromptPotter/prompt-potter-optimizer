@@ -9,13 +9,12 @@ from typing import Any, Literal, NamedTuple, NotRequired, TypedDict, cast
 import httpx
 from pydantic import BaseModel, Field, SecretStr
 
-from promptpotter.domain.pipeline_schema import token_bound_of_bytes
 from promptpotter.domain.round_audit import RepairAttempt
 from promptpotter.domain.spend import KeySource, TokenAccount
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.llm.pricing import PriceListUnreachableError, RateCeiling, rate_ceiling
 from promptpotter.infrastructure.llm.send_pacing import Backpressure, RateLimiter
-from promptpotter.infrastructure.llm.spend_book import FRAMING_TOKENS, SendBound, bound_book
+from promptpotter.infrastructure.llm.spend_book import FRAMING_TOKENS, BankedSend, Booked, SendBound, bound_book
 from promptpotter.shared.tls import tls_context
 
 
@@ -133,22 +132,11 @@ class LLMResponse(StrictModel):
             "``None``: the provider reported no count, never a 0 nor an estimate."
         ),
     )
-    cost_usd: float | None = Field(
-        None,
-        description=(
-            "What the call's admissions BOOKED across every send it made (a resend, a repair "
-            "rung): each send at the bill its provider reported, one that could not have billed "
-            "at nothing. Its own field rather than a ``usage`` key because ``usage`` counts "
-            "tokens and this is money. ``None`` where any send's bill is unknown, never a "
-            "smaller price; our rate prices it in its own field (``telemetry.py::rate_priced_usd``)."
-        ),
-    )
-    unread_sends: int = Field(
+    sends: tuple[BankedSend, ...] = Field(
         ...,
         description=(
-            "How many of the call's sends closed with their bill unread (``SendOutcome.closed_unread``), "
-            "over every rung: a replay of this reply reads ``unread`` where any did, since ``cost_usd`` "
-            "``None`` alone cannot say so."
+            "What the call's admissions BOOKED, one entry for every send it made over every rung (a resend, a "
+            "repair): a replay meters each at its own read price, or at its own bound where its bill was never read."
         ),
     )
     served_by: str | None = Field(
@@ -192,6 +180,15 @@ class LLMResponse(StrictModel):
         ),
     )
 
+    @property
+    def cost_usd(self) -> float | None:
+        """What its sends booked, unknown where one's bill is, never a smaller price."""
+        return Booked(self.sends).usd
+
+    @property
+    def unread_sends(self) -> int:
+        return Booked(self.sends).unread_sends
+
 
 # Per read gap: a reasoning model may think for minutes before its first byte.
 WIRE_TIMEOUT_S = 600.0
@@ -233,8 +230,8 @@ def wire_client(base_url: str, *, timeout_s: float) -> httpx.AsyncClient:
 
 
 def send_bound(ceiling: RateCeiling | None, *, sent: object, max_tokens: int | None) -> SendBound:
-    sent_bytes = len(json.dumps(sent, ensure_ascii=False, default=str).encode())
-    input_tokens = token_bound_of_bytes(sent_bytes) + FRAMING_TOKENS
+    # In bytes: no token is shorter than one.
+    input_tokens = len(json.dumps(sent, ensure_ascii=False, default=str).encode()) + FRAMING_TOKENS
     output = max_tokens
     if output is None and ceiling is not None:
         output = ceiling.max_output
