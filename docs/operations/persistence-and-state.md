@@ -38,16 +38,16 @@ The latest launch is the box log's fold, never a file (`records/box.py::Box.late
 `python -m promptpotter <verb> --help`. What `--help` does not say:
 
 - **`compact-archive` is the only verb that can destroy a measurement**; its `purge-cold --apply` and `reclaim --apply` (one dataset's answers, whole, its plan naming the runs it breaks) are irreversible, and `origin`/`parent` answers are never eligible for a compaction.
-- `reset`, `land-data`, `deploy-wait` are the data-root verbs — [`../decisions.md`](../decisions.md) § 0011.
+- `land-data` and `deploy-wait` are the data-root verbs — [`../decisions.md`](../decisions.md) § 0011.
 - Nothing the loop decides reads the noise floor (`CampaignConfig.origin_replicates`). A held-out pass holds a machine slot and an account reservation, refused `409 cycle_busy` / `409 machine_busy` rather than queued.
 
 ## Layout
 
-The SURVIVOR and CACHE files — their paths and the shape each must keep across a release — are [`../specs/data-root.generated.json`](../specs/data-root.generated.json), generated from `infrastructure/data_root.py::KINDS`, whose row names every file's fate; `reset` and `land-data` are that table applied ([`../decisions.md`](../decisions.md) § 0011). What the generated file cannot say is the RUN data a reshape migrates, and which file a reader should open:
+The SURVIVOR and CACHE files — their paths and the shape each must keep across a release — are [`../specs/data-root.generated.json`](../specs/data-root.generated.json), generated from `infrastructure/data_root.py::KINDS`, whose row names every file's fate; `land-data` is that table applied ([`../decisions.md`](../decisions.md) § 0011). What the generated file cannot say is the RUN data, and which file a reader should open:
 
 ```
 projects/{tenant_id}/
-  .workspace/                         # run data: `reset` drops it with the campaigns
+  .workspace/                         # run data: a reset drops it with the campaigns
     events.jsonl                      # workspace ledger — commands with no cycle, uploads, refusals
     commands.jsonl                    # the account's command log
   drafts/{draft_id}/                  # an open check-in, until Start or Discard
@@ -62,7 +62,7 @@ projects/{tenant_id}/
         job.log                       # a detached launch's stderr
 ```
 
-**A reshape of run data's on-disk form migrates it at the landing**: one step per landing-key move (`application/maintenance/steps.py::STEPS`), walked and proven on a hard-link clone of the root before the root is written (`application/maintenance/landing.py::_proven_on_clone`), so `land-data --dry-run` lists each step with what it would translate and every file the proof would refuse. A run's file that still does not load refuses the landing, named, never dropped; an account dataset's origin is read beside its definition and its scorer's reply form as Start reads them, and one whose scored node only its backend's graph names is listed `unproven`, neither refused nor proven. A wipe (`land-data --reset`) runs only on the operator's word, and drops the run data before any pending step walks, so no step reads what it drops; `reset` lands nothing first and refuses while a step is pending, naming `land-data --reset`. The archive and every survivor row stay untouched, an account's charges book, coupon and own datasets (each definition with its data files and its upload) and the host's bulletins among them, so a wipe's warning posted before the landing is still read after it. An archived campaign stays in `campaigns/`, hidden by `lifecycle_status`.
+**No data is migrated**: a landing loads every file, whichever landing key wrote it, and stamps the root where all load. A file that does not refuses the landing, named, never dropped; for run data the refusal names `land-data --reset`, which runs only on the operator's word, drops the run data and stamps the root; an account dataset's origin is read beside its definition and its scorer's reply form as Start reads them, and one whose scored node only its backend's graph names is listed `unproven`, neither refused nor proven. The archive and every survivor row stay untouched by a reset, an account's charges book, coupon and own datasets (each definition with its data files and its upload) and the host's bulletins among them, so a warning posted before the reset is still read after it. An archived campaign stays in `campaigns/`, hidden by `lifecycle_status`.
 
 A CLI read verb, or an embedded host's read, on a root another code landed refuses `data_root_unlanded` and names `promptpotter land-data`; the server's start lands it, and a writer lands it at its own entry. The server's boot also warms the listing the webapp opens on (`maintenance/periodic.py::warm`); a fault it meets stands in the box log, where the `home:warm` probe reads it from any process.
 
@@ -115,7 +115,7 @@ A failed cell's `ErrorCategory` and message land in the latest `rounds/round_NNN
 | Operator rewind | `resume --rewind N` | Fork a sibling lifting rounds `0..N-1`, continue at N under the fork's overrides. |
 | Fork on divergence | `resume --on-divergence fork` | Mint a sibling cycle rooted at the divergent round and continue (`accept` runs on past it; `halt`, the default, stops). |
 
-Until an L1 round closes, a resume re-enters round 0 and asks the origin gate again; an origin the gate halted, resumed still unhealthy, passes on that resume. Refusals, from every way in: `409 cycle_busy`; `409 config_drift` (the dataset no longer resolves to the minted origin, unless policy-only); `409 ledger_unreadable` (remedy `land-data`, which drops the run the ledger belongs to). **Which edits need a fork** is a knob's `Scope`: `POLICY` resumes in place; `DATA` and `IDENTITY` run divergence detection and halt rather than drift — revert, or fork. **A panel fork off a candidate that edits nothing inherits that candidate's measured C0** and buys no origin re-measure; a steer or seed re-measures it.
+Until an L1 round closes, a resume re-enters round 0 and asks the origin gate again; an origin the gate halted, resumed still unhealthy, passes on that resume. Refusals, from every way in: `409 cycle_busy`; `409 config_drift` (the dataset no longer resolves to the minted origin, unless policy-only); `409 ledger_unreadable` (remedy `land-data`, which names the file). **Which edits need a fork** is a knob's `Scope`: `POLICY` resumes in place; `DATA` and `IDENTITY` run divergence detection and halt rather than drift — revert, or fork. **A panel fork off a candidate that edits nothing inherits that candidate's measured C0** and buys no origin re-measure; a steer or seed re-measures it.
 
 ### The primitive
 

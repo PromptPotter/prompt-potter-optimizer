@@ -8,14 +8,6 @@ the old area sections and is superseded by the root it names, or by none.
 
 ## The gate and the suite
 
-- **The step-homes walk is its own check** (r30j link 10, 12-17; R30): `gate.py --only step-homes` · 4-core Linux
-  (cloud) · 8.6 s cold, 0.2 s kept on a second run; peak 184 MB (`wait4`'s max resident set), so `mb=230`; the fact
-  alone 3.5 s at BASE and at the tip. Its reads: the homes and 25 files (`python_tools.py::STEP_HOMES_READS`;
-  `--noconftest` fails it on the install's home). `gate.py --changed` after a one-line engine docstring edit: 99 s at
-  `e18698ae4`, 70 s at r30j's link 10 (step-homes 10.3 s beside pytest 56.4 s), 76.9 s at r30k's tip (step-homes
-  9.8 s beside pytest 57.1 s, the cloud's reading). The walk reruns on an engine edit by design: it proves the walked
-  root loads (12-17), off the wall; what keeps its key the engine's is R18's · owed: the desk's reading.
-
 - **Pytest is the changed gate's wall, and doubles beside the stack** (gate-hubs draft, 12-11; R30): `gate.py --only
   pytest` · desk, 16 cores · 361 s alone, 753–1008 s inside a changed gate; each test file's import closure reaches
   88–91% of the package's 439 modules, so no sound narrowing exists on a product edit · owed: what pytest contends
@@ -246,9 +238,8 @@ the old area sections and is superseded by the root it names, or by none.
   through `Log.append` · owed, **Re-test:** a profile of the first read on the desk-sized home, by fold.
 - **R30's readings on the cloud's 4-core Linux** (r30f, 2026-12-13, tip `4573b82c6`, one after another, nothing else
   running): `python -X utf8 -m pytest tests/rules tests/edges --durations=0 --durations-min=0 -p no:cacheprovider`
-  191 passed in 39.45 s, 573 phases summing 38.71 s (1.88 % apart); the phases at 2 s or more are
-  `test_landing_steps.py`'s `~3.6 s` fact at 3.68 s (1.02×) and `test_fork.py`'s first fact's setup, `line` ~1.7 s +
-  `origin_forks` ~1.0 s, at 2.95 s (1.09×). `gate.py --only offline-run` then `python -X utf8 -m pytest tests/journeys
+  191 passed in 39.45 s, 573 phases summing 38.71 s (1.88 % apart); the phase at 2 s or more that still stands is
+  `test_fork.py`'s first fact's setup, `line` ~1.7 s + `origin_forks` ~1.0 s, at 2.95 s (1.09×). `gate.py --only offline-run` then `python -X utf8 -m pytest tests/journeys
   …` 27 passed in 56.89 s, 81 phases summing 56.85 s (0.07 %); `otherwise_than_filed`'s setup 44.80 s against its stated
   ~53 s, `test_landing.py`'s fact 9.89 s against ~12 s. `rm -rf .gate_cache/legs` then `CI=1 python scripts/gate.py
   --only offline-run` three times: 139.8, 135.8, 137.9 s (median 137.9, spread 4.0). `CI=1 python scripts/gate.py
