@@ -15,7 +15,7 @@ from promptpotter.application import health, notices
 from promptpotter.application.account import tenant_trail, trail_by_email
 from promptpotter.application.caller import Caller
 from promptpotter.application.cycle_addressing import cycle_target
-from promptpotter.application.jobs.interlock import deploy_lock
+from promptpotter.application.jobs.interlock import deploy_lock, stamp_deploy_hold
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.read_params import PARAMS_FOR_READ, ReadParams
 from promptpotter.application.views.trail import trail_notes, trail_rows
@@ -93,6 +93,7 @@ async def cmd_deploy_wait(args: argparse.Namespace) -> CommandResult:
     # The lock's parent stands before the deploy opens it.
     jobs.mkdir(parents=True, exist_ok=True)
     held = await asyncio.to_thread(JobRegistry.attach(jobs).holding_a_landing_to, target)
+    await asyncio.to_thread(stamp_deploy_hold, jobs)
     lock = deploy_lock(jobs)
     return CommandResult(
         data={"target": target, "lock": str(lock), "held": [job.job_id for job in held]},
