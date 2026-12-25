@@ -8,6 +8,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### After this release
 
+- **A formula is proven when you press Start**: on a silent reply, on replies of other shapes, and on every answer of your bank it compares, one field at a time included. One that cannot tell an answer from another, reads a field some answers lack, or breaks on an answer (`n/a` read as a number) is refused, naming the rows.
+- **A silent reply is graded**, with a label or without: it scores what your formula gives an empty answer.
+- **The check-in offers the per-field part** (`fields`) beside the fitness where your answers are objects, so the optimizer sees which fields were missed.
 - **A row costs what every call it made was billed**, a node that did not run costs nothing, and a resumed run asks for no more room than a new one with the same rows left.
 
 > **0.9.2 → this release.** A campaign's grading is one text, `evaluator:`, written by you or by the sliders and the matcher list, and every number a run decides on is a formula over it. A comparison is one start with several roots, priced before you press Start and answered with a verdict or the command that would give one. Upgrading resets run data and cached answers; accounts, money and datasets stay, and a dataset that says `scoring:` needs one edit. The commits since `v0.9.2` carry the detail.

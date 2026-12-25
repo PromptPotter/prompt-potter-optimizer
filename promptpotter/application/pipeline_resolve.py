@@ -31,15 +31,13 @@ from promptpotter.application.scoring.formula.compiler import (
     campaign_bindings,
     compile_evaluator,
     fitness_rows,
+    gold_may_break,
     grader_calls,
     proven_text,
-)
-from promptpotter.application.scoring.formula.matchers import (
-    admits,
-    contracts,
+    reads_closed_set,
     refuse_gold_outside_contract,
-    reply_form,
 )
+from promptpotter.application.scoring.formula.matchers import admits, reply_form
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign import Campaign, CampaignCycle
@@ -111,6 +109,7 @@ from promptpotter.infrastructure.store.dataset_access import declared_pipelines,
 from promptpotter.infrastructure.store.layout import CampaignLayout
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
+from promptpotter.shared.answer_text import truncate
 from promptpotter.shared.errors import FileKind, FileUnreadableError, InputAuthor, OperatorInputError, validation_reason
 from promptpotter.shared.identity import CAMPAIGN_BABYSIT_CAP, has_capability
 
@@ -440,6 +439,16 @@ def cycle_config(stores: Stores, at: CampaignCycle) -> CycleConfig:
 
 # Each kind of reply a target may give that holds no number, by what a refusal calls it.
 _PROBE_REPLIES = {"a reply of words": "It is unclear.", "a bold reply": "**unclear**", "an empty reply": ""}
+# A gold of each shape a bank's may take: words, a number, an object, none.
+_MADE_GOLDS = ["unclear", "1", '{"label": ["unclear"]}', ""]
+
+
+def _raised(evaluator: Evaluator, cell: MeasuredCell) -> ScoringFormulaError | None:
+    try:
+        evaluator.reads_cell(cell, {})
+    except ScoringFormulaError as exc:
+        return exc
+    return None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -475,7 +484,11 @@ class Resolution:
 
     @functools.cached_property
     def evaluator(self) -> Evaluator:
-        """THE compile of the run's map (B16), over its campaign's table, each value its line bound read in."""
+        """The run's map (B16), each value its line bound read in."""
+        return self._compiled({text: held.value for text, held in self.cycle.bound.items()})
+
+    def _compiled(self, bound_values: Mapping[str, float]) -> Evaluator:
+        """THE compile of the run's map, over its campaign's table."""
         try:
             config = self.cycle.config
             return compile_evaluator(
@@ -484,7 +497,7 @@ class Resolution:
                 self.bindings,
                 verifier_graded=self.verifier_graded,
                 labels=self.closed_labels,
-                bound_values={text: held.value for text, held in self.cycle.bound.items()},
+                bound_values=bound_values,
                 nodes=self.chain.running_nodes,
                 replies=self.replies,
                 elects_on=self.elects_on or self.optimizer.elects_on(config.graded_parts),
@@ -511,30 +524,58 @@ class Resolution:
         if unowned := sorted(name for name in read if bound(rows, name) is None):
             said = f"the evaluator names {unowned}, which no cell of this campaign carries"
             raise OperatorInputError(said, code="pipeline_config_invalid", details={"unowned_terms": unowned})
-        refuse_gold_outside_contract(self.evaluator.contract_rows, self.bank)
+        refuse_gold_outside_contract(self.cycle.config, self.bank)
         self._refuse_reply_raises()
         self._refuse_knob_texts()
         return self.evaluator
 
     def _refuse_reply_raises(self) -> None:
         """A target may answer anything, and a role's part that raises on a reply ends the run at that cell: each part
-        is read here on *_PROBE_REPLIES*, beside a gold of the bank it grades."""
-        if self.bank is None or not self.bank.samples:
-            return
-        gold = self.bank.samples[0].ground_truth or ""
+        is read here on *_PROBE_REPLIES* beside each gold its bank holds, or one where none may break it
+        (`gold_may_break`), refused where it raises beside any, or where no bank is held beside *_MADE_GOLDS*, refused
+        where it raises beside them all. A gold it raises beside whatever the reply, the gold itself and a number too,
+        is that row's fault, never the reply's. An origin's value not yet measured is unknown: read twice, the values
+        apart and in the other order, a raise one reading spares is theirs."""
+        held: dict[str, list[int]] = {}
+        rows = () if self.bank is None else self.bank.samples
+        for row in rows if gold_may_break(self.cycle.config) else rows[:1]:
+            held.setdefault(row.ground_truth or "", []).append(row.id)
+        golds = {gold: f" beside row {ids[0]}'s gold" for gold, ids in held.items()}
+        golds = golds or dict.fromkeys(_MADE_GOLDS, "")
+        known = {text: held.value for text, held in self.cycle.bound.items()}
+        unknown = sorted({held.reads for held in self.evaluator.pending.values()})
+        stands = (
+            {text: 0.37 / n for n, text in enumerate(unknown, 1)},
+            {text: 1000.37 * n for n, text in enumerate(unknown, 1)},
+        )
+        evaluators = [self._compiled(known | stand) for stand in stands] if unknown else [self.evaluator]
         sent = PipelineData.from_wire({"step_tokens": {"_": {"input": 100, "output": 100}}})
+
+        def raises(gold: str, reply: str) -> ScoringFormulaError | None:
+            cell = MeasuredCell(sample_key="_", query="_", ground_truth=gold, predicted=reply, pipeline=sent)
+            exc = _raised(evaluators[0], cell)
+            return exc if exc is not None and _raised(evaluators[-1], cell) is not None else None
+
         for kind, reply in _PROBE_REPLIES.items():
-            try:
-                cell = MeasuredCell(sample_key="_", query="_", ground_truth=gold, predicted=reply, pipeline=sent)
-                self.evaluator.reads_cell(cell, {})
-            except ScoringFormulaError as exc:
+            raised = {gold: exc for gold in golds if (exc := raises(gold, reply)) is not None}
+            if held and (broken := [g for g in raised if raises(g, g) is not None and raises(g, "1") is not None]):
+                gold, at = broken[0], sorted(i for g in broken for i in held[g])
                 raise OperatorInputError(
-                    f"{exc} That is {kind}, which a target may give, and it would end the run: grade a number by "
-                    "`gsm8k_match(predicted, ground_truth)`, which reads one out of a reply and scores a reply with "
-                    "none 0",
+                    f"{raised[gold]} That is row {held[gold][0]}'s answer {truncate(gold, 80)!r}, whatever the reply, and it would "
+                    f"end the run: {len(at)} of this bank's answers break it (row ids {at[:5]}), so correct those rows, "
+                    "or read them by a formula they fit",
+                    code="gold_outside_contract",
+                    details={"rows": at[:5], "count": len(at)},
+                ) from raised[gold]
+            if raised and (held or len(raised) == len(golds)):
+                gold, first = next(iter(raised.items()))
+                raise OperatorInputError(
+                    f"{first} That is {kind}{golds[gold]}, which a target may give, and it would end the run: grade a "
+                    "number by `gsm8k_match(predicted, ground_truth)`, which reads one out of a reply and scores a "
+                    "reply with none 0",
                     code="pipeline_config_invalid",
-                    details=exc.details,
-                ) from exc
+                    details=first.details,
+                ) from first
 
     def _refuse_knob_texts(self) -> None:
         """E8: each text the selected optimizer's knobs hold (`ManifestSelection.knob_texts`), proven over this
@@ -563,10 +604,10 @@ class Resolution:
                     f"in every round under `arm_gate: {selected.plan.gate}`",
                     code="pipeline_config_invalid",
                 )
-            if "initial" in compiled.aggregates and not selected.initial_sources:
+            if "initial" in compiled.aggregates and (selected.plan.gate == "author" or not selected.initial_sources):
                 raise OperatorInputError(
                     f"the {held.subject} reads `initial`, which no `initial_population` of optimizer "
-                    f"{selected.name!r} makes",
+                    f"{selected.name!r} makes under `arm_gate: {selected.plan.gate}`",
                     code="pipeline_config_invalid",
                 )
 
@@ -581,7 +622,7 @@ class Resolution:
             values = {text: BoundValue(value=v, n=n) for text, (v, n) in found.items()}
             res = replace(res, cycle=res.cycle.binding(values))
         roles = frozenset(res.evaluator.graded_parts.model_dump().values())
-        if unread := sorted(text for text, readers in res.evaluator.pending.items() if readers & roles):
+        if unread := sorted(text for text, held in res.evaluator.pending.items() if held.parts & roles):
             said = f"the evaluator reads {unread}, which no unerrored cell of the origin gives a value"
             raise OperatorInputError(said, code="pipeline_config_invalid", details={"pending": unread})
         try:
@@ -663,9 +704,8 @@ class Resolution:
 
     @functools.cached_property
     def labels(self) -> tuple[str, ...] | None:
-        """The bank's closed label set, where its `fitness` reads one (`AnswerContract.equates`)."""
-        read = contracts(fitness_rows(self.cycle.config))
-        return self.closed_labels if any(c.equates for c in read) else None
+        """The bank's closed label set, where its `fitness` reads one."""
+        return self.closed_labels if reads_closed_set(self.cycle.config) else None
 
     @functools.cached_property
     def _laid(self) -> LaidParams:

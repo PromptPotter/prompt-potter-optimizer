@@ -31,6 +31,7 @@ from promptpotter.application.preflight import route_refusal
 from promptpotter.application.read_workers import off_loop
 from promptpotter.application.scoring.formula.compiler import fitness_rows, own_parts
 from promptpotter.application.scoring.formula.matchers import (
+    FIELD_GRADES,
     FIELD_SHARE,
     contracts,
     fitness_text,
@@ -189,7 +190,8 @@ def drafted_part(draft: DraftFile, config: CampaignConfig, bank: Bank | None) ->
         return None
     if not fit and not all(is_object_gold(truth) for truth in truths):
         return None
-    return fitness_text(fit[0], contracts(fit[:1])[0]) if fit else f"clamp({FIELD_SHARE})"
+    text = fitness_text(fit[0], contracts(fit[:1])[0]) if fit else f"clamp({FIELD_SHARE})"
+    return None if text == config.evaluator.get(config.graded_parts.fitness) else text
 
 
 def row_proposals(draft: DraftFile, pipeline: Resolution) -> list[RaisedCommand]:
@@ -199,14 +201,18 @@ def row_proposals(draft: DraftFile, pipeline: Resolution) -> list[RaisedCommand]
         field = "fixed_answers"
         label = CHECKLIST_FIELDS[field].proposal.format(" | ".join(labels))
         evidence = f"{len(labels)} distinct answers over {draft.n_samples} rows"
-        patch = EditDraftPatch(fixed_answers=True)
-        offered.append(RaisedCommand.of(draft.draft_id, patch, field, label, evidence))
-    config = pipeline.cycle.config
-    if (text := drafted_part(draft, config, pipeline.bank)) is not None:
+        offered.append(RaisedCommand.of(draft.draft_id, EditDraftPatch(fixed_answers=True), field, label, evidence))
+    config, bank, gold = pipeline.cycle.config, pipeline.bank, draft.column_ground_truth
+    parts: list[tuple[str, str, str]] = []
+    if (text := drafted_part(draft, config, bank)) is not None:
         part = config.graded_parts.fitness
+        parts.append((part, text, f"the running {config.evaluator.get(part)!r} does not grade every “{gold}”"))
+    unsaid = isinstance(draft.basis, UploadBasis) and "fields" not in config.evaluator
+    if unsaid and bank is not None and all(is_object_gold(s.ground_truth or "") for s in bank.samples):
+        parts.append(("fields", FIELD_GRADES, f"every “{gold}” is several fields, and a miss names those it got wrong"))
+    for part, text, evidence in parts:
         patch = EditDraftPatch.model_validate({"config": {"evaluator": {part: text}}})
         if part_refusal(pipeline, patch) is None and (row := checklist_field(field := f"evaluator.{part}")) is not None:
-            evidence = f"the running {config.evaluator.get(part)!r} does not grade every “{draft.column_ground_truth}”"
             offered.append(RaisedCommand.of(draft.draft_id, patch, field, row.proposal.format(text), evidence))
     return offered
 
