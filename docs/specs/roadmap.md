@@ -584,6 +584,10 @@ column today. Picking several plain columns builds the per-field gold, each fiel
 the Scoring step shows fitness's parts, one per column, each with its accuracy at the origin. The parts weigh
 equally until a run shows a per-field dial is needed (operator, 2026-12-17).
 
+**Shortcut buttons for prompt ablation and A/B tests**
+([#128](https://github.com/PromptPotter/prompt-potter-optimizer/issues/128)): not started, no code before the
+operator's word.
+
 ## Embedding (M15)
 
 PromptPotter is the optimizer a program calls instead of holding one. **A program, model kind or
@@ -699,7 +703,7 @@ routing before the library grows.
   `gsm-hard-8b` runs under it and its origin is read on the same 100 held-out rows.
 - **One measuring loop inside the round.** A round already runs a loop: pick rows, let the surviving
   candidates answer them, update θ, cut, elect. Every part it needs exists: the ruler (θ, δ) and each
-  row's expected information (`rasch.py::expected_information`), the round order (`build_round_order`),
+  row's expected information (`rasch.py::expected_information`), the round order (`row_policy.py::send_rows`),
   the fresh draw (`AdaptiveQueue.draw`), PoBB's blocks and cuts, the paired bar
   (`election.py::RoundWinner.decide`) and the origin panel with its trigger (`PanelTrigger`). What is
   owed is a few switches and computations on that one loop, never a second loop beside it:
