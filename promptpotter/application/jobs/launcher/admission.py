@@ -1,8 +1,8 @@
 import asyncio
 import math
 import time
-from collections.abc import AsyncIterator, Callable, Iterable, Sequence
-from contextlib import AsyncExitStack, ExitStack, asynccontextmanager, suppress
+from collections.abc import AsyncIterator, Callable, Iterable, Iterator, Sequence
+from contextlib import AsyncExitStack, ExitStack, asynccontextmanager, contextmanager, suppress
 from functools import cmp_to_key, partial, reduce
 from types import TracebackType
 from typing import Any, NoReturn, Self
@@ -24,7 +24,6 @@ from promptpotter.domain.command_kinds import filable
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.hierarchy import RunAdmission
 from promptpotter.domain.job import (
-    CallBucket,
     CampaignLaunch,
     Job,
     JobHolder,
@@ -38,6 +37,7 @@ from promptpotter.domain.job import (
 from promptpotter.domain.money_admit import (
     AccountWallet,
     BackendCells,
+    CallAsk,
     CampaignShare,
     Landed,
     LaunchAsk,
@@ -49,8 +49,6 @@ from promptpotter.domain.money_admit import (
     ceiling_refusal,
     clamped,
     declare_run_budget,
-    job_hold,
-    launch_contended,
     launch_refusal,
     reshare,
     sends_draw_coupon,
@@ -61,18 +59,9 @@ from promptpotter.domain.phases import PauseCause, RunState
 from promptpotter.domain.records.money import Hold, StandingBudgetRecord
 from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.run_handles import Spawner
-from promptpotter.domain.spend import (
-    CYCLE_AXES,
-    MONEY_AXES,
-    NOTHING,
-    Amount,
-    Budget,
-    CeilingMeter,
-    HeldBudget,
-    draws_coupon,
-)
+from promptpotter.domain.spend import CYCLE_AXES, MONEY_AXES, NOTHING, Amount, Budget, CeilingMeter, HeldBudget
 from promptpotter.infrastructure.llm.spend_book import SpendBook, draws_on
-from promptpotter.infrastructure.llm.wallet import cells_paid_by, coupon_terms, paying_key, provider_send
+from promptpotter.infrastructure.llm.wallet import cells_paid_by, coupon_terms, provider_send
 from promptpotter.infrastructure.run_scope import held, run_scope, scoped
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_READ_ERRORS, definition_files, resolve_dataset
 from promptpotter.infrastructure.store.read_model import derived
@@ -155,7 +144,7 @@ def ask_refusal(stores: Stores, *asks: LaunchAsk) -> PotterError | None:
             return refused
         if share is not None and (full := ceiling_refusal(money, share, declared, ask.sends, tier=tier)) is not None:
             return full
-        wallet = wallet.past(declared, ask.sends, tier=tier)
+        wallet = wallet.past(declared, ask, tier=tier)
     return None
 
 
@@ -217,8 +206,8 @@ def request_jobs(
     """THE door of every job, whatever its slot (`Job.holds_slot`): one job per *holder* (a comparison's roots, each
     naming its label) or none, each its `Opening`. Only a lone ask on the machine's slot with no *asks* queues; N asked
     together never do, so no root searches while a sibling waits on another machine. *asks*, one per job, are admitted
-    here, under the same gate (`admit_job`); a paid call files its hold here. A rate token is debited per job
-    returned, past every refusal but the queue's."""
+    here, under the same gate (`admit_job`). A rate token is debited per job returned, past every refusal but the
+    queue's."""
     holders = holder if isinstance(holder, Sequence) else (holder,)
     assert len(holders) == 1 or hop is None, "jobs asked together mint their cycles"
     assert not asks or len(asks) == len(holders), "each job asked with its money is asked its own"
@@ -231,17 +220,13 @@ def request_jobs(
     with job_registry.admission_gate(launching=holder.slot != "spawner"), ExitStack() as refused:
         asked = Asked.of(stores, job_registry, _slots(stores, job_registry, holders, hop, command))
         # A job asked with its money never waits on another machine.
-        if (asks or isinstance(holder, PaidCall)) and asked.jobs[0].queued:
+        if asks and asked.jobs[0].queued:
             refuse_as_busy(job_registry, asked.jobs[0])
         refused.push(asked)
         # In the order a wallet read ranks its siblings (`money_admit.py::admitting_before`): a job admitted before an
         # earlier-ranked one still asked would read it contending.
         for _, opening, ask in sorted(zip(asked.jobs, asked, asks, strict=False), key=cmp_to_key(_ranked)):
             admit_job(ask, opening)
-        if isinstance(holder, PaidCall):
-            # Unbounded: it holds what its calls out hold (`Money.held_back`).
-            stores.charges.file(job_hold(asked[0].job_id, Budget(), None))
-            job_registry.move(asked[0].job_id, LaunchMove.ADMIT)
         refused.pop_all()
         return asked
 
@@ -310,7 +295,7 @@ def _machine_busy(job_registry: JobRegistry) -> ConflictError:
 
 
 def admit_job(ask: LaunchAsk, opening: Opening) -> HeldBudget:
-    """THE money admission of every run, arm and pass, under the admission gate its caller holds (the door's,
+    """THE money admission of every run, arm, pass and paid call, under the admission gate its caller holds (the door's,
     `request_jobs`, or a launch's stand, which a sibling admitted after it reads): the account's money read once
     (`_account_read`), `money_admit.py::admit` deciding on it, and its hold, its claim and the reshare that claim
     stands in filed in one write, whether its cycle is on disk or its stand cuts or its open mints one; the claim of a
@@ -395,43 +380,28 @@ async def _to_its_end(act: asyncio.Future[Any]) -> None:
             await asyncio.wait([act])
 
 
-def _call_headroom(stores: Stores, hold_id: str, provider: str) -> Budget:
-    """What a paid call's sends may draw on its coupon, read as its admission left the account. Nothing is refused up
-    front but a contended wallet: `keyed_client` refuses a send no key pays or one past a used-up coupon, and the book
-    one past its headroom."""
-    key = paying_key(stores.api_keys.load(), provider)
-    if key is None or not draws_coupon(key.paid_by):
-        return Budget()
-    money, running = _account_read(stores, JobRegistry.attach(stores.jobs_dir))
-    wallet = wallet_on(money, coupon_terms(host=stores.identity.host), running, excluding=hold_id, campaign=None)
-    if wallet.contended:
-        raise launch_contended("what this account has left")
-    return Budget() if wallet.coupon.unmetered else wallet.headroom
+@contextmanager
+def paying_call(opening: Opening) -> Iterator[None]:
+    """The block pays the call *opening*'s ask names (`LaunchAsk.call`) on its job's own hold, under no ceiling."""
+    charges = opening.stores.charges
+    book = SpendBook(charges=charges, hold_id=opening.job_id, metered_on=None, meters="bill")
+    with scoped(account=opening.stores, book=book):
+        yield
 
 
 @asynccontextmanager
-async def paid_call(*, stores: Stores, bucket: CallBucket, provider: str) -> AsyncIterator[SpendBook]:
-    """ONE LLM call on *provider*, on no cycle, slotless so a chat turn never queues behind
-    campaigns: a job whose hold its sends draw on, closed with it or by its dead producer's reap."""
-    # Offloaded: admission globs every cycle ledger.
-    job_registry = JobRegistry.attach(stores.jobs_dir)
-    asked = await admitted_off_loop(
-        partial(request_jobs, stores=stores, job_registry=job_registry, holder=PaidCall(bucket))
-    )
-    async with asked[0] as opening:
-        reserve = await asyncio.to_thread(_call_headroom, stores, opening.job_id, provider)
-        # Past its one refusal, a contended wallet: from here its call is out, and a raise in it is no refusal.
+async def paid_call(stores: Stores, call: CallAsk) -> AsyncIterator[None]:
+    """*call* on no cycle and beside no run, slotless so a chat turn never queues behind campaigns: a job whose hold its
+    sends draw on, closed with it or by its dead producer's reap."""
+
+    def admitted() -> Asked:
+        ask, job_registry = LaunchAsk(None, None, Budget(), (), call=call), JobRegistry.attach(stores.jobs_dir)
+        return request_jobs(stores=stores, job_registry=job_registry, holder=PaidCall(), asks=(ask,))
+
+    async with (await admitted_off_loop(admitted))[0] as opening:
         await asyncio.to_thread(opening.start)
-        book = SpendBook(
-            charges=stores.charges,
-            hold_id=opening.job_id,
-            headroom=reserve,
-            metered_on=None,
-            meters="bill",
-            opened=time.monotonic(),
-        )
-        with scoped(account=stores, book=book):
-            yield book
+        with paying_call(opening):
+            yield
 
 
 class PassStoppedError(ConflictError):
@@ -482,7 +452,7 @@ async def paid_pass(
                 released = closing.pop_all()
                 closing.push_async_exit(released)
                 closing.push_async_callback(asyncio.to_thread, holding.release)
-            book = await asyncio.to_thread(_pass_started, asked[0], at)
+            book = await asyncio.to_thread(_started, asked[0], at)
             try:
                 with scoped(
                     account=stores,
@@ -504,7 +474,7 @@ async def paid_pass(
         raise
 
 
-def _pass_started(opening: Opening, at: CampaignCycle | None) -> SpendBook:
+def _started(opening: Opening, at: CampaignCycle | None) -> SpendBook:
     """A pass admitted at the door, STARTed: on a cycle, what a producer gone since was asked stands no more (as a
     launch's RUNNING record voids it) and a dead bench's bracket is closed on the cycle's own file."""
     stores = opening.stores

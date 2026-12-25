@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from promptpotter.application import library
 from promptpotter.application.bench.fork import cut_operator_fork, fork_config, fork_remainder, named_candidate
-from promptpotter.application.bench.task_context import checkin_output, run_checkin
+from promptpotter.application.bench.task_context import Consultation, checkin_ask, checkin_output, run_checkin
 from promptpotter.application.command_reading import refused_roots
 from promptpotter.application.commands.dispatcher import (
     CommandCall,
@@ -26,7 +26,6 @@ from promptpotter.application.datasets.authored import (
     committed_task_context,
     effective_config,
 )
-from promptpotter.application.datasets.draft_build import checkin_provider
 from promptpotter.application.datasets.draft_campaign import draft_ledger, mint_draft_id, owned_draft
 from promptpotter.application.datasets.startability import campaign_dataset, offered_dataset
 from promptpotter.application.head_to_head_price import (
@@ -65,7 +64,7 @@ from promptpotter.application.jobs.launcher.admission import (
     campaign_sends,
     cycle_launch_refusal,
     land_admitted,
-    paid_call,
+    paying_call,
     refuse_as_busy,
     refuse_campaign,
     request_jobs,
@@ -321,11 +320,13 @@ class _Start:
         steps = payload.step_rounds if isinstance(payload, MintCampaignPayload) else None
         planned = []
         for plan in plans:
-            refuse_untasked(plan, owed=description_owed(plan, self.task_text))
+            refuse_untasked(plan, owed=(owed := description_owed(plan, self.task_text)))
             config = effective_config(plan.spec, self.stores.root)
             sends = sends_on(self.stores, config, plan.session.backend_client.connector)
-            declared = config.optimization.budget
-            planned.append((plan, LaunchAsk(None, None, declared, sends, requested=requested, step_rounds=steps)))
+            ask = LaunchAsk(None, None, config.optimization.budget, sends, requested=requested, step_rounds=steps)
+            if owed is not None:
+                ask = ask._replace(call=await checkin_ask(_framing_asked(plan.session, owed), self.stores))
+            planned.append((plan, ask))
         return planned
 
     @asynccontextmanager
@@ -506,7 +507,7 @@ class _Acting[P: CommandPayload]:
             if self.job.granted is None:
                 await admit_alone(ask, self.opening)
             await asyncio.to_thread(opened.land)
-            async with framing_paid(plan, start.task_text, adopting=adopting) as (draft_id, framing):
+            async with framing_paid(plan, start.task_text, self.opening, adopting=adopting) as (draft_id, framing):
                 framed = replace(plan, session=plan.session.framed(framing))
                 (hop,) = [minted.hop async for minted in mint([framed], openings=[self.opening], adopting=draft_id)]
                 return hop
@@ -527,10 +528,11 @@ def description_owed(plan: CyclePlan, task_text: str | None) -> str | None:
 
 @asynccontextmanager
 async def framing_paid(
-    plan: CyclePlan, task_text: str | None, *, adopting: str | None
+    plan: CyclePlan, task_text: str | None, opening: Opening, *, adopting: str | None
 ) -> AsyncIterator[tuple[str | None, TaskDecomposition]]:
     """The draft a launch's mint adopts and the framing it files, for the block that mints: a Start's own (*adopting*,
-    its turns decomposed its task), else the one the decomposition it owes is paid on here. Its door's *task_text*
+    its turns decomposed its task), else the one the decomposition it owes is paid on here, on its job's own hold
+    (*opening*'s, whose ask counted it: `_Start.planned`). Its door's *task_text*
     frames this campaign alone; its dataset's own description is committed to the dataset under its framing claim, so a
     launch racing it waits there and reads that framing. Asked after every refusal its plan owes, so a refused launch
     pays nothing; a raise inside the block discards the draft paid on."""
@@ -546,7 +548,7 @@ async def framing_paid(
                 if not framing:
                     draft_id = mint_draft_id()
                     make_dirs(stores.drafts.draft_dir(draft_id))
-                    framing = await _decomposed(session, draft_id, description)
+                    framing = await _decomposed(session, draft_id, description, opening)
                     framing.check_budget(source=f"the framing of {'its task text' if task_text else dataset}")
                     if not task_text:
                         stores.tenant_datasets.save_task_context(dataset, framing)
@@ -557,22 +559,21 @@ async def framing_paid(
         raise
 
 
-async def _decomposed(session: Launch, draft_id: str, description: str) -> TaskDecomposition:
-    stores = session.store
-    provider = checkin_provider(stores)
+def _framing_asked(session: Launch, description: str) -> Consultation:
     # Each prompt field the chain's prompt nodes declare, once per node declaring it.
     fields = (f for node in session.pipeline_read.declared_schema().prompt_nodes() for f in node.prompt_fields)
-    with checkin_readout(stores, draft_id), scoped(ledger=draft_ledger(stores, draft_id)):
-        async with paid_call(stores=stores, bucket="checkin", provider=provider):
-            answer, _ = await run_checkin(
-                response_model=checkin_output(fields),
-                consultation_instruction="Return a JSON object with exactly these keys. Be concise and actionable.",
-                user_content=(
-                    "The user has provided a raw context description. Parse it into "
-                    f"structured Layer 1 prompt fields.\n\nContext:\n{description}"
-                ),
-                stores=stores,
-            )
+    return Consultation(
+        "The user has provided a raw context description. Parse it into "
+        f"structured Layer 1 prompt fields.\n\nContext:\n{description}",
+        "Return a JSON object with exactly these keys. Be concise and actionable.",
+        checkin_output(fields),
+    )
+
+
+async def _decomposed(session: Launch, draft_id: str, description: str, opening: Opening) -> TaskDecomposition:
+    stores, asked = session.store, _framing_asked(session, description)
+    with checkin_readout(stores, draft_id), scoped(ledger=draft_ledger(stores, draft_id)), paying_call(opening):
+        answer, _ = await run_checkin(asked, stores)
     return TaskDecomposition.from_dict({**answer.task_context.model_dump(), "raw_description": description})
 
 

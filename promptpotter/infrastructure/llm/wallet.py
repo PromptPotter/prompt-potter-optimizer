@@ -69,10 +69,10 @@ def sending_key(provider: str) -> ProviderKey:
     # Past what settled alone: room the sends out fill is the hold door's to wait for.
     left = book.reserve.less(book.count(host=True).counted) if draws_coupon(key.paid_by) else None
     if left is not None and left.run_out and not book.reserve_is_own():
-        terms = coupon_terms(host=stores.identity.host)
-        coupon = Coupon.of(stores.charges.money(), terms)
-        raise AccountWallet(coupon, left.budget, grace_usd=terms.grace_usd).refused(
-            provider_send(keys, provider), what="this account"
+        money, terms = stores.charges.money(), coupon_terms(host=stores.identity.host)
+        held = money.held_back((book.hold_id,))
+        raise AccountWallet(Coupon.of(money, terms), left.budget, grace_usd=terms.grace_usd, held=held).refused(
+            provider_send(keys, provider), what="this job"
         )
     return key
 

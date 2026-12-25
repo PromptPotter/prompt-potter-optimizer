@@ -123,7 +123,7 @@ class AllowanceState(StrEnum):
     UNMETERED = "unmetered"
     # What the box's keys drew reached the face on some unit.
     USED_UP = "used_up"
-    # Drawn is under the face, but the account's running campaigns hold the rest.
+    # Drawn is under the face, but the account's running jobs hold the rest.
     HELD = "held"
     OPEN = "open"
 
@@ -154,8 +154,8 @@ ALLOWANCE_STATE_INFO: dict[AllowanceState, AllowanceStateInfo] = {
     ),
     AllowanceState.HELD: AllowanceStateInfo(
         "Allowance held",
-        "held by your running campaigns",
-        "Held: your running campaigns hold what is left, so a new one drawing it starts once one ends.",
+        "held by your running jobs",
+        "Held: your running jobs hold what is left, so a new one drawing it starts once one ends.",
         tone="warn",
     ),
     AllowanceState.OPEN: AllowanceStateInfo(
@@ -208,11 +208,12 @@ class AccountWallet(NamedTuple):
             return AllowanceState.HELD
         return AllowanceState.OPEN
 
-    def past(self, declared: Budget, sends: tuple[Send, ...], *, tier: float | None) -> AccountWallet:
-        """As the launch asked beside one declaring *declared* reads it, its reserve held: an axis unnamed holds nothing."""
-        if self.contended or not sends_draw_coupon(sends):
+    def past(self, declared: Budget, ask: LaunchAsk, *, tier: float | None) -> AccountWallet:
+        """As the launch asked beside *ask*, which declares *declared*, reads it, its reserve held: an axis unnamed holds
+        nothing."""
+        if self.contended:
             return self
-        taken = _reserve(capped(declared, sends, tier), self.coupon_room).as_amount.floored(NOTHING)
+        taken = _reserved(self, capped(declared, ask.sends, tier), ask).as_amount.floored(NOTHING)
         return self._replace(headroom=self.headroom.as_amount.less(taken).budget, held=self.held.plus(taken))
 
     def refused(self, drawing: Send, *, what: str, declares: Budget | None = None) -> HostAllowanceExhaustedError:
@@ -221,7 +222,7 @@ class AccountWallet(NamedTuple):
         face, spent = self.coupon.face, self.coupon.spent
         terms = [f"{budget_text(self.coupon.drawn, on=face)} drawn of {budget_text(face)}"]
         if self.held != NOTHING:
-            terms.append(f"{budget_text(self.held, on=face)} held by your running campaigns")
+            terms.append(f"{budget_text(self.held, on=face)} held by your running jobs")
         if self.coupon.drew_unpriced_tokens and face.usd is not None:
             terms.append(
                 f"{spent.unpriced_tokens:,} tokens no rate prices, so at most {usd_text(self.grace_usd)} more is lent"
@@ -345,19 +346,29 @@ def launch_refusal(
 
 
 def launch_admitted(
-    wallet: AccountWallet, declared: Budget, sends: tuple[Send, ...], *, tier: float | None, refusing: Job | None
+    wallet: AccountWallet, declared: Budget, ask: LaunchAsk, *, tier: float | None, refusing: Job | None
 ) -> tuple[Budget, Budget]:
-    """Refused WHOLE, never clamped: the admitted budget, then what the coupon reserves for it,
-    none for a run none of whose *sends* draws it."""
-    refusal = launch_refusal(wallet, declared, sends, tier=tier, refusing=refusing)
+    """Refused WHOLE, never clamped: the admitted budget, then what the coupon reserves for it. Its call alone refuses
+    nothing here but at its send (`wallet.py::sending_key`), since an answer already held costs nothing."""
+    refusal = launch_refusal(wallet, declared, ask.sends, tier=tier, refusing=refusing)
     if refusal is not None:
         raise refusal
-    admitted = capped(declared, sends, tier)
-    if not sends_draw_coupon(sends):
-        return admitted, _nothing_on(wallet.coupon.face)
+    admitted = capped(declared, ask.sends, tier)
+    return admitted, _reserved(wallet, admitted, ask)
+
+
+def _reserved(wallet: AccountWallet, budget: Budget, ask: LaunchAsk) -> Budget:
+    """What the coupon reserves (`_reserve`): for *ask*'s run at *budget* where a send of it draws the coupon, and for
+    its call where that does."""
+    runs, call = sends_draw_coupon(ask.sends), ask.call
+    if call is not None and not draws_coupon(call.send.payer):
+        call = None
+    if not runs and call is None:
+        return _nothing_on(wallet.coupon.face)
     if wallet.contended:
         raise launch_contended("what this account has left")
-    return admitted, _reserve(admitted, wallet.coupon_room)
+    nothing = NOTHING.budget
+    return _reserve(budget if runs else nothing, wallet.coupon_room, call=nothing if call is None else call.most)
 
 
 def clamped(
@@ -389,18 +400,20 @@ def clamped(
     return change, reserve.only(moved)
 
 
-def _reserve(budget: Budget, headroom: Budget) -> Budget:
-    """What the coupon holds for a run, per money axis: twice the run's ceiling where it caps the
-    axis, at most the coupon's room; else the whole room. A USD ceiling the coupon bounds holds no
-    tokens: every send under it is priced (`SpendBook.refuse_unpriced`)."""
+def _reserve(budget: Budget, headroom: Budget, *, call: Budget = NOTHING.budget) -> Budget:
+    """What the coupon holds for a job, per money axis: `RESERVE_PER_CEILING` times its *budget* and the most its *call*
+    may cost where both cap the axis, at most the coupon's room; else the whole room. Where dollars cap the run and the
+    coupon it holds no tokens: every send under them is priced (`SpendBook.refuse_unpriced`)."""
     priced = budget.usd is not None and headroom.usd is not None
     held: dict[str, float | int | Unbounded] = {}
-    for axis in sorted(MONEY_AXES):
-        room, ceiling = getattr(headroom, axis), getattr(budget, axis)
-        if ceiling is not None:
-            held[axis] = UNBOUNDED if room is None else min(room, RESERVE_PER_CEILING * ceiling)
-        elif axis != "tokens" or not priced:
-            held[axis] = UNBOUNDED if room is None else room
+    for axis in ("usd",) if priced else sorted(MONEY_AXES):
+        room, ceiling, beside = (getattr(each, axis) for each in (headroom, budget, call))
+        if room is None:
+            held[axis] = UNBOUNDED
+        elif ceiling is None or beside is None:
+            held[axis] = room
+        else:
+            held[axis] = min(room, RESERVE_PER_CEILING * ceiling + beside)
     return Budget.model_validate(held)
 
 
@@ -605,9 +618,16 @@ class Spawned(NamedTuple):
     ledger: str
 
 
+class CallAsk(NamedTuple):
+    """One LLM call under no ceiling: its send, and the most it may cost."""
+
+    send: ProviderSend
+    most: Budget
+
+
 class LaunchAsk(NamedTuple):
-    """What a run's, an arm's or a pass's money admission asks, stated in the process its run
-    holds in (its act, `commands/launching.py::job_act`); *at* is the cycle it claims, none where its open mints one."""
+    """What a run's, an arm's, a pass's or a paid call's money admission asks, stated in the process that runs it (a
+    launch's act, `commands/launching.py::job_act`); *at* is the cycle it claims, none where its open mints one."""
 
     at: CampaignCycle | None
     campaign: Campaign | None
@@ -618,6 +638,8 @@ class LaunchAsk(NamedTuple):
     step_rounds: int | None = None
     # An inner run's spawner, whose hold it draws on.
     spawner: Spawner | None = None
+    # Paid on its hold beside its run, before any cycle stands: the framing a launch owes, or a paid call's whole ask.
+    call: CallAsk | None = None
 
 
 def declare_run_budget(declared: Budget, *, armed: Budget, requested: Budget) -> tuple[Budget, Budget]:
@@ -637,7 +659,7 @@ def admit(
     on: Landed | None,
     drawn: Launching | Spawned,
 ) -> tuple[list[Hold], HeldBudget]:
-    """THE admission of every run and pass, as *money* stands: its hold on the account, its claim
+    """THE admission of every run, pass and paid call, as *money* stands: its hold on the account, its claim
     of *on*'s cycle (``None`` until its cut or mint names one) at its share of *campaign*'s ceiling
     and the reshare that claim stands in, in one write: with no cycle yet, the ceiling it names moves with its claim, at
     its LAND (`admission.py::land_admitted`), so one division counts both. A launch draws on its wallet; a spawn is
@@ -651,7 +673,7 @@ def admit(
             excluding=job.job_id,
             campaign=None if campaign is None else campaign.directory,
         )
-        admitted, reserve = launch_admitted(wallet, declared, ask.sends, tier=drawn.tier, refusing=job)
+        admitted, reserve = launch_admitted(wallet, declared, ask, tier=drawn.tier, refusing=job)
         spawned = None
     else:
         if not money.holding(drawn.parent):

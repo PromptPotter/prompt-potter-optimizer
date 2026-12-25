@@ -133,7 +133,6 @@ def open_spend_book(
         share=held.share if hop is None else LiveCycle(stores.campaigns, hop),
         charges=stores.charges,
         hold_id=held.job_id,
-        headroom=Budget(),
         metered_on=ledger,
         meters=meters,
         opened=opened,

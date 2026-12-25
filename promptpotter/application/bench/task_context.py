@@ -1,17 +1,19 @@
 """Read resolves tenant-then-install; a decomposition always lands in tenant."""
 
 from collections.abc import Iterable
-from typing import Any, ClassVar
+from typing import Any, ClassVar, NamedTuple
 
 from pydantic import Field, ValidationInfo, create_model, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
-from promptpotter.application.bench.llm_call import LLMCallContext, answer, routed
+from promptpotter.application.bench.llm_call import LLMCallContext, answer, call_bound, routed
 from promptpotter.application.optimizer_manifest import checkin_manifest, checkin_template
+from promptpotter.domain.money_admit import CallAsk
 from promptpotter.domain.optimizer_template import FILED, PROMPT_FIELDS, FilledPrompt, OptimizerResponseModel
 from promptpotter.domain.pipeline_manifest import CHECKIN_NODE
 from promptpotter.domain.records.llm_calls import REPLY_KINDS
 from promptpotter.infrastructure.llm.registry import default_routes
+from promptpotter.infrastructure.llm.wallet import provider_send
 from promptpotter.infrastructure.store.stores import Stores
 
 ORIGIN_FIELD_MAX = 600
@@ -151,17 +153,32 @@ def checkin_output(prompt_fields: Iterable[str]) -> type[CheckinOutput]:
     return narrowed
 
 
-async def run_checkin(
-    *, response_model: type[CheckinOutput], consultation_instruction: str, user_content: str, stores: Stores
-) -> tuple[CheckinOutput, int]:
-    """Every record the call writes lands on the scope's ledger, which its door binds over the
-    draft's (`draft_campaign.py::draft_ledger`): no run scope stands at a turn."""
-    replied, repairs = await answer(
-        checkin_call_context(stores),
-        response_model,
-        FilledPrompt({}, {"consultation_instruction": consultation_instruction}),
-        user_content=user_content,
-    )
+class Consultation(NamedTuple):
+    """One check-in call, unsent."""
+
+    user_content: str
+    instruction: str
+    # Offers only the prompt fields the chain's prompt nodes declare: the ones a turn may write.
+    response_model: type[CheckinOutput]
+
+    @property
+    def filled(self) -> FilledPrompt:
+        return FilledPrompt({}, {"consultation_instruction": self.instruction})
+
+
+async def checkin_ask(asked: Consultation, stores: Stores) -> CallAsk:
+    """What *asked* asks of money, nothing sent."""
+    context, home = checkin_call_context(stores), stores.root.home
+    most = await call_bound(context, asked.response_model, asked.filled, user_content=asked.user_content, home=home)
+    return CallAsk(provider_send(stores.api_keys.load(), context.config.answered_by()[0]), most)
+
+
+async def run_checkin(asked: Consultation, stores: Stores) -> tuple[CheckinOutput, int]:
+    """*asked* sent on the scope's book, which its door opened at its `checkin_ask`. Every record the call writes lands
+    on the scope's ledger, which its door binds over the draft's (`draft_campaign.py::draft_ledger`): no run scope
+    stands at a turn."""
+    context = checkin_call_context(stores)
+    replied, repairs = await answer(context, asked.response_model, asked.filled, user_content=asked.user_content)
     return replied.said, repairs
 
 

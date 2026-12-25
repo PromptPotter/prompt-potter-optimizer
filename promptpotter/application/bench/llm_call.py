@@ -3,6 +3,7 @@ import time
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, cast
 
 from pydantic import BaseModel
@@ -19,12 +20,13 @@ from promptpotter.domain.optimizer_template import (
 from promptpotter.domain.pipeline_overlay import pinned_route
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.records.llm_calls import REPLY_KINDS, FiledReply, LLMCallRecord, LLMCallStartRecord
-from promptpotter.domain.spend import TokenAccount
+from promptpotter.domain.spend import Budget, TokenAccount
 from promptpotter.domain.strict_model import filed_dump
 from promptpotter.infrastructure.heartbeat import CallBeat, heartbeat
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.base import ChatMessage, ChatRequest, LLMResponse
-from promptpotter.infrastructure.llm.openai_compat import OpenAICompatibleClient
+from promptpotter.infrastructure.llm.openai_compat import OpenAICompatibleClient, request_bound
+from promptpotter.infrastructure.llm.registry import openai_compat_spec
 from promptpotter.infrastructure.llm.reuse_cache import Answered, LLMReuseCache
 from promptpotter.infrastructure.llm.send_failure import FailedSendError
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, SendBudget
@@ -223,6 +225,26 @@ async def llm_call(messages: list[ChatMessage], *, context: LLMCallContext) -> R
     return Replied(answered.response, call_id, context.node)
 
 
+def _request(
+    merged: NodeCall,
+    messages: list[ChatMessage],
+    response_model: type[BaseModel] | None,
+    response_schema: dict[str, Any] | None = None,
+) -> ChatRequest:
+    return ChatRequest(
+        messages=messages,
+        model=merged.answered_by()[1],
+        temperature=_sampled_at(merged),
+        max_tokens=merged.max_tokens,
+        response_model=response_model,
+        response_schema=response_schema,
+        reasoning_effort=merged.reasoning_effort,
+        top_p=merged.top_p,
+        seed=merged.seed,
+        route_order=merged.route_order,
+    )
+
+
 async def _asked(
     messages: list[ChatMessage],
     *,
@@ -240,18 +262,7 @@ async def _asked(
         label=node,
         provider=provider,
         merged=merged,
-        request=ChatRequest(
-            messages=messages,
-            model=model,
-            temperature=_sampled_at(merged),
-            max_tokens=merged.max_tokens,
-            response_model=response_model,
-            response_schema=response_schema,
-            reasoning_effort=merged.reasoning_effort,
-            top_p=merged.top_p,
-            seed=merged.seed,
-            route_order=merged.route_order,
-        ),
+        request=_request(merged, messages, response_model, response_schema),
         context=context,
         injections=injections,
         started=time.monotonic(),
@@ -276,6 +287,25 @@ async def _asked(
     return call.call_id, answered
 
 
+def _messages(template: OptimizerPromptTemplate, user_content: str | None) -> list[ChatMessage]:
+    prompt = template.render()
+    if user_content is None:
+        return [{"role": "user", "content": prompt}]
+    return [{"role": "system", "content": prompt}, {"role": "user", "content": user_content}]
+
+
+async def call_bound(
+    context: LLMCallContext, reply: type[BaseModel], filled: FilledPrompt, *, user_content: str | None, home: Path
+) -> Budget:
+    """The most `answer` may cost, nothing sent: each round trip its parse ladder may take, at its request's bound."""
+    provider, model = context.config.answered_by()
+    if (spec := openai_compat_spec(provider)) is None:
+        return Budget()
+    messages = _messages(filled.compose(context.template), user_content)
+    bound = await request_bound(home, spec, provider, _request(_merged_config(context, model), messages, reply))
+    return bound.budget.times(_MAX_ROUND_TRIPS_PER_CALL)
+
+
 async def answer[M: BaseModel](
     context: LLMCallContext,
     reply: type[M],
@@ -286,13 +316,8 @@ async def answer[M: BaseModel](
 ) -> tuple[Replied[M], int]:
     """With its schema repairs; every fault is one `OptimizerPromptParseError`, a reply its kind refuses included."""
     template = filled.compose(context.template)
-    prompt = template.render()
-    if user_content is not None:
-        messages: list[ChatMessage] = [{"role": "system", "content": prompt}, {"role": "user", "content": user_content}]
-    else:
-        messages = [{"role": "user", "content": prompt}]
     call_id, answered = await _asked(
-        messages,
+        _messages(template, user_content),
         response_model=reply,
         response_schema=response_schema,
         context=context,

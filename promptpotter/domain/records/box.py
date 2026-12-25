@@ -67,7 +67,7 @@ class JobAdopted(FrozenModel):
 
 
 class JobAdmitted(FrozenModel):
-    """*granted* is what its admission granted a run or a pass; ``None`` on a paid call's, which grants no run."""
+    """*granted* is what its admission granted it."""
 
     event: Literal["admitted"] = "admitted"
     job_id: str

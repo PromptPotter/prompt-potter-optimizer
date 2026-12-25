@@ -455,9 +455,11 @@ class HostAllowanceExhaustedError(SendRefusedError):
         # THE remedies, said here once: every writer of *facts* states only what binds. *provider*
         # is the one whose own key would pay instead; `None` where no key of the account's would.
         remedy = (
-            "ask the host to raise this account's allowance."
-            if provider is None
-            else f"add your own {provider} key to this account to send on your own money."
+            f"add your own {provider} key to this account to send on your own money."
+            if provider is not None
+            else "ask again once one of them ends."
+            if reason is LaunchRefusalReason.HELD
+            else "ask the host to raise this account's allowance."
         )
         said = (
             f"Lower the run's ceiling, or {remedy}"

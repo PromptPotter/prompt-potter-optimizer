@@ -132,7 +132,6 @@ def spend_book(
         share=Budget(usd=usd_cap),
         charges=charges,
         hold_id=job,
-        headroom=Budget(),
         metered_on=metered_on,
         meters=meters,
         **spent,
@@ -149,7 +148,7 @@ def _admitted_job(account: Stores, reserve: Budget, spawner: SpendBook | None, k
         principal_id=str(account.identity.user_id),
         workspace=account.campaigns.workspace,
         hop=None,
-        holder=PaidCall("turn"),
+        holder=PaidCall(),
     ).job_id
     if spawner is None:
         account.charges.file(job_hold(job, reserve, None))

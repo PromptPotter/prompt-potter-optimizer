@@ -42,7 +42,15 @@ from promptpotter.domain.command_payloads import ChangeRunLimitsPayload, ForkCyc
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.job import CampaignLaunch, Job, LaunchMove
 from promptpotter.domain.layer_fold import Layer
-from promptpotter.domain.money_admit import BackendCells, ProviderSend, Send, job_hold, launch_admitted, wallet_on
+from promptpotter.domain.money_admit import (
+    BackendCells,
+    LaunchAsk,
+    ProviderSend,
+    Send,
+    job_hold,
+    launch_admitted,
+    wallet_on,
+)
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineSchema
@@ -429,7 +437,8 @@ def _launch_admitted(
         else stores.charges.held_on(stores.campaigns.campaign_root_dir(campaign_id)),
     )
     refusing = registry.get(job_id)
-    return launch_admitted(wallet, declared, sends, tier=tier_ceiling(stores), refusing=refusing)
+    ask = LaunchAsk(None, None, declared, sends)
+    return launch_admitted(wallet, declared, ask, tier=tier_ceiling(stores), refusing=refusing)
 
 
 class _FreeFence(NamedTuple):

@@ -308,7 +308,6 @@ class SpendBook:
         meters: CeilingMeter,
         declared: Budget = _NO_BOUND,
         share: Budget | LiveCycle = _NO_BOUND,
-        headroom: Budget = _NO_BOUND,
         opened: float = 0.0,
         cycle: LiveCycle | None = None,
     ) -> None:
@@ -321,8 +320,6 @@ class SpendBook:
         self.meters = meters
         self.declared = declared.only(CYCLE_AXES)
         self.share = share
-        # What the coupon admits on an axis the job's hold leaves unbounded: a paid call's.
-        self.headroom = headroom
         self.cycle = cycle
         # The launch's ``time.monotonic()``: a book re-armed mid-launch keeps its clock.
         self.opened = opened
@@ -379,9 +376,10 @@ class SpendBook:
             return Amount(drawn.sent_usd, drawn.used_tokens), drawn.unreported_usd if bounded else None
         on = money.filings_under(self.charges.held_on(self.metered_on))
         if host:
-            paid = on.spent.host
+            # Its launch's framing is its job's draw and no line of its cycle's ledger.
+            paid, drew = on.spent.host, money.drawn_under(self.hold_id, host=True)
             held = still_held(self.unpriced(money, host=True)).host.unreported_usd
-            return Amount(paid.sent_usd, paid.used_tokens), held
+            return Amount(max(paid.sent_usd, drew.sent_usd), max(paid.used_tokens, drew.used_tokens)), held
         filed = on.metered[self.meters]
         return filed.billed, filed.unreported_usd
 
@@ -451,7 +449,7 @@ class SpendBook:
 
     @property
     def reserve(self) -> Budget:
-        return self.headroom.over(self.money.holds[self.hold_id].bound)
+        return self.money.holds[self.hold_id].bound
 
     def root(self) -> SpendBook:
         return self if self.enclosing is None else self.enclosing.root()
@@ -632,8 +630,15 @@ class SpendBook:
             raise self.unknown(self.count(), what)
         refusal = self._refusal(side.category, side.reserve, each, what)
         if side.reserve and not self.reserve_is_own():
+            # What the account's other jobs hold of the coupon would admit it once they end, or nothing would.
+            others = self.charges.money().held_back((self.hold_id,))
+            beside = others.usd if side.category is ErrorCategory.SPEND_CEILING else others.tokens
+            reason = LaunchRefusalReason.USED_UP
+            if beside > 0 and side._replace(left=side.left + beside).admits >= 1:
+                reason = LaunchRefusalReason.HELD
+                refusal += f"; {budget_text(others, on=self.reserve)} held by your other running jobs"
             # Whether a key of the account's own would pay this send is not the book's to know.
-            raise HostAllowanceExhaustedError(f"{refusal}.", reason=LaunchRefusalReason.USED_UP, provider=None)
+            raise HostAllowanceExhaustedError(f"{refusal}.", reason=reason, provider=None)
         raise SendRefusedError(refusal, category=side.category)
 
     def refuse_unpriced(self, bound: SendBound, kind: TokenUsageKind, what: str, paid_by: KeySource) -> None:
@@ -684,11 +689,12 @@ class SpendBook:
             counted = count_text(count, CEILING_METER_LABELS["bill" if reserve else self.meters])
             out = f"{usd_text(count.out.usd)} in calls still out" if count.out.usd else ""
             said = ", ".join(filter(None, (counted, out)))
+            said = said and f" ({said})"
             if left is None or usd_room(left.usd) <= 0 or each.usd is None:
-                return f"{what} was not sent: the {usd_text(cap)} {limit} is used up ({said})"
+                return f"{what} was not sent: the {usd_text(cap)} {limit} is used up{said}"
             return (
                 f"{what} was not sent: it may cost up to {usd_text(each.usd)} and the "
-                f"{usd_text(cap)} {limit} has {usd_text(left.usd)} left ({said})"
+                f"{usd_text(cap)} {limit} has {usd_text(left.usd)} left{said}"
             )
         if each.tokens is None:
             return f"{what}: nothing caps its reply, so it cannot run under a token ceiling"
@@ -729,7 +735,9 @@ class SpendBook:
         )
 
     def prices_sends(self) -> bool:
-        if self.allotment.usd is not None or self.reserve.usd is not None:
+        """Whether dollars bound its sends. A reserve of nothing needs no price: only the account's own keys send on it
+        (`wallet.py::sending_key`)."""
+        if self.allotment.usd is not None or self.reserve.usd:
             return True
         return self.enclosing is not None and self.enclosing.prices_sends()
 

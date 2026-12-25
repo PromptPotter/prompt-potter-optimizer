@@ -4,13 +4,14 @@ from typing import Any, NamedTuple
 
 from pydantic import ValidationError
 
-from promptpotter.application.bench.task_context import CheckinOutput, checkin_output, run_checkin
-from promptpotter.application.datasets.draft_build import (
-    checkin_provider,
-    origin_readiness,
-    part_refusal,
-    proposed_labels,
+from promptpotter.application.bench.task_context import (
+    CheckinOutput,
+    Consultation,
+    checkin_ask,
+    checkin_output,
+    run_checkin,
 )
+from promptpotter.application.datasets.draft_build import origin_readiness, part_refusal, proposed_labels
 from promptpotter.application.datasets.draft_campaign import PREVIEW_ROWS, draft_ledger
 from promptpotter.application.datasets.draft_patch import drafted_split
 from promptpotter.application.datasets.origin_readiness import checklist_field
@@ -40,14 +41,7 @@ class OriginProposal(NamedTuple):
     evidence: str
 
 
-class OriginConsultation(NamedTuple):
-    user_content: str
-    instruction: str
-    # Offers only the prompt fields the chain's prompt nodes declare: the ones a turn may write.
-    response_model: type[CheckinOutput]
-
-
-def build_origin_consultation(draft: DraftFile, pipeline: Resolution) -> OriginConsultation:
+def build_origin_consultation(draft: DraftFile, pipeline: Resolution) -> Consultation:
     """Deterministic (no timestamp, no id), so an unchanged turn replays free."""
     response_model = checkin_output(f for node in pipeline.chain.prompt_nodes() for f in node.authored_prompt_fields)
     state: dict[str, Any] = {
@@ -86,7 +80,7 @@ def build_origin_consultation(draft: DraftFile, pipeline: Resolution) -> OriginC
             else "task_context."
         )
     )
-    return OriginConsultation(user_content, instruction, response_model)
+    return Consultation(user_content, instruction, response_model)
 
 
 async def resolve_origin_turn(*, stores: Stores, draft: DraftFile, pipeline: Resolution) -> DraftFile:
@@ -94,13 +88,8 @@ async def resolve_origin_turn(*, stores: Stores, draft: DraftFile, pipeline: Res
     consultation = build_origin_consultation(draft, pipeline)
     # No launch admitted this call and no run's book watches it; a check-in has no producer.
     with scoped(ledger=draft_ledger(stores, draft.draft_id)):
-        async with paid_call(stores=stores, bucket="turn", provider=checkin_provider(stores)):
-            raw, repair_attempts = await run_checkin(
-                response_model=consultation.response_model,
-                consultation_instruction=consultation.instruction,
-                user_content=consultation.user_content,
-                stores=stores,
-            )
+        async with paid_call(stores, await checkin_ask(consultation, stores)):
+            raw, repair_attempts = await run_checkin(consultation, stores)
     raised, refused = raised_commands(draft, raw, pipeline)
     updated = _apply_findings(draft, raw, raised, pipeline)
     degraded = _degraded_cause(raw, updated is not draft, repair_attempts, refused)

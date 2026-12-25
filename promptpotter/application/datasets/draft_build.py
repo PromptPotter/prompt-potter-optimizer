@@ -162,11 +162,6 @@ def _reopened(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draft
     )
 
 
-def checkin_provider(stores: Stores) -> str:
-    """The provider answering a check-in's call: a turn's, and a launch's framing."""
-    return checkin_manifest(stores.root).config.answered_by()[0]
-
-
 def proposed_labels(draft: DraftFile, pipeline: Resolution) -> tuple[str, ...] | None:
     """The labels an upload's rows propose as its fixed set, while no one has said whether they are one and its
     scoring would read them; ``None`` where they propose none."""
@@ -264,7 +259,7 @@ def turn_refusal(
     reopened draft serves it; a route stands, since a turn may set the model that clears it."""
     if (refused := unrunnable_refusal(pipeline, draft.dataset_name, dataset)) is not None:
         return refused
-    send = provider_send(stores.api_keys.load(), checkin_provider(stores))
+    send = provider_send(stores.api_keys.load(), checkin_manifest(stores.root).config.answered_by()[0])
     return send.unpaid() if send.payer is None else None
 
 

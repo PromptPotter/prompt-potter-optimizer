@@ -14794,16 +14794,8 @@
       },
       "PaidCall": {
         "additionalProperties": false,
-        "description": "One LLM call outside any run (a check-in, a chat turn): a hold, never a slot.",
+        "description": "One LLM call outside any run, a check-in's turn: a hold, never a slot.",
         "properties": {
-          "bucket": {
-            "enum": [
-              "checkin",
-              "turn"
-            ],
-            "title": "Bucket",
-            "type": "string"
-          },
           "kind": {
             "const": "paid_call",
             "default": "paid_call",
@@ -14811,9 +14803,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "bucket"
-        ],
         "title": "PaidCall",
         "type": "object"
       },

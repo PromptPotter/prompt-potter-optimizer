@@ -4,6 +4,7 @@ box's keys."""
 import asyncio
 import dataclasses
 from collections.abc import Callable, Coroutine
+from contextlib import AbstractAsyncContextManager
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -42,7 +43,7 @@ from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.job import CampaignLaunch, LaunchMove
 from promptpotter.domain.layer_fold import Layer
-from promptpotter.domain.money_admit import AllowanceState, ProviderSend, Send, sends_draw_coupon
+from promptpotter.domain.money_admit import AllowanceState, CallAsk, ProviderSend, Send, sends_draw_coupon
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.records.money import Bill, CallPrice, Hold
 from promptpotter.domain.spend import Budget
@@ -81,8 +82,26 @@ def _running(stores: Stores, registry: JobRegistry, *, admitted: bool, reserve: 
         registry.move(held.job_id, LaunchMove.START)
 
 
-async def _turn(stores: Stores, _net: Router) -> None:
-    async with paid_call(stores=stores, bucket="turn", provider="openrouter"):
+def _call(stores: Stores, provider: str, most: Budget) -> AbstractAsyncContextManager[None]:
+    return paid_call(stores, CallAsk(provider_send(stores.api_keys.load(), provider), most))
+
+
+async def _turn(stores: Stores, _net: Router, provider: str = "openrouter") -> None:
+    async with _call(stores, provider, Budget(usd=0.01)):
+        keyed_client(provider)
+
+
+async def _beside_a_turn(stores: Stores, net: Router) -> None:
+    """A turn beside a check-in no rate bounds, so it holds what the coupon has left."""
+    async with _call(stores, "openrouter", Budget()):
+        await _turn(stores, net)
+
+
+async def _on_a_key_gone(stores: Stores, _net: Router) -> None:
+    """A check-in admitted on the account's own key, removed before it sends."""
+    stores.api_keys.put("openrouter", SecretStr("sk-own"))
+    async with _call(stores, "openrouter", Budget(usd=0.01)):
+        stores.api_keys.remove("openrouter")
         keyed_client("openrouter")
 
 
@@ -200,6 +219,7 @@ def _doors() -> tuple[_Door, ...]:
             _Door(HostAllowanceExhaustedError, issuer=_WEB, spent=_SPENT_THE_COUPON, paid=paid)
             for paid in (_turn, _bench)
         ),
+        *(_Door(HostAllowanceExhaustedError, issuer=_WEB, paid=paid) for paid in (_beside_a_turn, _on_a_key_gone)),
         # A scoring pass holds its reservation against a launch beside it.
         _Door(HostAllowanceExhaustedError, issuer=_WEB, face=Budget(usd=1.0), paid=_beside_a_scoring_pass),
     )  # fmt: skip
@@ -263,8 +283,8 @@ def test_every_paid_door_admits_its_declared_ceiling_and_holds_what_the_coupon_h
 def test_an_accounts_own_key_wins_and_the_boxs_key_sends_only_on_a_live_coupon(
     monkeypatch: pytest.MonkeyPatch, offline: Router
 ) -> None:
-    # Per provider; the box's refusal names the provider an own key would free.
-    user = User(user_id="sub-9", tenant_id="sub-9", created_at="2026-01-01")
+    # Per provider; the box's refusal names the provider an own key would free. An account no door above rated.
+    user = User(user_id="sub-8", tenant_id="sub-8", created_at="2026-01-01")
     spent_out = _account_stores(issuer=_WEB, user=user, spent=_SPENT_THE_COUPON, own_key="openrouter")
     own = paying_key(spent_out.api_keys.load(), "openrouter")
     assert own is not None and (own.paid_by, own.secret.get_secret_value()) == ("user", "sk-own"), (
@@ -272,12 +292,8 @@ def test_an_accounts_own_key_wins_and_the_boxs_key_sends_only_on_a_live_coupon(
     )
     asyncio.run(_turn(spent_out, offline))
 
-    async def _box_paid() -> None:
-        async with paid_call(stores=spent_out, bucket="turn", provider="openai"):
-            keyed_client("openai")
-
     with pytest.raises(HostAllowanceExhaustedError) as box_paid:
-        asyncio.run(_box_paid())
+        asyncio.run(_turn(spent_out, offline, "openai"))
     assert (box_paid.value.details["reason"], box_paid.value.details["provider"]) == (
         LaunchRefusalReason.USED_UP,
         "openai",

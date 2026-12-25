@@ -69,18 +69,15 @@ class ScoringPass:
     slot: ClassVar[Slot] = "machine"
 
 
-# Each paid call outside a run is its own rate bucket.
-CallBucket = Literal["checkin", "turn"]
-
-
 @dataclass(frozen=True)
 class PaidCall:
-    """One LLM call outside any run (a check-in, a chat turn): a hold, never a slot."""
+    """One LLM call outside any run, a check-in's turn: a hold, never a slot."""
 
     __pydantic_config__: ClassVar[ConfigDict] = ConfigDict(extra="forbid")
 
-    bucket: CallBucket
     kind: Literal["paid_call"] = "paid_call"
+    # Its rate bucket.
+    bucket: ClassVar[str] = "turn"
     slot: ClassVar[None] = None
 
 
