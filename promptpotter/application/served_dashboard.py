@@ -288,7 +288,7 @@ class ServedDashboard(DashboardFacts):
     ahead: list[AheadArm] = Field(
         description="At a moment, the head's candidates it does not yet hold; empty at the head."
     )
-    line_count: Figure = Field(description="The masthead's CANDIDATES figure over the whole line.")
+    line_count: Figure = Field(description="The masthead's CANDIDATES figure: the proposals the whole line scored.")
     line_replayed: Figure = Field(description="The arms of `line` carrying a replayed cell, as N of its M.")
     series_version: str = Field(description="The closed series' version, never the rates read on it.")
     series_held: bool = Field(description="The asker holds this `series_version`: closed rounds are not re-sent.")
@@ -650,7 +650,7 @@ def _serve(
     closed_line = [] if elided else [line_arm(r.round, c.reading, subset) for r in rounds for c in r.candidates]
     # The line's counts read every arm on it, sent or held: a closed arm off the fold.
     on_line = [c.reading for r in state.rounds for c in r.candidates] + [arm.reading for arm in in_flight_line]
-    scored = sum(1 for reading in on_line if reading.role.is_proposal and reading.own is not None)
+    scored = sum(r.role.is_proposal and r.role is not MeasurementRole.ORIGIN and r.own is not None for r in on_line)
     replayed = sum(1 for reading in on_line if reading.samples.cached)
     return ServedDashboard(
         **banked | {"rounds": [] if elided else rounds},

@@ -21,6 +21,7 @@ from promptpotter.application.views.render.export import ExportFiles
 from promptpotter.application.views.render.phase import acts_line
 from promptpotter.application.views.render.primitives import _table, served_lines
 from promptpotter.domain.cell_rows import CellsResponse
+from promptpotter.domain.command_kinds import CommandKind, RunAction
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.dashboard_rows import AHEAD_LABELS
 from promptpotter.domain.hierarchy import REFUSED_WITH_WORDS, HierarchyCampaign, HierarchyCycle, HierarchyResponse
@@ -63,13 +64,18 @@ def command(_params: ReadParams, read: CommandReading, _caller: Caller) -> Comma
 _LAST_LAUNCH = REFUSED_WITH_WORDS["refused_with"]
 
 
+def _next_verb(offers: RunAction | None) -> str:
+    """The offer by the terminal's verb for the command it files: a start is a `resume` here."""
+    return f"next: {next(kind.cli_verb for kind in CommandKind if offers in kind.run_actions)}"
+
+
 def _cycle_line(cycle: HierarchyCycle, *, active: bool) -> str:
     state = cycle.state
     return (
         cycle.address
         + ("" if state.stop is None else f"  {state.stop.said}")
         + (
-            f"  next: {state.admission.offers}"
+            f"  {_next_verb(state.admission.offers)}"
             if state.admission.refusal is None
             else f"  ({state.admission.refusal.message})"
         )
@@ -155,7 +161,7 @@ def dashboard(
     if (refused := admission.refused_with) is not None:
         lines += [f"{_LAST_LAUNCH}: {refused.message}", *acts_line(refused.next_acts)]
     if admission.refusal is None:
-        lines.append(f"next: {admission.offers}")
+        lines.append(_next_verb(admission.offers))
     else:
         lines += [f"({admission.refusal.message})", *acts_line(admission.refusal.next_acts)]
     return CommandResult(data=dash.model_dump(mode="json"), human="\n".join(lines))

@@ -5554,7 +5554,7 @@ export const SERVED: ServedValues = {
     "key": "candidates",
     "tone": "quiet",
     "label": "Candidates",
-    "value": "12",
+    "value": "11",
     "sub": null,
     "detail": null
    },

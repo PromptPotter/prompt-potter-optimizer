@@ -246,7 +246,7 @@ def render_completion(
         case _:
             assert_never(info.outcome)
 
-    headline = f"Rounds       {result.n_rounds_after_origin:<15d}"
+    headline = f"Rounds       {result.n_own_rounds:<15d}"
     if result.final.result_fitness is not None:
         fitness = level_text(result.final.result_fitness, result.final.result_unit)
         headline += f"Selected     fitness {fitness} (round {result.final.result_round})"

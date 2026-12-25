@@ -158,11 +158,9 @@ def declared_selection[R: Round](rounds: Sequence[R]) -> R:
 
 
 class LiftLevels(NamedTuple):
-    """Every individual a line's elections read, at its fitness lift over the origin, or over the adopted of the round
-    the ladder started anew at: ``fitness_lift`` by individual id (its latest reading), ``picks`` each electing round's
-    ended-on arm's as that round left it. An individual absent, or a ``None`` pick, sits on a rung never read under
-    ``parts``, the fitness part's closure id every rung summed here was read under (empty before one): stated, never
-    zero."""
+    """Every individual a line's elections read, at its lift over the ladder's foot (`lift_levels`): ``fitness_lift`` by
+    individual id (its latest reading), ``picks`` each electing round's ended-on arm's as that round left it. One absent,
+    or a ``None`` pick, was never read under ``parts``, the fitness part all of it reads: stated, never zero."""
 
     fitness_lift: dict[str, float]
     picks: dict[int, float | None]
@@ -170,10 +168,9 @@ class LiftLevels(NamedTuple):
 
 
 def lift_levels(rounds: Iterable[Round]) -> LiftLevels:
-    """The paired-lift ladder: each of a round's `Election.rungs` sits at its adopted's level plus its lift, an adopted
-    origin at 0. Lifts on fresh draws from one row population telescope, so a level estimates a lift over the origin;
-    only single readings' order is noisy. A rung read under another fitness part sums onto no level: the ladder starts
-    anew there, its adopted at 0 and every pick below unread."""
+    """The paired-lift ladder: each of a round's `Election.rungs` sits at its adopted's level plus its lift, the origin
+    at 0. Lifts on fresh draws from one row population telescope; only single readings' order is noisy. A rung read under
+    another fitness part sums onto no level: the ladder starts anew, its adopted at 0 and every pick below unread."""
     fitness_lift: dict[str, float] = {}
     picks: dict[int, float | None] = {}
     parts: dict[str, str] = {}

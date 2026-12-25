@@ -4,7 +4,7 @@ from promptpotter.application.exhibit import exhibit_stores
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.origin_listing import no_dataset_hint
 from promptpotter.config.settings import settings
-from promptpotter.domain.command_kinds import MINT_FRESH, NextAct
+from promptpotter.domain.command_kinds import MINT_FRESH
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject
 from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.phases import RunPhase
@@ -105,15 +105,13 @@ def _nothing_followed() -> Said:
     )
 
 
-def _listed(ids: list[str]) -> str:
-    return f"{', '.join(ids[:5])}{'…' if len(ids) > 5 else ''}"
-
-
 def _ambiguity_refused(needle: str, matches: list[str], what: str) -> list[str]:
     """Refuses on ambiguity: picking one of several is worse than resolving none."""
     if len(matches) > 1:
         raise BadRequestError(
-            f"{needle!r} matches {len(matches)} {what}: {_listed(matches)}. Pass the full id.", code="ambiguous_id"
+            f"{needle!r} matches {len(matches)} {what}: {', '.join(matches[:5])}{'…' if len(matches) > 5 else ''}. "
+            "Pass the full id.",
+            code="ambiguous_id",
         )
     return matches
 
@@ -176,13 +174,7 @@ def resolve_cycle_id(stores: Stores, campaign_id: str, hint: str | None) -> str:
     if not hint:
         campaign = stores.campaigns.campaign(campaign_id)
         return stores.campaigns.live_cycle(campaign.root_hop).cycle_id
-    matches = _cycle_matches(stores, campaign_id, hint)
-    if len(matches) == 1:
-        return matches[0]
-    if not matches:
+    cycles = _cycle_matches(stores, campaign_id, hint)
+    if not (matches := _ambiguity_refused(hint, cycles, f"cycles in {campaign_id!r}")):
         raise NotFoundError(f"no cycle in {campaign_id!r} matches {hint!r}.")
-    raise BadRequestError(
-        f"{hint!r} matches {len(matches)} cycles in {campaign_id!r}: {_listed(matches)}.",
-        code="ambiguous_id",
-        next_acts=(NextAct(field="cycle_id", value="an id prefix of one"),),
-    )
+    return matches[0]
