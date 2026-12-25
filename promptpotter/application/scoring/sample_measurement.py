@@ -431,8 +431,9 @@ def _observed_texts(node: PipelineNode, resp_data: Mapping[str, Any]) -> list[st
 
 
 def _error_result(
-    sample: Sample, error_msg: str, *, category: ErrorCategory, refused_parameter: str | None = None
+    sample: Sample, error_msg: str, chars: int | None, *, category: ErrorCategory, refused_parameter: str | None = None
 ) -> MeasuredCell:
+    """An errored row, stating the prompt length it was sent with (*chars*): known at the send, whatever came back."""
     return MeasuredCell(
         sample_key=sample.key,
         query=sample.query,
@@ -441,6 +442,7 @@ def _error_result(
         error=error_msg or "unknown error",
         error_category=category,
         refused_parameter=refused_parameter,
+        pipeline=PipelineData(target_prompt_chars=chars),
     )
 
 
@@ -479,6 +481,7 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
     # A verifier-graded cell carries `""`, which no answer matches.
     ground_truth = sample.ground_truth or ""
     pipeline_schema = session.bound_resolution.chain
+    chars = _prompt_chars(pipeline_schema, pipeline_params)
     try:
         wire_params = interpolate_pipeline_params(pipeline_params, sample.model_dump())
         connector = session.backend_client.connector
@@ -491,6 +494,7 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
             return _error_result(
                 sample,
                 "Backend returned ERROR as candidate — pipeline internal failure for this query.",
+                chars,
                 category=ErrorCategory.PIPELINE,
             )
 
@@ -498,7 +502,7 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
         pd["cell_report"] = _cell_report(data, connector)
         # The envelope's final reading, taken AFTER its scope closed.
         pd["unworked_s"] = envelope.unworked
-        pd.update(_candidate_and_sample_facts(sample, pipeline_schema, pipeline_params))
+        pd.update(_candidate_and_sample_facts(sample, pipeline_schema, pipeline_params, chars))
         result = MeasuredCell(
             sample_key=sample.key,
             query=sample.query,
@@ -531,7 +535,7 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
         # answers for what the operator laid: their refusal stops the run that asked.
         raise
     except Exception as exc:  # noqa: BLE001 -- any fault of the cell is its row
-        return _failed_row(sample, exc)
+        return _failed_row(sample, exc, chars)
 
 
 def cell_budget_s(own_s: float | None, sample: Sample) -> float | None:
@@ -644,19 +648,24 @@ def _cell_report(data: Mapping[str, Any], connector: Connector) -> dict[str, Any
     return {key: value for key in connector.cell_report_keys if (value := data.get(key)) is not None}
 
 
-def _candidate_and_sample_facts(
-    sample: Sample, pipeline_schema: PipelineSchema, pipeline_params: PipelineParams
-) -> dict[str, Any]:
-    facts: dict[str, Any] = {}
-    # Off `pipeline_params`, never `wire_params`: no sample's own length may reach a prompt-length term.
-    # Summed over every prompt node: the term prices the whole prompt the configuration ships.
+def _prompt_chars(pipeline_schema: PipelineSchema, pipeline_params: PipelineParams) -> int | None:
+    """The prompt length a cell is sent with: off `pipeline_params`, never `wire_params`, so no sample's own length
+    reaches a prompt-length term; summed over every prompt node, the whole prompt the configuration ships. ``None``
+    where no prompt node renders."""
     rendered = [
         prompt
         for node in pipeline_schema.prompt_nodes()
         if isinstance(prompt := pipeline_params.node(node.name).laid_keys().get("prompt"), str)
     ]
-    if rendered:
-        facts["target_prompt_chars"] = sum(map(len, rendered))
+    return sum(map(len, rendered)) if rendered else None
+
+
+def _candidate_and_sample_facts(
+    sample: Sample, pipeline_schema: PipelineSchema, pipeline_params: PipelineParams, chars: int | None
+) -> dict[str, Any]:
+    facts: dict[str, Any] = {}
+    if chars is not None:
+        facts["target_prompt_chars"] = chars
     if (scored := pipeline_schema.scored_node) is not None:
         facts["reply_slot"] = reply_slot(pipeline_params.node(scored.name), scored.output_schema) or ""
     # Banked so a JUDGE can read it: a judge is handed this row and never the `Sample`.
@@ -665,12 +674,12 @@ def _candidate_and_sample_facts(
     return facts
 
 
-def _failed_row(sample: Sample, exc: Exception) -> MeasuredCell:
+def _failed_row(sample: Sample, exc: Exception, chars: int | None) -> MeasuredCell:
     if isinstance(exc, CellUnscoreableError):
-        return _error_result(sample, str(exc), category=exc.category)
+        return _error_result(sample, str(exc), chars, category=exc.category)
     if not isinstance(exc, FailedSendError):
         # A send fails typed at its adapter's door; this is the cell's own, named by TYPE.
-        return _error_result(sample, f"{type(exc).__name__}: {exc}", category=ErrorCategory.UNKNOWN)
+        return _error_result(sample, f"{type(exc).__name__}: {exc}", chars, category=ErrorCategory.UNKNOWN)
     # Never a backend 429: `BackendClient.run_query` answers each with the run's backpressure.
     outcome = exc.outcome
     category = outcome.failure or ErrorCategory.UNKNOWN
@@ -680,4 +689,4 @@ def _failed_row(sample: Sample, exc: Exception) -> MeasuredCell:
         error_msg = f"HTTP {outcome.status} {category}{f' :: {upstream}' if upstream else ''}"
     elif category is ErrorCategory.CONNECTION:
         error_msg = f"{error_msg} — Backend may be down or unreachable."
-    return _error_result(sample, error_msg, category=category, refused_parameter=outcome.refused_parameter)
+    return _error_result(sample, error_msg, chars, category=category, refused_parameter=outcome.refused_parameter)

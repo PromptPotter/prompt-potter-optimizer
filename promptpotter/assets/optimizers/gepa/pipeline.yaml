@@ -51,20 +51,22 @@ nodes:
       # The paper's prompt is one text: the reply replaces the whole prompt.
       rewrites: prompt
   # A child joins the candidate pool only if it beats its parent on the minibatch (Alg. 1 line 14):
-  # `bar: parent`. NOT the paper's: `bar: fixed`, which tests each block against `thresholds`.
+  # one stage, its mean objective over its parent's on the cells both hold. NOT the paper's: a
+  # cascade, one stage per block, such as `average(objective) >= 0.6`.
   minibatch_gate:
     member: minibatch_gate
     config:
-      bar: parent
-      thresholds: []
+      stages: ["lift(objective, over=parent) > 0"]
   score:
     type: measurement
     config: {}
-  # Pareto-based candidate selection (Alg. 2) off the pool's Pareto front; the best aggregate on
-  # the Pareto set is what GEPA returns (Alg. 1 line 21).
+  # Pareto-based candidate selection (Alg. 2) off the pool's Pareto front, each candidate's
+  # `objective` on each cell of the Pareto set; the best aggregate on the Pareto set is what GEPA
+  # returns (Alg. 1 line 21).
   pareto:
     member: pareto
-    config: {}
+    config:
+      elects_on: objective
 pipelines:
   default:
     - minibatch
