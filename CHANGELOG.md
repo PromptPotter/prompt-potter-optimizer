@@ -50,6 +50,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **Grading is one map of named parts, `evaluator:`**, where `scoring:`, `judges:`, matchers and weight dials stood. You edit the text, or let the webapp's sliders and matcher list write it, and screens and terminal head each figure with its part's name.
 - **A file you upload keeps a fifth of its rows for the final check**, at most 100, from 100 different rows up. The search never reads them; `held-out`, or the button on the run's page, grades the winner on them. Change the number in the start form under Run bounds, or set it to 0.
 - **What an optimizer elects and stops on is a text of that map.** Potter's `crown: paired_point` is `lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness, over=adopted)`, and its `elects_on`, `cuts_on` and `bound_on` are new. CAPO's `length_penalty` is now in `beaten_on`, GEPA's `bar` and `thresholds` in `stages`, LEVI's `descriptors` are formulas, and Potter's `earlier_runs` is `transcript_rounds`, a count.
+- **Potter races its candidates in step**: all answer the same samples before any is cut. On 57 recorded draws the best candidate was wrongly cut half as often (2.3% against 4.6%) for about as many samples. `shape: per_round` with `dispatch: rolling` is the old order.
 - **Potter no longer refuses a candidate for a quote it cannot find.**
 - **Fixed labels are read one way**: `label_match` and `em_match` take the one label a reply commits, alone or first and closed by `)`, `.` or `:`. Prompts for `label_match` and `gsm8k_match` no longer show an example answer, which models copied.
 - **A comparison names each root that was refused or waits**, with its own button.
@@ -82,8 +83,11 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 ### Fixed
 
 - **A search that finds nothing counts as a miss**: where a backend looked for candidates and ranked none, the sample scores 0 on its rank, where it used to have no rank at all.
+- **A candidate stopped early no longer leads a round** on the few samples it ran, and in CAPO and GEPA the current prompt is no longer displaced without being compared.
+- **A race on partial scores stops a losing candidate sooner**, at the scores' real spread.
 - **`gsm8k_match` reads an amount with its currency sign.**
 - **Costs are counted whole**: a failed answer files what it cost, and a replayed web search counts.
+- **After a rewind or a fork, Potter tests on samples the new line has not read.**
 - **A run or launch waiting on another starts as soon as that one ends or dies**, and two runs on one dataset no longer stall each other on Linux.
 - **A server that stays up holds less memory**, and an account with many old campaigns no longer reads them all again at each start.
 - **Requests that arrive together right after a server start no longer fail**, an uploaded file's among them, where two needed the same form for the first time.

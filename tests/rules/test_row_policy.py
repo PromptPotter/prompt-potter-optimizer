@@ -5,6 +5,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from factories import (
+    arm_state,
     degradation_health,
     election,
     measurement,
@@ -26,6 +27,7 @@ from promptpotter.application.optimizers.race import (
     PoBBCheck,
     PoBBStop,
     StageRead,
+    cells_of,
     stage_of,
     stage_passed,
 )
@@ -43,6 +45,7 @@ from rules.scoring_values import _PAIRS
 def _round(cells: Mapping[ArmKey, CellSheet]) -> Round:
     return Round(
         sheets=RoundRows(cells=dict(cells)),
+        arms={key: arm_state() for key in cells},
         round=3,
         folds={},
         caught={},
@@ -105,7 +108,7 @@ def _gated(name: str, own: float, parent: float, passed: bool) -> _Row:
     parent's *parent* on the same cells, filed *passed*: a replay re-deciding it otherwise is a mismatch."""
     arm, over = ArmKey(name), ArmKey("p")
     cells = {key: sheet(measurement(i, 1.0, objective=v) for i in range(2)) for key, v in ((arm, own), (over, parent))}
-    read = StageRead(arm=arm, stage=1, text="lift(objective, over=parent) > 0", over=over, queries_scored=2, reading=PartReading(value=float(passed), terms={}))  # fmt: skip
+    read = StageRead(arm=arm, stage=1, text="lift(objective, over=parent) > 0", over=over, cells=cells_of(cells), reading=PartReading(value=float(passed), terms={}))  # fmt: skip
     return f"the parent stage's read of {name}", read, passed, cells, None
 
 
@@ -137,8 +140,8 @@ def test_every_replayer_reads_an_absent_arm_as_no_cut_no_gain_and_no_winner() ->
     nothing: tuple[Any, ...] = (False, None, [], [RoundEnding.HELD, None])
     table: list[_Row] = [
         ("an absent arm's p_best cut", fit, True, {}, (nothing, None)),
-        ("an absent arm's paired-t cut", PairedTCut(text="outscored_p(fitness, over=rival)", reading=PartReading(value=None, terms={}), arm=c1, queries_scored=8, alpha=0.05, survivors=1, raced_against=[bar_arm], outscored_by=[bar_arm]), True, {}, (nothing, None)),
-        ("an absent arm's stage gate", StageRead(arm=c1, stage=1, text="average(objective) >= 0", over=None, queries_scored=1, reading=PartReading(value=1.0, terms={})), True, {}, (nothing, None)),
+        ("an absent arm's paired-t cut", PairedTCut(text="outscored_p(fitness, over=rival)", reading=PartReading(value=None, terms={}), arm=c1, cells=cells_of({c1: walked, bar_arm: full}), alpha=0.05, survivors=1, raced_against=[bar_arm], outscored_by=[bar_arm]), True, {}, (nothing, None)),
+        ("an absent arm's stage gate", StageRead(arm=c1, stage=1, text="average(objective) >= 0", over=None, cells=cells_of({c1: walked}), reading=PartReading(value=1.0, terms={})), True, {}, (nothing, None)),
         ("an absent arm's crown", _winner([c1], bar_arm, coverage_floor=1, next_parent="not_lost"), [RoundEnding.CROWNED, c1], {}, (nothing, None)),
         ("an absent arm kept", PopulationKept(survivors=[c1], earlier={}, elects_on="fitness"), [c1], {}, (nothing, None)),
         ("a cut on the cells it was fit on", fit, True, {c1: walked, bar_arm: full}, None),
@@ -191,7 +194,7 @@ def test_a_gates_thresholds_are_its_stages_and_a_walk_past_the_last_passed() -> 
             reading = compile_expression(at[1], source="a stage").read(sheet(taken))
             passed = stage_passed(reading)
             assert passed is (stage != cut_at), f"{stages}: stage {stage} read another bar or other cells"
-            read = StageRead(arm=arm, stage=stage, text=at[1], over=None, queries_scored=len(taken), reading=reading)
+            read = StageRead(arm=arm, stage=stage, text=at[1], over=None, cells=cells_of({arm: taken}), reading=reading)
             assert _replays(read, passed, taken), f"{stages}: stage {stage} does not replay"
             # A re-grade reaches the replay: the same cells, graded under the bar, replay as cut.
             regraded = [measurement(i, 1.0, objective=0.0) for i in range(len(taken))]
