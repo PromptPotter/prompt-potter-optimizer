@@ -1,7 +1,6 @@
 import { useState } from "react";
 import type { SelectedCandidate } from "@/lib/types";
-import { encodeCyclePath, type CyclePath } from "@/lib/ids";
-import { commands, cycleAddress, mintCommandId, type VerifyStrategy } from "@/lib/api/commands";
+import { commands, mintCommandId, type VerifyStrategy } from "@/lib/api/commands";
 import {
   PASS_REFUSAL_INFO,
   READING_STATE_INFO,
@@ -37,16 +36,15 @@ const STRATEGIES = wordKeys(VERIFY_STRATEGY_LABELS).map((value) => ({
 
 export function VerifyAction({
   candidate,
-  path,
+  address,
 }: {
   candidate: SelectedCandidate;
-  path: CyclePath | null;
+  address: string | null;
 }) {
-  const scope = path && encodeCyclePath(path);
-  const cmd = useCommand<"verify-candidate">("verify-candidate", scope);
-  const stop = useCommand<"cancel">("cancel", scope);
+  const cmd = useCommand<"verify-candidate">("verify-candidate", address);
+  const stop = useCommand<"cancel">("cancel", address);
   // A press is the candidate's it was pressed on: another cycle or candidate paints none of it.
-  const here = `${scope}\n${candidate.arm}`;
+  const here = `${address}\n${candidate.arm}`;
   const [acting, setActing] = useState<{ at: string; id: string } | null>(null);
   const [strategy, setStrategy] = useState<VerifyStrategy>("random");
   const [samples, setSamples] = useState("");
@@ -54,13 +52,13 @@ export function VerifyAction({
   const stopping = acting?.at === here ? acting.id : null;
   const said = saturated?.at === here ? saturated.answer : null;
   const sending = cmd.pending !== null;
-  const { readings, passes, unit } = useVerify(path);
+  const { readings, passes, unit } = useVerify(address);
   // The served admission of the cycle it files on, the one the command is refused by, its reader
   // joined (`read_only`: it reads the passes and presses none); null under a moment.
-  const admission = useCycleAt(path)?.facts.verify ?? null;
+  const admission = useCycleAt(address)?.facts.verify ?? null;
   const offered = admission !== null && admission.refusal !== "read_only";
 
-  if (!path || !candidate.label) return null;
+  if (!address || !candidate.label) return null;
 
   const reading = readings.get(candidate.arm) ?? null;
   const last = passes.get(candidate.arm) ?? null;
@@ -68,7 +66,7 @@ export function VerifyAction({
   const busy = sending || flying !== null;
 
   function run() {
-    if (!path) return;
+    if (!address) return;
     setSaturated(null);
     const commandId = mintCommandId();
     setActing({ at: here, id: commandId });
@@ -79,7 +77,7 @@ export function VerifyAction({
           // `samples` omitted is the server's count (`verify.py::derive_verify_samples`).
           commands["verify-candidate"](
             {
-              ...cycleAddress(path),
+              address,
               candidate_id: candidate.arm,
               strategy,
               ...(samples === "" ? {} : { samples: Number(samples) }),
