@@ -32,11 +32,18 @@ def campaign_asked(stores: Stores, into: str | None, command_id: str, copied: Ca
     return f"{name[:55]}-{act}" if held.roots(name) or name in held.list_campaign_ids() else name
 
 
+def row_name(stores: Stores, root: Campaign) -> str:
+    """What *root*'s own row is headed: what the campaign it stands in calls it, else its label, else its dataset."""
+    line = stores.campaigns.standing(root)
+    return (root.label or root.dataset_name) if line is None else line.name
+
+
 def root_name(stores: Stores, root: Campaign) -> str:
-    """What the campaign *root* stands in calls it, else its label, else its dataset and id suffix, no two alike."""
-    if (line := stores.campaigns.standing(root)) is not None:
-        return line.name
-    return root.label or f"{root.dataset_name} ·{root.campaign_id.rpartition('__')[2]}"
+    """What a text with no row beside it calls *root*, no two alike: its row's name, a bare dataset's with its id's
+    suffix."""
+    named = row_name(stores, root)
+    bare = not root.label and stores.campaigns.standing(root) is None
+    return f"{named} ·{root.campaign_id.rpartition('__')[2]}" if bare else named
 
 
 def start_of(stores: Stores, root: Campaign) -> CycleStart | None:
