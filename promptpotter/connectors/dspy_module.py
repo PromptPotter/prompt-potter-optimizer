@@ -306,7 +306,7 @@ def _lay_door() -> None:
         return sends
 
     @functools.wraps(call)
-    def sent(lm: object,*args: Any, **kwargs: Any) -> Any:
+    def sent(lm: object, *args: Any, **kwargs: Any) -> Any:
         if (sends := cell_of(lm)) is None:
             return call(lm, *args, **kwargs)
         own = _metered(lm, sends)
@@ -318,7 +318,7 @@ def _lay_door() -> None:
         raise RuntimeError(f"{sends.what}: a blocking send suspended")
 
     @functools.wraps(acall)
-    async def asent(lm: object,*args: Any, **kwargs: Any) -> Any:
+    async def asent(lm: object, *args: Any, **kwargs: Any) -> Any:
         if (sends := cell_of(lm)) is None:
             return await acall(lm, *args, **kwargs)
         own = _metered(lm, sends)
