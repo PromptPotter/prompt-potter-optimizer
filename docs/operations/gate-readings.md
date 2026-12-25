@@ -88,6 +88,9 @@ the old area sections and is superseded by the root it names, or by none.
   `offline_run.py`, 4-core Linux, resident set shared out (PSS) sampled over its processes: 1,813 → 1,101 MB, the
   widest process 525 → 284 MB, wall 385.0 → 390.3 s, cpu 1,252 → 1,333 s · owed, **Re-test:** Windows CI's peak at
   width 4, from which `metering.py::_OFFLINE_RUN_BASE_MB` is re-read.
+- **The journeys judge their roots on three processes** (12-24; R30): `gate.py --only journeys` on a built store,
+  4-core Linux: 222 s at 0.99 cpu/wall inside a full gate → 97.5 s at 2.31 alone; peak 1,598 MB (PSS over its
+  processes) · owed, **Re-test:** Windows CI's peak, unread at this width.
 - **Most caps are Windows commit charge, reserved on Linux as resident set** (g5, 12-10): 17 checks, and
   offline-run's line (`metering.py::_OFFLINE_RUN_CHILD_MB`), were read only on Windows; `journeys` and
   `served-values` only on Linux, so the desk reserves them and names the reading owed
