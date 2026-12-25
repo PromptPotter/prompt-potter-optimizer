@@ -451,7 +451,7 @@ def subject_evidence(
     levels = levels_by_subject(rows, {k: _config_of(found.head.point) for k, found in reads.items()})
     rows = [r.model_copy(update={"levels": levels[r.key]}) for r in rows]
 
-    members = {key: _member(answering[key].cycle.hop,wanted[key], found) for key, found in reads.items()}
+    members = {key: _member(answering[key].cycle.hop, wanted[key], found) for key, found in reads.items()}
     measurand = metric_measurand(spec_metric, compiled, grader.evaluator)
     unranked: list[RankedEdit] = []
     if include_ranking:
