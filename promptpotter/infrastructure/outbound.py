@@ -4,10 +4,12 @@ whoever it is about, so a skipped or refused one reads back, never a log line al
 
 import json
 import logging
+import re
 from typing import Any, Literal, NamedTuple
 
 import httpx
 
+from promptpotter.config.log_redaction import REDACTED
 from promptpotter.config.settings import N8N_WEBHOOK_HEADER, settings
 from promptpotter.domain.visit_device import Device
 from promptpotter.infrastructure.store.io import append_jsonl
@@ -41,6 +43,8 @@ NoticeOutcome = Literal["sent", "refused", "skipped"]
 
 # The install's notice log: run data (`data_root.py`), neither who an account is nor what the host told the accounts.
 NOTICES_FILE = "notices.jsonl"
+# An e-mail address, with whatever stands against it.
+_ADDRESS = re.compile(r"\S+@\S*\w")
 
 
 class FiledNotice(NamedTuple):
@@ -58,7 +62,8 @@ def filed_notice(line: bytes) -> FiledNotice:
 
 def notify_operator(text: str, *, ring: bool, root: Root, about: str = "") -> NoticeOutcome:
     """Posted best-effort, never a raise, so a notice cannot fail the request behind it; ``skipped``
-    where no admin bot is configured, ``refused`` where Telegram did not take it; filed either way.
+    where no admin bot is configured, ``refused`` where Telegram did not take it; filed either way,
+    without its e-mail addresses: the log outlives an account, which *about* names.
 
     ``ring`` is the sender's call: an alert sounds, a notice for the record arrives silently.
     """
@@ -72,7 +77,7 @@ def notify_operator(text: str, *, ring: bool, root: Root, about: str = "") -> No
             what="Operator notice",
         )
         outcome = "sent" if sent else "refused"
-    notice = FiledNotice(utcnow_iso(), text, ring, outcome, about)
+    notice = FiledNotice(utcnow_iso(), _ADDRESS.sub(REDACTED, text), ring, outcome, about)
     append_jsonl(root.home / NOTICES_FILE, notice._asdict())
     return outcome
 
@@ -86,7 +91,7 @@ def forward_new_account_to_crm(
 ) -> bool:
     url = settings.N8N_SIGNUP_WEBHOOK_URL.get_secret_value().strip()
     if not url:
-        logger.info("CRM forward skipped (N8N_SIGNUP_WEBHOOK_URL not set): %s", email or user_id)
+        logger.info("CRM forward skipped (N8N_SIGNUP_WEBHOOK_URL not set): %s", user_id)
         return False
     return post_json(
         url,
@@ -98,6 +103,6 @@ def forward_new_account_to_crm(
             "account_count": account_count,
             "device": device or "",
         },
-        what=f"CRM forward for {email or user_id}",
+        what=f"CRM forward for {user_id}",
         headers=n8n_webhook_headers(),
     )

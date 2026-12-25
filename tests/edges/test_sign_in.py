@@ -1,6 +1,6 @@
-"""A sign-in is honoured only where it started and only where the account's trail records it, and the host's first
-takes the terminal's account (`promptpotter/presentation/api/routers/auth.py`,
-`promptpotter/infrastructure/identity/oidc.py`)."""
+"""A sign-in is honoured only where it started and only where the account's trail records it, its notice is filed
+without its address, and the host's first takes the terminal's account
+(`promptpotter/presentation/api/routers/auth.py`, `promptpotter/infrastructure/identity/oidc.py`)."""
 
 import asyncio
 import base64
@@ -39,6 +39,7 @@ from promptpotter.infrastructure.identity.oidc import (
     ProviderIdentity,
     SessionData,
 )
+from promptpotter.infrastructure.outbound import filed_notices
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE
 from promptpotter.infrastructure.store.io import write_json, write_yaml
 from promptpotter.infrastructure.store.stores import Stores
@@ -211,6 +212,15 @@ async def test_a_callback_is_honoured_only_in_the_browser_that_started_its_flow(
         answer = await auth.callback(browser(started), BackgroundTasks(), "google")
         assert (SESSION_COOKIE_NAME in _cookies(answer)) is signed_in, why
         assert paths.sessions_dir.exists() is signed_in, f"{why}: a refused flow left a session"
+
+
+async def test_an_arrivals_notice_is_filed_under_its_account_and_holds_no_address(oidc: _Oidc) -> None:
+    # A privacy loss: the notice log outlives the account, so an address filed in it would outlive the deletion.
+    ring = BackgroundTasks()
+    await auth.callback(oidc.browser({auth.OAUTH_FLOW_COOKIE_NAME: "google.st.n"}), ring, "google")
+    await ring()
+    filed = filed_notices(fact_root())
+    assert filed[-1].about and not [notice.text for notice in filed if "@" in notice.text], filed
 
 
 async def test_a_sign_in_the_trail_cannot_record_is_refused_and_leaves_no_session(
