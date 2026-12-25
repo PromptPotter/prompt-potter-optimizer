@@ -53,6 +53,7 @@ from promptpotter.domain.cycle_state import (
 )
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.fitness_fold import cell_channels_of, level_band
+from promptpotter.domain.fork import ForkTrigger
 from promptpotter.domain.money_fold import unpriced_usd
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.paired_reading import ArmKey, ArmName, CellSetName, PairedReading, PassArm, ReadingState
@@ -246,6 +247,7 @@ class LineSpan(NamedTuple):
 
     rounds: list[Round]
     cut_round: int | None
+    cut_by: ForkTrigger | None
 
     def spent(self, rnd: int) -> bool:
         """A round its cycle ran itself (from *cut_round* on, a fork's), never the origin it is differenced against."""
@@ -262,15 +264,30 @@ def line_spans(stores: Stores, evaluator: Evaluator, hop: CycleHop) -> list[Line
     return [
         LineSpan(
             closed_rounds(stores, CycleHop(campaign_id=hop.campaign_id, cycle_id=cycle_id), evaluator, moment=None),
-            listed[cycle_id].cut_round,
+            index.cut_round,
+            None if index.fork is None else index.fork.trigger,
         )
         for cycle_id in (*supersede_walk(hop.cycle_id, listed.get).behind, hop.cycle_id)
+        for index in (listed[cycle_id],)
     ]
 
 
 def line_rounds(spans: Sequence[LineSpan]) -> list[Round]:
     """The rounds the line spent itself, oldest first, a rebase's discarded ones included."""
     return [rr for span in spans for rr in span.own]
+
+
+def dropped_rounds(session: Session) -> list[Round]:
+    """The rounds the line spent and a layer's or an operator's cut then left, oldest first: a divergence cuts what no
+    longer reads as filed, so its rounds, and any behind it, are none of them."""
+    dropped: list[Round] = []
+    held: list[Round] = []
+    for span in line_spans(session.store, session.evaluator_setup.evaluator, session.hop):
+        cut = span.cut_round or 0
+        left = [rr for rr in held if rr.round >= cut]
+        dropped = [] if span.cut_by is ForkTrigger.SCORING_DIVERGENCE else [*dropped, *left]
+        held = [*(rr for rr in held if rr.round < cut), *span.own]
+    return dropped
 
 
 def line_reads(session: Session) -> dict[str, int]:

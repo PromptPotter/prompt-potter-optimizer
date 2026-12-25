@@ -75,6 +75,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 ### Fixed
 
 - **A race on partial scores stops a losing candidate sooner**, at the scores' real spread.
+- **After a rewind or a fork, Potter still knows the candidates it paid for** on the line it left, and tests on samples the new line has not read.
 - **A run or launch waiting on another starts as soon as that one ends or dies**, and two runs on one dataset no longer stall each other on Linux.
 - **A server that stays up holds less memory**, and an account with many old campaigns no longer reads them all again at each start.
 - **Requests that arrive together right after a server start no longer fail**, an uploaded file's among them, where two needed the same form for the first time.
