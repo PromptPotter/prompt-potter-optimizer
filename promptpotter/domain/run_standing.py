@@ -179,7 +179,8 @@ def lift_levels(rounds: Iterable[Round], *, on: Mapping[str, float] | None = Non
             fitness_lift.setdefault(election.ended_on, 0.0)
         for key, pair in election.rungs.items():
             if (bar := fitness_lift.get(pair.a.address.individual_id)) is not None:
-                fitness_lift[key] = bar + pair.headline.estimate.value
+                # Equal levels tie whatever order their floats summed in; a reader's stable order breaks the tie.
+                fitness_lift[key] = round(bar + pair.headline.estimate.value, 12)
         picks[rr.round] = fitness_lift.get(election.ended_on)
     return LiftLevels(fitness_lift, picks)
 

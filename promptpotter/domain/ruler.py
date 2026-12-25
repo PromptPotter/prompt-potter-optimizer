@@ -16,8 +16,7 @@ from promptpotter.shared.worded import Worded
 
 
 def is_prior_dominated(rows: Iterable[GradedCell], part: str, facts: PartFacts) -> bool:
-    """All at the bottom or all at the top of *part*'s derived range (*facts*), never a composite's that charges a
-    miss; never where the range's top is not derived."""
+    """All at the bottom or all at the top of *part*'s derived range (*facts*); never where its top is not derived."""
     if facts.lo is None or facts.hi is None:
         return False
     graded = {cell.value(part) for cell in rows if cell.scored(part)}
@@ -196,15 +195,15 @@ THETA_CAVEAT_INFO: Worded[ThetaCaveat, ThetaCaveatInfo] = Worded(
 
 def theta_caveat(ruler: DeltaRuler | None, sheet: CellSheet) -> ThetaCaveat | None:
     """The one deriver, over the rows a θ is read on; the order is severity. ``None``: θ is ability, or no row is
-    scored, so nothing is read. Prior dominance reads the `fitness` role's part, never a composite that charges a
-    miss."""
-    part = sheet.part("fitness")
+    scored, so nothing is read. Read on the `composite` role's part, the column θ is fit on
+    (`rasch.py::responses_of`)."""
+    part = sheet.part("composite")
     cells = [cell.key for cell in sheet if cell.scored(part)]
     if not cells:
         return None
     if ruler is not None and not any(key in ruler.delta for key in cells):
         return ThetaCaveat.NO_CARRIED_CELL
-    if is_prior_dominated(sheet, part, sheet.evaluator.role("fitness")):
+    if is_prior_dominated(sheet, part, sheet.evaluator.role("composite")):
         return ThetaCaveat.PRIOR_DOMINATED
     if ruler is None:
         return ThetaCaveat.COLD_RULER

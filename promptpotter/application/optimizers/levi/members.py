@@ -316,7 +316,7 @@ def _coordinates(rows: CellSheet, proxy: Sequence[str], descriptors: Sequence[st
     out: list[float] = []
     for text in descriptors:
         compiled = compile_expression(text, source="map_elites.descriptors")
-        if compiled.reads_rows(rows):
+        if compiled.reads_rows:
             if (value := compiled.read(rows).value) is None:
                 return None
             out.append(value)

@@ -1,7 +1,6 @@
 """A round's cells folded to each arm's `ArmFold`, the levels of its named parts, for every reader: nothing here
 decides a round."""
 
-import statistics
 from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from promptpotter.domain.arms import ArmState
@@ -20,7 +19,6 @@ from promptpotter.domain.scoring import (
     PartFacts,
     PipelineData,
     RoleWord,
-    RowsFold,
     TurnRecord,
     is_verifier_graded,
 )
@@ -215,8 +213,8 @@ def role_level(role: RoleWord, *sheets: CellSheet, banded: bool = True) -> Estim
 
 
 class ArmFold(FrozenModel):
-    """An arm's fold of its cells (B20): each named part's level, each binding its `composite` role part's closure
-    reads, and what it walked."""
+    """An arm's fold of its cells (B20): each named part's level, each binding meaned beside them (`arm_fold`), and what
+    it walked."""
 
     # A part's level, a map-valued part's per key; the `fitness` role part's alone carries a band.
     levels: dict[str, Level]
@@ -261,13 +259,6 @@ class ArmFold(FrozenModel):
         return {name: held.value for name in self.criterion_reads if (held := self.level(name)) is not None}
 
 
-# The series rows a rows-scope part folds by (`functions.py::SERIES_ROWS`), as each computes.
-_SERIES: dict[str, Callable[[list[float]], float]] = {
-    "average": lambda values: sum(values) / len(values),
-    "median": lambda values: float(statistics.median(values)),
-}
-
-
 def _scalar(value: object) -> float | None:
     return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
 
@@ -291,17 +282,14 @@ def filed_record(cell: GradedCell, nodes: Sequence[PipelineNode]) -> dict[str, o
     return {**cell_record(cell.facts, _rank(cell.grade), nodes), **cell.grade.parts}
 
 
-def rows_folded(fold: RowsFold, records: Iterable[Mapping[str, object]]) -> tuple[float, int] | None:
-    """A rows-scope part's value over an arm's cells' *records* (B20), and the cells it read: its series row over every
-    cell binding its argument; ``None`` where none does."""
-    folded = [v for record in records if (v := _scalar(record.get(fold.of))) is not None]
-    return (_SERIES[fold.row](folded), len(folded)) if folded else None
+# The bindings every arm's fold means, whatever its `composite` role part reads.
+_ALWAYS_MEANED = frozenset({"latency", "cost", "tokens", "errored", "degraded", "retrieval_shortfall"})
 
 
 def arm_fold(sheet: CellSheet, nodes: Sequence[PipelineNode]) -> ArmFold:
-    """THE fold of one arm's cells (B20): each cell-scope part's level (`_part_level`), the `fitness` role part's
-    alone banded; a rows-scope part's series row over every cell binding its argument; and each binding the
-    `composite` role part reads, meaned over every cell binding it. Never re-scored: f(mean) is not mean(f)."""
+    """THE fold of one arm's cells (B20): each part's level (`_part_level`), the `fitness` role part's alone banded, and
+    each binding of `_ALWAYS_MEANED` and each the `composite` role part reads, meaned over every cell binding it. Never
+    re-scored: f(mean) is not mean(f)."""
     facts = sheet.evaluator
     records = {id(cell): filed_record(cell, nodes) for cell in sheet.cells}
 
@@ -309,21 +297,17 @@ def arm_fold(sheet: CellSheet, nodes: Sequence[PipelineNode]) -> ArmFold:
         return _scalar(records[id(cell)].get(name))
 
     levels: dict[str, Level] = {}
-    for name, part in facts.parts.items():
-        if part.rows_fold is not None:
-            if (folded := rows_folded(part.rows_fold, records.values())) is not None:
-                levels[name] = Estimate.unbanded(folded[0], n=folded[1], unit=part.unit)
-        elif (held := _part_level((sheet,), name, banded=name == facts.graded_parts.fitness)) is not None:
+    for name in facts.parts:
+        if (held := _part_level((sheet,), name, banded=name == facts.graded_parts.fitness)) is not None:
             levels[name] = held
-    composite = facts.role("composite")
-    reads = sorted(composite.reads - facts.parts.keys())
-    for name in reads:
+    reads = facts.role("composite").reads
+    for name in sorted(reads | _ALWAYS_MEANED):
         if values := [v for cell in sheet.cells if (v := bound(cell, name)) is not None]:
             levels[name] = Estimate.unbanded(sum(values) / len(values), n=len(values), unit=_binding_unit(name))
     return ArmFold(
         levels=levels,
         graded_parts=facts.graded_parts,
-        criterion_reads=[name for name in reads if name in levels],
+        criterion_reads=[name for name in sorted(reads) if name in levels],
         total=len(sheet.scoreable),
         walked=len(sheet.cells),
         cached=sum(1 for cell in sheet if cell.facts.cached),

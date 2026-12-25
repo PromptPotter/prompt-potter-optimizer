@@ -11,12 +11,6 @@ campaign:
   # (`draft_patch.py::_drafted_evaluator`).
   evaluator:
     fitness: clamp(label_match(predicted, ground_truth))
-    mean_latency: average(latency)
-    mean_cost: average(cost)
-    mean_tokens: average(tokens)
-    error_rate: average(errored)
-    degraded_rate: average(degraded)
-    mean_retrieval_shortfall: average(retrieval_shortfall)
     recall_at: (rank_within(ground_truth_rank, k) for k in [1, 5])
     node_recall: (in_ranking(node_rankings, n, ground_truth) for n in node_rankings)
     cache_hit_rate: (field(cache_hit, n) for n in cache_hit)

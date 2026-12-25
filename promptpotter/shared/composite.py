@@ -3,15 +3,15 @@ from collections.abc import Mapping
 
 SHORT_NAMES: dict[str, str] = {
     "fitness": "fit",
-    "error_rate": "err",
-    "degraded_rate": "degr",
+    "errored": "err",
+    "degraded": "degr",
     "latency": "lat",
     "cost": "usd",
     "tokens": "tok",
     "source_recall": "src",
     "candidate_recall": "cand",
     "cache_hit_rate": "cache",
-    "mean_retrieval_shortfall": "retr",
+    "retrieval_shortfall": "retr",
 }
 
 # A level's value: a number, or a map-valued part's number per key.

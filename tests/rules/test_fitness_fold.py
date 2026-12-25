@@ -9,11 +9,11 @@ from promptpotter.domain.arm_reading import order_floor
 from promptpotter.domain.fitness_fold import arm_fold, role_level
 from promptpotter.domain.scoring import GradedCell
 
-RATES = {"error_rate": "average(errored)", "degraded_rate": "average(degraded)"}
+RATES = ("errored", "degraded")
 
 
 def test_a_round_scores_the_cells_its_prompt_answered_and_never_an_absence_as_zero() -> None:
-    rated = evaluator_over(verifier_graded=False, **RATES)
+    rated = evaluator_over()
     # A round that measured every sample and failed them all IS a 0.0; an unmeasured one is not.
     empty = arm_fold(rated.sheet([]), ())
     for rate in RATES:
@@ -39,7 +39,7 @@ def test_a_round_scores_the_cells_its_prompt_answered_and_never_an_absence_as_ze
     faulted = rated.sheet([c.facts for c in (asked(0, "a"), asked(0, "ERROR", error="boom", error_category="SERVER"))])
     level = role_level("fitness", faulted)
     assert level and level.value == 1.0, "a provider fault entered the mean"
-    errors = arm_fold(faulted, ()).level("error_rate")
+    errors = arm_fold(faulted, ()).level("errored")
     assert errors and errors.value == 0.5, "a provider fault left the error channel"
     # A CHARGED error with no label is still the prompt's answer: an L4 cell cut throughout is a 0.0.
     unlabelled = asked(0, "ERROR", ground_truth="", error="boom", error_category="HALTED")

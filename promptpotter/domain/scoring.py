@@ -358,6 +358,10 @@ class BindingAbsentError(ScoringFormulaError):
     (`Grade.unscored`), and the cell's other parts stand."""
 
 
+class NonFiniteError(BindingAbsentError):
+    """A part read no finite number on a cell: missing data, never a perfect 1 nor a 0, and always said."""
+
+
 class ReplyAbsentError(BindingAbsentError):
     """No reply is held under a grader's request *key*: its part awaits it (`Grade.awaits`), never a 0."""
 
@@ -384,23 +388,10 @@ class GradedParts(FrozenModel):
         return cast("str", getattr(self, role))
 
 
-RowsFoldRow = Literal["average", "median"]
-ROWS_FOLD_ROWS: frozenset[str] = frozenset(get_args(RowsFoldRow))
-
-
-class RowsFold(FrozenModel):
-    """A rows-scope part's text (B4): one series row over one name each cell binds or holds."""
-
-    row: RowsFoldRow
-    of: str
-
-
 class PartFacts(FrozenModel):
     """What one part's text derives (`compiler.py::_range`: its bounds and unit) and its closure id."""
 
     id: str
-    # A rows-scope part's fold, which its level reads over an arm's cells; ``None`` for a cell-scope part.
-    rows_fold: RowsFold | None
     value_set: frozenset[float] | None
     lo: float | None
     hi: float | None
@@ -675,9 +666,7 @@ class CellSheet:
 
 
 # No cells, so no part is ever read off it: its one part `-`, every role's, reads nothing.
-_NO_PART = PartFacts(
-    id="", rows_fold=None, value_set=None, lo=0.0, hi=1.0, unit="score", reads_right=False, reads=frozenset()
-)
+_NO_PART = PartFacts(id="", value_set=None, lo=0.0, hi=1.0, unit="score", reads_right=False, reads=frozenset())
 NO_CELLS = CellSheet(
     EvaluatorFacts(id="", parts={"-": _NO_PART}, graded_parts=GradedParts(fitness="-", composite="-", hit="-"))
 )
