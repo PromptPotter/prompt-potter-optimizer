@@ -30,7 +30,7 @@ from promptpotter.domain.phases import WalkEnd
 from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.records.provider import FlightWaiting
 from promptpotter.domain.records.rounds import RoundWarningRecord
-from promptpotter.domain.scoring import MAX_PASS_ROWS, GradedCell
+from promptpotter.domain.scoring import GradedCell
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.backend import CELL
@@ -168,7 +168,7 @@ async def run_walks[K: Hashable](
     cell beside the walk that took it; ``keep_cut`` returns a budget stop, its words whole."""
     # Every source is bounded where it is declared: a knob's `le=`, the held-out clamp, the mint
     # (`preflight.py::refuse_pass_too_large`).
-    assert all(w is None or w.budget <= MAX_PASS_ROWS for w in walks.values()), "pass_too_large"
+    assert all(w is None or w.budget <= session.max_pass_rows(w.ctx.kind) for w in walks.values()), "pass_too_large"
     # Each point's figures read once: its walk's replays are metered at them, and the phase's unit is their dearest.
     turns = {i: walk.ctx.search_point for i, walk in enumerate(walks.values()) if walk is not None}
     priors = {} if catch_ups is None else {key: prior.point for key, prior in catch_ups.passes.items()}
