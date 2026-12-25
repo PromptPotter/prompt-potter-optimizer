@@ -244,7 +244,8 @@ Surface whose work is invisible to a sweep that counts readers. A PR touching on
 - **The discoverability injections**, **the `new` verb + `/potter-run` onboarding**, and
   **check-in's one `task_context` decomposition**.
 - **Per-dataset configs are the source of truth** — a default goes in the dataset's file, never code.
-- **`Evaluator` and its registry** — the only sanctioned "eval" vocabulary.
+- **`Evaluator` and its registry** — the only sanctioned "eval" vocabulary; a grader, an LLM's included, is one of
+  its parts, so an answer is filed once and graded by whoever reads it.
 
 **Fitness is never one number — ask "under which formula?"** Formula-relative (the **active**
 formula; a **mask** picked by a **lens**; a **replay**) and mode-relative (`measured` vs `all`);
