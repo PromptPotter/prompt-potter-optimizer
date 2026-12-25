@@ -11,6 +11,7 @@ from promptpotter.application.bench.cycle import Cycle
 from promptpotter.application.bench.fork import cut_run_fork, rebased_detail
 from promptpotter.application.bench.line import (
     LaunchWord,
+    asked_rounds,
     bank_campaign_result,
     bench_selection,
     declare_line_bench,
@@ -86,7 +87,7 @@ def close_cycle(
         curve: BenchCurve | None = None
         if cycle is not None:
             spans = line_spans(session.store, evaluator, session.hop)
-            spent, own = len(line_rounds(spans)), len(spans[-1].own)
+            spent, own = len(line_rounds(spans)), len(asked_rounds(spans))
             round_budget = line_round_budget(spans, session.run_budget().rounds)
             curve = read_curve(session.store, cycle.bench_passes, evaluator, spans, budget=round_budget)
         clock = held(run_scope().launch_clock, LaunchClock)
