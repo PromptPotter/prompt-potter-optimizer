@@ -1,0 +1,15 @@
+card:
+  title: 'Where a doctor''s talk goes in the note'
+  summary: 'Read a short talk between doctor and patient and name the section of the clinical note it belongs to.'
+fixed_answers: true
+source:
+  hub: Serj/mts-dialog-course
+  rev: 14993e35fdbb96af2a7ce0fb24ce034d689e77f0
+  config: default
+  split: train
+  query: dialogue
+  truth: section
+  stratum: section
+  per_stratum: 120
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}

@@ -1,0 +1,8 @@
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: 'You get a short, sometimes cut-off description of a food or drink. Say which food class it belongs
+    to.'
+  problem_description: ''
+  instruction: 'Answer with the name of the class only, exactly as written.'
+  thinking_style: ''

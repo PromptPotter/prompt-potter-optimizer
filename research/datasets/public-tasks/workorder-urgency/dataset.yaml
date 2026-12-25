@@ -1,0 +1,14 @@
+card:
+  title: 'How urgent a maintenance work order is'
+  summary: 'Read a technician''s short work order and say how urgent it is, in one of four grades.'
+fixed_answers: true
+source:
+  hub: karthe05/maintenance-work-order-triage-data
+  rev: b36e43ed18ce8f346cd5179bd42cfa22b3dd7934
+  split: validation+test
+  query: text
+  truth: priority
+  stratum: priority
+  per_stratum: 300
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}

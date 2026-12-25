@@ -1,0 +1,7 @@
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: 'You get a sentence before and after an edit. Say what the edit was for.'
+  problem_description: ''
+  instruction: 'Answer with that one word only.'
+  thinking_style: ''

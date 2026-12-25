@@ -1,0 +1,7 @@
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: 'Say what the user wants from the assistant.'
+  problem_description: ''
+  instruction: 'Answer with the one intent label and nothing else.'
+  thinking_style: ''

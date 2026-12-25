@@ -1,0 +1,13 @@
+card:
+  title: 'Take the defined term out of a sentence'
+  summary: 'Read a sentence from a judgment that defines a term and give the term.'
+fixed_answers: false
+source:
+  hub: nguha/legalbench
+  rev: daec8237410aa23e3faf4bc41ad8b3a7e1696826
+  config: definition_extraction
+  split: test
+  query: text
+  truth: answer
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}

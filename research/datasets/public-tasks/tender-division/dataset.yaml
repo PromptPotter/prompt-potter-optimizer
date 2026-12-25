@@ -1,0 +1,17 @@
+card:
+  title: 'Which purchasing division a tender belongs to'
+  summary: 'Read the title and description of a public tender and give the division of the EU purchasing code list
+    it belongs to.'
+fixed_answers: true
+source:
+  hub: sinceaihq/eurotender-cpv
+  rev: f55782107493219987ac23d005ce738e777b9cec
+  split: train
+  data_files: data/validation.parquet
+  query: '{title} | {description}'
+  truth: cpv_division
+  stratum: language
+  strata: [eng]
+  per_stratum: 1000
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}

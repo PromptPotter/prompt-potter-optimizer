@@ -1,0 +1,7 @@
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: 'Read the account of an aircraft accident and name its defining event.'
+  problem_description: ''
+  instruction: 'Answer with the one event and nothing else.'
+  thinking_style: ''

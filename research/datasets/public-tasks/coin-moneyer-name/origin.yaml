@@ -1,0 +1,7 @@
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: 'Read the description of a Roman Republican coin and name the moneyer who issued it.'
+  problem_description: ''
+  instruction: 'Answer with the name only: family name first, then a comma and the abbreviated first name.'
+  thinking_style: ''

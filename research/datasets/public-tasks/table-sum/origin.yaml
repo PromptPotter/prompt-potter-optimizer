@@ -1,0 +1,7 @@
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: 'Answer the question about the table. Do the calculation that is needed.'
+  problem_description: ''
+  instruction: 'Answer with the resulting number only.'
+  thinking_style: ''

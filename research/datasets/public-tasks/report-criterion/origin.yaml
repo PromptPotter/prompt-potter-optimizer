@@ -1,0 +1,29 @@
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: 'This is an excerpt from a German company''s sustainability report. Say which criterion of the German
+    Sustainability Code it belongs to.'
+  problem_description: |-
+    The criteria are:
+    1 Strategic Analysis and Action
+    2 Materiality
+    3 Objectives
+    4 Depth of the Value Chain
+    5 Responsibility
+    6 Rules and Processes
+    7 Control
+    8 Incentive Systems
+    9 Stakeholder Engagement
+    10 Innovation and Product Management
+    11 Usage of Natural Resources
+    12 Resource Management
+    13 Climate-Relevant Emissions
+    14 Employment Rights
+    15 Equal Opportunities
+    16 Qualifications
+    17 Human Rights
+    18 Corporate Citizenship
+    19 Political Influence
+    20 Conduct that Complies with the Law and Policy
+  instruction: 'Answer with the number of the criterion and nothing else.'
+  thinking_style: ''

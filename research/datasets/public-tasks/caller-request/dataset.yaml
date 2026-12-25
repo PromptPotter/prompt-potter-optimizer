@@ -1,0 +1,20 @@
+card:
+  title: 'What a caller wants from a company'
+  summary: 'Read one line of a phone call to a bank, a finance or an insurance company and say which of 26 requests
+    it makes.'
+fixed_answers: true
+source:
+  hub: splevine/dstc11-intent
+  rev: 76f096d1d6d7e6b671e579726d66845cf45d4627
+  split: train
+  query: 'Kind of company: {industry}. Caller: {utterance}'
+  truth: intents
+  stratum: intents
+  strata: [UpdateStreetAddress, ChangeAddress, OpenBankingAccount, OpenAccount, CreateAccount,
+    InternalFundsTransfer, ExternalWireTransfer, MakeTransfer, CloseBankAccount, CloseAccount, EnrollInPlan,
+    ChangePlan, ApplyLoan, GetLoanInfo, OnlineBankingInfo, SetUpOnlineBanking, DisputeCharge, ReportBillingIssue,
+    PayBill, MakeCreditCardPayment, UpdatePaymentPreference, SetAutoPayment, CancelAutomaticBilling,
+    ReportLostStolenCard, RequestNewCard, AddUserToAccount]
+  per_stratum: 45
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}

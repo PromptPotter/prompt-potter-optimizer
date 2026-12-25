@@ -1,0 +1,20 @@
+card:
+  title: 'Calculate a figure from a company table'
+  summary: 'Read a small table from a company report and calculate the figure the question asks for.'
+fixed_answers: false
+source:
+  hub: kensho/bizbench
+  rev: c3496f4a6edd0dc6bd9e3513c83981e3920da994
+  split: train
+  data_files: {train: default/train/0000.parquet}
+  query: |-
+    Table:
+    {context}
+
+    Question: {question}
+  truth: answer
+  stratum: task
+  per_stratum: 1000
+  strata: [CodeTAT-QA]
+campaign:
+  evaluator: {fitness: "clamp(gsm8k_match(predicted, ground_truth))"}

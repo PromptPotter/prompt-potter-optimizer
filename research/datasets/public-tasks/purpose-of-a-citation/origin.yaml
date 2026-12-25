@@ -1,0 +1,7 @@
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: 'You get a sentence from a scientific paper that cites other work. Say what the citation is for.'
+  problem_description: ''
+  instruction: 'Answer with that one word only.'
+  thinking_style: ''

@@ -1,0 +1,8 @@
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: 'In the sentence two nouns are marked with <e1> and <e2>. Name the relation between them, with its
+    direction, or Other if none of them holds.'
+  problem_description: ''
+  instruction: 'Answer with the relation only.'
+  thinking_style: ''

@@ -1,0 +1,27 @@
+card:
+  title: 'Which kind of accident happened at work'
+  summary: 'Read a short work accident report and say which of 24 kinds of event it tells of.'
+fixed_answers: true
+source:
+  hub: Gydeai/oiics-3.0-injury-coding-bench
+  rev: 342b409e0ae4649d9ee9361f17835cd963123ec8
+  config: severe_injury_reports
+  split: train
+  data_files: oiics/data/splits/train.jsonl
+  query: narrative
+  truth: event_title
+  stratum: event_title
+  per_stratum: 40
+  strata: ['Collision with stationary object, nonroadway', Compressed between running equipment and other object(s),
+    Contact with hot objects or substances, 'Explosion of pressure vessel, piping, or tire', Exposure through intact
+    tissue, Exposure to electric arc, Fall on same level due to slip or trip, Fall on same level resulting in
+    exposure or contact, Flash fire, Injured by object held or wielded by person, Injured by object pushed or pulled
+    by person, Overexertion while materials moving by hand, Pedestrian struck by forward-moving vehicle in
+    nonroadway area, Pedestrian struck by vehicle backing up in nonroadway area, Pedestrian struck by vehicle or
+    object propelled by another vehicle in nonroadway area, 'Slip, trip, stumble while stepping between levels',
+    Struck by discharged object or substance, Struck by dislodged or detached object(s), 'Struck by door, gate,
+    window', 'Struck by falling part of vehicle or machine, still attached', Struck by object dropped by person,
+    Struck by object tipping over, Struck by rolling powered vehicle or machinery, 'Struck by rolling, sliding, or
+    shifting objects non-running']
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}

@@ -1,0 +1,14 @@
+card:
+  title: 'How senior an advertised job is'
+  summary: 'Read the title of a job advert and say which of five levels of seniority the job has.'
+fixed_answers: true
+source:
+  hub: theirstack/united-kingdom-job-postings-dataset
+  rev: bc1089a66dac106e13ed00020d8cdb12cd2ae49d
+  split: train
+  query: job_title
+  truth: seniority
+  stratum: seniority
+  per_stratum: 330
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}

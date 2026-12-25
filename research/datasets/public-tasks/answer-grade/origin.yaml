@@ -1,0 +1,7 @@
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: 'Grade the student''s answer against the reference answer.'
+  problem_description: ''
+  instruction: 'Answer with the one grade and nothing else.'
+  thinking_style: ''

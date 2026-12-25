@@ -1,0 +1,23 @@
+card:
+  title: 'Who had a Roman coin struck'
+  summary: 'Read the record of a Roman Republican coin and give the name of the official who issued it.'
+fixed_answers: false
+source:
+  hub: dejp3/republican-coins-PAS
+  rev: df30c3be30275f459a2ec9b37fe5de2f38592aa8
+  split: train
+  data_files: reece1.csv
+  query: description
+  truth: moneyerName
+  where: moneyerName
+  stratum: moneyer
+  per_stratum: 25
+  strata: ['80', '81', '109', '111', '112', '118', '119', '128', '132', '134', '136', '138', '144', '149', '151',
+    '153', '154', '155', '162', '163', '164', '165', '168', '172', '174', '183', '184', '186', '187', '188', '189',
+    '190', '191', '192', '193', '195', '200', '201', '202', '207', '213', '214', '217', '218', '220', '221', '222',
+    '223', '224', '229', '230', '231', '242', '243', '244', '245', '247', '248', '251', '252', '253', '255', '256',
+    '258', '261', '266', '270', '276', '277', '282', '283', '284', '285', '291', '296', '299', '303', '304', '305',
+    '306', '320', '324', '342', '343', '346', '347', '348', '350', '351', '353', '354', '355', '358', '359', '360',
+    '361', '362', '363', '367', '368', '372', '373']
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}

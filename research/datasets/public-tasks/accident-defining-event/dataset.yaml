@@ -1,0 +1,19 @@
+card:
+  title: 'What brought an aircraft down'
+  summary: 'Read the account of an aircraft accident and say which of ten events defined it.'
+fixed_answers: true
+source:
+  hub: FuzzyLabs/ntsb-accident-extraction
+  rev: b52a4e348492c5bc61aee82c585ff041ab1d087a
+  split: train
+  data_files: data/train-00000-of-00001.parquet
+  query: summary (accf)
+  truth: defining_event
+  where: summary (accf)
+  stratum: defining_event
+  per_stratum: 98
+  strata: [Loss of control in flight, Loss of control on ground, Loss of engine power (total), Loss of engine power
+    (partial), Hard landing, Fuel exhaustion, Fuel starvation, Low altitude operation/event, Controlled flight into
+    terr/obj (CFIT), Landing area overshoot]
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}

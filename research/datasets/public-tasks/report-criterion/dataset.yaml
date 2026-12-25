@@ -1,0 +1,14 @@
+card:
+  title: 'Which criterion a sustainability report speaks to'
+  summary: 'Read an excerpt of a German company report and give the number of the sustainability criterion it
+    belongs to.'
+fixed_answers: true
+source:
+  hub: ReminiScenceAI/GermEval-SustainEval-2025
+  rev: e7bda588ca9e2151ab2b982dded6ff36722dc8e1
+  split: train+test
+  query: '{context[0]} {context[1]} {context[2]} {target}'
+  truth: task_a_label
+  cap: 1000
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}

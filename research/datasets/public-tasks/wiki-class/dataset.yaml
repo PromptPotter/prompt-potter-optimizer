@@ -1,0 +1,13 @@
+card:
+  title: 'Which class of thing an article describes'
+  summary: 'Read the opening of an encyclopedia article and say which class the thing it describes belongs to.'
+fixed_answers: true
+source:
+  hub: DeveloperOats/DBPedia_Classes
+  rev: 4d0aa96069f24063697e4df63b95be78d3f7fb7d
+  split: validation
+  query: text
+  truth: l2
+  cap: 1000
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}

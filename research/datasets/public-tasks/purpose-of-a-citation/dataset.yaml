@@ -1,0 +1,17 @@
+card:
+  title: 'Why a paper cites another'
+  summary: 'Read a sentence from a scientific paper that cites other work and say which of three things the citation
+    is for.'
+fixed_answers: true
+source:
+  hub: tasksource/scicite
+  rev: 6b569c1b7045f187cccc94c38af91faa755178ae
+  config: default
+  split: train
+  data_files: default/test.parquet
+  query: string
+  truth: label
+  stratum: label
+  per_stratum: 250
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}

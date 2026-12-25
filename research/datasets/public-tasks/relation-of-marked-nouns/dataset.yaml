@@ -1,0 +1,14 @@
+card:
+  title: 'How two marked nouns relate'
+  summary: 'Read a sentence with two marked nouns and name the relation between them and its direction.'
+fixed_answers: true
+source:
+  hub: SemEvalWorkshop/sem_eval_2010_task_8
+  rev: d58325907b9bf84a7c81f81fe5372791d911c10c
+  config: default
+  split: test
+  query: sentence
+  truth: relation
+  cap: 1000
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}

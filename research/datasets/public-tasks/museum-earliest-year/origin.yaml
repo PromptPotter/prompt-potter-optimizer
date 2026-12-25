@@ -1,0 +1,8 @@
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: 'You are given the label text of a museum object. Give the earliest year in which the object can have
+    been made.'
+  problem_description: ''
+  instruction: 'Answer with the year only, as a whole number.'
+  thinking_style: ''

@@ -1,0 +1,13 @@
+card:
+  title: 'Find a time for a meeting'
+  summary: 'Read the calendars of several people and find the time that suits them all.'
+fixed_answers: false
+source:
+  hub: tuandunghcmut/natural-plan-benchmark
+  rev: 3f625a7b5df5c6f73eb03d0d90d36ecb2e5f9699
+  config: raw_calendar_scheduling
+  split: test
+  query: prompt_0shot
+  truth: golden_plan
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}

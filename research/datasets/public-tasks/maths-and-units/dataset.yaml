@@ -1,0 +1,14 @@
+card:
+  title: 'Work out a short maths exercise'
+  summary: 'Solve one short school exercise: an equation, a chance, a sequence or a change of units.'
+fixed_answers: false
+source:
+  hub: Muennighoff/natural-instructions
+  rev: a29a9757125f4bb1c26445ad0d2ef7d9b2cc9c4c
+  split: train
+  data_files: {train: train/task835_mathdataset_answer_generation_train.jsonl}
+  query: inputs
+  truth: targets
+  cap: 1000
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}

@@ -1,0 +1,21 @@
+card:
+  title: 'Which food class a description belongs to'
+  summary: 'Read a short description of a food or drink and say which of 25 official classes it belongs to.'
+fixed_answers: true
+source:
+  hub: disi-unibo-nlp/feast-foodex2
+  rev: 7e4e938c17aa9a17aa75a92be57d8e29e82161e1
+  split: train
+  data_files: data/train_task1-00000-of-00001.parquet
+  query: input_text
+  truth: baseterm
+  stratum: baseterm
+  per_stratum: 35
+  strata: [bechamel sauce, cow ox or bull fresh meat, cream sauce, fermented tea infusion, fresh raw sausages,
+    herbal and other non tea infusions, liquid drink bases including concentrates and home made preparations,
+    mushrooms cooked sauce, quark, salad dressing, salami type sausage, salmons, sausages, savoury sauces, sliceable
+    or firm cooked sausages, smoked salmon, starchy pudding, tomato containing cooked sauces, tomato puree,
+    tomatoes, wiener sausage, yoghurt, yoghurt cow milk flavoured, yoghurt cow milk plain, yoghurt drinks including
+    sweetened and or flavoured variants]
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}

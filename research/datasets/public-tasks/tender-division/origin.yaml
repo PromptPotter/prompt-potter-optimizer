@@ -1,0 +1,53 @@
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: 'Say which purchasing division this public tender belongs to.'
+  problem_description: |-
+    The divisions are:
+    03000000 Agricultural, farming, fishing and forestry products
+    09000000 Petroleum products, fuel, electricity and other energy
+    14000000 Mining, basic metals and related products
+    15000000 Food, beverages, tobacco
+    16000000 Agricultural machinery
+    18000000 Clothing, footwear, luggage
+    19000000 Leather, textile, plastic and rubber materials
+    22000000 Printed matter
+    24000000 Chemical products
+    30000000 Office and computing machinery
+    31000000 Electrical machinery, equipment and lighting
+    32000000 Radio, television, communication and telecommunication equipment
+    33000000 Medical equipment, pharmaceuticals, personal care products
+    34000000 Transport equipment
+    35000000 Security, fire-fighting, police and defence equipment
+    37000000 Musical instruments, sport goods, games, toys, art materials
+    38000000 Laboratory, optical and precision equipment
+    39000000 Furniture, furnishings, domestic appliances, cleaning products
+    41000000 Collected and purified water
+    42000000 Industrial machinery
+    43000000 Machinery for mining, quarrying and construction
+    44000000 Construction structures and materials
+    45000000 Construction work
+    48000000 Software packages and information systems
+    50000000 Repair and maintenance services
+    51000000 Installation services
+    55000000 Hotel, restaurant and retail trade services
+    60000000 Transport services
+    63000000 Supporting transport services, travel agencies
+    64000000 Postal and telecommunications services
+    65000000 Public utilities
+    66000000 Financial and insurance services
+    70000000 Real estate services
+    71000000 Architectural, construction, engineering and inspection services
+    72000000 IT services
+    73000000 Research and development services
+    75000000 Administration, defence and social security services
+    76000000 Services related to the oil and gas industry
+    77000000 Agricultural, forestry, horticultural services
+    79000000 Business services: law, marketing, consulting, recruitment, printing, security
+    80000000 Education and training services
+    85000000 Health and social work services
+    90000000 Sewage, refuse, cleaning and environmental services
+    92000000 Recreational, cultural and sporting services
+    98000000 Other community, social and personal services
+  instruction: 'Answer with the 8-digit code of the division and nothing else.'
+  thinking_style: ''

@@ -1,0 +1,19 @@
+card:
+  title: 'Which section a news item ran in'
+  summary: 'Read a headline and its short description and say which of 15 sections the item ran in.'
+fixed_answers: true
+source:
+  hub: heegyu/news-category-dataset
+  rev: 304a05a55bc6abc0446d8fae0d0771716b6a271a
+  split: train
+  query: |-
+    {headline}
+
+    {short_description}
+  truth: category
+  stratum: category
+  per_stratum: 60
+  strata: [POLITICS, WELLNESS, ENTERTAINMENT, TRAVEL, STYLE & BEAUTY, PARENTING, FOOD & DRINK, BUSINESS, COMEDY, SPORTS,
+    HOME & LIVING, WEDDINGS, CRIME, DIVORCE, RELIGION]
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}

@@ -1,0 +1,7 @@
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: 'A customer is on the phone with a company. Say what the caller wants.'
+  problem_description: ''
+  instruction: 'Answer with the one request name and nothing else.'
+  thinking_style: ''

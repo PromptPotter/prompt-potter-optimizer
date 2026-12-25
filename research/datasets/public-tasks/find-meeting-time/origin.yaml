@@ -1,0 +1,9 @@
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: 'Find a time for the meeting that works for everybody, given their existing schedules and the
+    constraints.'
+  problem_description: ''
+  instruction: 'Answer with one sentence only, in exactly this form: Here is the proposed time: <Day>, <start> -
+    <end>'
+  thinking_style: ''

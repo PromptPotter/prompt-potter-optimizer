@@ -1,0 +1,18 @@
+card:
+  title: 'Answer a question on a tiny story'
+  summary: 'Read a few plain sentences and answer the question at their end.'
+fixed_answers: false
+source:
+  hub: Muennighoff/babi
+  rev: 6561ff7707718bafb3462e1b45880a2debfa59d2
+  split: test
+  data_files: {test: default/test/0000.parquet}
+  query: |-
+    {passage}
+    {question}
+  truth: answer
+  stratum: task
+  per_stratum: 300
+  strata: [3, 16, 19]
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}

@@ -1,0 +1,19 @@
+card:
+  title: 'Which part of the body was hurt'
+  summary: 'Read a short work accident report and say which of 17 parts of the body was hurt.'
+fixed_answers: true
+source:
+  hub: Gydeai/oiics-3.0-injury-coding-bench
+  rev: 342b409e0ae4649d9ee9361f17835cd963123ec8
+  split: train
+  data_files: oiics/data/splits/test.jsonl
+  query: narrative
+  truth: part_of_body_title
+  stratum: part_of_body_title
+  per_stratum: 58
+  strata: ['Finger or thumb tip(s), nail(s)', Thumb(s), Hip joint(s), Thigh(s), Lower leg(s), Brain, BODY SYSTEMS,
+    Body systems and other part(s) of body, Head and extremities, Head and trunk, Trunk and other upper extremities,
+    Trunk and other lower extremities, Multiple trunk locations, Multiple internal chest locations, 'Rib(s), oblique
+    area', Pelvis, Exterior and musculoskeletal structures of the neck]
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}

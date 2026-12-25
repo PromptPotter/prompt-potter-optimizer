@@ -1,0 +1,18 @@
+card:
+  title: 'The earliest year a museum object can date from'
+  summary: 'Read the label text of a museum object and give the earliest year in which it can have been made.'
+fixed_answers: false
+source:
+  hub: nyuuzyou/ClevelandMuseumArt
+  rev: f19b039eac59c0349da3571637831ffd72e857ab
+  split: train
+  data_files: data.parquet
+  query: tombstone
+  truth: creation_date_earliest
+  where: creation_date_earliest
+  stratum: department
+  per_stratum: 190
+  strata: [Decorative Art and Design, European Painting and Sculpture, Medieval Art, Textiles, Egyptian and Ancient
+    Near Eastern Art]
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}

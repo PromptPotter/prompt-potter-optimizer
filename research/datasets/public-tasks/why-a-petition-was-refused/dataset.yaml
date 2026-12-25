@@ -1,0 +1,18 @@
+card:
+  title: 'Why a petition was refused'
+  summary: 'Read a petition to the UK Parliament and say for which of four reasons it was refused.'
+fixed_answers: true
+source:
+  hub: Bryson2345/petition-moderation-2022-2026
+  rev: c638ff98e0c1efc0fee139f46aec29c619e42ef3
+  config: default
+  split: train
+  query: |-
+    Petition: {action}
+    Background: {background}
+  truth: decision
+  stratum: decision
+  per_stratum: 225
+  strata: ['rejected: honours', 'rejected: irrelevant', 'rejected: local', 'rejected: no-action']
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}

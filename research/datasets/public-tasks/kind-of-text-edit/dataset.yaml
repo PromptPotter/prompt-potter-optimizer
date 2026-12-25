@@ -1,0 +1,18 @@
+card:
+  title: 'What an edit of a sentence was for'
+  summary: 'Compare a sentence before and after an edit and say which of three things the edit was for.'
+fixed_answers: true
+source:
+  hub: wanyu/IteraTeR_human_sent
+  rev: e22e0371dac444239b944f9293f5b491d62b73f0
+  split: train
+  data_files: train.json
+  query: |-
+    Before: {before_sent}
+    After: {after_sent}
+  truth: labels
+  stratum: labels
+  per_stratum: 300
+  strata: [coherence, fluency, meaning-changed]
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}
