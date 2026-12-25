@@ -2,10 +2,11 @@
 
     python check_range.py <first> <last> <out-branch>        in a clone with .venv and webapp/node_modules, on a clean tree
 
-*first* and *last* are places in the series, from 1. The series is origin/regroup/2026-12-25-check3 over 60157bdea. A commit is
+*first* and *last* are places in the series, from 1. The series is origin/regroup/2026-12-25-check4 over 60157bdea. A commit is
 laid on the one before; its generated files are written anew here (in the series they are stale before the last code commit: no fault).
 From commit OWN on the page's served values are what the commit's own offline run answers, about a minute where anything it reads
 moved; before it, the copy next to it in the series that fits the page's types.
+At the range's last commit, and at each one that brings an offline leg, the legs run and the journeys judge them.
 Writes faults.json and prints one line a commit; a commit with a fault is laid all the same, so the next one is checked too."""
 
 import json
@@ -17,7 +18,7 @@ import sys
 import time
 from pathlib import Path
 
-BRANCH, BASE, OWN = "regroup/2026-12-25-check3", "60157bdea", 21
+BRANCH, BASE, OWN = "regroup/2026-12-25-check4", "60157bdea", 21
 SERIES = f"origin/{BRANCH}"
 REPO = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True).stdout.strip())
 PY = str(REPO / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python"))
@@ -97,7 +98,24 @@ def served_values(last):
     return (r.stdout + r.stderr).decode("utf8", "replace")
 
 
-def check(n, sha, series, parent, first_here):
+def legs(sha):
+    return set(re.findall(r"\bLeg\(\s*([^,()]+),\s*([^,()]+),", g("show", f"{sha}:scripts/offline_run.py")))
+
+
+def offline(last):
+    """The commit's offline legs and the journeys that judge them: what the gate said where they stay red, else nothing.
+    Before the last code commit the legs write `behaviour_keys.json` and `estimator_corpus.json` anew and read red once:
+    no fault, so a second pass reads what the first one wrote, and neither file is laid."""
+    for _ in range(1 if last else 2):
+        ask = [PY, "scripts/gate.py", "--only", "offline-run", "--only", "journeys"]
+        r = subprocess.run(ask, cwd=REPO, capture_output=True, stdin=subprocess.DEVNULL, timeout=3600)
+        if not r.returncode:
+            break
+    g("read-tree", "--reset", "-u", "HEAD")
+    return "" if not r.returncode else (r.stdout + r.stderr).decode("utf8", "replace")
+
+
+def check(n, sha, series, parent, first_here, last_here):
     t0, bad, last = time.time(), {}, n >= len(series) - 1  # the last code commit, and the two manual pages after it
     g("read-tree", "--reset", "-u", sha)
     if not last:  # the generated files start as the commit before has them
@@ -155,6 +173,9 @@ def check(n, sha, series, parent, first_here):
         bad["subject"] = said
     new = g("commit-tree", tree, "-p", parent, "-F", str(msg)).strip()
     g("update-ref", "HEAD", new)
+    if last_here or legs(sha) - legs(f"{sha}~1"):
+        if said := offline(last):
+            bad["offline legs"] = said
     print(f"{n} {sha[:9]} -> {new[:9]} {'ok' if not bad else 'FAULT ' + ', '.join(bad)} [{time.time() - t0:.0f} s]", flush=True)
     for k, v in bad.items():
         print("\n".join(f"    {k}: {l}" for l in v.strip().splitlines()[:40]), flush=True)
@@ -168,7 +189,7 @@ def main():
     parent, found = g("rev-parse", (series[first - 2] if first > 1 else BASE) + "^{commit}").strip(), {}
     g("checkout", "-q", "-B", branch, parent)
     for n in range(first, last + 1):
-        parent, bad = check(n, series[n - 1], series, parent, n == first)
+        parent, bad = check(n, series[n - 1], series, parent, n == first, n == last)
         if bad:
             found[f"{n} {series[n - 1][:9]}"] = bad
         (REPO.parent / "faults.json").write_text(json.dumps(found, indent=1))
