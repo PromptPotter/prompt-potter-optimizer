@@ -20,7 +20,12 @@ from promptpotter.application.commands.dispatcher import (
     Replaying,
 )
 from promptpotter.application.cycle_addressing import resolve_cycle, resolve_subject
-from promptpotter.application.datasets.authored import ConfigLayers, committed_task_context, effective_config
+from promptpotter.application.datasets.authored import (
+    ConfigLayers,
+    DatasetDefinition,
+    committed_task_context,
+    effective_config,
+)
 from promptpotter.application.datasets.draft_build import checkin_provider
 from promptpotter.application.datasets.draft_campaign import draft_ledger, mint_draft_id, owned_draft
 from promptpotter.application.datasets.startability import campaign_dataset, offered_dataset
@@ -47,6 +52,7 @@ from promptpotter.application.initialization.mint import (
     root_plans,
     root_purpose,
     root_source,
+    typed_shares,
 )
 from promptpotter.application.initialization.open_cycle import completing
 from promptpotter.application.initialization.roots import campaign_asked
@@ -352,7 +358,7 @@ async def _start_of(
         source, name = open_draft(stores, draft, pipeline, served), draft.dataset_name
         return _Start(stores, payload, command_id, name, None if on.dataset is None else name, source)
     dataset = offered_dataset(stores, payload.dataset_name)
-    layers = ConfigLayers.of(stores.root, dataset, payload.campaign_config).over(sent(payload.optimization))
+    layers = _typed_layers(stores, dataset, payload)
     if payload.dataset_split is not None:
         layers = laid_over(layers, {"dataset_split": sent(payload.dataset_split)})
     if payload.run_seed is not None:
@@ -360,6 +366,10 @@ async def _start_of(
     await refuse_unreachable(stores, dataset, dataset.owner, dataset.endpoint)
     source = open_source(stores, dataset, layers, program=program, rows=rows)
     return _Start(stores, payload, command_id, dataset.name, dataset.name, source)
+
+
+def _typed_layers(stores: Stores, dataset: DatasetDefinition, payload: MintCampaignPayload) -> ConfigLayers:
+    return ConfigLayers.of(stores.root, dataset, payload.campaign_config).over(sent(payload.optimization))
 
 
 UNSENT_LOOKAHEAD = Said(
@@ -720,6 +730,27 @@ def _roots_asked(stores: Stores, dataset_name: str, payload: RootsPayload, comma
     copies = copies and purpose.kind == own.kind
     fenced = not copies and not isinstance(purpose, Optimize)
     return _RootsAsked(roots, named, compared=compared, copies=copies, fenced=fenced, budget=payload.budget)
+
+
+def asked_alone(
+    stores: Stores, payload: RootsPayload, command_id: str, label: str, into: str
+) -> MintCampaignPayload | StartCheckinPayload:
+    """The start of the root *label* alone, joining *into*, as *payload*, the act *command_id* filed, asked it: its share
+    of the nodes typed for that act on its own patch (`typed_shares`), none sent for the act. A draft's name their
+    optimizer, so its start sends none."""
+    body, roots = payload.model_dump(mode="json", exclude_unset=True), payload.roots
+    typed = [loop for part in (body, body.get("campaign_config")) if (loop := (part or {}).get("optimization"))]
+    if isinstance(payload, MintCampaignPayload) and any(loop.get("nodes") for loop in typed):
+        asked = _roots_asked(stores, payload.dataset_name, payload, command_id)
+        assert asked is not None, "an act that names a root asks roots"
+        layers = _typed_layers(stores, offered_dataset(stores, payload.dataset_name), payload)
+        roots = typed_shares(stores, layers, asked.roots, alone=not asked.compared)[1]
+        for loop in typed:
+            loop.pop("nodes", None)
+    alone = [root.model_dump(mode="json", exclude_unset=True) for root in roots if root.label == label]
+    press = type(payload).model_validate(body | {"roots": alone, "into": into})
+    assert isinstance(press, MintCampaignPayload | StartCheckinPayload), "a start names roots"
+    return press
 
 
 async def mint_campaign(dispatched: Dispatched[MintCampaignPayload]) -> LaunchAnswer:

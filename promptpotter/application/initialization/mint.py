@@ -461,35 +461,36 @@ def _edit(root: RootStart) -> dict[str, Any]:
     return {"optimization": sent(root.patch.config_overrides)}
 
 
-def roots_lay(
-    stores: Stores, layers: ConfigLayers, roots: Sequence[RootStart], *, alone: bool, start: CycleStart | None
-) -> dict[str, tuple[ConfigLayers, CycleStart | None]]:
-    """Each root's `root_lay` over its act's *layers*, by label, the nodes typed for the act under its patch where they
-    belong to its optimizer: to the one the act's own layers run where a root runs it (`ConfigLayers.addressed`), else
-    to each root's whose manifest declares them. One no such manifest declares is refused."""
+def typed_shares(
+    stores: Stores, layers: ConfigLayers, roots: Sequence[RootStart], *, alone: bool
+) -> tuple[ConfigLayers, list[RootStart]]:
+    """THE answer to whose a node typed for an act is: the act's *layers* without them, and each of its *roots* with its
+    share under its own patch. They are the optimizer's the act names (a draft's are filed naming it,
+    `ConfigLayers.addressed`), so a root running another takes none; where it names none, the one its layers run where
+    a root runs it, else each root's whose manifest declares them. One no such manifest declares is refused."""
 
     def runs(held: ConfigLayers) -> str:
         return str(held.folded().document["optimization"]["optimizer"])
 
     loop = dict(layers.campaign.get("optimization") or {})
     if not (typed := loop.pop("nodes", None)):
-        return {root.label: root_lay(stores, layers, root, alone=alone, start=start) for root in roots}
-    bare = layers._replace(campaign={**layers.campaign, "optimization": loop})
-    laid = {root.label: root_lay(stores, bare, root, alone=alone, start=start) for root in roots}
-    names = {label: runs(own) for label, (own, _) in laid.items()}
-    owners = {act} if (act := runs(layers)) in names.values() else {*names.values()}
+        return layers, list(roots)
+    bare, act = layers._replace(campaign={**layers.campaign, "optimization": loop}), runs(layers)
+    names = {root.label: runs(root_lay(stores, bare, root, alone=alone)[0]) for root in roots}
+    owners = {act} if loop.get("optimizer") or act in names.values() else {*names.values()}
     rosters = {n: select_optimizer(bench_choice(stores.root, n), stores.root).manifest.nodes for n in owners}
     if stray := sorted(typed.keys() - set().union(*rosters.values())):
         said = f"optimization.nodes names {stray}, which no optimizer it is typed for declares ("
         said += f"{', '.join(sorted(rosters))}): type another optimizer's node on its own root"
         raise OperatorInputError(said, code="optimizer_overlay", details={"refused": said})
+    shared = []
     for root in roots:
-        if (roster := rosters.get(name := names[root.label])) is not None:
-            own, started = laid[root.label]
-            nodes = {node: held for node, held in typed.items() if node in roster}
-            own = laid_over(own, {"optimization": {"optimizer": name, "nodes": nodes}})
-            laid[root.label] = laid_over(own, _edit(root)), started
-    return laid
+        nodes = {node: held for node, held in typed.items() if node in rosters.get(names[root.label], ())}
+        share = {"optimizer": names[root.label]} | ({"nodes": nodes} if nodes else {})
+        held = [Layer("act", {"optimization": share}), Layer("root", _edit(root))]
+        edit = fold_layers(CAMPAIGN_RULE, held, as_patch=True).document["optimization"]
+        shared.append(RootStart.model_validate(sent(root) | {"patch": sent(root.patch) | {"config_overrides": edit}}))
+    return bare, shared
 
 
 def root_lay(
@@ -649,9 +650,10 @@ async def root_plans(
     stores = session.store
     sources = {root.label: root_source(stores, root.from_) for root in roots if root.from_ is not None}
     plans: list[CyclePlan] = []
-    # Over every root of the act, *only* one of them planned: whose optimizer a typed node belongs to is the act's.
-    lays = {} if copies else roots_lay(stores, layers, roots, alone=len(roots) == 1 and not compared, start=start)
-    for root in roots:
+    # Over every root of the act, *only* one of them planned: whose a typed node is, is the act's to say.
+    alone = len(roots) == 1 and not compared
+    bare, shared = (layers, roots) if copies else typed_shares(stores, layers, roots, alone=alone)
+    for root in shared:
         if only not in (None, root.label):
             continue
         source = sources[root.label][1] if root.label in sources else None
@@ -659,7 +661,7 @@ async def root_plans(
             assert source is not None, "a copy names the root it copies"
             plan = _copied(session, source, dataset)
         else:
-            own, laid = lays[root.label]
+            own, laid = root_lay(stores, bare, root, alone=alone, start=start)
             armed, config = laid_session(session, own)
             ran = None if source is None else stores.campaigns.read(source.root_hop, RESOLVED_RUN)
             # The origin it starts from is sent under its campaign's framing, not its dataset's.
