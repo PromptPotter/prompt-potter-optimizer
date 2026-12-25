@@ -11,6 +11,7 @@ from contextlib import suppress
 from typing import Any, Literal, NamedTuple, NoReturn, cast, get_args
 
 from promptpotter.application.scoring.formula.functions import (
+    ABSENT,
     FIELD_SCOPE_ROWS,
     AnswerContract,
     FieldArgs,
@@ -918,6 +919,8 @@ class ContractCall(NamedTuple):
     contract: AnswerContract
     text: CompiledExpression | None
     gold: CompiledExpression | None
+    # Whether a condition may leave the call unread on a row.
+    conditional: bool
 
 
 def _contract_calls(parts: Iterable[CompiledExpression]) -> list[ContractCall]:
@@ -927,19 +930,21 @@ def _contract_calls(parts: Iterable[CompiledExpression]) -> list[ContractCall]:
     for part in parts:
         # A text holds one generator at most (`validate_ast`), whose item no other name spells.
         loop = next((n.generators for n in ast.walk(part.tree) if isinstance(n, ast.GeneratorExp)), None)
+        chosen = {id(n) for c in ast.walk(part.tree) if isinstance(c, ast.IfExp | ast.BoolOp) for n in ast.walk(c)}
         for node in (n for n in ast.walk(part.tree) if isinstance(n, ast.Call)):
             if (contract := (row := FUNCTIONS.get(ast.unparse(node.func))).contract) is None:
                 continue
             # A row answering many values reads a gold alone (`keys`).
             sides = ("ground_truth",) if row.many else ("predicted", "ground_truth")
             held = {k.arg: k.value for k in node.keywords} | dict(zip(sides, node.args, strict=False))
-            handed: list[CompiledExpression | None] = []
+            told: list[CompiledExpression | None] = []
             for arg in (held.get("predicted"), held.get("ground_truth")):
                 if arg is not None and loop and _terms(arg)[0] & {ast.unparse(loop[0].target)}:
                     arg = ast.GeneratorExp(elt=arg, generators=loop)
                 said = None if arg is None else compile_expression(ast.unparse(arg), source=part.source, sends=True)
-                handed.append(said)
-            out.append(ContractCall(row.name, contract, *handed))
+                told.append(said)
+            text, gold = told
+            out.append(ContractCall(row.name, contract, text, gold, id(node) in chosen))
     return out
 
 
@@ -955,14 +960,26 @@ def _reply_rows(parts: Iterable[CompiledExpression]) -> tuple[str, ...]:
 
 def refuse_gold_outside_contract(config: CampaignConfig, bank: Bank | None) -> None:
     """RAISES where a contract row a role's part of *config* calls is handed a gold of *bank* it does not grade
-    (`AnswerContract.grades`), named by bank row: asked where a run is bound and where a dataset is listed, so no such
-    gold is ever compared. A gold read off more than the truth is its cell's to judge."""
+    (`AnswerContract.grades`), or, called on every row, one the row does not hold, named by bank row: asked where a run
+    is bound and where a dataset is listed, so no such gold is ever compared. A gold read off more than the truth is
+    its cell's to judge."""
     truths = [] if bank is None else [(s.id, s.ground_truth) for s in bank.samples if s.ground_truth is not None]
     for call in _contract_calls(_role_closure(config, *get_args(RoleWord))):
         gold, grades = call.gold, call.contract.grades
-        if gold is None or grades is None or not gold.names <= {"ground_truth"}:
+        if gold is None or gold.sends or not gold.names <= {"ground_truth"}:
             continue
-        if outside := [row for row, truth in truths if not _gold_graded(gold, truth, grades)]:
+        read = {row: _golds(gold, truth) for row, truth in truths}
+        if not call.conditional and (lacking := [r for r, held in read.items() if None in map(as_text, held)]):
+            raise OperatorInputError(
+                f"`{call.row}` is handed `{gold.text}`, and {len(lacking)} of this bank's {len(truths)} answers hold no "
+                f"such value (row ids {lacking[:5]}), so none of those rows can be graded: name a field every answer "
+                "holds, or fill it in on those rows.",
+                code="gold_outside_contract",
+                details={"matcher": call.row, "rows": lacking[:5], "count": len(lacking)},
+            )
+        if grades is None:
+            continue
+        if outside := [row for row, held in read.items() if not all(_graded(v, grades) for v in held)]:
             raise OperatorInputError(
                 f"`{call.row}` grades {call.contract.gold}, and {len(outside)} of this bank's rows hold a gold it "
                 f"cannot tell from another answer (row ids {outside[:5]}): score it by a function whose gold fits, or "
@@ -972,14 +989,18 @@ def refuse_gold_outside_contract(config: CampaignConfig, bank: Bank | None) -> N
             )
 
 
-def _gold_graded(gold: CompiledExpression, truth: str, grades: Callable[[str], bool]) -> bool:
-    """Whether *grades* takes each gold *gold* reads off *truth*; a gold the row does not hold is not one to refuse."""
+def _golds(gold: CompiledExpression, truth: str) -> list[object]:
+    """Each gold *gold* reads off *truth*: `ABSENT` where the row holds none, an object, which no row grades, where it
+    breaks on it."""
     try:
         read = gold.value({"ground_truth": truth}, "a bank row")
     except ScoringFormulaError as exc:
-        return isinstance(exc, BindingAbsentError)
-    held = cast("dict[str, object]", read).values() if gold.mapped else (read,)
-    return all((s := as_text(v)) is None or (not isinstance(v, list | dict) and grades(s)) for v in held)
+        return [ABSENT if isinstance(exc, BindingAbsentError) else {}]
+    return list(cast("dict[str, object]", read).values()) if gold.mapped else [read]
+
+
+def _graded(value: object, grades: Callable[[str], bool]) -> bool:
+    return (said := as_text(value)) is None or (not isinstance(value, list | dict) and grades(said))
 
 
 def _shown(value: float) -> str:
