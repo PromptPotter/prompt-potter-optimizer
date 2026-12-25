@@ -31,7 +31,7 @@ from promptpotter.domain.arms import (
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.fitness_fold import arm_folds
 from promptpotter.domain.origin_panel import OverlapReading, PanelTrigger, TriggeredReading, origin_panel, panel_trigger
-from promptpotter.domain.paired_reading import ArmKey, CellSetName, PairedReading, ReadingState, UnreadState
+from promptpotter.domain.paired_reading import ArmKey, CellSetName, PairedReading, ReadingState
 from promptpotter.domain.records.rounds import ArmRecord
 from promptpotter.domain.round import Round
 from promptpotter.domain.run_standing import LineStep, best_line, walked_position
@@ -71,7 +71,7 @@ async def measure_overlap(ctx: RoundContext, scoring_pool: list[Sample]) -> tupl
     ordered = sorted(best_line(cycle.rounds), key=lambda s: s.arm.round)
     if not cycle.config.origin_panel_cells:
         same = len(ordered) == 1
-        return OverlapReading.unpaired(ReadingState.SAME_INDIVIDUAL if same else ReadingState.NOT_HELD), None
+        return OverlapReading.unpaired(ReadingState.SAME_INDIVIDUAL if same else ReadingState.NOT_TURNED_ON), None
     session = cycle.session
     panel = line_origin_panel(ctx, scoring_pool)
     pairs = cycle.pairs
@@ -105,49 +105,33 @@ async def measure_overlap(ctx: RoundContext, scoring_pool: list[Sample]) -> tupl
         bought = {key: fresh_cells(walk.sheet) for key, walk in driven.walks.items() if walk is not None}
     topped = _topped_up(cycle)
 
-    def read(a: LineStep, b: LineStep, unread: UnreadState | None) -> PairedReading:
-        def member(step: LineStep) -> MemberRows:
-            return pairs.member(
-                ArmKey(step.opt_sp.id),
-                rows(step, topped),
-                name=step.arm,
-                # A fold over every pass report scope may see, so no one pass names it.
-                role=None,
-                cut=bool(short(step, topped)),
-                report=bought.get(step.opt_sp.id, 0),
-            )
+    c0, *picks = ordered
+    stopped = any(short(step, topped) for step in ordered)
 
+    def member(step: LineStep) -> MemberRows:
+        return pairs.member(
+            ArmKey(step.opt_sp.id),
+            rows(step, topped),
+            name=step.arm,
+            # A fold over every pass report scope may see, so no one pass names it.
+            role=None,
+            cut=bool(short(step, topped)),
+            report=bought.get(step.opt_sp.id, 0),
+        )
+
+    def over_c0(step: LineStep) -> PairedReading:
         return pairs.read(
-            member(a),
-            member(b),
+            member(c0),
+            member(step),
             cell_set=CellSetName.ORIGIN_PANEL,
             cells=[by_slot[sid].key for sid in panel],
             measurands=pairs.measurands,
-            unread=unread,
+            unread=ReadingState.PASS_STOPPED if stopped or short(step, topped) else None,
         )
 
-    stopped: UnreadState | None = (
-        ReadingState.NOT_HELD
-        if not panel
-        else ReadingState.PASS_STOPPED
-        if any(short(step, topped) for step in ordered)
-        else None
-    )
-
-    def off_line(step: LineStep) -> UnreadState | None:
-        return stopped or (ReadingState.PASS_STOPPED if short(step, topped) else None)
-
-    c0, *picks = ordered
-    readings = [read(c0, pick, stopped) for pick in picks]
-    reading = OverlapReading(
-        positions=panel,
-        lead=readings[-1] if readings else read(c0, c0, ReadingState.SAME_INDIVIDUAL),
-        earlier=tuple(readings[:-1]),
-        triggered=tuple(
-            TriggeredReading(trigger=trigger, reading=read(c0, step, off_line(step))) for step, trigger in fired
-        ),
-    )
-    return reading, cut
+    *earlier, lead = [over_c0(step) for step in picks or [c0]]
+    triggered = tuple(TriggeredReading(trigger=trigger, reading=over_c0(step)) for step, trigger in fired)
+    return OverlapReading(positions=panel, lead=lead, earlier=tuple(earlier), triggered=triggered), cut
 
 
 def _topped_up(cycle: Cycle) -> dict[str, CellSheet]:
