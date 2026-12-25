@@ -51,7 +51,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **A file you upload keeps a fifth of its rows for the final check**, at most 100, from 100 different rows up. The search never reads them; `held-out`, or the button on the run's page, grades the winner on them. Change the number in the start form under Run bounds, or set it to 0.
 - **What an optimizer elects and stops on is a text of that map.** Potter's `crown: paired_point` is `lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness, over=adopted)`, and its `elects_on`, `cuts_on` and `bound_on` are new. CAPO's `length_penalty` is now in `beaten_on`, GEPA's `bar` and `thresholds` in `stages`, LEVI's `descriptors` are formulas, and Potter's `earlier_runs` is `transcript_rounds`, a count.
 - **Potter no longer refuses a candidate for a quote it cannot find.**
-- **Fixed labels are read one way**: `label_match` and `em_match` take the one label a reply commits, alone or first and closed by `)`, `.` or `:`.
+- **Fixed labels are read one way**: `label_match` and `em_match` take the one label a reply commits, alone or first and closed by `)`, `.` or `:`. Prompts for `label_match` and `gsm8k_match` no longer show an example answer, which models copied.
 - **A comparison names each root that was refused or waits**, with its own button.
 - **A dollar cap stops a run when something it counted has no known price.**
 - **A campaign keeps what it started with**: the defaults and the seed (`--set config.run_seed=N`) of its launch.
