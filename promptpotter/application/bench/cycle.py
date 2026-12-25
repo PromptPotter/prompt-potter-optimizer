@@ -296,8 +296,7 @@ class Cycle:
 
     def banked_walk(self, round_num: int) -> RoundProposedRecord | None:
         session = self.session
-        held = session.store.campaigns.standing_rounds(session.hop, moment=None).proposals
-        return None if (proposed := held.get(round_num)) is None else proposed.record
+        return session.store.campaigns.standing_rounds(session.hop, moment=None).proposals.get(round_num)
 
     def seat_walk(self, round_num: int, walked: OptimizerState) -> None:
         """A replayed walk runs no proposer: the cycle takes up the state its first walk left."""
@@ -396,7 +395,7 @@ class SliceMap:
         return dict(self._held)
 
     def seat(self, banked: OptimizerState) -> None:
-        """Take up what *banked* holds: a resume, a fork or a repair re-seats the cycle there."""
+        """Take up what *banked* holds: a resume or a fork re-seats the cycle there."""
         unwritten = {k for k, kind in self._carried.items() if kind.written_first()}
         if not set(self._carried) - unwritten <= set(banked.slices) <= set(self._carried):
             raise ValueError(

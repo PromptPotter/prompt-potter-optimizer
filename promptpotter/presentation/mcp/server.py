@@ -1,4 +1,4 @@
-"""The host registry served over MCP: list and call it, read its resources, get its prompts, over
+"""The host registry served over MCP: list and call it and get its prompts, over
 stdio to a local host and over Streamable HTTP (`HttpDoor`) on the API.
 
 Every answer is `application/host_surface.py`'s `HostSession`; this module only words it in MCP's
@@ -43,7 +43,7 @@ from promptpotter.application.caller import Caller
 from promptpotter.application.host_surface import HostAnswer, HostHold, HostSession, HostTask
 from promptpotter.application.jobs.reaper import deaths_swept
 from promptpotter.config.settings import settings
-from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.refusal import FAILURE_KINDS, Refusal
 from promptpotter.shared.command_result import CommandResult
 from promptpotter.shared.errors import PotterError
 from promptpotter.shared.identity import acting_principal
@@ -91,9 +91,10 @@ _RATE_LIMITED = -32029
 
 
 def _rpc_code(exc: PotterError) -> int:
-    if exc.http_status == 429:
+    kind = FAILURE_KINDS[exc.code]
+    if kind == "throttled":
         return _RATE_LIMITED
-    return types.INVALID_PARAMS if exc.http_status < 500 else types.INTERNAL_ERROR
+    return types.INTERNAL_ERROR if kind == "transient" else types.INVALID_PARAMS
 
 
 def _refused(exc: PotterError) -> MCPError:
@@ -221,32 +222,6 @@ def host_server(session: HostSession) -> Server[Any]:
         task = await _rpc_answer(session, host_surface.CancelTask(params.task_id))
         return types.CancelTaskResult(**_task(task).model_dump())
 
-    async def list_resources(_ctx: Ctx, _params: types.PaginatedRequestParams | None) -> types.ListResourcesResult:
-        listed = await _rpc_answer(session, host_surface.ListResources())
-        return types.ListResourcesResult(
-            resources=[
-                types.Resource(uri=r.uri, name=r.name, description=r.description, mime_type="application/json")
-                for r in listed
-            ]
-        )
-
-    async def list_resource_templates(
-        _ctx: Ctx, _params: types.PaginatedRequestParams | None
-    ) -> types.ListResourceTemplatesResult:
-        template = types.ResourceTemplate(
-            uri_template=host_surface.RESOURCE_TEMPLATE,
-            name="hierarchy",
-            description="Any entry by its hierarchy address: a campaign, cycle, round or candidate.",
-            mime_type="application/json",
-        )
-        return types.ListResourceTemplatesResult(resource_templates=[template])
-
-    async def read_resource(_ctx: Ctx, params: types.ReadResourceRequestParams) -> types.ReadResourceResult:
-        text = json.dumps(await _rpc_answer(session, host_surface.ReadResource(params.uri)), ensure_ascii=False)
-        return types.ReadResourceResult(
-            contents=[types.TextResourceContents(uri=params.uri, mime_type="application/json", text=text)]
-        )
-
     async def list_prompts(_ctx: Ctx, _params: types.PaginatedRequestParams | None) -> types.ListPromptsResult:
         return types.ListPromptsResult(
             prompts=[
@@ -270,9 +245,6 @@ def host_server(session: HostSession) -> Server[Any]:
         "promptpotter",
         on_list_tools=list_tools,
         on_call_tool=call_tool,
-        on_list_resources=list_resources,
-        on_list_resource_templates=list_resource_templates,
-        on_read_resource=read_resource,
         on_list_prompts=list_prompts,
         on_get_prompt=get_prompt,
     )
