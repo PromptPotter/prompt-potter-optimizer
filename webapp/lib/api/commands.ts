@@ -1,5 +1,5 @@
 import { reached } from "@/lib/read-cache";
-import { API, send, toApiError, versionsSaid } from "./client";
+import { door } from "./client";
 import { mintIdempotencyKey } from "./errors";
 import {
   BROWSER_BODIES,
@@ -19,21 +19,15 @@ export function mintCommandId(): string {
 
 // A command is answered once the reads it moved stand where its write left them: so "applied"
 // renders the served state, and a second press meets a send still in flight, never a second filing.
-async function acked<T>(r: Response): Promise<T> {
-  if (!r.ok) throw await toApiError(r);
-  const body = (await r.json()) as T;
-  const produced = versionsSaid(r);
-  if (produced !== undefined) await reached(produced);
-  return body;
-}
-
 async function post(kind: string, body: BodyInit, headers: Record<string, string> = {}): Promise<unknown> {
-  const r = await send(`${API}/commands/${kind}`, {
+  const { text, stood: produced } = await door.send(`/commands/${kind}`, {
     method: "POST",
     headers: { "Idempotency-Key": mintIdempotencyKey(), ...headers },
     body,
   });
-  return acked(r);
+  const ack: unknown = JSON.parse(text);
+  if (produced !== undefined) await reached(produced);
+  return ack;
 }
 
 type BodyForm = (typeof BROWSER_BODIES)[BrowserKind];
