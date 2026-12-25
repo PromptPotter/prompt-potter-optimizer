@@ -260,7 +260,9 @@ async def verify_candidate(
         with (
             verb_ledger(stores, hop),
             scoped(round=round_num),
-            one_pass(session, MeasurementRole.VERIFY, arm, jsp, picked, strategy=strategy) as one,
+            one_pass(
+                session, MeasurementRole.VERIFY, arm, entry.individual.pass_arm, jsp, picked, strategy=strategy
+            ) as one,
         ):
             driven = await one.drive()
             cells, halt, stop = driven.only.sheet.addresses(), driven.stop, pass_stop(driven)
@@ -334,7 +336,7 @@ async def measure_noise_floor(session: Session, origin_sp: JobSearchPoint, k: in
     composites: list[float] = []
     fitnesses: list[float] = []
     kind = MeasurementRole.NOISE_FLOOR
-    with one_pass(session, kind, arm, origin_sp, scoring_set, times=k) as one:
+    with one_pass(session, kind, arm, origin.individual.pass_arm, origin_sp, scoring_set, times=k) as one:
         for _ in range(k):
             walk = (await one.drive()).only
             cells += walk.sheet.addresses()
