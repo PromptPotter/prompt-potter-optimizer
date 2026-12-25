@@ -76,6 +76,8 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **`gsm8k_match` reads an amount with its currency sign.**
 - **Costs are counted whole**: a failed answer files what it cost, and a replayed web search counts.
 - **A run or launch waiting on another starts as soon as that one ends or dies**, and two runs on one dataset no longer stall each other on Linux.
+- **A server that stays up holds less memory**, and an account with many old campaigns no longer reads them all again at each start.
+- **Requests that arrive together right after a server start no longer fail**, an uploaded file's among them, where two needed the same form for the first time.
 
 ## [0.9.2] — 2026-12-18
 
