@@ -1,0 +1,8 @@
+# Written by ../generate.py from rows.py: edit that and rerun it, never this file.
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: Say what the sitter gives this cat in the evening.
+  problem_description: ''
+  instruction: Answer with the one word milk, fish, chicken, cheese, ham, cream, oats, broth or carrots and nothing else.
+  thinking_style: ''
