@@ -57,7 +57,7 @@ from promptpotter.shared.errors import (
 
 def dataset_campaign_block(dataset: DatasetDefinition) -> dict[str, Any]:
     """The ``campaign`` section with every layer laid on; the minted ``campaign.json`` is another schema."""
-    return fold_layers(CAMPAIGN_RULE, dataset.campaign_layers).document
+    return ConfigLayers(dataset.campaign_layers, {}).block()
 
 
 def campaign_file_block(path: Path) -> dict[str, Any]:
@@ -164,12 +164,16 @@ class ConfigLayers(NamedTuple):
 
     def over(self, optimization: Mapping[str, Any]) -> ConfigLayers:
         """*optimization*, sent beside the edit in one act: one patch, laid as one, each ``null`` typed kept in it, so it
-        clears what the basis holds."""
+        clears what the basis lays over the defaults."""
         layers = [Layer("campaign", self.campaign), Layer("campaign", {"optimization": dict(optimization)})]
         return self._replace(campaign=fold_layers(CAMPAIGN_RULE, layers, as_patch=True, one_act=True).document)
 
     def folded(self) -> Folded[ParamLayer]:
-        return fold_layers(CAMPAIGN_RULE, [*self.basis, Layer("campaign", self.campaign)])
+        """What a ``null`` takes off, `defaults.yaml`'s shows through: every layer's fold, laid over it once more."""
+        layers: list[Layer[ParamLayer]] = [*self.basis, Layer("campaign", self.campaign)]
+        laid = fold_layers(CAMPAIGN_RULE, layers)
+        whole = fold_layers(CAMPAIGN_RULE, [*self.basis[:1], replace(layers[-1], patch=laid.document)])
+        return Folded(whole.document, {**whole.stamps, **laid.stamps})
 
     def block(self) -> dict[str, Any]:
         """Both layers' keys, the edit last: what an upload's Start records as its definition's
