@@ -80,7 +80,7 @@ def test_two_block_packs_seed_two_treatments(packs: _Packs) -> None:
         current_config=NodeCall(model="m"),
         tunes_llm=False,
     )
-    unranked, ranked_chain = admits(_unranked(), "label_match"), admits(pipeline_schema([ranker]), "label_match")
+    unranked, ranked_chain = admits(_unranked(), ("label_match",)), admits(pipeline_schema([ranker]), ("label_match",))
     ranked, every = packs.ranked, packs.every
     edited_intent = packs.snippet("task_intent", "Pick the best match.", Presumption.RANKING)
     for why, (first, drawn), (second, redrawn), active, admitted, keyed in (

@@ -1,5 +1,5 @@
 """What a scorer formula grades: its matchers, its compiled expression, its dials and a miss's charged share, and
-the judges its terms name, as tables (`application/scoring/formula/matchers.py::matcher_of`,
+the judges its terms name, as tables (`application/scoring/formula/matchers.py::contracts`,
 `application/scoring/formula/compiler.py::compile_scorer`, `::parse_dials`,
 `application/scoring/judges/call.py::judge_answer`)."""
 
@@ -14,7 +14,7 @@ from promptpotter import connectors
 from promptpotter.application.pipeline_resolve import graded_scorer
 from promptpotter.application.scoring.formula import compiler
 from promptpotter.application.scoring.formula.compiler import origin_anchors, parse_dials, realize_dials
-from promptpotter.application.scoring.formula.matchers import MATCHERS, contract_revisions
+from promptpotter.application.scoring.formula.matchers import FUNCTIONS, contract_revisions, contracts
 from promptpotter.application.scoring.judges.grounding import ANSWER_GROUNDING
 from promptpotter.application.scoring.judges.registry import two_valued_terms
 from promptpotter.domain.archive_row import Grading
@@ -57,7 +57,7 @@ _MEETING_GOLD = (
 )
 
 
-_SCORE = {name: m.score for name, m in MATCHERS.table.items()}
+_SCORE = {name: m.call for name, m in FUNCTIONS.table.items()}
 
 
 # Each matcher's verdict on one reply against its gold: (matcher, reply, gold, verdict).
@@ -155,16 +155,16 @@ _FIELD_ROWS: tuple[tuple[str, list[str]], ...] = (
 
 def test_every_gold_a_matcher_grades_is_one_it_can_tell_apart() -> None:
     graded = 0
-    for name, matcher in MATCHERS.table.items():
+    for name, matcher in FUNCTIONS.table.items():
         for gold in HOSTILE_GOLDS:
-            if matcher.grades is None or not matcher.grades(gold):
+            if matcher.contract is None or matcher.contract.grades is None or not matcher.contract.grades(gold):
                 continue
             graded += 1
             for said in HOSTILE_GOLDS:
-                verdict = matcher.score(STATED[name].format(said), gold)
+                verdict = matcher.call(STATED[name].format(said), gold)
                 assert verdict == (said == gold), f"{name} grades the gold {gold!r}, and read {said!r} as {verdict}"
     assert graded > len(HOSTILE_GOLDS), "the table graded next to nothing, so the rule proved nothing"
-    refused = {name: [g for g in HOSTILE_GOLDS if not (MATCHERS.get(name).grades or bool)(g)] for name in STATED}
+    refused = {name: [g for g in HOSTILE_GOLDS if not (contracts((name,))[0].grades or bool)(g)] for name in STATED}
     assert refused == {
         "label_match": ["."],
         "em_match": ["A", "the", "An", "."],
@@ -175,7 +175,7 @@ def test_every_gold_a_matcher_grades_is_one_it_can_tell_apart() -> None:
     }, "a contract moved: a gold a matcher can tell apart is refused, or one it cannot is graded"
     for name, reply, gold, expected in _GRADED:
         assert _SCORE[name](reply, gold) == expected, f"{name} must grade {reply!r} against {gold!r} {expected}"
-    fields = MATCHERS.get("fields_match").fields
+    fields = contracts(("fields_match",))[0].fields
     assert fields is not None
     for said, missed in _FIELD_ROWS:
         hits = fields(said, _FIELDS_GOLD)
@@ -209,7 +209,7 @@ def test_a_revision_moves_its_graders_id_and_nothing_else() -> None:
         ("rr(ground_truth_rank)", "auto_d35d8d00", "auto_d35d8d00"),
     ):
         id_read = compiler.auto_scorer_id(formula, None, judge_instrument=None)
-        moved = MATCHERS.get(formula.split("(")[0]).revision > 1
+        moved = FUNCTIONS.get(formula.split("(")[0]).revision > 1
         assert (id_read, id_read != at_base) == (now, moved), f"{formula} reads {id_read}, at d1526bc71 {at_base}"
     both = "max(em_match(predicted, ground_truth), gsm8k_match(predicted, ground_truth))"
     assert contract_revisions(both) == {"em_match": 2, "gsm8k_match": 2}, "a formula calling two names both"
@@ -244,6 +244,13 @@ def test_a_formula_reaching_past_the_ast_allowlist_is_refused_at_compile() -> No
         "predicted.__class__",
         "label_match(predicted, ground_truth) := 1",
         "(",
+        "max(**predicted)",
+        "bool(1 for k in keys(ground_truth))",
+        "average(1 for max in keys(ground_truth))",
+        "average(1 for k in keys(ground_truth)) + average(1 for k in keys(ground_truth))",
+        "__bounded__(keys(ground_truth))",
+        "max([1, predicted])",
+        "{'A': 1}",
     ):
         with pytest.raises(ScoringFormulaError):
             scorer_of(formula)
