@@ -163,7 +163,7 @@ class RoundPairs(FrozenModel):
         ):
             return absent(ReadingState.DATASET_DIFFERS)
         # A member holding no cell was graded under nothing, and differs from no measurand.
-        if any(m.sheet and not _reads_as_filed(m.sheet.evaluator, asked) for m in members for asked in measurands):
+        if any(m.sheet and not reads_as_filed(m.sheet.evaluator, asked) for m in members for asked in measurands):
             return absent(ReadingState.MEASURAND_DIFFERS)
         if basis is CellSetBasis.DECLARED and any(
             m.cell_set_id is not None and m.cell_set_id != named.id for m in members
@@ -232,7 +232,7 @@ class RoundPairs(FrozenModel):
         )
 
 
-def _reads_as_filed(facts: EvaluatorFacts, measurand: Measurand) -> bool:
+def reads_as_filed(facts: EvaluatorFacts, measurand: Measurand) -> bool:
     """*facts* reads *measurand* as it was filed: each part it reads under its closure id, and a grade measurand's
     role on the part it names."""
     if measurand.kind is MeasurandKind.GRADE and set(measurand.parts) != {

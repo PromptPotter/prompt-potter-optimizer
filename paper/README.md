@@ -27,10 +27,11 @@ current state.
 `bbeh-comparison/` is the uncontrolled reference arm — each peer run its own way on BBEH, and the
 shared export its notebooks and `notebooks/bbeh_potter.ipynb` write ([`bbeh-comparison/README.md`](bbeh-comparison/README.md)).
 
-`plans/` holds the controlled arms, each a head-to-head declared before it is minted
-(`domain/head_to_head_plan.py::HeadToHeadPlan`): the comparability run, the budget dimension and
-the `escalation_ladder` ablation. `price-head-to-head paper/plans/<plan>.yaml` prices one at $0 off the
-archive and ends on the `head-to-head` commands that mint it, one per budget point.
+`plans/` holds the controlled comparisons, each declared before it is started: the comparability run, the
+budget dimension and the `escalation_ladder` ablation. A plan's `starts` are the bodies of the
+`mint-campaign` command, one per budget point (`domain/command_payloads.py::MintCampaignPayload`); a root is
+labelled `{treatment}-s{n}`, its replicate's number last. `new <dataset> --into <campaign> --root … --preview`
+prices one at $0 off the archive, and without `--preview` starts it.
 
 Method sections stay where the code is: `docs/methods/` and `docs/research/benchmarks.md`. Cite
 them; copying one here is what makes two of them.
@@ -100,7 +101,7 @@ rules these runs rest on are [`../docs/research/benchmarks.md`](../docs/research
 | # | Run | Who it convinces, and why |
 |---|---|---|
 | 1 | `justlogic/d234-held`, potter alone: `noise-floor --k 3` on the origin, one full campaign, then `bench`. | **The sceptic.** Synthetic, so no contamination; balanced labels, so no shortcut; scored on rows the search never saw, the noise floor beside the gain; the cheapest model, so anyone can repeat it. |
-| 2 | The same dataset as a head-to-head: one `head-to-head` minting potter, capo, gepa and levi. | **The researcher comparing optimizers.** The first table where only the optimizer differs. |
+| 2 | The same dataset as a head-to-head: one start of four roots, potter, capo, gepa and levi. | **The researcher comparing optimizers.** The first table where only the optimizer differs. |
 | 3 | `gsm8k`: one measured origin pass at the pinned model, then a campaign scored on 200 or more test rows. | **The researcher and the buyer.** CAPO's published 78.1 → 93.7 is the number ours is held against. The solver is `benchmarks.md` § Order of use's GSM8K row. |
 | 4 | `sealqa/longseal-12`, all 254 tasks, skill opened, judge-graded. | **The agent builder.** The paper gives a no-skill figure and a ceiling, so the result lands between two numbers we did not choose. |
 | 5 | `lca-termnorm`, one campaign on the multi-step pipeline. | **The practitioner with a real pipeline.** The only run where settings move beside wording. Publish only if the rows may be shown. |

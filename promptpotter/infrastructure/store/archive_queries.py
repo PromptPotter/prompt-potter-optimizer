@@ -45,7 +45,7 @@ class OpenAt(NamedTuple):
 
 class ArmOf(NamedTuple):
     """A compare arm or an L4 cell: its campaign's walks alone, and the ruler at ``ruler_version``
-    (its head-to-head's open, its outer cycle's round 0) plus its own campaign's lines since."""
+    (its comparison's open, its outer cycle's round 0) plus its own campaign's lines since."""
 
     walks: CampaignWalks
     ruler_version: int
