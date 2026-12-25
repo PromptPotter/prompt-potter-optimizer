@@ -1,0 +1,52 @@
+card:
+  title: SQL query classification
+  summary: Read a SQL query and name the class of construct it is built on, one of eight, answered by Llama 3.1 8B.
+source:
+  hub: gretelai/synthetic_text_to_sql
+  rev: 740ab236e64503fba51be1101df7a1be83bf455d
+  recipe: columns
+  shuffled: true
+  split: test
+  query: sql
+  truth: sql_complexity
+  stratum: sql_complexity
+  per_stratum: 250
+pipeline:
+  version: v0.1
+  backend_name: TermNorm
+  connector: termnorm
+  available_models:
+  - inception/mercury-2.5
+  - meta-llama/llama-3.1-8b-instruct:nitro
+  - openai/gpt-oss-20b:nitro
+  - xiaomi/mimo-v2.6-flash
+  description: 'Gretel synthetic text-to-SQL (Meyer et al. 2024), its complexity label read off the query.
+    Routes through TermNorm /matches with the llm_only pipeline.'
+  nodes:
+    llm_only:
+      type: llm
+      runtime: backend
+      node_role: ranker
+      config:
+        model: meta-llama/llama-3.1-8b-instruct:nitro
+        max_tokens: 1536
+        reasoning_effort: none
+      optimizer:
+        param_keys:
+        - persona
+        - task_intent
+        - problem_description
+        - instruction
+        - thinking_style
+        - answer_format
+        observation_name: llm_only
+        observation_mappings:
+        - pipeline_key: final_ranking
+          output_field: generated_text
+          is_llm: true
+campaign:
+  evaluator: {fitness: "clamp(em_match(predicted, ground_truth))"}
+  dataset_split:
+    bench: 100
+  optimization:
+    elimination_n_min: 4
