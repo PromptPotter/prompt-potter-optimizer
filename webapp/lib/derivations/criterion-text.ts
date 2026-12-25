@@ -16,7 +16,7 @@ export function weighables(own: readonly CellBinding[]): readonly Weighable[] {
 
 const written = (term: Weighable, weight: number) => ` * ${term.factor.replaceAll(SLOT, String(weight))}`;
 
-// The text of the part elections read: *fitness*, by its name, scaled by one factor a weight.
+// The text of the composite part (`graded_parts.composite`): *fitness*, by its name, scaled by one factor a weight.
 export function writeWeights(fitness: string, weights: Weights, terms: readonly Weighable[]): string {
   const factors = terms.map((term) => {
     const weight = weights[term.name];

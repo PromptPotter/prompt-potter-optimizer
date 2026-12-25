@@ -736,6 +736,9 @@ export interface CycleEntryFacts {
    * where its role's part is `elects_on`, and none is where no role's is.
    * Null where the campaign's config is unread. */
   graded_parts: GradedParts | null;
+  /** The text of the part `graded_parts.composite` names, as the cycle scores it;
+   * null before it scores. */
+  composite_formula: string | null;
   /** The bench, on the cycle holding the line; null elsewhere. */
   bench: ReadBench | UnreadBench | null;
   /** Whether `verify-candidate` is admitted now; null under a moment. */
@@ -5842,7 +5845,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "3b950636c3dedf41";
+export const SERVED_CONTRACT = "0a587c98be37d8e8";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

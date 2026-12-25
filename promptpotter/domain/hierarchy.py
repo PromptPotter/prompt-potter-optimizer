@@ -256,6 +256,9 @@ class CycleEntryFacts(FrozenModel):
         description="Each role's part, as the campaign's knob names it: a column is the elected one where its role's "
         "part is `elects_on`, and none is where no role's is. Null where the campaign's config is unread."
     )
+    composite_formula: str | None = Field(
+        description="The text of the part `graded_parts.composite` names, as the cycle scores it; null before it scores."
+    )
     bench: BenchScore | None = Field(description="The bench, on the cycle holding the line; null elsewhere.")
     verify: PassAdmission | None = Field(description="Whether `verify-candidate` is admitted now; null under a moment.")
     deep: CycleDeep | None = Field(description="The subtree read's facts; null in the listing.")

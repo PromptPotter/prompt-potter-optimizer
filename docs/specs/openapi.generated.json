@@ -5373,6 +5373,18 @@
             ],
             "description": "The bench, on the cycle holding the line; null elsewhere."
           },
+          "composite_formula": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The text of the part `graded_parts.composite` names, as the cycle scores it; null before it scores.",
+            "title": "Composite Formula"
+          },
           "deep": {
             "anyOf": [
               {
@@ -5476,6 +5488,7 @@
           "rounds_closed",
           "elects_on",
           "graded_parts",
+          "composite_formula",
           "bench",
           "verify",
           "deep"

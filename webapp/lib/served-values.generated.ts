@@ -1336,6 +1336,7 @@ export const SERVED: ServedValues = {
        "composite": "objective",
        "hit": "hit"
       },
+      "composite_formula": "clamp(length * (0.2 + 0.8 * fitness))",
       "bench": {
        "can_run": false,
        "refusal": "graded",
@@ -2038,6 +2039,7 @@ export const SERVED: ServedValues = {
      "composite": "objective",
      "hit": "hit"
     },
+    "composite_formula": "clamp(length * (0.2 + 0.8 * fitness))",
     "bench": {
      "can_run": false,
      "refusal": "graded",
