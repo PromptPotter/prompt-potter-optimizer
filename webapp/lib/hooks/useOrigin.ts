@@ -6,8 +6,7 @@ import { useViewedLineage } from "@/lib/state/lineage";
 import { useViewed } from "@/lib/state/workspace";
 
 export function useOrigin(): ObservePoint | null {
-  const viewed = useViewed();
-  const viewedPath = viewed?.path ?? null;
+  const viewed = useViewed()?.address ?? null;
   const { index } = useViewedLineage();
-  return useMemo(() => originPoint(originAt(index, viewedPath)), [index, viewedPath]);
+  return useMemo(() => originPoint(originAt(index, viewed)), [index, viewed]);
 }

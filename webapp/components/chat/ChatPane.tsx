@@ -26,7 +26,6 @@ export function ChatPane() {
   const { status } = useAuth();
   const datasetName = useViewedDatasetName();
   const viewed = useViewed();
-  const viewedPath = viewed?.path ?? null;
   const subject = useCheckinSubject();
   const threads = useThreads<HierarchyCycle>();
   const runKey = viewed ? runThreadKey(viewed.address) : null;
@@ -52,7 +51,7 @@ export function ChatPane() {
     }
   }
 
-  const live = useCycleEvents(viewedPath);
+  const live = useCycleEvents(viewed?.address ?? null);
   const mounted: ThreadItem<HierarchyCycle>[] = [];
   if (subject === null && viewed) {
     mounted.push({
@@ -84,7 +83,7 @@ export function ChatPane() {
   return (
     <Pane className="chat-pane">
       {/* A run's alone: over a check-in its steps draw the draft's pipeline. */}
-      {subject === null && viewedPath && (
+      {subject === null && viewed && (
         <div className="wf-hero">
           <PipelineStack datasetName={datasetName} />
         </div>

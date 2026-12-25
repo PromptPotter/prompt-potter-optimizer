@@ -29,7 +29,7 @@ async def test_a_launch_sweeps_no_ceiling_its_cycle_declared(world: World) -> No
     # The declared ceiling lives on the ledger alone, so a relaunch's flag sweep cannot take it.
     paused = await world.campaign(rounds=3, rows=24, step_rounds=1)
     hop = paused.hop
-    capped = ChangeRunLimitsPayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, budget=Budget(rounds=1))
+    capped = ChangeRunLimitsPayload(address=hop.address, budget=Budget(rounds=1))
     await CommandDispatcher(world.stores).dispatch(CommandCall(capped, door=Door.HOST))
     resumed = await world.resume(hop)
     # Round 1 crowns its child over the adopted: the run ends on its round cap.

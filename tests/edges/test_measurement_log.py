@@ -46,7 +46,7 @@ def _origin(world: World, parts: dict[str, str], temperature: float) -> Ran:
 def _log(world: World, campaign_id: str | None = None) -> CellsResponse:
     asked = DatasetCellsParams(name=DATASET, limit=_ROWS)
     if campaign_id is not None:
-        asked = asked.model_copy(update={"scope": "campaign", "campaign_id": campaign_id})
+        asked = asked.model_copy(update={"scope": "campaign", "address": campaign_id})
     return asked.answer(Caller(world.stores))
 
 

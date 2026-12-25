@@ -5,13 +5,13 @@ import { FileViewer } from "./FileViewer";
 
 // The viewed cycle's record as a tree; the picked file reads in the detail.
 export function FilesPane() {
-  const viewed = useViewed();
+  const root = useViewed()?.root ?? null;
   const [selected, setSelected] = useFilePick();
-  const detail = viewed && selected && {
+  const detail = root !== null && selected !== null ? {
     label: `${selected.scope}: ${selected.path}`,
     onClose: () => setSelected(null),
-    children: <FileViewer path={[viewed.root]} selected={selected} />,
-  };
+    children: <FileViewer address={root} selected={selected} />,
+  } : null;
   return (
     <Pane detail={detail}>
       <div className="tree-pane box-full">

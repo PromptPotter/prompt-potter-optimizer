@@ -7,10 +7,8 @@ import type {
   InnerCycleOutline,
   BenchColumn,
 } from "@/lib/api/types";
-import { selectedCandidateOf, type SelectedCandidate } from "@/lib/types";
 import { type CandidatePick } from "@/lib/address";
 import { tagValue } from "./hierarchy";
-import { cycleAddressOf, encodeCyclePath, type CyclePath } from "@/lib/ids";
 import { metricLevel } from "./headline-stats";
 
 export interface RetiredGroup {
@@ -47,19 +45,16 @@ export function pickOf(node: HierarchyCandidate): CandidatePick {
   return { round, arm: key };
 }
 
-export function selectedNodeOf(node: HierarchyCandidate, cycleId: string): SelectedCandidate {
-  const { round, key, label } = node.facts.reading.arm;
-  return selectedCandidateOf(cycleId, round, key, label);
-}
-
 export interface LineageIndex {
   // Every entry but a round, an inner run's outline included.
   byAddress: ReadonlyMap<string, HierarchyEntry>;
   // Every cycle at any depth, a campaign's root first.
   cycles: readonly HierarchyCycle[];
+  // The address of the cycle each candidate ran on, by the candidate's.
+  ranOn: ReadonlyMap<string, string>;
 }
 
-export const EMPTY_LINEAGE: LineageIndex = { byAddress: new Map(), cycles: [] };
+export const EMPTY_LINEAGE: LineageIndex = { byAddress: new Map(), cycles: [], ranOn: new Map() };
 
 // Keyed on the body it read: every reader of one tree shares one index.
 const indexed = new WeakMap<HierarchyCampaign, LineageIndex>();
@@ -70,13 +65,16 @@ export function indexLineage(root: HierarchyCampaign | null): LineageIndex {
   if (known) return known;
   const byAddress = new Map<string, HierarchyEntry>();
   const cycles: HierarchyCycle[] = [];
-  const visit = (entry: HierarchyEntry): void => {
+  const ranOn = new Map<string, string>();
+  const visit = (entry: HierarchyEntry, cycle: string | null): void => {
     if (entry.entry_kind !== "round") byAddress.set(entry.address, entry);
     if (entry.entry_kind === "cycle") cycles.push(entry);
-    entry.children.forEach(visit);
+    if (entry.entry_kind === "candidate" && cycle !== null) ranOn.set(entry.address, cycle);
+    const under = entry.entry_kind === "cycle" || entry.entry_kind === "inner_cycle" ? entry.address : cycle;
+    entry.children.forEach((child) => visit(child, under));
   };
-  visit(root);
-  const index = { byAddress, cycles };
+  visit(root, null);
+  const index = { byAddress, cycles, ranOn };
   indexed.set(root, index);
   return index;
 }
@@ -87,22 +85,22 @@ export function campaignCandidates(campaign: HierarchyCampaign): HierarchyCandid
   return campaign.children.flatMap(candidatesOf);
 }
 
-// The campaign the cycle at *path* sits in, its own at any depth (a cycle's `parent` is its
+// The campaign the cycle at *address* sits in, its own at any depth (a cycle's `parent` is its
 // campaign's address); null where the read holds no cycle there.
-export function pathCampaign(index: LineageIndex, path: CyclePath | null): HierarchyCampaign | null {
-  const owner = cycleAt(index, path)?.parent;
+export function campaignOf(index: LineageIndex, address: string | null): HierarchyCampaign | null {
+  const owner = cycleAt(index, address)?.parent;
   const entry = owner ? index.byAddress.get(owner) : undefined;
   return entry?.entry_kind === "campaign" ? entry : null;
 }
 
-export function cycleAt(index: LineageIndex, path: CyclePath | null): HierarchyCycle | null {
-  const entry = path ? index.byAddress.get(encodeCyclePath(path)) : undefined;
+export function cycleAt(index: LineageIndex, address: string | null): HierarchyCycle | null {
+  const entry = address ? index.byAddress.get(address) : undefined;
   return entry?.entry_kind === "cycle" ? entry : null;
 }
 
 function cycleOf(index: LineageIndex, node: LineageNode): HierarchyCycle | InnerCycleOutline | null {
   if (node.entry_kind !== "candidate") return node;
-  const entry = index.byAddress.get(cycleAddressOf(node.address));
+  const entry = index.byAddress.get(index.ranOn.get(node.address) ?? "");
   return entry?.entry_kind === "cycle" || entry?.entry_kind === "inner_cycle" ? entry : null;
 }
 
@@ -111,8 +109,8 @@ export function candidateAt(index: LineageIndex, address: string | null): Hierar
   return entry?.entry_kind === "candidate" ? entry : null;
 }
 
-export function candidatesAtPath(index: LineageIndex, path: CyclePath | null): HierarchyCandidate[] {
-  const cycle = cycleAt(index, path);
+export function candidatesAt(index: LineageIndex, address: string | null): HierarchyCandidate[] {
+  const cycle = cycleAt(index, address);
   return cycle ? candidatesOf(cycle) : [];
 }
 
@@ -143,8 +141,8 @@ export function originOf(index: LineageIndex, node: LineageNode | null): Hierarc
   return candidateAt(index, cycle?.facts.deep?.origin ?? null);
 }
 
-export function originAt(index: LineageIndex, path: CyclePath | null): HierarchyCandidate | null {
-  return originOf(index, cycleAt(index, path));
+export function originAt(index: LineageIndex, address: string | null): HierarchyCandidate | null {
+  return originOf(index, cycleAt(index, address));
 }
 
 interface NodeOverlays {

@@ -15,11 +15,9 @@ import { PLACEHOLDER, sideTone } from "@/lib/format";
 import type { OriginChanges } from "@/lib/hooks/useLeaderEvidence";
 import { useRound } from "@/lib/hooks/useRound";
 import { useSearchpointCopy } from "@/lib/hooks/useSearchpointCopy";
-import { cycleAddressOf, encodeCyclePath, pathLeaf, pathOfAddress, type CyclePath } from "@/lib/ids";
 import type { ReadResult } from "@/lib/read-cache";
 import { useViewedDashboard } from "@/lib/state/poll";
 import { useViewed } from "@/lib/state/workspace";
-import { selectedCandidateOf } from "@/lib/types";
 import { Button, CopyButton, Empty, EstimateText, FailureLine, ReadState, Said, Term } from "@/components/ui";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
 import { NodeSurface } from "@/components/node-surface/NodeSurface";
@@ -32,7 +30,7 @@ import { VerifyAction } from "./VerifyAction";
 
 // A searchpoint, by its cycle and its arm on the round that measured it.
 export interface DocumentAt {
-  path: CyclePath;
+  address: string;
   round: number;
   arm: string;
   label: string;
@@ -40,12 +38,12 @@ export interface DocumentAt {
 
 // The point an evidence subject resolved to, read where it ran.
 export function documentAtOf(s: SubjectReading): DocumentAt {
-  return { path: pathOfAddress(cycleAddressOf(s.address)), round: s.round, arm: s.candidate_id, label: s.label };
+  return { address: s.cycle.address, round: s.round, arm: s.candidate_id, label: s.label };
 }
 
 const flipPointOf = (s: SubjectReading): FlipPoint => {
   const at = documentAtOf(s);
-  return { path: at.path, round: at.round, key: at.arm };
+  return { address: at.address, round: at.round, key: at.arm };
 };
 
 // What the searchpoint is read beside: the origin, its own evidence row, their pairing on shared cells,
@@ -74,14 +72,14 @@ export function SearchpointDocument({
 }) {
   const viewed = useViewed();
   const { dash } = useViewedDashboard();
-  const round = useRound(at?.path ?? null, at?.round ?? null);
+  const round = useRound(at?.address ?? null, at?.round ?? null);
   const arm = at?.arm ?? null;
   const label = at?.label ?? "";
   const { cfg: cfgOf } = round;
   const cfg = useMemo(() => cfgOf(arm, label), [cfgOf, arm, label]);
   const reading = round.reading(arm);
   const copy = useSearchpointCopy({
-    path: at?.path ?? null,
+    address: at?.address ?? null,
     round: at?.round ?? null,
     arm,
     label,
@@ -90,10 +88,9 @@ export function SearchpointDocument({
   const [cells, setCells] = useState(false);
   if (at === null) return nothing;
   // Its held-out pass in flight or failed: the viewed run's line serves it, a read one is `reading.bench`.
-  const onViewed = viewed !== null && encodeCyclePath(viewed.path) === encodeCyclePath(at.path);
+  const onViewed = viewed?.address === at.address;
   const lineArm = onViewed ? dash?.line.find((a) => a.reading.arm.key === at.arm && a.reading.arm.round === at.round) : undefined;
   const benchPass = lineArm?.bench?.state === "done" ? null : (lineArm?.bench ?? null);
-  const candidate = selectedCandidateOf(pathLeaf(at.path).cycleId, at.round, at.arm, at.label);
   const shown = beside?.shown ?? null;
   const pending = round.unfiled
     ? "Scoring in progress — the spec and its numbers appear as this searchpoint's samples land."
@@ -139,7 +136,7 @@ export function SearchpointDocument({
               : null
           }
           before={beside.origin && flipPointOf(beside.origin)}
-          after={{ path: at.path, round: at.round, key: at.arm }}
+          after={{ address: at.address, round: at.round, key: at.arm }}
         />
       )}
       <div className="inspector-actions">
@@ -147,13 +144,13 @@ export function SearchpointDocument({
           Cells
         </Button>
         {/* The point's own address: an L4 inner searchpoint is refused, never forked at the outer cycle. */}
-        <VerifyAction candidate={candidate} path={at.path} />
-        <SteerForkAction candidate={candidate} path={at.path} />
+        <VerifyAction candidate={at} address={at.address} />
+        <SteerForkAction candidate={at} address={at.address} />
       </div>
       {cells && (
         <div className="inspector-samples">
           <MeasurementsPane
-            preset={{ path: at.path, candidateId: at.arm, round: at.round, scope: "cycle", groupBy: "none" }}
+            preset={{ address: at.address, candidateId: at.arm, round: at.round, scope: "cycle", groupBy: "none" }}
           />
         </div>
       )}
