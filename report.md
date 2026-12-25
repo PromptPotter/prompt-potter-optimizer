@@ -1,7 +1,17 @@
 # sc18: commits 29 to 35 of the third laying (`check3`, `9259b9007`)
 
-**No fault. All seven commits stand on their own.** `arc/sc18` = `3444bf50b`, laid by the checker with the generated files
-written anew; it differs from the pushed series in those eight written files alone. `faults.json` is empty. The script ran as fetched.
+**One fault, in 34: two lines stand in 38 that belong in 34.** The checker saw nothing (`faults.json` is empty, every column
+below is ok); the offline run found it, which neither the checker nor `--only pytest` runs. The end state is sound.
+`arc/sc18` = `3444bf50b`, laid by the checker, differs from the pushed series in eight written files alone. The script ran as fetched.
+
+| commit | what | cause | change of the plan |
+|---|---|---|---|
+| 34 `9128f4ad1` (so 35, 36, 37 too) | leg `potter/graded-unanswered` ends `crashed`: "scoring phase stalled: nothing out or to take at query 18/20", so `offline-run` is red and no journey can be judged | 34 brings the leg and the walks that end on holes; what asks the graders of the rows behind such a walk comes only in 38 `0fc6b8279` | the hunk of `promptpotter/application/scoring/turns.py`, the comment "An ended walk's reads left the calls out ..." and `self.ask_ready()` after `self.seat(self.sent[0][0])`, goes from 38 to 34 |
+
+Proof, the leg alone in a clean tree: red at 34 and 35 (twice each) and 37; green at 38 and 48; green at 34 and 35 with those two lines
+(twice each). A user at 34 to 37 whose backend fails two arms of a graded, pressed round would lose the run the same way.
+
+The checker:
 
 | # | commit | laid as | ruff, import, mypy, page types, served values, hook, subject |
 |---:|---|---|---|
@@ -13,11 +23,10 @@ written anew; it differs from the pushed series in those eight written files alo
 | 34 | `9128f4ad1` | `815efab13` | ok |
 | 35 | `980a64a0b` | `3444bf50b` | ok |
 
-Faults of the plan: none, so no text has to move between commits.
-
 ## Tests at commit 35
 - `--only pytest`: green. `--only vitest`: green.
-- `--only journeys` (not asked; `--only pytest` leaves `tests/journeys/` out, and 35 changes them): still running when this was pushed.
+- `--only journeys` (not asked; `--only pytest` leaves `tests/journeys/` out, and 35 changes them): red, 60 errors at setup, all from
+  the one leg above: **text that stands too late**. With the two lines laid in 35: still running when this was pushed.
 
 ## New hunks since the second laying (range-diff)
 Read for 29 to 35, all in place and true at their commit:
@@ -48,5 +57,5 @@ The other lines of 29 to 35 are true at their commits.
   The same in the CHANGELOG line of 31: "up to 1,200 characters of a failing sample's question in its list, instead of 100".
 
 ## Not checked
-`offline-run` over the whole default plan and `equals-main`: not in this brief. How each diff was read: 31 and 32 whole; of 29, 30, 33, 34
+`offline-run` and the journeys at 29 to 34 (only that leg at 34), and `equals-main`: not in this brief. How each diff was read: 31 and 32 whole; of 29, 30, 33, 34
 and 35 the changed hunks, the docs and the code behind each message and list line, not every line.
