@@ -221,8 +221,8 @@ def dspy_billed(net: Router, out: Path) -> dict[str, Any]:
 
         # A real clock: the student runs in a worker thread, which a jumping clock outruns.
         with _billing_on(dspy_ledger, purse):
-            data, spent, unread_sends = asyncio.run(one_cell())
-        rows.append(replace(spent, unread_sends=unread_sends))
+            data, bill, unread_sends = asyncio.run(one_cell())
+        rows.append(replace(bill.row, unread_sends=unread_sends))
         return cast("dict[str, Any]", data)
 
     def lm_bills() -> list[tuple[int, int, float | None, float | None]]:
