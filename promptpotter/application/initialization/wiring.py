@@ -201,7 +201,7 @@ def declare_run_wiring(session: Session, budget: Budget) -> None:
     """The one writer of ``RunWiringRecord``: a mint's under its declared *budget*, a launch's under its run's."""
     campaign_config, selected = session.bound_resolution.cycle.config, session.bound_resolution.optimizer
     admits = campaign_admits(campaign_config, session.bound_resolution.chain)
-    treatment = selected.treatment(admits, session.store.block_packs)
+    treatment = selected.treatment(admits, session.store.block_packs, session.bound_resolution.grading)
     default, manifest = default_laid(session.campaign.declaration.spec, session.store.root), selected.manifest_laid()
     before = session.store.campaigns.last(session.hop, RunWiringRecord)
     session.store.campaigns.append(
@@ -209,7 +209,7 @@ def declare_run_wiring(session: Session, budget: Budget) -> None:
         RunWiringRecord(
             round_walk_cells_ceiling=selected.round_walk_cells_ceiling(len(session.bank.samples)),
             display_metric=campaign_config.display_metric,
-            elects_on=selected.elects_on,
+            elects_on=selected.elects_on(session.evaluator_setup.evaluator.graded_parts),
             max_cells_in_flight=session.backend_client.connector.max_cells_in_flight,
             measured_unit=session.backend_client.connector.measured_unit,
             measurement_node=selected.plan.measurement,

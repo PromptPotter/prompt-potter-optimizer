@@ -108,7 +108,6 @@ from promptpotter.application.optimizers.potter.records import (
 )
 from promptpotter.application.optimizers.potter.validators import l3_plan_breaches
 from promptpotter.application.optimizers.race import PBestTest, Race
-from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import Replied
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.dashboard_rows import OptimizerLimit
@@ -124,7 +123,7 @@ from promptpotter.domain.records.rounds import RoundWarningRecord
 from promptpotter.domain.results_health import evidence_starved_node
 from promptpotter.domain.round import OptimizerFact, Round
 from promptpotter.domain.run_standing import rounds_without_advance
-from promptpotter.domain.scoring import CellSheet
+from promptpotter.domain.scoring import CellSheet, GradedParts
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.stop import StopLoop
 from promptpotter.domain.strict_model import StrictModel
@@ -350,8 +349,10 @@ class PairedElection(optimizer_contract.Selector):
     kind: ClassVar[NodeKind] = NodeKind.SELECTOR
     knobs: ClassVar[type[StrictModel]] = ElectionKnobs
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Replay})
-    # Every crown reads the paired fitness verdicts.
-    elects_on: ClassVar[DisplayMetric] = "fitness"
+
+    def elects_on(self, _selected: SelectedOptimizer, graded: GradedParts) -> str:
+        """Every crown reads the paired fitness verdicts."""
+        return graded.fitness
 
     def pools_parent(self, selected: SelectedOptimizer) -> bool:
         return selected.knobs_of(self.name, ElectionKnobs).pools_parent

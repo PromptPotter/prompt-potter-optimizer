@@ -1,6 +1,7 @@
 """The dotted-path grammar a door spells a patch in: each ``PATH`` walks a model's own fields, so every bound is the
 model's. The CLI's ``--set`` and ``--arm`` lay their pairs through it, and an arm is spelled back in it (`arm_spec`)."""
 
+import contextlib
 import json
 import re
 from collections.abc import Iterable, Sequence
@@ -75,15 +76,32 @@ def set_pairs(sets: Sequence[str]) -> list[tuple[str, str]]:
     return pairs
 
 
-# A comma opens a knob only where `name=` follows it: a value may hold one.
-_KNOB_COMMA = re.compile(r",(?=[\w.]+=)")
+# A comma opens a knob only where `name=` follows it.
+_NEXT_KNOB = re.compile(r",(?=[\w.]+=)")
+
+
+def _knob_split(spec: str) -> list[str]:
+    """A value that is one JSON list, object or string up to the next knob is read whole, commas included; any other
+    is plain text to the next knob, its quotes and brackets no grammar's."""
+    parts: list[str] = []
+    start = 0
+    while True:
+        at = spec.find("=", start) + 1
+        if spec.startswith(("[", "{", '"'), at):
+            with contextlib.suppress(ValueError):
+                _, end = json.JSONDecoder().raw_decode(spec, at)
+                at = end if end == len(spec) or _NEXT_KNOB.match(spec, end) else at
+        if (knob := _NEXT_KNOB.search(spec, at)) is None:
+            return [*parts, spec[start:]]
+        parts.append(spec[start : knob.start()])
+        start = knob.end()
 
 
 def arm_request(raw: str) -> dict[str, Any]:
     arm_key, sep, spec = raw.partition("=")
     if not sep or not spec:
         raise OperatorInputError(f"an arm is spelled {ARM_GRAMMAR}, got {raw!r}")
-    optimizer, *knobs = _KNOB_COMMA.split(spec)
+    optimizer, *knobs = _knob_split(spec)
     return {
         "arm_key": arm_key,
         "optimization": path_patch(OptimizationOverrides, set_pairs([f"optimizer={optimizer}", *knobs])),
@@ -99,5 +117,6 @@ def arm_spec(arm: ArmRequest) -> str:
     head = f"{arm.arm_key}={knobs.pop('optimizer')}"
     nodes = (knobs.pop("nodes", None) or {}).items()
     sets = [f"{field}={spelled(value)}" for field, value in sorted(knobs.items())]
-    sets += [f"nodes.{n}.config.{k}={spelled(v)}" for n, o in nodes for k, v in o["config"].items()]
+    # A node knob is laid as JSON (`_laid`), a string's quotes included.
+    sets += [f"nodes.{n}.config.{k}={json.dumps(v)}" for n, o in nodes for k, v in o["config"].items()]
     return ",".join([head, *sets])

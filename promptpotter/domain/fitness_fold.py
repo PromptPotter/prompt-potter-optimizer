@@ -17,6 +17,7 @@ from promptpotter.domain.scoring import (
     GradedParts,
     MeasuredCell,
     RoleWord,
+    RowsFold,
     is_verifier_graded,
 )
 from promptpotter.domain.spend import StepUsage, TokenAccount, bill_or_rate_usd, usd_sum
@@ -80,14 +81,9 @@ assert {n for n, row in CELL_BINDINGS.items() if row.source == "row health"} == 
 )
 
 
-def cell_channels_of(
-    facts: MeasuredCell, grade: Grade | None = None, *, fitness: str | None = None
-) -> dict[str, float]:
-    """A key absent from the result is a channel the cell cannot answer; ``fitness`` reads the part *fitness* names
-    (the campaign's `fitness` role's), where the cell holds it."""
+def cell_channels_of(facts: MeasuredCell, grade: Grade | None = None) -> dict[str, float]:
+    """A key absent from the result is a channel the cell cannot answer."""
     out: dict[str, float] = {}
-    if grade is not None and fitness is not None and isinstance(held := grade.parts.get(fitness), float | int):
-        out["fitness"] = float(held)
     for name, read in (*_CHANNEL_READERS.items(), *_BORROWED_CHANNELS.items()):
         value = read(facts, grade)
         if value is not None:
@@ -266,6 +262,19 @@ def _binding_unit(name: str) -> MeasurandUnit:
     return "rate" if row is not None and row.value_set is not None and row.value_set <= TWO_VALUES else "score"
 
 
+def filed_record(cell: GradedCell, nodes: Sequence[PipelineNode]) -> dict[str, object]:
+    """A graded cell's names as filed: its record's bindings (`cell_record`, its rank off its readings), and each part
+    its grade holds over them. A part's text is never re-read: its filed value is the part."""
+    return {**cell_record(cell.facts, _rank(cell.grade), nodes), **cell.grade.parts}
+
+
+def rows_folded(fold: RowsFold, records: Iterable[Mapping[str, object]]) -> tuple[float, int] | None:
+    """A rows-scope part's value over an arm's cells' *records* (B20), and the cells it read: its series row over every
+    cell binding its argument; ``None`` where none does."""
+    folded = [v for record in records if (v := _scalar(record.get(fold.of))) is not None]
+    return (_SERIES[fold.row](folded), len(folded)) if folded else None
+
+
 def arm_fold(sheet: CellSheet, nodes: Sequence[PipelineNode]) -> ArmFold:
     """THE fold of one arm's cells (B20): the `fitness` role part's banded level over its standing scored cells;
     every other cell-scope part's mean over the standing cells holding it (a map-valued one's per key); a rows-scope
@@ -273,11 +282,9 @@ def arm_fold(sheet: CellSheet, nodes: Sequence[PipelineNode]) -> ArmFold:
     over every cell binding it. Never re-scored: f(mean) is not mean(f)."""
     facts = sheet.evaluator
     standing = tuple(sheet.by_key().values())
-    records = {id(cell): cell_record(cell.facts, _rank(cell.grade), nodes) for cell in sheet.cells}
+    records = {id(cell): filed_record(cell, nodes) for cell in sheet.cells}
 
     def bound(cell: GradedCell, name: str) -> float | None:
-        if name in cell.grade.parts:
-            return _scalar(cell.grade.parts[name])
         return _scalar(records[id(cell)].get(name))
 
     levels: dict[str, Level] = {}
@@ -286,9 +293,8 @@ def arm_fold(sheet: CellSheet, nodes: Sequence[PipelineNode]) -> ArmFold:
             if (band := level_band(sheet, "fitness")) is not None:
                 levels[name] = band
         elif part.rows_fold is not None:
-            folded = [v for cell in sheet.cells if (v := bound(cell, part.rows_fold.of)) is not None]
-            if folded:
-                levels[name] = Estimate.unbanded(_SERIES[part.rows_fold.row](folded), n=len(folded), unit=part.unit)
+            if (held := rows_folded(part.rows_fold, records.values())) is not None:
+                levels[name] = Estimate.unbanded(held[0], n=held[1], unit=part.unit)
         elif (keyed := _keyed(standing, name, part.unit)) is not None:
             levels[name] = keyed
     composite = facts.role("composite")

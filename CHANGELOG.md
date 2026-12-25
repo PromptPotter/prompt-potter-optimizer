@@ -13,6 +13,7 @@ From v0.9.2, in this order. From v0.9.1, upgrade to v0.9.2 first, which carries 
 
 1. **Pause or end every run**, then stop the app. This release refuses to start while a run of the old one still writes the data.
 2. **On your own machine, copy the data root**: `.promptpotter/` in a checkout, else the folder `PROMPTPOTTER_HOME` names or your system's per-user data folder. `land-data` makes no copy, and v0.9.2 on that copy is the only way to open the old campaigns again. Keep it outside the data root. On a server, `update.sh` makes the copy.
+3. **Move your own optimizers out**: a v0.9.2 `<data root>/optimizers/<name>/pipeline.yaml` refuses the upgrade, with `--reset` too. Afterwards, start from this release's manifest of that optimizer and make your changes again.
 5. **See what would happen**: `promptpotter land-data --dry-run --reset` writes nothing. Its first lines count the paid answers it drops, with the dollars they state, and it ends in `would land: …` or in `refused, nothing written: …` with the reason.
 7. **Upgrade**: `promptpotter land-data --reset`, or on a server `update.sh <tag> --reset`.
    - Dropped: campaigns, cycles, drafts, the command log, the queue and today's launch counts, and every banked answer and cached reply, each bought again when next needed.
@@ -35,6 +36,10 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 
 - **Grading is one map of named parts, `evaluator:`**, where `scoring:`, `judges:`, matchers and weight dials stood. You edit the text, and screens and terminal head each figure with its part's name.
 - **A dataset with a demo pool draws other held-out and demo rows, once**, so a larger bench keeps its examples. The search rows stay the same.
+
+### Changed for API clients, plugins and scripts
+
+- **Selector plugins**: `elects_on` is a method, `elects_on(selected, graded)`, that returns a part's name: `graded.fitness` or `graded.composite` for the old constants.
 
 ### Removed
 

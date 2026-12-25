@@ -13,12 +13,13 @@ from typing import Any, cast
 from offline_world import FakeBackend
 from pydantic import Field
 
-from promptpotter.application.datasets.authored import ConfigLayers
+from promptpotter.application.datasets.authored import ConfigLayers, defaults_config
 from promptpotter.application.inner.tasks import cell_optimizer
 from promptpotter.application.optimizer_manifest import bench_choice, select_optimizer
 from promptpotter.application.optimizers.potter.records import L1Readout, L2Memory, L3Memory, Ladder
 from promptpotter.application.optimizers.race import PoBBKnobs
 from promptpotter.application.pipeline_resolve import filed_evaluator
+from promptpotter.application.scoring.formula.compiler import unbound_grading
 from promptpotter.application.scoring.paired import grade_measurands, mean_lift
 from promptpotter.config.paths import install_datasets_root
 from promptpotter.config.settings import EnvBlock
@@ -248,6 +249,11 @@ def fake_connector(name: str = "fake", **declared: Any) -> Connector:
 def fact_root() -> Root:
     """This fact's data root, the suite's one door to it: read off the home `conftest.py::own_home` set."""
     return Root.from_env()
+
+
+def defaults_grading() -> Grading:
+    """The defaults' grading, unbound: what a treatment read with no campaign hashes a knob's text against."""
+    return unbound_grading(defaults_config(fact_root()))
 
 
 def workspace(identity: IdentityContext | None = None) -> Stores:

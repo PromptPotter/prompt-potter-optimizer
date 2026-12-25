@@ -10,6 +10,7 @@ from dataclasses import replace
 from promptpotter.application.scoring.formula.functions import (
     ABSENT,
     ARITHMETIC,
+    PAIR_ROWS,
     SERIES_ROWS,
     AnswerContract,
     Function,
@@ -610,7 +611,7 @@ def _validate(f: object, origin: str) -> Function:
 FUNCTIONS = Registry(
     ENTRY_POINT_GROUP,
     lambda: (
-        *((Function.__module__, f) for f in (*ARITHMETIC, *SERIES_ROWS)),
+        *((Function.__module__, f) for f in (*ARITHMETIC, *SERIES_ROWS, *PAIR_ROWS)),
         *((__name__, f) for f in (*_BUILTIN, *_FIELD_ROWS)),
     ),
     _validate,

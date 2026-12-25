@@ -8,7 +8,7 @@ import { CandidatesToolbar } from "./CandidatesToolbar";
 import { FreedForest } from "./FreedForest";
 import { useCandidateBars } from "./useCandidateBars";
 import { Empty, Loading, Pane, Plot, ReadState, Said } from "@/components/ui";
-import { barValueLabel, cycleAt, overlapRung, plotAxis, shownMetrics, type AxisSlot } from "@/lib/derivations";
+import { barValueLabel, cycleAt, electedColumns, overlapRung, plotAxis, shownMetrics, type AxisSlot } from "@/lib/derivations";
 import { fmtPlotted } from "@/lib/format";
 import { Criterion } from "@/components/criterion/Criterion";
 import { ApplyScenarioPanel } from "@/components/candidates/ApplyScenarioPanel";
@@ -25,7 +25,7 @@ import { FitnessRankSummary } from "./FitnessRankSummary";
 import { OverlapTriggers } from "./OverlapTriggers";
 import { SampleSetControl } from "./SampleSetControl";
 import { cx } from "@/lib/cx";
-import { LINEAGE_WARMING, useViewedLineage } from "@/lib/state/lineage";
+import { LINEAGE_WARMING, useViewedCycle, useViewedLineage } from "@/lib/state/lineage";
 import { useViewedDashboard } from "@/lib/state/poll";
 import { navigate, pickCandidate, setViewKeys, useKeys, usePick, useViewed } from "@/lib/state/workspace";
 import { costLane } from "./CostLane";
@@ -128,9 +128,12 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
   const drilled = viewedNode?.entry_kind === "candidate";
   const displayMetric = dash.display_metric;
   const metrics = useMemo(() => shownMetrics(keys.metrics, displayMetric), [keys.metrics, displayMetric]);
+  const facts = useViewedCycle()?.facts;
+  const elected = useMemo(() => electedColumns(facts), [facts]);
   const { metric, forkedFrom, revealLane, treeFreed, setTreeFreed, candidates } = useCampaignForest({
     path: viewedPath,
     displayMetric,
+    elected,
   });
   const onSelect = useCallback((v: CandidateBar | null) => {
     // A cycle bar is no arm: there is nothing to inspect. An arm is picked on the cycle that ran
@@ -172,9 +175,9 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
       views,
       overlapBasis,
       benchBasis: dash.bench_line_n,
-      displayMetric,
+      elected,
     }),
-    [metrics, maskOpen, keys.lens, showCache, rung, views, overlapBasis, dash.bench_line_n, displayMetric],
+    [metrics, maskOpen, keys.lens, showCache, rung, views, overlapBasis, dash.bench_line_n, elected],
   );
   // The one x-axis, the whole run's: the cycle's line, then a slot per candidate the viewed moment is
   // behind (`dash.ahead`, which holds no value), then the inner runs it holds, which hold no round, so

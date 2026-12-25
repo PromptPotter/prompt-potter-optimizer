@@ -17,11 +17,11 @@ from promptpotter.application.scoring.paired import RoundPairs
 from promptpotter.application.scoring.race_protocol import RoundRace
 from promptpotter.config.paths import PACKAGE_ROOT
 from promptpotter.config.prompt_blocks import PackShelf
-from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import ArmPosition, Concluded, Proposal, Proposed, Replied, ReplyItem, arm_end
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import ArmGateMode, Estimand, Knob
 from promptpotter.domain.dashboard_rows import OptimizerLimit
+from promptpotter.domain.evaluator import PartText
 from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.opt_search_point import OptSearchPoint, VariationMode
 from promptpotter.domain.optimizer_state import StatePart, StateSlice
@@ -41,7 +41,7 @@ from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.round import OptimizerFact, Round
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.round_ending import Decided, Reelection, RoundEnding
-from promptpotter.domain.scoring import CellSheet
+from promptpotter.domain.scoring import CellSheet, GradedParts
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.stop import StopLoop
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
@@ -55,6 +55,7 @@ if TYPE_CHECKING:
 
     from promptpotter.domain.connector import MeasuredUnit
     from promptpotter.domain.crowning_bar import CrowningStatistic
+    from promptpotter.domain.evaluator import PartReading
     from promptpotter.domain.failures import RuntimeFailure, ValidationFailure
     from promptpotter.domain.fork import ForkDecline
     from promptpotter.domain.opt_search_point import EvidenceGrounding, Locus
@@ -108,6 +109,15 @@ class LengthKnobs(StrictModel):
             "child of the run; past it, either way, the child is refused. A parent is one "
             "generation from its own, so it also bounds the prompt every later call is shown."
         ),
+    )
+
+
+class ElectsOnKnobs(StrictModel):
+    elects_on: Annotated[
+        str, Knob(Estimand.SELECTION), PartText(scopes=frozenset({"cell"}), answers="number", bare=True)
+    ] = Field(
+        description="The campaign part, by name, the selector ranks on: its value on each cell an arm walked. A cell "
+        "holding no value of it (a charged error on a part no role names) is absent, never 0."
     )
 
 
@@ -176,6 +186,10 @@ class SelectedOptimizer(Protocol):
     @property
     def shot_cap(self) -> int:
         """The most shots an operator's arm may carry: the most any proposer of a round may draw."""
+
+    @property
+    def initial_sources(self) -> frozenset[str]:
+        """What made an arm one `rows=initial` reads: each `initial_population` node's `node_source`."""
 
     @property
     def arms_per_round(self) -> int: ...
@@ -350,6 +364,28 @@ class Target(CycleRead, Protocol):
     def nodes_ran(self) -> frozenset[str] | None:
         """Each node a graded cell's run banked a call of; ``None`` where no cell files that fact
         (unobserved, never "no node ran")."""
+
+
+class Parts(CycleRead, Protocol):
+    """A knob's text of the campaign's evaluator read on the round (`compiler.py::CompiledExpression`): the one way a
+    member reads a number it gates on, never a statistic of its own."""
+
+    def references(self, text: str, arm: ArmKey) -> dict[str, ArmKey]:
+        """Each open selection *text* reads a reference of, resolved for *arm*: `parent`, its one lineage parent."""
+
+    def read(
+        self,
+        text: str,
+        arm: ArmKey,
+        cells: Iterable[GradedCell],
+        *,
+        rival: Iterable[GradedCell] | None = None,
+        walked: Mapping[ArmKey, Sequence[GradedCell]] | None = None,
+    ) -> PartReading:
+        """*text* over *arm*'s *cells*, graded by the session's evaluator: against the rows this round filed for each
+        reference it reads (one that filed none raises: an unread reference is no reading of "no gain"), the *rival*
+        cells its race hands, and `initial`'s rows (`round.py::initial_round`): a closed round's off the line, the live
+        round's off the cells its race *walked* (a ledger line states no length), absent where none stand."""
 
 
 class Calls(CycleRead, Protocol):
@@ -886,9 +922,9 @@ class Eliminator(NodeMember, Protocol):
 
 
 class Selector(NodeMember, Protocol):
-    @property
-    def elects_on(self) -> DisplayMetric:
-        """The scoreboard column ``select`` elects on — the nearest the bench serves where its objective is its own."""
+    def elects_on(self, selected: SelectedOptimizer, graded: GradedParts) -> str:
+        """The campaign part, by name, ``select`` elects on: a knob's (`ElectsOnKnobs`), or the part *graded* gives the
+        role it pairs on."""
 
     def adopted_cells(self, _ctx: NodeContext, panel: RoundSamples, _rows: Mapping[ArmKey, CellSheet]) -> list[Sample]:
         """The cells the bench re-scores the adopted on: all an arm's lift against it can pair on."""
