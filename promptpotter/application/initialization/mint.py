@@ -12,6 +12,7 @@ from promptpotter.application.datasets.authored import (
     RunnableDefinition,
     committed_task_context,
     declare_run,
+    defaults_config,
     draft_definition,
     effective_config,
 )
@@ -52,7 +53,7 @@ from promptpotter.application.scoring.sample_measurement import measured_cell_pr
 from promptpotter.application.session import Launch, Session
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bank import Bank, Sample
-from promptpotter.domain.bench import BankPartition, partition_bank
+from promptpotter.domain.bench import BankPartition, BenchTrigger, partition_bank
 from promptpotter.domain.campaign import (
     BenchSet,
     Campaign,
@@ -72,7 +73,7 @@ from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.command_payloads import RootStart, sent
 from promptpotter.domain.cycle_paths import CycleHop, Subject, validate_path_component
 from promptpotter.domain.cycle_state import LAUNCH_WIRING, RESOLVED_RUN
-from promptpotter.domain.layer_fold import Layer, fold_layers
+from promptpotter.domain.layer_fold import Layer, fold_layers, patch_between
 from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint, SnippetVersion
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.pipeline_params import CellIdentity, PipelineParams, laid_calls, moved_leaves
@@ -89,6 +90,7 @@ from promptpotter.infrastructure.store.dataset_access import (
     own_definition,
     write_own_definition,
 )
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.answer_text import truncate
 from promptpotter.shared.clock import utcnow_iso
@@ -192,9 +194,7 @@ def run_spec(session: Launch, campaign_config: CampaignConfig, purpose: Purpose)
         campaign_config = campaign_config.model_copy(
             update={
                 "optimizer_narrowing": _prompt_axes_only(session, campaign_config),
-                "bench_trigger": (
-                    "at_end" if campaign_config.bench_trigger == "manual" else campaign_config.bench_trigger
-                ),
+                "bench_trigger": _compared_trigger(campaign_config),
             }
         )
     assert session.dataset is not None, "a declaration names the dataset the session opened"
@@ -430,6 +430,34 @@ def laid_over(layers: ConfigLayers, edit: Mapping[str, Any]) -> ConfigLayers:
     return layers._replace(campaign=fold_layers(CAMPAIGN_RULE, held).document)
 
 
+# What a root started beside others brings of its source, by a campaign block's own keys; all else is its act's.
+_ORIGIN_KEYS = ("pipeline_overlay", "exclude_nodes")
+_TREATMENT_KEYS = {"optimizer", "nodes", "arm_gate"}
+_SENT_APART: dict[str, Any] = {
+    **dict.fromkeys((*_ORIGIN_KEYS, "run_seed"), True),
+    "dataset_split": {"bench", "demo"},
+    "optimization": {*_TREATMENT_KEYS, "budget", "halt_at_fitness"},
+    "optimizer_narrowing": {"__all__": {"param_keys"}},
+}
+
+
+def act_declares(config: CampaignConfig, root: Root) -> dict[str, Any]:
+    """What *config* declares that the act of a comparison states for its roots, as a patch over `defaults.yaml`: less
+    what each root brings (`root_lay`), what the act sends beside it (the seed, the split's two pools, the budget) and
+    what a comparison lays on every root (`run_spec`) or refuses it."""
+
+    def stated(held: CampaignConfig) -> dict[str, Any]:
+        document = held.model_dump(mode="json", exclude=_SENT_APART)
+        kept = {n: {k: v for k, v in one.items() if v} for n, one in document["optimizer_narrowing"].items()}
+        narrowing = {node: one for node, one in kept.items() if one}
+        return document | {"optimizer_narrowing": narrowing, "bench_trigger": _compared_trigger(held)}
+
+    under = stated(defaults_config(root))
+    # A part the defaults gained since is none of an older map's, and no layer can state its absence.
+    under["evaluator"] = {part: text for part, text in under["evaluator"].items() if part in config.evaluator}
+    return patch_between(CAMPAIGN_RULE, under, stated(config))
+
+
 def root_lay(
     stores: Stores, layers: ConfigLayers, root: RootStart, *, alone: bool, start: CycleStart | None = None
 ) -> tuple[ConfigLayers, CycleStart | None]:
@@ -442,7 +470,7 @@ def root_lay(
         spec = source.declaration.spec
         env, config = spec.environment.target, effective_config(spec, stores.root)
         origin: Mapping[str, Any]
-        origin = {key: env[key] for key in ("pipeline_overlay", "exclude_nodes") if key in env}
+        origin = {key: env[key] for key in _ORIGIN_KEYS if key in env}
         if subject.candidate_id:
             at = CampaignCycle(source, subject.cycle_id)
             own: CycleStart | None
@@ -463,9 +491,7 @@ def root_lay(
             basis = ConfigLayers.over_defaults(stores.root, {}).basis
             layers = ConfigLayers((*basis, Layer("campaign", declared.campaign)), layers.campaign)
         else:
-            treatment = config.optimization.model_dump(
-                mode="json", exclude_unset=True, include={"optimizer", "nodes", "arm_gate"}
-            )
+            treatment = config.optimization.model_dump(mode="json", exclude_unset=True, include=_TREATMENT_KEYS)
             layers = laid_over(layers, {**origin, "optimization": treatment})
     if edit := sent(root.patch.config_overrides):
         layers = laid_over(layers, {"optimization": edit})
@@ -649,6 +675,10 @@ async def refuse_unjoinable(plans: Sequence[CyclePlan]) -> None:
                 "--set config.dataset_split.bench=N. Those rows leave every root's search.",
                 code="roots_hold_out_none",
             )
+
+
+def _compared_trigger(campaign_config: CampaignConfig) -> BenchTrigger:
+    return "at_end" if campaign_config.bench_trigger == "manual" else campaign_config.bench_trigger
 
 
 def _prompt_axes_only(session: Launch, campaign_config: CampaignConfig) -> dict[str, NodeSearchNarrowing]:
