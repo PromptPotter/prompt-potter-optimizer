@@ -16,16 +16,16 @@ campaign:
 
 panel:
   tasks:
-    - {kind: seat, id: trec-coarse-8b/seed-1, inner_dataset: trec-coarse-8b, run_seed: 1}
-    - {kind: seat, id: trec-coarse-8b/seed-2, inner_dataset: trec-coarse-8b, run_seed: 2}
-    - {kind: seat, id: trec-coarse-8b/seed-3, inner_dataset: trec-coarse-8b, run_seed: 3}
-    - {kind: seat, id: trec-coarse-8b/seed-4, inner_dataset: trec-coarse-8b, run_seed: 4}
-    - {kind: seat, id: trec-coarse-8b/seed-5, inner_dataset: trec-coarse-8b, run_seed: 5}
-    - {kind: seat, id: trec-coarse-8b/seed-6, inner_dataset: trec-coarse-8b, run_seed: 6}
-    - {kind: seat, id: trec-coarse-8b/seed-7, inner_dataset: trec-coarse-8b, run_seed: 7}
-    - {kind: seat, id: trec-coarse-8b/seed-8, inner_dataset: trec-coarse-8b, run_seed: 8}
-    - {kind: seat, id: trec-coarse-8b/seed-9, inner_dataset: trec-coarse-8b, run_seed: 9}
-    - {kind: seat, id: trec-coarse-8b/seed-10, inner_dataset: trec-coarse-8b, run_seed: 10}
-    - {kind: seat, id: trec-coarse-8b/seed-11, inner_dataset: trec-coarse-8b, run_seed: 11}
-    - {kind: seat, id: trec-coarse-8b/seed-12, inner_dataset: trec-coarse-8b, run_seed: 12}
-    - {kind: seat, id: trec-coarse-8b/seed-13, held_out: true, inner_dataset: trec-coarse-8b, run_seed: 13}
+    - {id: trec-coarse-8b/seed-1, inner_dataset: trec-coarse-8b, run_seed: 1}
+    - {id: trec-coarse-8b/seed-2, inner_dataset: trec-coarse-8b, run_seed: 2}
+    - {id: trec-coarse-8b/seed-3, inner_dataset: trec-coarse-8b, run_seed: 3}
+    - {id: trec-coarse-8b/seed-4, inner_dataset: trec-coarse-8b, run_seed: 4}
+    - {id: trec-coarse-8b/seed-5, inner_dataset: trec-coarse-8b, run_seed: 5}
+    - {id: trec-coarse-8b/seed-6, inner_dataset: trec-coarse-8b, run_seed: 6}
+    - {id: trec-coarse-8b/seed-7, inner_dataset: trec-coarse-8b, run_seed: 7}
+    - {id: trec-coarse-8b/seed-8, inner_dataset: trec-coarse-8b, run_seed: 8}
+    - {id: trec-coarse-8b/seed-9, inner_dataset: trec-coarse-8b, run_seed: 9}
+    - {id: trec-coarse-8b/seed-10, inner_dataset: trec-coarse-8b, run_seed: 10}
+    - {id: trec-coarse-8b/seed-11, inner_dataset: trec-coarse-8b, run_seed: 11}
+    - {id: trec-coarse-8b/seed-12, inner_dataset: trec-coarse-8b, run_seed: 12}
+    - {id: trec-coarse-8b/seed-13, held_out: true, inner_dataset: trec-coarse-8b, run_seed: 13}
