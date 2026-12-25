@@ -122,6 +122,11 @@ class EditDraftPatch(CarriesSnippetVersions):
     node_output: NodeOutputEdit | None = None
     column_query: str | None = Field(default=None, max_length=256)
     column_ground_truth: str | None = Field(default=None, max_length=256)
+    fixed_answers: bool | None = Field(
+        default=None,
+        description="Whether every answer of an upload is one of a fixed set, whose labels the solver is then shown. "
+        "Another target column asks it again.",
+    )
     # Per step, its fields by name; replaces the draft's whole map. A field is at most a task's
     # length (the shipped longest is 320).
     origin_prompts: dict[str, dict[str, Annotated[str, Field(max_length=16384)]]] | None = None

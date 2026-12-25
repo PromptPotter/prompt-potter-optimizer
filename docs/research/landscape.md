@@ -93,7 +93,7 @@ exploration is closer to PUCT than UCT.
 
 "We can wrap their method" is not a differentiator — Opik and agent-opt already expose several
 algorithms behind one API. What makes two algorithms' numbers mean the same thing: **one grader** (one
-compiled formula for both sides — our own head-to-head was bitten when `matchers.py::_label_match`
+compiled formula for both sides — our own head-to-head was bitten when `matchers.py::_bbeh_equates`
 stripped to the last bold span while the peer notebooks compared whole strings); **one budget meter**
 (GEPA's reflective rollouts and MIPROv2's minibatch trials on one ledger, so cost-per-fitness is a
 quantity); **one exam, chosen before anybody proposes**; **ability, not accuracy** (subset-invariant
