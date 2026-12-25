@@ -132,7 +132,7 @@ class JobRegistry:
                 _title, words = ADMISSION_CLOSED_WORDS[closed]
                 raise UnavailableError(f"{words.capitalize()}. Nothing was started.", code="landing")
             asked = JobAsked(
-                job_id=secrets.token_urlsafe(12),
+                job_id=secrets.token_hex(8),
                 user_id=user_id,
                 principal_id=principal_id,
                 workspace=under_home(workspace),

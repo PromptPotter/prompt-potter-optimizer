@@ -111,6 +111,8 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **One unreadable campaign or dataset no longer hides the others**: its row names the fault.
 - **A run or launch waiting on another starts as soon as that one ends or dies**, and two runs on one dataset no longer stall each other on Linux.
 - **A server that stays up holds less memory**, and an account with many old campaigns no longer reads them all again at each start.
+- **Requests that arrive together right after a server start no longer fail**, an uploaded file's among them, where two needed the same form for the first time.
+- **`cancel-queued` takes every job number it prints**: one in 64 began with a dash and was read as an option.
 - **The check-in and Steer & fork forms send what they show**: a refused field holds Start and is named, a cleared one is cleared, a limit the page cannot read (`0,01`) is marked, a refused limit holds the fork, and a steer you did not touch narrows nothing.
 - **`held-out` fails when its pass scored nothing**, saying what stopped it.
 - **Signing in from a shared link opens that link**, a deleted campaign's page says it is gone, and a run started beside the one you watch no longer takes the screen.
