@@ -454,6 +454,12 @@ class EvaluatorFacts(FrozenModel):
     graded_parts: GradedParts
     # Each name its campaign's cells bind to a closed value set (`CellBinding.value_set`), which a knob's text reads too.
     value_sets: dict[str, frozenset[float]]
+    # The unit a binding's level reads in (B3): its row's, else `rate` where it takes 0 and 1 alone; absent, `score`.
+    units: dict[str, MeasurandUnit]
+    # The names an errored cell binds (`CellBinding.on_error`).
+    on_error: frozenset[str]
+    # Whether a verifier's verdict is among its cells' names, so a silent unlabelled reply may be its shape.
+    has_verdict: bool
     # The part the run's optimizer elects on, where no role names it.
     elected: str | None = None
 
@@ -755,7 +761,13 @@ _NO_PART = PartFacts(
 )
 NO_CELLS = CellSheet(
     EvaluatorFacts(
-        id="", parts={"-": _NO_PART}, graded_parts=GradedParts(fitness="-", composite="-", hit="-"), value_sets={}
+        id="",
+        parts={"-": _NO_PART},
+        graded_parts=GradedParts(fitness="-", composite="-", hit="-"),
+        value_sets={},
+        units={},
+        on_error=frozenset(),
+        has_verdict=False,
     )
 )
 
