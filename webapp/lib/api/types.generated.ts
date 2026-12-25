@@ -1132,14 +1132,11 @@ export interface LensFork {
   round: number;
   /** The re-reading parts from the record at `round`. */
   parts: boolean;
-  /** What applying the lens keeps and where it continues. */
+  /** Where they part, then what applying the lens keeps, or why no fork applies it. */
   lede: Said;
   /** The `fork-cycle` press laying the lens's evaluator part from `round` on the
-   * full bank, posted as served; null where no fork carries this read: the
-   * lens names no part (an `abort:` lens, a bare sample mask), a sample mask
-   * chose the cut (the fork scores every sample), no round is kept, its part
-   * asks another reply than the rounds were sent under, or the cycle is an
-   * inner run's (`FORK_CYCLE.on_inner`). */
+   * full bank, posted as served; null where no fork carries this read, for
+   * the reason `lede` gives. */
   press: ForkCyclePayload | null;
 }
 
@@ -5845,7 +5842,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "cc4f2cda024b93b1";
+export const SERVED_CONTRACT = "253ff63b73d225ae";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6136,6 +6133,9 @@ export type CandidatesEmpty = 'no_candidates' | 'no_reading' | 'no_rounds' | 'no
 
 // promptpotter.domain.hierarchy::CycleMint
 export type CycleMint = 'root' | 'fork' | 'inner';
+
+// promptpotter.domain.hierarchy::LensForkBar
+export type LensForkBar = 'inner' | 'sampled' | 'no_part' | 'other_reply';
 
 // promptpotter.domain.hierarchy::LensForkWay
 export type LensForkWay = 'parts' | 'held' | 'none_kept';
@@ -6784,11 +6784,19 @@ export const CYCLE_MINT_INFO: Record<CycleMint, CycleMintInfo> = {
   "inner": { word: "inner run", glyph: "◇" },
 };
 
+// Mirror of domain/hierarchy.py::LENS_FORK_BAR_WORDS, in display order.
+export const LENS_FORK_BAR_WORDS: Record<LensForkBar, string> = {
+  "inner": "An inner run is launched by the outer cell that measures it.",
+  "sampled": "No fork applies a sample mask: a fork measures every sample.",
+  "no_part": "No fork applies it: it lays no part of the evaluator.",
+  "other_reply": "No fork applies it and keeps these rounds: it asks another reply form than they were sent under, so none would replay.",
+};
+
 // Mirror of domain/hierarchy.py::LENS_FORK_WORDS, in display order.
-export const LENS_FORK_WORDS: Record<LensForkWay, [string, string, string]> = {
-  "parts": ["Under this criterion the record and the counterfactual", "part at round {at}", "— rounds 0 to {last} are a stretch both readings agree on. Applying it keeps those and continues from {at}. Nothing past that point is claimed: the run would have stood on a parent it never had, so there is no measurement to read."],
-  "held": ["This criterion", "never parts from the record", "— every decision it re-takes lands where the run took it. Applying it keeps all {kept} and changes only what happens from round {at}."],
-  "none_kept": ["The optimizer this run loads now", "is not the one that ran round 0", "— no measured round stands under it, so no fork keeps one: a fresh campaign reads this criterion."],
+export const LENS_FORK_WORDS: Record<LensForkWay, [string, string, string, string]> = {
+  "parts": ["Under this criterion the record and the counterfactual", "part at round {at}", "— rounds 0 to {last} are a stretch both readings agree on. {applied} Nothing past that point is claimed: the run would have stood on a parent it never had, so there is no measurement to read.", "Applying it keeps those and continues from {at}."],
+  "held": ["This criterion", "never parts from the record", "— every decision it re-takes lands where the run took it. {applied}", "Applying it keeps all {kept} and changes only what happens from round {at}."],
+  "none_kept": ["The optimizer this run loads now", "is not the one that ran round 0", "— no measured round stands under it, so no fork keeps one: a fresh campaign reads this criterion.", ""],
 };
 
 // Mirror of domain/hierarchy.py::RANK_MOVE_INFO, in display order.
@@ -7214,6 +7222,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [EXPORT_TIER_INFO, ["chat", "report", "notebook", "deploy", "package"]],
   [CANDIDATES_EMPTY_WORDS, ["no_candidates", "no_reading", "no_rounds", "no_registry"]],
   [CYCLE_MINT_INFO, ["root", "fork", "inner"]],
+  [LENS_FORK_BAR_WORDS, ["inner", "sampled", "no_part", "other_reply"]],
   [LENS_FORK_WORDS, ["parts", "held", "none_kept"]],
   [RANK_MOVE_INFO, ["up", "down", "unchanged"]],
   [REFUSED_WITH_WORDS, ["refused_with"]],

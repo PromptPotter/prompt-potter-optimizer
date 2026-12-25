@@ -174,11 +174,11 @@ class _Overlay:
         parted = [r for p, r in (*self.diverged, *self.dimmed) if p == path]
         cut = min(parted) if parted else entry.facts.rounds_closed + 1
         criterion = self.criteria.get(path)
-        # The press forks a root cycle on the full bank: none on an inner run's (never pressed), under a sample
-        # mask (the subset chose the cut) or where the fork is refused the rounds it keeps (`launching.py::fork_lay`).
-        hop = path[0] if len(path) == 1 and path in self.kept and not self.sampled else None
         part = None if criterion is None else lens_part(criterion)
-        fork = None if path in self.forked_after else LensFork.at(cut, parts=bool(parted), hop=hop, lensed=part)
+        replays = path in self.kept
+        fork = None
+        if path not in self.forked_after:
+            fork = LensFork.at(cut, parts=bool(parted), path=path, lensed=part, sampled=self.sampled, replays=replays)
         self._stamped |= {a: c.facts.model_copy(update={"lens_rank_move": moves[a]}) for a, c in read.items()}
         return {
             "facts": entry.facts.model_copy(

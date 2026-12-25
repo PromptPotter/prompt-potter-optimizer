@@ -7,10 +7,17 @@ from pydantic import Field, computed_field
 from promptpotter.domain.arm_reading import ArmReading, Crown
 from promptpotter.domain.bench import BenchScore, PassAdmission
 from promptpotter.domain.campaign import CampaignRunsWith, LifecycleStatus
-from promptpotter.domain.command_kinds import CommandKind, NextAct, RefusedKinds, RunAction, acts_filed
+from promptpotter.domain.command_kinds import (
+    INNER_LAUNCH_REFUSAL,
+    CommandKind,
+    NextAct,
+    RefusedKinds,
+    RunAction,
+    acts_filed,
+)
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS, ForkCyclePayload
 from promptpotter.domain.cycle_index import CycleIndex, RunStatus
-from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.cycle_paths import CyclePath
 from promptpotter.domain.fork import ForkDirection, ForkSpec, ForkTrigger, lens_overrides
 from promptpotter.domain.opt_search_point import Variation
 from promptpotter.domain.paired_reading import ArmKey, ReadPair, level_text
@@ -298,52 +305,73 @@ class LensFork(FrozenModel):
 
     round: int = Field(description="The first round the re-reading decides otherwise, or dims, else the next round.")
     parts: bool = Field(description="The re-reading parts from the record at `round`.")
-    lede: Said = Field(description="What applying the lens keeps and where it continues.")
+    lede: Said = Field(description="Where they part, then what applying the lens keeps, or why no fork applies it.")
     press: ForkCyclePayload | None = Field(
         description="The `fork-cycle` press laying the lens's evaluator part from `round` on the full bank, "
-        "posted as served; null where no fork carries this read: the lens names no part (an `abort:` lens, a "
-        "bare sample mask), a sample mask chose the cut (the fork scores every sample), no round is kept, its part "
-        "asks another reply than the rounds were sent under, or the cycle is an inner run's (`FORK_CYCLE.on_inner`)."
+        "posted as served; null where no fork carries this read, for the reason `lede` gives."
     )
 
     @classmethod
-    def at(cls, round_: int, *, parts: bool, hop: CycleHop | None, lensed: tuple[str, str] | None) -> LensFork:
-        """The cut at *round_*, its press laying the *lensed* evaluator part from it on root cycle *hop* (None: none
-        is pressed).
-        A line parting at round 0 (its optimizer was edited since) keeps no round, so nothing is pressed."""
-        kept = f"{round_} measured round" + ("" if round_ == 1 else "s")
+    def at(
+        cls, round_: int, *, parts: bool, path: CyclePath, lensed: tuple[str, str] | None, sampled: bool, replays: bool
+    ) -> LensFork:
+        """The cut at *round_* of the cycle at *path*, its press laying the *lensed* evaluator part from it, unless no
+        round is kept (its optimizer was edited since round 0) or a `LensForkBar` stands, which the lede then says.
+        *replays*: the rounds were sent under the reply form the part asks (`launching.py::fork_lay`)."""
         way: LensForkWay = "held" if not parts else "parts" if round_ else "none_kept"
-        label, value, sub = (w.format(at=round_, last=round_ - 1, kept=kept) for w in LENS_FORK_WORDS[way])
-        lede = Said(key=f"lens_fork_{way}", tone="quiet", label=label, value=value, sub=sub)
+        bars: dict[LensForkBar, bool] = {
+            "inner": len(path) > 1,
+            "sampled": sampled,
+            "no_part": lensed is None,
+            "other_reply": not replays,
+        }
+        bar = next((why for why, stands in bars.items() if stands), None)
+        *lead, applied = LENS_FORK_WORDS[way]
+        kept = f"{round_} measured round" + ("" if round_ == 1 else "s")
+        applied = applied.format(at=round_, kept=kept) if bar is None else LENS_FORK_BAR_WORDS[bar]
+        label, value, sub = (w.format(at=round_, last=round_ - 1, applied=applied) for w in lead)
         press = None
-        if hop is not None and lensed and round_:
+        if bar is None and way != "none_kept":
             start = CycleStart(config_overrides=lens_overrides(lensed))
-            press = ForkCyclePayload(address=hop.address, round=round_, start=start, keep_rounds=True)
+            press = ForkCyclePayload(address=path[0].address, round=round_, start=start, keep_rounds=True)
+        lede = Said(key=f"lens_fork_{way}", tone="quiet", label=label, value=value, sub=sub)
         return cls(round=round_, parts=parts, lede=lede, press=press)
 
 
 type LensForkWay = Literal["parts", "held", "none_kept"]
-# Each way's lede as its `Said` reads it: the lead, the part it stresses, and the rest.
-LENS_FORK_WORDS: Worded[LensForkWay, tuple[str, str, str]] = Worded(
+# Each way's lede as its `Said` reads it: the lead, the part it stresses, the rest, and what a press then does.
+LENS_FORK_WORDS: Worded[LensForkWay, tuple[str, str, str, str]] = Worded(
     {
         "parts": (
             "Under this criterion the record and the counterfactual",
             "part at round {at}",
-            "— rounds 0 to {last} are a stretch both readings agree on. Applying it keeps those and "
-            "continues from {at}. Nothing past that point is claimed: the run would have stood on a "
-            "parent it never had, so there is no measurement to read.",
+            "— rounds 0 to {last} are a stretch both readings agree on. {applied} Nothing past that point is claimed: "
+            "the run would have stood on a parent it never had, so there is no measurement to read.",
+            "Applying it keeps those and continues from {at}.",
         ),
         "held": (
             "This criterion",
             "never parts from the record",
-            "— every decision it re-takes lands where the run took it. Applying it keeps "
-            "all {kept} and changes only what happens from round {at}.",
+            "— every decision it re-takes lands where the run took it. {applied}",
+            "Applying it keeps all {kept} and changes only what happens from round {at}.",
         ),
         "none_kept": (
             "The optimizer this run loads now",
             "is not the one that ran round 0",
             "— no measured round stands under it, so no fork keeps one: a fresh campaign reads this criterion.",
+            "",
         ),
+    }
+)
+# Why no fork applies the lens, whatever round it parts at.
+type LensForkBar = Literal["inner", "sampled", "no_part", "other_reply"]
+LENS_FORK_BAR_WORDS: Worded[LensForkBar, str] = Worded(
+    {
+        "inner": INNER_LAUNCH_REFUSAL,
+        "sampled": "No fork applies a sample mask: a fork measures every sample.",
+        "no_part": "No fork applies it: it lays no part of the evaluator.",
+        "other_reply": "No fork applies it and keeps these rounds: it asks another reply form than they were sent under, "
+        "so none would replay.",
     }
 )
 
