@@ -1,4 +1,5 @@
 import hashlib
+from pathlib import Path
 
 from promptpotter.config.settings import settings
 from promptpotter.domain.spend import draws_coupon
@@ -6,7 +7,7 @@ from promptpotter.infrastructure.llm.base import ProviderKey, SendPacing
 from promptpotter.infrastructure.llm.model_catalogue import catalogue
 from promptpotter.infrastructure.llm.openai_compat import OpenAICompatibleClient, ProviderSpec
 from promptpotter.infrastructure.llm.send_pacing import build_rate_limiter
-from promptpotter.infrastructure.store.root import SendPacings
+from promptpotter.infrastructure.store.root import Root, SendPacings
 
 _OPENAI_COMPAT_SPECS: dict[str, ProviderSpec] = {
     "groq": ProviderSpec(
@@ -68,10 +69,12 @@ def keyed_specs() -> dict[str, tuple[ProviderSpec, str]]:
     }
 
 
-def default_routes() -> dict[str, dict[str, list[str]]]:
+def default_routes(home: Path) -> dict[str, dict[str, list[str]]]:
     """Per gateway: a route names a gateway's hosts, so a direct provider takes none."""
     pins = {
-        m: list(route) for m, r in catalogue().items() if r.profile is not None and (route := r.profile.default_route)
+        m: list(route)
+        for m, r in catalogue(home).items()
+        if r.profile is not None and (route := r.profile.default_route)
     }
     return {name: pins for name, spec in _OPENAI_COMPAT_SPECS.items() if spec.gateway and pins}
 
@@ -84,9 +87,9 @@ def _send_pacing(pacings: SendPacings, provider: str, key: ProviderKey) -> SendP
     return pacings.of((provider, account, key.paid_by), lambda: SendPacing(build_rate_limiter(rpm, tpm)))
 
 
-def get_llm_client(provider: str, key: ProviderKey, pacings: SendPacings) -> OpenAICompatibleClient:
+def get_llm_client(provider: str, key: ProviderKey, root: Root) -> OpenAICompatibleClient:
     """A client for one resolution, sharing its ACCOUNT's pacing across clients and cycles, in the
-    book its process's `Root` holds.
+    book *root* holds, and pricing off its home's lists.
 
     The key is the caller's resolution (`wallet.py::paying_key`), never
     read here: which wallet a send draws is an account's question, not a provider's."""
@@ -94,4 +97,6 @@ def get_llm_client(provider: str, key: ProviderKey, pacings: SendPacings) -> Ope
     if spec is None:
         valid = ", ".join(sorted(_OPENAI_COMPAT_SPECS))
         raise ValueError(f"Unknown LLM provider: {provider!r}. Valid: {valid}.")
-    return OpenAICompatibleClient(key, _send_pacing(pacings, provider, key), provider=provider, spec=spec)
+    return OpenAICompatibleClient(
+        key, _send_pacing(root.pacings, provider, key), provider=provider, spec=spec, home=root.home
+    )

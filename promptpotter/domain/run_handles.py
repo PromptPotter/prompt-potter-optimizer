@@ -19,9 +19,20 @@ class LedgerHandle(Protocol):  # `ledger.py::CycleEventLog`
     def path(self) -> Path: ...
 
 
+class RootHandle(Protocol):  # `store/root.py::Root`
+    @property
+    def home(self) -> Path: ...
+
+    @property
+    def jobs_dir(self) -> Path: ...
+
+
 class AccountHandle(Protocol):  # `stores.py::Stores`: the keys, coupon and rate share sent on
     @property
     def tenant_id(self) -> TenantId: ...
+
+    @property
+    def root(self) -> RootHandle: ...
 
 
 class SpendHandle(Protocol):  # `spend_book.py::SpendBook`

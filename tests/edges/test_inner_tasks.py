@@ -72,7 +72,7 @@ async def test_an_edit_a_mixed_panel_admits_reaches_the_inner_cells_request_and_
         parent, schema = outer.cycle.parent, outer.cycle.session.bound_resolution.chain
         proposing = BenchContext(outer, NODE_MEMBERS.get("l1_generate")).read(Children)
         children = [proposing.child([parent], prompt_loci=loci) for loci in (edit, severed, severed_potter)]
-        proposals = parse_population(children, parent, schema, runtime_failures=[], schema_field_rename=False)
+        proposals = parse_population(children, parent, schema, runtime_failures=[])
     assert proposals[0].validation_failures == [], "a valid edit of CAPO's prompt was refused"
     for severing in proposals[1:]:
         assert severing.validation_failures, "an edit severing a mixed panel cell's port was measured"
