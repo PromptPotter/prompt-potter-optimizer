@@ -28,6 +28,7 @@ from promptpotter.application.initialization.wiring import (
 from promptpotter.application.jobs.launcher.admission import land_admitted
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_contract import MintFacts
+from promptpotter.application.optimizer_manifest import bench_choice, select_optimizer
 from promptpotter.application.origin import resolve_origin_opt_search_point
 from promptpotter.application.pipeline_resolve import (
     Resolution,
@@ -423,11 +424,13 @@ def _held_versions(
 
 
 def laid_over(layers: ConfigLayers, edit: Mapping[str, Any]) -> ConfigLayers:
-    """*edit*, by a campaign block's own keys, laid into the act's edit, last: where it names an optimizer, the act's
-    `nodes` stand under the one they were typed for, and go with it (`ScopedBy`)."""
-    act = layers.addressed() if "optimizer" in (edit.get("optimization") or {}) else layers.campaign
-    held = [Layer("campaign", act), Layer("campaign", dict(edit))]
+    """*edit*, by a campaign block's own keys, laid into the act's edit, last."""
+    held = [Layer("campaign", layers.campaign), Layer("campaign", dict(edit))]
     return layers._replace(campaign=fold_layers(CAMPAIGN_RULE, held).document)
+
+
+def _typed_nodes(layers: ConfigLayers) -> Mapping[str, Any]:
+    return (layers.campaign.get("optimization") or {}).get("nodes") or {}
 
 
 def root_lay(
@@ -435,8 +438,12 @@ def root_lay(
 ) -> tuple[ConfigLayers, CycleStart | None]:
     """*root* over its act's *layers* and the origin its act starts from (*start*): what it is started from, then its
     patch. Alone, its source's whole declaration stands under the act's edit; beside others its source brings its
-    origin and its treatment, and everything else is the act's."""
-    came_from = None
+    origin and its treatment, and everything else is the act's. A node typed for the act lies under the root's patch, on
+    each root whose own optimizer declares it (`root_plans` refuses one none does)."""
+    came_from, typed = None, _typed_nodes(layers)
+    if typed:
+        loop = {key: held for key, held in layers.campaign["optimization"].items() if key != "nodes"}
+        layers = layers._replace(campaign={**layers.campaign, "optimization": loop})
     if root.from_ is not None:
         subject, source = root_source(stores, root.from_)
         spec = source.declaration.spec
@@ -467,8 +474,13 @@ def root_lay(
                 mode="json", exclude_unset=True, include={"optimizer", "nodes", "arm_gate"}
             )
             layers = laid_over(layers, {**origin, "optimization": treatment})
-    if edit := sent(root.patch.config_overrides):
-        layers = laid_over(layers, {"optimization": edit})
+    edit = {"optimization": sent(root.patch.config_overrides)}
+    if typed:
+        runs = laid_over(layers, edit).folded().document["optimization"]["optimizer"]
+        roster = select_optimizer(bench_choice(stores.root, runs), stores.root).manifest.nodes
+        nodes = {node: held for node, held in typed.items() if node in roster}
+        layers = laid_over(layers, {"optimization": {"optimizer": runs, "nodes": nodes}})
+    layers = laid_over(layers, edit)
     if came_from is not None or root.patch.origin_prompts:
         start = _started(start or CycleStart(), came_from, root.patch.origin_prompts)
     return layers, start
@@ -613,6 +625,12 @@ async def root_plans(
                 )
             plan = resolve_cycle_plan(armed, config, purpose, dataset, start=laid)
         plans.append(replace(plan, campaign_name=campaign_name, label=root.label))
+    # A root's own job plans it alone, once its act's ask read every root.
+    if only is None:
+        runs = {plan.session.optimizer.name: plan.session.optimizer.manifest.nodes for plan in plans}
+        if stray := sorted(_typed_nodes(layers).keys() - set().union(*runs.values())):
+            said = f"optimization.nodes names {stray}, which no root's optimizer declares ({', '.join(sorted(runs))})"
+            raise OperatorInputError(said, code="optimizer_overlay", details={"refused": said})
     # What `stands_in` will read of them once minted: the act's roots share its budget.
     grades_origins = not copies and plans[0].spec.budget.rounds == 0
     places = frozenset(
