@@ -20,6 +20,7 @@ import sys
 import threading
 import urllib.error
 import urllib.request
+import weakref
 from collections import Counter
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
@@ -57,7 +58,7 @@ from promptpotter.infrastructure.llm.spend_book import SpendBook, bound_book
 from promptpotter.infrastructure.llm.telemetry import current_round
 from promptpotter.infrastructure.llm.wallet import account_stores
 from promptpotter.infrastructure.run_scope import run_scope
-from promptpotter.infrastructure.store.io import Listening
+from promptpotter.infrastructure.store.io import Listening, Signature, file_sig
 from promptpotter.infrastructure.store.root import Root
 
 if TYPE_CHECKING:
@@ -1218,6 +1219,47 @@ async def _lands(left: list[int]) -> None:
         left[0] -= 1
 
 
+_LISTEN, _LEAVE, _WOKEN = Listening.listen, Listening.__exit__, Listening._woken
+_TURN = asyncio.BaseEventLoop._run_once
+# Each wait on a log a loop has out, in the order they began, and each of its subjects as it last read it.
+_WAITS_OUT: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict[Listening, dict[Path, Signature | None]]] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def _listens(wait: Listening, *subjects: Path) -> None:
+    _LISTEN(wait, *subjects)
+    _WAITS_OUT.setdefault(wait._loop, {})[wait] = {subject: file_sig(subject) for subject in subjects}
+
+
+def _leaves(wait: Listening, *raised: object) -> None:
+    _WAITS_OUT.get(wait._loop, {}).pop(wait, None)
+    _LEAVE(wait, *raised)
+
+
+def _poked(wait: Listening) -> None:
+    """The kernel's word of a write only turns the loop, which then reads what moved (`_turned`)."""
+    with contextlib.suppress(RuntimeError):
+        wait._loop.call_soon_threadsafe(lambda: None)
+
+
+def _turned(loop: asyncio.BaseEventLoop) -> None:
+    """A loop's turn, each wait whose subject moved woken first: the kernel tells a write by a thread of its own,
+    some turns late on a loaded machine, and who takes the room a bill frees was whoever asked before it told."""
+    for wait, read in _WAITS_OUT.get(loop, {}).items():
+        now = {subject: file_sig(subject) for subject in read}
+        if now != read:
+            read.update(now)
+            wait._rung.set()
+    _TURN(loop)
+
+
+def _hear(listen: Any, leave: Any, woken: Any, turn: Any) -> None:
+    """Puts what a wait on a log does, and a loop's turn, behind the four given."""
+    Listening.listen, Listening.__exit__, Listening._woken = listen, leave, woken  # type: ignore[method-assign]
+    asyncio.BaseEventLoop._run_once = turn
+
+
 async def _never() -> httpx.Response:
     await asyncio.Event().wait()
     raise AssertionError("unreachable")
@@ -1485,9 +1527,12 @@ def install_network(router: Router) -> Callable[[], None]:
     beats["sleep_measuring_suspend"] = parked
     # A world cell's seconds are what the world serves, read off no clock: no load, no interleaving moves one.
     cells["stopwatch"] = lambda: lambda: CELL_SECONDS
+    # A write wakes its waits on the loop's next turn, whatever the machine's load.
+    _hear(_listens, _leaves, _poked, _turned)
 
     def restore() -> None:
         doors()
+        _hear(_LISTEN, _LEAVE, _WOKEN, _TURN)
         wire["held_wait"], termnorm.env_block.ENDPOINTS, beats["sleep_measuring_suspend"], cells["stopwatch"] = real
 
     return restore
