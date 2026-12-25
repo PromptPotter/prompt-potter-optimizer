@@ -1584,20 +1584,7 @@
           },
           "cells": {
             "items": {
-              "maxItems": 3,
-              "minItems": 3,
-              "prefixItems": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "boolean"
-                }
-              ],
-              "type": "array"
+              "$ref": "#/components/schemas/WalkedCell"
             },
             "title": "Cells",
             "type": "array"
@@ -13625,20 +13612,7 @@
           },
           "cells": {
             "items": {
-              "maxItems": 3,
-              "minItems": 3,
-              "prefixItems": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "boolean"
-                }
-              ],
-              "type": "array"
+              "$ref": "#/components/schemas/WalkedCell"
             },
             "title": "Cells",
             "type": "array"
@@ -22019,20 +21993,7 @@
           },
           "cells": {
             "items": {
-              "maxItems": 3,
-              "minItems": 3,
-              "prefixItems": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "boolean"
-                }
-              ],
-              "type": "array"
+              "$ref": "#/components/schemas/WalkedCell"
             },
             "title": "Cells",
             "type": "array"
@@ -22241,6 +22202,32 @@
           "queued"
         ],
         "type": "string"
+      },
+      "WalkedCell": {
+        "maxItems": 4,
+        "minItems": 4,
+        "prefixItems": [
+          {
+            "title": "Key",
+            "type": "string"
+          },
+          {
+            "title": "Answer",
+            "type": "string"
+          },
+          {
+            "title": "Replayed",
+            "type": "boolean"
+          },
+          {
+            "items": {
+              "type": "string"
+            },
+            "title": "Awaited",
+            "type": "array"
+          }
+        ],
+        "type": "array"
       },
       "WarmingDashboard": {
         "additionalProperties": false,

@@ -9,12 +9,11 @@ from promptpotter.domain.command_kinds import MINT_FRESH, CommandKind, NextAct
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import MOVES_ROUNDS, OWN_ROUNDS
 from promptpotter.domain.evaluator import Evaluator
-from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pass_kinds import IndividualWalk, individual_cells
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.round import Round, RoundRows
-from promptpotter.domain.scoring import CellSheet, MeasuredCell, WalkedCell
+from promptpotter.domain.scoring import CellSheet, GradedCell, MeasuredCell, WalkedCell
 from promptpotter.domain.strict_model import filed_dump
 from promptpotter.infrastructure.store.archive_queries import walked_answers
 from promptpotter.infrastructure.store.io import unlink_robust, write_json
@@ -25,28 +24,22 @@ from promptpotter.shared.errors import NotFoundError
 from promptpotter.shared.measurement_context import RoleScope
 
 
-def walked_rows(
-    stores: Stores, cells: Sequence[WalkedCell], evaluator: Evaluator, unanswered: Sequence[str] = ()
-) -> CellSheet:
-    """Replicates kept (one row per sample is ``CellSheet.standing``); the sheet is shared, so read-only. A closed
-    round's rows read as it read them: *unanswered* are the grader requests it held no reply to."""
-    replayed = {answer: was for _, answer, was in cells}
+def walked_rows(stores: Stores, cells: Sequence[WalkedCell], evaluator: Evaluator) -> CellSheet:
+    """Replicates kept (one row per sample is ``CellSheet.standing``); the sheet is shared, so read-only. Each cell
+    reads as its walk read it: what its grader had not answered then stays unanswered (`WalkedCell.awaited`)."""
 
-    def read(facts: MeasuredCell, was_replayed: bool) -> MeasuredCell:
+    def read(cell: WalkedCell, facts: MeasuredCell) -> GradedCell:
         # Stamped BEFORE the grade, as the walk does: a formula may read the clock.
-        return facts.replayed() if was_replayed else replace(facts, cached=False)
+        stamped = facts.replayed() if cell.replayed else replace(facts, cached=False)
+        return evaluator.grade(stamped, dict.fromkeys(cell.awaited, ""))
 
     def grade() -> CellSheet:
-        held = (
-            read(facts, replayed[answer])
-            for facts in walked_answers(stores, cells, cold=evaluator.reads_cold)
-            if (answer := facts.answer) is not None
-        )
-        return evaluator.sheet(held, unanswered)
+        cold = evaluator.reads_cold
+        return evaluator.graded(read(cell, f) for cell in cells for f in walked_answers(stores, (cell,), cold=cold))
 
     return derived(
-        ("walked_rows", stores.archive.base_dir, evaluator.id, tuple(cells), tuple(unanswered)),
-        of=stores.archive.cell_paths(replayed),
+        ("walked_rows", stores.archive.base_dir, evaluator.id, tuple(cells)),
+        of=stores.archive.cell_paths(cell.answer for cell in cells),
         compute=grade,
         awaits=CellSheet.awaits,
         replies=stores.evaluator_reuse.signature,
@@ -104,9 +97,9 @@ def closed_round(
 
 
 def _with_rows(stores: Stores, hop: CycleHop, close: RoundClosedRecord, evaluator: Evaluator) -> Round:
-    def rows(arm: ArmKey, cells: list[WalkedCell]) -> CellSheet:
-        walked = {key for key, _, _ in cells}
-        taken = walked_rows(stores, cells, evaluator, close.unanswered.get(arm, ()))
+    def rows(cells: list[WalkedCell]) -> CellSheet:
+        walked = {cell.key for cell in cells}
+        taken = walked_rows(stores, cells, evaluator)
         if len(taken) != len(walked):
             kept = {cell.key for cell in taken}
             # The origin has no round before it: only a fresh campaign measures it again.
@@ -117,7 +110,7 @@ def _with_rows(stores: Stores, hop: CycleHop, close: RoundClosedRecord, evaluato
             raise NotFoundError(gone, next_acts=(before if close.round else MINT_FRESH,))
         return taken
 
-    sheets = RoundRows(cells={k: rows(k, v) for k, v in close.cells.items()})
+    sheets = RoundRows(cells={k: rows(v) for k, v in close.cells.items()})
     return close.read_back(sheets)
 
 

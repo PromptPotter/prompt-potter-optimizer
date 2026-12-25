@@ -510,13 +510,6 @@ every option and end on the right one) and stands by design: a rule for either w
 - **The terminal's pass lines name a role, not its part** (ev4, 12-24): `ansi.py` prints "composite" and the reading's
   headline. Root: the pass record carries the part it was graded by. **Re-test:** a pass graded by a part named `f1`
   prints `f1`.
-- **A pass outside a round is graded on today's replies** (rg1, 12-24): `bench/held_out.py`, `runner/measure.py` and
-  `scoring/closed_rounds.py` grade on what the reply store holds now, so a grader's reply landing later moves their
-  re-read. Root: every close files the asks it lacked, as a round's does (`RoundClosedRecord.unanswered`). **Re-test:** a
-  held-out pass with one failed ask reads the same after that reply lands.
-- **A grader's reply landing inside a round can move a live race's decision** (rg1, 12-24; by reading, not reproduced).
-  Root: a race reads a reply at its cell's turn, never as it lands. **Re-test:** a lagging grader's leg decides as one
-  whose replies come at once.
 - **A comparison reads a fork through its root's evaluator** (jp1, 12-24): `evidence/head_to_head.py` and
   `evidence/read.py::_Located.graded` resolve `campaign.root_cycle`, so a campaign whose live line is a fork under another
   evaluator is compared on its root's. Root: it is decided which cycle speaks for a campaign (today the origin is read on
