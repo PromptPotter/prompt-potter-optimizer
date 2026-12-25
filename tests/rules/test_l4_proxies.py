@@ -98,12 +98,12 @@ def test_an_inner_cell_scores_its_held_out_curve_and_excludes_what_it_cannot_rea
             "a cycle one proposal of which reached a cell floored",
         ),
         (
-            line(LineSpan([round_result(1), spoiled(2)], None), LineSpan([spoiled(1), spoiled(2)], 1)),
+            line(LineSpan([round_result(1), spoiled(2)], None, None), LineSpan([spoiled(1), spoiled(2)], 1, None)),
             False,
             "the round a rebase discarded never judged whether a proposal reached a cell",
         ),
         (
-            line(LineSpan([spoiled(1), spoiled(2)], None), LineSpan([spoiled(1), spoiled(2)], 1)),
+            line(LineSpan([spoiled(1), spoiled(2)], None, None), LineSpan([spoiled(1), spoiled(2)], 1, None)),
             True,
             "a line that spent every round on spoils scored",
         ),
