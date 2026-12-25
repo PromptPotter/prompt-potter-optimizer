@@ -412,9 +412,10 @@ What is true of L4 is [`../concepts/l4.md`](../concepts/l4.md)'s. Owed:
    preset is one point in potter's configuration space. NPO ([2608.27266](https://arxiv.org/abs/2608.27266)) is
    the simplest point that matches GEPA: one lineage, a raw window of the last W iterations' traces, every
    revision kept. That is potter minus its structure. A run starts there and the search widens in three rings:
-   - **Within a run, L2/L3 tune what L1 sees.** The window and fidelity of L1's evidence are one `l1_layout`
-     value ([#97](https://github.com/PromptPotter/prompt-potter-optimizer/issues/97)). L2 writes it, so a run
-     started at NPO's point under `escalation_ladder: full` screens variations of it on evidence.
+   - **Within a run, L2/L3 tune what L1 sees.** The window and fidelity of L1's evidence are its row's transcript
+     knobs (`application/optimizers/potter/knobs.py::TranscriptKnobs`,
+     [#97](https://github.com/PromptPotter/prompt-potter-optimizer/issues/97)). Once L2 writes them (chain w97c), a
+     run started at NPO's point under `escalation_ladder: full` screens variations of it on evidence.
    - **Across runs, L4 learns those parameters.** A layer's steer is a lever
      (`application/optimizer_manifest.py::_steer_levers`), so the outer arms lay the same values, with NPO's start
      as the outer origin.
@@ -427,10 +428,6 @@ What is true of L4 is [`../concepts/l4.md`](../concepts/l4.md)'s. Owed:
    and the held-out cells are never a lever. The reading is where L4 lands against NPO's start and against potter's
    default, per dollar. NPO as a preset is
    [#95](https://github.com/PromptPotter/prompt-potter-optimizer/issues/95).
-10. **L1 reads which fields a miss failed** (L4-readiness). A miss row
-   (`application/optimizers/potter/dispatch/injections/panels.py::_miss_row`) shows the reply and the whole gold,
-   never the cell's `domain/scoring.py::Grade` field verdicts, so on a multi-field target L1 guesses which field
-   it lost. Moves potter's behaviour key.
 
 ## Variation and pools
 

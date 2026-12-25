@@ -51,7 +51,7 @@ nodes:
     # `param_keys`: the levers an outer run may write here beside the prompt; L2's reach is its own
     # member's `steers`. The rest are menus the operator picks from; `model`'s is `available_models`.
     optimizer:
-      param_keys: [output_schema_field_names]
+      param_keys: [output_schema_field_names, transcript_rounds, transcript_chars]
       param_allowed_values: &node_menus
         # Mirrors `capabilities.py::STANDARD_EFFORT_LADDER`.
         reasoning_effort: [none, default, low, medium, high]
@@ -79,7 +79,7 @@ nodes:
       schema_field_rename: false
       transcripts: 3
       transcript_chars: 2200
-      earlier_runs: false
+      transcript_rounds: 0
       # Room for two whole transcripts behind the frame.
       discretionary_chars: 11000
     description: >-
@@ -148,7 +148,7 @@ nodes:
       max_tokens: 16000
       transcripts: 3
       transcript_chars: 2200
-      earlier_runs: false
+      transcript_rounds: 0
       discretionary_chars: 7500
     description: >-
       L1 Critique: reads round results, writes the critique L1 Generate reads next round.
@@ -247,7 +247,7 @@ resolved_prompts:
       tagged PEAKED sits at its measured peak: leave it unless your citation names a real rebut.
     answer_format: |-
       Return JSON: {"variants": [...]}. Each variant, IN THIS ORDER:
-        - "evidence_grounding": {row, citation}: row is the `[#id]` whose entry you quote (null for a line naming no row); citation the shortest verbatim span of ONE of its lines, the id left out — never two lines joined, never your own words; a quote that entry does not hold is rejected mechanically.
+        - "evidence_grounding": {row, citation}: row is the `[#id]` whose entry you quote (null for a line naming no row); citation the shortest verbatim span of ONE of its lines, the id left out — never two lines joined, never your own words.
         - "mechanism": the failure mechanism this variant tests and the concrete change that tests it, in one or two sentences, decided before the edits.
         - "targets_rows": the rows this variant's edit must hold for, as `[#id]` ids — at least 2, all from ONE cluster of the CRITIQUE panel where it lists clusters, else rows of one panel that fail the same way. Two variants share a cluster only as two DIFFERENT mechanisms for it.
         - "edits": the changes, at least one, each {at, op, anchor, text} on one field of CURRENT PROMPTS:
