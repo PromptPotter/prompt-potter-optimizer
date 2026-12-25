@@ -460,7 +460,7 @@ def election(
         "adopted": RoundArm(round=adopted_round, arm=ArmKey(adopted)),
         "electable": [] if pick is None else [pick],
         "elects_on": "fitness",
-        "crowned_on": None,
+        "crowned_at": None,
         "vs_reference": {} if pick is None else {pick: UnreadPair(state=ReadingState.NOT_HELD)},
     } | overrides
     return Election.closed(**{"not_separated": "counts"} | fields)
@@ -520,7 +520,7 @@ def round_result(
             electable=[],
             vs_reference=vote.vs_reference,
             elects_on=vote.elects_on,
-            crowned_on=None,
+            crowned_at=None,
             not_separated=None,
         )
     # Merged rather than splatted after the literals, so ``overrides`` reaches EVERY field.
