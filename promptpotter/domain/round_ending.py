@@ -34,10 +34,6 @@ class RoundEnding(StrEnum):
 Decided = Literal[RoundEnding.CROWNED, RoundEnding.MOVED, RoundEnding.HELD]
 
 
-#: What a crown its draw does not separate from the adopted does to the stall (`OptimizationConfig.not_separated_stall`).
-NotSeparatedStall = Literal["resets", "counts", "skips"]
-
-
 class Reelection(FrozenModel):
     """A layer restating a round as electing another arm than its selector's, and why."""
 
@@ -61,17 +57,14 @@ class RoundAdvance(StrEnum):
     HELD = "held"
     UNREAD = "unread"
 
-    def stall(self, not_separated: NotSeparatedStall | None) -> StallEffect:
-        """*not_separated* is read by ``NOT_SEPARATED`` alone, which only a read lead closes."""
+    @property
+    def stall(self) -> StallEffect:
         match self:
             case RoundAdvance.ORIGIN:
                 return StallEffect.STARTS
             case RoundAdvance.ADVANCED | RoundAdvance.ADVANCED_UNPAIRED:
                 return StallEffect.RESETS
-            case RoundAdvance.NOT_SEPARATED:
-                assert not_separated is not None, "a read lead closes on the switch's effect"
-                return StallEffect(not_separated)
-            case RoundAdvance.MOVED_UNCROWNED | RoundAdvance.REELECTED | RoundAdvance.HELD:
+            case RoundAdvance.NOT_SEPARATED | RoundAdvance.MOVED_UNCROWNED | RoundAdvance.REELECTED | RoundAdvance.HELD:
                 return StallEffect.COUNTS
             case RoundAdvance.UNREAD:
                 return StallEffect.SKIPS

@@ -21,7 +21,6 @@ from promptpotter.domain.paired_reading import (
 )
 from promptpotter.domain.pipeline_schema import PipelineNode
 from promptpotter.domain.round import Election
-from promptpotter.domain.round_ending import NotSeparatedStall
 from promptpotter.domain.scoring import GradedCell, RoleWord
 from promptpotter.shared.measurement_context import RoleScope
 
@@ -89,7 +88,6 @@ def _line_read(
     c0: Sequence[float | None],
     ids: dict[str, str] | None = None,
     triggered: Sequence[tuple[str, Sequence[float | None]]] = (),
-    not_separated: NotSeparatedStall = "counts",
 ) -> LineRead:
     """A crown moves the line onto itself; a round crowning none here holds its parent."""
     bank = samples(len(c0), "t")
@@ -136,7 +134,7 @@ def _line_read(
     # The crown's pairing: the last pick over the one adopted before it, or C0.
     crown = read(*picks[-1], picks[-2] if len(picks) >= 2 else origin)
     pick = member(*picks[-1]).address.individual_id
-    return LineRead(panel, election(pick, vs_reference={ArmKey(pick): crown}, not_separated=not_separated))
+    return LineRead(panel, election(pick, vs_reference={ArmKey(pick): crown}))
 
 
 class LineRead(NamedTuple):

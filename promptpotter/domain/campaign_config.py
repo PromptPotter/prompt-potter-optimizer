@@ -34,7 +34,6 @@ from promptpotter.domain.pipeline_schema import (
 )
 from promptpotter.domain.records.lineage import CutRead, CycleStart
 from promptpotter.domain.records.run_wiring import EvaluatorBoundRecord, ResolvedRunRecord
-from promptpotter.domain.round_ending import NotSeparatedStall
 from promptpotter.domain.scoring import MAX_PASS_ROWS, GradedParts
 from promptpotter.domain.spend import LIFTABLE, Budget
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
@@ -126,17 +125,6 @@ class OptimizationConfig(StrictModel):
     # (`Session.run_budget`), else the one it declares.
     couplings: ClassVar[tuple[Coupling, ...]] = (
         Coupling(
-            name="fatal_fastpath_needs_degradation",
-            knobs=("degradation_fatal_fastpath", "degradation_threshold"),
-            relation="The fatal fast-path only runs while the degradation check is armed (degradation_threshold > 0).",
-            consequence=(
-                "degradation_fatal_fastpath is ON but degradation_threshold is 0, so the "
-                "degradation check is disarmed and the fast-path never fires."
-            ),
-            severity="inert",
-            predicate=lambda o, _: o.degradation_fatal_fastpath and o.degradation_threshold == 0,
-        ),
-        Coupling(
             name="lives_no_headroom",
             knobs=("lives.start", "budget"),
             relation="lives stops a stalling run early, but only when the bank can empty before the calendar cap does.",
@@ -195,22 +183,13 @@ class OptimizationConfig(StrictModel):
             "over one a layer below declares. Refused on a root of a comparison, which stops only on its record's rule."
         ),
     )
-    not_separated_stall: Annotated[NotSeparatedStall, Knob(Estimand.STOPPING)] = Field(
+    degradation_threshold: Annotated[float, Knob(Estimand.STOPPING)] = Field(
+        ge=0.0,
+        le=1.0,
         description=(
-            "What a crown its round's draw does not separate from the adopted (its lift's interval spans zero, "
-            "`RoundAdvance.NOT_SEPARATED`) does to the stall clock L1 patience, `rounds_without_advance` and the life "
-            "bank read, for every optimizer: ``counts`` as a stall (under ``lives``, a life spent), ``resets`` it as "
-            "an advance does (a life banked), or ``skips`` it. A crown is each selector's own; the bench re-judges "
-            "none."
-        )
-    )
-    degradation_threshold: Annotated[float, Knob(Estimand.STOPPING)] = Field(ge=0.0, le=1.0)
-    degradation_fatal_fastpath: Annotated[bool, Knob(Estimand.STOPPING)] = Field(
-        description=(
-            "End a candidate at the first FATAL sample (a backend 4xx, content-filtered, structurally broken) without "
-            "spending the rest of its budget. Active while the degradation check runs (`degradation_threshold` > 0); "
-            "the rate-based check stays governed by that threshold. The bench's, run on every optimizer's arms."
-        )
+            "End a candidate at this share of degraded samples, or at its first fatal one (a backend 4xx, structurally "
+            "broken); 0 disables both. The bench's, run on every optimizer's arms."
+        ),
     )
     elimination_n_min: Annotated[int, Knob(Estimand.STOPPING, Estimand.ABILITY, Estimand.DIFFICULTY)] = Field(
         description="Minimum distinct samples before θ is read as ability: the δ ruler stays flat below it, and no "

@@ -2711,8 +2711,6 @@ export interface Election {
   /** The confidence its selector's crown reads at; null where the crown reads at
    * none, or it has none. */
   crowned_at: number | null;
-  /** What `advance` did to the stall clock, under `not_separated_stall`. */
-  stall: 'starts' | 'resets' | 'counts' | 'skips';
 }
 
 /** One arm of one round, by its record's address: a later round can propose the
@@ -3574,20 +3572,10 @@ export interface OptimizationConfig {
    * over one a layer below declares. Refused on a root of a comparison, which
    * stops only on its record's rule. */
   halt_at_fitness: number | null;
-  /** What a crown its round's draw does not separate from the adopted (its lift's
-   * interval spans zero, `RoundAdvance.NOT_SEPARATED`) does to the stall
-   * clock L1 patience, `rounds_without_advance` and the life bank read, for
-   * every optimizer: ``counts`` as a stall (under ``lives``, a life spent),
-   * ``resets`` it as an advance does (a life banked), or ``skips`` it. A
-   * crown is each selector's own; the bench re-judges none. */
-  not_separated_stall: 'resets' | 'counts' | 'skips';
+  /** End a candidate at this share of degraded samples, or at its first fatal one
+   * (a backend 4xx, structurally broken); 0 disables both. The bench's, run
+   * on every optimizer's arms. */
   degradation_threshold: number;
-  /** End a candidate at the first FATAL sample (a backend 4xx, content-filtered,
-   * structurally broken) without spending the rest of its budget. Active
-   * while the degradation check runs (`degradation_threshold` > 0); the rate-
-   * based check stays governed by that threshold. The bench's, run on every
-   * optimizer's arms. */
-  degradation_fatal_fastpath: boolean;
   /** Minimum distinct samples before θ is read as ability: the δ ruler stays flat
    * below it, and no eliminator cuts an arm (nor a selector crowns one) on
    * fewer — the floor on n for a posterior to be meaningful. */
@@ -4568,20 +4556,10 @@ export interface OptimizationLayer {
    * over one a layer below declares. Refused on a root of a comparison, which
    * stops only on its record's rule. */
   halt_at_fitness: number | 'unbounded' | null;
-  /** What a crown its round's draw does not separate from the adopted (its lift's
-   * interval spans zero, `RoundAdvance.NOT_SEPARATED`) does to the stall
-   * clock L1 patience, `rounds_without_advance` and the life bank read, for
-   * every optimizer: ``counts`` as a stall (under ``lives``, a life spent),
-   * ``resets`` it as an advance does (a life banked), or ``skips`` it. A
-   * crown is each selector's own; the bench re-judges none. */
-  not_separated_stall: 'resets' | 'counts' | 'skips' | null;
+  /** End a candidate at this share of degraded samples, or at its first fatal one
+   * (a backend 4xx, structurally broken); 0 disables both. The bench's, run
+   * on every optimizer's arms. */
   degradation_threshold: number | null;
-  /** End a candidate at the first FATAL sample (a backend 4xx, content-filtered,
-   * structurally broken) without spending the rest of its budget. Active
-   * while the degradation check runs (`degradation_threshold` > 0); the rate-
-   * based check stays governed by that threshold. The bench's, run on every
-   * optimizer's arms. */
-  degradation_fatal_fastpath: boolean | null;
   /** Minimum distinct samples before θ is read as ability: the δ ruler stays flat
    * below it, and no eliminator cuts an arm (nor a selector crowns one) on
    * fewer — the floor on n for a posterior to be meaningful. */
@@ -5815,7 +5793,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "e5af7777b7f4bdc7";
+export const SERVED_CONTRACT = "2a62747a86ab20ab";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

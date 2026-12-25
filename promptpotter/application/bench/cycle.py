@@ -118,14 +118,13 @@ class Cycle:
         schema = session.bound_resolution.chain
         key, rows = ArmKey(arm.individual.id), session.evaluator_setup.evaluator.graded(())
         seated = ended_on(
-            Election.closed(
+            Election(
                 leading=key,
                 ending=RoundEnding.ADOPTED,
                 adopted=None,
                 electable=[],
                 elects_on=selected.elects_on(session.evaluator_setup.evaluator.graded_parts),
                 crowned_at=None,
-                not_separated=None,
             ),
             round=0,
             arms={key: arm},

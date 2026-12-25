@@ -19,13 +19,13 @@
     "held-out": "a40d09e191e53999",
     "ingest-upload": "4d011ccd1600d7ec",
     "mint-api-token": "b4c44c34d5c8436a",
-    "mint-campaign": "6281b59151513eaa",
+    "mint-campaign": "161fa77364616ece",
     "open-dataset-draft": "be26b58f542344b4",
     "open-origin-draft": "3816ffe43ae03b8a",
     "pause": "0f374c4d4d8b846e",
     "post-bulletin": "f645fa726f32e7ea",
     "remove-api-key": "825e393648f8ef97",
-    "resolve-origin": "c560daba818f53f5",
+    "resolve-origin": "c836496ddaeca88e",
     "revoke-api-token": "0e1d25425e89c86f",
     "revoke-delegation": "de843e8409b23074",
     "set-api-key": "d6263e3fe2e307b4",
@@ -43,7 +43,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.",
-  "key": "10fbedf2a3b1e151",
+  "key": "5184f7bbe317ccce",
   "kinds": {
     "account block pack": "ab5f7020d670562a",
     "account opening lock": "7389225e5e11d2f3",
@@ -73,12 +73,12 @@
     "cycle dashboard": "d03963a52e724ff2",
     "cycle export": "467bf80e896d90d9",
     "cycle job log": "af0f44e9f58a4a27",
-    "cycle ledger": "6406e03bd5529ddd",
+    "cycle ledger": "c40b9b92703fc26e",
     "cycle manifest": "b17d40a10f2c6bd4",
     "cycle optimized surface": "0ad2e05836508d82",
     "cycle readout": "6100fa96ddabdb8d",
     "cycle rounds": "38d47e88da8ebd82",
-    "dataset definition": "c451e408b87cd163",
+    "dataset definition": "2f728b1caa49d24b",
     "dataset fetch cache": "2bdb31411219c4de",
     "dataset file": "b64893c5c2378a48",
     "dataset framing": "f9ce4cf1b6022f7f",
@@ -89,7 +89,7 @@
     "draft dashboard": "b4a28a872ab5ee55",
     "draft export": "d89b43caa42fc66a",
     "draft job log": "a00e2087b991bba6",
-    "draft ledger": "b9958abde7215d85",
+    "draft ledger": "ad7b4b4af98fe198",
     "draft manifest": "ead9bf6b61f71840",
     "draft optimized surface": "5501239a79c064ba",
     "draft readout": "9a6e8d6bc8389107",
@@ -126,7 +126,7 @@
     "task context claim": "5069adbbeea4c023",
     "upload": "332d4b274086e276",
     "user": "3c5f2e93f46f2d01",
-    "workspace ledger": "de4581926c9702d0"
+    "workspace ledger": "b1a5e340e1b334ce"
   },
   "members": {
     "adaptive_queue": "4d7566e680d94ad5",
@@ -169,7 +169,7 @@
     "promptpotter": "f63cd2d6f3005c1e"
   },
   "tables": {
-    "record": "f268d8510bd59b73",
+    "record": "76e9d8c213d0f009",
     "reply": "5e00999d6bd43944",
     "state": "2b9871ab39587873"
   }

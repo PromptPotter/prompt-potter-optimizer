@@ -11,14 +11,7 @@ from promptpotter.domain.optimizer_state import OptimizerState
 from promptpotter.domain.origin_panel import OverlapReading, line_by_individual
 from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadingState, ReadPair, RoundArm, UnreadPair
 from promptpotter.domain.pass_kinds import SCOPE_ROLES, IndividualWalk
-from promptpotter.domain.round_ending import (
-    NotSeparatedStall,
-    Reelection,
-    RoundAdvance,
-    RoundEnding,
-    StallEffect,
-    round_advance,
-)
+from promptpotter.domain.round_ending import Reelection, RoundAdvance, RoundEnding, StallEffect, round_advance
 from promptpotter.domain.round_health import DegradationHealth, OriginReading
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, WalkedCell
 from promptpotter.domain.strict_model import FrozenModel
@@ -62,14 +55,6 @@ class Election(FrozenModel):
     crowned_at: float | None = Field(
         description="The confidence its selector's crown reads at; null where the crown reads at none, or it has none."
     )
-    stall: StallEffect = Field(description="What `advance` did to the stall clock, under `not_separated_stall`.")
-
-    @classmethod
-    def closed(cls, *, not_separated: NotSeparatedStall | None, **fields: Any) -> Election:
-        """The election on *fields*, its `stall` its advance's: *not_separated* is the switch a crown
-        its draw did not separate reads (`OptimizationConfig.not_separated_stall`), and no other."""
-        unstalled = cls.model_construct(**fields)
-        return cls(**fields, stall=unstalled.advance.stall(not_separated))
 
     @model_validator(mode="after")
     def _ends_on_an_arm(self) -> Self:
@@ -92,6 +77,11 @@ class Election(FrozenModel):
     def advance(self) -> RoundAdvance:
         """Whether the round advanced the line: its ending, on its `crown`."""
         return round_advance(self.ending, self.crown, self.crowned_at)
+
+    @property
+    def stall(self) -> StallEffect:
+        """What `advance` did to the stall clock."""
+        return self.advance.stall
 
     @property
     def selected(self) -> ArmKey | None:

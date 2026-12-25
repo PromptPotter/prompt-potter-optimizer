@@ -251,12 +251,11 @@ def test_a_fatal_row_ends_a_candidate_on_one_sighting_and_an_advisory_never_does
         rate_cut = degradation.check(mostly)
         assert rate_cut is not None and rate_cut.check_result["fatal"] is not True, f"{code}: no rate cut"
     assert degradation.check(sheet([measurement(0, 1.0), measurement(1, 0.0)]).cells) is None
-    # The rate arm, with the fast path off so the threshold is what is under test.
-    rated = DegradationCheck(threshold=0.4, min_samples=3, fatal_fastpath=False)
+    # The rate arm: the row just read is clean, so the threshold is what is under test.
     structural = [measurement(sid, 0.0, **warned("structural")) for sid in (0, 9)]
     clean = [measurement(i, 1.0) for i in range(1, 6)]
-    assert rated.check([structural[0], *clean[:4]]) is None, "1/5 = 0.2, under the bar"
-    rate_cut = rated.check([*structural, *clean[:2]])
+    assert degradation.check([structural[0], *clean[:4]]) is None, "1/5 = 0.2, under the bar"
+    rate_cut = degradation.check([*structural, *clean[:2]])
     assert rate_cut is not None and rate_cut.check_result["degraded_rate"] == pytest.approx(0.5)
     late = degradation.check([*(measurement(i, 1.0) for i in range(17)), structural[1]])
     assert late is not None

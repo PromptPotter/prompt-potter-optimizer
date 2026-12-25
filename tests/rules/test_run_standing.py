@@ -49,7 +49,7 @@ def _round(
 ) -> Round:
     """Round *rnd* ending *ending* on *on*, its arms read against *adopted* as *pairs* say, its election
     reading all but *refused*."""
-    election = Election.closed(
+    election = Election(
         leading=None if ending is RoundEnding.HELD else on,
         ending=ending,
         adopted=None if ending is RoundEnding.ADOPTED else RoundArm(round=max(rnd - 1, 0), arm=adopted),
@@ -57,7 +57,6 @@ def _round(
         vs_reference=pairs,
         elects_on="fitness",
         crowned_at=None,
-        not_separated="counts",
     )
     return round_result(rnd).model_copy(update={"election": election})
 

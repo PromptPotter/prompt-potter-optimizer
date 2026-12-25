@@ -242,7 +242,7 @@ def _round_result(ctx: RoundContext, measured: MeasuredRound, selection: Selecti
         if (held := standing.get((ctx.round_num, key))) is not None and held.caught
     }
     return ended_on(
-        Election.closed(
+        Election(
             leading=selection.leading,
             ending=selection.ending,
             # A round ending on the adopted headlines it RE-SCORED on this draw, never a union.
@@ -252,7 +252,6 @@ def _round_result(ctx: RoundContext, measured: MeasuredRound, selection: Selecti
             elects_on=elects_on,
             deciding_pair=selection.deciding_pair,
             crowned_at=selection.crowned_at,
-            not_separated=cycle.config.optimization.not_separated_stall,
         ),
         priors=cycle.rounds,
         panel=ReadingState.PENDING,

@@ -246,11 +246,9 @@ that crowned it, never a second one. A point crown, and a selector that declares
 (`lift.side == "above"`: `domain/round_ending.py::round_advance`); one inside
 the noise closes `not_separated`. It is the clock a result quotes (`rounds_to_separable`). A round that crowns no arm
 and moves the line on to its leader closes `moved_uncrowned`; a layer's re-election after the round, on
-rows the line already read, closes `reelected`. `Election.closed` derives
-`Election.stall` (`domain/round_ending.py::RoundAdvance.stall`) from its `advance`, which L1 patience,
-`rounds_without_advance` and the life bank read: `held`, `moved_uncrowned` and `reelected` stall; `not_separated`
-follows `OptimizationConfig.not_separated_stall` (`counts` the default, `resets`, `skips`), for every
-optimizer. Adoption is `improved`, the round crowned an arm (`Round.improved`). A pick whose
+rows the line already read, closes `reelected`. `Election.stall`
+(`domain/round_ending.py::RoundAdvance.stall`) is its `advance`'s, which L1 patience, `rounds_without_advance` and
+the life bank read: `held`, `not_separated`, `moved_uncrowned` and `reelected` stall, for every optimizer. Adoption is `improved`, the round crowned an arm (`Round.improved`). A pick whose
 reading was not taken closes `unread` (neither reset nor stall); a panel with no pair lets the
 promotion stand alone (`advanced_unpaired`).
 

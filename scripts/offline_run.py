@@ -3453,7 +3453,7 @@ PAIR: Pick = {
 }  # fmt: skip
 ELECTION: Pick = {
     "leading": "leading", "ending": "ending", "adopted": "adopted.arm", "electable": "electable",
-    "elects_on": "elects_on", "deciding": One("deciding_pair", PAIR), "stall": "stall",
+    "elects_on": "elects_on", "deciding": One("deciding_pair", PAIR),
     "fit": Each("fit", {
         "theta": "theta", "se": "theta_se", "caveat": "theta_caveat",
         "lift": One("lift", ESTIMATE), "vs_parent": One("vs_reference", PAIR),

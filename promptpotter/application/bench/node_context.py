@@ -340,10 +340,9 @@ class BenchLineage(_BenchRead, Lineage):
         cycle = self._cycle
         session = cycle.session
         held = next(rr for rr in cycle.rounds if rr.round == at.round)
-        kept = {name: value for name, value in held.election if name != "stall"}
         restated = {"leading": at.arm, "ending": RoundEnding.REELECTED, "deciding_pair": reading}
         stated = ended_on(
-            Election.closed(not_separated=None, **kept | restated | {"reelection": reelection}),
+            Election(**dict(held.election) | restated | {"reelection": reelection}),
             round=held.round,
             arms=held.arms,
             folds=held.folds,

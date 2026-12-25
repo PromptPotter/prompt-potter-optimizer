@@ -6799,10 +6799,6 @@
               }
             ]
           },
-          "stall": {
-            "$ref": "#/components/schemas/StallEffect",
-            "description": "What `advance` did to the stall clock, under `not_separated_stall`."
-          },
           "vs_reference": {
             "additionalProperties": {
               "$ref": "#/components/schemas/PairedReading"
@@ -6817,8 +6813,7 @@
           "adopted",
           "electable",
           "elects_on",
-          "crowned_at",
-          "stall"
+          "crowned_at"
         ],
         "title": "Election",
         "type": "object"
@@ -13654,12 +13649,8 @@
             "$ref": "#/components/schemas/CallTarget",
             "description": "The provider and model every llm node of the optimizer calls, laid under each node's own ``config``: a node its manifest or ``nodes`` routes elsewhere keeps it."
           },
-          "degradation_fatal_fastpath": {
-            "description": "End a candidate at the first FATAL sample (a backend 4xx, content-filtered, structurally broken) without spending the rest of its budget. Active while the degradation check runs (`degradation_threshold` > 0); the rate-based check stays governed by that threshold. The bench's, run on every optimizer's arms.",
-            "title": "Degradation Fatal Fastpath",
-            "type": "boolean"
-          },
           "degradation_threshold": {
+            "description": "End a candidate at this share of degraded samples, or at its first fatal one (a backend 4xx, structurally broken); 0 disables both. The bench's, run on every optimizer's arms.",
             "maximum": 1.0,
             "minimum": 0.0,
             "title": "Degradation Threshold",
@@ -13714,16 +13705,6 @@
             "title": "Nodes",
             "type": "object"
           },
-          "not_separated_stall": {
-            "description": "What a crown its round's draw does not separate from the adopted (its lift's interval spans zero, `RoundAdvance.NOT_SEPARATED`) does to the stall clock L1 patience, `rounds_without_advance` and the life bank read, for every optimizer: ``counts`` as a stall (under ``lives``, a life spent), ``resets`` it as an advance does (a life banked), or ``skips`` it. A crown is each selector's own; the bench re-judges none.",
-            "enum": [
-              "resets",
-              "counts",
-              "skips"
-            ],
-            "title": "Not Separated Stall",
-            "type": "string"
-          },
           "optimizer": {
             "description": "The optimizer manifest this campaign runs — a directory under ``promptpotter/assets/optimizers/``. Every entry point selects it here; nothing selects it install-wide.",
             "minLength": 1,
@@ -13754,9 +13735,7 @@
           "call_target",
           "arm_gate",
           "budget",
-          "not_separated_stall",
           "degradation_threshold",
-          "degradation_fatal_fastpath",
           "elimination_n_min",
           "panel_gate",
           "origin_gate"
@@ -13807,18 +13786,6 @@
             ],
             "description": "The provider and model every llm node of the optimizer calls, laid under each node's own ``config``: a node its manifest or ``nodes`` routes elsewhere keeps it."
           },
-          "degradation_fatal_fastpath": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "End a candidate at the first FATAL sample (a backend 4xx, content-filtered, structurally broken) without spending the rest of its budget. Active while the degradation check runs (`degradation_threshold` > 0); the rate-based check stays governed by that threshold. The bench's, run on every optimizer's arms.",
-            "title": "Degradation Fatal Fastpath"
-          },
           "degradation_threshold": {
             "anyOf": [
               {
@@ -13830,6 +13797,7 @@
                 "type": "null"
               }
             ],
+            "description": "End a candidate at this share of degraded samples, or at its first fatal one (a backend 4xx, structurally broken); 0 disables both. The bench's, run on every optimizer's arms.",
             "title": "Degradation Threshold"
           },
           "determinism": {
@@ -13898,23 +13866,6 @@
             ],
             "description": "This campaign's overlay on the selected manifest, keyed by node name — ``{node: {config: {...}}}``, the shape a target pipeline's overlay takes. An optimizer's knobs and a paper's configuration ride here; each node validates its own knobs when the optimizer is selected.",
             "title": "Nodes"
-          },
-          "not_separated_stall": {
-            "anyOf": [
-              {
-                "enum": [
-                  "resets",
-                  "counts",
-                  "skips"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "What a crown its round's draw does not separate from the adopted (its lift's interval spans zero, `RoundAdvance.NOT_SEPARATED`) does to the stall clock L1 patience, `rounds_without_advance` and the life bank read, for every optimizer: ``counts`` as a stall (under ``lives``, a life spent), ``resets`` it as an advance does (a life banked), or ``skips`` it. A crown is each selector's own; the bench re-judges none.",
-            "title": "Not Separated Stall"
           },
           "optimizer": {
             "anyOf": [
@@ -19620,16 +19571,6 @@
         ],
         "title": "SpreadCount",
         "type": "object"
-      },
-      "StallEffect": {
-        "enum": [
-          "starts",
-          "resets",
-          "counts",
-          "skips"
-        ],
-        "title": "StallEffect",
-        "type": "string"
       },
       "StampedEnvelope": {
         "additionalProperties": false,

@@ -461,7 +461,7 @@ def election(
         "crowned_at": None,
         "vs_reference": {} if pick is None else {pick: UnreadPair(state=ReadingState.NOT_HELD)},
     } | overrides
-    return Election.closed(**{"not_separated": "counts"} | fields)
+    return Election(**fields)
 
 
 def round_result(
@@ -511,7 +511,7 @@ def round_result(
     vote = election(selected, **read | (voted or {}))
     if not rnd and vote.ending is RoundEnding.CROWNED:
         # Round 0 adopts its origin, which no arm was elected against.
-        vote = Election.closed(
+        vote = Election(
             leading=vote.leading,
             ending=RoundEnding.ADOPTED,
             adopted=None,
@@ -519,7 +519,6 @@ def round_result(
             vs_reference=vote.vs_reference,
             elects_on=vote.elects_on,
             crowned_at=None,
-            not_separated=None,
         )
     # Merged rather than splatted after the literals, so ``overrides`` reaches EVERY field.
     base: dict[str, Any] = {

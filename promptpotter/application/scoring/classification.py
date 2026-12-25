@@ -24,16 +24,15 @@ def terminal_ranking(pipeline_data: Mapping[str, Any], schema: PipelineSchema | 
 class DegradationCheck:
     name = "degradation"
 
-    def __init__(self, threshold: float = 0.4, min_samples: int = 3, *, fatal_fastpath: bool = True) -> None:
+    def __init__(self, threshold: float = 0.4, min_samples: int = 3) -> None:
         self.threshold = threshold
         self.min_samples = min_samples
-        self.fatal_fastpath = fatal_fastpath
 
     def check(self, results: Sequence[GradedCell]) -> StopSignal | None:
         n = len(results)
         # Deprecated samples only: an advisory transient must not eliminate a candidate.
         degraded = sum(1 for r in results if is_deprecated(r.facts))
-        if self.fatal_fastpath and results:
+        if results:
             classification = classify_result(results[-1].facts)
             fatal = classification.dominant_fatal
             if fatal is not None:
@@ -85,4 +84,4 @@ def build_degradation_checks(config: CampaignConfig) -> list[StopRule]:
     opt = config.optimization
     if opt.degradation_threshold <= 0:
         return []
-    return [DegradationCheck(threshold=opt.degradation_threshold, fatal_fastpath=opt.degradation_fatal_fastpath)]
+    return [DegradationCheck(threshold=opt.degradation_threshold)]
