@@ -27,4 +27,18 @@ You'll need one: a dataset names its connector; the shipped datasets name the co
 
 Drive everything from the CLI: `python -m promptpotter --help` lists every verb. The skill is the recommended path because it handles the boring parts: dataset discovery, resume vs new, error triage.
 
+## What controls the cost
+
+Each of these decides where the next dollar buys the most evidence:
+
+- **`sp_budget_origin`** is how many samples the origin is scored on. Its rows replay free into every candidate, fork and resume, so origin breadth is paid for once per config.
+- **`epsilon`** stops measuring a candidate once its probability of being the round's best drops too low: [candidate elimination](../methods/candidate-elimination.md).
+- **`lives`** is opt-in. A run banks a life for each round that improves, loses one for each that does not, and stops at zero.
+- **Prior results** replay at zero spend: resume a campaign and no sample it already paid for is bought twice.
+- **`set-limits`** caps the run in dollars and in tokens; whichever trips first halts it.
+
+```bash
+python -m promptpotter set-limits --max-usd N --max-tokens N
+```
+
 Next: [Reading the output](04-reading-the-output.md).
