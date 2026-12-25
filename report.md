@@ -21,12 +21,11 @@ Base `572ef9c71`, tip `arc/fx6` `1c7a5178a`. Keyless, no paid call. `wip/fx6` st
 
 **Placed elsewhere than expected:** the rewind refusal sits in `launching.py::fork_lay`, not the payload: `offline_run.py` (holdout) previews a rewind with a steer that moves nothing. `test_fork` relied on a steer beside `keep_rounds`; it now forks from the origin.
 
-**Proof.** Full gate `--py --web --against 572ef9c71`: 32 checks, `equals-main` alone red. Every trace unmoved; 11 legs' `readout.log` moved by one line, on purpose: `resume --max-usd` (or `--max-tokens`) now says which cap to give. `--digests`: identical. No prompt text moved.
+**Proof.** Full gate `--py --web --against 572ef9c71`: 32 checks, `equals-main` alone red. Every trace unmoved; 11 legs' `readout.log` moved, on purpose. Ten: `resume --max-usd` (or `--max-tokens`) now says which cap to give. `joined-needs-rows`: its two starts of round 0 alone lost the "cap is under one round's walks" warning (commit 5's, so run end to end there). `--digests`: identical. No prompt text moved.
 **Landing key** `5056638f62497ff8` → `37e0c75ea2cb16f0`: the cached host price list holds the two surcharges. A cache, refetched; nothing kept is touched.
 
 **Net lines:** `promptpotter/` 0 (`package_lines` 112723 → 112723); tests −1 (`test_lines` 16911 → 16910, `test_facts` 231 → 231); `deploy-linux/` +18; docs +1; webapp 0.
 
 **No new fact.** `test_a_share_is_a_function_of_the_ceiling_and_the_parts` now walks the launch of commit 2 (red before it). Commit 4 has none: no fact holds that rule today, and the ledger row "No leg lays a `max_price`" stands.
 
-**Not run:** `--max-rounds 0` end to end (read, not probed).
 **Seen, not changed:** a typed `null` over a named dataset's value is still dropped without a word; keeping it could lift a default dollar cap.
