@@ -619,7 +619,7 @@ class FileKind(enum.Enum):
     # The tenant's δ ruler: a line it cannot take refuses every ruler read.
     RULER = _FileRow("ruler_unreadable", *_LANDED)
     # 500, not 422: the request was fine and the caller cannot fix a file the server persisted.
-    STORED_CONFIG = _FileRow("stored_config_invalid", "Fix the file.")
+    STORED_CONFIG = _FileRow("stored_config_invalid", "Fix the file. An upgrade's edits: CHANGELOG.md, `Upgrading`.")
     # An account's sealed keys (`wallet_store.py::TenantApiKeyStore`): no edit opens a seal.
     SEALED_KEYS = _FileRow(
         "sealed_keys_unopened",

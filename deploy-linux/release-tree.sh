@@ -5,6 +5,7 @@
 #   releases/<id>/venv/          the wheel and its pins, installed
 #   releases/<id>/deploy-linux/  the scripts that built it (deploy.config is a link to the checkout's)
 #   releases/<id>/pyproject.toml uv.sh's pin
+#   releases/<id>/root           whose data root it runs on (update.sh::read_root)
 #
 # The caller has sourced deploy.config, brand-env.sh, uv.sh and verb.sh, and defines say/ok/bad.
 
