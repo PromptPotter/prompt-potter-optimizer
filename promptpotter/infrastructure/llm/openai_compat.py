@@ -687,13 +687,7 @@ class OpenAICompatibleClient:
         raise_if_request_too_large(exc, self._provider_name)
         raise_if_context_overflow(exc, self._provider_name)
         if exc.response.status_code == 404:
-            model_name = request_params.get("model", "unknown")
-            raise ValueError(
-                f"Model '{model_name}' not found on {self._provider_name}. "
-                f"Update the optimizer node `model` in "
-                f"promptpotter/assets/optimizers/potter/pipeline.yaml (or the dataset's pipeline "
-                f"overlay for a backend node)."
-            ) from exc
+            raise ValueError(f"{self._provider_name} does not serve model {request_params['model']!r}: {exc}") from exc
         if (generated := failed_generation(exc)) is None:
             return None
         return ChatReply.model_validate(

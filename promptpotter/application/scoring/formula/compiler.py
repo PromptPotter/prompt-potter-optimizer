@@ -721,7 +721,9 @@ def campaign_bindings(
     ]
     if refused:
         raise ValueError(f"connector {connector.name!r}: {'; '.join(refused)}.")
-    return one_table((*CELL_BINDINGS.values(), *own))
+    # A seat's cell is a run, which its verifier grades: it carries no answer, so none reads as an empty one.
+    core = (row for row in CELL_BINDINGS.values() if row.name != "answer" or not connector.self_optimization)
+    return one_table((*core, *own))
 
 
 # Maximal: a thinner probe would under-report and let a real collision through.

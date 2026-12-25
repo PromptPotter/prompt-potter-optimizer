@@ -518,9 +518,6 @@ every option and end on the right one) and stands by design: a rule for either w
 - **A grader's reply landing inside a round can move a live race's decision** (rg1, 12-24; by reading, not reproduced).
   Root: a race reads a reply at its cell's turn, never as it lands. **Re-test:** a lagging grader's leg decides as one
   whose replies come at once.
-- **A cell with no label and an empty reply stays ungraded** (rg1, 12-24): `domain/fitness_fold.py` cannot tell it from a
-  cell its verifier grades. Root: a connector states which of its cells a verifier grades. **Re-test:** a judge over
-  unlabelled rows grades an empty reply.
 - **A comparison reads a fork through its root's evaluator** (jp1, 12-24): `evidence/head_to_head.py` and
   `evidence/read.py::_Located.graded` resolve `campaign.root_cycle`, so a campaign whose live line is a fork under another
   evaluator is compared on its root's. Root: it is decided which cycle speaks for a campaign (today the origin is read on

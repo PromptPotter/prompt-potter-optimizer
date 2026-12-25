@@ -24,6 +24,7 @@ from promptpotter.domain.phases import (
     stop_said,
 )
 from promptpotter.domain.pipeline_schema import sent_effort
+from promptpotter.domain.records.decision import DecisionRecord, PanelGatePass
 from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.records.llm_calls import LLMCallProgressRecord, LLMCallRecord, LLMCallStartRecord
 from promptpotter.domain.records.money import SendAdmitted, SendWaiting
@@ -66,6 +67,7 @@ NarratedRecord = (
     | RoundClosedRecord
     | RoundProposedRecord
     | RoundWarningRecord
+    | DecisionRecord
     | ErrorRecord
     | ProviderHoldRecord
     | ProviderEasedRecord
@@ -240,6 +242,13 @@ def _restated(record: RoundClosedRecord) -> _Line | None:
     return _Line("quiet", f"{_round_lead(record.round)} restated", said, round=record.round)
 
 
+def _answered(record: RoundProposedRecord) -> _Line | None:
+    if not record.submitted:
+        return None
+    said = f"{len(record.proposals)} arm(s) answered the hold"
+    return _Line("success", f"{_round_lead(record.round)} · your arms", said, round=record.round)
+
+
 def _lead(closes: Closes) -> str | None:
     """The standing's lead line; ``None`` before its line's origin closes."""
     standing = line_standing(closes) if 0 in closes else None
@@ -334,14 +343,13 @@ class Narration:
                 lead = _lead({**closes, record.round: record})
                 return _Line("success", _round_lead(record.round), lead, round=record.round)
             case RoundProposedRecord():
-                if not record.submitted:
-                    return None
-                said = f"{len(record.proposals)} arm(s) answered the hold"
-                return _Line("success", f"{_round_lead(record.round)} · your arms", said, round=record.round)
+                return _answered(record)
             case RoundWarningRecord():
                 tone: Tone = "danger" if record.severity == "error" else "warn"
                 label = record.message or "round degraded"
                 return _Line(tone, label, lifetime="round", round=record.round)
+            case DecisionRecord():
+                return self._decided(record)
             case ErrorRecord():
                 stop = STOP_REASON_INFO[record.stop_reason].label
                 return _Line("danger", record.message, stop, "run", record.round)
@@ -623,6 +631,17 @@ class Narration:
             racing = f"{block['racing']} arm{'' if block['racing'] == 1 else 's'} racing"
             said.append(f"block {block['n']}/{block['of']} · {block['size']} cells · {racing}")
         return _joined(said)
+
+    def _decided(self, record: DecisionRecord) -> _Line | None:
+        """A round's election past a holed panel; every other decision is its step's own line's to say."""
+        if not isinstance(passed := record.inputs, PanelGatePass) or record.round is None:
+            return None
+        holed: list[str] = []
+        for arm, keys in passed.ungraded.items():
+            slots = self._arms[record.round, arm].slots
+            holed.append(f"{self._labels[arm]} {', '.join(sample_tag(slots[key]) for key in keys)}")
+        label = f"{_round_lead(record.round)} elects without the cells nobody can grade"
+        return _Line("warn", label, f"{'; '.join(holed)}: {passed.said}", lifetime="run", round=record.round)
 
     def _race_standing(self, record: RaceStandingRecord) -> _Line | None:
         """An arm's P(best), said at its first reading; a block race says its blocks."""

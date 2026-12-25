@@ -155,14 +155,14 @@ CELL_BINDINGS: Worded[str, CellBinding] = Worded(
             ),
             _row("error", "cell", "The cell's error message, else None.", kind="text", on_error=True),
             _row("predicted", "cell", "The answer the cell's reply carried.", kind="text", tells="answer"),
+            _row("answer", "cell", "The answer, stripped; empty where the reply said nothing.", kind="text"),
             _row(
-                "answer",
+                "trace",
                 "cell",
-                "The answer, stripped; empty where the reply said nothing, unbound where such a cell has no label.",
+                "The cell's turns as a grader reads them, else its reasoning; empty where the reply gave none, unbound "
+                "where the backend files none.",
                 kind="text",
-            ),
-            _row(
-                "trace", "cell", "The cell's turns as a grader reads them, else its reasoning.", kind="text", cold=True
+                cold=True,
             ),
             _row("ground_truth", "cell", "The sample's label.", kind="text", tells="label", on_error=True),
             _row("n_candidates", "cell", "How wide the ranking the truth sat in was.", tells="rank"),

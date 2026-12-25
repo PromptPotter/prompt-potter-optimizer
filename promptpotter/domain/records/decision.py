@@ -73,6 +73,14 @@ class PanelCoverage(DecisionInputs, kind="panel_coverage"):
     holes_by_arm: dict[ArmKey, int]
 
 
+class PanelGatePass(DecisionInputs, kind="panel_gate_pass"):
+    """A round elected past the cells no re-walk can fill, on the launch that resumed its halt."""
+
+    # Each holed arm's cells that hold no grade, by sample key.
+    ungraded: dict[ArmKey, list[str]]
+    said: str
+
+
 class OriginGatePass(DecisionInputs, kind="origin_gate_pass"):
     """The operator's pass past the origin the gate stopped: round 0's, standing while it does."""
 

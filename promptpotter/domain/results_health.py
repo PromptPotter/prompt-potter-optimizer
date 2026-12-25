@@ -262,6 +262,8 @@ def health_finding(health: DegradationHealth, cause: HealthCause) -> str:
         case "origin_unmeasured" | "holed" | "asks_failed" | "replies_ungraded" | "terms_absent":
             # Counts, not a percentage: a walk cut short sent few. None where the connector returned an empty list.
             scored = f"it scored {_short_of(health)}" if sent + health.not_attempted else "it returned no row at all"
+            if health.scored_cells:
+                return f"{scored}: too few to conclude anything about the prompt."
             return f"{scored}. There is nothing here to optimize against and nothing about the prompt to conclude."
         case "persistent":
             return (
@@ -303,7 +305,8 @@ def health_reading(round_num: int, health: DegradationHealth) -> HealthReading |
     cause = health.cause
     if cause is None:
         return None
-    info = HEALTH_CAUSE_INFO[cause]
+    # The counts are its cause's to say; what mends them is why the cells lack a grade, where they were measured.
+    info = HEALTH_CAUSE_INFO[health.lacking or cause]
     who = "Origin" if round_num == 0 else f"Round {round_num}"
     said = f" Last error: {health.last_error}" if health.last_error else ""
     return HealthReading(
@@ -455,8 +458,6 @@ def compute_round_health(
         grade, cause = _grade(counted, permanent)
     # Named by what most of the missing cells lack, and quoted off the last of those.
     lacking = Counter(why for why, _ in faults).most_common(1)[0][0] if faults else None
-    if lacking is not None and cause in ("origin_unmeasured", "origin_incomplete", "holed"):
-        cause = lacking
     # The starved node over the structural one: it is what the grade names.
     dominant = evidence_starved_node(counted.node_failure_rates) if cause == "evidence_starved" else None
     if dominant is None and measured and structural_nodes:
@@ -464,6 +465,7 @@ def compute_round_health(
     health = DegradationHealth(
         grade=grade,
         cause=cause,
+        lacking=lacking if cause in ("origin_unmeasured", "origin_incomplete", "holed") else None,
         **counted._asdict(),
         # From the END: `Walk.take` appends the row of the cell that aborts the round before returning.
         last_error=next((said for why, said in reversed(faults) if said and why == lacking), None),

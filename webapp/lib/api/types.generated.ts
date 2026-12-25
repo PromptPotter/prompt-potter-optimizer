@@ -3623,7 +3623,8 @@ export interface OptimizationConfig {
    * that can elect on a cut panel then does. The halt is resumable and the
    * round is not persisted, so a ``start-run`` re-runs it once the bound that
    * cut the cells has room: the cached candidates replay, the missing cells
-   * are re-measured, and the round decides on a complete panel. A PoBB
+   * are re-measured, and the round decides on a complete panel, or without
+   * the cells that answered and still hold no grade, which it names. A PoBB
    * elimination is NOT a hole (a rule stopped that arm on evidence) and
    * neither is a classifier-deprecated sample. */
   panel_gate: 'strict' | 'off';
@@ -4620,7 +4621,8 @@ export interface OptimizationLayer {
    * that can elect on a cut panel then does. The halt is resumable and the
    * round is not persisted, so a ``start-run`` re-runs it once the bound that
    * cut the cells has room: the cached candidates replay, the missing cells
-   * are re-measured, and the round decides on a complete panel. A PoBB
+   * are re-measured, and the round decides on a complete panel, or without
+   * the cells that answered and still hold no grade, which it names. A PoBB
    * elimination is NOT a hole (a rule stopped that arm on evidence) and
    * neither is a classifier-deprecated sample. */
   panel_gate: 'strict' | 'off' | null;
@@ -5834,7 +5836,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "cf2455e2490a87f6";
+export const SERVED_CONTRACT = "9478ad7867a8e25d";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6607,8 +6609,8 @@ export const CELL_BINDINGS: Record<string, CellBinding> = {
   "cached": { name: "cached", source: "row health", description: "1 where the cell was replayed from the archive, else 0.", kind: "number", tells: null, on_error: true, value_set: [0.0, 1.0], suffix: false, unit: null, cold: false, factor: "((1 - {w}) + {w} * cached)", primary: true },
   "error": { name: "error", source: "cell", description: "The cell's error message, else None.", kind: "text", tells: null, on_error: true, value_set: null, suffix: false, unit: null, cold: false, factor: null, primary: false },
   "predicted": { name: "predicted", source: "cell", description: "The answer the cell's reply carried.", kind: "text", tells: "answer", on_error: false, value_set: null, suffix: false, unit: null, cold: false, factor: null, primary: false },
-  "answer": { name: "answer", source: "cell", description: "The answer, stripped; empty where the reply said nothing, unbound where such a cell has no label.", kind: "text", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false, factor: null, primary: false },
-  "trace": { name: "trace", source: "cell", description: "The cell's turns as a grader reads them, else its reasoning.", kind: "text", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: true, factor: null, primary: false },
+  "answer": { name: "answer", source: "cell", description: "The answer, stripped; empty where the reply said nothing.", kind: "text", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false, factor: null, primary: false },
+  "trace": { name: "trace", source: "cell", description: "The cell's turns as a grader reads them, else its reasoning; empty where the reply gave none, unbound where the backend files none.", kind: "text", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: true, factor: null, primary: false },
   "ground_truth": { name: "ground_truth", source: "cell", description: "The sample's label.", kind: "text", tells: "label", on_error: true, value_set: null, suffix: false, unit: null, cold: false, factor: null, primary: false },
   "n_candidates": { name: "n_candidates", source: "cell", description: "How wide the ranking the truth sat in was.", kind: "number", tells: "rank", on_error: false, value_set: null, suffix: false, unit: null, cold: false, factor: null, primary: false },
   "input_tokens": { name: "input_tokens", source: "cell", description: "Input tokens the cell's steps spent.", kind: "number", tells: null, on_error: true, value_set: null, suffix: false, unit: "tokens", cold: false, factor: null, primary: false },
@@ -6955,7 +6957,7 @@ export const STOP_REASON_INFO: Record<StopReason, StopReasonInfo> = {
   "nothing_kept": { label: "Nothing kept", outcome: "success", category: "search", has_traceback: false, next_step: "No round the run closed past the origin elected an arm, so the origin stands. Read the review for why its arms fell short, then start a campaign that searches otherwise or resume this one.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "readout.log", kind: null, press: null }, { field: "", value: "", reads: "", kind: "mint-campaign", press: null }, { field: "", value: "", reads: "", kind: "start-run", press: null }] },
   "rebased_to_fork": { label: "Rebased to fork", outcome: "success", category: "search", has_traceback: false, next_step: "", grades_selection: false, next_acts: [] },
   "paused": { label: "Paused", outcome: "paused", category: "operator", has_traceback: false, next_step: "Resuming picks it up at the next checkpoint.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
-  "panel_hole": { label: "Panel left holed", outcome: "halted", category: "limit", has_traceback: false, next_step: "The round is discarded, each hole named by its category and error: resuming re-measures the holes alone. One that comes back fails the same way each time: mend what its error names, or turn the panel gate off, which elects on the holed panel.", grades_selection: true, next_acts: [{ field: "optimization.panel_gate", value: "off", reads: "", kind: null, press: null }, { field: "", value: "", reads: "", kind: "start-run", press: null }] },
+  "panel_hole": { label: "Panel left holed", outcome: "halted", category: "limit", has_traceback: false, next_step: "The round is discarded, each hole named by its cause. Resuming asks again for what failed, a cell or its grader's ask, and stops here again while one still fails: mend what its error names. A cell that answered and holds no grade reads the same each time: once only such cells are left, resuming elects without them and names them.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
   "adapter_output_owed": { label: "Adapter output owed", outcome: "paused", category: "failure", has_traceback: false, next_step: "The round before's adapter landed nothing in its re-runs; resuming re-runs it before the next walk.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
   "optimizer_abort": { label: "Optimizer abort", outcome: "halted", category: "search", has_traceback: false, next_step: "The optimizer judged the run past recovering and said why: fix what it names, then resume, or start a fresh campaign.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }, { field: "", value: "", reads: "", kind: "mint-campaign", press: null }] },
   "spend_budget": { label: "Spend budget reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "The spend cap counts every launch so far, and a resume holds the bench's set-aside again: the stop names the cap that runs another cell, or says that it is not known. A cap raised by itself goes to the campaign's running cycles: name it as the run starts, or pause them, then raise it and resume.", grades_selection: true, next_acts: [{ field: "budget.usd", value: "the cap the stop names, or more", reads: "", kind: "start-run", press: null }] },
@@ -7046,7 +7048,7 @@ export const HEALTH_CAUSE_INFO: Record<'origin_unmeasured' | 'origin_incomplete'
   "structural": { title: "failing structurally", remedy: "Consider aborting and fixing the config before spending more rounds." },
   "unscoreable": { title: "no extractable answer", remedy: "Read one reply: the model ignores the form the prompt asks for, its matcher's (or the answer_format authored where the matcher declares none). Fix that on a new campaign, then re-score — don't optimize against it." },
   "holed": { title: "cells returned nothing", remedy: "Re-measure: errored cells are never served from cache. If they keep failing, the cause is upstream of the prompt — read the row's error before changing anything." },
-  "asks_failed": { title: "its grader's asks failed", remedy: "Mend what the provider's words name, the key or the grader's route, then resume, which asks again." },
+  "asks_failed": { title: "its grader's asks failed", remedy: "Resuming asks again. A refused key is mended first. A model or route the provider does not serve is the one written in the grader's part: a fork or a new campaign lays another." },
   "replies_ungraded": { title: "its grader's replies hold no grade", remedy: "On a new campaign, have the rubric ask for what its table holds: asking again reads the same reply." },
   "terms_absent": { title: "its formula names a term the rows lack", remedy: "Fix the formula, or what should file the term, and re-read the cells, never re-buy them." },
   "evidence_starved": { title: "an enricher is starved", remedy: "Restore the backend (its quota) and re-measure — don't burn rounds chasing it." },

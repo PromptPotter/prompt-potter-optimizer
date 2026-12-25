@@ -30,7 +30,8 @@ HealthCause = Literal[
     "structural",
     "unscoreable",
     "holed",
-    # Most of what `origin_unmeasured`, `origin_incomplete` or `holed` misses was measured and holds no grade, by why.
+    # Why most of what `origin_unmeasured`, `origin_incomplete` or `holed` misses holds no grade, though measured:
+    # `DegradationHealth.lacking`, never its `cause`.
     "asks_failed",
     "replies_ungraded",
     "terms_absent",
@@ -77,7 +78,8 @@ HEALTH_CAUSE_INFO: Worded[HealthCause, HealthCauseInfo] = Worded(
         ),
         "asks_failed": HealthCauseInfo(
             "its grader's asks failed",
-            "Mend what the provider's words name, the key or the grader's route, then resume, which asks again.",
+            "Resuming asks again. A refused key is mended first. A model or route the provider does not serve is the one "
+            "written in the grader's part: a fork or a new campaign lays another.",
         ),
         "replies_ungraded": HealthCauseInfo(
             "its grader's replies hold no grade",
@@ -162,6 +164,8 @@ class DegradationHealth(FrozenModel):
     grade: HealthGrade
     # `None` on `healthy` and on `unmeasured`, a non-origin round that measured nothing.
     cause: HealthCause | None = None
+    # Beside a `cause` that counts cells short: what most of them lack, where they were measured.
+    lacking: HealthCause | None = None
     samples: int
     structural_count: int
     # Attempted cells that reported nothing (re-run).

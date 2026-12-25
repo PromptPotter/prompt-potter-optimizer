@@ -110,6 +110,10 @@ _DIAGNOSTICS = WireRecord.of(
 )
 
 
+# The text keys crossed by hand: a sparse one drops ``""``, which on these is a reading.
+_READ_EMPTY = ("reply_slot", "reasoning_trace")
+
+
 @dataclass(frozen=True, slots=True)
 class PipelineData:
     """``None`` is a key the record did not carry; ``0.0`` is a reading."""
@@ -130,7 +134,8 @@ class PipelineData:
     # The BACKEND reporting a fault on a row PromptPotter classified clean.
     error: str | None = None
     result_ranking: tuple[Any, ...] | None = None
-    reasoning_trace: str | None = None
+    # ``""`` where the backend files a trace and the reply gave none; ``None`` is a backend that files none.
+    reasoning_trace: str | None = field(default=None, metadata=BY_HAND)
     # ``None`` means "this backend has no turn concept", never `[]`.
     turns: tuple[TurnRecord, ...] | None = None
     outcome_note: str | None = None
@@ -150,19 +155,19 @@ class PipelineData:
 
     @classmethod
     def from_wire(cls, data: Mapping[str, object]) -> PipelineData:
-        slot = data.get("reply_slot")
-        return _PIPELINE.read(data, reply_slot=None if slot is None else text(slot, "PipelineData.reply_slot"))
+        held = {key: data.get(key) for key in _READ_EMPTY}
+        said = {key: None if v is None else text(v, f"PipelineData.{key}") for key, v in held.items()}
+        return _PIPELINE.read(data, **said)
 
     def wire(self) -> dict[str, object]:
         """A key is written only where it says something: an absent key and a default are one state."""
-        out = _PIPELINE.write(self)
-        # By hand: a sparse text key drops ``""``, which here is a reading.
-        if self.reply_slot is not None:
-            out["reply_slot"] = self.reply_slot
-        return out
+        return _PIPELINE.write(self) | self._read_empty()
 
     def terms(self) -> dict[str, object]:
-        return _PIPELINE.said(self)
+        return _PIPELINE.said(self) | self._read_empty()
+
+    def _read_empty(self) -> dict[str, object]:
+        return {key: said for key in _READ_EMPTY if (said := getattr(self, key)) is not None}
 
     def ran(self, node: str) -> bool:
         return self.terminal_node == node or node in self.step_timings
@@ -334,6 +339,7 @@ _SAYS_EVERYTHING = MeasuredCell(
         step_phases={},
         target_prompt_chars=0,
         reply_slot="",
+        reasoning_trace="",
         observations={"final_ranking": [1], "reward": 0.0, "opened": False},
     ),
 )
@@ -650,6 +656,10 @@ class CellSheet:
     def hole(self, cell: GradedCell) -> bool:
         """No decision may stand on *cell*: errored for no fault of its configuration, or lacking a grade one reads."""
         return cell.facts.hole or self.lacks(cell) is not None
+
+    def fillable(self, cell: GradedCell) -> bool:
+        """A `hole` a re-walk can fill: an errored cell, or a grade that awaits a reply; any other reads the same again."""
+        return cell.facts.hole or self.lacks(cell) in cell.grade.awaits
 
     def fault(self, cell: GradedCell) -> str | None:
         """Why *cell* holds no measurement or no grade, in its own words."""
