@@ -11,7 +11,7 @@ import { wordKeys } from "@/lib/api/words";
 import { ELAPSED_TICK_MS } from "@/lib/cadence";
 import { stepAnswer, type FieldSchema } from "@/lib/derivations";
 import { useMachineStatus } from "@/lib/hooks/useMachineStatus";
-import { useCellTerms, useConnector } from "@/lib/hooks/useConnector";
+import { useCellBindings, useConnector } from "@/lib/hooks/useConnector";
 import { readyData, shownData, useRead } from "@/lib/hooks/useRead";
 import type { IngestFlow } from "@/lib/hooks/useIngestFlow";
 import { useRegistry } from "@/lib/hooks/useRegistry";
@@ -250,7 +250,7 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
       Object.assign({}, ...stepSchemas.map((s) => writeOnlyDefaults(s))) as StartCheckinOptions,
     );
   });
-  const cellTerms = useCellTerms();
+  const cellBindings = useCellBindings();
   // Start sits right below the refusal, so scrolling to it shows both.
   const startRef = useRef<HTMLButtonElement>(null);
   const failure = flow.failure;
@@ -314,7 +314,7 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
           onMask={(mask) => {
             // The server folds an edit into the criterion it runs: no scoring block is built here.
             if (mask.kind === "dials") {
-              flow.applyPatch({ config: { scoring: { dials: dialsText(mask.weights, cellTerms) } } });
+              flow.applyPatch({ config: { scoring: { dials: dialsText(mask.weights, cellBindings) } } });
             }
           }}
           matcher={{
