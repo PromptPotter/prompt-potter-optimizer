@@ -132,8 +132,9 @@ class BenchOpenFold:
 
 
 class EvaluatorBoundRecord(CycleRecord):
-    """Appended as an evaluator's ``rows=origin`` aggregates first read their rows, keyed by the aggregate's text
-    (`ast.unparse`): a later compile of the line reads these values, never the rows again."""
+    """Appended as an evaluator's ``rows=origin`` aggregates first read their rows, keyed by what each reads, the parts
+    it names written out (`compiler.py::compile_evaluator`): a later compile of the line reads these values, never the
+    rows again, until a part one names is replaced."""
 
     record_type: Literal["evaluator_bound"] = "evaluator_bound"
     values: dict[str, BoundValue]
