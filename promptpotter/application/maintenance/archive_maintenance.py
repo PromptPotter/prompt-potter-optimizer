@@ -13,7 +13,6 @@ from promptpotter.config.paths import jobs_dir
 from promptpotter.domain.archive_row import FiledAnswer
 from promptpotter.domain.scoring import COLD_PIPELINE_KEYS, PipelineData
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.infrastructure.store.layout import inner_trees
 from promptpotter.infrastructure.store.measurement_archive import (
     ArchiveFile,
     CellRewrite,
@@ -27,13 +26,6 @@ from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import ConflictError, NotFoundError, OperatorInputError, fault_said
 from promptpotter.shared.measurement_context import MeasurementRole
-
-
-def workspace_trees(root: pathlib.Path) -> list[pathlib.Path]:
-    """Inner trees are a SIBLING registry, not a subtree: a per-level glob silently misses them."""
-    if not root.is_dir():
-        return []
-    return [root, *(tree for tree, _ in inner_trees(root))]
 
 
 def archive_writers(root: pathlib.Path) -> list[str]:

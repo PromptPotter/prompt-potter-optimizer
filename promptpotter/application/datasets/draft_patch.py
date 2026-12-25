@@ -75,12 +75,8 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
     if patch.config is not None:
         provenance |= _operator_laid(sent)
         config = fold_layers(CAMPAIGN_RULE, [Layer("draft", config), Layer("edit", sent)]).document
-        # An edit's `nodes` naming no optimizer addressed the one the draft ran: a connector switch
-        # moves the basis's optimizer, and drops the nodes it addressed (`ScopedBy`).
-        optimization = _block(config.get("optimization"))
-        if "nodes" in optimization and "optimizer" not in optimization:
-            running_optimizer = was.cycle.config.optimization.optimizer
-            config = {**config, "optimization": {**optimization, "optimizer": running_optimizer}}
+        # Filed naming it, so a basis that runs another drops them (`ScopedBy`).
+        config = draft_source(stores, draft).layers._replace(campaign=config).addressed()
     if patch.mode is not None:
         config = _picked_mode(changes, draft, config, patch.mode, served, was.declared)
     if patch.node_output is not None:

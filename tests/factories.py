@@ -672,6 +672,8 @@ def cycle_result(
             evaluator_id="",
         ),
         n_rounds_after_origin=len(rounds),
+        n_asked_rounds=len(rounds),
+        asked_from=None,
         clocks=RoundClocks(rounds_to_separable=None, rounds_to_improved=None),
         bench=bench,
         level_series=level_series(origin, levels, origin_se=origin_se, ses=ses, cold=cold, caveat=caveat),

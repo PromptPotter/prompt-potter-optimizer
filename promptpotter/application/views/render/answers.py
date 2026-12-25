@@ -13,24 +13,23 @@ from promptpotter.application.cycle_reads import write_export
 from promptpotter.application.evidence.head_to_head import campaign_answer
 from promptpotter.application.evidence.read import Evidence
 from promptpotter.application.head_to_head_price import RootsPrice, StartPreview
-from promptpotter.application.jobs.capacity import SLOT_BOUND_WORDS
-from promptpotter.application.jobs.install_spend import InstallSpend
 from promptpotter.application.jobs.machine_status import MachineStatusResponse
 from promptpotter.application.jobs.quota import quota_status
 from promptpotter.application.read_params import CycleDashboardParams, CycleExportParams, HierarchyParams, ReadParams
 from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard
-from promptpotter.application.views.render.evidence import evidence_lines
 from promptpotter.application.views.render.export import ExportFiles
 from promptpotter.application.views.render.phase import acts_line
-from promptpotter.application.views.render.primitives import _table
+from promptpotter.application.views.render.primitives import _table, served_lines
 from promptpotter.domain.cell_rows import CellsResponse
+from promptpotter.domain.command_kinds import CommandKind, RunAction
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.dashboard_rows import AHEAD_LABELS
 from promptpotter.domain.hierarchy import REFUSED_WITH_WORDS, HierarchyCampaign, HierarchyCycle, HierarchyResponse
-from promptpotter.domain.money_text import METERED_FIGURE_WORDS, LifetimeSpend, bill_text, unpriced_parts_text, usd_text
+from promptpotter.domain.money_text import UNPRICED_WORD, bill_text, usd_text
 from promptpotter.domain.phase_acts import ROWS_RAN_LABELS
 from promptpotter.domain.phases import RUN_PHASE_INFO
 from promptpotter.domain.said import said_text
+from promptpotter.shared.clock import duration_words
 from promptpotter.shared.command_result import CommandResult
 
 
@@ -65,13 +64,18 @@ def command(_params: ReadParams, read: CommandReading, _caller: Caller) -> Comma
 _LAST_LAUNCH = REFUSED_WITH_WORDS["refused_with"]
 
 
+def _next_verb(offers: RunAction | None) -> str:
+    """The offer by the terminal's verb for the command it files: a start is a `resume` here."""
+    return f"next: {next(kind.cli_verb for kind in CommandKind if offers in kind.run_actions)}"
+
+
 def _cycle_line(cycle: HierarchyCycle, *, active: bool) -> str:
     state = cycle.state
     return (
         cycle.address
         + ("" if state.stop is None else f"  {state.stop.said}")
         + (
-            f"  next: {state.admission.offers}"
+            f"  {_next_verb(state.admission.offers)}"
             if state.admission.refusal is None
             else f"  ({state.admission.refusal.message})"
         )
@@ -111,7 +115,7 @@ def cycles(params: HierarchyParams, listing: HierarchyResponse, caller: Caller) 
 async def evidence(_params: ReadParams, ev: Evidence, caller: Caller) -> CommandResult:
     if ev.head_to_head is not None and (read := ev.head_to_head.answer) is not None and not read.priced:
         ev.head_to_head.answer = await campaign_answer(caller.stores, read.campaign_name)
-    return CommandResult(data=ev.model_dump(), human="\n".join(evidence_lines(ev)))
+    return CommandResult(data=ev.model_dump(), human="\n".join(served_lines(ev)))
 
 
 def export_written(
@@ -157,7 +161,7 @@ def dashboard(
     if (refused := admission.refused_with) is not None:
         lines += [f"{_LAST_LAUNCH}: {refused.message}", *acts_line(refused.next_acts)]
     if admission.refusal is None:
-        lines.append(f"next: {admission.offers}")
+        lines.append(_next_verb(admission.offers))
     else:
         lines += [f"({admission.refusal.message})", *acts_line(admission.refusal.next_acts)]
     return CommandResult(data=dash.model_dump(mode="json"), human="\n".join(lines))
@@ -177,65 +181,9 @@ def measurement_log(_params: ReadParams, log: CellsResponse, _caller: Caller) ->
 
 
 def machine_status(_params: ReadParams, status: MachineStatusResponse, caller: Caller) -> CommandResult:
-    lines = [f"running {status.occupied} of {status.ceiling}, {status.queued} queued"]
-    quota = quota_status(stores=caller.stores, job_registry=caller.jobs)
-    if quota.bound:
-        lines.append(SLOT_BOUND_WORDS[quota.bound].format(**quota.model_dump()))
-    notice = status.notice
-    lines.append("a slot is free" if notice is None else said_text(notice))
-    lines += [f"running: {slot.what} ({slot.user}) since {slot.started_at or 'starting'}" for slot in status.running]
-    lines += [
-        f"queued #{entry.position}: {entry.job_id}  {entry.what}  since {entry.created_at}" for entry in status.queue
-    ]
-    lines += [
-        f"refused {refusal.released_at or 'at an unknown time'}: {refusal.job_id}  {refusal.what}  {refusal.reason}"
-        for refusal in status.refused
-    ]
-    lines += [f"unswept {step}" for step in status.unswept]
-    lines += [f"unloadable {job}" for job in status.unloadable]
+    bound = quota_status(stores=caller.stores, job_registry=caller.jobs).bound_text
+    lines = [*map(said_text, status.lines), *([] if bound is None else [bound])]
     return CommandResult(data=status.model_dump(mode="json"), human="\n".join(lines))
-
-
-def install_spend(spend: InstallSpend) -> str:
-    """The host's every account, its totals first, as its admin bot says them."""
-    rows = spend.accounts
-    if not rows:
-        return "No accounts on this install."
-    torn = spend.unreadable
-    total = spend.total
-    lines = [
-        f"{len(rows)} account{'' if len(rows) == 1 else 's'}, "
-        f"{LifetimeSpend.of(total).bill} billed + {usd_text(total.rate_priced_usd)} "
-        f"{METERED_FIGURE_WORDS['rate_priced']} / {total.used_tokens:,} tokens"
-        + (f" (excludes {torn} unreadable)" if torn else "")
-    ]
-    for r in rows:
-        who = r.email or r.user_id
-        if r.unreadable:
-            lines.append(f"{who}: unreadable — {r.unreadable}")
-            continue
-        spent = r.spent.total
-        flags = []
-        if r.face.usd is None:
-            flags.append("host, unmetered")
-        if spent.bill_floor:
-            flags.append(unpriced_parts_text(spent.unpriced_parts))
-        if r.spent.user.used_tokens:
-            flags.append(f"{usd_text(r.spent.user.sent_usd)} on its own keys")
-        if r.over.usd_amount or r.over.token_amount:
-            flags.append(f"⚠ {usd_text(r.over.usd_amount)}/{r.over.token_amount:,} past its coupon")
-        lines.append(
-            f"{who}: {LifetimeSpend.of(spent).bill} billed + {usd_text(spent.rate_priced_usd)} "
-            f"{METERED_FIGURE_WORDS['rate_priced']} / {spent.used_tokens:,} tok · "
-            f"{r.campaigns} campaigns / {r.cycles} cycles" + (f" · {'; '.join(flags)}" if flags else "")
-        )
-    return "\n".join(lines)
-
-
-def _clock(seconds: float | None) -> str:
-    if seconds is None:
-        return "--"
-    return f"{seconds / 3600:.1f} h" if seconds >= 3600 else f"{seconds / 60:.0f} min"
 
 
 _ROOT_COLUMNS = (
@@ -269,10 +217,10 @@ def _roots_price(price: RootsPrice) -> list[str]:
     optimizers = [
         f"  {d[:12]} {next(iter(carried[d].values())):<8} "
         + (
-            "unpriced: no campaign of this treatment has run; its roots leave its own calls out"
+            f"{UNPRICED_WORD}: no campaign of this treatment has run; its roots leave its own calls out"
             if held is None
-            else f"{bill_text(held.usd, floor=held.floor)} and {held.seconds:.0f}s a round"
-            + ("" if held.cells is None else f", {held.cells:.0f} cells bought")
+            else f"{bill_text(held.usd, floor=held.floor)} and {duration_words(held.seconds)} a round"
+            + ("" if held.cells is None else f", {round(held.cells)} cells bought")
             + f", over {held.rounds} rounds of {held.campaigns} campaign(s)"
         )
         + f" · roots {', '.join(sorted(carried[d]))}"
@@ -285,8 +233,8 @@ def _roots_price(price: RootsPrice) -> list[str]:
             usd_text(root.cell.usd),
             "?" if root.rounds is None else str(root.rounds),
             f"{'?' if root.search_cells is None else root.search_cells} + {root.pass_cells}",
-            "unpriced" if root.usd is None else bill_text(root.usd, floor=bool(root.left_out)),
-            _clock(root.wall_clock_s),
+            UNPRICED_WORD if root.usd is None else bill_text(root.usd, floor=bool(root.left_out)),
+            duration_words(root.wall_clock_s),
             ""
             if (ended := root.ended_refused) is None
             else f"  {ended.said.label}: {ended.refusal.code}: {ended.refusal.message}",
@@ -299,5 +247,6 @@ def _roots_price(price: RootsPrice) -> list[str]:
         *optimizers,
         "Roots (calls = search + replicate and held-out cells):",
         *_table(_ROOT_COLUMNS, roots),
-        f"Total {price.usd_text or 'unpriced'} · {_clock(price.wall_clock_s)}, every root run after the last.",
+        f"Total {price.usd_text or UNPRICED_WORD} · {duration_words(price.wall_clock_s)}, "
+        "every root run after the last.",
     ]
