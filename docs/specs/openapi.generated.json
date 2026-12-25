@@ -27299,7 +27299,7 @@
     },
     "/api/v1/feed": {
       "get": {
-        "description": "What moved, and one cycle's live ledger beside it, over SSE: a page's one stream.\n\nA move (``subject``, ``version``) hints a re-ask; each read's body is the truth. Resumed on ``stood``, only what\nmoved past it. With an ``address``, that cycle's lines too: one ``stream_snapshot`` frame (``payload`` = the served\ndashboard, ``sequence`` = the head it read), then every later record as a bodiless frame (``kind`` = its\nrecord_type, ``sequence`` = its ledger offset); resumed on ``since``, only the lines past it. A cycle the caller\ndoes not read, or not yet, sends no line and refuses nothing: its own reads say why. A heartbeat comment every 15 s;\nit ends once its caller's session or token no longer stands.",
+        "description": "What moved, and one cycle's live ledger beside it, over SSE: a page's one stream.\n\nA move (``subject``, ``version``) hints a re-ask, never the body. With an ``address``, that cycle's lines too: one\n``stream_snapshot`` frame (``payload`` = the served dashboard, ``sequence`` = the head it read), then every later\nrecord as a bodiless frame (``kind`` = its record_type, ``sequence`` = its ledger offset). A cycle the caller does\nnot read, or not yet, sends no line: its own reads say why. Resumed on ``stood`` and ``since``, only what came past\neach. A heartbeat comment every 15 s; it ends once its caller's session or token no longer stands.",
         "operationId": "feed_api_v1_feed_get",
         "parameters": [
           {
@@ -27335,7 +27335,7 @@
                   "type": "null"
                 }
               ],
-              "description": "The `sequence` of the cycle's last frame the asker read.",
+              "description": "The `sequence` of its last frame the asker read.",
               "title": "Since"
             }
           },
@@ -27353,7 +27353,7 @@
                   "type": "null"
                 }
               ],
-              "description": "The `version` of the last move the asker read, as `process:n`.",
+              "description": "The last move's `version`, as `process:n`.",
               "title": "Stood"
             }
           }

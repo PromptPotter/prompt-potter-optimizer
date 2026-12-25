@@ -816,24 +816,19 @@ class CycleExportParams(
 class FeedParams(ReadParams, read=ReadKind.FEED, route="/feed", frame=StampedFeedFrame | StampedEnvelope):
     """What moved, and one cycle's live ledger beside it, over SSE: a page's one stream.
 
-    A move (``subject``, ``version``) hints a re-ask; each read's body is the truth. Resumed on ``stood``, only what
-    moved past it. With an ``address``, that cycle's lines too: one ``stream_snapshot`` frame (``payload`` = the served
-    dashboard, ``sequence`` = the head it read), then every later record as a bodiless frame (``kind`` = its
-    record_type, ``sequence`` = its ledger offset); resumed on ``since``, only the lines past it. A cycle the caller
-    does not read, or not yet, sends no line and refuses nothing: its own reads say why. A heartbeat comment every 15 s;
-    it ends once its caller's session or token no longer stands.
+    A move (``subject``, ``version``) hints a re-ask, never the body. With an ``address``, that cycle's lines too: one
+    ``stream_snapshot`` frame (``payload`` = the served dashboard, ``sequence`` = the head it read), then every later
+    record as a bodiless frame (``kind`` = its record_type, ``sequence`` = its ledger offset). A cycle the caller does
+    not read, or not yet, sends no line: its own reads say why. Resumed on ``stood`` and ``since``, only what came past
+    each. A heartbeat comment every 15 s; it ends once its caller's session or token no longer stands.
     """
 
     address: CycleAddress | None = Field(
         default=None, max_length=CYCLE_ADDRESS_CHARS, description="The cycle whose lines are sent beside the moves."
     )
-    since: int | None = Field(
-        default=None, ge=0, description="The `sequence` of the cycle's last frame the asker read."
-    )
+    since: int | None = Field(default=None, ge=0, description="The `sequence` of its last frame the asker read.")
     stood: str | None = Field(
-        default=None,
-        pattern=r"^[0-9a-f]+:[0-9]{1,18}$",
-        description="The `version` of the last move the asker read, as `process:n`.",
+        default=None, pattern=r"^[0-9a-f]+:[0-9]{1,18}$", description="The last move's `version`, as `process:n`."
     )
 
     def answer(self, caller: Caller) -> AsyncIterator[FeedFrame | CycleFrame]:

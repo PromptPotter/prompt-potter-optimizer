@@ -234,12 +234,11 @@ type _Reader = tuple[CommandKind, ...]
 
 @dataclass
 class _Owned:
-    """One account's count of moves over every subject its reads may fold, the machine's beside its own, so one `n` says
-    all a page was told; and each the last read found, per reader (the kinds it files, which its reads' offers stand
-    on), at its stats and `n`: one no read finds any more leaves. A reader's first read counts past
-    every move, so a grant moves its versions. Its subjects are stat'ed and counted under its own lock, so one write
-    moves a subject once for each reader; each store's inner trees are kept at the version they were found at, so an
-    unmoved store is never walked. A follower's count holds the exhibit it reads, and its inner trees, beside its own."""
+    """One account's count of moves over every subject its reads may fold, the machine's and a followed exhibit's beside
+    its own, so one `n` says all a page was told; and each the last read found, per reader (the kinds it files, which
+    its reads' offers stand on), at its stats and `n`: one no read finds any more leaves. A reader's first read counts
+    past every move, so a grant moves its versions. Stat'ed and counted under its own lock, one write moves a subject
+    once for each reader; a store's inner trees are kept at the version they were found at, an unmoved one unwalked."""
 
     moves: int = 0
     held: dict[tuple[_Reader, str], tuple[tuple[object, ...], int]] = field(default_factory=dict)
@@ -329,8 +328,7 @@ class _Page:
     due: float = 0.0
 
     def read(self) -> tuple[list[FeedFrame | CycleFrame], FoldedLogs] | None:
-        """The next frames and what moves them; ``None`` once the caller's sign-in, heard as the logs are, no longer
-        stands: a revoke, a logout, an expiry."""
+        """The next frames and what moves them; ``None`` once the caller's sign-in, heard as the logs are, is gone."""
         if (stands := self.caller.still_signed()) is None:
             return None
         lines, moves = self._lines(), self._moves()
@@ -340,11 +338,9 @@ class _Page:
         return [*lines, *moves], FoldedLogs.of((self.folded, wakes, floor))
 
     def _lines(self) -> list[CycleFrame]:
-        """The cycle is found anew at each wake. One the caller does not read (not minted yet, deleted, an exhibit it
-        follows no more), or that no longer loads, has no lines and leaves the moves standing: its own reads, which a
-        move re-asks, say why, and the write that brings it back wakes the page. A snapshot names the head its tail met,
-        and the dashboard, read after it, holds at least that head: a line landing between the two is in the dashboard
-        and is the tail's next frame too, a re-ask, never a line missed."""
+        """Found anew at each wake: a cycle the caller does not read (not minted yet, deleted, an exhibit it follows no
+        more), or that no longer loads, has no lines and leaves the moves standing. A snapshot's dashboard is read after
+        its head: a line landing between the two is in it and the next frame too, never missed."""
         if self.path is None:
             return []
         try:
@@ -353,11 +349,10 @@ class _Page:
                 kinds = filable(cycle.stores.identity)
                 self.tail = cycle, CycleLedgerTail(cycle.dir, cycle.hop.cycle_id, kinds, self.since)
                 self.since = None
-            address = Subject.of(cycle.path).address
             return [
                 CycleFrame(
                     **dict(line),
-                    address=address,
+                    address=Subject.of(cycle.path).address,
                     payload=served_dashboard(cycle.stores, cycle.hop) if line.kind == "stream_snapshot" else None,
                 )
                 for line in self.tail[1].read_new()
@@ -371,15 +366,11 @@ class _Page:
         if (now := time.time()) < self.due:
             return []
         versions, self.folded = _feed_read(self.caller.stores, self.caller.jobs)
-        stood = self.stood
-        moved = sorted(
-            (
-                FeedFrame(subject=subject, version=version)
-                for subject, version in versions.items()
-                if stood is None or version.process != stood.process or version.n > stood.n
-            ),
-            key=lambda frame: frame.version.n,
-        )
+        moved = [
+            FeedFrame(subject=subject, version=version)
+            for subject, version in sorted(versions.items(), key=lambda held: held[1].n)
+            if self.stood is None or version.process != self.stood.process or version.n > self.stood.n
+        ]
         if moved:
             self.stood, self.due = moved[-1].version, now + _FEED_FLOOR_S
         return moved
@@ -388,9 +379,8 @@ class _Page:
 async def feed_frames(
     caller: Caller, path: CyclePath | None = None, *, since: int | None = None, stood: FeedVersion | None = None
 ) -> AsyncGenerator[FeedFrame | CycleFrame]:
-    """A page's one stream (`_Page`): its frames now, then at each write to what they stand on and at the instant that
-    moves with no write, never on a clock. A log first named is listened to and read again before the wait, so a write
-    under the read is never missed."""
+    """A page's one stream (`_Page`), read at each write to what it stands on and at the instant that moves with none. A
+    log first named is listened to and read again before the wait, so a write under the read is never missed."""
     page = _Page(caller, path, since, stood)
     heard: tuple[Path, ...] = ()
     with Listening() as wait:
