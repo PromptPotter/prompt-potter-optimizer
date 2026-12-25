@@ -228,25 +228,14 @@ class BankedSpend(FrozenModel):
     unpriced_tokens: int
     unpriced_parts: int | None = None
 
-    @classmethod
-    def of(cls, spent: UserSpend) -> BankedSpend:
-        """Bills alone: an unpriced bill's held bound stays on the account, past any delete."""
-        return cls(
-            used_usd=spent.used_usd,
-            rate_priced_usd=spent.rate_priced_usd,
-            used_tokens=spent.used_tokens,
-            unpriced_tokens=spent.unpriced_tokens,
-            unpriced_parts=spent.unpriced_parts,
-        )
-
     @property
     def spend(self) -> UserSpend:
         return UserSpend(**self.model_dump())
 
 
 class Refund(FrozenModel):
-    """A credit, never a hold's close: what the host's key billed on the holds whose ledger lies
-    under a run a landing dropped, given back to its account (`maintenance/landing.py`)."""
+    """A credit a book holds, never a hold's close: what the host's key billed under a run a v0.9.2 landing dropped,
+    given back to its account. Nothing files one now; the book is a survivor, so each filed still counts."""
 
     record_type: Literal["refund"] = "refund"
     # The dropped run's directory, relative to the account, as `Hold.ledger` is.

@@ -8,18 +8,21 @@ _MB = 1024 * 1024
 
 
 def render_landing(landing: Landing, *, written: bool, last: LandedStamp | None) -> str:
-    lines = [] if last is None else [f"last landed {last.at}"]
-    # The last landing's lines only where this one has none, so no total reads as a count of them.
-    if last is not None and not landing.said:
-        lines += [f"  {one}" for one in last.said]
-    lines += landing.said
+    # What it would drop that was paid for, before anything else.
+    lines = [*landing.said]
+    if last is not None:
+        lines.append(f"last landed {last.at}")
+        # The last landing's lines only where this one has none, so no total reads as a count of them.
+        lines += [] if landing.said else [f"  {one}" for one in last.said]
     lines += [f"unknown {path}" for path in landing.unknown]
     lines += [f"unloadable {one.said}" for one in landing.unloadable]
     lines += [f"unproven {one.said}" for one in landing.unproven]
     if landing.tally:
         lines.append(f"in all: {landing.tally}")
     if landing.refusal is None:
-        lines.append(f"{'landed' if written else 'would land'}: proven {landing.proven:,} file(s)")
+        # `deploy-linux/update.sh` reads the last off a dry run, and then neither copies the root nor lands it.
+        outcome = "landed" if written else "would land" if landing.changes else "nothing to land"
+        lines.append(f"{outcome}: proven {landing.proven:,} file(s)")
         if landing.held_by is not None:
             lines.append(f"the landing itself would refuse now: {landing.held_by}")
     else:
