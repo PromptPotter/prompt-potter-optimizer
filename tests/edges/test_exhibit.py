@@ -64,7 +64,7 @@ async def test_a_follower_reads_the_hosts_exhibit_and_acts_on_none_of_it(
     # blocked one, one with its switch off, or one on a box naming none reads none of it.
     hop, follower = exhibit
     followed = followed_cycle(follower)
-    assert followed.hop == hop and followed.said is not None, "a new account followed no exhibit"
+    assert followed.address == hop.address and followed.said is not None, "a new account followed no exhibit"
     drawn = HierarchySubtreeParams(address=hop.campaign_id).answer(Caller(follower))
     assert hop.cycle_id in drawn.model_dump_json(), "a follower could not draw the host's exhibit"
     assert CampaignPipelineParams(campaign_id=hop.campaign_id).answer(Caller(follower)).connector
@@ -72,8 +72,8 @@ async def test_a_follower_reads_the_hosts_exhibit_and_acts_on_none_of_it(
         SetCampaignLabelPayload(campaign_id=hop.campaign_id, label="mine"),
         ArchiveCampaignPayload(campaign_id=hop.campaign_id),
         DeleteCampaignPayload(campaign_id=hop.campaign_id),
-        DeleteCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id),
-        PauseCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id),
+        DeleteCyclePayload(address=hop.address),
+        PauseCyclePayload(address=hop.address),
     ):
         with pytest.raises(NotFoundError):
             await CommandDispatcher(follower).dispatch(CommandCall(act, door=Door.HOST))
@@ -87,7 +87,7 @@ async def test_a_follower_reads_the_hosts_exhibit_and_acts_on_none_of_it(
     for reader, named in ((blocked, hop.campaign_id), (follower, hop.campaign_id), (follower, "")):
         monkeypatch.setattr(settings_mod.settings, "EXHIBIT_CAMPAIGN", named)
         followed = followed_cycle(reader)
-        assert followed.hop is None and followed.said is not None, "it followed no exhibit, unsaid"
+        assert followed.address is None and followed.said is not None, "it followed no exhibit, unsaid"
 
 
 # A follower's Account reaches one campaign: the exhibit's reads stand on it alone.
@@ -106,7 +106,7 @@ def test_a_followers_exhibit_reads_the_exhibit_and_nothing_else_of_the_host(
     assert shown.campaigns.list_campaign_ids() == [hop.campaign_id], "a follower listed another"
     with pytest.raises(NotFoundError):
         shown.campaigns.campaign(other.campaign_id)
-    cycle = CycleDashboardParams(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id)
+    cycle = CycleDashboardParams(address=hop.address)
     validator = cycle.validated(Caller(follower)).version
     drafted = new_draft(slug="x", basis=DatasetBasis(dataset="x"), n_samples=1, sample_preview=[], headers=[])
     host.drafts.write_draft(drafted)
@@ -120,16 +120,14 @@ def test_a_followers_exhibit_reads_the_exhibit_and_nothing_else_of_the_host(
     host.campaigns.append(hop, PricedKeyRecord(priced_key="here"))
     moved = cycle_reads.feed_versions(follower, jobs, "store:")["store:exhibit"]
     assert moved.n > fed.n, "the exhibit's own append left its subject standing"
-    # The inner tree key is flat: a descend naming a private host cycle under the exhibit splices none of it in.
+    # The inner tree key is flat: an address naming a private host cycle under the exhibit splices none of it in.
     inner = CycleHop(campaign_id="innerds__20260101-000000", cycle_id="inner-cycle-0")
     for outer in (hop, other):
         minted_inner_tree(host, outer.campaign_id, outer.cycle_id)
         inner_tree(host, (outer,)).campaigns.mint_cycle(inner)
 
-    def viewed(*descend: CycleHop) -> object:
-        return CycleDashboardParams(
-            campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, descend=encode_cycle_path(descend)
-        ).viewed(Caller(follower))
+    def viewed(*below: CycleHop) -> object:
+        return CycleDashboardParams(address=encode_cycle_path((hop, *below))).viewed(Caller(follower))
 
     assert viewed(inner), "guard: a follower could not open the exhibit's own inner run"
     with pytest.raises(NotFoundError):

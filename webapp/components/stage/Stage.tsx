@@ -28,7 +28,7 @@ export function Stage() {
                 />
               </div>
             )}
-            {active.hop !== null && <StageRun />}
+            {active.address !== null && <StageRun />}
           </>
         )}
       </ReadState>
