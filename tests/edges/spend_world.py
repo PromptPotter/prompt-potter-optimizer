@@ -202,10 +202,12 @@ def _sent_on(stores: Stores, ledger: CycleEventLog, cost_usd: float | None, **fi
 @dataclasses.dataclass
 class _Provider:
     """What the world's provider does as the journey flips it: an unpriced reply, at a random
-    lag, sometimes timed out, hung, cut by a TLS fault once, unbilled, or down."""
+    lag, flaky (every fifth send cancelled while it is served, some timed out), hung, cut by a TLS
+    fault once, unbilled, or down."""
 
     rng: random.Random = dataclasses.field(default_factory=lambda: random.Random(7))
     flaky: bool = False
+    served: int = 0
     hang: bool = False
     broken_once: bool = False
     unbilled: bool = False
@@ -218,8 +220,13 @@ class _Provider:
             self.broken_once = False
             raise ssl.SSLError("bad record mac")
         await asyncio.sleep(self.rng.random() * 0.02)
-        if self.flaky and self.rng.random() < 0.2:
-            raise httpx.ReadTimeout("late")
+        if self.flaky:
+            self.served += 1
+            if self.served % 5 == 0 and (sender := asyncio.current_task()) is not None:
+                sender.cancel()
+                await asyncio.sleep(0)
+            if self.rng.random() < 0.2:
+                raise httpx.ReadTimeout("late")
         if self.hang:
             await asyncio.Event().wait()
         prompt = self.rng.randint(1, len(body["messages"][0]["content"]))

@@ -82,7 +82,7 @@ def test_a_settle_lands_its_bills_and_its_close_in_one_locked_write(
         assert _room(book).usd == pytest.approx(1.0 - 0.05), "a settle left its book holding another sum than it billed"
     # A hold or a refund lost to a crash bills less than was spent; a settle lost leaves its hold out.
     charges, bound = ChargeBook(tmp_path), Budget(usd=0.2, tokens=0)
-    spent = BankedSpend(used_usd=0.1, rate_priced_usd=0.0, used_tokens=5, unpriced_tokens=0)
+    spent = BankedSpend(used_usd=0.1, rate_priced_usd=0.0, used_tokens=5, unpriced_tokens=0, unpriced_parts=0)
     price = CallPrice(kind="backend", model=None, provider=None, read="reported", usd=0.1)
     acts: list[tuple[str, Callable[[], object], int]] = [
         ("hold", lambda: charges.file(Hold.account("h1", bound, parent=None)), 1),

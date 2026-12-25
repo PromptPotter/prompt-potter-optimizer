@@ -19,6 +19,11 @@ from promptpotter.shared.measurement_context import MeasurementRole
 Draw = Literal["own", "catch_up"]
 
 
+def cell_call_id(round_num: int, individual_id: str, role: MeasurementRole, walk: int | None, position: int) -> str:
+    """The id every send and replay of one cell files (`TokenUsageRecord.call_id`): the cell's own address."""
+    return f"cell:{round_num}/{individual_id}/{role}/{'-' if walk is None else walk}/{position}"
+
+
 class _Cell(CycleRecord):
     """One cell of a pass: an ARM of the round where its `role`'s row says so, of the walk its
     opener filed (``walk``, its ordinal among the arm's walks of the round), drawn as ``draw``."""
@@ -28,6 +33,8 @@ class _Cell(CycleRecord):
     role: MeasurementRole
     walk: int | None
     draw: Draw | None
+    # The row's slot in the bank this cycle drew: a cell's result carries none.
+    position: int
 
     @model_validator(mode="after")
     def _a_walk_is_an_arms(self) -> Self:
@@ -40,11 +47,14 @@ class _Cell(CycleRecord):
         """The arm whose walk this cell continues; ``None`` for a pass no arm walks (a bench pass)."""
         return ArmKey(self.individual_id) if PASSES[self.role].arm else None
 
+    @property
+    def call_id(self) -> str:
+        return cell_call_id(self.round, self.individual_id, self.role, self.walk, self.position)
+
 
 class SampleStartedRecord(_Cell):
     record_type: Literal["sample_started"] = "sample_started"
     sample_total: int
-    position: int
     # Capped at the writer: the whole query is a dataset fact, in every measurement row.
     query_preview: Annotated[str, AfterValidator(lambda q: q[:120])] = ""
     # The look-ahead the walk ran under: cells out per candidate, candidates sending at once, and
@@ -60,8 +70,6 @@ class SampleScoredRecord(_Cell):
     record_type: Literal["sample_scored"] = "sample_scored"
     sample_idx: int | None = None
     sample_total: int | None = None
-    # The row's slot in the bank this cycle drew, as `SampleStartedRecord` names it: the cell carries none.
-    position: int
     result: LedgerCell
 
 
