@@ -42,12 +42,13 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **Grading is one map of named parts, `evaluator:`**, where `scoring:`, `judges:`, matchers and weight dials stood. You edit the text, or let the webapp's sliders and matcher list write it, and screens and terminal head each figure with its part's name.
 - **A file you upload keeps a fifth of its rows for the final check**, at most 100, from 100 different rows up. The search never reads them; `held-out`, or the button on the run's page, grades the winner on them. Change the number in the start form under Run bounds, or set it to 0.
 - **What an optimizer elects and stops on is a text of that map.** CAPO's `length_penalty` is now in `beaten_on`, GEPA's `bar` and `thresholds` in `stages`, and LEVI's `descriptors` are formulas.
+- **A dollar cap stops a run when something it counted has no known price.**
 - **A dataset with a demo pool draws other held-out and demo rows, once**, so a larger bench keeps its examples. The search rows stay the same.
 - **`update.sh`** copies the data root before each upgrade that changes it, removes an older copy once a later release is healthy, and refuses with nothing stopped where there is no room. It checks that the backend admits the app, and exits 3 where it leaves the app stopped. `install-service.sh` restarts nothing on a data root its release cannot load.
 
 ### Changed for API clients, plugins and scripts
 
-- **Fields**: `scorer_id` is `evaluator_id`; `composite_fitness_formula` is `composite_formula`, its weights and anchors gone; `fitness_unit` is `unit`; `fitness_terms` is `criterion_reads`; a round's `latency`, `cost` and `tokens` are `mean_latency`, `mean_cost` and `mean_tokens`. `cell_terms` and an envelope's `landing` are gone.
+- **Fields**: `scorer_id` is `evaluator_id`; `composite_fitness_formula` is `composite_formula`, its weights and anchors gone; `fitness_unit` is `unit`; `fitness_terms` is `criterion_reads`; a round's `latency`, `cost` and `tokens` are `mean_latency`, `mean_cost` and `mean_tokens`. `cell_terms`, a comparison row's `spend` and an envelope's `landing` are gone.
 - **Events**: `scoring_locked` is gone, `evaluator_bound` is new, and a stream resumes on `since` alone.
 - **`export.json` is version 11.**
 - **A plugin on a group PromptPotter does not read stops every start**, which names it and where its entry goes now.
@@ -65,6 +66,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 
 - **A search that finds nothing counts as a miss**: where a backend looked for candidates and ranked none, the sample scores 0 on its rank, where it used to have no rank at all.
 - **`gsm8k_match` reads an amount with its currency sign.**
+- **Costs are counted whole**: a failed answer files what it cost, and a replayed web search counts.
 - **A run or launch waiting on another starts as soon as that one ends or dies**, and two runs on one dataset no longer stall each other on Linux.
 
 ## [0.9.2] — 2026-12-18

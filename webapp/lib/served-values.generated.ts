@@ -3147,11 +3147,13 @@ export const SERVED: ServedValues = {
      "rate_priced_usd": 0.0,
      "incurred_usd": 0.00162,
      "tokens": 10800,
+     "reasoning_tokens": 0,
+     "cache_write_tokens": 0,
      "prefix": {
-      "state": "unreported",
-      "share": null,
-      "badge": "c?",
-      "share_text": null
+      "state": "cold",
+      "share": 0.0,
+      "badge": "c0%",
+      "share_text": "0%"
      },
      "billed_usd_text": "$0.00162",
      "incurred_usd_text": "$0.00162",
@@ -3166,6 +3168,8 @@ export const SERVED: ServedValues = {
      "rate_priced_usd": 0.0,
      "incurred_usd": 0.0,
      "tokens": 352312,
+     "reasoning_tokens": 0,
+     "cache_write_tokens": 0,
      "prefix": {
       "state": "unreported",
       "share": null,
@@ -3185,6 +3189,8 @@ export const SERVED: ServedValues = {
      "rate_priced_usd": 0.0,
      "incurred_usd": 0.0,
      "tokens": 0,
+     "reasoning_tokens": null,
+     "cache_write_tokens": null,
      "prefix": {
       "state": "unreported",
       "share": null,
@@ -3204,6 +3210,8 @@ export const SERVED: ServedValues = {
      "rate_priced_usd": 0.0,
      "incurred_usd": 0.0,
      "tokens": 0,
+     "reasoning_tokens": null,
+     "cache_write_tokens": null,
      "prefix": {
       "state": "unreported",
       "share": null,
@@ -3223,6 +3231,8 @@ export const SERVED: ServedValues = {
      "rate_priced_usd": 0.0,
      "incurred_usd": 0.0,
      "tokens": 22020,
+     "reasoning_tokens": 0,
+     "cache_write_tokens": 0,
      "prefix": {
       "state": "unreported",
       "share": null,
@@ -5236,11 +5246,13 @@ export const SERVED: ServedValues = {
       "rate_priced_usd": 0.0,
       "incurred_usd": 0.00162,
       "tokens": 10800,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
       "prefix": {
-       "state": "unreported",
-       "share": null,
-       "badge": "c?",
-       "share_text": null
+       "state": "cold",
+       "share": 0.0,
+       "badge": "c0%",
+       "share_text": "0%"
       },
       "billed_usd_text": "$0.00162",
       "incurred_usd_text": "$0.00162",
@@ -5255,6 +5267,8 @@ export const SERVED: ServedValues = {
       "rate_priced_usd": 0.0,
       "incurred_usd": 0.0,
       "tokens": 352312,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
       "prefix": {
        "state": "unreported",
        "share": null,
@@ -5274,6 +5288,8 @@ export const SERVED: ServedValues = {
       "rate_priced_usd": 0.0,
       "incurred_usd": 0.0,
       "tokens": 0,
+      "reasoning_tokens": null,
+      "cache_write_tokens": null,
       "prefix": {
        "state": "unreported",
        "share": null,
@@ -5293,6 +5309,8 @@ export const SERVED: ServedValues = {
       "rate_priced_usd": 0.0,
       "incurred_usd": 0.0,
       "tokens": 0,
+      "reasoning_tokens": null,
+      "cache_write_tokens": null,
       "prefix": {
        "state": "unreported",
        "share": null,
@@ -5312,6 +5330,8 @@ export const SERVED: ServedValues = {
       "rate_priced_usd": 0.0,
       "incurred_usd": 0.0,
       "tokens": 22020,
+      "reasoning_tokens": 0,
+      "cache_write_tokens": 0,
       "prefix": {
        "state": "unreported",
        "share": null,
